@@ -86,6 +86,7 @@ export enum SETTINGS_ROUTES {
   ACCOUNT = '/settings/account',
   EDIT = '/settings/edit',
   NOTIFICATIONS = '/settings/notifications',
+  LOCKS = '/settings/locks',
   APPEARANCE = '/settings/appearance',
   LANGUAGE = '/settings/language',
   PRIVACY_SAFETY = '/settings/privacy-safety',
