@@ -10,7 +10,7 @@ import { postKeyOf } from './wire';
 
 const QUERY = 'stream/posts/keys';
 
-export const POST_STREAM_SOURCES = [
+const POST_STREAM_SOURCES = [
   'all',
   'following',
   'followers',

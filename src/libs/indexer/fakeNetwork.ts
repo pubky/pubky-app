@@ -19,8 +19,8 @@ import type {
 
 // Test-only: a scripted set of homeservers with the event stream semantics the crawler relies on.
 
-export const MAX_USERS_PER_REQUEST = 50;
-export const MAX_LIMIT = 1000;
+const MAX_USERS_PER_REQUEST = 50;
+const MAX_LIMIT = 1000;
 
 /** FNV-1a over the bytes: deterministic, enough to tell two contents apart in tests. */
 export function contentHash(bytes: Uint8Array): string {

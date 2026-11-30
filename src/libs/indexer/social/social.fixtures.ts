@@ -19,7 +19,7 @@ export const ALICE = '5kjj6uydjfsg1ojd83urbsos7omkosi5pmpa13hqec4ye5okhody';
 export const BRAN = 'ajqyiyd8gkzct4ncoqzg48tye7k5mtba7aogkh8wpuct7tjk7gny';
 export const CLEO = '3emxro3id6h55wz7agg9j64x4wx9oxschoo1o63uhjxskac6od3y';
 export const DION = '6xek5rdncwb9uk1eih4w3qjzgt5ekqd5sbxr3shw4dd4ii9eofyy';
-export const HOPS = new Map([
+const HOPS = new Map([
   [ALICE, 0],
   [BRAN, 1],
   [CLEO, 1],

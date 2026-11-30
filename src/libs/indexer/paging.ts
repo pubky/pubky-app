@@ -55,32 +55,3 @@ export async function readForward(
   }
   return { heads, events, newest };
 }
-
-/**
- * Reads a batch backwards from the newest event, page by page, until `visit` returns a value or the batch has
- * nothing older. A full page holds every event of every user down to its lowest cursor, so all move there.
- */
-export async function readBackward<T>(
-  users: readonly string[],
-  limit: number,
-  read: ReadPage,
-  visit: (page: AuthoredStreamEvent[]) => T | null,
-): Promise<T | null> {
-  const cursors = new Map(users.map((user): [string, Cursor | null] => [user, null]));
-  for (;;) {
-    const page = await read(asRequest(cursors), true);
-    const found = visit(page);
-    if (found !== null) return found;
-    if (page.length < limit) return null;
-    let pageMin: Cursor | null = null;
-    for (const event of page) {
-      const cursor = cursors.get(event.author);
-      if (cursor === undefined || (cursor !== null && event.cursor >= cursor)) {
-        throw new InvalidIndexInputError(`event ${event.path} at ${event.cursor} was not asked for`);
-      }
-      if (pageMin === null || event.cursor < pageMin) pageMin = event.cursor;
-    }
-    if (pageMin === null) return null;
-    for (const [user, cursor] of cursors) if (cursor === null || cursor > pageMin) cursors.set(user, pageMin);
-  }
-}

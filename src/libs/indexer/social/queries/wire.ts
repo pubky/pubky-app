@@ -28,7 +28,7 @@ export const postUri = (author: string, postId: string): string => buildUri(auth
 export const userUri = (user: string): string => buildUri(user, 'user');
 
 /** A post's `content` as stored: an article or a collection keeps its JSON envelope, which the view unpacked. */
-export function storedContent(data: PostData): string {
+function storedContent(data: PostData): string {
   if (data.kind === 'article') {
     return JSON.stringify({ title: data.title ?? '', body: data.content, cover_image: data.coverImage ?? null });
   }
@@ -58,7 +58,7 @@ export function postDetailsJson(post: SocialPost): PostDetailsJson {
   };
 }
 
-export function postCountsJson(view: SocialView, author: string, postId: string): PostCountsJson {
+function postCountsJson(view: SocialView, author: string, postId: string): PostCountsJson {
   const counts = view.postCounts(author, postId);
   return {
     tags: counts.tags,
@@ -76,7 +76,7 @@ export interface TagPage {
   limitTaggers: number;
 }
 
-export const DEFAULT_TAG_PAGE: TagPage = { skip: 0, limitTags: 5, limitTaggers: 5 };
+const DEFAULT_TAG_PAGE: TagPage = { skip: 0, limitTags: 5, limitTaggers: 5 };
 
 export interface TagPageParams {
   skip_tags?: number;

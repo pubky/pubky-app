@@ -75,7 +75,7 @@ export function withApplied(
 }
 
 /** The later of two knowns of a scope: the newer epoch, or under one epoch the higher stamp. */
-export function laterOf(a: Known | undefined, b: Known | undefined): Known | undefined {
+function laterOf(a: Known | undefined, b: Known | undefined): Known | undefined {
   if (a === undefined || b === undefined) return a ?? b;
   const order = compareEpochs(a.epoch, b.epoch);
   return order > 0 || (order === 0 && a.stamp >= b.stamp) ? a : b;

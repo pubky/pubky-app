@@ -94,7 +94,7 @@ export interface SavedIndexLimits {
   lockRefreshMs: number;
 }
 
-export const DEFAULT_SAVED_INDEX_LIMITS: Readonly<SavedIndexLimits> = Object.freeze({
+const DEFAULT_SAVED_INDEX_LIMITS: Readonly<SavedIndexLimits> = Object.freeze({
   hotMaxBytes: 1024 * 1024,
   packSplitBytes: 512 * 1024,
   packMergeBytes: 128 * 1024,
@@ -108,7 +108,7 @@ export const DEFAULT_SAVED_INDEX_LIMITS: Readonly<SavedIndexLimits> = Object.fre
 });
 
 /** FNV-1a over the UTF-8 bytes. */
-export function fnv1a32(text: string): number {
+function fnv1a32(text: string): number {
   let hash = 0x811c9dc5;
   for (const byte of new TextEncoder().encode(text)) hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
   return hash;

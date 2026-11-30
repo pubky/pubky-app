@@ -77,7 +77,7 @@ function randomRange(rng: Rng, n: number): Range {
 }
 
 /** A non-empty random subset of a split of `(0, n]`, with some ranges twice and some overlapping extras. */
-export function randomSubset(rng: Rng, n: number): Range[] {
+function randomSubset(rng: Rng, n: number): Range[] {
   const parts = partition(rng, n);
   const kept = parts.filter(() => rng() < 0.5);
   if (kept.length === 0) kept.push(parts[int(rng, 0, parts.length - 1)]);

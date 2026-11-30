@@ -23,7 +23,7 @@ import type { HighWater, MarkEvent, UserHomeserver } from './store.types';
 // Cursors are decimal strings. A record without data keeps the first 16 bytes of its hash, one with data the whole
 // hash, which ties the data to its event. An epoch names the homeserver's log the runs were read from (`epoch.ts`).
 
-export const INDEX_FILE_VERSION = 3;
+const INDEX_FILE_VERSION = 3;
 
 const RECORD = 0;
 const TOMBSTONE = 1;

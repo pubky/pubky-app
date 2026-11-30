@@ -84,7 +84,7 @@ function editIdOfPath(path: string): string | null {
 }
 
 /** The followee of a follow path, `null` for any other path. */
-export function followeeOfPath(path: string): string | null {
+function followeeOfPath(path: string): string | null {
   if (!path.startsWith(FOLLOWS_PREFIX) || !path.endsWith(JSON_EXT)) return null;
   const key = path.slice(FOLLOWS_PREFIX.length, -JSON_EXT.length);
   return isPublicKey(key) ? key : null;

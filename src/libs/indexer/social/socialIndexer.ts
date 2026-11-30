@@ -40,7 +40,7 @@ export interface SocialLimits {
   maxFiles: number;
 }
 
-export const DEFAULT_SOCIAL_LIMITS: Readonly<SocialLimits> = Object.freeze({
+const DEFAULT_SOCIAL_LIMITS: Readonly<SocialLimits> = Object.freeze({
   maxVisitedUsers: 50,
   maxLoosePosts: 500,
   maxProfiles: 500,
