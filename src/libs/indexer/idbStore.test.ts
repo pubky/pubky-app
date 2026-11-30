@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MAX_CURSOR } from './cursor';
 import { createIdbStore, type IdbIndexStore } from './idbStore';
 import { benchIndexStore, type BenchPayload } from './idbStore.bench';
-import type { MergedRuns, Run } from './indexer.types';
+import type { Entry, MergedRuns, Run } from './indexer.types';
 import { mergeRuns } from './merge';
 import { c, describeIndexStoreContract, META, type Payload, rec, runOf, runWith, tomb } from './store.contract';
 import { scopeId } from './store.helpers';
@@ -74,11 +74,48 @@ describe('createIdbStore', () => {
     expect(writes('paths')).toBe(3);
     expect(writes('scopes')).toBe(1);
 
-    // The second run moves no coverage but writes an entry, which stamps the scope.
+    // Two runs of one scope in one commit write its row once; the second moves no coverage but writes an entry.
     await store.applyRuns([runWith(10, 12, [rec('a', 11)]), runWith(0, 4, [rec('a', 2), tomb('d', 4)])]);
     expect(writes('paths')).toBe(5);
-    expect(writes('scopes')).toBe(3);
+    expect(writes('scopes')).toBe(2);
     expect([...(await store.readScope(META)).entries.keys()]).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('writes each row a commit changes once, so a fill costs its files and scopes, not their product', async () => {
+    const store = open(nextName());
+    const authors = Array.from({ length: 10 }, (_, i) => `author${i}`);
+    const cursorOf = (i: number, j: number) => c(i * 10 + j + 1);
+    await store.applyRuns(
+      authors.map((author, i) =>
+        runWith(
+          0,
+          100,
+          Array.from({ length: 10 }, (_, j): Entry<Payload> => ({
+            kind: 'record',
+            path: `p${j}`,
+            cursor: cursorOf(i, j),
+          })),
+          { ...META, author },
+        ),
+      ),
+    );
+    const writes = countWrites();
+
+    const stamp = await store.commit({
+      recordData: authors.flatMap((author, i) =>
+        Array.from({ length: 10 }, (_, j) => ({
+          scope: { ...META, author },
+          path: `p${j}`,
+          cursor: cursorOf(i, j),
+          data: { n: j },
+        })),
+      ),
+    });
+
+    expect(stamp).toBe(2);
+    expect(writes('paths')).toBe(100);
+    expect(writes('scopes')).toBe(10);
+    expect(writes('meta')).toBe(1);
   });
 
   it('keys entries by scope id and path and stores each as a short tuple', async () => {

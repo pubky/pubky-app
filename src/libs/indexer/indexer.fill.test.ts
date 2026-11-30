@@ -124,6 +124,7 @@ function queuedStore(inner: IndexStore<Post>, schedule: Schedule) {
     listScopes: read(inner.listScopes),
     deleteHomeserver: queue(COMMIT_MS, inner.deleteHomeserver),
     readUserHomeserver: read(inner.readUserHomeserver),
+    readUserHomeservers: read(inner.readUserHomeservers),
     writeUserHomeserver: queue(COMMIT_MS, inner.writeUserHomeserver),
     readHomeserverState: read(inner.readHomeserverState),
     patchHomeserverState: queue(COMMIT_MS, inner.patchHomeserverState),

@@ -48,6 +48,9 @@ const RECORD = 1;
 type StoredEntry<D> = [kind: typeof TOMBSTONE | typeof RECORD, cursor: Cursor, stamp: number, hash?: string, data?: D];
 type EarlierEntry<D> = [kind: typeof TOMBSTONE | typeof RECORD, cursor: Cursor, hash?: string, data?: D];
 
+/** Rows a commit puts in one turn: about 5 ms of cloning on a laptop, far below a 50 ms long task. */
+const WRITE_SLICE = 256;
+
 /** The meta row holding the stamp of the last commit that changed a scope. */
 const STAMP_KEY = 'store.stamp';
 
@@ -71,6 +74,18 @@ interface ScopeMembersRow {
 interface MetaRow {
   key: string;
   value: string;
+}
+
+/** A scope while a commit changes it: the paths the batch names and their stored entries, as the batch applies. */
+interface Working<D> {
+  scope: ScopeKey;
+  paths: Set<string>;
+  row: ScopeRow | undefined;
+  coverage: Coverage;
+  entries: Map<string, Entry<D>>;
+  /** The entries to write. */
+  changed: Map<string, Entry<D>>;
+  touched: boolean;
 }
 
 const SCOPE_INDEX = '[author+homeserver+group]';
@@ -172,6 +187,97 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
     return scopeState(await entriesOf(row.id), coverage);
   }
 
+  /**
+   * Applies the batch's runs, then its record data, inside the commit's transaction. Each read goes out at once with
+   * the others and each row is written once, so the cost is the rows the batch names, never the round trips of its
+   * scopes one after another. Whether it changed a scope.
+   */
+  async function applyChanges(batch: StoreBatch<D>, stamp: number): Promise<boolean> {
+    const runs = batch.applyRuns ?? [];
+    const filled = batch.recordData ?? [];
+    if (runs.length === 0 && filled.length === 0) return false;
+    const working = new Map<string, Working<D>>();
+    const workingOf = (scope: ScopeKey): Working<D> => {
+      const id = scopeId(scope);
+      const known = working.get(id);
+      if (known !== undefined) return known;
+      const fresh: Working<D> = {
+        scope: scopeOf(scope),
+        paths: new Set(),
+        row: undefined,
+        coverage: [],
+        entries: new Map(),
+        changed: new Map(),
+        touched: false,
+      };
+      working.set(id, fresh);
+      return fresh;
+    };
+    for (const run of runs) {
+      const { paths: named } = workingOf(run);
+      for (const { path } of run.entries) named.add(path);
+    }
+    for (const { scope, path } of filled) workingOf(scope).paths.add(path);
+
+    const all = [...working.values()];
+    const rows = await Promise.all(all.map(({ scope }) => scopeRow(scope)));
+    const keys: PathKey[] = [];
+    const owners: Working<D>[] = [];
+    all.forEach((scope, i) => {
+      const row = rows[i];
+      scope.row = row;
+      scope.coverage = row?.coverage ?? [];
+      if (row === undefined) return;
+      for (const path of scope.paths) {
+        keys.push([row.id, path]);
+        owners.push(scope);
+      }
+    });
+    const values = keys.length === 0 ? [] : await paths.bulkGet(keys);
+    values.forEach((value, i) => {
+      const path = keys[i][1];
+      if (value !== undefined) owners[i].entries.set(path, unpackEntry(path, value));
+    });
+
+    for (const run of runs) {
+      const scope = workingOf(run);
+      const applied = applyRun(run, (path) => scope.entries.get(path), scope.coverage);
+      for (const entry of applied.changed) {
+        scope.entries.set(entry.path, entry);
+        scope.changed.set(entry.path, entry);
+      }
+      if (scope.row === undefined || applied.changed.length > 0 || !sameCoverage(scope.coverage, applied.coverage)) {
+        scope.touched = true;
+      }
+      scope.coverage = applied.coverage;
+    }
+    for (const { scope: key, path, cursor, data } of filled) {
+      const scope = workingOf(key);
+      // A scope neither stored nor made by the batch's runs has no record to fill.
+      if (scope.row === undefined && !scope.touched) continue;
+      const withFile = withData(scope.entries.get(path), cursor, data);
+      if (withFile === null) continue;
+      scope.entries.set(path, withFile);
+      scope.changed.set(path, withFile);
+      scope.touched = true;
+    }
+
+    const touched = all.filter((scope) => scope.touched);
+    const ids = await Promise.all(
+      touched.map(({ row, scope, coverage }) => row?.id ?? scopes.add({ ...scope, coverage, stamp })),
+    );
+    // Dexie types `bulkPut` keys as plain values, so compound keys go one `put` each. A put clones its row on the main
+    // thread as it is issued, so they go out a slice at a time: a large commit never holds the thread for long.
+    const writes = touched.flatMap(({ row, coverage, changed }, i) => [
+      ...(row === undefined ? [] : [() => scopes.put({ ...row, coverage, stamp })]),
+      ...[...changed.values()].map((entry) => () => paths.put(packEntry(entry, stamp), [ids[i], entry.path])),
+    ]);
+    for (let i = 0; i < writes.length; i += WRITE_SLICE) {
+      await Promise.all(writes.slice(i, i + WRITE_SLICE).map((write) => write()));
+    }
+    return touched.length > 0;
+  }
+
   async function commit(batch: StoreBatch<D>): Promise<number | null> {
     // Validate and copy before the transaction: a rejected batch never touches the database.
     const copy = structuredClone(batch);
@@ -182,7 +288,8 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
       const stateOfHomeserver = async (homeserver: string) =>
         homeserverStateOf((await homeserverStates.get(homeserver))?.state);
       const states = new Map<string, HomeserverState>();
-      for (const { homeserver } of copy.readAt ?? []) states.set(homeserver, await stateOfHomeserver(homeserver));
+      const read = await Promise.all((copy.readAt ?? []).map(({ homeserver }) => stateOfHomeserver(homeserver)));
+      (copy.readAt ?? []).forEach(({ homeserver }, i) => states.set(homeserver, read[i]));
       if (!readsCurrent(copy.readAt, (homeserver) => states.get(homeserver) ?? EMPTY_HOMESERVER_STATE)) return null;
       const stamp = Number((await meta.get(STAMP_KEY))?.value ?? '0') + 1;
       let stamped = false;
@@ -204,37 +311,7 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
         if (kept.length === 0) await scopes.delete(row.id);
         else await scopes.put({ ...row, coverage: kept, stamp });
       }
-      for (const run of copy.applyRuns ?? []) {
-        // Reads and writes only the rows of the run's own paths; a new scope has none to read.
-        const row = await scopeRow(run);
-        const stored = new Map<string, Entry<D>>();
-        if (row !== undefined) {
-          const values = await paths.bulkGet(run.entries.map((entry): PathKey => [row.id, entry.path]));
-          values.forEach((value, i) => {
-            const { path } = run.entries[i];
-            if (value !== undefined) stored.set(path, unpackEntry(path, value));
-          });
-        }
-        const applied = applyRun(run, (path) => stored.get(path), row?.coverage ?? []);
-        const changed =
-          row === undefined || applied.changed.length > 0 || !sameCoverage(row.coverage, applied.coverage);
-        if (!changed) continue;
-        stamped = true;
-        const id = row?.id ?? (await scopes.add({ ...scopeOf(run), coverage: applied.coverage, stamp }));
-        if (row !== undefined) await scopes.put({ ...row, coverage: applied.coverage, stamp });
-        // Dexie types `bulkPut` keys as plain values, so compound keys go one `put` each, all in flight at once.
-        await Promise.all(applied.changed.map((entry) => paths.put(packEntry(entry, stamp), [id, entry.path])));
-      }
-      for (const { scope, path, cursor, data } of copy.recordData ?? []) {
-        const row = await scopeRow(scope);
-        if (row === undefined) continue;
-        const value = await paths.get([row.id, path]);
-        const filled = withData(value === undefined ? undefined : unpackEntry(path, value), cursor, data);
-        if (filled === null) continue;
-        stamped = true;
-        await paths.put(packEntry(filled, stamp), [row.id, path]);
-        await scopes.put({ ...row, stamp });
-      }
+      if (await applyChanges(copy, stamp)) stamped = true;
       if (stamped) await meta.put({ key: STAMP_KEY, value: String(stamp) });
       await userHomeservers.bulkPut((copy.userHomeservers ?? []).map(({ user, value }) => ({ user, value })));
       for (const { homeserver, epoch } of copy.joinEpochs ?? []) {
@@ -257,22 +334,25 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
   const readScopes = (asked: readonly ScopeKey[]) =>
     db.transaction('r', [scopes, paths], () => Promise.all(asked.map(async (scope) => stateOf(await scopeRow(scope)))));
 
-  // One transaction, so a run and the epoch given with it come from the same state.
+  // One transaction, so a run and the epoch given with it come from the same state; its reads all in flight at once.
   const exportScopes = (asked: readonly ScopeKey[], { runs }: { runs: boolean }) =>
     db.transaction('r', [scopes, paths, homeserverStates], async () => {
       const out = emptyExport<D>();
-      for (const scope of asked) {
-        if (!out.homeservers.has(scope.homeserver)) {
-          const stored = await homeserverStates.get(scope.homeserver);
-          out.homeservers.set(scope.homeserver, homeserverStateOf(stored?.state));
-        }
-        const row = await scopeRow(scope);
-        if (row === undefined) continue;
+      const homeservers = [...new Set(asked.map(({ homeserver }) => homeserver))];
+      const [states, rows] = await Promise.all([
+        homeserverStates.bulkGet(homeservers),
+        Promise.all(asked.map(scopeRow)),
+      ]);
+      homeservers.forEach((homeserver, i) => out.homeservers.set(homeserver, homeserverStateOf(states[i]?.state)));
+      const read = await Promise.all(rows.map((row) => (runs && row !== undefined ? stampedOf(row.id) : null)));
+      asked.forEach((scope, i) => {
+        const row = rows[i];
+        if (row === undefined) return;
         const id = scopeId(scope);
         out.coverage.set(id, row.coverage);
         out.stamps.set(id, row.stamp ?? 0);
-        if (!runs) continue;
-        const stamped = await stampedOf(row.id);
+        const stamped = read[i];
+        if (stamped === null) return;
         out.runs.set(
           id,
           runsOfScope(
@@ -284,7 +364,7 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
           ),
         );
         out.written.set(id, new Map(stamped.map(({ entry, stamp }) => [entry.path, stamp])));
-      }
+      });
       return out;
     });
 
@@ -307,6 +387,10 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
       await commit({ deleteHomeservers: [{ homeserver, epoch }] });
     },
     readUserHomeserver: async (user) => (await userHomeservers.get(user))?.value ?? null,
+    readUserHomeservers: async (users) => {
+      const rows = await userHomeservers.bulkGet([...users]);
+      return new Map(rows.flatMap((row) => (row === undefined ? [] : [[row.user, row.value]])));
+    },
     writeUserHomeserver: async (user, value) => {
       await commit({ userHomeservers: [{ user, value }] });
     },

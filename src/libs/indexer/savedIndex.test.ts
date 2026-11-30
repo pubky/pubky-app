@@ -880,6 +880,7 @@ describe('saved index folder', () => {
         readHomeserverState: read(inner.readHomeserverState),
         readScopeMembers: read(inner.readScopeMembers),
         readUserHomeserver: read(inner.readUserHomeserver),
+        readUserHomeservers: read(inner.readUserHomeservers),
       };
       const a = device(w, 'wa', { store, domain: taggedDomain, limits: { deltaFoldBytes: 0 } });
       await a.sync();
@@ -956,6 +957,7 @@ describe('saved index folder', () => {
           readHomeserverState: read(inner.readHomeserverState),
           readScopeMembers: read(inner.readScopeMembers),
           readUserHomeserver: read(inner.readUserHomeserver),
+          readUserHomeservers: read(inner.readUserHomeservers),
         };
         const a = device(w, 'wa', { store, limits: { deltaFoldBytes: mayFold ? 0 : 48 * 1024 } });
         await a.sync();

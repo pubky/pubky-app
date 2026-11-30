@@ -350,6 +350,30 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       await expectScopeOf(store, META, [runOf(2, 5)]);
     });
 
+    it('applies the runs of one scope in a commit in order, then data on what those runs left', async () => {
+      const store = fresh();
+      const bob: ScopeKey = { ...META, author: 'bob' };
+      const runs = [runWith(0, 5, [rec('a', 3)]), runWith(5, 9, [rec('a', 8), tomb('b', 9)])];
+      const bare: Entry<Payload> = { kind: 'record', path: 'x', cursor: c(2) };
+
+      const stamp = await store.commit({
+        applyRuns: [...runs, runWith(0, 2, [bare], bob)],
+        recordData: [
+          { scope: bob, path: 'x', cursor: c(2), data: { n: 42 } },
+          // Replaced by the second run of the same commit: sets nothing.
+          { scope: META, path: 'a', cursor: c(3), data: { n: 7 } },
+          { scope: { ...META, author: 'carol' }, path: 'x', cursor: c(2), data: { n: 1 } },
+        ],
+      });
+
+      await expectScopeOf(store, META, runs);
+      await expectScopeOf(store, bob, [runWith(0, 2, [{ ...bare, data: { n: 42 } }], bob)]);
+      expect(await store.listScopes()).toHaveLength(2);
+      const exported = await store.exportScopes([META, bob], { runs: true });
+      expect([...exported.stamps.values()]).toEqual([stamp, stamp]);
+      expect(exported.written.get(scopeId(bob))).toEqual(new Map([['x', stamp]]));
+    });
+
     it('keeps homeserver state fields a patch leaves out, per homeserver', async () => {
       const store = fresh();
 
@@ -645,6 +669,13 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       expect(await store.readUserHomeserver('bob')).toEqual({ homeserver: null, resolvedAt: 5 });
       expect(await store.readUserHomeserver('carol')).toEqual({ homeserver: 'hs2', resolvedAt: 6 });
       expect(await store.readUserHomeserver('dave')).toBeNull();
+      expect(await store.readUserHomeservers(['carol', 'dave', 'bob'])).toEqual(
+        new Map([
+          ['carol', { homeserver: 'hs2', resolvedAt: 6 }],
+          ['bob', { homeserver: null, resolvedAt: 5 }],
+        ]),
+      );
+      expect(await store.readUserHomeservers([])).toEqual(new Map());
       expect(await store.readScopeMembers('alice')).toEqual(
         new Map([
           ['alice', 0],

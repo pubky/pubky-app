@@ -169,6 +169,8 @@ export interface IndexStore<D> {
   deleteHomeserver(homeserver: string, epoch: Epoch): Promise<void>;
   /** `null` when the user was never resolved. */
   readUserHomeserver(user: string): Promise<UserHomeserver | null>;
+  /** Each of the users ever resolved, in one read; a user never resolved is left out. */
+  readUserHomeservers(users: readonly string[]): Promise<Map<string, UserHomeserver>>;
   writeUserHomeserver(user: string, value: UserHomeserver): Promise<void>;
   /** `EMPTY_HOMESERVER_STATE` for a homeserver never written. */
   readHomeserverState(homeserver: string): Promise<HomeserverState>;

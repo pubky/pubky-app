@@ -189,6 +189,15 @@ export function createMemoryStore<D>(): IndexStore<D> {
       await commit({ deleteHomeservers: [{ homeserver, epoch }] });
     },
     readUserHomeserver: async (user) => structuredClone(userHomeservers.get(user) ?? null),
+    readUserHomeservers: async (users) =>
+      structuredClone(
+        new Map(
+          users.flatMap((user) => {
+            const value = userHomeservers.get(user);
+            return value === undefined ? [] : [[user, value]];
+          }),
+        ),
+      ),
     writeUserHomeserver: async (user, value) => {
       await commit({ userHomeservers: [{ user, value }] });
     },
