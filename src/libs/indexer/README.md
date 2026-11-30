@@ -160,10 +160,12 @@ files' marks and the verdicts, per homeserver, which runs apply, which wait and 
 apply under the store's own epoch. Marks the store's log already holds need no verdict: its own, one below it whose event the store holds,
 and for a homeserver never read, the mark the files give when they give one; when they give several, each is verified. A save writes the delta of what the writer's base
 lacks (`savedIndex.known.ts`). A fold, when the delta passes 48 KB, its oldest change is a day old or the folder has
-no `hot`, takes the WebDAV lock on `hot` (30 s, refreshed every 10 s), takes in `hot`, every other delta and the old
-packs, writes each pack whose authors changed under its own lock, then `hot`, then deletes the packs it took in that
-the new directory does not name and deltas of writers silent for 30 days. A file the listing shows, or a `hot` the last
-load found, that reads 404 stops the fold, and a delta's generation is stored before the delta is written. A fold that cannot finish writes the delta instead and never overwrites a file it
+no `hot`, takes the WebDAV lock on `hot` (30 s, refreshed every 10 s), takes in `hot`, every other delta and the packs
+of a layout it replaces, or every pack listed when `hot` is gone, writes each pack whose authors changed under its own
+lock (all of them after a reshard or without `hot`), then `hot`, then deletes the packs of the replaced layout and
+deltas of writers silent for 30 days. A pack the directory does not name stays: it holds nothing the named ones lack. A
+file the listing shows, or a `hot` the last load found, that reads 404 stops the fold, and a delta's generation is
+stored before the delta is written. A fold that cannot finish writes the delta instead and never overwrites a file it
 cannot read. Over the 200 MB budget each pack is trimmed to its share, data first, then windowed history, farthest hop
 first; the graph is never trimmed. Unsealed, the files are plain gzip under `/priv`: the homeserver's operator can read
 them and write runs every device of the user trusts.

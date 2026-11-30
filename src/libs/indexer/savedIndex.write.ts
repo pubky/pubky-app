@@ -360,8 +360,8 @@ export function createWriter<D>(params: WriterContext<D>) {
    * `hot`, then deletes what no file needs. The new base is what the files it wrote hold of each scope as read for
    * them, and what it took in of the others: whatever a commit adds after those reads goes into the next delta. `null`
    * when another writer folds. A file that reads as missing while the listing shows it, or `hot` while this device
-   * found it before (`hotKnown`), is one it cannot read; a pack is deleted only once the fold took it in: a 404 says
-   * nothing of what the folder holds.
+   * found it before (`hotKnown`), is one it cannot read. The only packs it deletes are those of a layout it replaced,
+   * each taken in and every bucket of the new layout written: a 404 says nothing of what the folder holds.
    */
   async function fold(state: SavedState, hotKnown: boolean): Promise<SavedState | null> {
     const f = await folderPath();
@@ -416,25 +416,18 @@ export function createWriter<D>(params: WriterContext<D>) {
       }
 
       const shards = part?.shards ?? 0;
-      /** The packs taken in, the only ones this fold may delete. */
-      const takenIn = new Set<string>();
-      /** Takes in a pack this fold may leave; one of the directory it cannot read stops the fold, a stray one stays. */
-      const takeInPack = async (path: string, named: boolean) => {
+      /** Takes in a pack; one the listing shows that it cannot read stops the fold, which would lose what it holds. */
+      const takeInPack = async (path: string) => {
         const [size, bucket] = path.slice(`${f}p/`.length).split('/').map(Number);
         await keepLock();
         const old = await readFile(path, isPackOf(size, bucket));
-        if (typeof old !== 'object') {
-          if (old !== 'missing' && named) throw new FoldRefused(path);
-          return;
-        }
-        await takeIn([old.model], checks, shared);
-        takenIn.add(path);
+        if (typeof old === 'object') await takeIn([old.model], checks, shared);
+        else if (old !== 'missing' || listed.has(path)) throw new FoldRefused(path);
       };
-      // Packs the listing shows that the directory does not name, as those of a folder whose hot is gone, go in before
-      // anything is written from the store.
-      const inDirectory = new Set((part?.packs ?? []).map(({ bucket }) => packPath(f, shards, bucket)));
-      for (const path of listing)
-        if (path.startsWith(`${f}p/`) && !inDirectory.has(path)) await takeInPack(path, false);
+      // Without `hot`, the packs the listing shows are all the folder holds besides the deltas: they go in before
+      // anything is written from the store, and the fold rewrites every pack. With `hot`, a pack it does not name holds
+      // nothing the named ones lack, and stays.
+      if (previous === null) for (const path of listing) if (path.startsWith(`${f}p/`)) await takeInPack(path);
       const hotBytes = hot === 'missing' ? 0 : hot.bytes;
       const whole = shards === 0 ? await hotOf(ms, { kind: 'hot', shards: 0, folded: [], packs: [], cut: [] }) : null;
       const wholeBytes = whole === null ? null : (await encodeIndexFile(whole.model)).length;
@@ -444,10 +437,9 @@ export function createWriter<D>(params: WriterContext<D>) {
       const directory = new Map<number, IndexFilePack>(
         reshard ? [] : (part?.packs ?? []).map((pack): [number, IndexFilePack] => [pack.bucket, pack]),
       );
-      if (reshard) {
-        // The old packs go once `hot` names the new ones: take them in first.
-        for (let bucket = 0; bucket < shards; bucket += 1) await takeInPack(packPath(f, shards, bucket), true);
-      }
+      /** The packs of the layout this fold replaces, taken in first, deleted once `hot` names the new ones. */
+      const replaced = reshard ? Array.from({ length: shards }, (_, bucket) => packPath(f, shards, bucket)) : [];
+      for (const path of replaced) await takeInPack(path);
       const base: KnownScopes = {};
       for (const scope of ms.scopes) {
         const known = shared[scopeId(scope)];
@@ -489,9 +481,7 @@ export function createWriter<D>(params: WriterContext<D>) {
       if (written.known !== null) Object.assign(base, written.known);
 
       // Each deletion removes only what the files written above hold, or what a crawl can read again.
-      for (const path of takenIn) {
-        if (next === 0 || !path.startsWith(`${f}p/${next}/`)) await files.delete(path).catch(() => undefined);
-      }
+      for (const path of replaced) await files.delete(path).catch(() => undefined);
       for (const { path, model: delta } of deltas) {
         if (delta.part.kind !== 'delta' || now() - delta.writtenAt <= params.expiryMs) continue;
         if (delta.part.gen <= (folded.get(delta.writer) ?? 0)) await deleteFolded(path, delta);
