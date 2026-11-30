@@ -107,7 +107,7 @@ export interface SavedIndexStatus {
 }
 
 export interface RuntimeStatus {
-  /** `syncing` while this tab runs a crawl or a fill, or has one due. */
+  /** `syncing` while this tab runs a crawl or a fill, or has one due, or its crawls wait for the saved index. */
   state: RuntimeState;
   seed: string | null;
   /** When the last scope sync of this tab finished without error (ms). */

@@ -488,14 +488,14 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     return { tail: topTailOf(await store.readCoverage(scope)), pages: done, events };
   }
 
-  function indexFilesOf(user: string, files: IndexFiles, timeoutMs: number): IndexFiles {
+  function indexFilesOf(user: string, files: IndexFiles, timeoutMs: number, signal?: AbortSignal): IndexFiles {
     const via =
       (priority: 'foreground' | 'background') =>
       async <T>(request: () => Promise<T>): Promise<T> => {
         // Queued with the crawl's requests to the homeserver stored for the owner; before one is, as on a new device
         // whose first requests these are, apart, since nothing else asks it yet.
         const homeserver = (await store.readUserHomeserver(user))?.homeserver ?? user;
-        return send(contextOf(undefined, priority), homeserver, 'index', timeoutMs, request);
+        return send(contextOf(signal, priority), homeserver, 'index', timeoutMs, request);
       };
     // A lock lives 30 s: refreshing and releasing it never waits behind a crawl.
     const behind = via('background');

@@ -1517,7 +1517,8 @@ describe('saved index in the runtime', () => {
     await until(() => b.runtime.status().lastSyncAt !== null, 'the first sync');
     expect(b.runtime.status().lastSyncAt).toBe(NOW + LOAD_WAIT_MS);
     expect(await servedAll(b.store, USERS)).toEqual(await servedAll(a.store, USERS));
-    expect(b.runtime.status()).toMatchObject({ state: 'syncing', savedIndex: { loadedFiles: 0, error: null } });
+    // A load the crawls no longer wait for runs beside them, as the packs do: nothing says it syncs.
+    expect(b.runtime.status()).toMatchObject({ state: 'idle', savedIndex: { loadedFiles: 0, error: null } });
 
     // Past its deadline the read fails, never tried again before the next scope sync reads the folder anew; the save
     // that waited for it runs.
@@ -1528,6 +1529,34 @@ describe('saved index in the runtime', () => {
     expect(held.reads).toBe(1);
     await b.time.advance(DEFAULT_RUNTIME_OPTIONS.syncIntervalMs);
     expect(held.reads).toBe(2);
+  });
+
+  it('drops the load of an account it switched away from: it is aborted, and writes nothing of the next one', async () => {
+    const w = world();
+    await savedDevice(w);
+    const { held, files, release } = heldHot(w);
+    const store = createMemoryStore<Post>();
+    const b = runtimeDevice(w, {}, store, files);
+    b.runtime.start('alice');
+    await until(() => held.reads === 1, "alice's load");
+
+    // Another account signs in while alice's `hot` hangs: its own folder holds another seed's files.
+    b.runtime.start('bob');
+    await until(() => held.reads === 2, "bob's load");
+    release();
+    await until(() => b.runtime.status().savedIndex?.ignoredFiles === 1, "bob's load");
+    await b.time.advance(LOAD_WAIT_MS);
+    await until(() => b.runtime.status().lastSyncAt !== null && b.runtime.status().state === 'idle', "bob's sync");
+
+    // Alice's load applied nothing and reported nothing: bob's scope never reaches alice.
+    expect(await store.listScopes()).not.toContainEqual(expect.objectContaining({ author: 'alice' }));
+    expect(b.runtime.status().savedIndex).toMatchObject({
+      loadedFiles: 0,
+      ignoredFiles: 1,
+      pendingFiles: 0,
+      error: null,
+    });
+    expect(b.runtime.status().seed).toBe('bob');
   });
 
   it('waits for no load read again after the first sync: a request runs while it hangs', async () => {
@@ -1768,6 +1797,8 @@ describe('saved index in the runtime', () => {
     const earlier = runtimeDevice(w);
     earlier.runtime.start('alice');
     await earlier.synced();
+    // Its save ends before its stop, which aborts every call of the folder.
+    await until(() => earlier.counts.writes === 1, 'its save');
     earlier.runtime.stop();
     let failing = true;
     const read = w.network.readEvents.bind(w.network);

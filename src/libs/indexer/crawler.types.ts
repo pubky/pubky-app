@@ -210,9 +210,9 @@ export interface Crawler {
    * The user's own index files, each call made to their homeserver like a request of the crawler: queued at its gate,
    * paced after a 429, under `timeoutMs`; a lock's calls ahead of crawls, others behind. A call answered 429 is tried
    * again once the gate opens its route, as a crawl request is; a failure is not: the files only speed things up, and
-   * what a load or save could not do runs again later.
+   * what a load or save could not do runs again later. An abort of `signal` ends every call at once.
    */
-  indexFilesOf(user: string, files: IndexFiles, timeoutMs: number): IndexFiles;
+  indexFilesOf(user: string, files: IndexFiles, timeoutMs: number, signal?: AbortSignal): IndexFiles;
   /**
    * Whether the homeserver's live log holds the mark's event at its cursor, as the restore check reads it: one
    * background stream read; rejects when the homeserver cannot be read.

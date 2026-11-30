@@ -176,7 +176,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
         : running !== null ||
             scoping !== null ||
             filling !== null ||
-            loadingIndex !== null ||
+            // A load the crawls no longer wait for runs beside them as the packs do, and changes nothing until it lands.
+            loading ||
             (canCrawl() && fillAhead())
           ? 'syncing'
           : lastError !== null
@@ -246,12 +247,14 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   });
 
   function savedIndexOf(current: string): Promise<SavedIndex | null> {
+    // A stop aborts every file call and check of this run's saved index.
+    const { signal } = controller;
     savedIndex ??= writerIdOf(store).then((writer) =>
       writer === null
         ? null
         : createSavedIndex({
             // Requests to the user's homeserver like any other: queued with the crawl's, paced after a 429.
-            files: crawler.indexFilesOf(current, inner.indexFiles, options.indexFileTimeoutMs),
+            files: crawler.indexFilesOf(current, inner.indexFiles, options.indexFileTimeoutMs, signal),
             store,
             domain,
             seed: current,
@@ -262,19 +265,24 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
             budget: options.fileBudgetBytes,
             expiryMs: options.writerExpiryMs,
             sealer: options.sealer,
-            markHolds: (homeserver, mark) => crawler.markHolds(homeserver, mark),
+            markHolds: (homeserver, mark) => crawler.markHolds(homeserver, mark, signal),
           }),
     );
     return savedIndex;
   }
 
-  /** Whether the files changed the store. Never rejects: a failure goes to the status. */
+  /**
+   * Whether the files changed the store. Never rejects: a failure goes to the status. What a run's load settles with
+   * after a `start` began another run is dropped, so an old account's load never writes the new one's state.
+   */
   async function loadIndex(current: string): Promise<boolean> {
+    const run = controller;
     try {
       const index = await savedIndexOf(current);
-      if (index === null) return false;
+      if (index === null || controller !== run) return false;
       // The crawls wait for `hot` and the deltas at most: the packs arrive beside them, each reported as it lands.
       const outcome = await index.load(announce);
+      if (controller !== run) return false;
       saved = {
         ...saved,
         loadedFiles: outcome.loaded,
@@ -290,11 +298,13 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
         dirty = true;
         scanDue = true;
       }
-      packing = loadPacks(index).finally(() => {
-        packing = null;
+      const packs: Promise<void> = loadPacks(index, run).finally(() => {
+        if (packing === packs) packing = null;
       });
+      packing = packs;
       return changed;
     } catch (error) {
+      if (controller !== run) return false;
       saved = { ...saved, error: asError(error) };
       loadAgain = true;
       return false;
@@ -302,9 +312,10 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   }
 
   /** Never rejects: a failure goes to the status, and the folder is read again after the next scope sync. */
-  async function loadPacks(index: SavedIndex): Promise<void> {
+  async function loadPacks(index: SavedIndex, run: AbortController): Promise<void> {
     try {
       const outcome = await index.loadPacks(announce);
+      if (controller !== run) return;
       const { loadedFiles, ignoredFiles, pendingFiles } = saved;
       saved = {
         ...saved,
@@ -319,6 +330,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
         scanDue = true;
       }
     } catch (error) {
+      if (controller !== run) return;
       saved = { ...saved, error: asError(error) };
       loadAgain = true;
     }
@@ -333,6 +345,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
    */
   function save(force: boolean, after: Promise<void> | null = null, mayFold = false): void {
     const current = seed;
+    const run = controller;
     if (!options.savedIndex || current === null || saving !== null) return;
     if (!force && lastSaveAt !== null && now() - lastSaveAt < options.saveMinIntervalMs) return;
     saving = (after ?? Promise.resolve())
@@ -340,13 +353,15 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       .then(() => loadingIndex)
       .then(() => packing)
       .then(async () => {
-        if (!dirty) return;
+        if (!dirty || controller !== run) return;
         dirty = false;
         try {
           await (await savedIndexOf(current))?.flush(mayFold);
+          if (controller !== run) return;
           lastSaveAt = now();
           saved = { ...saved, lastSavedAt: lastSaveAt, error: null };
         } catch (error) {
+          if (controller !== run) return;
           dirty = true;
           saved = { ...saved, error: asError(error) };
         }

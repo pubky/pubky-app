@@ -391,7 +391,10 @@ any size with one other device. It applies `hot` alone and reports it, so the vi
 deltas, once the checks of their marks below answer. The
 crawls wait for that load until it lands or `loadWaitMs` (3 s, a few healthy reads) passes, whichever comes first:
 with healthy files the first page needs no crawl, and a folder that hangs or fails delays the first sync by no more.
-Only a start's first sync waits: a load read again after a sync, as after a failed one, holds no crawl up.
+Only a start's first sync waits: a load read again after a sync, as after a failed one, holds no crawl up, and the
+status says `syncing` for a load only while the crawls wait for it. A `stop`, as an account switch makes, aborts every
+call and check of the run's saved index, and what a load or save of that run settles with afterwards changes nothing of
+the next run.
 A load that lands later merges with what the crawl wrote, and a load that changed the store starts a scope sync, which
 reads on from where the files leave the store. Where the crawl first read a homeserver meanwhile, it named that log
 itself; the files' marks are checked against it, as below, so neither side's runs go.
