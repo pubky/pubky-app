@@ -512,7 +512,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }],
       };
 
-      expect(await store.commit(stale)).toEqual({ stale: true, stamp: null });
+      expect(await store.commit(stale)).toEqual({ stale: true, stamp: null, removed: [] });
 
       await expectScopeOf(store, META, []);
       await expectScopeOf(store, hs2, [runOf(0, 2, hs2)]);
@@ -529,6 +529,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       expect(await store.commit({ readAt: current.readAt, applyRuns: [runOf(2, 4)] })).toEqual({
         stale: false,
         stamp: null,
+        removed: [],
       });
     });
 
@@ -538,21 +539,75 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       await store.commit({ applyRuns: [runOf(0, 4), runOf(0, 4, other)] });
       // A head inside the top range, its end included, continues it; one in a lower range or past the head does not.
       const continuing = (head: number, meta: RunMeta = META): StoreBatch<Payload> => ({
-        continues: [{ scope: meta, head: c(head) }],
+        continues: [{ scope: meta, at: c(head) }],
         applyRuns: [runOf(head, 9, meta)],
         visits: [{ author: 'alice', group: null, paths: [], kind: 'user', at: 1 }],
       });
-      expect(await store.commit(continuing(5))).toEqual({ stale: true, stamp: null });
+      expect(await store.commit(continuing(5))).toEqual({ stale: true, stamp: null, removed: [] });
       expect(await store.commit(continuing(2))).toMatchObject({ stale: false });
       await expectScopeOf(store, META, [runWith(0, 9, [rec('a', 9)])]);
 
-      await store.commit({ evictions: [{ scope: other, cutoff: c(10) }] });
-      expect(await store.commit(continuing(4, other))).toEqual({ stale: true, stamp: null });
+      expect(await store.commit({ evictions: [{ scope: other, cutoff: c(10) }] })).toMatchObject({ removed: [other] });
+      expect(await store.commit(continuing(4, other))).toEqual({ stale: true, stamp: null, removed: [] });
       await expectScopeOf(store, other, []);
       expect(await store.readVisits()).toEqual([{ author: 'alice', group: null, paths: [], kind: 'user', at: 1 }]);
       await store.commit({ applyRuns: [runOf(10, 12), runOf(0, 6, other)] });
       expect(await store.commit(continuing(4, other))).toMatchObject({ stale: false });
       await expectScopeOf(store, other, [runWith(0, 9, [rec('a', 9)], other)]);
+    });
+
+    it('changes nothing for a batch whose run continues a tail downwards once it is no longer the top range’s', async () => {
+      const store = fresh();
+      await store.commit({ applyRuns: [runOf(6, 9)] });
+      // A slice read below the stored tail 6: refused once the scope is gone, as after an eviction.
+      const below: StoreBatch<Payload> = { continues: [{ scope: META, at: c(6) }], applyRuns: [runOf(3, 6)] };
+      await store.commit({ evictions: [{ scope: META, cutoff: c(9) }] });
+      expect(await store.commit(below)).toEqual({ stale: true, stamp: null, removed: [] });
+      await expectScopeOf(store, META, []);
+      // A newer range read since that holds the tail takes it.
+      await store.commit({ applyRuns: [runOf(5, 12)] });
+      expect(await store.commit(below)).toMatchObject({ stale: false });
+      await expectScopeOf(store, META, [runWith(3, 12, [rec('a', 12)])]);
+    });
+
+    it('changes nothing for a batch made on members that are no longer the stored ones', async () => {
+      const store = fresh();
+      const empty = new Map<string, number>();
+      const published = new Map([
+        ['alice', 0],
+        ['bob', 1],
+      ]);
+      const made: StoreBatch<Payload> = {
+        readMembers: { seed: 'alice', members: empty },
+        applyRuns: [runOf(0, 4)],
+        scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }],
+      };
+      await store.commit({ scopeMembers: [{ seed: 'alice', members: published }] });
+      expect(await store.commit(made)).toEqual({ stale: true, stamp: null, removed: [] });
+      expect(await store.readScopeMembers('alice')).toEqual(published);
+      await expectScopeOf(store, META, []);
+      expect(await store.commit({ ...made, readMembers: { seed: 'alice', members: published } })).toMatchObject({
+        stale: false,
+      });
+      expect(await store.readScopeMembers('alice')).toEqual(new Map([['alice', 0]]));
+    });
+
+    it('reports the scopes a commit removed whole, and none a run of the same batch wrote again', async () => {
+      const store = fresh();
+      const hs2: RunMeta = { ...META, homeserver: 'hs2' };
+      const bob: RunMeta = { ...META, author: 'bob' };
+      await store.commit({ applyRuns: [runOf(0, 4), runOf(0, 4, hs2), runOf(0, 4, bob)] });
+      expect(await store.commit({ evictions: [{ scope: META, cutoff: c(2) }] })).toMatchObject({ removed: [] });
+      const dropped = await store.commit({
+        deleteHomeservers: [{ homeserver: 'hs2', epoch: 'r5.a' }],
+        evictions: [{ scope: META, cutoff: c(9) }],
+      });
+      expect(sortedScopes(dropped.removed)).toEqual(sortedScopes([META, hs2]));
+      const again = await store.commit({
+        deleteHomeservers: [{ homeserver: 'hs1', epoch: 'r6.a' }],
+        applyRuns: [runOf(0, 2, bob)],
+      });
+      expect(again.removed).toEqual([]);
     });
 
     it('keeps a visit per author and group at its latest time, and ends one unless asked for since', async () => {

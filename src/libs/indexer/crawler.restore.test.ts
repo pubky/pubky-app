@@ -15,6 +15,7 @@ import {
   servedData,
   testDomain,
 } from './crawler.fixtures';
+import { MAX_CURSOR } from './cursor';
 import { restoreEpoch } from './epoch';
 import { FakeNetwork, isMarkCheck } from './fakeNetwork';
 import type { Entry } from './indexer.types';
@@ -153,6 +154,70 @@ describe('operations racing over one homeserver', () => {
     for (const { scope } of await everything(store)) {
       for (const [path, entry] of scope.entries) if (path.startsWith(POSTS)) expect(entry.cursor).toBe(live.get(path));
     }
+  });
+
+  it('keeps no backfill page read below a range evicted meanwhile, and reads the newest slice instead', async () => {
+    const { network, store, crawlerOf } = harness({ sliceLimit: 4 });
+    network.addHomeserver('hs1').addUser('alice', 'hs1');
+    Array.from({ length: 10 }, (_, i) => network.putJson('alice', postPath((60 - i) * DAY_MS), { i }));
+    network.putJson('alice', postPath(2 * DAY_MS), { text: 'recent' });
+    const { transport, asked, release } = holding(
+      network,
+      ({ limit, reverse, users }) => limit === 4 && reverse && users.every(({ cursor }) => cursor !== null),
+    );
+    const crawler = crawlerOf(transport);
+    await crawler.syncScope('alice');
+    const scope = { author: 'alice', homeserver: 'hs1', group: ACTIVITY };
+
+    // Its page is read below the top range's tail; then a sweep evicts the scope and a newer post lands.
+    const backfill = crawler.backfill('alice', ACTIVITY, 1);
+    await until(() => asked.length > 0, 'the backfill page');
+    await store.commit({ evictions: [{ scope, cutoff: MAX_CURSOR }] });
+    network.putJson('alice', postPath(DAY_MS), { text: 'newer' });
+    release();
+    await backfill;
+
+    // The page alone would be the top range, its head below the newest post.
+    const newest = [...network.liveOf('alice', [POSTS]).values()].reduce((a, b) => (a > b ? a : b));
+    expect((await store.readScope(scope)).trusted?.head).toBe(newest);
+  });
+
+  it('evicts none of the members a scope sync published while a visit that ends another was made on fewer', async () => {
+    const { network, store } = harness();
+    network.addHomeserver('hs1');
+    for (const user of ['alice', 'bob', 'carol', 'dave', 'erin']) network.addUser(user, 'hs1');
+    network.put('alice', `${FOLLOWS}bob`);
+    for (const user of ['bob', 'carol', 'dave', 'erin']) network.putJson(user, postPath(DAY_MS), { text: user });
+    const crawler = createCrawler<Post>({
+      transport: network,
+      store,
+      domain: testDomain,
+      now: () => NOW,
+      sleep: async () => undefined,
+      visitLimits: { user: 1 },
+    });
+    await crawler.syncScope('alice');
+    await crawler.visit('alice', [{ author: 'dave', group: null, paths: [], kind: 'user', at: NOW }]);
+    await crawler.syncUsers(['dave']);
+    // alice follows carol: a scope sync reads her and publishes her after a visit ending dave's read the members, before
+    // it lists the stored scopes.
+    network.put('alice', `${FOLLOWS}carol`);
+    const list = store.listScopes.bind(store);
+    let raced = false;
+    store.listScopes = async () => {
+      if (!raced) {
+        raced = true;
+        await crawler.syncScope('alice');
+      }
+      return list();
+    };
+
+    await crawler.visit('alice', [{ author: 'erin', group: null, paths: [], kind: 'user', at: NOW + 1 }]);
+
+    expect(raced).toBe(true);
+    const authors = new Set((await store.listScopes()).map(({ author }) => author));
+    expect(authors.has('carol')).toBe(true);
+    expect(authors.has('dave')).toBe(false);
   });
 
   it("keeps nothing of a scope sync's read in flight when another operation finds the homeserver restored", async () => {

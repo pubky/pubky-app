@@ -145,22 +145,18 @@ describe('createIndexerRuntime loop', () => {
     const network = new GatedNetwork();
     const w = world(network);
     w.network.addUser('erin', 'hs1');
-    // The first run's last commit of its members waits until the next run has started.
+    // The first run's last commit, of who is served, waits until the next run has started.
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    let commits = 0;
     let held = false;
     const store = {
       ...w.store,
       commit: async (batch: Parameters<typeof w.store.commit>[0]) => {
-        if (batch.scopeMembers?.[0]?.seed === 'alice') {
-          commits += 1;
-          if (commits === 2) {
-            held = true;
-            await gate;
-          }
+        if (!held && batch.readMembers?.seed === 'alice' && batch.evictions !== undefined) {
+          held = true;
+          await gate;
         }
         return w.store.commit(batch);
       },
@@ -564,6 +560,36 @@ describe('createIndexerRuntime visits', () => {
     expect(authors.has('carol')).toBe(false);
     expect(authors.has('dave')).toBe(true);
     expect((await w.store.readVisits()).map(({ author }) => author)).toEqual(['dave']);
+  });
+});
+
+describe('createIndexerRuntime restores', () => {
+  it('forgets the visits a restore dropped, so the next ensure loads them again at once', async () => {
+    const w = world();
+    // Posts bob deleted, which a rebuilt log no longer holds: its cursors restart lower.
+    for (let i = 0; i < 5; i += 1) {
+      w.network.putJson('bob', postPath(2 * DAY_MS + i), { text: 'gone' });
+      w.network.del('bob', postPath(2 * DAY_MS + i));
+    }
+    const { runtime, state } = runtimeOf(w);
+    const changes: StoreChange[] = [];
+    runtime.onChange((change) => changes.push(change));
+    runtime.start('alice');
+    await settle();
+    await runtime.ensureUser('carol');
+    expect((await w.store.listScopes()).some(({ author }) => author === 'carol')).toBe(true);
+
+    // The log is rebuilt; the next scope sync finds it so and drops everything stored for hs1.
+    w.network.restore('hs1');
+    await w.time.advance(INTERVAL);
+    await w.time.advance(DEBOUNCE);
+
+    expect(changes.flatMap((change) => change.forgotten ?? []).map(({ author }) => author)).toContain('carol');
+    const mark = state.reads.length;
+    await runtime.ensureUser('carol');
+    expect(crawlOrder(state.reads.slice(mark))).toEqual(['carol']);
+    expect((await w.store.listScopes()).some(({ author }) => author === 'carol')).toBe(true);
+    runtime.stop();
   });
 });
 

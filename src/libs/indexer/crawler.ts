@@ -11,14 +11,13 @@ import {
 import {
   contextOf,
   type Counter,
-  fromHead,
-  headOf,
   ONE,
   type OperationContext,
   readAtOf,
   readStateOf,
   StaleReadError,
   topTailOf,
+  whole,
 } from './crawler.context';
 import { createFill } from './crawler.fill';
 import { createRequests } from './crawler.request';
@@ -38,11 +37,11 @@ import { CURSOR_ZERO, MAX_CURSOR } from './cursor';
 import type { PathGroup } from './domain.types';
 import { contactEpoch, type Epoch, NO_EPOCH, restoreEpoch } from './epoch';
 import { HomeserverUnreachableError, IndexerError, InvalidIndexInputError } from './indexer.errors';
-import type { Cursor, Run } from './indexer.types';
+import type { Coverage, Cursor, Run } from './indexer.types';
 import { readForward } from './paging';
 import { foldEvents } from './run';
-import { isLogName, isMarkEvent, isVerifiable, scopeOf, visitKey } from './store.helpers';
-import type { Continuation, HighWater, MarkVerdict, StoreBatch, Visit } from './store.types';
+import { isLogName, isMarkEvent, isVerifiable, sameMembers, scopeId, scopeOf, visitKey } from './store.helpers';
+import type { Continuation, HighWater, MarkVerdict, ScopeKey, StoreBatch, Visit } from './store.types';
 import type { IndexFiles } from './transport.types';
 import { endedVisits, unservedScopes } from './visits';
 
@@ -60,10 +59,13 @@ const BACKFILL_CHECK_MS = 30 * 1000;
 const changesServed = (run: Run<unknown>, storedHead: Cursor | null): boolean =>
   run.entries.length > 0 || (storedHead !== null && run.tail !== storedHead);
 
-const sameMembers = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean =>
-  a.size === b.size && [...b].every(([user, hop]) => a.get(user) === hop);
-
 const endOf = ({ author, group, at }: Visit) => ({ author, group, at });
+
+const byId = (scopes: readonly ScopeKey[]): ScopeKey[] => [
+  ...new Map(scopes.map((scope): [string, ScopeKey] => [scopeId(scope), scope])).values(),
+];
+
+const NO_MEMBERS: ReadonlyMap<string, number> = new Map();
 
 /** The users by the homeserver they resolved to; a user who resolved to none is left out. */
 function grouped(homeserverOf: ReadonlyMap<string, string | null>) {
@@ -129,14 +131,17 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   };
 
   /**
-   * Commits the batch and reports the change, with whether it stored records without the files they need; false, with
-   * nothing changed, when the batch is stale.
+   * Commits the batch and reports the change, with whether it stored records without the files they need, and every
+   * scope the commit removed as forgotten, whatever removed it; false, with nothing changed, when the batch is stale.
    */
   async function commit(batch: StoreBatch<D>, change: StoreChange): Promise<boolean> {
-    if ((await store.commit(batch)).stale) return false;
+    const { stale, removed } = await store.commit(batch);
+    if (stale) return false;
     const filesLeft = fill.noteRuns(batch.applyRuns ?? []);
-    if (change.scopes.length === 0 && change.seeds.length === 0) return true;
-    for (const listener of commitListeners) listener(change, filesLeft);
+    const reported =
+      removed.length === 0 ? change : { ...change, scopes: byId([...change.scopes, ...removed]), forgotten: removed };
+    if (reported.scopes.length === 0 && reported.seeds.length === 0) return true;
+    for (const listener of commitListeners) listener(reported, filesLeft);
     return true;
   }
 
@@ -193,9 +198,11 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     const verdict = await verify(ctx, homeserver, highWater);
     if (verdict === 'unanswered') throw new HomeserverUnreachableError(homeserver);
     if (verdict === 'holds') return;
-    const scopes = (await store.listScopes()).filter((scope) => scope.homeserver === homeserver);
     const epoch = restoreEpoch(ctx.epochs.get(homeserver) ?? NO_EPOCH, now());
-    await commit({ ...readAtOf(ctx, homeserver), deleteHomeservers: [{ homeserver, epoch }] }, { scopes, seeds: [] });
+    await commit(
+      { ...readAtOf(ctx, homeserver), deleteHomeservers: [{ homeserver, epoch }] },
+      { scopes: [], seeds: [] },
+    );
     // Read again: the deletion that started it may be another operation's, which found the restore first.
     ctx.epochs.set(homeserver, (await store.readHomeserverState(homeserver)).epoch);
     // The clock went with the log: the times of the old cursors say nothing about the new ones.
@@ -234,15 +241,6 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       ctx.checked.set(homeserver, check);
     }
     return check;
-  }
-
-  /** The stored head of each user in the group, in batch order, `null` for a user with nothing stored. */
-  async function storedHeads(homeserver: string, group: PathGroup, users: readonly string[]) {
-    const heads = new Map<string, Cursor | null>();
-    for (const user of users) {
-      heads.set(user, headOf(await store.readCoverage({ author: user, homeserver, group: group.id })));
-    }
-    return heads;
   }
 
   /** Commits runs read from the homeserver; a stale commit ends the operation's reads of it (`untilStale`). */
@@ -294,7 +292,10 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     return { value: second, ctx: again };
   }
 
-  /** Reads one batch forward from its tails and commits the run of each user that moved, with the new high water. */
+  /**
+   * Reads one batch forward from its tails and commits the run of each user that moved, with the new high water. A run
+   * from above the stream start continues the stored range its tail lies in.
+   */
   async function crawlBatch(
     ctx: OperationContext,
     homeserver: string,
@@ -311,8 +312,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       if (head <= tail) continue;
       const scope = { author, homeserver, group: group.id };
       runs.push(foldEvents<D>(scope, tail, head, events.get(author) ?? []));
-      const from = stored.get(author) ?? null;
-      if (from !== null) continues.push({ scope, head: from });
+      if (tail > CURSOR_ZERO) continues.push({ scope, at: tail });
     }
     await attachBodies(ctx, runs);
     const scopes = runs.filter((run) => changesServed(run, stored.get(run.author) ?? null)).map(scopeOf);
@@ -323,18 +323,22 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     );
   }
 
-  /** Crawls the group for the users batch by batch, each from the tail `tailOf` gives for its stored head. */
+  /** Crawls the group for the users batch by batch, each from the tail `tailOf` gives for its stored coverage. */
   async function syncGroup(
     ctx: OperationContext,
     homeserver: string,
     group: PathGroup,
     users: readonly string[],
-    tailOf: (head: Cursor | null) => Cursor,
+    tailOf: (coverage: Coverage) => Cursor,
   ) {
     for (const batch of chunks(users, options.batchSize)) {
-      const heads = await storedHeads(homeserver, group, batch);
+      const heads = new Map<string, Cursor | null>();
       const tails = new Map<string, Cursor>();
-      for (const [user, head] of heads) tails.set(user, tailOf(head));
+      for (const user of batch) {
+        const coverage = await store.readCoverage({ author: user, homeserver, group: group.id });
+        heads.set(user, coverage.length === 0 ? null : coverage[coverage.length - 1].head);
+        tails.set(user, tailOf(coverage));
+      }
       await crawlBatch(ctx, homeserver, group, tails, heads);
     }
   }
@@ -342,7 +346,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   /** Whether the full groups of the users were read whole. */
   function syncFull(ctx: OperationContext, homeserver: string, users: readonly string[]): Promise<boolean> {
     return onHomeserver(ctx, homeserver, async () => {
-      for (const group of fullGroups) await syncGroup(ctx, homeserver, group, users, fromHead);
+      for (const group of fullGroups) await syncGroup(ctx, homeserver, group, users, whole);
     });
   }
 
@@ -456,35 +460,55 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   }
 
   /**
-   * Commits the change of who is served, `members` the seed's and `kept` the visits, ending `ended`, with the eviction
-   * of every stored scope that then serves nobody, whatever wrote it. A scope committed between the read of the stored
-   * ones and the commit waits for the next.
+   * Commits the batch `plan` makes of the seed's stored members, made on them: a commit that changed them since the
+   * read refuses it, and `plan` makes it again of what that commit left. `null` from `plan` commits nothing.
    */
-  async function serve(
+  async function onMembers(
     seed: string | null,
-    members: ReadonlyMap<string, number>,
-    { kept, ended }: { kept: readonly Visit[]; ended: readonly Visit[] },
-    batch: StoreBatch<D>,
-    seeds: string[],
+    plan: (stored: ReadonlyMap<string, number>) => Promise<{ batch: StoreBatch<D>; change: StoreChange } | null>,
   ): Promise<void> {
-    const users = new Set([...(seed === null ? [] : [seed]), ...members.keys()]);
-    const forgotten = unservedScopes(await store.listScopes(), users, kept, groupIds);
-    await commit(
-      {
-        ...batch,
-        // Every cursor is at or below the largest one, so the eviction drops each scope whole.
-        evictions: forgotten.map((scope) => ({ scope, cutoff: MAX_CURSOR })),
-        endVisits: ended.map(endOf),
-      },
-      { scopes: forgotten, seeds, ...(forgotten.length === 0 ? {} : { forgotten }) },
-    );
+    for (;;) {
+      const stored = seed === null ? NO_MEMBERS : await store.readScopeMembers(seed);
+      const planned = await plan(stored);
+      if (planned === null) return;
+      const batch = seed === null ? planned.batch : { ...planned.batch, readMembers: { seed, members: stored } };
+      if (await commit(batch, planned.change)) return;
+    }
+  }
+
+  /**
+   * Commits who is served, the seed's members `membersOf` makes of the stored ones and the visits with `added`, ending
+   * those past their limit or age, with the eviction of every stored scope that then serves nobody, whatever wrote it.
+   * A scope committed between the read of the stored ones and the commit waits for the next.
+   */
+  function serve(
+    seed: string | null,
+    membersOf: (stored: ReadonlyMap<string, number>) => ReadonlyMap<string, number>,
+    added: readonly Visit[],
+  ): Promise<void> {
+    return onMembers(seed, async (stored) => {
+      const members = membersOf(stored);
+      const { kept, ended } = await visitsAfter(added);
+      const users = new Set([...(seed === null ? [] : [seed]), ...members.keys()]);
+      const unserved = unservedScopes(await store.listScopes(), users, kept, groupIds);
+      // Announced only when they differ from the stored ones, whatever this sync published before.
+      const changed = seed === null || sameMembers(stored, members) ? null : seed;
+      return {
+        batch: {
+          visits: [...added],
+          // Every cursor is at or below the largest one, so the eviction drops each scope whole.
+          evictions: unserved.map((scope) => ({ scope, cutoff: MAX_CURSOR })),
+          endVisits: ended.map(endOf),
+          ...(changed === null ? {} : { scopeMembers: [{ seed: changed, members }] }),
+        },
+        change: { scopes: [], seeds: changed === null ? [] : [changed] },
+      };
+    });
   }
 
   async function visit(seed: string | null, visits: readonly Visit[]): Promise<void> {
-    const after = await visitsAfter(visits);
-    const batch = { visits: [...visits] };
-    if (after.ended.length === 0) await store.commit(batch);
-    else await serve(seed, seed === null ? new Map() : await store.readScopeMembers(seed), after, batch, []);
+    if ((await visitsAfter(visits)).ended.length === 0) await store.commit({ visits: [...visits] });
+    else await serve(seed, (stored) => stored, visits);
   }
 
   async function syncScope(seed: string, signal?: AbortSignal): Promise<SyncResult> {
@@ -493,14 +517,13 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     failed.clear();
     changed();
 
-    const before = await store.readScopeMembers(seed);
-    let written: ReadonlyMap<string, number> = before;
-    /** Commits the members when they differ from the stored ones. */
-    const publish = async (next: ReadonlyMap<string, number>) => {
-      if (sameMembers(written, next)) return;
-      await commit({ scopeMembers: [{ seed, members: next }] }, { scopes: [], seeds: [seed] });
-      written = next;
-    };
+    /** Adds the members to the stored ones, when any is new or nearer. */
+    const publish = (members: ReadonlyMap<string, number>) =>
+      onMembers(seed, async (stored) => {
+        const next = new Map([...stored, ...members]);
+        if (sameMembers(stored, next)) return null;
+        return { batch: { scopeMembers: [{ seed, members: next }] }, change: { scopes: [], seeds: [seed] } };
+      });
     // A change of the excluded users applies from the next sync on, never halfway through one.
     const skipped = excluded;
 
@@ -545,7 +568,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           throwIfAborted(signal);
           // The hop's graph names the next one: they join the stored members at once, so answers grow during a first
           // sync, the seed's as soon as its profile and follows are in. None leaves before the sync ends.
-          await publish(new Map([...before, ...members]));
+          await publish(members);
           frontier = next;
         }
       } finally {
@@ -559,8 +582,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     throwIfAborted(signal);
     // The members replace the stored ones, and whatever is stored that neither they nor a visit need goes with them:
     // a member who left, and anything another writer brought in since the last sync.
-    const seeds = sameMembers(written, members) ? [] : [seed];
-    await serve(seed, members, await visitsAfter([]), { scopeMembers: [{ seed, members }] }, seeds);
+    await serve(seed, () => members, []);
     return { members, failedHomeservers: [...ctx.failed], unresolvedUsers: [...ctx.unresolved] };
   }
 
@@ -601,7 +623,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           const homeserver = homeserverOf.get(author) ?? null;
           if (homeserver === null || !readable.has(homeserver)) return;
           const leaf: PathGroup = { id: group, paths: [...paths], history: 'full' };
-          await onHomeserver(op, homeserver, () => syncGroup(op, homeserver, leaf, [author], fromHead));
+          await onHomeserver(op, homeserver, () => syncGroup(op, homeserver, leaf, [author], whole));
         }),
       );
     });

@@ -19,7 +19,7 @@ import {
 } from './crawler.fixtures';
 import { CURSOR_ZERO } from './cursor';
 import type { Domain } from './domain.types';
-import { restoreEpoch } from './epoch';
+import { contactEpoch, restoreEpoch } from './epoch';
 import { FakeIndexFiles, FakeNetwork, isMarkCheck } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
 import { HomeserverUnreachableError, RateLimitedError } from './indexer.errors';
@@ -2501,6 +2501,115 @@ describe('saved index and who is served', () => {
     expect(hot.members.map(({ user }) => user)).toEqual(['alice']);
     expect(authorsOf(hot.runs)).toEqual(['alice']);
     next.runtime.stop();
+  });
+
+  /**
+   * bob follows 60 users, so his graph lives in a pack and not in `hot`. b syncs, bob follows dave, a syncs and folds,
+   * bob follows erin, a syncs and writes a delta that holds only the newest part of bob's graph. b, last synced before
+   * dave, starts again: its store holds bob's graph below dave and the delta's part above, a gap between.
+   */
+  async function graphInPackAndDelta() {
+    const w = world({ alice: 2, bob: 3, carol: 4 }, 60);
+    const limits = { ...PACKED, hotMaxBytes: 1000, packSplitBytes: 100_000 };
+    const a = device(w, 'wa', { limits });
+    const b = device(w, 'wb', { limits });
+    await a.sync();
+    await b.sync();
+    for (const user of ['dave', 'erin'])
+      w.network.addUser(user, 'hs1').putJson(user, postPath(HOUR_MS), { text: user });
+    w.network.put('bob', `${FOLLOWS}dave`);
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    expect(
+      (await decoded(w.files, hotPath(FOLDER))).runs.some(({ author, group }) => author === 'bob' && group === GRAPH),
+    ).toBe(false);
+    w.network.put('bob', `${FOLLOWS}erin`);
+    await a.sync();
+    expect(await a.flush(false)).toBe('delta');
+    const part = (await decoded(w.files, deltaPath(FOLDER, 'wa'))).runs.find(
+      ({ author, group }) => author === 'bob' && group === GRAPH,
+    );
+    expect(part?.tail).toBeGreaterThan(CURSOR_ZERO);
+    const users = [...USERS, 'dave', 'erin', ...Array.from({ length: 60 }, (_, i) => `u${i}`)].sort();
+    return { w, a, b, users, limits };
+  }
+
+  it('reads a graph whole whose older part waits in a pack, so no member reached through it leaves', async () => {
+    const { w, b, users, limits } = await graphInPackAndDelta();
+    const evicted: ScopeKey[] = [];
+    const inner = b.store.commit.bind(b.store);
+    b.store.commit = async (batch) => {
+      evicted.push(...(batch.evictions ?? []).map(({ scope }) => scope));
+      return inner(batch);
+    };
+    b.restart();
+    await b.loadFirst();
+
+    await b.sync();
+
+    expect(evicted).toEqual([]);
+    expect([...(await b.store.readScopeMembers('alice')).keys()].sort()).toEqual(users);
+    expect(await servedAll(b.store, users)).toEqual(truthOf(w.network, users));
+    // The pack lands after, and the fold that follows keeps everyone in the folder.
+    await b.loadPacks();
+    w.clock.now += 1;
+    expect(await b.flush()).toBe('folded');
+    expect((await decoded(w.files, hotPath(FOLDER))).members.map(({ user }) => user).sort()).toEqual(users);
+    const c = device(w, 'wc', { limits });
+    await c.load();
+    expect(await servedAll(c.store, users)).toEqual(truthOf(w.network, users));
+  });
+
+  it('reads a graph whole whose older part waits in a pack that never arrives', async () => {
+    const { w, users } = await graphInPackAndDelta();
+    const files = w.files.with({
+      read: async (path) => {
+        if (path.includes('/p/')) throw new RateLimitedError('hs1');
+        return w.files.read(path);
+      },
+    });
+    const c = device(w, 'wc', { files, limits: { ...PACKED, hotMaxBytes: 1000, packSplitBytes: 100_000 } });
+    expect((await c.load()).packs.pending).toBeGreaterThan(0);
+
+    await c.sync();
+
+    expect([...(await c.store.readScopeMembers('alice')).keys()].sort()).toEqual(users);
+    expect(await servedAll(c.store, users)).toEqual(truthOf(w.network, users));
+  });
+
+  it('keeps the members a first sync published while a load read none, the load planning again on them', async () => {
+    const w = world();
+    const a = device(w, 'wa', { limits: { deltaFoldBytes: 0 } });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    // alice follows dave after the fold: hot does not name him.
+    w.network.addUser('dave', 'hs1').putJson('dave', postPath(HOUR_MS), { text: 'dave' });
+    w.network.put('alice', `${FOLLOWS}dave`);
+
+    const b = device(w, 'wb');
+    // The sync named the log before the load read its plan, so the plan stays current.
+    await b.store.commit({ homeserverStates: [{ homeserver: 'hs1', patch: { epoch: contactEpoch(NOW) } }] });
+    const inner = b.store.commit.bind(b.store);
+    const writes: string[][] = [];
+    let raced = false;
+    b.store.commit = async (batch) => {
+      // The load read no member; the sync's first publish lands before the load commits.
+      if (!raced && batch.applyRuns !== undefined && batch.scopeMembers !== undefined) {
+        raced = true;
+        await b.sync();
+      }
+      const committed = await inner(batch);
+      if (!committed.stale) for (const { members } of batch.scopeMembers ?? []) writes.push([...members.keys()].sort());
+      return committed;
+    };
+    await b.loadFirst();
+
+    expect(raced).toBe(true);
+    const members = ['alice', 'bob', 'carol', 'dave'];
+    expect([...(await b.store.readScopeMembers('alice')).keys()].sort()).toEqual(members);
+    // No write after the sync's drops dave, and the load wrote none over it.
+    expect(writes[writes.length - 1]).toEqual(members);
+    expect(await servedAll(b.store, members)).toEqual(truthOf(w.network, members));
   });
 
   it('loads no one a scope sync dropped in the next session of the runtime', async () => {

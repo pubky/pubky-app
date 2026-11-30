@@ -13,10 +13,10 @@ import type { Requests } from './crawler.request';
 import type { CrawlerOptions, StoreChange } from './crawler.types';
 import { CURSOR_ZERO } from './cursor';
 import type { Domain, PathGroup } from './domain.types';
-import type { Cursor, Run } from './indexer.types';
+import type { Coverage, Cursor, Run } from './indexer.types';
 import { foldEvents } from './run';
 import { scopeOf } from './store.helpers';
-import type { IndexStore, ScopeKey, StoreBatch } from './store.types';
+import type { Continuation, IndexStore, ScopeKey, StoreBatch } from './store.types';
 import { buildTimeTable, cursorAt, estimateMs, type TimeSample } from './timeTable';
 import type { AuthoredStreamEvent } from './transport.types';
 
@@ -65,9 +65,12 @@ interface NewestFirstPlan {
   cap: Held;
 }
 
-/** Users' events to commit newest first, each user's in their range `(tail, top]`. */
+/**
+ * Users' events to commit newest first, each user's in their range `(tail, top]`, which `joins` the stored range below
+ * whose tail `top` is, unless `top` is the newest event read of them.
+ */
 interface Below {
-  ranges: ReadonlyMap<string, { top: Cursor; tail: Cursor }>;
+  ranges: ReadonlyMap<string, { top: Cursor; tail: Cursor; joins: boolean }>;
   events: readonly AuthoredStreamEvent[];
 }
 
@@ -84,7 +87,7 @@ export interface WindowDeps<D> {
     homeserver: string,
     group: PathGroup,
     users: readonly string[],
-    tailOf: (head: Cursor | null) => Cursor,
+    tailOf: (coverage: Coverage) => Cursor,
   ) => Promise<void>;
   commitRuns: (homeserver: string, batch: StoreBatch<D>, change: StoreChange) => Promise<void>;
 }
@@ -182,6 +185,8 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     interface Batch {
       /** Per user, the head of the range still to commit. */
       tops: Map<string, Cursor>;
+      /** Users whose head still to commit is their newest event read, above anything stored. */
+      newest: Set<string>;
       /** Users whose read has not stopped yet. */
       reading: Set<string>;
       /** Per user whose read stopped, where. */
@@ -297,6 +302,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       }
       const batch: Batch = {
         tops,
+        newest: new Set(users.flatMap(([user, { top }]) => (top === null ? [user] : []))),
         reading: new Set(users.map(([user]) => user)),
         ends: new Map(),
         paths: new Map(),
@@ -327,12 +333,15 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       const cut = reading.reduce<Cursor | null>((high, { low }) => (high === null || low > high ? low : high), null);
       const parts: Below[] = [];
       for (const batch of batches) {
-        const ranges = new Map<string, { top: Cursor; tail: Cursor }>();
+        const ranges = new Map<string, { top: Cursor; tail: Cursor; joins: boolean }>();
         for (const [user, top] of batch.tops) {
           const ended = batch.ends.get(user);
           // A user still reading is committed down to the cut, which a batch still reading always sets.
           const tail = ended === undefined || (cut !== null && cut > ended) ? (cut ?? batch.low) : ended;
-          if (top > tail) ranges.set(user, { top, tail });
+          if (top > tail) {
+            ranges.set(user, { top, tail, joins: !batch.newest.has(user) });
+            batch.newest.delete(user);
+          }
           if (tail === ended) batch.tops.delete(user);
           else if (top > tail) batch.tops.set(user, tail);
         }
@@ -361,30 +370,34 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
   /**
    * Commits backwards reads of one homeserver as one stream: their events in slices of `sliceLimit`, newest
    * first. A slice commits once its files to render and every newer slice are in, so the top range only grows
-   * downwards and a failure keeps every slice above it; the files of all slices are fetched together.
+   * downwards and a failure keeps every slice above it; the files of all slices are fetched together. A run below a
+   * stored range or a newer slice continues it at its head, so one committed after that range went is refused.
    */
   async function commitBelow(ctx: OperationContext, homeserver: string, group: PathGroup, parts: readonly Below[]) {
     const newestFirst = parts.flatMap(({ events }) => events).sort((a, b) => (a.cursor > b.cursor ? -1 : 1));
-    const slices: Run<D>[][] = [];
+    const slices: Array<{ runs: Run<D>[]; continues: Continuation[] }> = [];
     let high: Cursor | null = null;
     for (let i = 0; i === 0 || i < newestFirst.length; i += options.sliceLimit) {
       const slice = newestFirst.slice(i, i + options.sliceLimit);
       const last = i + options.sliceLimit >= newestFirst.length;
       const low = last ? null : slice[slice.length - 1].cursor - ONE;
       const runs: Run<D>[] = [];
+      const continues: Continuation[] = [];
       for (const part of parts) {
         for (const [author, range] of part.ranges) {
           const tail = low === null || range.tail > low ? range.tail : low;
           const head = high === null || range.top < high ? range.top : high;
           if (head <= tail) continue;
+          const scope = { author, homeserver, group: group.id };
           const own = slice.filter((event) => event.author === author && event.cursor > tail && event.cursor <= head);
-          runs.push(foldEvents<D>({ author, homeserver, group: group.id }, tail, head, own));
+          runs.push(foldEvents<D>(scope, tail, head, own));
+          if (range.joins || head < range.top) continues.push({ scope, at: head });
         }
       }
-      slices.push(runs);
+      slices.push({ runs, continues });
       high = low;
     }
-    const records = slices.flatMap((runs, index) =>
+    const records = slices.flatMap(({ runs }, index) =>
       runs.flatMap((run) =>
         run.entries.flatMap((entry) =>
           entry.kind === 'record' && domain.needsBody(entry.path) === 'render' ? [{ index, run, record: entry }] : [],
@@ -399,7 +412,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     const flush = () => {
       // Once a fetch failed, a fetch still in flight that ends later commits nothing after this call is over.
       while (!stopped && next < slices.length && pending[next] === 0) {
-        const runs = slices[next];
+        const { runs, continues } = slices[next];
         next += 1;
         // A slice whose newer one failed is not committed: it would sit below a gap.
         committing = committing
@@ -407,7 +420,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
             if (errors.length > 0) return undefined;
             return commitRuns(
               homeserver,
-              { applyRuns: runs, ...readStateOf(ctx, homeserver) },
+              { applyRuns: runs, continues, ...readStateOf(ctx, homeserver) },
               { scopes: runs.map(scopeOf), seeds: [] },
             );
           })
@@ -464,7 +477,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     await attachBodies(ctx, [run]);
     await commitRuns(
       scope.homeserver,
-      { applyRuns: [run], continues: [{ scope, head }], ...readStateOf(ctx, scope.homeserver) },
+      { applyRuns: [run], continues: [{ scope, at: head }], ...readStateOf(ctx, scope.homeserver) },
       { scopes: [scopeOf(run)], seeds: [] },
     );
     return true;

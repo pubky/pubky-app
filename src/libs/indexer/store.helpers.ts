@@ -10,6 +10,7 @@ import {
   type HighWater,
   type HomeserverPatch,
   type HomeserverState,
+  type MembersRead,
   type ReadAt,
   type ScopeKey,
   type ScopesExport,
@@ -46,8 +47,8 @@ export function assertValidBatch<D>(batch: StoreBatch<D>): void {
   for (const { cursor } of batch.recordData ?? []) {
     if (!isValidCursor(cursor)) throw new InvalidIndexInputError(`record cursor ${cursor} is out of range`);
   }
-  for (const { head } of batch.continues ?? []) {
-    if (!isValidCursor(head)) throw new InvalidIndexInputError(`continued head ${head} is out of range`);
+  for (const { at } of batch.continues ?? []) {
+    if (!isValidCursor(at)) throw new InvalidIndexInputError(`continued cursor ${at} is out of range`);
   }
   for (const { at } of [...(batch.visits ?? []), ...(batch.endVisits ?? [])]) {
     if (!Number.isFinite(at)) throw new InvalidIndexInputError('a visit has no valid time');
@@ -189,11 +190,18 @@ export const readsCurrent = (
   current: (homeserver: string) => Readonly<HomeserverState>,
 ) => (readAt ?? []).every(({ homeserver, epoch }) => isLogName(current(homeserver), epoch));
 
-/** Whether the head a run was read on from still lies in the scope's top range, given its coverage. */
-export function continuesTop(head: Cursor, coverage: Coverage): boolean {
+/** Whether the cursor a run was read on from still lies in the scope's top range, given its coverage. */
+export function continuesTop(at: Cursor, coverage: Coverage): boolean {
   const top = coverage[coverage.length - 1];
-  return top !== undefined && top.tail <= head && head <= top.head;
+  return top !== undefined && top.tail <= at && at <= top.head;
 }
+
+export const sameMembers = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean =>
+  a.size === b.size && [...b].every(([user, hop]) => a.get(user) === hop);
+
+/** Whether the members a batch read are still the stored ones, given the stored members of its seed. */
+export const membersCurrent = (read: MembersRead | undefined, stored: (seed: string) => ReadonlyMap<string, number>) =>
+  read === undefined || sameMembers(stored(read.seed), read.members);
 
 export const visitKey = ({ author, group }: Pick<Visit, 'author' | 'group'>): string => JSON.stringify([author, group]);
 

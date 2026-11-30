@@ -129,7 +129,7 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark }: Appli
    * The batch of what the plans keep of the files: per homeserver only the runs read from the live log, and of those
    * only the runs and member rows of the store's members, the seed included. A store with no members yet takes the
    * files' members, which its first scope sync replaces: what another device's file still names after this store's sync
-   * dropped it never comes back.
+   * dropped it never comes back. The batch is made on the members read, so a commit that changed them since refuses it.
    */
   async function batchOf(models: readonly IndexFileModel<D>[], { plans, epochs }: Plans) {
     const fileMembers = new Map<string, number>();
@@ -186,6 +186,7 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark }: Appli
         ),
         ...[...clocks].map(([homeserver, clock]) => ({ homeserver, patch: { clock } })),
       ],
+      readMembers: { seed, members: stored },
       ...(seeds.length > 0 ? { scopeMembers: [{ seed, members: fileMembers }] } : {}),
     };
     const scopes = [...new Map(kept.flatMap(({ runs }) => runs).map((run) => [scopeId(run), scopeOf(run)])).values()];
@@ -193,10 +194,10 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark }: Appli
   }
 
   /**
-   * Merges files into the store in one commit, and plans again when the commit is stale, a restore or a first read
-   * having committed since the plan. Files that contradict each other or the store are tried one by one, each refused
-   * on its own. With `base`, each scope the commit changed is known to hold what the files brought: the entries the
-   * commit stamped, over the files' ranges.
+   * Merges files into the store in one commit, and plans again when the commit is stale, a restore, a first read or a
+   * change of the members having committed since the plan. Files that contradict each other or the store are tried one
+   * by one, each refused on its own. With `base`, each scope the commit changed is known to hold what the files
+   * brought: the entries the commit stamped, over the files' ranges.
    */
   async function applyFiles(
     models: readonly IndexFileModel<D>[],
@@ -229,11 +230,12 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark }: Appli
           change: {
             scopes: outcomes.flatMap((outcome) => outcome.change.scopes),
             seeds: [...new Set(outcomes.flatMap((outcome) => outcome.change.seeds))],
+            forgotten: outcomes.flatMap((outcome) => outcome.change.forgotten ?? []),
           },
         };
       }
       if (committed.stale) continue;
-      const { stamp } = committed;
+      const { stamp, removed } = committed;
       if (base !== undefined && stamp !== null) {
         const runsOf = new Map<string, Run<D>[]>();
         for (const run of kept.flatMap(({ runs }) => runs))
@@ -248,8 +250,13 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark }: Appli
         applied: kept.filter((_, i) => outcomes[i] === 'applied'),
         refused: outcomes.filter((outcome) => outcome === 'refused').length,
         pending: [],
-        // Files the store held already change nothing to report, as on a load read again.
-        change: stamp === null ? { ...change, scopes: [] } : change,
+        // Files the store held already change nothing to report, as on a load read again; a restore's drop forgets.
+        change: {
+          ...change,
+          scopes:
+            stamp === null ? [] : [...new Map([...change.scopes, ...removed].map((s) => [scopeId(s), s])).values()],
+          ...(removed.length === 0 ? {} : { forgotten: removed }),
+        },
       };
     }
     return { ...none, pending: [...models] };

@@ -9,6 +9,7 @@ import {
   evictCoverage,
   homeserverStateOf,
   laterVisit,
+  membersCurrent,
   newerResolution,
   patchedState,
   readsCurrent,
@@ -82,16 +83,20 @@ export function createMemoryStore<D>(options: { needsFile?: (path: string) => bo
     const copy = structuredClone(batch);
     assertValidBatch(copy);
     const stateOfHomeserver = (homeserver: string) => homeserverStateOf(homeserverStates.get(homeserver));
-    if (!readsCurrent(copy.readAt, stateOfHomeserver)) return { stale: true, stamp: null };
-    const continued = (copy.continues ?? []).every(({ scope, head }) =>
-      continuesTop(head, coverage.get(scopeId(scope))?.coverage ?? []),
+    const continued = (copy.continues ?? []).every(({ scope, at }) =>
+      continuesTop(at, coverage.get(scopeId(scope))?.coverage ?? []),
     );
-    if (!continued) return { stale: true, stamp: null };
+    const current =
+      readsCurrent(copy.readAt, stateOfHomeserver) &&
+      continued &&
+      membersCurrent(copy.readMembers, (seed) => scopeMembers.get(seed) ?? new Map());
+    if (!current) return { stale: true, stamp: null, removed: [] };
 
     // Only a run that disagrees with a stored entry can still throw; the journal undoes what came before it.
     const writes = journal();
     const stamp = lastStamp + 1;
     let stamped = false;
+    const dropped = new Map<string, ScopeKey>();
     /** Writes the entry, or deletes the path for `undefined`, stamped. */
     const writeEntry = (id: string, path: string, entry: Entry<D> | undefined) => {
       let paths = entries.get(id);
@@ -109,6 +114,8 @@ export function createMemoryStore<D>(options: { needsFile?: (path: string) => bo
       if (marked?.has(path)) writes.set(marked, path, undefined);
     };
     const writeRow = (id: string, row: CoverageRow | undefined) => {
+      const stored = coverage.get(id);
+      if (row === undefined && stored !== undefined) dropped.set(id, stored.scope);
       writes.set(coverage, id, row);
       if (row === undefined) {
         writes.set(entries, id, undefined);
@@ -178,7 +185,8 @@ export function createMemoryStore<D>(options: { needsFile?: (path: string) => bo
     for (const { seed, members } of copy.scopeMembers ?? []) scopeMembers.set(seed, new Map(members));
     for (const visit of copy.visits ?? []) visits.set(visitKey(visit), laterVisit(visits.get(visitKey(visit)), visit));
     for (const end of copy.endVisits ?? []) if (ends(visits.get(visitKey(end)), end)) visits.delete(visitKey(end));
-    return { stale: false, stamp: stamped ? stamp : null };
+    const removed = [...dropped].flatMap(([id, scope]) => (coverage.has(id) ? [] : [scopeOf(scope)]));
+    return { stale: false, stamp: stamped ? stamp : null, removed };
   }
 
   const stateOf = (scope: ScopeKey) => {

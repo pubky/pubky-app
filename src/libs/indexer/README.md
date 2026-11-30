@@ -13,7 +13,8 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   to a user's stream start or the window's start, only once a read proves nothing lies between.
 - A tombstone is never dropped by a merge, so a path deleted inside a range stays deleted when the range is read again.
 - Nothing is committed under an epoch that no longer names its homeserver's log: a restore voids every read made
-  before it. A run read on from a stored head commits only while that head lies in its scope's top range.
+  before it. A run read on from a stored range, up from its head or down from its tail, commits only while that cursor
+  lies in its scope's top range, and a batch made on the stored members only while they are still those.
 - An operation that read a homeserver another operation found restored meanwhile, or whose commit was refused, reads
   it again before it settles.
 - A user is read on the homeserver of the newest signed packet seen for them, from a lookup or another device's saved
@@ -38,8 +39,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - **Cursor**: a homeserver's event sequence number (`bigint`, a decimal string on the wire). Cursors of two
   homeservers never compare.
 - **Scope**: one author's paths of one **group** on one homeserver. A domain (`Domain`) names its groups, each with
-  path prefixes and a history: `full` groups (a profile, follows) are read whole, `window` groups (posts, tags) from the
-  window on, older history only through `backfill`.
+  path prefixes and a history: `full` groups (a profile, follows) are read whole, on from their head only while their
+  top range starts at the stream start, else from it again, as when a saved file held only their newest part; `window`
+  groups (posts, tags) from the window on, older history only through `backfill`.
 - **Run**: the fold of one scope's events in a cursor range `(tail, head]`: per path the last event, a PUT as a
   record, a DEL as a tombstone. Per path the highest cursor wins; two entries at one cursor are the same event or the
   input is corrupt.
@@ -52,7 +54,8 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   is read on now.
 - **Served**: what the store holds (`visits.ts`): the scopes of the seed and its members, and the **visits**, users or
   leaves loaded on demand, which the store keeps for every tab, each ending past its kind's limit or a day unasked. A
-  commit that ends a visit, and a scope sync's last, evicts every other stored scope, whatever brought it in.
+  commit that ends a visit, and a scope sync's last, evicts every other stored scope, whatever brought it in. Every
+  scope a commit removes, by an eviction or a restore's drop, is reported `forgotten`, whoever committed it.
 - **Epoch**: the name a store gives a homeserver's log when it first reads it or takes in saved runs of it, renamed on
   a restore (`epoch.ts`), never to a name it had before. A commit names the epochs it read under and is stale, changing
   nothing, once one is no longer its homeserver's epoch. A saved file's name is its writer's and binds no other store.
@@ -88,7 +91,7 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   gives: builds of two generations share no database, lock or channel, and a change of either, or of what a row means,
   is a new generation. A database deleted or upgraded under a tab fails every later call of its store, never reopened
   empty. Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable
-  files, homeserver states, members. Each commit that changes a scope stamps it, and each entry it writes, higher than
+  files, homeserver states, members, each condition it was made on checked inside it. Each commit that changes a scope stamps it, and each entry it writes, higher than
   any before. An IndexedDB store made with `needsFile` keeps the list of files to fetch as an index of its own.
 - `crawler*.ts`: scope, user, leaf and backfill syncs, the window read, the fill, the restore check, all through
   `crawler.request.ts`, which retries a request three times (1 s doubling to 8 s), paces a route after a 429 (1 s
@@ -103,7 +106,7 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 A run is started for a seed, or for `null` in visitor mode (on-demand loads only, every tab on its own and evicting from
 its store, so each needs a store of its own: the app gives each tab one in memory). With coordination only the tab
 holding the lock crawls; the others forward their requests and hear its changes. Every tab stores its own visits, and a
-view loads again what an eviction took that a visit still shows. While it crawls, a start first loads the saved index,
+view loads again what a commit removed that a visit still shows. While it crawls, a start first loads the saved index,
 and the crawls wait for that load until it lands or `loadWaitMs` passes. Then the next queued request and a scope sync
 run side by side; leaf requests asked together run as one crawl. A fill runs each time a tab starts to lead and as soon
 as a crawl or a load stores records without their files, beside the crawls, and fetches what the store lists. A file

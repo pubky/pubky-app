@@ -126,7 +126,10 @@ export interface StoreChange {
   scopes: ScopeKey[];
   /** Seeds whose scope members changed. */
   seeds: string[];
-  /** Scopes deleted whole because they serve nobody any longer, also listed in `scopes`. */
+  /**
+   * Scopes the commit removed whole, also listed in `scopes`: evicted as they serve nobody any longer, or dropped with
+   * their homeserver's log on a restore.
+   */
   forgotten?: ScopeKey[];
 }
 

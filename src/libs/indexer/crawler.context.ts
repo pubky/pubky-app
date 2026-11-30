@@ -73,7 +73,15 @@ export const lowestOf = (events: readonly AuthoredStreamEvent[]): Cursor | null 
 export const topTailOf = (coverage: Coverage): Cursor | null =>
   coverage.length === 0 ? null : coverage[coverage.length - 1].tail;
 
-export const fromHead = (head: Cursor | null) => head ?? CURSOR_ZERO;
+/** Where a forward read of a scope starts: its stored head, or the stream start for a scope with none. */
+export const fromHead = (coverage: Coverage) => headOf(coverage) ?? CURSOR_ZERO;
+
+/**
+ * Where a read of a full group starts: its stored head while its top range starts at the stream start, else the stream
+ * start. A full group is trusted only whole, and a saved file may bring only its newest part, the rest left to a pack
+ * that may land later or never.
+ */
+export const whole = (coverage: Coverage) => (topTailOf(coverage) === CURSOR_ZERO ? fromHead(coverage) : CURSOR_ZERO);
 
 /** What a commit of the operation's reads of the homeserver states: their epoch. */
 export const readAtOf = (ctx: OperationContext, homeserver: string): { readAt?: ReadAt[] } => {

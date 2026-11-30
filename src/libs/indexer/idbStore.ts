@@ -11,6 +11,7 @@ import {
   evictCoverage,
   homeserverStateOf,
   laterVisit,
+  membersCurrent,
   newerResolution,
   patchedState,
   readsCurrent,
@@ -332,22 +333,26 @@ export function createIdbStore<D>(
       const stateOfHomeserver = async (homeserver: string) =>
         homeserverStateOf((await homeserverStates.get(homeserver))?.state);
       const states = new Map<string, HomeserverState>();
-      const read = await Promise.all((copy.readAt ?? []).map(({ homeserver }) => stateOfHomeserver(homeserver)));
-      (copy.readAt ?? []).forEach(({ homeserver }, i) => states.set(homeserver, read[i]));
-      if (!readsCurrent(copy.readAt, (homeserver) => states.get(homeserver) ?? EMPTY_HOMESERVER_STATE)) {
-        return { stale: true, stamp: null };
-      }
+      const readStates = await Promise.all((copy.readAt ?? []).map(({ homeserver }) => stateOfHomeserver(homeserver)));
+      (copy.readAt ?? []).forEach(({ homeserver }, i) => states.set(homeserver, readStates[i]));
       const continued = await Promise.all(
-        (copy.continues ?? []).map(async ({ scope, head }) =>
-          continuesTop(head, (await scopeRow(scope))?.coverage ?? []),
-        ),
+        (copy.continues ?? []).map(async ({ scope, at }) => continuesTop(at, (await scopeRow(scope))?.coverage ?? [])),
       );
-      if (continued.includes(false)) return { stale: true, stamp: null };
+      const read = copy.readMembers;
+      const members = read === undefined ? undefined : (await scopeMembers.get(read.seed))?.members;
+      const current =
+        readsCurrent(copy.readAt, (homeserver) => states.get(homeserver) ?? EMPTY_HOMESERVER_STATE) &&
+        !continued.includes(false) &&
+        membersCurrent(read, () => members ?? new Map());
+      if (!current) return { stale: true, stamp: null, removed: [] };
       const stamp = Number((await meta.get(STAMP_KEY))?.value ?? '0') + 1;
       let stamped = false;
+      const dropped: ScopeKey[] = [];
       // Every scope's requests go out together: a drop or an eviction of many scopes costs a few round trips.
       for (const { homeserver, epoch } of copy.deleteHomeservers ?? []) {
-        const ids = await scopes.where('homeserver').equals(homeserver).primaryKeys();
+        const rows = await scopes.where('homeserver').equals(homeserver).toArray();
+        const ids = rows.map(({ id }) => id);
+        dropped.push(...rows.map(scopeOf));
         await Promise.all(ids.flatMap((id) => [pathsOf(id).delete(), unfilledOf(id).delete()]));
         await scopes.bulkDelete(ids);
         await homeserverStates.put({ homeserver, state: deletedState(await stateOfHomeserver(homeserver), epoch) });
@@ -368,8 +373,10 @@ export function createIdbStore<D>(
           await Promise.all([paths.bulkDelete(keys), unfilled.bulkDelete(keys)]);
           const kept = evictCoverage(row.coverage, cutoff);
           if (evicted.length === 0 && sameCoverage(kept, row.coverage)) return false;
-          if (kept.length === 0) await scopes.delete(row.id);
-          else await scopes.put({ ...row, coverage: kept, stamp });
+          if (kept.length === 0) {
+            dropped.push(scopeOf(row));
+            await scopes.delete(row.id);
+          } else await scopes.put({ ...row, coverage: kept, stamp });
           return true;
         }),
       );
@@ -405,7 +412,9 @@ export function createIdbStore<D>(
         const key = visitKey(end);
         if (ends((await visits.get(key))?.visit, end)) await visits.delete(key);
       }
-      return { stale: false, stamp: stamped ? stamp : null };
+      // A scope the batch's runs wrote again after it went is not removed.
+      const again = await Promise.all(dropped.map(scopeRow));
+      return { stale: false, stamp: stamped ? stamp : null, removed: dropped.filter((_, i) => again[i] === undefined) };
     });
   }
 

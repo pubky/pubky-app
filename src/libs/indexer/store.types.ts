@@ -114,10 +114,19 @@ export interface Visit {
 /** A visit as it ends: unless it was asked for again since `at`. */
 export type VisitEnd = Pick<Visit, 'author' | 'group' | 'at'>;
 
-/** A run read on from a scope's stored head, which the read joins. */
+/**
+ * A run read on from a scope's stored range at `at`: up from its head, where the run's tail is, or down from its tail,
+ * where the run's head is.
+ */
 export interface Continuation {
   scope: ScopeKey;
-  head: Cursor;
+  at: Cursor;
+}
+
+/** A seed's members as a batch read them. */
+export interface MembersRead {
+  seed: string;
+  members: ReadonlyMap<string, number>;
 }
 
 /**
@@ -131,11 +140,16 @@ export interface StoreBatch<D> {
    */
   readAt?: ReadAt[];
   /**
-   * The stored heads the batch's runs were read on from. Unless each still lies in its scope's top range, the batch
+   * Where the batch's runs were read on from a stored range. Unless each still lies in its scope's top range, the batch
    * changes nothing: the range it continues was evicted or dropped since, and the run alone would claim a range with
-   * nothing stored below it.
+   * nothing stored below it, or, read downwards, a top range with nothing stored above it.
    */
   continues?: Continuation[];
+  /**
+   * The members the batch was decided on. Unless they are still the stored ones, the batch changes nothing: a commit
+   * changed them since.
+   */
+  readMembers?: MembersRead;
   /** Drops every scope stored under each homeserver and makes `epoch` its epoch, without a high-water mark or a clock. */
   deleteHomeservers?: Array<{ homeserver: string; epoch: Epoch }>;
   /** Forgets each scope's entries and coverage at or below the cutoff. */
@@ -165,9 +179,14 @@ export interface StoreBatch<D> {
 
 /** What a `commit` did. */
 export interface Committed {
-  /** An epoch the batch read under no longer names its log, or a range it continues is gone: nothing changed. */
+  /**
+   * An epoch the batch read under no longer names its log, a range it continues is gone, or the members it was decided
+   * on changed: nothing changed.
+   */
   stale: boolean;
   stamp: number | null;
+  /** The scopes that had coverage before the commit and have none after it. */
+  removed: ScopeKey[];
 }
 
 /**
@@ -228,9 +247,9 @@ export interface IndexStore<D> {
   /** Every visit, of every tab. */
   readVisits(): Promise<Visit[]>;
   /**
-   * `stale` when an epoch of `readAt` no longer named its log or a head of `continues` left its scope's top range, so
-   * the batch changed nothing; else the stamp the commit gave the scopes it changed (`ScopesExport.stamps`), `null`
-   * when it changed none.
+   * `stale` when an epoch of `readAt` no longer named its log, a cursor of `continues` left its scope's top range or
+   * `readMembers` are no longer the stored members, so the batch changed nothing; else the stamp the commit gave the
+   * scopes it changed (`ScopesExport.stamps`), `null` when it changed none, and the scopes it removed whole.
    */
   commit(batch: StoreBatch<D>): Promise<Committed>;
   /** A value the indexer keeps for itself, such as its writer id; `null` when never written. */
