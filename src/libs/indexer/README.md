@@ -136,8 +136,8 @@ What the check cannot see: a rebuild that writes, at the mark's cursor, the same
 event that was there, which leaves the history below the mark unchecked; and a restore during an operation that passed
 its check, whose reads before and after it commit under that check until the next one. A restore to a point at or past
 the mark keeps the mark's event and everything below it, so what is stored stays valid, and stays. A homeserver that
-never reused a cursor after a restore, or named its log so that a restore changes the name, would close both; until
-then this is the strongest check its stream allows.
+never reused a cursor after a restore would close the first, and one that named its log on every stream response, a
+name each restore changes, the second; until then this is the strongest check its stream allows.
 
 Requests to a homeserver queue in the crawler, at most `homeserverConcurrency` (6) in flight at once across every
 operation, so the order is the crawler's and not the browser's: a browser runs 6 connections per host over HTTP/1.1
