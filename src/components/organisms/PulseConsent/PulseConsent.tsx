@@ -17,9 +17,6 @@ import { useContextualBannerStore } from '@/stores/contextualBanner/contextualBa
  */
 const PILL_ABOVE_CONTEXTUAL_BANNER_CLASS = 'bottom-60 sm:bottom-62 max-lg:landscape:bottom-44 lg:bottom-58';
 
-const CONSENT_DESCRIPTION =
-  'Allow Pubky Pulse to store an anonymous ID in this browser and measure how you use Pubky across visits, including page views, errors, and which browser and operating system you use. This helps us improve the app.';
-
 export function PulseConsentBanner() {
   const productText = useTranslations('ProductCopy');
   const ui = useTranslations('PulseConsent');
@@ -97,7 +94,7 @@ export function PulseConsentSettings() {
         id="pulse-analytics-consent"
         label={ui('pubkyPulseAnalytics')}
         description={ui('consentDescriptionTurnOffAnytimeToWithdrawConsent', {
-          CONSENT_DESCRIPTION: String(CONSENT_DESCRIPTION),
+          CONSENT_DESCRIPTION: productText('allowPubkyPulseToStoreAnAnonymousIdIn'),
         })}
         checked={consent === 'accepted'}
         onChange={choose}

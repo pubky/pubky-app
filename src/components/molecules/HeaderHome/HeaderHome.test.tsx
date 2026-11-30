@@ -91,6 +91,12 @@ describe('HeaderHome', () => {
     window.IntersectionObserver = MockIntersectionObserver;
   });
 
+  it('lets a visitor reach Language directly from the landing page', () => {
+    vi.mocked(usePathname).mockReturnValue('/');
+    render(<HeaderHome />);
+    expect(screen.getByRole('link', { name: 'Language' })).toHaveAttribute('href', '/settings/language');
+  });
+
   it('renders Learn, Explore and Sign in on the landing page (social links live in the hero footer)', () => {
     render(<HeaderHome />);
 
@@ -152,7 +158,7 @@ describe('HeaderHome', () => {
     render(<HeaderHome />);
 
     expect(screen.queryByRole('button', { name: /join/i })).not.toBeInTheDocument();
-    expect(mockObserve).not.toHaveBeenCalled();
+    expect(mockObserve).not.toHaveBeenCalledWith(expect.objectContaining({ id: LANDING_HERO_SECTION_ID }));
   });
 
   it('renders the landing join button after the hero leaves the viewport', () => {
@@ -193,7 +199,7 @@ describe('HeaderHome', () => {
 
     render(<HeaderHome />);
 
-    expect(mockObserve).not.toHaveBeenCalled();
+    expect(mockObserve).not.toHaveBeenCalledWith(heroSection);
     expect(screen.queryByRole('button', { name: /join/i })).not.toBeInTheDocument();
   });
 

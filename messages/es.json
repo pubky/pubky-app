@@ -2526,6 +2526,9 @@
     "contents": "Contenido"
   },
   "Validation": {
+    "copyrightRoleRequired": "Indica si eres titular de los derechos o si actúas en su representación.",
+    "invalidEmailAddress": "Introduce una dirección de correo electrónico válida.",
+    "invalidPhoneNumber": "Introduce un número de teléfono válido.",
     "labelIsRequired": "La etiqueta es requerida",
     "alphanumericOnly": "Solo alfanumericos",
     "linksMustStartWithHttpOrHttps": "Los enlaces deben comenzar con http:// o https://",

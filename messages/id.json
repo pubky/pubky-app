@@ -2526,6 +2526,9 @@
     "contents": "Isi"
   },
   "Validation": {
+    "copyrightRoleRequired": "Pilih apakah Anda pemegang hak atau melapor atas nama pemegang hak.",
+    "invalidEmailAddress": "Masukkan alamat email yang valid.",
+    "invalidPhoneNumber": "Masukkan nomor telepon yang valid.",
     "labelIsRequired": "Label diperlukan",
     "alphanumericOnly": "Hanya alfanumerik",
     "linksMustStartWithHttpOrHttps": "Taut harus dimulai dengan http:// atau https://s",

@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { Flame, Home, Library, Search, Settings, Store, UserRoundPlus } from 'lucide-react';
+import { Flame, Globe, Home, Library, Search, Settings, Store, UserRoundPlus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { APP_ROUTES, isNavItemActive, SETTINGS_ROUTES } from '@/app/routes';
 import { Badge } from '@/atoms/Badge/Badge';
@@ -33,6 +33,7 @@ export interface MobileFooterProps {
  */
 export function MobileFooter({ className }: MobileFooterProps) {
   const ui = useTranslations('MobileFooter');
+  const language = useTranslations('Language');
   const pathname = usePathname();
   const isAuthenticated = useAuthStore((state) => Boolean(selectDisplayUserPubky(state)));
   const setShowSignInDialog = useAuthStore((state) => state.setShowSignInDialog);
@@ -49,7 +50,7 @@ export function MobileFooter({ className }: MobileFooterProps) {
       ? FileController.getAvatarUrl(currentUserPubky, userDetails.indexed_at)
       : undefined);
   const avatarName = userDetails?.name || 'U';
-  const authenticatedNavItems = [
+  const navItems = [
     {
       href: APP_ROUTES.HOME,
       icon: Home,
@@ -74,14 +75,15 @@ export function MobileFooter({ className }: MobileFooterProps) {
       icon: Library,
       label: ui('collections'),
     },
-    {
-      href: SETTINGS_ROUTES.ACCOUNT,
-      activePrefix: APP_ROUTES.SETTINGS,
-      icon: Settings,
-      label: ui('settings'),
-    },
+    isAuthenticated
+      ? {
+          href: SETTINGS_ROUTES.ACCOUNT,
+          activePrefix: APP_ROUTES.SETTINGS,
+          icon: Settings,
+          label: ui('settings'),
+        }
+      : { href: SETTINGS_ROUTES.LANGUAGE, icon: Globe, label: language('title') },
   ];
-  const protectedNavHrefs = new Set<string>([SETTINGS_ROUTES.ACCOUNT]);
   // Hide footer for guests only on non-explore routes. Core explore and dynamic public
   // routes (/home, /post/..., /profile/...) use the public explore footer.
   if (isKeyboardVisible || (!isAuthenticated && !isPublicExploreRoute)) {
@@ -100,7 +102,7 @@ export function MobileFooter({ className }: MobileFooterProps) {
         overrideDefaults
         className="mx-auto flex max-w-[380px] items-center justify-between sm:max-w-[600px] md:max-w-[720px]"
       >
-        {authenticatedNavItems.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           const itemIsActive = isNavItemActive(pathname, item);
           return (
@@ -113,11 +115,6 @@ export function MobileFooter({ className }: MobileFooterProps) {
               prefetch={item.href === APP_ROUTES.SEARCH || (item.isFeedRoute && itemIsActive) ? false : undefined}
               aria-label={item.label}
               onClick={(event) => {
-                if (!isAuthenticated && protectedNavHrefs.has(item.href)) {
-                  event.preventDefault();
-                  setShowSignInDialog(true);
-                  return;
-                }
                 if (!item.isFeedRoute) return;
                 handleFeedNavClick(event, { isActive: itemIsActive, smoothScrollWhenActive: true });
               }}

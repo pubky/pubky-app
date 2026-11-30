@@ -2526,6 +2526,9 @@
     "contents": "Contents"
   },
   "Validation": {
+    "copyrightRoleRequired": "Please select if you are the rights owner or reporting on behalf",
+    "invalidEmailAddress": "Please enter a valid email address",
+    "invalidPhoneNumber": "Please enter a valid phone number",
     "labelIsRequired": "Label is required",
     "alphanumericOnly": "Alphanumeric only",
     "linksMustStartWithHttpOrHttps": "Links must start with http:// or https://",

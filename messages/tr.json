@@ -2526,6 +2526,9 @@
     "contents": "İçerikler"
   },
   "Validation": {
+    "copyrightRoleRequired": "Hak sahibi olduğunuzu veya hak sahibi adına bildirimde bulunduğunuzu belirtin.",
+    "invalidEmailAddress": "Geçerli bir e-posta adresi girin.",
+    "invalidPhoneNumber": "Geçerli bir telefon numarası girin.",
     "labelIsRequired": "Etiket gereklidir",
     "alphanumericOnly": "Sadece alfanumerik",
     "linksMustStartWithHttpOrHttps": "Bağlantılar http:// veya https:// ile başlamalı",
