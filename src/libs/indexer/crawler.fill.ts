@@ -164,19 +164,61 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       });
     }
 
+    /** Files fetched and not committed yet, each with what settles its fetch once its commit ends. */
+    let fetchedFiles: Array<{ item: Unfilled<D>; data: D; settle: (error?: unknown) => void }> = [];
+    let committing = false;
+
+    /**
+     * Commits the files fetched so far, one commit at a time, each taking every file that arrived while the one before
+     * ran: every store call of a request someone waits for queues behind one fill commit at most, not one per file.
+     * Per homeserver and epoch, so a restore found meanwhile refuses only the files read before it.
+     */
+    async function commitFetched(): Promise<void> {
+      committing = true;
+      while (fetchedFiles.length > 0) {
+        const taken = fetchedFiles;
+        fetchedFiles = [];
+        const groups = new Map<string, typeof taken>();
+        for (const file of taken) {
+          const key = JSON.stringify([file.item.scope.homeserver, file.item.epoch]);
+          groups.set(key, [...(groups.get(key) ?? []), file]);
+        }
+        for (const group of groups.values()) {
+          const { homeserver } = group[0].item.scope;
+          const scopes = [...new Map(group.map(({ item }) => [scopeId(item.scope), scopeOf(item.scope)])).values()];
+          try {
+            // Crawls run beside it: one that replaced, forgot or dropped a record meanwhile wins, and its data is set
+            // on nothing.
+            await commit(
+              {
+                readAt: [{ homeserver, epoch: group[0].item.epoch }],
+                recordData: group.map(({ item: { scope, record }, data }) => ({
+                  scope: scopeOf(scope),
+                  path: record.path,
+                  cursor: record.cursor,
+                  data,
+                })),
+              },
+              { scopes, seeds: [] },
+            );
+            for (const file of group) file.settle();
+          } catch (error) {
+            for (const file of group) file.settle(error);
+          }
+        }
+      }
+      committing = false;
+    }
+
     async function fill(item: Unfilled<D>): Promise<void> {
-      const { scope, record, epoch } = item;
+      const { scope, record } = item;
       const data = await bodyOf(ctx, scope.homeserver, scope.author, record);
       if (data !== null) {
-        // Committed at once, so a stopped call keeps every file it got. Crawls run beside it: one that replaced,
-        // forgot or dropped the record meanwhile wins, and the data is set on nothing.
-        await commit(
-          {
-            readAt: [{ homeserver: scope.homeserver, epoch }],
-            recordData: [{ scope: scopeOf(scope), path: record.path, cursor: record.cursor, data }],
-          },
-          { scopes: [scopeOf(scope)], seeds: [] },
-        );
+        // Committed even when the call stops meanwhile, so a stopped call keeps every file it got.
+        await new Promise<void>((resolve, reject) => {
+          fetchedFiles.push({ item, data, settle: (error) => (error === undefined ? resolve() : reject(error)) });
+          if (!committing) void commitFetched();
+        });
         fetched += 1;
       }
       // A file that is gone or fails its hash waits for a later event of its path.

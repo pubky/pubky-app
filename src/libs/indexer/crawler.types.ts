@@ -192,11 +192,12 @@ export interface Crawler {
   syncLeaves(leaves: readonly LeafRequest[], signal?: AbortSignal): Promise<LeavesOutcome>;
   /**
    * Fetches the files of stored records that need one and have no data, newest cursor first at each homeserver, and
-   * commits each as it arrives, on the record if it is still stored. Its requests are background ones, queued with a
-   * scope sync's. It fetches the records crawls committed without their `later` files, also while the call runs, and
-   * those a call could not finish, on a failing homeserver; `scopes`, such as every stored scope after a start or the
-   * scopes of a saved index, are read once for records without data. A record is tried once each time a commit or a
-   * read of its scope brings it: one whose file stays gone or invalid waits for a later event of its path.
+   * commits them as they arrive, on the record if it is still stored: one commit at a time, each taking every file that
+   * arrived while the one before ran. Its requests are background ones, queued with a scope sync's. It fetches the
+   * records crawls committed without their `later` files, also while the call runs, and those a call could not finish,
+   * on a failing homeserver; `scopes`, such as every stored scope after a start or the scopes of a saved index, are
+   * read once for records without data. A record is tried once each time a commit or a read of its scope brings it:
+   * one whose file stays gone or invalid waits for a later event of its path.
    */
   hydrate(scopes?: Iterable<ScopeKey>, signal?: AbortSignal): Promise<HydrateResult>;
   /** How many stored records lack a file the next `hydrate` fetches. */

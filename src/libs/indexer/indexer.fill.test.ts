@@ -17,11 +17,14 @@ import { createIndexerRuntime } from './indexer';
 import { HomeserverUnreachableError } from './indexer.errors';
 import { createMemoryStore } from './memoryStore';
 import { createTabs, fakeTime, settle } from './runtime.fixtures';
-import type { Coordination, RuntimeStatus } from './runtime.types';
+import type { Coordination, RuntimeStatus, Schedule } from './runtime.types';
 import { scopeId } from './store.helpers';
+import type { IndexStore } from './store.types';
 import type { IndexerTransport } from './transport.types';
 
 const DEBOUNCE = 250;
+const COMMIT_MS = 50;
+const READ_MS = 5;
 const MINUTE_MS = 60 * 1000;
 const BOB = { author: 'bob', homeserver: 'hs1', group: ACTIVITY };
 
@@ -92,6 +95,56 @@ function world(coordination?: Coordination) {
   const bobChanged = () => changes.splice(0).some(({ scopes }) => scopes.some((s) => scopeId(s) === scopeId(BOB)));
   const bob = () => servedData(store, 'bob', 'hs1', ACTIVITY);
   return { post, tags, open, store, time, runtime, runtimeOn, bobChanged, bob };
+}
+
+/**
+ * The store with every call queued behind the ones before and taking time, a commit `COMMIT_MS` and any other call
+ * `READ_MS`, as IndexedDB runs transactions over the same tables. Counts the fill's commits, those setting record data
+ * alone, waiting or running at once.
+ */
+function queuedStore(inner: IndexStore<Post>, schedule: Schedule) {
+  const stats = { fillCommitsQueued: 0, mostFillCommitsQueued: 0 };
+  let last: Promise<unknown> = Promise.resolve();
+  const queue =
+    <A extends unknown[], R>(ms: number, call: (...args: A) => Promise<R>) =>
+    (...args: A): Promise<R> => {
+      const turn = last.then(() => new Promise<void>((resolve) => schedule(resolve, ms)).then(() => call(...args)));
+      last = turn.catch(() => undefined);
+      return turn;
+    };
+  const read = <A extends unknown[], R>(call: (...args: A) => Promise<R>) => queue(READ_MS, call);
+  const commit = queue(COMMIT_MS, inner.commit);
+  const store: IndexStore<Post> = {
+    applyRuns: queue(COMMIT_MS, inner.applyRuns),
+    readScope: read(inner.readScope),
+    readCoverage: read(inner.readCoverage),
+    exportRuns: read(inner.exportRuns),
+    exportScopes: read(inner.exportScopes),
+    evictBelow: queue(COMMIT_MS, inner.evictBelow),
+    listScopes: read(inner.listScopes),
+    deleteHomeserver: queue(COMMIT_MS, inner.deleteHomeserver),
+    readUserHomeserver: read(inner.readUserHomeserver),
+    writeUserHomeserver: queue(COMMIT_MS, inner.writeUserHomeserver),
+    readHomeserverState: read(inner.readHomeserverState),
+    patchHomeserverState: queue(COMMIT_MS, inner.patchHomeserverState),
+    readScopeMembers: read(inner.readScopeMembers),
+    writeScopeMembers: queue(COMMIT_MS, inner.writeScopeMembers),
+    readMeta: inner.readMeta === undefined ? undefined : read(inner.readMeta),
+    writeMeta: inner.writeMeta === undefined ? undefined : queue(COMMIT_MS, inner.writeMeta),
+    commit: async (batch) => {
+      const fill = batch.recordData !== undefined && batch.applyRuns === undefined;
+      if (fill) {
+        stats.fillCommitsQueued += 1;
+        stats.mostFillCommitsQueued = Math.max(stats.mostFillCommitsQueued, stats.fillCommitsQueued);
+      }
+      try {
+        return await commit(batch);
+      } finally {
+        if (fill) stats.fillCommitsQueued -= 1;
+      }
+    },
+  };
+  return { store, stats };
 }
 
 describe('createIndexerRuntime fill', () => {
@@ -329,6 +382,76 @@ describe('createIndexerRuntime fill', () => {
     release();
     await settle();
     expect(runtime.status()).toMatchObject({ state: 'idle', firstSyncPending: false, bodiesPending: false });
+    runtime.stop();
+  });
+
+  it('lets a scroll step back past a fill of many files after a reload, its store running one call at a time', async () => {
+    // As on the profile of an author followed by the signed-in user, after a page reload: the folder's first read
+    // fails until the session is restored, a scroll steps back twice below the window, and the first step leaves
+    // tags for the fill while the folder read again lands beside it.
+    const network = new FakeNetwork().addHomeserver('hs1').addUser('viewer', 'hs1').addUser('author', 'hs1');
+    network.put('viewer', `${FOLLOWS}author`);
+    network.putJson('author', postPath(40 * DAY_MS), { text: 'oldest' });
+    network.putJson('author', postPath(39 * DAY_MS), { text: 'older' });
+    for (let i = 0; i < 40; i += 1) network.putJson('author', `${TAGS}t${i}`, { text: `tag ${i}` });
+    network.putJson('author', postPath(38 * DAY_MS), { text: 'edge' });
+    for (let i = 12; i >= 1; i -= 1) network.putJson('author', postPath(i * MINUTE_MS), { text: `recent ${i}` });
+    const time = fakeTime(NOW);
+    network.indexFiles.now = () => time.clock.now;
+    const inner = createMemoryStore<Post>();
+    const queued = queuedStore(inner, time.schedule);
+    let hotFails = false;
+    const transport: IndexerTransport = {
+      resolveHomeserver: (user) => network.resolveHomeserver(user),
+      readEvents: (request) => network.readEvents(request),
+      getPublic: (request) => network.getPublic(request),
+      indexFiles: network.indexFiles.with({
+        read: async (path) => {
+          if (hotFails && path.endsWith('/hot')) {
+            hotFails = false;
+            throw new HomeserverUnreachableError('hs1');
+          }
+          return network.indexFiles.read(path);
+        },
+      }),
+    };
+    const session = () =>
+      createIndexerRuntime({
+        transport,
+        store: queued.store,
+        domain: taggedDomain,
+        now: () => time.clock.now,
+        schedule: time.schedule,
+        options: { savedIndex: true },
+      });
+    const advanceUntil = async (done: () => boolean, stepMs = 10) => {
+      for (let i = 0; i < 400 && !done(); i += 1) await time.advance(stepMs);
+      expect(done()).toBe(true);
+    };
+    const before = session();
+    before.start('viewer');
+    await advanceUntil(() => before.status().savedIndex?.lastSavedAt != null && before.status().state === 'idle');
+    before.stop();
+
+    hotFails = true;
+    const runtime = session();
+    runtime.start('viewer');
+    await advanceUntil(() => runtime.status().lastSyncAt !== null);
+    const steps: number[] = [];
+    void runtime
+      .backfill('author', ACTIVITY, 1, { force: true })
+      .then(() => steps.push(time.clock.now))
+      .then(() => runtime.backfill('author', ACTIVITY, 1, { force: true }))
+      .then(() => steps.push(time.clock.now));
+    await advanceUntil(() => steps.length === 2);
+
+    // Each store call of a step waits behind one fill commit at most, never behind one per file fetched.
+    expect(steps[1] - steps[0]).toBeLessThan(15 * COMMIT_MS);
+    expect(queued.stats.mostFillCommitsQueued).toBe(1);
+    await advanceUntil(() => runtime.status().state === 'idle', 100);
+    const files = [...(await servedData(inner, 'author', 'hs1', ACTIVITY)).values()];
+    expect(files.length).toBe(55);
+    expect(files.every((data) => data !== undefined)).toBe(true);
     runtime.stop();
   });
 });

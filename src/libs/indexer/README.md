@@ -156,8 +156,8 @@ keeps failing fails its homeserver the same way and leaves its record without da
 
 The domain says when a record's file is fetched (`needsBody`). A `render` record, such as a post or a profile, gets
 its file before its run commits, since what it belongs to cannot be shown without it. A `later` one, such as a tag,
-only adds to what is shown already, so its run commits without it and `hydrate` fetches it afterwards, committing
-each file as a run of its one event, inside the stored coverage. A `hydrate` takes in the records crawls commit while
+only adds to what is shown already, so its run commits without it and `hydrate` fetches it afterwards, setting each
+file as the run of its one event would, inside the stored coverage. A `hydrate` takes in the records crawls commit while
 it runs, and at each homeserver fetches the newest first, so the tags of a feed's first page come before older ones
 whichever hop wrote them: a tag names its post only in its file, so the newest is the nearest guess. In between the record is stored without data, the
 same state a saved index loads, and the view skips it: a post shows before the tags on it, which join it and its
@@ -253,8 +253,11 @@ that needs it. A tab that steps down lets its crawls end before it hands the loc
 The files crawls leave for later are fetched by a fill (`hydrate`) that starts as soon as a crawl commits a record whose
 file comes later, and runs beside that crawl and the ones that follow. Its requests queue with a scope sync's and
 behind a request someone waits for, so it never aborts a request: a request takes a free slot or the next one a fill
-request frees. A fill that brought files is followed by another while crawls left more. It commits each file as it arrives,
-setting the data only on a record still stored at that cursor, so a crawl that replaced the record, a restore that
+request frees. A fill that brought files is followed by another while crawls left more. It commits the files as they
+arrive, one commit at a time, each taking every file that came while the one before ran: a store runs its commits one
+after another, as IndexedDB runs transactions over the same tables, and every store call of a request someone waits
+for, such as a scroll's `backfill` step, queues behind one fill commit at most instead of one per file fetched at
+once. It sets the data only on a record still stored at that cursor, so a crawl that replaced the record, a restore that
 dropped its homeserver or a `forget` meanwhile wins. Only a stop or a step down aborts it. A fill that could not finish,
 on a failing homeserver, waits for the next crawl instead of looping, its files still counted as pending. The first fill after a start, and the first after
 a saved index loaded, also looks through every stored scope, since a session that closed before its fill, or a file,
