@@ -140,6 +140,46 @@ describe('createIndexerRuntime loop', () => {
     expect(scopeSyncs(state.reads)).toBe(3);
   });
 
+  it('lets a scope sync that settles after a stop change nothing of the run started since', async () => {
+    const network = new GatedNetwork();
+    const w = world(network);
+    w.network.addUser('erin', 'hs1');
+    // The first run's last commit of its members waits until the next run has started.
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let commits = 0;
+    let held = false;
+    const store = {
+      ...w.store,
+      commit: async (batch: Parameters<typeof w.store.commit>[0]) => {
+        if (batch.scopeMembers?.[0]?.seed === 'alice') {
+          commits += 1;
+          if (commits === 2) {
+            held = true;
+            await gate;
+          }
+        }
+        return w.store.commit(batch);
+      },
+    };
+    const { runtime } = runtimeOf({ ...w, store });
+
+    runtime.start('alice');
+    for (let turn = 0; turn < 50 && !held; turn += 1) await settle();
+    expect(held).toBe(true);
+    runtime.stop();
+    // The next run's own sync waits at its first read.
+    network.hold('erin');
+    runtime.start('erin');
+    await settle();
+    release();
+    await settle();
+
+    expect(runtime.status()).toMatchObject({ seed: 'erin', lastSyncAt: null, firstSyncPending: true });
+  });
+
   it('runs no scope sync as a visitor and still crawls on demand', async () => {
     const w = world();
     const { runtime, state } = runtimeOf(w);

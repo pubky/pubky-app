@@ -158,10 +158,10 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     void work.then(() => inFlight.delete(work));
   }
 
-  /** What runs now, settled once all of it is; `null` when nothing does. */
+  /** What runs now, with the saved index's pack load and save, settled once all of it is; `null` when nothing does. */
   function busy(): Promise<void> | null {
-    const saving = saved.saving();
-    const work = [...inFlight, ...(saving === null ? [] : [saving])];
+    const files = saved.busy();
+    const work = [...inFlight, ...(files === null ? [] : [files])];
     return work.length === 0 ? null : Promise.all(work).then(() => undefined);
   }
 
@@ -296,13 +296,21 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     }
   }
 
-  /** Never rejects. A stopped sync settles its waiters with the abort; what it committed stays valid. */
+  /**
+   * Never rejects. A stopped sync settles its waiters with the abort; what it committed stays valid, and nothing else
+   * of it reaches the run started since.
+   */
   async function syncScope(seed: string): Promise<void> {
     const waiters = requests.takeScopeWaiters();
-    const { signal } = controller;
+    const run = controller;
+    const { signal } = run;
     try {
       await crawler.syncScope(seed, signal);
     } catch (error) {
+      if (run !== controller) {
+        for (const task of waiters) task.reject(error);
+        return;
+      }
       if (!signal.aborted) {
         lastError = asError(error);
         firstSyncPending = false;
@@ -311,6 +319,10 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       for (const task of waiters) task.reject(error);
       // A failed sync keeps the interval too.
       scheduleSync(SYNC_INTERVAL_MS);
+      return;
+    }
+    if (run !== controller) {
+      for (const task of waiters) task.reject(new IndexerAbortedError());
       return;
     }
     const at = now();
@@ -323,7 +335,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     void store.writeMeta?.(syncedKey(seed), String(at)).catch(() => undefined);
     for (const task of waiters) task.resolve();
     scheduleSync(SYNC_INTERVAL_MS);
-    saved.save(seed, false, null, true);
+    saved.save(false, null, true);
   }
 
   /**
@@ -332,6 +344,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
    * time, so it never aborts a request; only a stop or a step down aborts it.
    */
   async function fill(scan: boolean): Promise<void> {
+    const run = controller;
     const stopper = new AbortController();
     stopFill = stopper;
     let end = { aborted: false, scan, committed: true };
@@ -346,6 +359,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       if (stopper.signal.aborted) end = { ...end, aborted: true };
       else lastError = asError(error);
     }
+    if (run !== controller) return;
     stopFill = null;
     // Files a crawl left while the fill ended are fetched next; a fill that brought none waits for a crawl instead.
     state = fillEnded(state, { ...end, unfilled: unfilled() });
@@ -360,10 +374,10 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
    * answers well within it, so a new device's first page comes from the files without a crawl, and a folder that hangs
    * or fails holds nothing up past it. A load that lands after a crawl merges with it.
    */
-  async function load(seed: string): Promise<void> {
+  async function load(): Promise<void> {
     const mine = {};
     currentLoad = mine;
-    const read = saved.load(seed);
+    const read = saved.load();
     const cancelWait = !state.awaitLoad
       ? null
       : schedule(() => {
@@ -387,20 +401,25 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     const next = plan(state, requests.waiting(), only);
     state = next.state;
     const { seed } = state;
+    const run = controller;
     for (const work of next.starts) {
-      if (work === 'load' && seed !== null) track(load(seed));
+      if (work === 'load' && seed !== null) track(load());
       if (work === 'request') {
         const tasks = requests.takeNext();
-        if (tasks !== null) track(execute(tasks, controller.signal).then(() => ended('request')));
+        if (tasks !== null) track(execute(tasks, run.signal).then(() => ended('request', run)));
       }
-      if (work === 'scope' && seed !== null) track(syncScope(seed).then(() => ended('scope')));
+      if (work === 'scope' && seed !== null) track(syncScope(seed).then(() => ended('scope', run)));
       if (work === 'fill') track(fill(next.scan));
     }
     return next.starts.length > 0;
   }
 
-  /** Starts what comes after a crawl before telling anyone it ended, so no status falls between the two. */
-  function ended(work: 'request' | 'scope') {
+  /**
+   * Starts what comes after a crawl before telling anyone it ended, so no status falls between the two. A crawl of a
+   * run stopped since changes nothing.
+   */
+  function ended(work: 'request' | 'scope', run: AbortController) {
+    if (run !== controller) return;
     state = crawlEnded(state, work, unfilled());
     pump();
     emitStatus();
@@ -612,7 +631,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       state = startRun(state, seed, options.savedIndex);
       controller = new AbortController();
       currentLoad = null;
-      saved.reset(controller);
+      saved.reset(controller, seed);
       lastError = null;
       firstSyncPending = seed !== null;
       asOf = null;
@@ -628,7 +647,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     pause() {
       if (state.paused) return;
       state = { ...state, paused: true };
-      if (state.leading) saved.save(state.seed, true, busy());
+      if (state.leading) saved.save(true, busy());
       stepDown();
       emitStatus();
     },

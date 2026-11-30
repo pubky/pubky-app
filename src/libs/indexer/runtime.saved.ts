@@ -46,13 +46,15 @@ export interface SavedIndexDriverParams<D> {
 }
 
 /**
- * The runtime's side of the saved index: one per runtime, reset by each run. A stop aborts the run's controller, which
- * aborts every file call and check of its saved index; what a run's calls settle with after another run began is
- * dropped, so an old account's load or save never writes the new one's state.
+ * The runtime's side of the saved index: one per runtime, reset by each run for its seed, which every load and save of
+ * the run is for. A stop aborts the run's controller, which aborts every file call and check of its saved index; what
+ * a run's calls settle with after another run began is dropped, so an old account's load or save never writes the new
+ * one's state.
  */
 export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
   const { store, domain, crawler, now, options } = params;
   let run = new AbortController();
+  let seed: string | null = null;
   let index: Promise<SavedIndex | null> | null = null;
   let status: SavedIndexStatus = NO_FILES;
   /** Whether this tab committed anything since its last save. */
@@ -62,17 +64,20 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
   let packing: Promise<void> | null = null;
   let saving: Promise<void> | null = null;
 
-  function indexOf(seed: string): Promise<SavedIndex | null> {
+  /** The run's saved index; `null` in visitor mode or on a store without a writer id. */
+  function indexOf(): Promise<SavedIndex | null> {
     const { signal } = run;
+    const owner = seed;
+    if (owner === null) return Promise.resolve(null);
     index ??= writerIdOf(store).then((writer) =>
       writer === null
         ? null
         : createSavedIndex({
             // Requests to the user's homeserver like any other: queued with the crawl's, paced after a 429.
-            files: crawler.indexFilesOf(seed, params.indexFiles, INDEX_FILE_TIMEOUT_MS, signal),
+            files: crawler.indexFilesOf(owner, params.indexFiles, INDEX_FILE_TIMEOUT_MS, signal),
             store,
             domain,
-            seed,
+            seed: owner,
             writer,
             now,
             hops: params.hops,
@@ -113,10 +118,10 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
    * Reads `hot` and the deltas, then starts the packs beside the crawls, each reported as it lands. Never rejects: a
    * failure goes to the status. `null` when another run began meanwhile.
    */
-  async function readFiles(seed: string): Promise<FilesFound | null> {
+  async function readFiles(): Promise<FilesFound | null> {
     const mine = run;
     try {
-      const saved = await indexOf(seed);
+      const saved = await indexOf();
       if (saved === null) return run === mine ? { changed: false, again: false, writtenAt: null } : null;
       if (run !== mine) return null;
       const outcome = await saved.load(params.announce);
@@ -143,9 +148,10 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
   }
 
   return {
-    /** Starts a run: forgets the previous run's saved index, status and saves. */
-    reset(controller: AbortController): void {
+    /** Starts a run for `owner`, `null` in visitor mode: forgets the previous run's saved index, status and saves. */
+    reset(controller: AbortController, owner: string | null): void {
       run = controller;
+      seed = owner;
       index = null;
       status = NO_FILES;
       dirty = false;
@@ -157,8 +163,8 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
     touch(): void {
       dirty = true;
     },
-    load(seed: string): Promise<FilesFound | null> {
-      const read = readFiles(seed);
+    load(): Promise<FilesFound | null> {
+      const read = readFiles();
       loading = read;
       void read.finally(() => {
         if (loading === read) loading = null;
@@ -170,7 +176,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
      * the last save is old enough. Only right after a scope sync, whose members are whole, may it fold. Never rejects,
      * and never waits for a save already running.
      */
-    save(seed: string | null, force: boolean, after: Promise<void> | null = null, mayFold = false): void {
+    save(force: boolean, after: Promise<void> | null = null, mayFold = false): void {
       const mine = run;
       if (!options.savedIndex || seed === null || saving !== null) return;
       if (!force && lastSaveAt !== null && now() - lastSaveAt < options.saveMinIntervalMs) return;
@@ -182,7 +188,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
           if (!dirty || run !== mine) return;
           dirty = false;
           try {
-            await (await indexOf(seed))?.flush(mayFold);
+            await (await indexOf())?.flush(mayFold);
             if (run !== mine) return;
             lastSaveAt = now();
             status = { ...status, lastSavedAt: lastSaveAt, error: null };
@@ -197,8 +203,11 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
           params.onSaved();
         });
     },
-    /** The save running, `null` when none does. */
-    saving: (): Promise<void> | null => saving,
+    /** The pack load and the save running, settled once both are; `null` when neither runs. */
+    busy(): Promise<void> | null {
+      const work = [packing, saving].filter((running): running is Promise<void> => running !== null);
+      return work.length === 0 ? null : Promise.all(work).then(() => undefined);
+    },
   };
 }
 

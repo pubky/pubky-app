@@ -9,10 +9,14 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - Runs of one scope merge in any order to the same result (`merge.ts`, `merge.property.test.ts`).
 - A store's scope always equals the pure merge of the runs applied to it (`store.contract.ts`).
 - A record is served as live only inside the top contiguous range of its scope's coverage.
+- Coverage is claimed only from events read: a range reaches down to the lowest event a read returned, and further,
+  to a user's stream start or the window's start, only once a read proves nothing lies between.
 - A tombstone is never dropped by a merge, so a path deleted inside a range stays deleted when the range is read again.
 - Nothing is committed under an epoch that no longer names its homeserver's log: a restore voids every read made before it.
+- An operation that read a homeserver another operation found restored meanwhile reads it again before it settles.
 - Nothing stored for a homeserver survives a refuted mark: the store drops it and reads the homeserver again.
-- A saved file's runs of a homeserver apply only when the live log holds the event of that file's mark.
+- A saved file's runs of a homeserver apply only when the live log holds the event of that file's mark; a mark goes
+  unverified only for a homeserver never read, and only when no other mark applies with it.
 - Any set of saved files merges into a truthful index; a lost lock or a closed tab loses work, never truth.
 - A request someone waits for never waits for a scope sync and never aborts one.
 - An answer says it is settled only when the index knows of no missing record or file behind it.
@@ -47,6 +51,7 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 | word          | meaning                                                                                                                                         |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | verify a mark | one stream read of the mark's author from just below its cursor, a second for their newest event when the first is empty (`Crawler.verifyMark`) |
+| prove a start | after a short newest-first page, one forward read of one event from each user's stop: an event above all that was read proves the gap empty     |
 | `holds`       | the live log has the mark's event at its cursor                                                                                                 |
 | `refuted`     | another event sits there, or the author's newest event lies below the cursor: the log went back                                                 |
 | `unanswered`  | the reads prove neither; the homeserver fails for the operation, nothing is dropped                                                             |
@@ -150,11 +155,12 @@ checked by the domain's `reviveData`. A load reads `hot` and the deltas, applies
 then fetches the packs four at a time. Planning a load (`savedIndex.plan.ts`) is pure: from the store's view, the
 files' marks and the verdicts, per homeserver, which runs apply, which wait, which names join and whether the store's
 own log goes. Marks the store's log already holds need no verdict: its own, one below it whose event the store holds,
-and for a homeserver never read, the highest mark the files give. A save writes the delta of what the writer's base
+and for a homeserver never read, the mark the files give when they give one; when they give several, each is verified. A save writes the delta of what the writer's base
 lacks (`savedIndex.known.ts`). A fold, when the delta passes 48 KB, its oldest change is a day old or the folder has
 no `hot`, takes the WebDAV lock on `hot` (30 s, refreshed every 10 s), takes in `hot`, every other delta and the old
-packs, writes each pack whose authors changed under its own lock, then `hot`, then deletes packs of another `S` and
-deltas of writers silent for 30 days. A fold that cannot finish writes the delta instead and never overwrites a file it
+packs, writes each pack whose authors changed under its own lock, then `hot`, then deletes the packs it took in that
+the new directory does not name and deltas of writers silent for 30 days. A file the listing shows, or a `hot` the last
+load found, that reads 404 stops the fold, and a delta's generation is stored before the delta is written. A fold that cannot finish writes the delta instead and never overwrites a file it
 cannot read. Over the 200 MB budget each pack is trimmed to its share, data first, then windowed history, farthest hop
 first; the graph is never trimmed. Unsealed, the files are plain gzip under `/priv`: the homeserver's operator can read
 them and write runs every device of the user trusts.
@@ -173,5 +179,8 @@ them and write runs every device of the user trusts.
 - A rebuild that writes the same author, kind, path and content at the mark's cursor passes the restore check.
 - A restore during an operation that passed its check commits under that check until the next one.
 - A restore that leaves the mark's author no event reads as unanswered until that author writes again.
-- An answer with no event cannot tell a complete stream from one cut short, so it proves nothing.
+- An answer with no event cannot tell a complete stream from one cut short, so it proves nothing: a batch of users with
+  no event in a group commits nothing, and each scope sync reads it again.
+- A record whose file answers 404 waits without data for a later event of its path, or the next session's fill.
+- A lookup that finds no record keeps the homeserver found before; a user never found is looked up again after 6 h.
 - Unsealed saved files are trusted as the user's own: the storage operator could plant runs.

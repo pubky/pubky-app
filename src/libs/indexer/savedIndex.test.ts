@@ -28,6 +28,7 @@ import { createIndexSealer } from './indexSealer';
 import { createMemoryStore } from './memoryStore';
 import { mergeRuns } from './merge';
 import { fakeTime } from './runtime.fixtures';
+import { createSavedIndexDriver } from './runtime.saved';
 import {
   DEFAULT_RUNTIME_OPTIONS,
   INDEX_FILE_TIMEOUT_MS,
@@ -1619,6 +1620,52 @@ const emptyDelta = (writer: string, seed: string, writtenAt: number) =>
   });
 
 describe('saved index in the runtime', () => {
+  it('counts a pack load among the work a step down waits for', async () => {
+    const w = world({ alice: 2, bob: 3, carol: 4 }, 8);
+    const a = device(w, 'wa', { limits: PACKED });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const files = w.files.with({
+      read: async (path) => {
+        if (path.includes('/p/')) await gate;
+        return w.files.read(path);
+      },
+    });
+    const store = createMemoryStore<Post>();
+    const crawler = createCrawler<Post>({ transport: w.network, store, domain: savedDomain, now: () => w.clock.now });
+    const driver = createSavedIndexDriver({
+      store,
+      domain: savedDomain,
+      crawler,
+      indexFiles: files,
+      now: () => w.clock.now,
+      hops: 2,
+      windowDays: 30,
+      options: { savedIndex: true, saveMinIntervalMs: 0 },
+      announce: () => undefined,
+      onPacks: () => undefined,
+      onSaved: () => undefined,
+    });
+    driver.reset(new AbortController(), 'alice');
+    await driver.load();
+
+    // `hot` landed and the packs are on their way: the state they write is not handed to another tab before they end.
+    let ended = false;
+    void driver.busy()?.then(() => {
+      ended = true;
+    });
+    await until(() => true);
+    expect(driver.busy()).not.toBeNull();
+    expect(ended).toBe(false);
+    open();
+    await until(() => ended, 'the packs');
+    expect(driver.busy()).toBeNull();
+  });
+
   it('starts a second device warm from the folder', async () => {
     const w = world();
     const a = runtimeDevice(w);
