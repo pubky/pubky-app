@@ -36,16 +36,8 @@ import {
   type RuntimeOptions,
   SYNC_INTERVAL_MS,
 } from './runtime.types';
-import {
-  bucketOf,
-  createSavedIndex,
-  deltaPath,
-  fitToBudget,
-  folderOf,
-  hotPath,
-  packPath,
-  type SavedIndexLimits,
-} from './savedIndex';
+import { createSavedIndex, type SavedIndexLimits } from './savedIndex';
+import { bucketOf, deltaPath, fitToBudget, folderOf, hotPath, packPath } from './savedIndex.layout';
 import { logNames, scopeId } from './store.helpers';
 import type { HighWater, IndexStore, MarkVerdict, ScopeKey } from './store.types';
 import type { IndexerTransport, IndexFiles, ReadEventsRequest } from './transport.types';

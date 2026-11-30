@@ -1,0 +1,254 @@
+import type { StoreChange } from './crawler.types';
+import type { Domain } from './domain.types';
+import { type Epoch, restoreEpoch } from './epoch';
+import { shortHash } from './hash';
+import { IndexerAbortedError, InvalidIndexInputError } from './indexer.errors';
+import type { Run } from './indexer.types';
+import type { IndexFileModel } from './indexFile';
+import { mergeRuns } from './merge';
+import { type KnownScopes, withApplied } from './savedIndex.known';
+import {
+  appliedNames,
+  appliesTo,
+  belowOwn,
+  type LogPlan,
+  marksOf,
+  outcomeOf,
+  planOf,
+  toVerify,
+} from './savedIndex.plan';
+import { markKey, scopeId, scopeOf } from './store.helpers';
+import type { HighWater, IndexStore, MarkVerdict, ReadAt, StoreBatch, UserHomeserver } from './store.types';
+import type { TimeSample } from './timeTable';
+
+/** Microseconds per millisecond, the unit a domain dates a path in and the one a clock keeps. */
+const MICROS_PER_MS = BigInt(1000);
+/** Plans one apply of files makes at most, each after a commit a restore or a first read overtook. */
+const PLANS = 3;
+
+/**
+ * What one load or fold found of marks, each asked once, keyed by the epoch the store named the homeserver's log by
+ * when it was asked: an answer speaks of that log only. `live`: the verdict on the mark. `stored`: whether the store
+ * holds the mark's event itself.
+ */
+export interface Checks {
+  live: Map<string, Promise<MarkVerdict>>;
+  stored: Map<string, Promise<boolean>>;
+}
+
+export const newChecks = (): Checks => ({ live: new Map(), stored: new Map() });
+
+/** What applying files did, by `FileOutcome`: the files applied and pending, and how many were refused. */
+export interface Applied<D> {
+  applied: IndexFileModel<D>[];
+  refused: number;
+  pending: IndexFileModel<D>[];
+  change: StoreChange;
+}
+
+/** The plan of each homeserver, and the new name of each whose store's log goes. */
+interface Plans {
+  plans: Map<string, LogPlan>;
+  drops: Map<string, Epoch>;
+}
+
+export interface ApplierParams<D> {
+  store: IndexStore<D>;
+  domain: Domain<D>;
+  seed: string;
+  now: () => number;
+  verifyMark: (homeserver: string, mark: HighWater) => Promise<MarkVerdict>;
+}
+
+/** Applies saved files to the store, per homeserver only the runs a plan (`savedIndex.plan.ts`) says were read live. */
+export function createApplier<D>({ store, domain, seed, now, verifyMark }: ApplierParams<D>) {
+  /** `ask` once per homeserver, epoch and mark. */
+  function once<T>(
+    memo: Map<string, Promise<T>>,
+    homeserver: string,
+    epoch: Epoch,
+    mark: HighWater,
+    ask: () => Promise<T>,
+  ) {
+    const key = JSON.stringify([homeserver, epoch, markKey(mark)]);
+    let known = memo.get(key);
+    if (known === undefined) {
+      known = ask();
+      memo.set(key, known);
+    }
+    return known;
+  }
+
+  /** The verdict on the mark: a stream read. */
+  const verify = (checks: Checks, homeserver: string, epoch: Epoch, mark: HighWater) =>
+    once(checks.live, homeserver, epoch, mark, () =>
+      verifyMark(homeserver, mark).catch((error: unknown): MarkVerdict => {
+        if (error instanceof IndexerAbortedError) throw error;
+        return 'unanswered';
+      }),
+    );
+
+  /** Whether the store holds the mark's event, as the entry of its path at its cursor: a read of the store. */
+  const storeHoldsEvent = (checks: Checks, homeserver: string, epoch: Epoch, { cursor, author, event }: HighWater) =>
+    once(checks.stored, homeserver, epoch, { cursor, author, event }, async () => {
+      const { path } = event;
+      for (const { id, paths } of domain.groups) {
+        if (!paths.some((prefix) => path.startsWith(prefix))) continue;
+        const entry = (await store.readScope({ author, homeserver, group: id })).entries.get(path);
+        if (entry === undefined || entry.cursor !== cursor) continue;
+        if (entry.kind === 'tombstone') return event.type === 'DEL';
+        if (event.type !== 'PUT') return false;
+        return (
+          event.hash === undefined || (entry.hash !== undefined && shortHash(entry.hash) === shortHash(event.hash))
+        );
+      }
+      return false;
+    });
+
+  /**
+   * Per homeserver of the files, the plan from what the store holds and the verdicts its marks need. Every answer is
+   * keyed by the epoch the plan read, which the commit states: a restore found since refuses it, and the plan after it
+   * asks again.
+   */
+  async function plansOf(models: readonly IndexFileModel<D>[], homeservers: ReadonlySet<string>, checks: Checks) {
+    const out: Plans = { plans: new Map(), drops: new Map() };
+    for (const homeserver of homeservers) {
+      const state = await store.readHomeserverState(homeserver);
+      const marks = marksOf(models, homeserver);
+      const heldBelow = new Set<string>();
+      for (const mark of belowOwn(state, marks)) {
+        if (await storeHoldsEvent(checks, homeserver, state.epoch, mark)) heldBelow.add(markKey(mark));
+      }
+      const view = { state, heldBelow };
+      const asked = toVerify(view, marks);
+      const answers = await Promise.all(asked.map((mark) => verify(checks, homeserver, state.epoch, mark)));
+      const plan = planOf(view, marks, new Map(asked.map((mark, i) => [markKey(mark), answers[i]])));
+      out.plans.set(homeserver, plan);
+      if (plan.restore) out.drops.set(homeserver, restoreEpoch(state.epoch, now()));
+    }
+    return out;
+  }
+
+  /** The batch of what the plans keep of the files: per homeserver only the runs read from the live log. */
+  async function batchOf(models: readonly IndexFileModel<D>[], { plans, drops }: Plans) {
+    const kept = models.map((model) => ({
+      ...model,
+      homeservers: model.homeservers.filter((row) => appliesTo(model, row.homeserver, plans)),
+      runs: model.runs.filter((run) => appliesTo(model, run.homeserver, plans)),
+    }));
+    const userHomeservers: Array<{ user: string; value: UserHomeserver }> = [];
+    const newest = new Map<string, UserHomeserver>();
+    for (const { members } of kept) {
+      for (const { user, homeserver } of members) {
+        if (homeserver === null) continue;
+        const known = newest.get(user) ?? (await store.readUserHomeserver(user));
+        if (known === null || homeserver.resolvedAt > known.resolvedAt) newest.set(user, homeserver);
+      }
+    }
+    for (const [user, value] of newest) userHomeservers.push({ user, value });
+    // Each dated record is a sample of its homeserver's clock, as if it had been read.
+    const clocks = new Map<string, TimeSample[]>();
+    for (const run of kept.flatMap(({ runs }) => runs)) {
+      for (const entry of run.entries) {
+        const time = entry.kind === 'record' ? domain.timeOfPath(entry.path) : null;
+        if (time === null) continue;
+        const samples = clocks.get(run.homeserver) ?? [];
+        samples.push({ cursor: entry.cursor, ms: Number(time / MICROS_PER_MS), writer: run.author });
+        clocks.set(run.homeserver, samples);
+      }
+    }
+    const fileMembers = new Map<string, number>();
+    for (const { members } of kept) {
+      for (const { user, hop } of members) fileMembers.set(user, Math.min(fileMembers.get(user) ?? hop, hop));
+    }
+    const seeds = fileMembers.size > 0 && (await store.readScopeMembers(seed)).size === 0 ? [seed] : [];
+    const batch: StoreBatch<D> = {
+      // A restore or a first read committed since the plan voids it.
+      readAt: [...plans].map(([homeserver, { state }]): ReadAt => ({ homeserver, epoch: state.epoch })),
+      deleteHomeservers: [...plans.keys()].flatMap((homeserver) => {
+        const epoch = drops.get(homeserver);
+        return epoch === undefined ? [] : [{ homeserver, epoch }];
+      }),
+      joinEpochs: [...plans].flatMap(([homeserver, { join }]) => join.map((epoch) => ({ homeserver, epoch }))),
+      applyRuns: kept.flatMap(({ runs }) => runs),
+      userHomeservers,
+      homeserverStates: [
+        ...kept.flatMap(({ homeservers: rows }) =>
+          rows.flatMap(({ homeserver, highWater }) =>
+            highWater === null ? [] : [{ homeserver, patch: { highWater } }],
+          ),
+        ),
+        ...[...clocks].map(([homeserver, clock]) => ({ homeserver, patch: { clock } })),
+      ],
+      ...(seeds.length > 0 ? { scopeMembers: [{ seed, members: fileMembers }] } : {}),
+    };
+    const scopes = [...new Map(kept.flatMap(({ runs }) => runs).map((run) => [scopeId(run), scopeOf(run)])).values()];
+    return { batch, kept, change: { scopes, seeds } };
+  }
+
+  /**
+   * Merges files into the store in one commit, and plans again when the commit is stale, a restore or a first read
+   * having committed since the plan. Files that contradict each other or the store are tried one by one, each refused
+   * on its own. With `base`, each scope the commit changed is known to hold what the files brought: the entries the
+   * commit stamped, over the files' ranges.
+   */
+  async function applyFiles(
+    models: readonly IndexFileModel<D>[],
+    checks: Checks,
+    base?: KnownScopes,
+  ): Promise<Applied<D>> {
+    const none: Applied<D> = { applied: [], refused: 0, pending: [], change: { scopes: [], seeds: [] } };
+    if (models.length === 0) return none;
+    const homeservers = new Set(
+      models.flatMap(({ homeservers: rows, runs }) => [
+        ...rows.map(({ homeserver }) => homeserver),
+        ...runs.map(({ homeserver }) => homeserver),
+      ]),
+    );
+    for (let tries = 0; tries < PLANS; tries += 1) {
+      const planned = await plansOf(models, homeservers, checks);
+      const { batch, kept, change } = await batchOf(models, planned);
+      let committed;
+      try {
+        committed = await store.commit(batch);
+      } catch (error) {
+        if (!(error instanceof InvalidIndexInputError)) throw error;
+        if (models.length === 1) return { ...none, refused: 1 };
+        const outcomes: Applied<D>[] = [];
+        for (const model of models) outcomes.push(await applyFiles([model], checks, base));
+        return {
+          applied: outcomes.flatMap(({ applied }) => applied),
+          refused: outcomes.reduce((sum, { refused }) => sum + refused, 0),
+          pending: outcomes.flatMap(({ pending }) => pending),
+          change: {
+            scopes: outcomes.flatMap((outcome) => outcome.change.scopes),
+            seeds: [...new Set(outcomes.flatMap((outcome) => outcome.change.seeds))],
+          },
+        };
+      }
+      if (committed.stale) continue;
+      const { stamp } = committed;
+      if (base !== undefined && stamp !== null) {
+        const runsOf = new Map<string, Run<D>[]>();
+        for (const run of kept.flatMap(({ runs }) => runs))
+          runsOf.set(scopeId(run), [...(runsOf.get(scopeId(run)) ?? []), run]);
+        for (const [id, runs] of runsOf) {
+          const { homeserver } = runs[0];
+          const names = appliedNames(planned.plans.get(homeserver), planned.drops.get(homeserver) ?? null);
+          base[id] = withApplied(base[id], names, stamp, mergeRuns(runs).coverage);
+        }
+      }
+      const outcomes = models.map((model) => outcomeOf(model, planned.plans));
+      return {
+        applied: kept.filter((_, i) => outcomes[i] === 'applied'),
+        refused: outcomes.filter((outcome) => outcome === 'refused').length,
+        pending: models.filter((_, i) => outcomes[i] === 'pending'),
+        // Files the store held already change nothing to report, as on a load read again.
+        change: stamp === null ? { ...change, scopes: [] } : change,
+      };
+    }
+    return { ...none, pending: [...models] };
+  }
+
+  return { applyFiles };
+}

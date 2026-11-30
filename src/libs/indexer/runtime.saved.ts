@@ -1,7 +1,8 @@
 import type { Crawler, StoreChange } from './crawler.types';
 import type { Domain } from './domain.types';
 import { INDEX_FILE_TIMEOUT_MS, type RuntimeOptions, type SavedIndexStatus } from './runtime.types';
-import { createSavedIndex, type SavedIndex, writerIdOf } from './savedIndex';
+import { createSavedIndex, type SavedIndex } from './savedIndex';
+import { writerIdOf } from './savedIndex.layout';
 import type { IndexStore } from './store.types';
 import type { IndexFiles } from './transport.types';
 
