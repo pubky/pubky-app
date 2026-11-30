@@ -3,10 +3,10 @@
 // stay there, at the edge.
 //
 // A run is stopped or started for a seed (`null` in visitor mode). A started run crawls only while
-// it leads and is not paused. While crawling, a start reads the saved index first (`load`), and the crawls wait for it
-// (`awaitLoad`) until it lands or `loadWaitMs` passes; after that the next request and a scope sync run side by side,
-// and a fill runs beside both once nothing waits for the load. Packs and saves run in the saved index driver, beside
-// all of it.
+// it leads and is not paused. While crawling, a start reads the saved index's `hot` first (`load`), and the crawls wait
+// for it (`awaitLoad`) until it lands or `loadWaitMs` passes; after that the next request and a scope sync run side by
+// side, and a fill runs beside both once nothing waits for the load. Deltas, packs and saves run in the saved index
+// driver, beside all of it.
 
 /** What the runtime starts: the saved index load, the next queued request, a scope sync, a fill. */
 export type Work = 'load' | 'request' | 'scope' | 'fill';
@@ -142,7 +142,7 @@ export const scopeSettled = (state: RunState, at: number | null): RunState => ({
  */
 export const committed = (state: RunState): RunState => ({ ...state, fillDue: true });
 
-/** What a load or a pack load found: files changed the store, or some are left for a later load. */
+/** What a load, or a delta or pack load, found: files changed the store, or some are left for a later load. */
 export interface LoadFound {
   changed: boolean;
   again: boolean;

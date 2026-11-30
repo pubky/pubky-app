@@ -39,7 +39,7 @@ import {
   type RuntimeOptions,
   SYNC_INTERVAL_MS,
 } from './runtime.types';
-import { createSavedIndex, type SavedIndexLimits } from './savedIndex';
+import { createSavedIndex, type LoadOutcome, type SavedIndexLimits } from './savedIndex';
 import { bucketOf, deltaPath, fitToBudget, folderOf, hotPath, packPath, stateKey } from './savedIndex.layout';
 import { scopeId } from './store.helpers';
 import type { HighWater, IndexStore, MarkVerdict, ScopeKey } from './store.types';
@@ -146,13 +146,25 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
       onChange: options.onChange ?? (() => undefined),
     });
   let saved = make();
+  /** `hot`, then the deltas, counted together. */
+  const loadFirst = async () => {
+    const hot = await saved.load();
+    const deltas = await saved.loadDeltas();
+    return {
+      ...hot,
+      applied: hot.applied + deltas.applied,
+      refused: hot.refused + deltas.refused,
+      pending: hot.pending + deltas.pending,
+      skipped: hot.skipped + deltas.skipped,
+    };
+  };
   return {
     store,
     crawler,
     sync: () => crawler.syncScope('alice'),
     /** `hot` and the deltas, then the packs, counted together. */
     load: async () => {
-      const first = await saved.load();
+      const first = await loadFirst();
       const rest = await saved.loadPacks();
       return {
         ...first,
@@ -163,7 +175,9 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
       };
     },
     /** `hot` and the deltas alone, then the packs, as the runtime calls them apart. */
-    loadFirst: () => saved.load(),
+    loadFirst,
+    loadHot: () => saved.load(),
+    loadDeltas: () => saved.loadDeltas(),
     loadPacks: () => saved.loadPacks(),
     flush: (mayFold = true) => saved.flush(mayFold),
     restart: () => {
@@ -259,6 +273,123 @@ async function deltaMarks(w: World): Promise<string[]> {
 }
 
 const PACKED = { hotMaxBytes: 1500, firstShards: 2, packSplitBytes: 1200, packMergeBytes: 10, deltaFoldBytes: 0 };
+
+type Device = ReturnType<typeof device>;
+type LoadOrder = 'hot first' | 'deltas first';
+
+/**
+ * The folder's calls, which the next `load` reads in an order: `hot first`, the listing of the deltas answering only
+ * once `hot` applied; `deltas first`, `hot` landing only once every delta was read, as a load that waited for all of
+ * them before applying any did.
+ */
+function orderedFiles(w: World) {
+  let order: LoadOrder | null = null;
+  let answerList: () => void = () => undefined;
+  let listAnswered = Promise.resolve();
+  let deltas: { listed: number; read: number } | null = null;
+  let deltasRead: () => void = () => undefined;
+  let allRead = Promise.resolve();
+  const readAll = () => {
+    if (deltas !== null && deltas.read === deltas.listed) deltasRead();
+  };
+  const files = w.files.with({
+    list: async (path) => {
+      if (order === 'hot first') await listAnswered;
+      const paths = await w.files.list(path);
+      if (order === 'deltas first' && deltas === null) {
+        deltas = { listed: paths.length, read: 0 };
+        readAll();
+      }
+      return paths;
+    },
+    read: async (path) => {
+      if (order === 'deltas first' && path.endsWith('/hot')) await allRead;
+      const bytes = await w.files.read(path);
+      if (order === 'deltas first' && path.includes('/d/') && deltas !== null) {
+        deltas.read += 1;
+        readAll();
+      }
+      return bytes;
+    },
+  });
+
+  /** Loads `hot`, the deltas, then the packs in `order`; what the store and the state of the folder hold after. */
+  async function load(loader: Device, how: LoadOrder) {
+    order = how;
+    deltas = null;
+    listAnswered = new Promise<void>((resolve) => {
+      answerList = resolve;
+    });
+    allRead = new Promise<void>((resolve) => {
+      deltasRead = resolve;
+    });
+    if (how === 'deltas first') {
+      const [hot, rest] = await Promise.all([loader.loadHot(), loader.loadDeltas()]);
+      expect(deltas).not.toBeNull();
+      await loader.loadPacks();
+      order = null;
+      return { hot, rest };
+    }
+    const hot = await loader.loadHot();
+    // `hot` applied while the listing has not answered.
+    answerList();
+    const rest = await loader.loadDeltas();
+    await loader.loadPacks();
+    order = null;
+    return { hot, rest };
+  }
+  return { files, load };
+}
+
+/** `value` with each log name's random part replaced by its rank of first appearance, so two builds compare. */
+function namedInOrder<T>(value: T): T {
+  const names = new Map<string, string>();
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') {
+      const named = /^([cr]\d+)\.[a-z0-9]+$/.exec(v);
+      if (named === null) return v;
+      if (!names.has(v)) names.set(v, `${named[1]}.#${names.size}`);
+      return names.get(v);
+    }
+    if (Array.isArray(v)) return v.map(walk);
+    if (v !== null && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+    return v;
+  };
+  return walk(value) as T;
+}
+
+/** What a load leaves: every scope with its data, the members, each homeserver's state, and the state of the folder. */
+async function loadedState(store: IndexStore<Post>) {
+  return {
+    everything: await everything(store),
+    members: [...(await store.readScopeMembers('alice'))].sort(),
+    homeserver: await store.readHomeserverState('hs1'),
+    saved: JSON.parse((await store.readMeta?.(stateKey('alice'))) ?? 'null') as unknown,
+  };
+}
+
+/**
+ * Builds the same folder and loading device twice, the device on the folder's calls given, and loads it once applying
+ * `hot` before the listing of the deltas answers and once only after every delta was read: the store, the members and
+ * what the device records as held by the folder come out the same, and so does what `extra` reads.
+ */
+async function expectSameEitherOrder(
+  build: (files: (w: World) => IndexFiles) => Promise<{ loader: Device; extra?: () => unknown }>,
+) {
+  const out: unknown[] = [];
+  for (const how of ['hot first', 'deltas first'] as const) {
+    const made: { ordered?: ReturnType<typeof orderedFiles> } = {};
+    const { loader, extra } = await build((w) => {
+      made.ordered = orderedFiles(w);
+      return made.ordered.files;
+    });
+    if (made.ordered === undefined) throw new Error('the loader reads no folder');
+    const { hot, rest } = await made.ordered.load(loader, how);
+    out.push(namedInOrder({ hot, rest, state: await loadedState(loader.store), extra: extra?.() }));
+  }
+  expect(out[0]).toEqual(out[1]);
+  return out[0] as { hot: LoadOutcome; rest: LoadOutcome };
+}
 
 describe('saved index folder', () => {
   it('names the folder by its groups', async () => {
@@ -682,6 +813,98 @@ describe('saved index folder', () => {
     await saved.load();
     await saved.loadPacks();
     expect(requestsSince(w.files, again).filter((request) => request.includes(' p/'))).toEqual([]);
+  });
+
+  it('applies `hot` before the listing answers, leaving the store and the base as a load that read every delta first', async () => {
+    // `hot` and another writer's delta.
+    const one = await expectSameEitherOrder(async (files) => {
+      const w = world();
+      const a = device(w, 'wa');
+      await a.sync();
+      expect(await a.flush()).toBe('folded');
+      w.network.putJson('bob', postPath(HOUR_MS / 2), { text: 'new' });
+      await a.sync();
+      expect(await a.flush()).toBe('delta');
+      return { loader: device(w, 'wb', { files: files(w) }) };
+    });
+    expect([one.hot.applied, one.rest.applied]).toEqual([1, 1]);
+
+    // Two writers' deltas over `hot`.
+    await expectSameEitherOrder(async (files) => {
+      const w = world();
+      const a = device(w, 'wa', { limits: { deltaFoldBytes: 1024 * 1024 } });
+      await a.sync();
+      expect(await a.flush()).toBe('folded');
+      for (const [i, writer] of ['wc', 'wd'].entries()) {
+        const other = device(w, writer, { limits: { deltaFoldBytes: 1024 * 1024 } });
+        w.network.putJson('carol', postPath((10 + i) * HOUR_MS), { text: `read by ${i}` });
+        await other.load();
+        await other.sync();
+        expect(await other.flush(false)).toBe('delta');
+      }
+      return { loader: device(w, 'wb', { files: files(w) }) };
+    });
+
+    // A writer whose delta `hot` records folded: it rebases.
+    const rebased = await expectSameEitherOrder(async (files) => {
+      const w = world();
+      const a = device(w, 'wa', { files: files(w) });
+      await a.sync();
+      await a.flush();
+      w.network.putJson('bob', postPath(HOUR_MS / 2), { text: 'bob new' });
+      await a.sync();
+      expect(await a.flush()).toBe('delta');
+      const b = device(w, 'wb', { limits: { deltaFoldBytes: 0 } });
+      await b.load();
+      w.network.putJson('carol', postPath(HOUR_MS / 3), { text: 'carol new' });
+      await b.sync();
+      expect(await b.flush()).toBe('folded');
+      a.restart();
+      return { loader: a };
+    });
+    expect(rebased).toMatchObject({ hot: { applied: 1 } });
+
+    // No `hot`: the deltas give their members to a store with none.
+    await expectSameEitherOrder(async (files) => {
+      const w = world();
+      const a = device(w, 'wa');
+      await a.sync();
+      expect(await a.flush(false)).toBe('delta');
+      return { loader: device(w, 'wb', { files: files(w) }) };
+    });
+  });
+
+  it('checks the same marks whichever lands first, `hot` or the deltas, each once', async () => {
+    await expectSameEitherOrder(async (files) => {
+      const w = world(undefined, 30);
+      const a = device(w, 'wa', { limits: PACKED });
+      await a.sync();
+      expect(await a.flush()).toBe('folded');
+      w.network.putJson('carol', postPath(10 * HOUR_MS), { text: 'carol 10' });
+      await a.sync();
+      expect(await a.flush()).toBe('folded');
+      const asked: string[] = [];
+      const b = device(w, 'wb', {
+        limits: PACKED,
+        files: files(w),
+        verifyMark: async (homeserver, mark) => {
+          asked.push(`${mark.author} ${mark.cursor}`);
+          return b.crawler.verifyMark(homeserver, mark);
+        },
+      });
+      await b.sync();
+      for (const [writer, user, hour] of [
+        ['wc', 'bob', 12],
+        ['wd', 'alice', 13],
+      ] as const) {
+        w.network.putJson(user, postPath(hour * HOUR_MS), { text: `${user} ${hour}` });
+        const other = device(w, writer, { limits: { ...PACKED, deltaFoldBytes: 1024 * 1024 } });
+        await other.sync();
+        expect(await other.flush(false)).toBe('delta');
+      }
+      const reads = readsOf(w.network);
+      return { loader: b, extra: () => ({ asked: [...asked].sort(), reads: reads.count }) };
+    });
   });
 
   it('refuses to fold over a hot the listing shows when its read answers 404, and deletes no pack', async () => {
@@ -1855,7 +2078,7 @@ describe('saved index in the runtime', () => {
       windowDays: 30,
       options: { savedIndex: true, saveMinIntervalMs: 0 },
       announce: () => undefined,
-      onPacks: () => undefined,
+      onFiles: () => undefined,
       onSaved: () => undefined,
     });
     driver.reset(new AbortController(), 'alice');
@@ -1920,6 +2143,51 @@ describe('saved index in the runtime', () => {
     expect(changes[0].seeds).toEqual(['alice']);
     b.gate.open();
     await b.synced();
+  });
+
+  it('shows the first screen from `hot` before the listing of the deltas answers, then applies the deltas', async () => {
+    const w = world();
+    const a = device(w, 'wa');
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    w.network.putJson('bob', postPath(HOUR_MS / 2), { text: 'new' });
+    await a.sync();
+    expect(await a.flush()).toBe('delta');
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let lists = 0;
+    const b = runtimeDevice(w, {}, createMemoryStore<Post>(), {
+      list: async (path) => {
+        lists += 1;
+        await answered;
+        return w.files.list(path);
+      },
+    });
+    b.hold();
+    const changes: StoreChange[] = [];
+    b.runtime.onChange((change) => changes.push(change));
+    b.runtime.start('alice');
+    await until(() => changes.length > 0, 'the first screen');
+
+    // `hot` alone, reported with no debounce period and before the listing it was asked beside answers.
+    expect(lists).toBe(1);
+    expect(b.time.clock.now).toBe(NOW);
+    expect(changes[0].seeds).toEqual(['alice']);
+    expect(await b.store.readScopeMembers('alice')).toEqual(await a.store.readScopeMembers('alice'));
+    expect(await served(b.store, 'carol', 'hs1', ACTIVITY)).toEqual(await served(a.store, 'carol', 'hs1', ACTIVITY));
+    expect(await served(b.store, 'bob', 'hs1', ACTIVITY)).not.toEqual(await served(a.store, 'bob', 'hs1', ACTIVITY));
+    // The first sync waits for `hot` only.
+    await until(() => b.counts.reads.length > 0, 'the first sync');
+    expect(b.runtime.status().savedIndex).toMatchObject({ appliedFiles: 1, pendingFiles: 0 });
+
+    answer();
+    b.gate.open();
+    await until(() => b.runtime.status().savedIndex?.appliedFiles === 2, 'the delta');
+    await b.synced();
+    expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
+    await expectTruthful(b.store, w.network, 'loaded');
   });
 
   it('asks again for an index file answered 429 once the gate opens its route, and starts from it', async () => {
@@ -2241,7 +2509,7 @@ describe('saved index in the runtime', () => {
     await until(() => a.counts.writes === 1, 'the first save');
     // Like an account's private storage before its session is restored.
     w.files.fault = ({ op }) => {
-      if (op === 'list') throw new Error('no session yet');
+      if (op === 'list' || op === 'read') throw new Error('no session yet');
     };
 
     const b = runtimeDevice(w);
@@ -2278,6 +2546,7 @@ describe('saved index in the runtime', () => {
     const b = runtimeDevice(w, {}, earlier.store);
     b.runtime.start('alice');
     await b.synced();
+    await until(() => b.runtime.status().savedIndex?.appliedFiles === 1, 'the deltas, beside the sync');
     // Its own delta, of the mark it holds, needs no check; `hot`'s runs stay out.
     expect(b.runtime.status().savedIndex).toMatchObject({ appliedFiles: 1, refusedFiles: 1, pendingFiles: 0 });
 
@@ -2297,6 +2566,7 @@ describe('saved index in the runtime', () => {
 
     a.runtime.start('alice');
     await a.synced();
+    await until(() => a.runtime.status().savedIndex?.refusedFiles === 3, 'the deltas, beside the sync');
 
     expect(a.runtime.status()).toMatchObject({
       lastError: null,
@@ -2619,6 +2889,14 @@ describe('saved index and who is served', () => {
     const users = [...USERS, 'dave', 'erin', ...Array.from({ length: 60 }, (_, i) => `u${i}`)].sort();
     return { w, a, b, users, limits };
   }
+
+  it('leaves out a delta’s newest part of a graph whose older part waits in a pack whichever lands first', async () => {
+    const skipped = await expectSameEitherOrder(async (files) => {
+      const { w, limits } = await graphInPackAndDelta();
+      return { loader: device(w, 'wc', { limits, files: files(w) }) };
+    });
+    expect(skipped.rest).toMatchObject({ skipped: 1 });
+  });
 
   it('leaves out a delta’s newest part of a graph whose older part waits in a pack, so no member leaves', async () => {
     const { w, b, users, limits } = await graphInPackAndDelta();

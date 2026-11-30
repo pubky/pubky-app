@@ -164,7 +164,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     windowDays: crawlerOptions.windowDays,
     options,
     announce,
-    onPacks: (found) => {
+    onFiles: (found) => {
       landed(found);
       pump();
       emitStatus();
@@ -178,7 +178,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     void work.then(() => inFlight.delete(work));
   }
 
-  /** What runs now, with the saved index's pack load and save, settled once all of it is; `null` when nothing does. */
+  /** What runs now, with the saved index's delta, pack and save work, settled once all of it is; `null` when none. */
   function busy(): Promise<void> | null {
     const files = saved.busy();
     const work = [...inFlight, ...(files === null ? [] : [files])];
@@ -402,9 +402,10 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   }
 
   /**
-   * Reads the saved index beside the crawls, which wait for it until it lands or `loadWaitMs` passes: a healthy folder
-   * answers well within it, so a new device's first page comes from the files without a crawl, and a folder that hangs
-   * or fails holds nothing up past it. A load that lands after a crawl merges with it.
+   * Reads the saved index's `hot` beside the crawls, which wait for it until it lands or `loadWaitMs` passes: a healthy
+   * folder answers well within it, so a new device's first page comes from the files without a crawl, and a folder that
+   * hangs or fails holds nothing up past it. A load that lands after a crawl merges with it, as do the deltas and packs
+   * the driver applies after it.
    */
   async function load(): Promise<void> {
     const mine = {};

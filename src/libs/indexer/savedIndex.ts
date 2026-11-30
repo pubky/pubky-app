@@ -114,13 +114,13 @@ export interface LoadOutcome {
 export type FlushOutcome = 'unchanged' | 'delta' | 'folded';
 
 export interface SavedIndex {
-  /**
-   * Reads `hot` and the deltas, applies `hot`, then the deltas: what a first feed needs.
-   */
+  /** Reads `hot` and applies it as soon as it lands, what a first feed needs; starts reading the deltas beside it. */
   load(): Promise<LoadOutcome>;
+  /** After `load`, applies the deltas it started reading. A crawl may run meanwhile; a save should wait for it. */
+  loadDeltas(): Promise<LoadOutcome>;
   /**
-   * After `load`, fetches the packs whose version the directory in `hot` names is not the one this store applied, a
-   * few at a time. A crawl may run meanwhile; a save should wait for it.
+   * After `loadDeltas`, fetches the packs whose version the directory in `hot` names is not the one this store
+   * applied, a few at a time. A crawl may run meanwhile; a save should wait for it.
    */
   loadPacks(): Promise<LoadOutcome>;
   /**
@@ -131,12 +131,31 @@ export interface SavedIndex {
   flush(mayFold: boolean): Promise<FlushOutcome>;
 }
 
+const nothingLoaded = (): LoadOutcome => ({
+  applied: 0,
+  refused: 0,
+  pending: 0,
+  skipped: 0,
+  change: { scopes: [], seeds: [] },
+  writtenAt: null,
+});
+
+/** When the newest file applied was written (ms), `null` when none was. */
+const newestOf = (applied: ReadonlyArray<{ writtenAt: number }>) =>
+  applied.reduce<number | null>((at, { writtenAt: w }) => Math.max(at ?? w, w), null);
+
 /** A call of the folder the homeserver did not answer, for the next load to make again. */
 const FAILED = 'failed';
 
 /** A homeserver that failed or kept refusing a call: the call can be made again later. */
 const isUnanswered = (error: unknown) =>
   error instanceof HomeserverUnreachableError || error instanceof RateLimitedError;
+
+/** The listing of the deltas, and each delta's read. */
+interface DeltaReads<D> {
+  paths: string[] | typeof FAILED;
+  reads: Array<ReadResult<D> | typeof FAILED>;
+}
 
 async function orFailed<T>(call: () => Promise<T>): Promise<T | typeof FAILED> {
   try {
@@ -159,6 +178,11 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
   let foldWanted = true;
   /** The packs the `hot` the last load read names, for `loadPacks`, with what that load found of marks. */
   let directory: { shards: number; packs: IndexFilePack[]; checks: Checks } | null = null;
+  /**
+   * What the last load left for `loadDeltas`: the deltas' reads, its answers on marks, and the generation of this
+   * writer's delta its `hot` records folded.
+   */
+  let later: { deltas: Promise<DeltaReads<D>>; checks: Checks; mine: number | null } | null = null;
 
   async function readState(): Promise<SavedState> {
     return parseState((await store.readMeta?.(stateKey(seed))) ?? null);
@@ -238,57 +262,61 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         const state = await readState();
         const base: KnownScopes = { ...state.base };
         const checks = newChecks();
-        // Each call on its own: one that fails leaves only its file for the next load.
-        const [hot, deltaPaths] = await Promise.all([
-          orFailed(() => readFile(hotPath(f), isHot)),
-          orFailed(() => files.list(`${f}d/`)),
-        ]);
-        const reads = await Promise.all(
-          (deltaPaths === FAILED ? [] : deltaPaths).map((path) => orFailed(() => readFile(path, isDeltaAt(path)))),
-        );
-        const modelsOf = (results: ReadonlyArray<ReadResult<D> | typeof FAILED>) =>
-          results.flatMap((result) => (typeof result === 'object' ? [result.model] : []));
-        const unread = [hot, ...reads].filter((result) => result === 'bad' || result === 'unsupported').length;
-        const failed = [hot, deltaPaths, ...reads].filter((result) => result === FAILED).length;
-        // `hot` alone first: a homeserver never read takes its mark, which the crawl checks before it
-        // reads, so a first feed waits for no check; the deltas' marks are checked against it.
-        const applied: IndexFileModel<D>[] = [];
-        let refused = 0;
-        let pending = 0;
-        let skipped = 0;
-        let change: StoreChange = { scopes: [], seeds: [] };
-        for (const results of [[hot], reads]) {
-          const outcome = await applyFiles(modelsOf(results), checks, base);
-          applied.push(...outcome.applied);
-          refused += outcome.refused;
-          pending += outcome.pending.length;
-          skipped += outcome.skipped;
-          change = {
-            scopes: [
-              ...new Map([...change.scopes, ...outcome.change.scopes].map((scope) => [scopeId(scope), scope])).values(),
-            ],
-            seeds: [...new Set([...change.seeds, ...outcome.change.seeds])],
-          };
-        }
-        const writtenAt = applied.reduce<number | null>((at, { writtenAt: w }) => Math.max(at ?? w, w), null);
-
+        // Each call on its own: one that fails leaves only its file for the next load. The deltas are read beside
+        // `hot` and wait for `loadDeltas`, so the first screen waits for neither the listing nor them.
+        const deltas = orFailed(() => files.list(`${f}d/`)).then(async (paths) => ({
+          paths,
+          reads: await Promise.all(
+            (paths === FAILED ? [] : paths).map((path) => orFailed(() => readFile(path, isDeltaAt(path)))),
+          ),
+        }));
+        void deltas.catch(() => undefined);
+        const hot = await orFailed(() => readFile(hotPath(f), isHot));
+        // A homeserver never read takes `hot`'s mark, which the crawl checks before it reads, so a first feed waits for
+        // no check; the deltas' marks are checked against it.
+        const outcome = await applyFiles(typeof hot === 'object' ? [hot.model] : [], checks, base);
         const part = typeof hot === 'object' && hot.model.part.kind === 'hot' ? hot.model.part : null;
         directory = part === null ? null : { shards: part.shards, packs: part.packs, checks };
-        const mine = part?.folded.find(({ writer: who }) => who === writer);
-        const rebased = mine !== undefined && state.gen > 0 && mine.gen >= state.gen;
+        later = { deltas, checks, mine: part?.folded.find(({ writer: who }) => who === writer)?.gen ?? null };
+        await writeState({ ...state, base });
+        if (hot !== FAILED) foldWanted = hot === 'missing';
+        return {
+          applied: outcome.applied.length,
+          refused: (hot === 'bad' || hot === 'unsupported' ? 1 : 0) + outcome.refused,
+          pending: (hot === FAILED ? 1 : 0) + outcome.pending.length,
+          skipped: outcome.skipped,
+          change: outcome.change,
+          writtenAt: newestOf(outcome.applied),
+        };
+      }),
+
+    loadDeltas: () =>
+      inLane<LoadOutcome>(store, async () => {
+        const read = later;
+        later = null;
+        if (read === null) return nothingLoaded();
+        const { paths, reads } = await read.deltas;
+        const state = await readState();
+        const base: KnownScopes = { ...state.base };
+        const outcome = await applyFiles(
+          reads.flatMap((result) => (typeof result === 'object' ? [result.model] : [])),
+          read.checks,
+          base,
+        );
+        // Once `hot` records this writer's delta folded, all it sent is shared.
+        const rebased = read.mine !== null && state.gen > 0 && read.mine >= state.gen;
         await writeState({
           ...state,
           base: rebased ? laterAll(base, state.sent) : base,
           ...(rebased ? { baseGen: state.gen, since: null, sent: {} } : {}),
         });
-        if (hot !== FAILED) foldWanted = hot === 'missing';
         return {
-          applied: applied.length,
-          refused: unread + refused,
-          pending: pending + failed,
-          skipped,
-          change,
-          writtenAt,
+          applied: outcome.applied.length,
+          refused: reads.filter((result) => result === 'bad' || result === 'unsupported').length + outcome.refused,
+          pending: [paths, ...reads].filter((result) => result === FAILED).length + outcome.pending.length,
+          skipped: outcome.skipped,
+          change: outcome.change,
+          writtenAt: newestOf(outcome.applied),
         };
       }),
 
@@ -298,14 +326,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         const state = await readState();
         const base: KnownScopes = { ...state.base };
         const read = directory;
-        const outcome: LoadOutcome = {
-          applied: 0,
-          refused: 0,
-          pending: 0,
-          skipped: 0,
-          change: { scopes: [], seeds: [] },
-          writtenAt: null,
-        };
+        const outcome = nothingLoaded();
         if (read === null) return outcome;
         // A version is the writer's clock reading: only one other than the applied is due, whoever's clock runs ahead.
         const packs: Record<string, number> = {};

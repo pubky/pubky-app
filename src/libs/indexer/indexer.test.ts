@@ -392,13 +392,14 @@ describe('createIndexerRuntime requests that never settle', () => {
 
     runtime.start('alice');
     await settle();
-    expect(runtime.status().lastSyncAt).toBeNull();
+    // The first sync waits for `hot`, which answered, never for the listing.
+    expect(runtime.status().lastSyncAt).not.toBeNull();
+    expect(pending).toEqual([]);
     await w.time.advance(4 * 2 * 60 * 1000 + 7 * 1000);
 
     // The listing of the deltas never answered: read again later.
     expect(pending[0]).toBe(1);
     expect(runtime.status().savedIndex?.error).toBeNull();
-    expect(runtime.status().lastSyncAt).not.toBeNull();
     runtime.stop();
   });
 });

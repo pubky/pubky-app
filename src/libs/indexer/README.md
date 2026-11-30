@@ -106,15 +106,16 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 A run is started for a seed, or for `null` in visitor mode (on-demand loads only, every tab on its own and evicting from
 its store, so each needs a store of its own: the app gives each tab one in memory). With coordination only the tab
 holding the lock crawls; the others forward their requests and hear its changes. Every tab stores its own visits, and a
-view loads again what a commit removed that a visit still shows. While it crawls, a start first loads the saved index,
-and the crawls wait for that load until it lands or `loadWaitMs` passes. Then the next queued request and a scope sync
-run side by side; leaf requests asked together run as one crawl. A fill runs each time a tab starts to lead and as soon
-as any commit, a crawl's or the saved files', stores records without their files, beside the crawls, and fetches what
-the store lists. A file that failed is tried again after the next crawl, one `absent` after a minute, doubling up to 30
-minutes, and an `unusable` one never again. The scope sync repeats 60 s after the last one ends. A save writes this
-tab's delta after a scope sync (at most once per `saveMinIntervalMs`) and on pause; only the save right after a scope
-sync may fold. Pause and a lost lock let the running work end and start nothing; stop aborts everything of the run, and
-nothing a stopped run settles with changes the next one.
+view loads again what a commit removed that a visit still shows. While it crawls, a start first loads the saved index's
+`hot`, and the crawls wait for it until it is applied or `loadWaitMs` passes; the deltas, then the packs, apply beside
+them. Then the next queued request and a scope sync run side by side; leaf requests asked together run as one crawl. A
+fill runs each time a tab starts to lead and as soon as any commit, a crawl's or the saved files', stores records
+without their files, beside the crawls, and fetches what the store lists. A file that failed is tried again after the
+next crawl, one `absent` after a minute, doubling up to 30 minutes, and an `unusable` one never again. The scope sync
+repeats 60 s after the last one ends. A save writes this tab's delta after a scope sync (at most once per
+`saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold. Pause and a lost lock let the
+running work end and start nothing; stop aborts everything of the run, and nothing a stopped run settles with changes
+the next one.
 
 The status has one meaning for what is missing: a homeserver the last scope sync could not read (`failedHomeservers`), a
 user it could not resolve (`unresolvedUsers`), a homeserver whose files the last fill could not get (`bodiesFailing`), or
@@ -165,7 +166,7 @@ before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
 | `crawler.excluded`                                            | none              | users the crawl skips; changed at runtime with `setExcluded`                           |
 | `savedIndex`                                                  | false             | keep and load the saved index; needs a store with meta values                          |
 | `saveMinIntervalMs`                                           | 60 s              | least time between two saves after scope syncs                                         |
-| `loadWaitMs`                                                  | 3 s               | longest the first sync waits for the saved index                                       |
+| `loadWaitMs`                                                  | 3 s               | longest the first sync waits for the saved index's `hot`                               |
 | `sealer`                                                      | none              | seals saved files                                                                      |
 | `verifyView`                                                  | false             | social indexer, for tests: rebuild the view after each update and fail on a difference |
 | `visitLimits`                                                 | user 50, leaf 500 | visits kept per kind, all tabs together; past one the least recently asked ends        |
@@ -173,7 +174,7 @@ before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
 
 Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a resolved user asked again after 6 h, 8 lookups at
 once, a finished `ensure*` reused for 5 min, a visit unasked for a day ended, changes reported at most every 250 ms
-(those of a load of the saved index, and of a fill once it ends, at once), a
+(those of a load of the saved index's `hot`, and of a fill once it ends, at once), a
 backfill at most every 30 s unless forced, and a backfill's restore check reused for 30 s.
 
 ## Saved index
@@ -191,8 +192,9 @@ hex digits of the SHA-256 of the domain's sorted group ids, so a deploy reading 
 
 Files are gzipped positional JSON (`indexFile.ts`, format version 6), records with their data and hash, each payload
 checked by the domain's `reviveData`. A change in what a build verifies or guarantees before it stores is a format change, and so a
-new folder; a folder of another version is never read, written or deleted. A load reads `hot` and the deltas, applies
-`hot` alone first, then the deltas, then fetches the packs four at a time. Planning a load (`savedIndex.plan.ts`) is
+new folder; a folder of another version is never read, written or deleted. A load lists and reads the deltas beside
+`hot` and applies `hot` alone as soon as it lands, so the first screen waits for neither; the deltas apply once they
+land, then the packs are fetched four at a time; a save waits for both. Planning a load (`savedIndex.plan.ts`) is
 pure: from the store's view, the files' marks and the verdicts, per homeserver, which runs apply and whether the store's
 own log goes; runs apply under the store's own epoch, and only the runs and member rows of the store's members, of the
 files' own members on a store that has none yet; of a full group only a run from the stream start or one joining what is

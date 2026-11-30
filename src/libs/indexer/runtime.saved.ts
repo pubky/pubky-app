@@ -2,7 +2,7 @@ import type { Schedule } from './concurrency';
 import type { Crawler, StoreChange } from './crawler.types';
 import type { Domain } from './domain.types';
 import { INDEX_FILE_TIMEOUT_MS, type RuntimeOptions, type SavedIndexStatus } from './runtime.types';
-import { createSavedIndex, type SavedIndex } from './savedIndex';
+import { createSavedIndex, type LoadOutcome, type SavedIndex } from './savedIndex';
 import { writerIdOf } from './savedIndex.layout';
 import type { IndexStore } from './store.types';
 import type { IndexFiles } from './transport.types';
@@ -22,7 +22,7 @@ const NO_FILES: SavedIndexStatus = Object.freeze({
   error: null,
 });
 
-/** What a load or a pack load found, for the runtime's state; `writtenAt` of the newest file applied. */
+/** What a load, or a delta or pack load, found, for the runtime's state; `writtenAt` of the newest file applied. */
 export interface FilesFound {
   changed: boolean;
   again: boolean;
@@ -41,8 +41,8 @@ export interface SavedIndexDriverParams<D> {
   options: Pick<RuntimeOptions, 'savedIndex' | 'saveMinIntervalMs' | 'sealer'>;
   /** Each change the files make, as it lands: a load's, a pack's, a fold's take-in; whether it left files to fetch. */
   announce: (change: StoreChange, filesLeft: boolean) => void;
-  /** The packs a load left landed, or failed. */
-  onPacks: (found: FilesFound) => void;
+  /** The deltas or the packs a load left landed, or failed. */
+  onFiles: (found: FilesFound) => void;
   /** A save settled. */
   onSaved: () => void;
 }
@@ -63,7 +63,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
   let dirty = false;
   let lastSaveAt: number | null = null;
   let loading: Promise<unknown> | null = null;
-  let packing: Promise<void> | null = null;
+  let later: Promise<void> | null = null;
   let saving: Promise<void> | null = null;
 
   /** The run's saved index; `null` in visitor mode or on a store without a writer id. */
@@ -95,11 +95,14 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
     return index;
   }
 
-  /** Never rejects: a failure goes to the status, and the folder is read again after the next scope sync. */
-  async function loadPacks(saved: SavedIndex, mine: AbortController): Promise<void> {
+  /**
+   * One stage of what a load left, the deltas or the packs, reported as it lands. Never rejects: a failure goes to the
+   * status, and the folder is read again after the next scope sync.
+   */
+  async function loadLater(stage: () => Promise<LoadOutcome>, mine: AbortController): Promise<void> {
     let found: FilesFound;
     try {
-      const outcome = await saved.loadPacks();
+      const outcome = await stage();
       if (run !== mine) return;
       status = {
         ...status,
@@ -107,7 +110,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
         refusedFiles: status.refusedFiles + outcome.refused,
         pendingFiles: status.pendingFiles + outcome.pending,
       };
-      const changed = outcome.change.scopes.length > 0;
+      const changed = outcome.change.scopes.length > 0 || outcome.change.seeds.length > 0;
       if (changed) dirty = true;
       found = { changed, again: outcome.pending > 0, writtenAt: outcome.writtenAt };
     } catch (error) {
@@ -115,12 +118,12 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       status = { ...status, error: asError(error) };
       found = { changed: false, again: true, writtenAt: null };
     }
-    params.onPacks(found);
+    params.onFiles(found);
   }
 
   /**
-   * Reads `hot` and the deltas, then starts the packs beside the crawls, each reported as it lands. Never rejects: a
-   * failure goes to the status. `null` when another run began meanwhile.
+   * Reads `hot`, then applies the deltas and then the packs beside the crawls, each reported as it lands. Never
+   * rejects: a failure goes to the status. `null` when another run began meanwhile.
    */
   async function readFiles(): Promise<FilesFound | null> {
     const mine = run;
@@ -139,10 +142,12 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       };
       const changed = outcome.change.scopes.length > 0 || outcome.change.seeds.length > 0;
       if (changed) dirty = true;
-      const packs: Promise<void> = loadPacks(saved, mine).finally(() => {
-        if (packing === packs) packing = null;
-      });
-      packing = packs;
+      const rest: Promise<void> = loadLater(() => saved.loadDeltas(), mine)
+        .then(() => (run === mine ? loadLater(() => saved.loadPacks(), mine) : undefined))
+        .finally(() => {
+          if (later === rest) later = null;
+        });
+      later = rest;
       return { changed, again: outcome.pending > 0, writtenAt: outcome.writtenAt };
     } catch (error) {
       if (run !== mine) return null;
@@ -187,7 +192,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       saving = (after ?? Promise.resolve())
         // After the files landing, so a delta never carries what they hold; the saved index runs one at a time anyway.
         .then(() => loading)
-        .then(() => packing)
+        .then(() => later)
         .then(async () => {
           if (!dirty || run !== mine) return;
           dirty = false;
@@ -207,9 +212,9 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
           params.onSaved();
         });
     },
-    /** The pack load and the save running, settled once both are; `null` when neither runs. */
+    /** The delta and pack loads and the save running, settled once all are; `null` when none runs. */
     busy(): Promise<void> | null {
-      const work = [packing, saving].filter((running): running is Promise<void> => running !== null);
+      const work = [later, saving].filter((running): running is Promise<void> => running !== null);
       return work.length === 0 ? null : Promise.all(work).then(() => undefined);
     },
   };

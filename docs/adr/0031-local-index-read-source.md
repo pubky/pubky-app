@@ -127,9 +127,11 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
 - **Saved index.** On for accounts: the devices of an account share one folder under `/priv/app.pubky/v1/index/`,
   inside `SOCIAL_V1_APP_CAPABILITIES`, so another device starts warm. It holds `6/g<group tag>/`, one per set of path
   groups the index reads, with a `hot` file with the first screen (the whole index while it fits in 1 MB), packs by
-  author hash past that, between about 128 and 512 KB each, and one small delta per device (library README). Each device writes only its
-  delta; every write of a shared file is a fold, which holds the homeserver's WebDAV lock on `hot` throughout and
-  locks each pack it writes (`HomeserverService.lockOwned`, SDK `storage.lock`), which staging and production list in
+  author hash past that, between about 128 and 512 KB each, and one small delta per device (library README). A load
+  applies `hot` as soon as it lands, so a new device's first screen waits for neither the listing of the deltas nor
+  their reads; the first sync waits for `hot` at most 3 s, and the deltas, then the packs, apply beside it. Each device
+  writes only its delta; every write of a shared file is a fold, which holds the homeserver's WebDAV lock on `hot`
+  throughout and locks each pack it writes (`HomeserverService.lockOwned`, SDK `storage.lock`), which staging and production list in
   `/info` as `webdav-locks`. Every file is a set of valid runs, so a lost lock or a closed tab loses work, never truth.
   A file's runs of a homeserver apply only when that homeserver's live log still holds the event of the file's mark,
   the same check the crawl makes for a restore. A device applies only its own members' runs and a fold writes only
