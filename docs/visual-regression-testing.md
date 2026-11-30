@@ -103,17 +103,29 @@ PNGs first so they are regenerated from scratch.
 - **Time** — `renderForVRT` calls `freezeNow()`; mock any relative-time hook to
   the stable formatter in `vrt.clock.ts`.
 - **Waits** — every wait in the harness is bounded (`fonts`, viewport ack,
-  image preload/decode, dynamic icons, cursor park) and rejects with a message
-  naming the wait, so a stall is never reported as a generic
-  `Test timed out in 30000ms`. An untimed `document.fonts.ready` or
+  image preload/decode, dynamic icons, cursor park, markdown-editor mount)
+  and rejects with a message naming the wait, so a stall is never reported as
+  a generic `Test timed out in 30000ms`. An untimed `document.fonts.ready` or
   `image.decode()` has no limit at all, and a Playwright action without
   `timeout` is given whatever is left of the test budget by Vitest, so its
   `.catch` runs too late to help. Inter Tight is loaded in `vrt.setup.ts`
   before the file's tests, so the first capture does not pay that cold start.
-  Do not add an unbounded `await` inside a test. Bounded waits still add up:
-  a surface whose first capture legitimately runs long on a busy macOS runner
-  (the `next/dynamic` markdown editor, the Collections overview) gets its own
-  `it`/`describe` timeout rather than a change to the project `testTimeout`.
+  `renderForVRT` also waits out a `next/dynamic` markdown-editor skeleton
+  (`data-testid="markdown-editor-loading"`) before returning. The first commit
+  is only that skeleton; the chunk loads afterwards. Without the wait, the
+  test's first `click()` is what sits in Playwright's actionability retry for
+  the whole budget. Do not add an unbounded `await` inside a test. Bounded
+  waits still add up. On a healthy macOS WebKit runner the editor file's only
+  test takes about 20s (run 46406522381, 19563ms) while Chromium on that run
+  took 5849ms. On a busy one (run 46417358125, WebKit job about 1.6× the
+  previous green WebKit job) that click was still pending when the 30s cap
+  fired, and the failure screenshot already showed the toolbar. `testTimeout`
+  is therefore 60s when `process.platform === 'darwin'` and stays 30s on
+  Linux. A fixed Playwright
+  `actionTimeout` shorter than that measured WebKit click would fail the
+  healthy run, because Vitest only derives the action timeout from the time
+  left when `actionTimeout` is unset. A single heavy capture (the Collections
+  overview) can still set its own `it` timeout.
 - **Randomness** — `Math.random` is seeded by the harness, so name generators
   and placeholders stay stable.
 - **Images** — `next/image` is mocked to a plain `<img>` in `vrt.setup.ts` (the

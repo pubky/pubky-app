@@ -7,8 +7,9 @@ import { Container } from '@/atoms/Container/Container';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import type { MarkdownEditorInlineMedia } from './MarkdownEditor.types';
 
+// VRT waits on this marker so a file's first click does not absorb the chunk load.
 const MarkdownEditorSkeleton = () => (
-  <Container className="flex flex-col">
+  <Container className="flex flex-col" data-testid="markdown-editor-loading">
     <Skeleton className="h-11 w-full rounded-md" />
     {/* mt-7 aligns the skeleton with the editor placeholder */}
     <Skeleton className="mt-7 h-4 w-3/5 rounded-md" />

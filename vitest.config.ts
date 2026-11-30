@@ -58,7 +58,16 @@ export default defineConfig({
         test: {
           name: 'vrt',
           globals: true,
-          testTimeout: 30_000,
+          // 60s on macOS, 30s on Linux. WebKit's first click in a file that mounts
+          // the next/dynamic markdown editor takes about 20s on a healthy runner
+          // (run 46406522381, 19563ms; Chromium on that run was 5849ms) and was
+          // still pending at 30s on a busy one (run 46417358125, WebKit job about
+          // 1.6× the previous green WebKit job) with the toolbar already painted.
+          // Chromium on the healthy run finished it in 5849ms. Vitest's
+          // testTimeout is per project, so the other macOS browsers share the
+          // cap; it does not slow a test that already passes.
+          // See docs/visual-regression-testing.md.
+          testTimeout: process.platform === 'darwin' ? 60_000 : 30_000,
           // Vitest's Playwright webkit provider can throw
           // `route.fulfill: Target page, context or browser has been closed` when
           // multiple test files run in parallel within a browser context. Running

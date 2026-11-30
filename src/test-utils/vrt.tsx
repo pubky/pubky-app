@@ -228,8 +228,8 @@ export async function renderForVRT(ui: ReactNode, options: RenderForVRTOptions) 
   );
   // Inter Tight is loaded in vrt.setup.ts before any test. This only covers a
   // face that starts loading with the render (font-display: block). An
-  // unbounded `document.fonts.ready` can sit for the whole 30s test budget
-  // on the first capture in a file; later captures find the font resident.
+  // unbounded `document.fonts.ready` can sit for the whole test budget on the
+  // first capture in a file; later captures find the font resident.
   await waitForFontsReady();
   // Images (mocked next/image → plain <img>, including SVGs like the header
   // logo) load asynchronously. `decode()` alone is not enough: it can reject
@@ -238,11 +238,21 @@ export async function renderForVRT(ui: ReactNode, options: RenderForVRTOptions) 
   // Wait until each <img> has successfully loaded pixels (`naturalWidth > 0`),
   // then decode + two animation frames so paint catches up. Broken assets fail
   // the test instead of becoming a blank baseline.
+  //
+  // These waits stay before `await screen`. `render()` resolves from
+  // `React.act`, and moving the image check after that commit made Collections
+  // "keeps failed media usable" see its intentionally broken `<img>` (#2790).
   const root = document.querySelector(`[data-testid="${VRT_ROOT_TESTID}"]`);
   if (root) {
     await waitForImagesReady(root);
     await waitForDynamicIconsReady(root);
   }
+  await screen;
+  // The first commit of a `next/dynamic` markdown editor is the skeleton.
+  // The chunk loads afterwards. Waiting here means the test's first click is
+  // not the operation that sits in Playwright's actionability retry for the
+  // whole test budget (run 46417358125: WebKit timed out on that click).
+  await waitForMarkdownEditorMount();
   return screen;
 }
 
@@ -432,20 +442,44 @@ async function waitForPreloadImage(image: HTMLImageElement, url: string) {
   }
 }
 
-/** `next/dynamic` can take several seconds on CI. */
+/** `next/dynamic` can take several seconds on CI. In-test callers use this. */
 const MARKDOWN_EDITOR_READY_TIMEOUT_MS = 15_000;
 
+/**
+ * Cold WebKit on a busy macOS runner spends longer than 15s evaluating the
+ * editor chunk (about 20s on a healthy runner, still pending at 30s on
+ * run 46417358125). `renderForVRT` uses this longer cap; the test budget on
+ * macOS is 60s, so the wait can finish and the click still has time.
+ */
+const MARKDOWN_EDITOR_MOUNT_TIMEOUT_MS = 45_000;
+
 /** Wait until the article editor chunk has mounted (textarea is in the DOM). */
-export async function waitForMarkdownEditorReady(root: ParentNode = document) {
+export async function waitForMarkdownEditorReady(
+  root: ParentNode = document,
+  timeout = MARKDOWN_EDITOR_READY_TIMEOUT_MS,
+) {
   await vi.waitFor(
     () => {
       const editor = root.querySelector('[data-testid="markdown-textarea"]');
       if (!editor) {
-        throw new Error('Markdown editor did not hydrate');
+        throw new Error(`Markdown editor did not hydrate after ${timeout}ms`);
       }
     },
-    { timeout: MARKDOWN_EDITOR_READY_TIMEOUT_MS },
+    { timeout },
   );
+}
+
+/**
+ * If this render is still on the editor skeleton, wait for the chunk. A render
+ * with no editor returns immediately. Two frames after mount let the rich-text
+ * body take its box before the test clicks it.
+ */
+async function waitForMarkdownEditorMount() {
+  if (!document.querySelector('[data-testid="markdown-editor-loading"]')) return;
+  await waitForMarkdownEditorReady(document, MARKDOWN_EDITOR_MOUNT_TIMEOUT_MS);
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  });
 }
 
 /** Opens one of the article composer's tabs; the panels stay mounted, so the switch is immediate. */
