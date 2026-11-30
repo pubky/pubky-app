@@ -44,7 +44,7 @@ describe('what a writer knows the saved files hold', () => {
     const other = { epoch: 'r9.z', stamp: 99, also: [], ranges: [['0', '10']] as Array<[string, string]> };
 
     expect(unknownRuns(other, read, META).runs).toEqual([runWith(0, 10, [rec('a', 4)])]);
-    const stamp = (await store.commit({ applyRuns: [runWith(10, 12, [rec('c', 11)])] })) ?? -1;
+    const stamp = (await store.commit({ applyRuns: [runWith(10, 12, [rec('c', 11)])] })).stamp ?? -1;
     const applied = withApplied(knownOf(read, META), ['c1.a'], stamp, [{ tail: c(10), head: c(12) }]);
     const after = await store.exportScopes([META], { runs: true });
     const unknown = unknownRuns(applied, after, META);

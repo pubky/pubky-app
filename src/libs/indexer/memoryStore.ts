@@ -17,6 +17,7 @@ import {
   withData,
 } from './store.helpers';
 import {
+  type Committed,
   type HomeserverState,
   type IndexStore,
   type ScopeKey,
@@ -66,11 +67,11 @@ export function createMemoryStore<D>(): IndexStore<D> {
   const scopeMembers = new Map<string, Map<string, number>>();
   const meta = new Map<string, string>();
 
-  async function commit(batch: StoreBatch<D>): Promise<number | null> {
+  async function commit(batch: StoreBatch<D>): Promise<Committed> {
     const copy = structuredClone(batch);
     assertValidBatch(copy);
     const stateOfHomeserver = (homeserver: string) => homeserverStateOf(homeserverStates.get(homeserver));
-    if (!readsCurrent(copy.readAt, stateOfHomeserver)) return null;
+    if (!readsCurrent(copy.readAt, stateOfHomeserver)) return { refused: true, stamp: null };
 
     // Only a run that disagrees with a stored entry can still throw; the journal undoes what came before it.
     const writes = journal();
@@ -147,7 +148,7 @@ export function createMemoryStore<D>(): IndexStore<D> {
       homeserverStates.set(homeserver, patchedState(stateOfHomeserver(homeserver), patch));
     }
     for (const { seed, members } of copy.scopeMembers ?? []) scopeMembers.set(seed, new Map(members));
-    return stamped ? stamp : null;
+    return { refused: false, stamp: stamped ? stamp : null };
   }
 
   const stateOf = (scope: ScopeKey) => {

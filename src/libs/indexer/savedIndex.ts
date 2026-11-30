@@ -28,6 +28,7 @@ import {
 } from './savedIndex.known';
 import { markKey, names, namesOf, scopeId, scopeOf } from './store.helpers';
 import type {
+  Committed,
   HighWater,
   HomeserverState,
   IndexStore,
@@ -58,6 +59,8 @@ const VERSION_DIR = '3/';
 const SINGLE_FILE = /^([A-Za-z0-9_-]{1,64})\.idx$/;
 /** Microseconds per millisecond, the unit a domain dates a path in and the one a clock keeps. */
 const MICROS_PER_MS = BigInt(1000);
+/** Plans one apply of files makes at most, each after a commit a restore or a first read overtook. */
+const PLANS = 3;
 /** Fetches of packs in flight at once, leaving the browser's other connections to the homeserver to the crawl. */
 const PACK_READS = 4;
 /** With packs, the fewest dated records of hops 0 and 1 `hot` keeps the activity back to: a first screen. */
@@ -294,14 +297,27 @@ export interface SavedIndexParams<D> {
 }
 
 /**
- * What a load keeps of one homeserver: by `markKey`, the marks of the files whose runs apply, joining `join`, after
- * dropping to `drop`.
+ * What a load keeps of one homeserver: by `markKey`, the marks of the files whose runs apply, and of those whose check
+ * could not be made, joining `join`, after dropping to `drop`. The runs of any other mark were read from another log.
  */
 interface LogPlan {
   state: HomeserverState;
   apply: Set<string>;
+  pending: Set<string>;
   join: Epoch[];
   drop: Epoch | null;
+}
+
+/**
+ * What applying files did. `applied`: their runs are in the store, but for those of a log they were not read from.
+ * `refused`: they contradict the store or each other, or every run was read from another log. `pending`: some of their
+ * runs are left out for now, a check that could not be made or a commit a restore or a first read overtook.
+ */
+interface Applied<D> {
+  applied: IndexFileModel<D>[];
+  refused: number;
+  pending: IndexFileModel<D>[];
+  change: StoreChange;
 }
 
 /** The checks one load makes, by homeserver and mark, each made once: `null` for one that could not be made. */
@@ -318,10 +334,15 @@ const highestMark = (marks: readonly HighWater[]): HighWater | null =>
   );
 
 export interface LoadOutcome {
-  /** Files applied to the store. */
+  /** Files whose runs are in the store, but for those of a log they were not read from. */
   loaded: number;
-  /** Files that did not open or decode, had an unknown version, another seed or other groups, or runs refused. */
+  /**
+   * Files that did not open or decode, had an unknown version, another seed or other groups, runs refused, or every run
+   * read from another log.
+   */
   ignored: number;
+  /** Files some of whose runs are left out for now, a check that could not be made: the next load tries them again. */
+  pending: number;
   change: StoreChange;
   /** When the newest file applied was written (ms), `null` when none was. */
   writtenAt: number | null;
@@ -332,8 +353,8 @@ export type FlushOutcome = 'unchanged' | 'delta' | 'folded';
 
 export interface SavedIndex {
   /**
-   * Reads `hot` and the deltas, applies them in one commit and reports it: what a first feed needs. Without `hot`, the
-   * version 2 files instead.
+   * Reads `hot` and the deltas, applies `hot`, then the deltas, and reports each: what a first feed needs. Without
+   * `hot`, the version 2 files instead.
    */
   load(onChange: (change: StoreChange) => void): Promise<LoadOutcome>;
   /**
@@ -480,12 +501,15 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         ...asked.map(([, { mark }]) => check(checks, homeserver, mark)),
       ]);
       const apply = new Set<string>();
-      if (ownKey !== null && marks.has(ownKey) && ownHolds !== false) apply.add(ownKey);
+      const pending = new Set<string>();
+      if (ownKey !== null && marks.has(ownKey) && ownHolds === null) pending.add(ownKey);
+      if (ownKey !== null && marks.has(ownKey) && ownHolds === true) apply.add(ownKey);
       if (adoptedKey !== null) apply.add(adoptedKey);
       asked.forEach(([key, { mark }], i) => {
         // Above the store's mark, a file's mark becomes the one the crawl checks: only once the store's holds, or goes.
         const raising = own !== null && mark.cursor > own.cursor;
-        if (answers[i] === true && (!raising || ownHolds !== null)) apply.add(key);
+        if (answers[i] === null || (answers[i] === true && raising && ownHolds === null)) pending.add(key);
+        else if (answers[i] === true) apply.add(key);
       });
       const drop = ownHolds === false ? restoreEpoch(state.epoch, now()) : null;
       const join = [...apply].flatMap((key) =>
@@ -493,41 +517,13 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
           (epoch) => epoch !== NO_EPOCH && (drop !== null || !names(state, epoch)),
         ),
       );
-      plans.set(homeserver, { state, apply, join: [...new Set(join)], drop });
+      plans.set(homeserver, { state, apply, pending, join: [...new Set(join)], drop });
     }
     return plans;
   }
 
-  /**
-   * Merges files into the store in one commit, per homeserver only the runs read from the stored log (`plansOf`). Each
-   * dated record is a sample of its homeserver's clock, so the clock is rebuilt from what is applied. Files that
-   * contradict each other or the store are tried one by one, the refused ones ignored. With `base`, each scope the
-   * commit changed is known to hold what the files brought: the entries the commit stamped, over the files' ranges.
-   */
-  async function applyFiles(
-    models: readonly IndexFileModel<D>[],
-    checks: Checks,
-    base?: KnownScopes,
-  ): Promise<{ applied: IndexFileModel<D>[]; refused: number; change: StoreChange }> {
-    const none = { applied: [], refused: 0, change: { scopes: [], seeds: [] } };
-    if (models.length === 0) return none;
-    const homeservers = new Set(
-      models.flatMap(({ homeservers: rows, runs }) => [
-        ...rows.map(({ homeserver }) => homeserver),
-        ...runs.map(({ homeserver }) => homeserver),
-      ]),
-    );
-    // A check reads the network: a restore or a first read committed meanwhile, which the plan's epoch no longer
-    // names, is planned for again.
-    let plans = await plansOf(models, homeservers, checks);
-    for (let tries = 1; tries < 3; tries += 1) {
-      let moved = false;
-      for (const [homeserver, { state }] of plans) {
-        moved = moved || !names(await store.readHomeserverState(homeserver), state.epoch);
-      }
-      if (!moved) break;
-      plans = await plansOf(models, homeservers, checks);
-    }
+  /** The batch of what the plans keep of the files: per homeserver only the runs read from the live log. */
+  async function batchOf(models: readonly IndexFileModel<D>[], plans: ReadonlyMap<string, LogPlan>) {
     const isLive = (model: IndexFileModel<D>, homeserver: string) => {
       const mark = model.homeservers.find((row) => row.homeserver === homeserver)?.highWater ?? null;
       return mark !== null && (plans.get(homeserver)?.apply.has(markKey(mark)) ?? false);
@@ -537,8 +533,6 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       homeservers: model.homeservers.filter((row) => isLive(model, row.homeserver)),
       runs: model.runs.filter((run) => isLive(model, run.homeserver)),
     }));
-    const scopes = [...new Map(kept.flatMap(({ runs }) => runs).map((run) => [scopeId(run), scopeOf(run)])).values()];
-
     const userHomeservers: Array<{ user: string; value: UserHomeserver }> = [];
     const newest = new Map<string, UserHomeserver>();
     for (const { members } of kept) {
@@ -565,7 +559,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     }
     const seeds = fileMembers.size > 0 && (await store.readScopeMembers(seed)).size === 0 ? [seed] : [];
     const batch: StoreBatch<D> = {
-      // A restore found meanwhile voids what these files hold of that homeserver.
+      // A restore or a first read committed since the plan voids it.
       readAt: [...plans].map(([homeserver, { state }]): ReadAt => ({ homeserver, epoch: state.epoch })),
       deleteHomeservers: [...plans].flatMap(([homeserver, { drop }]) =>
         drop === null ? [] : [{ homeserver, epoch: drop }],
@@ -583,33 +577,91 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       ],
       ...(seeds.length > 0 ? { scopeMembers: [{ seed, members: fileMembers }] } : {}),
     };
-    let stamp: number | null;
-    try {
-      stamp = await store.commit(batch);
-    } catch (error) {
-      if (!(error instanceof InvalidIndexInputError)) throw error;
-      if (models.length === 1) return { ...none, refused: 1 };
-      const outcomes: Array<Awaited<ReturnType<typeof applyFiles>>> = [];
-      for (const model of models) outcomes.push(await applyFiles([model], checks, base));
+    const scopes = [...new Map(kept.flatMap(({ runs }) => runs).map((run) => [scopeId(run), scopeOf(run)])).values()];
+    return { batch, kept, change: { scopes, seeds } };
+  }
+
+  /** Whether the plans apply the file, leave some of its runs for later, or keep none of it. */
+  function statusOf(model: IndexFileModel<D>, plans: ReadonlyMap<string, LogPlan>): 'applied' | 'pending' | 'refuted' {
+    const parts = new Set([...model.homeservers, ...model.runs].map(({ homeserver }) => homeserver));
+    let applied = parts.size === 0;
+    for (const homeserver of parts) {
+      const mark = model.homeservers.find((row) => row.homeserver === homeserver)?.highWater ?? null;
+      const key = mark === null ? null : markKey(mark);
+      if (key !== null && plans.get(homeserver)?.pending.has(key)) return 'pending';
+      if (key !== null && plans.get(homeserver)?.apply.has(key)) applied = true;
+    }
+    return applied ? 'applied' : 'refuted';
+  }
+
+  /**
+   * Merges files into the store in one commit, per homeserver only the runs read from the live log (`plansOf`), and
+   * plans again when the commit is refused, a restore or a first read having committed since the plan. Each dated
+   * record is a sample of its homeserver's clock, so the clock is rebuilt from what is applied. Files that contradict
+   * each other or the store are tried one by one, the refused ones ignored. With `base`, each scope the commit changed
+   * is known to hold what the files brought: the entries the commit stamped, over the files' ranges.
+   */
+  async function applyFiles(
+    models: readonly IndexFileModel<D>[],
+    checks: Checks,
+    base?: KnownScopes,
+  ): Promise<Applied<D>> {
+    const none: Applied<D> = { applied: [], refused: 0, pending: [], change: { scopes: [], seeds: [] } };
+    if (models.length === 0) return none;
+    const homeservers = new Set(
+      models.flatMap(({ homeservers: rows, runs }) => [
+        ...rows.map(({ homeserver }) => homeserver),
+        ...runs.map(({ homeserver }) => homeserver),
+      ]),
+    );
+    for (let tries = 0; tries < PLANS; tries += 1) {
+      const plans = await plansOf(models, homeservers, checks);
+      const { batch, kept, change } = await batchOf(models, plans);
+      let committed: Committed;
+      try {
+        committed = await store.commit(batch);
+      } catch (error) {
+        if (!(error instanceof InvalidIndexInputError)) throw error;
+        if (models.length === 1) return { ...none, refused: 1 };
+        const outcomes: Applied<D>[] = [];
+        for (const model of models) outcomes.push(await applyFiles([model], checks, base));
+        return {
+          applied: outcomes.flatMap(({ applied }) => applied),
+          refused: outcomes.reduce((sum, { refused }) => sum + refused, 0),
+          pending: outcomes.flatMap(({ pending }) => pending),
+          change: {
+            scopes: outcomes.flatMap((outcome) => outcome.change.scopes),
+            seeds: [...new Set(outcomes.flatMap((outcome) => outcome.change.seeds))],
+          },
+        };
+      }
+      if (committed.refused) continue;
+      const { stamp } = committed;
+      if (base !== undefined && stamp !== null) {
+        const runsOf = new Map<string, Run<D>[]>();
+        for (const run of kept.flatMap(({ runs }) => runs))
+          runsOf.set(scopeId(run), [...(runsOf.get(scopeId(run)) ?? []), run]);
+        for (const [id, runs] of runsOf) {
+          const logNames = namesOf(await store.readHomeserverState(runs[0].homeserver));
+          base[id] = withApplied(base[id], logNames, stamp, mergeRuns(runs).coverage);
+        }
+      }
+      const status = models.map((model) => statusOf(model, plans));
       return {
-        applied: outcomes.flatMap(({ applied }) => applied),
-        refused: outcomes.reduce((sum, { refused }) => sum + refused, 0),
-        change: {
-          scopes: outcomes.flatMap(({ change }) => change.scopes),
-          seeds: [...new Set(outcomes.flatMap(({ change }) => change.seeds))],
-        },
+        applied: kept.filter((_, i) => status[i] === 'applied'),
+        refused: status.filter((of) => of === 'refuted').length,
+        pending: models.filter((_, i) => status[i] === 'pending'),
+        // Files the store held already change nothing to report, as on a load read again.
+        change: stamp === null ? { ...change, scopes: [] } : change,
       };
     }
-    if (base !== undefined && stamp !== null) {
-      const runsOf = new Map<string, Run<D>[]>();
-      for (const run of kept.flatMap(({ runs }) => runs))
-        runsOf.set(scopeId(run), [...(runsOf.get(scopeId(run)) ?? []), run]);
-      for (const [id, runs] of runsOf) {
-        const logNames = namesOf(await store.readHomeserverState(runs[0].homeserver));
-        base[id] = withApplied(base[id], logNames, stamp, mergeRuns(runs).coverage);
-      }
-    }
-    return { applied: kept, refused: 0, change: { scopes, seeds } };
+    return { ...none, pending: [...models] };
+  }
+
+  /** Applies files a fold takes in: one whose runs are left for later stops the fold, which would overwrite them. */
+  async function takeIn(models: readonly IndexFileModel<D>[], checks: Checks, base?: KnownScopes): Promise<void> {
+    const { pending } = await applyFiles(models, checks, base);
+    if (pending.length > 0) throw new FoldRefused('a file the fold takes in could not be checked');
   }
 
   /** The seed's members with their scopes, and the members of `taken`, files folded in, this store does not have. */
@@ -811,7 +863,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     try {
       const current = await readFile(path, isPackOf(shards, bucket));
       if (current === 'bad' || current === 'unsupported') throw new FoldRefused(path);
-      if (current !== 'missing') await applyFiles([current.model], checks, shared);
+      if (current !== 'missing') await takeIn([current.model], checks, shared);
       const users = [...ms.members.keys()].filter((user) => bucketOf(user, shards) === bucket);
       const exported = await runsOf(ms, new Set(users));
       const model = modelOf({ kind: 'pack', shards, bucket }, ms, users, exported);
@@ -899,9 +951,9 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       const previous = hot === 'missing' ? null : hot.model;
       const part = previous?.part.kind === 'hot' ? previous.part : null;
       const shared: KnownScopes = { ...state.base };
-      await applyFiles([...(previous === null ? [] : [previous]), ...deltas.map(({ model }) => model)], checks, shared);
+      await takeIn([...(previous === null ? [] : [previous]), ...deltas.map(({ model }) => model)], checks, shared);
       // Only this fold puts what a version 2 file holds into a pack: what it changes here is not shared yet.
-      await applyFiles(
+      await takeIn(
         singles.map(({ model }) => model),
         checks,
       );
@@ -940,7 +992,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
           await keepLock();
           const old = await readFile(packPath(f, shards, bucket), isPackOf(shards, bucket));
           if (old === 'bad' || old === 'unsupported') throw new FoldRefused(packPath(f, shards, bucket));
-          if (old !== 'missing') await applyFiles([old.model], checks, shared);
+          if (old !== 'missing') await takeIn([old.model], checks, shared);
         }
       }
       const base: KnownScopes = {};
@@ -1020,12 +1072,14 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       // reads, so a first feed waits for no check; the deltas' marks are checked against it.
       const applied: IndexFileModel<D>[] = [];
       let refused = 0;
+      let pending = 0;
       let change: StoreChange = { scopes: [], seeds: [] };
       for (const results of [[hot], reads]) {
         const outcome = await applyFiles(modelsOf(results), checks, base);
         if (outcome.change.scopes.length > 0 || outcome.change.seeds.length > 0) onChange(outcome.change);
         applied.push(...outcome.applied);
         refused += outcome.refused;
+        pending += outcome.pending.length;
         change = {
           scopes: [
             ...new Map([...change.scopes, ...outcome.change.scopes].map((scope) => [scopeId(scope), scope])).values(),
@@ -1045,7 +1099,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         ...(rebased ? { baseGen: state.gen, since: null, sent: {} } : {}),
       });
       foldWanted = hot === 'missing' || singlePaths.length > 0;
-      return { loaded: applied.length, ignored: unread + refused, change, writtenAt };
+      return { loaded: applied.length, ignored: unread + refused, pending, change, writtenAt };
     },
 
     async loadPacks(onChange) {
@@ -1053,7 +1107,13 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       const state = await readState();
       const base: KnownScopes = { ...state.base };
       const read = directory;
-      const outcome: LoadOutcome = { loaded: 0, ignored: 0, change: { scopes: [], seeds: [] }, writtenAt: null };
+      const outcome: LoadOutcome = {
+        loaded: 0,
+        ignored: 0,
+        pending: 0,
+        change: { scopes: [], seeds: [] },
+        writtenAt: null,
+      };
       if (read === null) return outcome;
       // A version is the writer's clock reading: only one other than the applied is due, whoever's clock runs ahead.
       const packs: Record<string, number> = {};
@@ -1082,8 +1142,12 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
             const applied = await applyFiles([pack.model], read.checks, base);
             outcome.ignored += applied.refused;
             outcome.loaded += applied.applied.length;
-            packs[path] = at;
-            outcome.writtenAt = Math.max(outcome.writtenAt ?? pack.model.writtenAt, pack.model.writtenAt);
+            outcome.pending += applied.pending.length;
+            // Only a version whose runs went in, or never will, is not fetched again.
+            if (applied.pending.length === 0) packs[path] = at;
+            if (applied.applied.length > 0) {
+              outcome.writtenAt = Math.max(outcome.writtenAt ?? pack.model.writtenAt, pack.model.writtenAt);
+            }
             for (const scope of applied.change.scopes) scopes.set(scopeId(scope), scope);
             if (applied.change.scopes.length > 0) onChange(applied.change);
           } catch (error) {

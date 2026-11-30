@@ -39,7 +39,7 @@ import {
   type SavedIndexLimits,
 } from './savedIndex';
 import { namesOf, scopeId } from './store.helpers';
-import type { IndexStore, ScopeKey } from './store.types';
+import type { HighWater, IndexStore, ScopeKey } from './store.types';
 import type { IndexerTransport, IndexFiles, ReadEventsRequest } from './transport.types';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -105,6 +105,8 @@ interface DeviceOptions {
   limits?: Partial<SavedIndexLimits>;
   budget?: number;
   domain?: Domain<Post>;
+  /** In place of the crawler's check of a mark. */
+  markHolds?: (homeserver: string, mark: HighWater) => Promise<boolean>;
 }
 
 /** One device: its store, a crawler, and its saved index, made again by `restart` as a new session does. */
@@ -132,7 +134,7 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
       expiryMs: 30 * DAY_MS,
       sealer: options.sealer,
       limits: options.limits,
-      markHolds: crawler.markHolds,
+      markHolds: options.markHolds ?? crawler.markHolds,
     });
   let saved = make();
   return {
@@ -143,7 +145,13 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
     load: async () => {
       const first = await saved.load(() => undefined);
       const rest = await saved.loadPacks(() => undefined);
-      return { ...first, loaded: first.loaded + rest.loaded, ignored: first.ignored + rest.ignored };
+      return {
+        ...first,
+        loaded: first.loaded + rest.loaded,
+        ignored: first.ignored + rest.ignored,
+        pending: first.pending + rest.pending,
+        packs: rest,
+      };
     },
     flush: (mayFold = true) => saved.flush(mayFold),
     restart: () => {
@@ -643,7 +651,7 @@ describe('saved index folder', () => {
     await old.sync();
     await w.files.write('old.idx', await versionTwoOf(w, old.store));
     const a = device(w, 'wa', { limits });
-    await a.load();
+    expect(await a.load()).toMatchObject({ loaded: 0, ignored: 1, pending: 0 });
     expect(await a.store.listScopes()).toEqual([]);
     await a.sync();
     expect(await a.flush()).toBe('folded');
@@ -719,7 +727,7 @@ describe('saved index folder', () => {
     const reads = readsOf(w.network);
 
     const b = device(w, 'wb');
-    await b.load();
+    expect(await b.load()).toMatchObject({ loaded: 0, ignored: 1, pending: 0 });
     expect(await b.store.listScopes()).toEqual([]);
     // A mark that names no event is refused without asking the homeserver.
     expect(reads.count).toBe(0);
@@ -1135,6 +1143,67 @@ describe('saved index folder', () => {
     await expectTruthful(c.store, w.network, 'a new device');
   });
 
+  it('applies files a first read overtook, planning again, and counts as loaded only files whose runs went in', async () => {
+    const w = world();
+    const a = device(w, 'wa');
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    // A new device: the crawl's first read of hs1 names its log between the load's plan and its commit.
+    const inner = createMemoryStore<Post>();
+    let fired = false;
+    const store: IndexStore<Post> = {
+      ...inner,
+      readScopeMembers: async (seed) => {
+        if (!fired) {
+          fired = true;
+          await inner.commit({
+            readAt: [{ homeserver: 'hs1', epoch: '' }],
+            homeserverStates: [{ homeserver: 'hs1', patch: { epoch: 'c99.zz' } }],
+          });
+        }
+        return inner.readScopeMembers(seed);
+      },
+    };
+    const b = device(w, 'wb', { store });
+
+    const outcome = await b.load();
+
+    expect(fired).toBe(true);
+    expect(await servedAll(inner, USERS)).toEqual(truthOf(w.network, USERS));
+    expect(outcome).toMatchObject({ loaded: 1, ignored: 0, pending: 0 });
+    expect(namesOf(await inner.readHomeserverState('hs1'))).toContain('c99.zz');
+  });
+
+  it('counts a pack whose check could not be made as pending, and fetches it again at the next load', async () => {
+    const w = world(undefined, 30);
+    const a = device(w, 'wa', { limits: PACKED });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    const packs = (await w.files.list('')).filter((path) => path.includes('/p/'));
+    expect(packs.length).toBeGreaterThan(0);
+    // b read hs1 itself, past the files' mark, so their marks need a check, which the homeserver cannot answer at first.
+    w.network.putJson('carol', postPath(10 * HOUR_MS), { text: 'only b read it' });
+    let down = true;
+    const b = device(w, 'wb', {
+      limits: PACKED,
+      markHolds: async (homeserver, mark) => {
+        if (down) throw new HomeserverUnreachableError(homeserver);
+        return b.crawler.markHolds(homeserver, mark);
+      },
+    });
+    await b.sync();
+
+    const first = await b.load();
+    expect(first).toMatchObject({ loaded: 0, pending: 1 + packs.length });
+    down = false;
+    const from = w.files.requests.length;
+    const again = await b.load();
+
+    expect(again).toMatchObject({ loaded: 1 + packs.length, pending: 0 });
+    expect(requestsSince(w.files, from).filter((request) => request.startsWith('read p/'))).toHaveLength(packs.length);
+    expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
+  });
+
   it('seals every file under its own path, and a device without the key neither reads nor overwrites it', async () => {
     const w = world();
     const key = new Uint8Array(32).fill(7);
@@ -1526,9 +1595,9 @@ describe('saved index in the runtime', () => {
     const store: IndexStore<Post> = {
       ...inner,
       commit: async (batch) => {
-        const stamp = await inner.commit(batch);
+        const committed = await inner.commit(batch);
         if (watching) seen.push(await carolsNewest());
-        return stamp;
+        return committed;
       },
     };
     const b = runtimeDevice(w, {}, store, files);
@@ -1552,13 +1621,10 @@ describe('saved index in the runtime', () => {
       aliases: [joined === own ? theirs : own],
     });
     expect(b.counts.bodies).toBe(bodies);
-    // Beside the check, the sync the load starts reads what any later sync reads, nothing from further back.
-    const after = b.counts.reads.slice(reads);
-    const restReads = after.filter(({ limit }) => limit !== 1);
+    // The files held nothing the crawl had not read: the load changed no scope, so it starts no sync, and its only
+    // reads are the checks of the marks.
+    expect(b.counts.reads.slice(reads).every(isMarkCheck)).toBe(true);
     await b.runtime.refresh();
-    expect(restReads).toHaveLength(
-      b.counts.reads.slice(reads + after.length).filter(({ limit }) => limit !== 1).length,
-    );
     expect(await servedAll(b.store, USERS)).toEqual(liveAll(w));
   });
 
@@ -1581,8 +1647,9 @@ describe('saved index in the runtime', () => {
     const before = await everything(b.store);
 
     release();
-    // The file names the log otherwise and its mark is above the restored log's end: it was read before the restore.
-    await until(() => b.runtime.status().savedIndex?.loadedFiles === 1 && b.runtime.status().state === 'idle', 'load');
+    // The restored log lacks the file's mark: it was read before the restore, and none of it is loaded.
+    await until(() => b.runtime.status().savedIndex?.ignoredFiles === 1 && b.runtime.status().state === 'idle', 'load');
+    expect(b.runtime.status().savedIndex).toMatchObject({ loadedFiles: 0, pendingFiles: 0 });
     expect((await b.store.readHomeserverState('hs1')).epoch).toBe(own);
     expect(await everything(b.store)).toEqual(before);
     expect(await servedAll(b.store, USERS)).toEqual(liveAll(w));
@@ -1629,6 +1696,37 @@ describe('saved index in the runtime', () => {
     await b.runtime.refresh();
     await until(() => b.runtime.status().savedIndex?.loadedFiles === 1, 'the second load');
     expect(b.runtime.status().savedIndex?.error).toBeNull();
+  });
+
+  it('reads a file again after the next scope sync when its check could not be made, saying so meanwhile', async () => {
+    const w = world();
+    await savedDevice(w);
+    const mark = (await decoded(w.files, hotPath(FOLDER))).homeservers[0].highWater;
+    // A device that read hs1 itself, past the file's mark, so a load checks it.
+    w.network.putJson('carol', postPath(10 * HOUR_MS), { text: 'only this device read it' });
+    const earlier = runtimeDevice(w);
+    earlier.runtime.start('alice');
+    await earlier.synced();
+    earlier.runtime.stop();
+    let failing = true;
+    const read = w.network.readEvents.bind(w.network);
+    w.network.readEvents = async (request) => {
+      const [first] = request.users;
+      const ofMark = mark !== null && first?.user === mark.author && first.cursor === mark.cursor - BigInt(1);
+      if (failing && request.limit === 1 && ofMark) throw new Error('the check of the mark failed');
+      return read(request);
+    };
+
+    const b = runtimeDevice(w, {}, earlier.store);
+    b.runtime.start('alice');
+    await b.synced();
+    // Its own delta, of the mark it holds, needs no check: `hot` waits.
+    expect(b.runtime.status().savedIndex).toMatchObject({ loadedFiles: 1, pendingFiles: 1, error: null });
+
+    failing = false;
+    await b.runtime.refresh();
+    await until(() => b.runtime.status().savedIndex?.loadedFiles === 2, 'the load after the sync');
+    expect(b.runtime.status().savedIndex).toMatchObject({ pendingFiles: 0, error: null });
   });
 
   it('ignores a file of another seed, a corrupt one and one of an unknown version', async () => {

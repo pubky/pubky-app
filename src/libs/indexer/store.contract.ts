@@ -364,7 +364,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       const runs = [runWith(0, 5, [rec('a', 3)]), runWith(5, 9, [rec('a', 8), tomb('b', 9)])];
       const bare: Entry<Payload> = { kind: 'record', path: 'x', cursor: c(2) };
 
-      const stamp = await store.commit({
+      const { stamp } = await store.commit({
         applyRuns: [...runs, runWith(0, 2, [bare], bob)],
         recordData: [
           { scope: bob, path: 'x', cursor: c(2), data: { n: 42 } },
@@ -461,7 +461,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }],
       };
 
-      await store.commit(stale);
+      expect(await store.commit(stale)).toEqual({ refused: true, stamp: null });
 
       await expectScopeOf(store, META, []);
       await expectScopeOf(store, hs2, [runOf(0, 2, hs2)]);
@@ -470,9 +470,15 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       expect(await store.readHomeserverState('hs2')).toEqual(EMPTY_HOMESERVER_STATE);
       expect(await store.readScopeMembers('alice')).toEqual(new Map());
 
-      await store.commit({ ...stale, readAt: [{ homeserver: 'hs1', epoch: 'r5.a' }], deleteHomeservers: [] });
+      const current = { ...stale, readAt: [{ homeserver: 'hs1', epoch: 'r5.a' }], deleteHomeservers: [] };
+      expect(await store.commit(current)).toMatchObject({ refused: false, stamp: expect.any(Number) });
       await expectScopeOf(store, META, [runOf(2, 4)]);
       expect((await store.readHomeserverState('hs1')).highWater).toEqual(mark(4, 'alice'));
+      // Taken, though it changed no scope: what it holds is in the store already.
+      expect(await store.commit({ readAt: current.readAt, applyRuns: [runOf(2, 4)] })).toEqual({
+        refused: false,
+        stamp: null,
+      });
     });
 
     it('stamps a scope higher at each commit that changes it, and each entry with the commit that wrote it', async () => {

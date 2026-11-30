@@ -19,6 +19,7 @@ import {
   withData,
 } from './store.helpers';
 import {
+  type Committed,
   EMPTY_HOMESERVER_STATE,
   type HomeserverState,
   type IndexStore,
@@ -278,19 +279,21 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
     return touched.length > 0;
   }
 
-  async function commit(batch: StoreBatch<D>): Promise<number | null> {
+  async function commit(batch: StoreBatch<D>): Promise<Committed> {
     // Validate and copy before the transaction: a rejected batch never touches the database.
     const copy = structuredClone(batch);
     assertValidBatch(copy);
 
     // One transaction for the whole batch, so a throw or a crash leaves all of it or none.
-    return db.transaction('rw', tables, async (): Promise<number | null> => {
+    return db.transaction('rw', tables, async (): Promise<Committed> => {
       const stateOfHomeserver = async (homeserver: string) =>
         homeserverStateOf((await homeserverStates.get(homeserver))?.state);
       const states = new Map<string, HomeserverState>();
       const read = await Promise.all((copy.readAt ?? []).map(({ homeserver }) => stateOfHomeserver(homeserver)));
       (copy.readAt ?? []).forEach(({ homeserver }, i) => states.set(homeserver, read[i]));
-      if (!readsCurrent(copy.readAt, (homeserver) => states.get(homeserver) ?? EMPTY_HOMESERVER_STATE)) return null;
+      if (!readsCurrent(copy.readAt, (homeserver) => states.get(homeserver) ?? EMPTY_HOMESERVER_STATE)) {
+        return { refused: true, stamp: null };
+      }
       const stamp = Number((await meta.get(STAMP_KEY))?.value ?? '0') + 1;
       let stamped = false;
       for (const { homeserver, epoch } of copy.deleteHomeservers ?? []) {
@@ -323,7 +326,7 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
       await scopeMembers.bulkPut(
         (copy.scopeMembers ?? []).map(({ seed, members }) => ({ seed, members: new Map(members) })),
       );
-      return stamped ? stamp : null;
+      return { refused: false, stamp: stamped ? stamp : null };
     });
   }
 

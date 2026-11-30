@@ -101,7 +101,7 @@ describe('createIdbStore', () => {
     );
     const writes = countWrites();
 
-    const stamp = await store.commit({
+    const { stamp } = await store.commit({
       recordData: authors.flatMap((author, i) =>
         Array.from({ length: 10 }, (_, j) => ({
           scope: { ...META, author },

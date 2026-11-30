@@ -389,7 +389,7 @@ deltas, once the checks of their marks below answer. The
 crawls wait for that load until it lands or `loadWaitMs` (3 s, a few healthy reads) passes, whichever comes first:
 with healthy files the first page needs no crawl, and a folder that hangs or fails delays the first sync by no more.
 Only a start's first sync waits: a load read again after a sync, as after a failed one, holds no crawl up.
-A load that lands later merges with what the crawl wrote, and a load that applied anything starts a scope sync, which
+A load that lands later merges with what the crawl wrote, and a load that changed the store starts a scope sync, which
 reads on from where the files leave the store. Where the crawl first read a homeserver meanwhile, it named that log
 itself; the files' marks are checked against it, as below, so neither side's runs go.
 Beside the crawls the packs arrive, four at a time, each reported as it lands: those whose version the directory
@@ -415,7 +415,10 @@ runs of the files whose marks hold. A file whose mark does not hold, or names no
 of earlier files of this version do, was read from a log a restore replaced, and its runs of that homeserver are left
 out; a check that cannot be made leaves them out of this load. The names of the files whose runs apply join the store's
 (`joinEpochs`), and the order every device gives names (`epoch.ts`) picks which one files carry, the newest. Files that
-could not be read, such as an account's before its session is restored, are read again after the next scope sync.
+could not be read, such as an account's before its session is restored, are read again after the next scope sync, and
+so are those a check could not be made for, which the status counts as pending (`pendingFiles`) meanwhile. A file
+counts as loaded once its runs are in the store, a commit a restore or a first read overtook being planned again; a pack
+is not fetched again only once its runs went in or were read from another log.
 
 Unsealed, which is the default and what the app runs, the files are plain gzip under `/priv`. That keeps them from other
 users and from anyone without the session, and nothing more: the homeserver's operator reads them, and can write runs

@@ -130,6 +130,12 @@ export interface StoreBatch<D> {
   scopeMembers?: Array<{ seed: string; members: ReadonlyMap<string, number> }>;
 }
 
+/** What a `commit` did. */
+export interface Committed {
+  refused: boolean;
+  stamp: number | null;
+}
+
 /**
  * Scopes read in one read together with the state of their homeservers, so each run belongs to the log of the epoch
  * given with it: a commit between the reads of a run and of its epoch cannot pair them.
@@ -188,8 +194,11 @@ export interface IndexStore<D> {
   /** An empty map for a seed never written. */
   readScopeMembers(seed: string): Promise<Map<string, number>>;
   writeScopeMembers(seed: string, members: ReadonlyMap<string, number>): Promise<void>;
-  /** The stamp the commit gave the scopes it changed (`ScopesExport.stamps`), `null` when it changed none. */
-  commit(batch: StoreBatch<D>): Promise<number | null>;
+  /**
+   * `refused` when an epoch of `readAt` no longer named its log, so the batch changed nothing; else the stamp the
+   * commit gave the scopes it changed (`ScopesExport.stamps`), `null` when it changed none.
+   */
+  commit(batch: StoreBatch<D>): Promise<Committed>;
   /** A value the indexer keeps for itself, such as its writer id; `null` when never written. */
   readMeta?(key: string): Promise<string | null>;
   /** Optional with `readMeta`: a store without both keeps no saved index. */

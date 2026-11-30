@@ -96,8 +96,10 @@ export type RuntimeState = 'idle' | 'syncing' | 'stopped' | 'error';
 export interface SavedIndexStatus {
   /** Files applied at start. */
   loadedFiles: number;
-  /** Files that did not open or decode, had an unknown version or another seed. */
+  /** Files that did not open or decode, had an unknown version or another seed, or were read from another log. */
   ignoredFiles: number;
+  /** Files read but not applied yet, a check of theirs or a read failed: read again after the next scope sync. */
+  pendingFiles: number;
   /** When this tab last saved (ms): wrote its delta, or folded, or found nothing to write. */
   lastSavedAt: number | null;
   /** The last failed load or save, cleared by the next save that succeeds. */

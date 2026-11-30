@@ -107,7 +107,7 @@ describe('LocalIndexStatus', () => {
       state: 'error',
       lastSyncAt,
       lastError: new Error('homeserver unreachable'),
-      savedIndex: { loadedFiles: 2, ignoredFiles: 0, lastSavedAt: null, error: null },
+      savedIndex: { loadedFiles: 2, ignoredFiles: 0, pendingFiles: 0, lastSavedAt: null, error: null },
     });
     render(<LocalIndexStatus />);
 

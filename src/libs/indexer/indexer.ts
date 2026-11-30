@@ -138,7 +138,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   let saving: Promise<void> | null = null;
   /** The saved index of the current seed, made on first use; `null` for a store that keeps no meta values. */
   let savedIndex: Promise<SavedIndex | null> | null = null;
-  let saved: SavedIndexStatus = { loadedFiles: 0, ignoredFiles: 0, lastSavedAt: null, error: null };
+  let saved: SavedIndexStatus = { loadedFiles: 0, ignoredFiles: 0, pendingFiles: 0, lastSavedAt: null, error: null };
   let nextId = 0;
   const waitingFor = new Set<string>();
   /** This tab's requests sent to the crawling tab, by id. */
@@ -268,23 +268,32 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     return savedIndex;
   }
 
-  /** Whether it applied a file. Never rejects: a failure goes to the status. */
+  /** Whether the files changed the store. Never rejects: a failure goes to the status. */
   async function loadIndex(current: string): Promise<boolean> {
     try {
       const index = await savedIndexOf(current);
       if (index === null) return false;
       // The crawls wait for `hot` and the deltas at most: the packs arrive beside them, each reported as it lands.
       const outcome = await index.load(announce);
-      saved = { ...saved, loadedFiles: outcome.loaded, ignoredFiles: outcome.ignored, error: null };
+      saved = {
+        ...saved,
+        loadedFiles: outcome.loaded,
+        ignoredFiles: outcome.ignored,
+        pendingFiles: outcome.pending,
+        error: null,
+      };
+      // What was left for later is read again after the next scope sync, as a failed load is.
+      if (outcome.pending > 0) loadAgain = true;
       if (outcome.writtenAt !== null) noteAsOf(outcome.writtenAt);
-      if (outcome.loaded > 0) {
+      const changed = outcome.change.scopes.length > 0 || outcome.change.seeds.length > 0;
+      if (changed) {
         dirty = true;
         scanDue = true;
       }
       packing = loadPacks(index).finally(() => {
         packing = null;
       });
-      return outcome.loaded > 0;
+      return changed;
     } catch (error) {
       saved = { ...saved, error: asError(error) };
       loadAgain = true;
@@ -296,10 +305,16 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   async function loadPacks(index: SavedIndex): Promise<void> {
     try {
       const outcome = await index.loadPacks(announce);
-      const { loadedFiles, ignoredFiles } = saved;
-      saved = { ...saved, loadedFiles: loadedFiles + outcome.loaded, ignoredFiles: ignoredFiles + outcome.ignored };
+      const { loadedFiles, ignoredFiles, pendingFiles } = saved;
+      saved = {
+        ...saved,
+        loadedFiles: loadedFiles + outcome.loaded,
+        ignoredFiles: ignoredFiles + outcome.ignored,
+        pendingFiles: pendingFiles + outcome.pending,
+      };
+      if (outcome.pending > 0) loadAgain = true;
       if (outcome.writtenAt !== null) noteAsOf(outcome.writtenAt);
-      if (outcome.loaded > 0) {
+      if (outcome.change.scopes.length > 0) {
         dirty = true;
         scanDue = true;
       }
@@ -834,7 +849,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       dirty = false;
       lastSaveAt = null;
       savedIndex = null;
-      saved = { loadedFiles: 0, ignoredFiles: 0, lastSavedAt: null, error: null };
+      saved = { loadedFiles: 0, ignoredFiles: 0, pendingFiles: 0, lastSavedAt: null, error: null };
       shared = next === null ? null : coordination;
       if (shared !== null) unsubscribe = shared.subscribe(onMessage);
       if (next !== null) readStoredAsOf(next);
