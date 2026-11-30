@@ -314,10 +314,11 @@ export interface SavedIndexParams<D> {
   sealer?: IndexSealer;
   limits?: Partial<SavedIndexLimits>;
   /**
-   * Whether the homeserver's live log holds the mark's event at its cursor (`Crawler.markHolds`): what tells a file
-   * read from the stored log from one read before a restore, whatever names the two give it.
+   * Whether the homeserver's live log holds the mark's event at its cursor (`Crawler.markHolds`), `null` when the
+   * answers prove neither: what tells a file read from the stored log from one read before a restore, whatever names
+   * the two give it.
    */
-  markHolds: (homeserver: string, mark: HighWater) => Promise<boolean>;
+  markHolds: (homeserver: string, mark: HighWater) => Promise<boolean | null>;
 }
 
 /**

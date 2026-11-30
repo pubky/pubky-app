@@ -285,6 +285,69 @@ describe('the restore check', () => {
     expect(await served(store, 'u1', 'hs1', ACTIVITY)).toEqual(network.liveOf('u1', [POSTS]));
   });
 
+  it('drops nothing on a check that comes back empty, failing the homeserver for the sync instead', async () => {
+    const { network, store, crawler, crawlerOf, kept } = shrinking();
+    await crawler.syncScope('alice');
+    const state = await store.readHomeserverState('hs1');
+    const before = await everything(store);
+    // A database error ends the stream as its end does, and a cut body drops the event it cut: no event either way.
+    const empty = crawlerOf({
+      resolveHomeserver: (user) => network.resolveHomeserver(user),
+      readEvents: async (request) => (request.limit === 1 ? [] : network.readEvents(request)),
+      getPublic: (request) => network.getPublic(request),
+      indexFiles: network.indexFiles,
+    });
+
+    expect((await empty.syncScope('alice')).failedHomeservers).toEqual(['hs1']);
+    expect((await store.readHomeserverState('hs1')).epoch).toBe(state.epoch);
+    expect(await everything(store)).toEqual(before);
+    // Once the homeserver answers, the next sync reads on from what is stored.
+    await store.patchHomeserverState('hs1', { failure: null });
+    expect((await crawler.syncScope('alice')).failedHomeservers).toEqual([]);
+    expect((await store.readHomeserverState('hs1')).epoch).toBe(state.epoch);
+    expect((await served(store, 'u1', 'hs1', ACTIVITY)).has(kept)).toBe(true);
+  });
+
+  it('drops nothing when the check is cut short and the author’s newest event lies past the mark', async () => {
+    const { network, store, crawlerOf } = shrinking();
+    const cut = { on: false };
+    const crawler = crawlerOf({
+      resolveHomeserver: (user) => network.resolveHomeserver(user),
+      readEvents: async (request) =>
+        cut.on && request.limit === 1 && !request.reverse ? [] : network.readEvents(request),
+      getPublic: (request) => network.getPublic(request),
+      indexFiles: network.indexFiles,
+    });
+    await crawler.syncScope('alice');
+    const { epoch } = await store.readHomeserverState('hs1');
+    network.putJson('u1', postPath(DAY_MS), { text: 'after the mark' });
+    cut.on = true;
+
+    expect((await crawler.syncScope('alice')).failedHomeservers).toEqual(['hs1']);
+    expect((await store.readHomeserverState('hs1')).epoch).toBe(epoch);
+  });
+
+  it('finds a restore from an empty check once the author’s newest event lies below the mark', async () => {
+    const { network, store, crawler, kept } = shrinking();
+    await crawler.syncScope('alice');
+    const { epoch, highWater: mark } = await store.readHomeserverState('hs1');
+    expect(mark?.author).toBe('u1');
+    // Back to just before the mark: u1 keeps only older events, none at or past its cursor.
+    network.rollback('hs1', (mark?.cursor ?? BigInt(1)) - BigInt(1));
+    const reads = network.reads.length;
+
+    await crawler.syncScope('alice');
+
+    const checks = network.reads.slice(reads).filter((read) => read.limit === 1 && read.users[0] === 'u1');
+    expect(checks.map(({ reverse, events }) => ({ reverse, events: events.length }))).toEqual([
+      { reverse: false, events: 0 },
+      { reverse: true, events: 1 },
+    ]);
+    expect((await store.readHomeserverState('hs1')).epoch).not.toBe(epoch);
+    expect((await served(store, 'u1', 'hs1', ACTIVITY)).has(kept)).toBe(false);
+    expect(await served(store, 'u1', 'hs1', ACTIVITY)).toEqual(network.liveOf('u1', [POSTS]));
+  });
+
   it('drops a homeserver whose mark names no event, as an earlier release kept it, and reads it again', async () => {
     const { network, store, crawler, kept } = shrinking();
     await crawler.syncScope('alice');

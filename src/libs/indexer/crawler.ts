@@ -36,7 +36,7 @@ import { createWindowReads } from './crawler.window';
 import { CURSOR_ZERO } from './cursor';
 import type { PathGroup } from './domain.types';
 import { contactEpoch, type Epoch, NO_EPOCH, restoreEpoch } from './epoch';
-import { IndexerError, InvalidIndexInputError } from './indexer.errors';
+import { HomeserverUnreachableError, IndexerError, InvalidIndexInputError } from './indexer.errors';
 import type { Cursor, Run } from './indexer.types';
 import { readForward } from './paging';
 import { foldEvents } from './run';
@@ -136,29 +136,32 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   });
 
   /**
-   * Whether the live log holds the mark's event at its cursor: the first event of its author on its path from that
-   * cursor on. A homeserver deletes no event, so only a log that went back, a restore or a rebuild, answers with
-   * another event or none.
+   * Whether the live log holds the mark's event at its cursor, `null` when the answers prove neither. A homeserver
+   * deletes no event, so the first event of the mark's author at or above its cursor is the mark's own, and another
+   * one there proves the log went back. An empty answer proves nothing: a stream ends after its last event the same
+   * way it ends on a database error or a cut body. Then only the author's newest event lying below the cursor does.
    */
-  async function holdsMark(ctx: OperationContext, homeserver: string, mark: HighWater): Promise<boolean> {
+  async function holdsMark(ctx: OperationContext, homeserver: string, mark: HighWater): Promise<boolean | null> {
     if (mark.event === null) return false;
+    // The mark's own path too, in case it was read under other groups, so no later event of the author passes it.
+    const read = reader(ctx, homeserver, [...new Set([...allPaths, mark.event.path])], 1);
     const below = mark.cursor - ONE;
-    const [found] = await reader(
-      ctx,
-      homeserver,
-      [mark.event.path],
-      1,
-    )([{ user: mark.author, cursor: below === CURSOR_ZERO ? null : below }], false);
-    return found !== undefined && isMarkEvent(found, mark);
+    const [first] = await read([{ user: mark.author, cursor: below === CURSOR_ZERO ? null : below }], false);
+    if (first !== undefined) return isMarkEvent(first, mark);
+    const [newest] = await read([{ user: mark.author, cursor: null }], true);
+    return newest !== undefined && newest.cursor < mark.cursor ? false : null;
   }
 
   /**
    * Checks the stored high-water mark: every run stored lies at or below it, so a log that still holds its event still
-   * holds what was read up to it. Otherwise everything stored for the homeserver goes.
+   * holds what was read up to it. Otherwise everything stored for the homeserver goes. A check that proves neither
+   * fails the homeserver for the operation, as an unanswered request does.
    */
   async function detectRestore(ctx: OperationContext, homeserver: string, highWater: HighWater | null) {
     if (highWater === null) return;
-    if (await holdsMark(ctx, homeserver, highWater)) return;
+    const holds = await holdsMark(ctx, homeserver, highWater);
+    if (holds === null) throw new HomeserverUnreachableError(homeserver);
+    if (holds) return;
     const scopes = (await store.listScopes()).filter((scope) => scope.homeserver === homeserver);
     const epoch = restoreEpoch(ctx.epochs.get(homeserver) ?? NO_EPOCH, now());
     await commit({ ...readAtOf(ctx, homeserver), deleteHomeservers: [{ homeserver, epoch }] }, { scopes, seeds: [] });

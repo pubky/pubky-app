@@ -215,9 +215,10 @@ export interface Crawler {
   indexFilesOf(user: string, files: IndexFiles, timeoutMs: number, signal?: AbortSignal): IndexFiles;
   /**
    * Whether the homeserver's live log holds the mark's event at its cursor, as the restore check reads it: one
-   * background stream read; rejects when the homeserver cannot be read.
+   * background stream read, a second when the first comes back empty; `null` when the answers prove neither, and
+   * rejects when the homeserver cannot be read.
    */
-  markHolds(homeserver: string, mark: HighWater, signal?: AbortSignal): Promise<boolean>;
+  markHolds(homeserver: string, mark: HighWater, signal?: AbortSignal): Promise<boolean | null>;
   stats(): CrawlerStats;
   /** Calls `listener` with fresh stats after every change. Returns the unsubscribe function. */
   subscribe(listener: (stats: CrawlerStats) => void): () => void;

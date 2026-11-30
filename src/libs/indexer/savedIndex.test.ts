@@ -106,7 +106,7 @@ interface DeviceOptions {
   budget?: number;
   domain?: Domain<Post>;
   /** In place of the crawler's check of a mark. */
-  markHolds?: (homeserver: string, mark: HighWater) => Promise<boolean>;
+  markHolds?: (homeserver: string, mark: HighWater) => Promise<boolean | null>;
 }
 
 /** One device: its store, a crawler, and its saved index, made again by `restart` as a new session does. */
@@ -247,6 +247,17 @@ async function versionTwoOf(w: World, store: IndexStore<Post>): Promise<Uint8Arr
   const [, , ...rest] = JSON.parse(gunzipSync(bytes).toString('utf8')) as unknown[];
   const marks = (rest[7] as unknown[][]).map(([homeserver, , cursor, author]) => [homeserver, cursor, author]);
   return new Uint8Array(gzipSync(JSON.stringify([2, ...rest.slice(0, 7), marks, rest[8]])));
+}
+
+/**
+ * Writes the path of the mark `hot` carries again, so a device that reads on holds a later event there: the mark is
+ * past nothing it read, yet it does not hold the mark's event, and a load checks it.
+ */
+async function rewriteMarkPath(w: World) {
+  const mark = (await decoded(w.files, hotPath(FOLDER))).homeservers[0].highWater;
+  if (mark === null || mark.event === null) throw new Error('hot carries no mark');
+  w.network.putJson(mark.author, mark.event.path, { text: 'written again' });
+  return mark;
 }
 
 const PACKED = { hotMaxBytes: 1500, firstShards: 2, packSplitBytes: 1200, packMergeBytes: 10, deltaFoldBytes: 0 };
@@ -1239,6 +1250,41 @@ describe('saved index folder', () => {
 
     expect(again).toMatchObject({ loaded: 1 + packs.length, pending: 0 });
     expect(requestsSince(w.files, from).filter((request) => request.startsWith('read p/'))).toHaveLength(packs.length);
+    expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
+  });
+
+  it('leaves files whose check comes back empty pending, keeping the store, and loads them once it answers', async () => {
+    const w = world(undefined, 30);
+    const a = device(w, 'wa', { limits: PACKED });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    const packs = (await w.files.list('')).filter((path) => path.includes('/p/'));
+    await rewriteMarkPath(w);
+    // A cut body or a database error ends the stream like its end: an answer with no event.
+    let empty = true;
+    const transport: IndexerTransport = {
+      resolveHomeserver: (user) => w.network.resolveHomeserver(user),
+      readEvents: async (request) => (empty && request.limit === 1 ? [] : w.network.readEvents(request)),
+      getPublic: (request) => w.network.getPublic(request),
+      indexFiles: w.files,
+    };
+    const checks = createCrawler<Post>({
+      transport,
+      store: createMemoryStore<Post>(),
+      domain: savedDomain,
+      now: () => NOW,
+    });
+    const b = device(w, 'wb', { limits: PACKED, markHolds: (homeserver, mark) => checks.markHolds(homeserver, mark) });
+    await b.sync();
+    const state = await b.store.readHomeserverState('hs1');
+    const before = await everything(b.store);
+
+    expect(await b.load()).toMatchObject({ loaded: 0, ignored: 0, pending: 1 + packs.length });
+    expect(await b.store.readHomeserverState('hs1')).toEqual(state);
+    expect(await everything(b.store)).toEqual(before);
+    empty = false;
+
+    expect(await b.load()).toMatchObject({ loaded: 1 + packs.length, ignored: 0, pending: 0 });
     expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
 
