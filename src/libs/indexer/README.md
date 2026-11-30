@@ -28,12 +28,11 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   the sync reports the read it misses.
 - Nothing stored for a homeserver survives a refuted mark: the store drops it and reads the homeserver again.
 - A saved file's runs of a homeserver apply only when the live log holds the event of that file's mark; a mark goes
-  unverified only for a homeserver never read, and only when no other mark applies with it. A mark that cannot be
-  checked keeps its runs out, so no load or fold waits on a homeserver that may never answer; one backing off is not
-  asked.
+  unverified only for a homeserver never read, and only when no other mark applies with it. An uncheckable mark keeps
+  its runs out, so no load or fold waits on a homeserver that may never answer; one backing off is not asked.
 - Any set of saved files merges into a truthful index; a lost lock or a closed tab loses work, never truth.
 - A request someone waits for never waits for a scope sync and never aborts one.
-- An answer says it is settled only when the index knows of no missing record or file behind it.
+- An answer says it is settled only when the crawls know of no missing record or file behind it.
 
 ## Model
 
@@ -48,10 +47,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - **Coverage**: the union of a scope's run ranges, sorted and merged. A gap means unknown, so only the top range,
   which holds the highest head, is trusted.
 - **Record files**: the domain says when a record's file is fetched (`needsBody`): a `render` record before its run
-  commits, a `later` one by a fill (`hydrate`) afterwards. The store lists every record stored without the file it
-  needs (`readUnfilled`) until the file lands, a later event replaces the record, it is evicted or dropped, or the file
-  proves it can never be the record's. The fill fetches what the store lists of each scope on the homeserver its author
-  is read on now.
+  commits, a `later` one by a fill (`hydrate`) afterwards. The store lists every record stored without the file it needs
+  (`readUnfilled`) until the file lands, a later event replaces the record, it is evicted or dropped, or the file proves
+  it can never be the record's. The fill fetches what the store lists of each scope on its author's current homeserver.
 - **Served**: what the store holds (`visits.ts`): the scopes of the seed and its members, and the **visits**, users or
   leaves loaded on demand, which the store keeps for every tab, each ending past its kind's limit or a day unasked. A
   commit that ends a visit, and a scope sync's last, evicts every other stored scope, whatever brought it in. Every
@@ -109,20 +107,18 @@ holding the lock crawls; the others forward their requests and hear its changes.
 view loads again what a commit removed that a visit still shows. While it crawls, a start first loads the saved index's
 `hot`, and the crawls wait for it until it is applied or `loadWaitMs` passes; the deltas, then the packs, apply beside
 them. Then the next queued request and a scope sync run side by side; leaf requests asked together run as one crawl. A
-fill runs each time a tab starts to lead and as soon as any commit, a crawl's or the saved files', stores records
-without their files, beside the crawls, and fetches what the store lists. A file that failed is tried again after the
-next crawl, one `absent` after a minute, doubling up to 30 minutes, and an `unusable` one never again. The scope sync
-repeats 60 s after the last one ends. A save writes this tab's delta after a scope sync (at most once per
-`saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold. Pause and a lost lock let the
-running work end and start nothing; stop aborts everything of the run, and nothing a stopped run settles with changes
-the next one.
+fill runs when a tab starts to lead and as soon as any commit, a crawl's or the saved files', stores records without
+their files, beside the crawls, and fetches what the store lists. A file that failed is tried again after the next
+crawl, one `absent` after a minute, doubling up to 30 min, and an `unusable` one never again. The scope sync repeats
+60 s after the last one ends. A save writes this tab's delta after a scope sync (at most once per `saveMinIntervalMs`)
+and on pause; only the save right after a scope sync may fold. Pause and a lost lock let the running work end and start
+nothing; stop aborts everything of the run, and nothing a stopped run settles with changes the next one.
 
 The status has one meaning for what is missing: a homeserver the last scope sync could not read (`failedHomeservers`), a
-user it could not resolve (`unresolvedUsers`), a homeserver whose files the last fill could not get (`bodiesFailing`), or
-a last scope sync that ended in an error (`syncFailed`).
-`whenSynced` resolves once the first scope sync and its fill were tried, so a homeserver that never answers holds
-nothing up; answers say `syncing` until that and while anything is missing, so none says it is complete over a failed
-read.
+user it could not resolve (`unresolvedUsers`), a homeserver whose files the last fill could not get (`bodiesFailing`),
+or a last scope sync that ended in an error (`syncFailed`). `whenSynced` resolves once the first scope sync and its fill
+were tried, so a homeserver that never answers holds nothing up; answers say `syncing` until that and while anything is
+missing, so none says it is complete over a failed read.
 
 ## Public API
 
@@ -174,8 +170,8 @@ before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
 
 Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a resolved user asked again after 6 h, 8 lookups at
 once, a finished `ensure*` reused for 5 min, a visit unasked for a day ended, changes reported at most every 250 ms
-(those of a load of the saved index's `hot`, and of a fill once it ends, at once), a
-backfill at most every 30 s unless forced, and a backfill's restore check reused for 30 s.
+(those of a fill once it ends at once, and of a load of the saved index's `hot` at once only in the tab that loaded it),
+a backfill at most every 30 s unless forced, and a backfill's restore check reused for 30 s.
 
 ## Saved index
 
@@ -245,8 +241,8 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
   fold left a run of out stays unfolded: its writer sends it again, a gone writer's for good.
 - A `render` file that can never be its record is fetched once more by the fill before it leaves the list.
 - Records of a user's homeserver before a move stay stored unfetched: nothing evicts them.
-- A member who leaves is forgotten: one who comes back, as after a move to a homeserver that failed, is read again
-  from the start.
+- A member who leaves is forgotten and, back after a move to a homeserver that failed, is read again from the start.
+- Answers can say complete before the deltas and packs apply; what only they carry, as backfilled history, lands after.
 - A follow only another device's saved file holds stays out of this device's loads and folds until a sync reads it.
 - A scope a crawl commits between an eviction's read of the store and its commit stays until the next eviction.
 - Databases of older store generations stay until the site's data is cleared: nothing tells that no tab uses them.
