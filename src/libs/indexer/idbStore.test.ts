@@ -8,7 +8,6 @@ import { benchIndexStore, type BenchPayload } from './idbStore.bench';
 import type { Entry, MergedRuns, Run } from './indexer.types';
 import { mergeRuns } from './merge';
 import { c, describeIndexStoreContract, META, type Payload, rec, runOf, runWith, tomb } from './store.contract';
-import { scopeId } from './store.helpers';
 import { EMPTY_HOMESERVER_STATE } from './store.types';
 
 let databases = 0;
@@ -211,98 +210,6 @@ describe('createIdbStore', () => {
       highWater: { cursor: MAX_CURSOR, author: 'alice', event: { type: 'DEL', path: 'b' } },
     });
     expect(await second.readScopeMembers('alice')).toEqual(new Map([['alice', 0]]));
-  });
-
-  it('drops the runs of a version 1 database and keeps the rest', async () => {
-    const name = nextName();
-    const old = new Dexie(name);
-    old.version(1).stores({
-      runs: '++id, [author+homeserver+group], homeserver',
-      userHomeservers: 'user',
-      homeserverStates: 'homeserver',
-      scopeMembers: 'seed',
-    });
-    await old.table('runs').add(runOf(0, 2));
-    await old.table('userHomeservers').put({ user: 'alice', value: { homeserver: 'hs1', resolvedAt: 5 } });
-    old.close();
-
-    const store = open(name);
-
-    expect(await store.listScopes()).toEqual([]);
-    expect(await store.readUserHomeserver('alice')).toEqual({ homeserver: 'hs1', resolvedAt: 5 });
-    await store.applyRuns([runOf(0, 2)]);
-    expect(await store.readCoverage(META)).toEqual([{ tail: c(0), head: c(2) }]);
-  });
-
-  it('drops the entries and coverage of a version 2 database and keeps the rest', async () => {
-    const name = nextName();
-    const old = new Dexie(name);
-    old.version(1).stores({
-      runs: '++id, [author+homeserver+group], homeserver',
-      userHomeservers: 'user',
-      homeserverStates: 'homeserver',
-      scopeMembers: 'seed',
-    });
-    old.version(2).stores({
-      runs: null,
-      entries: '[author+homeserver+group+path]',
-      coverage: '[author+homeserver+group], homeserver',
-    });
-    await old.table('entries').put({ ...META, path: 'a', entry: rec('a', 2) });
-    await old.table('coverage').put({ ...META, coverage: [{ tail: c(0), head: c(2) }] });
-    await old.table('userHomeservers').put({ user: 'alice', value: { homeserver: 'hs1', resolvedAt: 5 } });
-    old.close();
-
-    const store = open(name);
-
-    expect(await store.listScopes()).toEqual([]);
-    expect(await store.readScope(META)).toEqual(mergeRuns([]));
-    expect(await store.readUserHomeserver('alice')).toEqual({ homeserver: 'hs1', resolvedAt: 5 });
-    await store.applyRuns([runOf(2, 4)]);
-    expect(await store.readScope(META)).toEqual(mergeRuns([runOf(2, 4)]));
-  });
-
-  it('reads rows earlier rules wrote: no window fields, an epoch count as its name, a mark naming no event, a clock', async () => {
-    const name = nextName();
-    const first = open(name);
-    await first.applyRuns([runOf(0, 2)]);
-    first.close();
-    const old = new Dexie(name);
-    old
-      .version(3)
-      .stores({ scopes: '++id, &[author+homeserver+group], homeserver', homeserverStates: 'homeserver', paths: '' });
-    await old
-      .table('scopes')
-      .toCollection()
-      .modify({ end: c(1) });
-    await old.table('paths').put([1, c(1), 'h', { n: 1 }], [1, 'z']);
-    await old.table('homeserverStates').put({
-      homeserver: 'hs1',
-      state: { highWater: { cursor: c(2), author: 'alice' }, epoch: 0, windowStart: { cursor: c(1), foundAt: 5 } },
-    });
-    old.close();
-
-    const store = open(name);
-    await store.applyRuns([runOf(2, 4)]);
-    await store.patchHomeserverState('hs1', { clock: [{ cursor: c(3), ms: 30, writer: 'alice' }] });
-
-    expect(await store.readScope(META)).toEqual(
-      mergeRuns([runOf(0, 2), runOf(2, 4), runWith(0, 1, [rec('z', 1, 'h')])]),
-    );
-    const exported = await store.exportScopes([META], { runs: true });
-    expect(exported.written.get(scopeId(META))).toEqual(
-      new Map([
-        ['a', 2],
-        ['z', 0],
-      ]),
-    );
-    expect(await store.readHomeserverState('hs1')).toEqual({
-      ...EMPTY_HOMESERVER_STATE,
-      // A mark kept before marks named their event: kept, and no check confirms it.
-      highWater: { cursor: c(2), author: 'alice', event: null },
-      epoch: '0',
-      clock: [{ cursor: c(3), ms: 30, writer: 'alice' }],
-    });
   });
 
   it('keeps meta values across a reopen, null for a key never written', async () => {

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { createCrawler } from './crawler';
 import {
@@ -230,36 +230,13 @@ const authorsOf = (runs: readonly Run<Post>[]) => [...new Set(runs.map(({ author
 
 const shardsOf = (model: IndexFileModel<Post>) => (model.part.kind === 'hot' ? model.part.shards : -1);
 
-/** A device's whole index as the previous release writes it, one version 2 file. */
-async function versionTwoOf(w: World, store: IndexStore<Post>): Promise<Uint8Array> {
-  const scratch = new FakeIndexFiles();
-  await createSavedIndex({
-    files: scratch,
-    store,
-    domain: savedDomain,
-    seed: 'alice',
-    writer: 'old',
-    now: () => w.clock.now,
-    hops: 2,
-    windowDays: 30,
-    budget: Infinity,
-    expiryMs: DAY_MS,
-    markHolds: createCrawler<Post>({ transport: w.network, store, domain: savedDomain, now: () => w.clock.now })
-      .markHolds,
-  }).flush(true);
-  const bytes = (await scratch.read(hotPath(FOLDER))) ?? new Uint8Array();
-  const [, , ...rest] = JSON.parse(gunzipSync(bytes).toString('utf8')) as unknown[];
-  const marks = (rest[7] as unknown[][]).map(([homeserver, , cursor, author]) => [homeserver, cursor, author]);
-  return new Uint8Array(gzipSync(JSON.stringify([2, ...rest.slice(0, 7), marks, rest[8]])));
-}
-
 /**
  * Writes the path of the mark `hot` carries again, so a device that reads on holds a later event there: the mark is
  * past nothing it read, yet it does not hold the mark's event, and a load checks it.
  */
 async function rewriteMarkPath(w: World) {
   const mark = (await decoded(w.files, hotPath(FOLDER))).homeservers[0].highWater;
-  if (mark === null || mark.event === null) throw new Error('hot carries no mark');
+  if (mark === null) throw new Error('hot carries no mark');
   w.network.putJson(mark.author, mark.event.path, { text: 'written again' });
   return mark;
 }
@@ -667,39 +644,6 @@ describe('saved index folder', () => {
     expect(await servedAll(reader.store, users)).toEqual(truthOf(w.network, users));
   });
 
-  it('never puts what a version 2 file holds into a pack: its marks name no event, so nothing confirms its runs', async () => {
-    const users = [...USERS, ...Array.from({ length: 16 }, (_, i) => `u${i}`)];
-    const w = world({ alice: 2, bob: 3, carol: 4 }, 16);
-    const limits = { ...PACKED, packSplitBytes: 600 };
-    const old = device(w, 'old');
-    await old.sync();
-    await w.files.write('old.idx', await versionTwoOf(w, old.store));
-    const a = device(w, 'wa', { limits });
-    expect(await a.load()).toMatchObject({ loaded: 0, ignored: 1, pending: 0 });
-    expect(await a.store.listScopes()).toEqual([]);
-    await a.sync();
-    expect(await a.flush()).toBe('folded');
-    const shards = shardsOf(await decoded(w.files, hotPath(FOLDER)));
-    expect(shards).toBeGreaterThanOrEqual(4);
-
-    // The previous release writes its file again, one of its authors changed.
-    w.network.putJson('u3', postPath(HOUR_MS / 2), { text: 'u3 new' });
-    await old.sync();
-    await w.files.write('old.idx', await versionTwoOf(w, old.store));
-    w.network.putJson('alice', postPath(HOUR_MS / 4), { text: 'alice newer' });
-    await a.crawler.syncUsers(['alice']);
-    const from = w.files.requests.length;
-    expect(await a.flush()).toBe('folded');
-
-    expect(writesOf(w.files, from).filter((path) => path.startsWith('p/'))).toEqual([
-      `p/${shards}/${bucketOf('alice', shards)}`,
-    ]);
-    expect(w.files.files.has('old.idx')).toBe(false);
-    const c = device(w, 'wc', { limits });
-    await c.load();
-    expect(await servedAll(c.store, users)).toEqual(await servedAll(a.store, users));
-  });
-
   it('runs a load beside a save one after the other, so neither writes back over the other and no generation repeats', async () => {
     const w = world();
     const a = device(w, 'wa');
@@ -778,40 +722,6 @@ describe('saved index folder', () => {
     const c = device(w, 'wc');
     await c.load();
     expect(await served(c.store, 'dave', 'hs1', ACTIVITY)).toEqual(w.network.liveOf('dave', [POSTS]));
-  });
-
-  it('reads version 2 files without hot, applies none of their runs, and a fold deletes each one written again', async () => {
-    const w = world();
-    const old = device(w, 'old');
-    await old.sync();
-    const versionTwo = () => versionTwoOf(w, old.store);
-    await w.files.write('old.idx', await versionTwo());
-    const reads = readsOf(w.network);
-
-    const b = device(w, 'wb');
-    expect(await b.load()).toMatchObject({ loaded: 0, ignored: 1, pending: 0 });
-    expect(await b.store.listScopes()).toEqual([]);
-    // A mark that names no event is refused without asking the homeserver.
-    expect(reads.count).toBe(0);
-    await b.sync();
-    expect(await b.flush()).toBe('folded');
-    expect([...w.files.files.keys()]).toEqual([hotPath(FOLDER)]);
-
-    // The previous release still runs on the old device, which writes its file again.
-    w.network.putJson('carol', postPath(HOUR_MS / 2), { text: 'carol new' });
-    await old.sync();
-    await w.files.write('old.idx', await versionTwo());
-    const c = device(w, 'wc', { limits: { deltaFoldBytes: 0 } });
-    await c.load();
-    w.network.putJson('alice', postPath(HOUR_MS / 3), { text: 'alice new' });
-    await c.crawler.syncUsers(['alice']);
-    expect(await c.flush()).toBe('folded');
-    expect(w.files.files.has('old.idx')).toBe(false);
-    const hot = await decoded(w.files, hotPath(FOLDER));
-    const carol = hot.runs.find(({ author, group }) => author === 'carol' && group === ACTIVITY);
-    expect(carol?.entries.map(({ path }) => path)).not.toContain(postPath(HOUR_MS / 2));
-    // Nothing the new layout writes has a name the previous release reads.
-    expect([...w.files.files.keys()].some((path) => /^[^/]+\.idx$/.test(path))).toBe(false);
   });
 
   it('round trips each homeserver’s epoch and records still waiting for their file', async () => {
@@ -1403,31 +1313,6 @@ describe('saved index folder', () => {
 
     expect(await b.load()).toMatchObject({ loaded: 1 + packs.length, ignored: 0, pending: 0 });
     expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
-  });
-
-  it('applies no file whose mark names no event, even one equal to the store’s own, and asks nothing for it', async () => {
-    const w = world();
-    const a = device(w, 'wa');
-    await a.sync();
-    expect(await a.flush()).toBe('folded');
-    const hot = await decoded(w.files, hotPath(FOLDER));
-    const [row] = hot.homeservers;
-    if (row.highWater === null) throw new Error('hot carries no mark');
-    const eventless = { ...row.highWater, event: null };
-    w.files.files.set(
-      hotPath(FOLDER),
-      await encodeIndexFile({ ...hot, homeservers: [{ ...row, highWater: eventless }] }),
-    );
-    // A store an earlier release wrote, under the same mark, eventless too.
-    const b = device(w, 'wb');
-    await b.store.commit({
-      homeserverStates: [{ homeserver: 'hs1', patch: { epoch: row.epoch, highWater: eventless } }],
-    });
-    const reads = readsOf(w.network);
-
-    expect(await b.load()).toMatchObject({ loaded: 0, ignored: 1, pending: 0 });
-    expect(await b.store.listScopes()).toEqual([]);
-    expect(reads.count).toBe(0);
   });
 
   it('refuses a file whose mark lies at the stream start without asking, and never fetches it again as pending', async () => {

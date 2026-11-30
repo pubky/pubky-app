@@ -57,14 +57,11 @@ import type { IndexFileLock, IndexFiles } from './transport.types';
 //   d/<writer>   one rolling delta per device, written only by it: what it synced since its changes were last folded
 // A shared file changes only by a fold: lock it, read it, merge it into the local store, write the store's runs back
 // under the lock, unlock. Every file is a set of valid runs, so any set of files a reader finds merges into a truthful
-// index; a lock keeps work from being lost, never truth. Version 2 files, one per device at the folder's root, are
-// still read for their members, their marks naming no event, and a fold takes those in and deletes the files.
+// index; a lock keeps work from being lost, never truth.
 
 const WRITER_KEY = 'savedIndex.writer';
-// Earlier states named shared heads, not stamps: read as none, which makes the next delta whole.
 const stateKey = (seed: string) => `savedIndex.state.2:${seed}`;
 const VERSION_DIR = '3/';
-const SINGLE_FILE = /^([A-Za-z0-9_-]{1,64})\.idx$/;
 /** Microseconds per millisecond, the unit a domain dates a path in and the one a clock keeps. */
 const MICROS_PER_MS = BigInt(1000);
 /** Plans one apply of files makes at most, each after a commit a restore or a first read overtook. */
@@ -388,8 +385,7 @@ export type FlushOutcome = 'unchanged' | 'delta' | 'folded';
 
 export interface SavedIndex {
   /**
-   * Reads `hot` and the deltas, applies `hot`, then the deltas, and reports each: what a first feed needs. Without
-   * `hot`, the version 2 files instead.
+   * Reads `hot` and the deltas, applies `hot`, then the deltas, and reports each: what a first feed needs.
    */
   load(onChange: (change: StoreChange) => void): Promise<LoadOutcome>;
   /**
@@ -399,7 +395,7 @@ export interface SavedIndex {
   loadPacks(onChange: (change: StoreChange) => void): Promise<LoadOutcome>;
   /**
    * Writes this writer's changes since its base as its delta. With `mayFold`, folds instead when the delta outgrew
-   * `deltaFoldBytes`, its oldest change is `foldAgeMs` old, or the folder has no `hot` yet or version 2 files left;
+   * `deltaFoldBytes`, its oldest change is `foldAgeMs` old, or the folder has no `hot` yet;
    * a fold that cannot finish, whatever stops it, writes the delta.
    */
   flush(mayFold: boolean): Promise<FlushOutcome>;
@@ -459,7 +455,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
   const revive = domain.reviveData?.bind(domain);
   let folder: Promise<string> | null = null;
   const folderPath = () => (folder ??= folderOf(groups));
-  /** Until a load finds `hot` and no version 2 file, the next flush that may fold does. */
+  /** Until a load finds `hot`, the next flush that may fold does. */
   let foldWanted = true;
   /** The packs the `hot` the last load read names, for `loadPacks`, with what that load found of marks. */
   let directory: { shards: number; packs: IndexFilePack[]; checks: Checks } | null = null;
@@ -493,8 +489,6 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     model.part.kind === 'delta' && path.endsWith(`/d/${model.writer}`);
   const isPackOf = (shards: number, bucket: number) => (model: IndexFileModel<D>) =>
     model.part.kind === 'pack' && model.part.shards === shards && model.part.bucket === bucket;
-  const isSingleAt = (path: string) => (model: IndexFileModel<D>) =>
-    model.part.kind === 'single' && path === `${model.writer}.idx`;
 
   async function writeFile(path: string, model: IndexFileModel<D>, budget: number | null, lock?: IndexFileLock) {
     const bytes = budget === null ? await encodeIndexFile(model) : await fitToBudget(model, budget, windowGroups);
@@ -532,7 +526,6 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
   /** Whether the store holds the mark's event, as the entry of its path at its cursor: a read of the store. */
   const stores = (checks: Checks, homeserver: string, epoch: Epoch, { cursor, author, event }: HighWater) =>
     once(checks.stored, homeserver, epoch, { cursor, author, event }, async () => {
-      if (event === null) return false;
       const { path } = event;
       for (const { id, paths } of domain.groups) {
         if (!paths.some((prefix) => path.startsWith(prefix))) continue;
@@ -555,7 +548,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
    * own before it reads the homeserver, and, for a homeserver never read, the highest mark the files give, which
    * becomes its own. Any other mark is checked, and with it the store's own, so what the store holds merges only into
    * a log it was read from: when it does not hold, the store drops what it holds of the homeserver under a new name. A
-   * file whose mark does not hold, or names no event, was read from a log a restore replaced, and its runs of the
+   * file whose mark does not hold was read from a log a restore replaced, and its runs of the
    * homeserver are left out, as are those of a check that cannot be made. Every answer is keyed by the epoch the plan
    * read, which the commit states: a restore found since refuses it, and the plan after it asks again. The names of
    * the files whose runs apply are joined: names label a log, the marks are the evidence.
@@ -1015,8 +1008,8 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
   }
 
   /**
-   * One fold, holding the lock on `hot` throughout so folds of the folder run one at a time. Takes in `hot`, every
-   * other writer's delta and the version 2 files, writes each pack their authors fall in under its own lock, then
+   * One fold, holding the lock on `hot` throughout so folds of the folder run one at a time. Takes in `hot` and every
+   * other writer's delta, writes each pack their authors fall in under its own lock, then
    * `hot`, then deletes what no file needs. The new base is what the files it wrote hold of each scope as read for
    * them, and what it took in of the others: whatever a commit adds after those reads goes into the next delta. `null`
    * when another writer folds.
@@ -1042,25 +1035,18 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       if (hot === 'bad' || hot === 'unsupported') throw new FoldRefused(hotPath(f));
       const listing = await files.list('');
       const deltaPaths = listing.filter((path) => path.startsWith(`${f}d/`) && path !== deltaPath(f, writer));
-      const singlePaths = listing.filter((path) => SINGLE_FILE.test(path));
       const read = async (path: string, expected: (model: IndexFileModel<D>) => boolean) => {
         const result = await readFile(path, expected);
         return typeof result === 'object' ? [{ path, model: result.model }] : [];
       };
       const deltas = (await Promise.all(deltaPaths.map((path) => read(path, isDeltaAt(path))))).flat();
-      const singles = (await Promise.all(singlePaths.map((path) => read(path, isSingleAt(path))))).flat();
       const previous = hot === 'missing' ? null : hot.model;
       const part = previous?.part.kind === 'hot' ? previous.part : null;
       const shared: KnownScopes = { ...state.base };
       await takeIn([...(previous === null ? [] : [previous]), ...deltas.map(({ model }) => model)], checks, shared);
-      // Only this fold puts what a version 2 file holds into a pack: what it changes here is not shared yet.
-      await takeIn(
-        singles.map(({ model }) => model),
-        checks,
-      );
 
       const folded = new Map((part?.folded ?? []).map(({ writer: who, gen }): [string, number] => [who, gen]));
-      const ms = await memberScopes([...deltas, ...singles].map(({ model }) => model));
+      const ms = await memberScopes(deltas.map(({ model }) => model));
       const touched = new Set<string>();
       for (const { model } of deltas) {
         if (model.part.kind === 'delta' && model.part.gen > (folded.get(model.writer) ?? 0)) {
@@ -1137,10 +1123,9 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       if (written.known !== null) Object.assign(base, written.known);
 
       // Each deletion removes only what the files written above hold, or what a crawl can read again.
-      const stale = [
-        ...listing.filter((path) => path.startsWith(`${f}p/`) && (next === 0 || !path.startsWith(`${f}p/${next}/`))),
-        ...singles.map(({ path }) => path),
-      ];
+      const stale = listing.filter(
+        (path) => path.startsWith(`${f}p/`) && (next === 0 || !path.startsWith(`${f}p/${next}/`)),
+      );
       for (const path of stale) await files.delete(path).catch(() => undefined);
       for (const { path, model: delta } of deltas) {
         if (delta.part.kind !== 'delta' || now() - delta.writtenAt <= params.expiryMs) continue;
@@ -1166,20 +1151,13 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
           orFailed(() => readFile(hotPath(f), isHot)),
           orFailed(() => files.list(`${f}d/`)),
         ]);
-        const singlePaths =
-          hot === 'missing'
-            ? await orFailed(async () => (await files.list('')).filter((path) => SINGLE_FILE.test(path)))
-            : [];
-        const reads = await Promise.all([
-          ...(deltaPaths === FAILED ? [] : deltaPaths).map((path) => orFailed(() => readFile(path, isDeltaAt(path)))),
-          ...(singlePaths === FAILED ? [] : singlePaths).map((path) =>
-            orFailed(() => readFile(path, isSingleAt(path))),
-          ),
-        ]);
+        const reads = await Promise.all(
+          (deltaPaths === FAILED ? [] : deltaPaths).map((path) => orFailed(() => readFile(path, isDeltaAt(path)))),
+        );
         const modelsOf = (results: ReadonlyArray<ReadResult<D> | typeof FAILED>) =>
           results.flatMap((result) => (typeof result === 'object' ? [result.model] : []));
         const unread = [hot, ...reads].filter((result) => result === 'bad' || result === 'unsupported').length;
-        const failed = [hot, deltaPaths, singlePaths, ...reads].filter((result) => result === FAILED).length;
+        const failed = [hot, deltaPaths, ...reads].filter((result) => result === FAILED).length;
         // `hot` alone first, reported at once: a homeserver never read takes its mark, which the crawl checks before it
         // reads, so a first feed waits for no check; the deltas' marks are checked against it.
         const applied: IndexFileModel<D>[] = [];
@@ -1210,7 +1188,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
           base: rebased ? laterAll(base, state.sent) : base,
           ...(rebased ? { baseGen: state.gen, since: null, sent: {} } : {}),
         });
-        if (hot !== FAILED) foldWanted = hot === 'missing' || (singlePaths !== FAILED && singlePaths.length > 0);
+        if (hot !== FAILED) foldWanted = hot === 'missing';
         return { loaded: applied.length, ignored: unread + refused, pending: pending + failed, change, writtenAt };
       }),
 

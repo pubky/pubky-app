@@ -26,8 +26,7 @@ export interface MarkEvent {
 export interface HighWater {
   cursor: Cursor;
   author: string;
-  /** `null` for a mark an earlier release kept, which named no event: no check can confirm it. */
-  event: MarkEvent | null;
+  event: MarkEvent;
 }
 
 /** Consecutive failures and when the homeserver may be tried again (ms). */

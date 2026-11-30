@@ -358,8 +358,8 @@ describe('createIndexerRuntime requests that never settle', () => {
     expect(runtime.status().lastSyncAt).toBeNull();
     await w.time.advance(4 * 2 * 60 * 1000 + 7 * 1000);
 
-    // Without `hot`, both listings, of the deltas and of the version 2 files, never answered: read again later.
-    expect(pending[0]).toBe(2);
+    // The listing of the deltas never answered: read again later.
+    expect(pending[0]).toBe(1);
     expect(runtime.status().savedIndex?.error).toBeNull();
     expect(runtime.status().lastSyncAt).not.toBeNull();
     runtime.stop();

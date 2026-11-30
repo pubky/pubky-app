@@ -312,7 +312,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
 
       user.resolvedAt = 6;
       highWater.cursor = c(10);
-      if (highWater.event !== null) highWater.event.path = '/pub/other';
+      highWater.event.path = '/pub/other';
       members.set('bob', 1);
       const readUser = await store.readUserHomeserver('alice');
       if (readUser !== null) readUser.resolvedAt = 7;

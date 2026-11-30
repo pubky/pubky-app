@@ -2,7 +2,6 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { shortHash } from './hash';
-import { InvalidIndexInputError } from './indexer.errors';
 import type { Entry, Run } from './indexer.types';
 import { decodeIndexFile, encodeIndexFile, type IndexFileModel, type ReviveData } from './indexFile';
 import { int, randomCase, type Rng, seeded } from './merge.generators';
@@ -61,8 +60,8 @@ const FIXED: IndexFileModel<Body> = {
   ],
 };
 
-/** A never read, a counted, a first contact's and a restore's epoch. */
-const EPOCHS = ['', '2', 'c1700000000000.a1', 'r1700000000000.b2'];
+/** A never read, a first contact's and a restore's epoch. */
+const EPOCHS = ['', 'c1700000000000.a1', 'r1700000000000.b2'];
 
 const RUNS_JSON =
   '[[0,1,"graph","0","4","/follows/",[["bob","2",0],["carol","4",1]]],' +
@@ -72,23 +71,6 @@ const RUNS_JSON =
 const FIXED_JSON =
   '[3,"hot","w1",1700000000000,0,2,30,["alice","hs1","bob"],[[0,0,1,1699999999000],[2,1]],[[1,"r1700000000000.k3","9",2,"PUT","/pub/f/9","h9"]],' +
   `${RUNS_JSON},[4,[["w2",3]],[[1,2048,2,1699999990000]],[[1,"5"]]]]`;
-
-// Version 2, one file per writer, which earlier releases wrote: no kind, no extra, marks without an epoch.
-const VERSION_2_JSON =
-  '[2,"w1",1700000000000,0,2,30,["alice","hs1","bob"],[[0,0,1,1699999999000],[2,1]],[[1,"9",2]],' + `${RUNS_JSON}]`;
-
-/** FIXED as a version 2 file reads. */
-const FIXED_V2: IndexFileModel<Body> = {
-  ...FIXED,
-  part: { kind: 'single' },
-  homeservers: [{ homeserver: 'hs1', epoch: '0', highWater: { cursor: BigInt(9), author: 'bob', event: null } }],
-};
-
-// Version 1, which the format still reads: records without data, hashes cut to 16 bytes.
-const VERSION_1_JSON =
-  '[1,"w1",1700000000000,0,2,30,["alice","hs1","bob"],[[0,0,1,1699999999000],[2,1]],[[1,"9",2]],' +
-  '[[0,1,"graph","0","4","/follows/",[["bob","2",0],["carol","4",1]]],' +
-  '[2,1,"activity","5","9","",[["/posts/1","9",0,"AQIDBAUGBwgJCgsMDQ4PEA=="]]]]]';
 
 const isBody = (value: unknown): value is Body =>
   typeof value === 'object' && value !== null && 'text' in value && typeof value.text === 'string';
@@ -170,22 +152,21 @@ function randomModel(rng: Rng): IndexFileModel<Body> {
     homeservers: [
       {
         homeserver: 'hs2',
-        epoch: EPOCHS[int(rng, 0, 3)],
+        epoch: EPOCHS[int(rng, 0, EPOCHS.length - 1)],
         highWater: {
           cursor: BigInt(int(rng, 0, 1000)),
           author: 'carol',
           event: MARK_EVENTS[int(rng, 0, MARK_EVENTS.length - 1)],
         },
       },
-      { homeserver: 'hs1', epoch: EPOCHS[int(rng, 0, 3)], highWater: null },
+      { homeserver: 'hs1', epoch: EPOCHS[int(rng, 0, EPOCHS.length - 1)], highWater: null },
     ],
     runs,
   };
 }
 
-/** A mark's event as files carry it: none, as earlier files wrote, a delete, a write with its hash. */
-const MARK_EVENTS: Array<MarkEvent | null> = [
-  null,
+/** A mark's event as files carry it: a delete, a write with its hash. */
+const MARK_EVENTS: MarkEvent[] = [
   { type: 'DEL', path: '/pub/x' },
   { type: 'PUT', path: '/pub/y', hash: 'hy' },
 ];
@@ -209,41 +190,6 @@ describe('index file codec', () => {
     expect(gunzipJson(bytes)).toBe(FIXED_JSON);
     expect(await decodeIndexFile(gzipJson(fixedValue()), revive)).toEqual(FIXED);
     expect(await decodeIndexFile(gzipJson(fixedValue()))).toEqual(stripped(FIXED));
-  });
-
-  it('still reads version 2, each mark at counted epoch 0', async () => {
-    expect(await decodeIndexFile(gzipJson(JSON.parse(VERSION_2_JSON)), revive)).toEqual(FIXED_V2);
-  });
-
-  it('reads a mark an earlier file of this version wrote without its event as one that names no event', async () => {
-    const value = fixedValue();
-    (value[9] as unknown[][])[0].splice(4);
-
-    expect((await decodeIndexFile(gzipJson(value), revive)).homeservers[0].highWater).toEqual({
-      cursor: BigInt(9),
-      author: 'bob',
-      event: null,
-    });
-  });
-
-  it('reads the count an earlier file of this version wrote as the counted epoch', async () => {
-    const value = fixedValue();
-    (value[9] as unknown[][])[0][1] = 2;
-
-    expect((await decodeIndexFile(gzipJson(value), revive)).homeservers[0].epoch).toBe('2');
-  });
-
-  it('refuses to write a version 2 file', async () => {
-    await expect(encodeIndexFile(FIXED_V2)).rejects.toBeInstanceOf(InvalidIndexInputError);
-  });
-
-  it('still reads version 1, pointers without data', async () => {
-    const read = await decodeIndexFile(gzipJson(JSON.parse(VERSION_1_JSON)), revive);
-
-    expect(read).toEqual(revived({ ...FIXED_V2, runs: stripped(FIXED).runs }));
-    expect(read.runs[1].entries).toEqual([
-      { kind: 'record', path: '/posts/1', cursor: BigInt(9), hash: 'AQIDBAUGBwgJCgsMDQ4PEA==' },
-    ]);
   });
 
   it('loads a record whose payload the reviver refuses without data, keeping its whole hash', async () => {
@@ -270,7 +216,7 @@ describe('index file codec', () => {
     ['a seed outside the key table', (value) => (value[4] = 3)],
     ['a repeated key', (value) => ((value[7] as unknown[])[2] = 'alice')],
     ['a high water author outside the key table', (value) => ((value[9] as unknown[][])[0][3] = -1)],
-    ['an epoch that is no count', (value) => ((value[9] as unknown[][])[0][1] = -1)],
+    ['an epoch that is no string', (value) => ((value[9] as unknown[][])[0][1] = 2)],
     ['a mark event of no kind', (value) => ((value[9] as unknown[][])[0][4] = 'GET')],
     ['a mark event without its path', (value) => (value[9] as unknown[][])[0].pop()],
     ['an epoch that is no name', (value) => ((value[9] as unknown[][])[0][1] = 'r1.')],
@@ -294,14 +240,12 @@ describe('index file codec', () => {
     await expect(decodeIndexFile(gzipJson(value))).rejects.toMatchObject({ name: 'IndexFileError', code: 'malformed' });
   });
 
-  it('rejects an unknown version with its own code, and data in a version 1 file', async () => {
+  it('rejects an unknown version with its own code', async () => {
     const value = fixedValue();
     value[0] = 4;
 
     await expect(decodeIndexFile(gzipJson(value))).rejects.toMatchObject({ code: 'unknown-version' });
     await expect(decodeIndexFile(gzipJson([4]))).rejects.toMatchObject({ code: 'unknown-version' });
-    const old = JSON.parse(VERSION_2_JSON) as unknown[];
-    old[0] = 1;
-    await expect(decodeIndexFile(gzipJson(old))).rejects.toMatchObject({ code: 'malformed' });
+    await expect(decodeIndexFile(gzipJson([2]))).rejects.toMatchObject({ code: 'unknown-version' });
   });
 });

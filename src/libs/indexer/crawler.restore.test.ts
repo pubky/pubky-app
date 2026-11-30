@@ -348,24 +348,6 @@ describe('the restore check', () => {
     expect(await served(store, 'u1', 'hs1', ACTIVITY)).toEqual(network.liveOf('u1', [POSTS]));
   });
 
-  it('drops a homeserver whose mark names no event, as an earlier release kept it, and reads it again', async () => {
-    const { network, store, crawler, kept } = shrinking();
-    await crawler.syncScope('alice');
-    const { epoch, highWater } = await store.readHomeserverState('hs1');
-    // As read back from a store an earlier release wrote: a deletion, then the old mark alone.
-    await store.deleteHomeserver('hs1', epoch);
-    if (highWater !== null) await store.patchHomeserverState('hs1', { highWater: { ...highWater, event: null } });
-    const reads = network.reads.length;
-
-    await crawler.syncScope('alice');
-
-    expect((await store.readHomeserverState('hs1')).epoch).not.toBe(epoch);
-    expect((await store.readHomeserverState('hs1')).highWater?.event).not.toBeNull();
-    // No check could confirm the mark, so no request was made for it.
-    expect(network.reads.slice(reads).filter(isMarkCheck)).toEqual([]);
-    expect((await served(store, 'u1', 'hs1', ACTIVITY)).has(kept)).toBe(true);
-  });
-
   it('keeps none of the files a fill fetched before a restore it spanned, even where the new log reuses a cursor', async () => {
     const network = new FakeNetwork().addHomeserver('hs1').addUser('alice', 'hs1');
     const paths = [1, 2, 3].map((k) => postPath(k * HOUR_MS));

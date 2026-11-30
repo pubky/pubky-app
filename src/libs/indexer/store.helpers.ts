@@ -1,6 +1,6 @@
 import { addRange } from './coverage';
 import { CURSOR_ZERO, isValidCursor } from './cursor';
-import { countedEpoch, type Epoch, isEpoch, newestEpoch, NO_EPOCH } from './epoch';
+import { type Epoch, isEpoch, newestEpoch, NO_EPOCH } from './epoch';
 import { InvalidIndexInputError } from './indexer.errors';
 import type { Coverage, Cursor, Entry, MergedRuns, Range, RecordEntry, Run } from './indexer.types';
 import { replaces, sameEvent } from './merge';
@@ -103,14 +103,6 @@ export function evictCoverage(coverage: readonly Range[], cutoff: Cursor): Cover
     .map(({ tail, head }) => ({ tail: tail >= cutoff ? tail : cutoff, head }));
 }
 
-/** A stored epoch in the current shape: an earlier release stored a count. */
-const epochOf = (stored: unknown): Epoch =>
-  typeof stored === 'number'
-    ? countedEpoch(stored)
-    : typeof stored === 'string'
-      ? stored
-      : EMPTY_HOMESERVER_STATE.epoch;
-
 /** The mark of a stream event: the event itself. */
 export const markOf = ({ cursor, author, type, path, hash }: AuthoredStreamEvent): HighWater => ({
   cursor,
@@ -120,38 +112,26 @@ export const markOf = ({ cursor, author, type, path, hash }: AuthoredStreamEvent
 
 /**
  * Whether `event` is the mark's event: at its cursor, by its author, of its kind and path, and with its hash when the
- * mark has one. Never for a mark that names no event.
+ * mark has one.
  */
 export const isMarkEvent = (event: AuthoredStreamEvent, { cursor, author, event: marked }: HighWater): boolean =>
-  marked !== null &&
   event.cursor === cursor &&
   event.author === author &&
   event.type === marked.type &&
   event.path === marked.path &&
   (marked.hash === undefined || event.hash === marked.hash);
 
-/** Whether a check can confirm the mark: it names an event, at a cursor past the stream start. */
-export const isVerifiable = (mark: HighWater): boolean => mark.event !== null && mark.cursor > CURSOR_ZERO;
+/** Whether a check can confirm the mark: it lies past the stream start. */
+export const isVerifiable = (mark: HighWater): boolean => mark.cursor > CURSOR_ZERO;
 
 /** One string per mark, equal for two marks of the same event. */
 export const markKey = ({ cursor, author, event }: HighWater): string =>
-  JSON.stringify([String(cursor), author, event?.type ?? null, event?.path ?? null, event?.hash ?? null]);
+  JSON.stringify([String(cursor), author, event.type, event.path, event.hash ?? null]);
 
-/** A stored mark in the current shape: an earlier release kept no event, which leaves it unverifiable. */
-const highWaterOf = (stored: Partial<HighWater> | null | undefined): HighWater | null =>
-  stored?.cursor === undefined || stored.author === undefined
-    ? null
-    : { cursor: stored.cursor, author: stored.author, event: stored.event ?? null };
-
-/** A stored homeserver state in the current shape, `EMPTY_HOMESERVER_STATE` for none. */
-export function homeserverStateOf(stored: Partial<HomeserverState> | undefined): HomeserverState {
-  return {
-    highWater: highWaterOf(stored?.highWater),
-    epoch: epochOf(stored?.epoch),
-    aliases: [...(stored?.aliases ?? [])],
-    failure: stored?.failure ?? null,
-    clock: stored?.clock ?? [],
-  };
+/** A stored homeserver state, `EMPTY_HOMESERVER_STATE` for none, its aliases copied. */
+export function homeserverStateOf(stored: HomeserverState | undefined): HomeserverState {
+  const state = stored ?? EMPTY_HOMESERVER_STATE;
+  return { ...state, aliases: [...state.aliases] };
 }
 
 /**

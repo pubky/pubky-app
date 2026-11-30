@@ -142,7 +142,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
    * way it ends on a database error or a cut body. Then only the author's newest event lying below the cursor does.
    */
   async function holdsMark(ctx: OperationContext, homeserver: string, mark: HighWater): Promise<boolean | null> {
-    if (mark.event === null || !isVerifiable(mark)) return false;
+    if (!isVerifiable(mark)) return false;
     // The mark's own path too, in case it was read under other groups, so no later event of the author passes it.
     const read = reader(ctx, homeserver, [...new Set([...allPaths, mark.event.path])], 1);
     const below = mark.cursor - ONE;

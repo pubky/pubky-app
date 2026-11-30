@@ -1,7 +1,7 @@
 import { formatCursor, parseCursor } from './cursor';
-import { countedEpoch, type Epoch, isEpoch } from './epoch';
+import { type Epoch, isEpoch } from './epoch';
 import { shortHash } from './hash';
-import { IndexerError, InvalidIndexInputError } from './indexer.errors';
+import { IndexerError } from './indexer.errors';
 import type { Cursor, Entry, RecordEntry, Run } from './indexer.types';
 import { validateRun } from './run';
 import type { HighWater, MarkEvent, UserHomeserver } from './store.types';
@@ -12,8 +12,7 @@ import type { HighWater, MarkEvent, UserHomeserver } from './store.types';
 //   kind:        "hot", "pack" or "delta", the file's part of the saved index (`savedIndex.ts`)
 //   members:     [user, hop] or [user, hop, homeserver | null, resolvedAt] once the user was resolved
 //   homeservers: [homeserver, epoch] or [homeserver, epoch, cursor, author, type, path, hash | null] with its
-//                high-water mark, the event at that cursor; [homeserver, epoch, cursor, author], as earlier files of
-//                this version wrote, is a mark that names no event
+//                high-water mark, the event at that cursor
 //   runs:        [author, homeserver, group, tail, head, prefix, entries]
 //   entries:     [path after the prefix, cursor, 1] for a tombstone, [path, cursor, 0, hash?] for a record without
 //                data, [path, cursor, 0, hash | null, data] for one with its data
@@ -22,15 +21,9 @@ import type { HighWater, MarkEvent, UserHomeserver } from './store.types';
 //                pack  [shards, bucket]
 //                delta [gen, base]
 // Cursors are decimal strings. A record without data keeps the first 16 bytes of its hash, one with data the whole
-// hash, which ties the data to its event. An epoch names the homeserver's log the runs were read from (`epoch.ts`);
-// earlier files of this version wrote a count, read as the counted epoch. Version 2 is one file per writer, written
-// by earlier releases: [2, writer, writtenAt, seed, hops, windowDays, keys, members, highWater, runs] with highWater
-// rows [homeserver, cursor, author], read as counted epoch 0 with marks that name no event. Version 1 is version 2
-// without data. Both are still read.
+// hash, which ties the data to its event. An epoch names the homeserver's log the runs were read from (`epoch.ts`).
 
 export const INDEX_FILE_VERSION = 3;
-const SINGLE_FILE_VERSION = 2;
-const POINTERS_ONLY_VERSION = 1;
 
 const RECORD = 0;
 const TOMBSTONE = 1;
@@ -70,7 +63,7 @@ export interface IndexFilePack {
   writtenAt: number;
 }
 
-/** Which part of the saved index a file is. `single` is a version 1 or 2 file, one per writer. */
+/** Which part of the saved index a file is. */
 export type IndexFilePart =
   | {
       kind: 'hot';
@@ -83,8 +76,7 @@ export type IndexFilePart =
       cut: Array<{ homeserver: string; cursor: Cursor }>;
     }
   | { kind: 'pack'; shards: number; bucket: number }
-  | { kind: 'delta'; gen: number; base: number }
-  | { kind: 'single' };
+  | { kind: 'delta'; gen: number; base: number };
 
 /**
  * What a saved index file holds. Read back, a record keeps its data only through `ReviveData`, and a record without
@@ -92,7 +84,7 @@ export type IndexFilePart =
  */
 export interface IndexFileModel<D = never> {
   part: IndexFilePart;
-  /** Who wrote it last; a delta's or a single file's writer also names it. */
+  /** Who wrote it last; a delta's writer also names it. */
   writer: string;
   /** When it was written (ms). */
   writtenAt: number;
@@ -154,7 +146,7 @@ function commonPrefix(paths: readonly string[]): string {
 }
 
 /** The positional JSON value of a model, before compression. */
-export function indexFileJson<D>(model: IndexFileModel<D>): unknown[] {
+function indexFileJson<D>(model: IndexFileModel<D>): unknown[] {
   const keys: string[] = [];
   const indexOf = new Map<string, number>();
   const key = (value: string) => {
@@ -173,8 +165,7 @@ export function indexFileJson<D>(model: IndexFileModel<D>): unknown[] {
   const homeservers = model.homeservers.map(({ homeserver, epoch, highWater }) => {
     if (highWater === null) return [key(homeserver), epoch];
     const { cursor: at, author, event } = highWater;
-    const mark = [key(homeserver), epoch, formatCursor(at), key(author)];
-    return event === null ? mark : [...mark, event.type, event.path, event.hash ?? null];
+    return [key(homeserver), epoch, formatCursor(at), key(author), event.type, event.path, event.hash ?? null];
   });
   const runs = model.runs.map((run) => {
     const prefix = commonPrefix(run.entries.map(({ path }) => path));
@@ -199,7 +190,6 @@ export function indexFileJson<D>(model: IndexFileModel<D>): unknown[] {
     ];
   });
   const { part } = model;
-  if (part.kind === 'single') throw new InvalidIndexInputError('version 2 files are only read');
   const extra =
     part.kind === 'hot'
       ? [
@@ -273,11 +263,9 @@ function parseModel<D>(top: unknown, revive: ReviveData<D> | undefined): IndexFi
   const fields = array(top, 'the file');
   if (fields.length === 0 || typeof fields[0] !== 'number') fail('the file has no version');
   const version = fields[0];
-  if (version !== INDEX_FILE_VERSION && version !== SINGLE_FILE_VERSION && version !== POINTERS_ONLY_VERSION) {
+  if (version !== INDEX_FILE_VERSION) {
     throw new IndexFileError('unknown-version', `index file version ${version} is not supported`);
   }
-  const single = version !== INDEX_FILE_VERSION;
-  // Version 3 adds the kind after the version and the extra at the end.
   const [
     rawKind,
     rawWriter,
@@ -289,7 +277,7 @@ function parseModel<D>(top: unknown, revive: ReviveData<D> | undefined): IndexFi
     rawMembers,
     rawHomeservers,
     rawRuns,
-  ] = single ? ['single', ...tuple(fields, [10], 'the file').slice(1)] : tuple(fields, [12], 'the file').slice(1);
+  ] = tuple(fields, [12], 'the file').slice(1);
 
   const writer = string(rawWriter, 'writer');
   if (!isWriterId(writer)) fail('writer is not a writer id');
@@ -322,20 +310,14 @@ function parseModel<D>(top: unknown, revive: ReviveData<D> | undefined): IndexFi
   const seen = new Set<string>();
   const homeservers = array(rawHomeservers, 'homeservers').map((value, i): IndexFileHomeserver => {
     const what = `homeserver ${i}`;
-    let row: unknown[];
-    if (single) {
-      const [rawHomeserver, rawCursor, rawAuthor] = tuple(value, [3], what);
-      row = [rawHomeserver, countedEpoch(0), rawCursor, rawAuthor];
-    } else row = tuple(value, [2, 4, 7], what);
+    const row = tuple(value, [2, 7], what);
     const homeserver = key(row[0], `${what} key`);
     if (seen.has(homeserver)) fail(`homeserver ${homeserver} repeats`);
     seen.add(homeserver);
-    const epoch =
-      typeof row[1] === 'number' ? countedEpoch(count(row[1], `${what} epoch`)) : string(row[1], `${what} epoch`);
+    const epoch = string(row[1], `${what} epoch`);
     if (!isEpoch(epoch)) fail(`${what} epoch is not one`);
     if (row.length === 2) return { homeserver, epoch, highWater: null };
     const mark = { cursor: cursor(row[2], `${what} cursor`), author: key(row[3], `${what} author`) };
-    if (row.length === 4) return { homeserver, epoch, highWater: { ...mark, event: null } };
     const type: MarkEvent['type'] =
       row[4] === 'PUT' ? 'PUT' : row[4] === 'DEL' ? 'DEL' : fail(`${what} event type is not one`);
     const path = string(row[5], `${what} event path`);
@@ -343,7 +325,6 @@ function parseModel<D>(top: unknown, revive: ReviveData<D> | undefined): IndexFi
     return { homeserver, epoch, highWater: { ...mark, event } };
   });
 
-  const entryLengths = version === POINTERS_ONLY_VERSION ? [3, 4] : [3, 4, 5];
   const runs = array(rawRuns, 'runs').map((value, i): Run<D> => {
     const what = `run ${i}`;
     const [rawAuthor, rawHomeserver, rawGroup, rawTail, rawHead, rawPrefix, rawEntries] = tuple(value, [7], what);
@@ -353,7 +334,7 @@ function parseModel<D>(top: unknown, revive: ReviveData<D> | undefined): IndexFi
     const prefix = string(rawPrefix, `${what} prefix`);
     const entries = array(rawEntries, `${what} entries`).map((item, j): Entry<D> => {
       const at = `${what} entry ${j}`;
-      const entry = tuple(item, entryLengths, at);
+      const entry = tuple(item, [3, 4, 5], at);
       const path = `${prefix}${string(entry[0], `${at} path`)}`;
       const entryCursor = cursor(entry[1], `${at} cursor`);
       if (entry[2] === TOMBSTONE && entry.length === 3) return { kind: 'tombstone', path, cursor: entryCursor };
@@ -379,7 +360,7 @@ function parseModel<D>(top: unknown, revive: ReviveData<D> | undefined): IndexFi
   });
 
   return {
-    part: single ? { kind: 'single' } : parsePart(rawKind, fields[11], key),
+    part: parsePart(rawKind, fields[11], key),
     writer,
     writtenAt: count(rawWrittenAt, 'writtenAt'),
     seed: key(rawSeed, 'seed'),

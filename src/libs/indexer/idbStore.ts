@@ -32,8 +32,8 @@ import {
 interface ScopeRow extends ScopeKey {
   id: number;
   coverage: Coverage;
-  /** Of the last commit that changed the scope; absent on a row written before stamps. */
-  stamp?: number;
+  /** Of the last commit that changed the scope. */
+  stamp: number;
 }
 
 type NewScopeRow = Omit<ScopeRow, 'id'> & { id?: number };
@@ -44,10 +44,9 @@ const RECORD = 1;
 /**
  * A path's winning entry, stored under the key `[scope id, path]`, so the value holds neither, with the stamp of the
  * commit that wrote it. A tombstone is `[0, cursor, stamp]`, a record `[1, cursor, stamp, hash, data]` with absent
- * trailing fields cut off. A row written before stamps lacks the stamp: `[kind, cursor, hash, data]`.
+ * trailing fields cut off.
  */
 type StoredEntry<D> = [kind: typeof TOMBSTONE | typeof RECORD, cursor: Cursor, stamp: number, hash?: string, data?: D];
-type EarlierEntry<D> = [kind: typeof TOMBSTONE | typeof RECORD, cursor: Cursor, hash?: string, data?: D];
 
 /** Rows a commit puts in one turn: about 5 ms of cloning on a laptop, far below a 50 ms long task. */
 const WRITE_SLICE = 256;
@@ -99,9 +98,6 @@ function packEntry<D>(entry: Entry<D>, stamp: number): StoredEntry<D> {
   return entry.hash === undefined ? [RECORD, entry.cursor, stamp] : [RECORD, entry.cursor, stamp, entry.hash];
 }
 
-const isStamped = <D>(stored: StoredEntry<D> | EarlierEntry<D>): stored is StoredEntry<D> =>
-  typeof stored[2] === 'number';
-
 function entryOf<D>(path: string, kind: number, cursor: Cursor, hash?: string, data?: D): Entry<D> {
   if (kind === TOMBSTONE) return { kind: 'tombstone', path, cursor };
   const record: RecordEntry<D> = { kind: 'record', path, cursor };
@@ -110,17 +106,12 @@ function entryOf<D>(path: string, kind: number, cursor: Cursor, hash?: string, d
   return record;
 }
 
-function unpackStamped<D>(path: string, stored: StoredEntry<D> | EarlierEntry<D>): { entry: Entry<D>; stamp: number } {
-  if (isStamped(stored)) {
-    const [kind, cursor, stamp, hash, data] = stored;
-    return { entry: entryOf(path, kind, cursor, hash, data), stamp };
-  }
-  const [kind, cursor, hash, data] = stored;
-  return { entry: entryOf(path, kind, cursor, hash, data), stamp: 0 };
+function unpackStamped<D>(path: string, stored: StoredEntry<D>): { entry: Entry<D>; stamp: number } {
+  const [kind, cursor, stamp, hash, data] = stored;
+  return { entry: entryOf(path, kind, cursor, hash, data), stamp };
 }
 
-const unpackEntry = <D>(path: string, stored: StoredEntry<D> | EarlierEntry<D>): Entry<D> =>
-  unpackStamped(path, stored).entry;
+const unpackEntry = <D>(path: string, stored: StoredEntry<D>): Entry<D> => unpackStamped(path, stored).entry;
 
 export type IdbIndexStore<D> = IndexStore<D> &
   Required<Pick<IndexStore<D>, 'readMeta' | 'writeMeta'>> &
@@ -141,28 +132,16 @@ export type IdbIndexStore<D> = IndexStore<D> &
  */
 export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
   const db = new Dexie(databaseName);
-  db.version(1).stores({
-    runs: `++id, ${SCOPE_INDEX}, homeserver`,
+  db.version(3).stores({
     userHomeservers: 'user',
     homeserverStates: 'homeserver',
     scopeMembers: 'seed',
-  });
-  // Nothing on version 1 has shipped, so its runs are dropped instead of migrated.
-  db.version(2).stores({
-    runs: null,
-    entries: '[author+homeserver+group+path]',
-    coverage: `${SCOPE_INDEX}, homeserver`,
-  });
-  // Nothing on version 2 has shipped, so its entries and coverage are dropped instead of migrated.
-  db.version(3).stores({
-    entries: null,
-    coverage: null,
     scopes: `++id, &${SCOPE_INDEX}, homeserver`,
     paths: '',
     meta: 'key',
   });
   const scopes = db.table<ScopeRow, number, NewScopeRow>('scopes');
-  const paths = db.table<StoredEntry<D> | EarlierEntry<D>, PathKey>('paths');
+  const paths = db.table<StoredEntry<D>, PathKey>('paths');
   const userHomeservers = db.table<UserHomeserverRow, string>('userHomeservers');
   const homeserverStates = db.table<HomeserverStateRow, string>('homeserverStates');
   const scopeMembers = db.table<ScopeMembersRow, string>('scopeMembers');
@@ -363,7 +342,7 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
         if (row === undefined) return;
         const id = scopeId(scope);
         out.coverage.set(id, row.coverage);
-        out.stamps.set(id, row.stamp ?? 0);
+        out.stamps.set(id, row.stamp);
         const stamped = read[i];
         if (stamped === null) return;
         out.runs.set(

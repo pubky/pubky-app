@@ -121,11 +121,7 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   locks each pack it writes (`HomeserverService.lockOwned`, SDK `storage.lock`), which staging and production list in
   `/info` as `webdav-locks`. Every file is a set of valid runs, so a lost lock or a closed tab loses work, never truth.
   A file's runs of a homeserver apply only when that homeserver's live log still holds the event of the file's mark,
-  the same check the crawl makes for a restore. The previous release's file per device is still read, but its marks
-  name no event, so none of its runs apply: only its members and their homeservers carry over, and a fold deletes it.
-  Upgrading costs one cold start: a store an earlier release wrote keeps marks without an event, so its first sync
-  drops every homeserver and reads it again, and a saved file written before marks named an event is refused until a
-  fold writes it again. The files are not encrypted: the library seals them with
+  the same check the crawl makes for a restore. The files are not encrypted: the library seals them with
   `createIndexSealer` when given a key, and the app gives none. The SDK can deliver path-scoped content keys
   (`EncryptionKeys.deriveCryptoKeyForPath`) for scopes granted with the `e` action in a signed approval; sealing means
   requesting `e` on that path in every grant, keeping the key for the session, and passing the sealer to the indexer.
