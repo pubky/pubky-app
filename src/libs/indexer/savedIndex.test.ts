@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import type { Schedule } from './concurrency';
+import { type Schedule, timerSchedule } from './concurrency';
 import { createCrawler } from './crawler';
 import {
   ACTIVITY,
@@ -1765,6 +1765,7 @@ describe('saved index in the runtime', () => {
       crawler,
       indexFiles: files,
       now: () => w.clock.now,
+      schedule: timerSchedule,
       hops: 2,
       windowDays: 30,
       options: { savedIndex: true, saveMinIntervalMs: 0 },
