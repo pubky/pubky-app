@@ -12,7 +12,8 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - Coverage is claimed only from events read: a range reaches down to the lowest event a read returned, and further,
   to a user's stream start or the window's start, only once a read proves nothing lies between.
 - A tombstone is never dropped by a merge, so a path deleted inside a range stays deleted when the range is read again.
-- Nothing is committed under an epoch that no longer names its homeserver's log: a restore voids every read made before it.
+- Nothing is committed under an epoch that no longer names its homeserver's log: a restore voids every read made
+  before it.
 - An operation that read a homeserver another operation found restored meanwhile reads it again before it settles.
 - A user is read on the homeserver of the newest signed packet seen for them, from a lookup or another device's saved
   file: a packet signed earlier never replaces it. A lookup that misses or fails is never stored.
@@ -88,25 +89,24 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 
 ## Runtime
 
-A run is started for a seed, or for `null` in visitor mode (on-demand loads only, every tab on its own and evicting
-from its store, so each needs a store of its own: the app gives each tab one in memory). With
-coordination only the tab holding the lock crawls and deletes from the store; the others forward their requests, hear
-its changes and load again what it forgot while they show it. While it
-crawls, a start first loads the saved index, and the crawls wait for that load until it lands or `loadWaitMs` passes.
-Then the next queued request and a scope sync run side by side; leaf requests asked together run as one crawl. A fill
-runs each time a tab starts to lead and as soon as a crawl or a load stores records without their files, beside the
-crawls, and fetches what the store lists. A file that failed is tried again after the next crawl, one `absent` after a
-minute, doubling up to 30 minutes, and an `unusable` one never again. The scope sync repeats
-60 s after the last one ends. A save writes this tab's delta after a scope sync (at most once per
+A run is started for a seed, or for `null` in visitor mode (on-demand loads only, every tab on its own and evicting from
+its store, so each needs a store of its own: the app gives each tab one in memory). With coordination only the tab
+holding the lock crawls and deletes from the store; the others forward their requests, hear its changes and load again
+what it forgot while they show it. While it crawls, a start first loads the saved index, and the crawls wait for that
+load until it lands or `loadWaitMs` passes. Then the next queued request and a scope sync run side by side; leaf
+requests asked together run as one crawl. A fill runs each time a tab starts to lead and as soon as a crawl or a load
+stores records without their files, beside the crawls, and fetches what the store lists. A file that failed is tried
+again after the next crawl, one `absent` after a minute, doubling up to 30 minutes, and an `unusable` one never again.
+The scope sync repeats 60 s after the last one ends. A save writes this tab's delta after a scope sync (at most once per
 `saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold. Pause and a lost lock let the
 running work end and start nothing; stop aborts everything of the run, and nothing a stopped run settles with changes
 the next one.
 
-The status has one meaning for what is missing: a homeserver the last scope sync could not read
-(`failedHomeservers`), a user it could not resolve (`unresolvedUsers`) or a homeserver whose files the last fill could
-not get (`bodiesFailing`). `whenSynced` resolves once the
-first scope sync and its fill were tried, so a homeserver that never answers holds nothing up; answers say `syncing`
-until that and while anything is missing, so none says it is complete over a failed read.
+The status has one meaning for what is missing: a homeserver the last scope sync could not read (`failedHomeservers`), a
+user it could not resolve (`unresolvedUsers`) or a homeserver whose files the last fill could not get (`bodiesFailing`).
+`whenSynced` resolves once the first scope sync and its fill were tried, so a homeserver that never answers holds
+nothing up; answers say `syncing` until that and while anything is missing, so none says it is complete over a failed
+read.
 
 ## Public API
 
@@ -155,8 +155,8 @@ before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
 | `verifyView`                                                  | false             | social indexer, for tests: rebuild the view after each update and fail on a difference |
 | `maxVisitedUsers`, `maxLoosePosts`, `maxProfiles`, `maxFiles` | 50, 500, 500, 500 | what a tab loads on demand; past a cap the least recently ensured item is forgotten    |
 
-Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a resolved user asked again after 6 h, 8 lookups at once,
-a finished `ensure*` reused for 5 min, changes reported at most every 250 ms, a backfill at most every 30 s unless
+Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a resolved user asked again after 6 h, 8 lookups at
+once, a finished `ensure*` reused for 5 min, changes reported at most every 250 ms, a backfill at most every 30 s unless
 forced, and a backfill's restore check reused for 30 s.
 
 ## Saved index
@@ -174,26 +174,26 @@ hex digits of the SHA-256 of the domain's sorted group ids, so a deploy reading 
 
 Files are gzipped positional JSON (`indexFile.ts`, format version 4), records with their data and hash, each payload
 checked by the domain's `reviveData`. A load reads `hot` and the deltas, applies `hot` alone first, then the deltas,
-then fetches the packs four at a time. Planning a load (`savedIndex.plan.ts`) is pure: from the store's view, the
-files' marks and the verdicts, per homeserver, which runs apply, which wait and whether the store's own log goes; runs
-apply under the store's own epoch. Marks the store's log already holds need no verdict: its own, one below it whose event the store holds,
-and for a homeserver never read, the mark the files give when they give one; when they give several, each is verified. A save writes the delta of what the writer's base
-lacks (`savedIndex.known.ts`). A fold, when the delta passes 48 KB, its oldest change is a day old or the folder has
-no `hot`, takes the WebDAV lock on `hot` (30 s, refreshed every 10 s while held, as every lock a fold takes), takes in `hot`, every other delta and the packs
-of a layout it replaces, or every pack listed when `hot` is gone, writes each pack whose authors changed under its own
-lock (all of them after a reshard or without `hot`), then `hot`, then deletes the packs of the replaced layout and
-deltas of writers silent for 30 days. A pack the directory does not name stays: it holds nothing the named ones lack. A
-file the listing shows, or a `hot` the last load found, that reads 404 stops the fold, and a delta's generation is
-stored before the delta is written. A fold that cannot finish writes the delta instead and never overwrites a file it
-cannot read. Over the 200 MB budget each pack is trimmed to its share, data first, then windowed history, farthest hop
-first; the graph is never trimmed. Unsealed, the files are plain gzip under `/priv`: the homeserver's operator can read
-them and write runs every device of the user trusts.
+then fetches the packs four at a time. Planning a load (`savedIndex.plan.ts`) is pure: from the store's view, the files'
+marks and the verdicts, per homeserver, which runs apply and whether the store's own log goes; runs apply under the
+store's own epoch. Marks the store's log already holds need no verdict: its own, one below it whose event the store
+holds, and for a homeserver never read, the mark the files give when they give one; when they give several, each is
+verified. A save writes the delta of what the writer's base lacks (`savedIndex.known.ts`). A fold, when the delta passes
+48 KB, its oldest change is a day old or the folder has no `hot`, takes the WebDAV lock on `hot` (30 s, refreshed every
+10 s while held, as every lock a fold takes), takes in `hot`, every other delta and the packs of a layout it replaces,
+or every pack listed when `hot` is gone, writes each pack whose authors changed under its own lock (all of them after a
+reshard or without `hot`), then `hot`, then deletes the packs of the replaced layout and deltas of writers silent for 30
+days. A pack the directory does not name stays: it holds nothing the named ones lack. A file the listing shows, or a
+`hot` the last load found, that reads 404 stops the fold, and a delta's generation is stored before the delta is
+written. A fold that cannot finish writes the delta instead and never overwrites a file it cannot read. Over the 200 MB
+budget each pack is trimmed to its share, data first, then windowed history, farthest hop first; the graph is never
+trimmed. Unsealed, the files are plain gzip under `/priv`: the homeserver's operator can read them and write runs every
+device of the user trusts.
 
 ## What it needs from a homeserver
 
 - From the transport's lookup, the homeserver a user's PKARR packet names with the time it was signed; `null` only when
   the resolvers answered and hold none (the app reads the relays itself and checks the signature).
-
 - The event stream per user list: forward and reverse, `limit` up to 1000, at most 50 users, path prefixes, and each
   event's cursor, author, kind, path and content hash for a PUT.
 - Public file reads for record files, and the user's own storage for the saved index: list, read, write, delete, and
@@ -216,4 +216,9 @@ them and write runs every device of the user trusts.
   operation; answers say `syncing` meanwhile. One with a stored homeserver keeps it.
 - A packet is as fresh as the relays serve it: until a newer one reaches them, a user who moved is read where they
   left, and a first lookup that gets a stale packet takes it.
+- A key that publishes no packet, such as a follow of a key nobody uses, counts as unresolved for good: answers over a
+  scope that reaches one say `syncing`.
+- A saved file's runs under a mark no check proves stay out, and a fold then writes the folder without them: work lost,
+  which the crawl reads again where it can.
+- A `render` file that can never be its record is fetched once more by the fill before it leaves the list.
 - Unsealed saved files are trusted as the user's own: the storage operator could plant runs.
