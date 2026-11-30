@@ -16,6 +16,7 @@ import {
 import { createSavedIndex, type SavedIndex, writerIdOf } from './savedIndex';
 import { scopeId } from './store.helpers';
 import type { ScopeKey } from './store.types';
+import { trace, watchLag } from './trace';
 
 const LOCK_PREFIX = 'pubky-indexer:';
 
@@ -451,6 +452,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     const scan = scanDue;
     scanDue = false;
     fillDue = false;
+    trace('fill start', { scan, unfilled: crawler.unfilled() });
     const stopper = new AbortController();
     stopFill = stopper;
     /** Whether it committed a file. */
@@ -474,6 +476,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       }
     };
     filling = run().then((committed) => {
+      trace('fill end', { committed, unfilled: crawler.unfilled() });
       filling = null;
       stopFill = null;
       // Files a crawl left while the fill ended are fetched next; a fill that brought none waits for a crawl instead.
@@ -511,7 +514,9 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   function startLoad(current: string): void {
     loadDue = false;
     loading = lastSyncAt === null;
+    trace('load start', { waits: loading });
     const load: Promise<void> = loadIndex(current).then((applied) => {
+      trace('load end', { applied });
       cancelWait?.();
       if (loadingIndex !== load) return;
       loadingIndex = null;
@@ -555,10 +560,13 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       startLoad(current);
     }
     if (running === null && !loading) {
+      const kind = queue[0]?.request.kind;
       const work = nextRequest();
       if (work !== null) {
+        trace('request start', kind);
         began = true;
         running = work.then(() => {
+          trace('request end', kind);
           running = null;
           afterCrawl();
         });
@@ -566,7 +574,9 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     }
     if (scoping === null && !loading && !loadDue && current !== null && (periodicDue || scopeDue.length > 0)) {
       began = true;
+      trace('scope start');
       scoping = syncScope(current).then(() => {
+        trace('scope end');
         scoping = null;
         afterCrawl();
       });
@@ -710,6 +720,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
 
   function submit(request: CrawlRequest): Promise<Settled> {
     if (!started) return Promise.reject(new IndexerNotStartedError());
+    trace('submit', { kind: request.kind, running: running !== null, loading, scoping: scoping !== null });
     return new Promise<Settled>((resolve, reject) => {
       const task: Task = { request, resolve, reject, remote: false };
       if (shared === null || leading) {
@@ -818,6 +829,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       stop();
       seed = next;
       started = true;
+      watchLag();
       controller = new AbortController();
       lastSyncAt = null;
       lastError = null;

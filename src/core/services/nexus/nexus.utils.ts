@@ -355,12 +355,15 @@ async function extendStreamPage(
     if (keys === null || keys.length >= limit) return response;
     const authors = authorsToExtend(indexer, response.more ?? [], done);
     if (authors.length === 0) return response;
+    console.warn(`[idx] page round ${round} keys ${keys.length}`);
     const outcomes = await Promise.all(authors.map((author) => stepBack(indexer, author)));
+    console.warn(`[idx] page round ${round} stepped ${JSON.stringify(outcomes.map((o) => o?.events))}`);
     outcomes.forEach((outcome, i) => {
       if (!hasMoreAfter(outcome)) done.add(authors[i]);
     });
     if (!outcomes.some((outcome) => outcome !== null && outcome.events > 0)) return response;
     response = await indexer.request(request);
+    console.warn(`[idx] page round ${round} asked again`);
   }
   return response;
 }

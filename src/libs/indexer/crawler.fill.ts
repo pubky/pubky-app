@@ -8,6 +8,7 @@ import { createHeap, type Heap } from './heap';
 import type { Entry, RecordEntry } from './indexer.types';
 import { scopeId, scopeOf } from './store.helpers';
 import type { IndexStore, ScopeKey, StoreBatch } from './store.types';
+import { trace } from './trace';
 
 /** A record stored without the file it needs, with the epoch of the read that stored it. */
 interface Unfilled<D> {
@@ -112,6 +113,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     const drains = new Map<string, Promise<void>>();
     const errors: unknown[] = [];
     let fetched = 0;
+    const commitMs: number[] = [];
 
     const enqueue = (item: Unfilled<D>) => {
       const { homeserver } = item.scope;
@@ -168,6 +170,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       const { scope, record, epoch } = item;
       const data = await bodyOf(ctx, scope.homeserver, scope.author, record);
       if (data !== null) {
+        const began = Date.now();
         // Committed at once, so a stopped call keeps every file it got. Crawls run beside it: one that replaced,
         // forgot or dropped the record meanwhile wins, and the data is set on nothing.
         await commit(
@@ -178,6 +181,15 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
           { scopes: [scopeOf(scope)], seeds: [] },
         );
         fetched += 1;
+        commitMs.push(Date.now() - began);
+        if (commitMs.length >= 10) {
+          trace('fill commits', {
+            n: commitMs.length,
+            max: Math.max(...commitMs),
+            sum: commitMs.reduce((a, b) => a + b, 0),
+          });
+          commitMs.length = 0;
+        }
       }
       // A file that is gone or fails its hash waits for a later event of its path.
       settleUnfilled(item);

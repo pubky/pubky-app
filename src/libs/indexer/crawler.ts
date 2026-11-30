@@ -41,6 +41,7 @@ import { readForward } from './paging';
 import { foldEvents } from './run';
 import { names, scopeOf } from './store.helpers';
 import type { HighWater, StoreBatch } from './store.types';
+import { trace } from './trace';
 import type { IndexFiles } from './transport.types';
 
 /** A run changes what is served when it brings entries or does not extend the stored top range. */
@@ -462,8 +463,10 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       ctx.clocks.set(homeserver, state.clock);
       ctx.checked.set(homeserver, Promise.resolve(true));
     }
+    trace('backfill checking', { fresh });
     if (!(await ready(ctx, homeserver)))
       return { tail: topTailOf(await store.readCoverage(scope)), pages: 0, events: 0 };
+    trace('backfill ready');
     const epoch = ctx.epochs.get(homeserver);
     if (!fresh && epoch !== undefined) backfillChecks.set(homeserver, { epoch, at: now() });
     let events = 0;
