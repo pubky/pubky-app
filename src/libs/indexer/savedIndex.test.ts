@@ -40,6 +40,7 @@ import {
   SYNC_INTERVAL_MS,
 } from './runtime.types';
 import { createSavedIndex, type LoadOutcome, type SavedIndexLimits } from './savedIndex';
+import { type KnownScopes, knowsAll } from './savedIndex.known';
 import {
   bucketOf,
   deltaPath,
@@ -393,13 +394,38 @@ function namedInOrder<T>(value: T): T {
   return walk(value) as T;
 }
 
+/**
+ * What each known claims of the store as it is: its log, its ranges, the paths whose entries it holds shared and whether
+ * it holds all of the scope. Its stamps name the store's commits, which packs landing in another order number apart.
+ */
+async function claimsOf(store: IndexStore<Post>, knowns: KnownScopes) {
+  const out: Record<string, unknown> = {};
+  for (const [id, known] of Object.entries(knowns)) {
+    const [author, homeserver, group] = JSON.parse(id) as [string, string, string];
+    const scope = { author, homeserver, group };
+    const read = await store.exportScopes([scope], { runs: true });
+    const written = [...(read.written.get(id) ?? new Map<string, number>())];
+    out[id] = {
+      epoch: known.epoch,
+      ranges: known.ranges,
+      shared: written
+        .filter(([, stamp]) => stamp <= known.stamp || known.also.includes(stamp))
+        .map(([path]) => path)
+        .sort(),
+      all: knowsAll(known, read, scope),
+    };
+  }
+  return out;
+}
+
 /** What a load leaves: every scope with its data, the members, each homeserver's state, and the state of the folder. */
 async function loadedState(store: IndexStore<Post>) {
+  const { base, sent, ...saved } = parseState((await store.readMeta?.(stateKey('alice'))) ?? null);
   return {
     everything: await everything(store),
     members: [...(await store.readScopeMembers('alice'))].sort(),
     homeserver: await store.readHomeserverState('hs1'),
-    saved: JSON.parse((await store.readMeta?.(stateKey('alice'))) ?? 'null') as unknown,
+    saved: { ...saved, base: await claimsOf(store, base), sent: await claimsOf(store, sent) },
   };
 }
 
