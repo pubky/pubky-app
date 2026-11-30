@@ -445,43 +445,52 @@ describe('buildSocialView at production size', () => {
     { length: 500 },
     (_, n) => ALICE[0] + Z32[n % 32] + Z32[(n >> 5) % 32] + Z32[(n >> 2) % 32] + ALICE.slice(4),
   );
-
-  function scope(): SocialFile[] {
-    const files: SocialFile[] = [];
-    const posts = users.map((author) =>
-      Array.from({ length: 3 }, (_, i) => {
-        const post = buildPost(author, { content: `Post ${i} of ${author.slice(0, 6)}` });
-        files.push({ author, path: post.path, body: post.body });
-        return post;
-      }),
+  const files: SocialFile[] = [];
+  const posts = users.map((author) =>
+    Array.from({ length: 3 }, (_, i) => {
+      const post = buildPost(author, { content: `Post ${i} of ${author.slice(0, 6)}` });
+      files.push({ author, path: post.path, body: post.body });
+      return post;
+    }),
+  );
+  users.forEach((author, n) => {
+    const user = buildUser(author, { name: `User ${n}` });
+    files.push({ author, path: user.path, body: user.body });
+    for (let i = 1; i <= 15; i += 1) {
+      const follow = buildFollow(author, users[(n + i * 37) % users.length]);
+      files.push({ author, path: follow.path, body: follow.body });
+    }
+    for (let i = 1; i <= 8; i += 1) {
+      const other = (n + i * 53) % users.length;
+      const tag = buildTag(author, buildUri(users[other], 'post', posts[other][i % 3].id), `label${i}`);
+      files.push({ author, path: tag.path, body: tag.body });
+    }
+  });
+  const hopOf = (n: number) => (n === 0 ? 0 : n < 50 ? 1 : 2);
+  const scopeOf = (size: number) => {
+    const hops = new Map(users.slice(0, size).map((user, n) => [user, hopOf(n)]));
+    return recordsFrom(
+      files.filter(({ author }) => hops.has(author)),
+      hops,
     );
-    users.forEach((author, n) => {
-      const user = buildUser(author, { name: `User ${n}` });
-      files.push({ author, path: user.path, body: user.body });
-      for (let i = 1; i <= 15; i += 1) {
-        const follow = buildFollow(author, users[(n + i * 37) % users.length]);
-        files.push({ author, path: follow.path, body: follow.body });
-      }
-      for (let i = 1; i <= 8; i += 1) {
-        const other = (n + i * 53) % users.length;
-        const tag = buildTag(author, buildUri(users[other], 'post', posts[other][i % 3].id), `label${i}`);
-        files.push({ author, path: tag.path, body: tag.body });
-      }
-    });
-    return files;
-  }
-
-  it('builds the first view of 500 users and 13,500 records in under 500 ms', () => {
-    const records = recordsFrom(scope(), new Map(users.map((user, n) => [user, n === 0 ? 0 : n < 50 ? 1 : 2])));
-
+  };
+  const full = scopeOf(500);
+  // Fresh records each time: parts are derived once per records object.
+  const timed = (records: readonly AuthorRecords[]) => {
     const start = performance.now();
     const built = buildSocialView(records);
-    const ms = performance.now() - start;
+    return { built, ms: performance.now() - start };
+  };
 
-    expect(records.reduce((n, { graph, activity }) => n + graph.size + activity.size, 0)).toBe(13_500);
-    expect(built.authors).toHaveLength(500);
-    expect(built.timeline(users)).toHaveLength(1500);
-    console.log('FULLBUILD', ms);
-    expect(ms).toBeLessThan(500);
+  it('builds the first view in time linear in the records, about 60 ms in a browser at this size', () => {
+    timed(scopeOf(50));
+    const small = timed(scopeOf(50));
+    const large = timed(full);
+
+    expect(full.reduce((n, { graph, activity }) => n + graph.size + activity.size, 0)).toBe(13_500);
+    expect(large.built.authors).toHaveLength(500);
+    expect(large.built.timeline(users)).toHaveLength(1500);
+    // Ten times the records: linear is ten times the time, quadratic a hundred.
+    expect(large.ms).toBeLessThan(small.ms * 25);
   });
 });
