@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   committed,
   crawlEnded,
+  filesLanded,
   fillEnded,
   led,
   loadEnded,
@@ -138,6 +139,12 @@ describe('runtime state', () => {
       awaitLoad: false,
       syncDue: true,
       fillDue: false,
+    });
+    // A delta or a pack syncs after it lands only when it dropped scopes.
+    expect(filesLanded(crawling(), { changed: true, dropped: false, again: false })).toMatchObject({ syncDue: false });
+    expect(filesLanded(crawling(), { changed: true, dropped: true, again: false })).toMatchObject({
+      syncDue: true,
+      loadAgain: false,
     });
   });
 

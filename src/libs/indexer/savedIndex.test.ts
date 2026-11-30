@@ -2190,6 +2190,53 @@ describe('saved index in the runtime', () => {
     await expectTruthful(b.store, w.network, 'loaded');
   });
 
+  it.each([
+    ['the deltas', false],
+    ['the packs', true],
+  ] as const)('syncs at once when %s drop a homeserver found restored after the first sync', async (_stage, packed) => {
+    const users = [...USERS, ...Array.from({ length: 8 }, (_, i) => `u${i}`)];
+    const w = world({ alice: 2, bob: 3, carol: 4 }, 8);
+    // An edit and a delete, so the rebuilt log is shorter than the one the first sync read.
+    w.network.putJson('carol', postPath(HOUR_MS), { text: 'edited' });
+    w.network.del('bob', postPath(HOUR_MS));
+    const a = device(w, 'wa', packed ? { limits: PACKED } : {});
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const b = runtimeDevice(w, {}, createMemoryStore<Post>(), {
+      list: async (path) => {
+        if (!packed) await answered;
+        return w.files.list(path);
+      },
+      read: async (path) => {
+        if (packed && path.includes('/p/')) await answered;
+        return w.files.read(path);
+      },
+    });
+    b.runtime.start('alice');
+    await b.synced();
+
+    // A file whose mark is past the first sync's, then a restore: its check asks for the store's own mark, refuted.
+    w.network.putJson('carol', postPath(HOUR_MS / 2), { text: 'new' });
+    await a.sync();
+    expect(await a.flush()).toBe(packed ? 'folded' : 'delta');
+    w.network.restore('hs1');
+    const reads = b.counts.reads.length;
+    answer();
+    await until(() => (b.runtime.status().savedIndex?.refusedFiles ?? 0) > 0, 'the drop');
+
+    // The next sync reads the homeserver again from where the drop left it, with no interval passed.
+    const synced = () => b.counts.reads.slice(reads).some((read) => !isMarkCheck(read));
+    await until(() => synced() && b.runtime.status().state === 'idle', 'the sync after the drop');
+    expect(await servedAll(b.store, users)).toEqual(truthOf(w.network, users));
+    expect(b.time.clock.now).toBe(NOW);
+    expect((await b.store.readHomeserverState('hs1')).epoch).toMatch(/^r/);
+    await expectTruthful(b.store, w.network, 'synced after the drop');
+  });
+
   it('asks again for an index file answered 429 once the gate opens its route, and starts from it', async () => {
     const w = world();
     const a = await savedDevice(w);

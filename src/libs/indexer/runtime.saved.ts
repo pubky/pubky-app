@@ -14,6 +14,9 @@ const FILE_BUDGET_BYTES = 200 * 1024 * 1024;
 
 const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
 
+/** Whether a stage's commit dropped scopes, as a restore its marks found does. */
+const dropsScopes = (outcome: LoadOutcome): boolean => (outcome.change.forgotten?.length ?? 0) > 0;
+
 const NO_FILES: SavedIndexStatus = Object.freeze({
   appliedFiles: 0,
   refusedFiles: 0,
@@ -25,9 +28,12 @@ const NO_FILES: SavedIndexStatus = Object.freeze({
 /** What a load, or a delta or pack load, found, for the runtime's state; `writtenAt` of the newest file applied. */
 export interface FilesFound {
   changed: boolean;
+  dropped: boolean;
   again: boolean;
   writtenAt: number | null;
 }
+
+const NOTHING_FOUND: FilesFound = Object.freeze({ changed: false, dropped: false, again: false, writtenAt: null });
 
 export interface SavedIndexDriverParams<D> {
   store: IndexStore<D>;
@@ -112,11 +118,11 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       };
       const changed = outcome.change.scopes.length > 0 || outcome.change.seeds.length > 0;
       if (changed) dirty = true;
-      found = { changed, again: outcome.pending > 0, writtenAt: outcome.writtenAt };
+      found = { changed, dropped: dropsScopes(outcome), again: outcome.pending > 0, writtenAt: outcome.writtenAt };
     } catch (error) {
       if (run !== mine) return;
       status = { ...status, error: asError(error) };
-      found = { changed: false, again: true, writtenAt: null };
+      found = { ...NOTHING_FOUND, again: true };
     }
     params.onFiles(found);
   }
@@ -129,7 +135,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
     const mine = run;
     try {
       const saved = await indexOf();
-      if (saved === null) return run === mine ? { changed: false, again: false, writtenAt: null } : null;
+      if (saved === null) return run === mine ? NOTHING_FOUND : null;
       if (run !== mine) return null;
       const outcome = await saved.load();
       if (run !== mine) return null;
@@ -148,11 +154,11 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
           if (later === rest) later = null;
         });
       later = rest;
-      return { changed, again: outcome.pending > 0, writtenAt: outcome.writtenAt };
+      return { changed, dropped: dropsScopes(outcome), again: outcome.pending > 0, writtenAt: outcome.writtenAt };
     } catch (error) {
       if (run !== mine) return null;
       status = { ...status, error: asError(error) };
-      return { changed: false, again: true, writtenAt: null };
+      return { ...NOTHING_FOUND, again: true };
     }
   }
 

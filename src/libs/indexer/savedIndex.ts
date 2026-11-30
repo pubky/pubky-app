@@ -337,6 +337,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
           else due.push(pack);
         }
         const scopes = new Map<string, ScopeKey>();
+        const forgotten = new Map<string, ScopeKey>();
         let failure: unknown = null;
         let taken = 0;
         const worker = async () => {
@@ -364,6 +365,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
                 outcome.writtenAt = Math.max(outcome.writtenAt ?? pack.model.writtenAt, pack.model.writtenAt);
               }
               for (const scope of applied.change.scopes) scopes.set(scopeId(scope), scope);
+              for (const scope of applied.change.forgotten ?? []) forgotten.set(scopeId(scope), scope);
             } catch (error) {
               if (isUnanswered(error)) outcome.pending += 1;
               else failure ??= error;
@@ -373,7 +375,8 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         await Promise.all(Array.from({ length: PACK_READS }, worker));
         await writeState({ ...(await readState()), base, packs });
         if (failure !== null) throw failure;
-        return { ...outcome, change: { scopes: [...scopes.values()], seeds: [] } };
+        const dropped = forgotten.size === 0 ? {} : { forgotten: [...forgotten.values()] };
+        return { ...outcome, change: { scopes: [...scopes.values()], seeds: [], ...dropped } };
       }),
 
     flush: (mayFold) =>

@@ -33,7 +33,7 @@ export interface RunState {
   loadAgain: boolean;
   /** The store may list files to fetch: this tab leads, a commit stored records without them, or some failed. */
   fillDue: boolean;
-  /** The interval elapsed, or files changed the store: a scope sync is due. */
+  /** The interval elapsed, or files changed the store or dropped scopes: a scope sync is due. */
   syncDue: boolean;
 }
 
@@ -142,16 +142,24 @@ export const scopeSettled = (state: RunState, at: number | null): RunState => ({
  */
 export const committed = (state: RunState): RunState => ({ ...state, fillDue: true });
 
-/** What a load, or a delta or pack load, found: files changed the store, or some are left for a later load. */
+/**
+ * What a load, or a delta or pack load, found: files changed the store, dropped scopes of a homeserver they found
+ * restored, or left some for a later load.
+ */
 export interface LoadFound {
   changed: boolean;
+  dropped: boolean;
   again: boolean;
 }
 
-/** Files landed: what was left is read after the next scope sync. */
+/**
+ * Files landed: what was left is read after the next scope sync. What they dropped no crawl reads again on its own: a
+ * sync is due at once, whichever stage dropped it.
+ */
 export const filesLanded = (state: RunState, found: LoadFound): RunState => ({
   ...state,
   loadAgain: state.loadAgain || found.again,
+  syncDue: state.syncDue || found.dropped,
 });
 
 /**
