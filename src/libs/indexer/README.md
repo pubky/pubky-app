@@ -109,12 +109,12 @@ holding the lock crawls; the others forward their requests and hear its changes.
 view loads again what a commit removed that a visit still shows. While it crawls, a start first loads the saved index,
 and the crawls wait for that load until it lands or `loadWaitMs` passes. Then the next queued request and a scope sync
 run side by side; leaf requests asked together run as one crawl. A fill runs each time a tab starts to lead and as soon
-as a crawl or a load stores records without their files, beside the crawls, and fetches what the store lists. A file
-that failed is tried again after the next crawl, one `absent` after a minute, doubling up to 30 minutes, and an
-`unusable` one never again. The scope sync repeats 60 s after the last one ends. A save writes this tab's delta after a
-scope sync (at most once per `saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold. Pause
-and a lost lock let the running work end and start nothing; stop aborts everything of the run, and nothing a stopped run
-settles with changes the next one.
+as any commit, a crawl's or the saved files', stores records without their files, beside the crawls, and fetches what
+the store lists. A file that failed is tried again after the next crawl, one `absent` after a minute, doubling up to 30
+minutes, and an `unusable` one never again. The scope sync repeats 60 s after the last one ends. A save writes this
+tab's delta after a scope sync (at most once per `saveMinIntervalMs`) and on pause; only the save right after a scope
+sync may fold. Pause and a lost lock let the running work end and start nothing; stop aborts everything of the run, and
+nothing a stopped run settles with changes the next one.
 
 The status has one meaning for what is missing: a homeserver the last scope sync could not read (`failedHomeservers`), a
 user it could not resolve (`unresolvedUsers`) or a homeserver whose files the last fill could not get (`bodiesFailing`).

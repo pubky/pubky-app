@@ -1,6 +1,6 @@
 import { addRange } from './coverage';
 import { CURSOR_ZERO, isValidCursor } from './cursor';
-import type { PathGroup } from './domain.types';
+import type { Domain, PathGroup } from './domain.types';
 import { type Epoch, isEpoch } from './epoch';
 import { IndexerError, InvalidIndexInputError } from './indexer.errors';
 import type { Coverage, Cursor, Entry, MergedRuns, Range, RecordEntry, Run } from './indexer.types';
@@ -213,6 +213,14 @@ export function assertFromStart(scope: ScopeKey, coverage: Coverage): void {
   if (coverage.length === 0 || (coverage.length === 1 && coverage[0].tail === CURSOR_ZERO)) return;
   throw new IndexerError(`${scope.group} of ${scope.author} would not reach the stream start`);
 }
+
+/** Whether the runs store a record without the file the domain needs for it, which a fill then fetches. */
+export const leavesFiles = <D>(domain: Pick<Domain<D>, 'needsBody'>, runs: readonly Run<D>[]): boolean =>
+  runs.some(({ entries }) =>
+    entries.some(
+      (entry) => entry.kind === 'record' && entry.data === undefined && domain.needsBody(entry.path) !== null,
+    ),
+  );
 
 /** Whether the cursor a run was read on from still lies in the scope's top range, given its coverage. */
 export function continuesTop(at: Cursor, coverage: Coverage): boolean {

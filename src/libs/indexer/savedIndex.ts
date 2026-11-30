@@ -84,8 +84,11 @@ export interface SavedIndexParams<D> {
    * log from one read before a restore, whatever names the two give it.
    */
   verifyMark: (homeserver: string, mark: HighWater) => Promise<MarkVerdict>;
-  /** Each change applying files made to the store, as it lands, a fold's take-in too. */
-  onChange: (change: StoreChange) => void;
+  /**
+   * Each change applying files made to the store, as it lands, a fold's take-in too, with whether it stored records
+   * without the files they need.
+   */
+  onChange: (change: StoreChange, filesLeft: boolean) => void;
 }
 
 /**

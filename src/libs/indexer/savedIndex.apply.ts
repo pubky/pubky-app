@@ -17,7 +17,7 @@ import {
   planOf,
   toVerify,
 } from './savedIndex.plan';
-import { fullGroupsOf, markKey, scopeId, scopeOf } from './store.helpers';
+import { fullGroupsOf, leavesFiles, markKey, scopeId, scopeOf } from './store.helpers';
 import type { HighWater, IndexStore, MarkVerdict, ReadAt, ScopeKey, StoreBatch } from './store.types';
 import type { TimeSample } from './timeTable';
 
@@ -66,8 +66,11 @@ export interface ApplierParams<D> {
   seed: string;
   now: () => number;
   verifyMark: (homeserver: string, mark: HighWater) => Promise<MarkVerdict>;
-  /** Each change a commit of files made, as it lands, whoever applied them: a load, a pack, a fold's take-in. */
-  announce: (change: StoreChange) => void;
+  /**
+   * Each change a commit of files made, as it lands, whoever applied them: a load, a pack, a fold's take-in; with
+   * whether it stored records without the files they need.
+   */
+  announce: (change: StoreChange, filesLeft: boolean) => void;
 }
 
 /** Applies saved files to the store, per homeserver only the runs a plan (`savedIndex.plan.ts`) says were read live. */
@@ -287,7 +290,9 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark, announc
         scopes: stamp === null ? [] : [...new Map([...change.scopes, ...removed].map((s) => [scopeId(s), s])).values()],
         ...(removed.length === 0 ? {} : { forgotten: removed }),
       };
-      if (reported.scopes.length > 0 || reported.seeds.length > 0) announce(reported);
+      if (reported.scopes.length > 0 || reported.seeds.length > 0) {
+        announce(reported, leavesFiles(domain, batch.applyRuns ?? []));
+      }
       return {
         applied: kept.filter((_, i) => outcomes[i] === 'applied'),
         refused: outcomes.filter((outcome) => outcome === 'refused').length,

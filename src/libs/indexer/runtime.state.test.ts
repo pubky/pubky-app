@@ -137,7 +137,7 @@ describe('runtime state', () => {
       load: false,
       awaitLoad: false,
       syncDue: true,
-      fillDue: true,
+      fillDue: false,
     });
   });
 

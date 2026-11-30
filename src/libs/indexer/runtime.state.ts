@@ -31,7 +31,7 @@ export interface RunState {
   loadDue: boolean;
   /** A load left files for later, or failed: read again after the next scope sync. */
   loadAgain: boolean;
-  /** The store may list files to fetch: this tab leads, a commit or a load stored records without them, or some failed. */
+  /** The store may list files to fetch: this tab leads, a commit stored records without them, or some failed. */
   fillDue: boolean;
   /** The interval elapsed, or files changed the store: a scope sync is due. */
   syncDue: boolean;
@@ -136,7 +136,10 @@ export const scopeSettled = (state: RunState, at: number | null): RunState => ({
   lastSyncAt: at ?? state.lastSyncAt,
 });
 
-/** A crawl committed records whose file comes later: they are fetched now, beside it, or by a fill after the running one. */
+/**
+ * A commit, a crawl's or the saved files', stored records whose file comes later: they are fetched now, beside it, or by
+ * a fill after the running one.
+ */
 export const committed = (state: RunState): RunState => ({ ...state, fillDue: true });
 
 /** What a load or a pack load found: files changed the store, or some are left for a later load. */
@@ -145,10 +148,9 @@ export interface LoadFound {
   again: boolean;
 }
 
-/** Files landed: a changed store may miss files, and what was left is read after the next scope sync. */
+/** Files landed: what was left is read after the next scope sync. */
 export const filesLanded = (state: RunState, found: LoadFound): RunState => ({
   ...state,
-  fillDue: state.fillDue || found.changed,
   loadAgain: state.loadAgain || found.again,
 });
 
@@ -161,7 +163,6 @@ export const loadEnded = (state: RunState, changed: boolean): RunState => ({
   load: false,
   awaitLoad: false,
   syncDue: state.syncDue || changed,
-  fillDue: state.fillDue || changed,
 });
 
 /** `loadWaitMs` passed: the crawls stop waiting for the load. */

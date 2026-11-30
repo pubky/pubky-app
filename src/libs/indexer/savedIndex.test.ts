@@ -2282,6 +2282,46 @@ describe('saved index in the runtime', () => {
     });
   });
 
+  it('fills the records a fold’s take-in stored without their files, its status saying files are pending', async () => {
+    const w = world({ alice: 2, bob: 3, carol: 4 }, 0, ['carol']);
+    const a = await savedDevice(w, { saveMinIntervalMs: 0 });
+    w.network.putJson('alice', postPath(HOUR_MS / 2), { text: 'alice new' });
+    await a.time.advance(SYNC_INTERVAL_MS);
+    await until(() => a.counts.writes === 2 && a.runtime.status().state === 'idle', 'the delta');
+    expect(a.runtime.status().bodiesPending).toBe(false);
+
+    // b backfills carol's post from before the window, whose file it could not get, and saves before any fill.
+    const b = device(w, 'wb');
+    await b.sync();
+    const getPublic = w.network.getPublic.bind(w.network);
+    w.network.getPublic = async () => null;
+    await b.crawler.backfill('carol', ACTIVITY, 1);
+    expect(await b.flush(false)).toBe('delta');
+    const old = postPath(90 * DAY_MS);
+    let pendingAtFetch: boolean | null = null;
+    w.network.getPublic = async (request) => {
+      if (request.author === 'carol' && request.path === old) pendingAtFetch = a.runtime.status().bodiesPending;
+      return getPublic(request);
+    };
+
+    // A day on, a's save after its sync folds, taking in b's delta.
+    a.runtime.pause();
+    a.time.clock.now += DAY_MS;
+    w.network.putJson('alice', postPath(HOUR_MS / 3), { text: 'alice newer' });
+    a.runtime.resume();
+    const foldedB = async () => {
+      const { part } = await decoded(w.files, hotPath(FOLDER));
+      return part.kind === 'hot' && part.folded.some(({ writer }) => writer === 'wb');
+    };
+    await until(async () => (await foldedB()) && a.runtime.status().state === 'idle', 'the fold and its fill');
+
+    expect(pendingAtFetch).toBe(true);
+    const unfilled = await a.store.readUnfilled();
+    expect(unfilled.filter(({ record }) => savedDomain.needsBody(record.path) !== null)).toEqual([]);
+    expect(a.runtime.status().bodiesPending).toBe(false);
+    a.runtime.stop();
+  });
+
   it('writes its delta on pause only when something changed, holding only the change', async () => {
     const w = world();
     const a = runtimeDevice(w);

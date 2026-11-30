@@ -39,8 +39,8 @@ export interface SavedIndexDriverParams<D> {
   hops: number;
   windowDays: number;
   options: Pick<RuntimeOptions, 'savedIndex' | 'saveMinIntervalMs' | 'sealer'>;
-  /** Each change the files make, as it lands: a load's, a pack's, a fold's take-in. */
-  announce: (change: StoreChange) => void;
+  /** Each change the files make, as it lands: a load's, a pack's, a fold's take-in; whether it left files to fetch. */
+  announce: (change: StoreChange, filesLeft: boolean) => void;
   /** The packs a load left landed, or failed. */
   onPacks: (found: FilesFound) => void;
   /** A save settled. */

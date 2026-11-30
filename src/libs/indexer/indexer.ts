@@ -242,9 +242,16 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     if (cancelFlush === null) cancelFlush = schedule(flushChange, CHANGE_DEBOUNCE_MS);
   }
 
-  function announce(change: StoreChange) {
+  /**
+   * Every commit's change, a crawl's or the saved files', with whether it stored records without the files they need:
+   * then a fill is due, and starts now beside what runs rather than when it ends.
+   */
+  function announce(change: StoreChange, filesLeft: boolean) {
     noteChange(change);
     shared?.post({ type: 'changed', change });
+    if (!filesLeft) return;
+    state = committed(state);
+    if (canCrawl(state) && start(['fill'])) emitStatus();
   }
 
   function noteAsOf(at: number) {
@@ -258,11 +265,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
 
   crawler.onCommit((change, filesLeft) => {
     saved.touch();
-    announce(change);
-    if (!filesLeft) return;
-    // A crawl left files to fetch: a fill starts now, beside it, rather than when it ends.
-    state = committed(state);
-    if (canCrawl(state) && start(['fill'])) emitStatus();
+    announce(change, filesLeft);
   });
 
   function scheduleSync(delay: number) {

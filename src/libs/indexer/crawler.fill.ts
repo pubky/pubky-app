@@ -4,7 +4,7 @@ import type { CrawlerOptions, HydrateResult, StoreChange } from './crawler.types
 import type { Domain } from './domain.types';
 import { createHeap, type Heap } from './heap';
 import type { Run } from './indexer.types';
-import { scopeId, scopeOf } from './store.helpers';
+import { leavesFiles, scopeId, scopeOf } from './store.helpers';
 import type { IndexStore, StoreBatch, UnfilledRecord } from './store.types';
 
 /** A file that answered 404 is asked again after this, doubling per answer up to `ABSENT_MAX_MS`. */
@@ -45,11 +45,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
   const fills = new Set<() => void>();
 
   function noteRuns(runs: readonly Run<D>[]): boolean {
-    const left = runs.some(({ entries }) =>
-      entries.some(
-        (entry) => entry.kind === 'record' && entry.data === undefined && domain.needsBody(entry.path) !== null,
-      ),
-    );
+    const left = leavesFiles(domain, runs);
     if (left) for (const wake of fills) wake();
     return left;
   }
