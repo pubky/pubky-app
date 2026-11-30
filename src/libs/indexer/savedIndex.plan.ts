@@ -10,9 +10,10 @@ import type { HighWater, HomeserverState, MarkVerdict } from './store.types';
 // the mark's event: the evidence is the mark, never the name. Two logs that hold the same event at a cursor hold the
 // same events up to it, so a mark the store's log holds needs no verdict: the store's own, which the crawl verifies
 // before it reads the homeserver, and one below it whose event the store holds itself. For a homeserver never read,
-// the highest mark the files give becomes the store's own, for that crawl to verify. Every other mark is verified,
-// and the store's own with it, so what the store holds merges only into a log it was read from: when the store's own
-// is refuted, the store drops what it holds of the homeserver under a new name.
+// a lone mark the files give becomes the store's own, for that crawl to verify; when they give several, a mark merged
+// with others unverified could name another log, so each is verified and applies on its own verdict. Every other mark
+// is verified, and the store's own with it, so what the store holds merges only into a log it was read from: when the
+// store's own is refuted, the store drops what it holds of the homeserver under a new name.
 
 /** One mark the files carry for a homeserver, with every epoch they name its log by. */
 export interface FileMark {
@@ -62,25 +63,18 @@ export function belowOwn(state: HomeserverState, marks: ReadonlyMap<string, File
   return [...marks].flatMap(([key, { mark }]) => (key !== markKey(own) && mark.cursor < own.cursor ? [mark] : []));
 }
 
-/** The highest of the marks, the first by key among equal cursors; `null` for none. */
-const highestMark = (marks: readonly HighWater[]): HighWater | null =>
-  marks.reduce<HighWater | null>(
-    (top, mark) =>
-      top === null || mark.cursor > top.cursor || (mark.cursor === top.cursor && markKey(mark) < markKey(top))
-        ? mark
-        : top,
-    null,
-  );
-
-/** The marks the store's log holds, needing no verdict: the store's own, those below it it holds, an adopted one. */
+/**
+ * The marks the store's log holds, needing no verdict: the store's own, those below it it holds, and the lone mark of
+ * a homeserver never read.
+ */
 function trusted(view: StoreView, marks: ReadonlyMap<string, FileMark>) {
   const own = view.state.highWater;
   const held = new Set<string>();
   if (own !== null && isVerifiable(own)) {
     for (const key of marks.keys()) if (key === markKey(own) || view.heldBelow.has(key)) held.add(key);
   }
-  const adopted = view.state.epoch === NO_EPOCH ? highestMark([...marks.values()].map(({ mark }) => mark)) : null;
-  return { held, adopted: adopted === null ? null : markKey(adopted) };
+  const lone = view.state.epoch === NO_EPOCH && own === null && marks.size === 1;
+  return { held, adopted: lone ? [...marks.keys()][0] : null };
 }
 
 /**

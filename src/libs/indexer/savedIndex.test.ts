@@ -76,13 +76,15 @@ function noise(seed: number, length: number): string {
 
 /**
  * alice follows bob, bob follows carol; each posted `posts[user]` times, an hour apart. `wide` more users, each with
- * a post, are followed by bob, at hop 2, so an index grows past a small `hot`.
+ * a post, are followed by bob, at hop 2, so an index grows past a small `hot`. The users in `old` wrote a post 90 days
+ * ago first, outside the window.
  */
-function world(posts: Record<string, number> = { alice: 2, bob: 3, carol: 4 }, wide = 0) {
+function world(posts: Record<string, number> = { alice: 2, bob: 3, carol: 4 }, wide = 0, old: readonly string[] = []) {
   const network = new FakeNetwork().addHomeserver('hs1');
   const clock = { now: NOW };
   network.indexFiles.now = () => clock.now;
   for (const user of USERS) network.addUser(user, 'hs1');
+  for (const user of old) network.putJson(user, postPath(90 * DAY_MS), { text: `${user} old` });
   network.put('alice', `${FOLLOWS}bob`);
   network.put('bob', `${FOLLOWS}carol`);
   for (let i = 0; i < wide; i += 1) {
@@ -344,6 +346,51 @@ describe('saved index folder', () => {
     expect(authorsOf(delta.runs)).toEqual(['alice']);
   });
 
+  it('never writes one delta generation twice, even when the tab dies between the write and its state', async () => {
+    const w = world();
+    const first = await (async () => {
+      const a = device(w, 'wa');
+      await a.sync();
+      await a.flush();
+      return a;
+    })();
+    // The state write right after the delta lands fails, as a tab closed between the two does.
+    let armed = false;
+    let closed = false;
+    const memory = first.store;
+    const store: IndexStore<Post> = {
+      ...memory,
+      writeMeta: async (key, value) => {
+        if (armed) {
+          armed = false;
+          throw new Error('tab closed');
+        }
+        await memory.writeMeta?.(key, value);
+      },
+    };
+    const files = w.files.with({
+      write: async (path, bytes, lock) => {
+        await w.files.write(path, bytes, lock);
+        if (path === deltaPath(FOLDER, 'wa') && !closed) {
+          closed = true;
+          armed = true;
+        }
+      },
+    });
+    const a = device(w, 'wa', { store, files });
+    w.network.putJson('bob', postPath(HOUR_MS / 2), { text: 'bob new' });
+    await a.sync();
+    await expect(a.flush(false)).rejects.toThrow('tab closed');
+    const lost = await decoded(w.files, deltaPath(FOLDER, 'wa'));
+
+    a.restart();
+    w.network.putJson('carol', postPath(HOUR_MS / 3), { text: 'carol new' });
+    await a.sync();
+    expect(await a.flush(false)).toBe('delta');
+    const next = await decoded(w.files, deltaPath(FOLDER, 'wa'));
+    expect(next.part.kind === 'delta' && lost.part.kind === 'delta' && next.part.gen > lost.part.gen).toBe(true);
+  });
+
   it('folds under the lock on hot, and leaves the fold to a writer that holds it', async () => {
     const w = world();
     const a = device(w, 'wa');
@@ -592,6 +639,56 @@ describe('saved index folder', () => {
     await saved.load(() => undefined);
     await saved.loadPacks(() => undefined);
     expect(requestsSince(w.files, again).filter((request) => request.includes(' p/'))).toEqual([]);
+  });
+
+  it('refuses to fold over a hot the listing shows when its read answers 404, and deletes no pack', async () => {
+    const w = world({ alice: 2, bob: 3, carol: 4 }, 8);
+    const a = device(w, 'wa', { limits: PACKED });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    const before = new Map(w.files.files);
+    expect([...before.keys()].some((path) => path.includes('/p/'))).toBe(true);
+
+    // A device that holds nothing yet, whose read of hot answers 404 though hot is there.
+    const missing = w.files.with({
+      read: (path) => (path === hotPath(FOLDER) ? Promise.resolve(null) : w.files.read(path)),
+    });
+    const b = device(w, 'wb', { limits: PACKED, files: missing });
+    expect(await b.flush()).not.toBe('folded');
+    expect(new Map(w.files.files)).toEqual(before);
+
+    // Nor when the listing leaves it out too, on a device whose load found it.
+    let lying = false;
+    const hidden = w.files.with({
+      read: (path) => (lying && path === hotPath(FOLDER) ? Promise.resolve(null) : w.files.read(path)),
+      list: async (prefix) => (await w.files.list(prefix)).filter((path) => !lying || path !== hotPath(FOLDER)),
+    });
+    const c = device(w, 'wc', { limits: PACKED, files: hidden });
+    await c.load();
+    w.network.putJson('carol', postPath(HOUR_MS / 5), { text: 'carol new' });
+    await c.sync();
+    lying = true;
+    expect(await c.flush()).not.toBe('folded');
+    expect([...w.files.files.keys()].filter((path) => path !== deltaPath(FOLDER, 'wc'))).toEqual([...before.keys()]);
+  });
+
+  it('takes in every pack it deletes, even the packs of a folder whose hot is gone', async () => {
+    const users = [...USERS, ...Array.from({ length: 8 }, (_, i) => `u${i}`)];
+    // An old post of carol's, outside the window: only a backfill reads it, and only the packs keep it.
+    const w = world({ alice: 2, bob: 3, carol: 4 }, 8, ['carol']);
+    const a = device(w, 'wa', { limits: PACKED });
+    await a.sync();
+    expect((await a.crawler.backfill('carol', ACTIVITY, 10)).tail).toBe(CURSOR_ZERO);
+    expect(await a.flush()).toBe('folded');
+    w.files.files.delete(hotPath(FOLDER));
+
+    // Another device folds the folder anew after its sync, into hot alone: what the packs held goes into it.
+    const b = device(w, 'wb', { limits: { ...PACKED, hotMaxBytes: 1_000_000 } });
+    await b.sync();
+    expect(await b.flush()).toBe('folded');
+    const c = device(w, 'wc', { limits: PACKED });
+    await c.load();
+    expect(await servedAll(c.store, users)).toEqual(truthOf(w.network, users));
   });
 
   it('keeps hot within its bound, leaving the largest graphs of hop 1 to the packs', async () => {

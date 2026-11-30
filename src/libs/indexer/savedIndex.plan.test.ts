@@ -60,13 +60,29 @@ describe('planning a load', () => {
     pending?: number[];
     restore?: boolean;
   }>([
+    { name: 'a new device adopts a lone mark', own: null, files: [12], verified: [], apply: [12] },
     {
-      name: 'a new device adopts the highest mark and verifies the rest',
+      name: 'a new device verifies every mark when the files give several, the highest too',
       own: null,
       files: [9, 12],
-      given: [[9, 'holds']],
-      verified: [9],
-      apply: [9, 12],
+      given: [
+        [9, 'holds'],
+        [12, 'refuted'],
+      ],
+      verified: [9, 12],
+      apply: [9],
+    },
+    {
+      name: 'a new device applies the marks that hold while the highest is unanswered',
+      own: null,
+      files: [9, 12],
+      given: [
+        [9, 'holds'],
+        [12, 'unanswered'],
+      ],
+      verified: [9, 12],
+      apply: [9],
+      pending: [12],
     },
     { name: 'a mark equal to the store’s own needs no verdict', own: 10, files: [10], verified: [], apply: [10] },
     {

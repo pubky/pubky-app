@@ -296,11 +296,14 @@ export function createWriter<D>(params: WriterContext<D>) {
     share: number,
     shared: KnownScopes,
     checks: Checks,
+    listed: ReadonlySet<string>,
   ) {
     const lock = await files.lock(path, LOCK_SECONDS);
     try {
       const current = await readFile(path, isPackOf(shards, bucket));
-      if (current === 'bad' || current === 'unsupported') throw new FoldRefused(path);
+      if (current === 'bad' || current === 'unsupported' || (current === 'missing' && listed.has(path))) {
+        throw new FoldRefused(path);
+      }
       if (current !== 'missing') await takeIn([current.model], checks, shared);
       const users = [...ms.members.keys()].filter((user) => bucketOf(user, shards) === bucket);
       const exported = await runsOf(ms, new Set(users));
@@ -356,9 +359,11 @@ export function createWriter<D>(params: WriterContext<D>) {
    * other writer's delta, writes each pack their authors fall in under its own lock, then
    * `hot`, then deletes what no file needs. The new base is what the files it wrote hold of each scope as read for
    * them, and what it took in of the others: whatever a commit adds after those reads goes into the next delta. `null`
-   * when another writer folds.
+   * when another writer folds. A file that reads as missing while the listing shows it, or `hot` while this device
+   * found it before (`hotKnown`), is one it cannot read; a pack is deleted only once the fold took it in: a 404 says
+   * nothing of what the folder holds.
    */
-  async function fold(state: SavedState): Promise<SavedState | null> {
+  async function fold(state: SavedState, hotKnown: boolean): Promise<SavedState | null> {
     const f = await folderPath();
     let hotLock: IndexFileLock;
     try {
@@ -376,8 +381,11 @@ export function createWriter<D>(params: WriterContext<D>) {
     };
     try {
       const hot = await readFile(hotPath(f), isHot);
-      if (hot === 'bad' || hot === 'unsupported') throw new FoldRefused(hotPath(f));
       const listing = await files.list('');
+      const listed = new Set(listing);
+      if (hot === 'bad' || hot === 'unsupported' || (hot === 'missing' && (hotKnown || listed.has(hotPath(f))))) {
+        throw new FoldRefused(hotPath(f));
+      }
       const deltaPaths = listing.filter((path) => path.startsWith(`${f}d/`) && path !== deltaPath(f, writer));
       const read = async (path: string, expected: (model: IndexFileModel<D>) => boolean) => {
         const result = await readFile(path, expected);
@@ -408,6 +416,25 @@ export function createWriter<D>(params: WriterContext<D>) {
       }
 
       const shards = part?.shards ?? 0;
+      /** The packs taken in, the only ones this fold may delete. */
+      const takenIn = new Set<string>();
+      /** Takes in a pack this fold may leave; one of the directory it cannot read stops the fold, a stray one stays. */
+      const takeInPack = async (path: string, named: boolean) => {
+        const [size, bucket] = path.slice(`${f}p/`.length).split('/').map(Number);
+        await keepLock();
+        const old = await readFile(path, isPackOf(size, bucket));
+        if (typeof old !== 'object') {
+          if (old !== 'missing' && named) throw new FoldRefused(path);
+          return;
+        }
+        await takeIn([old.model], checks, shared);
+        takenIn.add(path);
+      };
+      // Packs the listing shows that the directory does not name, as those of a folder whose hot is gone, go in before
+      // anything is written from the store.
+      const inDirectory = new Set((part?.packs ?? []).map(({ bucket }) => packPath(f, shards, bucket)));
+      for (const path of listing)
+        if (path.startsWith(`${f}p/`) && !inDirectory.has(path)) await takeInPack(path, false);
       const hotBytes = hot === 'missing' ? 0 : hot.bytes;
       const whole = shards === 0 ? await hotOf(ms, { kind: 'hot', shards: 0, folded: [], packs: [], cut: [] }) : null;
       const wholeBytes = whole === null ? null : (await encodeIndexFile(whole.model)).length;
@@ -417,14 +444,9 @@ export function createWriter<D>(params: WriterContext<D>) {
       const directory = new Map<number, IndexFilePack>(
         reshard ? [] : (part?.packs ?? []).map((pack): [number, IndexFilePack] => [pack.bucket, pack]),
       );
-      if (reshard && shards > 0) {
+      if (reshard) {
         // The old packs go once `hot` names the new ones: take them in first.
-        for (let bucket = 0; bucket < shards; bucket += 1) {
-          await keepLock();
-          const old = await readFile(packPath(f, shards, bucket), isPackOf(shards, bucket));
-          if (old === 'bad' || old === 'unsupported') throw new FoldRefused(packPath(f, shards, bucket));
-          if (old !== 'missing') await takeIn([old.model], checks, shared);
-        }
+        for (let bucket = 0; bucket < shards; bucket += 1) await takeInPack(packPath(f, shards, bucket), true);
       }
       const base: KnownScopes = {};
       for (const scope of ms.scopes) {
@@ -439,7 +461,7 @@ export function createWriter<D>(params: WriterContext<D>) {
           : [...new Set([...touched].map((author) => bucketOf(author, next)))];
         for (const bucket of buckets.sort((a, b) => a - b)) {
           await keepLock();
-          const written = await foldPack(packPath(f, next, bucket), next, bucket, ms, share, shared, checks);
+          const written = await foldPack(packPath(f, next, bucket), next, bucket, ms, share, shared, checks, listed);
           directory.set(bucket, written.pack);
           Object.assign(base, written.known);
         }
@@ -467,10 +489,9 @@ export function createWriter<D>(params: WriterContext<D>) {
       if (written.known !== null) Object.assign(base, written.known);
 
       // Each deletion removes only what the files written above hold, or what a crawl can read again.
-      const stale = listing.filter(
-        (path) => path.startsWith(`${f}p/`) && (next === 0 || !path.startsWith(`${f}p/${next}/`)),
-      );
-      for (const path of stale) await files.delete(path).catch(() => undefined);
+      for (const path of takenIn) {
+        if (next === 0 || !path.startsWith(`${f}p/${next}/`)) await files.delete(path).catch(() => undefined);
+      }
       for (const { path, model: delta } of deltas) {
         if (delta.part.kind !== 'delta' || now() - delta.writtenAt <= params.expiryMs) continue;
         if (delta.part.gen <= (folded.get(delta.writer) ?? 0)) await deleteFolded(path, delta);

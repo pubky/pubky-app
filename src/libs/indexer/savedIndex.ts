@@ -329,7 +329,8 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         if (mayFold && due) {
           let folded: SavedState | null = null;
           try {
-            folded = await fold(state);
+            // A load that found `hot`, or a fold that wrote it, says it is there.
+            folded = await fold(state, !foldWanted);
           } catch (error) {
             // Whatever stopped it, a lock, a file this device cannot read, a failed request: the delta keeps the changes.
             if (error instanceof IndexerAbortedError) throw error;
@@ -347,6 +348,9 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
           return 'unchanged';
         }
         const path = deltaPath(await folderPath(), writer);
+        // The generation is spent before the write: a tab closed between the two skips a number, and never writes one
+        // number twice with different runs, which a fold that folded the first would take for the same delta.
+        await writeState({ ...state, gen: state.gen + 1 });
         await files.write(path, sealer === undefined ? bytes : await sealer.seal(bytes, path));
         await writeState({
           ...state,
