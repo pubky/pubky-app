@@ -65,17 +65,17 @@ describe('createCrawler hydrate', () => {
   it('fetches the bodies of records without data, newest cursor first', async () => {
     const { paths, synced, store, crawler, fetched } = await setup();
 
-    expect(await crawler.hydrate([SCOPE])).toEqual({ fetched: 3, remaining: 0, failedHomeservers: [] });
+    expect(await crawler.hydrate()).toEqual({ fetched: 3, remaining: 0, failedHomeservers: [] });
     expect(fetched).toEqual([...paths].reverse());
     expect(await store.exportRuns(SCOPE)).toEqual(await synced.exportRuns(SCOPE));
   });
 
-  it('keeps a record whose file answers 404 to fill, asking at most once a minute, and fills it once it answers', async () => {
+  it('keeps a record whose file answers 404 to fill, asking again after a minute, then two, and fills it once it answers', async () => {
     const { network, paths, store, crawler, clock } = await setup();
     const bytes = await network.getPublic({ author: 'alice', path: paths[0] });
     network.overrideFile('alice', paths[0], null);
 
-    expect(await crawler.hydrate([SCOPE])).toEqual({ fetched: 2, remaining: 1, failedHomeservers: ['hs1'] });
+    expect(await crawler.hydrate()).toEqual({ fetched: 2, remaining: 1, failedHomeservers: ['hs1'] });
     const requests = crawler.stats().bodyRequests;
     expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 1, failedHomeservers: ['hs1'] });
     expect(crawler.stats().bodyRequests).toBe(requests);
@@ -86,18 +86,56 @@ describe('createCrawler hydrate', () => {
 
     network.overrideFile('alice', paths[0], bytes);
     clock.now += 60 * 1000;
+    expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 1, failedHomeservers: ['hs1'] });
+    clock.now += 60 * 1000;
     expect(await crawler.hydrate()).toEqual({ fetched: 1, remaining: 0, failedHomeservers: [] });
     expect((await servedData(store, 'alice', 'hs1', ACTIVITY)).get(paths[0])).toEqual({ text: paths[0] });
   });
 
   it('leaves the records of a failing homeserver for a later call, naming it', async () => {
-    const { network, crawler } = await setup();
+    const { network, store, crawler } = await setup();
     network.setDown('hs1', true);
 
-    expect(await crawler.hydrate([SCOPE])).toEqual({ fetched: 0, remaining: 3, failedHomeservers: ['hs1'] });
-    expect(crawler.unfilled()).toBe(3);
+    expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 3, failedHomeservers: ['hs1'] });
+    expect(await store.readUnfilled()).toHaveLength(3);
     network.setDown('hs1', false);
     expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 3, failedHomeservers: ['hs1'] });
+  });
+
+  it('takes a file over the size cap or with other bytes than its event wrote off the list for good, failing nothing', async () => {
+    const { network, paths, store, crawler, clock } = await setup();
+    network.overrideFile('alice', paths[0], 'too-large');
+    network.overrideFile('alice', paths[1], new TextEncoder().encode('not what the event wrote'));
+
+    expect(await crawler.hydrate()).toEqual({ fetched: 1, remaining: 0, failedHomeservers: [] });
+    expect(await store.readUnfilled()).toEqual([]);
+    const requests = crawler.stats().bodyRequests;
+    clock.now += 60 * 60 * 1000;
+    expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 0, failedHomeservers: [] });
+    expect(crawler.stats().bodyRequests).toBe(requests);
+    const data = await servedData(store, 'alice', 'hs1', ACTIVITY);
+    expect([data.get(paths[0]), data.get(paths[1])]).toEqual([undefined, undefined]);
+
+    // A later write of the path is another record, fetched as any.
+    network.putJson('alice', paths[0], { text: 'small again' });
+    await crawler.syncScope('alice');
+    await crawler.hydrate();
+    expect((await servedData(store, 'alice', 'hs1', ACTIVITY)).get(paths[0])).toEqual({ text: 'small again' });
+  });
+
+  it('never asks for a record another writer replaced or dropped since, nor keeps its 404', async () => {
+    const { network, paths, store, crawler, fetched, clock } = await setup();
+    network.overrideFile('alice', paths[0], null);
+    expect(await crawler.hydrate()).toMatchObject({ remaining: 1, failedHomeservers: ['hs1'] });
+    // Another tab or a saved file deletes the path; this crawler never saw that commit.
+    network.del('alice', paths[0]);
+    const other = createCrawler({ transport: network, store, domain: testDomain, now: () => NOW });
+    await other.syncScope('alice');
+    fetched.length = 0;
+    clock.now += 60 * 1000;
+
+    expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 0, failedHomeservers: [] });
+    expect(fetched).toEqual([]);
   });
 
   it('fills thousands of tags a first sync commits slice by slice with work linear in them', async () => {
@@ -139,8 +177,8 @@ describe('createCrawler hydrate', () => {
     });
     // As the runtime does: the fill starts at the first commit that leaves files, beside the sync.
     const fills: Promise<HydrateResult>[] = [];
-    crawler.onCommit(() => {
-      if (fills.length === 0 && crawler.unfilled() > 0) fills.push(crawler.hydrate());
+    crawler.onCommit((_change, filesLeft) => {
+      if (fills.length === 0 && filesLeft) fills.push(crawler.hydrate());
     });
 
     await crawler.syncScope('alice');

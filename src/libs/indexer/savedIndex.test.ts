@@ -927,7 +927,7 @@ describe('saved index folder', () => {
     expect(await everything(b.store)).toEqual(await everything(a.store));
     // Rebuilt from the dated records it loaded.
     expect((await b.store.readHomeserverState('hs1')).clock.length).toBeGreaterThan(0);
-    expect(await b.crawler.hydrate(await b.store.listScopes())).toMatchObject({ fetched: 1, remaining: 0 });
+    expect(await b.crawler.hydrate()).toMatchObject({ fetched: 1, remaining: 0 });
   });
 
   it('drops what a file holds of a homeserver another writer saw restored, and a fold purges it', async () => {
@@ -973,7 +973,7 @@ describe('saved index folder', () => {
     const a = device(w, 'wa', { domain: taggedDomain });
     await a.sync();
     expect(await a.flush()).toBe('folded');
-    expect(await a.crawler.hydrate(await a.store.listScopes())).toMatchObject({ fetched: 1 });
+    expect(await a.crawler.hydrate()).toMatchObject({ fetched: 1 });
 
     expect(await a.flush(false)).toBe('delta');
     const delta = await decoded(w.files, deltaPath(FOLDER, 'wa'));
@@ -988,7 +988,7 @@ describe('saved index folder', () => {
     const scope = { author: 'bob', homeserver: 'hs1', group: ACTIVITY };
     const loaded = (await b.store.readScope(scope)).entries.get(`${TAGS}t1`);
     expect(loaded?.kind === 'record' ? loaded.data : null).toEqual({ text: 'tag' });
-    expect(await b.crawler.hydrate(await b.store.listScopes())).toMatchObject({ fetched: 0, remaining: 0 });
+    expect(await b.crawler.hydrate()).toMatchObject({ fetched: 0, remaining: 0 });
   });
 
   it('shares history a backfill read below the head, which another device then loads', async () => {

@@ -25,6 +25,7 @@ import {
   type IndexStore,
   type ScopeKey,
   type StoreBatch,
+  type UnfilledRecord,
   type UserHomeserver,
 } from './store.types';
 
@@ -47,6 +48,9 @@ const RECORD = 1;
  * trailing fields cut off.
  */
 type StoredEntry<D> = [kind: typeof TOMBSTONE | typeof RECORD, cursor: Cursor, stamp: number, hash?: string, data?: D];
+
+/** A record whose file is still to fetch, under the key of its entry: its cursor and hash. */
+type UnfilledRow = [cursor: Cursor, hash?: string];
 
 /** Rows a commit puts in one turn: about 5 ms of cloning on a laptop, far below a 50 ms long task. */
 const WRITE_SLICE = 256;
@@ -85,6 +89,8 @@ interface Working<D> {
   entries: Map<string, Entry<D>>;
   /** The entries to write. */
   changed: Map<string, Entry<D>>;
+  /** The paths whose stored entry was a record whose file is still to fetch. */
+  unfilled: Set<string>;
   touched: boolean;
 }
 
@@ -130,7 +136,11 @@ export type IdbIndexStore<D> = IndexStore<D> &
  * Each scope gets a small integer id and its entries are keyed by that id then path, so a scope is one range of
  * the primary key and no entry row repeats the author, homeserver or group.
  */
-export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
+export function createIdbStore<D>(
+  databaseName: string,
+  options: { needsFile?: (path: string) => boolean } = {},
+): IdbIndexStore<D> {
+  const needsFile = options.needsFile ?? (() => true);
   const db = new Dexie(databaseName);
   const schema = {
     userHomeservers: 'user',
@@ -138,23 +148,30 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
     scopeMembers: 'seed',
     scopes: `++id, &${SCOPE_INDEX}, homeserver`,
     paths: '',
+    unfilled: '',
     meta: 'key',
   };
   // A database of an older version starts empty: its rows lack what this one keeps beside them.
-  db.version(4)
+  db.version(5)
     .stores(schema)
     .upgrade((tx) => Promise.all(Object.keys(schema).map((name) => tx.table(name).clear())));
   const scopes = db.table<ScopeRow, number, NewScopeRow>('scopes');
   const paths = db.table<StoredEntry<D>, PathKey>('paths');
+  /** The records whose file is still to fetch, keyed as their entries: what `readUnfilled` reads, and nothing more. */
+  const unfilled = db.table<UnfilledRow, PathKey>('unfilled');
   const userHomeservers = db.table<UserHomeserverRow, string>('userHomeservers');
   const homeserverStates = db.table<HomeserverStateRow, string>('homeserverStates');
   const scopeMembers = db.table<ScopeMembersRow, string>('scopeMembers');
   const meta = db.table<MetaRow, string>('meta');
-  const tables = [scopes, paths, userHomeservers, homeserverStates, scopeMembers, meta];
+  const tables = [scopes, paths, unfilled, userHomeservers, homeserverStates, scopeMembers, meta];
 
   const scopeRow = (scope: ScopeKey) => scopes.where(SCOPE_INDEX).equals(scopeTuple(scope)).first();
 
   const pathsOf = (id: number) => paths.where(':id').between([id, Dexie.minKey], [id, Dexie.maxKey]);
+  const unfilledOf = (id: number) => unfilled.where(':id').between([id, Dexie.minKey], [id, Dexie.maxKey]);
+
+  const isUnfilled = (entry: Entry<D> | undefined) =>
+    entry?.kind === 'record' && entry.data === undefined && needsFile(entry.path);
 
   /** A scope's entries in path order with their stamps, its keys and values read as two batches over the same range. */
   async function stampedOf(id: number): Promise<Array<{ entry: Entry<D>; stamp: number }>> {
@@ -192,6 +209,7 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
         coverage: [],
         entries: new Map(),
         changed: new Map(),
+        unfilled: new Set(),
         touched: false,
       };
       working.set(id, fresh);
@@ -220,7 +238,10 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
     const values = keys.length === 0 ? [] : await paths.bulkGet(keys);
     values.forEach((value, i) => {
       const path = keys[i][1];
-      if (value !== undefined) owners[i].entries.set(path, unpackEntry(path, value));
+      if (value === undefined) return;
+      const entry = unpackEntry(path, value);
+      owners[i].entries.set(path, entry);
+      if (isUnfilled(entry)) owners[i].unfilled.add(path);
     });
 
     for (const run of runs) {
@@ -252,9 +273,21 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
     );
     // Dexie types `bulkPut` keys as plain values, so compound keys go one `put` each. A put clones its row on the main
     // thread as it is issued, so they go out a slice at a time: a large commit never holds the thread for long.
-    const writes = touched.flatMap(({ row, coverage, changed }, i) => [
+    // A record without its file is listed to fetch, and leaves the list once its entry changes.
+    const listed = (id: number, entry: Entry<D>, was: boolean) => {
+      if (isUnfilled(entry) && entry.kind === 'record') {
+        return [
+          () => unfilled.put(entry.hash === undefined ? [entry.cursor] : [entry.cursor, entry.hash], [id, entry.path]),
+        ];
+      }
+      return was ? [() => unfilled.delete([id, entry.path])] : [];
+    };
+    const writes = touched.flatMap(({ row, coverage, changed, unfilled: was }, i) => [
       ...(row === undefined ? [] : [() => scopes.put({ ...row, coverage, stamp })]),
-      ...[...changed.values()].map((entry) => () => paths.put(packEntry(entry, stamp), [ids[i], entry.path])),
+      ...[...changed.values()].flatMap((entry) => [
+        () => paths.put(packEntry(entry, stamp), [ids[i], entry.path]),
+        ...listed(ids[i], entry, was.has(entry.path)),
+      ]),
     ]);
     for (let i = 0; i < writes.length; i += WRITE_SLICE) {
       await Promise.all(writes.slice(i, i + WRITE_SLICE).map((write) => write()));
@@ -282,7 +315,7 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
       // Every scope's requests go out together: a drop or an eviction of many scopes costs a few round trips.
       for (const { homeserver, epoch } of copy.deleteHomeservers ?? []) {
         const ids = await scopes.where('homeserver').equals(homeserver).primaryKeys();
-        await Promise.all(ids.map((id) => pathsOf(id).delete()));
+        await Promise.all(ids.flatMap((id) => [pathsOf(id).delete(), unfilledOf(id).delete()]));
         await scopes.bulkDelete(ids);
         await homeserverStates.put({ homeserver, state: deletedState(await stateOfHomeserver(homeserver), epoch) });
         stamped = stamped || ids.length > 0;
@@ -298,7 +331,8 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
           const row = await scopeRow(scope);
           if (row === undefined) return false;
           const evicted = (await entriesOf(row.id)).filter((entry) => entry.cursor <= cutoff);
-          await paths.bulkDelete(evicted.map((entry): PathKey => [row.id, entry.path]));
+          const keys = evicted.map((entry): PathKey => [row.id, entry.path]);
+          await Promise.all([paths.bulkDelete(keys), unfilled.bulkDelete(keys)]);
           const kept = evictCoverage(row.coverage, cutoff);
           if (evicted.length === 0 && sameCoverage(kept, row.coverage)) return false;
           if (kept.length === 0) await scopes.delete(row.id);
@@ -308,6 +342,12 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
       );
       if (evictions.includes(true)) stamped = true;
       if (await applyChanges(copy, stamp)) stamped = true;
+      for (const { scope, path, cursor } of copy.unfillable ?? []) {
+        const row = await scopeRow(scope);
+        if (row !== undefined && (await unfilled.get([row.id, path]))?.[0] === cursor) {
+          await unfilled.delete([row.id, path]);
+        }
+      }
       if (stamped) await meta.put({ key: STAMP_KEY, value: String(stamp) });
       const resolved = copy.userHomeservers ?? [];
       const known = await userHomeservers.bulkGet(resolved.map(({ user }) => user));
@@ -376,6 +416,29 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
     exportRuns: async (scope) => runsOfScope(scope, await readScope(scope)),
     exportScopes,
     listScopes: async () => (await scopes.toArray()).map(scopeOf),
+    readUnfilled: () =>
+      db.transaction('r', [unfilled, scopes, homeserverStates], async () => {
+        const [keys, rows] = await Promise.all([unfilled.toCollection().primaryKeys(), unfilled.toArray()]);
+        const ids = [...new Set(keys.map(([id]) => id))];
+        const owners = new Map(
+          (await scopes.bulkGet(ids)).flatMap((row) => (row === undefined ? [] : [[row.id, row]])),
+        );
+        const homeservers = [...new Set([...owners.values()].map(({ homeserver }) => homeserver))];
+        const states = await homeserverStates.bulkGet(homeservers);
+        const epochs = new Map(
+          homeservers.map((homeserver, i) => [homeserver, homeserverStateOf(states[i]?.state).epoch]),
+        );
+        return keys.flatMap(([id, path], i): UnfilledRecord<D>[] => {
+          const owner = owners.get(id);
+          if (owner === undefined) return [];
+          const [cursor, hash] = rows[i];
+          const record: RecordEntry<D> =
+            hash === undefined ? { kind: 'record', path, cursor } : { kind: 'record', path, cursor, hash };
+          return [
+            { scope: scopeOf(owner), record, epoch: epochs.get(owner.homeserver) ?? EMPTY_HOMESERVER_STATE.epoch },
+          ];
+        });
+      }),
     readUserHomeserver: async (user) => (await userHomeservers.get(user))?.value ?? null,
     readUserHomeservers: async (users) => {
       const rows = await userHomeservers.bulkGet([...users]);

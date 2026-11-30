@@ -518,7 +518,7 @@ describe('the restore check', () => {
       now: () => NOW,
       sleep: async () => undefined,
     });
-    const fill = crawler.hydrate([scope]);
+    const fill = crawler.hydrate();
     await until(() => crawler.stats().bodyRequests === 3, 'the fill fetches');
 
     // A restore to before any of it: the new log writes the same paths at the same cursors, with other content.

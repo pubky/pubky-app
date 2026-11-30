@@ -97,7 +97,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   /** Per homeserver, the epoch and time of the last restore check a `backfill` made, which the next steps share. */
   const backfillChecks = new Map<string, { epoch: Epoch; at: number }>();
   const listeners = new Set<(stats: CrawlerStats) => void>();
-  const commitListeners = new Set<(change: StoreChange) => void>();
+  const commitListeners = new Set<(change: StoreChange, filesLeft: boolean) => void>();
 
   const stats = (): CrawlerStats => ({
     usersPerHop: [...counters.usersPerHop],
@@ -124,14 +124,14 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   };
 
   /**
-   * Commits the batch, leaves the files of the records it stored without them to the fill, and reports the change;
-   * false, with nothing changed, when the batch is stale.
+   * Commits the batch and reports the change, with whether it stored records without the files they need; false, with
+   * nothing changed, when the batch is stale.
    */
   async function commit(batch: StoreBatch<D>, change: StoreChange): Promise<boolean> {
     if ((await store.commit(batch)).stale) return false;
-    fill.noteRuns(batch);
+    const filesLeft = fill.noteRuns(batch.applyRuns ?? []);
     if (change.scopes.length === 0 && change.seeds.length === 0) return true;
-    for (const listener of commitListeners) listener(change);
+    for (const listener of commitListeners) listener(change, filesLeft);
     return true;
   }
 
@@ -191,7 +191,6 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     const scopes = (await store.listScopes()).filter((scope) => scope.homeserver === homeserver);
     const epoch = restoreEpoch(ctx.epochs.get(homeserver) ?? NO_EPOCH, now());
     await commit({ ...readAtOf(ctx, homeserver), deleteHomeservers: [{ homeserver, epoch }] }, { scopes, seeds: [] });
-    fill.dropUnfilled((scope) => scope.homeserver !== homeserver);
     // Read again: the deletion that started it may be another operation's, which found the restore first.
     ctx.epochs.set(homeserver, (await store.readHomeserverState(homeserver)).epoch);
     // The clock went with the log: the times of the old cursors say nothing about the new ones.
@@ -624,8 +623,6 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     syncLeaf,
     syncLeaves,
     hydrate: fill.hydrate,
-    unfilled: fill.unfilled,
-    forgetUnfilled: fill.forgetUnfilled,
     setExcluded(users) {
       excluded = new Set(users);
     },

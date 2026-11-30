@@ -68,7 +68,10 @@ export interface IndexerTransport {
    */
   resolveHomeserver(user: string): Promise<ResolvedHomeserver | null>;
   readEvents(request: ReadEventsRequest): Promise<AuthoredStreamEvent[]>;
-  /** The public file's bytes, or `null` when the homeserver answers 404. */
-  getPublic(request: GetPublicRequest): Promise<Uint8Array | null>;
+  /**
+   * The public file's bytes, `null` when the homeserver answers 404, `too-large` for a file larger than any record,
+   * which is never read whole.
+   */
+  getPublic(request: GetPublicRequest): Promise<Uint8Array | null | 'too-large'>;
   indexFiles: IndexFiles;
 }

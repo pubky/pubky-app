@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  committed,
   crawlEnded,
   fillEnded,
   led,
@@ -19,7 +20,6 @@ import {
 const crawling = (patch: Partial<RunState> = {}): RunState => ({
   ...startRun(STOPPED, 'alice', false),
   leading: true,
-  scanDue: false,
   ...patch,
 });
 
@@ -58,20 +58,19 @@ describe('runtime state', () => {
     ],
     ['a fill beside the crawls', crawling({ fillDue: true, scope: true }), NONE, ['fill']],
     ['no fill while the crawls wait for the load', crawling({ fillDue: true, load: true, awaitLoad: true }), NONE, []],
-    ['no fill while a load is due', crawling({ scanDue: true, loadDue: true, load: true }), NONE, []],
+    ['no fill while a load is due', crawling({ fillDue: true, loadDue: true, load: true }), NONE, []],
   ])('starts %s', (_name, state, waiting, starts) => {
     expect(plan(state, waiting).starts).toEqual(starts);
   });
 
   it('starts only the work asked for, and marks each start in the state', () => {
-    const due = crawling({ syncDue: true, fillDue: true, scanDue: true });
+    const due = crawling({ syncDue: true, fillDue: true });
 
-    expect(plan(due, NONE, ['fill'])).toMatchObject({ starts: ['fill'], scan: true });
+    expect(plan(due, NONE, ['fill'])).toMatchObject({ starts: ['fill'] });
     expect(plan(due, NONE).state).toMatchObject({
       scope: true,
       fill: true,
       syncDue: false,
-      scanDue: false,
       fillDue: false,
     });
     expect(plan(crawling({ loadDue: true }), NONE).state).toMatchObject({
@@ -99,30 +98,27 @@ describe('runtime state', () => {
     expect(phaseOf(state, failed)).toBe(phase);
   });
 
-  it.each<[string, Parameters<typeof fillEnded>[1], Partial<RunState>]>([
-    [
-      'brought files with more left: another fill is due',
-      { aborted: false, scan: false, committed: true, unfilled: true },
-      { fillDue: true, scanDue: false },
-    ],
-    [
-      'brought none: waits for a crawl',
-      { aborted: false, scan: false, committed: false, unfilled: true },
-      { fillDue: false },
-    ],
-    [
-      'aborted: due again, with its scan',
-      { aborted: true, scan: true, committed: true, unfilled: false },
-      { fillDue: true, scanDue: true },
-    ],
-  ])('ends a fill that %s', (_name, end, expected) => {
-    expect(fillEnded(crawling({ fill: true }), end)).toMatchObject({ fill: false, ...expected });
+  it.each<[string, boolean, Partial<RunState>]>([
+    ['ended: waits for a crawl or a commit that leaves files', false, { fillDue: false }],
+    ['aborted: due again', true, { fillDue: true }],
+  ])('ends a fill that %s', (_name, aborted, expected) => {
+    expect(fillEnded(crawling({ fill: true }), aborted)).toMatchObject({ fill: false, ...expected });
+  });
+
+  it('keeps a fill due that a commit asked for while one ran', () => {
+    expect(fillEnded(committed(crawling({ fill: true })), false)).toMatchObject({ fill: false, fillDue: true });
+  });
+
+  it('fills what the store lists each time it leads, a first time or again', () => {
+    const again = { ...crawling({ lastSyncAt: 70 }), leading: false };
+
+    expect(led(steppedDown(again), 100, 60).state).toMatchObject({ leading: true, fillDue: true });
   });
 
   it('syncs at once when the interval passed since the last sync, else after the rest of it', () => {
     const idle = { ...crawling(), leading: false };
 
-    expect(led(idle, 100, 60)).toMatchObject({ state: { leading: true, syncDue: true }, waitMs: null });
+    expect(led(idle, 100, 60)).toMatchObject({ state: { leading: true, syncDue: true, fillDue: true }, waitMs: null });
     expect(led({ ...idle, lastSyncAt: 70 }, 100, 60)).toMatchObject({ state: { syncDue: false }, waitMs: 30 });
     expect(led({ ...idle, seed: null, syncDue: true }, 100, 60)).toMatchObject({
       state: { syncDue: false },
@@ -137,10 +133,11 @@ describe('runtime state', () => {
     expect(scopeSettled(left, 9)).toMatchObject({ loadDue: true, loadAgain: false, lastSyncAt: 9 });
     expect(scopeSettled(left, null)).toMatchObject({ loadDue: true, lastSyncAt: null });
     expect(crawlEnded(left, 'scope', true)).toMatchObject({ scope: false, fillDue: true });
-    expect(loadEnded(crawling({ load: true, awaitLoad: true }), true, false)).toMatchObject({
+    expect(loadEnded(crawling({ load: true, awaitLoad: true }), true)).toMatchObject({
       load: false,
       awaitLoad: false,
       syncDue: true,
+      fillDue: true,
     });
   });
 
@@ -154,7 +151,6 @@ describe('runtime state', () => {
       seed: 'bob',
       paused: true,
       loadDue: true,
-      scanDue: true,
     });
     expect(startRun(STOPPED, null, true)).toMatchObject({ seed: null, loadDue: false });
   });

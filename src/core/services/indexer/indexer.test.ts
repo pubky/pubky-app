@@ -126,7 +126,7 @@ describe('IndexerService', () => {
     IndexerService.start(ALICE);
 
     expect(createSocialIndexer).toHaveBeenCalledOnce();
-    expect(createIdbStore).toHaveBeenCalledWith(`pubky-index-${ALICE}`);
+    expect(createIdbStore).toHaveBeenCalledWith(`pubky-index-${ALICE}`, { needsFile: expect.any(Function) });
     expect(createSocialIndexer).toHaveBeenCalledWith(expect.objectContaining({ options: { savedIndex: true } }));
     expect(createBrowserCoordination).toHaveBeenCalledWith(null, `pubky-index-${ALICE}`);
     expect(fakes.indexers[0].start).toHaveBeenCalledExactlyOnceWith(ALICE);
@@ -149,7 +149,7 @@ describe('IndexerService', () => {
     IndexerService.start(null);
 
     expect(createSocialIndexer).toHaveBeenCalledOnce();
-    expect(createIdbStore).toHaveBeenCalledWith('pubky-index-visitor');
+    expect(createIdbStore).toHaveBeenCalledWith('pubky-index-visitor', { needsFile: expect.any(Function) });
     expect(createSocialIndexer).toHaveBeenCalledWith(expect.objectContaining({ options: { savedIndex: false } }));
     expect(createBrowserCoordination).not.toHaveBeenCalled();
     expect(HomeserverService.subscribeOwnedWrites).not.toHaveBeenCalled();

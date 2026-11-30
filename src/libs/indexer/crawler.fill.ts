@@ -1,25 +1,15 @@
-import { throwIfAborted } from './concurrency';
 import { contextOf, type OperationContext } from './crawler.context';
 import type { Requests } from './crawler.request';
 import type { CrawlerOptions, HydrateResult, StoreChange } from './crawler.types';
 import type { Domain } from './domain.types';
-import { type Epoch, NO_EPOCH } from './epoch';
 import { createHeap, type Heap } from './heap';
-import type { Entry, RecordEntry } from './indexer.types';
+import type { Run } from './indexer.types';
 import { scopeId, scopeOf } from './store.helpers';
-import type { IndexStore, ScopeKey, StoreBatch } from './store.types';
+import type { IndexStore, StoreBatch, UnfilledRecord } from './store.types';
 
-/** A file that answered 404 is asked again once this long passed, about once per scope sync. */
-const MISSING_RETRY_MS = 60 * 1000;
-
-/** A record stored without the file it needs, with the epoch of the read that stored it. */
-interface Unfilled<D> {
-  scope: ScopeKey;
-  record: RecordEntry<D>;
-  epoch: Epoch;
-  /** When its file last answered 404 (ms). */
-  missingAt?: number;
-}
+/** A file that answered 404 is asked again after this, doubling per answer up to `ABSENT_MAX_MS`. */
+const ABSENT_FIRST_MS = 60 * 1000;
+const ABSENT_MAX_MS = 30 * 60 * 1000;
 
 export interface FillDeps<D> {
   store: IndexStore<D>;
@@ -32,98 +22,100 @@ export interface FillDeps<D> {
   commit: (batch: StoreBatch<D>, change: StoreChange) => Promise<boolean>;
 }
 
-/** The records stored without their files, and the fill that fetches them. */
+/** The fill: fetches the files the store lists as still to fetch (`IndexStore.readUnfilled`). */
 export interface Fill<D> {
-  /** Takes in what a commit of fresh runs left without its files. */
-  noteRuns(batch: StoreBatch<D>): void;
-  hydrate(scopes?: Iterable<ScopeKey>, signal?: AbortSignal): Promise<HydrateResult>;
-  unfilled(): number;
-  forgetUnfilled(scopes: readonly ScopeKey[]): void;
-  dropUnfilled(keep: (scope: ScopeKey) => boolean): void;
+  /** Whether the runs leave a record without the file it needs; a fill running reads the store again for it. */
+  noteRuns(runs: readonly Run<D>[]): boolean;
+  hydrate(signal?: AbortSignal): Promise<HydrateResult>;
 }
+
+const keyOf = <D>({ scope, record }: UnfilledRecord<D>) =>
+  JSON.stringify([scopeId(scope), record.path, String(record.cursor)]);
 
 export function createFill<D>(deps: FillDeps<D>): Fill<D> {
   const { store, domain, now, options, markFailed, commit } = deps;
   const { tryHomeserver, bodyOf } = deps.requests;
 
   /**
-   * Records stored without the file they need, by scope id then path, each with the epoch of the read that stored it.
-   * One lives from the commit that stored it until a fill tries it, a later event of its path replaces it, or its
-   * homeserver or scope is dropped.
+   * Per record whose file answered 404, when it may be asked again: a 404 proves nothing while the newest event of its
+   * path is a PUT. Only a pace, never a list: what the store no longer lists is dropped at the next read.
    */
-  const unfilled = new Map<string, Map<string, Unfilled<D>>>();
-  let unfilledCount = 0;
-  /** The fills running, each told of every record a commit leaves without its file. */
-  const fills = new Set<(item: Unfilled<D>) => void>();
-  /** Keeps the newest event of each path: a record without data to fetch, or nothing once data or a delete won. */
-  const noteEntry = (scope: ScopeKey, entry: Entry<D>, epoch: Epoch) => {
-    const id = scopeId(scope);
-    const paths = unfilled.get(id) ?? new Map<string, Unfilled<D>>();
-    const known = paths.get(entry.path);
-    if (known !== undefined && known.record.cursor >= entry.cursor) return;
-    if (known !== undefined) unfilledCount -= 1;
-    paths.delete(entry.path);
-    if (entry.kind === 'record' && entry.data === undefined) {
-      const item = { scope: scopeOf(scope), record: entry, epoch };
-      paths.set(entry.path, item);
-      unfilledCount += 1;
-      for (const fill of fills) fill(item);
-    }
-    if (paths.size === 0) unfilled.delete(id);
-    else unfilled.set(id, paths);
-  };
-  const isUnfilled = (item: Unfilled<D>) => unfilled.get(scopeId(item.scope))?.get(item.record.path) === item;
-  const settleUnfilled = (item: Unfilled<D>) => {
-    if (!isUnfilled(item)) return;
-    const id = scopeId(item.scope);
-    unfilled.get(id)?.delete(item.record.path);
-    unfilledCount -= 1;
-    if (unfilled.get(id)?.size === 0) unfilled.delete(id);
-  };
-  const dropUnfilled = (keep: (scope: ScopeKey) => boolean) => {
-    for (const [id, paths] of unfilled) {
-      const first = paths.values().next().value;
-      if (first === undefined || keep(first.scope)) continue;
-      unfilledCount -= paths.size;
-      unfilled.delete(id);
-    }
-  };
+  const absent = new Map<string, { answers: number; retryAt: number }>();
+  /** The fills running, each told when a commit left records without files. */
+  const fills = new Set<() => void>();
 
-  /** Takes in what a commit of fresh runs left without its files: a `later` record's, or a `render` one's that failed. */
-  function noteRuns(batch: StoreBatch<D>): void {
-    for (const run of batch.applyRuns ?? []) {
-      const epoch = batch.readAt?.find(({ homeserver }) => homeserver === run.homeserver)?.epoch ?? NO_EPOCH;
-      for (const entry of run.entries) if (domain.needsBody(entry.path) !== null) noteEntry(run, entry, epoch);
-    }
+  function noteRuns(runs: readonly Run<D>[]): boolean {
+    const left = runs.some(({ entries }) =>
+      entries.some(
+        (entry) => entry.kind === 'record' && entry.data === undefined && domain.needsBody(entry.path) !== null,
+      ),
+    );
+    if (left) for (const wake of fills) wake();
+    return left;
   }
 
-  async function hydrate(scopes: Iterable<ScopeKey> = [], signal?: AbortSignal): Promise<HydrateResult> {
+  /** What the store lists to fetch that the domain needs a file for. */
+  async function listed(): Promise<UnfilledRecord<D>[]> {
+    const items = (await store.readUnfilled()).filter(({ record }) => domain.needsBody(record.path) !== null);
+    const keys = new Set(items.map(keyOf));
+    for (const key of absent.keys()) if (!keys.has(key)) absent.delete(key);
+    return items;
+  }
+
+  async function hydrate(signal?: AbortSignal): Promise<HydrateResult> {
     // It keeps what is shown complete, as a scope sync keeps it current: both queue in the same place.
     const ctx = contextOf(signal, 'background');
-    // Stored records of these scopes may lack their files, as after a session that closed before its fill.
-    for (const scope of scopes) {
-      throwIfAborted(signal);
-      // Taken before the records are, so a fill of a record read before a restore commits nothing.
-      const { epoch } = await store.readHomeserverState(scope.homeserver);
-      const { live } = await store.readScope(scope);
-      for (const record of live.values()) {
-        if (record.data === undefined && domain.needsBody(record.path) !== null) noteEntry(scope, record, epoch);
-      }
-    }
+    /** Each record is fetched at most once per call. */
+    const tried = new Set<string>();
     /** Per homeserver, the records to fetch, newest first: a tag names its post only in its file. */
-    const queues = new Map<string, Heap<Unfilled<D>>>();
+    const queues = new Map<string, Heap<UnfilledRecord<D>>>();
     const drains = new Map<string, Promise<void>>();
     const errors: unknown[] = [];
     let fetched = 0;
+    let last: UnfilledRecord<D>[] = [];
 
-    const enqueue = (item: Unfilled<D>) => {
-      const { homeserver } = item.scope;
+    /** Reads the store and queues what it lists that this call has not tried and is due; whether it queued any. */
+    let reading: Promise<boolean> | null = null;
+    let again = false;
+    const read = (): Promise<boolean> => {
+      if (reading !== null) {
+        again = true;
+        return reading;
+      }
+      reading = (async () => {
+        let queued = false;
+        do {
+          again = false;
+          last = await listed();
+          for (const item of last) {
+            const key = keyOf(item);
+            if (tried.has(key) || (absent.get(key)?.retryAt ?? 0) > now()) continue;
+            tried.add(key);
+            enqueue(item);
+            queued = true;
+          }
+        } while (again);
+        return queued;
+      })().finally(() => {
+        reading = null;
+      });
+      return reading;
+    };
+
+    const queueOf = (homeserver: string) => {
       let queue = queues.get(homeserver);
       if (queue === undefined) {
         queue = createHeap((a, b) => a.record.cursor > b.record.cursor);
         queues.set(homeserver, queue);
       }
-      queue.push(item);
+      return queue;
+    };
+    const enqueue = (item: UnfilledRecord<D>) => {
+      queueOf(item.scope.homeserver).push(item);
+      startDrain(item.scope.homeserver);
+    };
+    /** Drains the homeserver's queue unless a drain runs, and again for what was queued as it ended. */
+    function startDrain(homeserver: string) {
       if (drains.has(homeserver)) return;
       drains.set(
         homeserver,
@@ -131,15 +123,14 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
           .catch((error: unknown) => {
             errors.push(error);
           })
-          .finally(() => drains.delete(homeserver)),
+          .finally(() => {
+            drains.delete(homeserver);
+            if (queueOf(homeserver).size > 0 && !ctx.failed.has(homeserver) && errors.length === 0) {
+              startDrain(homeserver);
+            }
+          }),
       );
-    };
-    /** The homeserver's newest record still to fetch; one replaced or dropped since it was queued is skipped. */
-    const next = (homeserver: string): Unfilled<D> | undefined => {
-      const queue = queues.get(homeserver);
-      for (let item = queue?.pop(); item !== undefined; item = queue?.pop()) if (isUnfilled(item)) return item;
-      return undefined;
-    };
+    }
 
     /** Fetches the homeserver's queue; a failing homeserver leaves the rest untried, for a later call. */
     async function drain(homeserver: string): Promise<void> {
@@ -149,11 +140,10 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
         markFailed(ctx, homeserver);
         return;
       }
+      const queue = queueOf(homeserver);
       let stopped = false;
       const worker = async () => {
-        for (;;) {
-          const item = stopped ? undefined : next(homeserver);
-          if (item === undefined) return;
+        for (let item = queue.pop(); item !== undefined && !stopped; item = queue.pop()) {
           try {
             await fill(item);
           } catch (error) {
@@ -168,7 +158,8 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     }
 
     /** Files fetched and not committed yet, each with what settles it once its commit ends: whether it landed. */
-    let fetchedFiles: Array<{ item: Unfilled<D>; data: D; settle: (landed: boolean, error?: unknown) => void }> = [];
+    let fetchedFiles: Array<{ item: UnfilledRecord<D>; data: D; settle: (landed: boolean, error?: unknown) => void }> =
+      [];
     let committing = false;
 
     /**
@@ -214,50 +205,52 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       committing = false;
     }
 
-    async function fill(item: Unfilled<D>): Promise<void> {
+    async function fill(item: UnfilledRecord<D>): Promise<void> {
       const { scope, record } = item;
-      if (item.missingAt !== undefined && now() - item.missingAt < MISSING_RETRY_MS) return;
-      const data = await bodyOf(ctx, scope.homeserver, scope.author, record);
-      // A file that answers 404 stays to fill: the newest event of its path is this PUT.
-      if (data === undefined) {
-        item.missingAt = now();
+      const body = await bodyOf(ctx, scope.homeserver, scope.author, record);
+      if (body.kind === 'absent') {
+        const answers = (absent.get(keyOf(item))?.answers ?? 0) + 1;
+        absent.set(keyOf(item), {
+          answers,
+          retryAt: now() + Math.min(ABSENT_FIRST_MS * 2 ** (answers - 1), ABSENT_MAX_MS),
+        });
         return;
       }
-      if (data !== null) {
-        // Committed even when the call stops meanwhile, so a stopped call keeps every file it got.
-        const landed = await new Promise<boolean>((resolve, reject) => {
-          fetchedFiles.push({
-            item,
-            data,
-            settle: (done, error) => (error === undefined ? resolve(done) : reject(error)),
-          });
-          if (!committing) void commitFetched();
-        });
-        if (landed) fetched += 1;
+      if (body.kind === 'unusable') {
+        await commit(
+          {
+            readAt: [{ homeserver: scope.homeserver, epoch: item.epoch }],
+            unfillable: [{ scope: scopeOf(scope), path: record.path, cursor: record.cursor }],
+          },
+          { scopes: [], seeds: [] },
+        );
+        return;
       }
-      // A file that fails its hash waits for the later event of its path that wrote it.
-      settleUnfilled(item);
+      // Committed even when the call stops meanwhile, so a stopped call keeps every file it got.
+      const landed = await new Promise<boolean>((resolve, reject) => {
+        fetchedFiles.push({
+          item,
+          data: body.data,
+          settle: (done, error) => (error === undefined ? resolve(done) : reject(error)),
+        });
+        if (!committing) void commitFetched();
+      });
+      if (landed) fetched += 1;
     }
 
-    fills.add(enqueue);
+    const wake = () => void read().catch((error: unknown) => errors.push(error));
+    fills.add(wake);
     try {
-      for (const paths of unfilled.values()) for (const item of paths.values()) enqueue(item);
-      while (drains.size > 0) await Promise.all([...drains.values()]);
+      // Until a read of the store finds nothing more to try and nothing is being fetched.
+      while ((await read()) || drains.size > 0) await Promise.all([...drains.values()]);
     } finally {
-      fills.delete(enqueue);
+      fills.delete(wake);
     }
     if (errors.length > 0) throw errors[0];
-    const waiting = new Set(
-      [...unfilled.values()].flatMap((paths) => [...paths.values()].map(({ scope }) => scope.homeserver)),
-    );
-    return { fetched, remaining: unfilledCount, failedHomeservers: [...waiting] };
+    // What the store still lists once nothing more could be tried: absent, or on a homeserver that failed.
+    const failing = new Set(last.map(({ scope }) => scope.homeserver));
+    return { fetched, remaining: last.length, failedHomeservers: [...failing] };
   }
 
-  /** Forgets the records of these scopes still to fill, which a `forget` deletes. */
-  function forgetUnfilled(scopes: readonly ScopeKey[]): void {
-    const ids = new Set(scopes.map(scopeId));
-    dropUnfilled((scope) => !ids.has(scopeId(scope)));
-  }
-
-  return { noteRuns, hydrate, unfilled: () => unfilledCount, forgetUnfilled, dropUnfilled };
+  return { noteRuns, hydrate };
 }

@@ -131,9 +131,9 @@ export interface StoreChange {
 export interface HydrateResult {
   /** Records that got their data. */
   fetched: number;
-  /** Records still missing their data: on a failing homeserver, or whose file answered 404. */
+  /** Records the store still lists afterwards: on a failing homeserver, or whose file answered 404. */
   remaining: number;
-  /** The homeservers with records of theirs still to fill. */
+  /** The homeservers of those records. */
   failedHomeservers: string[];
 }
 
@@ -174,19 +174,14 @@ export interface Crawler {
    */
   syncLeaves(leaves: readonly LeafRequest[], signal?: AbortSignal): Promise<LeavesOutcome>;
   /**
-   * Fetches the files of stored records that need one and have no data, newest cursor first at each homeserver, and
-   * commits them as they arrive, on the record if it is still stored: one commit at a time, each taking every file that
-   * arrived while the one before ran. Its requests are background ones, queued with a scope sync's. It fetches the
-   * records crawls committed without their `later` files, also while the call runs, and those a call could not finish,
-   * on a failing homeserver; `scopes`, such as every stored scope after a start or the scopes of a saved index, are
-   * read once for records without data. A record is tried once each time a commit or a read of its scope brings it:
-   * one whose file stays gone or invalid waits for a later event of its path.
+   * Fetches the files the store lists as still to fetch (`IndexStore.readUnfilled`), newest cursor first at each
+   * homeserver, and commits them as they arrive, on the record if it is still stored: one commit at a time, each taking
+   * every file that arrived while the one before ran. Its requests are background ones, queued with a scope sync's. It
+   * reads the store again whenever a crawl leaves records without files meanwhile, and ends once a read finds nothing it
+   * has not tried. Each record is tried once per call: a file over the size cap or with other bytes than its event
+   * wrote leaves the list for good; one that answers 404 is asked again a minute later, doubling up to 30 minutes.
    */
-  hydrate(scopes?: Iterable<ScopeKey>, signal?: AbortSignal): Promise<HydrateResult>;
-  /** How many stored records lack a file the next `hydrate` fetches. */
-  unfilled(): number;
-  /** Drops the records of these scopes from those to fill, as when `forget` deletes the scopes. */
-  forgetUnfilled(scopes: readonly ScopeKey[]): void;
+  hydrate(signal?: AbortSignal): Promise<HydrateResult>;
   /** Replaces the `excluded` option from the next `syncScope` on. */
   setExcluded(users: Iterable<string>): void;
   /**
@@ -206,7 +201,8 @@ export interface Crawler {
   subscribe(listener: (stats: CrawlerStats) => void): () => void;
   /**
    * Calls `listener` after each store commit that may change what is served: new entries, a moved trusted
-   * range, a dropped homeserver or new scope members. Returns the unsubscribe function.
+   * range, a dropped homeserver or new scope members, with whether it stored records without the files they need.
+   * Returns the unsubscribe function.
    */
-  onCommit(listener: (change: StoreChange) => void): () => void;
+  onCommit(listener: (change: StoreChange, filesLeft: boolean) => void): () => void;
 }

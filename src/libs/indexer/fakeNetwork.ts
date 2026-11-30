@@ -35,8 +35,8 @@ export const encodeJson = (value: unknown): Uint8Array => new TextEncoder().enco
 interface FakeHomeserver {
   log: AuthoredStreamEvent[];
   next: number;
-  /** Bytes served per `author\u0000path`; absent means 404. */
-  files: Map<string, Uint8Array>;
+  /** Bytes served per `author\u0000path`, `too-large` for a file past any record's size; absent means 404. */
+  files: Map<string, Uint8Array | 'too-large'>;
   /** The bytes each PUT wrote, by cursor, so a rollback serves what was there. */
   written: Map<Cursor, Uint8Array>;
   down: boolean;
@@ -252,7 +252,7 @@ export class FakeNetwork implements IndexerTransport {
   }
 
   /** Serves other bytes for a path, or a 404 with `null`, without an event: a write racing the crawler. */
-  overrideFile(user: string, path: string, bytes: Uint8Array | null): void {
+  overrideFile(user: string, path: string, bytes: Uint8Array | 'too-large' | null): void {
     const server = this.server(this.homeserverOfUser(user));
     if (bytes === null) server.files.delete(fileKey(user, path));
     else server.files.set(fileKey(user, path), bytes);
@@ -369,10 +369,10 @@ export class FakeNetwork implements IndexerTransport {
     return events;
   }
 
-  async getPublic({ author, path }: GetPublicRequest): Promise<Uint8Array | null> {
+  async getPublic({ author, path }: GetPublicRequest): Promise<Uint8Array | null | 'too-large'> {
     const server = this.reachable(this.homeserverOfUser(author));
     const bytes = server.files.get(fileKey(author, path));
-    return bytes === undefined ? null : bytes.slice();
+    return bytes === undefined || bytes === 'too-large' ? (bytes ?? null) : bytes.slice();
   }
 
   private append(server: FakeHomeserver, event: Omit<AuthoredStreamEvent, 'cursor'>): Cursor {

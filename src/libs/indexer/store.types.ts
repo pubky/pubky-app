@@ -1,5 +1,5 @@
 import { type Epoch, NO_EPOCH } from './epoch';
-import type { Coverage, Cursor, MergedRuns, Run, RunMeta } from './indexer.types';
+import type { Coverage, Cursor, MergedRuns, RecordEntry, Run, RunMeta } from './indexer.types';
 import type { TimeSample } from './timeTable';
 
 /** A run's scope: one author's paths of one group on one homeserver. The store keeps each scope merged. */
@@ -91,9 +91,16 @@ export interface RecordData<D> {
   data: D;
 }
 
+/** A stored record whose file is still to fetch, with the epoch of its homeserver read together with it. */
+export interface UnfilledRecord<D> {
+  scope: ScopeKey;
+  record: RecordEntry<D>;
+  epoch: Epoch;
+}
+
 /**
- * Changes applied together by `commit`, in this order: homeserver deletions, evictions, runs, record data, then user
- * homeservers, homeserver state patches and scope members.
+ * Changes applied together by `commit`, in this order: homeserver deletions, evictions, runs, record data, unfillable
+ * records, then user homeservers, homeserver state patches and scope members.
  */
 export interface StoreBatch<D> {
   /**
@@ -112,6 +119,11 @@ export interface StoreBatch<D> {
    * applying the run of that one event with its data. Once the entry is replaced, evicted or deleted, it sets nothing.
    */
   recordData?: RecordData<D>[];
+  /**
+   * Records whose file can never be their data, such as one too large for a record: each leaves the files to fetch
+   * while the scope's entry of the path is still that record, at that cursor.
+   */
+  unfillable?: Array<{ scope: ScopeKey; path: string; cursor: Cursor }>;
   /** Each replaces the stored one only when signed later; otherwise it only moves `resolvedAt` up. */
   userHomeservers?: Array<{ user: string; value: UserHomeserver }>;
   homeserverStates?: Array<{ homeserver: string; patch: HomeserverPatch }>;
@@ -167,6 +179,12 @@ export interface IndexStore<D> {
   exportScopes(scopes: readonly ScopeKey[], options: { runs: boolean }): Promise<ScopesExport<D>>;
   /** Every scope with coverage. */
   listScopes(): Promise<ScopeKey[]>;
+  /**
+   * Every record stored without data whose file is still to fetch: from the commit that wrote it until data is set on
+   * it, its entry is replaced, evicted or dropped, or `unfillable` names it. A store made with `needsFile` holds only
+   * those whose path it accepts.
+   */
+  readUnfilled(): Promise<UnfilledRecord<D>[]>;
   /** `null` when the user was never resolved. */
   readUserHomeserver(user: string): Promise<UserHomeserver | null>;
   /** Each of the users ever resolved, in one read; a user never resolved is left out. */

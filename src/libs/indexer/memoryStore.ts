@@ -1,4 +1,4 @@
-import type { Coverage, Entry } from './indexer.types';
+import type { Coverage, Cursor, Entry } from './indexer.types';
 import {
   applyRun,
   assertValidBatch,
@@ -22,6 +22,7 @@ import {
   type IndexStore,
   type ScopeKey,
   type StoreBatch,
+  type UnfilledRecord,
   type UserHomeserver,
 } from './store.types';
 
@@ -53,9 +54,11 @@ function journal() {
 
 /**
  * An `IndexStore` held in memory. Values go through `structuredClone` both ways, the same copy an IndexedDB
- * store makes, so payloads must be structured-cloneable here too.
+ * store makes, so payloads must be structured-cloneable here too. With `needsFile`, only the records whose path it
+ * accepts are files to fetch (`readUnfilled`).
  */
-export function createMemoryStore<D>(): IndexStore<D> {
+export function createMemoryStore<D>(options: { needsFile?: (path: string) => boolean } = {}): IndexStore<D> {
+  const needsFile = options.needsFile ?? (() => true);
   // Per scope id: its winning entry per path, the stamp of the commit that wrote each, and its coverage. A scope with
   // entries always has coverage.
   const entries = new Map<string, Map<string, Entry<D>>>();
@@ -66,6 +69,8 @@ export function createMemoryStore<D>(): IndexStore<D> {
   const homeserverStates = new Map<string, HomeserverState>();
   const scopeMembers = new Map<string, Map<string, number>>();
   const meta = new Map<string, string>();
+  /** Per scope id, the records `unfillable` named, by path, at their cursor; any write of the path clears its own. */
+  const unfillable = new Map<string, Map<string, Cursor>>();
 
   async function commit(batch: StoreBatch<D>): Promise<Committed> {
     const copy = structuredClone(batch);
@@ -90,12 +95,15 @@ export function createMemoryStore<D>(): IndexStore<D> {
       }
       writes.set(paths, path, entry);
       writes.set(stamps, path, entry === undefined ? undefined : stamp);
+      const marked = unfillable.get(id);
+      if (marked?.has(path)) writes.set(marked, path, undefined);
     };
     const writeRow = (id: string, row: CoverageRow | undefined) => {
       writes.set(coverage, id, row);
       if (row === undefined) {
         writes.set(entries, id, undefined);
         writes.set(written, id, undefined);
+        writes.set(unfillable, id, undefined);
       }
       stamped = true;
     };
@@ -130,6 +138,17 @@ export function createMemoryStore<D>(): IndexStore<D> {
         if (row === undefined || filled === null) continue;
         writeEntry(id, path, filled);
         writeRow(id, { ...row, stamp });
+      }
+      for (const { scope, path, cursor } of copy.unfillable ?? []) {
+        const id = scopeId(scope);
+        const entry = entries.get(id)?.get(path);
+        if (entry?.kind !== 'record' || entry.cursor !== cursor) continue;
+        let marked = unfillable.get(id);
+        if (marked === undefined) {
+          marked = new Map();
+          writes.set(unfillable, id, marked);
+        }
+        writes.set(marked, path, cursor);
       }
     } catch (error) {
       writes.rollback();
@@ -179,6 +198,20 @@ export function createMemoryStore<D>(): IndexStore<D> {
       return structuredClone(out);
     },
     listScopes: async () => [...coverage.values()].map(({ scope }) => scopeOf(scope)),
+    readUnfilled: async () => {
+      const out: UnfilledRecord<D>[] = [];
+      for (const [id, paths] of entries) {
+        const scope = coverage.get(id)?.scope;
+        if (scope === undefined) continue;
+        const { epoch } = homeserverStateOf(homeserverStates.get(scope.homeserver));
+        for (const entry of paths.values()) {
+          if (entry.kind !== 'record' || entry.data !== undefined || !needsFile(entry.path)) continue;
+          if (unfillable.get(id)?.get(entry.path) === entry.cursor) continue;
+          out.push({ scope: scopeOf(scope), record: entry, epoch });
+        }
+      }
+      return structuredClone(out);
+    },
     readUserHomeserver: async (user) => structuredClone(userHomeservers.get(user) ?? null),
     readUserHomeservers: async (users) =>
       structuredClone(

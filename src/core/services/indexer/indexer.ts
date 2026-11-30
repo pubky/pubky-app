@@ -9,7 +9,13 @@ import {
   type IdbIndexStore,
   type RuntimeStatus,
 } from '@/libs/indexer';
-import { createSocialIndexer, type SocialChange, type SocialData, type SocialIndexer } from '@/libs/indexer/social';
+import {
+  createSocialDomain,
+  createSocialIndexer,
+  type SocialChange,
+  type SocialData,
+  type SocialIndexer,
+} from '@/libs/indexer/social';
 import { legacySocialTree, readLegacyFile } from '@/libs/indexer/social/legacy';
 import { Logger } from '@/libs/logger/logger';
 import { getIndexerLegacyTree, getIndexerWindowMs } from '@/libs/runtime-config/runtime-config';
@@ -58,6 +64,10 @@ function invalidatePostStreams({ kinds }: SocialChange): void {
   }
 }
 
+/** The paths whose records the index fetches a file for, in either tree: the store lists only those still to fetch. */
+const FILES_OF = createSocialDomain(legacySocialTree);
+const needsFile = (path: string) => FILES_OF.needsBody(path) !== null;
+
 /**
  * Keeps the account's muted users, and whoever the index reaches only through them, out of its answers. The local
  * muted stream is where a mute, its rollback and the homeserver poll all land, so watching it follows each of them.
@@ -104,7 +114,7 @@ export class IndexerService {
         .destroy()
         .catch((error: unknown) => Logger.debug('Visitor index not deleted', { error }));
     }
-    const store = createIdbStore<SocialData>(databaseName(owner));
+    const store = createIdbStore<SocialData>(databaseName(owner), { needsFile });
     // Scoped by the database: tabs of two accounts in one browser must not hear each other. A visitor's tabs each load
     // on their own.
     const coordination = owner === null ? null : createBrowserCoordination(browserApis(), databaseName(owner));

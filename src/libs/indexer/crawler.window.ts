@@ -419,8 +419,8 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     flush();
     try {
       await mapLimit(records, options.homeserverConcurrency, async ({ index, run, record }) => {
-        const data = await bodyOf(ctx, homeserver, run.author, record);
-        if (data !== null) record.data = data;
+        const body = await bodyOf(ctx, homeserver, run.author, record);
+        if (body.kind === 'data') record.data = body.data;
         pending[index] -= 1;
         flush();
       });

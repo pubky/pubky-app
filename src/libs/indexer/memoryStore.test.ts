@@ -2,4 +2,4 @@
 import { createMemoryStore } from './memoryStore';
 import { describeIndexStoreContract, type Payload } from './store.contract';
 
-describeIndexStoreContract('memory', () => createMemoryStore<Payload>());
+describeIndexStoreContract('memory', (options) => createMemoryStore<Payload>(options));

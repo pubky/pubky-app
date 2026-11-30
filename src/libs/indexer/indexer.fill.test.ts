@@ -94,7 +94,7 @@ function world(coordination?: Coordination) {
   /** Whether a change reported since the last call named bob's activity. */
   const bobChanged = () => changes.splice(0).some(({ scopes }) => scopes.some((s) => scopeId(s) === scopeId(BOB)));
   const bob = () => servedData(store, 'bob', 'hs1', ACTIVITY);
-  return { post, tags, open, store, time, runtime, runtimeOn, bobChanged, bob };
+  return { network, post, tags, open, store, time, runtime, runtimeOn, bobChanged, bob };
 }
 
 /**
@@ -120,6 +120,7 @@ function queuedStore(inner: IndexStore<Post>, schedule: Schedule) {
     exportRuns: read(inner.exportRuns),
     exportScopes: read(inner.exportScopes),
     listScopes: read(inner.listScopes),
+    readUnfilled: read(inner.readUnfilled),
     readUserHomeserver: read(inner.readUserHomeserver),
     readUserHomeservers: read(inner.readUserHomeservers),
     readHomeserverState: read(inner.readHomeserverState),
@@ -202,6 +203,58 @@ describe('createIndexerRuntime fill', () => {
     expect((await first.bob()).get(`${TAGS}t1`)).toEqual({ text: 't1' });
     expect(second.status()).toMatchObject({ state: 'idle', bodiesPending: false });
     expect(first.runtime.status()).toMatchObject({ bodiesPending: false });
+  });
+
+  it('fills what another tab left when it leads a second time, with no commit to say so', async () => {
+    const tabs = createTabs();
+    const first = world(tabs.join());
+    const other = first.runtimeOn(tabs.join());
+    other.start('alice');
+    await settle();
+    expect((await first.bob()).get(`${TAGS}t2`)).toEqual({ text: 't2' });
+    other.pause();
+    await settle();
+    // The first tab leads, stores a new tag and closes before its fill gets it.
+    first.network.putJson('bob', `${TAGS}t3`, { text: 't3' });
+    first.tags.hold = true;
+    first.runtime.start('alice');
+    await settle();
+    expect(first.tags.held.size).toBe(1);
+    first.runtime.stop();
+    await settle();
+    first.tags.hold = false;
+
+    other.resume();
+    await settle();
+
+    expect((await first.bob()).get(`${TAGS}t3`)).toEqual({ text: 't3' });
+    expect(other.status()).toMatchObject({ bodiesPending: false, bodiesFailing: [] });
+  });
+
+  it('drops a file another tab made obsolete, and fails no homeserver for it', async () => {
+    const tabs = createTabs();
+    const first = world(tabs.join());
+    const other = first.runtimeOn(tabs.join());
+    first.network.overrideFile('bob', `${TAGS}t1`, null);
+    other.start('alice');
+    await settle();
+    expect(other.status().bodiesFailing).toEqual(['hs1']);
+    other.pause();
+    await settle();
+    // The first tab leads and stores bob's delete of the tag, then closes.
+    first.network.del('bob', `${TAGS}t1`);
+    first.runtime.start('alice');
+    await settle();
+    first.runtime.stop();
+    await settle();
+    await first.time.advance(MINUTE_MS);
+    const asked = first.tags.asked;
+
+    other.resume();
+    await settle();
+
+    expect(other.status()).toMatchObject({ bodiesPending: false, bodiesFailing: [] });
+    expect(first.tags.asked).toBe(asked);
   });
 
   it('settles a visit once the posts are in, then fetches the tags, reporting both commits', async () => {

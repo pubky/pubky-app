@@ -19,7 +19,7 @@ const nextName = () => {
 // Fewer seeds than the memory store: every step is a few IndexedDB transactions.
 describeIndexStoreContract(
   'IndexedDB',
-  () => createIdbStore<Payload>(nextName()),
+  (options) => createIdbStore<Payload>(nextName(), options),
   (store) => store.destroy(),
   { seeds: 25 },
 );

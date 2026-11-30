@@ -45,20 +45,25 @@ export interface ContractOptions {
   seeds: number;
 }
 
+/** What a store is made with: the records it lists as files to fetch, all when absent. */
+export interface StoreOptions {
+  needsFile?: (path: string) => boolean;
+}
+
 /**
  * Registers the contract suite for one store implementation. `open` makes a fresh, empty store for each test;
  * `dispose` releases it afterwards.
  */
 export function describeIndexStoreContract<S extends IndexStore<Payload>>(
   name: string,
-  open: () => S,
+  open: (options?: StoreOptions) => S,
   dispose?: (store: S) => Promise<void>,
   options: ContractOptions = { seeds: 200 },
 ): void {
   describe(`${name} store contract`, () => {
     const opened: S[] = [];
-    const fresh = () => {
-      const store = open();
+    const fresh = (storeOptions?: StoreOptions) => {
+      const store = open(storeOptions);
       opened.push(store);
       return store;
     };
@@ -707,6 +712,61 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         ]),
       );
       expect(await store.readScopeMembers('bob')).toEqual(new Map());
+    });
+
+    it('lists the records stored without data until data, a later entry, an eviction, a drop or unfillable ends it', async () => {
+      const store = fresh();
+      const bare = (path: string, cursor: number): Entry<Payload> => ({
+        kind: 'record',
+        path,
+        cursor: c(cursor),
+        hash: `h${cursor}`,
+      });
+      const listed = async () =>
+        (await store.readUnfilled()).map(({ scope, record, epoch }) => [
+          scope.author,
+          record.path,
+          Number(record.cursor),
+          record.hash,
+          epoch,
+        ]);
+      await store.commit({ homeserverStates: [{ homeserver: 'hs1', patch: { epoch: 'c1.a' } }] });
+      await store.commit({ applyRuns: [runWith(0, 4, [bare('a', 1), rec('b', 2), tomb('c', 3), bare('d', 4)])] });
+      expect(await listed()).toEqual([
+        ['alice', 'a', 1, 'h1', 'c1.a'],
+        ['alice', 'd', 4, 'h4', 'c1.a'],
+      ]);
+
+      await store.commit({ recordData: [{ scope: META, path: 'a', cursor: c(1), data: { n: 1 } }] });
+      await store.commit({ unfillable: [{ scope: META, path: 'd', cursor: c(3) }] });
+      expect(await listed()).toEqual([['alice', 'd', 4, 'h4', 'c1.a']]);
+      await store.commit({ unfillable: [{ scope: META, path: 'd', cursor: c(4) }] });
+      expect(await listed()).toEqual([]);
+      // A later write of the path is another record, listed again; a delete ends it.
+      await store.commit({ applyRuns: [runWith(4, 6, [bare('d', 5), bare('e', 6)])] });
+      expect(await listed()).toEqual([
+        ['alice', 'd', 5, 'h5', 'c1.a'],
+        ['alice', 'e', 6, 'h6', 'c1.a'],
+      ]);
+      await store.commit({ applyRuns: [runWith(6, 7, [tomb('d', 7)])] });
+      expect(await listed()).toEqual([['alice', 'e', 6, 'h6', 'c1.a']]);
+      await store.commit({ evictions: [{ scope: META, cutoff: c(6) }] });
+      expect(await listed()).toEqual([]);
+
+      const bob = { ...META, author: 'bob' };
+      await store.commit({ applyRuns: [runWith(0, 2, [bare('f', 2)], bob)] });
+      await store.commit({ deleteHomeservers: [{ homeserver: 'hs1', epoch: 'r2.b' }] });
+      // A log read again after a restore reuses cursors: no mark of the old one outlives it.
+      await store.commit({ applyRuns: [runWith(0, 2, [bare('f', 2)], bob)] });
+      expect(await listed()).toEqual([['bob', 'f', 2, 'h2', 'r2.b']]);
+    });
+
+    it('lists only the records whose path its `needsFile` accepts', async () => {
+      const store = fresh({ needsFile: (path) => path.startsWith('t') });
+      const bare = (path: string, cursor: number): Entry<Payload> => ({ kind: 'record', path, cursor: c(cursor) });
+      await store.commit({ applyRuns: [runWith(0, 2, [bare('follow', 1), bare('tag', 2)])] });
+
+      expect((await store.readUnfilled()).map(({ record }) => record.path)).toEqual(['tag']);
     });
 
     it('keeps the resolution signed later, an older or equal one only moving the time it was asked', async () => {

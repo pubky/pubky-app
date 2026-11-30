@@ -175,10 +175,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     return work.length === 0 ? null : Promise.all(work).then(() => undefined);
   }
 
-  const unfilled = () => crawler.unfilled() > 0;
-
   /** What this tab knows of the files its stored records lack: a fill runs or is due, or the last one left some. */
-  const ownBodies = (): Bodies => ({ pending: fillAhead(state), failing: unfilled() ? [...fillFailing] : [] });
+  const ownBodies = (): Bodies => ({ pending: fillAhead(state), failing: [...fillFailing] });
 
   const bodies = (): Bodies =>
     !state.started ? NO_BODIES : shared === null || state.leading ? ownBodies() : heardBodies;
@@ -249,11 +247,11 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     if (found.writtenAt !== null) noteAsOf(found.writtenAt);
   }
 
-  crawler.onCommit((change) => {
+  crawler.onCommit((change, filesLeft) => {
     saved.touch();
     announce(change);
-    if (state.fill || !unfilled()) return;
-    // A crawl left files to fetch: the fill starts now, beside it, rather than when it ends.
+    if (!filesLeft) return;
+    // A crawl left files to fetch: a fill starts now, beside it, rather than when it ends.
     state = committed(state);
     if (canCrawl(state) && start(['fill'])) emitStatus();
   });
@@ -348,32 +346,29 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   }
 
   /**
-   * Fetches the files that crawls left to fetch, and with `scan` those any stored record lacks. Its requests queue
-   * with a scope sync's, behind a request someone waits for, and it commits the files as they arrive, one commit at a
-   * time, so it never aborts a request; only a stop or a step down aborts it.
+   * Fetches the files the store lists. Its requests queue with a scope sync's, behind a request someone waits for, and
+   * it commits the files as they arrive, one commit at a time, so it never aborts a request; only a stop or a step
+   * down aborts it.
    */
-  async function fill(scan: boolean): Promise<void> {
+  async function fill(): Promise<void> {
     const run = controller;
     const stopper = new AbortController();
     stopFill = stopper;
-    let end = { aborted: false, scan, committed: true };
+    let aborted = false;
+    let fetched = 0;
     try {
-      const { fetched, failedHomeservers } = await crawler.hydrate(
-        scan ? await store.listScopes() : [],
-        stopper.signal,
-      );
-      fillFailing = failedHomeservers;
-      end = { ...end, committed: fetched > 0 };
+      const result = await crawler.hydrate(stopper.signal);
+      fillFailing = result.failedHomeservers;
+      fetched = result.fetched;
     } catch (error) {
-      if (stopper.signal.aborted) end = { ...end, aborted: true };
+      if (stopper.signal.aborted) aborted = true;
       else lastError = asError(error);
     }
     if (run !== controller) return;
     stopFill = null;
-    // Files a crawl left while the fill ended are fetched next; a fill that brought none waits for a crawl instead.
-    state = fillEnded(state, { ...end, unfilled: unfilled() });
+    state = fillEnded(state, aborted);
     // A view rebuilt on the status that says the fill ended then holds every file it brought.
-    if (end.committed) flushNow();
+    if (fetched > 0) flushNow();
     pump();
     emitStatus();
   }
@@ -400,7 +395,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     if (currentLoad !== mine || found === null) return;
     currentLoad = null;
     landed(found);
-    state = loadEnded(state, found.changed, unfilled());
+    state = loadEnded(state, found.changed);
     pump();
     emitStatus();
   }
@@ -418,7 +413,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
         if (tasks !== null) track(execute(tasks, run.signal).then(() => ended('request', run)));
       }
       if (work === 'scope' && seed !== null) track(syncScope(seed).then(() => ended('scope', run)));
-      if (work === 'fill') track(fill(next.scan));
+      if (work === 'fill') track(fill());
     }
     return next.starts.length > 0;
   }
@@ -429,7 +424,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
    */
   function ended(work: 'request' | 'scope', run: AbortController) {
     if (run !== controller) return;
-    state = crawlEnded(state, work, unfilled());
+    state = crawlEnded(state, work, fillFailing.length > 0);
     pump();
     emitStatus();
   }
@@ -618,7 +613,6 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     if (scopes.length === 0) return;
     // Every cursor is at or below the largest one, so the eviction drops each scope whole.
     await store.commit({ evictions: scopes.map((scope) => ({ scope, cutoff: MAX_CURSOR })) });
-    crawler.forgetUnfilled(scopes);
     announce({ scopes, seeds: [], forgotten: scopes });
   }
 

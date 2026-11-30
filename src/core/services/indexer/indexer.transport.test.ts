@@ -125,12 +125,12 @@ describe('createIndexerTransport', () => {
       });
     });
 
-    it('reads a file over the record cap as missing, without failing its homeserver', async () => {
+    it('answers a file over the record cap as too large, apart from a missing one, without failing its homeserver', async () => {
       vi.mocked(HomeserverService.getPublicFileBytes).mockRejectedValueOnce(
         Err.client(ClientErrorCode.PAYLOAD_TOO_LARGE, 'too large', params),
       );
 
-      await expect(transport.getPublic({ author: 'alice', path: '/pub/social/v1/posts/x' })).resolves.toBeNull();
+      await expect(transport.getPublic({ author: 'alice', path: '/pub/social/v1/posts/x' })).resolves.toBe('too-large');
       expect(INDEXER_RECORD_MAX_BYTES).toBe(1024 * 1024);
     });
   });

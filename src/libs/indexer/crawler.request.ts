@@ -45,17 +45,20 @@ export interface RequestDeps<D> {
   markFailed: (ctx: OperationContext, homeserver: string) => void;
 }
 
+/**
+ * What fetching a record's file found: its `data`; `absent`, a 404, which proves nothing while the newest event of the
+ * path is a PUT; or `unusable`, bytes that can never be the record's: too large, not what the event wrote, invalid.
+ */
+export type Body<D> = { kind: 'data'; data: D } | { kind: 'absent' } | { kind: 'unusable' };
+
+const ABSENT = Object.freeze({ kind: 'absent' as const });
+const UNUSABLE = Object.freeze({ kind: 'unusable' as const });
+
 /** How the crawler asks homeservers: each request retried, each failure kept to its homeserver. */
 export interface Requests<D> {
   reader(ctx: OperationContext, homeserver: string, paths: string[], limit: number): ReadPage;
   tryHomeserver(ctx: OperationContext, homeserver: string, work: () => Promise<void>): Promise<boolean>;
-  /** The record's data; `undefined` while its file answers 404, `null` for bytes that are not the record's. */
-  bodyOf(
-    ctx: OperationContext,
-    homeserver: string,
-    author: string,
-    record: RecordEntry<D>,
-  ): Promise<D | null | undefined>;
+  bodyOf(ctx: OperationContext, homeserver: string, author: string, record: RecordEntry<D>): Promise<Body<D>>;
   attachBodies(ctx: OperationContext, runs: readonly Run<D>[]): Promise<void>;
   /**
    * One request to the homeserver on the route, under `timeoutMs`, for work its caller does again later: a failure is
@@ -178,23 +181,19 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     }
   }
 
-  async function bodyOf(
-    ctx: OperationContext,
-    homeserver: string,
-    author: string,
-    record: RecordEntry<D>,
-  ): Promise<D | null | undefined> {
+  async function bodyOf(ctx: OperationContext, homeserver: string, author: string, record: RecordEntry<D>) {
     const bytes = await attempt(ctx, homeserver, () => {
       count('bodyRequests');
       return call(ctx, homeserver, 'file', (signal) => transport.getPublic({ author, path: record.path, signal }));
     });
-    // A 404 proves nothing while the newest event of the path is a PUT. Other bytes mean a later event replaced this
-    // one, and that event brings the data.
-    if (bytes === null) return undefined;
+    if (bytes === null) return ABSENT;
+    if (bytes === 'too-large') return UNUSABLE;
+    // Other bytes than the event wrote mean a later event replaced it: this record's own are gone for good.
     if (record.hash !== undefined && domain.matchesHash !== undefined && !domain.matchesHash(bytes, record.hash)) {
-      return null;
+      return UNUSABLE;
     }
-    return domain.reduce(author, record.path, bytes);
+    const data = domain.reduce(author, record.path, bytes);
+    return data === null ? UNUSABLE : { kind: 'data' as const, data };
   }
 
   /** Sets `data` on the records of fresh runs that need their file to render. */
@@ -207,8 +206,9 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
       ),
     );
     await mapLimit(records, options.homeserverConcurrency, async ({ homeserver, author, record }) => {
-      const data = await bodyOf(ctx, homeserver, author, record);
-      if (data !== null && data !== undefined) record.data = data;
+      const body = await bodyOf(ctx, homeserver, author, record);
+      // Without its data the record goes to the fill, which tells the cases apart.
+      if (body.kind === 'data') record.data = body.data;
     });
   }
 

@@ -39,7 +39,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - **Coverage**: the union of a scope's run ranges, sorted and merged. A gap means unknown, so only the top range,
   which holds the highest head, is trusted.
 - **Record files**: the domain says when a record's file is fetched (`needsBody`): a `render` record before its run
-  commits, a `later` one by a fill (`hydrate`) afterwards.
+  commits, a `later` one by a fill (`hydrate`) afterwards. The store lists every record stored without the file it
+  needs (`readUnfilled`) until the file lands, a later event replaces the record, it is evicted or dropped, or the file
+  proves it can never be the record's. The fill fetches what the store lists, so no tab hands anything to another.
 - **Epoch**: the name a store gives a homeserver's log when it first reads it or takes in saved runs of it, renamed on
   a restore (`epoch.ts`), never to a name it had before. A commit names the epochs it read under and is stale, changing
   nothing, once one is no longer its homeserver's epoch. A saved file's name is its writer's and binds no other store.
@@ -64,13 +66,16 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 | `refused`     | a saved file did not open or decode, contradicts the store, or every run was read from another log                                              |
 | `pending`     | some of a saved file's runs wait for a verdict or a replanned commit; the next load tries it again                                              |
 | stale         | a commit read under an epoch that no longer names its log, so it changed nothing                                                                |
+| `absent`      | a record's file answered 404: proves nothing while the newest event of its path is a PUT; asked again later, failing meanwhile                  |
+| `unusable`    | a record's file is over the size cap, or holds other bytes than its event wrote or no valid record: it leaves the list, failing nothing         |
 
 ## Pieces
 
 - `merge.ts`, `run.ts`, `coverage.ts`, `cursor.ts`: the pure merge rule and its parts.
 - `store.types.ts`, `store.helpers.ts`, `memoryStore.ts`, `idbStore.ts`: the `IndexStore` and its two
-  implementations. Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, homeserver
-  states, members. Each commit that changes a scope stamps it, and each entry it writes, higher than any before.
+  implementations. Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable
+  files, homeserver states, members. Each commit that changes a scope stamps it, and each entry it writes, higher than
+  any before. An IndexedDB store made with `needsFile` keeps the list of files to fetch as an index of its own.
 - `crawler*.ts`: scope, user, leaf and backfill syncs, the window read, the fill, the restore check, all through
   `crawler.request.ts`, which retries a request three times (1 s doubling to 8 s), paces a route after a 429 (1 s
   doubling to 8 s, ended by a minute without one) and keeps a failure to its homeserver with backoff.
@@ -86,8 +91,9 @@ coordination only the tab holding the lock crawls and deletes from the store; th
 its changes and load again what it forgot while they show it. While it
 crawls, a start first loads the saved index, and the crawls wait for that load until it lands or `loadWaitMs` passes.
 Then the next queued request and a scope sync run side by side; leaf requests asked together run as one crawl. A fill
-starts as soon as a crawl commits a record whose file it lacks, and runs beside the crawls; a file that failed is tried
-again by the fill after the next crawl, one that answered 404 at most once a minute. The scope sync repeats
+runs each time a tab starts to lead and as soon as a crawl or a load stores records without their files, beside the
+crawls, and fetches what the store lists. A file that failed is tried again after the next crawl, one `absent` after a
+minute, doubling up to 30 minutes, and an `unusable` one never again. The scope sync repeats
 60 s after the last one ends. A save writes this tab's delta after a scope sync (at most once per
 `saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold. Pause and a lost lock let the
 running work end and start nothing; stop aborts everything of the run, and nothing a stopped run settles with changes

@@ -31,9 +31,7 @@ export interface RunState {
   loadDue: boolean;
   /** A load left files for later, or failed: read again after the next scope sync. */
   loadAgain: boolean;
-  /** Stored records may miss their file, left by an earlier session or read from saved files: a fill scans the store. */
-  scanDue: boolean;
-  /** A crawl left records without the file they need. */
+  /** The store may list files to fetch: this tab leads, a commit or a load stored records without them, or some failed. */
   fillDue: boolean;
   /** The interval elapsed, or files changed the store: a scope sync is due. */
   syncDue: boolean;
@@ -52,7 +50,6 @@ export const STOPPED: Readonly<RunState> = Object.freeze({
   awaitLoad: false,
   loadDue: false,
   loadAgain: false,
-  scanDue: false,
   fillDue: false,
   syncDue: false,
 });
@@ -64,7 +61,6 @@ export const startRun = (current: RunState, seed: string | null, savedIndex: boo
   paused: current.paused,
   seed,
   loadDue: savedIndex && seed !== null,
-  scanDue: true,
 });
 
 /** The run stopped: nothing new starts, and the work running ends on its own. Leading ends with the step down. */
@@ -73,7 +69,7 @@ export const stopRun = (current: RunState): RunState => ({ ...current, started: 
 export const canCrawl = (state: RunState): boolean => state.started && !state.paused && state.leading;
 
 /** A fill runs or is due. */
-export const fillAhead = (state: RunState): boolean => state.fill || state.scanDue || state.fillDue;
+export const fillAhead = (state: RunState): boolean => state.fill || state.fillDue;
 
 /** What a status says the run is doing; `failed` when the last crawl failed. */
 export function phaseOf(state: RunState, failed: boolean): 'stopped' | 'syncing' | 'error' | 'idle' {
@@ -93,8 +89,6 @@ export interface Waiting {
 export interface Plan {
   state: RunState;
   starts: Work[];
-  /** The fill started scans every stored scope. */
-  scan: boolean;
 }
 
 const ALL_WORK: readonly Work[] = ['load', 'request', 'scope', 'fill'];
@@ -105,8 +99,7 @@ const ALL_WORK: readonly Work[] = ['load', 'request', 'scope', 'fill'];
  */
 export function plan(state: RunState, waiting: Waiting, only: readonly Work[] = ALL_WORK): Plan {
   const starts: Work[] = [];
-  let scan = false;
-  if (!canCrawl(state)) return { state, starts, scan };
+  if (!canCrawl(state)) return { state, starts };
   let next = state;
   if (only.includes('load') && next.loadDue && next.seed !== null && !next.load) {
     next = { ...next, loadDue: false, load: true, awaitLoad: next.lastSyncAt === null };
@@ -121,19 +114,18 @@ export function plan(state: RunState, waiting: Waiting, only: readonly Work[] = 
     next = { ...next, scope: true, syncDue: false };
     starts.push('scope');
   }
-  if (only.includes('fill') && !next.fill && !next.awaitLoad && !next.loadDue && (next.scanDue || next.fillDue)) {
-    scan = next.scanDue;
-    next = { ...next, fill: true, scanDue: false, fillDue: false };
+  if (only.includes('fill') && !next.fill && !next.awaitLoad && !next.loadDue && next.fillDue) {
+    next = { ...next, fill: true, fillDue: false };
     starts.push('fill');
   }
-  return { state: next, starts, scan };
+  return { state: next, starts };
 }
 
-/** A request or a scope sync ended: a fill that could not finish waits for the next crawl, never looping. */
-export const crawlEnded = (state: RunState, work: 'request' | 'scope', unfilled: boolean): RunState => ({
+/** A request or a scope sync ended: files the last fill could not get are tried after it, never in a loop. */
+export const crawlEnded = (state: RunState, work: 'request' | 'scope', filesFailed: boolean): RunState => ({
   ...state,
   [work]: false,
-  fillDue: state.fillDue || unfilled,
+  fillDue: state.fillDue || filesFailed,
 });
 
 /** A scope sync settled, at `at` when it succeeded: storage that failed may answer by now. */
@@ -144,7 +136,7 @@ export const scopeSettled = (state: RunState, at: number | null): RunState => ({
   lastSyncAt: at ?? state.lastSyncAt,
 });
 
-/** A crawl committed records whose file comes later, with no fill running: they are fetched now, beside it. */
+/** A crawl committed records whose file comes later: they are fetched now, beside it, or by a fill after the running one. */
 export const committed = (state: RunState): RunState => ({ ...state, fillDue: true });
 
 /** What a load or a pack load found: files changed the store, or some are left for a later load. */
@@ -156,7 +148,7 @@ export interface LoadFound {
 /** Files landed: a changed store may miss files, and what was left is read after the next scope sync. */
 export const filesLanded = (state: RunState, found: LoadFound): RunState => ({
   ...state,
-  scanDue: state.scanDue || found.changed,
+  fillDue: state.fillDue || found.changed,
   loadAgain: state.loadAgain || found.again,
 });
 
@@ -164,42 +156,30 @@ export const filesLanded = (state: RunState, found: LoadFound): RunState => ({
  * The load ended. Files that changed the store moved heads a crawl may have read already, or dropped what it stored of
  * a log they name otherwise: a sync reads on from where they leave the store.
  */
-export const loadEnded = (state: RunState, changed: boolean, unfilled: boolean): RunState => ({
+export const loadEnded = (state: RunState, changed: boolean): RunState => ({
   ...state,
   load: false,
   awaitLoad: false,
   syncDue: state.syncDue || changed,
-  fillDue: state.fillDue || unfilled,
+  fillDue: state.fillDue || changed,
 });
 
 /** `loadWaitMs` passed: the crawls stop waiting for the load. */
 export const loadWaitEnded = (state: RunState): RunState => ({ ...state, awaitLoad: false });
 
-/** How a fill ended: aborted, as by a step down, it is due again for whichever run crawls next. */
-export interface FillEnd {
-  aborted: boolean;
-  scan: boolean;
-  /** It committed a file, or failed. */
-  committed: boolean;
-  unfilled: boolean;
-}
-
-export function fillEnded(state: RunState, end: FillEnd): RunState {
-  const again = end.aborted || (end.committed && end.unfilled);
-  return {
-    ...state,
-    fill: false,
-    scanDue: state.scanDue || (end.aborted && end.scan),
-    fillDue: state.fillDue || again,
-  };
-}
+/** The fill ended; aborted, as by a step down, it is due again for whichever run crawls next. */
+export const fillEnded = (state: RunState, aborted: boolean): RunState => ({
+  ...state,
+  fill: false,
+  fillDue: state.fillDue || aborted,
+});
 
 /**
- * This tab may crawl. A scope sync is due once the interval since the last one passed; `waitMs` is how long until then,
- * `null` when it is due now or never, as in visitor mode.
+ * This tab may crawl, and fills what the store lists, whoever left it. A scope sync is due once the interval since the
+ * last one passed; `waitMs` is how long until then, `null` when it is due now or never, as in visitor mode.
  */
 export function led(state: RunState, now: number, intervalMs: number): { state: RunState; waitMs: number | null } {
-  const next = { ...state, leading: true };
+  const next = { ...state, leading: true, fillDue: true };
   if (state.seed === null) return { state: { ...next, syncDue: false }, waitMs: null };
   const since = state.lastSyncAt === null ? Infinity : now - state.lastSyncAt;
   if (since >= intervalMs) return { state: { ...next, syncDue: true }, waitMs: null };

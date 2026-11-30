@@ -196,8 +196,8 @@ export function createIndexerTransport(owner: Pubky | null): IndexerTransport {
           signal,
         });
       } catch (error) {
-        // Too large for a record: read as a missing file, so the homeserver is not backed off.
-        if (isAppError(error) && error.code === ClientErrorCode.PAYLOAD_TOO_LARGE) return null;
+        // Too large for any record: a file the crawl never takes, and no failure of the homeserver.
+        if (isAppError(error) && error.code === ClientErrorCode.PAYLOAD_TOO_LARGE) return 'too-large';
         // The transport is not told the author's homeserver; the author names the failing one well enough.
         throw toIndexerError(author, error);
       }

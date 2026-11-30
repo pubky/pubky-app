@@ -27,6 +27,9 @@ const BOB = { author: 'bob', homeserver: 'hs1', group: ACTIVITY };
 const isTag = ({ path }: { path: string }) => path.startsWith(TAGS);
 
 /** alice follows bob on hs1. bob wrote a tag and a post older than the window, then a post within it and a tag. */
+
+/** The records whose files the store lists: those the domain fetches. */
+const needsFile = (path: string) => taggedDomain.needsBody(path) !== null;
 function world() {
   const network = new FakeNetwork().addHomeserver('hs1').addUser('alice', 'hs1').addUser('bob', 'hs1');
   network.put('alice', `${FOLLOWS}bob`);
@@ -55,7 +58,7 @@ function world() {
       now: () => clock.now,
       sleep: async () => undefined,
     });
-  const store = createMemoryStore<Post>();
+  const store = createMemoryStore<Post>({ needsFile });
   const crawler = crawlerOf(store);
   const commits: StoreChange[] = [];
   crawler.onCommit((change) => commits.push(change));
@@ -76,7 +79,7 @@ describe('crawler files fetched after the commit', () => {
       ]),
     );
     expect(commits.some(({ scopes }) => scopes.some((scope) => scopeId(scope) === scopeId(BOB)))).toBe(true);
-    expect(crawler.unfilled()).toBe(1);
+    expect(await store.readUnfilled()).toHaveLength(1);
     const coverage = await store.readCoverage(BOB);
     const mark = commits.length;
 
@@ -85,7 +88,7 @@ describe('crawler files fetched after the commit', () => {
     expect((await servedData(store, 'bob', 'hs1', ACTIVITY)).get(paths.tag2)).toEqual({ text: 't2' });
     expect(await store.readCoverage(BOB)).toEqual(coverage);
     expect(commits.slice(mark)).toEqual([{ scopes: [BOB], seeds: [] }]);
-    expect(crawler.unfilled()).toBe(0);
+    expect(await store.readUnfilled()).toEqual([]);
     const gets = state.gets.length;
     await crawler.syncScope('alice');
     expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 0, failedHomeservers: [] });
@@ -108,7 +111,7 @@ describe('crawler files fetched after the commit', () => {
     const coverage = await store.readCoverage(BOB);
     expect(coverage[coverage.length - 1].head).toBe(network.headOf('hs1'));
     expect((await store.readHomeserverState('hs1')).failure).toEqual({ failures: 1, retryAt: clock.now + MINUTE_MS });
-    expect(crawler.unfilled()).toBe(1);
+    expect(await store.readUnfilled()).toHaveLength(1);
 
     state.failTags = false;
     clock.now += MINUTE_MS;
@@ -130,7 +133,7 @@ describe('crawler files fetched after the commit', () => {
     expect(served.get(paths.old)).toEqual({ text: 'old' });
     expect(served.has(paths.tag1)).toBe(true);
     expect(served.get(paths.tag1)).toBeUndefined();
-    expect(crawler.unfilled()).toBe(1);
+    expect(await store.readUnfilled()).toHaveLength(1);
 
     expect(await crawler.hydrate()).toEqual({ fetched: 1, remaining: 0, failedHomeservers: [] });
     expect((await servedData(store, 'bob', 'hs1', ACTIVITY)).get(paths.tag1)).toEqual({ text: 't1' });
@@ -155,15 +158,15 @@ describe('crawler files fetched after the commit', () => {
       });
     expect(await savedOf('w1', store).flush(true)).toBe('folded');
 
-    const other = createMemoryStore<Post>();
+    const other = createMemoryStore<Post>({ needsFile });
     const outcome = await savedOf('w2', other).load(() => undefined);
     expect(outcome.applied).toBe(1);
     expect(await servedData(other, 'bob', 'hs1', ACTIVITY)).toEqual(await servedData(store, 'bob', 'hs1', ACTIVITY));
 
     const loader = crawlerOf(other);
-    expect(loader.unfilled()).toBe(0);
+    expect(await other.readUnfilled()).toHaveLength(1);
     const gets = state.gets.length;
-    expect(await loader.hydrate(await other.listScopes())).toEqual({
+    expect(await loader.hydrate()).toEqual({
       fetched: 1,
       remaining: 0,
       failedHomeservers: [],
