@@ -425,12 +425,12 @@ describe('saved index folder', () => {
         if (timers.includes(timer)) timers.splice(timers.indexOf(timer), 1);
       };
     };
-    let slow: (() => void) | null = null;
+    const slow: { open: (() => void) | null } = { open: null };
     const files = w.files.with({
       read: async (path) => {
-        if (slow === null && path === hotPath(FOLDER) && w.files.locked(path)) {
+        if (slow.open === null && path === hotPath(FOLDER) && w.files.locked(path)) {
           await new Promise<void>((resolve) => {
-            slow = resolve;
+            slow.open = resolve;
           });
         }
         return w.files.read(path);
@@ -439,7 +439,7 @@ describe('saved index folder', () => {
     const a = device(w, 'wa', { files, schedule, limits: { deltaFoldBytes: 0 } });
     await a.sync();
     const folding = a.flush();
-    await until(() => slow !== null, 'the fold to read hot under its lock');
+    await until(() => slow.open !== null, 'the fold to read hot under its lock');
 
     // The read takes 35 s, past the lock's 30 s life.
     const end = w.clock.now + 35 * 1000;
@@ -451,7 +451,7 @@ describe('saved index folder', () => {
     }
     w.clock.now = end;
     const from = w.files.requests.length;
-    (slow as unknown as () => void)();
+    slow.open?.();
 
     expect(await folding).toBe('folded');
     expect(w.files.requests.filter(({ op }) => op === 'refresh')).toHaveLength(3);
