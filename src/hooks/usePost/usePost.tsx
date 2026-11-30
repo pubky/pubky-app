@@ -289,10 +289,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
       setContent('');
       setTags([]);
       setAttachments([]);
-      toast({
-        title: 'Reply posted',
-        dismissButton: true,
-      });
+      toast({ title: 'Reply posted' });
       onSuccess?.(createdPostId);
     } catch (err) {
       Logger.error('[usePost] Failed to submit reply:', err);

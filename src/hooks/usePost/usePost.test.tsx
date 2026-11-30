@@ -395,12 +395,7 @@ describe('usePost', () => {
       expect(result.current.content).toBe('');
       expect(result.current.tags).toEqual([]);
       expect(result.current.attachments).toEqual([]);
-      expect(vi.mocked(toast)).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: 'Reply posted',
-          dismissButton: true,
-        }),
-      );
+      expect(vi.mocked(toast)).toHaveBeenCalledWith({ title: 'Reply posted' });
       expect(mockOnSuccess).toHaveBeenCalled();
       expect(result.current.isSubmitting).toBe(false);
     });

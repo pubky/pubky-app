@@ -41,7 +41,7 @@ export function DialogWelcome() {
       return null;
     }
   }, [currentUserPubky]);
-  const { copyToClipboard } = useCopyToClipboard();
+  const { copyToClipboard } = useCopyToClipboard({ kind: 'pubky' });
 
   // Don't render if conditions aren't met
   if (!userDetails || !currentUserPubky) {
