@@ -33,7 +33,7 @@ import {
   unknownRuns,
   withApplied,
 } from './savedIndex.known';
-import { markKey, names, namesOf, scopeId, scopeOf } from './store.helpers';
+import { deletedState, joinedState, markKey, names, namesOf, scopeId, scopeOf } from './store.helpers';
 import type {
   Committed,
   HighWater,
@@ -345,7 +345,10 @@ interface Applied<D> {
   change: StoreChange;
 }
 
-/** The checks one load makes, by homeserver and mark, each made once: `null` for one that could not be made. */
+/**
+ * The checks one load or fold makes, each made once per homeserver, mark and the epoch the store named the log by when
+ * it was asked: an answer speaks of that log only. `null` for one that could not be made.
+ */
 type Checks = Map<string, Promise<boolean | null>>;
 
 /** The highest of the marks, the first by key among equal cursors; `null` for none. */
@@ -493,9 +496,9 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     return sealed.length;
   }
 
-  /** Whether the live log holds the mark, asked once per load. */
-  function check(checks: Checks, homeserver: string, mark: HighWater): Promise<boolean | null> {
-    const key = JSON.stringify([homeserver, markKey(mark)]);
+  /** Whether the live log holds the mark, asked once per homeserver, epoch and mark. */
+  function check(checks: Checks, homeserver: string, epoch: Epoch, mark: HighWater): Promise<boolean | null> {
+    const key = JSON.stringify([homeserver, epoch, markKey(mark)]);
     let known = checks.get(key);
     if (known === undefined) {
       known = params.markHolds(homeserver, mark).catch((error: unknown) => {
@@ -515,7 +518,9 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
    * is checked with them, so what the store holds merges only into a log it was read from: when it does not hold, the
    * store drops what it holds of the homeserver under a new name. A file whose mark does not hold, or names no event,
    * was read from a log a restore replaced, and its runs of the homeserver are left out, as are those of a check that
-   * cannot be made. The names of the files whose runs apply are joined: names label a log, the marks are the evidence.
+   * cannot be made. Every answer is keyed by the epoch the plan read, which the commit states: a restore found since
+   * refuses it, and the plan after it asks again. The names of the files whose runs apply are joined: names label a
+   * log, the marks are the evidence.
    */
   async function plansOf(models: readonly IndexFileModel<D>[], homeservers: ReadonlySet<string>, checks: Checks) {
     const plans = new Map<string, LogPlan>();
@@ -538,8 +543,8 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       const adoptedKey = adopted === null ? null : markKey(adopted);
       const asked = [...marks].filter(([key]) => key !== ownKey && key !== adoptedKey);
       const [ownHolds, ...answers] = await Promise.all([
-        own === null || asked.length === 0 ? true : check(checks, homeserver, own),
-        ...asked.map(([, { mark }]) => check(checks, homeserver, mark)),
+        own === null || asked.length === 0 ? true : check(checks, homeserver, state.epoch, own),
+        ...asked.map(([, { mark }]) => check(checks, homeserver, state.epoch, mark)),
       ]);
       const apply = new Set<string>();
       const pending = new Set<string>();
@@ -622,6 +627,17 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     return { batch, kept, change: { scopes, seeds } };
   }
 
+  /**
+   * The names of the log a commit of the plans applied runs of the homeserver under, as the plan read them: a restore
+   * found after the commit names another log, which the files never held.
+   */
+  function appliedNames(plans: ReadonlyMap<string, LogPlan>, homeserver: string): Epoch[] {
+    const plan = plans.get(homeserver);
+    if (plan === undefined) return [];
+    const from = plan.drop === null ? plan.state : deletedState(plan.state, plan.drop);
+    return namesOf(plan.join.reduce(joinedState, from));
+  }
+
   /** Whether the plans apply the file, leave some of its runs for later, or keep none of it. */
   function statusOf(model: IndexFileModel<D>, plans: ReadonlyMap<string, LogPlan>): 'applied' | 'pending' | 'refuted' {
     const parts = new Set([...model.homeservers, ...model.runs].map(({ homeserver }) => homeserver));
@@ -683,8 +699,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         for (const run of kept.flatMap(({ runs }) => runs))
           runsOf.set(scopeId(run), [...(runsOf.get(scopeId(run)) ?? []), run]);
         for (const [id, runs] of runsOf) {
-          const logNames = namesOf(await store.readHomeserverState(runs[0].homeserver));
-          base[id] = withApplied(base[id], logNames, stamp, mergeRuns(runs).coverage);
+          base[id] = withApplied(base[id], appliedNames(plans, runs[0].homeserver), stamp, mergeRuns(runs).coverage);
         }
       }
       const status = models.map((model) => statusOf(model, plans));
@@ -1191,7 +1206,8 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
                 outcome.ignored += 1;
                 continue;
               }
-              // The packs of one fold give one mark per homeserver, mostly that of `hot`: the workers share its checks.
+              // The packs of one fold give one mark per homeserver, mostly that of `hot`: they share the load's answers
+              // while the store names the log they were asked under.
               const applied = await applyFiles([pack.model], read.checks, base);
               outcome.ignored += applied.refused;
               outcome.loaded += applied.applied.length;

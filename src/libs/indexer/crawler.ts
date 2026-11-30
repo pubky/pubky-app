@@ -468,7 +468,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     const shared = backfillChecks.get(homeserver);
     const fresh = shared !== undefined && names(state, shared.epoch) && now() - shared.at < options.backfillCheckMs;
     if (fresh) {
-      ctx.epochs.set(homeserver, state.epoch);
+      ctx.epochs.set(homeserver, shared.epoch);
       ctx.clocks.set(homeserver, state.clock);
       ctx.checked.set(homeserver, Promise.resolve(true));
     }

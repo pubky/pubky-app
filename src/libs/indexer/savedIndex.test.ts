@@ -26,6 +26,7 @@ import type { Cursor, Entry, Run } from './indexer.types';
 import { decodeIndexFile, encodeIndexFile, type IndexFileModel, type ReviveData } from './indexFile';
 import { createIndexSealer } from './indexSealer';
 import { createMemoryStore } from './memoryStore';
+import { mergeRuns } from './merge';
 import { fakeTime } from './runtime.fixtures';
 import { DEFAULT_RUNTIME_OPTIONS, type IndexerRuntime, type IndexSealer, type RuntimeOptions } from './runtime.types';
 import {
@@ -153,6 +154,9 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
         packs: rest,
       };
     },
+    /** `hot` and the deltas alone, then the packs, as the runtime calls them apart. */
+    loadFirst: () => saved.load(() => undefined),
+    loadPacks: () => saved.loadPacks(() => undefined),
     flush: (mayFold = true) => saved.flush(mayFold),
     restart: () => {
       saved = make();
@@ -1251,6 +1255,71 @@ describe('saved index folder', () => {
     expect(again).toMatchObject({ loaded: 1 + packs.length, pending: 0 });
     expect(requestsSince(w.files, from).filter((request) => request.startsWith('read p/'))).toHaveLength(packs.length);
     expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
+  });
+
+  it('applies no pack on a check made before a restore the crawl found meanwhile, and serves nothing it removed', async () => {
+    const w = world(undefined, 30);
+    const a = device(w, 'wa', { limits: PACKED });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    const backup = w.network.headOf('hs1');
+    // carol writes past the backup and a folds again, so carol's pack carries the post with a mark past the backup.
+    const lost = postPath(10 * HOUR_MS);
+    w.network.putJson('carol', lost, { text: 'lost in the restore' });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    // b read hs1 itself past the files' marks and loads `hot`; its packs come later.
+    w.network.putJson('bob', postPath(11 * HOUR_MS), { text: 'bob after' });
+    const b = device(w, 'wb', { limits: PACKED });
+    await b.sync();
+    await b.loadFirst();
+
+    // hs1 goes back to the backup and regrows past the old cursors; b's next sync finds the restore first.
+    w.network.rollback('hs1', backup);
+    for (let k = 20; w.network.headOf('hs1') <= backup + BigInt(40); k += 1) {
+      w.network.putJson('bob', postPath(k * HOUR_MS), { text: `after the restore ${k}` });
+    }
+    await b.sync();
+    await b.loadPacks();
+    expect((await served(b.store, 'carol', 'hs1', ACTIVITY)).has(lost)).toBe(false);
+    await b.sync();
+
+    expect((await served(b.store, 'carol', 'hs1', ACTIVITY)).has(lost)).toBe(false);
+    expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
+    await expectTruthful(b.store, w.network, 'after the packs');
+  });
+
+  it('never counts what a load applied as shared under the log of a restore found right after its commit', async () => {
+    const w = world();
+    const a = device(w, 'wa');
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    const inner = createMemoryStore<Post>();
+    let restoreNext = false;
+    const store: IndexStore<Post> = {
+      ...inner,
+      commit: async (batch) => {
+        const committed = await inner.commit(batch);
+        if (restoreNext && (batch.applyRuns ?? []).length > 0) {
+          restoreNext = false;
+          const { epoch } = await inner.readHomeserverState('hs1');
+          await inner.commit({ deleteHomeservers: [{ homeserver: 'hs1', epoch: restoreEpoch(epoch, NOW) }] });
+        }
+        return committed;
+      },
+    };
+    const b = device(w, 'wb', { store });
+    restoreNext = true;
+    await b.loadFirst();
+    await b.sync();
+
+    expect(await b.flush(false)).toBe('delta');
+    // The files hold those runs under the old log only: the delta carries every scope whole.
+    const delta = await decoded(w.files, deltaPath(FOLDER, 'wb'));
+    for (const scope of await inner.listScopes()) {
+      const runs = delta.runs.filter((run) => scopeId(run) === scopeId(scope));
+      expect(mergeRuns(runs).coverage, scopeId(scope)).toEqual(await inner.readCoverage(scope));
+    }
   });
 
   it('leaves files whose check comes back empty pending, keeping the store, and loads them once it answers', async () => {
