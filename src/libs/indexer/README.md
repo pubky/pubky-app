@@ -177,7 +177,7 @@ backfill at most every 30 s unless forced, and a backfill's restore check reused
 
 ## Saved index
 
-The index also lives in a folder of the user's own storage, `<transport index root>/5/g<tag>/`, the tag the first five
+The index also lives in a folder of the user's own storage, `<transport index root>/6/g<tag>/`, the tag the first five
 hex digits of the SHA-256 of the domain's sorted group ids, so a deploy reading other groups keeps its own folder:
 
 - `hot`, shared: every member with hop and homeserver, each homeserver's epoch and mark, the pack directory and the
@@ -188,8 +188,8 @@ hex digits of the SHA-256 of the domain's sorted group ids, so a deploy reading 
   doubles past a 512 KB mean pack, halves under 128 KB, and drops to none under half of `hot`'s bound.
 - `d/<writer>`, one per device: what changed in its store since its changes were last folded.
 
-Files are gzipped positional JSON (`indexFile.ts`, format version 5), records with their data and hash, each payload
-checked by the domain's `reviveData`. A change in what a build verifies before it stores is a format change, and so a
+Files are gzipped positional JSON (`indexFile.ts`, format version 6), records with their data and hash, each payload
+checked by the domain's `reviveData`. A change in what a build verifies or guarantees before it stores is a format change, and so a
 new folder; a folder of another version is never read, written or deleted. A load reads `hot` and the deltas, applies
 `hot` alone first, then the deltas, then fetches the packs four at a time. Planning a load (`savedIndex.plan.ts`) is
 pure: from the store's view, the files' marks and the verdicts, per homeserver, which runs apply and whether the store's
