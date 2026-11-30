@@ -517,6 +517,24 @@ describe('createIndexerRuntime forget', () => {
     await runtime.ensureUser('carol');
     expect(crawlOrder(state.reads.slice(before))).toEqual(['carol']);
   });
+
+  it('deletes nothing from the shared store when a tab that does not crawl forgets', async () => {
+    const w = world();
+    const tabs = createTabs();
+    const first = runtimeOf(w, tabs.join());
+    const second = runtimeOf(w, tabs.join());
+    first.runtime.start('alice');
+    second.runtime.start('alice');
+    await settle();
+    await first.runtime.ensureUser('carol');
+    const before = (await w.store.listScopes()).map(scopeId);
+
+    await second.runtime.forget({ users: ['carol'] });
+    await w.time.advance(DEBOUNCE);
+
+    expect((await w.store.listScopes()).map(scopeId)).toEqual(before);
+    expect(before.some((id) => id.includes('carol'))).toBe(true);
+  });
 });
 
 describe('createIndexerRuntime changes', () => {

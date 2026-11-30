@@ -174,8 +174,9 @@ export interface IndexerRuntime {
    */
   backfill(author: string, group: string, pages: number, options?: { force?: boolean }): Promise<BackfillResult | null>;
   /**
-   * Deletes what `ensureUser` or `ensureLeaf` loaded and lets the next such call load it again. The domain groups of
-   * the seed's scope members are kept. Every tab hears it as a change listing the scopes in `forgotten`.
+   * Lets the next `ensureUser` or `ensureLeaf` of these load them again, and in the tab that crawls deletes what they
+   * loaded, but the domain groups of the seed's scope members. Every tab hears a deletion as a change listing the scopes
+   * in `forgotten`.
    */
   forget(target: { users?: readonly string[]; leaves?: readonly LeafRequest[] }): Promise<void>;
   /**

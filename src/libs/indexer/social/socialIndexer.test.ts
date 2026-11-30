@@ -6,7 +6,7 @@ import { FakeNetwork } from '../fakeNetwork';
 import { IndexerNotStartedError } from '../indexer.errors';
 import { decodeIndexFile } from '../indexFile';
 import { createMemoryStore } from '../memoryStore';
-import { fakeTime, settle } from '../runtime.fixtures';
+import { createTabs, fakeTime, settle } from '../runtime.fixtures';
 import type { RuntimeOptions } from '../runtime.types';
 import type { IndexStore } from '../store.types';
 import type { IndexerTransport } from '../transport.types';
@@ -776,6 +776,40 @@ describe('createSocialIndexer', () => {
     await indexer.ensureUser(BRAN);
     expect(indexer.view().profile(BRAN)).toMatchObject({ name: 'Bran' });
     expect(indexer.view().membershipOf(CLEO)).toBeNull();
+  });
+
+  it('loads a user again when the crawling tab forgets them while another tab still shows them', async () => {
+    const { network, store, time } = socialWorld({ hops: 0 });
+    const tabs = createTabs();
+    const tabOf = (maxVisitedUsers: number) => {
+      const indexer = createSocialIndexer({
+        transport: network,
+        store,
+        now: () => time.clock.now,
+        schedule: time.schedule,
+        coordination: tabs.join(),
+        options: { crawler: { hops: 0 }, maxVisitedUsers, verifyView: true },
+      });
+      made.push(indexer);
+      return indexer;
+    };
+    const crawling = tabOf(1);
+    const other = tabOf(50);
+    crawling.start(ALICE);
+    other.start(ALICE);
+    await crawling.whenSynced();
+    await other.ensureUser(BRAN);
+    await crawling.ensureUser(BRAN);
+
+    // Past its own cap, the crawling tab forgets Bran, whom the other tab still shows.
+    await crawling.ensureUser(CLEO);
+    for (let turn = 0; turn < 4; turn += 1) {
+      await time.advance(DEBOUNCE);
+      await settle();
+    }
+
+    expect(other.view().membershipOf(BRAN)).toBe('visited');
+    expect((await store.listScopes()).some(({ author }) => author === BRAN)).toBe(true);
   });
 
   it('leaves an excluded user out of the view at once and of the scope at the next sync', async () => {

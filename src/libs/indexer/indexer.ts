@@ -587,6 +587,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     const leaves = target.leaves ?? [];
     for (const user of users) ensured.delete(userKey(user));
     for (const { author, group } of leaves) ensured.delete(leafKey(author, group));
+    // The store is shared: only the tab that crawls evicts from it, so a tab never takes what another one shows.
+    if (shared !== null && !state.leading) return;
     const { seed } = state;
     const members = seed === null ? new Map<string, number>() : await store.readScopeMembers(seed);
     const homeserverOf = async (user: string) => (await store.readUserHomeserver(user))?.homeserver ?? null;

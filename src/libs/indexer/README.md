@@ -80,7 +80,8 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 ## Runtime
 
 A run is started for a seed, or for `null` in visitor mode (on-demand loads only, every tab on its own). With
-coordination only the tab holding the lock crawls; the others forward their requests and hear its changes. While it
+coordination only the tab holding the lock crawls and deletes from the store; the others forward their requests, hear
+its changes and load again what it forgot while they show it. While it
 crawls, a start first loads the saved index, and the crawls wait for that load until it lands or `loadWaitMs` passes.
 Then the next queued request and a scope sync run side by side; leaf requests asked together run as one crawl. A fill
 starts as soon as a crawl commits a record whose file it lacks, and runs beside the crawls; a file that failed or

@@ -518,19 +518,27 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     }
   }
 
+  /** Loads again what another tab's forget evicted while this one still shows it: a tab forgets only for itself. */
   async function dropForgotten(): Promise<void> {
     const forgotten = pendingForgotten;
     pendingForgotten = [];
     for (const scope of forgotten) {
       // An activity scope may stay empty for a user who is loaded; the graph says.
       if (scope.group === activityGroup || (await store.readCoverage(scope)).length > 0) continue;
-      if (scope.group === graphGroup) ensuredUsers.delete(scope.author);
-      else if (scope.group === profileGroup) ensuredProfiles.delete(scope.author);
-      else {
-        const key = JSON.stringify([scope.author, scope.group]);
-        ensuredPosts.delete(key);
-        ensuredFiles.delete(key);
-      }
+      const key = JSON.stringify([scope.author, scope.group]);
+      const leaf =
+        scope.group === profileGroup
+          ? ensuredProfiles.get(scope.author)
+          : (ensuredPosts.get(key) ?? ensuredFiles.get(key));
+      const load =
+        scope.group === graphGroup
+          ? ensuredUsers.has(scope.author)
+            ? runtime.ensureUser(scope.author)
+            : null
+          : leaf === undefined
+            ? null
+            : runtime.ensureLeaf(leaf);
+      if (load !== null) void loadedThen(load, null).catch(() => undefined);
     }
   }
 
