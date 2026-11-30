@@ -6,6 +6,7 @@ import {
   emptyExport,
   evictCoverage,
   homeserverStateOf,
+  joinedState,
   patchedState,
   readsCurrent,
   runsOfScope,
@@ -69,7 +70,7 @@ export function createMemoryStore<D>(): IndexStore<D> {
     const copy = structuredClone(batch);
     assertValidBatch(copy);
     const stateOfHomeserver = (homeserver: string) => homeserverStateOf(homeserverStates.get(homeserver));
-    if (!readsCurrent(copy.readAt, (homeserver) => stateOfHomeserver(homeserver).epoch)) return null;
+    if (!readsCurrent(copy.readAt, stateOfHomeserver)) return null;
 
     // Only a run that disagrees with a stored entry can still throw; the journal undoes what came before it.
     const writes = journal();
@@ -139,6 +140,9 @@ export function createMemoryStore<D>(): IndexStore<D> {
       homeserverStates.set(homeserver, deletedState(stateOfHomeserver(homeserver), epoch));
     }
     for (const { user, value } of copy.userHomeservers ?? []) userHomeservers.set(user, value);
+    for (const { homeserver, epoch } of copy.joinEpochs ?? []) {
+      homeserverStates.set(homeserver, joinedState(stateOfHomeserver(homeserver), epoch));
+    }
     for (const { homeserver, patch } of copy.homeserverStates ?? []) {
       homeserverStates.set(homeserver, patchedState(stateOfHomeserver(homeserver), patch));
     }

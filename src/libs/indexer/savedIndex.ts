@@ -1,7 +1,7 @@
 import type { StoreChange } from './crawler.types';
 import { compareCursors } from './cursor';
 import type { Domain } from './domain.types';
-import { type Epoch, newestEpoch, NO_EPOCH } from './epoch';
+import { type Epoch, newestEpoch, NO_EPOCH, restoreEpoch } from './epoch';
 import { IndexerAbortedError, IndexerError, IndexFileLockedError, InvalidIndexInputError } from './indexer.errors';
 import type { Cursor, Entry, Run } from './indexer.types';
 import {
@@ -26,8 +26,9 @@ import {
   unknownRuns,
   withApplied,
 } from './savedIndex.known';
-import { scopeId, scopeOf } from './store.helpers';
+import { names, namesOf, scopeId, scopeOf } from './store.helpers';
 import type {
+  HighWater,
   HomeserverState,
   IndexStore,
   ReadAt,
@@ -285,6 +286,19 @@ export interface SavedIndexParams<D> {
   /** Seals each file after it is compressed; a file that does not open is ignored, and a fold never overwrites it. */
   sealer?: IndexSealer;
   limits?: Partial<SavedIndexLimits>;
+  /**
+   * Whether the homeserver's live log still holds each mark (`Crawler.marksHold`): what tells a file read from the
+   * stored log under another name from one read before a restore.
+   */
+  marksHold: (homeserver: string, marks: readonly HighWater[]) => Promise<boolean[]>;
+}
+
+/** What a load keeps of one homeserver: the runs of the `live` names, joining `join`, after dropping to `drop`. */
+interface LogPlan {
+  state: HomeserverState;
+  live: Set<Epoch>;
+  join: Epoch[];
+  drop: Epoch | null;
 }
 
 export interface LoadOutcome {
@@ -402,12 +416,71 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
   }
 
   /**
-   * Merges files into the store in one commit. Per homeserver the newest epoch any of them or the store has wins
-   * (`epoch.ts`): runs read from another log are left out, and a store that read another log drops what it holds of
-   * the homeserver and takes the newest. Each dated record is a sample of its homeserver's clock, so the clock is rebuilt
-   * from what is applied. Files that contradict each other or the store are tried one by one, the refused ones
-   * ignored. With `base`, each scope the commit changed is known to hold what the files brought: the entries the
-   * commit stamped, over the files' ranges.
+   * Per homeserver of the files, which of their logs is the one stored, by evidence and not by name: a name is a cache
+   * of a past check. A file read under a name the store knows is read from its log. Another name is checked against the
+   * live log with the store's own mark: a mark the homeserver no longer holds is a restore after it, and a log whose
+   * mark holds is the stored one, whichever device named it. So two names of one log keep both sides' data and are
+   * joined, and only the side of a restore loses its runs: the files' that name the log before it, or the store's,
+   * which then drops what it holds of the homeserver. A homeserver never read takes the one name the files give it
+   * unchecked: its next restore check reads that mark. A check that cannot be made leaves that name's runs out.
+   */
+  async function plansOf(models: readonly IndexFileModel<D>[], homeservers: ReadonlySet<string>) {
+    const plans = new Map<string, LogPlan>();
+    for (const homeserver of homeservers) {
+      const state = await store.readHomeserverState(homeserver);
+      const marks = new Map<Epoch, HighWater[]>();
+      for (const model of models) {
+        for (const row of model.homeservers) {
+          if (row.homeserver !== homeserver || row.epoch === NO_EPOCH) continue;
+          marks.set(row.epoch, [...(marks.get(row.epoch) ?? []), ...(row.highWater === null ? [] : [row.highWater])]);
+        }
+      }
+      const known = namesOf(state);
+      const unknown = [...marks.keys()].filter((epoch) => !names(state, epoch));
+      const plan: LogPlan = { state, live: new Set(known), join: [], drop: null };
+      if (known.length === 0 && marks.size === 0) plan.live.add(NO_EPOCH);
+      if (unknown.length === 1 && known.length === 0) {
+        plan.live.add(unknown[0]);
+        plan.join.push(unknown[0]);
+      } else if (unknown.length > 0) {
+        const own = state.highWater === null ? [] : [state.highWater];
+        const asked = [...own, ...unknown.flatMap((epoch) => marks.get(epoch) ?? [])];
+        let held: boolean[] | null;
+        try {
+          held = await params.marksHold(homeserver, asked);
+        } catch {
+          held = null;
+        }
+        if (held !== null) {
+          const answers = held;
+          let at = own.length;
+          const holding = unknown.filter((epoch) => {
+            const count = marks.get(epoch)?.length ?? 0;
+            const ok = answers.slice(at, at + count).every(Boolean);
+            at += count;
+            return ok;
+          });
+          if (answers.slice(0, own.length).every(Boolean)) {
+            for (const epoch of holding) plan.live.add(epoch);
+            plan.join.push(...holding);
+          } else {
+            const fresh = newestEpoch(holding);
+            plan.live = new Set(holding);
+            plan.drop = fresh === NO_EPOCH ? restoreEpoch(state.epoch, now()) : fresh;
+            plan.join.push(...holding.filter((epoch) => epoch !== fresh));
+          }
+        }
+      }
+      plans.set(homeserver, plan);
+    }
+    return plans;
+  }
+
+  /**
+   * Merges files into the store in one commit, per homeserver only the runs read from the stored log (`plansOf`). Each
+   * dated record is a sample of its homeserver's clock, so the clock is rebuilt from what is applied. Files that
+   * contradict each other or the store are tried one by one, the refused ones ignored. With `base`, each scope the
+   * commit changed is known to hold what the files brought: the entries the commit stamped, over the files' ranges.
    */
   async function applyFiles(
     models: readonly IndexFileModel<D>[],
@@ -421,21 +494,24 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         ...runs.map(({ homeserver }) => homeserver),
       ]),
     );
-    const local = new Map<string, Epoch>();
-    for (const homeserver of homeservers) local.set(homeserver, (await store.readHomeserverState(homeserver)).epoch);
+    // A check reads the network: a restore or a first read committed meanwhile is planned for again.
+    let plans = await plansOf(models, homeservers);
+    for (let tries = 1; tries < 3; tries += 1) {
+      let moved = false;
+      for (const [homeserver, { state }] of plans) {
+        moved = moved || (await store.readHomeserverState(homeserver)).epoch !== state.epoch;
+      }
+      if (!moved) break;
+      plans = await plansOf(models, homeservers);
+    }
     const epochIn = (model: IndexFileModel<D>, homeserver: string) =>
       model.homeservers.find((row) => row.homeserver === homeserver)?.epoch ?? NO_EPOCH;
-    const target = new Map(
-      [...homeservers].map((homeserver): [string, Epoch] => [
-        homeserver,
-        newestEpoch([local.get(homeserver) ?? NO_EPOCH, ...models.map((model) => epochIn(model, homeserver))]),
-      ]),
-    );
-    const moved = [...target].filter(([homeserver, epoch]) => epoch !== local.get(homeserver));
+    const isLive = (model: IndexFileModel<D>, homeserver: string) =>
+      plans.get(homeserver)?.live.has(epochIn(model, homeserver)) ?? false;
     const kept = models.map((model) => ({
       ...model,
-      homeservers: model.homeservers.filter((row) => row.epoch === target.get(row.homeserver)),
-      runs: model.runs.filter((run) => epochIn(model, run.homeserver) === target.get(run.homeserver)),
+      homeservers: model.homeservers.filter((row) => isLive(model, row.homeserver)),
+      runs: model.runs.filter((run) => isLive(model, run.homeserver)),
     }));
     const scopes = [...new Map(kept.flatMap(({ runs }) => runs).map((run) => [scopeId(run), scopeOf(run)])).values()];
 
@@ -466,11 +542,11 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     const seeds = fileMembers.size > 0 && (await store.readScopeMembers(seed)).size === 0 ? [seed] : [];
     const batch: StoreBatch<D> = {
       // A restore found meanwhile voids what these files hold of that homeserver.
-      readAt: [...local].map(([homeserver, epoch]): ReadAt => ({ homeserver, epoch })),
-      // A homeserver never read takes the files' log; one read from another log drops what it read.
-      deleteHomeservers: moved.flatMap(([homeserver, epoch]) =>
-        local.get(homeserver) === NO_EPOCH ? [] : [{ homeserver, epoch }],
+      readAt: [...plans].map(([homeserver, { state }]): ReadAt => ({ homeserver, epoch: state.epoch })),
+      deleteHomeservers: [...plans].flatMap(([homeserver, { drop }]) =>
+        drop === null ? [] : [{ homeserver, epoch: drop }],
       ),
+      joinEpochs: [...plans].flatMap(([homeserver, { join }]) => join.map((epoch) => ({ homeserver, epoch }))),
       applyRuns: kept.flatMap(({ runs }) => runs),
       userHomeservers,
       homeserverStates: [
@@ -480,9 +556,6 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
           ),
         ),
         ...[...clocks].map(([homeserver, clock]) => ({ homeserver, patch: { clock } })),
-        ...moved.flatMap(([homeserver, epoch]) =>
-          local.get(homeserver) === NO_EPOCH ? [{ homeserver, patch: { epoch } }] : [],
-        ),
       ],
       ...(seeds.length > 0 ? { scopeMembers: [{ seed, members: fileMembers }] } : {}),
     };
@@ -508,8 +581,8 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       for (const run of kept.flatMap(({ runs }) => runs))
         runsOf.set(scopeId(run), [...(runsOf.get(scopeId(run)) ?? []), run]);
       for (const [id, runs] of runsOf) {
-        const epoch = target.get(runs[0].homeserver) ?? NO_EPOCH;
-        base[id] = withApplied(base[id], epoch, stamp, mergeRuns(runs).coverage);
+        const logNames = namesOf(await store.readHomeserverState(runs[0].homeserver));
+        base[id] = withApplied(base[id], logNames, stamp, mergeRuns(runs).coverage);
       }
     }
     return { applied: kept, refused: 0, change: { scopes, seeds } };

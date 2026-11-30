@@ -547,6 +547,47 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       await expect(store.deleteHomeserver('hs1', '-1')).rejects.toThrow(InvalidIndexInputError);
     });
 
+    it('joins another name to a stored log, keeping its data, and reads under any of its names until a deletion', async () => {
+      const store = fresh();
+      await store.patchHomeserverState('hs1', { epoch: 'c5.a', highWater: { cursor: c(2), author: 'alice' } });
+      await store.commit({ readAt: [{ homeserver: 'hs1', epoch: 'c5.a' }], applyRuns: [runOf(0, 2)] });
+
+      await store.commit({
+        readAt: [{ homeserver: 'hs1', epoch: 'c5.a' }],
+        joinEpochs: [{ homeserver: 'hs1', epoch: 'c4.b' }],
+      });
+
+      // Both devices take the newest of the names, whichever joined which.
+      expect(await store.readHomeserverState('hs1')).toEqual({
+        ...EMPTY_HOMESERVER_STATE,
+        epoch: 'c4.b',
+        aliases: ['c5.a'],
+        highWater: { cursor: c(2), author: 'alice' },
+      });
+      await expectScopeOf(store, META, [runOf(0, 2)]);
+      await store.commit({ readAt: [{ homeserver: 'hs1', epoch: 'c5.a' }], applyRuns: [runOf(2, 3)] });
+      await store.commit({ readAt: [{ homeserver: 'hs1', epoch: 'c4.b' }], applyRuns: [runOf(3, 4)] });
+      await store.commit({ readAt: [{ homeserver: 'hs1', epoch: 'c6.x' }], applyRuns: [runOf(4, 5)] });
+      await expectScopeOf(store, META, [runOf(0, 2), runOf(2, 3), runOf(3, 4)]);
+      await store.commit({ joinEpochs: [{ homeserver: 'hs1', epoch: 'c4.b' }] });
+      expect((await store.readHomeserverState('hs1')).aliases).toEqual(['c5.a']);
+
+      await store.deleteHomeserver('hs1', 'r7.c');
+      await store.commit({ readAt: [{ homeserver: 'hs1', epoch: 'c5.a' }], applyRuns: [runOf(0, 2)] });
+      expect(await store.readHomeserverState('hs1')).toEqual({ ...EMPTY_HOMESERVER_STATE, epoch: 'r7.c' });
+      await expectScopeOf(store, META, []);
+
+      // A homeserver never read takes the name it joins.
+      await store.commit({
+        readAt: [{ homeserver: 'hs2', epoch: '' }],
+        joinEpochs: [{ homeserver: 'hs2', epoch: 'c9.d' }],
+      });
+      expect(await store.readHomeserverState('hs2')).toEqual({ ...EMPTY_HOMESERVER_STATE, epoch: 'c9.d' });
+      await expect(store.commit({ joinEpochs: [{ homeserver: 'hs1', epoch: 'no' }] })).rejects.toThrow(
+        InvalidIndexInputError,
+      );
+    });
+
     it('exports scopes with the state of their homeservers, read together', async () => {
       const store = fresh();
       const hs2: RunMeta = { ...META, homeserver: 'hs2' };

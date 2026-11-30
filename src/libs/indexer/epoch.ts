@@ -1,9 +1,9 @@
 // A homeserver's epoch names the log a device read from it, so two devices holding the same epoch read the same log.
 // A device names it when it first reads the homeserver (`contactEpoch`), and names it anew when the log went back, a
-// restore (`restoreEpoch`); a saved index carries it, and a device that loads one takes the newest name it meets.
-// One log can get two names, as when two devices find the same restore. Newest is an order every device computes
-// alike, so they settle on one name: any restore's after any first contact, a later restore's after an earlier one,
-// and an earlier first contact's after a later one, since the device that read the homeserver first holds the most.
+// restore (`restoreEpoch`); a saved index carries it. One log can get two names, as when two devices read it first
+// apart: a check of the marks, not the names, says whether two names read one log, and a store keeps every name of
+// its log. Newest is an order every device computes alike, so the name files carry settles on one: any restore's after
+// any first contact, a later restore's after an earlier one, and an earlier first contact's after a later one.
 // `''` is a homeserver never read. A decimal string is an epoch an earlier release counted, ordered by its count
 // before any name, as that release compared them.
 

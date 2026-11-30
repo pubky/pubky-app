@@ -1,5 +1,4 @@
 import Dexie from 'dexie';
-import { type Epoch, NO_EPOCH } from './epoch';
 import type { Coverage, Cursor, Entry, MergedRuns, RecordEntry } from './indexer.types';
 import type { BulkScopeReader } from './readScopes';
 import {
@@ -9,6 +8,7 @@ import {
   emptyExport,
   evictCoverage,
   homeserverStateOf,
+  joinedState,
   patchedState,
   readsCurrent,
   runsOfScope,
@@ -19,6 +19,7 @@ import {
   withData,
 } from './store.helpers';
 import {
+  EMPTY_HOMESERVER_STATE,
   type HomeserverState,
   type IndexStore,
   type ScopeKey,
@@ -180,10 +181,9 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
     return db.transaction('rw', tables, async (): Promise<number | null> => {
       const stateOfHomeserver = async (homeserver: string) =>
         homeserverStateOf((await homeserverStates.get(homeserver))?.state);
-      const epochs = new Map<string, Epoch>();
-      for (const { homeserver } of copy.readAt ?? [])
-        epochs.set(homeserver, (await stateOfHomeserver(homeserver)).epoch);
-      if (!readsCurrent(copy.readAt, (homeserver) => epochs.get(homeserver) ?? NO_EPOCH)) return null;
+      const states = new Map<string, HomeserverState>();
+      for (const { homeserver } of copy.readAt ?? []) states.set(homeserver, await stateOfHomeserver(homeserver));
+      if (!readsCurrent(copy.readAt, (homeserver) => states.get(homeserver) ?? EMPTY_HOMESERVER_STATE)) return null;
       const stamp = Number((await meta.get(STAMP_KEY))?.value ?? '0') + 1;
       let stamped = false;
       for (const { homeserver, epoch } of copy.deleteHomeservers ?? []) {
@@ -237,6 +237,9 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
       }
       if (stamped) await meta.put({ key: STAMP_KEY, value: String(stamp) });
       await userHomeservers.bulkPut((copy.userHomeservers ?? []).map(({ user, value }) => ({ user, value })));
+      for (const { homeserver, epoch } of copy.joinEpochs ?? []) {
+        await homeserverStates.put({ homeserver, state: joinedState(await stateOfHomeserver(homeserver), epoch) });
+      }
       for (const { homeserver, patch } of copy.homeserverStates ?? []) {
         await homeserverStates.put({ homeserver, state: patchedState(await stateOfHomeserver(homeserver), patch) });
       }

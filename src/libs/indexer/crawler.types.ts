@@ -1,7 +1,7 @@
 import type { Schedule } from './concurrency';
 import type { Domain } from './domain.types';
 import type { Cursor } from './indexer.types';
-import type { IndexStore, ScopeKey } from './store.types';
+import type { HighWater, IndexStore, ScopeKey } from './store.types';
 import type { IndexerTransport, IndexFiles } from './transport.types';
 
 export interface CrawlerOptions {
@@ -211,6 +211,11 @@ export interface Crawler {
    * files only speed things up, and a load or save that fails runs again later.
    */
   indexFilesOf(user: string, files: IndexFiles, timeoutMs: number): IndexFiles;
+  /**
+   * Whether the homeserver's log still holds each mark: its author's newest event is at or past it, as the restore
+   * check reads it. A background read of each author's newest event; rejects when the homeserver cannot be read.
+   */
+  marksHold(homeserver: string, marks: readonly HighWater[], signal?: AbortSignal): Promise<boolean[]>;
   stats(): CrawlerStats;
   /** Calls `listener` with fresh stats after every change. Returns the unsubscribe function. */
   subscribe(listener: (stats: CrawlerStats) => void): () => void;

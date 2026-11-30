@@ -262,6 +262,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
             budget: options.fileBudgetBytes,
             expiryMs: options.writerExpiryMs,
             sealer: options.sealer,
+            marksHold: (homeserver, marks) => crawler.marksHold(homeserver, marks),
           }),
     );
     return savedIndex;

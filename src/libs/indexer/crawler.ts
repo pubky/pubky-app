@@ -39,7 +39,7 @@ import { IndexerError, InvalidIndexInputError } from './indexer.errors';
 import type { Cursor, Run } from './indexer.types';
 import { readForward } from './paging';
 import { foldEvents } from './run';
-import { scopeOf } from './store.helpers';
+import { names, scopeOf } from './store.helpers';
 import type { HighWater, StoreBatch } from './store.types';
 import type { IndexFiles } from './transport.types';
 
@@ -151,6 +151,19 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     // The clock went with the log: the times of the old cursors say nothing about the new ones.
     ctx.clocks.set(homeserver, []);
     ctx.unsaved.delete(homeserver);
+  }
+
+  async function marksHold(homeserver: string, marks: readonly HighWater[], signal?: AbortSignal) {
+    const ctx = contextOf(signal, 'background');
+    const newest = new Map<string, Cursor | null>();
+    for (const author of new Set(marks.map((mark) => mark.author))) {
+      const read = await reader(ctx, homeserver, allPaths, 1)([{ user: author, cursor: null }], true);
+      newest.set(author, read.length > 0 ? read[0].cursor : null);
+    }
+    return marks.map(({ author, cursor }) => {
+      const top = newest.get(author) ?? null;
+      return top !== null && top >= cursor;
+    });
   }
 
   /** Whether the homeserver may be crawled now: not failed, not backing off, checked for a restore. */
@@ -443,7 +456,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     // step right after another shares its check: a restore found meanwhile moved the epoch, refusing what it read.
     const state = await store.readHomeserverState(homeserver);
     const shared = backfillChecks.get(homeserver);
-    const fresh = shared !== undefined && shared.epoch === state.epoch && now() - shared.at < options.backfillCheckMs;
+    const fresh = shared !== undefined && names(state, shared.epoch) && now() - shared.at < options.backfillCheckMs;
     if (fresh) {
       ctx.epochs.set(homeserver, state.epoch);
       ctx.clocks.set(homeserver, state.clock);
@@ -493,6 +506,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
 
   return {
     indexFilesOf,
+    marksHold,
     syncScope,
     backfill,
     syncUsers,

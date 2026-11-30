@@ -49,9 +49,10 @@ The store also keeps each user's resolved homeserver, per-homeserver crawl state
 and clock) and the members of each scope. `commit` applies a whole batch atomically, and values
 are copied in and out, so callers never share objects with the store. A homeserver's high-water mark only
 rises. Its epoch names the log a device read from it (`epoch.ts`): the crawler names it at its first read of the
-homeserver and names it anew when it finds a restore, deleting everything stored for it. A batch names the epochs it
-read under, and changes nothing once one of them is over, so what an operation read before another one dropped the
-homeserver never comes back. `exportScopes` reads scopes together with their homeservers' states in one read, so a
+homeserver and names it anew when it finds a restore, deleting everything stored for it. A log can carry other names
+too, its aliases, joined once a check found they read it (`joinEpochs`); a deletion forgets them. A batch names the
+epochs it read under, and changes nothing once one of them no longer names the log, so what an operation read before
+another one dropped the homeserver never comes back. `exportScopes` reads scopes together with their homeservers' states in one read, so a
 run leaves the store only with the epoch of the log it was read from. Each commit that changes a scope, its entries,
 the data of one or its coverage, stamps it higher than any stamp before, and each entry it writes with the same
 stamp, which `commit` returns: what changed since any moment is exact, wherever it lies. `createMemoryStore` keeps it in memory, for tests and short-lived
@@ -365,7 +366,7 @@ crawls wait for that load until it lands or `loadWaitMs` (3 s, a few healthy rea
 with healthy files the first page needs no crawl, and a folder that hangs or fails delays the first sync by no more.
 A load that lands later merges with what the crawl wrote, and a load that applied anything starts a scope sync, which
 reads on from where the files leave the store. Where the crawl first read a homeserver meanwhile, it named that log
-itself, so the file's older name wins and what the crawl stored of that homeserver goes once, read again by that sync.
+itself; the files' name for it is joined to the crawl's once both marks hold, so neither side's runs go.
 Beside the crawls the packs arrive, four at a time, each reported as it lands: those whose version the directory
 names, its writer's clock reading, is not the one this store applied, so a writer whose clock runs ahead never hides a
 later pack. A sync that reads an author before their pack lands reads what the pack holds too; runs
@@ -377,12 +378,18 @@ window of the next sync is placed from the start.
 
 Each file carries every homeserver's epoch and mark exactly as read with its runs, one read of the store, so a restore
 committed while a save runs leaves the old runs under the old epoch and mark. An epoch names a log, so equal epochs on
-two devices mean the same log, whoever counted how many restores. One log can get two names, as when two devices find
-the same restore or read a homeserver first apart, and every device orders names alike (`epoch.ts`): any restore
-after any first read, a later restore after an earlier one, an earlier first read after a later one, since that
-device holds the most. Loading or folding, per homeserver the newest wins: runs read from another log are left out,
-and a store that read another log drops what it holds of that homeserver first, so a fold after a restore purges the
-old log from the shared files. The high-water marks still let the next sync catch a restore nobody saw yet. Files
+two devices mean the same log, whoever counted how many restores. A name is a cache of a past check, and the check is
+the evidence: one log gets two names when two devices, or a device and a file, read a homeserver first apart, and that
+costs no data. Loading or folding, a file whose name for a homeserver the store does not know is checked against the
+live log with the store's own mark (`Crawler.marksHold`, the restore check's read): a mark the homeserver no longer
+holds is a restore after it. When both hold, the file's runs merge with the store's and its name joins the store's
+names (`joinEpochs`), every name of the log reading it from then on; when the file's fails, the file was read before a
+restore and its runs of that homeserver are left out; when the store's fails, the store drops what it holds of that
+homeserver and takes the file's runs. A store that never read the homeserver takes the one name the files give it
+unchecked, its next restore check reading that mark; a check that cannot be made leaves that name's runs out of this
+load. The order every device gives names (`epoch.ts`) only picks which of a log's names files carry, the newest, so
+devices converge on one and later loads check nothing. The high-water marks still let the next sync catch a restore
+nobody saw yet. Files
 that could not be read, such as an account's before its session is restored, are read again after the next scope
 sync.
 

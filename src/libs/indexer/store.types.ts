@@ -31,9 +31,14 @@ export interface HomeserverState {
   highWater: HighWater | null;
   /**
    * Names the homeserver's log (`epoch.ts`): what was read before a deletion is not read under the epoch after it.
-   * `NO_EPOCH` until a batch names one.
+   * `NO_EPOCH` until a batch names one. The name files are written with: the newest of the log's names.
    */
   epoch: Epoch;
+  /**
+   * The log's other names, from a device or a file that read it apart and named it otherwise, which a check found to
+   * read this same log (`joinEpochs`). A batch read under any of them reads this log.
+   */
+  aliases: Epoch[];
   failure: FailureState | null;
   /** The homeserver's clock: its dated writes read so far, as `mergeClock` keeps them. A deletion empties it. */
   clock: TimeSample[];
@@ -42,6 +47,7 @@ export interface HomeserverState {
 export const EMPTY_HOMESERVER_STATE: Readonly<HomeserverState> = Object.freeze({
   highWater: null,
   epoch: NO_EPOCH,
+  aliases: [],
   failure: null,
   clock: [],
 });
@@ -56,6 +62,12 @@ export interface HomeserverPatch {
   epoch?: Epoch;
   failure?: FailureState | null;
   clock?: TimeSample[];
+}
+
+/** A name a check found to name the homeserver's stored log too. */
+export interface JoinEpoch {
+  homeserver: string;
+  epoch: Epoch;
 }
 
 /** The homeserver epoch a batch's reads of it were made under. */
@@ -74,18 +86,25 @@ export interface RecordData<D> {
 
 /**
  * Changes applied together by `commit`, in this order: homeserver deletions, evictions, runs, record data, then user
- * homeservers, homeserver state patches and scope members.
+ * homeservers, epoch joins, homeserver state patches and scope members.
  */
 export interface StoreBatch<D> {
   /**
-   * The epochs the batch's reads were made under. Unless each is still its homeserver's epoch, the batch changes
-   * nothing: what it read may predate a deletion.
+   * The epochs the batch's reads were made under. Unless each still names its homeserver's log, its epoch or one of
+   * its aliases, the batch changes nothing: what it read may predate a deletion.
    */
   readAt?: ReadAt[];
   /**
-   * Drops every scope stored under each homeserver and makes `epoch` its epoch, without a high-water mark or a clock.
+   * Drops every scope stored under each homeserver and makes `epoch` its epoch, without a high-water mark, a clock or
+   * other names.
    */
   deleteHomeservers?: Array<{ homeserver: string; epoch: Epoch }>;
+  /**
+   * Makes each `epoch` a name of its homeserver's stored log too, keeping everything stored: two names of one log cost
+   * no data. The homeserver's epoch becomes the newest of its names (`compareEpochs`), so devices that joined the same
+   * names write the same one; a homeserver never read takes it as its epoch.
+   */
+  joinEpochs?: JoinEpoch[];
   /** Forgets each scope's entries and coverage at or below the cutoff. */
   evictions?: Array<{ scope: ScopeKey; cutoff: Cursor }>;
   /** Merged into their scopes, in order. */

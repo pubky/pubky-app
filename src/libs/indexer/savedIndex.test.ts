@@ -18,7 +18,7 @@ import {
 } from './crawler.fixtures';
 import { CURSOR_ZERO } from './cursor';
 import type { Domain } from './domain.types';
-import { restoreEpoch } from './epoch';
+import { newestEpoch, restoreEpoch } from './epoch';
 import { FakeIndexFiles, FakeNetwork } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
 import { HomeserverUnreachableError, RateLimitedError } from './indexer.errors';
@@ -132,6 +132,7 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
       expiryMs: 30 * DAY_MS,
       sealer: options.sealer,
       limits: options.limits,
+      marksHold: crawler.marksHold,
     });
   let saved = make();
   return {
@@ -149,6 +150,17 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
       saved = make();
     },
   };
+}
+
+/** Counts the stream reads made of the network from now on. */
+function readsOf(network: FakeNetwork) {
+  const reads = { count: 0 };
+  const read = network.readEvents.bind(network);
+  network.readEvents = (request) => {
+    reads.count += 1;
+    return read(request);
+  };
+  return reads;
 }
 
 const sortedScopes = async (store: IndexStore<Post>) =>
@@ -220,6 +232,8 @@ async function versionTwoOf(w: World, store: IndexStore<Post>): Promise<Uint8Arr
     windowDays: 30,
     budget: Infinity,
     expiryMs: DAY_MS,
+    marksHold: createCrawler<Post>({ transport: w.network, store, domain: savedDomain, now: () => w.clock.now })
+      .marksHold,
   }).flush(true);
   const bytes = (await scratch.read(hotPath(FOLDER))) ?? new Uint8Array();
   const [, , ...rest] = JSON.parse(gunzipSync(bytes).toString('utf8')) as unknown[];
@@ -558,6 +572,7 @@ describe('saved index folder', () => {
       budget: Infinity,
       expiryMs: 30 * DAY_MS,
       limits: PACKED,
+      marksHold: b.crawler.marksHold,
     });
     const from = w.files.requests.length;
     await saved.load(() => undefined);
@@ -992,21 +1007,69 @@ describe('saved index folder', () => {
     expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
 
-  it('settles a device that read the homeserver before loading on the epoch of the device that read it first', async () => {
+  it('joins the name of a device that read the log first, keeping what this one read and reading nothing again', async () => {
     const w = world();
     const a = device(w, 'wa');
     await a.sync();
     expect(await a.flush()).toBe('folded');
     w.clock.now += HOUR_MS;
+    w.network.putJson('carol', postPath(10 * HOUR_MS), { text: 'only b read it' });
     const b = device(w, 'wb');
     await b.sync();
+    const own = (await b.store.readHomeserverState('hs1')).epoch;
+    const before = await everything(b.store);
+    const reads = readsOf(w.network);
 
     await b.load();
 
-    expect((await b.store.readHomeserverState('hs1')).epoch).toBe((await a.store.readHomeserverState('hs1')).epoch);
+    const theirs = (await a.store.readHomeserverState('hs1')).epoch;
+    expect(await b.store.readHomeserverState('hs1')).toMatchObject({ epoch: theirs, aliases: [own] });
+    expect(await everything(b.store)).toEqual(before);
+    // One check: the newest event of the author of each mark, both the same here.
+    expect(reads.count).toBe(1);
     expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
+  });
+
+  it('keeps both logs two devices named apart, and a fold after joining them writes one name', async () => {
+    const w = world();
+    const a = device(w, 'wa', { limits: { deltaFoldBytes: 1024 * 1024 } });
+    const b = device(w, 'wb', { limits: { deltaFoldBytes: 1024 * 1024 } });
+    await a.sync();
+    w.clock.now += HOUR_MS;
     await b.sync();
-    expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
+    w.network.putJson('bob', postPath(10 * HOUR_MS), { text: 'only a read it' });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    w.network.putJson('carol', postPath(11 * HOUR_MS), { text: 'only b read it' });
+    await b.sync();
+    expect(await b.flush(false)).toBe('delta');
+    const nameOf = async (store: IndexStore<Post>) => (await store.readHomeserverState('hs1')).epoch;
+    const [first, second] = [await nameOf(a.store), await nameOf(b.store)];
+    expect(first).not.toBe(second);
+
+    // A new device meets both names in one load: each mark holds, so neither file loses its runs.
+    const c = device(w, 'wc');
+    await c.load();
+    expect(await c.store.readHomeserverState('hs1')).toMatchObject({ epoch: first, aliases: [second] });
+    expect(await servedAll(c.store, USERS)).toEqual(truthOf(w.network, USERS));
+
+    await b.load();
+    expect(await nameOf(b.store)).toBe(first);
+    expect(await device(w, 'wb', { store: b.store, limits: { deltaFoldBytes: 0 } }).flush()).toBe('folded');
+    const hot = await decoded(w.files, hotPath(FOLDER));
+    expect(hot.homeservers).toMatchObject([{ homeserver: 'hs1', epoch: first }]);
+    // b's next delta carries the name too, and then every file names the log alike: a load checks nothing.
+    w.network.putJson('bob', postPath(12 * HOUR_MS), { text: 'after the fold' });
+    await b.sync();
+    expect(await b.flush(false)).toBe('delta');
+    expect((await decoded(w.files, deltaPath(FOLDER, 'wb'))).homeservers).toMatchObject([{ epoch: first }]);
+    const fresh = device(w, 'wf');
+    const reads = readsOf(w.network);
+    await fresh.load();
+    await a.load();
+    expect(reads.count).toBe(0);
+    expect(await servedAll(fresh.store, USERS)).toEqual(truthOf(w.network, USERS));
+    expect(await servedAll(a.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
 
   it('seals every file under its own path, and a device without the key neither reads nor overwrites it', async () => {
@@ -1354,7 +1417,60 @@ describe('saved index in the runtime', () => {
     c.gate.open();
   });
 
-  it('takes the log a late file names, and still finds the restore it hides', async () => {
+  it('keeps what a new device crawled when the load lands after its crawl named the log, reading nothing again', async () => {
+    const w = world();
+    const a = await savedDevice(w);
+    const theirs = (await a.store.readHomeserverState('hs1')).epoch;
+    a.runtime.stop();
+    const newest = postPath(10 * HOUR_MS);
+    w.network.putJson('carol', newest, { text: 'only the crawl read it' });
+    const { files, release } = heldHot(w);
+    const inner = createMemoryStore<Post>();
+    const carolsNewest = async () =>
+      (await served(inner, 'carol', 'hs1', ACTIVITY)).has(newest) ? 'served' : 'missing';
+    // What each commit leaves served, from the release on.
+    const seen: string[] = [];
+    let watching = false;
+    const store: IndexStore<Post> = {
+      ...inner,
+      commit: async (batch) => {
+        const stamp = await inner.commit(batch);
+        if (watching) seen.push(await carolsNewest());
+        return stamp;
+      },
+    };
+    const b = runtimeDevice(w, {}, store, files);
+    b.runtime.start('alice');
+    await b.time.advance(LOAD_WAIT_MS);
+    await until(() => b.runtime.status().lastSyncAt !== null, 'the first sync');
+    const own = (await b.store.readHomeserverState('hs1')).epoch;
+    expect(own).not.toBe(theirs);
+    expect(await carolsNewest()).toBe('served');
+    watching = true;
+    const reads = b.counts.reads.length;
+    const bodies = b.counts.bodies;
+
+    release();
+    await until(() => b.runtime.status().savedIndex?.loadedFiles === 1 && b.runtime.status().state === 'idle', 'load');
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen).not.toContain('missing');
+    const joined = newestEpoch([theirs, own]);
+    expect(await b.store.readHomeserverState('hs1')).toMatchObject({
+      epoch: joined,
+      aliases: [joined === own ? theirs : own],
+    });
+    expect(b.counts.bodies).toBe(bodies);
+    // Beside the check, the sync the load starts reads what any later sync reads, nothing from further back.
+    const after = b.counts.reads.slice(reads);
+    const restReads = after.filter(({ limit }) => limit !== 1);
+    await b.runtime.refresh();
+    expect(restReads).toHaveLength(
+      b.counts.reads.slice(reads + after.length).filter(({ limit }) => limit !== 1).length,
+    );
+    expect(await servedAll(b.store, USERS)).toEqual(liveAll(w));
+  });
+
+  it('drops a late file read before a restore, keeping everything the crawl read', async () => {
     const w = world();
     w.network.putJson('carol', postPath(HOUR_MS), { text: 'edited' });
     w.network.del('bob', postPath(HOUR_MS));
@@ -1368,20 +1484,16 @@ describe('saved index in the runtime', () => {
     await b.time.advance(LOAD_WAIT_MS);
     await until(() => b.runtime.status().lastSyncAt === NOW + LOAD_WAIT_MS, 'the first sync');
     expect(await servedAll(b.store, USERS)).toEqual(liveAll(w));
-    expect((await b.store.readHomeserverState('hs1')).epoch).not.toBe(epoch);
+    const own = (await b.store.readHomeserverState('hs1')).epoch;
+    expect(own).not.toBe(epoch);
+    const before = await everything(b.store);
 
     release();
-    // The file's name for the log is the older first read, so its runs and mark replace the crawl's, and the sync the
-    // load starts finds the log below that mark: a restore, everything read again.
+    // The file names the log otherwise and its mark is above the restored log's end: it was read before the restore.
     await until(() => b.runtime.status().savedIndex?.loadedFiles === 1 && b.runtime.status().state === 'idle', 'load');
-    const after = (await b.store.readHomeserverState('hs1')).epoch;
-    expect(after.startsWith('r')).toBe(true);
+    expect((await b.store.readHomeserverState('hs1')).epoch).toBe(own);
+    expect(await everything(b.store)).toEqual(before);
     expect(await servedAll(b.store, USERS)).toEqual(liveAll(w));
-    for (const scope of await b.store.listScopes()) {
-      expect((await headOf(b.store, scope)) ?? CURSOR_ZERO, scopeId(scope)).toBeLessThanOrEqual(
-        w.network.headOf('hs1'),
-      );
-    }
   });
 
   it('never erases data the device already has', async () => {

@@ -151,6 +151,7 @@ describe('crawler files fetched after the commit', () => {
         windowDays: 30,
         budget: Infinity,
         expiryMs: DAY_MS,
+        marksHold: crawlerOf(into).marksHold,
       });
     expect(await savedOf('w1', store).flush(true)).toBe('folded');
 

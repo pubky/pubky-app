@@ -222,6 +222,7 @@ describe('operations racing over one homeserver', () => {
       windowDays: 30,
       budget: Infinity,
       expiryMs: DAY_MS,
+      marksHold: crawler.marksHold,
     }).load(() => undefined);
     await crawler.syncScope('alice');
 
