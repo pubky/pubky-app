@@ -2912,24 +2912,6 @@ describe('HomeserverService', () => {
 
       const LIMITS = { maxBytes: 1024, timeoutMs: 20_000 };
 
-      it('resolves a user’s homeserver anonymously and reads an absent record as null', async () => {
-        mockState.getHomeserverOf.mockResolvedValueOnce({ z32: () => HOMESERVER_Z32 }).mockResolvedValueOnce(undefined);
-
-        await expect(HomeserverService.resolveIndexedUserHomeserver('alice')).resolves.toBe(HOMESERVER_Z32);
-        await expect(HomeserverService.resolveIndexedUserHomeserver('bob')).resolves.toBeNull();
-      });
-
-      it('rejects a failed lookup with an error kept out of Sentry', async () => {
-        mockState.getHomeserverOf.mockRejectedValue({ name: 'PkarrError', message: 'relay unreachable' });
-
-        const error = (await HomeserverService.resolveIndexedUserHomeserver('alice').catch(
-          (caught: unknown) => caught,
-        )) as AppError;
-
-        expect(error).toMatchObject({ service: ErrorService.Homeserver, category: ErrorCategory.Network });
-        expect(shouldDropAppErrorFromSentry(error)).toBe(true);
-      });
-
       it('reads one anonymous, non-live page for several users with their own cursors', async () => {
         mockState.currentSession = createMockSession();
         mockState.clientFetch.mockResolvedValue(

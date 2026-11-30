@@ -876,7 +876,7 @@ describe('createSocialIndexer', () => {
 
     // Nothing from a homeserver ever answers.
     const offline: IndexerTransport = {
-      resolveHomeserver: () => new Promise<string | null>(() => undefined),
+      resolveHomeserver: () => new Promise<never>(() => undefined),
       readEvents: () => new Promise(() => undefined),
       getPublic: () => new Promise(() => undefined),
       indexFiles: network.indexFiles,

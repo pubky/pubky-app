@@ -159,7 +159,7 @@ export interface SocialIndexer {
    * Resolves once everything was tried: the first scope sync of this run has settled and the fill after it ended,
    * failures included, and the view holds all of it. A visitor's resolves once the fill of what the store lacked
    * ended. It never waits on a homeserver that fails: answers say `syncing` until a sync reads what it holds, and
-   * `status()` names it (`failedHomeservers`, `bodiesFailing`).
+   * `status()` names it (`failedHomeservers`, `unresolvedUsers`, `bodiesFailing`).
    */
   whenSynced(): Promise<void>;
   /** Answers once `ready`; rejects with `IndexerNotStartedError` before `start` or after `stop`. */
@@ -405,7 +405,10 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   const isSettled = (status: RuntimeStatus) => firstSyncSettled && !status.bodiesPending;
   /** Settled, and nothing failed: the answers miss no record or file the index knows of. */
   const isComplete = (status: RuntimeStatus) =>
-    isSettled(status) && status.failedHomeservers.length === 0 && status.bodiesFailing.length === 0;
+    isSettled(status) &&
+    status.failedHomeservers.length === 0 &&
+    status.unresolvedUsers.length === 0 &&
+    status.bodiesFailing.length === 0;
 
   let markReady: () => void = () => undefined;
   let readyPromise = new Promise<void>((resolve) => {

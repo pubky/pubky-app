@@ -15,6 +15,7 @@ import type {
   IndexFileLock,
   IndexFiles,
   ReadEventsRequest,
+  ResolvedHomeserver,
 } from './transport.types';
 
 // Test-only: a scripted set of homeservers with the event stream semantics the crawler relies on.
@@ -200,6 +201,9 @@ export class FakeNetwork implements IndexerTransport {
   readonly reads: ReadLogEntry[] = [];
   private readonly homeservers = new Map<string, FakeHomeserver>();
   private readonly homeserverOf = new Map<string, string>();
+  /** Per user, the packet the resolvers serve: each `addUser` signs a new one, later than any before. */
+  private readonly packets = new Map<string, ResolvedHomeserver>();
+  private signed = 0;
   readonly indexFiles = new FakeIndexFiles();
 
   addHomeserver(homeserver: string): this {
@@ -214,10 +218,19 @@ export class FakeNetwork implements IndexerTransport {
     return this;
   }
 
+  /** Puts the user on the homeserver and publishes a packet naming it; called again, a move. */
   addUser(user: string, homeserver: string): this {
     this.server(homeserver);
     this.homeserverOf.set(user, homeserver);
+    this.signed += 1;
+    this.packets.set(user, { homeserver, signedAt: this.signed });
     return this;
+  }
+
+  /** The packet the resolvers serve for the user now, `null` for none. */
+  packetOf(user: string): ResolvedHomeserver | null {
+    const packet = this.packets.get(user);
+    return packet === undefined ? null : { ...packet };
   }
 
   put(user: string, path: string, bytes: Uint8Array = encodeJson(path)): Cursor {
@@ -324,8 +337,8 @@ export class FakeNetwork implements IndexerTransport {
     return new Map([...live].sort(([a], [b]) => comparePaths(a, b)));
   }
 
-  async resolveHomeserver(user: string): Promise<string | null> {
-    return this.homeserverOf.get(user) ?? null;
+  async resolveHomeserver(user: string): Promise<ResolvedHomeserver | null> {
+    return this.packetOf(user);
   }
 
   async readEvents(request: ReadEventsRequest): Promise<AuthoredStreamEvent[]> {

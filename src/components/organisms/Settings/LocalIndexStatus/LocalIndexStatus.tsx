@@ -40,6 +40,7 @@ function statusRows(status: RuntimeStatus): Row[] {
     ...stats.usersPerHop.map((users, hop): Row => [`Users at hop ${hop}`, String(users)]),
     ['Homeservers found', String(stats.homeserversSeen)],
     ['Homeservers failed', String(stats.homeserversFailed)],
+    ['Users not resolved', String(status.unresolvedUsers.length)],
     ['Lookups', String(stats.lookups)],
     ['Stream requests', String(stats.streamRequests)],
     ['File fetches', String(stats.bodyRequests)],

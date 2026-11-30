@@ -27,7 +27,6 @@ export const HOMESERVER_EVENT_STREAM_SUBSCRIBE_OPERATION = 'subscribeUserEventSt
 export const NEXUS_LOCAL_INDEX_OPERATION = 'queryLocalIndex';
 /** `operation` tags of the anonymous `HomeserverService` reads the local index crawls with; matched by a Sentry drop rule. */
 export const HOMESERVER_INDEX_READ_OPERATIONS = {
-  resolveHomeserver: 'resolveIndexedUserHomeserver',
   readEvents: 'readPublicEventPage',
   readFile: 'getPublicFileBytes',
 } as const;

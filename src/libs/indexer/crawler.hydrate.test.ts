@@ -36,7 +36,9 @@ async function setup() {
   await createCrawler({ transport: network, store: synced, domain: testDomain, now: () => NOW }).syncScope('alice');
   const store = createMemoryStore<Post>();
   await store.commit({ applyRuns: (await synced.exportRuns(SCOPE)).map(dataless) });
-  await store.commit({ userHomeservers: [{ user: 'alice', value: { homeserver: 'hs1', resolvedAt: NOW } }] });
+  await store.commit({
+    userHomeservers: [{ user: 'alice', value: { homeserver: 'hs1', signedAt: 1, resolvedAt: NOW } }],
+  });
   await store.commit({ scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }] });
   const fetched: string[] = [];
   const clock = { now: NOW };

@@ -253,7 +253,7 @@ describe('operations racing over one homeserver', () => {
       seed: 'alice',
       hops: 2,
       windowDays: 30,
-      members: [{ user: 'alice', hop: 0, homeserver: { homeserver: 'hs1', resolvedAt: NOW } }],
+      members: [{ user: 'alice', hop: 0, homeserver: { homeserver: 'hs1', signedAt: 1, resolvedAt: NOW } }],
       homeservers: [{ homeserver: 'hs1', epoch: before.epoch, highWater: before.highWater }],
       runs: await store.exportRuns({ author: 'alice', homeserver: 'hs1', group: GRAPH }),
     });
@@ -324,7 +324,7 @@ describe('operations racing over one homeserver', () => {
       seed: 'alice',
       hops: 2,
       windowDays: 30,
-      members: [{ user: 'alice', hop: 0, homeserver: { homeserver: 'hs1', resolvedAt: NOW } }],
+      members: [{ user: 'alice', hop: 0, homeserver: { homeserver: 'hs1', signedAt: 1, resolvedAt: NOW } }],
       // A restore's epoch, newer than any the store has, which would drop what it holds.
       homeservers: [
         {
@@ -487,7 +487,7 @@ describe('the restore check', () => {
           entry.kind === 'record' ? { ...entry, data: undefined } : entry,
         ),
       })),
-      userHomeservers: [{ user: 'alice', value: { homeserver: 'hs1', resolvedAt: NOW } }],
+      userHomeservers: [{ user: 'alice', value: { homeserver: 'hs1', signedAt: 1, resolvedAt: NOW } }],
       homeserverStates: [
         {
           homeserver: 'hs1',

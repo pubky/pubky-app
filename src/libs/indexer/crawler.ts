@@ -45,9 +45,8 @@ import { isLogName, isMarkEvent, isVerifiable, scopeOf } from './store.helpers';
 import type { HighWater, MarkVerdict, StoreBatch } from './store.types';
 import type { IndexFiles } from './transport.types';
 
-/** A run changes what is served when it brings entries or does not extend the stored top range. */
 const LOOKUP_CONCURRENCY = 8;
-/** How long a resolved homeserver is used before resolving the user again. */
+/** How long a stored resolution is used before asking the resolvers again. */
 const HOMESERVER_TTL_MS = 6 * 60 * 60 * 1000;
 /** Deadline of one homeserver lookup; past it the lookup fails like any other. */
 const LOOKUP_TIMEOUT_MS = 10 * 1000;
@@ -63,17 +62,10 @@ const changesServed = (run: Run<unknown>, storedHead: Cursor | null): boolean =>
 const sameMembers = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean =>
   a.size === b.size && [...b].every(([user, hop]) => a.get(user) === hop);
 
-/** A user's homeserver as resolved: the one served, and another a fresh lookup named, not read yet. */
-interface Resolution {
-  served: string | null;
-  named: string | null;
-}
-
-/** The users by the homeserver to read them on: the one `moving` names, else the one served. */
-function grouped(homeserverOf: ReadonlyMap<string, string | null>, moving: ReadonlyMap<string, string>) {
+/** The users by the homeserver they resolved to; a user who resolved to none is left out. */
+function grouped(homeserverOf: ReadonlyMap<string, string | null>) {
   const byHomeserver = new Map<string, string[]>();
-  for (const [user, served] of homeserverOf) {
-    const homeserver = moving.get(user) ?? served;
+  for (const [user, homeserver] of homeserverOf) {
     if (homeserver !== null) byHomeserver.set(homeserver, [...(byHomeserver.get(homeserver) ?? []), user]);
   }
   return byHomeserver;
@@ -101,7 +93,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   const seen = new Set<string>();
   const failed = new Set<string>();
   /** Lookups in flight by user, so operations running together resolve a user once. */
-  const lookups = new Map<string, Promise<Resolution>>();
+  const lookups = new Map<string, Promise<string | null>>();
   /** Per homeserver, the epoch and time of the last restore check a `backfill` made, which the next steps share. */
   const backfillChecks = new Map<string, { epoch: Epoch; at: number }>();
   const listeners = new Set<(stats: CrawlerStats) => void>();
@@ -352,8 +344,8 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     if (errors.length > 0) throw errors[0];
   }
 
-  /** The user's homeserver as resolved: the one served, and another a fresh lookup named instead (`lookUp`). */
-  async function resolve(ctx: OperationContext, user: string): Promise<Resolution> {
+  /** The user's homeserver (`lookUp`). */
+  async function resolve(ctx: OperationContext, user: string): Promise<string | null> {
     throwIfAborted(ctx.signal);
     let pending = lookups.get(user);
     if (pending === undefined) {
@@ -365,80 +357,47 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   }
 
   /**
-   * The homeserver stored for the user while fresh, else what the transport finds. A lookup proves nothing by itself:
-   * a resolver misses a record it cannot reach, and a stale record names a homeserver the user left. So a homeserver
-   * found before stays served, and another one the lookup names is only `named`, to read (`readFull`); a failed lookup
-   * or one that finds no record is asked again next time.
+   * The user's homeserver: the stored resolution while fresh, else the transport's answer, which the store keeps only
+   * when signed later than the stored one. A miss or a failed lookup is never stored: the stored resolution serves,
+   * the resolvers are asked again next time, and a user with none counts as unresolved.
    */
-  async function lookUp(user: string): Promise<Resolution> {
-    const cached = await store.readUserHomeserver(user);
-    const served = cached?.homeserver ?? null;
-    if (cached !== null && now() - cached.resolvedAt < HOMESERVER_TTL_MS) return { served, named: null };
+  async function lookUp(user: string): Promise<string | null> {
+    const stored = await store.readUserHomeserver(user);
+    if (stored !== null && now() - stored.resolvedAt < HOMESERVER_TTL_MS) return stored.homeserver;
     count('lookups');
-    let found: string | null;
     try {
-      found = await withDeadline(() => transport.resolveHomeserver(user), LOOKUP_TIMEOUT_MS, schedule);
+      const found = await withDeadline(() => transport.resolveHomeserver(user), LOOKUP_TIMEOUT_MS, schedule);
+      if (found === null) return stored?.homeserver ?? null;
+      const value = { homeserver: found.homeserver, signedAt: found.signedAt, resolvedAt: now() };
+      await store.commit({ userHomeservers: [{ user, value }] });
     } catch (error) {
       if (!(error instanceof IndexerError)) throw error;
-      return { served, named: null };
+      return stored?.homeserver ?? null;
     }
-    if (served !== null && found !== served) return { served, named: found };
-    await store.commit({ userHomeservers: [{ user, value: { homeserver: found, resolvedAt: now() } }] });
-    return { served: found, named: null };
+    // Read again: the store kept the newer of this answer and one another device or lookup stored meanwhile.
+    return (await store.readUserHomeserver(user))?.homeserver ?? null;
   }
 
-  /** Resolves the users: the homeserver served for each, and the users a lookup named another one for. */
+  /** The homeserver of each user, `null` for one unresolved, who is added to the operation's `unresolved`. */
   async function resolveAll(ctx: OperationContext, users: readonly string[]) {
     const resolved = await mapLimit(users, LOOKUP_CONCURRENCY, (user) => resolve(ctx, user));
     const homeserverOf = new Map<string, string | null>();
-    const moving = new Map<string, string>();
     users.forEach((user, i) => {
-      const { served, named } = resolved[i];
-      homeserverOf.set(user, served);
-      if (named !== null) moving.set(user, named);
-      for (const homeserver of [served, named]) if (homeserver !== null) seen.add(homeserver);
+      const homeserver = resolved[i];
+      homeserverOf.set(user, homeserver);
+      if (homeserver === null) ctx.unresolved.add(user);
+      else seen.add(homeserver);
     });
     changed();
-    return { homeserverOf, moving };
+    return homeserverOf;
   }
 
-  /** The heads of the user's full groups on the homeserver, as one string to compare. */
-  const fullHeads = async (user: string, homeserver: string) =>
-    JSON.stringify(
-      await Promise.all(
-        fullGroups.map(async ({ id }) =>
-          String(headOf(await store.readCoverage({ author: user, homeserver, group: id }))),
-        ),
-      ),
-    );
-
-  /**
-   * Reads the full groups of the users, each on the homeserver a lookup named for them or else the one served, every
-   * homeserver at once. A user is served on the named homeserver once its read brought events of theirs; a read there
-   * with none keeps the one served until the next lookup, and a failed one leaves the lookup to be asked again. The
-   * homeservers read whole.
-   */
-  async function readFull(
-    ctx: OperationContext,
-    homeserverOf: Map<string, string | null>,
-    moving: ReadonlyMap<string, string>,
-  ): Promise<Set<string>> {
-    const before = new Map<string, string>();
-    for (const [user, homeserver] of moving) before.set(user, await fullHeads(user, homeserver));
+  /** Reads the full groups of the users on their homeservers, every homeserver at once; the homeservers read whole. */
+  async function readFull(ctx: OperationContext, homeserverOf: ReadonlyMap<string, string | null>) {
     const read = new Set<string>();
-    await eachHomeserver(grouped(homeserverOf, moving), async (homeserver, users) => {
+    await eachHomeserver(grouped(homeserverOf), async (homeserver, users) => {
       if (await syncFull(ctx, homeserver, users)) read.add(homeserver);
     });
-    for (const [user, homeserver] of moving) {
-      if (!read.has(homeserver)) continue;
-      const moved = (await fullHeads(user, homeserver)) !== before.get(user);
-      // Read again: an operation beside this one may have read the events first and moved the user already.
-      const kept = (await store.readUserHomeserver(user))?.homeserver ?? null;
-      const value = { homeserver: moved ? homeserver : kept, resolvedAt: now() };
-      const scopes = moved ? fullGroups.map(({ id }) => ({ author: user, homeserver, group: id })) : [];
-      await commit({ userHomeservers: [{ user, value }] }, { scopes, seeds: [] });
-      homeserverOf.set(user, value.homeserver);
-    }
     return read;
   }
 
@@ -509,8 +468,8 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
         for (let hop = 0; frontier.length > 0; hop += 1) {
           counters.usersPerHop.push(frontier.length);
           changed();
-          const { homeserverOf, moving } = await resolving;
-          const served = grouped(homeserverOf, new Map());
+          const homeserverOf = await resolving;
+          const served = grouped(homeserverOf);
           const seedHomeserver = homeserverOf.get(seed) ?? null;
           // The window read needs no link, so a feed's newest posts do not wait for the hop's whole graph.
           const window = eachHomeserver(served, (homeserver, users) => syncWindow(ctx, homeserver, users));
@@ -528,7 +487,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
                 errors.push(error);
               }),
           );
-          const read = await readFull(ctx, homeserverOf, moving);
+          const read = await readFull(ctx, homeserverOf);
           const next =
             hop < options.hops ? await nextHop(frontier, homeserverOf, read, members, hop + 1, skipped, before) : [];
           // Lookups go to the resolvers, not the homeservers: the next hop's run while this hop's activity is read.
@@ -551,14 +510,14 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     const { value: members, ctx } = await operation(contextOf(signal, 'background'), traverse);
     throwIfAborted(signal);
     await publish(members, true);
-    return { members, failedHomeservers: [...ctx.failed] };
+    return { members, failedHomeservers: [...ctx.failed], unresolvedUsers: [...ctx.unresolved] };
   }
 
   async function syncUsers(users: readonly string[], signal?: AbortSignal): Promise<SyncOutcome> {
     const { ctx } = await operation(contextOf(signal), async (op) => {
-      const { homeserverOf, moving } = await resolveAll(op, [...new Set(users)]);
-      await readFull(op, homeserverOf, moving);
-      const served = grouped(homeserverOf, new Map());
+      const homeserverOf = await resolveAll(op, [...new Set(users)]);
+      await readFull(op, homeserverOf);
+      const served = grouped(homeserverOf);
       await eachHomeserver(served, (homeserver, batch) => syncNewest(op, homeserver, batch));
     });
     throwIfAborted(signal);
@@ -580,10 +539,10 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     const errors = leaves.map(leafError);
     const valid = leaves.filter((_, i) => errors[i] === null);
     const { ctx } = await operation(contextOf(signal), async (op) => {
-      const { homeserverOf } = await resolveAll(op, [...new Set(valid.map(({ author }) => author))]);
+      const homeserverOf = await resolveAll(op, [...new Set(valid.map(({ author }) => author))]);
       // One restore check per homeserver, before any leaf of it is read.
       const readable = new Set<string>();
-      for (const homeserver of grouped(homeserverOf, new Map()).keys()) {
+      for (const homeserver of grouped(homeserverOf).keys()) {
         if (await ready(op, homeserver)) readable.add(homeserver);
       }
       await Promise.all(

@@ -9,7 +9,7 @@ import { mergeRuns } from './merge';
 import { type KnownScopes, withApplied } from './savedIndex.known';
 import { appliesTo, belowOwn, type LogPlan, marksOf, outcomeOf, planOf, toVerify } from './savedIndex.plan';
 import { markKey, scopeId, scopeOf } from './store.helpers';
-import type { HighWater, IndexStore, MarkVerdict, ReadAt, StoreBatch, UserHomeserver } from './store.types';
+import type { HighWater, IndexStore, MarkVerdict, ReadAt, StoreBatch } from './store.types';
 import type { TimeSample } from './timeTable';
 
 /** Microseconds per millisecond, the unit a domain dates a path in and the one a clock keeps. */
@@ -132,16 +132,10 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark }: Appli
       homeservers: model.homeservers.filter((row) => appliesTo(model, row.homeserver, plans)),
       runs: model.runs.filter((run) => appliesTo(model, run.homeserver, plans)),
     }));
-    const userHomeservers: Array<{ user: string; value: UserHomeserver }> = [];
-    const newest = new Map<string, UserHomeserver>();
-    for (const { members } of kept) {
-      for (const { user, homeserver } of members) {
-        if (homeserver === null) continue;
-        const known = newest.get(user) ?? (await store.readUserHomeserver(user));
-        if (known === null || homeserver.resolvedAt > known.resolvedAt) newest.set(user, homeserver);
-      }
-    }
-    for (const [user, value] of newest) userHomeservers.push({ user, value });
+    // Another device's resolutions, which the store takes as it takes a lookup's: only one signed later replaces.
+    const userHomeservers = kept.flatMap(({ members }) =>
+      members.flatMap(({ user, homeserver }) => (homeserver === null ? [] : [{ user, value: homeserver }])),
+    );
     // Each dated record is a sample of its homeserver's clock, as if it had been read.
     const clocks = new Map<string, TimeSample[]>();
     for (const run of kept.flatMap(({ runs }) => runs)) {

@@ -1,7 +1,7 @@
 import type { StorageLock } from '@synonymdev/pubky';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { INDEXER_READ_TIMEOUT_MS, INDEXER_RECORD_MAX_BYTES } from '@/config/indexer';
-import { ClientErrorCode, RateLimitErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
+import { ClientErrorCode, RateLimitErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { HttpStatusCode } from '@/libs/http/http.types';
@@ -14,11 +14,13 @@ import {
 } from '@/libs/indexer';
 import type { Pubky } from '@/models/models.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
+import { resolveSignedHomeserver } from './indexer.pkarr';
 import { createIndexerTransport } from './indexer.transport';
+
+vi.mock('./indexer.pkarr', () => ({ resolveSignedHomeserver: vi.fn() }));
 
 vi.mock('@/services/homeserver/homeserver', () => ({
   HomeserverService: {
-    resolveIndexedUserHomeserver: vi.fn(),
     readPublicEventPage: vi.fn(),
     getPublicFileBytes: vi.fn(),
     listAll: vi.fn(),
@@ -45,19 +47,11 @@ describe('createIndexerTransport', () => {
   });
 
   describe('public reads', () => {
-    it('resolves a homeserver, and a malformed key as never resolving', async () => {
-      vi.mocked(HomeserverService.resolveIndexedUserHomeserver)
-        .mockResolvedValueOnce('hs')
-        .mockRejectedValueOnce(Err.validation(ValidationErrorCode.INVALID_INPUT, 'bad key', params));
+    it('resolves a homeserver through the relays, with the time its packet was signed', async () => {
+      vi.mocked(resolveSignedHomeserver).mockResolvedValue({ homeserver: 'hs', signedAt: 5 });
 
-      await expect(transport.resolveHomeserver('alice')).resolves.toBe('hs');
-      await expect(transport.resolveHomeserver('not-a-key')).resolves.toBeNull();
-    });
-
-    it('reports a failed lookup as unreachable, so the crawl keeps what it resolved before', async () => {
-      vi.mocked(HomeserverService.resolveIndexedUserHomeserver).mockRejectedValue(new Error('relay down'));
-
-      await expect(transport.resolveHomeserver('alice')).rejects.toBeInstanceOf(HomeserverUnreachableError);
+      await expect(transport.resolveHomeserver('alice')).resolves.toEqual({ homeserver: 'hs', signedAt: 5 });
+      expect(resolveSignedHomeserver).toHaveBeenCalledWith('alice', expect.arrayContaining([expect.any(String)]));
     });
 
     it('reads a page with string cursors and returns events with bigint cursors and their authors', async () => {

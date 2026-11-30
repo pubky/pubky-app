@@ -14,6 +14,7 @@ import {
   type ScopeKey,
   type ScopesExport,
   type StoreBatch,
+  type UserHomeserver,
 } from './store.types';
 import { mergeClock } from './timeTable';
 import type { AuthoredStreamEvent } from './transport.types';
@@ -35,6 +36,11 @@ export function assertValidBatch<D>(batch: StoreBatch<D>): void {
     ...(batch.homeserverStates ?? []).flatMap(({ patch }) => (patch.epoch === undefined ? [] : [patch.epoch])),
   ];
   for (const epoch of epochs) if (!isEpoch(epoch)) throw new InvalidIndexInputError(`epoch ${epoch} is not one`);
+  for (const { value } of batch.userHomeservers ?? []) {
+    if (!Number.isSafeInteger(value.signedAt) || !Number.isFinite(value.resolvedAt)) {
+      throw new InvalidIndexInputError(`resolution of ${value.homeserver} has no valid time`);
+    }
+  }
   for (const { cursor } of batch.recordData ?? []) {
     if (!isValidCursor(cursor)) throw new InvalidIndexInputError(`record cursor ${cursor} is out of range`);
   }
@@ -100,6 +106,15 @@ export function evictCoverage(coverage: readonly Range[], cutoff: Cursor): Cover
   return coverage
     .filter(({ head }) => head > cutoff)
     .map(({ tail, head }) => ({ tail: tail >= cutoff ? tail : cutoff, head }));
+}
+
+/**
+ * What a store keeps of two resolutions of one user: the packet signed later, a stale packet never replacing a newer
+ * one, whichever device or lookup brought it; an older or equal one only tells when the resolvers were last asked.
+ */
+export function newerResolution(stored: UserHomeserver | undefined, next: UserHomeserver): UserHomeserver {
+  if (stored === undefined || next.signedAt > stored.signedAt) return next;
+  return { ...stored, resolvedAt: Math.max(stored.resolvedAt, next.resolvedAt) };
 }
 
 /** The mark of a stream event: the event itself. */

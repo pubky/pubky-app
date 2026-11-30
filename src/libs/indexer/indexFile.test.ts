@@ -27,7 +27,7 @@ const FIXED: IndexFileModel<Body> = {
   hops: 2,
   windowDays: 30,
   members: [
-    { user: 'alice', hop: 0, homeserver: { homeserver: 'hs1', resolvedAt: 1699999999000 } },
+    { user: 'alice', hop: 0, homeserver: { homeserver: 'hs1', signedAt: 1699999998000000, resolvedAt: 1699999999000 } },
     { user: 'bob', hop: 1, homeserver: null },
   ],
   homeservers: [
@@ -67,9 +67,9 @@ const RUNS_JSON =
   '[[0,1,"graph","0","4","/follows/",[["bob","2",0],["carol","4",1]]],' +
   '[2,1,"activity","5","9","",[["/posts/1","9",0,"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",{"text":"hi"}]]]]';
 
-// The reference vector of format version 3, for a reader in any language: FIXED gunzipped.
+// The reference vector of format version 4, for a reader in any language: FIXED gunzipped.
 const FIXED_JSON =
-  '[3,"hot","w1",1700000000000,0,2,30,["alice","hs1","bob"],[[0,0,1,1699999999000],[2,1]],[[1,"r1700000000000.k3","9",2,"PUT","/pub/f/9","h9"]],' +
+  '[4,"hot","w1",1700000000000,0,2,30,["alice","hs1","bob"],[[0,0,1,1699999998000000,1699999999000],[2,1]],[[1,"r1700000000000.k3","9",2,"PUT","/pub/f/9","h9"]],' +
   `${RUNS_JSON},[4,[["w2",3]],[[1,2048,2,1699999990000]],[[1,"5"]]]]`;
 
 const isBody = (value: unknown): value is Body =>
@@ -147,7 +147,8 @@ function randomModel(rng: Rng): IndexFileModel<Body> {
     members: users.map((user, hop) => ({
       user,
       hop,
-      homeserver: rng() < 0.3 ? null : { homeserver: rng() < 0.2 ? null : 'hs1', resolvedAt: int(rng, 0, 2 ** 40) },
+      homeserver:
+        rng() < 0.3 ? null : { homeserver: 'hs1', signedAt: int(rng, 0, 2 ** 52), resolvedAt: int(rng, 0, 2 ** 40) },
     })),
     homeservers: [
       {
@@ -233,6 +234,8 @@ describe('index file codec', () => {
     ['a folded writer twice', (value) => (value[11] as unknown[][])[1].push(['w2', 1])],
     ['a pack of no shards', (value) => ((value[1] = 'pack'), (value[11] = [0, 0]))],
     ['a delta of no generation', (value) => ((value[1] = 'delta'), (value[11] = ['1', 0]))],
+    ['a member resolved to no homeserver', (value) => ((value[8] as unknown[][])[0][2] = null)],
+    ['a member resolution with no packet time', (value) => (value[8] as unknown[][])[0].splice(3, 1)],
   ])('rejects %s', async (_name, change) => {
     const value = fixedValue();
     change(value);
@@ -242,10 +245,10 @@ describe('index file codec', () => {
 
   it('rejects an unknown version with its own code', async () => {
     const value = fixedValue();
-    value[0] = 4;
+    value[0] = 5;
 
     await expect(decodeIndexFile(gzipJson(value))).rejects.toMatchObject({ code: 'unknown-version' });
-    await expect(decodeIndexFile(gzipJson([4]))).rejects.toMatchObject({ code: 'unknown-version' });
-    await expect(decodeIndexFile(gzipJson([2]))).rejects.toMatchObject({ code: 'unknown-version' });
+    await expect(decodeIndexFile(gzipJson([5]))).rejects.toMatchObject({ code: 'unknown-version' });
+    await expect(decodeIndexFile(gzipJson([3]))).rejects.toMatchObject({ code: 'unknown-version' });
   });
 });

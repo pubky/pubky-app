@@ -46,7 +46,7 @@ import type { IndexerTransport, IndexFiles, ReadEventsRequest } from './transpor
 const HOUR_MS = 60 * 60 * 1000;
 const PATHS: Record<string, string[]> = { [GRAPH]: [FOLLOWS], [ACTIVITY]: [POSTS, TAGS] };
 /** The folder of the test domain's groups: the first 5 hex digits of the SHA-256 of `activity,graph`. */
-const FOLDER = '3/gbb13a/';
+const FOLDER = '4/gbb13a/';
 const USERS = ['alice', 'bob', 'carol'];
 
 /** Polls with real timers: gzip runs outside the fake clock. */
@@ -868,6 +868,40 @@ describe('saved index folder', () => {
     const c = device(w, 'wc');
     await c.load();
     expect(await served(c.store, 'dave', 'hs1', ACTIVITY)).toEqual(w.network.liveOf('dave', [POSTS]));
+  });
+
+  it('takes another device’s member resolution only when its packet was signed later than the stored one', async () => {
+    const w = world();
+    w.network.addHomeserver('hs2');
+    const a = device(w, 'wa');
+    const b = device(w, 'wb');
+    await a.sync();
+    await a.flush();
+    // carol moves; only device b sees the packet that says so.
+    w.clock.now += 7 * HOUR_MS;
+    w.network.addUser('carol', 'hs2');
+    await b.sync();
+    await b.flush();
+    const b2 = await b.store.readUserHomeserver('carol');
+    expect(b2?.homeserver).toBe('hs2');
+
+    await a.load();
+    expect(await a.store.readUserHomeserver('carol')).toEqual(b2);
+
+    // A third device that holds the old packet only: its row, signed earlier, moves no one back.
+    const c = device(w, 'wc');
+    await c.store.commit({
+      userHomeservers: [{ user: 'carol', value: { homeserver: 'hs1', signedAt: 1, resolvedAt: w.clock.now } }],
+    });
+    await c.sync();
+    await c.flush(false);
+    expect((await decoded(w.files, `${FOLDER}d/wc`)).members.find(({ user }) => user === 'carol')?.homeserver).toEqual({
+      homeserver: 'hs1',
+      signedAt: 1,
+      resolvedAt: w.clock.now,
+    });
+    await b.load();
+    expect(await b.store.readUserHomeserver('carol')).toEqual(b2);
   });
 
   it('round trips each homeserver’s mark and records still waiting for their file, a new device naming the log', async () => {

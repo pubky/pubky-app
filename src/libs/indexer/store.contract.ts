@@ -178,7 +178,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       for (const conflicting of [tomb('a', 5), rec('a', 5, 'h2')]) {
         const batch: StoreBatch<Payload> = {
           applyRuns: [runWith(10, 12, [rec('b', 12)]), runWith(0, 10, [conflicting])],
-          userHomeservers: [{ user: 'alice', value: { homeserver: 'hs1', resolvedAt: 5 } }],
+          userHomeservers: [{ user: 'alice', value: { homeserver: 'hs1', signedAt: 3, resolvedAt: 5 } }],
         };
         await expect(store.commit(batch)).rejects.toThrow(InvalidIndexInputError);
       }
@@ -307,7 +307,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
 
     it('copies every other value on the way in and out', async () => {
       const store = fresh();
-      const user = { homeserver: 'hs1', resolvedAt: 5 };
+      const user = { homeserver: 'hs1', signedAt: 3, resolvedAt: 5 };
       const highWater = mark(9, 'alice');
       const members = new Map([['alice', 0]]);
       await store.commit({ userHomeservers: [{ user: 'alice', value: user }] });
@@ -326,7 +326,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       readState.failure = { failures: 1, retryAt: 1 };
       (await store.readScopeMembers('alice')).set('carol', 2);
 
-      expect(await store.readUserHomeserver('alice')).toEqual({ homeserver: 'hs1', resolvedAt: 5 });
+      expect(await store.readUserHomeserver('alice')).toEqual({ homeserver: 'hs1', signedAt: 3, resolvedAt: 5 });
       expect(await store.readHomeserverState('hs1')).toEqual({
         ...EMPTY_HOMESERVER_STATE,
         highWater: mark(9, 'alice'),
@@ -349,7 +349,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       await store.commit({ applyRuns: [runOf(0, 2)] });
       const batch: StoreBatch<Payload> = {
         deleteHomeservers: [{ homeserver: 'hs1', epoch: 'r5.a' }],
-        userHomeservers: [{ user: 'alice', value: { homeserver: 'hs1', resolvedAt: 5 } }],
+        userHomeservers: [{ user: 'alice', value: { homeserver: 'hs1', signedAt: 3, resolvedAt: 5 } }],
         homeserverStates: [{ homeserver: 'hs1', patch: { failure: { failures: 1, retryAt: 60 } } }],
         scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }],
       };
@@ -364,7 +364,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
 
       await store.commit({ ...batch, applyRuns: [runOf(2, 4)] });
       await expectScopeOf(store, META, [runOf(2, 4)]);
-      expect(await store.readUserHomeserver('alice')).toEqual({ homeserver: 'hs1', resolvedAt: 5 });
+      expect(await store.readUserHomeserver('alice')).toEqual({ homeserver: 'hs1', signedAt: 3, resolvedAt: 5 });
       expect((await store.readHomeserverState('hs1')).failure).toEqual({ failures: 1, retryAt: 60 });
       expect(await store.readScopeMembers('alice')).toEqual(new Map([['alice', 0]]));
     });
@@ -488,7 +488,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         deleteHomeservers: [{ homeserver: 'hs2', epoch: 'r5.b' }],
         applyRuns: [runOf(2, 4), runOf(2, 4, hs2)],
         recordData: [{ scope: hs2, path: 'a', cursor: c(2), data: { n: 7 } }],
-        userHomeservers: [{ user: 'alice', value: { homeserver: 'hs1', resolvedAt: 5 } }],
+        userHomeservers: [{ user: 'alice', value: { homeserver: 'hs1', signedAt: 3, resolvedAt: 5 } }],
         homeserverStates: [
           { homeserver: 'hs1', patch: { highWater: mark(4, 'alice') } },
           { homeserver: 'hs2', patch: { clock: [{ cursor: c(3), ms: 3, writer: 'alice' }] } },
@@ -668,14 +668,16 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       expect([after.homeservers.get('hs1')?.epoch, after.runs.size]).toEqual(['r6.b', 0]);
     });
 
-    it('stores user homeservers and scope members per key, the last write winning', async () => {
+    it('stores user homeservers and scope members per key, a scope member list the last write winning', async () => {
       const store = fresh();
 
       await store.commit({
-        userHomeservers: [{ user: 'bob', value: { homeserver: null, resolvedAt: 5 } }],
+        userHomeservers: [{ user: 'bob', value: { homeserver: 'hs1', signedAt: 2, resolvedAt: 5 } }],
         scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }],
       });
-      await store.commit({ userHomeservers: [{ user: 'carol', value: { homeserver: 'hs2', resolvedAt: 6 } }] });
+      await store.commit({
+        userHomeservers: [{ user: 'carol', value: { homeserver: 'hs2', signedAt: 4, resolvedAt: 6 } }],
+      });
       await store.commit({
         scopeMembers: [
           {
@@ -688,13 +690,13 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         ],
       });
 
-      expect(await store.readUserHomeserver('bob')).toEqual({ homeserver: null, resolvedAt: 5 });
-      expect(await store.readUserHomeserver('carol')).toEqual({ homeserver: 'hs2', resolvedAt: 6 });
+      expect(await store.readUserHomeserver('bob')).toEqual({ homeserver: 'hs1', signedAt: 2, resolvedAt: 5 });
+      expect(await store.readUserHomeserver('carol')).toEqual({ homeserver: 'hs2', signedAt: 4, resolvedAt: 6 });
       expect(await store.readUserHomeserver('dave')).toBeNull();
       expect(await store.readUserHomeservers(['carol', 'dave', 'bob'])).toEqual(
         new Map([
-          ['carol', { homeserver: 'hs2', resolvedAt: 6 }],
-          ['bob', { homeserver: null, resolvedAt: 5 }],
+          ['carol', { homeserver: 'hs2', signedAt: 4, resolvedAt: 6 }],
+          ['bob', { homeserver: 'hs1', signedAt: 2, resolvedAt: 5 }],
         ]),
       );
       expect(await store.readUserHomeservers([])).toEqual(new Map());
@@ -705,6 +707,23 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         ]),
       );
       expect(await store.readScopeMembers('bob')).toEqual(new Map());
+    });
+
+    it('keeps the resolution signed later, an older or equal one only moving the time it was asked', async () => {
+      const store = fresh();
+      const at = (homeserver: string, signedAt: number, resolvedAt: number) => ({
+        user: 'bob',
+        value: { homeserver, signedAt, resolvedAt },
+      });
+
+      await store.commit({ userHomeservers: [at('hs2', 20, 100)] });
+      await store.commit({ userHomeservers: [at('hs1', 10, 200)] });
+      expect(await store.readUserHomeserver('bob')).toEqual({ homeserver: 'hs2', signedAt: 20, resolvedAt: 200 });
+      await store.commit({ userHomeservers: [at('hs2', 20, 150)] });
+      expect(await store.readUserHomeserver('bob')).toEqual({ homeserver: 'hs2', signedAt: 20, resolvedAt: 200 });
+      // Two in one batch: the later packet wins whichever comes first.
+      await store.commit({ userHomeservers: [at('hs3', 30, 250), at('hs1', 11, 300)] });
+      expect(await store.readUserHomeserver('bob')).toEqual({ homeserver: 'hs3', signedAt: 30, resolvedAt: 300 });
     });
 
     it(`equals the pure merge after every run of two scopes applied in any order (${options.seeds} seeds)`, async () => {

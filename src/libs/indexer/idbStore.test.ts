@@ -179,7 +179,7 @@ describe('createIdbStore', () => {
     };
     await first.commit({
       applyRuns: [runOf(0, 2), run],
-      userHomeservers: [{ user: 'alice', value: { homeserver: 'hs1', resolvedAt: 5 } }],
+      userHomeservers: [{ user: 'alice', value: { homeserver: 'hs1', signedAt: 3, resolvedAt: 5 } }],
       homeserverStates: [
         {
           homeserver: 'hs1',
@@ -206,7 +206,7 @@ describe('createIdbStore', () => {
     ]);
     expect(scope.trusted?.tail === big && scope.trusted.head === MAX_CURSOR).toBe(true);
     expect(await second.listScopes()).toEqual([META]);
-    expect(await second.readUserHomeserver('alice')).toEqual({ homeserver: 'hs1', resolvedAt: 5 });
+    expect(await second.readUserHomeserver('alice')).toEqual({ homeserver: 'hs1', signedAt: 3, resolvedAt: 5 });
     expect(await second.readHomeserverState('hs1')).toEqual({
       ...EMPTY_HOMESERVER_STATE,
       highWater: { cursor: MAX_CURSOR, author: 'alice', event: { type: 'DEL', path: 'b' } },

@@ -1372,6 +1372,7 @@ describe('Visual layout variants', () => {
       bodiesPending: false,
       bodiesFailing: [],
       failedHomeservers: [],
+      unresolvedUsers: [],
       asOf: null,
     });
     const setSources = (sources: string) => {

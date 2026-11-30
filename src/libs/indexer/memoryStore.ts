@@ -6,6 +6,7 @@ import {
   emptyExport,
   evictCoverage,
   homeserverStateOf,
+  newerResolution,
   patchedState,
   readsCurrent,
   runsOfScope,
@@ -139,7 +140,9 @@ export function createMemoryStore<D>(): IndexStore<D> {
     for (const { homeserver, epoch } of copy.deleteHomeservers ?? []) {
       homeserverStates.set(homeserver, deletedState(stateOfHomeserver(homeserver), epoch));
     }
-    for (const { user, value } of copy.userHomeservers ?? []) userHomeservers.set(user, value);
+    for (const { user, value } of copy.userHomeservers ?? []) {
+      userHomeservers.set(user, newerResolution(userHomeservers.get(user), value));
+    }
     for (const { homeserver, patch } of copy.homeserverStates ?? []) {
       homeserverStates.set(homeserver, patchedState(stateOfHomeserver(homeserver), patch));
     }

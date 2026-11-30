@@ -1364,22 +1364,6 @@ export class HomeserverService {
   }
 
   /**
-   * The homeserver a user publishes to, from their PKARR record, for the local index. `null` when the record proves
-   * there is none; a failed lookup or a malformed key rejects. Anonymous like every index read.
-   */
-  static async resolveIndexedUserHomeserver(userZ32: string): Promise<string | null> {
-    try {
-      const homeserver = await this.getPubkySdk().getHomeserverOf(PublicKey.from(userZ32));
-      return homeserver ? homeserver.z32() : null;
-    } catch (error) {
-      return handleError({
-        error,
-        additionalContext: { operation: HOMESERVER_INDEX_READ_OPERATIONS.resolveHomeserver },
-      });
-    }
-  }
-
-  /**
    * One page of a homeserver's public event stream for up to 50 users, each read after its own cursor, for the local
    * index. Sent anonymously through `client.fetch` for the reason `subscribeUserEventStream` gives: the SDK's
    * `subscribe()` takes no `AbortSignal` and has no timeout. The page is not live, so the body ends; a homeserver

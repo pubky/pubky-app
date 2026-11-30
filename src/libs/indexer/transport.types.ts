@@ -14,6 +14,15 @@ export interface ReadEventsRequest {
   signal?: AbortSignal;
 }
 
+/**
+ * A user's homeserver as their signed PKARR packet names it, with the time the packet was signed (microseconds): of two
+ * answers for one user, the one signed later is the current one.
+ */
+export interface ResolvedHomeserver {
+  homeserver: string;
+  signedAt: number;
+}
+
 export interface GetPublicRequest {
   author: string;
   path: string;
@@ -26,7 +35,7 @@ export interface IndexFileLock {
 }
 
 /**
- * The index's own files, at paths relative to the index's folder in the user's storage, such as `3/g1a2b3/hot`. Each
+ * The index's own files, at paths relative to the index's folder in the user's storage, such as `4/g1a2b3/hot`. Each
  * PUT replaces a file whole. A lock is an exclusive write lock on one path that expires on its own: while it lives,
  * only writes presenting it land there.
  */
@@ -53,8 +62,11 @@ export interface IndexFiles {
  * `indexFiles` keeps the indexer's saved index in the user's storage.
  */
 export interface IndexerTransport {
-  /** The homeserver a user publishes to, or `null` when it cannot be resolved. */
-  resolveHomeserver(user: string): Promise<string | null>;
+  /**
+   * The homeserver the user's packet names, `null` when the resolvers hold no packet naming one (a miss). A failed
+   * lookup throws: a miss and a failure prove nothing, so neither is ever stored.
+   */
+  resolveHomeserver(user: string): Promise<ResolvedHomeserver | null>;
   readEvents(request: ReadEventsRequest): Promise<AuthoredStreamEvent[]>;
   /** The public file's bytes, or `null` when the homeserver answers 404. */
   getPublic(request: GetPublicRequest): Promise<Uint8Array | null>;

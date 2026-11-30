@@ -28,6 +28,8 @@ export interface OperationContext {
   unsaved: Map<string, TimeSample[]>;
   /** Homeservers failed or backing off, skipped for the rest of the operation. */
   failed: Set<string>;
+  /** Users with no homeserver: none stored, and the lookup missed or failed. */
+  unresolved: Set<string>;
 }
 
 export const contextOf = (signal?: AbortSignal, priority: Priority = 'foreground'): OperationContext => ({
@@ -39,6 +41,7 @@ export const contextOf = (signal?: AbortSignal, priority: Priority = 'foreground
   clocks: new Map(),
   unsaved: new Map(),
   failed: new Set(),
+  unresolved: new Set(),
 });
 
 /**

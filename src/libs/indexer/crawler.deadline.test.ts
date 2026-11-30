@@ -36,7 +36,8 @@ function hanging(network: FakeNetwork, hangs: Hangs) {
     });
   };
   const transport: IndexerTransport = {
-    resolveHomeserver: (user) => (hangs.lookup?.(user) ? hang('hs1') : network.resolveHomeserver(user)),
+    resolveHomeserver: (user) =>
+      hangs.lookup?.(user) ? hang(network.packetOf(user)) : network.resolveHomeserver(user),
     readEvents: (request) =>
       hangs.read?.(request.homeserver) ? hang([], request.signal) : network.readEvents(request),
     getPublic: (request) => (hangs.get?.(request.author) ? hang(null, request.signal) : network.getPublic(request)),

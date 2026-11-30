@@ -8,6 +8,7 @@ import {
   emptyExport,
   evictCoverage,
   homeserverStateOf,
+  newerResolution,
   patchedState,
   readsCurrent,
   runsOfScope,
@@ -131,14 +132,18 @@ export type IdbIndexStore<D> = IndexStore<D> &
  */
 export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
   const db = new Dexie(databaseName);
-  db.version(3).stores({
+  const schema = {
     userHomeservers: 'user',
     homeserverStates: 'homeserver',
     scopeMembers: 'seed',
     scopes: `++id, &${SCOPE_INDEX}, homeserver`,
     paths: '',
     meta: 'key',
-  });
+  };
+  // A database of an older version starts empty: its rows lack what this one keeps beside them.
+  db.version(4)
+    .stores(schema)
+    .upgrade((tx) => Promise.all(Object.keys(schema).map((name) => tx.table(name).clear())));
   const scopes = db.table<ScopeRow, number, NewScopeRow>('scopes');
   const paths = db.table<StoredEntry<D>, PathKey>('paths');
   const userHomeservers = db.table<UserHomeserverRow, string>('userHomeservers');
@@ -304,7 +309,13 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
       if (evictions.includes(true)) stamped = true;
       if (await applyChanges(copy, stamp)) stamped = true;
       if (stamped) await meta.put({ key: STAMP_KEY, value: String(stamp) });
-      await userHomeservers.bulkPut((copy.userHomeservers ?? []).map(({ user, value }) => ({ user, value })));
+      const resolved = copy.userHomeservers ?? [];
+      const known = await userHomeservers.bulkGet(resolved.map(({ user }) => user));
+      const kept = new Map<string, UserHomeserver>();
+      resolved.forEach(({ user, value }, i) => {
+        kept.set(user, newerResolution(kept.get(user) ?? known[i]?.value, value));
+      });
+      await userHomeservers.bulkPut([...kept].map(([user, value]) => ({ user, value })));
       for (const { homeserver, patch } of copy.homeserverStates ?? []) {
         await homeserverStates.put({ homeserver, state: patchedState(await stateOfHomeserver(homeserver), patch) });
       }

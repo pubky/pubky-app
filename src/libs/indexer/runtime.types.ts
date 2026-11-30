@@ -63,9 +63,16 @@ export type CoordinationMessage =
   | { type: 'settled'; id: string; error: string | null; backfill?: BackfillResult }
   /**
    * The sender finished a scope sync of the seed at `at` (ms), its fill still to come when `bodiesPending`, without
-   * reading `failedHomeservers`.
+   * reading `failedHomeservers` nor the users of `unresolvedUsers`.
    */
-  | { type: 'synced'; seed: string; at: number; bodiesPending: boolean; failedHomeservers: string[] }
+  | {
+      type: 'synced';
+      seed: string;
+      at: number;
+      bodiesPending: boolean;
+      failedHomeservers: string[];
+      unresolvedUsers: string[];
+    }
   /** What the crawling tab's stored records lack changed: files pending, and the homeservers failing with some. */
   | { type: 'bodies'; seed: string; pending: boolean; failing: string[] };
 
@@ -121,6 +128,11 @@ export interface RuntimeStatus {
    * be missing until a sync reads them.
    */
   failedHomeservers: string[];
+  /**
+   * The users of the last scope sync with no homeserver, in this tab or the crawling one: none was stored and the
+   * lookup missed or failed, so nothing of theirs was read and their links are unknown. Asked again next sync.
+   */
+  unresolvedUsers: string[];
   /**
    * When the data behind the answers was last synced (ms): the newest of this run's scope syncs, in any tab, the
    * previous session's last one kept in the store, and the loaded index files; `null` when none is known.

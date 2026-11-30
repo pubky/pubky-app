@@ -5,9 +5,9 @@ import {
   INDEXER_READ_TIMEOUT_MS,
   INDEXER_RECORD_MAX_BYTES,
 } from '@/config/indexer';
+import { getPkarrRelays, getTestnet } from '@/config/network';
 import { isAppError } from '@/libs/error/error';
 import { ClientErrorCode } from '@/libs/error/error.codes';
-import { ErrorCategory } from '@/libs/error/error.types';
 import { getRetryAfter, hasHttpStatus } from '@/libs/error/error.utils';
 import { HttpStatusCode } from '@/libs/http/http.types';
 import {
@@ -23,6 +23,10 @@ import {
 } from '@/libs/indexer';
 import type { Pubky } from '@/models/models.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
+import { resolveSignedHomeserver } from './indexer.pkarr';
+
+/** The relay the SDK's testnet client asks, on the testnet's host. */
+const TESTNET_PKARR_RELAY = 'http://localhost:15411';
 
 /**
  * The library throws only its own errors across the transport: a 429 becomes `RateLimitedError` with the
@@ -161,15 +165,7 @@ const VISITOR_INDEX_FILES: IndexFiles = {
 export function createIndexerTransport(owner: Pubky | null): IndexerTransport {
   return {
     indexFiles: owner === null ? VISITOR_INDEX_FILES : accountIndexFiles(owner),
-    async resolveHomeserver(user) {
-      try {
-        return await HomeserverService.resolveIndexedUserHomeserver(user);
-      } catch (error) {
-        // A malformed key in someone's follow list can never resolve.
-        if (isAppError(error) && error.category === ErrorCategory.Validation) return null;
-        throw toIndexerError(user, error);
-      }
-    },
+    resolveHomeserver: (user) => resolveSignedHomeserver(user, getTestnet() ? [TESTNET_PKARR_RELAY] : getPkarrRelays()),
     async readEvents({ homeserver, users, paths, limit, reverse, signal }) {
       try {
         const events = await HomeserverService.readPublicEventPage({

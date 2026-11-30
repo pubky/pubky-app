@@ -68,7 +68,7 @@ describe('syncScope scope', () => {
       ['bob', 1],
       ['carol', 2],
     ]);
-    expect(result).toEqual({ members: expected, failedHomeservers: [] });
+    expect(result).toEqual({ members: expected, failedHomeservers: [], unresolvedUsers: [] });
     expect(await store.readScopeMembers('alice')).toEqual(expected);
     expect(await served(store, 'carol', 'hs2', GRAPH)).toEqual(network.liveOf('carol', [FOLLOWS]));
     expect(crawler.stats()).toMatchObject({ usersPerHop: [1, 1, 1], homeserversSeen: 2, lookups: 3 });
@@ -120,9 +120,10 @@ describe('syncScope scope', () => {
       indexFiles: network.indexFiles,
     };
 
-    const { members } = await crawlerOf(missing).syncScope('alice');
+    const { members, unresolvedUsers } = await crawlerOf(missing).syncScope('alice');
 
     expect(members.get('bob')).toBe(1);
+    expect(unresolvedUsers).toEqual([]);
     expect((await store.readUserHomeserver('bob'))?.homeserver).toBe('hs1');
   });
 

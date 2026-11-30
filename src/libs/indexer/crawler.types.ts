@@ -103,6 +103,8 @@ export interface LeavesOutcome extends SyncOutcome {
 export interface SyncResult extends SyncOutcome {
   /** Every user in scope, with its hop. */
   members: Map<string, number>;
+  /** Users with no homeserver: none stored, and the lookup missed or failed. Nothing of theirs was read. */
+  unresolvedUsers: string[];
 }
 
 /**

@@ -14,8 +14,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - A tombstone is never dropped by a merge, so a path deleted inside a range stays deleted when the range is read again.
 - Nothing is committed under an epoch that no longer names its homeserver's log: a restore voids every read made before it.
 - An operation that read a homeserver another operation found restored meanwhile reads it again before it settles.
-- Members come only from graphs read: a user stays served on their homeserver until a read on one a lookup names
-  instead brings their events, and a user whose graph a restore dropped keeps every member one hop further until a
+- A user is read on the homeserver of the newest signed packet seen for them, from a lookup or another device's saved
+  file: a packet signed earlier never replaces it. A lookup that misses or fails is never stored.
+- Members come only from graphs read: a user whose graph a restore dropped keeps every member one hop further until a
   read brings it back. A scope sync never drops a member for a read that did not happen.
 - Nothing stored for a homeserver survives a refuted mark: the store drops it and reads the homeserver again.
 - A saved file's runs of a homeserver apply only when the live log holds the event of that file's mark; a mark goes
@@ -92,7 +93,8 @@ running work end and start nothing; stop aborts everything of the run, and nothi
 the next one.
 
 The status has one meaning for what is missing: a homeserver the last scope sync could not read
-(`failedHomeservers`) or whose files the last fill could not get (`bodiesFailing`). `whenSynced` resolves once the
+(`failedHomeservers`), a user it could not resolve (`unresolvedUsers`) or a homeserver whose files the last fill could
+not get (`bodiesFailing`). `whenSynced` resolves once the
 first scope sync and its fill were tried, so a homeserver that never answers holds nothing up; answers say `syncing`
 until that and while anything is missing, so none says it is complete over a failed read.
 
@@ -143,13 +145,13 @@ before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
 | `verifyView`                                                  | false             | social indexer, for tests: rebuild the view after each update and fail on a difference |
 | `maxVisitedUsers`, `maxLoosePosts`, `maxProfiles`, `maxFiles` | 50, 500, 500, 500 | what a tab loads on demand; past a cap the least recently ensured item is forgotten    |
 
-Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a resolved homeserver kept 6 h, 8 lookups at once,
+Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a resolved user asked again after 6 h, 8 lookups at once,
 a finished `ensure*` reused for 5 min, changes reported at most every 250 ms, a backfill at most every 30 s unless
 forced, and a backfill's restore check reused for 30 s.
 
 ## Saved index
 
-The index also lives in a folder of the user's own storage, `<transport index root>/3/g<tag>/`, the tag the first five
+The index also lives in a folder of the user's own storage, `<transport index root>/4/g<tag>/`, the tag the first five
 hex digits of the SHA-256 of the domain's sorted group ids, so a deploy reading other groups keeps its own folder:
 
 - `hot`, shared: every member with hop and homeserver, each homeserver's epoch and mark, the pack directory and the
@@ -160,7 +162,7 @@ hex digits of the SHA-256 of the domain's sorted group ids, so a deploy reading 
   doubles past a 512 KB mean pack, halves under 128 KB, and drops to none under half of `hot`'s bound.
 - `d/<writer>`, one per device: what changed in its store since its changes were last folded.
 
-Files are gzipped positional JSON (`indexFile.ts`, format version 3), records with their data and hash, each payload
+Files are gzipped positional JSON (`indexFile.ts`, format version 4), records with their data and hash, each payload
 checked by the domain's `reviveData`. A load reads `hot` and the deltas, applies `hot` alone first, then the deltas,
 then fetches the packs four at a time. Planning a load (`savedIndex.plan.ts`) is pure: from the store's view, the
 files' marks and the verdicts, per homeserver, which runs apply, which wait and whether the store's own log goes; runs
@@ -179,6 +181,9 @@ them and write runs every device of the user trusts.
 
 ## What it needs from a homeserver
 
+- From the transport's lookup, the homeserver a user's PKARR packet names with the time it was signed; `null` only when
+  the resolvers answered and hold none (the app reads the relays itself and checks the signature).
+
 - The event stream per user list: forward and reverse, `limit` up to 1000, at most 50 users, path prefixes, and each
   event's cursor, author, kind, path and content hash for a PUT.
 - Public file reads for record files, and the user's own storage for the saved index: list, read, write, delete, and
@@ -195,5 +200,8 @@ them and write runs every device of the user trusts.
   no event in a group commits nothing, and each scope sync reads it again.
 - A page cut short reads as the end of a stream: a graph read again from the start after a restore can drop members
   until the next scope sync reads on.
-- A lookup that fails, finds no record or names a homeserver that fails is asked again at the next operation.
+- A user with no stored homeserver whose lookup misses or fails links to no one and is asked again at the next
+  operation; answers say `syncing` meanwhile. One with a stored homeserver keeps it.
+- A packet is as fresh as the relays serve it: until a newer one reaches them, a user who moved is read where they
+  left, and a first lookup that gets a stale packet takes it.
 - Unsealed saved files are trusted as the user's own: the storage operator could plant runs.

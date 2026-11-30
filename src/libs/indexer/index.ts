@@ -34,4 +34,4 @@ export type {
 export { createSavedIndex } from './savedIndex';
 export { folderOf, hotPath } from './savedIndex.layout';
 export type { IndexStore, MarkVerdict } from './store.types';
-export type { IndexerTransport, IndexFileLock, IndexFiles } from './transport.types';
+export type { IndexerTransport, IndexFileLock, IndexFiles, ResolvedHomeserver } from './transport.types';

@@ -38,6 +38,7 @@ const statusOf = (overrides: Partial<RuntimeStatus> = {}): RuntimeStatus => ({
   bodiesPending: false,
   bodiesFailing: [],
   failedHomeservers: [],
+  unresolvedUsers: [],
   asOf: null,
   ...overrides,
 });
@@ -75,6 +76,7 @@ describe('LocalIndexStatus', () => {
     expect(valueOf('Users at hop 2')).toBe('140');
     expect(valueOf('Homeservers found')).toBe('4');
     expect(valueOf('Homeservers failed')).toBe('1');
+    expect(valueOf('Users not resolved')).toBe('0');
     expect(valueOf('Lookups')).toBe('153');
     expect(valueOf('Stream requests')).toBe('30');
     expect(valueOf('File fetches')).toBe('210');

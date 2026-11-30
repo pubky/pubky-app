@@ -6,11 +6,11 @@ import type { Cursor, Entry, RecordEntry, Run } from './indexer.types';
 import { validateRun } from './run';
 import type { HighWater, MarkEvent, UserHomeserver } from './store.types';
 
-// A saved index file: gzipped JSON, positional and compact. Layout, version 3:
-// [3, kind, writer, writtenAt, seed, hops, windowDays, keys, members, homeservers, runs, extra]
+// A saved index file: gzipped JSON, positional and compact. Layout, version 4:
+// [4, kind, writer, writtenAt, seed, hops, windowDays, keys, members, homeservers, runs, extra]
 // Every public key is written once in `keys`; everywhere else a key is its index there.
 //   kind:        "hot", "pack" or "delta", the file's part of the saved index (`savedIndex.ts`)
-//   members:     [user, hop] or [user, hop, homeserver | null, resolvedAt] once the user was resolved
+//   members:     [user, hop] or [user, hop, homeserver, signedAt, resolvedAt] once the user was resolved
 //   homeservers: [homeserver, epoch] or [homeserver, epoch, cursor, author, type, path, hash | null] with its
 //                high-water mark, the event at that cursor
 //   runs:        [author, homeserver, group, tail, head, prefix, entries]
@@ -23,7 +23,7 @@ import type { HighWater, MarkEvent, UserHomeserver } from './store.types';
 // Cursors are decimal strings. A record without data keeps the first 16 bytes of its hash, one with data the whole
 // hash, which ties the data to its event. An epoch names the homeserver's log the runs were read from (`epoch.ts`).
 
-const INDEX_FILE_VERSION = 3;
+const INDEX_FILE_VERSION = 4;
 
 const RECORD = 0;
 const TOMBSTONE = 1;
@@ -157,10 +157,8 @@ function indexFileJson<D>(model: IndexFileModel<D>): unknown[] {
     return keys.length - 1;
   };
   const seed = key(model.seed);
-  const members = model.members.map(({ user, hop, homeserver }) =>
-    homeserver === null
-      ? [key(user), hop]
-      : [key(user), hop, homeserver.homeserver === null ? null : key(homeserver.homeserver), homeserver.resolvedAt],
+  const members = model.members.map(({ user, hop, homeserver: at }) =>
+    at === null ? [key(user), hop] : [key(user), hop, key(at.homeserver), at.signedAt, at.resolvedAt],
   );
   const homeservers = model.homeservers.map(({ homeserver, epoch, highWater }) => {
     if (highWater === null) return [key(homeserver), epoch];
@@ -297,14 +295,15 @@ function parseModel<D>(top: unknown, revive: ReviveData<D> | undefined): IndexFi
 
   const users = new Set<string>();
   const members = array(rawMembers, 'members').map((value, i): IndexFileMember => {
-    const member = tuple(value, [2, 4], `member ${i}`);
+    const member = tuple(value, [2, 5], `member ${i}`);
     const user = key(member[0], `member ${i} user`);
     if (users.has(user)) fail(`member ${user} repeats`);
     users.add(user);
     const hop = count(member[1], `member ${i} hop`);
     if (member.length === 2) return { user, hop, homeserver: null };
-    const homeserver = member[2] === null ? null : key(member[2], `member ${i} homeserver`);
-    return { user, hop, homeserver: { homeserver, resolvedAt: count(member[3], `member ${i} resolvedAt`) } };
+    const homeserver = key(member[2], `member ${i} homeserver`);
+    const signedAt = count(member[3], `member ${i} signedAt`);
+    return { user, hop, homeserver: { homeserver, signedAt, resolvedAt: count(member[4], `member ${i} resolvedAt`) } };
   });
 
   const seen = new Set<string>();

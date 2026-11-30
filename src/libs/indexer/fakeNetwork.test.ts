@@ -135,11 +135,16 @@ describe('FakeNetwork files and history', () => {
     expect(await network.getPublic({ author: 'bob', path: '/a/2' })).toBeNull();
   });
 
-  it('resolves known users only', async () => {
+  it('resolves known users only, each move signed later than the packet before', async () => {
     const network = twoUsers();
+    const first = await network.resolveHomeserver('bob');
 
-    expect(await network.resolveHomeserver('bob')).toBe('hs1');
+    expect(first?.homeserver).toBe('hs1');
     expect(await network.resolveHomeserver('carol')).toBeNull();
+    network.addHomeserver('hs2').addUser('bob', 'hs2');
+    const moved = await network.resolveHomeserver('bob');
+    expect(moved?.homeserver).toBe('hs2');
+    expect(moved?.signedAt).toBeGreaterThan(first?.signedAt ?? Infinity);
   });
 
   it('restores a homeserver with lower cursors and no deletes', async () => {

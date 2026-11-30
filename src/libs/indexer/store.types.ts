@@ -5,9 +5,13 @@ import type { TimeSample } from './timeTable';
 /** A run's scope: one author's paths of one group on one homeserver. The store keeps each scope merged. */
 export type ScopeKey = RunMeta;
 
-/** The homeserver a user publishes to, `null` when it did not resolve, as of `resolvedAt` (ms). */
+/**
+ * The homeserver a user publishes to, from the newest packet seen for them: signed at `signedAt` (microseconds), last
+ * asked for at `resolvedAt` (ms). A commit keeps the one signed later (`newerResolution`).
+ */
 export interface UserHomeserver {
-  homeserver: string | null;
+  homeserver: string;
+  signedAt: number;
   resolvedAt: number;
 }
 
@@ -108,6 +112,7 @@ export interface StoreBatch<D> {
    * applying the run of that one event with its data. Once the entry is replaced, evicted or deleted, it sets nothing.
    */
   recordData?: RecordData<D>[];
+  /** Each replaces the stored one only when signed later; otherwise it only moves `resolvedAt` up. */
   userHomeservers?: Array<{ user: string; value: UserHomeserver }>;
   homeserverStates?: Array<{ homeserver: string; patch: HomeserverPatch }>;
   /** Replaces the users in scope of a seed, each with its hop distance. */
