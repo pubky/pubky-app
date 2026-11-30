@@ -1,7 +1,7 @@
 import { addRange } from './coverage';
 import { compareEpochs, type Epoch, NO_EPOCH } from './epoch';
 import type { Coverage, Range, Run } from './indexer.types';
-import { isLogName, scopeId, scopeOf } from './store.helpers';
+import { scopeId, scopeOf } from './store.helpers';
 import type { ScopeKey, ScopesExport } from './store.types';
 
 // What a writer knows the saved files hold of each scope, in the terms of its own store: the store stamps every entry
@@ -35,11 +35,8 @@ const rangesOf = (known: Known): Coverage =>
 const epochIn = <D>(read: ScopesExport<D>, scope: ScopeKey) =>
   read.homeservers.get(scope.homeserver)?.epoch ?? NO_EPOCH;
 
-/** Whether what is known was read from the log the scope's homeserver holds as read, under any of its names. */
-const sameLog = <D>(known: Known, read: ScopesExport<D>, scope: ScopeKey) => {
-  const state = read.homeservers.get(scope.homeserver);
-  return state === undefined ? known.epoch === NO_EPOCH : isLogName(state, known.epoch);
-};
+/** Whether what is known was read from the log the scope's homeserver holds as read. */
+const sameLog = <D>(known: Known, read: ScopesExport<D>, scope: ScopeKey) => known.epoch === epochIn(read, scope);
 
 /** All of the scope as read, what a file written from this read holds; `undefined` for a scope without coverage. */
 export function knownOf<D>(read: ScopesExport<D>, scope: ScopeKey): Known | undefined {
@@ -57,18 +54,10 @@ export function knowsAll<D>(known: Known | undefined, read: ScopesExport<D>, sco
 }
 
 /**
- * What the files hold of a scope once a commit stamped `stamp` applied their runs over `applied`, read from the log
- * `logNames` names, its epoch first.
+ * What the files hold of a scope once a commit stamped `stamp` applied their runs over `applied`, under `epoch`.
  */
-export function withApplied(
-  known: Known | undefined,
-  logNames: readonly Epoch[],
-  stamp: number,
-  applied: Coverage,
-): Known {
-  const epoch = logNames[0] ?? NO_EPOCH;
-  if (known === undefined || !logNames.includes(known.epoch))
-    return { epoch, stamp: 0, also: [stamp], ranges: encoded(applied) };
+export function withApplied(known: Known | undefined, epoch: Epoch, stamp: number, applied: Coverage): Known {
+  if (known === undefined || known.epoch !== epoch) return { epoch, stamp: 0, also: [stamp], ranges: encoded(applied) };
   let coverage = rangesOf(known);
   for (const range of applied) coverage = addRange(coverage, range);
   return { ...known, epoch, also: [...known.also, stamp].slice(-ALSO_MAX), ranges: encoded(coverage) };

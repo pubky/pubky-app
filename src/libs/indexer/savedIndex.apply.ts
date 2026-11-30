@@ -1,22 +1,13 @@
 import type { StoreChange } from './crawler.types';
 import type { Domain } from './domain.types';
-import { type Epoch, restoreEpoch } from './epoch';
+import { contactEpoch, type Epoch, NO_EPOCH, restoreEpoch } from './epoch';
 import { shortHash } from './hash';
 import { IndexerAbortedError, InvalidIndexInputError } from './indexer.errors';
 import type { Run } from './indexer.types';
 import type { IndexFileModel } from './indexFile';
 import { mergeRuns } from './merge';
 import { type KnownScopes, withApplied } from './savedIndex.known';
-import {
-  appliedNames,
-  appliesTo,
-  belowOwn,
-  type LogPlan,
-  marksOf,
-  outcomeOf,
-  planOf,
-  toVerify,
-} from './savedIndex.plan';
+import { appliesTo, belowOwn, type LogPlan, marksOf, outcomeOf, planOf, toVerify } from './savedIndex.plan';
 import { markKey, scopeId, scopeOf } from './store.helpers';
 import type { HighWater, IndexStore, MarkVerdict, ReadAt, StoreBatch, UserHomeserver } from './store.types';
 import type { TimeSample } from './timeTable';
@@ -46,10 +37,13 @@ export interface Applied<D> {
   change: StoreChange;
 }
 
-/** The plan of each homeserver, and the new name of each whose store's log goes. */
+/**
+ * The plan of each homeserver, and the epoch its runs apply under: the store's, a new one when the store's log goes, or
+ * the first one when runs apply to a homeserver never read.
+ */
 interface Plans {
   plans: Map<string, LogPlan>;
-  drops: Map<string, Epoch>;
+  epochs: Map<string, Epoch>;
 }
 
 export interface ApplierParams<D> {
@@ -111,7 +105,7 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark }: Appli
    * asks again.
    */
   async function plansOf(models: readonly IndexFileModel<D>[], homeservers: ReadonlySet<string>, checks: Checks) {
-    const out: Plans = { plans: new Map(), drops: new Map() };
+    const out: Plans = { plans: new Map(), epochs: new Map() };
     for (const homeserver of homeservers) {
       const state = await store.readHomeserverState(homeserver);
       const marks = marksOf(models, homeserver);
@@ -124,13 +118,15 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark }: Appli
       const answers = await Promise.all(asked.map((mark) => verify(checks, homeserver, state.epoch, mark)));
       const plan = planOf(view, marks, new Map(asked.map((mark, i) => [markKey(mark), answers[i]])));
       out.plans.set(homeserver, plan);
-      if (plan.restore) out.drops.set(homeserver, restoreEpoch(state.epoch, now()));
+      const first = state.epoch === NO_EPOCH && plan.apply.size > 0;
+      const epoch = plan.restore ? restoreEpoch(state.epoch, now()) : first ? contactEpoch(now()) : state.epoch;
+      out.epochs.set(homeserver, epoch);
     }
     return out;
   }
 
   /** The batch of what the plans keep of the files: per homeserver only the runs read from the live log. */
-  async function batchOf(models: readonly IndexFileModel<D>[], { plans, drops }: Plans) {
+  async function batchOf(models: readonly IndexFileModel<D>[], { plans, epochs }: Plans) {
     const kept = models.map((model) => ({
       ...model,
       homeservers: model.homeservers.filter((row) => appliesTo(model, row.homeserver, plans)),
@@ -165,14 +161,17 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark }: Appli
     const batch: StoreBatch<D> = {
       // A restore or a first read committed since the plan voids it.
       readAt: [...plans].map(([homeserver, { state }]): ReadAt => ({ homeserver, epoch: state.epoch })),
-      deleteHomeservers: [...plans.keys()].flatMap((homeserver) => {
-        const epoch = drops.get(homeserver);
-        return epoch === undefined ? [] : [{ homeserver, epoch }];
-      }),
-      joinEpochs: [...plans].flatMap(([homeserver, { join }]) => join.map((epoch) => ({ homeserver, epoch }))),
+      deleteHomeservers: [...plans].flatMap(([homeserver, { restore }]) =>
+        restore ? [{ homeserver, epoch: epochs.get(homeserver) ?? NO_EPOCH }] : [],
+      ),
       applyRuns: kept.flatMap(({ runs }) => runs),
       userHomeservers,
       homeserverStates: [
+        // Runs applied to a homeserver never read name its log, as its first read would.
+        ...[...plans].flatMap(([homeserver, { state }]) => {
+          const epoch = epochs.get(homeserver) ?? NO_EPOCH;
+          return state.epoch === NO_EPOCH && epoch !== NO_EPOCH ? [{ homeserver, patch: { epoch } }] : [];
+        }),
         ...kept.flatMap(({ homeservers: rows }) =>
           rows.flatMap(({ homeserver, highWater }) =>
             highWater === null ? [] : [{ homeserver, patch: { highWater } }],
@@ -233,9 +232,8 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark }: Appli
         for (const run of kept.flatMap(({ runs }) => runs))
           runsOf.set(scopeId(run), [...(runsOf.get(scopeId(run)) ?? []), run]);
         for (const [id, runs] of runsOf) {
-          const { homeserver } = runs[0];
-          const names = appliedNames(planned.plans.get(homeserver), planned.drops.get(homeserver) ?? null);
-          base[id] = withApplied(base[id], names, stamp, mergeRuns(runs).coverage);
+          const epoch = planned.epochs.get(runs[0].homeserver) ?? NO_EPOCH;
+          base[id] = withApplied(base[id], epoch, stamp, mergeRuns(runs).coverage);
         }
       }
       const outcomes = models.map((model) => outcomeOf(model, planned.plans));

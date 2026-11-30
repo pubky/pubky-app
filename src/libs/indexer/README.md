@@ -35,9 +35,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   which holds the highest head, is trusted.
 - **Record files**: the domain says when a record's file is fetched (`needsBody`): a `render` record before its run
   commits, a `later` one by a fill (`hydrate`) afterwards.
-- **Epoch**: the name a device gives a homeserver's log when it first reads it, renamed on a restore (`epoch.ts`). A
-  log can carry other names (aliases), joined once a verdict shows they read it. A commit names the epochs it read
-  under and is stale, changing nothing, once one no longer names its log.
+- **Epoch**: the name a store gives a homeserver's log when it first reads it or takes in saved runs of it, renamed on
+  a restore (`epoch.ts`), never to a name it had before. A commit names the epochs it read under and is stale, changing
+  nothing, once one is no longer its homeserver's epoch. A saved file's name is its writer's and binds no other store.
 - **Mark**: a homeserver's high-water mark, the newest event read from it (cursor, author, kind, path, hash). A
   homeserver deletes no event, so a log that still holds the mark's event holds everything read up to it.
 - **Clock**: per homeserver, the dated writes read so far, the times most writers agree on (`timeTable.ts`). The
@@ -153,8 +153,8 @@ hex digits of the SHA-256 of the domain's sorted group ids, so a deploy reading 
 Files are gzipped positional JSON (`indexFile.ts`, format version 3), records with their data and hash, each payload
 checked by the domain's `reviveData`. A load reads `hot` and the deltas, applies `hot` alone first, then the deltas,
 then fetches the packs four at a time. Planning a load (`savedIndex.plan.ts`) is pure: from the store's view, the
-files' marks and the verdicts, per homeserver, which runs apply, which wait, which names join and whether the store's
-own log goes. Marks the store's log already holds need no verdict: its own, one below it whose event the store holds,
+files' marks and the verdicts, per homeserver, which runs apply, which wait and whether the store's own log goes; runs
+apply under the store's own epoch. Marks the store's log already holds need no verdict: its own, one below it whose event the store holds,
 and for a homeserver never read, the mark the files give when they give one; when they give several, each is verified. A save writes the delta of what the writer's base
 lacks (`savedIndex.known.ts`). A fold, when the delta passes 48 KB, its oldest change is a day old or the folder has
 no `hot`, takes the WebDAV lock on `hot` (30 s, refreshed every 10 s), takes in `hot`, every other delta and the old

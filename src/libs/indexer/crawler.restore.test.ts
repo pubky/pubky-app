@@ -236,6 +236,66 @@ describe('operations racing over one homeserver', () => {
     expect((await stale.syncUsers(['u1'])).failedHomeservers).toEqual(['hs1']);
   });
 
+  it('reads again what it read before a restore when a load then takes in a file of the log before it', async () => {
+    const { network, store, crawlerOf } = shrinking();
+    network.addUser('carol', 'hs1');
+    // carol wrote before the backup, so her newest event then lies below the mark the store reads past it.
+    network.putJson('carol', postPath(3 * DAY_MS), { text: 'carol 0' });
+    const crawler = crawlerOf(network);
+    await crawler.syncScope('alice');
+    const before = await store.readHomeserverState('hs1');
+    const backup = network.headOf('hs1');
+    // A file of that log, its mark at or below the point the homeserver goes back to, so it holds on the new log.
+    const file = await encodeIndexFile({
+      part: { kind: 'hot', shards: 0, folded: [], packs: [], cut: [] },
+      writer: 'w1',
+      writtenAt: NOW,
+      seed: 'alice',
+      hops: 2,
+      windowDays: 30,
+      members: [{ user: 'alice', hop: 0, homeserver: { homeserver: 'hs1', resolvedAt: NOW } }],
+      homeservers: [{ homeserver: 'hs1', epoch: before.epoch, highWater: before.highWater }],
+      runs: await store.exportRuns({ author: 'alice', homeserver: 'hs1', group: GRAPH }),
+    });
+    await network.indexFiles.write(hotPath(await folderOf(testDomain.groups.map(({ id }) => id))), file);
+    // The store reads past the backup, then an operation reads carol's newest post, held until after the restore.
+    network.putJson('carol', postPath(DAY_MS), { text: 'carol 1' });
+    await crawler.syncUsers(['carol']);
+    network.putJson('carol', postPath(DAY_MS / 2), { text: 'lost in the restore' });
+    const { transport, asked, release } = holding(
+      network,
+      ({ users, paths, limit }) => limit > 1 && paths.includes(POSTS) && users.some(({ user }) => user === 'carol'),
+    );
+    const held = crawlerOf(transport).syncUsers(['carol']);
+    await until(() => asked.length > 0, "carol's activity read");
+
+    network.rollback('hs1', backup);
+    for (let i = 0; i < 3; i += 1) network.put('bob', `${FOLLOWS}u${i}`);
+    await crawler.syncUsers(['alice']);
+    const renamed = (await store.readHomeserverState('hs1')).epoch;
+    const outcome = await createSavedIndex({
+      files: network.indexFiles,
+      store,
+      domain: testDomain,
+      seed: 'alice',
+      writer: 'w2',
+      now: () => NOW,
+      hops: 2,
+      windowDays: 30,
+      budget: Infinity,
+      expiryMs: DAY_MS,
+      verifyMark: crawler.verifyMark,
+    }).load(() => undefined);
+    release();
+
+    expect(outcome).toMatchObject({ applied: 1 });
+    // The file's runs went in under the store's name of the new log; the name of the old one never comes back.
+    expect(renamed).not.toBe(before.epoch);
+    expect((await store.readHomeserverState('hs1')).epoch).toBe(renamed);
+    expect((await held).failedHomeservers).toEqual([]);
+    expect(await served(store, 'carol', 'hs1', ACTIVITY)).toEqual(network.liveOf('carol', [POSTS]));
+  });
+
   it('deletes a restored homeserver once when two operations find the restore together', async () => {
     const { network, store, crawler, kept } = shrinking();
     await crawler.syncScope('alice');

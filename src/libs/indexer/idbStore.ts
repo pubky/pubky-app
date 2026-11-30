@@ -8,7 +8,6 @@ import {
   emptyExport,
   evictCoverage,
   homeserverStateOf,
-  joinedState,
   patchedState,
   readsCurrent,
   runsOfScope,
@@ -306,9 +305,6 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
       if (await applyChanges(copy, stamp)) stamped = true;
       if (stamped) await meta.put({ key: STAMP_KEY, value: String(stamp) });
       await userHomeservers.bulkPut((copy.userHomeservers ?? []).map(({ user, value }) => ({ user, value })));
-      for (const { homeserver, epoch } of copy.joinEpochs ?? []) {
-        await homeserverStates.put({ homeserver, state: joinedState(await stateOfHomeserver(homeserver), epoch) });
-      }
       for (const { homeserver, patch } of copy.homeserverStates ?? []) {
         await homeserverStates.put({ homeserver, state: patchedState(await stateOfHomeserver(homeserver), patch) });
       }

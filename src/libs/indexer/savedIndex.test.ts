@@ -18,7 +18,7 @@ import {
 } from './crawler.fixtures';
 import { CURSOR_ZERO } from './cursor';
 import type { Domain } from './domain.types';
-import { newestEpoch, restoreEpoch } from './epoch';
+import { restoreEpoch } from './epoch';
 import { FakeIndexFiles, FakeNetwork, isMarkCheck } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
 import { HomeserverUnreachableError, RateLimitedError } from './indexer.errors';
@@ -39,7 +39,7 @@ import {
 } from './runtime.types';
 import { createSavedIndex, type SavedIndexLimits } from './savedIndex';
 import { bucketOf, deltaPath, fitToBudget, folderOf, hotPath, packPath } from './savedIndex.layout';
-import { logNames, scopeId } from './store.helpers';
+import { scopeId } from './store.helpers';
 import type { HighWater, IndexStore, MarkVerdict, ScopeKey } from './store.types';
 import type { IndexerTransport, IndexFiles, ReadEventsRequest } from './transport.types';
 
@@ -823,7 +823,7 @@ describe('saved index folder', () => {
     expect(await served(c.store, 'dave', 'hs1', ACTIVITY)).toEqual(w.network.liveOf('dave', [POSTS]));
   });
 
-  it('round trips each homeserver’s epoch and records still waiting for their file', async () => {
+  it('round trips each homeserver’s mark and records still waiting for their file, a new device naming the log', async () => {
     const w = world({ alice: 1, bob: 2, carol: 1 });
     w.network.put('bob', `${TAGS}t1`, new TextEncoder().encode(JSON.stringify({ text: 'tag' })));
     const a = device(w, 'wa', { domain: taggedDomain });
@@ -840,7 +840,9 @@ describe('saved index folder', () => {
 
     const b = device(w, 'wb', { domain: taggedDomain });
     await b.load();
-    expect((await b.store.readHomeserverState('hs1')).epoch).toBe('r5.a');
+    const loaded = await b.store.readHomeserverState('hs1');
+    expect(loaded.epoch).toMatch(/^c/);
+    expect(loaded.highWater).toEqual((await a.store.readHomeserverState('hs1')).highWater);
     expect(await everything(b.store)).toEqual(await everything(a.store));
     // Rebuilt from the dated records it loaded.
     expect((await b.store.readHomeserverState('hs1')).clock.length).toBeGreaterThan(0);
@@ -873,8 +875,10 @@ describe('saved index folder', () => {
     expect(hot.runs.every((run) => run.head <= head)).toBe(true);
     c.restart();
     await c.load();
-    // Its own mark failed: it dropped the homeserver under a name of its own, joined to the one of the files.
-    expect(logNames(await c.store.readHomeserverState('hs1'))).toContain(epoch);
+    // Its own mark failed: it dropped the homeserver under a new name of its own, never the one of the files.
+    const renamed = (await c.store.readHomeserverState('hs1')).epoch;
+    expect(renamed).toMatch(/^r/);
+    expect(renamed).not.toBe(epoch);
     await expectTruthful(c.store, w.network, 'the stale device');
     const fresh = device(w, 'wf');
     await fresh.load();
@@ -1090,7 +1094,7 @@ describe('saved index folder', () => {
     expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
 
-  it('joins the name of a device that read the log first, keeping what this one read and reading nothing again', async () => {
+  it('keeps its own name of a log another device read first, keeping what it read and reading nothing again', async () => {
     const w = world();
     const a = device(w, 'wa');
     await a.sync();
@@ -1105,15 +1109,14 @@ describe('saved index folder', () => {
 
     await b.load();
 
-    const theirs = (await a.store.readHomeserverState('hs1')).epoch;
-    expect(await b.store.readHomeserverState('hs1')).toMatchObject({ epoch: theirs, aliases: [own] });
+    expect((await b.store.readHomeserverState('hs1')).epoch).toBe(own);
     expect(await everything(b.store)).toEqual(before);
     // Two checks: the event of each mark, this store's and the file's.
     expect(reads.count).toBe(2);
     expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
 
-  it('keeps both logs two devices named apart, and a fold after joining them writes one name', async () => {
+  it('takes in the files of two devices that named a log apart, each store keeping its own name', async () => {
     const w = world();
     const a = device(w, 'wa', { limits: { deltaFoldBytes: 1024 * 1024 } });
     const b = device(w, 'wb', { limits: { deltaFoldBytes: 1024 * 1024 } });
@@ -1133,20 +1136,20 @@ describe('saved index folder', () => {
     // A new device meets both names in one load: each mark holds, so neither file loses its runs.
     const c = device(w, 'wc');
     await c.load();
-    expect(await c.store.readHomeserverState('hs1')).toMatchObject({ epoch: first, aliases: [second] });
+    const named = await nameOf(c.store);
+    expect([first, second]).not.toContain(named);
     expect(await servedAll(c.store, USERS)).toEqual(truthOf(w.network, USERS));
 
     await b.load();
-    expect(await nameOf(b.store)).toBe(first);
+    expect(await nameOf(b.store)).toBe(second);
     expect(await device(w, 'wb', { store: b.store, limits: { deltaFoldBytes: 0 } }).flush()).toBe('folded');
     const hot = await decoded(w.files, hotPath(FOLDER));
-    expect(hot.homeservers).toMatchObject([{ homeserver: 'hs1', epoch: first }]);
-    // b's next delta carries the name too, and then every file names the log alike. A load still checks each mark it
-    // did not read itself: the new device the one of the delta and the one of `hot` it took, a the two and its own.
+    expect(hot.homeservers).toMatchObject([{ homeserver: 'hs1', epoch: second }]);
+    // A load checks each mark it did not read itself, whatever name a file gives: the new device the one of the delta
+    // and the one of `hot` it took, a the two and its own.
     w.network.putJson('bob', postPath(12 * HOUR_MS), { text: 'after the fold' });
     await b.sync();
     expect(await b.flush(false)).toBe('delta');
-    expect((await decoded(w.files, deltaPath(FOLDER, 'wb'))).homeservers).toMatchObject([{ epoch: first }]);
     const fresh = device(w, 'wf');
     const reads = readsOf(w.network);
     await fresh.load();
@@ -1156,7 +1159,7 @@ describe('saved index folder', () => {
     expect(await servedAll(a.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
 
-  it('never joins a file read before a restore once the restored log regrew past its mark', async () => {
+  it('never takes in a file read before a restore once the restored log regrew past its mark', async () => {
     const w = world();
     const a = device(w, 'wa');
     // Edits before the restore: the old log runs past what a rebuild numbers.
@@ -1180,7 +1183,6 @@ describe('saved index folder', () => {
 
     expect(await b.store.readHomeserverState('hs1')).toMatchObject({
       epoch: own.epoch,
-      aliases: [],
       highWater: own.highWater,
     });
     expect((await served(b.store, 'carol', 'hs1', ACTIVITY)).has(postPath(4 * HOUR_MS))).toBe(false);
@@ -1209,7 +1211,7 @@ describe('saved index folder', () => {
     await c.load();
     expect((await served(c.store, 'carol', 'hs1', ACTIVITY)).has(postPath(10 * HOUR_MS))).toBe(false);
     await c.sync();
-    expect((await c.store.readHomeserverState('hs1')).epoch).toBe((await a.store.readHomeserverState('hs1')).epoch);
+    expect((await c.store.readHomeserverState('hs1')).epoch).toMatch(/^c/);
     expect(await servedAll(c.store, USERS)).toEqual(truthOf(w.network, USERS));
     await expectTruthful(c.store, w.network, 'a new device');
   });
@@ -1242,7 +1244,7 @@ describe('saved index folder', () => {
     expect(fired).toBe(true);
     expect(await servedAll(inner, USERS)).toEqual(truthOf(w.network, USERS));
     expect(outcome).toMatchObject({ applied: 1, refused: 0, pending: 0 });
-    expect(logNames(await inner.readHomeserverState('hs1'))).toContain('c99.zz');
+    expect((await inner.readHomeserverState('hs1')).epoch).toBe('c99.zz');
   });
 
   it('counts a pack whose check could not be made as pending, and fetches it again at the next load', async () => {
@@ -1951,11 +1953,7 @@ describe('saved index in the runtime', () => {
     await until(() => b.runtime.status().savedIndex?.appliedFiles === 1 && b.runtime.status().state === 'idle', 'load');
     expect(seen.length).toBeGreaterThan(0);
     expect(seen).not.toContain('missing');
-    const joined = newestEpoch([theirs, own]);
-    expect(await b.store.readHomeserverState('hs1')).toMatchObject({
-      epoch: joined,
-      aliases: [joined === own ? theirs : own],
-    });
+    expect((await b.store.readHomeserverState('hs1')).epoch).toBe(own);
     expect(b.counts.bodies).toBe(bodies);
     // The files held nothing the crawl had not read: the load changed no scope, so it starts no sync, and its only
     // reads are the checks of the marks.

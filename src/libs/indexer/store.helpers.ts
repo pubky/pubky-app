@@ -1,6 +1,6 @@
 import { addRange } from './coverage';
 import { CURSOR_ZERO, isValidCursor } from './cursor';
-import { type Epoch, isEpoch, newestEpoch, NO_EPOCH } from './epoch';
+import { type Epoch, isEpoch } from './epoch';
 import { InvalidIndexInputError } from './indexer.errors';
 import type { Coverage, Cursor, Entry, MergedRuns, Range, RecordEntry, Run } from './indexer.types';
 import { replaces, sameEvent } from './merge';
@@ -33,7 +33,6 @@ export function assertValidBatch<D>(batch: StoreBatch<D>): void {
   const epochs = [
     ...(batch.deleteHomeservers ?? []).map(({ epoch }) => epoch),
     ...(batch.homeserverStates ?? []).flatMap(({ patch }) => (patch.epoch === undefined ? [] : [patch.epoch])),
-    ...(batch.joinEpochs ?? []).map(({ epoch }) => epoch),
   ];
   for (const epoch of epochs) if (!isEpoch(epoch)) throw new InvalidIndexInputError(`epoch ${epoch} is not one`);
   for (const { cursor } of batch.recordData ?? []) {
@@ -128,10 +127,10 @@ export const isVerifiable = (mark: HighWater): boolean => mark.cursor > CURSOR_Z
 export const markKey = ({ cursor, author, event }: HighWater): string =>
   JSON.stringify([String(cursor), author, event.type, event.path, event.hash ?? null]);
 
-/** A stored homeserver state, `EMPTY_HOMESERVER_STATE` for none, its aliases copied. */
+/** A stored homeserver state, `EMPTY_HOMESERVER_STATE` for none, as a copy of its fields. */
 export function homeserverStateOf(stored: HomeserverState | undefined): HomeserverState {
-  const state = stored ?? EMPTY_HOMESERVER_STATE;
-  return { ...state, aliases: [...state.aliases] };
+  const { highWater, epoch, failure, clock } = stored ?? EMPTY_HOMESERVER_STATE;
+  return { highWater, epoch, failure, clock: [...clock] };
 }
 
 /**
@@ -144,7 +143,6 @@ export function patchedState(current: Readonly<HomeserverState>, patch: Homeserv
   return {
     highWater: rises ? highWater : current.highWater,
     epoch: current.epoch === EMPTY_HOMESERVER_STATE.epoch && patch.epoch !== undefined ? patch.epoch : current.epoch,
-    aliases: current.aliases,
     failure: patch.failure !== undefined ? patch.failure : current.failure,
     clock:
       patch.clock === undefined || patch.clock.length === 0 ? current.clock : mergeClock(current.clock, patch.clock),
@@ -155,25 +153,12 @@ export function patchedState(current: Readonly<HomeserverState>, patch: Homeserv
 export const deletedState = (current: Readonly<HomeserverState>, epoch: Epoch): HomeserverState => ({
   highWater: null,
   epoch,
-  aliases: [],
   failure: current.failure,
   clock: [],
 });
 
-/** Every name of the homeserver's stored log, its epoch first; none for a homeserver never read. */
-export const logNames = (state: Readonly<HomeserverState>): Epoch[] =>
-  state.epoch === NO_EPOCH ? [] : [state.epoch, ...state.aliases];
-
 /** Whether `epoch` names the stored log, or, for `NO_EPOCH`, whether the homeserver was never read. */
-export const isLogName = (state: Readonly<HomeserverState>, epoch: Epoch): boolean =>
-  epoch === state.epoch || (epoch !== NO_EPOCH && state.aliases.includes(epoch));
-
-/** The state once `epoch` names its log too: the newest name is the epoch, the others its aliases. */
-export function joinedState(current: Readonly<HomeserverState>, epoch: Epoch): HomeserverState {
-  const all = [...new Set([...logNames(current), epoch])];
-  const newest = newestEpoch(all);
-  return { ...current, epoch: newest, aliases: all.filter((name) => name !== newest) };
-}
+export const isLogName = (state: Readonly<HomeserverState>, epoch: Epoch): boolean => epoch === state.epoch;
 
 /** Whether every epoch the batch read under still names its homeserver's log. */
 export const readsCurrent = (

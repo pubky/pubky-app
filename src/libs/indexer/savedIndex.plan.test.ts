@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NO_EPOCH } from './epoch';
 import type { IndexFileModel } from './indexFile';
-import { type FileMark, marksOf, outcomeOf, planOf, type StoreView, toVerify } from './savedIndex.plan';
+import { marksOf, outcomeOf, planOf, type StoreView, toVerify } from './savedIndex.plan';
 import { markKey } from './store.helpers';
 import { EMPTY_HOMESERVER_STATE, type HighWater, type MarkVerdict } from './store.types';
 
@@ -34,7 +34,7 @@ const view = (own: number | null, held: number[] = []): StoreView => ({
   heldBelow: new Set(held.map((cursor) => markKey(mark(cursor)))),
 });
 
-const marksAt = (...cursors: number[]): Map<string, FileMark> =>
+const marksAt = (...cursors: number[]): Map<string, HighWater> =>
   marksOf(
     cursors.map((cursor) => file(cursor)),
     'hs1',
@@ -173,31 +173,10 @@ describe('planning a load', () => {
     expect(plan.restore).toBe(restore);
   });
 
-  it('skips marks at the stream start, and joins only the new names of the files that apply', () => {
-    const models = [file(8, 'c8.f'), file(8, 'c1.s'), file(9, 'c9.f'), file(0, 'c0.f')];
-    const marks = marksOf(models, 'hs1');
-    const plan = planOf(
-      view(10),
-      marks,
-      verdicts([
-        [8, 'holds'],
-        [9, 'refuted'],
-        [10, 'holds'],
-      ]),
-    );
+  it('skips marks at the stream start, and keeps one mark per event whatever names the files give it', () => {
+    const marks = marksOf([file(8, 'c8.f'), file(8, 'c1.s'), file(9, 'c9.f'), file(0, 'c0.f')], 'hs1');
 
     expect(cursorsOf(marks.keys())).toEqual([8, 9]);
-    expect(plan.join).toEqual(['c8.f']);
-    expect(
-      planOf(
-        view(10),
-        marks,
-        verdicts([
-          [8, 'holds'],
-          [10, 'refuted'],
-        ]),
-      ).join,
-    ).toEqual(['c8.f', 'c1.s']);
   });
 
   it('calls a file pending while a mark of it waits, applied while any applies or it names none, else refused', () => {

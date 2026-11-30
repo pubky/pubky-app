@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareEpochs, contactEpoch, isEpoch, newestEpoch, NO_EPOCH, restoreEpoch } from './epoch';
+import { compareEpochs, contactEpoch, isEpoch, NO_EPOCH, restoreEpoch } from './epoch';
 
 describe('epochs', () => {
   it('names each first contact and each restore apart, even at the same time', () => {
@@ -11,18 +11,15 @@ describe('epochs', () => {
     expect(['x', '3', 'c5', 'r5.', 'r5.A', '-1'].some(isEpoch)).toBe(false);
   });
 
-  it('orders any restore after any first contact, a later restore and an earlier contact last', () => {
+  it('orders any restore after the first contact, and a later restore after an earlier one', () => {
     const early = contactEpoch(1000);
-    const late = contactEpoch(2000);
     const r1 = restoreEpoch(early, 1000);
-    const r2 = restoreEpoch(late, 2000);
+    const r2 = restoreEpoch(r1, 2000);
 
-    expect(newestEpoch([NO_EPOCH, late, early])).toBe(early);
-    expect(newestEpoch([early, r1])).toBe(r1);
-    expect(newestEpoch([r2, r1, early])).toBe(r2);
     expect(compareEpochs(NO_EPOCH, early)).toBeLessThan(0);
+    expect(compareEpochs(r1, early)).toBeGreaterThan(0);
+    expect(compareEpochs(r2, r1)).toBeGreaterThan(0);
     expect(compareEpochs(r1, r1)).toBe(0);
-    expect(newestEpoch([])).toBe(NO_EPOCH);
   });
 
   it('names a restore after the one it follows, whatever the clock says', () => {

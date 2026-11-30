@@ -1,10 +1,8 @@
-// A homeserver's epoch names the log a device read from it, so two devices holding the same epoch read the same log.
-// A device names it when it first reads the homeserver (`contactEpoch`), and names it anew when the log went back, a
-// restore (`restoreEpoch`); a saved index carries it. One log can get two names, as when two devices read it first
-// apart: a check of the marks, not the names, says whether two names read one log, and a store keeps every name of
-// its log. Newest is an order every device computes alike, so the name files carry settles on one: any restore's after
-// any first contact, a later restore's after an earlier one, and an earlier first contact's after a later one.
-// `''` is a homeserver never read.
+// A homeserver's epoch names the log a store read from it: a store names it when it first reads the homeserver
+// (`contactEpoch`), and names it anew when the log went back, a restore (`restoreEpoch`), so a read made under a name
+// a restore retired is never taken for a read of the log after it. Saved files carry their writer's name, which says
+// nothing to another store: a check of the marks says whether a file read the same log. Names order as a store takes
+// them: any restore's after the first contact, a later restore's after an earlier one. `''` is a homeserver never read.
 
 export type Epoch = string;
 
@@ -45,7 +43,3 @@ export function compareEpochs(a: Epoch, b: Epoch): number {
   if (orderA !== orderB) return orderA - orderB;
   return tieA < tieB ? -1 : tieA > tieB ? 1 : 0;
 }
-
-/** The newest of the epochs, `NO_EPOCH` for none. */
-export const newestEpoch = (epochs: Iterable<Epoch>): Epoch =>
-  [...epochs].reduce((newest, epoch) => (compareEpochs(epoch, newest) > 0 ? epoch : newest), NO_EPOCH);
