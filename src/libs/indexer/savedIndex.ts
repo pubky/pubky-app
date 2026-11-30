@@ -201,12 +201,13 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     return sealed.length;
   }
 
+  /** The sealed length, and the runs the file kept once trimmed to `budget`. */
   async function writeFile(path: string, model: IndexFileModel<D>, budget: number | null, lock?: IndexFileLock) {
-    return put(
-      path,
-      budget === null ? await encodeIndexFile(model) : await fitToBudget(model, budget, windowGroups),
-      lock,
-    );
+    const { bytes, runs } =
+      budget === null
+        ? { bytes: await encodeIndexFile(model), runs: model.runs }
+        : await fitToBudget(model, budget, windowGroups);
+    return { bytes: await put(path, bytes, lock), runs };
   }
 
   const { applyFiles } = createApplier({

@@ -63,6 +63,18 @@ export function withApplied(known: Known | undefined, epoch: Epoch, stamp: numbe
   return { ...known, epoch, also: [...known.also, stamp].slice(-ALSO_MAX), ranges: encoded(coverage) };
 }
 
+/** What is known of each scope over the ranges of the runs a file kept, trimmed to its budget: a scope it lost is not. */
+export function keptOf<D>(known: KnownScopes, runs: readonly Run<D>[]): KnownScopes {
+  const kept = new Map<string, Coverage>();
+  for (const run of runs) kept.set(scopeId(run), addRange(kept.get(scopeId(run)) ?? [], run));
+  const out: KnownScopes = {};
+  for (const [id, one] of Object.entries(known)) {
+    const coverage = kept.get(id);
+    if (coverage !== undefined) out[id] = { ...one, ranges: encoded(coverage) };
+  }
+  return out;
+}
+
 /** Whether what is known holds the whole range of a run. */
 export const holdsRange = (known: Known | undefined, { tail, head }: Range): boolean =>
   known !== undefined && rangesOf(known).some((range) => range.tail <= tail && head <= range.head);

@@ -40,7 +40,7 @@ import {
   SYNC_INTERVAL_MS,
 } from './runtime.types';
 import { createSavedIndex, type SavedIndexLimits } from './savedIndex';
-import { bucketOf, deltaPath, fitToBudget, folderOf, hotPath, packPath } from './savedIndex.layout';
+import { bucketOf, deltaPath, fitToBudget, folderOf, hotPath, packPath, stateKey } from './savedIndex.layout';
 import { scopeId } from './store.helpers';
 import type { HighWater, IndexStore, MarkVerdict, ScopeKey } from './store.types';
 import type { IndexerTransport, IndexFiles, ReadEventsRequest } from './transport.types';
@@ -1658,6 +1658,31 @@ describe('saved index folder', () => {
     expect(await c.load()).toMatchObject({ applied: 1, refused: 3 });
   });
 
+  it('marks folded no delta whose run a pack trimmed to the budget lost, and keeps it out of the base', async () => {
+    const w = world({ alice: 5, bob: 10, carol: 60 }, 8);
+    const limits = { ...PACKED, deltaMaxBytes: 0 };
+    const b = device(w, 'wb', { limits });
+    await b.sync();
+    expect(await b.flush(false)).toBe('delta');
+    const a = device(w, 'wa', { budget: 2000, limits });
+    await a.sync();
+
+    expect(await a.flush()).toBe('folded');
+
+    const carol = { author: 'carol', homeserver: 'hs1', group: ACTIVITY };
+    const hot = await decoded(w.files, hotPath(FOLDER));
+    if (hot.part.kind !== 'hot') throw new Error('expected hot');
+    const pack = await decoded(w.files, packPath(FOLDER, hot.part.shards, bucketOf('carol', hot.part.shards)));
+    const packed = pack.runs.filter((run) => scopeId(run) === scopeId(carol));
+    const sent = (await decoded(w.files, deltaPath(FOLDER, 'wb'))).runs.filter(
+      (run) => scopeId(run) === scopeId(carol),
+    );
+    expect(packed[0].tail).toBeGreaterThan(sent[0].tail);
+    expect(hot.part.folded).toEqual([]);
+    const base = JSON.parse((await a.store.readMeta?.(stateKey('alice'))) ?? '{}').base[scopeId(carol)];
+    expect(base.ranges).toEqual(packed.map(({ tail, head }) => [tail.toString(), head.toString()]));
+  });
+
   it('trims a fold to the budget, never the graph', async () => {
     const w = world({ alice: 5, bob: 10, carol: 60 });
     const budget = 2000;
@@ -2402,7 +2427,7 @@ describe('saved index budget', () => {
     );
     const budget = Math.floor((full + (await encodeIndexFile({ ...model, runs: carolBare })).length) / 2);
 
-    const bytes = await fitToBudget(model, budget, new Set([ACTIVITY]));
+    const { bytes } = await fitToBudget(model, budget, new Set([ACTIVITY]));
     const read = await decodeIndexFile(bytes, revivePost);
 
     expect(bytes.length).toBeLessThanOrEqual(budget);
@@ -2424,7 +2449,7 @@ describe('saved index budget', () => {
     const withoutCarol = (await encodeIndexFile({ ...model, runs })).length;
     const budget = Math.floor((full + withoutCarol) / 2);
 
-    const bytes = await fitToBudget(model, budget, new Set([ACTIVITY]));
+    const { bytes } = await fitToBudget(model, budget, new Set([ACTIVITY]));
     const read = await decodeIndexFile(bytes);
 
     expect(bytes.length).toBeLessThanOrEqual(budget);
@@ -2442,7 +2467,7 @@ describe('saved index budget', () => {
   it('keeps only the graph under a tiny budget, still a valid file', async () => {
     const model = await snapshot();
 
-    const read = await decodeIndexFile(await fitToBudget(model, 1, new Set([ACTIVITY])));
+    const read = await decodeIndexFile((await fitToBudget(model, 1, new Set([ACTIVITY]))).bytes);
 
     expect(read.runs).toEqual(graphRuns(model.runs));
     expect(read.members).toEqual(model.members);

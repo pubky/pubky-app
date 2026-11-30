@@ -14,7 +14,7 @@ import {
 import { evictBelow } from './merge';
 import type { Applied, Checks } from './savedIndex.apply';
 import { newChecks } from './savedIndex.apply';
-import { holdsRange, knownOf, type KnownScopes, knowsAll, unknownRuns } from './savedIndex.known';
+import { holdsRange, keptOf, knownOf, type KnownScopes, knowsAll, unknownRuns } from './savedIndex.known';
 import { bucketOf, deltaPath, hotPath, packPath, type SavedState } from './savedIndex.layout';
 import { fullGroupsOf, scopeId } from './store.helpers';
 import type { HomeserverState, IndexStore, ScopeKey, ScopesExport, UserHomeserver } from './store.types';
@@ -88,7 +88,12 @@ export interface WriterContext<D> {
   }>;
   folderPath: () => Promise<string>;
   readFile: (path: string, expected: (model: IndexFileModel<D>) => boolean) => Promise<ReadResult<D>>;
-  writeFile: (path: string, model: IndexFileModel<D>, budget: number | null, lock?: IndexFileLock) => Promise<number>;
+  writeFile: (
+    path: string,
+    model: IndexFileModel<D>,
+    budget: number | null,
+    lock?: IndexFileLock,
+  ) => Promise<{ bytes: number; runs: readonly Run<D>[] }>;
   isHot: (model: IndexFileModel<D>) => boolean;
   isDeltaAt: (path: string) => (model: IndexFileModel<D>) => boolean;
   isPackOf: (shards: number, bucket: number) => (model: IndexFileModel<D>) => boolean;
@@ -322,7 +327,7 @@ export function createWriter<D>(params: WriterContext<D>) {
 
   /**
    * Locks the pack, takes in what it holds, writes back the store's runs of its authors trimmed to `share`. Per scope
-   * of its authors, what it holds.
+   * of its authors, what it holds once trimmed.
    */
   async function foldPack(
     path: string,
@@ -343,8 +348,9 @@ export function createWriter<D>(params: WriterContext<D>) {
       const users = [...ms.members.keys()].filter((user) => bucketOf(user, shards) === bucket);
       const exported = await runsOf(ms, new Set(users));
       const model = modelOf({ kind: 'pack', shards, bucket }, ms, users, exported);
-      const bytes = await writeFile(path, model, share, lock);
-      return { pack: { bucket, bytes, authors: users.length, writtenAt: model.writtenAt }, known: exported.known };
+      const { bytes, runs } = await writeFile(path, model, share, lock);
+      const pack = { bucket, bytes, authors: users.length, writtenAt: model.writtenAt };
+      return { pack, known: keptOf(exported.known, runs) };
     });
   }
 

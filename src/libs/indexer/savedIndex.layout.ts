@@ -141,9 +141,9 @@ export async function fitToBudget<D>(
   model: IndexFileModel<D>,
   budget: number,
   windowGroups: ReadonlySet<string>,
-): Promise<Uint8Array> {
+): Promise<{ bytes: Uint8Array; runs: readonly Run<D>[] }> {
   let bytes = await encodeIndexFile(model);
-  if (bytes.length <= budget) return bytes;
+  if (bytes.length <= budget) return { bytes, runs: model.runs };
   const hopOf = new Map(model.members.map(({ user, hop }): [string, number] => [user, hop]));
   const hops = [...new Set(hopOf.values())].sort((a, b) => b - a);
   let runs = model.runs;
@@ -158,10 +158,10 @@ export async function fitToBudget<D>(
     for (let next = step(runs); next !== null; next = step(runs)) {
       runs = next;
       bytes = await encodeIndexFile({ ...model, runs });
-      if (bytes.length <= budget) return bytes;
+      if (bytes.length <= budget) return { bytes, runs };
     }
   }
-  return bytes;
+  return { bytes, runs };
 }
 
 /** What this writer keeps in its store about the folder, in one meta value so it changes atomically. */
