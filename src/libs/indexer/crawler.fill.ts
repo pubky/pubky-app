@@ -9,11 +9,16 @@ import type { Entry, RecordEntry } from './indexer.types';
 import { scopeId, scopeOf } from './store.helpers';
 import type { IndexStore, ScopeKey, StoreBatch } from './store.types';
 
+/** A file that answered 404 is asked again once this long passed, about once per scope sync. */
+const MISSING_RETRY_MS = 60 * 1000;
+
 /** A record stored without the file it needs, with the epoch of the read that stored it. */
 interface Unfilled<D> {
   scope: ScopeKey;
   record: RecordEntry<D>;
   epoch: Epoch;
+  /** When its file last answered 404 (ms). */
+  missingAt?: number;
 }
 
 export interface FillDeps<D> {
@@ -211,9 +216,13 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
 
     async function fill(item: Unfilled<D>): Promise<void> {
       const { scope, record } = item;
+      if (item.missingAt !== undefined && now() - item.missingAt < MISSING_RETRY_MS) return;
       const data = await bodyOf(ctx, scope.homeserver, scope.author, record);
-      // A file that answers 404 stays to fill, for the fill after the next scope sync.
-      if (data === undefined) return;
+      // A file that answers 404 stays to fill: the newest event of its path is this PUT.
+      if (data === undefined) {
+        item.missingAt = now();
+        return;
+      }
       if (data !== null) {
         // Committed even when the call stops meanwhile, so a stopped call keeps every file it got.
         const landed = await new Promise<boolean>((resolve, reject) => {

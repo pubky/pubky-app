@@ -39,6 +39,7 @@ async function setup() {
   await store.commit({ userHomeservers: [{ user: 'alice', value: { homeserver: 'hs1', resolvedAt: NOW } }] });
   await store.commit({ scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }] });
   const fetched: string[] = [];
+  const clock = { now: NOW };
   const crawler = createCrawler({
     transport: {
       resolveHomeserver: (user) => network.resolveHomeserver(user),
@@ -51,11 +52,11 @@ async function setup() {
     },
     store,
     domain: testDomain,
-    now: () => NOW,
+    now: () => clock.now,
     sleep: async () => undefined,
     options: { homeserverConcurrency: 1 },
   });
-  return { network, paths, synced, store, crawler, fetched };
+  return { network, paths, synced, store, crawler, fetched, clock };
 }
 
 describe('createCrawler hydrate', () => {
@@ -67,18 +68,22 @@ describe('createCrawler hydrate', () => {
     expect(await store.exportRuns(SCOPE)).toEqual(await synced.exportRuns(SCOPE));
   });
 
-  it('keeps a record whose file answers 404 to fill, naming its homeserver, and fills it once the file answers', async () => {
-    const { network, paths, store, crawler } = await setup();
+  it('keeps a record whose file answers 404 to fill, asking at most once a minute, and fills it once it answers', async () => {
+    const { network, paths, store, crawler, clock } = await setup();
     const bytes = await network.getPublic({ author: 'alice', path: paths[0] });
     network.overrideFile('alice', paths[0], null);
 
     expect(await crawler.hydrate([SCOPE])).toEqual({ fetched: 2, remaining: 1, failedHomeservers: ['hs1'] });
     const requests = crawler.stats().bodyRequests;
     expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 1, failedHomeservers: ['hs1'] });
+    expect(crawler.stats().bodyRequests).toBe(requests);
+    clock.now += 60 * 1000;
+    expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 1, failedHomeservers: ['hs1'] });
     expect(crawler.stats().bodyRequests).toBe(requests + 1);
     expect((await servedData(store, 'alice', 'hs1', ACTIVITY)).get(paths[0])).toBeUndefined();
 
     network.overrideFile('alice', paths[0], bytes);
+    clock.now += 60 * 1000;
     expect(await crawler.hydrate()).toEqual({ fetched: 1, remaining: 0, failedHomeservers: [] });
     expect((await servedData(store, 'alice', 'hs1', ACTIVITY)).get(paths[0])).toEqual({ text: paths[0] });
   });
