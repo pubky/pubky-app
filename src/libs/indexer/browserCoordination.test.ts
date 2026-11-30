@@ -176,6 +176,7 @@ describe('createBrowserCoordination', () => {
       at: 1,
       bodiesPending: false,
       failedHomeservers: [],
+      unresolvedUsers: [],
     };
 
     deliver(synced);

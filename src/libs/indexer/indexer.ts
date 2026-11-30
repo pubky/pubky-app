@@ -337,7 +337,14 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     firstSyncPending = false;
     syncMissed = missed;
     noteAsOf(at);
-    shared?.post({ type: 'synced', seed, at, bodiesPending: ownBodies().pending, ...missed });
+    shared?.post({
+      type: 'synced',
+      seed,
+      at,
+      bodiesPending: ownBodies().pending,
+      failedHomeservers: [...missed.failedHomeservers],
+      unresolvedUsers: [...missed.unresolvedUsers],
+    });
     // Best effort: without it the next session knows no time until its own first sync.
     void store.writeMeta?.(syncedKey(seed), String(at)).catch(() => undefined);
     for (const task of waiters) task.resolve();
