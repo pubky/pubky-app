@@ -13,7 +13,6 @@ interface UseCopyToClipboardOptions {
 export function useCopyToClipboard(options: UseCopyToClipboardOptions = {}) {
   const { kind = 'text', onSuccess, onError, successTitle, errorDescription } = options;
 
-  const resolvedSuccessTitle = successTitle ?? 'Pubky copied to clipboard';
   const resolvedErrorDescription = errorDescription ?? 'Could not copy to clipboard';
 
   const copyToClipboardHandler = useCallback(
@@ -22,9 +21,9 @@ export function useCopyToClipboard(options: UseCopyToClipboardOptions = {}) {
         await copyToClipboard({ text });
 
         if (kind === 'pubky') {
-          toast({ title: resolvedSuccessTitle, description: text });
+          toast({ title: successTitle ?? 'Pubky copied to clipboard', description: text });
         } else {
-          toast({ variant: 'info', title: resolvedSuccessTitle, dismissButton: true });
+          toast({ variant: 'info', title: successTitle ?? 'Copied to clipboard', dismissButton: true });
         }
 
         onSuccess?.(text);
@@ -39,7 +38,7 @@ export function useCopyToClipboard(options: UseCopyToClipboardOptions = {}) {
         return false;
       }
     },
-    [kind, onSuccess, onError, resolvedSuccessTitle, resolvedErrorDescription],
+    [kind, onSuccess, onError, successTitle, resolvedErrorDescription],
   );
 
   return { copyToClipboard: copyToClipboardHandler };

@@ -135,11 +135,12 @@ describe('useCopyToClipboard', () => {
     expect(result.current.copyToClipboard).not.toBe(firstFunction);
   });
 
-  it('should resolve to true when copying succeeds', async () => {
+  it('uses a neutral confirmation when copying text with the default options', async () => {
     const { result } = renderHook(() => useCopyToClipboard());
 
     await expect(result.current.copyToClipboard('test text')).resolves.toBe(true);
     expect(mockCopyToClipboard).toHaveBeenCalledWith({ text: 'test text' });
+    expect(toast).toHaveBeenCalledWith({ variant: 'info', title: 'Copied to clipboard', dismissButton: true });
   });
 
   it('shows the complete public key that was written to the clipboard', async () => {
