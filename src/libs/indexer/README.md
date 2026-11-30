@@ -379,8 +379,9 @@ writer rebases when it reads `hot` saying its latest generation is folded. A fol
 stops it, a lock, a lost lock, a shared file it cannot read or a failed request, writes the delta instead, never
 overwriting a file it cannot read. Index file calls are requests to the user's homeserver like the crawl's
 (`Crawler.indexFilesOf`): queued at its gate, a lock's calls ahead of crawls and the rest behind them, paced after a
-429, under `indexFileTimeoutMs`. Unlike a crawl request each is tried once: the files only speed things up, and a load
-or save that fails runs again later, a load after the next scope sync, a save at the next one.
+429, under `indexFileTimeoutMs`. A call answered 429 is asked again once the gate opens its route, as a crawl request
+is; unlike one, a call that fails is not: the files only speed things up. A load reads each file on its own and applies
+those that arrived, the others left for the load after the next scope sync, and a save that fails runs at the next one.
 Only the members' domain groups are written, so what the user opened on demand never is. Over `fileBudgetBytes`
 (200 MB) each pack is trimmed to its share, data first, then windowed history, each oldest first and farthest hop
 first; the graph is never trimmed.

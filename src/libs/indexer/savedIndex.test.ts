@@ -1451,7 +1451,7 @@ describe('saved index in the runtime', () => {
     expect(b.runtime.status().savedIndex).toMatchObject({ loadedFiles: 1, ignoredFiles: 0, error: null });
   });
 
-  it('asks for each index file once: a 429 fails the load, which reads again after the next scope sync', async () => {
+  it('asks again for an index file answered 429 once the gate opens its route, and starts from it', async () => {
     const w = world();
     const a = await savedDevice(w);
     let refused = 0;
@@ -1465,19 +1465,41 @@ describe('saved index in the runtime', () => {
     const b = runtimeDevice(w);
     const errors = savedErrorsOf(b.runtime);
     b.runtime.start('alice');
-    await until(() => b.runtime.status().lastSyncAt !== null, 'the first sync');
-    expect(b.runtime.status().lastSyncAt).toBe(NOW);
-    expect(refused).toBe(1);
-    expect(errors[0]).toBeInstanceOf(RateLimitedError);
-
     await until(async () => {
-      await b.time.advance(500);
-      return b.runtime.status().savedIndex?.loadedFiles === 1 && b.runtime.status().state === 'idle';
-    }, 'the second load');
+      await b.time.advance(250);
+      return b.runtime.status().savedIndex?.loadedFiles === 1;
+    }, 'the load');
     expect(refused).toBe(1);
-    expect(b.runtime.status().savedIndex?.error).toBeNull();
+    expect(errors).toEqual([]);
+    expect(b.runtime.status().savedIndex).toMatchObject({ pendingFiles: 0, error: null });
+    // It landed while the crawls still waited for it, so the first sync started from the files.
+    await until(() => b.runtime.status().lastSyncAt !== null, 'the first sync');
+    expect(b.runtime.status().lastSyncAt).toBeLessThan(NOW + LOAD_WAIT_MS);
     expect(await servedAll(b.store, USERS)).toEqual(await servedAll(a.store, USERS));
     w.files.fault = null;
+  });
+
+  it('applies the files that arrived when one read fails, and reads that one again at the next load', async () => {
+    const w = world();
+    const a = device(w, 'wa', { limits: { deltaFoldBytes: 1024 * 1024 } });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    const writers = ['wc', 'wd'].map((writer) => device(w, writer, { limits: { deltaFoldBytes: 1024 * 1024 } }));
+    for (const [i, writer] of writers.entries()) {
+      w.network.putJson('carol', postPath((10 + i) * HOUR_MS), { text: `read by ${i}` });
+      await writer.load();
+      await writer.sync();
+      expect(await writer.flush(false)).toBe('delta');
+    }
+    w.files.fault = ({ op, path }) => {
+      if (op === 'read' && path === deltaPath(FOLDER, 'wc')) throw new HomeserverUnreachableError('hs1');
+    };
+
+    const b = device(w, 'wb');
+    expect(await b.load()).toMatchObject({ loaded: 2, pending: 1 });
+    w.files.fault = null;
+    expect(await b.load()).toMatchObject({ loaded: 3, pending: 0 });
+    expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
 
   it('waits for a hanging `hot` no longer than `loadWaitMs`, syncs beside it and tries it once', async () => {
@@ -1549,10 +1571,11 @@ describe('saved index in the runtime', () => {
     b.runtime.start('alice');
     await until(() => b.runtime.status().lastSyncAt !== null, 'the first sync');
 
-    // Read once at start, never again before the sync, then once more after it.
+    // Read once at start, never again before the sync, then once more after it, and left for later each time.
     expect(b.runtime.status().lastSyncAt).toBe(NOW);
     expect(reads).toBe(2);
-    expect(errors[0]).toBeInstanceOf(HomeserverUnreachableError);
+    expect(errors).toEqual([]);
+    expect(b.runtime.status().savedIndex).toMatchObject({ loadedFiles: 0, pendingFiles: 1 });
     expect(await servedAll(b.store, USERS)).toEqual(liveAll(w));
     w.files.fault = null;
   });

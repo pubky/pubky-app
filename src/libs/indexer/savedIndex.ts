@@ -2,7 +2,14 @@ import type { StoreChange } from './crawler.types';
 import { compareCursors } from './cursor';
 import type { Domain } from './domain.types';
 import { type Epoch, NO_EPOCH, restoreEpoch } from './epoch';
-import { IndexerAbortedError, IndexerError, IndexFileLockedError, InvalidIndexInputError } from './indexer.errors';
+import {
+  HomeserverUnreachableError,
+  IndexerAbortedError,
+  IndexerError,
+  IndexFileLockedError,
+  InvalidIndexInputError,
+  RateLimitedError,
+} from './indexer.errors';
 import type { Cursor, Entry, Run } from './indexer.types';
 import {
   decodeIndexFile,
@@ -391,6 +398,22 @@ export interface SavedIndex {
 class FoldRefused extends IndexerError {}
 
 type ReadResult<D> = { model: IndexFileModel<D>; bytes: number } | 'missing' | 'bad' | 'unsupported';
+
+/** A call of the folder the homeserver did not answer, for the next load to make again. */
+const FAILED = 'failed';
+
+/** A homeserver that failed or kept refusing a call: the call can be made again later. */
+const isUnanswered = (error: unknown) =>
+  error instanceof HomeserverUnreachableError || error instanceof RateLimitedError;
+
+async function orFailed<T>(call: () => Promise<T>): Promise<T | typeof FAILED> {
+  try {
+    return await call();
+  } catch (error) {
+    if (isUnanswered(error)) return FAILED;
+    throw error;
+  }
+}
 
 interface MemberScopes {
   members: Map<string, number>;
@@ -1077,15 +1100,25 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         const state = await readState();
         const base: KnownScopes = { ...state.base };
         const checks: Checks = new Map();
-        const [hot, deltaPaths] = await Promise.all([readFile(hotPath(f), isHot), files.list(`${f}d/`)]);
-        const singlePaths = hot === 'missing' ? (await files.list('')).filter((path) => SINGLE_FILE.test(path)) : [];
-        const reads = await Promise.all([
-          ...deltaPaths.map((path) => readFile(path, isDeltaAt(path))),
-          ...singlePaths.map((path) => readFile(path, isSingleAt(path))),
+        // Each call on its own: one that fails leaves only its file for the next load.
+        const [hot, deltaPaths] = await Promise.all([
+          orFailed(() => readFile(hotPath(f), isHot)),
+          orFailed(() => files.list(`${f}d/`)),
         ]);
-        const modelsOf = (results: readonly ReadResult<D>[]) =>
+        const singlePaths =
+          hot === 'missing'
+            ? await orFailed(async () => (await files.list('')).filter((path) => SINGLE_FILE.test(path)))
+            : [];
+        const reads = await Promise.all([
+          ...(deltaPaths === FAILED ? [] : deltaPaths).map((path) => orFailed(() => readFile(path, isDeltaAt(path)))),
+          ...(singlePaths === FAILED ? [] : singlePaths).map((path) =>
+            orFailed(() => readFile(path, isSingleAt(path))),
+          ),
+        ]);
+        const modelsOf = (results: ReadonlyArray<ReadResult<D> | typeof FAILED>) =>
           results.flatMap((result) => (typeof result === 'object' ? [result.model] : []));
         const unread = [hot, ...reads].filter((result) => result === 'bad' || result === 'unsupported').length;
+        const failed = [hot, deltaPaths, singlePaths, ...reads].filter((result) => result === FAILED).length;
         // `hot` alone first, reported at once: a homeserver never read takes its mark, which the crawl checks before it
         // reads, so a first feed waits for no check; the deltas' marks are checked against it.
         const applied: IndexFileModel<D>[] = [];
@@ -1116,8 +1149,8 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
           base: rebased ? laterAll(base, state.sent) : base,
           ...(rebased ? { baseGen: state.gen, since: null, sent: {} } : {}),
         });
-        foldWanted = hot === 'missing' || singlePaths.length > 0;
-        return { loaded: applied.length, ignored: unread + refused, pending, change, writtenAt };
+        if (hot !== FAILED) foldWanted = hot === 'missing' || (singlePaths !== FAILED && singlePaths.length > 0);
+        return { loaded: applied.length, ignored: unread + refused, pending: pending + failed, change, writtenAt };
       }),
 
     loadPacks: (onChange) =>
@@ -1170,7 +1203,8 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
               for (const scope of applied.change.scopes) scopes.set(scopeId(scope), scope);
               if (applied.change.scopes.length > 0) onChange(applied.change);
             } catch (error) {
-              failure ??= error;
+              if (isUnanswered(error)) outcome.pending += 1;
+              else failure ??= error;
             }
           }
         };

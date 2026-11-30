@@ -46,7 +46,10 @@ export interface Requests<D> {
   guard(ctx: OperationContext, homeserver: string, work: () => Promise<void>): Promise<boolean>;
   bodyOf(ctx: OperationContext, homeserver: string, author: string, record: RecordEntry<D>): Promise<D | null>;
   attachBodies(ctx: OperationContext, runs: readonly Run<D>[]): Promise<void>;
-  /** One request to the homeserver on the route, tried once under `timeoutMs`: for work its caller does again later. */
+  /**
+   * One request to the homeserver on the route, under `timeoutMs`, for work its caller does again later: a failure is
+   * not retried, a 429 is, once the gate opens the route again, up to `RETRIES` times.
+   */
   send<T>(
     ctx: OperationContext,
     homeserver: string,
@@ -195,13 +198,22 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     });
   }
 
-  const send = <T>(
+  async function send<T>(
     ctx: OperationContext,
     homeserver: string,
     route: Route,
     timeoutMs: number,
     request: (signal: AbortSignal) => Promise<T>,
-  ) => call(ctx, homeserver, route, request, timeoutMs);
+  ): Promise<T> {
+    for (let retry = 0; ; retry += 1) {
+      try {
+        return await call(ctx, homeserver, route, request, timeoutMs);
+      } catch (error) {
+        // The gate closed the route on the 429 and paces it: the next try waits there.
+        if (!(error instanceof RateLimitedError) || retry >= RETRIES) throw error;
+      }
+    }
+  }
 
   return { reader, guard, bodyOf, attachBodies, send };
 }

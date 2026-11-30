@@ -208,8 +208,9 @@ export interface Crawler {
   setExcluded(users: Iterable<string>): void;
   /**
    * The user's own index files, each call made to their homeserver like a request of the crawler: queued at its gate,
-   * paced after a 429, under `timeoutMs`; a lock's calls ahead of crawls, others behind. Each is tried once: the
-   * files only speed things up, and a load or save that fails runs again later.
+   * paced after a 429, under `timeoutMs`; a lock's calls ahead of crawls, others behind. A call answered 429 is tried
+   * again once the gate opens its route, as a crawl request is; a failure is not: the files only speed things up, and
+   * what a load or save could not do runs again later.
    */
   indexFilesOf(user: string, files: IndexFiles, timeoutMs: number): IndexFiles;
   /**

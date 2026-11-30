@@ -5,7 +5,6 @@ import type { StoreChange } from './crawler.types';
 import { CURSOR_ZERO } from './cursor';
 import { FakeNetwork, isMarkCheck } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
-import { HomeserverUnreachableError } from './indexer.errors';
 import { createMemoryStore } from './memoryStore';
 import { createTabs, fakeTime, settle, tracked, type TrackedRead } from './runtime.fixtures';
 import type { Coordination } from './runtime.types';
@@ -345,22 +344,23 @@ describe('createIndexerRuntime requests that never settle', () => {
     runtime.stop();
   });
 
-  it('gives up on an index file call past its deadline at each of its tries, and crawls anyway', async () => {
+  it('gives up on an index file call past its deadline, leaving that file for a later load, and crawls anyway', async () => {
     const w = world();
     const { transport } = deafTo(w, 'nobody');
     const runtime = runtimeWith(w, transport, true);
-    const errors: unknown[] = [];
+    const pending: number[] = [];
     runtime.onStatus((status) => {
-      if (status.savedIndex?.error) errors.push(status.savedIndex.error);
+      if (status.savedIndex?.pendingFiles) pending.push(status.savedIndex.pendingFiles);
     });
 
     runtime.start('alice');
     await settle();
     expect(runtime.status().lastSyncAt).toBeNull();
-    // Retried as every request to a homeserver is: four tries of 2 min, 1, 2 and 4 s apart.
     await w.time.advance(4 * 2 * 60 * 1000 + 7 * 1000);
 
-    expect(errors[0]).toBeInstanceOf(HomeserverUnreachableError);
+    // Without `hot`, both listings, of the deltas and of the version 2 files, never answered: read again later.
+    expect(pending[0]).toBe(2);
+    expect(runtime.status().savedIndex?.error).toBeNull();
     expect(runtime.status().lastSyncAt).not.toBeNull();
     runtime.stop();
   });
