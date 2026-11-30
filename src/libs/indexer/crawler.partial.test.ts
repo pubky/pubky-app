@@ -220,7 +220,13 @@ describe('onCommit', () => {
     network.putJson('bob', postPath(DAY_MS / 2), { text: 'more' });
     network.del('alice', `${FOLLOWS}bob`);
     await crawler.syncScope('alice');
-    expect(changedIds(changes)).toEqual(idsOf([{ ...alice, group: GRAPH }]));
+    // bob left: his scopes are forgotten with the members, his new post never read.
+    const bobs = [
+      { ...bob, group: GRAPH },
+      { ...bob, group: ACTIVITY },
+    ];
+    expect(changedIds(changes)).toEqual(idsOf([{ ...alice, group: GRAPH }, ...bobs]));
+    expect(idsOf(changes.flatMap((change) => change.forgotten ?? []))).toEqual(idsOf(bobs));
     expect(changes.flatMap((change) => change.seeds)).toEqual(['alice']);
 
     unsubscribe();

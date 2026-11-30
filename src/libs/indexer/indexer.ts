@@ -141,8 +141,6 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   const waitingFor = new Set<string>();
   const ensured = createEnsured<void>(now);
   const backfills = createEnsured<BackfillResult>(now);
-  /** The authors this runtime crawled on request, for this tab or another: what any tab shows beside the scope. */
-  const requested = new Set<string>();
   const changeListeners = new Set<(change: StoreChange) => void>();
   const statusListeners = new Set<(status: RuntimeStatus) => void>();
 
@@ -270,13 +268,6 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     }, delay);
   }
 
-  /** The authors answers serve now: the seed's scope and whoever this runtime crawled on request. */
-  async function servedAuthors(): Promise<string[]> {
-    const { seed } = state;
-    const members = seed === null ? [] : [seed, ...(await store.readScopeMembers(seed)).keys()];
-    return [...new Set([...members, ...requested])];
-  }
-
   async function crawl(request: QueuedRequest, signal: AbortSignal): Promise<Settled> {
     switch (request.kind) {
       case 'users':
@@ -292,11 +283,6 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
 
   /** Runs the request, or the leaves batched with it as one crawl, each settled with its own outcome. Never rejects. */
   async function execute(tasks: Task<QueuedRequest>[], signal: AbortSignal): Promise<void> {
-    for (const { request } of tasks) {
-      const authors =
-        request.kind === 'users' ? request.users : [request.kind === 'leaf' ? request.leaf.author : request.author];
-      for (const author of authors) requested.add(author);
-    }
     const leaves = tasks.flatMap(({ request }) => (request.kind === 'leaf' ? [request.leaf] : []));
     try {
       if (leaves.length === 0) {
@@ -379,7 +365,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     let aborted = false;
     let fetched = 0;
     try {
-      const result = await crawler.hydrate(stopper.signal, servedAuthors);
+      const result = await crawler.hydrate(stopper.signal);
       fillFailing = result.failedHomeservers;
       fetched = result.fetched;
     } catch (error) {

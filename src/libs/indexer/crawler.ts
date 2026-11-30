@@ -34,7 +34,7 @@ import {
   type SyncResult,
 } from './crawler.types';
 import { createWindowReads } from './crawler.window';
-import { CURSOR_ZERO } from './cursor';
+import { CURSOR_ZERO, MAX_CURSOR } from './cursor';
 import type { PathGroup } from './domain.types';
 import { contactEpoch, type Epoch, NO_EPOCH, restoreEpoch } from './epoch';
 import { HomeserverUnreachableError, IndexerError, InvalidIndexInputError } from './indexer.errors';
@@ -42,7 +42,7 @@ import type { Cursor, Run } from './indexer.types';
 import { readForward } from './paging';
 import { foldEvents } from './run';
 import { isLogName, isMarkEvent, isVerifiable, scopeOf } from './store.helpers';
-import type { HighWater, MarkVerdict, StoreBatch } from './store.types';
+import type { HighWater, MarkVerdict, ScopeKey, StoreBatch } from './store.types';
 import type { IndexFiles } from './transport.types';
 
 const LOOKUP_CONCURRENCY = 8;
@@ -436,11 +436,18 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
 
     const before = await store.readScopeMembers(seed);
     let written: ReadonlyMap<string, number> = before;
-    /** Commits the members when they differ from the stored ones, or always when `always`. */
-    const publish = async (next: ReadonlyMap<string, number>, always: boolean) => {
+    /** Commits the members when they differ from the stored ones, or always when `always`, evicting `forgotten`. */
+    const publish = async (next: ReadonlyMap<string, number>, always: boolean, forgotten: ScopeKey[] = []) => {
       const same = sameMembers(written, next);
       if (same && !always) return;
-      await commit({ scopeMembers: [{ seed, members: next }] }, { scopes: [], seeds: same ? [] : [seed] });
+      await commit(
+        {
+          // Every cursor is at or below the largest one, so the eviction drops each scope whole.
+          evictions: forgotten.map((scope) => ({ scope, cutoff: MAX_CURSOR })),
+          scopeMembers: [{ seed, members: next }],
+        },
+        { scopes: forgotten, seeds: same ? [] : [seed], ...(forgotten.length === 0 ? {} : { forgotten }) },
+      );
       written = next;
     };
     // A change of the excluded users applies from the next sync on, never halfway through one.
@@ -499,7 +506,15 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     // Nobody waits for it: the requests of an operation someone waits for go first at each homeserver.
     const { value: members, ctx } = await operation(contextOf(signal, 'background'), traverse);
     throwIfAborted(signal);
-    await publish(members, true);
+    // A member who leaves is forgotten with the change, as a visited user past a tab's cap is: what the store holds of
+    // anyone else is what a tab visited, and a tab that still shows them loads them again.
+    const left = [...written.keys()].filter((user) => !members.has(user));
+    const homeservers = await store.readUserHomeservers(left);
+    const forgotten = left.flatMap((author) => {
+      const homeserver = homeservers.get(author)?.homeserver;
+      return homeserver === undefined ? [] : domain.groups.map(({ id }) => ({ author, homeserver, group: id }));
+    });
+    await publish(members, true, forgotten);
     return { members, failedHomeservers: [...ctx.failed], unresolvedUsers: [...ctx.unresolved] };
   }
 

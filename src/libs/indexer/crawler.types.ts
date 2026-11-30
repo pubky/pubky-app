@@ -180,9 +180,10 @@ export interface Crawler {
    * reads the store again whenever a crawl leaves records without files meanwhile, and ends once a read finds nothing it
    * has not tried. Each record is tried once per call: a file over the size cap or with no valid record leaves the list
    * for good; one that answers 404 or with other bytes than its event wrote is asked again a minute later, doubling up
-   * to 30 minutes. With `served`, only the records of those authors' scopes on the homeserver each is read on now.
+   * to 30 minutes. Only records of a scope on the homeserver its author is read on now: one before a move is read by
+   * nothing.
    */
-  hydrate(signal?: AbortSignal, served?: () => Promise<readonly string[]>): Promise<HydrateResult>;
+  hydrate(signal?: AbortSignal): Promise<HydrateResult>;
   /** Replaces the `excluded` option from the next `syncScope` on. */
   setExcluded(users: Iterable<string>): void;
   /**

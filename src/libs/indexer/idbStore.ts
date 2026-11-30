@@ -121,10 +121,11 @@ const unpackEntry = <D>(path: string, stored: StoredEntry<D>): Entry<D> => unpac
 
 /**
  * The generation of the rows an IndexedDB store keeps and of the messages tabs exchange over its coordination. A build
- * that changes either bumps it, and as it is part of every name `storeName` gives, builds of two generations never
- * share a database, a lock or a channel: a tab of an older build never writes rows a newer one misreads.
+ * that changes either, or what a row means, bumps it, and as it is part of every name `storeName` gives, builds of two
+ * generations never share a database, a lock or a channel: a tab of an older build never writes rows a newer one
+ * misreads.
  */
-const STORE_GENERATION = 6;
+const STORE_GENERATION = 7;
 
 /** The name of `account`'s store under `prefix`: its database's, and the name its tabs' coordination takes. */
 export const storeName = (prefix: string, account: string, generation = STORE_GENERATION): string =>

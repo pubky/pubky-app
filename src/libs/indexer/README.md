@@ -47,9 +47,10 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - **Record files**: the domain says when a record's file is fetched (`needsBody`): a `render` record before its run
   commits, a `later` one by a fill (`hydrate`) afterwards. The store lists every record stored without the file it
   needs (`readUnfilled`) until the file lands, a later event replaces the record, it is evicted or dropped, or the file
-  proves it can never be the record's. The fill fetches what the store lists of the scopes answers serve: the seed's
-  members and the users this runtime crawled on request, each on the homeserver they are read on now. No tab hands
-  anything to another.
+  proves it can never be the record's. The fill fetches what the store lists of each scope on the homeserver its author
+  is read on now. The store holds the seed's members and what tabs visited: a scope sync forgets a member who leaves,
+  as a tab forgets a visited user past its cap, so what it holds is what answers serve. No tab hands anything to
+  another.
 - **Epoch**: the name a store gives a homeserver's log when it first reads it or takes in saved runs of it, renamed on
   a restore (`epoch.ts`), never to a name it had before. A commit names the epochs it read under and is stale, changing
   nothing, once one is no longer its homeserver's epoch. A saved file's name is its writer's and binds no other store.
@@ -82,7 +83,8 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - `merge.ts`, `run.ts`, `coverage.ts`, `cursor.ts`: the pure merge rule and its parts.
 - `store.types.ts`, `store.helpers.ts`, `memoryStore.ts`, `idbStore.ts`: the `IndexStore` and its two
   implementations. An IndexedDB store's rows and the tabs' messages have a generation, part of every name `storeName`
-  gives: builds of two generations share no database, lock or channel, and a change of either is a new generation. Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable
+  gives: builds of two generations share no database, lock or channel, and a change of either, or of what a row means,
+  is a new generation. Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable
   files, homeserver states, members. Each commit that changes a scope stamps it, and each entry it writes, higher than
   any before. An IndexedDB store made with `needsFile` keeps the list of files to fetch as an index of its own.
 - `crawler*.ts`: scope, user, leaf and backfill syncs, the window read, the fill, the restore check, all through
@@ -230,6 +232,9 @@ device of the user trusts.
 - A saved file's runs under a mark no check proves stay out, and a fold then writes the folder without them: work lost,
   which the crawl reads again where it can.
 - A `render` file that can never be its record is fetched once more by the fill before it leaves the list.
-- Records of scopes no answer serves, an ex-member's or a user's homeserver before a move, stay stored unfetched:
-  nothing evicts them, and they are fetched again if the user comes back.
+- Records of a user's homeserver before a move stay stored unfetched: nothing evicts them.
+- A member who leaves is forgotten: one who comes back, as after a move to a homeserver that failed, is read again
+  from the start.
+- What a tab visited stays stored once the tab closes, as does what a tab that does not crawl forgot, and the fill
+  serves it: a file of it that answers 404 keeps its homeserver in `bodiesFailing` until the user is visited again.
 - Unsealed saved files are trusted as the user's own: the storage operator could plant runs.

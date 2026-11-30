@@ -314,9 +314,40 @@ describe('createIndexerRuntime fill', () => {
     await time.advance(2 * 60 * MINUTE_MS);
     expect(asked).toBe(before);
     expect(runtime.status()).toMatchObject({ bodiesFailing: [] });
-    // Its records stay: nothing reads them, and they serve again if carol comes back.
-    expect((await servedData(store, 'carol', 'hs1', ACTIVITY)).has(`${TAGS}c1`)).toBe(true);
+    // Forgotten with the sync that dropped her: the store lists none of her files.
+    expect((await servedData(store, 'carol', 'hs1', ACTIVITY)).has(`${TAGS}c1`)).toBe(false);
+    expect((await store.readUnfilled()).filter(({ scope }) => scope.author === 'carol')).toEqual([]);
     runtime.stop();
+  });
+
+  it('fills the files of a user another tab asked for after the tab that crawled them steps down', async () => {
+    const tabs = createTabs();
+    const first = world(tabs.join());
+    const second = first.runtimeOn(tabs.join());
+    first.network.putJson('carol', `${TAGS}c1`, { text: 'c1' });
+    first.runtime.start('alice');
+    second.start('alice');
+    await settle();
+    first.tags.hold = true;
+
+    await second.ensureUser('carol');
+    await settle();
+    expect(first.tags.held.size).toBe(1);
+    first.runtime.pause();
+    await settle();
+    expect(first.tags.aborted).toBe(1);
+    const carol = () => servedData(first.store, 'carol', 'hs1', ACTIVITY);
+    expect((await carol()).get(`${TAGS}c1`)).toBeUndefined();
+    // The tab that leads now never asked for carol itself; the store says she is shown.
+    expect(first.tags.held.size).toBe(1);
+    expect(second.status()).toMatchObject({ bodiesPending: true });
+
+    first.open();
+    await settle();
+    expect((await carol()).get(`${TAGS}c1`)).toEqual({ text: 'c1' });
+    expect(second.status()).toMatchObject({ state: 'idle', bodiesPending: false, bodiesFailing: [] });
+    second.stop();
+    first.runtime.stop();
   });
 
   it('fills the files of a user visited outside the scope', async () => {
