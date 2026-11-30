@@ -2,6 +2,7 @@ import type { StoreChange } from './crawler.types';
 import { compareCursors } from './cursor';
 import type { Domain } from './domain.types';
 import { type Epoch, NO_EPOCH, restoreEpoch } from './epoch';
+import { shortHash } from './hash';
 import {
   HomeserverUnreachableError,
   IndexerAbortedError,
@@ -346,10 +347,16 @@ interface Applied<D> {
 }
 
 /**
- * The checks one load or fold makes, each made once per homeserver, mark and the epoch the store named the log by when
- * it was asked: an answer speaks of that log only. `null` for one that could not be made.
+ * What one load or fold found of marks, each asked once, keyed by the epoch the store named the homeserver's log by
+ * when it was asked: an answer speaks of that log only. `live`: whether the live log holds the mark, `null` when that
+ * could not be told. `stored`: whether the store holds the mark's event itself.
  */
-type Checks = Map<string, Promise<boolean | null>>;
+interface Checks {
+  live: Map<string, Promise<boolean | null>>;
+  stored: Map<string, Promise<boolean>>;
+}
+
+const newChecks = (): Checks => ({ live: new Map(), stored: new Map() });
 
 /** The highest of the marks, the first by key among equal cursors; `null` for none. */
 const highestMark = (marks: readonly HighWater[]): HighWater | null =>
@@ -454,7 +461,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
   const folderPath = () => (folder ??= folderOf(groups));
   /** Until a load finds `hot` and no version 2 file, the next flush that may fold does. */
   let foldWanted = true;
-  /** The packs the `hot` the last load read names, for `loadPacks`, with the checks that load made. */
+  /** The packs the `hot` the last load read names, for `loadPacks`, with what that load found of marks. */
   let directory: { shards: number; packs: IndexFilePack[]; checks: Checks } | null = null;
 
   async function readState(): Promise<SavedState> {
@@ -496,31 +503,62 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     return sealed.length;
   }
 
-  /** Whether the live log holds the mark, asked once per homeserver, epoch and mark. */
-  function check(checks: Checks, homeserver: string, epoch: Epoch, mark: HighWater): Promise<boolean | null> {
+  /** `ask` once per homeserver, epoch and mark. */
+  function once<T>(
+    memo: Map<string, Promise<T>>,
+    homeserver: string,
+    epoch: Epoch,
+    mark: HighWater,
+    ask: () => Promise<T>,
+  ) {
     const key = JSON.stringify([homeserver, epoch, markKey(mark)]);
-    let known = checks.get(key);
+    let known = memo.get(key);
     if (known === undefined) {
-      known = params.markHolds(homeserver, mark).catch((error: unknown) => {
-        if (error instanceof IndexerAbortedError) throw error;
-        return null;
-      });
-      checks.set(key, known);
+      known = ask();
+      memo.set(key, known);
     }
     return known;
   }
 
+  /** Whether the live log holds the mark: a stream read. */
+  const check = (checks: Checks, homeserver: string, epoch: Epoch, mark: HighWater) =>
+    once(checks.live, homeserver, epoch, mark, () =>
+      params.markHolds(homeserver, mark).catch((error: unknown) => {
+        if (error instanceof IndexerAbortedError) throw error;
+        return null;
+      }),
+    );
+
+  /** Whether the store holds the mark's event, as the entry of its path at its cursor: a read of the store. */
+  const stores = (checks: Checks, homeserver: string, epoch: Epoch, { cursor, author, event }: HighWater) =>
+    once(checks.stored, homeserver, epoch, { cursor, author, event }, async () => {
+      if (event === null) return false;
+      const { path } = event;
+      for (const { id, paths } of domain.groups) {
+        if (!paths.some((prefix) => path.startsWith(prefix))) continue;
+        const entry = (await store.readScope({ author, homeserver, group: id })).entries.get(path);
+        if (entry === undefined || entry.cursor !== cursor) continue;
+        if (entry.kind === 'tombstone') return event.type === 'DEL';
+        if (event.type !== 'PUT') return false;
+        return (
+          event.hash === undefined || (entry.hash !== undefined && shortHash(entry.hash) === shortHash(event.hash))
+        );
+      }
+      return false;
+    });
+
   /**
    * Per homeserver of the files, whose runs were read from the live log, by evidence and never by name: a file's runs
-   * lie at or below its mark, so they were read from the live log when the live log holds the mark's event. Each mark
-   * the files give is checked, but for the store's own, which the crawl checks before it reads the homeserver, and, for
-   * a homeserver never read, the highest, which becomes its own for the crawl to check. When any is, the store's own
-   * is checked with them, so what the store holds merges only into a log it was read from: when it does not hold, the
-   * store drops what it holds of the homeserver under a new name. A file whose mark does not hold, or names no event,
-   * was read from a log a restore replaced, and its runs of the homeserver are left out, as are those of a check that
-   * cannot be made. Every answer is keyed by the epoch the plan read, which the commit states: a restore found since
-   * refuses it, and the plan after it asks again. The names of the files whose runs apply are joined: names label a
-   * log, the marks are the evidence.
+   * lie at or below its mark, so they were read from the live log when the live log holds the mark's event. Two logs
+   * that hold the same event at a cursor hold the same events up to it, so a mark the store's log holds needs no
+   * check: the store's own, and one at or below it whose event the store holds itself. The crawl checks the store's
+   * own before it reads the homeserver, and, for a homeserver never read, the highest mark the files give, which
+   * becomes its own. Any other mark is checked, and with it the store's own, so what the store holds merges only into
+   * a log it was read from: when it does not hold, the store drops what it holds of the homeserver under a new name. A
+   * file whose mark does not hold, or names no event, was read from a log a restore replaced, and its runs of the
+   * homeserver are left out, as are those of a check that cannot be made. Every answer is keyed by the epoch the plan
+   * read, which the commit states: a restore found since refuses it, and the plan after it asks again. The names of
+   * the files whose runs apply are joined: names label a log, the marks are the evidence.
    */
   async function plansOf(models: readonly IndexFileModel<D>[], homeservers: ReadonlySet<string>, checks: Checks) {
     const plans = new Map<string, LogPlan>();
@@ -537,19 +575,27 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         }
       }
       const own = state.highWater;
-      const ownKey = own === null ? null : markKey(own);
+      const held = new Set<string>();
+      if (own !== null) {
+        for (const [key, { mark }] of marks) {
+          if (
+            key === markKey(own) ||
+            (mark.cursor < own.cursor && (await stores(checks, homeserver, state.epoch, mark)))
+          )
+            held.add(key);
+        }
+      }
       const verifiable = [...marks.values()].flatMap(({ mark }) => (mark.event === null ? [] : [mark]));
       const adopted = state.epoch === NO_EPOCH ? highestMark(verifiable) : null;
       const adoptedKey = adopted === null ? null : markKey(adopted);
-      const asked = [...marks].filter(([key]) => key !== ownKey && key !== adoptedKey);
+      const asked = [...marks].filter(([key]) => !held.has(key) && key !== adoptedKey);
       const [ownHolds, ...answers] = await Promise.all([
         own === null || asked.length === 0 ? true : check(checks, homeserver, state.epoch, own),
         ...asked.map(([, { mark }]) => check(checks, homeserver, state.epoch, mark)),
       ]);
       const apply = new Set<string>();
       const pending = new Set<string>();
-      if (ownKey !== null && marks.has(ownKey) && ownHolds === null) pending.add(ownKey);
-      if (ownKey !== null && marks.has(ownKey) && ownHolds === true) apply.add(ownKey);
+      if (ownHolds !== false) for (const key of held) apply.add(key);
       if (adoptedKey !== null) apply.add(adoptedKey);
       asked.forEach(([key, { mark }], i) => {
         // Above the store's mark, a file's mark becomes the one the crawl checks: only once the store's holds, or goes.
@@ -985,7 +1031,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       if (error instanceof IndexFileLockedError) return null;
       throw error;
     }
-    const checks: Checks = new Map();
+    const checks = newChecks();
     let lockedAt = now();
     const keepLock = async () => {
       if (now() - lockedAt < limits.lockRefreshMs) return;
@@ -1115,7 +1161,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         const f = await folderPath();
         const state = await readState();
         const base: KnownScopes = { ...state.base };
-        const checks: Checks = new Map();
+        const checks = newChecks();
         // Each call on its own: one that fails leaves only its file for the next load.
         const [hot, deltaPaths] = await Promise.all([
           orFailed(() => readFile(hotPath(f), isHot)),

@@ -264,6 +264,15 @@ async function rewriteMarkPath(w: World) {
   return mark;
 }
 
+/** The mark of each delta in the folder, as `author cursor`. */
+async function deltaMarks(w: World): Promise<string[]> {
+  const paths = (await w.files.list('')).filter((path) => path.includes('/d/'));
+  const models = await Promise.all(paths.map((path) => decoded(w.files, path)));
+  return models.flatMap(({ homeservers }) =>
+    homeservers.flatMap(({ highWater }) => (highWater === null ? [] : [`${highWater.author} ${highWater.cursor}`])),
+  );
+}
+
 const PACKED = { hotMaxBytes: 1500, firstShards: 2, packSplitBytes: 1200, packMergeBytes: 10, deltaFoldBytes: 0 };
 const writesOf = (files: FakeIndexFiles, from: number) =>
   files.requests.slice(from).flatMap(({ op, path }) => (op === 'write' ? [path.slice(FOLDER.length)] : []));
@@ -1078,7 +1087,7 @@ describe('saved index folder', () => {
     await a.sync();
     expect(await a.flush()).toBe('folded');
     w.clock.now += HOUR_MS;
-    w.network.putJson('carol', postPath(10 * HOUR_MS), { text: 'only b read it' });
+    await rewriteMarkPath(w);
     const b = device(w, 'wb');
     await b.sync();
     const own = (await b.store.readHomeserverState('hs1')).epoch;
@@ -1235,7 +1244,7 @@ describe('saved index folder', () => {
     const packs = (await w.files.list('')).filter((path) => path.includes('/p/'));
     expect(packs.length).toBeGreaterThan(0);
     // b read hs1 itself, past the files' mark, so their marks need a check, which the homeserver cannot answer at first.
-    w.network.putJson('carol', postPath(10 * HOUR_MS), { text: 'only b read it' });
+    await rewriteMarkPath(w);
     let down = true;
     const b = device(w, 'wb', {
       limits: PACKED,
@@ -1320,6 +1329,45 @@ describe('saved index folder', () => {
       const runs = delta.runs.filter((run) => scopeId(run) === scopeId(scope));
       expect(mergeRuns(runs).coverage, scopeId(scope)).toEqual(await inner.readCoverage(scope));
     }
+  });
+
+  it('checks each mark once per load, and none whose event the store holds', async () => {
+    const w = world(undefined, 30);
+    const a = device(w, 'wa', { limits: PACKED });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    // A second fold rewrites carol's pack and `hot` under a later mark; the other packs keep the first.
+    w.network.putJson('carol', postPath(10 * HOUR_MS), { text: 'carol 10' });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    const asked: string[] = [];
+    const b = device(w, 'wb', {
+      limits: PACKED,
+      markHolds: async (homeserver, mark) => {
+        asked.push(`${mark.author} ${mark.cursor}`);
+        return b.crawler.markHolds(homeserver, mark);
+      },
+    });
+    await b.sync();
+    // Two devices read on past b and each write a delta, whose marks b holds no event of.
+    for (const [writer, user, hour] of [
+      ['wc', 'bob', 12],
+      ['wd', 'alice', 13],
+    ] as const) {
+      w.network.putJson(user, postPath(hour * HOUR_MS), { text: `${user} ${hour}` });
+      const other = device(w, writer, { limits: { ...PACKED, deltaFoldBytes: 1024 * 1024 } });
+      await other.sync();
+      expect(await other.flush(false)).toBe('delta');
+    }
+    const packs = (await w.files.list('')).filter((path) => path.includes('/p/'));
+    const own = (await b.store.readHomeserverState('hs1')).highWater;
+
+    const outcome = await b.load();
+
+    expect(outcome).toMatchObject({ loaded: 3 + packs.length, ignored: 0, pending: 0 });
+    // The marks of `hot` and of every pack are events b read: only the deltas' marks and b's own are asked, once.
+    expect(asked.sort()).toEqual([`${own?.author} ${own?.cursor}`, ...(await deltaMarks(w))].sort());
+    expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
 
   it('leaves files whose check comes back empty pending, keeping the store, and loads them once it answers', async () => {
@@ -1906,9 +1954,8 @@ describe('saved index in the runtime', () => {
   it('reads a file again after the next scope sync when its check could not be made, saying so meanwhile', async () => {
     const w = world();
     await savedDevice(w);
-    const mark = (await decoded(w.files, hotPath(FOLDER))).homeservers[0].highWater;
-    // A device that read hs1 itself, past the file's mark, so a load checks it.
-    w.network.putJson('carol', postPath(10 * HOUR_MS), { text: 'only this device read it' });
+    // A device that read hs1 itself, past the file's mark and its event, so a load checks it.
+    const mark = await rewriteMarkPath(w);
     const earlier = runtimeDevice(w);
     earlier.runtime.start('alice');
     await earlier.synced();
@@ -1919,7 +1966,7 @@ describe('saved index in the runtime', () => {
     const read = w.network.readEvents.bind(w.network);
     w.network.readEvents = async (request) => {
       const [first] = request.users;
-      const ofMark = mark !== null && first?.user === mark.author && first.cursor === mark.cursor - BigInt(1);
+      const ofMark = first?.user === mark.author && first.cursor === mark.cursor - BigInt(1);
       if (failing && request.limit === 1 && ofMark) throw new Error('the check of the mark failed');
       return read(request);
     };
