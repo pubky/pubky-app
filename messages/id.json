@@ -1,0 +1,2610 @@
+{
+  "Language": {
+    "title": "Bahasa",
+    "description": "Pilih bahasa yang digunakan di aplikasi.",
+    "select": "Pilih bahasa"
+  },
+  "SettingsMenu": {
+    "title": "Pengaturan",
+    "account": "Akun",
+    "notifications": "Notifikasi",
+    "appearance": "Tampilan",
+    "privacySafety": "Privasi dan keamanan",
+    "mutedUsers": "Pengguna yang dibisukan",
+    "help": "Bantuan",
+    "language": "Bahasa"
+  },
+  "RouteError": {
+    "somethingWentWrong": "Terjadi kesalahan",
+    "unexpectedErrorOccurred": "Terjadi kesalahan tak terduga.",
+    "tryAgain": "Coba lagi"
+  },
+  "RouteLayout": {
+    "pubkyAppUnlockTheWeb": "Pubky App – Buka potensi web",
+    "pubkyAppIsASocialMediaLikeExperience": "Pubky App adalah pengalaman sosial-media-seperti dibangun atas protokol Pubky. Ini menjadi contoh kerja tentang cara membangun lebih dari protokol Pubky untuk membuat aplikasi sederhana atau kompleks."
+  },
+  "RouteNotfound": {
+    "notFound": "Tidak Ditemukan",
+    "couldNotFindRequestedResource": "Tak bisa temukan sumber daya yang diminta",
+    "pageNotFoundPubkyApp": "Halaman Tidak Ditemukan - Pubky App",
+    "thePageYouAreLookingForDoesNot": "Halaman yang Anda cari tidak ada."
+  },
+  "RoutePrivacyPolicyPage": {
+    "privacyPolicyPubkyApp": "Kebijakan Privasi - Aplikasi Pubky",
+    "howSynonymCollectsUsesSharesAndProtectsYour": "Bagaimana Sinonis mengumpulkan, menggunakan, berbagi dan melindungi informasi pribadi Anda di platform Pubky."
+  },
+  "RouteTermsOfUsePage": {
+    "termsOfServicePubkyApp": "Syarat Layanan - Aplikasi Pubky",
+    "theTermsAndConditionsThatGovernYourAccess": "Istilah dan kondisi yang mengatur akses dan penggunaan platform Pubky dan App Pubky."
+  },
+  "Carousel": {
+    "carousel": "korsel",
+    "slide": "slide",
+    "previousSlide": "Slide sebelumnya",
+    "nextSlide": "Slide berikutnya"
+  },
+  "Dialog": {
+    "close": "Tutup"
+  },
+  "ActionButtons": {
+    "joinNow": "Bergabunglah sekarang.",
+    "learn": "Pelajari",
+    "explore": "Jelajahi"
+  },
+  "AppDownload": {
+    "appStore": "Penyimpanan App",
+    "googlePlay": "Google Play"
+  },
+  "ArticleComposerTabs": {
+    "articleSections": "Bagian artikel"
+  },
+  "ArticleInlineImage": {
+    "imageUnavailable": "Gambar tidak tersedia"
+  },
+  "ArticleInlineMedia": {
+    "fileUnavailable": "Berkas tidak tersedia",
+    "openPdf": "Buka PDF",
+    "videoUnavailable": "Video tidak tersedia",
+    "audioUnavailable": "Audio tidak tersedia",
+    "pdfDocument": "Dokumen PDF"
+  },
+  "AuthQrCopyButton": {
+    "authenticationLinkCopied": "Sambungan otentikasi disalin",
+    "couldNotCopyToClipboard": "Tak bisa menyalin ke papan klip",
+    "copyAuthenticationLink": "Salin taut otentikasi"
+  },
+  "CollectionDeleted": {
+    "thisCollectionHasBeenDeletedByItsAuthor": "Koleksi ini telah dihapus oleh pengarangnya."
+  },
+  "CollectionMissing": {
+    "collectionNotFound": "Koleksi tak ditemukan."
+  },
+  "CollectionsEmpty": {
+    "noCollectionsYet": "Belum ada koleksi",
+    "curateIdeasFilterSignalFromNoiseAndShare": "Curate idea, sinyal filter dari kebisingan, dan berbagi apa yang penting.",
+    "thisUserHasnTCreatedAnyCollectionsYet": "Pengguna ini belum membuat koleksi apapun.",
+    "createCollection": "Buat Koleksi"
+  },
+  "Content": {
+    "image": "Gambar"
+  },
+  "ContextualBanner": {
+    "joinPubky": "Bergabung dengan Pubky",
+    "signIn": "Masuk",
+    "continueWith": "Lanjutkan dengan",
+    "waitingForPassport": "Menunggu Paspor...",
+    "continueWithGoogleOrApple": "Lanjutkan dengan Google atau Apple",
+    "continueWithGoogle": "Lanjutkan dengan Google"
+  },
+  "ContinueWithPassport": {
+    "continueWithGoogleOrApple": "Lanjutkan dengan Google atau Apple",
+    "waitingForPassport": "Menunggu Paspor...",
+    "continueWith": "Lanjutkan dengan",
+    "continueWithGoogle": "Lanjutkan dengan Google"
+  },
+  "DatabaseErrorScreen": {
+    "storageUnavailable": "Penyimpanan tidak tersedia",
+    "weCouldnTAccessYourDeviceSLocal": "Kami tidak bisa mengakses penyimpanan perangkat lokal Anda. Beberapa peramban seluler, khususnya browser in-appp, dapat menyelanya. Silakan coba lagi atau muat ulang halaman.",
+    "retrying": "Mencoba lagi...",
+    "tryAgain": "Coba lagi",
+    "reloadPage": "Muat Ulang halaman"
+  },
+  "DialogConfirmDelete": {
+    "signIn": "Masuk",
+    "delete": "Hapus",
+    "cancel": "Batal"
+  },
+  "DialogConfirmDiscard": {
+    "doYouWantToCloseIt": "Kau mau menutupnya?",
+    "ifYouDoYouWillLoseTheContent": "Jika Anda melakukannya, Anda akan kehilangan isi.",
+    "discard": "Buang",
+    "cancel": "Batal"
+  },
+  "DialogLockContent": {
+    "lockContent": "Kunci Isi",
+    "setThePricePeopleNeedToPayTo": "Atur harga yang harus dibayar orang untuk membuka isi Anda.",
+    "priceCurrency": "Mata uang Harga",
+    "bitcoin": "Bitcoin",
+    "bitcoinAmount": "Jumlah Bitcoin",
+    "onlyWholeSatAmountsAreAccepted": "Hanya seluruh jumlah duduk diterima.",
+    "theDollarValueCanTBeShownRight": "Nilai dolar tidak dapat ditampilkan sekarang. Harga Bitcoin-mu tidak terpengaruh.",
+    "cancel": "Batal",
+    "applyLock": "Terapkan Kunci",
+    "usd": "USD",
+    "assetAmount": "{asset} Jumlah"
+  },
+  "DialogPayToUnlock": {
+    "unlocked": "Terbuka",
+    "paymentReceived": "Pembayaran diterima",
+    "payToUnlock": "Bayar untuk Buka Kunci",
+    "paymentReceived2": "RECEIVER PAYAT",
+    "costToUnlock": "COST KE UNLOCK",
+    "ifThisCreatorIsNotInYourBitkit": "Jika pencipta ini tidak ada dalam kontak Bitkit Anda, pindai kode ini untuk menambahkannya.",
+    "ifThisCreatorIsNotInYourBitkit2": "Jika pencipta ini tidak ada di kontak Bitkit Anda, tambahkan mereka.",
+    "openInBitkit": "Buka di Bitkit",
+    "yourPaymentIsCompleteCheckAgainToOpen": "Pembayaranmu sudah selesai. Periksa lagi untuk membuka isi.",
+    "thisPurchaseIsStillPendingCheckBitkitThen": "Pembelian ini masih tertunda. Periksa Bitkit, lalu periksa lagi di sini.",
+    "checkAgain": "Periksa lagi",
+    "openingYourContent": "Membuka isi anda...",
+    "thePaymentCouldNotContinueTryAgainWhen": "Pembayaran tidak bisa dilanjutkan. Coba lagi ketika Bitkit siap.",
+    "thePaymentWasNotCompletedYouCanTry": "Pembayaran belum selesai. Kau bisa coba lagi.",
+    "yourWalletCanTReceivePaymentRequestsOn": "Dompetmu tidak bisa menerima permintaan pembayaran pada profil ini. Hubungkan Bitkit ke profil ini, lalu periksa lagi.",
+    "unlocked2": "Tidak terkunci.",
+    "thankYouForSupportingCreators": "Terima kasih atas pencipta yang mendukung!",
+    "paymentReceivedTheContentCouldNotBeOpened": "Pembayaran diterima. Isi tidak dapat dibuka ▪ Tidak ada yang hilang.",
+    "thisPurchaseCouldNotBeCheckedCloseThe": "Pembelian ini tidak dapat diperiksa. Tutup dialog dan coba lagi.",
+    "copyCreatorPubky": "# Salin pencipta pubky #",
+    "viewContent": "Tilik Isi",
+    "close": "Tutup",
+    "cancel": "Batal",
+    "thePaymentIsStillRunning": "Pembayarannya masih berjalan",
+    "yourPaymentIsCompleteYouCanOpenThis": "Pembayaranmu sudah selesai. Anda dapat membuka posting ini lagi untuk mengakses konten Anda.",
+    "yourPaymentToUnlockThisPostHasNot": "Pembayaran Anda untuk membuka posting ini belum selesai. Ini akan terus berjalan jika kau menutup ini, dan kau bisa membukanya lagi untuk kembali ke sana.",
+    "keepWaiting": "Terus menunggu",
+    "closeAnyway": "Tetap tutup",
+    "iCompletedTheSteps": "Aku menyelesaikan langkah-langkah",
+    "tryAgain": "Coba lagi"
+  },
+  "EmojiPickerDialog": {
+    "selectAnEmoji": "Pilih sebuah emoji"
+  },
+  "FilterPostsBar": {
+    "filterPosts": "Filter posting",
+    "clearFilter": "Bersihkan penyaring"
+  },
+  "FilterPostsEmpty": {
+    "noPostsMatchYourSearch": "Tidak ada posting yang cocok dengan pencarian Anda",
+    "tryADifferentSearchTerm": "Coba istilah pencarian yang berbeda."
+  },
+  "FilterContent": {
+    "all": "Semua",
+    "posts": "Postingan",
+    "articles": "Artikel",
+    "collections": "Koleksi",
+    "images": "Gambar",
+    "videos": "Video",
+    "links": "Taut",
+    "files": "Berkas",
+    "locks": "Kunci",
+    "content": "Isi"
+  },
+  "FilterLayout": {
+    "columns": "Kolom",
+    "wide": "Lebar",
+    "list": "Daftar",
+    "visual": "Visual",
+    "cards": "Kartu",
+    "layout": "Tata letak"
+  },
+  "FilterProfileTags": {
+    "profileTag": "tag profil"
+  },
+  "FilterReach": {
+    "reach": "Mencapai"
+  },
+  "FilterSort": {
+    "recent": "Terkini",
+    "popularity": "Popularitas",
+    "sort": "Urutkan"
+  },
+  "FilterSortWhoToFollow": {
+    "suggested": "Saran",
+    "mutual": "Mutual",
+    "followers": "Pengikut",
+    "username": "Nama pengguna",
+    "sort": "Urutkan"
+  },
+  "FollowButton": {
+    "unfollow": "Berhenti mengikuti",
+    "follow": "Ikuti",
+    "following": "Mengikuti"
+  },
+  "FollowersEmpty": {
+    "followersEmptyState": "Pengikut - Keadaan Kosong",
+    "lookingForFollowers": "Mencari pengikut?",
+    "createAPost": "Buat Post"
+  },
+  "FollowingEmpty": {
+    "followingEmptyState": "Keadaan Setelahnya - Kosong",
+    "youAreTheAlgorithm": "Kau adalah algoritmanya.",
+    "whoToFollow": "Siapa yang Harus Diikuti",
+    "popularUsers": "Pengguna Populer"
+  },
+  "FriendsEmpty": {
+    "friendsEmptyState": "Teman - Kondisi Kosong",
+    "noFriendsYet": "Belum ada teman.",
+    "whoToFollow": "Siapa yang Harus Diikuti",
+    "popularUsers": "Pengguna Populer"
+  },
+  "Header": {
+    "profile": "Profil",
+    "joinPubky": "Bergabung dengan Pubky",
+    "signIn": "Masuk"
+  },
+  "HeaderPublicContent": {
+    "github": "GitHub",
+    "telegram": "Telegram"
+  },
+  "HeaderButtonSignIn": {
+    "newHere": "Baru di sini?",
+    "signIn": "Masuk"
+  },
+  "HeaderHome": {
+    "learn": "Pelajari",
+    "explore": "Jelajahi",
+    "join": "Gabung"
+  },
+  "Home": {
+    "byJoiningContinuingOrCreatingA": "Dengan bergabung, melanjutkan, atau menciptakan",
+    "pubky": "Pubky",
+    "accountYouAgreeToThe": "account, Anda setuju",
+    "termsOfService": "Ketentuan Layanan",
+    "privacyPolicy": "Kebijakan Privasi",
+    "andConfirmYouAre": ", dan konfirmasi Anda",
+    "pubkyIsPoweredBy": "Pubky didukung oleh",
+    "pubkyProtocol": "Protokol Pubky",
+    "synonym": "Sinonim",
+    "aTetherCompany": "sebuah perusahaan tambatan.",
+    "yourKeysYourContentYourRules": "Kunci, isi, aturan.",
+    "unlock": "Buka Kunci",
+    "theWeb": "web.",
+    "andWasBuiltByLegalEntityName2026": " dan dibangun oleh {LEGAL_ENTITY_NAME} ©2026. Hak cipta seluruhnya dilindungi."
+  },
+  "HumanFooter": {
+    "pubkyIsPoweredBy": "Pubky didukung oleh",
+    "pubkyProtocol": "Protokol Pubky",
+    "byJoiningContinuingOrCreatingA": "Dengan bergabung, melanjutkan, atau menciptakan",
+    "byCreatingA": "Dengan membuat",
+    "pubky": "Pubky",
+    "accountYouAgreeToThe": "account, Anda setuju",
+    "termsOfService": "Ketentuan Layanan",
+    "privacyPolicy": "Kebijakan Privasi",
+    "andConfirmYouAre": ", dan konfirmasi Anda",
+    "andWasBuiltByLegalEntityName2026": " dan dibangun oleh {LEGAL_ENTITY_NAME} ©2026. Hak cipta seluruhnya dilindungi."
+  },
+  "HumanPhoneInputField": {
+    "pubkyPhoneRepresentingPhoneNumberEntry": "Pubky telepon mewakili entri nomor telepon",
+    "phoneNumber": "Nomor telepon",
+    "enterYourPhoneNumberIncludingCountryCodeE": "Masukkan nomor telepon Anda, termasuk kode negara (mis +1 untuk AS).",
+    "316xxxxxxxx": "+316XXXXXXXXX"
+  },
+  "HumanSmsCard": {
+    "limePubkyPhoneRepresentingPhoneNumberVerification": "Telepon Lime Pubky mewakili verifikasi nomor telepon",
+    "phoneVerification": "Verifikasi telepon",
+    "easyAndFree": "Mudah dan bebas",
+    "phoneNumber": "Nomor telepon"
+  },
+  "HumanVerificationStatus": {
+    "whyBitcoinPaymentIsUnavailable": "Mengapa pembayaran Bitcoin tidak tersedia",
+    "whyPhoneVerificationIsUnavailable": "Mengapa verifikasi telepon tidak tersedia",
+    "tryADifferentVerificationMethod": "Coba metode verifikasi yang berbeda",
+    "notAvailableInYourCountry": "Tidak tersedia di negara Anda",
+    "serviceTemporarilyUnavailable": "Layanan sementara tidak tersedia"
+  },
+  "Install": {
+    "pickYour": "Pilih Anda",
+    "keychain": "gantungan kunci.",
+    "installAKeychainForYourIdentityKeys": "Pasang gantungan kunci bagi kunci identitas Anda.",
+    "limePubkyKeyringRepresentingKeysYouControl": "Keyring Lime Pubky yang mewakili kunci yang Anda kendalikan",
+    "inviteCodeApplied": "Undang kode yang diterapkan",
+    "inviteCodeAlreadyUsed": "Undang kode yang telah digunakan",
+    "invalidInviteCode": "Kode undangan tidak valid",
+    "couldnTVerifyInviteCode": "Tak bisa memverifikasi kode undangan"
+  },
+  "LockAccessLabel": {
+    "myLockedContent": "Isi terkunci saya",
+    "unlocked": "Terbuka"
+  },
+  "LockedPostCard": {
+    "lockTitle": "Judul kunci",
+    "editLockTitle": "Sunting judul kunci",
+    "unlock": "Buka Kunci",
+    "changePrice": "Ubah harga:"
+  },
+  "LocksRegionNotice": {
+    "aboutThisLimit": "Tentang batas ini"
+  },
+  "Logout": {
+    "pubkyTag": "Tag Pubky",
+    "seeYou": "Sampai jumpa",
+    "soon": "Segera!",
+    "youHaveSignedOut": "Kau sudah keluar.",
+    "signingYouOut": "Mengundurkan dirimu...",
+    "weReEndingYourSessionSecurely": "Kami mengakhiri sesimu dengan aman.",
+    "weCouldnTSignYouOutYet": "Kami belum bisa tanda tangan Anda keluar",
+    "pleaseTryAgainToFinishSigningOutSecurely": "Silakan coba lagi untuk menyelesaikan penandatanganan keluar aman.",
+    "backUpYourKeyBeforeSigningOut": "Back up kunci Anda sebelum signing out",
+    "yourRecoveryKeyIsOnlySavedInThis": "Kunci pemulihan Anda hanya disimpan dalam peramban ini, dan Tanda-tanda Pubky App dengan Pubky Ring. Ekspor ke Pubky Ring sebelum Anda keluar. Jika kau sudah punya cadangan, pilih selesai untuk konfirmasi dan keluar.",
+    "yourAccountChanged": "Akun Anda berubah",
+    "signOutWasCanceledBecauseAnotherTabUpdated": "Sign-out dibatalkan karena tab lain memperbarui sesi Anda."
+  },
+  "InitializedMDXEditor": {
+    "notEnoughSpaceLeftInTheArticleFor": "Tidak cukup ruang tersisa dalam artikel untuk file.",
+    "markdownEditingToolbar": "toolbar penyuntingan Markdown",
+    "emoji": "Emoji",
+    "richText": "Teks Kaya",
+    "startWritingYourMasterpiece": "Mulailah menulis karya Anda",
+    "markdown": "Markdown"
+  },
+  "InlineMediaEditor": {
+    "deleteMedia": "Hapus media",
+    "editMedia": "Sunting media"
+  },
+  "MarkdownEditorMediaDialog": {
+    "cancel": "Batal",
+    "uploading": "Mengunggah...",
+    "save": "Simpan",
+    "titleDialog": "Dialog {title}"
+  },
+  "MentionPopover": {
+    "userSuggestions": "Saran pengguna"
+  },
+  "MobileFooter": {
+    "home": "Beranda",
+    "search": "Cari",
+    "hot": "Populer",
+    "shop": "Toko",
+    "collections": "Koleksi",
+    "settings": "Pengaturan",
+    "profile": "Profil",
+    "joinPubky": "Bergabung dengan Pubky"
+  },
+  "NotificationsEmpty": {
+    "noNotificationsYet": "Belum ada pemberitahuan",
+    "tagsFollowsRepostsAndAccountInformationWillBe": "Tag, berikut, repost dan informasi akun akan ditampilkan di sini."
+  },
+  "PopoverGoogleSignIn": {
+    "aboutSigningInWithAppleOrGoogle": "Tentang penandatanganan dengan Apple atau Google",
+    "aboutSigningInWithGoogle": "Tentang penandatanganan dengan Google",
+    "signInWithAppleOrGoogle": "Masuk dengan Apple atau Google",
+    "signInWithGoogle": "Masuk dengan Google",
+    "useAnExistingAccountToCreateOrAccess": "Gunakan akun yang ada untuk membuat atau mengakses pubky Anda dengan Paspor Pubky.",
+    "learnMore": "Pelajari lebih"
+  },
+  "PopoverInvite": {
+    "donTHaveAnInviteYet": "Belum ada undangan?",
+    "askThePubkyTeam": "Tanya tim Pubky!"
+  },
+  "PopoverInviteHomeserver": {
+    "donTHaveAnInviteYet": "Belum ada undangan?",
+    "askThePubkyTeamForYourInviteCode": "Tanyakan pada Tim Pubky untuk meminta kode undanganmu untuk mengakses Pubky homeserver.",
+    "aHomeserverIsAStorageProviderThatHosts": "Seorang server rumah adalah penyedia penyimpanan yang menyediakan data terkait pubky-app Anda. Lebih suka menggunakan penyedia lain atau host sendiri? Dukungan bagi para pelayan rumahan pesanan segera datang."
+  },
+  "PopoverPublicKey": {
+    "whyNotANormalUserHandle": "Mengapa tidak pengguna normal @handle?",
+    "thisUserHandleIsACryptographicPublicKey": "Handle pengguna ini adalah kunci publik kriptografi, membuatnya unik dan tergantung pada platform. Tak perlu daftar nama pengguna yang dipusatkan."
+  },
+  "PopoverSocialGraph": {
+    "aboutSocialGraphStatus": "Tentang status grafik sosial",
+    "socialGraphStatus": "Status Grafik Sosial",
+    "showsHowEstablishedAnAccountIsInPubky": "Menunjukkan bagaimana akun yang ditetapkan dalam grafik berikut Pubky. Hal ini didasarkan pada hubungan jaringan dan diperbarui setiap hari.",
+    "thisIsNotAnEndorsementOrGuaranteeThat": "Ini bukan dukungan atau jaminan bahwa kisah itu dapat dipercaya."
+  },
+  "PostAttachmentsGenericFiles": {
+    "previewFile": "Pratilik berkas"
+  },
+  "PostAttachmentsImagesAndVideos": {
+    "showLess": "Tampilkan kurang",
+    "showMore": "Tampilkan lebih",
+    "openMediaCarouselWithRemainingmediacountMoreItems": "Buka carousel media dengan {remainingMediaCount} item lebih lanjut"
+  },
+  "PostCodeBlock": {
+    "copied": "Disalin!",
+    "copy": "Salin"
+  },
+  "GenericPreview": {
+    "imagePreview": "Pratinjau gambar",
+    "websiteSocialImage": "Citra sosial situs web"
+  },
+  "PostListMediaThumbnail": {
+    "openMediaPreview": "Buka pratinjau media"
+  },
+  "PostMediaCarousel": {
+    "postMedia": "Post media",
+    "mediaUnavailable": "Media tak tersedia",
+    "openOriginal": "Buka asli",
+    "value1OfLength": "Nilai {value1} dari {length}",
+    "openImageValue1OfLengthName": "Buka gambar {value1} dari {length}: {name}",
+    "openVideoValue1OfLength": "Buka video {value1} dari {length}"
+  },
+  "PostNotFound": {
+    "postNotFound": "Post Tak Ditemukan",
+    "thisPostIsnTAvailable": "Pos ini tidak tersedia.",
+    "itMayHaveBeenRemovedOrTheLink": "Mungkin telah dihapus atau link tidak lagi valid.",
+    "backToFeed": "Kembali ke Asupan",
+    "viewProfile": "Lihat profil",
+    "exploreTags": "Jelajahi Tag"
+  },
+  "PostPreviewCard": {
+    "viewOriginalPost": "Tilik posting asli"
+  },
+  "PostTagAddButton": {
+    "addNewTag": "Tambah tag baru"
+  },
+  "PostUnavailable": {
+    "remove": "Hapus"
+  },
+  "PostsEmpty": {
+    "noPostsYet": "Belum ada posting",
+    "whatSOnYourMind": "Apa yang ada di pikiran Anda?",
+    "thisUserHasnTPostedYet": "Pengguna ini belum memposting.",
+    "createAPost": "Buat Post"
+  },
+  "ProfilePageLinks": {
+    "links": "Taut",
+    "noLinksAddedYet": "Belum ada link yang ditambahkan.",
+    "addLink": "Tambah Taut"
+  },
+  "ProfilePageSocialGraph": {
+    "socialGraph": "Grafik Sosial"
+  },
+  "ProfilePageTaggedAs": {
+    "taggedAs": "Ditandai sebagai",
+    "noTagsAddedYet": "Belum ada tag yang ditambahkan.",
+    "seeAll": "Lihat Semua",
+    "taggedCount": "Dilabeli ({count})",
+    "seeAllCount": "Lihat semuanya ({count})"
+  },
+  "RepliesEmpty": {
+    "noRepliesYet": "Belum ada jawaban",
+    "findAPostInYourFeedToReply": "Temukan pos di pakan Anda untuk membalas.",
+    "thisUserHasnTRepliedYet": "Pengguna ini belum menjawab.",
+    "createAPost": "Buat Post"
+  },
+  "RepostHeader": {
+    "repeat": "Ulangi",
+    "youSharedThis": "Kau berbagi ini.",
+    "youReposted": "Kau mengirim ulang",
+    "undo": "Batal"
+  },
+  "SearchEmptyState": {
+    "searchForPostsByTags": "Cari posting berdasarkan tag",
+    "useTheSearchBarOrClickOnA": "Gunakan batang pencarian atau klik pada tag untuk menemukan postingan.",
+    "youCanSearchForMultipleTagsSeparatedBy": "Anda dapat mencari beberapa tag dipisahkan oleh koma."
+  },
+  "SearchInputBar": {
+    "activeSearchTags": "Tag pencarian aktif",
+    "search": "Cari",
+    "searchInput": "Cari masukan",
+    "clearAndCloseSearch": "Bersihkan dan tutup pencarian"
+  },
+  "SearchRecentSection": {
+    "recentSearches": "Pencarian terkini",
+    "clearAllRecentSearches": "Bersihkan semua pencarian baru-baru ini"
+  },
+  "SearchRecentUserItem": {
+    "unknownUser": "Pengguna Tak Dikenal",
+    "viewProfileForValue1": "Lihat profil untuk {value1}"
+  },
+  "SearchResultsEmpty": {
+    "noCollectionsMatchYourSearch": "Tidak ada koleksi yang cocok dengan pencarian Anda",
+    "noPostsMatchYourSearch": "Tidak ada posting yang cocok dengan pencarian Anda",
+    "trySearchingInAll": "Coba cari di All.",
+    "tryDifferentSearchTermsOrFilters": "Coba istilah pencarian atau penyaring yang berbeda.",
+    "searchInAll": "Cari di Semua"
+  },
+  "SearchSuggestions": {
+    "tags": "Tag",
+    "users": "Pengguna",
+    "hotTags": "Tag panas",
+    "showAllResults": "Tampilkan semua hasil"
+  },
+  "HelpContent": {
+    "1GettingStartedOnboarding": "1. Mulai & Onboard",
+    "2BackupsAccountRecovery": "2. Backup & Pemulihan Akun",
+    "3ProfileSocialFeatures": "3. Fitur Profil & Sosial",
+    "4HowPubkyAppWorks": "4. Cara Kerja Aplikasi Pubky",
+    "frequentlyAskedQuestionsFromPubkyUsers": "Sering kali ditanya dari pengguna Pubky",
+    "feedback": "Feedback",
+    "weDLoveToHearYourThoughtsOn": "Kami ingin mendengar pendapatmu tentang Pubky. Ceritakan tanggapanmu pada kami!",
+    "sendFeedback": "Kirim umpan balik",
+    "userGuide": "Panduan Pengguna",
+    "thePubkyUserGuideWillHelpYouNavigate": "Panduan Pengguna Pubky akan membantu Anda menavigasi melalui aplikasi, memanfaatkan fitur kunci, dan mendapatkan yang paling banyak dari pengalaman Pubky Anda.",
+    "userGuide2": "Panduan pengguna",
+    "support": "Dukungan",
+    "cannotFindTheAnswerYouReLookingFor": "Tidak dapat menemukan jawaban yang Anda cari? Dukungan pubky akan membantu Anda keluar dalam waktu singkat.",
+    "supportTelegram": "Dukungan (Telegram)",
+    "termsOfServicePrivacy": "Syarat Dinas & Privasi",
+    "pleaseReadOurTermsCarefully": "Tolong baca syarat kami dengan hati-hati.",
+    "termsOfService": "Syarat - syarat pelayanan",
+    "privacyPolicy": "Kebijakan privasi",
+    "howDoIUsePubkyRingWithThe": "Bagaimana cara menggunakan Pubky Ring dengan aplikasi web?",
+    "firstCreateYourKeypairInThePubkyRing": "Pertama, buat kursi kunci Anda di aplikasi Pubky Ring. Kemudian kunjungi aplikasi web Pubky dan masuk menggunakan keypair yang sama. Aplikasi-aplikasi itu terhubung melalui identitas kriptografimu.",
+    "whyDoesLoginSometimesFailWhenUsingThe": "Mengapa proses masuk terkadang gagal saat menggunakan PWA di Android?",
+    "howCanIRestoreMyAccount": "Bagaimana saya bisa mengembalikan rekening saya?",
+    "ifYouSignedUpWithPubkyRingSign": "Jika kau mendaftar dengan Cincin Pubky, masuk dengan Pubky Ring untuk mengembalikan akunmu. Jika kunci Anda dibuat dalam peramban dengan versi Pubky App yang lebih awal, Anda diminta untuk mengembalikannya menggunakan salah satu dari berikut: - Recovery file (.pkarr) - Recovery frase (mnemonic) - kode Impor cadangan itu ke Pubky Ring, lalu masuk dengan Pubky Ring.",
+    "canIRestoreMyPubkyAccountOnAnother": "Dapatkah saya mengembalikan akun Pubky saya pada perangkat lain?",
+    "yesSignInWithPubkyRingOnThe": "Ya. Masuk dengan Pubky Ring pada perangkat baru. Jika Anda hanya memiliki berkas .pkarr atau frase pemulihan, impor ke Pubky Ring pertama.",
+    "canIConvertASeedPhraseIntoA": "Dapatkah saya mengubah frase biji menjadi file .pkarr nanti?",
+    "notYetThisFunctionalityIsPlannedForA": "Belum. Fungsi ini direncanakan untuk pembaruan masa depan.",
+    "iBackedUpMyAccountButCanT": "Aku sudah membuat cadangan rekeningku tapi tidak bisa mengakses filenya. Apa yang terjadi?",
+    "someOperatingSystemsMayRenameThePkarrFile": "Beberapa sistem operasi dapat mengubah nama berkas .pkarr atau mislabel itu. Coba ganti namakan ekstensi berkas ke .pkarr dan reimporting.",
+    "iDownloadedATxtFileInsteadOfA": "Aku mengunduh berkas .txt daripada cadangan .pkarr. Apa yang harus kulakukan?",
+    "thisHappensIfYouChoseTheMnemonicSeed": "Ini terjadi jika Anda memilih pilihan cadangan mnemonik (frasa benih). Impor frasa pemulihan ke Cincin Pubky, lalu masuk dengan Cincin Pubky.",
+    "iMissedDownloadingTheRecoveryFileCanI": "Aku rindu mengunduh file pemulihan. Bisa aku mundur lagi?",
+    "currentlyBackupsCanOnlyBeCreatedOnceVia": "Saat ini, backup hanya dapat dibuat sekali melalui aplikasi web. Ini mungkin akan mengubah perkembangan terbaru.",
+    "howCanIUpdateMyProfileInformation": "Bagaimana aku bisa memperbarui informasi profilku?",
+    "clickYourAvatarTopRightCornerThenClick": "Klik avatar Anda (sudut kanan atas), lalu klik \"Edit\" untuk memperbarui informasi profil Anda.",
+    "howCanIDeleteMyPost": "Bagaimana aku bisa menghapus posting saya?",
+    "hoverOverTheThreeDotsOnThePost": "Hover di atas tiga titik pada posting Anda ingin menghapus dan memilih \"Delete Post\" .",
+    "howDoIMuteSomeone": "Bagaimana aku bisa membungkam seseorang?",
+    "goToTheirProfileClickTheThreeDots": "Pergi ke profil mereka, klik tiga titik, dan pilih \"Mute User.\"",
+    "howIsPubkyDifferentFromOtherSocialMedia": "Bagaimana Pubky berbeda dari media sosial lainnya?",
+    "pubkyIsBuiltForSelfSovereignDecentralizedSocial": "Pubky dibangun untuk didesentralisasikan sendiri, interaksi sosial terdesentralisasi. Perbedaan kunci: Anda adalah algoritma: ubah apa yang Anda lihat dengan tag semantik dan kurasi. - Tidak ada email atau telepon yang diperlukan: identitas Anda adalah kunci publik Anda. - Kendali penuh atas grafik sosial Anda melalui penandaan dan model kepercayaan. - Peramban berbasis PWA yang menghormati privasi.",
+    "howDoesPubkyDifferFromNostr": "Bagaimana Pubky berbeda dari Nostr?",
+    "pubkyUsesEd25519KeysForCompatibilityAndAvoids": "Pubky menggunakan tombol Ed25519 untuk kompatibilitas dan menghindari relay terpusat. Sebaliknya, ini menggunakan Tabel Hash Didistribusi (DHT) untuk pencarian terdesentralisasi dan resolusi identitas.",
+    "faq": "PSD"
+  },
+  "SettingsInfo": {
+    "termsOfServicePrivacy": "Syarat Dinas & Privasi",
+    "pleaseReadOurTermsCarefully": "Tolong baca syarat kami dengan hati-hati.",
+    "termsOfService": "Syarat - syarat pelayanan",
+    "privacyPolicy": "Kebijakan privasi",
+    "moreFaq": "Lebih Banyak PSD",
+    "version": "Versi",
+    "pubky": "Pubky",
+    "synonym": "Sinonim",
+    "aTetherCompany": "sebuah perusahaan tether",
+    "faq": "PSD",
+    "howCanIUpdateMyProfileInformation": "Bagaimana aku bisa memperbarui informasi profilku?",
+    "howCanIDeleteMyPost": "Bagaimana aku bisa menghapus posting saya?",
+    "howDoIMuteSomeone": "Bagaimana aku bisa membungkam seseorang?",
+    "howCanIRestoreMyAccount": "Bagaimana saya bisa mengembalikan rekening saya?",
+    "howIsPubkyDifferentFromOtherSocialPlatforms": "Bagaimana Pubky berbeda dari platform sosial lainnya?"
+  },
+  "SidebarSection": {
+    "action": "Aksi"
+  },
+  "StatusPickerContent": {
+    "customStatus": "Status Gubahan",
+    "changeEmoji": "Ubah emoji",
+    "openEmojiPicker": "Buka pemilih emoji",
+    "addStatus": "Tambah status"
+  },
+  "StatusPickerWrapper": {
+    "selectStatus": "Pilih Status",
+    "chooseAStatusToDisplayOnYourProfile": "Pilih status yang ditampilkan pada profil Anda"
+  },
+  "StructuredData": {
+    "pubkyAppIsASocialMediaLikeExperience": "Pubky App adalah pengalaman sosial-media-seperti dibangun di atas Pubky, decentralised, protokol sensor-tahan."
+  },
+  "TagInput": {
+    "openEmojiPicker": "Buka pemilih emoji",
+    "closeTagInput": "Masukan tag tutup",
+    "addTag": "tambah tag",
+    "limitReached": "batas dicapai"
+  },
+  "TaggedEmpty": {
+    "discoverWhoTaggedYou": "Temukan siapa yang tagged Anda",
+    "noOneHasTaggedYouYet": "Belum ada yang menandaimu.",
+    "tipYouCanAddTagsToYourOwn": "Tips: Anda juga dapat menambahkan tag ke profil Anda sendiri."
+  },
+  "TaggedList": {
+    "loadMore": "Muat lebih banyak"
+  },
+  "TaggedSection": {
+    "taggedAs": "Ditandai sebagai:",
+    "usernameWasTaggedAs": "{userName} ditandai sebagai:"
+  },
+  "ThreadExpandToggle": {
+    "collapseAllReplies": "Kecilkan semua jawaban",
+    "expandAllReplies": "Perluas semua jawaban"
+  },
+  "TimelineEndMessage": {
+    "youVeReachedTheEnd": "Kau sudah sampai di akhir!"
+  },
+  "TimelineError": {
+    "errorLoadingMorePosts": "Galat ketika memuat lebih banyak posting:"
+  },
+  "TimelineErrorState": {
+    "error": "Galat:"
+  },
+  "TimelineLoadMore": {
+    "loadMore": "Muat lebih banyak"
+  },
+  "TimelineStateWrapper": {
+    "noPostsFound": "Poster tak ditemukan"
+  },
+  "UserInfoPopoverContent": {
+    "editProfile": "Edit profil"
+  },
+  "UserInfoPopoverFollowButton": {
+    "unfollow": "Berhenti mengikuti",
+    "follow": "Ikuti",
+    "following": "Mengikuti"
+  },
+  "UserInfoPopoverStats": {
+    "followers": "PENUNJUK",
+    "following": "BERIKUT"
+  },
+  "UserNotFound": {
+    "userNotFound": "Pengguna Tidak Ditemukan",
+    "theUserYouReLookingForDoesnT": "Pengguna yang Anda cari tidak ada atau mungkin telah dihapus.",
+    "backToFeed": "Kembali ke Asupan",
+    "exploreTags": "Jelajahi Tag"
+  },
+  "UsersList": {
+    "seeAll": "Lihat semua"
+  },
+  "WhoTaggedExpandedList": {
+    "whoTaggedExpandedList": "Siapa yang menandai daftar yang telah diekspan",
+    "retryLoadingTaggers": "Mencoba pemuat tagger"
+  },
+  "WordSlot": {
+    "word": "kata",
+    "clickToRemoveThisWord": "Klik untuk menghapus kata ini"
+  },
+  "ActiveUsers": {
+    "activeUsers": "Pengguna aktif",
+    "noUsersToShow": "Tak ada pengguna yang ditampilkan"
+  },
+  "AlertBackup": {
+    "backUpNow": "Mundur sekarang!",
+    "backUpYourKeyToPubkyRing": "Back up kunci Anda untuk Pubky Ring!",
+    "exportYourKeyToPubkyRingUsingBackup": "Ekspor kunci Anda ke Cincin Pubky menggunakan Backup, lalu masuk dengan Cincin Pubky untuk mengakses akun Anda lagi. Jika Anda telah menyimpan frasa pemulihan atau berkas terenkripsi, impor ke Cincin Pubky sebagai gantinya."
+  },
+  "AlertInstall": {
+    "installPubky": "Instal Pubky",
+    "installPubkyForFasterAccess": "Pasang Pubky untuk akses lebih cepat",
+    "later": "Nanti",
+    "install": "Pasang"
+  },
+  "ArticleComposerPreview": {
+    "untitledArticle": "Artikel tak berjudul",
+    "nothingToPreviewYet": "Belum ada yang bisa dipratilik."
+  },
+  "AvatarWithFallback": {
+    "showBlurredContent": "Tampilkan isi kabur",
+    "deletedUser": "Pengguna yang dihapus"
+  },
+  "BookmarksHero": {
+    "bookmarks": "Markah",
+    "everythingYouSavedForLater": "Semua yang kau simpan untuk nanti."
+  },
+  "CollectionCardBlurred": {
+    "collectionTitlePlaceholder": "Koleksi pemegang tempat judul",
+    "loremIpsumDolorSitAmetConsecteturAdipiscingElit": "Lorem ipsum dolor duduk bertemu, konsectetur dipiscing elit. Sed melakukan eiusmod sementara incididunt ut laboratorium.",
+    "collectionContentModerated": "Membongkar isi."
+  },
+  "CollectionHero": {
+    "shareCollection": "Berbagi Koleksi",
+    "collection": "Koleksi",
+    "share": "Bagikan",
+    "copyLink": "Salin tautan",
+    "saveOrder": "Simpan urutan",
+    "cancel": "Batal",
+    "reorder": "Atur ulang",
+    "edit": "Edit",
+    "delete": "Hapus",
+    "unfollow": "Berhenti mengikuti",
+    "follow": "Ikuti",
+    "deleteCollection": "Hapus koleksi?",
+    "areYouSureYouWantToDeleteValue1": "Apakah Anda yakin ingin menghapus ''{value1}''? Orang yang mengikuti koleksi ini tidak lagi memiliki akses ke dalamnya. Posting di dalam koleksi tidak akan dihapus."
+  },
+  "CollectionHeroBlurred": {
+    "collectionTitlePlaceholder": "Koleksi pemegang tempat judul",
+    "loremIpsumDolorSitAmetConsecteturAdipiscingElit": "Lorem ipsum dolor duduk bertemu, konsectetur dipiscing elit. Sed melakukan eiusmod sementara incididunt ut labore et dolore magna aliqua.",
+    "collectionContentModerated": "Membongkar isi."
+  },
+  "CollectionHiddenItemsNotice": {
+    "someItemsInThisCollectionAreHiddenDue": "Beberapa item dalam koleksi ini disembunyikan karena jenis tata letak terpilih."
+  },
+  "CollectionItemsEmpty": {
+    "thisCollectionIsEmpty": "Koleksi ini kosong."
+  },
+  "CollectionLayoutPicker": {
+    "changeLayout": "Ubah tata letak",
+    "layoutLayoutlabel": "Tata Letak: {layoutLabel}"
+  },
+  "CollectionNotFound": {
+    "collectionNotFound": "Koleksi Tak Ditemukan",
+    "thisCollectionIsnTAvailable": "Koleksi ini tidak tersedia.",
+    "itMayHaveBeenRemovedOrTheLink": "Mungkin telah dihapus atau link tidak lagi valid.",
+    "backToCollections": "Kembali ke Koleksi",
+    "viewProfile": "Lihat profil"
+  },
+  "DialogAddContent": {
+    "addPost": "Tambah Post",
+    "addFromFeed": "Tambahkan dari pakan",
+    "feed": "Makan",
+    "myPosts": "Posku",
+    "pastePostUrl": "Tempelkan past url",
+    "adding": "Menambahkan...",
+    "createNewPost": "Buat posting baru",
+    "startWriting": "Mulailah menulis",
+    "chooseHowToAddPostsToYourCollection": "Pilih cara menambahkan posting ke koleksi Anda.",
+    "thereAreSeveralWaysToAddPostsTo": "Ada beberapa cara untuk menambahkan posting ke koleksi Anda."
+  },
+  "DialogCollectionForm": {
+    "cards": "Kartu",
+    "list": "Daftar",
+    "visual": "Visual",
+    "title": "Judul",
+    "nameYourCollection": "Nama koleksi Anda",
+    "description": "Deskripsi",
+    "whatWillPeopleFindHere": "Apa yang akan ditemukan orang di sini?",
+    "background": "Latar",
+    "removeImage": "Hapus gambar",
+    "addImage": "Tambah gambar",
+    "saving": "Menyimpan...",
+    "cancel": "Batal",
+    "coverImageMustBeAnImageFile": "Sampul gambar harus berupa berkas gambar.",
+    "coverImageIsTooLargeMaximumSizeIs": "Gambar sampul terlalu besar. Ukuran maksimum adalah {value1}."
+  },
+  "DialogCollectionsIntro": {
+    "welcomeToCollections": "Selamat Datang di Koleksi",
+    "savePostsWorthKeepingCollectTheBestContent": "Simpan posting layak menjaga. Kumpulkan konten terbaik dari jaringan Anda. Curate idea, sinyal filter dari kebisingan, dan berbagi apa yang penting.",
+    "collections": "Koleksi",
+    "pleaseNoteCollectionsArePublicAndDiscoverable": "Harap dicatat: koleksi dapat ditemukan dan mudah ditemukan.",
+    "continue": "Lanjutkan",
+    "cancel": "Batal"
+  },
+  "DialogEditCollection": {
+    "editCollection": "Sunting Koleksi"
+  },
+  "DialogNewCollection": {
+    "newCollection": "Koleksi Baru"
+  },
+  "DiscoverCollections": {
+    "failedToLoadCollectionsPleaseTryAgain": "Gagal memuat koleksi. Silakan coba lagi.",
+    "noNewCollectionsFoundRightNowTryAgain": "Tidak ada koleksi baru yang ditemukan sekarang. Coba lagi nanti.",
+    "discoverCollections": "Temukan Koleksi",
+    "noCollectionsToDiscoverRightNow": "Tidak ada koleksi untuk ditemukan sekarang.",
+    "showMore": "Tampilkan lebih"
+  },
+  "FollowedCollections": {
+    "failedToLoadCollectionsPleaseTryAgain": "Gagal memuat koleksi. Silakan coba lagi.",
+    "followedCollections": "Koleksi yang Diikuti",
+    "showMore": "Tampilkan lebih"
+  },
+  "MyCollections": {
+    "myCollections": "Koleksiku",
+    "new": "Baru",
+    "failedToLoadCollectionsPleaseTryAgain": "Gagal memuat koleksi. Silakan coba lagi.",
+    "showMore": "Tampilkan lebih"
+  },
+  "NewCollectionCardCTA": {
+    "newCollection": "Koleksi Baru"
+  },
+  "SearchCollections": {
+    "failedToLoadCollectionsPleaseTryAgain": "Gagal memuat koleksi. Silakan coba lagi.",
+    "collections": "Koleksi",
+    "seeAll": "Lihat semua",
+    "showMore": "Tampilkan lebih"
+  },
+  "CopyrightForm": {
+    "copyrightRemovalRequest": "Hak Cipta Permintaan Penghapusan",
+    "87AvenidaNorteCalleElMiradorEdificioTorre": "87 avenida norte, calle El Mirador, edificio Torre Futura, oficina 06, nivel 11, colonia Escalón, del municipio de San Salvador, departamento de San Salvador. Código postal 01101, Republik El Salvador.",
+    "dearSynonym": "Kepada Sinonim:",
+    "weWriteOnBehalfOf": "Kami menulis atas nama:",
+    "rightsOwnerInformation": "Hak Informasi Pemilik",
+    "iAmTheRightsOwner": "Aku pemilik hak",
+    "iAmReportingOnBehalfOfMyOrganization": "Aku melaporkan atas nama organisasi atau klienku.",
+    "nameOfTheRightsOwner": "Nama pemilik hak",
+    "thisMayBeYourFullNameOrThe": "(Ini mungkin nama lengkap atau nama organisasi)",
+    "weHerebyProvideNoticeOfCopyrightInfringementsPursuant": "Dengan ini kami memberikan pemberitahuan tentang pelanggaran hak cipta berdasarkan ketentuan Undang-Undang Hak Cipta Milenium Digital (Aktif) dan Syarat dan Kondisi Pubky. Hak Cipta Pemilik adalah pemilik hak cipta dalam karya-karya berikut ini, kalian tahu, \"Work Kenyons\"):",
+    "originalContentUrls": "URL Isi Asli",
+    "enterUrlsOfYourOriginalContent": "Masukkan URL dari isi asli Anda",
+    "briefDescriptionOfYourOriginalContent": "Deskripsi singkat dari isi asli Anda",
+    "describeYourOriginalContent": "Jelaskan isi asli Anda",
+    "itHasComeToCopyrightOwnerSAttention": "Telah menjadi perhatian Hak Cipta Pemilik hak cipta Anda bahwa platform Anda (format \"\") menampilkan, menyediakan akses ke atau cache material yang menimpa hak cipta Pemilik Hak Cipta di Workgions). Berikut ini adalah daftar materi pelanggaran yang dilakukan oleh mereka dan URL algolac), jika dapat diterapkan, di mana material pelanggaran yang diakses oleh kebiasaan tersebut) dapat diakses di platform:",
+    "infringingWorkDetails": "Rincian kerja pelanggaran",
+    "infringingContentUrls": "URL Isi Pelanggaran",
+    "enterUrlsOfInfringingContent": "Masukkan URL dari isi pengorbanan",
+    "weHaveAGoodFaithBeliefThatThe": "Kami yakin bahwa penggunaan karya - karya yang diuraikan dalam surat ini tidak diizinkan oleh Hak Cipta Pemilik, setiap pemilik hak cipta atau hukum yang berlaku. Informasi dalam pemberitahuan ini akurat. Kami bersumpah di bawah hukuman sumpah palsu bahwa kita berwenang untuk bertindak atas nama Copyright Pemilik dengan hormat terhadap subjek surat ini.",
+    "weThereforeRequestThatYouRemoveOrDisable": "Kami meminta Anda untuk menghapus atau menonaktifkan akses ke bahan pelanggaran yang ditetapkan dalam Bagian 512 (19201), Sanc), Seksi 512 Allahtánd 3) dan/atau Bagian 512 dapat digunakan oleh tahun 19642) dari Undang-Undang tersebut, dapat diterapkan, dan sesuai dengan Syarat dan Kondisi Pubky. Silakan hubungi yang ditandatangani tidak lebih dari satu minggu dari tanggal permintaan penghapusan hak cipta ini untuk mengkonfirmasi bahwa bahan pelanggaran telah dihapus atau akses dinonaktifkan. Di bawah tanda tangan dapat dihubungi di nomor telepon, alamat dan alamat surel yang disebutkan di bawah ini, sebagai berikut:",
+    "contactInformation": "Informasi Kontak",
+    "firstName": "Nama Depan",
+    "satoshi": "Satoshi!",
+    "lastName": "Nama Belakang",
+    "nakamoto": "Nakamoto",
+    "email": "Surel",
+    "emailExampleCom": "email@example.com",
+    "phoneNumber": "Nomor telepon",
+    "address": "Alamat",
+    "streetAddress": "Alamat jalan",
+    "streetNumberAndName": "Nomor jalan dan nama",
+    "country": "Negara",
+    "unitedStates": "Amerika Serikat",
+    "city": "Kota",
+    "cityName": "Nama kota",
+    "stateProvince": "Negara Bagian/Provinsi",
+    "stateName": "Nama keadaan",
+    "zipCode": "Kode pos",
+    "signature": "Tanda Tangan",
+    "fullNameAsSignature": "Nama Lengkap sebagai Tanda Tangan",
+    "fullName": "Nama lengkap",
+    "submitting": "Mengirimkan...",
+    "submitForm": "Kirim Formulir",
+    "dateCurrentdate": "Tanggal: {currentDate}",
+    "legalEntityNameSynonym": "{LEGAL_ENTITY_NAME} (\"Synonym\")"
+  },
+  "CreateProfileForm": {
+    "profile": "Profil",
+    "enterYourName": "Masukkan nama Anda",
+    "tellABitAboutYourself": "Ceritakan sedikit tentang dirimu.",
+    "links": "Taut",
+    "avatar": "Avatar",
+    "chooseAvatarImage": "Pilih gambar avatar",
+    "selectedAvatarPreview": "Pratinjau avatar terpilih",
+    "delete": "Hapus",
+    "chooseFile": "Pilih berkas",
+    "name": "NAMA*",
+    "bio": "BIO",
+    "user": "@user",
+    "selectedAvatarPreviewName": "Pratinjau avatar yang dipilih: {name}"
+  },
+  "CreateProfileHeader": {
+    "createYour": "Buat Anda",
+    "profile": "profil.",
+    "addYourNameBioLinksAndAvatar": "Tambahkan nama, bio, link, dan avatar."
+  },
+  "CustomFeedDialog": {
+    "recent": "Terkini",
+    "popularity": "Popularitas",
+    "columns": "Kolom",
+    "wide": "Lebar",
+    "visual": "Visual",
+    "list": "Daftar",
+    "cards": "Kartu",
+    "all": "Semua",
+    "posts": "Postingan",
+    "articles": "Artikel",
+    "collections": "Koleksi",
+    "images": "Gambar",
+    "videos": "Video",
+    "links": "Taut",
+    "files": "Berkas",
+    "createFeed": "Buat Asupan",
+    "editFeed": "Sunting Asupan",
+    "feedTitle": "Judul Asupan",
+    "nameYourFeed": "Sebutkan nama pakan Anda",
+    "feedIcon": "Ikon Feed",
+    "chooseACustomIconForYourNewFeed": "Pilih ikon gubahan bagi tampilan baru Anda.",
+    "chooseACustomIconForYourFeed": "Pilih ikon gubahan bagi pakan Anda.",
+    "selectIcon": "Pilih ikon",
+    "reach": "Mencapai",
+    "selectAReach": "Pilih sebuah jangkauan",
+    "sort": "Urutkan",
+    "selectASort": "Pilih semacam",
+    "layout": "Tata letak",
+    "aboutLayoutSettings": "Tentang pengaturan tata letak",
+    "selectALayout": "Pilih tata letak",
+    "content": "Isi",
+    "selectContent": "Pilih isi",
+    "postTags": "Tag Post",
+    "filterByWhatPostsAreAbout": "Filter oleh posting apa yang tentang.",
+    "profileTags": "Tag Profil",
+    "filterByHowPeopleAreTagged": "Filter oleh bagaimana orang ditandai.",
+    "profileTag": "tag profil",
+    "deleteFeed": "Hapus Asupan",
+    "saveFeed": "Simpan Asupan"
+  },
+  "CustomFeedFilters": {
+    "filterOnContentTags": "Filter pada Tag Isi",
+    "profileTags": "Tag Profil"
+  },
+  "DialogAddLink": {
+    "addLink": "Tambah taut",
+    "twitter": "Twitter",
+    "cancel": "Batal",
+    "saveLink": "Simpan taut",
+    "label": "LABEL",
+    "url": "URL"
+  },
+  "DialogAge": {
+    "over18YearsOld": "lebih dari 18 tahun.",
+    "ageMinimum18": "Minimal usia: 18",
+    "youCanOnlyUsePubkyIfYouAre": "Anda hanya dapat menggunakan Pubky jika Anda berusia lebih dari 18 tahun."
+  },
+  "DialogBackup": {
+    "backup": "Backup",
+    "backUpYourPubky": "Back up pubky Anda",
+    "pubkyAppNowSignsInWithPubkyRing": "Pubky App sekarang masuk dengan Cincin Pubky. Ekspor benih rahasia Anda ke Cincin Pubky untuk menyimpan akun Anda, atau simpan frasa pemulihan atau berkas terenkripsi yang dapat Anda impor ke Pubky Ring nanti. Kau bisa memilih lebih dari satu.",
+    "recoveryPhrase": "Frase pemulihan",
+    "downloadEncryptedFile": "Unduh berkas terenkripsi",
+    "exportToPubkyRing": "Ekspor ke Cincin Pubky"
+  },
+  "DialogBackupEncrypted": {
+    "backupAsEncryptedFile": "Backup sebagai file terenkripsi",
+    "encryptYourRecoveryFileBelowWithASecure": "Enkripsikan berkas pemulihan Anda di bawah ini dengan sandi yang aman, download, dan simpan ke komputer atau penyedia awan.",
+    "neverShareThisFileWithAnyone": "Jangan pernah berbagi file ini dengan siapa pun.",
+    "neverShareThisFileAndPasswordWithAnyone": "Jangan pernah berbagi file ini dan password dengan siapa pun.",
+    "password": "PASSWORD",
+    "enterAStrongPassword": "Masukkan sandi yang kuat",
+    "weRecommendUsingALong": "Kami merekomendasikan menggunakan panjang",
+    "passphrase": "passphrase",
+    "over16Characters": "lebih dari 16 karakter",
+    "forBetterSecurity": "untuk keamanan yang lebih baik.",
+    "repeatPassword": "JALAN REPEAT",
+    "repeatYourPassword": "Ulangi kata sandi Anda",
+    "passwordsDoNotMatch": "Sandi tidak cocok",
+    "downloadFile": "Unduh berkas",
+    "cancel": "Batal",
+    "backupComplete": "Backup selesai",
+    "importYourEncryptedFileIntoPubkyRingTo": "Impor berkas terenkripsi Anda ke Cincin Pubky untuk masuk ke akun Anda nanti.",
+    "backupComplete2": "Backup Selesai",
+    "finish": "Selesai",
+    "continue": "Lanjutkan"
+  },
+  "DialogBackupExport": {
+    "continue": "Lanjutkan",
+    "appPreview": "Pratinjau aplikasi",
+    "pubkyRing": "Pubky Ring",
+    "appStore": "Penyimpanan App",
+    "googlePlay": "Google Play",
+    "importToPubkyRing": "Impor ke Cincin Pubky",
+    "importRecoveryPhrase": "Impor frasa pemulihan",
+    "pubkyRingExport": "Ekspor Cincin Pubky"
+  },
+  "DialogBackupPhrase": {
+    "continue": "Lanjutkan",
+    "backupRecoveryPhrase": "Backup pemulihan frase",
+    "useTheRecoveryPhraseBelowToRecoverYour": "Gunakan frasa pemulihan di bawah ini untuk memulihkan akun Anda pada tanggal berikutnya. Tuliskan 12 kata ini dalam urutan yang benar dan simpan di tempat yang aman.",
+    "writeDownThese12WordsInTheCorrect": "Tuliskan 12 kata ini dalam urutan yang benar dan simpan di tempat yang aman.",
+    "neverShareThisRecoveryPhraseWithAnyone": "Jangan pernah berbagi frase pemulihan ini dengan siapa pun.",
+    "cancel": "Batal",
+    "revealRecoveryPhrase": "Tunjukkan frasa pemulihan",
+    "confirmRecoveryPhrase": "Konfirmasikan frasa pemulihan",
+    "hideRecoveryPhrase": "Sembunyikan frasa pemulihan",
+    "clickOrTapThe12WordsInThe": "Klik atau tekan 12 kata dalam urutan yang benar atau masukkan kata secara manual.",
+    "back": "Kembali",
+    "validate": "Validate",
+    "backupComplete": "Backup selesai",
+    "importYourRecoveryPhraseIntoPubkyRingTo": "Impor frasa pemulihan Anda ke Cincin Pubky untuk mendaftar ke akun Anda nanti.",
+    "finish": "Selesai"
+  },
+  "DialogCheckLink": {
+    "doubleCheckThisLink": "Periksa dua kali taut ini",
+    "theLinkIsTakingYouToAnotherSite": "Link membawa Anda ke situs lain:",
+    "areYouSureYouWantToContinue": "Apakah Anda yakin ingin melanjutkan?",
+    "donTShowThisAgain": "Jangan tampilkan ini lagi",
+    "cancel": "Batal",
+    "continue": "Lanjutkan"
+  },
+  "DialogConfirmBackup": {
+    "done": "Selesai",
+    "allBackedUp": "Semua didukung?",
+    "pleaseConfirmThatYouHaveExportedYourKey": "Harap konfirmasi bahwa Anda telah mengekspor kunci Anda ke Cincin Pubky, atau menyimpan frasa pemulihan atau berkas terenkripsi. Untuk keamananmu, benih rahasia akan dihapus dari browsermu. Mulai saat itu Anda masuk dengan Cincin Pubky, sebuah frase yang disimpan atau berkas harus diimpor terlebih dahulu ke dalam Cincin Pubky.",
+    "afterConfirmingYourSeedWillBeDeletedFrom": "Setelah mengkonfirmasi, benih Anda akan dihapus dari peramban (!)",
+    "backupMethods": "Metode backup",
+    "confirmDeleteSeed": "Konfirmasi (hapus benih)"
+  },
+  "DialogCropImage": {
+    "croppedImage": "Gambar Kropped",
+    "adjustTheSelectionToCreateThePerfectCircular": "Atur pilihan untuk membuat avatar melingkar yang sempurna.",
+    "selectAnImageToStartCropping": "Pilih suatu gambar untuk mulai dipugar",
+    "back": "❑ Kembali",
+    "zoom": "Zum",
+    "cancel": "Batal",
+    "processing": "Memproses...",
+    "done": "Selesai"
+  },
+  "DialogDownloadPubkyRing": {
+    "appStore": "Penyimpanan App",
+    "googlePlay": "Google Play",
+    "downloadPubkyRing": "Unduh Cincin Pubky",
+    "scanTheQrWithYourMobileCameraTo": "Pindai QR dengan kamera seluler Anda untuk mengunduh Cincin Pubky dari Toko App.",
+    "appPreview": "Pratinjau aplikasi"
+  },
+  "DialogEditPost": {
+    "dialog": "dialog",
+    "editArticle": "Sunting Artikel",
+    "editPost": "Sunting Post"
+  },
+  "DialogFeedbackContent": {
+    "provideFeedback": "Menyediakan Kembali Feed",
+    "feedbackDialog": "Dialog feedback",
+    "whatDoYouThinkAboutPubkyAnySuggestions": "Bagaimana menurutmu tentang Pubky? Ada saran?",
+    "send": "Kirim"
+  },
+  "DialogFeedbackSuccess": {
+    "feedbackReceived": "Feedback Diterima",
+    "thankYouForHelpingUsImprovePubky": "Terima kasih telah membantu kami memperbaiki Pubky.",
+    "youReWelcome": "Sama-sama!"
+  },
+  "DialogInstallIos": {
+    "installPubky": "Instal Pubky",
+    "addPubkyToYourHomeScreenForQuick": "Tambahkan Pubky ke Layar Rumah Anda untuk akses cepat.",
+    "tapTheShareButtonInYourBrowserToolbar": "Sentuh tombol Berbagi pada bilah alat peramban Anda",
+    "tapAddToHomeScreen": "Tap ''Tambah ke Layar Rumah''",
+    "gotIt": "Mengerti"
+  },
+  "DialogLocksAuth": {
+    "scanThisQrWith": "Pindai QR ini dengan",
+    "use": "Gunakan",
+    "pubkyRing": "Pubky Ring",
+    "or": "atau",
+    "bitkit": "Bitkit",
+    "toAuthorizeLocksServerToManageYourData": "untuk mengotorisasi server Locks untuk mengelola data Anda. Gunakan pubky yang sama yang Anda gunakan untuk masuk.",
+    "scanThisQrWithYour": "Pindai QR ini dengan Anda",
+    "walletToReconnectPayments": "dompet untuk pembayaran yang berhubungan kembali.",
+    "walletToEnablePayments": "dompet untuk mengaktifkan pembayaran.",
+    "theLockServerIsUnavailableRightNowPlease": "Server Lock sedang tidak tersedia sekarang. Silakan coba lagi nanti.",
+    "lockServerAuthorization": "Otorisasi Lock Server",
+    "bitkitPayoutAccountReconnect": "Akun pembayaran Bitkit menyambung",
+    "bitkitPayoutAccountSetup": "Pengaturan akun bitkit payout",
+    "approveTheReconnectInBitkitBitkitGivesPaykit": "Setujui reconnect di Bitkit. Bitkit memberikan Paykit akun Bitcoin baru, yang dapat membatalkan permintaan Bitcoin yang tertunda dari pembeli yang belum diterima.",
+    "paymentsAreUnavailableRightNowPleaseTryAgain": "Pembayaran tidak tersedia sekarang. Silakan coba lagi nanti.",
+    "reconnectingBitkitFailed": "Menghubungkan kembali Bitkit gagal.",
+    "couldnTConnectYourBitkitWalletPleaseTry": "Tidak dapat menghubungkan dompet Bitkit Anda. Silakan coba lagi.",
+    "couldnTAuthorizeTheLockServerPleaseTry": "Tidak dapat mengotorisasi Lock Server. Silakan coba lagi.",
+    "cancel": "Batal",
+    "continue": "Lanjutkan",
+    "reconnectBitkit": "Sambungkan Bitkit",
+    "connectBitkit": "Sambung Bitkit",
+    "tryAgain": "Coba lagi",
+    "lockContent": "Kunci Isi",
+    "pubkyLocksAllowsYouToLockContentWith": "Pubky Locks memungkinkan Anda mengunci isi dengan pembayaran."
+  },
+  "DialogReply": {
+    "reply": "Balas",
+    "replyDialog": "Balas dialog"
+  },
+  "DialogReportPostIssueStep": {
+    "reportPost": "Laporkan Post",
+    "whatSortOfIssueAreYouReporting": "Masalah apa yang kau laporkan?",
+    "issueTypes": "Tipe isu",
+    "cancel": "Batal",
+    "continue": "Lanjutkan"
+  },
+  "DialogReportPostReasonStep": {
+    "reportPost": "Laporkan Post",
+    "pleaseDescribeTheReasonWhyYouReReporting": "Tolong jelaskan alasan mengapa kau melaporkan posting ini.",
+    "reportReason": "Alasan laporan",
+    "whyAreYouReporting": "Kenapa kau melapor?",
+    "cancelReport": "Batalkan laporan",
+    "cancel": "Batal",
+    "submittingReport": "Mengirimkan laporan",
+    "submitReport": "Kirim laporan"
+  },
+  "DialogReportPostSuccess": {
+    "reportSent": "Laporan Dikirim",
+    "yourReportWillBeReviewedSoonThankYou": "Laporanmu akan segera ditinjau. Terima kasih.",
+    "close": "Tutup",
+    "youReWelcome": "Sama-sama!"
+  },
+  "DialogSignIn": {
+    "joinPubky": "Bergabung dengan Pubky",
+    "likeWhatYouSeeJoinTheFreedomWeb": "Seperti apa yang kau lihat? Bergabunglah dengan web kebebasan sekarang.",
+    "newHere": "Baru di sini?",
+    "alreadyHaveAPubky": "Sudah punya pubky?",
+    "signIn": "Masuk"
+  },
+  "DialogWelcome": {
+    "welcomeToPubky": "Selamat datang di Pubky!",
+    "yourKeysYourContentYourRules": "Kunci, isi, aturan.",
+    "explorePubky": "Jelajahi Pubky"
+  },
+  "FeedNavigation": {
+    "createFeed": "Buat umpan",
+    "feed": "Makan",
+    "editName": "Edit {name}"
+  },
+  "FeedbackCard": {
+    "feedback": "Feedback",
+    "whatDoYouThinkAboutPubky": "Bagaimana menurutmu tentang Pubky?"
+  },
+  "FollowBestMatchesForm": {
+    "followYourBestMatches": "Ikuti pertandingan terbaikmu.",
+    "suggestedPeople": "Orang yang disarankan",
+    "suggestionsAreUnavailableRightNowYouCanStill": "Saran tidak tersedia sekarang. Kau masih bisa menyelesaikan dan menjelajah.",
+    "noSuggestionsYetYouCanStillFinishAnd": "Belum ada saran. Kau masih bisa menyelesaikan dan menjelajah.",
+    "followingCompletedTotal": "Mengikuti {completed}/{total}",
+    "followAllLength": "Ikuti semuanya ({length})"
+  },
+  "FollowBestMatchesHeader": {
+    "follow": "Ikuti",
+    "yourBestMatches": "Pertandingan terbaikmu.",
+    "addPeopleYouLikeToBuildYourFeed": "Tambahkan orang yang ingin Anda bangun pakan."
+  },
+  "HotActiveUsers": {
+    "activeUsers": "Pengguna aktif",
+    "failedToLoadUsers": "Gagal memuat pengguna",
+    "noUsersToShow": "Tak ada pengguna yang ditampilkan"
+  },
+  "HotFeedFilters": {
+    "today": "Hari ini",
+    "thisWeek": "Minggu ini",
+    "thisMonth": "Bulan Ini",
+    "allTime": "Sepanjang Waktu",
+    "timeframe": "Timeframe"
+  },
+  "HotTags": {
+    "hotTags": "Tag panas",
+    "noTagsToShow": "Tak ada tag untuk ditampilkan"
+  },
+  "HotTagsCardsSection": {
+    "hotTags": "Tag panas",
+    "failedToLoadTags": "Gagal memuat tag",
+    "noTagsToShow": "Tak ada tag untuk ditampilkan"
+  },
+  "HumanBitcoinCard": {
+    "limePubkyCoinsRepresentingBitcoinPayments": "Koin Lime Pubky yang mewakili pembayaran Bitcoin",
+    "smallPayment": "Pembayaran kecil",
+    "secureVerification": "Verifikasi aman",
+    "bitcoinPayment": "Pembayaran bitcoin",
+    "payFormattedpriceForSecureVerification": "Bayar ₿{formattedPrice} untuk verifikasi yang aman",
+    "bitcoinPaymentUsdamount": "Pembayaran Bitcoin (${usdAmount})"
+  },
+  "HumanInviteCode": {
+    "use": "Gunakan",
+    "invite": "Undang.",
+    "phoneOrPaymentVerificationNotAvailableAskUs": "Tidak ada verifikasi telepon atau pembayaran? Minta kami untuk kode undangan.",
+    "gift": "Hadiah",
+    "enterInviteCode": "Masukkan kode undangan",
+    "youGet1gbOfStorageUsedForYour": "Anda mendapatkan 1GB penyimpanan, digunakan untuk postingan Anda, foto, video, dan profil Anda.",
+    "inviteCode": "Kode undangan",
+    "inviteCodeApplied": "Undang kode yang diterapkan",
+    "customHomeserver": "Server rumahan kustom",
+    "usingADifferentHomeserverWillBePossibleSoon": "Menggunakan server rumah yang berbeda akan segera mungkin.",
+    "back": "Kembali",
+    "continue": "Lanjutkan",
+    "xxxxXxxxXxxx": "XXXX-XXXX-XXXX",
+    "useInviteTitle": "Gunakan <accent>undangan.</accent>"
+  },
+  "HumanLightningPayment": {
+    "couldNotRequestLightningInvoiceTryAgainLater": "Tidak dapat meminta tagihan Lightning. Coba lagi nanti.",
+    "paymentSuccessful": "Pembayaran berhasil",
+    "paymentExpired": "Pembayaran berakhir",
+    "invoiceCopiedToClipboard": "Invoice disalin ke papan klip",
+    "couldNotCopyInvoice": "Tidak dapat menyalin faktur.",
+    "newInvoice": "Faktur baru",
+    "payNow": "Bayar sekarang",
+    "bitcoinLogo": "Logo Bitcoin",
+    "tapTo": "Tap ke",
+    "scanTo": "Pindai ke",
+    "pay": "Bayar.",
+    "scanTheQrCodeWithYourFavoriteWallet": "Pindai kode QR dengan dompet favoritmu.",
+    "bitcoinLightningPayment": "Pembayaran Bitcoin melalui Lightning",
+    "back": "Kembali",
+    "copyInvoice": "Salin Faktur"
+  },
+  "HumanPhoneCode": {
+    "verificationCodeValid": "Kode verifikasi valid",
+    "verificationCodeInvalidTryAgain": "Kode Verifikasi Tidak valid. Coba lagi.",
+    "couldNotVerifyCodeTryAgainLater": "Tidak dapat memverifikasi kode. Coba lagi nanti.",
+    "enter": "Masuk",
+    "code": "Kode.",
+    "pubkyPadlockRepresentingVerificationCode": "Pubky gembok mewakili kode verifikasi",
+    "verificationCode": "Kode verifikasi",
+    "itWasLikelySentBySmsWhatsappOr": "Kemungkinan besar, itu dikirim melalui SMS, WhatsApp, atau Telegram.",
+    "resendCode": "Kirim Ulang Kode",
+    "verifyCode": "Verifikasi Kode",
+    "weSentA6DigitVerificationCodeTo": "Kami telah mengirimkan kode verifikasi 6 digit ke {phoneNumber}.",
+    "enterTheCodeYouReceivedOnPhonenumber": "Masukkan kode yang Anda terima di {phoneNumber}.",
+    "resendCodeResendtimerS": "Kirim Ulang Kode ({resendTimer}s)"
+  },
+  "HumanPhoneInput": {
+    "thisPhoneNumberCannotBeUsedForVerification": "Nomor telepon ini tidak dapat digunakan untuk verifikasi.",
+    "tooManyVerificationAttempts": "Terlalu banyak percobaan verifikasi",
+    "couldNotSendVerificationCodeTryAgainLater": "Tidak dapat mengirim kode verifikasi. Coba lagi nanti.",
+    "phoneVerificationFailedTryAgain": "Verifikasi telepon gagal. Coba lagi.",
+    "enter": "Masuk",
+    "phone": "Telepon.",
+    "weWillSendYouAVerificationCode": "Kami akan mengirimkan kode verifikasi.",
+    "back": "Kembali",
+    "sendCode": "Kirim Kode",
+    "tooManyVerificationAttemptsRetryInRetryafterS": "Terlalu banyak percobaan verifikasi. Coba lagi dalam {retryAfter}s."
+  },
+  "HumanSelection": {
+    "proveYouRe": "Buktikan kau adalah...",
+    "notARobot": "bukan robot.",
+    "verifyToGet1gbOfStorageUsedFor": "Verifikasikan untuk mendapatkan 1GB penyimpanan, digunakan untuk posting Anda, media, dan profil Anda.",
+    "pickVerificationMethod": "Pilih metode verifikasi",
+    "limePubkyGiftRepresentingAnInviteCode": "Hadiah Pubky Lime mewakili kode undangan",
+    "inviteCode": "Kode undangan",
+    "askUsForAnInviteCode": "Minta kami untuk kode undangan",
+    "devMode": "Mode Dev",
+    "skip": "Lewati",
+    "enterInviteCode": "Masukkan kode undangan"
+  },
+  "IconPickerDialog": {
+    "clearSearch": "Bersihkan pencarian",
+    "loadingIcons": "Memuat ikon",
+    "chooseIcon": "Pilih ikon",
+    "searchForIcon": "Cari ikon",
+    "noIconsFound": "Tak ditemukan ikon",
+    "lengthIcons": "{length} ikon"
+  },
+  "LocksPermissionNotice": {
+    "pubkyAppNeedsYourPermissionToReadYour": "Pubky.app membutuhkan izin Anda untuk membaca data Locks Anda di homeserver Anda.",
+    "authorizeWithPubkyRingOrBitkit": "Otorisasikan dengan Cincin Pubky atau Bitkit",
+    "enableLocks": "Aktifkan Kunci"
+  },
+  "NotificationGroupItem": {
+    "hide": "Sembunyikan",
+    "show": "Tampilkan"
+  },
+  "NotificationItem": {
+    "youFollowEachOther": "(kalian saling mengikuti)"
+  },
+  "NotificationsContainer": {
+    "tryAgain": "Coba lagi",
+    "notifications": "Notifikasi",
+    "loadMore": "Muat lebih banyak"
+  },
+  "PassportMethodCard": {
+    "limeCloudRepresentingAnAccountBackedByAn": "Awan kapur mewakili akun yang didukung oleh penyedia sign-in yang ada"
+  },
+  "PostActionsBar": {
+    "moreOptions": "Opsi lebih lanjut"
+  },
+  "PostAttachments": {
+    "couldNotLoadAttachments": "Tak bisa memuat lampiran"
+  },
+  "PostContentBlurred": {
+    "loremIpsumDolorSitAmetConsecteturAdipiscingElit": "Lorem ipsum dolor duduk bertemu, konsectetur dipiscing elit. Sed melakukan eiusmod sementara incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitasi ullamco laboris nisi ut aliquip ex ea commodo constequat.",
+    "postContentModerated": "Post content dimoderd."
+  },
+  "PostInput": {
+    "addATitleAndABodyToLock": "Tambahkan judul dan tubuh untuk mengunci artikel ini.",
+    "anAttachmentWithABrokenReferenceWasRemoved": "Lampiran dengan referensi yang rusak dihapus dari artikel tersebut.",
+    "couldNotParseArticleContent": "Tidak dapat membaca isi artikel",
+    "title": "Judul",
+    "dropFilesHere": "Jatuhkan berkas di sini",
+    "writeAShortAnnouncementToTeaseYourContent": "Tulis pengumuman singkat untuk mengejek isi Anda.",
+    "lengthAttachmentsWithBrokenReferencesWereRemovedFrom": "{length} lampiran dengan referensi rusak telah dihapus dari artikel."
+  },
+  "PostInputActionBar": {
+    "addEmoji": "Tambahkan emoji",
+    "addImage": "Tambah gambar",
+    "addArticle": "Tambah artikel",
+    "exitFullscreen": "Keluar dari layar penuh",
+    "enterFullscreen": "Masukkan layar penuh",
+    "lockContent": "Kunci isi"
+  },
+  "PostMenuActions": {
+    "postActions": "Post Actions",
+    "thisActionCannotBeUndoneThePostAnd": "Aksi ini tidak dapat dibatalkan. Pos dan isi terkunci akan dihapus secara permanen. Pembaca yang sudah membukanya menyimpan buku itu."
+  },
+  "PostNotFoundDiscoveryView": {
+    "trendingPosts": "postingan Trending"
+  },
+  "PostPageBreadcrumb": {
+    "unknown": "Tak dikenal"
+  },
+  "PostSavePicker": {
+    "loadingCollections": "Memuat koleksi...",
+    "addToCollection": "Tambahkan ke koleksi",
+    "bookmarks": "Markah",
+    "loadMore": "Muat lebih banyak",
+    "newCollection": "Koleksi Baru",
+    "collectionName": "Nama koleksi",
+    "createCollection": "Buat koleksi",
+    "alsoInCollections": "Juga dalam koleksi:",
+    "savePost": "Simpan posting",
+    "savePostCollectionscount": "Simpan postingan ({collectionsCount})"
+  },
+  "PostTagToggleButton": {
+    "hideTags": "Sembunyikan tag",
+    "showTags": "Tampilkan tag",
+    "tagPostTagcount": "Tandai postingan ({tagCount})"
+  },
+  "PostTagsPanel": {
+    "seeAll": "Lihat semua"
+  },
+  "PrivacyPolicy": {
+    "privacy": "Privasi",
+    "policy": "Kebijakan",
+    "scopeText1": "SCOP",
+    "scopeText2": "Kebijakan Privasi ini (Negara politik) menjelaskan bagaimana",
+    "scopeText3": "Perlakukan informasi pribadi tentang aplikasi web progresif Pubky dan produk-produk, layanan dan fitur yang tersedia sebagai bagian dari aplikasi (secara kolektif, Platform ▪).",
+    "policySummaryText1": "POLlCY SUMMARY",
+    "policySummaryText2": "Ringkasan ini memberikan gambaran singkat tentang bagaimana",
+    "policySummaryText3": "(ynonym) mengumpulkan, menggunakan, berbagi, dan melindungi informasi pribadi Anda di platform Pubky. Untuk rincian lengkap, silakan baca Kebijakan Privasi yang lengkap.",
+    "noticeAtCollectionText1": "PESAN DI KOLEKSI",
+    "noticeAtCollectionText2": "Kami mengumpulkan, dan dalam 12 bulan terakhir telah dikumpulkan, kategori-kategori informasi dari dan tentang anda: identifier (seperti kunci publik Anda, alamat IP, akun identifikasi dan tombol kriptografi), aktivitas jaringan internet atau serupa (misal informasi perangkat, data log, dan penggunaan informasi) dan komunikasi (dimana Anda menghubungi kami secara langsung). Kami mengumpulkan kategori informasi ini darimu untuk menyediakan layanan kami padamu, menjalankan bisnis kami, berkomunikasi denganmu, dan seperti yang diwajibkan oleh hukum. Kita mungkin telah mengungkapkan setiap kategori informasi pribadi untuk tujuan bisnis seperti yang dijelaskan di bawah ini. Kami belum menerima informasi pribadi dalam 12 bulan terakhir, karena istilah tersebut didefinisikan oleh Undang-Undang Privasi Konsumen California (CCPA) atau Peraturan Perlindungan Data Umum (protection Data). Untuk deskripsi hak-hak anda di bawah CCPA atau GDPR, dan instruksi tentang cara melatih hak-hak anda, silakan lihat bagian Hak Privasi Anda dibawah.",
+    "noticeAtCollectionText3": "Kami akan mempertahankan setiap kategori informasi pribadi selama diperlukan untuk tujuan yang dikumpulkan. Periode penahanan ditentukan berdasarkan: (i) durasi hubungan pengguna; (ii) persyaratan legal dan regulasi; (ii) keamanan dan kebutuhan prevensi penipuan, dan (iv) sengketa kewajiban resolusi. Ketika data tidak lagi diperlukan, itu secara aman dihapus atau anonim.",
+    "typesOfInformationText1": "JENIS INFORMASI KAMI COLLECT",
+    "typesOfInformationText2": "Kami mengumpulkan informasi darimu dan tentangmu. Berikut ini beberapa contoh informasi yang mungkin kita kumpulkan:",
+    "typesOfInformationText3": "Identifair.",
+    "typesOfInformationText4": "Ini termasuk alamat Pubky dan kunci kriptografi.",
+    "typesOfInformationText5": "Nomor telepon.",
+    "typesOfInformationText6": "Kami akan mengumpulkan nomor telepon Anda Anda menyediakan untuk tujuan verifikasi SMS.",
+    "typesOfInformationText7": "Informasi yang Anda ajukan.",
+    "typesOfInformationText8": "Kami mungkin mengumpulkan informasi apapun yang Anda berikan atau menyediakan kepada kami jika Anda menghubungi kami.",
+    "typesOfInformationText9": "Informasi Perangkat.",
+    "typesOfInformationText10": "Misalnya, kita dapat mengumpulkan informasi tentang jenis perangkat yang Anda gunakan untuk mengakses platform kami. Kami juga mungkin mengumpulkan identifikasi perangkat Anda, alamat IP atau sistem operasi bergerak. Berdasarkan alamat IP-mu, kami juga mungkin mengumpulkan informasi yang berhubungan dengan lokasi umummu.",
+    "typesOfInformationText11": "Informasi Pembayaran.",
+    "typesOfInformationText12": "Jika kau memilih verifikasi pembayaran Lightning, kita kumpulkan uang tunai dan tanda waktu transaksi yang terkait dengan pembayaran Lightning.",
+    "typesOfInformationText13": "Informasi Profil.",
+    "typesOfInformationText14": "Kami mungkin mengumpulkan informasi yang Anda berikan ketika membuat profil Anda, seperti nama layar Anda, bio, profile picture, dan link yang Anda pilih untuk berbagi.",
+    "typesOfInformationText15": "Isi Anda Post.",
+    "typesOfInformationText16": "Ini termasuk postingan, jawaban, gambar, video, dan konten lainnya yang Anda ajukan ke Peron.",
+    "typesOfInformationText17": "Koneksi Sosial.",
+    "typesOfInformationText18": "Ini termasuk informasi tentang pengguna yang Anda ikuti, pengguna yang mengikuti Anda, dan pengguna yang telah Anda diamkan.",
+    "typesOfInformationText19": "Bookmarks.",
+    "typesOfInformationText20": "Ini termasuk postingan yang Anda telah bookmark untuk dilihat nanti.",
+    "legalBasisText1": "BASIS LEGAL",
+    "legalBasisText2": "Kita harus memiliki dasar hukum yang sah (alasan yang sah) untuk menggunakan informasi Anda, dan data pribadi lebih spesifik. Dasar hukum kita akan menjadi salah satu dari berikut:",
+    "legalBasisText3": "Konsentasi:",
+    "legalBasisText4": "Anda telah setuju untuk kami mengumpulkan data pribadi pribadi pribadi, atau data sensitif, misalnya ketika Anda mencentang kotak untuk menunjukkan persetujuan.",
+    "legalBasisText5": "Menjaga kontrak dan kesepakatan kami denganmu:",
+    "legalBasisText6": "Kita perlu data pribadi tertentu untuk menyediakan layanan kita dan tidak dapat memberikan mereka tanpa data pribadi ini.",
+    "legalBasisText7": "Kewajiban hukum:",
+    "legalBasisText8": "Kadang-kadang, kami memiliki tanggung jawab hukum untuk mengumpulkan dan menyimpan data pribadi Anda (misalnya, di bawah undang-undang anti pencucian uang kita harus memegang informasi tertentu tentang pengguna kita).",
+    "legalBasisText9": "Kepentingan yang sah:",
+    "legalBasisText10": "Kami kadang-kadang mengumpulkan dan menggunakan data pribadi Anda karena kami memiliki alasan yang sah untuk menggunakannya dan ini wajar ketika seimbang terhadap hak asasi manusia Anda dan kebebasan. Di mana kita mengandalkan kepentingan yang sah, minat semacam itu mencakup operasi, mengamankan, dan meningkatkan Peron dan mencegah penipuan.",
+    "legalBasisText11": "Kepentingan publik yang tidak ada habisnya:",
+    "legalBasisText12": "Di mana kami memproses data pribadi Anda, atau data pribadi sensitif Anda (kadang-kadang dikenal sebagai kategori khusus data pribadi di bawah GDPR), untuk mematuhi peraturan pemerintah atau bimbingan, seperti kewajiban kita untuk mencegah penipuan atau mendukung Anda jika Anda menjadi pengguna yang rentan.",
+    "howWeCollectText1": "BAGAIMANA KITA MENGHUBUNGI INFORMASI ANDA",
+    "howWeCollectText2": "Kami mengumpulkan informasi Anda dengan cara yang berbeda. Berikut ini beberapa contoh bagaimana kami bisa mendapatkan informasi Anda.",
+    "howWeCollectText3": "Langsung darimu.",
+    "howWeCollectText4": "Misalnya, ketika Anda membuat profil, posting di Platform, atau menyerahkan penyelidikan kepada kami.",
+    "howWeCollectText5": "Secara diam-diam.",
+    "howWeCollectText6": "Misalnya, sewaktu Anda berkunjung dan menavigasi Platform kami pada perangkat apa pun atau memindai kode QR yang disediakan. Kita juga dapat mengumpulkan informasi tentang pengguna dari waktu ke waktu dan situs web dan perangkat yang berbeda ketika Anda menggunakan Platform.",
+    "howWeCollectText7": "Dari Pesta Ketiga.",
+    "howWeCollectText8": "Kami mungkin menerima informasi tentang Anda dari sumber lain. Misalnya, ini mungkin mencakup informasi yang kita terima dari penyedia layanan verifikasi SMS kami selama proses pendaftaran akun.",
+    "howWeCollectText9": "Dengan Mengkombinasikan Informasi.",
+    "howWeCollectText10": "Kita bisa menggabungkan informasi yang kita kumpulkan secara offline dengan informasi yang kita kumpulkan melalui platform. Kami juga mungkin menggabungkan informasi yang kami kumpulkan tentang Anda dari perangkat berbeda yang Anda gunakan untuk mengakses Platform kami.",
+    "howWeCollectText11": "Analysis yang digunakan privasi, untuk membantu mengoperasikan, mengamankan, dan meningkatkan platform.",
+    "howWeCollectText12": "Kita dapat menggunakan penyedia layanan analisis privasi untuk mengukur penggunaan platform, seperti pandangan halaman, sumber referensi, tipe perangkat, dan kecenderungan penggunaan umum. Layanan tersebut beroperasi tanpa iklan cookie atau cross-site pelacakan.",
+    "howWeUseText1": "BAGAIMANA KITA MENGGUNAKAN INFORMASI ANDA",
+    "howWeUseText2": "Contoh bagaimana kita dapat menggunakan informasi Anda antara lain:",
+    "howWeUseText3": "Untuk Menjalankan dan Meningkatkan Peron kami dan Bisnis.",
+    "howWeUseText4": "Kami mungkin menggunakan informasimu untuk mengoperasikan dan meningkatkan platform. Kami juga mungkin menggunakan informasimu untuk memberikan informasi tentang bisnis kami.",
+    "howWeUseText5": "Untuk menjawab permohonanmu atau Pertanyaan.",
+    "howWeUseText6": "Hal ini mungkin mencakup menanggapi tanggapan Anda.",
+    "howWeUseText7": "Untuk Keamanan dan Tujuan Pencegahan Penipuan.",
+    "howWeUseText8": "Ini termasuk melindungi perusahaan dan konsumen yang menggunakan produk dan jasa kami. Ini juga termasuk melindungi platform kami.",
+    "howWeUseText9": "Sebagaimana Kami telah menetapkan atas Diri-Mu, dan telah mewajibkan kepadamu sekalian berlaku adil.",
+    "howWeUseText10": "Ini termasuk menggunakan data Anda sebagaimana diperlukan untuk mematuhi dengan peraturan yang berlaku atau deteksi penipuan.",
+    "howWeUseText11": "Seperti yang diminta atau Disutradarai oleh Anda.",
+    "humanVerificationText1": "PERCAKAPAN MANUSIA",
+    "humanVerificationText2": "Untuk mencegah spam dan memverifikasi Anda bukan robot, kami menawarkan pilihan verifikasi berikut:",
+    "smsVerificationText1": "Verifikasi SMS",
+    "smsVerificationText2": "Kami menggunakan layanan verifikasi SMS pihak ketiga untuk mengirim kode satu kali ke nomor telepon Anda. Selama proses ini, kami mengumpulkan:",
+    "smsVerificationText3": "Nomor telepon Anda (disimpan dalam bentuk hashed)",
+    "smsVerificationText4": "Alamat IP Anda",
+    "smsVerificationText5": "Agen-pemakai perangkat Anda",
+    "smsVerificationText6": "Percobaan verifikasi pada penanda waktu",
+    "smsVerificationText7": "Verifikasi nomor telepon dibataskan untuk mencegah penyalahgunaan. Verifikasi SMS mungkin tidak tersedia di semua daerah.",
+    "lightningPaymentVerificationText1": "Verifikasi Pembayaran Lightning",
+    "lightningPaymentVerificationText2": "Sebagai alternatif, Anda dapat memverifikasi bahwa Anda bukan robot dengan melakukan pembayaran kecil melalui Jaringan Lightning. Selama proses ini, kami mengumpulkan:",
+    "lightningPaymentVerificationText3": "Pengidentifikasi pembayaran (invoice ldentifier)",
+    "lightningPaymentVerificationText4": "Jumlah pembayaran",
+    "lightningPaymentVerificationText5": "Penanda waktu pembayaran",
+    "lightningPaymentVerificationText6": "Pembayaran Lightning diproses melalui infrastruktur kami sendiri. Verifikasi Lightning mungkin tidak tersedia di semua wilayah karena hukum dan persyaratan peraturan yang berlaku.",
+    "inviteCodeVerificationText1": "Undang Verifikasi Kode",
+    "inviteCodeVerificationText2": "Anda juga dapat memverifikasi akun Anda dengan menggunakan kode undangan yang disediakan oleh pengguna lain atau oleh Sinonim.",
+    "localStorageText1": "Penyimpanan Lokal",
+    "localStorageText2": "Data penyimpanan di Pubky App secara lokal pada perangkat Anda menggunakan teknologi peramban (IndexedDB) untuk menyediakan pengalaman yang cepat, dapat di-inline. Data yang disimpan lokal termasuk:",
+    "localStorageText3": "Informasi dan posting profil Anda",
+    "localStorageText4": "Hubungan sosialmu (mengikuti, mengikuti, pengikut, teman)",
+    "localStorageText5": "Isi yang dicambed dari pengguna yang berinteraksi dengan Anda",
+    "localStorageText6": "Riwayat pemberitahuan",
+    "localStorageText7": "Poster yang telah di-mark-kan",
+    "localStorageText8": "Metadata berkas media",
+    "localStorageText9": "Data ini tetap pada perangkat Anda dan sinkronisasi dengan server kami ketika Anda online. Anda dapat membersihkan data ini melalui pengaturan peramban anda.",
+    "howWeShareText1": "BAGAIMANA KITA MEMBHABISKAN INFORMASI ANDA",
+    "howWeShareText2": "Kami mungkin berbagi informasi Anda dengan cara-cara berikut:",
+    "howWeShareText3": "Internal.",
+    "howWeShareText4": "Kami dapat berbagi informasi Anda dengan orangtua kami, anak perusahaan, dan afiliasi entitas.",
+    "howWeShareText5": "Bersama Penyedia Pelayanan Kami.",
+    "howWeShareText6": "Kami dapat berbagi informasi Anda dengan pihak ketiga yang melakukan layanan atas nama kami. Misalnya, ini mungkin mencakup perusahaan - perusahaan yang mengirimkan email demi kepentingan kita, membantu kami menjalankan Peron kami, atau menyediakan layanan keamanan dan verifikasi identitas.",
+    "howWeShareText7": "Di Platform.",
+    "howWeShareText8": "Jika Anda memilih untuk membuat posting di Platform, apa pun yang Anda posting akan diposting publik pada platform dan terlihat oleh pengguna lain. Selain itu, karena sifat destrukralisasi dari Platform, informasi apapun yang Anda unggah ke Peron dapat disediakan pada server yang disediakan oleh pengguna platform lainnya.",
+    "howWeShareText9": "Dengan setiap Mahkota untuk Semua atau Bagian dari Bisnis Kami.",
+    "howWeShareText10": "Misalnya, jika kita bergabung dengan, diperoleh oleh, atau menjual bagian dari bisnis kita ke entitas lain. Hal ini mungkin mencakup penjualan aset, reorganisasi perusahaan atau perubahan kontrol lainnya.",
+    "howWeShareText11": "Untuk Selaras dengan Hukum atau Melindungi Diri Sendiri.",
+    "howWeShareText12": "Misalnya, hal ini bisa mencakup menanggapi perintah pengadilan atau surat perintah pengadilan. Itu juga bisa mencakup membagikan informasi jika sebuah lembaga pemerintah atau badan penyelidik meminta. Kita mungkin berbagi informasi ketika kita menyelidiki penipuan potensial.",
+    "howWeShareText13": "Untuk Alasan Lain Kami Bisa Jelaskan kepada Anda.",
+    "childrenText1": "ANAK - ANAK DI BAWAH 18",
+    "childrenText2": "Platform dimana kebijakan ini berada dimaksudkan untuk orang dewasa. Kami tidak tahu mengumpulkan data yang dapat diidentifikasi secara pribadi dari orang - orang di bawah usia 18, dan berupayalah untuk mematuhi ketentuan COPPA (The ChildrenNegery Privacy Act) daring. Jika kau orang tua atau wali sah dan berpikir anakmu dibawah 18 tahun telah memberikan informasi, tolong hubungi kami di",
+    "childrenText3": ". Anda juga dapat menulis kepada kami di alamat yang terdaftar pada akhir kebijakan situs ini. Silakan tandai permintaan informasi åCOPA.",
+    "childrenText4": "sini",
+    "choicesText1": "MEMILIH MENGHASILKAN INFORMASI ANDA",
+    "choicesText2": "Kau punya pilihan tertentu tentang bagaimana kami menggunakan informasimu. Pilihan tertentu yang Anda buat adalah peramban dan perangkat spesifik.",
+    "smsMessagesText1": "Pesan SMS",
+    "smsMessagesText2": "Kami akan mengirimkan SMS untuk memastikan identitasmu sebagai bagian dari proses pembuatan rekening. Perhatikan bahwa pesan dan tingkat data dapat diterapkan. Frekuensi pesan mungkin bervariasi. Anda mungkin menjawab jika Anda membutuhkan bantuan atau ÁSTOP • untuk berhenti menerima SMS. Jika Anda memilih keluar, kami dapat mengirimkan pesan SMS konfirmasi untuk mengakui permintaan Anda. Kami tidak menjual atau berbagi nomor telepon pihak ketiga untuk tujuan pemasaran mereka sendiri.",
+    "cookiesText1": "Cookies & Technologies Pelacakan Lainnya",
+    "cookiesText2": "Cookies:",
+    "cookiesText3": "Kue-kue tidak penting digunakan hanya di mana diizinkan oleh hukum yang berlaku dan, di mana diperlukan, dengan persetujuan Anda. Kau boleh menarik persetujuan setiap saat. Untuk informasi lebih lanjut tentang bagaimana mengontrol kue peramban,",
+    "cookiesText4": "klik di sini",
+    "cookiesText5": ". Perhatikan bahwa menghapus atau memblokir kue dapat mempengaruhi pengalaman Anda di situs kami, karena beberapa fitur mungkin tidak tersedia. Pilihan tertentu yang Anda pilih adalah peramban dan perangkat spesifik.",
+    "doNotTrackText1": "Kebijakan Kami Tidak Melacak",
+    "doNotTrackText2": "Beberapa peramban memiliki ådo tidak melacak fitur yang memungkinkan Anda untuk memberitahu sebuah situs web agar tidak melacak Anda. Fitur ini tidak semua seragam. Kami tidak menanggapi sinyal tersebut.",
+    "doNotTrackText3": "Jika Anda memblokir kue, fitur tertentu di situs kami mungkin tidak bekerja. Jika Anda memblokir atau menolak cookie, tidak semua pelacakan yang dijelaskan di sini akan berhenti.",
+    "doNotTrackText4": "Pilihan yang Anda pilih adalah peramban dan perangkat spesifik.",
+    "yourPrivacyRightsText1": "HAK PRIVASI ANDA",
+    "yourPrivacyRightsText2": "Berdasarkan keadaan atau tempat tinggal Anda, Anda mungkin memiliki hak - hak yang tertera di bawah ini sehubungan dengan informasi pribadi yang kami pertahankan tentang Anda. Kita mungkin mengambil langkah-langkah untuk memverifikasi identitas Anda, sebagaimana diperbolehkan atau dituntut di bawah hukum yang berlaku, sebelum kita memproses permintaan Anda. Verifikasi mungkin termasuk meminta Anda untuk memberikan informasi tentang diri Anda bahwa kita dapat cocok melawan informasi sudah dalam kepemilikan kami.",
+    "yourPrivacyRightsText3": "Perhatikan.",
+    "yourPrivacyRightsText4": "Ini berarti bahwa Anda dapat meminta agar kami mengungkapkan informasi pribadi apa yang telah kami kumpulkan tentang Anda, termasuk kategori informasi pribadi, kategori sumber-sumber dari mana informasi pribadi dikumpulkan, bisnis atau tujuan komersial untuk mengumpulkan, menjual, atau berbagi informasi pribadi, kategori pihak ketiga yang telah kami ungkapkan informasi pribadi, dan potongan spesifik informasi pribadi yang kami kumpulkan tentang Anda.",
+    "yourPrivacyRightsText5": "Akses.",
+    "yourPrivacyRightsText6": "Ini berarti bahwa Anda memiliki hak untuk mengakses data pribadi Anda. Hal ini memungkinkan Anda untuk menerima salinan data pribadi yang kami simpan tentang Anda dan memeriksa bahwa kita sedang memprosesnya secara resmi.",
+    "yourPrivacyRightsText7": "Penghapusan.",
+    "yourPrivacyRightsText8": "Ini berarti bahwa Anda dapat meminta kami menghapus informasi pribadi tentang Anda yang telah kami kumpulkan dari Anda. Namun, perhatikan bahwa kita mungkin tidak selalu dapat memenuhi permintaan Anda untuk menghapus alasan - alasan hukum tertentu yang akan diberitahukan kepada Anda, jika bisa diterapkan, pada saat permintaan Anda.",
+    "yourPrivacyRightsText9": "Koreksi.",
+    "yourPrivacyRightsText10": "Ini berarti Anda dapat memperbaiki informasi pribadi yang tidak akurat yang kami pertahankan tentang Anda.",
+    "yourPrivacyRightsText11": "Memusnahkan.",
+    "yourPrivacyRightsText12": "Ini berarti bahwa Anda memiliki hak untuk dilupakan.",
+    "yourPrivacyRightsText13": "Objek ke Pemrosesan Spesifik.",
+    "yourPrivacyRightsText14": "Ini berarti bahwa Anda mungkin keberatan untuk memproses informasi pribadi Anda di mana kita mengandalkan minat yang sah (atau pihak ketiga) dan ada sesuatu tentang situasi tertentu Anda yang membuat Anda ingin objek untuk memproses di tanah ini karena Anda merasa itu berdampak pada hak fundamental Anda dan kebebasan. Dalam beberapa kasus, kita mungkin menunjukkan bahwa kita memiliki alasan yang sah menarik untuk memproses informasi Anda yang menimpa hak dan kebebasan Anda.",
+    "yourPrivacyRightsText15": "Batasi Proses.",
+    "yourPrivacyRightsText16": "Ini berarti Anda mungkin membatasi pemrosesan informasi pribadi Anda.",
+    "yourPrivacyRightsText17": "Mundur Consent.",
+    "yourPrivacyRightsText18": "Di mana kita mengandalkan persetujuan untuk memproses informasi pribadi Anda, Anda dapat menarik persetujuan yang setiap saat. Namun, ini tidak akan mempengaruhi hukum proses apapun dilakukan sebelum Anda menarik kembali persetujuan Anda. Jika kau menarik persetujuanmu, kami mungkin tidak bisa menyediakan produk atau jasa tertentu untukmu. Kami akan menghisab kalian pada hari kiamat, hai jin dan manusia.",
+    "yourPrivacyRightsText19": "Batasi Penggunaan atau Keterbukaan Informasi Pribadi yang Sensitif.",
+    "yourPrivacyRightsText20": "CCPA menyediakan hak bagi konsumen untuk meminta agar bisnis membatasi penggunaan atau pengungkapan informasi pribadi mereka yang sensitif. Dalam operasi bisnis normal kami, kami tidak memproses informasi pribadi sensitif sebagai istilah yang didefinisikan di bawah CCPA. Tolong jangan kirimkan informasi ini kepada kami.",
+    "yourPrivacyRightsText21": "Teropt-Out dari Penjualan atau Berbagi Informasi Pribadi.",
+    "yourPrivacyRightsText22": "Anda mungkin berhak memilih dari Ásale atau berbagi informasi pribadi dengan pihak ketiga untuk tujuan pemasaran silang kontekstual.",
+    "yourPrivacyRightsText23": "Kita tidak tahu dengan pasti atau ▪berbagi informasi pribadi, termasuk informasi pribadi apa pun yang berkaitan dengan konsumen di bawah usia 16 tahun, karena kita memahami istilah - istilah tersebut untuk didefinisikan di bawah hukum yang berlaku.",
+    "yourPrivacyRightsText24": "Keluhan.",
+    "yourPrivacyRightsText25": "Kau berhak mengajukan keluhan dengan otoritas pengawas yang relevan.",
+    "yourPrivacyRightsText26": "Agen yang anda berwenang untuk bertindak atas nama anda juga mungkin akan mengajukan permintaan seperti yang diinstruksikan di bawah ini. Agen juga harus memberikan bukti bahwa mereka memiliki izin tertulis Anda untuk mengirimkan permintaan atas nama Anda. Jika kami tidak dapat memverifikasi keaslian permintaan, kami mungkin meminta Anda untuk informasi lebih lanjut atau mungkin menolak permintaan tersebut.",
+    "yourPrivacyRightsText27": "Sinonim atau penyedia pihak ketiga mungkin menggunakan model belajar mesin atau teknologi pengambilan keputusan otomatis (NembadMT) untuk melakukan deteksi penipuan dan bloking, yang dapat membatasi subjek data-- akses ke produk, layanan, dan fitur yang tersedia melalui platform Pubky. Subjek data memiliki hak untuk mendapatkan intervensi manusia untuk mengungkapkan sudut pandang mereka dan kontes ADMT tersebut.",
+    "yourPrivacyRightsText28": "Individu yang ingin melatih hak-hak mereka seperti yang disediakan di bagian ini, termasuk mengirimkan permintaan untuk memilih atau mengakses informasi tentang penggunaan ADMT, dapat menghubungi kita di",
+    "yourPrivacyRightsText29": ". Silakan masukkan nama, kunci publik, dan alamat email, dan tunjukkan Anda membuat permintaan ▪Privacy Rights å. Jika kami menolak permintaan hakmu dan kau ingin mengajukan banding, kau bisa menghubungi kami lagi di",
+    "yourPrivacyRightsText30": ". Selain itu, Anda dapat menghapus akun atau data yang terkait dengan sayan Anda kapan saja dengan mengunjungi dashboard dalam aplikasi Pubky.",
+    "yourPrivacyRightsText31": "Jika Anda ingin melaporkan keluhan atau jika Anda merasa bahwa kami belum menyampaikan kekhawatiran Anda dengan cara yang memuaskan, Anda dapat menghubungi wewenang pengawas negara Anda atau negeri.",
+    "securityText1": "KEAMANAN",
+    "securityText2": "Internet tidak 100% aman. Kami tidak bisa menjanjikan bahwa Anda menggunakan platform kami akan benar-benar aman. Kami menganjurkan Anda untuk berhati - hati sewaktu menggunakan Internet. Sementara kita menggunakan cara yang masuk akal untuk menjaga informasi pribadi di bawah kendali kita, karena sifat terdesentralisasi dari Platform, informasi apapun yang Anda upload ke Platform dapat dibagi di lokasi yang berbeda dan server yang berbeda. Ini mungkin termasuk server yang tidak dikendalikan atau dipelihara oleh Sinonim.",
+    "storageAndTransferText1": "STORAGE DAN TRANSFER INFORMASI",
+    "storageAndTransferText2": "Karena sifat desentralisasi Platform, informasi yang kita pertahankan mungkin disimpan atau ditempatkan dalam yurisdiksi apapun, termasuk Amerika Serikat. Jika Anda tinggal di luar Amerika Serikat, Anda mengerti dan setuju bahwa kami dapat mentransfer informasi pribadi Anda ke Amerika Serikat. Platform ini tunduk pada hukum Amerika Serikat, yang mungkin tidak memberikan tingkat perlindungan yang sama seperti mereka di negara Anda sendiri. Informasi pribadi yang diproses dan disimpan di negeri lain, termasuk Amerika Serikat, dapat menjadi sasaran pengungkapan atau permintaan akses oleh pemerintah, pengadilan atau penegak hukum atau lembaga regulasi di negara itu menurut hukumnya.",
+    "storageAndTransferText3": "Dimana data pribadi ditransfer di luar Area Ekonomi Eropa, transfer tersebut dilakukan berdasarkan keamanan yang sesuai di bawah Butir 44-49 GDPR, termasuk Standar Kontraktual Clauses melalui pihak ketiga penyedia layanan.",
+    "linksText1": "RANTAI",
+    "linksText2": "Platform kami mungkin berisi link ke pihak ketiga lainnya situs atau platform yang tidak diatur oleh Kebijakan ini. Jika Anda mengklik link ke situs pihak ketiga, Anda akan dibawa ke situs yang tidak kami kendalikan. Kami tidak bertanggung jawab untuk praktek privasi digunakan oleh pihak ketiga situs. Kami menyarankan agar Anda membaca kebijakan privasi situs tersebut dengan hati-hati.",
+    "linksText3": "Saat Anda melihat posting yang berisi tautan ke media video atau sosial, peramban Anda dapat memuat konten yang tertanam langsung dari layanan tersebut (mis. YouTube, Twitter/X, Vimeo). Layanan tersebut dapat mengumpulkan informasi sesuai dengan kebijakan privasi mereka sendiri.",
+    "contactText1": "CARA MENONTAKAN KITA",
+    "contactText2": "Jika Anda memiliki pertanyaan, komentar atau keprihatinan terhadap praktek privasi kami atau Kebijakan ini, atau ingin memperbarui informasi Anda, silakan hubungi kami di",
+    "changesText1": "PERUBAHAN DI POLISI",
+    "changesText2": "Dari waktu ke waktu, kita mungkin mengubah kebijakan kita. Kami akan memberitahu Anda tentang perubahan materi Kebijakan kami sebagaimana diwajibkan oleh hukum. Kami juga akan mengirim salinan terbaru di platform kami. Tolong periksa peron kami secara berkala untuk pemutakhiran."
+  },
+  "ProfileFollowers": {
+    "followers": "Pengikut"
+  },
+  "ProfileFollowing": {
+    "following": "Mengikuti"
+  },
+  "ProfileFriends": {
+    "friends": "Teman"
+  },
+  "ProfileMenuActions": {
+    "profileActions": "Aksi Profil"
+  },
+  "ProfilePageHeader": {
+    "editProfile": "Edit profil",
+    "profileLink": "Taut profil",
+    "loggingOut": "Sedang keluar...",
+    "signOut": "Keluar",
+    "following": "Mengikuti",
+    "unfollow": "Berhenti mengikuti",
+    "follow": "Ikuti",
+    "link": "Taut",
+    "profileActions": "Aksi profil",
+    "followersCount": "{count} PENGIKUT",
+    "textStatus": "{text} status"
+  },
+  "ProfileTagged": {
+    "tagged": "Tagged ("
+  },
+  "ProfileUnlocked": {
+    "couldnTLoadYourUnlockedContentTryAgain": "Tak bisa memuat isi yang tak terkunci. Coba lagi nanti.",
+    "youHavenTUnlockedAnyContentYet": "Kau belum membuka konten apapun.",
+    "unlocked": "Terbuka"
+  },
+  "ProfileUnlockedCard": {
+    "readFullArticle": "Baca artikel lengkap"
+  },
+  "PulseConsent": {
+    "pulseAnalytics": "Analysis denyut",
+    "pubkyPulseAnalyticsConsent": "Persetujuan analitis Pulsa Pubky",
+    "helpImprovePubky": "Bantuan meningkatkan Pubky",
+    "optionalAndThisChoiceCoversPubkyPulseOnly": "Pilihan, dan pilihan ini mencakup Pulsa Pubky saja. Anda dapat menggunakan Pubky dengan Pulse off, dan mengubah pilihan Anda kapan saja dalam denyut nadi analisis atau Pengaturan → Privasi dan Keselamatan.",
+    "withdrawConsent": "Persetujuan penarikan",
+    "decline": "Tolak",
+    "accept": "Terima",
+    "close": "Tutup",
+    "pubkyPulseAnalytics": "Analysis Pulsa Pubky",
+    "consentDescriptionTurnOffAnytimeToWithdrawConsent": "{CONSENT_DESCRIPTION} Matikan kapan saja untuk menarik persetujuan di browser ini."
+  },
+  "QuickReply": {
+    "dropFilesHere": "Jatuhkan berkas di sini"
+  },
+  "QuickReplyComposerRow": {
+    "reply": "Balas"
+  },
+  "Scan": {
+    "generating": "Menjangkitkan...",
+    "clickToReload": "Klik untuk memuat ulang",
+    "authorizeConfigure": "Pengaturan & otorisasi",
+    "authorize": "Otorisasikan",
+    "withKeychain": "dengan gantungan kunci.",
+    "scanQr": "Pindai QR",
+    "namePhoneScanningAQrCode": "{name} memindai kode QR dengan ponsel",
+    "tapBelowToOpenKeychainnameAndAutomaticallyConfigure": "Ketuk di bawah untuk membuka {keychainName} dan secara otomatis mengonfigurasi pubky Anda.",
+    "useKeychainnameAndFollowTheInstructionsBelow": "Gunakan {keychainName} dan ikuti instruksi di bawah."
+  },
+  "SearchContentTags": {
+    "tags": "Tag"
+  },
+  "SearchInput": {
+    "searchSuggestions": "Cari saran"
+  },
+  "SearchPeople": {
+    "failedToLoadPeoplePleaseTryAgain": "Gagal memuat orang. Silakan coba lagi.",
+    "people": "Orang",
+    "seeAll": "Lihat semua",
+    "showMore": "Tampilkan lebih"
+  },
+  "SessionUpgradePanel": {
+    "use": "Gunakan",
+    "pubkyRing": "Pubky Ring",
+    "or": "atau",
+    "bitkit": "Bitkit",
+    "toAuthorizePubkyAppToAccessYourPrivate": "untuk mengotorisasi Pubky.app untuk mengakses data Kunci pribadi Anda.",
+    "authorizationLinkCopied": "Taut otorisasi disalin",
+    "couldNotCopyToClipboard": "Tak bisa menyalin ke papan klip",
+    "reloadAuthorizationQrCode": "Muat ulang kode otorisasi QR",
+    "copyAuthorizationLink": "Salin taut otorisasi",
+    "openingPubkyRing": "Membuka Cincin Pubky...",
+    "generating": "Menjangkitkan...",
+    "clickToReload": "Klik untuk memuat ulang",
+    "continueWithPubkyRing": "Lanjutkan dengan Cincin Pubky",
+    "openingBitkit": "Membuka Bitkit...",
+    "continueWithBitkit": "Lanjutkan dengan Bitkit"
+  },
+  "AppearanceSettings": {
+    "interface": "Antarmuka",
+    "chooseHowPubkyLooksToYou": "Pilih bagaimana Pubky terlihat kepada Anda.",
+    "interfaceTheme": "Tema antarmuka",
+    "tagColorsInLightMode": "Warna tag dalam mode Light",
+    "tagColorPreview": "Pratinjau warna tag",
+    "saturatedLabel": "Disunat",
+    "pastelLabel": "Pastel",
+    "darkLabel": "Gelap",
+    "darkDescription": "Selalu gunakan antarmuka gelap.",
+    "lightLabel": "Terang",
+    "lightDescription": "Selalu gunakan antarmuka cahaya.",
+    "systemLabel": "Otomatis",
+    "systemDescription": "Ikuti browser atau pengaturan sistem Anda."
+  },
+  "DialogDeleteAccount": {
+    "deleteAccount": "Hapus Akun",
+    "areYouSureYourAccountInformationCannotBe": "Kau yakin? Informasi akun Anda tidak dapat dikembalikan.",
+    "cancel": "Batal",
+    "deletingProgress": "Menghapus... {progress}%"
+  },
+  "EditProfileForm": {
+    "yourProfilePictureCouldNotBeCarriedOver": "Gambar profil Anda tidak dapat dibawa oleh update akun. Atur lagi.",
+    "oneOfYourProfileLinksCouldNotBe": "Salah satu profil Anda tidak dapat dibawa. Periksa tautanmu.",
+    "someOfYourProfileLinksCouldNotBe": "Beberapa profil Anda tidak dapat dibawa. Periksa tautanmu.",
+    "dismiss": "Bubar",
+    "profile": "Profil",
+    "enterYourName": "Masukkan nama Anda",
+    "tellABitAboutYourself": "Ceritakan sedikit tentang dirimu.",
+    "links": "Taut",
+    "avatar": "Avatar",
+    "chooseAvatarImage": "Pilih gambar avatar",
+    "currentAvatar": "Avatar saat ini",
+    "delete": "Hapus",
+    "chooseFile": "Pilih berkas",
+    "cancel": "Batal",
+    "name": "NAMA*",
+    "bio": "BIO",
+    "user": "@user",
+    "selectedAvatarPreviewName": "Pratinjau avatar yang dipilih: {name}"
+  },
+  "EditProfileHeader": {
+    "editYour": "Sunting Anda",
+    "profile": "profil.",
+    "updateYourNameBioLinksAndAvatar": "Update nama Anda, bio, link, dan avatar."
+  },
+  "MutedUsersList": {
+    "userUnmuted": "Pengguna tidak di-mutasi",
+    "couldNotUpdateMuteStatus": "Tak bisa memperbarui status bisu",
+    "partialSuccess": "Sukses sebagian",
+    "allUsersUnmuted": "Semua pengguna tidak di-mutasi",
+    "unknownUser": "Pengguna Tak Dikenal",
+    "unmute": "Buka Selubung",
+    "unmuteAllUsers": "Keluarkan semua pengguna",
+    "noMutedUsersYet": "Belum ada pengguna bisu",
+    "value1UsersUnmutedFailedcountFailed": "{value1} pengguna tidak dibisukan, {failedCount} gagal."
+  },
+  "ShopEmbed": {
+    "pubkyShop": "Pubky Shop",
+    "enableShop": "Aktifkan Toko",
+    "usePubkyRingOrBitkitToApproveAccess": "Gunakan Cincin Pubky atau Bitkit untuk menyetujui akses ke data Shop Anda dan Paykit dengan akun Pubky yang Anda tanda tangani.",
+    "usePassport": "Gunakan Paspor",
+    "cancel": "Batal"
+  },
+  "ShopUnavailable": {
+    "shopUnavailable": "Toko tidak tersedia",
+    "shopIsTemporarilyUnavailableItWillReopenAutomatically": "Toko sementara tidak tersedia. Ini akan terbuka kembali secara otomatis ketika koneksi dipulihkan."
+  },
+  "SignIn": {
+    "openingPubkyRing": "Membuka Cincin Pubky...",
+    "generating": "Menjangkitkan...",
+    "clickToReload": "Klik untuk memuat ulang",
+    "continueWithPubkyRing": "Lanjutkan dengan Cincin Pubky",
+    "openingBitkit": "Membuka Bitkit...",
+    "continueWithBitkit": "Lanjutkan dengan Bitkit",
+    "limePubkyKeyringRepresentingKeysYouControl": "Keyring Lime Pubky yang mewakili kunci yang Anda kendalikan",
+    "scanWith": "Pindai dengan",
+    "pubkyRing": "Pubky Ring",
+    "or": "atau",
+    "bitkit": "Bitkit",
+    "pubkyRingPhoneScanningAQrCode": "Telepon Pubky Ring memindai kode QR",
+    "haveARecoveryPhraseOrEncryptedFileImport": "Memiliki frase pemulihan atau file terenkripsi? Impor ke",
+    "toSignInSecurely": "untuk menandatangani dengan aman.",
+    "signInTo": "Masuk ke",
+    "pubky": "Pubky.",
+    "chooseYourPreferredMethodToSignIn": "Pilih metode yang Anda sukai untuk mendaftar.",
+    "authorizeWith": "Otorisasikan dengan",
+    "toSignIn": "untuk mendaftar.",
+    "signingIn": "Mendaftar masuk.",
+    "pleaseWaitWhileYourPubkyExperienceLoads": "Harap tunggu sementara Anda Pengalaman Pubky beban."
+  },
+  "SinglePostContent": {
+    "replies": "Balasan"
+  },
+  "SinglePostParticipants": {
+    "participants": "Peserta"
+  },
+  "SocialMigrationProgress": {
+    "migrationProgress": "Kemajuan migrasi",
+    "finishingUp": "Menyelesaikan...",
+    "preparing": "Mempersiapkan...",
+    "continuingFromAnEarlierRun": "Melanjutkan dari lari awal",
+    "doneOfTotal": "{done} dari {total}"
+  },
+  "TagsOfInterestForm": {
+    "tagsOfInterest": "Tag bunga",
+    "popularInterests": "Kepentingan populer",
+    "selectWhichTopicsYouFindInteresting": "Pilih topik mana yang menarik bagi Anda.",
+    "popularInterestsAreUnavailableYouCanStillAdd": "Kepentingan populer tidak tersedia. Kau masih bisa menambahkanmu sendiri.",
+    "yourInterests": "Kepentinganmu",
+    "addOtherTopicsYouLike": "Tambahkan topik lain yang kau suka.",
+    "addTag": "tambah tag",
+    "selectedpopularcountSelected": " ({selectedPopularCount} dipilih)"
+  },
+  "TagsOfInterestHeader": {
+    "tagsOf": "Tag",
+    "interest": "bunga.",
+    "selectTopicsToGetSuggestionsOnWhoTo": "Pilih topik untuk mendapatkan saran tentang siapa yang harus diikuti."
+  },
+  "TermsOfService": {
+    "termsOf": "Syarat dari",
+    "service": "Layanan",
+    "termsAndConditionsText1": "SENAI DAN KONDISI",
+    "termsAndConditionsText2": "Terima kasih telah menggunakan platform Pubky dan produk, layanan dan fitur yang kami sediakan untuk Anda sebagai bagian dari platform, termasuk Pubky App and Pubky Shop (secara kolektif, \"Platform\"). Istilah dan kondisi yang ditetapkan di bawah ini (sebagai diperbarui dan diubah dari waktu ke waktu, dan secara kolektif dengan Kebijakan Privasi dan bahan-bahan lain secara eksplisit dimasukkan oleh kami, \"Terms\" ini) mengatur akses Anda untuk dan penggunaan platform.",
+    "termsAndConditionsText3": "Harap perhatikan pernyataan AMPRIASI SEKALINYA DENGAN HATI - HATI SEHAT, AS IT AKAN MEMPERTAHANKAN SEMUA ORANG UNTUK MENERIMA DI BAISAN INDVIDAL SEPANJANG FINAL DAN BINALKAN ARBITRASI DAN UNTUK MERUSAK APAPUN BERASASI OR KELAS ATAU KELAS DALAM TERKUS DAN REPRESENTASI. Dengan menggunakan keterangan, kau secara tepat menyimpulkan bahwa kau telah membaca dan memahami semua bagian dari penyelidikan ini dan telah mengambil waktu untuk menyelesaikan keputusan penting ini.",
+    "termsAndConditionsText4": "Ini adalah bagian dari kesepakatan yang sah. Dengan mengakses, mendengung atau menggunakan PATFORM, kau setuju untuk menerima ini dan setuju untuk bergabung dengan mereka. Jika kau tidak setuju untuk dikomunikasikan dengan ini atau dokumen lain yang diterima, kau harus menolak akses atau gunakan PATFORM. Jika kau menggunakan PATFORM tentang BEHALF orang lain atau ENITY , kau merasa bahwa kau memiliki hak untuk bertindak pada seseorang atau barang-barang, dan itu seperti orang atau alasan yang menerima hal ini.",
+    "introductionText1": "INTRODUKSI",
+    "introductionText2": "Untuk membantu pemahaman Anda tentang Term ini, kami telah memasukkan, dalam teks miring, sebuah paragraf pengantar ke setiap bagian. Perkenalan ini hendaknya tidak dipandang sebagai pengganti untuk membaca teks lengkap dan memenuhi syarat oleh teks secara penuh. Jika kau ragu dengan arti dari \"Terms\" ini, tolong hubungi kami.",
+    "introductionText3": "Sebelum kau menggunakan platform. Setiap keputusan untuk menggunakan Platform harus didasarkan pada pertimbangan dari Istilah ini secara keseluruhan.",
+    "introductionText4": "Bagian ini memperkenalkan Sinonim dan Syarat-syarat ini.",
+    "introductionText5": "Istilah ini merupakan seluruh kesepakatan dan pemahaman dengan akses atau penggunaan apapun atau semua platform dan cara apapun untuk mengakses Platform, antara Anda (direferred menjadi sebagai å",
+    "introductionText6": "anda",
+    "introductionText7": "anda",
+    "introductionText8": "Jadi, atau °C (atau sel TB)",
+    "introductionText9": "Pengguna",
+    "introductionText10": "dan",
+    "introductionText11": ", sebuah perusahaan yang beroperasi di bawah hukum Republik El Salvador, berlokasi di 87 Avenida Norte, Calle El Mirador, Edificio Torre Futura, Oficina 06, Nivel 11, Colonia Escalón, Del Municipio de San Salvador, Departamento de San Salvador, Kode Posal 01101, Republik El Salvador (yang selanjutnya disebut sebagai “",
+    "introductionText12": "Sinonim",
+    "introductionText13": "kami",
+    "introductionText14": "Tugas",
+    "introductionText15": "kami",
+    "introductionText16": "(Kalian semua adalah Sinnonim)",
+    "introductionText17": "Pesta",
+    "introductionText18": "Dan secara kolektif,",
+    "introductionText19": "Pesta",
+    "introductionText20": "Hanya Pengguna Eligible yang bisa mengakses atau menggunakan Platform. Setiap orang yang bukan pengguna Eligible yang menggunakan Platform akan melanggar Terms ini dan mungkin memiliki account mereka ditutup segera.",
+    "acceptanceText1": "MENGERTI TERMINASI INI DAN KONDISI MENGGUNAKAN PENGGUNAAN",
+    "acceptanceText2": "Bagian ini menjelaskan penerimaan Anda dari Syarat-syarat dan kemampuan kita untuk memperbarui atau merevisi Istilah tersebut.",
+    "acceptanceText3": "Istilah - istilah ini dapat diubah, diubah, atau diperbarui oleh Sinonim kapan saja dan tanpa pemberitahuan sebelumnya kepada Anda. Anda harus memeriksa kembali sering di situs web kami untuk mengkonfirmasi bahwa salinan dan pemahaman Anda Terms ini adalah saat dan benar. Non-terminasi atau akses atau penggunaan Platform setelah tanggal efektif dari amandemen, perubahan, atau pembaruan merupakan penerimaan Anda terhadap Syarat ini, seperti dimodifikasi oleh amandemen tersebut, perubahan, atau pemutakhiran. Satu-satunya jalan untuk mengatasi ketidakmauanmu terus terikat oleh Syarat ini adalah berhenti menggunakan Platform dan meminta penutupan rekeningmu.",
+    "acceptanceText4": "Akses atau penggunaan Platform tidak berlaku di mana akses atau penggunaan tersebut dilarang, akan merupakan pelanggaran, atau akan dikenakan sanksi dalam Hukum yang dapat diterapkan, dan tidak boleh menjadi dasar untuk pernyataan atau pengakuan kepentingan apapun, benar, obati, kekuasaan, atau hak istimewa.",
+    "requirementsText1": "REQUIREMEN UNTUK MENGGUNAKAN PLATFORM",
+    "requirementsText2": "Bagian ini menjelaskan persyaratan dan pembatasan yang dikenakan pengguna ketika menggunakan Platform.",
+    "userIdentityRequirementsText1": "Tuntutan Identitas Pengguna",
+    "userIdentityRequirementsText2": "Anda mengakui dan setuju bahwa untuk menggunakan Platform:",
+    "userIdentityRequirementsText3": "Anda harus berusia minimal delapan belas (18) tahun;",
+    "userIdentityRequirementsText4": "Kita tidak harus sebelumnya dinonaktifkan account Anda untuk pelanggaran Hukum atau setiap kebijakan kami direferensikan di sini;",
+    "userIdentityRequirementsText5": "Kau tidak boleh menjadi pelaku seks yang dihukum;",
+    "userIdentityRequirementsText6": "Jika Anda berusia di bawah delapan belas (18) tahun, Anda menyatakan bahwa Anda telah mendapatkan izin dari orang tua atau wali Anda untuk menggunakan Platform dan Anda akan membaca Syarat-Syarat ini bersama dengan orang tua atau wali Anda; dengan ketentuan, bahwa jika Anda adalah orang tua atau wali dari Pengguna di bawah usia delapan belas (18), dengan mengizinkan anak Anda untuk menggunakan Platform, Anda tunduk pada Syarat-Syarat ini dan bertanggung jawab atas aktivitas anak Anda di Platform; dan",
+    "userIdentityRequirementsText7": "Jika Anda menggunakan Platform atas nama perusahaan atau organisasi, Anda mewakili bahwa Anda memiliki wewenang untuk bertindak atas nama perusahaan atau organisasi itu, dan entitas tersebut menerima Syarat - Syarat ini.",
+    "eligibleUsersText1": "Pengguna Yang Dapat Di-Eleksi",
+    "eligibleUsersText2": "Pengguna Peron akan menjadi pengguna yang dapat digunakan di mana mereka mematuhi permintaan identitas ▪Penggunaan Penggunaan yang Didaftarkan di atas dan mereka tidak menggunakan Platform untuk memfasilitasi penggunaan apapun yang dilarang seperti yang dijelaskan di bawah ini. Akses atau penggunaan platform oleh orang lain selain pengguna Eligible tidak berlaku dan tidak akan menjadi dasar untuk pernyataan atau pengakuan atas minat apapun, benar, memperbaiki, kekuasaan, atau hak istimewa.",
+    "licenseToSynonymText1": "Lisensi Sinonim",
+    "licenseToSynonymText2": "Ketika Anda berbagi, posting atau upload Content sebagaimana dijelaskan di bawah ini yang ditutupi oleh hak-hak kekayaan intelektual (seperti foto atau video) pada atau dalam kaitannya dengan Platform, Anda dengan ini memberikan kepada kami non-eksklusif, tanpa Royalty-gratis, transfer, dapat disusupkan, lisensi seluruh dunia untuk tuan rumah, gunakan, mendistribusikan, mengubah, jalankan, menyalin, melakukan atau menampilkan publik, menerjemahkan pekerjaan turunan dari Konten Anda (konsisten dengan pengaturan Anda). Lisensi ini akan berakhir ketika isi anda dihapus dari sistem kami. Anda mengerti dan setuju, bagaimanapun, bahwa kita dapat mempertahankan, tetapi tidak menampilkan, mendistribusikan, atau melakukan, salinan server dari konten Anda yang telah dihapus atau dihapus.",
+    "licenseToUsersText1": "Lisensi ke Pengguna",
+    "licenseToUsersText2": "Anda juga memberikan izin kepada masing-masing pengguna Platform untuk membuka ijin bebas royalti di seluruh dunia untuk mengakses konten Anda melalui Peron, dan menggunakan isi tersebut, termasuk mereproduksi, mendistribusikan, mempersiapkan karya turunan, menampilkan, dan melakukannya, hanya sebagai fitur dari platform (seperti pemutaran video atau embed). Untuk kejelasan, lisensi ini tidak memberikan hak atau izin bagi Pengguna untuk menggunakan isi Anda tanpa platform.",
+    "removalOfContentText1": "Penghapusan Isi",
+    "removalOfContentText2": "Kau bisa mengeluarkan isimu dari platform setiap saat. Anda juga punya pilihan untuk membuat salinan isi sebelum menghapusnya. Anda harus menghapus isi anda jika anda tidak lagi memiliki hak yang diperlukan oleh Syarat-syarat ini.",
+    "removalOfContentText3": "Anda dapat melaporkan Konten yang diduga ilegal atau yang melanggar Ketentuan ini. Untuk menghubungi kami, ikuti “Prosedur Pengaduan” yang dijelaskan di bawah.",
+    "cryptographicKeysText1": "KUNCI CRYPTOGRAFIK DAN REKLEM KECATAN KEKUATAN",
+    "cryptographicKeysText2": "Bagian ini menjelaskan tanggung jawab Anda mengenai kunci kriptografi yang mengamankan rekening Anda.",
+    "cryptographicKeysText3": "Rekening Pubky Anda dijamin oleh kunci kriptografi yang hanya Anda kontrol. Selama proses pendaftaran, Anda akan diberikan dengan pilihan pemulihan termasuk:",
+    "cryptographicKeysText4": "Pemulihan Phrase:",
+    "cryptographicKeysText5": "Sebuah frase 12 kata yang dapat mengembalikan account Anda.",
+    "cryptographicKeysText6": "Berkas Backup Terenkripsi:",
+    "cryptographicKeysText7": "Sebuah berkas .pkarr yang dilindungi sandi.",
+    "cryptographicKeysText8": "Kode QR:",
+    "cryptographicKeysText9": "Sebuah opsi cadangan yang dapat dipindai.",
+    "cryptographicKeysText10": "PENTING: Kami tidak menyimpan kunci pribadi atau frasa pemulihan Anda. Jika Anda kehilangan semua sarana pemulihan, rekening Anda tidak dapat dipulihkan oleh Sinnonym atau pihak ketiga. Anda sendiri bertanggung jawab untuk menjaga informasi pemulihan Anda, menjaga frase pemulihan dan cadangan Anda file aman dan rahasia, tidak berbagi kunci pribadi atau pemulihan Anda fase dengan pihak ketiga, dan mempertahankan cadangan bahan pemulihan Anda yang tertera di atas.",
+    "cryptographicKeysText11": "Jika anda percaya kredensial akun anda telah disusupi, anda harus segera membuat akun baru dan mentransfer konten anda sesuai dengan yang anda inginkan.",
+    "humanVerificationText1": "PERCAKAPAN MANUSIA",
+    "humanVerificationText2": "Bagian ini menjelaskan proses verifikasi yang diperlukan untuk menggunakan Platform.",
+    "humanVerificationText3": "Untuk mencegah spam dan memastikan kualitas platform, Anda harus menyelesaikan verifikasi manusia selama penciptaan akun. Kami menawarkan metode verifikasi berikut:",
+    "humanVerificationText4": "Verifikasi SMS",
+    "humanVerificationText5": ": Anda dapat memverifikasi akun Anda dengan menerima kode satu kali melalui SMS ke nomor telepon Anda. Pesan standar dan tingkat data mungkin berlaku. Verifikasi SMS mungkin tidak tersedia di semua daerah.",
+    "humanVerificationText6": "Verifikasi Pembayaran Lightning",
+    "humanVerificationText7": ": Anda dapat memverifikasi akun Anda dengan membuat pembayaran kecil melalui Lightning Network. Verifikasi pembayaran kilat mungkin tidak tersedia di semua daerah karena Hukum dan persyaratan regulasi yang berlaku.",
+    "humanVerificationText8": "Undang Verifikasi Kode",
+    "humanVerificationText9": ": Anda dapat memverifikasi akun Anda menggunakan kode undangan yang disediakan oleh pengguna lain atau oleh Sinonim.",
+    "regionalAvailabilityText1": "KENYATAAN REGIONAL",
+    "regionalAvailabilityText2": "Bagian ini menjelaskan pembatasan geografis pada fitur Platform.",
+    "regionalAvailabilityText3": "Beberapa fitur dan metode verifikasi mungkin tidak tersedia di semua yurisdiksi karena persyaratan legal, regulasi, atau operasional. Kami berhak untuk membatasi akses ke fitur spesifik berdasarkan lokasi Anda.",
+    "regionalAvailabilityText4": "Fitur perdagangan:",
+    "regionalAvailabilityText5": "Membeli, menjual, dan membayar membuka kunci konten digital (bersama-sama, ▪",
+    "regionalAvailabilityText6": "Ciri khas perdagangan",
+    "regionalAvailabilityText7": "▪ Tidak tersedia di Uni Eropa (termasuk setiap Negara Anggota UE), Kerajaan Inggris, atau Amerika Serikat. Ini adalah pembatasan pada fitur tertentu berdasarkan lokasi Anda, seperti yang dijelaskan di atas. Kita dapat menerapkannya berdasarkan lokasi pembeli, penjual atau pencipta, atau barang - barang itu, sebagaimana kita menentukan dari informasi yang tersedia bagi kita (termasuk alamat IP dan negara yang dinyatakan), dan kita mungkin menolak atau membatasi fitur perdagangan apa pun yang sesuai. Hal ini hanya berlaku pada fitur perdagangan: sisa - sisa dari platform yang masih tersedia di tempat - tempat tersebut.",
+    "regionalAvailabilityText8": "Platform ini tidak tersedia bagi pengguna dalam Jurisdiksi yang dilarang sebagaimana didefinisikan di bawah.",
+    "communityGuidelinesText1": "GUIDINE KOMUMENITASI",
+    "communityGuidelinesText2": "Bagian ini menjelaskan Sintim Community Guidelines.",
+    "communityGuidelinesText3": "Sinonim memungkinkan para pembuat Konten menyerahkan Isi ke Peron. Agar semua pengguna platform dapat berpartisipasi dengan aman dalam percakapan umum, Anda setuju untuk mematuhi semua Hukum yang berlaku sewaktu memasukkan Isi ke Peron. Selain itu, Anda setuju bahwa dalam keadaan apapun akan Berikut ini disampaikan ke Platform:",
+    "communityGuidelinesText4": "Isi yang mencakup, secara lengkap atau sebagian, audio, video, teks, atau gambar yang ditrantau oleh orang lain kecuali penyertaan tersebut tunduk pada Hukum yang berlaku atau dinyatakan disahkan oleh pemilik hak cipta;",
+    "communityGuidelinesText5": "Konten yang tunduk pada ketentuan kontrak pihak ketiga atau keterbatasan, termasuk pembatasan lisensi;",
+    "communityGuidelinesText6": "Konten yang menampilkan merek dagang orang lain tanpa otorisasi orang itu, tunduk pada Hukum yang berlaku tentang penggunaan yang adil;",
+    "communityGuidelinesText7": "Isi yang pornografi, cabul, atau dari sifat dewasa atau seksual;",
+    "communityGuidelinesText8": "Konten yang menyinggung, termasuk pelecehan dan diskriminasi;",
+    "communityGuidelinesText9": "Isi yang:",
+    "communityGuidelinesText10": "Menggalang, mendukung, atau menghasut kekerasan atau tindakan melanggar hukum;",
+    "communityGuidelinesText11": "Promosi, dukungan, atau menghasut individu dan / atau kelompok yang terlibat dalam kekerasan, kebencian atau tindakan melanggar hukum, seperti ekstrimis atau organisasi kriminal; dan/atau",
+    "communityGuidelinesText12": "Promosi atau dukungan entitas dan / atau orang-orang yang ditunjuk oleh pemerintah Amerika Serikat, Republik El Salvador, atau PBB sebagai teroris atau organisasi teroris.",
+    "communityGuidelinesText13": "Konten yang mengeksploitasi anak di bawah usia delapan belas (18) tahun atau memposting atau mengungkapkan informasi pribadi apa pun tentang seseorang pada usia berapa pun, termasuk informasi pribadi tentang anak di bawah usia delapan belas (18);",
+    "communityGuidelinesText14": "Konten yang ditampilkan, mempromosikan, atau menyediakan informasi instruksi tentang kegiatan ilegal atau membahayakan kelompok apa pun;",
+    "communityGuidelinesText15": "Isi bahwa pelanggaran atau melanggar hak orang lain, termasuk pelanggaran privasi, hak publisitas, dan kerusakan reputasi; dan",
+    "communityGuidelinesText16": "Konten atau materi lain yang kita miliki, tanpa ragu - ragu, dan kebijaksanaan sewenang - wenang, menentukan hal yang tidak diinginkan di Peron.",
+    "communityGuidelinesText17": "Kami memiliki kebijaksanaan tunggal untuk memutuskan apakah isi atau materi diizinkan di platform dan bahan apapun yang dimasukkan ke Platform mungkin, tetapi tidak selalu, diperiksa oleh kami sebelum mereka disediakan di Peron. Anda mengakui bahwa kami memiliki hak mutlak (tetapi tidak kewajiban) untuk melarang, menolak, menghapus, memindahkan dan menyunting Konten dengan alasan apapun, dalam cara apa pun, setiap saat, tanpa pemberitahuan kepada Anda kecuali sebagai sebaliknya diperlukan oleh Hukum yang berlaku. Kami juga bisa menangguhkan atau menonaktifkan aksesmu ke Platform untuk perilaku tertentu seperti yang dijelaskan dalam Syarat-syarat ini.",
+    "communityGuidelinesText18": "Anda juga harus tahu bahwa dalam menggunakan Platform, Anda mungkin terkena materi yang menurut Anda tidak pantas atau tidak sopan dan Anda menganggap risiko dan tanggung jawab satu - satunya untuk mengetahui isi atau bahan apa pun.",
+    "complaintProcedureText1": "PROSEDUR KELUAR",
+    "complaintProcedureText2": "Bagian ini menjelaskan bagaimana melaporkan pelanggaran dari Syarat.",
+    "complaintProcedureText3": "Untuk melaporkan pelanggaran dari Syarat kita, silakan email",
+    "complaintProcedureText4": ". Tolong gunakan kata itu.",
+    "complaintProcedureText5": "Keluhan",
+    "complaintProcedureText6": "▪ dalam baris subjek, dan sertakan informasi berikut dalam surel Anda:",
+    "complaintProcedureText7": "Nama Anda dan, jika Anda adalah pengguna terdaftar dari platform, ID user Anda;",
+    "complaintProcedureText8": "Dasar keluhan Anda (memperlihatkan sebagai detail sebanyak mungkin)",
+    "complaintProcedureText9": "Jika keluhan Anda menyangkut aktivitas pengguna lain/paravisitors di platform, mengidentifikasi tipe tertentu perilaku yang tidak pantas atau ofensif terlibat dan, sejauh mungkin, identitas orang tersinggung;",
+    "complaintProcedureText10": "Jika keluhan Anda menyangkut konten tertentu, silakan memberikan URL untuk Konten yang merupakan subjek dari keluhan Anda, penanda waktu dalam video di mana konten yang diduga bersalah muncul, dan alasan untuk protes Anda; dan",
+    "complaintProcedureText11": "Jika keluhan Anda menyangkut daftar tertentu di Pubky Shop, mohon berikan informasi yang berisi daftar mengidentifikasi alasan spesifik untuk keluhan Anda (mis, penipuan).",
+    "complaintProcedureText12": "Jika, dalam tekad kami, keluhan Anda adalah salah satu yang valid, kita akan mengambil tindakan yang tepat dalam kebijaksanaan tunggal kami. Jika Anda telah dibatasi karena pelanggaran Panduan Komunitas, Anda tidak harus menggunakan saluran lain untuk menghindari pembatasan ini. Pelanggaran larangan ini adalah pelanggaran materi dari Terms, dan Sintim berhak untuk mengakhiri account Anda atau akses ke semua bagian dari Platform dalam kebijaksanaan tunggal.",
+    "complianceText1": "KEPERCAYAAN DENGAN HUKUM YANG TERTEPUK TANGAN",
+    "complianceText2": "Bagian ini mengharuskan Anda mematuhi semua Hukum yang berlaku dalam menggunakan Platform.",
+    "complianceText3": "Anda setuju untuk mematuhi semua Hukum yang berlaku dengan menghormati penggunaan platform, termasuk tetapi tidak terbatas pada sanksi, anti pencucian uang, kontrol ekspor, privasi, dan hukum anti terorisme. Tanpa membatasi hal - hal di atas, Anda mengakui dan setuju bahwa Sintim membuat tidak ada representasi yang dapat diakses melalui Peron sesuai atau tersedia untuk digunakan di lokasi tertentu, dan mengaksesnya dari daerah - daerah yang isinya dilarang. Mereka yang memilih untuk mengakses Platform dari lokasi mana pun melakukannya atas inisiatif mereka sendiri, dengan risiko mereka sendiri, dan bertanggung jawab untuk memenuhi semua hukum yang berlaku. Jika Anda menggunakan Platform dalam yurisdiksi yang melarang atau membatasi penggunaan demikian, Anda akan menggunakan ketentuan lain dari Istilah - Syarat ini, dan Sinonim tidak akan memiliki kewajiban apa pun untuk menggunakannya. Selanjutnya, Anda setuju untuk tidak mengakses Platform dari Jurisdiksi dilarang seperti yang didefinisikan di sini.",
+    "complianceText4": "Anda lebih lanjut setuju untuk mematuhi semua peraturan negara, provinsi dan / atau federal dengan Konten yang Anda upload ke Platform, termasuk peraturan-peraturan yang berkaitan dengan aksesibilitas (mis. inset tertutup Konten dimana diwajibkan oleh hukum).",
+    "privacyPolicyText1": "POLISI PRIVASI",
+    "privacyPolicyText2": "Bagian ini menyediakan link ke Kebijakan Privasi kami.",
+    "privacyPolicyText3": "Kami",
+    "privacyPolicyText4": "Kebijakan Privasi",
+    "privacyPolicyText5": "menjelaskan bagaimana kami memperlakukan data pribadimu dan melindungi informasi privasimu ketika kau menggunakan platform. Kebijakan Privasi juga menjelaskan banyak cara Anda dapat mengendalikan informasi.",
+    "intellectualPropertyText1": "PROPERTI INTELEKTAL",
+    "intellectualPropertyText2": "Bagian ini meletakkan persyaratan untuk mematuhi semua Hukum yang berlaku untuk material hak cipta, kekayaan intelektual atau hak kontrak atau kepentingan sementara menggunakan Platform.",
+    "intellectualPropertyText3": "Kau menegaskan, mewakili, dan menjamin bahwa kau memiliki hak hukum, termasuk hak cipta, untuk menyerahkan kontenmu ke Platform.",
+    "intellectualPropertyText4": "Anda lebih lanjut mewakili dan menjamin bahwa setiap konten yang mengajukan tidak berisi bahan hak cipta pihak ketiga, atau materi yang tunduk pada pemilik pihak ketiga lainnya, kekayaan intelektual atau hak kontraktual atau kepentingan, kecuali jika anda telah menyatakan izin tertulis dari pemegang hak-hak materi yang relevan atau penggunaannya berlaku adil di bawah hukum yang dapat diterapkan. Dalam hal Anda mengklaim telah diberikan hak tersebut dari pihak ketiga, Anda setuju untuk memberikan bukti yang sama dalam menulis sebagainya atas permintaan oleh Sintim. Anda diharuskan mendapatkan izin tertulis seperti itu sebelum memasukkan isi tersebut ke Peron. Izin tertulis tersebut tidak boleh dibatasi dengan cara apapun dan akan tetap berlaku selama Konten tetap di platform.",
+    "intellectualPropertyText5": "Pelanggaran apapun atau pelanggaran hak pihak ketiga terhadap isi yang diserahkan kepadamu ke Peron dan yang telah diidentifikasi oleh Sintim atau pihak ketiga, mungkin segera dan tanpa pemberitahuan kau akan menghapus Konten tersebut. Anda setuju untuk membela, mengimpulkan dan menahan Sintimisme yang tidak berbahaya dan asosiasinya, atas tuduhan apapun, tuntutan, klaim, investigasi atau sengketa dari ketundukan Anda kepada Synonym dan / atau monetisasi Konten Anda, karena berhubungan dengan pelanggaran apapun atau pelanggaran hak-hak intelektual, hak kepemilikan, hak kontrak, atau hak-hak lainnya dari pihak ketiga.",
+    "intellectualPropertyText6": "Jika kau percaya hak ciptamu telah dilanggar di platform, tolong kirimkan kami",
+    "intellectualPropertyText7": "Pemberitahuan Penggalian",
+    "intellectualPropertyText8": ". Kami menanggapi dugaan pelanggaran hak cipta sesuai dengan proses yang ditata",
+    "intellectualPropertyText9": "Jika kau percaya kontenmu telah salah di keluarkan dari platform, tolong kirimkan kami",
+    "intellectualPropertyText10": "Kontra Pemberitahuan",
+    "intellectualPropertyText11": ". Harap diperhatikan bahwa siapa pun yang secara materi tidak benar - benar tahu bahwa materi atau kegiatan disingkirkan atau cacat akibat kesalahan atau salah mengenali orang mungkin menjadi sasaran tanggung jawab.",
+    "intellectualPropertyText12": "Kebijakan sinonim menyediakan untuk penghentian, dalam keadaan yang tepat, dari pelanggaran berulang kali.",
+    "pubkyShopText1": "SHOP PUBKY DAN MARKET PUBKI",
+    "pubkyShopText2": "Bagian ini menjelaskan Pubky Shop. Itu tidak menggantikan sisa dari istilah-istilah ini. Daftar dan bahan yang terkait tetap Isi. Penggunaan yang dilarang masih berlaku, termasuk barang dan jasa yang ditawarkan untuk dijual.",
+    "whatPubkyShopIsText1": "Apa itu Pubky Shop",
+    "whatPubkyShopIsText2": "Pubky Shop adalah klien pasar kami. Penjual dapat menerbitkan daftar. Para pembeli dapat menelusuri, menawarkan, menawarkan, bergabung dengan tetes waktu, memesan tempat, dan membayar si penjual. Kami mengoperasikan situs Shop, katalog indeks, layanan transaksi (termasuk stok, lelang penutupan, dan penurunan waktu), verifikasi pembayaran, dan Lock Server untuk gerbang digital konten. Kita bukan penjual barang atau jasa yang terdaftar kecuali sebuah daftar dibuat oleh akun yang kita operasikan dan daftar itu mengatakan demikian.",
+    "whatPubkyMarketIsText1": "Apa Pasar Pubky",
+    "whatPubkyMarketIsText2": "Pasar Pubky adalah nama yang kita gunakan untuk perdagangan di Pubky. Istilah ini mengatur Pubky Shop. Mereka tidak secara otomatis mengatur beberapa operator lain pasar.",
+    "notAPartyToTheSaleText1": "Bukan pesta penjualan",
+    "notAPartyToTheSaleText2": "Kontrak penjualan (jika ada) antara pembeli dan penjual. Kami bukan pedagang, pembawa, asuransi, escrow, atau pengadilan sengketa. Kami tidak menjamin keaslian, kondisi, pengiriman, kembali, atau bahwa pihak lain akan melakukan. Penjual kembali kebijakan dan istilah pengiriman adalah penjual, kecuali di mana Law mengatakan sebaliknya dan tidak dapat disuplai.",
+    "listingsAndTheIndexText1": "Daftar dan indeks",
+    "listingsAndTheIndexText2": "Daftar-daftar diterbitkan oleh penjual. Katalog kami adalah indeks dan cache. Lelang berakhir, jam jatuh, dan sisa persediaan untuk penjualan kami berkoordinasi ditentukan oleh layanan transaksi kami, bukan dengan salinan pada perangkat Anda. Menghapus daftar dari indeks kami atau memblokir perintah pada layanan transaksi kami tidak menghapus salinan asal pada Homeserver.",
+    "prohibitedGoodsText1": "Barang dilarang",
+    "prohibitedGoodsText2": "Anda tidak boleh daftar atau membeli melalui Pubky Shop apa pun yang ilegal untuk menawarkan atau memperoleh di tempat yang berlaku untuk Anda, atau bahwa jika melanggar Istilah-istilah ini atau Community Guidelines kami. Kita mungkin menolak, tidak terdaftar, atau membatasi daftar dan perintah. Kami beroperasi secara bersahaja untuk barang terlarang. Kesahajaan pada pelayanan kita bukanlah janji bahwa setiap daftar diperbolehkan atau salinan asal yang hilang.",
+    "paymentsNoSynonymFeeText1": "Pembayaran: tidak ada biaya Sintim",
+    "paymentsNoSynonymFeeText2": "Kami tidak biaya untuk Pubky Shop dalam Istilah ini. Anda tidak membayar Sinonim harga item yang terdaftar. Kami tidak menahan jumlah pembelian. Kami bukan pedagang PayPal catatan untuk penjualan.",
+    "howBuyersPaySellersText1": "Bagaimana pembeli membayar penjual",
+    "howBuyersPaySellersText2": "Pembayaran adalah dari pembeli ke penjual, dengan metode yang telah memungkinkan penjual:",
+    "howBuyersPaySellersText3": "Bitcoin:",
+    "howBuyersPaySellersText4": "Pembayaran diminta melalui Paykit dan menetap ke penjual dompet bitcoin sendiri. Kami dan Server Paykit hanya dapat menyimpan informasi menonton (seperti BIP84 akun xpub) untuk membuat faktur dan melihat pembayarannya tiba. Kunci belanja tetap di dompet penjual (misalnya Bitkit). Kami tidak menyimpan kalimat pemulihanmu.",
+    "howBuyersPaySellersText5": "PayPal:",
+    "howBuyersPaySellersText6": "pembeli membayar alamat PayPal penjualnya. PayPal mengkonfirmasi pembayaran, bukan Pubky Shop.",
+    "howBuyersPaySellersText7": "PayPal, Bitkit, dan alat serupa adalah material ketiga-Party. Istilah dan kebijakan privasi mereka berlaku untuk pembayaran itu.",
+    "verificationAndLocksText1": "Verifikasi dan Kunci",
+    "verificationAndLocksText2": "Kami dapat memverifikasi bahwa pembayaran tampaknya telah dibuat sebelum kita menandai perintah dibayar atau sebelum Lock Server memberikan akses ke gerbang konten digital. Verifikasi bukanlah jaminan dana, pengembalian uang, atau akses yang bertahan lama. Kredensial akses dapat hilang jika Anda kehilangan kunci, operator berubah, atau Server Lock tidak tersedia. Kami tidak berjanji untuk selamanya membuka melalui setiap operator atau perangkat.",
+    "ordersShippingAndMessagesText1": "Perintah, pengiriman, dan pesan",
+    "ordersShippingAndMessagesText2": "Checkout bisa mengumpulkan alamat pengiriman dan urutan rincian lain untuk melewati antara pembeli dan penjual. Kau bertanggung jawab atas keakuratan dari apa yang kau serahkan. Toko dapat mencakup pesan tentang perintah. Kita bukan pihak untuk pesan-pesan tersebut. Jangan anggap pesan Shop sebagai pemberitahuan hukum untuk Sinonim.",
+    "purchaseGuaranteesText1": "Membeli jaminan",
+    "purchaseGuaranteesText2": "Setiap in-app control yang diberi label sebagai jaminan pembelian bukan jaminan oleh Sintim kecuali kita mengatakan demikian dalam menulis dalam fitur itu. Jika kontrol tidak melakukan apa-apa di luar label, itu menciptakan kewajiban ekstra pada kita.",
+    "shopTaxesText1": "Pajak",
+    "shopTaxesText2": "Kau tetap bertanggung jawab atas pajak penjualan dan pembelianmu, seperti yang sudah dinyatakan dalam Syarat-syarat ini. Biaya Sintimisme tidak berarti tidak ada pajak bagi Anda sebagai pembeli atau penjual.",
+    "yourKeysText1": "Kuncimu",
+    "yourKeysText2": "Aturan Pemulihan Phrase dalam Syarat-syarat ini masih berlaku. Jangan masukkan frasa pemulihan ke Pubky Shop, halaman Server Lock, PayPal, atau setup kecuali melalui Pubky Ring atau dompet itu sendiri seperti yang dirancang.",
+    "thirdPartyMaterialsText1": "MAJALAH KETIRI-PARTI",
+    "thirdPartyMaterialsText2": "Bagian ini menjelaskan risiko situs web dan layanan lainnya yang disediakan oleh pihak-pihak selain Sinnonym.",
+    "thirdPartyMaterialsText3": "Platform ini dapat menyediakan Material ketiga-Parti, dan dengan demikian menghasilkan pihak ketiga iklan dan/atau pihak ketiga hasil pencarian. Platform dan/atau Isi mungkin sebaliknya link ke Material Ketiga-Party. Sinonim tidak bertanggung jawab atas konten, pengaturan privasi, kebijakan dan/atau prosedur dari Material Ketiga-Parti. Produk dan layanan yang terdiri dari material ketiga-Bagian adalah tanggung jawab tunggal setiap penulis, penjaja atau operator Material Seni Ketiga. Ketersediaan materi ketiga tidak menyiratkan dukungan materi ketiga atau konten apapun, informasi, bahan atau produk, juga tidak berarti adanya hubungan dengan penulis, penjaja atau operator dari material-persalinan Ketiga. Material Pesta Ketiga mungkin berisi informasi atau konten yang mungkin dianggap tidak pantas atau menyinggung. Anda harus membuat penilaian independen mengenai interaksi Anda dengan Material ketiga-Parti. Sinonim tidak membuat representasi atau garansi apapun mengenai:",
+    "thirdPartyMaterialsText4": "informasi, perangkat lunak atau bahan lain muncul pada, atau diakses melalui, setiap Material Ketiga-Parti, termasuk iklan apapun untuk produk atau jasa;",
+    "thirdPartyMaterialsText5": "kinerja atau operasi dari materi-materi ketiga, termasuk transaksi yang dimulai atau dilakukan, pajak apapun yang terkait dengan itu dan penggunaan apa pun oleh pihak ketiga dari informasi pribadi pengguna;",
+    "thirdPartyMaterialsText6": "produk atau jasa apapun diiklankan atau dijual melalui materi ketiga, termasuk kualitas, keamanan dan legalitas produk atau layanan seperti itu atau penjualannya;",
+    "thirdPartyMaterialsText7": "penjual produk atau jasa apapun diiklankan atau dijual melalui material ketiga-Partial; atau",
+    "thirdPartyMaterialsText8": "akurasi, hak cipta kepatuhan, legalitas, kesopanan, atau aspek lain dari isi materi ketiga-Party.",
+    "thirdPartyMaterialsText9": "Jika Anda memutuskan untuk mengakses materi ketiga-Parti, Anda melakukannya sepenuhnya pada risiko Anda sendiri. Jika Anda mengakses Material-Partid Ketiga melalui Platform, Anda disarankan untuk membaca istilah apapun dari kebijakan penggunaan dan privasi dari material ketiga sebelum Anda menggunakannya atau mengaksesnya.",
+    "thirdPartyMaterialsText10": "Anda mengerti, mengakui, dan setuju bahwa di mana Platform dilisensikan untuk digunakan oleh pihak ketiga, pihak ketiga seperti mungkin menggunakan Platform untuk tujuan tertentu atau menampilkan konten tertentu, yang tidak memiliki konten, dikendalikan, didistribusikan, disahkan, berwenang atau didukung oleh Sintim.",
+    "thirdPartyMaterialsText11": "Kami tidak menjamin bahwa Platform akan aman atau bebas dari bug, virus atau komponen berbahaya lainnya. Anda bertanggung jawab untuk mengkonfigurasi teknologi informasi Anda, program komputer dan platform untuk mengakses dan memanfaatkan Platform. Kau harus menggunakan antivirus dan perangkat lunak perlindungan anti-malwaremu sendiri.",
+    "publishingText1": "PENYEBABAN DAN KESALAHAN KONTEN VA THE PLATFORM",
+    "publishingText2": "Bagian ini menjelaskan bahwa meskipun platform mungkin memilih untuk menerbitkan konten pengguna melalui media dan format yang berbeda pada kebijaksanaannya, tidak berkewajiban untuk melakukannya dan mempertahankan hak untuk menolak isi yang dimasukkan.",
+    "publishingText3": "Kita mungkin, tetapi tidak wajib untuk, memiliki isi Anda diterbitkan dan ditampilkan melalui berbagai saluran media dan dalam berbagai format melalui Platform, dalam kebijaksanaan komersial kami tunggal. Kami memiliki hak untuk menolak atau menolak setiap konten yang diserahkan ke platform dalam kebijaksanaan kita sendiri.",
+    "prohibitedUsesText1": "PENGGUNAAN YANG DIHEBAT",
+    "prohibitedUsesText2": "Bagian ini menetapkan apa yang Anda tidak harus menggunakan Platform untuk, dan tindakan yang mungkin kita ambil jika Anda melanggar pembatasan ini.",
+    "prohibitedUsesText3": "Anda setuju untuk tidak terlibat dalam kegiatan terlarang berikut ini: (i) menggunakan sistem otomatis apapun, termasuk årobots, ·spiders, åoffline pembaca, dsb., untuk mengakses platform dengan cara yang mengirimkan pesan lebih banyak permintaan ke server Sinem daripada manusia dapat cukup menghasilkan dalam periode waktu yang sama dengan menggunakan peramban web konvensional (kecuali bahwa Synonym memberikan operator mesin pencari publik dapat direkosepsikan untuk menggunakan laba-laba untuk menyalin bahan yang tersedia secara terbuka dari publik Peron untuk tujuan tunggal dan semata-mata sampai tingkat yang diperlukan untuk menciptakan indikes terbuka dari material, tapi tidak cache atau arsip dari bahan-bahan tersebut); (i) transmisi spam, surat berantai, atau lainnya email yang tidak diminta; (ii) mencoba untuk mengganggu, kompromi integritas sistem atau keamanan atau menguraikan setiap transmisi ke atau dari server menjalankan platform; (iv) mengambil tindakan apapun yang memaksakan, atau mungkin memaksakan kebijakan kita satu-satunya suatu ketidaksesuaian atau tidak proporsional besar beban pada infrastruktur kami; (v) mengunggah data yang tidak valid, virus, cacing, atau agen perangkat lunak lainnya melalui Platform; (vi) mengumpulkan atau memanen informasi pribadi, termasuk nama akun, dari platform; (vii) menggunakan platform untuk setiap tujuan komersial permohonan dalam pelanggaran dengan semua undang-undang yang berlaku di sana; (vii) mengganggu pekerjaan yang tepat dari platform; (ix) melewati salah satu keamanan atau tindakan privasi dari plainper; (x) menggunakan platform jika ada Hukum applical melarang, menghukum, sanksi, atau sebaliknya, mengekspos sinonim atau afiliasi, petugas, direktur, karyawan, agen, atau kontraktor yang bertanggung jawab dalam penggunaan Perononperon; (xi) menggunakan platform untuk memfasilitasi, menghindari, melanggar, mencoba melanggar, membantu atau bersekongkol pelanggaran, atau jika tidak menyuratkan setiap undang-undang yang berlaku; (xi) menggunakan atau mengakses platform itu jika Anda bukan pengguna Eligable; atau (xii) menggunakan platform untuk menghindari pajak di bawah hukum yurisdiksi applical.",
+    "prohibitedUsesText4": "Penggunaan apapun yang dijelaskan di bagian ini adalah sebuah ı",
+    "prohibitedUsesText5": "Penggunaan yang dilarang",
+    "prohibitedUsesText6": "Aku tidak tahu. Jika Sinonim menentukan atau mencurigai bahwa Anda telah terlibat dalam penggunaan yang dilarang, Sinonim dapat menangani penggunaan yang dilarang tersebut melalui sanksi yang tepat, dengan hanya satu - satunya dan kebijaksanaan mutlak. sanksi tersebut mungkin mencakup: (i) membuat laporan kepada setiap pemerintah, penegak hukum, atau kalangan berwenang lainnya, tanpa memberikan pemberitahuan apa pun tentang Anda mengenai laporan semacam itu; atau (i) segera menunda atau mengakhiri akses Anda ke Peron tanpa pemberitahuan. Selain itu, jika tindakan atau perilaku Anda mengakibatkan kehilangan yang diderita oleh Sinonim atau asosiasinya, Anda harus membayar satu per satu untuk Sinonim atau Asosiasi sehingga dapat memberikan Sinonim atau keseluruhan Associate, termasuk jumlah pajak atau hukuman yang mungkin dikenakan pada Synonym atau Asosiasi.",
+    "noRepresentationText1": "NO REPRESENTASI OLEH SINONYM",
+    "noRepresentationText2": "Bagian ini menjelaskan bahwa kita tidak membuat janji tentang Platform dan bahwa kita menyediakan platform pada ·as adalah dasar. Kami tidak bisa mengkonfirmasi bahwa platform akan sesuai dengan kebutuhan Anda.",
+    "noRepresentationText3": "Sinonim tidak membuat representasi, garansi, perjanjian atau jaminan kepada Anda dari segala jenis dan, sampai batas yang diizinkan oleh Hukum yang berlaku, Sintim secara tegas mengabaikan semua perwakilan, surat perjanjian, jaminan, atau jaminan, menyatakan, tersirat atau statugasi, dengan hormat terhadap Platform. Platform ditawarkan ketat pada sebuah as-is, di mana-adalah dasar dan, tanpa membatasi umum dari yang disebutkan tadi, ditawarkan tanpa representasi apapun sebagai pedagang atau kebugaran untuk tujuan tertentu. Sewaktu Anda mengakses Peron atau fitur tertentu atau layanan yang memenuhi syarat untuk memasang platform yang diidentifikasi sebagai åbeta atau pra-release, Anda mengerti bahwa layanan semacam itu masih dalam pengembangan, mungkin memiliki bug atau kesalahan, mungkin belum lengkap, secara materi berubah sebelum peluncuran komersial penuh, atau mungkin tidak pernah dirilis secara komersial.",
+    "noRepresentationText4": "Tanpa membatasi umum paragraf di atas, Sintim membuat tidak ada representasi, garansi, perjanjian atau jaminan kepada Anda dalam hal materi ketiga.",
+    "progressiveWebApplicationText1": "PUBKY ADALAH TEPUK TANGAN PROGRESSIVE WEB",
+    "progressiveWebApplicationText2": "Bagian ini menjelaskan persyaratan dan pembatasan tertentu karena Pubky App adalah aplikasi web progresif.",
+    "progressiveWebApplicationRequirementsText1": "Aplikasi Web Kemajuan",
+    "progressiveWebApplicationRequirementsText2": "Untuk menggunakan App Pubky Anda harus memiliki komputer atau perangkat ponsel yang kompatibel dengan Pubky App. Sinonim tidak menjamin bahwa App Pubky akan kompatibel dengan komputer atau perangkat seluler Anda. Anda dapat menggunakan data seluler sehubungan dengan Pubky App yang digunakan oleh perangkat mobile dan mungkin memasukkan biaya tambahan dari penyedia nirkabel Anda untuk layanan ini. Anda setuju bahwa Anda bertanggung jawab atas tuduhan tersebut. Anda mengakui bahwa Sinonim mungkin dari waktu ke waktu dapat meningkatkan versi dari Pubky App, dan secara otomatis dapat meningkatkan versi Pubby App yang Anda gunakan. Anda setuju untuk meningkatkan otomatis komputer atau perangkat seluler Anda, dan setuju bahwa syarat dan kondisi dari Syarat - Syarat Istilah ini akan berlaku untuk semua peningkatan tersebut.",
+    "taxText1": "TAX",
+    "taxText2": "Bagian ini membuat jelas bahwa Anda bertanggung jawab untuk pajak apapun dalam kaitannya dengan transaksi apa pun yang Anda lakukan melalui Peron.",
+    "taxText3": "Hanya tanggung jawab Andalah untuk menentukan apakah dan sampai sejauh mana pajak dan kewajiban pelaporan pajak dapat berlaku bagi Anda (termasuk barang dan pajak jasa) yang berkaitan dengan transaksi apa pun yang dilakukan melalui Peron dan Anda akan segera membayar semua pajak tersebut dan akan mengajukan semua pengembalian, laporan, serta pembongkaran yang diwajibkan oleh Hukum yang berlaku. Anda setuju untuk mengintegrasikan dan menahan Sintimisme serta asosiasinya yang tidak berbahaya dari dan terhadap pajak apa pun (lain dari pendapatan atau pajak serupa yang diperoleh oleh Sinonim dalam menyediakan Peronton) dengan segala cara membayar transaksi yang dilakukan melalui mimbar.",
+    "liabilityText1": "KEBANGSAIAN, PERNYATAAN KELAKUTAN DAN KEIBAAN",
+    "liabilityText2": "Di bagian ini, kami membatasi kewajiban kami padamu dan memintamu untuk melepaskan klaim terhadap kami dan mengganti kerugian kami atas semua kerugian yang kami dapat karena pelanggaran dari Terms ini.",
+    "liabilityText3": "Sampai batas maksimum yang diizinkan oleh Hukum yang dapat diterapkan, Anda tidak dapat membatalkan persetujuan dan mengakui bahwa baik Sinonim maupun asosiasinya tidak akan memikul tanggung jawab atau tanggung jawab apa pun, maupun Sinonim ataupun rekan - rekannya, tidak akan memiliki kewajiban atau tanggung jawab atas setiap Losses secara langsung atau tidak langsung muncul dari atau terkait dengan Platform.",
+    "liabilityText4": "Anda setuju untuk melepaskan Sintimisme dan asosiasinya dari kewajiban apapun dan semua kehilangan tersebut, dan anda harus mengganti dan menyimpan dan menahan Simonim dan associates tidak berbahaya dari dan terhadap semua loses yang terjadi oleh mereka sebagai akibat dari penggunaan platform anda dalam pelanggaran terms ini, melanggar hukum-hukum yang berlaku, termasuk tidak terbatas pada sanksi, anti-pencucian uang, ekspor, privasi, dan anti-terorisme Hukum Teroris, untuk setiap konten curian atau pencurian, atau penggunaan surat ijin tanpa izin, data atau informasi lainnya. Sampai batas maksimum yang diizinkan oleh Hukum yang berlaku, indemitas dan keterbatasan di atas akan diterapkan dalam kewajiban dan pembebasan apakah tuduhan tanggung jawab atau Kehilangan didasarkan pada kontrak, kelalaian, keganasan yang tidak adil, tanggungan yang ketat, pelanggaran hukum atau peraturan, atau dasar lain apa pun, bahkan jika Synonym atau asosiasinya telah disarankan atau seharusnya diketahui tentang kemungkinan seperti itu dan kerusakan, dan tanpa memandang keberhasilan atau efektivitas dari berbagai solusi lainnya.",
+    "liabilityText5": "Sampai batas maksimal yang diperbolehkan oleh Hukum, kewajiban maksimal mengagung-adukkan Synonim di bawah Syarat - ketentuan ini tidak akan melebihi biaya yang Anda bayar kepada Sinonim (jika ada) dalam hal platform yang berkaitan dengan kewajiban yang telah timbul.",
+    "forceMajeureText1": "MAJALAH SEJATI",
+    "forceMajeureText2": "Bagian ini menjelaskan bahwa kita tidak dapat bertanggung jawab atas hal-hal di luar kendali kita.",
+    "forceMajeureText3": "Sinonim tidak bertanggung jawab atas penundaan atau kegagalan Peronim atau platform, termasuk ketika penundaan atau kegagalan disebabkan oleh kebakaran; pemogokan; banjir; pemadaman listrik atau kegagalan; pandemi dan peristiwa kesehatan publik; tindakan Allah atau negara bagian itu; wabah penyakit; penyebaran pemerintah; tindakan; apapun dan semua pergerakan pasar, pergeseran, atau volatilitas; server komputer, protokol atau kerusakan internet; pelanggaran keamanan atau serangan cyber; kejahatan; penundaan atau baku yang disebabkan oleh pembawa umum; tindakan; atau kegagalan orang lain; atau, penundaan, penundaan, kegagalan apa pun, atau gangguan, atau gangguan, atau gangguan apapun yang tidak dapat dielpondensi secara masuk akal atau tidak dapat dilakukan oleh Sym.",
+    "arbitrationText1": "RESISI MANDITORI DARI KESUDAHAN MENGATIKAN AMBRIASI",
+    "arbitrationText2": "Bagian ini membutuhkan sebagian besar sengketa berkaitan dengan platform diselesaikan melalui arbitrase individu.",
+    "coveredClaimsText1": "Klaim Tertutup",
+    "coveredClaimsText2": "Kecuali klaim yang dikecualikan di paragraf bawah ini, Sinonim dan Anda masing-masing setuju bahwa setiap sengketa, klaim atau kontroversi timbul dari atau berhubungan dengan (i) Terms atau keberadaan, pelanggaran, pencabutan, penangan, interpretasi atau keabsahan itu, (iii) penggunaan Anda dari Pubky setiap saat, akan tunduk dan akhirnya diselesaikan oleh kerahasiaan, mengikat arbitrase secara individu dan bukan dalam kelas, perwakilan atau memperkuat tindakan atau melanjutkan. Jika kau adalah orang yang tunduk pada yurisdiksi Amerika Serikat, penafsiran dan keter meneguhkanan ketentuan arbitrase ini akan diatur oleh Undang-Undang Arbittrasi Federal, 9 U.S.C. Arbitrase akan dilakukan melalui teknologi videokonferensing (kecuali kedua belah pihak setuju bahwa pendengaran secara pribadi sesuai dengan sifat sengketa) sebelum seorang arbitrase tunggal sesuai dengan Aturan LCIA. Satu - satunya penyebut haruslah seorang praktisi hukum di London, Inggris yang memiliki sedikitnya lima belas tahun pengalaman dalam pertikaian komersial, yang memegang sertifikat praktek saat ini. Jika seorang penyebut tidak dapat ditunjuk bersama oleh pihak arbitrase dalam waktu 30 (30) hari dimulainya arbitrase, seorang penengah yang memenuhi kualifikasi di atas akan dipilih di bawah Aturan Arbitrasi dari Pengadilan London of International Arbitrase (LIA). Keputusan atas penghargaan yang diberikan oleh si penyebut dapat dimasuki oleh pengadilan mana pun yang memiliki wewenang. Jika pihak arbitrase tidak segera setuju di kursi arbitrase jika pendengaran secara pribadi dipilih, kursi akan London, Inggris. Bahasa dari proses arbitrase akan menjadi bahasa Inggris. Tidak ada suatu musibah pun yang menimpa seseorang kecuali dengan persetujuan atau persetujuan seorang penengah antara mereka berdua. Dengan begitu, orang-orang yang tidak tahu ketentuan Allah yang berlaku pada manusia, akan selalu merugi. Sang penyebut dapat memberikan kelegaan apa pun yang dapat diberikan oleh pengadilan yurisdiksi yang kompeten, termasuk biaya pengacara bila diberi wewenang oleh hukum, dan keputusan arbitrase dapat diberlakukan di pengadilan. Untuk klaim kurang dari US $ 15.000, Sintim akan mengganti biaya untuk semua memulai biaya pengajuan dalam hal ini bahwa klaim tersebut berhasil. Partai yang populer, sebagaimana ditentukan oleh sang penyebut, akan diberi biaya atas pendayungnya (termasuk biaya arbitrase) dan biayanya yang masuk akal.",
+    "excludedClaimsText1": "Klaim Dikecualikan",
+    "excludedClaimsText2": "Pernyataan dan penyebab tindakan berikut ini akan dikeluarkan dari arbitrase seperti yang dijelaskan di paragraf atas: penyebab aksi atau klaim dimana Partai mencari bantuan yang tidak dapat dibatalkan untuk penggunaan properti intelektualnya atau informasi rahasia atau data pribadi. Pihak-pihak akan bebas untuk mengejar klaim atau penyebab tindakan dikecualikan dari arbitrase melalui pengadilan yurisdiksi yang kompeten.",
+    "delegationText1": "Delegasi",
+    "delegationText2": "Sang penyebut akan memiliki kuasa untuk mendengar dan menentukan tantangan - tantangan dalam yurisdiksinya, termasuk keberatan apa pun sehubungan dengan pembentukan, eksistensi, lingkup, keabsahan, atau keabsahan kesepakatan arbitrase. Kewenangan ini mencakup berbagai tantangan yurisdiksi sehubungan dengan persoalan yang menyangkut perselisihan dan pihak - pihak yang menengahi. Selain itu, sang arbitrase akan memiliki kuasa untuk menentukan keberadaan, keabsahan, atau lingkup kontrak yang membentuk klausa arbitrase. Untuk tujuan tantangan yurisdiksi arbitrasetor, setiap klausul di bagian ini akan dianggap sebagai terpisah dari kontrak apapun yang membentuk bagian. Tantangan apa pun yang dihadapi sang arbitrase, kecuali tantangan - tantangan yang didasarkan atas penghargaan itu sendiri, tidak akan dibuat lebih lambat daripada pemberitahuan tentang pembelaan atau, sehubungan dengan penolakan, jawaban atas pencairan tersebut; asalkan, jika suatu klaim atau pernyataan atau penolakan belakangan ditambahkan atau menimbulkan tantangan semacam itu mungkin tidak dilakukan kemudian daripada tanggapan terhadap klaim seperti itu atau pernyataan yang disediakan di bawah Aturan LCIA.",
+    "classActionWaiverText1": "Pengamat Aksi Kelas",
+    "classActionWaiverText2": "Anda dan Sintim secara tegas berniat dan setuju bahwa: (i) aksi kelas dan aksi perwakilan dengan syarat akan diresmi dan tidak akan ditegaskan, ataupun mereka akan menerapkan, dalam bentuk arbitrase apapun pursuant untuk Terms ini; (i) baik anda maupun Sinonim akan menyatakan tindakan kelas atau wakil yang lain dalam hal sewenang-wenang atau sebaliknya; (iiii) masing-masing dari Anda dan Synonym hanya akan menyerahkan diri, individu klaim mereka sendiri dalam arbitrase dan tidak akan mencari untuk mewakili kepentingan orang lain, atau meyakinkan dengan orang lain; (iv) tidak ada dalam Term atau tidak akan ditafsirkan sebagai Syonmis atau tidak akan diim dimaksudkan atas dasar arbider, atau atas permintaan atas dasar lain. Tidak ada adjudicator yang dapat mengkonsolidasikan atau bergabung dengan lebih dari satu Pribadi atau klaim Partai dan mungkin tidak akan memimpin bentuk apapun dari konsolidasi, perwakilan, atau melanjutkan kelas.",
+    "confidentialityText1": "Rahasia",
+    "confidentialityText2": "Anda dan Sintim dan pihak arbitrase lainnya akan mempertahankan sifat rahasia dari proses arbitrase dan penghargaan apapun, termasuk sidang, kecuali sebagaimana yang mungkin diperlukan untuk mempersiapkan atau melakukan pengadilan sidang pada nilai, atau kecuali jika mungkin diperlukan dalam kaitannya dengan aplikasi pengadilan untuk obat awal, sebuah tantangan peradilan untuk penghargaan atau penegakannya, atau kecuali jika diperlukan oleh keputusan Hukum atau hukum.",
+    "juryTrialWaiverText1": "PELEPASAN HAK ATAS PERSIDANGAN DENGAN JURI",
+    "juryTrialWaiverText2": "Untuk yang paling cepat ditaklukkan oleh hukum yang dapat diterapkan, pihak lain tidak peduli apa yang terjadi atau untuk mengembalikannya atau apapun itu, entah menggunakan atau melibatkan pemerintah dengan izin anda, dan setiap hal lainnya yang berhubungan dengan pengguna dan mengabaikan kepentingan negara.",
+    "definitionsText1": "DEFINISI",
+    "definitionsText2": "Dalam bagian ini, kita mendefinisikan istilah tertentu digunakan sepanjang Syarat-syarat ini. Jika sebuah kata dicapital dalam Syarat ini, silakan merujuk ke bagian ini untuk arti yang dimaksudkan.",
+    "definitionsText3": "Dalam istilah - istilah ini, kata - kata berikut memiliki makna berikut, kecuali jika disebutkan lain:",
+    "definitionsText4": "Rekan",
+    "definitionsText5": "Jadi Sintonim, subsidiaries dan afiliasi dan masing-masing petugas mereka, direktur, agen, co-branders dan mitra lain, kontraktor, dan karyawan;",
+    "definitionsText6": "Panduan Masyarakat",
+    "definitionsText7": "▪ Berarti Pubky Community Guidelines;",
+    "definitionsText8": "Isi",
+    "definitionsText9": "▪ Artinya teks, gambar, video, dan isi lainnya yang disediakan di Peron, daftar foto, profil toko, ulasan, tawaran, penawaran, pesan pesanan, dan materi Pubky Shop lainnya.;",
+    "definitionsText10": "Law",
+    "definitionsText11": "Semua hukum, undang-undang, aturan, peraturan, perjanjian, dan/atau tuntutan resmi yang berlaku, dikeluarkan, disahkan, ditegakkan, atau dikelola oleh Pemerintah apapun yang berlaku untuk Anda, Sintim atau Peronton;",
+    "definitionsText12": "Aturan LCIA",
+    "definitionsText13": "▪ Artinya LCIA Arbitration Aturan 2020;",
+    "definitionsText14": "Kehilangan",
+    "definitionsText15": "▪ Artinya, secara kolektif, permohonan, permohonan, kerugian, cedera, penundaan, kecelakaan, biaya gangguan bisnis, atau biaya - biaya lain (termasuk biaya pengacara atau biaya klaim atau setelan), termasuk setiap tuntutan, langsung, tidak langsung, khususnya, hukuman, patut diteladani, atau konsekuensi kerugian, hilangnya itikad baik atau keuntungan bisnis, berhenti kerja, kehilangan data, kegagalan komputer, atau kerusakan komersial lainnya;",
+    "definitionsText16": "Orang",
+    "definitionsText17": "▪ Termasuk individu, asosiasi, kemitraan, perusahaan, perusahaan lain, badan perusahaan lain, kepercayaan, real estate, dan bentuk organisasi, kelompok, atau entitas (yang berbeda atau tidak memiliki kepribadian hukum yang terpisah);",
+    "definitionsText18": "▪ Berarti Pubky",
+    "definitionsText19": "terletak di:",
+    "definitionsText20": "https://pubky.app/privacy",
+    "definitionsText21": "Pengadilan Dilarang",
+    "definitionsText22": "Jadi, apa pun artinya: Kuba, Republik Demokratik Korea (Korea Utara), Iran, Siria, Rusia, Belarus, Krimia (sebuah wilayah di Ukraina yang dicap oleh Federasi Rusia), orang Donetsk diri (wilayah Ukraina) dan negara yang mengaku dirinya sendiri sebagai Luhansk People (bagian Ukraina);",
+    "definitionsText23": "Pubky App",
+    "definitionsText24": "▪ Artinya aplikasi web progresif bernama Pubky yang disediakan oleh Sinonim. Pubky App dapat memperlihatkan suatu kendali yang membuka Pubky Shop. Penggunaan Pubky Shop adalah penggunaan platform di bawah Terms ini;",
+    "definitionsText25": "Pubky Shop",
+    "definitionsText26": "\" berarti klien perdagangan Sintimisme yang dioperasikan dan jasa terkait di shop.pubky.ap (termasuk katalog, gerobak, checkout, checkout, order, studio penjual, dan transaksi yang terkait, indeks, Lock Server, dan layanan pembayaran kami beroperasi).",
+    "definitionsText27": "Pubky Market",
+    "definitionsText28": "\"berarti konsep perdagangan di antara identitas Pubky. Pubky Shop adalah Sinnonim-dioperasi contoh konsep itu. Pasar Pubky bukanlah produk terpisah atau istilah kedua.",
+    "definitionsText29": "Server Kunci",
+    "definitionsText30": "\" berarti layanan yang menerapkan kondisi akses (termasuk bukti pembayaran) bagi konten digital yang telah dipilih oleh penjual ke gerbang. Sinonim mengoperasikan Lock Server yang digunakan oleh Pubky Shop. Server Lock tak menerima rahasia identitas Anda (ecovery frase atau root key).",
+    "definitionsText31": "Ketiga-Partial materialal Allah)",
+    "definitionsText32": "▪ Artinya situs di Internet, aplikasi perangkat lunak, konten selain yang disampaikan oleh Pengguna, data, dan informasi lain yang tidak berotorisasi, dioperasikan atau dikendalikan oleh Sinonim; dan",
+    "definitionsText33": "Pengguna",
+    "definitionsText34": "▪ Artinya semua pengguna dan yang lainnya yang mengakses Platform.",
+    "miscellaneousText1": "Mengapa Tidak Ada Lagi?",
+    "miscellaneousText2": "Bagian ini berisi ketentuan yang berhubungan dengan hukum yang mengatur istilah-istilah ini, hubungan kita dan apakah kita dapat mentransfer hak-hak dari Istilah-syarat ini, antara lain.",
+    "governingLawText1": "Hukum pemerintah",
+    "governingLawText2": "Istilah-istilah ini akan diatur oleh dan dikompresi dan ditegakkan sesuai dengan Hukum Inggris dan Wales dan harus ditafsirkan dalam segala hal sebagai kontrak hukum Inggris. Transaksi, kontroversi, klaim atau tindakan yang muncul dari atau terkait dengan akses Anda ke Platform atau Terms ini akan diatur oleh Hukum Inggris dan Wales, eksklusif prinsip pilihan hukum.",
+    "noWaiverText1": "Tidak Ada Pengamat; Obat Tersedia",
+    "noWaiverText2": "Kegagalan apa pun dalam hal Sinonim untuk menjalankan hak, kekuasaan, atau obat - obatan di bawah Istilah ini, atau penundaan apa pun oleh Sinonim dalam melakukannya, tidak berarti tidak memiliki hak, kekuasaan, atau obat semacam itu. Satu atau sebagian dari setiap tindakan yang benar, kekuasaan, atau obat oleh Sinonim tidak mencegah adanya hak, kekuatan, atau obat lain. Obat dari Sintimisme adalah kumulatif dengan dan tidak eksklusif dari obat lain yang dianugerahkan oleh ketentuan-ketentuan dari Istilah ini, atau oleh hukum atau ekuitas. Anda setuju bahwa obat untuk memasukkan (i) perintah untuk mencegah pelanggaran Terms ini dan untuk memaksakan ketentuan dan ketentuan yang berlaku, dan anda melepaskan persyaratan dari setiap posting obligasi dalam kaitannya dengan pengobatan tersebut, (i) hak untuk memulihkan jumlah loss dengan menetapkan terhadap jumlah tertentu Synonym akan diwajibkan membayar kepada anda, dan (ii) hak untuk merebut dan memulihkan hak terhadap aset-aset anda, atau kepentingan anda di dalamnya, yang ditahan oleh Sinnonim atau rekan-rekannya.",
+    "assignmentText1": "Tugas dan Hak Pesta Ketiga",
+    "assignmentText2": "Istilah-istilah ini, dan hak-hak, tugas, dan kewajiban yang terkandung atau dimasukkan di sini, tidak dapat diberikan oleh Anda tanpa persetujuan tertulis sebelumnya dari Sinonim dan setiap upaya oleh Anda untuk menetapkan Terms tanpa persetujuan tertulis adalah void. Istilah ini, dan hak-hak, tugas, dan kewajiban yang terkandung di sini, bebas diberikan oleh Sinonim, secara keseluruhan atau sebagian, tanpa pemberitahuan atau persetujuan Anda (untuk kejelasan, tugas ini termasuk hak Synonim untuk menetapkan klaim apapun, secara utuh atau sebagian, muncul di sini). Setiap upaya Anda untuk menetapkan Terms ini tanpa persetujuan tertulis adalah void. Berdasarkan keterangan di atas, Syarat-syarat tersebut, dan hak-hak, tugas, dan kewajiban yang terkandung atau dimasukkan ke dalam sini, akan terikat pada dan tidak berhubungan dengan manfaat ahli waris, pelaksana, administrator, wakil pribadi atau hukum, pengganti dan menetapkan Anda dan Sintim. Tidak ada ketentuan dari Term, atau hak-hak, kewajiban yang terkandung atau dimasukkan ke dalam sini, adalah untuk kepentingan atau dipancangkan oleh kredit dari setiap kreditor Anda atau Sintim atau orang lain, kecuali: (i) seperti itu tidak termasuk hak-hak pengganti atau hak-hak yang diberikan di sini; dan (i) bahwa Associasi darinonym dimaksudkan sebagai pihak ketiga tidak mengakui hak-hak hak asasi dan hak istimewa menyatakan berlaku kepada asosiasi di sini dan akan berhak menegakkan hak-hak tersebut (termasuk hak-hak tersebut dan menetapkan dalam judul ivatif, Indekionacity of, Indectance and Exactilitaslityments, jika sebuah pihak ini memerintahkan pihak ke bawah. Tidak ada persetujuan dari orang yang diperlukan untuk modifikasi atau amandemen untuk Syarat ini.",
+    "severabilityText1": "Severabilitas",
+    "severabilityText2": "Jika ada ketentuan dari Terms atau sebagian, seperti yang diubah dari waktu ke waktu, ditentukan untuk tidak sah, kosong, utuh atau tidak dapat dipertahankan, atau sebagian, oleh pengadilan apapun yurisdiksi yang kompeten, ketidak-kekosongan seperti itu, atau tidak bisa dipaksakan hanya untuk memenuhi batas ilegalnya, tanpa alasan, ketidakterpaksaan, atau kehampaan, mungkin, dan segala sesuatu di Terms ini terus secara penuh dan efek.",
+    "electronicCommunicationsText1": "Komunikasi Elektronik dan Penerimaan",
+    "electronicCommunicationsText2": "Anda setuju dan menyetujui untuk menerima secara elektronik semua komunikasi, perjanjian, dokumen, tanda terima, pemberitahuan dan pengungkapan yang dapat disediakan dalam kaitannya dengan Syarat-syarat ini melalui publikasi pada bagian manapun dari Platform atau ke alamat e-mail pada file yang sebelumnya Anda telah disediakan untuk Sintim. Pemberitahuan tersebut akan dianggap efektif dan diterima oleh Anda pada tanggal dimana pemberitahuan diterbitkan di setiap bagian dari Platform atau di mana e-mail dikirim ke alamat surel tersebut. Istilah ini mungkin diterima secara elektronik, dan itu adalah maksud dari Partai-partai yang harus dianggap sebagai sah sebagai tanda tangan asli diterapkan untuk Terms tersebut.",
+    "terminationText1": "Penghentian dan Tidak Ada Kewajiban untuk Diakhiri",
+    "terminationText2": "Kami menyimpan hak, dalam kebijaksanaan tunggal kami, untuk menangguhkan dan/atau mengakhiri akses Anda ke Platform untuk alasan apapun, termasuk jika kita menentukan bahwa Anda (i) berulang kali disediakan nyata ilegal Konten; (i) berulang kali diajukan jelas tidak berdasar pemberitahuan atau keluhan; (iii) sebaliknya melanggar Istilah ini atau Hukum yang berlaku. Ini termasuk hak kami untuk mengakhiri kemampuan Anda mengunggah komentar, atau menggunakan fungsi apapun yang tersedia melalui platform.",
+    "terminationText3": "Secara umum, kami akan memberitahu Anda pada tanggal terakhir tindakan diambil dan memberikan Anda dengan kesempatan untuk memperbaiki pelanggaran atau pelanggaran yang relevan. Namun, tingkat lanjut pemberitahuan dan/atau kesempatan untuk memperbaiki tidak akan disediakan jika keseriusan pelanggaran membutuhkan segera penghentian akses Anda ke Platform, atau ketika mustahil untuk memperbaiki pelanggaran.",
+    "terminationText4": "Dimana kita menonaktifkan atau menghapus akun Anda, kami juga akan memberikan informasi tentang aksi ini dan, di mana diperlukan dalam hukum perlindungan data yang dapat diterapkan, alasan untuk itu. Di mana keputusan didasarkan semata - mata pada pemrosesan otomatis dan menghasilkan efek hukum atau efek yang sama signifikan, Anda berhak meminta campur tangan manusia, untuk menyatakan sudut pandang Anda, dan untuk melawan keputusan itu. Kita mungkin membatasi atau menahan informasi spesifik yang memberikan informasi yang berdampak buruk terhadap hak dan kebebasan orang lain, mengkompromikan keamanan atau integritas pelayanan kita, atau di mana kita secara hukum diwajibkan untuk melakukannya.",
+    "terminationText5": "Kau mengakui dan setuju bahwa kami tidak bertanggung jawab padamu atau pihak ketiga untuk setiap penghentian atau suspensi aksesmu ke Platform."
+  },
+  "NewPostsSection": {
+    "couldNotLoadNewPosts": "Tak bisa memuat posting baru"
+  },
+  "UserListItem": {
+    "thisIsYou": "Ini adalah Anda",
+    "me": "Aku",
+    "viewDisplaynameSProfile": "Lihat profil {displayName}"
+  },
+  "WhoToFollow": {
+    "noRecommendationsYet": "Belum ada rekomendasi.",
+    "weReStillLearningAboutYourInterests": "Kami masih belajar tentang kepentingan Anda.",
+    "followSomeUsersOrExploreTagsToGet": "Ikuti beberapa pengguna atau jelajahi tag untuk mendapatkan rekomendasi pribadi."
+  },
+  "WhoToFollowSidebar": {
+    "whoToFollow": "Siapa yang mengikuti"
+  },
+  "SocialMigration": {
+    "thisKeyIsLinkedToADifferentHomeserver": "Kunci ini dihubungkan ke server rumah yang berbeda. Gunakan akun pementasan di situs ini.",
+    "checkingYourAccount": "Memeriksa rekeningmu.",
+    "backUpYourKeyBeforeContinuing": "Back up kunci Anda sebelum melanjutkan",
+    "pubkyAppMovedToANewDataFormat": "Pubky.app dipindahkan ke format data baru, sehingga Anda harus mendaftar lagi dengan izin baru. Kunci pemulihan Anda masih disimpan hanya dalam peramban ini: kembali ke atas dulu. Jika kau sudah punya cadangan, pilih selesai untuk konfirmasi dan keluar.",
+    "weCouldnTSignYouOutYet": "Kami belum bisa tanda tangan Anda keluar",
+    "pleaseTryAgainToFinishSigningOutSecurely": "Silakan coba lagi untuk menyelesaikan penandatanganan keluar aman.",
+    "weCouldnTReachYourHomeserver": "Kami tidak bisa mencapai homeserver Anda",
+    "yourAccountStaysOnThisDeviceCheckYour": "Rekeningmu tetap pada perangkat ini. Periksa koneksi Anda, kemudian coba lagi untuk melanjutkan pembaruan.",
+    "pubkyAppMovedToANewDataFormat2": "Pubky.app dipindahkan ke format data baru. Kami akan menyalin posting Anda, tag, berikut dan media untuk itu. Ini bisa memakan waktu beberapa menit, lebih lama jika kau punya banyak media. Tetap buka tab ini dan tetap terhubung sampai selesai.",
+    "anotherTabIsUpdatingYourAccount": "Tab lain sedang memperbarui akun Anda",
+    "keepThatTabOpenThisPageContinuesWhen": "Jaga tab yang terbuka. Halaman ini akan berlanjut saat selesai.",
+    "yourHomeserverIsOutOfSpace": "Homeserver Anda berada di luar ruang",
+    "yourAccountIsUpToDate": "Akun Anda up to date",
+    "checkingYourAccount2": "Memeriksa akun Anda",
+    "updatingYourAccount": "Memutakhirkan akun Anda",
+    "copyingYourPostsTagsFollowsAndMediaTo": "Menyalin posting, tag, berikut dan media ke format baru. Jangan tutup tab ini.",
+    "aboutValue1MoreIsNeededForYourMedia": "Diperlukan {value1} lebih banyak untuk media Anda. Bebaskan ruang atau hubungi operator homeserver Anda, lalu coba lagi."
+  },
+  "Hot": {
+    "trendingPosts": "postingan Trending"
+  },
+  "Search": {
+    "posts": "Postingan"
+  },
+  "ShareTarget": {
+    "shareToPubky": "Berbagi ke Pubky",
+    "cancel": "Batal"
+  },
+  "Human": {
+    "inviteCodeAlreadyUsed": "Undang kode yang telah digunakan",
+    "invalidInviteCode": "Kode undangan tidak valid",
+    "couldnTVerifyInviteCode": "Tak bisa memverifikasi kode undangan"
+  },
+  "Join": {
+    "letSJoin": "Mari kita bergabung",
+    "pubky": "Pubky.",
+    "howWouldYouLikeToCreateYourPubky": "Bagaimana Anda ingin membuat pubky Anda?",
+    "limePubkyKeyringRepresentingKeysYouControl": "Keyring Lime Pubky yang mewakili kunci yang Anda kendalikan"
+  },
+  "LandingBrokenSection": {
+    "theProblem": "Masalahnya",
+    "theWebIs": "Web adalah",
+    "broken": "rusak",
+    "centralizedPlatformsControlYourIdentityYourDataAnd": "Peron terpusat mengendalikan identitas, data dan jangkauan Anda.",
+    "theyOwnYou": "Mereka memilikimu",
+    "theyHookYouOnCheapContentAndDopamin": "Mereka mengaitkanmu pada konten murah dan dopamin. Akses dapat dicabut kapan saja.",
+    "theyTrapYou": "Mereka menjebakmu.",
+    "postsProfilesAndRelationshipsAreLocke": "Posting, profil, dan hubungan terkunci di dalam silo yang membuatnya sulit untuk pergi.",
+    "theyLimitYou": "Mereka membatasimu.",
+    "algorithmsDecideWhoHearsYouWhatSprea": "Algoritma memutuskan siapa yang mendengar Anda, apa yang menyebar, dan apa yang menghilang dalam kekosongan."
+  },
+  "LandingFinalSection": {
+    "enterThe": "Masuk",
+    "freedomWeb": "web kebebasan",
+    "joinNow": "Bergabunglah sekarang.",
+    "byCreatingA": "Dengan membuat",
+    "pubky": "Pubky",
+    "accountYouAgreeToThe": "account, Anda setuju",
+    "termsOfService": "Ketentuan Layanan",
+    "privacyPolicy": "Kebijakan Privasi",
+    "andConfirmYouAre": ", dan konfirmasi Anda",
+    "pubkyIsPoweredBy": "Pubky didukung oleh",
+    "pubkyProtocol": "Protokol Pubky",
+    "andWasBuiltByLegalEntityName2026": " dan dibangun oleh {LEGAL_ENTITY_NAME} ©2026. Hak cipta seluruhnya dilindungi."
+  },
+  "LandingFreedomSection": {
+    "builtForFreedom": "Dibangun untuk kebebasan",
+    "youAre": "Anda",
+    "theAlgorithm": "algoritma",
+    "nobodyFeedsYouCreateShapeAndExperienceThe": "Tidak ada yang memberimu makan. Ciptakan, bentuk, dan rasakan jaring pada istilah Anda.",
+    "slideNavigation": "Navigasi slide",
+    "nextSlide": "Slide berikutnya",
+    "goToSlideValue1Title": "Pergi ke geser {value1}: {title}",
+    "createWithoutLimits": "Buat tanpa batas",
+    "postAnythingThoughtsArticlesPhotosVid": "Post anything: pikiran, artikel, foto, video, link. Isimu dimulai darimu, dan tetap bersamamu.",
+    "browseYourWay": "Ramban jalan Anda",
+    "switchBetweenLayoutsOrChangeYourReac": "Gantilah tata letak atau ubah jangkauan Anda untuk menyaring kebisingan, dan fokus pada hal yang penting.",
+    "shapePerspectives": "Bentuk perspektif",
+    "buildDynamicFeedsThatUpdateInRealTi": "Bangun feed dinamis yang memperbarui secara real time dan tetap disimpan sebagai perspektif yang dapat digunakan kembali.",
+    "tagEverything": "Tandai semuanya",
+    "tagPostsMediaAndProfilesToAddContex": "Pos - pos, media, dan profil untuk menambah konteks, temukan konten yang lebih baik, temukan orang - orang, dan bereaksilah dengan cepat.",
+    "collectWhatMatters": "Kumpulkan apa yang penting",
+    "savePostsWorthKeepingCurateYourOwnI": "Simpan posting layak menjaga, curate ide-ide Anda sendiri, dan berbagi koleksi Anda dengan orang lain.",
+    "sellYourContent": "Jual konten Anda",
+    "putAPriceOnYourContentWithPubkyLoc": "Hargai kontenmu dengan Pubky Locks. Biarkan orang membayar untuk membuka nilai yang Anda buat.",
+    "makeALiving": "Mencari nafkah",
+    "sellProductsOnPubkyMarketTurnYourKe": "Jual produk di Pubky Market. Putar kuncimu ke toko dan hubungkan langsung dengan pembeli."
+  },
+  "LandingHowItWorksSection": {
+    "theSolution": "Solusinya",
+    "pubky": "Pubky",
+    "isDifferent": "berbeda.",
+    "itPutsYouBackInControlOfYour": "Ini menempatkan Anda kembali mengendalikan kehidupan digital Anda.",
+    "youAreYourKeys": "Kau adalah kuncimu.",
+    "accountsArePoweredByCryptographicKeys": "Akun didukung oleh kunci kriptografi. Tidak ada server pusat, tidak ada penjaga gerbang.",
+    "theTaggableWeb": "Web taggable",
+    "tagPostsMediaAndProfilesTagsAddMean": "Pos-posting tag, media, dan profil. Tags menambah makna dan bantuan membentuk grafik sosial Anda.",
+    "socialButPersonal": "Sosial, tapi pribadi",
+    "youAreInChargeOfYourFeedContentAnd": "Anda bertanggung jawab atas pakan, konten, dan koneksi. Kau memilih pengalamanmu.",
+    "aPortableIdentity": "Identitas portabel",
+    "moveBetweenAppsWithoutStartingOverYo": "Pindah antar aplikasi tanpa memulai dari awal. Identitas, data, dan teman-temanmu tetap milikmu."
+  },
+  "LandingScrollCue": {
+    "scrollToTop": "Gulung ke puncak",
+    "scrollToNextSection": "Gulung ke daerah berikutnya"
+  },
+  "LandingVideo": {
+    "pubkyVideo": "Video Pubky"
+  },
+  "Account": {
+    "account": "Akun",
+    "signOutFromPubky": "Tanda tangan dari Pubky",
+    "signOutToProtectYourAccountFromUnauthorized": "Tanda tangan untuk melindungi akunmu dari akses yang tidak sah.",
+    "signingOut": "Keluar...",
+    "signOut": "Keluar",
+    "editYourProfile": "Sunting profil Anda",
+    "updateYourBioOrUserPictureSoFriends": "Perbarui gambar bio atau pengguna, sehingga teman dapat menemukan Anda lebih mudah.",
+    "editProfile": "Edit profil",
+    "backupYourAccount": "Backup akun Anda",
+    "withoutABackupYouLoseYourAccountIf": "Tanpa backup Anda kehilangan akun Anda jika Anda menutup browser Anda!",
+    "youHaveAlreadyCompletedTheBackupOrClosed": "Anda telah menyelesaikan backup, atau menutup peramban sebelum melakukannya. Berkas pemulihan dan frase benihmu telah dihapus.",
+    "backUp": "Back up",
+    "deleteYourAccount": "Hapus akun Anda",
+    "deletingYourAccountWillRemoveAllOfYour": "Menghapus akun Anda akan menghapus semua posting, tag, informasi profil, kontak, arus gubahan, dan pengaturan atau preferensi.",
+    "deleteAccount": "Hapus Akun"
+  },
+  "Appearance": {
+    "appearance": "Tampilan",
+    "chooseHowPubkyLooksOnThisDeviceYour": "Pilih bagaimana Pubky terlihat pada perangkat ini. Pilihan Anda disimpan dalam peramban ini."
+  },
+  "MutedUsers": {
+    "mutedUsers": "Pengguna diam",
+    "hereIsAnOverviewOfAllUsersYou": "Berikut ini adalah gambaran atas semua pengguna yang Anda bisukan. Anda dapat memilih untuk menghapus pengguna jika Anda ingin."
+  },
+  "Notifications": {
+    "platformNotifications": "Pemberitahuan platform",
+    "pleaseSelectWhichNotificationsYouWantToReceive": "Silakan pilih pemberitahuan yang ingin Anda terima di Pubky."
+  },
+  "Privacy": {
+    "privacyAndSafety": "Privasi dan Keselamatan",
+    "privacyIsNotACrimeManageYourVisibility": "Privasi bukanlah kejahatan. Atur jarak pandang dan keamananmu di Pubky."
+  },
+  "useAuthUrl": {
+    "thisKeyIsLinkedToADifferentHomeserver": "Kunci ini dihubungkan ke server rumah yang berbeda. Gunakan akun pementasan di situs ini.",
+    "authorizationFailedApproveEveryRequestedPermissionAndTry": "Otorisasi gagal. Segera minta izin untuk mencoba lagi.",
+    "authorizationFailedApproveWithTheKeyYouAre": "Otorisasi gagal. Persetujuan dengan kunci yang Anda tanda tangani.",
+    "authorizationFailedTryAgain": "Otorisasi gagal. Coba lagi.",
+    "couldNotGenerateQrRefreshAndTryAgain": "Tidak dapat menghasilkan QR. Segarkan dan coba lagi."
+  },
+  "useBookmark": {
+    "removedFromBookmarksOnThisDeviceButSyncing": "Dihapus dari penanda pada perangkat ini, tapi pensinkronan gagal.",
+    "savedToBookmarksOnThisDeviceButSyncing": "Disimpan ke penanda taut pada perangkat ini, tapi pensinkronan gagal.",
+    "couldNotRemoveBookmark": "Tak bisa menghapus bookmark",
+    "couldNotAddBookmark": "Tak bisa menambah bookmark",
+    "postSavedToBookmarks": "Post disimpan ke penanda taut",
+    "postRemovedFromBookmarks": "Post dihapus dari penanda"
+  },
+  "useCopyrightForm": {
+    "requestSent": "Permintaan dikirim",
+    "couldNotSendRequest": "Tidak dapat mengirim permintaan"
+  },
+  "useCreateCollection": {
+    "collectionCreated": "Pembuatan koleksi",
+    "sessionExpiredPleaseSignIn": "Sesi berakhir. Silakan masuk",
+    "failedToCreateCollection": "Gagal membuat koleksi."
+  },
+  "useCustomFeedForm": {
+    "feedCreated": "Feed dibuat",
+    "feedUpdated": "Asupan diperbarui",
+    "couldNotCreateFeedTryAgain": "Tidak dapat membuat pakan. Coba lagi.",
+    "couldNotUpdateFeedTryAgain": "Tidak dapat memperbarui pakan. Coba lagi.",
+    "feedDeleted": "Asupan dihapus",
+    "couldNotDeleteFeedTryAgain": "Tidak dapat menghapus pakan. Coba lagi."
+  },
+  "useDeleteAccount": {
+    "failedToDeleteAccountPleaseTryAgain": "Gagal menghapus akun. Silakan coba lagi."
+  },
+  "useDeletePost": {
+    "invalidPostTryAgain": "Pos tidak valid. Coba lagi.",
+    "postDeleted": "Post dihapus"
+  },
+  "useEditCollection": {
+    "collectionUpdated": "Koleksi diperbarui",
+    "sessionExpiredPleaseSignIn": "Sesi berakhir. Silakan masuk",
+    "failedToUpdateCollection": "Gagal memperbarui koleksi."
+  },
+  "useFeedback": {
+    "couldNotLoadProfile": "Tak bisa memuat profil",
+    "couldNotSubmitFeedbackTryAgain": "Tidak dapat mengirimkan umpan balik. Coba lagi."
+  },
+  "useFollowAll": {
+    "failedToFollowSuggestedPeople": "Gagal mengikuti orang yang disarankan"
+  },
+  "useFollowUser": {
+    "userUnfollowed": "Pengguna tak diikuti",
+    "userFollowed": "Diikuti pengguna"
+  },
+  "useFullscreen": {
+    "couldNotExitFullscreen": "Tidak dapat keluar dari layar penuh.",
+    "couldNotEnterFullscreen": "Tak bisa masukkan layar penuh."
+  },
+  "useInlineMediaUpload": {
+    "couldNotAddTheFileTryAgain": "Tak bisa menambah berkas. Coba lagi.",
+    "articlesSupportUpToArticleAttachmentMaxFiles": "Artikel mendukung hingga {ARTICLE_ATTACHMENT_MAX_FILES} lampiran termasuk sampul."
+  },
+  "useNetworkStatusToasts": {
+    "youReOffline": "Kau offline",
+    "showingWhatSSavedOnThisDevice": "Menunjukkan apa yang disimpan pada perangkat ini.",
+    "backOnline": "Kembali online"
+  },
+  "useNotificationPostContent": {
+    "couldNotParseCollectionContent": "Tak bisa mengurai isi koleksi"
+  },
+  "usePassportAuth": {
+    "thisAccountIsLinkedToADifferentHomeserver": "Akun ini dihubungkan ke server rumah yang berbeda. Gunakan akun pementasan di situs ini.",
+    "authorizationFailedApproveEveryRequestedPermissionAndTry": "Otorisasi gagal. Segera minta izin untuk mencoba lagi.",
+    "approveWithTheAccountYouAreSignedIn": "Persetujuan dengan akun yang Anda tanda tangani.",
+    "signInFailedTryAgain": "Masuk gagal. Coba lagi.",
+    "signInWithGoogleIsNotAvailableRight": "Masuk dengan Google tidak tersedia sekarang."
+  },
+  "usePayToUnlock": {
+    "thePaymentWasNotCompletedYouCanTry": "Pembayaran belum selesai. Kau bisa coba lagi.",
+    "thePaymentFailedYouCanTryAgain": "Pembayaran gagal. Kau bisa coba lagi."
+  },
+  "usePost": {
+    "sessionExpiredPleaseSignIn": "Sesi berakhir. Silakan masuk",
+    "replyPosted": "Balasan yang diposting",
+    "postPublished": "Post diterbitkan",
+    "reposted": "Dipost",
+    "undo": "Batal",
+    "postUpdated": "Post diperbarui",
+    "articlesSupportOneCoverImage": "Artikel mendukung satu gambar sampul",
+    "articlesSupportUpToArticleAttachmentMaxFiles": "Artikel mendukung hingga {ARTICLE_ATTACHMENT_MAX_FILES} lampiran, termasuk lampiran yang disimpan dari versi sebelumnya. Hapus beberapa gambar untuk menghemat."
+  },
+  "usePostArticle": {
+    "couldNotParseArticleContent": "Tidak dapat membaca isi artikel",
+    "couldNotLoadCoverImage": "Tak bisa memuat gambar sampul"
+  },
+  "usePostInput": {
+    "articlesSupportOneCoverImageRemoveItFirst": "Artikel mendukung satu gambar sampul. Hapus dulu, atau jatuhkan gambar pada penyunting untuk menambahkannya secara inline.",
+    "couldNotInsertTheFileTryAgain": "Tak bisa memasukkan berkas. Coba lagi.",
+    "maximumAttachmentMaxFilesFilesAllowed": "Jumlah {ATTACHMENT_MAX_FILES} file yang diizinkan maksimal"
+  },
+  "usePostInputLock": {
+    "somethingWentWrongTryAgain": "Ada yang tidak beres. Coba lagi."
+  },
+  "usePostMenuActions": {
+    "copyPubky": "Salin pubky",
+    "copyLinkToPost": "Salin taut ke posting",
+    "copyTextOfPost": "Salin teks posting",
+    "userUnmuted": "Pengguna tidak di-mutasi",
+    "userMuted": "Pengguna dibungkam",
+    "couldNotUpdateMuteStatus": "Tak bisa memperbarui status bisu",
+    "reportPost": "Laporkan posting",
+    "editPost": "Sunting posting",
+    "deletePost": "Hapus posting",
+    "unfollowUsername": "Berhenti mengikuti {username}",
+    "followUsername": "Ikuti {username}",
+    "unmuteUsername": "Nonaktifkan suara {username}",
+    "muteUsername": "Aktifkan suara {username}"
+  },
+  "usePostSaveTargets": {
+    "failedToLoadCollections": "Gagal memuat koleksi.",
+    "postRemovedFromCollection": "Posting dihapus dari koleksi.",
+    "postAddedToCollection": "Post ditambahkan ke koleksi.",
+    "failedToUpdateCollection": "Gagal memperbarui koleksi.",
+    "collectionCreatedAndPostSaved": "Koleksi dibuat dan disimpan setelah disimpan.",
+    "failedToCreateCollection": "Gagal membuat koleksi."
+  },
+  "useProfileActions": {
+    "couldNotLoadProfileTryAgain": "Tak dapat memuat profil. Coba lagi.",
+    "couldNotUpdateStatusTryAgain": "Tak bisa memperbarui status. Coba lagi."
+  },
+  "useProfileForm": {
+    "profileUpdated": "Profil diperbarui",
+    "sessionExpiredPleaseSignIn": "Sesi berakhir. Silakan masuk",
+    "couldNotSaveProfile": "Tak bisa menyimpan profil",
+    "couldNotRefreshProfile": "Tak bisa menyegarkan profil",
+    "couldNotUpdateProfile": "Tak bisa memperbarui profil"
+  },
+  "useProfileMenuActions": {
+    "copyUserPubky": "Salin pubky pengguna",
+    "copyProfileLink": "Salin taut profil",
+    "userUnmuted": "Pengguna tidak di-mutasi",
+    "userMuted": "Pengguna dibungkam",
+    "couldNotUpdateMuteStatus": "Tak bisa memperbarui status bisu",
+    "unfollowUsername": "Berhenti mengikuti {username}",
+    "followUsername": "Ikuti {username}",
+    "unmuteUsername": "Nonaktifkan suara {username}",
+    "muteUsername": "Aktifkan suara {username}"
+  },
+  "useRemoveDeletedPost": {
+    "postRemovedFromBookmarks": "Post dihapus dari penanda",
+    "postRemovedFromCollection": "Posting dihapus dari koleksi.",
+    "couldNotRemoveBookmark": "Tak bisa menghapus bookmark",
+    "failedToUpdateCollection": "Gagal memperbarui koleksi.",
+    "removedFromBookmarksOnThisDeviceButSyncing": "Dihapus dari penanda pada perangkat ini, tapi pensinkronan gagal.",
+    "removedFromTheCollectionOnThisDeviceBut": "Dihapus dari koleksi pada perangkat ini, tapi pensinkronan gagal."
+  },
+  "useReorderCollection": {
+    "collectionOrderSaved": "Urutan koleksi disimpan",
+    "failedToSaveTheNewOrderPleaseTry": "Gagal menyimpan urutan baru. Silakan coba lagi."
+  },
+  "useReportPost": {
+    "couldNotLoadProfile": "Tak bisa memuat profil",
+    "couldNotSubmitReportTryAgain": "Tidak dapat mengirimkan laporan. Coba lagi."
+  },
+  "useRequireAuth": {
+    "couldNotRestoreYourSessionPleaseTryAgain": "Tidak dapat mengembalikan sesi anda. Silakan coba lagi."
+  },
+  "useSaveCreatedPostToTarget": {
+    "success": "Berhasil",
+    "postAddedToCollection": "Post ditambahkan ke koleksi.",
+    "signInToBookmarkPosts": "Masuk ke posting penanda taut",
+    "postSavedToBookmarks": "Post disimpan ke penanda taut",
+    "failedToUpdateCollection": "Gagal memperbarui koleksi.",
+    "couldNotAddBookmark": "Tak bisa menambah bookmark"
+  },
+  "useServiceWorkerUpdate": {
+    "updateAvailable": "Tersedia pemutakhiran",
+    "reloadToGetTheLatestVersion": "Isi ulang untuk mendapatkan versi terbaru.",
+    "reload": "Reload",
+    "reloadToUpdate": "Muat ulang ke pemutakhiran",
+    "updateInstalled": "Mutakhirkan terpasang",
+    "reloadToFinishUpdating": "Isi ulang untuk pemutakhiran.",
+    "reloadToFinishUpdating2": "Muat ulang untuk menyelesaikan pemutakhiran"
+  },
+  "useSignOut": {
+    "couldNotSignOutTryAgain": "Tidak bisa keluar. Coba lagi."
+  },
+  "useTagCache": {
+    "couldNotLoadMoreTags": "Tak bisa memuat lebih banyak tag"
+  },
+  "useUnlockedContent": {
+    "couldNotLoadAttachments": "Tak bisa memuat lampiran"
+  },
+  "DatabaseProvider": {
+    "closeOtherPubkyTabsThenRetry": "Tutup tab Pubky lainnya, lalu coba lagi."
+  },
+  "ErrorFallback": {
+    "somethingWentWrong": "Terjadi kesalahan",
+    "tryAgain": "Coba lagi"
+  },
+  "RouteGuardProvider": {
+    "thisKeyIsLinkedToADifferentHomeserver": "Kunci ini dihubungkan ke server rumah yang berbeda. Gunakan akun pementasan di situs ini.",
+    "loading": "Memuat...",
+    "redirecting": "Mengarahkan kembali..."
+  },
+  "ShowMoreReplies": {
+    "remaining": "{count, number} balasan lagi"
+  },
+  "CollectionCountBadge": {
+    "label": "{count, plural, other {postingan}}"
+  },
+  "TaggedAsHeadline": {
+    "headline": "Postingan dari orang yang diberi tag {tags} oleh jaringan saya"
+  },
+  "RelativeTime": {
+    "second": "{count} dtk",
+    "minute": "{count} mnt",
+    "hour": "{count} jam",
+    "day": "{count} hr",
+    "week": "{count} mgg",
+    "month": "{count} bln",
+    "year": "{count} thn"
+  },
+  "RouteEditProfileSettingsEditPage": {
+    "editProfileSettings": "Sunting Pengaturan Profil",
+    "editYourProfileOnPubkyApp": "Sunting profil Anda pada aplikasi pubky."
+  },
+  "RouteCollectionsUserIdPostIdPage": {
+    "thisCollectionHasBeenDeletedByItsAuthor": "Koleksi ini telah dihapus oleh pengarangnya.",
+    "usernameOnPubky": "{username} di Pubky"
+  },
+  "RouteOnboardingFollowPage": {
+    "followYourBestMatchesOnboarding": "Ikutilah Kecocokan Terbaik Anda - Di atas Papan",
+    "onboardingFollowYourBestMatchesPageOnPubky": "Onboarding mengikuti halaman pertandingan terbaik Anda pada aplikasi pubky."
+  },
+  "RouteOnboardingHumanPage": {
+    "fairAccessOnboarding": "Akses Fair - Onboarding",
+    "onboardingFairAccessPageOnPubkyApp": "Onboarding halaman akses adil di aplikasi pubky."
+  },
+  "RouteOnboardingInstallPage": {
+    "installOnboarding": "Instal - Onboarding",
+    "onboardingInstallPageOnPubkyApp": "Onboarding halaman instalasi di aplikasi pubky."
+  },
+  "RouteOnboardingJoinPage": {
+    "joinOnboarding": "Gabung - Onboarding",
+    "chooseHowToCreateYourPubkyOnPubky": "Pilih cara membuat minuman di aplikasi pubky."
+  },
+  "RouteOnboardingProfilePage": {
+    "profileOnboarding": "Profil - Onboarding",
+    "onboardingProfilePageOnPubkyApp": "Halaman pengaturan profil awal di aplikasi Pubky."
+  },
+  "RouteOnboardingScanPage": {
+    "scanOnboarding": "Pindai - Onboarding",
+    "onboardingScanPageOnPubkyApp": "Onboarding scan halaman di aplikasi pubky."
+  },
+  "RouteOnboardingTagsPage": {
+    "tagsOfInterestOnboarding": "Tag Minat - Onboarding",
+    "onboardingTagsOfInterestPageOnPubkyApp": "Onboarding tag dari halaman bunga pada aplikasi pubky."
+  },
+  "RoutePostUserIdPostIdPage": {
+    "usernameOnPubky": "{username} di Pubky"
+  },
+  "RouteProfilePubkyPage": {
+    "value1OnPubky": "{value1} di Pubky"
+  },
+  "RouteSharePage": {
+    "shareToPubky": "Berbagi ke Pubky",
+    "shareContentToPubkyApp": "Berbagi konten ke Pubky App."
+  },
+  "AvatarZoomModal": {
+    "nameSAvatarEnlarged": "Avatar {name} diperbesar",
+    "nameSAvatar": "Avatar {name}"
+  },
+  "LockTitle": {
+    "pubkyPubky": "pubky{pubky}"
+  },
+  "MobileHeader": {
+    "openRightPanel": "Buka panel kanan",
+    "joinPubky": "Bergabung dengan Pubky"
+  },
+  "NewPostsButton": {
+    "seeCountNewPost": "Lihat {count} postingan baru",
+    "seeCountNewPosts": "Lihat {count} postingan baru"
+  },
+  "PostHeaderUserInfo": {
+    "textStatus": "{text} status"
+  },
+  "PostTag": {
+    "labelTagCountPosts": "{label} tag ({count} postingan)",
+    "labelTag": "{label} tag",
+    "removeLabelTag": "Hapus tag {label}"
+  },
+  "PostTagPopoverWrapper": {
+    "showAllTaggerscountTaggers": "Tampilkan semua {taggersCount} pelabel"
+  },
+  "SearchRecentItem": {
+    "searchForQuery": "Cari {query}"
+  },
+  "SearchUserSuggestion": {
+    "userNameFormattedpubky": "Pengguna {name} ({formattedPubky})"
+  },
+  "TaggedItem": {
+    "showTaggersCountUsersWhoTagged": "Tampilkan {taggers_count} pengguna yang menandai"
+  },
+  "Toaster": {
+    "error": "Galat",
+    "ok": "OK"
+  },
+  "UserStats": {
+    "tags": "TAG",
+    "posts": "POST"
+  },
+  "CollectionBookmarkCard": {
+    "bookmarks": "Markah",
+    "everythingYouSavedForLater": "Semua yang kau simpan untuk nanti."
+  },
+  "DialogNewPost": {
+    "newPost": "Post Baru",
+    "titleDialog": "Dialog {title}"
+  },
+  "DialogRepost": {
+    "repost": "Posting ulang",
+    "titleDialog": "Dialog {title}"
+  },
+  "LegalDocument": {
+    "effectiveDateEffectivedate": "Tanggal Efektif: {effectiveDate}"
+  },
+  "NotificationGroupPostTitle": {
+    "untitledPost": "Pos tanpa judul"
+  },
+  "VisualTimelinePosts": {
+    "openPostPostid": "Buka postingan {postId}"
+  },
+  "useCopyToClipboard": {
+    "copiedToClipboard": "Disalin ke papan klip",
+    "pubkyCopiedToClipboard": "Pubky disalin ke papan klip",
+    "couldNotCopyToClipboard": "Tak bisa menyalin ke papan klip"
+  },
+  "useCreateInterestsFeed": {
+    "couldNotSaveYourInterestsFeedNameFeed": "Tidak dapat menyimpan feed {INTERESTS_FEED_NAME} Anda. Coba lagi."
+  },
+  "useHotTags": {
+    "failedToFetchHotTags": "Gagal mengambil tag panas"
+  },
+  "useMuteUser": {
+    "couldNotUpdateMuteStatus": "Tak bisa memperbarui status bisu"
+  },
+  "useProfileConnections": {
+    "failedToFetchConnections": "Gagal mengambil koneksi"
+  },
+  "useStreamPagination": {
+    "anUnknownErrorOccurred": "Terjadi galat yang tak dikenal."
+  },
+  "Navigation": {
+    "collections": "Koleksi",
+    "home": "Beranda",
+    "hot": "Populer",
+    "shop": "Toko",
+    "settings": "Pengaturan"
+  },
+  "NotificationSettings": {
+    "follow": "Pengikut baru",
+    "newFriend": "Teman baru",
+    "tagPost": "Seseorang tagged pos Anda",
+    "tagProfile": "Seseorang menandai profil Anda",
+    "mention": "Seseorang menyebutkan profilmu.",
+    "reply": "Jawaban baru untuk posting Anda",
+    "repost": "Repost baru ke posting Anda",
+    "postDeleted": "Seseorang menghapus posting Anda berinteraksi dengan",
+    "postEdited": "Seseorang mengedit posting Anda berinteraksi dengan"
+  },
+  "PrivacySettings": {
+    "showConfirm": "Tampilkan konfirmasi sebelum mengarahkan",
+    "blurCensored": "Kabur postingan atau gambar profil yang disensor",
+    "signOutInactive": "Daftarkan saya keluar ketika tidak aktif selama 5 menit",
+    "requirePin": "Perlu PIN ketika tidak aktif selama 5 menit",
+    "hideWhoToFollow": "Sembunyikan profil Anda dalam ''Siapa yang harus Diikuti''",
+    "hideActiveFriends": "Sembunyikan profil Anda dalam ''Aktif Friends''",
+    "hideSearch": "Sembunyikan profil Anda dalam hasil pencarian",
+    "neverShowPosts": "Jangan pernah tampilkan postingan dari orang yang tidak kau ikuti"
+  },
+  "ProfileNavigation": {
+    "collections": "Koleksi",
+    "unlocked": "Terbuka",
+    "posts": "Postingan",
+    "replies": "Balasan",
+    "tagged": "Ditandai",
+    "following": "Mengikuti",
+    "profile": "Profil",
+    "notifications": "Notifikasi",
+    "followers": "Pengikut",
+    "friends": "Teman"
+  },
+  "ProductCopy": {
+    "maxCharacters": "Karakter maksimal",
+    "youVeReachedTheMaximumLengthForThisPost": "Anda telah mencapai panjang maksimum untuk posting ini",
+    "yourPaymentWentThroughButTheContentCouldNot": "Pembayaranmu sudah lunas, tapi isinya tidak bisa dibuka. Tidak ada yang hilang coba lagi.",
+    "sessionExpiredPleaseSignIn": "Sesi berakhir. Silakan masuk",
+    "bitkitIsNotSetUpYetFinishTheSteps": "Bitkit belum siap. Selesaikan langkah-langkahnya, lalu coba lagi.",
+    "thePaymentCouldNotBeStartedTryAgainLater": "Pembayaran tidak bisa dimulai. Coba lagi nanti.",
+    "someAttachmentsReferenceFilesFromOutsideThisArticleRemove": "Beberapa lampiran berkas referensi dari luar artikel ini. Hapus mereka, atau masukkan file lagi sehingga mereka meng-upload segar.",
+    "sellYourContent": "Jual konten Anda",
+    "letPeoplePayToUnlockTheValueYouCreate": "Biarkan orang membayar untuk membuka nilai yang Anda buat. Tambahkan isi dulu, lalu ganti kunci.",
+    "allowPubkyPulseToStoreAnAnonymousIdIn": "Ijinkan Pulsa Pubky untuk menyimpan ID anonim dalam peramban ini dan ukur cara Anda menggunakan Pubky melintasi kunjungan, termasuk tampilan halaman, kesalahan, dan sistem yang Anda gunakan peramban dan operasi. Ini membantu kami memperbaiki aplikasi.",
+    "pubkyPulseIsOffButYourChoiceCouldNot": "Pubky Pulse tidak aktif, tetapi pilihan Anda tidak dapat disimpan. Silakan periksa pengaturan penyimpanan browser Anda.",
+    "tapTheButtonBelowToImportYourRecoveryPhrase": "Tekan tombol di bawah ini untuk mengimpor frase pemulihan Anda ke dalam Cincin Pubky untuk pengalaman yang lebih aman dan mudah masuk.",
+    "tapTheButtonBelowToExportYourPubkyAnd": "Tekan tombol di bawah ini untuk mengekspor pubky Anda dan impor ke Cincin Pubky untuk pengalaman masuk yang lebih aman dan mudah.",
+    "yourAccountNeedsAnUpdate": "Akun Anda perlu pembaruan",
+    "quickEasy": "Cepat & Mudah",
+    "useYourExistingSignInMethods": "Gunakan metode sign-in yang ada.",
+    "sovereignSecure": "Penguasa & Aman",
+    "unsupportedSetElsewhere": "Tidak didukung (set di tempat lain)",
+    "cardsAlsoAppliesOnMobileOtherLayoutsUseA": "Kartu juga berlaku pada ponsel. Tata letak lain menggunakan satu kolom pada mobile.",
+    "manageYourOwnKeys": "Kelola kunci Anda sendiri",
+    "takeFullControlOfYourPubky": "Ambil kendali penuh atas pubky Anda.",
+    "contents": "Isi"
+  },
+  "Validation": {
+    "labelIsRequired": "Label diperlukan",
+    "alphanumericOnly": "Hanya alfanumerik",
+    "linksMustStartWithHttpOrHttps": "Taut harus dimulai dengan http:// atau https://s",
+    "invalidUrl": "URL Tak Valid",
+    "thisNameIsReserved": "Nama ini direserve",
+    "avatarMustBeAnImageFile": "Avatar harus menjadi berkas gambar",
+    "pasteAPostUrl": "Tempelkan sebuah URL post.",
+    "enterAValidPostUrl": "Masukkan sebuah URL posting yang valid.",
+    "nameOfRightsOwnerIsRequired": "Nama pemilik hak diperlukan",
+    "originalContentUrlsAreRequired": "URL isi asli diperlukan",
+    "briefDescriptionIsRequired": "Perlu deskripsi singkat",
+    "infringingContentUrlIsRequired": "Diperlukan URL isi infruding",
+    "firstNameIsRequired": "Nama depan diperlukan",
+    "lastNameIsRequired": "Nama belakang diperlukan",
+    "emailIsRequired": "Email diperlukan",
+    "phoneNumberIsRequired": "Nomor telepon diperlukan",
+    "streetAddressIsRequired": "Alamat jalan diperlukan",
+    "countryIsRequired": "Negara diperlukan",
+    "cityIsRequired": "Kota diperlukan",
+    "stateProvinceIsRequired": "Perlu Negara Bagian/Provinsi",
+    "zipCodeIsRequired": "Kode Zip diperlukan",
+    "signatureIsRequired": "Perlu tanda tangan",
+    "collectionTitleIsRequired": "Judul koleksi diperlukan.",
+    "enterAPositiveAmountInSatsOrUsdWith": "Masukkan jumlah positif dalam sat atau USD dengan paling banyak dua tempat desimal.",
+    "expectedA52CharacterZBase32Pubky": "Diduga 52-character z-base-32 Pubky",
+    "expectedTrueOrFalse": "Diduga \"benar\" atau \"salah\"",
+    "expectedAPositiveInteger": "Diduga sebuah integer positif",
+    "expectedANumberBetween0And1": "Diduga sebuah nomor antara 0 dan 1",
+    "e2eLocksStubUrlMustNotBeSetIn": "URL stub E2E Locks tidak boleh diset dalam produksi"
+  },
+  "NotificationActions": {
+    "follow": "mengikuti Anda",
+    "new_friend": "sekarang menjadi teman Anda",
+    "tag_post": "menandai postingan Anda",
+    "tag_profile": "menandai profil Anda",
+    "reply": "menanggapi postingan Anda",
+    "repost": "memposting ulang postingan Anda",
+    "mention": "menyebut Anda dalam sebuah postingan",
+    "post_deleted": "dihapus postingan",
+    "post_edited": "mengedit postingan yang telah Anda berinteraksi",
+    "tag_post_collection": "menandai koleksi Anda",
+    "tag_post_long": "menandai artikel Anda",
+    "reply_collection": "menanggapi koleksi Anda",
+    "reply_long": "membalas artikel Anda",
+    "repost_collection": "memposting ulang koleksi Anda",
+    "repost_long": "memposting ulang artikel Anda",
+    "mention_collection": "menyebut Anda dalam sebuah koleksi",
+    "mention_long": "menyebut Anda dalam sebuah artikel",
+    "post_deleted_collection": "dihapus koleksi",
+    "post_deleted_long": "dihapus artikel",
+    "post_edited_collection": "telah memperbarui koleksi",
+    "post_edited_long": "telah memperbarui artikel",
+    "unknown": "Pemberitahuan baru",
+    "user": "Pengguna"
+  },
+  "ProfileSubmit": {
+    "saveProfile": "Simpan profil",
+    "continue": "Lanjutkan",
+    "saving": "Menyimpan...",
+    "uploadingAvatar": "Mengunggah avatar...",
+    "savingProfile": "Menyimpan profil...",
+    "tryAgain": "Coba lagi!"
+  },
+  "InterfaceText": {
+    "openRing": "1. Buka Pubky Ring dan ketuk “Add pubky”",
+    "chooseImport": "2. Pilih “Import pubky”",
+    "chooseImportOther": "2. Pilih “Import pubky”",
+    "scanOption": "3. Ketuk “Scan QR to import”",
+    "scanRecovery": "4. Pindai kode QR ini untuk mengimpor frasa pemulihan Anda",
+    "scanToImport": "3. Pindai kode QR ini untuk mengimpor",
+    "addImage": "Tambahkan gambar",
+    "imagePreview": "Pratinjau gambar",
+    "removeImage": "Hapus gambar",
+    "removeAttachment": "Hapus lampiran",
+    "appStore": "Unduh Bitkit di App Store",
+    "googlePlay": "Dapatkan Bitkit di Google Play",
+    "ringButton": "Lanjutkan dengan Pubky Ring",
+    "bitkitButton": "Lanjutkan dengan Bitkit",
+    "ringDescription": "Pubky Ring adalah pengelola kunci di ponsel untuk memberikan otorisasi ke layanan web dan aplikasi secara aman.",
+    "bitkitDescription": "Bitkit adalah dompet sederhana dan andal yang kuncinya Anda pegang sendiri. Bitkit juga berfungsi sebagai pengelola kunci untuk ekosistem Pubky."
+  }
+}

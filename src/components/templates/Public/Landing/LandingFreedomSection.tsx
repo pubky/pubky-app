@@ -2,6 +2,7 @@
 
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -19,44 +20,44 @@ const FEATURES: Array<{ key: string; backgroundImage: string; title: string; des
   {
     key: 'creation',
     backgroundImage: '/images/landing-experience1.png',
-    title: 'Create without limits',
-    description: 'Post anything: thoughts, articles, photos, videos, links. Your content starts with you, and stays with you.',
+    title: 'createWithoutLimits',
+    description: 'postAnythingThoughtsArticlesPhotosVid',
   },
   {
     key: 'browsing',
     backgroundImage: '/images/landing-experience2.png',
-    title: 'Browse your way',
-    description: 'Switch between layouts or change your reach to filter out the noise, and focus on what matters.',
+    title: 'browseYourWay',
+    description: 'switchBetweenLayoutsOrChangeYourReac',
   },
   {
     key: 'feeds',
     backgroundImage: '/images/landing-experience3.png',
-    title: 'Shape perspectives',
-    description: 'Build dynamic feeds that update in real time and stay saved as reusable perspectives.',
+    title: 'shapePerspectives',
+    description: 'buildDynamicFeedsThatUpdateInRealTi',
   },
   {
     key: 'tagging',
     backgroundImage: '/images/landing-experience4.webp',
-    title: 'Tag everything',
-    description: 'Tag posts, media, and profiles to add context, find better content, discover people, and react quickly.',
+    title: 'tagEverything',
+    description: 'tagPostsMediaAndProfilesToAddContex',
   },
   {
     key: 'collections',
     backgroundImage: '/images/landing-experience5.png',
-    title: 'Collect what matters',
-    description: 'Save posts worth keeping, curate your own ideas, and share your collections with others.',
+    title: 'collectWhatMatters',
+    description: 'savePostsWorthKeepingCurateYourOwnI',
   },
   {
     key: 'locks',
     backgroundImage: '/images/landing-experience6.webp',
-    title: 'Sell your content',
-    description: 'Put a price on your content with Pubky Locks. Let people pay to unlock the value you create.',
+    title: 'sellYourContent',
+    description: 'putAPriceOnYourContentWithPubkyLoc',
   },
   {
     key: 'market',
     backgroundImage: '/images/landing-experience7.webp',
-    title: 'Make a living',
-    description: 'Sell products on Pubky Market. Turn your key into a shop and connect directly with buyers.',
+    title: 'makeALiving',
+    description: 'sellProductsOnPubkyMarketTurnYourKe',
   },
 ];
 
@@ -94,6 +95,7 @@ function updateSlides(slides: Slides, action: SlideAction): Slides {
 }
 
 export function LandingFreedomSection() {
+  const ui = useTranslations('LandingFreedomSection');
   const sectionRef = useRef<HTMLElement>(null);
   const [slides, dispatch] = useReducer(updateSlides, { active: 0, artwork: null, loaded: [], failed: null });
   const activeSlide = slides.active;
@@ -142,16 +144,16 @@ export function LandingFreedomSection() {
       <Container size="container" className={cn('gap-10', CONTENT_GUTTER_CLASS)}>
         <Container className="mx-0 max-w-[760px] gap-5">
           <Typography as="span" size="xs" className="text-brand tracking-[1.2px] uppercase">
-            {'Built for freedom'}
+            {ui('builtForFreedom')}
           </Typography>
           <Heading level={2} size="xl" className="max-w-[680px] text-4xl sm:text-6xl lg:max-w-none lg:whitespace-nowrap">
-            {'You are '}
+            {ui('youAre') + ' '}
             <br className="sm:hidden" />
-            <span className="text-brand">{'the algorithm'}</span>
+            <span className="text-brand">{ui('theAlgorithm')}</span>
             {'.'}
           </Heading>
           <Typography size="md" className="max-w-[680px] text-muted-foreground sm:text-xl">
-            {'Nobody feeds you. Create, shape, and experience the web on your terms.'}
+            {ui('nobodyFeedsYouCreateShapeAndExperienceThe')}
           </Typography>
         </Container>
         <article className="relative min-h-[560px] overflow-hidden rounded-md bg-card/80 p-12 pb-80 shadow-sm backdrop-blur-sm md:min-h-[368px] md:pb-24">
@@ -199,10 +201,10 @@ export function LandingFreedomSection() {
                   aria-hidden={activeSlide !== index}
                 >
                   <Typography as="h3" size="lg" className="text-xl">
-                    {title}
+                    {ui(title)}
                   </Typography>
                   <Typography size="sm" className="mt-1 text-muted-foreground sm:text-base">
-                    {description}
+                    {ui(description)}
                   </Typography>
                 </div>
               ))}
@@ -211,14 +213,14 @@ export function LandingFreedomSection() {
           <div className="mt-4 md:absolute md:inset-x-12 md:bottom-10 md:z-10 md:mt-0">
             <div className="pl-12 md:ml-auto md:w-3/10 md:min-w-80">
               <div className="-mr-4 ml-5 flex items-center md:-mr-2">
-                <div role="group" aria-label="Slide navigation" className="relative z-10 -ml-2.25 flex w-42 shrink-0">
+                <div role="group" aria-label={ui('slideNavigation')} className="relative z-10 -ml-2.25 flex w-42 shrink-0">
                   {FEATURES.map(({ key, title }, index) => (
                     <Button
                       key={key}
                       overrideDefaults
                       type="button"
                       className="group/dot flex h-12 w-6 shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none"
-                      aria-label={`Go to slide ${index + 1}: ${title}`}
+                      aria-label={ui('goToSlideValue1Title', { value1: String(index + 1), title: ui(title) })}
                       aria-current={activeSlide === index ? 'true' : undefined}
                       onClick={() => {
                         dispatch({ type: 'select', index });
@@ -240,7 +242,7 @@ export function LandingFreedomSection() {
                   type="button"
                   className="absolute right-8 bottom-8 z-10 ml-auto flex size-12 shrink-0 cursor-pointer items-center justify-center text-brand transition-all duration-200 hover:scale-110 hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none md:static"
                   onClick={() => dispatch({ type: 'next' })}
-                  aria-label={'Next slide'}
+                  aria-label={ui('nextSlide')}
                 >
                   <ChevronRight className="size-10" strokeWidth={2.5} />
                 </Button>

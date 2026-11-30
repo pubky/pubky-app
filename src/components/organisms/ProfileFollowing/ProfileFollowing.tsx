@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
 import { NEXUS_USERS_PER_PAGE } from '@/config/nexus';
@@ -25,6 +26,7 @@ const LOAD_MORE_SKELETON_COUNT = 2;
  * Uses ProfileContext to get the target user's pubky.
  */
 export function ProfileFollowing() {
+  const ui = useTranslations('ProfileFollowing');
   // Get the profile pubky from context
   const { pubky } = useProfileContext();
   // Get the current logged-in user's pubky
@@ -55,7 +57,7 @@ export function ProfileFollowing() {
     return (
       <Container className="gap-4">
         <Heading level={5} size="lg" className="leading-normal font-light text-muted-foreground lg:hidden">
-          Following
+          {ui('following')}
         </Heading>
         <Container
           data-cy="profile-connections-list"
@@ -80,7 +82,7 @@ export function ProfileFollowing() {
   return (
     <Container className="gap-4">
       <Heading level={5} size="lg" className="leading-normal font-light text-muted-foreground lg:hidden">
-        Following {totalCount > 0 && `(${totalCount})`}
+        {ui('following')} {totalCount > 0 && `(${totalCount})`}
       </Heading>
       <Container
         data-cy="profile-connections-list"

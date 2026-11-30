@@ -3,6 +3,7 @@
 import { useRef } from 'react';
 import Image from 'next/image';
 import { CheckCircle, Circle, Loader2, RefreshCw } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { FooterLinks } from '@/atoms/FooterLinks/FooterLinks';
@@ -25,8 +26,6 @@ import { PageTitle } from '@/molecules/Page/Page';
 import { PassportMethodCard, PassportMethodSection } from '@/organisms/PassportMethodCard/PassportMethodCard';
 import { useSignInStore } from '@/stores/signIn/signIn.store';
 import type { SignInState } from '@/stores/signIn/signIn.types';
-
-const SOVEREIGN_METHOD_TITLE = 'Sovereign & Secure';
 
 // Step configuration for the progress display
 const SIGN_IN_STEPS = [
@@ -96,6 +95,8 @@ const SignInProgress = () => {
   );
 };
 export const SignInContent = () => {
+  const productText = useTranslations('ProductCopy');
+  const ui = useTranslations('SignIn');
   const {
     url,
     isLoading,
@@ -132,18 +133,18 @@ export const SignInContent = () => {
       <>
         <Loader2 className="size-5 animate-spin" />
         <Typography as="span" overrideDefaults aria-live="polite">
-          {isOpeningRing ? 'Opening Pubky Ring...' : 'Generating...'}
+          {isOpeningRing ? ui('openingPubkyRing') : ui('generating')}
         </Typography>
       </>
     ) : isExpired ? (
       <>
         <RefreshCw className="size-5" />
-        {'Click to reload'}
+        {ui('clickToReload')}
       </>
     ) : (
       <>
         <PubkyIcon className="size-5 text-foreground [&_path]:fill-current" aria-hidden="true" />
-        {'Continue with Pubky Ring'}
+        {ui('continueWithPubkyRing')}
       </>
     );
 
@@ -197,18 +198,18 @@ export const SignInContent = () => {
         <>
           <Loader2 className="size-5 animate-spin" />
           <Typography as="span" overrideDefaults aria-live="polite">
-            {isOpeningBitkit ? 'Opening Bitkit...' : 'Generating...'}
+            {isOpeningBitkit ? ui('openingBitkit') : ui('generating')}
           </Typography>
         </>
       ) : isExpired ? (
         <>
           <RefreshCw className="size-5" />
-          {'Click to reload'}
+          {ui('clickToReload')}
         </>
       ) : (
         <>
           <Bitkit className="size-5 translate-y-px" aria-hidden="true" />
-          {'Continue with Bitkit'}
+          {ui('continueWithBitkit')}
         </>
       )}
     </Button>
@@ -227,7 +228,7 @@ export const SignInContent = () => {
                 <Image
                   priority
                   src="/images/keyring.webp"
-                  alt="Lime Pubky keyring representing keys you control"
+                  alt={ui('limePubkyKeyringRepresentingKeysYouControl')}
                   width={192}
                   height={192}
                   className="size-48"
@@ -236,13 +237,13 @@ export const SignInContent = () => {
             >
               <Container className="gap-3">
                 <Typography as="h3" size="lg" className="leading-8">
-                  {SOVEREIGN_METHOD_TITLE}
+                  {productText('sovereignSecure')}
                 </Typography>
                 <Typography as="p" className="leading-6 text-secondary-foreground/80">
-                  {'Scan with '}
-                  <span className="text-brand">{'Pubky Ring'}</span>
-                  {' or '}
-                  <span className="text-brand">{'Bitkit'}</span>
+                  {ui('scanWith') + ' '}
+                  <span className="text-brand">{ui('pubkyRing')}</span>
+                  {' ' + ui('or') + ' '}
+                  <span className="text-brand">{ui('bitkit')}</span>
                   {'.'}
                 </Typography>
               </Container>
@@ -257,7 +258,7 @@ export const SignInContent = () => {
               <Image
                 priority
                 src="/images/scan.webp"
-                alt="Pubky Ring phone scanning a QR code"
+                alt={ui('pubkyRingPhoneScanningAQrCode')}
                 width={192}
                 height={192}
                 className="size-48"
@@ -276,7 +277,7 @@ export const SignInContent = () => {
           <Container className="gap-6" data-testid="sign-in-methods-mobile">
             <Container className="gap-4 rounded-md bg-card p-6" data-testid="sign-in-sovereign-card-mobile">
               <Typography as="h3" className="text-xl leading-7 font-bold">
-                {SOVEREIGN_METHOD_TITLE}
+                {productText('sovereignSecure')}
               </Typography>
               {mobileRingButton}
               {mobileBitkitButton}
@@ -286,7 +287,7 @@ export const SignInContent = () => {
         ) : (
           <ContentCard layout="column">
             <Container className="flex-col items-center justify-center gap-6">
-              <Image src="/images/logo-pubky-ring.svg" alt="Pubky Ring" width={137} height={30} />
+              <Image src="/images/logo-pubky-ring.svg" alt={ui('pubkyRing')} width={137} height={30} />
               {mobileRingButton}
               {mobileBitkitButton}
             </Container>
@@ -297,35 +298,37 @@ export const SignInContent = () => {
   );
 };
 export const SignInFooter = () => {
+  const ui = useTranslations('SignIn');
   const authUrlResolved = useSignInStore((state) => state.authUrlResolved);
   if (authUrlResolved) return null;
   return (
     <FooterLinks className="py-6">
-      {'Have a recovery phrase or encrypted file? Import it into '}
+      {ui('haveARecoveryPhraseOrEncryptedFileImport') + ' '}
       <Link href="https://pubkyring.app/" target="_blank" rel="noopener noreferrer">
-        {'Pubky Ring'}
+        {ui('pubkyRing')}
       </Link>
-      {' to sign in securely.'}
+      {' ' + ui('toSignInSecurely')}
     </FooterLinks>
   );
 };
 export const SignInHeader = ({ isPassportEnabled = false }: { isPassportEnabled?: boolean }) => {
+  const ui = useTranslations('SignIn');
   return (
     <PageHeader className="pt-0 md:pt-2">
       <PageTitle size="large">
-        {'Sign in to '}
-        <span className="block text-brand md:inline">{'Pubky.'}</span>
+        {ui('signInTo') + ' '}
+        <span className="block text-brand md:inline">{ui('pubky')}</span>
       </PageTitle>
       <PageSubtitle className="hidden md:block">
         {isPassportEnabled ? (
-          'Choose your preferred method to sign in.'
+          ui('chooseYourPreferredMethodToSignIn')
         ) : (
           <>
-            {'Authorize with '}
-            <span className="text-brand">{'Pubky Ring'}</span>
-            {' or '}
-            <span className="text-brand">{'Bitkit'}</span>
-            {' to sign in.'}
+            {ui('authorizeWith') + ' '}
+            <span className="text-brand">{ui('pubkyRing')}</span>
+            {' ' + ui('or') + ' '}
+            <span className="text-brand">{ui('bitkit')}</span>
+            {' ' + ui('toSignIn')}
           </>
         )}
       </PageSubtitle>
@@ -333,11 +336,12 @@ export const SignInHeader = ({ isPassportEnabled = false }: { isPassportEnabled?
   );
 };
 const SignInProgressHeader = () => {
+  const ui = useTranslations('SignIn');
   return (
     <PageHeader>
       <Logo className="py-6 lg:hidden" />
-      <PageTitle size="large">{'Signing in.'}</PageTitle>
-      <PageSubtitle>{'Please wait while your Pubky experience loads.'}</PageSubtitle>
+      <PageTitle size="large">{ui('signingIn')}</PageTitle>
+      <PageSubtitle>{ui('pleaseWaitWhileYourPubkyExperienceLoads')}</PageSubtitle>
     </PageHeader>
   );
 };

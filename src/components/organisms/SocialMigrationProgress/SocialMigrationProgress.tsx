@@ -1,6 +1,7 @@
 'use client';
 
 import { CheckCircle, Circle, Loader2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import type { Bucket, Phase } from 'pubky-social-migrator';
 import { Container } from '@/atoms/Container/Container';
 import { Progress } from '@/atoms/Progress/Progress';
@@ -61,6 +62,7 @@ const MIGRATING_STEP = STEPS.findIndex((step) => step.key === 'migrating');
 
 /** The steps and the object count of a social v1 migration run (ADR-0026); presentational, the template feeds it. */
 export function SocialMigrationProgress({ phase, pass, done, total, resumedFrom }: SocialMigrationProgressProps) {
+  const ui = useTranslations('SocialMigrationProgress');
   // The bar measures the copy pass alone, like the count beside it; the steps show the phases around it.
   const percent = phase === 'migrating' && total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null;
   return (
@@ -89,17 +91,17 @@ export function SocialMigrationProgress({ phase, pass, done, total, resumedFrom 
         })}
       </div>
       <div className="flex w-full max-w-sm flex-col gap-2">
-        <Progress value={percent} aria-label="Migration progress" />
+        <Progress value={percent} aria-label={ui('migrationProgress')} />
         <Typography as="p" size="sm" className="text-muted-foreground">
           {percent !== null
-            ? `${done} of ${total}`
+            ? ui('doneOfTotal', { done: String(done), total: String(total) })
             : stepIndex(phase) > MIGRATING_STEP
-              ? 'Finishing up...'
-              : 'Preparing...'}
+              ? ui('finishingUp')
+              : ui('preparing')}
         </Typography>
         {resumedFrom && (
           <Typography as="p" size="sm" className="text-muted-foreground">
-            Continuing from an earlier run
+            {ui('continuingFromAnEarlierRun')}
           </Typography>
         )}
       </div>

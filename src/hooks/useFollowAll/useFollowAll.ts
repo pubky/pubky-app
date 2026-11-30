@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { UserController } from '@/controllers/user/user';
 import { HttpMethod } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
@@ -33,6 +34,7 @@ function formatFollowAllSummary(followedCount: number, failedCount: number): str
  * always proceed to Finish.
  */
 export function useFollowAll({ onFollowStarted, onFollowFailed }: UseFollowAllOptions = {}): UseFollowAllResult {
+  const ui = useTranslations('useFollowAll');
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const [isRunning, setIsRunning] = useState(false);
   const [progress, setProgress] = useState<FollowAllProgress>(IDLE_PROGRESS);
@@ -80,7 +82,7 @@ export function useFollowAll({ onFollowStarted, onFollowFailed }: UseFollowAllOp
       }
 
       if (result.followed.length === 0) {
-        toast({ variant: 'error', description: 'Failed to follow suggested people' });
+        toast({ variant: 'error', description: ui('failedToFollowSuggestedPeople') });
       } else {
         toast({
           variant: result.failed.length > 0 ? 'warning' : 'default',

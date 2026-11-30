@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { ARTICLE_ATTACHMENT_MAX_FILES } from '@/config/posts';
 import { FileController } from '@/controllers/file/file';
 import { PostController } from '@/controllers/post/post';
@@ -83,10 +84,10 @@ function fileToLocalAttachment(file: File): InlineMediaLocalEntry {
  * ```
  */
 /** Copy for a body that references a file this composer session does not hold (and, on an edit, the post does not own). */
-const FOREIGN_INLINE_FILES_MESSAGE =
-  'Some attachments reference files from outside this article. Remove them, or insert the files again so they upload fresh.';
 
 export function usePost({ keepInlineMedia = false, active = true }: UsePostOptions = {}): UsePostReturn {
+  const productText = useTranslations('ProductCopy');
+  const ui = useTranslations('usePost');
   const [content, setContent] = useState('');
   const [tags, setTags] = useState<string[]>([]);
   const [attachments, setAttachments] = useState<File[]>([]);
@@ -134,7 +135,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
     // form's copy). Nothing here signs the user out or retries the write; the caller's draft is
     // left untouched.
     if (isAppError(error) && requiresLogin(error)) {
-      toast({ variant: 'error', description: 'Session expired. Please sign in.' });
+      toast({ variant: 'error', description: ui('sessionExpiredPleaseSignIn') });
       return;
     }
 
@@ -183,7 +184,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
     );
     if (!hasForeign) return false;
 
-    toast({ variant: 'error', description: FOREIGN_INLINE_FILES_MESSAGE });
+    toast({ variant: 'error', description: productText('someAttachmentsReferenceFilesFromOutsideThisArticleRemove') });
     return true;
   };
 
@@ -205,7 +206,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
     const inlineFiles = serialized.inlineUris.map((uri) => inlineMediaSession.getSessionFile(uri));
     if (inlineFiles.every((file) => file !== null)) return { ...serialized, inlineFiles };
 
-    toast({ variant: 'error', description: FOREIGN_INLINE_FILES_MESSAGE });
+    toast({ variant: 'error', description: productText('someAttachmentsReferenceFilesFromOutsideThisArticleRemove') });
     return null;
   };
 
@@ -289,7 +290,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
       setContent('');
       setTags([]);
       setAttachments([]);
-      toast({ title: 'Reply posted' });
+      toast({ title: ui('replyPosted') });
       onSuccess?.(createdPostId);
     } catch (err) {
       Logger.error('[usePost] Failed to submit reply:', err);
@@ -358,7 +359,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
       setIsArticle(false);
       setArticleTitle('');
       toast({
-        title: 'Post published',
+        title: ui('postPublished'),
       });
       onSuccess?.(createdPostId);
     } catch (err) {
@@ -392,8 +393,8 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
       setAttachments([]);
 
       toast({
-        title: successToastTitle ?? 'Reposted',
-        action: { label: 'Undo', altText: 'Undo', onClick: () => onUndo(createdPostId) },
+        title: successToastTitle ?? ui('reposted'),
+        action: { label: ui('undo'), altText: ui('undo'), onClick: () => onUndo(createdPostId) },
       });
 
       onSuccess?.(createdPostId);
@@ -484,7 +485,9 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
         if (serialized.inlineUris.length + preservedTail.length > ARTICLE_ATTACHMENT_MAX_FILES) {
           toast({
             variant: 'error',
-            description: `Articles support up to ${ARTICLE_ATTACHMENT_MAX_FILES} attachments, including attachments kept from previous versions. Remove some images to save.`,
+            description: ui('articlesSupportUpToArticleAttachmentMaxFiles', {
+              ARTICLE_ATTACHMENT_MAX_FILES: String(ARTICLE_ATTACHMENT_MAX_FILES),
+            }),
           });
           return;
         }
@@ -562,7 +565,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
       setArticleTitle('');
       setLockTitle('');
       toast({
-        title: 'Post updated',
+        title: ui('postUpdated'),
       });
       onSuccess?.(editPostId);
     } catch (err) {
@@ -609,7 +612,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
     if (isArticle && attachments.length > 0) {
       toast({
         variant: 'warning',
-        title: 'Articles support one cover image',
+        title: ui('articlesSupportOneCoverImage'),
       });
       setAttachments([]);
     }

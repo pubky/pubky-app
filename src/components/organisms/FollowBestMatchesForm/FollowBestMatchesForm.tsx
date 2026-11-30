@@ -4,6 +4,7 @@ import { useTransition } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Loader2, UserRoundPlus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES, ONBOARDING_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Card } from '@/atoms/Card/Card';
@@ -23,6 +24,7 @@ import { useOnboardingStore } from '@/stores/onboarding/onboarding.store';
 import { SuggestedUsersGridSkeleton } from './FollowBestMatchesForm.skeleton';
 
 export const FollowBestMatchesForm = () => {
+  const ui = useTranslations('FollowBestMatchesForm');
   const router = useRouter();
   const pubky = useAuthStore((state) => state.currentUserPubky);
   const markExperienceCompleted = useOnboardingStore((state) => state.markExperienceCompleted);
@@ -109,7 +111,7 @@ export const FollowBestMatchesForm = () => {
         <Container className="hidden w-full items-center justify-start lg:flex lg:max-w-64">
           <Image
             src="/images/best-matches.webp"
-            alt="Follow your best matches"
+            alt={ui('followYourBestMatches')}
             width={192}
             height={192}
             className="size-48"
@@ -121,7 +123,7 @@ export const FollowBestMatchesForm = () => {
         <Container className="w-full gap-6">
           <Container overrideDefaults className="flex flex-wrap items-center justify-between gap-3">
             <Heading level={3} size="xl" className="text-2xl">
-              {'Suggested people'}
+              {ui('suggestedPeople')}
             </Heading>
             {showFollowAll && (
               <Button
@@ -135,12 +137,15 @@ export const FollowBestMatchesForm = () => {
                 {isFollowingAll ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />
-                    {`Following ${progress.completed}/${progress.total}`}
+                    {ui('followingCompletedTotal', {
+                      completed: String(progress.completed),
+                      total: String(progress.total),
+                    })}
                   </>
                 ) : (
                   <>
                     <UserRoundPlus className="size-4" />
-                    {`Follow all (${unfollowedUsers.length})`}
+                    {ui('followAllLength', { length: String(unfollowedUsers.length) })}
                   </>
                 )}
               </Button>
@@ -151,9 +156,7 @@ export const FollowBestMatchesForm = () => {
             <SuggestedUsersGridSkeleton />
           ) : users.length === 0 ? (
             <Typography size="sm" className="font-normal text-muted-foreground" data-testid="suggested-people-empty">
-              {error
-                ? 'Suggestions are unavailable right now. You can still finish and explore.'
-                : 'No suggestions yet. You can still finish and explore.'}
+              {error ? ui('suggestionsAreUnavailableRightNowYouCanStill') : ui('noSuggestionsYetYouCanStillFinishAnd')}
             </Typography>
           ) : (
             <Container overrideDefaults className="grid gap-3 md:grid-cols-2" data-testid="suggested-people-grid">

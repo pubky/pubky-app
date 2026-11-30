@@ -60,5 +60,56 @@
         location.reload();
       });
     </script>
+    <script>
+      // This document is precached and must also work without React or a network request.
+      const copy = {
+  "en-US": [
+    "Offline - Pubky App",
+    "You're offline",
+    "Check your connection and try again.",
+    "Retry"
+  ],
+  "pt-BR": [
+    "Offline - Pubky App",
+    "Você está offline",
+    "Verifique sua conexão e tente novamente.",
+    "Tentar novamente"
+  ],
+  "pt-PT": [
+    "Sem ligação - Pubky App",
+    "Está sem ligação",
+    "Verifique a ligação e tente novamente.",
+    "Tentar novamente"
+  ],
+  "es": [
+    "Sin conexión - Pubky App",
+    "No tienes conexión",
+    "Comprueba tu conexión y vuelve a intentarlo.",
+    "Reintentar"
+  ],
+  "tr": [
+    "Çevrimdışı - Pubky App",
+    "Çevrimdışısınız",
+    "Bağlantınızı kontrol edip tekrar deneyin.",
+    "Tekrar dene"
+  ],
+  "id": [
+    "Luring - Pubky App",
+    "Anda sedang luring",
+    "Periksa koneksi Anda dan coba lagi.",
+    "Coba lagi"
+  ]
+};
+      const saved = document.cookie.split('; ').find((item) => item.startsWith('pubky-language='))?.split('=')[1];
+      const resolve = (tag) => Object.keys(copy).find((key) => key.toLowerCase() === tag.toLowerCase())
+        || ({ pt: 'pt-BR', en: 'en-US', tr: 'tr', id: 'id', es: 'es' })[tag.toLowerCase().split('-')[0]];
+      const locale = (Object.hasOwn(copy, saved) && saved) || navigator.languages.map(resolve).find(Boolean) || 'en-US';
+      const [title, heading, detail, retry] = copy[locale];
+      document.documentElement.lang = locale;
+      document.title = title;
+      document.querySelector('h1').textContent = heading;
+      document.querySelector('p').textContent = detail;
+      document.querySelector('button').textContent = retry;
+    </script>
   </body>
 </html>

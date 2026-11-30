@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/atoms/DropdownMenu/DropdownMenu';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/atoms/Sheet/Sheet';
@@ -18,6 +19,7 @@ import type { PostMenuActionsProps } from './PostMenuActions.types';
 import { PostMenuActionsContent } from './PostMenuActionsContent/PostMenuActionsContent';
 
 export function PostMenuActions({ postId, trigger }: PostMenuActionsProps) {
+  const ui = useTranslations('PostMenuActions');
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const [reportDialogOpen, setReportDialogOpen] = useState(false);
@@ -80,7 +82,7 @@ export function PostMenuActions({ postId, trigger }: PostMenuActionsProps) {
           <SheetTrigger asChild>{trigger}</SheetTrigger>
           <SheetContent side="bottom" onOpenAutoFocus={(e) => e.preventDefault()}>
             <SheetHeader>
-              <SheetTitle className="sr-only">{'Post Actions'}</SheetTitle>
+              <SheetTitle className="sr-only">{ui('postActions')}</SheetTitle>
             </SheetHeader>
             <Container overrideDefaults className="flex flex-col gap-2">
               <PostMenuActionsContent
@@ -127,11 +129,7 @@ export function PostMenuActions({ postId, trigger }: PostMenuActionsProps) {
         open={deleteConfirmOpen}
         onOpenChange={handleDeleteConfirmOpenChange}
         onConfirm={handleDeleteConfirm}
-        description={
-          postDetails?.lock
-            ? 'This action cannot be undone. The post and its locked content will be permanently deleted. Readers who already unlocked it keep their copy.'
-            : undefined
-        }
+        description={postDetails?.lock ? ui('thisActionCannotBeUndoneThePostAnd') : undefined}
         signInNotice={needsLocksSignIn ? 'Sign in to the Lock Server to delete this post.' : undefined}
         onSignIn={needsLocksSignIn ? () => setLocksSignInOpen(true) : undefined}
       />

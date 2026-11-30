@@ -1,24 +1,26 @@
 'use client';
 
 import { Tag } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { IllustratedEmptyState } from '../IllustratedEmptyState/IllustratedEmptyState';
 import { TagInput } from '../TagInput/TagInput';
 import type { TaggedEmptyProps } from './TaggedEmpty.types';
 
 export function TaggedEmpty({ onTagAdd }: TaggedEmptyProps) {
+  const ui = useTranslations('TaggedEmpty');
   return (
     <IllustratedEmptyState
       imageSrc="/images/tagged-empty-state.webp"
       imageAlt={'Tagged - Empty state'}
       icon={Tag}
-      title={'Discover who tagged you'}
+      title={ui('discoverWhoTaggedYou')}
       // The Tip hint starts on its own line in the design; a plain string newline
       // would be collapsed by HTML whitespace, so the break is explicit.
       subtitle={
         <>
-          No one has tagged you yet.
+          {ui('noOneHasTaggedYouYet')}
           <br />
-          Tip: You can add tags to your own profile too.
+          {ui('tipYouCanAddTagsToYourOwn')}
         </>
       }
     >

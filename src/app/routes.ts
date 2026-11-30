@@ -87,6 +87,7 @@ export enum SETTINGS_ROUTES {
   EDIT = '/settings/edit',
   NOTIFICATIONS = '/settings/notifications',
   APPEARANCE = '/settings/appearance',
+  LANGUAGE = '/settings/language',
   PRIVACY_SAFETY = '/settings/privacy-safety',
   MUTED_USERS = '/settings/muted-users',
   HELP = '/settings/help',
@@ -126,6 +127,8 @@ export const PUBLIC_ROUTES: string[] = [
   APP_ROUTES.PROFILE,
   // Copyright page should be accessible without authentication
   COPYRIGHT_ROUTES.COPYRIGHT,
+  // Language selection is available in Settings before sign-in.
+  SETTINGS_ROUTES.LANGUAGE,
   // The Terms of Service and Privacy Policy must open for anyone, in any auth state (app stores link to them).
   ...Object.values(LEGAL_ROUTES),
   // Sentry verification harness must be reachable without a session on preview deploys.

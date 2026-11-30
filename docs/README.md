@@ -52,7 +52,6 @@ Single source of truth for all project standards, conventions, and architectural
 
 | File                                      | Description                                                                                                                                                                                                    |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `migrations/2305-i18n-conflict-guide.md`  | Resolving branch conflicts against the i18n removal (delete after the open-PR wave clears)                                                                                                                     |
 | `migrations/2600-grant-auth-and-locks.md` | Grant-only authentication and the Locks integration: behaviour, SDK contract, release checks                                                                                                                   |
 | `migrations/social-v1.md`                 | The `pubky-social-specs` 1.x port: behaviour, decisions, the migration gate, Nexus `/v1`, compliance gate and dev-sync, rollout order and release checklist, QA matrix, local stack, reductions and follow-ups |
 

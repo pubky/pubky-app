@@ -1,4 +1,5 @@
 import { CircleHelp } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -18,6 +19,7 @@ const PASSPORT_README_URL = 'https://github.com/pubky/pubky-passport/blob/main/R
  * stays reachable by keyboard, and on touch devices.
  */
 export function PopoverGoogleSignIn({ className }: { className?: string }) {
+  const ui = useTranslations('PopoverGoogleSignIn');
   const appleEnabled = isPassportAppleEnabled();
   const points = [
     {
@@ -38,7 +40,7 @@ export function PopoverGoogleSignIn({ className }: { className?: string }) {
         <Button
           variant="ghost"
           size="icon"
-          aria-label={appleEnabled ? 'About signing in with Apple or Google' : 'About signing in with Google'}
+          aria-label={appleEnabled ? ui('aboutSigningInWithAppleOrGoogle') : ui('aboutSigningInWithGoogle')}
           data-cy="passport-google-help-btn"
           className={cn(
             'size-8 text-secondary-foreground/70 hover:bg-secondary-foreground/10 hover:text-foreground',
@@ -54,10 +56,10 @@ export function PopoverGoogleSignIn({ className }: { className?: string }) {
       >
         <Container className="gap-4">
           <Heading level={4} size="sm" className="text-popover-foreground">
-            {appleEnabled ? 'Sign in with Apple or Google' : 'Sign in with Google'}
+            {appleEnabled ? ui('signInWithAppleOrGoogle') : ui('signInWithGoogle')}
           </Heading>
           <Typography size="sm" className="text-muted-foreground">
-            {'Use an existing account to create or access your pubky with Pubky Passport.'}
+            {ui('useAnExistingAccountToCreateOrAccess')}
           </Typography>
           {points.map((point) => (
             <Typography key={point.term} size="sm" className="text-muted-foreground">
@@ -68,7 +70,7 @@ export function PopoverGoogleSignIn({ className }: { className?: string }) {
             </Typography>
           ))}
           <Link href={PASSPORT_README_URL} className="font-semibold">
-            {'Learn more'}
+            {ui('learnMore')}
           </Link>
         </Container>
       </PopoverContent>

@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { KeyRound, Loader2, RefreshCw } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { ONBOARDING_ROUTES, type OnboardingKeychain, parseOnboardingKeychain } from '@/app/routes';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -51,6 +52,7 @@ const useScanKeychain = (): OnboardingKeychain => {
 };
 
 export const ScanContent = () => {
+  const ui = useTranslations('Scan');
   const router = useRouter();
   const keychain = useScanKeychain();
   const inviteCode = useOnboardingStore((state) => state.inviteCode);
@@ -90,18 +92,18 @@ export const ScanContent = () => {
     <>
       <Loader2 className="size-4 animate-spin" />
       <Typography as="span" overrideDefaults aria-live="polite">
-        {isOpening ? openingLabel : 'Generating...'}
+        {isOpening ? openingLabel : ui('generating')}
       </Typography>
     </>
   ) : isExpired ? (
     <>
       <RefreshCw className="size-4" />
-      {'Click to reload'}
+      {ui('clickToReload')}
     </>
   ) : (
     <>
       <KeyRound className="size-4" />
-      {'Authorize & configure'}
+      {ui('authorizeConfigure')}
     </>
   );
   return (
@@ -114,7 +116,7 @@ export const ScanContent = () => {
             <Image
               priority
               src="/images/scan.webp"
-              alt={`${name} phone scanning a QR code`}
+              alt={ui('namePhoneScanningAQrCode', { name: String(name) })}
               width={192}
               height={192}
               className="size-48"
@@ -162,25 +164,26 @@ export const ScanContent = () => {
   );
 };
 export const ScanHeader = ({ isMobile, keychainName }: { isMobile: boolean; keychainName: string }) => {
+  const ui = useTranslations('Scan');
   return (
     <PageHeader>
       <PageTitle size="large">
         {isMobile ? (
           <>
-            {'Authorize '}
-            <span className="block text-brand">{'with keychain.'}</span>
+            {ui('authorize') + ' '}
+            <span className="block text-brand">{ui('withKeychain')}</span>
           </>
         ) : (
           <>
-            {'Scan QR '}
-            <span className="text-brand">{'with keychain.'}</span>
+            {ui('scanQr') + ' '}
+            <span className="text-brand">{ui('withKeychain')}</span>
           </>
         )}
       </PageTitle>
       <PageSubtitle>
         {isMobile
-          ? `Tap below to open ${keychainName} and automatically configure your pubky.`
-          : `Use ${keychainName} and follow the instructions below.`}
+          ? ui('tapBelowToOpenKeychainnameAndAutomaticallyConfigure', { keychainName: String(keychainName) })
+          : ui('useKeychainnameAndFollowTheInstructionsBelow', { keychainName: String(keychainName) })}
       </PageSubtitle>
     </PageHeader>
   );

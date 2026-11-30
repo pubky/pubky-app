@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Dialog, DialogContent, DialogDescription } from '@/atoms/Dialog/Dialog';
 import { EmojiPicker } from '../EmojiPicker/EmojiPicker';
@@ -19,6 +20,7 @@ export function EmojiPickerDialog({
   maxLength,
   currentInput,
 }: EmojiPickerDialogProps) {
+  const ui = useTranslations('EmojiPickerDialog');
   const handleEmojiSelect = (emoji: { native: string }) => {
     onEmojiSelect(emoji);
     onOpenChange(false);
@@ -41,7 +43,7 @@ export function EmojiPickerDialog({
         onWheel={(e) => e.stopPropagation()}
         onTouchMove={(e) => e.stopPropagation()}
       >
-        <DialogDescription className="sr-only">Select an emoji</DialogDescription>
+        <DialogDescription className="sr-only">{ui('selectAnEmoji')}</DialogDescription>
         <Container overrideDefaults={true} className="flex justify-center overflow-hidden">
           <Container overrideDefaults={true} className="w-full max-w-full overflow-hidden">
             <EmojiPicker onEmojiSelect={handleEmojiSelect} maxLength={maxLength} currentInput={currentInput} />

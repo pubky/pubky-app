@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES, getContentSearchUrl, getUserProfileUrl } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { CLICKABLE_TAGS_DEFAULT_MAX_LENGTH } from '@/config/tags';
@@ -22,6 +23,7 @@ import { useSearchStore } from '@/stores/search/search.store';
 import { SearchInputProps } from './SearchInput.types';
 
 export function SearchInput({ autoFocus = false }: SearchInputProps) {
+  const ui = useTranslations('SearchInput');
   const router = useRouter();
   const navigate = useShopNavigation();
   const pathname = usePathname();
@@ -152,7 +154,7 @@ export function SearchInput({ autoFocus = false }: SearchInputProps) {
       {hasSuggestions && (
         <SearchSuggestions
           id={suggestionsId}
-          aria-label="Search suggestions"
+          aria-label={ui('searchSuggestions')}
           hotTags={hotTags}
           hasInput={hasInput}
           isLoading={isAutocompleteLoading}

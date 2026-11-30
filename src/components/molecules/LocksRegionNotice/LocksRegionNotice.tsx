@@ -1,6 +1,7 @@
 'use client';
 
 import { Info } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import type { MouseEvent } from 'react';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -25,6 +26,7 @@ export function LocksRegionNotice({
   align = 'start',
   className,
 }: LocksRegionNoticeProps) {
+  const ui = useTranslations('LocksRegionNotice');
   const message =
     cause === 'unknown'
       ? "We can't tell where you are, so paid unlocks are paused."
@@ -55,7 +57,7 @@ export function LocksRegionNotice({
             variant="ghost"
             size="icon"
             className="size-6 text-muted-foreground"
-            aria-label={isIcon ? message : 'About this limit'}
+            aria-label={isIcon ? message : ui('aboutThisLimit')}
             data-testid="locks-region-notice-info"
           >
             <Info aria-hidden />

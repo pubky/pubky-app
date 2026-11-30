@@ -1,6 +1,7 @@
 'use client';
 
 import { File, Info, Trash2, X } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Avatar, AvatarFallback, AvatarImage } from '@/atoms/Avatar/Avatar';
 import { Button } from '@/atoms/Button/Button';
 import { Card } from '@/atoms/Card/Card';
@@ -21,6 +22,7 @@ import { DialogAddLink } from '../../DialogAddLink/DialogAddLink';
 import { DialogCropImage } from '../../DialogCropImage/DialogCropImage';
 
 export const EditProfileForm = () => {
+  const ui = useTranslations('EditProfileForm');
   const { userDetails, currentUserPubky } = useCurrentUserProfile();
   const { state, errors, handlers, cropDialog, fileInputRef, isSubmitDisabled } = useProfileForm({
     mode: 'edit',
@@ -50,15 +52,13 @@ export const EditProfileForm = () => {
             <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
             <Container className="flex-1 gap-1">
               {state.migrationNotice.profileImage > 0 && (
-                <Typography size="sm">
-                  {'Your profile picture could not be carried over by the account update. Set it again.'}
-                </Typography>
+                <Typography size="sm">{ui('yourProfilePictureCouldNotBeCarriedOver')}</Typography>
               )}
               {state.migrationNotice.profileLinks > 0 && (
                 <Typography size="sm">
                   {state.migrationNotice.profileLinks === 1
-                    ? 'One of your profile links could not be carried over. Check your links.'
-                    : 'Some of your profile links could not be carried over. Check your links.'}
+                    ? ui('oneOfYourProfileLinksCouldNotBe')
+                    : ui('someOfYourProfileLinksCouldNotBe')}
                 </Typography>
               )}
             </Container>
@@ -66,7 +66,7 @@ export const EditProfileForm = () => {
               variant="ghost"
               size="icon"
               className="size-6 text-muted-foreground"
-              aria-label={'Dismiss'}
+              aria-label={ui('dismiss')}
               data-testid="edit-profile-migration-notice-dismiss"
               onClick={handlers.handleDismissMigrationNotice}
             >
@@ -79,16 +79,16 @@ export const EditProfileForm = () => {
           <Container className="w-full gap-6">
             <Container className="gap-3">
               <Heading level={3} size="xl" className="text-2xl">
-                {'Profile'}
+                {ui('profile')}
               </Heading>
             </Container>
 
             <Container className="gap-6">
               <Container className="gap-2">
-                <Label className="text-xs font-medium tracking-wide text-muted-foreground">{'NAME*'}</Label>
+                <Label className="text-xs font-medium tracking-wide text-muted-foreground">{ui('name')}</Label>
                 <InputField
                   id="profile-name-input"
-                  placeholder={'Enter your name'}
+                  placeholder={ui('enterYourName')}
                   variant="dashed"
                   value={state.name}
                   onChange={(e) => handlers.setName(e.target.value)}
@@ -99,10 +99,10 @@ export const EditProfileForm = () => {
               </Container>
 
               <Container className="gap-2">
-                <Label className="text-xs font-medium tracking-wide text-muted-foreground">{'BIO'}</Label>
+                <Label className="text-xs font-medium tracking-wide text-muted-foreground">{ui('bio')}</Label>
                 <TextareaField
                   id="profile-bio-input"
-                  placeholder={'Tell a bit about yourself.'}
+                  placeholder={ui('tellABitAboutYourself')}
                   value={state.bio}
                   variant="dashed"
                   rows={40}
@@ -119,7 +119,7 @@ export const EditProfileForm = () => {
           <Container className="mt-6 w-full gap-6 lg:mt-0">
             <Container className="gap-3">
               <Heading level={3} size="xl" className="text-2xl">
-                {'Links'}
+                {ui('links')}
               </Heading>
             </Container>
 
@@ -132,7 +132,7 @@ export const EditProfileForm = () => {
                   <InputField
                     id={`profile-links-input-${index}`}
                     dataCy={`edit-profile-link-${link.label.toLowerCase()}-input`}
-                    placeholder={link.label.toUpperCase().includes('TWITTER') ? '@user' : 'https://'}
+                    placeholder={link.label.toUpperCase().includes('TWITTER') ? ui('user') : 'https://'}
                     value={link.url}
                     variant="dashed"
                     onChange={(e) => {
@@ -178,7 +178,7 @@ export const EditProfileForm = () => {
           <Container className="mt-6 w-full gap-6 lg:mt-0">
             <Container className="gap-3 md:text-center">
               <Heading level={3} size="xl" className="text-2xl">
-                {'Avatar'}
+                {ui('avatar')}
               </Heading>
             </Container>
 
@@ -188,12 +188,16 @@ export const EditProfileForm = () => {
                 className="h-48 w-48 cursor-pointer bg-muted"
                 onClick={handlers.handleChooseFileClick}
                 role="button"
-                aria-label={'Choose avatar image'}
+                aria-label={ui('chooseAvatarImage')}
               >
                 {state.avatarPreview ? (
                   <AvatarImage
                     src={state.avatarPreview}
-                    alt={state.avatarFile ? `Selected avatar preview: ${state.avatarFile.name}` : 'Current avatar'}
+                    alt={
+                      state.avatarFile
+                        ? ui('selectedAvatarPreviewName', { name: String(state.avatarFile.name) })
+                        : ui('currentAvatar')
+                    }
                   />
                 ) : (
                   <AvatarFallback className="overflow-hidden border-none text-4xl">
@@ -221,14 +225,14 @@ export const EditProfileForm = () => {
                   <>
                     <Trash2 className="h-4 w-4" />
                     <Typography as="span" overrideDefaults>
-                      {'Delete'}
+                      {ui('delete')}
                     </Typography>
                   </>
                 ) : (
                   <>
                     <File className="h-4 w-4" />
                     <Typography as="span" overrideDefaults>
-                      {'Choose file'}
+                      {ui('chooseFile')}
                     </Typography>
                   </>
                 )}
@@ -252,7 +256,7 @@ export const EditProfileForm = () => {
             className="rounded-full px-8"
             data-cy="edit-profile-cancel-btn"
           >
-            {'Cancel'}
+            {ui('cancel')}
           </Button>
           <Button
             size="lg"

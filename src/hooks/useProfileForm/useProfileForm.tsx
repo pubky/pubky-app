@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { z } from 'zod';
 import { ONBOARDING_ROUTES, PROFILE_ROUTES, SETTINGS_ROUTES } from '@/app/routes';
 import { USER_BIO_MAX_LENGTH, USER_NAME_MAX_LENGTH, USER_NAME_MIN_LENGTH } from '@/config/user';
@@ -23,9 +24,8 @@ import { profileLinkUrlSchema, type UiUserSchema, UserValidator } from '@/pipes/
 import type { NexusUserDetails } from '@/services/nexus/nexus.types';
 import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
 import {
-  PROFILE_SUBMIT_TEXT,
   type ProfileLink,
-  type SubmitText,
+  type ProfileSubmitPhase,
   type UseProfileFormProps,
   type UseProfileFormReturn,
 } from './useProfileForm.types';
@@ -97,13 +97,14 @@ function getProfileChanges(
 }
 
 export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn {
+  const ui = useTranslations('useProfileForm');
+  const submitLabel = useTranslations('ProfileSubmit');
   const { mode, pubky } = props;
   // Extract userDetails for edit mode to avoid object reference issues in useEffect
   const userDetails = props.mode === 'edit' ? props.userDetails : undefined;
   const editRedirectTo = props.mode === 'edit' ? props.redirectTo : undefined;
   const setShowWelcomeDialog = props.mode === 'create' ? props.setShowWelcomeDialog : undefined;
-  const idleSubmitText =
-    mode === 'create' || editRedirectTo ? PROFILE_SUBMIT_TEXT.continue : PROFILE_SUBMIT_TEXT.saveProfile;
+  const idleSubmitText = mode === 'create' || editRedirectTo ? 'continue' : 'saveProfile';
 
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -125,7 +126,7 @@ export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn
   // of dropping it the moment the save completes.
   const [isNavigating, startNavigation] = useTransition();
   const [isLoading, setIsLoading] = useState(mode === 'edit');
-  const [submitText, setSubmitText] = useState<SubmitText>(idleSubmitText);
+  const [submitText, setSubmitText] = useState<ProfileSubmitPhase>(idleSubmitText);
 
   // Edit mode specific state
   const [avatarChanged, setAvatarChanged] = useState(false);
@@ -369,7 +370,7 @@ export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn
     if (inFlight.current) return;
     inFlight.current = true;
     setIsSaving(true);
-    setSubmitText(PROFILE_SUBMIT_TEXT.saving);
+    setSubmitText('saving');
 
     try {
       if (!(await waitForAuth())) {
@@ -396,10 +397,10 @@ export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn
         }
       } else if (avatarChanged) {
         if (avatarFile) {
-          setSubmitText(PROFILE_SUBMIT_TEXT.uploadingAvatar);
+          setSubmitText('uploadingAvatar');
           const uploadedImage = await FileController.commitCreate({ file: avatarFile, pubky });
           if (!uploadedImage) {
-            setSubmitText(PROFILE_SUBMIT_TEXT.tryAgain);
+            setSubmitText('tryAgain');
             return;
           }
           changes.image = uploadedImage;
@@ -408,12 +409,12 @@ export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn
         }
       }
 
-      setSubmitText(PROFILE_SUBMIT_TEXT.savingProfile);
+      setSubmitText('savingProfile');
 
       if (mode === 'create') {
         await ProfileController.commitCreate({ profile: user, image: avatarAttachment?.media.url ?? null, pubky });
         if (avatarAttachment) {
-          setSubmitText(PROFILE_SUBMIT_TEXT.uploadingAvatar);
+          setSubmitText('uploadingAvatar');
           await FileController.commitCreateAttachment({ fileAttachment: avatarAttachment });
         }
         // Store a NEW blob URL globally so all avatar components show the new avatar instantly
@@ -446,7 +447,7 @@ export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn
           }
         }
         toast({
-          title: 'Profile updated',
+          title: ui('profileUpdated'),
         });
         startNavigation(() => {
           router.push(editRedirectTo ?? PROFILE_ROUTES.PROFILE);
@@ -455,7 +456,7 @@ export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn
     } catch (error) {
       const sizeLimitMessage = getImageUploadSizeLimitToastMessage(error);
       if (sizeLimitMessage) {
-        setSubmitText(PROFILE_SUBMIT_TEXT.tryAgain);
+        setSubmitText('tryAgain');
         toast({
           variant: 'error',
           description: sizeLimitMessage,
@@ -467,10 +468,10 @@ export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn
         // Handle session expiration - user needs to re-authenticate
         if (requiresLogin(error)) {
           Logger.error('Session expired while saving profile', error);
-          setSubmitText(PROFILE_SUBMIT_TEXT.tryAgain);
+          setSubmitText('tryAgain');
           toast({
             variant: 'error',
-            description: 'Session expired. Please sign in.',
+            description: ui('sessionExpiredPleaseSignIn'),
           });
           return;
         }
@@ -478,10 +479,10 @@ export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn
         // Handle auth errors from homeserver
         if (isAuthError(error)) {
           Logger.error('Failed to save profile in Homeserver', error);
-          setSubmitText(PROFILE_SUBMIT_TEXT.tryAgain);
+          setSubmitText('tryAgain');
           toast({
             variant: 'error',
-            description: 'Could not save profile',
+            description: ui('couldNotSaveProfile'),
           });
           return;
         }
@@ -504,10 +505,10 @@ export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn
         }
       }
 
-      setSubmitText(PROFILE_SUBMIT_TEXT.tryAgain);
+      setSubmitText('tryAgain');
       toast({
         variant: 'error',
-        description: mode === 'create' ? 'Could not refresh profile' : 'Could not update profile',
+        description: mode === 'create' ? ui('couldNotRefreshProfile') : ui('couldNotUpdateProfile'),
       });
     } finally {
       inFlight.current = false;
@@ -528,6 +529,7 @@ export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn
     hasMigrationNotice,
     setShowWelcomeDialog,
     router,
+    ui,
   ]);
 
   const handleCancel = useCallback(() => {
@@ -560,7 +562,7 @@ export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn
       avatarPreview,
       isSaving: isSaving || isNavigating,
       isLoading,
-      submitText,
+      submitText: submitLabel(submitText),
       migrationNotice,
     },
     errors: {

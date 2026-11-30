@@ -5,12 +5,14 @@ import * as Sentry from '@sentry/nextjs';
 import { Pulse } from '@synonymdev/pubky-pulse-web';
 import { APP_VERSION } from '@/config/app';
 import { PAGE_GUTTER_CLASS } from '@/config/layoutClasses';
+import { useFallbackDocument } from '@/i18n/fallback-document';
 import { claimStaleChunkReload, isChunkLoadError } from '@/libs/chunk-load/chunkLoadRecovery';
 import { AppError } from '@/libs/error/error';
 import { Logger } from '@/libs/logger/logger';
 import { cn } from '@/libs/utils/utils';
 
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  const documentCopy = useFallbackDocument();
   useEffect(() => {
     // A chunk the previous build served is gone after a deploy. Reload once to pick up the current
     // build; the reload is a breadcrumb rather than an error because it is expected and self-heals,
@@ -37,7 +39,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
   }, [error]);
 
   return (
-    <html lang="en" dir="ltr">
+    <html lang={documentCopy.locale} dir="ltr">
       <body className="bg-background text-foreground antialiased">
         <main
           className={cn(
@@ -45,14 +47,14 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
             PAGE_GUTTER_CLASS,
           )}
         >
-          <h1 className="m-0 text-[28px] leading-[1.2] font-semibold">Something went wrong</h1>
-          <p className="mt-3 mb-0 text-destructive">{error.message || 'Unexpected error occurred.'}</p>
+          <h1 className="m-0 text-[28px] leading-[1.2] font-semibold">{documentCopy.heading}</h1>
+          <p className="mt-3 mb-0 text-destructive">{error.message || documentCopy.detail}</p>
           <button
             type="button"
             onClick={reset}
             className="mt-5 cursor-pointer rounded-full border border-border bg-secondary px-4 py-2 font-semibold text-foreground"
           >
-            Try again
+            {documentCopy.retry}
           </button>
         </main>
       </body>

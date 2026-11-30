@@ -1,15 +1,17 @@
 'use client';
 
-import { zodResolver } from '@hookform/resolvers/zod';
+import { useTranslations } from 'next-intl';
 import { type FieldErrors, useForm } from 'react-hook-form';
+import { useLocalizedFormResolver } from '@/i18n/useLocalizedFormResolver';
 import { postJson } from '@/libs/api/client-request';
 import { toast } from '@/molecules/Toaster/toast';
 import { COPYRIGHT_ROLES, copyrightFormDefaultValues } from './useCopyrightForm.constants';
 import { type CopyrightFormData, copyrightFormSchema } from './useCopyrightForm.types';
 
 export function useCopyrightForm() {
+  const ui = useTranslations('useCopyrightForm');
   const form = useForm<CopyrightFormData>({
-    resolver: zodResolver(copyrightFormSchema),
+    resolver: useLocalizedFormResolver(copyrightFormSchema),
     defaultValues: copyrightFormDefaultValues,
     mode: 'onBlur',
   });
@@ -24,11 +26,11 @@ export function useCopyrightForm() {
       });
 
       form.reset();
-      toast({ title: 'Request sent' });
+      toast({ title: ui('requestSent') });
     } catch (error) {
       toast({
         variant: 'error',
-        description: error instanceof Error ? error.message : 'Could not send request',
+        description: error instanceof Error ? error.message : ui('couldNotSendRequest'),
       });
     }
   };

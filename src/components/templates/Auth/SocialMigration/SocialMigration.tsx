@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { AUTH_ROUTES, ROOT_ROUTES } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { PageHeader } from '@/atoms/PageHeader/PageHeader';
@@ -41,8 +42,6 @@ import type {
 
 // Same bottom-inset rule as the logout page: `.onboarding-nav` supplies the mobile inset.
 const NAV_CLASSNAME = 'pb-0 lg:pb-6';
-
-const UPDATE_TITLE = 'Your account needs an update';
 
 const SIGNED_OUT_COPY: Record<SocialMigrationSignedOutNotice['reason'], string> = {
   'pre-migration-grant':
@@ -134,6 +133,8 @@ function Waiting({ title, subtitle }: { title: string; subtitle?: string }) {
  * signed out here (D2), after the backup prompt when the browser key was never backed up.
  */
 export function SocialMigration() {
+  const productText = useTranslations('ProductCopy');
+  const ui = useTranslations('SocialMigration');
   const router = useRouter();
   const stage = useSocialMigrationStore((state) => state.stage);
   const reason = useSocialMigrationStore((state) => state.reason);
@@ -237,26 +238,22 @@ export function SocialMigration() {
       if (isWrongEnvironmentHomeserverError(error))
         toast({
           variant: 'error',
-          description: 'This key is linked to a different homeserver. Use a staging account on this site.',
+          description: ui('thisKeyIsLinkedToADifferentHomeserver'),
         });
     });
   };
 
   let content: React.ReactNode;
   if (!isHydrated) {
-    content = <Waiting title={UPDATE_TITLE} subtitle="Checking your account." />;
+    content = <Waiting title={productText('yourAccountNeedsAnUpdate')} subtitle={ui('checkingYourAccount')} />;
   } else if (isReauth && hasAccount && !isLoggingOut && needsBackup) {
     // No way out but the backup: the account is held, so a Homepage button would bounce back here, and a sign-out
     // from /logout would only ask for the backup again. Done confirms it and the sign-out follows.
     content = (
       <Container className="gap-6">
         <PageHeader>
-          <PageTitle size="large">Back up your key before continuing</PageTitle>
-          <PageSubtitle>
-            Pubky.app moved to a new data format, so you have to sign in again with the new permissions. Your recovery
-            key is still saved only in this browser: back it up first. If you already have a backup, choose Done to
-            confirm and sign out.
-          </PageSubtitle>
+          <PageTitle size="large">{ui('backUpYourKeyBeforeContinuing')}</PageTitle>
+          <PageSubtitle>{ui('pubkyAppMovedToANewDataFormat')}</PageSubtitle>
         </PageHeader>
         <AlertBackup />
       </Container>
@@ -265,7 +262,7 @@ export function SocialMigration() {
     // The failed logout reset the gate to idle; a run the gate starts after it shows its own screen instead.
     content = (
       <>
-        <Screen title="We couldn't sign you out yet" subtitle="Please try again to finish signing out securely." />
+        <Screen title={ui('weCouldnTSignYouOutYet')} subtitle={ui('pleaseTryAgainToFinishSigningOutSecurely')} />
         <Navigation
           id="social-migration-logout-error-navigation"
           backText="Homepage"
@@ -276,7 +273,7 @@ export function SocialMigration() {
       </>
     );
   } else if ((isReauth && hasAccount) || isLoggingOut) {
-    content = <Waiting title={UPDATE_TITLE} subtitle={SIGNING_OUT_COPY[signingOutReason]} />;
+    content = <Waiting title={productText('yourAccountNeedsAnUpdate')} subtitle={SIGNING_OUT_COPY[signingOutReason]} />;
   } else if (!hasAccount || (failedRestore && restoreStatus === 'reauth-required')) {
     // The notice explains a forced sign-out; without one, a lost grant explains itself and a guest gets the default.
     const subtitle = notice
@@ -286,7 +283,7 @@ export function SocialMigration() {
         : SIGNED_OUT_COPY['pre-migration-grant'];
     content = (
       <>
-        <Screen title={UPDATE_TITLE} subtitle={subtitle} />
+        <Screen title={productText('yourAccountNeedsAnUpdate')} subtitle={subtitle} />
         <Navigation
           id="social-migration-signed-out-navigation"
           backText="Homepage"
@@ -299,10 +296,7 @@ export function SocialMigration() {
   } else if (failedRestore) {
     content = (
       <>
-        <Screen
-          title="We couldn't reach your homeserver"
-          subtitle="Your account stays on this device. Check your connection, then retry to continue the update."
-        />
+        <Screen title={ui('weCouldnTReachYourHomeserver')} subtitle={ui('yourAccountStaysOnThisDeviceCheckYour')} />
         <Navigation
           id="social-migration-restore-error-navigation"
           backText="Homepage"
@@ -315,10 +309,7 @@ export function SocialMigration() {
   } else if (stage === 'confirm') {
     content = (
       <>
-        <Screen
-          title={UPDATE_TITLE}
-          subtitle="Pubky.app moved to a new data format. We will copy your posts, tags, follows and media to it. This can take a few minutes, longer if you have a lot of media. Keep this tab open and stay connected until it finishes."
-        />
+        <Screen title={productText('yourAccountNeedsAnUpdate')} subtitle={ui('pubkyAppMovedToANewDataFormat2')} />
         <Navigation
           id="social-migration-confirm-navigation"
           backText="Sign out"
@@ -330,17 +321,14 @@ export function SocialMigration() {
     );
   } else if (stage === 'waiting-for-tab') {
     content = (
-      <Waiting
-        title="Another tab is updating your account"
-        subtitle="Keep that tab open. This page continues when it finishes."
-      />
+      <Waiting title={ui('anotherTabIsUpdatingYourAccount')} subtitle={ui('keepThatTabOpenThisPageContinuesWhen')} />
     );
   } else if (stage === 'blocked' && reason === 'quota') {
     content = (
       <>
         <Screen
-          title="Your homeserver is out of space"
-          subtitle={`About ${describeNeedBytes(needBytes)} more is needed for your media. Free up space or contact your homeserver operator, then retry.`}
+          title={ui('yourHomeserverIsOutOfSpace')}
+          subtitle={ui('aboutValue1MoreIsNeededForYourMedia', { value1: String(describeNeedBytes(needBytes)) })}
         />
         <Navigation
           id="social-migration-blocked-navigation"
@@ -379,7 +367,7 @@ export function SocialMigration() {
     ].filter((sentence): sentence is string => typeof sentence === 'string');
     content = (
       <>
-        <Screen title="Your account is up to date" subtitle={sentences.join(' ')} />
+        <Screen title={ui('yourAccountIsUpToDate')} subtitle={sentences.join(' ')} />
         <Navigation
           id="social-migration-summary-navigation"
           hiddenBackButton
@@ -389,13 +377,10 @@ export function SocialMigration() {
       </>
     );
   } else if (isChecking) {
-    content = <Waiting title="Checking your account" />;
+    content = <Waiting title={ui('checkingYourAccount2')} />;
   } else {
     content = (
-      <Screen
-        title="Updating your account"
-        subtitle="Copying your posts, tags, follows and media to the new format. Do not close this tab."
-      >
+      <Screen title={ui('updatingYourAccount')} subtitle={ui('copyingYourPostsTagsFollowsAndMediaTo')}>
         <ContentCard layout="column">
           <SocialMigrationProgress phase={phase} pass={pass} done={done} total={total} resumedFrom={resumedFrom} />
         </ContentCard>

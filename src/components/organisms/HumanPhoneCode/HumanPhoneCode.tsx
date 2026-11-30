@@ -1,6 +1,7 @@
 'use client';
 import React, { useState } from 'react';
 import { ArrowRight, RefreshCcw } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Image } from '@/atoms/Image/Image';
@@ -16,6 +17,7 @@ import { toast } from '@/molecules/Toaster/toast';
 import type { HumanPhoneCodeProps } from './HumanPhoneCode.types';
 
 export const HumanPhoneCode = ({ phoneNumber, onBack, onSuccess }: HumanPhoneCodeProps) => {
+  const ui = useTranslations('HumanPhoneCode');
   const [code, setCode] = useState<string[]>(['', '', '', '', '', '']);
   const [isVerifyingCode, setIsVerifyingCode] = useState(false);
   const [resendTimer, setResendTimer] = useState<number>(60);
@@ -43,20 +45,20 @@ export const HumanPhoneCode = ({ phoneNumber, onBack, onSuccess }: HumanPhoneCod
       });
       if (result.valid && result.signupCode) {
         toast({
-          title: 'Verification code valid',
+          title: ui('verificationCodeValid'),
         });
         onSuccess(result.signupCode);
       } else {
         toast({
           variant: 'warning',
-          title: 'Verification Code Invalid. Try again.',
+          title: ui('verificationCodeInvalidTryAgain'),
         });
         setIsVerifyingCode(false);
       }
     } catch {
       toast({
         variant: 'error',
-        description: 'Could not verify code. Try again later.',
+        description: ui('couldNotVerifyCodeTryAgainLater'),
       });
       setIsVerifyingCode(false);
     }
@@ -66,10 +68,10 @@ export const HumanPhoneCode = ({ phoneNumber, onBack, onSuccess }: HumanPhoneCod
     <React.Fragment>
       <PageHeader>
         <PageTitle size="large">
-          {'Enter '}
-          <span className="text-brand">{'Code.'}</span>
+          {ui('enter') + ' '}
+          <span className="text-brand">{ui('code')}</span>
         </PageTitle>
-        <PageSubtitle>{`We sent a 6-digit verification code to ${phoneNumber}.`}</PageSubtitle>
+        <PageSubtitle>{ui('weSentA6DigitVerificationCodeTo', { phoneNumber: String(phoneNumber) })}</PageSubtitle>
       </PageHeader>
 
       {/* Verification code card */}
@@ -80,21 +82,21 @@ export const HumanPhoneCode = ({ phoneNumber, onBack, onSuccess }: HumanPhoneCod
           <Image
             priority={true}
             src="/images/sms-verification-code.webp"
-            alt="Pubky padlock representing verification code"
+            alt={ui('pubkyPadlockRepresentingVerificationCode')}
             className="size-48"
           />
         }
       >
         <div className="flex w-full flex-col items-start gap-3 text-left">
           <Typography as="h3" className="text-2xl leading-[32px] font-semibold text-foreground">
-            {'Verification code'}
+            {ui('verificationCode')}
           </Typography>
           <div className="w-full text-base leading-6 font-medium text-secondary-foreground/80">
             <Typography as="p" overrideDefaults className="leading-6">
-              {`Enter the code you received on ${phoneNumber}.`}
+              {ui('enterTheCodeYouReceivedOnPhonenumber', { phoneNumber: String(phoneNumber) })}
             </Typography>
             <Typography as="p" overrideDefaults className="leading-6">
-              {'It was likely sent by SMS, WhatsApp, or Telegram.'}
+              {ui('itWasLikelySentBySmsWhatsappOr')}
             </Typography>
           </div>
         </div>
@@ -118,7 +120,7 @@ export const HumanPhoneCode = ({ phoneNumber, onBack, onSuccess }: HumanPhoneCod
           onClick={onBack}
         >
           <RefreshCcw className="mr-2 h-4 w-4" />
-          {resendTimer > 0 ? `Resend Code (${resendTimer}s)` : 'Resend Code'}
+          {resendTimer > 0 ? ui('resendCodeResendtimerS', { resendTimer: String(resendTimer) }) : ui('resendCode')}
         </Button>
         <Button
           data-testid="human-phone-send-code-btn"
@@ -130,7 +132,7 @@ export const HumanPhoneCode = ({ phoneNumber, onBack, onSuccess }: HumanPhoneCod
           onClick={() => isCodeComplete && !isVerifyingCode && onVerifyCode()}
         >
           <ArrowRight className="mr-2 h-4 w-4" />
-          {'Verify Code'}
+          {ui('verifyCode')}
         </Button>
       </Container>
     </React.Fragment>

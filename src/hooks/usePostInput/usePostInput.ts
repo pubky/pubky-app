@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type MDXEditorMethods, type MDXEditorProps } from '@mdxeditor/editor';
+import { useTranslations } from 'next-intl';
 import { useDebounceCallback, useTimeout } from 'usehooks-ts';
 import {
   ARTICLE_INLINE_SUPPORTED_MIME_TYPES,
@@ -121,6 +122,7 @@ export function usePostInput({
   hasExternalContent,
   keepInlineMedia,
 }: UsePostInputOptions): UsePostInputReturn {
+  const ui = useTranslations('usePostInput');
   const isLockAnnouncement = editLock != null;
   const lockContentKind = editLock?.contentKind;
 
@@ -748,8 +750,8 @@ export function usePostInput({
         toast({
           variant: 'error',
           description: isArticle
-            ? 'Articles support one cover image. Remove it first, or drop the image in the editor to add it inline.'
-            : `Maximum ${ATTACHMENT_MAX_FILES} files allowed`,
+            ? ui('articlesSupportOneCoverImageRemoveItFirst')
+            : ui('maximumAttachmentMaxFilesFilesAllowed', { ATTACHMENT_MAX_FILES: String(ATTACHMENT_MAX_FILES) }),
         });
         return;
       }
@@ -806,7 +808,7 @@ export function usePostInput({
         setAttachments((prev) => [...prev, ...validFiles]);
       }
     },
-    [isArticle, isSubmitting, attachments.length, existingAttachments.length, setAttachments],
+    [isArticle, isSubmitting, attachments.length, existingAttachments.length, setAttachments, ui],
   );
 
   // Remove an existing attachment from the edit composer (removed from the post on submit)
@@ -865,7 +867,7 @@ export function usePostInput({
     } catch (error) {
       // An insert the editor refused after the files were staged, which the author must hear about
       Logger.error('[usePostInput] Failed to insert dropped media', { error });
-      toast({ variant: 'error', description: 'Could not insert the file. Try again.' });
+      toast({ variant: 'error', description: ui('couldNotInsertTheFileTryAgain') });
     }
   };
 

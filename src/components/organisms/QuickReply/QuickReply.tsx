@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { motion, useReducedMotion } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { PostThreadConnector } from '@/atoms/PostThreadConnector/PostThreadConnector';
 import { POST_THREAD_CONNECTOR_VARIANTS } from '@/atoms/PostThreadConnector/PostThreadConnector.constants';
@@ -27,6 +28,7 @@ export function QuickReply({
   connectorVariant = POST_THREAD_CONNECTOR_VARIANTS.LAST,
   onReplySubmitted,
 }: QuickReplyProps) {
+  const ui = useTranslations('QuickReply');
   const [promptIndex] = React.useState(() => Math.floor(Math.random() * QUICK_REPLY_PROMPTS.length));
   const prompt = QUICK_REPLY_PROMPTS[promptIndex] || QUICK_REPLY_PROMPTS[0];
 
@@ -207,7 +209,7 @@ export function QuickReply({
             className="absolute inset-0 z-10 flex items-center justify-center rounded-md bg-brand/10"
             overrideDefaults
           >
-            <Typography className="text-brand">Drop files here</Typography>
+            <Typography className="text-brand">{ui('dropFilesHere')}</Typography>
           </Container>
         )}
 

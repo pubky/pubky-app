@@ -1,6 +1,7 @@
 'use client';
 import React, { useState } from 'react';
 import { ArrowLeft, Copy, RefreshCw, Wallet } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { QRCodeSVG } from 'qrcode.react';
 import { Button } from '@/atoms/Button/Button';
 import { Card } from '@/atoms/Card/Card';
@@ -20,6 +21,7 @@ import type { HumanLightningPaymentProps } from './HumanLightningPayment.types';
 import { VerificationHandler } from './HumanLightningPayment.utils';
 
 export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPaymentProps) => {
+  const ui = useTranslations('HumanLightningPayment');
   const [verification, setVerification] = useState<VerificationHandler | null>(null);
   const verificationRef = React.useRef<VerificationHandler | null>(null);
   const initTimeoutRef = React.useRef<number | null>(null);
@@ -40,14 +42,14 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
       const onVerificationError = (error: unknown) => {
         toast({
           variant: 'error',
-          description: isAppError(error) ? error.message : 'Could not request Lightning invoice. Try again later.',
+          description: isAppError(error) ? error.message : ui('couldNotRequestLightningInvoiceTryAgainLater'),
         });
       };
       const onPaymentConfirmed = async (signupCode: string, homeserverPubky: string) => {
         try {
           await onSuccess(signupCode, homeserverPubky);
           toast({
-            title: 'Payment successful',
+            title: ui('paymentSuccessful'),
           });
         } catch (error) {
           onVerificationError(error);
@@ -57,7 +59,7 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
         setIsPaymentExpired(true);
         toast({
           variant: 'warning',
-          title: 'Payment expired',
+          title: ui('paymentExpired'),
         });
       };
       const client = await VerificationHandler.create(onPaymentConfirmed, onPaymentExpired, onVerificationError);
@@ -67,7 +69,7 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
     } catch {
       toast({
         variant: 'error',
-        description: 'Could not request Lightning invoice. Try again later.',
+        description: ui('couldNotRequestLightningInvoiceTryAgainLater'),
       });
     } finally {
       setIsLoading(false);
@@ -102,12 +104,12 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
       });
       toast({
         variant: 'info',
-        title: 'Invoice copied to clipboard',
+        title: ui('invoiceCopiedToClipboard'),
       });
     } catch {
       toast({
         variant: 'error',
-        description: 'Could not copy invoice.',
+        description: ui('couldNotCopyInvoice'),
       });
     }
   }
@@ -125,11 +127,11 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
   const renderExpiredState = (containerClassName: string) => (
     <Container className={containerClassName}>
       <Typography as="p" className="mb-4 text-base leading-6 font-medium text-secondary-foreground/80">
-        {'Payment expired'}
+        {ui('paymentExpired')}
       </Typography>
       <Button size="sm" className="rounded-full font-bold" variant="default" onClick={requestLightningInvoice}>
         <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-        {'New invoice'}
+        {ui('newInvoice')}
       </Button>
     </Container>
   );
@@ -149,7 +151,7 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
         <Button asChild className="w-full lg:flex-0">
           <a href={`lightning:${verification.data.bolt11Invoice}`}>
             <Wallet className="mr-2 size-4" />
-            {'Pay now'}
+            {ui('payNow')}
           </a>
         </Button>
       );
@@ -162,7 +164,7 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
       >
         <QRCodeSVG value={verification.data.bolt11Invoice} size={174} />
         <Container overrideDefaults className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <Image src="/images/bitcoin-logo.svg" alt="Bitcoin logo" width={45} height={45} />
+          <Image src="/images/bitcoin-logo.svg" alt={ui('bitcoinLogo')} width={45} height={45} />
         </Container>
       </Container>
     );
@@ -171,12 +173,12 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
     <React.Fragment>
       <PageHeader>
         <PageTitle size="large">
-          {isMobile ? 'Tap to ' : 'Scan to '}
+          {isMobile ? ui('tapTo') + ' ' : ui('scanTo') + ' '}
           <Typography as="span" overrideDefaults className="text-brand">
-            {'Pay.'}
+            {ui('pay')}
           </Typography>
         </PageTitle>
-        <PageSubtitle>{'Scan the QR code with your favorite wallet.'}</PageSubtitle>
+        <PageSubtitle>{ui('scanTheQrCodeWithYourFavoriteWallet')}</PageSubtitle>
       </PageHeader>
 
       <Card
@@ -195,7 +197,7 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
         {/* Description */}
         <div className="flex w-full min-w-0 flex-col gap-3 lg:max-w-xl lg:flex-1">
           <Typography as="h3" className="text-2xl leading-[32px] font-semibold text-foreground">
-            {'Bitcoin Lightning Payment'}
+            {ui('bitcoinLightningPayment')}
           </Typography>
           {isDataAvailable ? (
             <React.Fragment>
@@ -222,7 +224,7 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
           onClick={onBack}
         >
           <ArrowLeft className="mr-2 h-4 w-4" />
-          {'Back'}
+          {ui('back')}
         </Button>
         <Button
           id="human-phone-send-code-btn"
@@ -233,7 +235,7 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
           onClick={() => verification && copyInvoiceToClipboard(verification.data.bolt11Invoice)}
         >
           <Copy className="mr-2 h-4 w-4" />
-          {'Copy Invoice'}
+          {ui('copyInvoice')}
         </Button>
       </Container>
     </React.Fragment>

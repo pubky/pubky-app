@@ -151,8 +151,8 @@
       "severity": "medium"
     },
     {
-      "id": "no-i18n-return",
-      "rule": "i18n was removed (#2313): user-facing copy is an inline US-English literal at the call site. Flag any next-intl import, useTranslations / useFormatter / t.rich usage, a messages/ directory, src/i18n, or a lookalike message registry or translation map. See docs/migrations/2305-i18n-conflict-guide.md.",
+      "id": "localized-ui-copy",
+      "rule": "Keep user-facing product copy in the next-intl catalogs. Use the same message keys and interpolation arguments in every supported language. Preserve user-authored content.",
       "scope": ["src/**", "cypress/**"],
       "severity": "high"
     },

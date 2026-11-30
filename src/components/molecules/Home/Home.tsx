@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES, LEGAL_ROUTES } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { FooterLinks } from '@/atoms/FooterLinks/FooterLinks';
@@ -57,18 +58,19 @@ export const HomeActions = () => {
 };
 
 export const HomeFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => {
+  const ui = useTranslations('Home');
   return (
     <Container className={cn('flex-1 flex-col items-start justify-end gap-1', className)} {...props}>
       <FooterLinks className="[&_a]:no-underline">
-        {'By joining, continuing, or creating a '}
-        {'Pubky'}
-        {' account, you agree to the'} <Link href={LEGAL_ROUTES.TERMS_OF_USE}>{'Terms of Service'}</Link>,{' '}
-        <Link href={LEGAL_ROUTES.PRIVACY_POLICY}>{'Privacy Policy'}</Link>
-        {', and confirm you are'} <DialogAge /> {'Pubky is powered by '}
+        {ui('byJoiningContinuingOrCreatingA') + ' '}
+        {ui('pubky')}
+        {' ' + ui('accountYouAgreeToThe')} <Link href={LEGAL_ROUTES.TERMS_OF_USE}>{ui('termsOfService')}</Link>,{' '}
+        <Link href={LEGAL_ROUTES.PRIVACY_POLICY}>{ui('privacyPolicy')}</Link>
+        {ui('andConfirmYouAre')} <DialogAge /> {ui('pubkyIsPoweredBy') + ' '}
         <Link href={getPubkyProtocolLink()} target="_blank" className="font-semibold">
-          {'Pubky Protocol'}
+          {ui('pubkyProtocol')}
         </Link>
-        {` and was built by ${LEGAL_ENTITY_NAME} ©2026. All rights reserved.`}
+        {ui('andWasBuiltByLegalEntityName2026', { LEGAL_ENTITY_NAME: String(LEGAL_ENTITY_NAME) })}
       </FooterLinks>
       <Container className="mt-2 flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
         <HomeBrandFooter />
@@ -79,6 +81,7 @@ export const HomeFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDiv
 };
 
 export const HomeBrandFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => {
+  const ui = useTranslations('Home');
   return (
     <div
       className={cn(
@@ -88,12 +91,12 @@ export const HomeBrandFooter = ({ className, ...props }: React.HTMLAttributes<HT
       {...props}
     >
       <Link href="https://synonym.to" target="_blank" className="inline-flex items-center">
-        <Image src="/images/synonym-grey-logo.svg" alt="Synonym" width={95} height={24} className="max-w-none" />
+        <Image src="/images/synonym-grey-logo.svg" alt={ui('synonym')} width={95} height={24} className="max-w-none" />
       </Link>
       <Link href="https://tether.io/" target="_blank" className="inline-flex items-center">
         <Image
           src="/images/a-tether-company.svg"
-          alt="a tether. company"
+          alt={ui('aTetherCompany')}
           width={109}
           height={16}
           className="max-w-none translate-y-px light:invert"
@@ -104,21 +107,23 @@ export const HomeBrandFooter = ({ className, ...props }: React.HTMLAttributes<HT
 };
 
 export const HomeSectionTitle = () => {
+  const ui = useTranslations('Home');
   return (
     <Container className="flex-row items-start gap-2">
       <Typography as="h2" overrideDefaults className="self-center text-xl font-light text-muted-foreground sm:text-3xl">
-        {'Your keys, your content, your rules.'}
+        {ui('yourKeysYourContentYourRules')}
       </Typography>
     </Container>
   );
 };
 
 export const HomePageHeading = () => {
+  const ui = useTranslations('Home');
   return (
     <Heading level={1} size="2xl" className="lg:max-xl:text-[104px]">
-      <span className="text-brand">{'Unlock'}</span>
+      <span className="text-brand">{ui('unlock')}</span>
       <br />
-      {' the web.'}
+      {' ' + ui('theWeb')}
     </Heading>
   );
 };

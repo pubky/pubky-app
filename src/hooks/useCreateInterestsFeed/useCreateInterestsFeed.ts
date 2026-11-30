@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { INTERESTS_FEED_NAME } from '@/config/feed';
 import { FeedController } from '@/controllers/feed/feed';
 import { toast } from '@/molecules/Toaster/toast';
@@ -25,6 +26,7 @@ import { buildInterestsFeedParams } from './useCreateInterestsFeed.utils';
  * decides how to proceed (the Finish step stays put so the user can retry).
  */
 export function useCreateInterestsFeed(): UseCreateInterestsFeedResult {
+  const ui = useTranslations('useCreateInterestsFeed');
   const [isCreating, setIsCreating] = useState(false);
   // Synchronous re-entrancy truth: a queued second call can run before React commits
   // `isCreating`, so the guard cannot rely on state alone.
@@ -44,7 +46,7 @@ export function useCreateInterestsFeed(): UseCreateInterestsFeedResult {
       // back when the homeserver PUT fails, so a retry creates the feed afresh.
       toast({
         variant: 'error',
-        description: `Could not save your ${INTERESTS_FEED_NAME} feed. Try again.`,
+        description: ui('couldNotSaveYourInterestsFeedNameFeed', { INTERESTS_FEED_NAME: String(INTERESTS_FEED_NAME) }),
       });
       return false;
     } finally {

@@ -1,6 +1,7 @@
 'use client';
 
 import { Check } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useSessionNeedsUpgrade } from '@/hooks/useSessionNeedsUpgrade/useSessionNeedsUpgrade';
@@ -14,6 +15,7 @@ import { ProfileUnlockedItem } from './ProfileUnlockedItem';
  * `UnlockedListProvider` so the sidebar count and this screen share one enumeration.
  */
 export function ProfileUnlocked() {
+  const ui = useTranslations('ProfileUnlocked');
   const { items, isLoading, isError } = useUnlockedListContext();
   const needsUpgrade = useSessionNeedsUpgrade();
 
@@ -27,7 +29,7 @@ export function ProfileUnlocked() {
     return (
       <Container overrideDefaults data-cy="profile-unlocked-empty" className="w-full">
         <Typography overrideDefaults className="text-center text-base font-medium text-muted-foreground">
-          {isError ? "Couldn't load your unlocked content. Try again later." : "You haven't unlocked any content yet."}
+          {isError ? ui('couldnTLoadYourUnlockedContentTryAgain') : ui('youHavenTUnlockedAnyContentYet')}
         </Typography>
       </Container>
     );
@@ -38,7 +40,7 @@ export function ProfileUnlocked() {
       <Container overrideDefaults className="flex items-center gap-1.5 text-brand">
         <Check className="size-4 shrink-0" aria-hidden />
         <Typography overrideDefaults as="span" className="text-xs leading-4 font-medium tracking-[1.2px] uppercase">
-          {'Unlocked'}
+          {ui('unlocked')}
         </Typography>
       </Container>
 

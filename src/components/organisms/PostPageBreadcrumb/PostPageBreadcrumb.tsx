@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useTranslations } from 'next-intl';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,6 +29,7 @@ import type { PostPageBreadcrumbProps } from './PostPageBreadcrumb.types';
  * ```
  */
 export function PostPageBreadcrumb({ ancestors, userDetailsMap, onNavigate }: PostPageBreadcrumbProps) {
+  const ui = useTranslations('PostPageBreadcrumb');
   const ITEMS_TO_DISPLAY = 3;
   const shouldTruncate = ancestors.length > ITEMS_TO_DISPLAY;
 
@@ -85,7 +87,7 @@ export function PostPageBreadcrumb({ ancestors, userDetailsMap, onNavigate }: Po
                     data-testid={`breadcrumb-dropdown-item-${ancestor.postId}`}
                     data-cy="breadcrumb-dropdown-item"
                   >
-                    {userDetailsMap.get(ancestor.userId) || 'Unknown'}
+                    {userDetailsMap.get(ancestor.userId) || ui('unknown')}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>

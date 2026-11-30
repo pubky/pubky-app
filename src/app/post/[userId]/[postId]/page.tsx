@@ -1,6 +1,8 @@
 import { permanentRedirect } from 'next/navigation';
 import type { Metadata as NextMetadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { getCollectionRoute, POST_ROUTES } from '@/app/routes';
+import { localizedMetadata } from '@/i18n/metadata';
 import { normalizePostIds } from '@/libs/og/routeIds';
 import type { PostCoverPreloadUrls } from '@/libs/post/postCoverPreload';
 import { resolvePostCoverPreloadUrls } from '@/libs/post/postCoverPreload';
@@ -10,7 +12,6 @@ import { deriveTextPreview, isMentionResolvablePreview } from '@/libs/post/postP
 import { truncateByGraphemes } from '@/libs/utils/truncate';
 import { resolveDisplayName } from '@/libs/utils/utils';
 import { buildCompositeId } from '@/models/models.utils';
-import { Metadata } from '@/molecules/Metadata/Metadata';
 import { SinglePostPage } from '@/templates/Post/SinglePost/SinglePostPage';
 
 /** Grapheme cap for the `<meta>` description. */
@@ -24,6 +25,7 @@ export interface PostPageProps {
 }
 
 export async function generateMetadata({ params }: PostPageProps): Promise<NextMetadata> {
+  const ui = await getTranslations('RoutePostUserIdPostIdPage');
   try {
     const { userId, postId } = await params;
 
@@ -58,13 +60,13 @@ export async function generateMetadata({ params }: PostPageProps): Promise<NextM
       isMentionResolvablePreview(post) ? await resolveMentionsForMetadata(preview, DESCRIPTION_MAX_GRAPHEMES) : preview,
       DESCRIPTION_MAX_GRAPHEMES,
     );
-    const title = `${username} on Pubky`;
+    const title = ui('usernameOnPubky', { username: String(username) });
 
     // Static OG/Twitter images are omitted so the dynamic `opengraph-image` /
     // `twitter-image` route is the single source of truth for the preview image.
     // `alternates` carries the canonical built from `url` — without it the page
     // would inherit the root layout's site-wide canonical (https://pubky.app).
-    const { openGraph, twitter, alternates } = Metadata({
+    const { openGraph, twitter, alternates } = await localizedMetadata({
       title,
       description,
       url: `${POST_ROUTES.POST}/${ids.userId}/${ids.postId}`,

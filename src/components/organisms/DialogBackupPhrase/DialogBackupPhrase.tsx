@@ -3,6 +3,7 @@
 import { ReactNode, useEffect, useState } from 'react';
 import Image from 'next/image';
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Badge } from '@/atoms/Badge/Badge';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -25,6 +26,7 @@ interface DialogBackupPhraseProps {
   children?: ReactNode;
 }
 export function DialogBackupPhrase({ children }: DialogBackupPhraseProps) {
+  const ui = useTranslations('DialogBackupPhrase');
   const [isHidden, setIsHidden] = useState(true);
   const [recoveryWords, setRecoveryWords] = useState<string[]>([]);
   const [step, setStep] = useState(1);
@@ -51,7 +53,7 @@ export function DialogBackupPhrase({ children }: DialogBackupPhraseProps) {
         <DialogTrigger asChild>{children}</DialogTrigger>
       ) : (
         <DialogTrigger asChild>
-          <Button id="backup-recovery-phrase-btn">{'Continue'}</Button>
+          <Button id="backup-recovery-phrase-btn">{ui('continue')}</Button>
         </DialogTrigger>
       )}
       {/* `sentry-block` keeps this DOM out of Replay and `beforeBreadcrumb` drops its SDK click breadcrumbs, but Replay's
@@ -82,20 +84,15 @@ function RecoveryStep1({
   setIsHidden: (isHidden: boolean) => void;
   setStep: (step: number) => void;
 }) {
+  const ui = useTranslations('DialogBackupPhrase');
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{'Backup recovery phrase'}</DialogTitle>
+        <DialogTitle>{ui('backupRecoveryPhrase')}</DialogTitle>
         <DialogDescription>
-          <span className="hidden md:inline">
-            {
-              'Use the recovery phrase below to recover your account at a later date. Write down these 12 words in the correct order and store them in a safe place.'
-            }{' '}
-          </span>
-          <span className="md:hidden">
-            {'Write down these 12 words in the correct order and store them in a safe place.'}{' '}
-          </span>
-          <span className="font-bold text-brand">{'Never share this recovery phrase with anyone.'}</span>
+          <span className="hidden md:inline">{ui('useTheRecoveryPhraseBelowToRecoverYour')} </span>
+          <span className="md:hidden">{ui('writeDownThese12WordsInTheCorrect')} </span>
+          <span className="font-bold text-brand">{ui('neverShareThisRecoveryPhraseWithAnyone')}</span>
         </DialogDescription>
       </DialogHeader>
 
@@ -124,7 +121,7 @@ function RecoveryStep1({
           <>
             <DialogClose asChild>
               <Button id="backup-recovery-phrase-cancel-btn" variant="outline" size="lg">
-                {'Cancel'}
+                {ui('cancel')}
               </Button>
             </DialogClose>
             <Button
@@ -136,7 +133,7 @@ function RecoveryStep1({
               }}
             >
               <Eye className="h-4 w-4" />
-              {'Reveal recovery phrase'}
+              {ui('revealRecoveryPhrase')}
             </Button>
           </>
         ) : (
@@ -144,7 +141,7 @@ function RecoveryStep1({
             <div className="contents md:hidden">
               <Button id="backup-recovery-phrase-confirm-btn-mobile" size="lg" onClick={() => setStep(2)}>
                 <ArrowRight className="h-4 w-4" />
-                {'Confirm recovery phrase'}
+                {ui('confirmRecoveryPhrase')}
               </Button>
               <Button
                 variant="outline"
@@ -155,7 +152,7 @@ function RecoveryStep1({
                 }}
               >
                 <EyeOff className="h-4 w-4" />
-                {'Hide recovery phrase'}
+                {ui('hideRecoveryPhrase')}
               </Button>
             </div>
             <div className="hidden md:contents">
@@ -168,11 +165,11 @@ function RecoveryStep1({
                 }}
               >
                 <EyeOff className="h-4 w-4" />
-                {'Hide recovery phrase'}
+                {ui('hideRecoveryPhrase')}
               </Button>
               <Button id="backup-recovery-phrase-confirm-btn-desktop" size="lg" onClick={() => setStep(2)}>
                 <ArrowRight className="h-4 w-4" />
-                {'Confirm recovery phrase'}
+                {ui('confirmRecoveryPhrase')}
               </Button>
             </div>
           </>
@@ -182,6 +179,7 @@ function RecoveryStep1({
   );
 }
 function RecoveryStep2({ recoveryWords, setStep }: { recoveryWords: string[]; setStep: (step: number) => void }) {
+  const ui = useTranslations('DialogBackupPhrase');
   const { userWords, errors, remainingWords, handleWordClick, validateWords, clearWord, isComplete } =
     useRecoveryPhraseValidation({
       recoveryWords,
@@ -194,10 +192,8 @@ function RecoveryStep2({ recoveryWords, setStep }: { recoveryWords: string[]; se
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{'Confirm recovery phrase'}</DialogTitle>
-        <DialogDescription>
-          {'Click or tap the 12 words in the correct order or enter the words manually.'}
-        </DialogDescription>
+        <DialogTitle>{ui('confirmRecoveryPhrase')}</DialogTitle>
+        <DialogDescription>{ui('clickOrTapThe12WordsInThe')}</DialogDescription>
       </DialogHeader>
 
       <Container className="space-y-6">
@@ -230,40 +226,39 @@ function RecoveryStep2({ recoveryWords, setStep }: { recoveryWords: string[]; se
       <DialogFooter>
         <Button variant="outline" size="lg" onClick={() => setStep(1)}>
           <ArrowLeft className="h-4 w-4" />
-          {'Back'}
+          {ui('back')}
         </Button>
         <Button id="backup-recovery-phrase-validate-btn" size="lg" onClick={handleValidate} disabled={!isComplete}>
           <Check className="h-4 w-4" />
-          {'Validate'}
+          {ui('validate')}
         </Button>
       </DialogFooter>
     </>
   );
 }
 function RecoveryStep3({ handleClose }: { handleClose: () => void }) {
+  const ui = useTranslations('DialogBackupPhrase');
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{'Backup complete'}</DialogTitle>
-        <DialogDescription>
-          {'Import your recovery phrase into Pubky Ring to sign in to your account later.'}
-        </DialogDescription>
+        <DialogTitle>{ui('backupComplete')}</DialogTitle>
+        <DialogDescription>{ui('importYourRecoveryPhraseIntoPubkyRingTo')}</DialogDescription>
       </DialogHeader>
 
       <Container className="flex w-full items-center justify-center rounded-md bg-card p-12">
-        <Image src="/images/check.webp" alt={'Backup complete'} width={180} height={180} className="h-48 w-48" />
+        <Image src="/images/check.webp" alt={ui('backupComplete')} width={180} height={180} className="h-48 w-48" />
       </Container>
 
       <DialogFooter className="flex-col gap-3">
         <DialogClose asChild>
           <Button id="backup-recovery-phrase-finish-btn" size="lg" className="w-full" onClick={handleClose}>
             <ArrowRight className="h-4 w-4" />
-            {'Finish'}
+            {ui('finish')}
           </Button>
         </DialogClose>
         <DialogClose asChild>
           <Button variant="outline" size="lg" className="w-full" onClick={handleClose}>
-            {'Cancel'}
+            {ui('cancel')}
           </Button>
         </DialogClose>
       </DialogFooter>

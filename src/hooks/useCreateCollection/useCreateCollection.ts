@@ -1,10 +1,11 @@
 'use client';
 
-import { zodResolver } from '@hookform/resolvers/zod';
+import { useTranslations } from 'next-intl';
 import { useForm, type UseFormReturn } from 'react-hook-form';
 import { PostController } from '@/controllers/post/post';
 import { useCoverImagePicker, type UseCoverImagePickerResult } from '@/hooks/useCoverImagePicker/useCoverImagePicker';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { useLocalizedFormResolver } from '@/i18n/useLocalizedFormResolver';
 import { isAppError, requiresLogin } from '@/libs/error/error.utils';
 import { getImageUploadSizeLimitToastMessage } from '@/libs/image/imageUploadSizeLimit';
 import { Logger } from '@/libs/logger/logger';
@@ -49,12 +50,13 @@ type UseCreateCollectionResult = {
  *   navigate to the collection, etc.)
  */
 export function useCreateCollection(active = true): UseCreateCollectionResult {
+  const ui = useTranslations('useCreateCollection');
   const { waitForAuth } = useRequireAuth(active);
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const cover = useCoverImagePicker();
 
   const form = useForm<CreateCollectionFormData>({
-    resolver: zodResolver(createCollectionFormSchema),
+    resolver: useLocalizedFormResolver(createCollectionFormSchema),
     defaultValues: createCollectionFormDefaults,
     // `onChange` (not `all`): we deliberately skip blur-triggered validation so
     // clicking the dialog's X button on an untouched empty title doesn't fire
@@ -88,7 +90,7 @@ export function useCreateCollection(active = true): UseCreateCollectionResult {
           useLocalFilesStore.getState().setCollectionCover(compositeId, blobUrl);
         }
         toast({
-          title: 'Collection created',
+          title: ui('collectionCreated'),
         });
         createdCollectionId = compositeId;
       } catch (error) {
@@ -101,7 +103,7 @@ export function useCreateCollection(active = true): UseCreateCollectionResult {
         if (isAppError(error) && requiresLogin(error)) {
           toast({
             variant: 'error',
-            description: 'Session expired. Please sign in.',
+            description: ui('sessionExpiredPleaseSignIn'),
           });
           return;
         }
@@ -110,7 +112,7 @@ export function useCreateCollection(active = true): UseCreateCollectionResult {
           variant: 'error',
           description:
             getImageUploadSizeLimitToastMessage(error) ??
-            (isAppError(error) ? error.message : 'Failed to create collection.'),
+            (isAppError(error) ? error.message : ui('failedToCreateCollection')),
         });
       }
     })();

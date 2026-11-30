@@ -18,6 +18,7 @@ import {
   KEY_ENTER_COMMAND,
   KEY_ESCAPE_COMMAND,
 } from 'lexical';
+import { useTranslations } from 'next-intl';
 import { Audio } from '@/atoms/Audio/Audio';
 import { Video } from '@/atoms/Video/Video';
 import { fileNameFromUrl, type InlineNonImageMediaKind } from '@/libs/file/inlineMediaKind';
@@ -43,6 +44,7 @@ interface InlineMediaEditorProps {
  * click target. Delete and keyboard handling mirror MDXEditor's `ImageEditor`.
  */
 export function InlineMediaEditor({ src, altText, title, mediaKind, nodeKey }: InlineMediaEditorProps) {
+  const ui = useTranslations('InlineMediaEditor');
   const [editor] = useLexicalComposerContext();
   const [isSelected, setSelected, clearSelection] = useLexicalNodeSelection(nodeKey);
   const [readOnly, previewResolver, nameResolver, iconComponentFor] = useCellValues(
@@ -166,8 +168,8 @@ export function InlineMediaEditor({ src, altText, title, mediaKind, nodeKey }: I
           <button
             type="button"
             className="cursor-default"
-            aria-label="Delete media"
-            title="Delete media"
+            aria-label={ui('deleteMedia')}
+            title={ui('deleteMedia')}
             onClick={() => editor.update(removeNode)}
           >
             {iconComponentFor('delete_small')}
@@ -176,8 +178,8 @@ export function InlineMediaEditor({ src, altText, title, mediaKind, nodeKey }: I
             ref={editButtonRef}
             type="button"
             className="cursor-default"
-            aria-label="Edit media"
-            title="Edit media"
+            aria-label={ui('editMedia')}
+            title={ui('editMedia')}
             onClick={() => openEditDialog({ mediaKind, nodeKey, initialValues: { src, altText, title } })}
           >
             {iconComponentFor('settings')}

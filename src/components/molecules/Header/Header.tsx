@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Flame, Home, Library, Settings, Store, UserRoundPlus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES, isCoreExploreRoute, isNavItemActive, SETTINGS_ROUTES } from '@/app/routes';
 import { Badge } from '@/atoms/Badge/Badge';
 import { Button } from '@/atoms/Button/Button';
@@ -52,28 +53,28 @@ const getNavigationItems = (): NavigationItemConfig[] => [
   {
     href: APP_ROUTES.HOME,
     icon: Home,
-    label: 'Home',
+    label: 'home',
     dataCy: 'header-home-btn',
     isFeedRoute: true,
   },
   {
     href: APP_ROUTES.HOT,
     icon: Flame,
-    label: 'Hot',
+    label: 'hot',
     dataCy: 'header-hot-btn',
   },
-  { href: APP_ROUTES.SHOP, icon: Store, label: 'Shop', dataCy: 'header-shop-btn' },
+  { href: APP_ROUTES.SHOP, icon: Store, label: 'shop', dataCy: 'header-shop-btn' },
   {
     href: APP_ROUTES.COLLECTIONS,
     icon: Library,
-    label: 'Collections',
+    label: 'collections',
     dataCy: 'header-collections-btn',
     activePrefix: APP_ROUTES.COLLECTIONS,
   },
   {
     href: SETTINGS_ROUTES.ACCOUNT,
     icon: Settings,
-    label: 'Settings',
+    label: 'settings',
     dataCy: 'header-settings-btn',
     activePrefix: APP_ROUTES.SETTINGS,
   },
@@ -132,6 +133,8 @@ export function HeaderNavigationButtons({
   avatarSeed,
   className,
 }: HeaderNavigationButtonsProps) {
+  const ui = useTranslations('Header');
+  const navigation = useTranslations('Navigation');
   const pathname = usePathname();
   const counterString = counter > 21 ? '21+' : counter.toString();
   return (
@@ -141,7 +144,7 @@ export function HeaderNavigationButtons({
           key={item.href}
           href={item.href}
           icon={item.icon}
-          label={item.label}
+          label={navigation(item.label)}
           isActive={isNavItemActive(pathname, item)}
           dataCy={item.dataCy}
           isFeedRoute={item.isFeedRoute}
@@ -155,7 +158,7 @@ export function HeaderNavigationButtons({
           fallbackSeed={avatarSeed || avatarName}
           size="lg"
           className="cursor-pointer"
-          alt={'Profile'}
+          alt={ui('profile')}
         />
         {counter > 0 && (
           <Badge
@@ -182,6 +185,8 @@ export function HeaderExploreNavigationButtons({
   className,
   showSearch = true,
 }: HeaderExploreNavigationButtonsProps = {}) {
+  const ui = useTranslations('Header');
+  const navigation = useTranslations('Navigation');
   const pathname = usePathname();
   const router = useRouter();
   const { requireAuth } = useRequireAuth();
@@ -199,7 +204,7 @@ export function HeaderExploreNavigationButtons({
             href={requiresAuth ? undefined : item.href}
             onClick={requiresAuth ? () => requireAuth(() => router.push(item.href)) : undefined}
             icon={item.icon}
-            label={item.label}
+            label={navigation(item.label)}
             isActive={isNavItemActive(pathname, item)}
             dataCy={item.dataCy}
           />
@@ -213,7 +218,7 @@ export function HeaderExploreNavigationButtons({
             size="icon"
             className="h-12 w-12 border bg-glass"
             onClick={() => setShowSignInDialog(true)}
-            aria-label="Join Pubky"
+            aria-label={ui('joinPubky')}
             data-testid="header-explore-join-button"
           >
             <UserRoundPlus className="size-6" />
@@ -225,7 +230,7 @@ export function HeaderExploreNavigationButtons({
             flash open as the sign-in dialog takes over. The `aria-label` still names the button.
           */}
           <TooltipContent variant="accent" className="pointer-coarse:hidden">
-            {'Sign in'}
+            {ui('signIn')}
           </TooltipContent>
         </TooltipPortal>
       </Tooltip>

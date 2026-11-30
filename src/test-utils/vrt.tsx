@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ScreenshotMatcherOptions } from '@vitest/browser/context';
+import { NextIntlClientProvider } from 'next-intl';
 import type { ReactNode } from 'react';
 import { expect, vi } from 'vitest';
 import { type Locator, page } from 'vitest/browser';
@@ -7,6 +8,7 @@ import { render } from 'vitest-browser-react';
 import { TooltipProvider } from '@/atoms/Tooltip/Tooltip';
 import { THEME_CLASSES } from '@/config/theme';
 import { TOOLTIP_DELAY_MS } from '@/config/ui';
+import messages from '../../messages/en-US.json';
 import { freezeNow } from './vrt.clock';
 import { VRT_CAPTURE_MAX_SIZE, type VrtViewport } from './vrt.viewports';
 
@@ -171,13 +173,15 @@ function VRTProviders({ children, viewport, queryClient }: VRTProvidersProps) {
   };
 
   return (
-    <TooltipProvider delayDuration={TOOLTIP_DELAY_MS}>
-      <QueryClientProvider client={queryClient}>
-        <div data-testid={VRT_ROOT_TESTID} style={rootStyle}>
-          {children}
-        </div>
-      </QueryClientProvider>
-    </TooltipProvider>
+    <NextIntlClientProvider locale="en-US" messages={messages} timeZone="UTC">
+      <TooltipProvider delayDuration={TOOLTIP_DELAY_MS}>
+        <QueryClientProvider client={queryClient}>
+          <div data-testid={VRT_ROOT_TESTID} style={rootStyle}>
+            {children}
+          </div>
+        </QueryClientProvider>
+      </TooltipProvider>
+    </NextIntlClientProvider>
   );
 }
 

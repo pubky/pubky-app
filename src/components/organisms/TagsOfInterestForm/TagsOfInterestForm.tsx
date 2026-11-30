@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { ONBOARDING_ROUTES } from '@/app/routes';
 import { Card } from '@/atoms/Card/Card';
 import { Container } from '@/atoms/Container/Container';
@@ -20,6 +21,7 @@ import { useOnboardingStore } from '@/stores/onboarding/onboarding.store';
 import { PopularInterestTagsSkeleton } from './TagsOfInterestForm.skeleton';
 
 export const TagsOfInterestForm = () => {
+  const ui = useTranslations('TagsOfInterestForm');
   const router = useRouter();
   const setInterestTags = useOnboardingStore((state) => state.setInterestTags);
   // Nothing prefetches the follow route (the Continue button is not a Link), so the push
@@ -63,27 +65,36 @@ export const TagsOfInterestForm = () => {
       <Card className="rounded-md bg-card p-6 md:p-12 lg:flex lg:flex-row lg:gap-12">
         {/* Illustration Section */}
         <Container className="hidden w-full items-center justify-center lg:flex lg:max-w-64">
-          <Image src="/images/tag.webp" alt="Tags of interest" width={192} height={192} className="size-48" priority />
+          <Image
+            src="/images/tag.webp"
+            alt={ui('tagsOfInterest')}
+            width={192}
+            height={192}
+            className="size-48"
+            priority
+          />
         </Container>
 
         {/* Popular Interests Section */}
         <Container className="w-full gap-6">
           <Container className="gap-3">
             <Heading level={3} size="xl" className="text-2xl">
-              {'Popular interests'}
+              {ui('popularInterests')}
               {!arePopularTagsLoading && (
-                <span className="font-normal text-muted-foreground">{` (${selectedPopularCount} selected)`}</span>
+                <span className="font-normal text-muted-foreground">
+                  {ui('selectedpopularcountSelected', { selectedPopularCount: String(selectedPopularCount) })}
+                </span>
               )}
             </Heading>
             <Typography size="sm" className="font-normal text-muted-foreground">
-              {'Select which topics you find interesting.'}
+              {ui('selectWhichTopicsYouFindInteresting')}
             </Typography>
           </Container>
           {arePopularTagsLoading ? (
             <PopularInterestTagsSkeleton />
           ) : popularTags.length === 0 ? (
             <Typography size="sm" className="font-normal text-muted-foreground" data-testid="popular-interests-empty">
-              {'Popular interests are unavailable. You can still add your own.'}
+              {ui('popularInterestsAreUnavailableYouCanStillAdd')}
             </Typography>
           ) : (
             <Container overrideDefaults className="flex flex-row flex-wrap content-start gap-2">
@@ -109,16 +120,16 @@ export const TagsOfInterestForm = () => {
         <Container className="mt-6 w-full gap-6 lg:mt-0 lg:max-w-72">
           <Container className="gap-3">
             <Heading level={3} size="xl" className="text-2xl">
-              {'Your interests'}
+              {ui('yourInterests')}
             </Heading>
             <Typography size="sm" className="font-normal text-muted-foreground">
-              {'Add other topics you like.'}
+              {ui('addOtherTopicsYouLike')}
             </Typography>
           </Container>
           <Container overrideDefaults className="flex flex-col gap-3">
             <TagInput
               onTagAdd={addTag}
-              placeholder={'add tag'}
+              placeholder={ui('addTag')}
               viewerTags={selectedTags.map((label) => ({ label }))}
               maxTags={STARTER_PACK_MAX_TAGS}
               currentTagsCount={selectedTags.length}

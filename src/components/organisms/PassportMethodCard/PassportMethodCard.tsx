@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Image } from '@/atoms/Image/Image';
 import { Typography } from '@/atoms/Typography/Typography';
@@ -17,6 +18,8 @@ export const PASSPORT_METHOD_DESCRIPTION = 'Use your existing sign-in methods.';
  * `/sign-in` and `/onboarding/join`. The parent owns the Passport attempt.
  */
 export function PassportMethodCard({ onContinue, isPending, className }: PassportMethodCardProps) {
+  const productText = useTranslations('ProductCopy');
+  const ui = useTranslations('PassportMethodCard');
   return (
     <IllustratedCard
       data-testid="passport-method-card"
@@ -25,7 +28,7 @@ export function PassportMethodCard({ onContinue, isPending, className }: Passpor
         <Image
           priority
           src="/images/passport-cloud.webp"
-          alt="Lime cloud representing an account backed by an existing sign-in provider"
+          alt={ui('limeCloudRepresentingAnAccountBackedByAn')}
           width={192}
           height={192}
           className="size-48"
@@ -34,10 +37,10 @@ export function PassportMethodCard({ onContinue, isPending, className }: Passpor
     >
       <Container className="gap-3">
         <Typography as="h3" size="lg" className="leading-8">
-          {PASSPORT_METHOD_TITLE}
+          {productText('quickEasy')}
         </Typography>
         <Typography as="p" className="leading-6 text-secondary-foreground/80">
-          {PASSPORT_METHOD_DESCRIPTION}
+          {productText('useYourExistingSignInMethods')}
         </Typography>
       </Container>
       <ContinueWithPassport onContinue={onContinue} isPending={isPending} />
@@ -49,10 +52,11 @@ export function PassportMethodCard({ onContinue, isPending, className }: Passpor
  * Compact mobile Passport card shared by Join and sign-in.
  */
 export function PassportMethodSection({ onContinue, isPending, className }: PassportMethodCardProps) {
+  const productText = useTranslations('ProductCopy');
   return (
     <Container data-testid="passport-method-section" className={cn('gap-4 rounded-md bg-card p-6', className)}>
       <Typography as="h3" className="text-xl leading-7 font-bold">
-        {PASSPORT_METHOD_TITLE}
+        {productText('quickEasy')}
       </Typography>
       <ContinueWithPassport onContinue={onContinue} isPending={isPending} />
     </Container>

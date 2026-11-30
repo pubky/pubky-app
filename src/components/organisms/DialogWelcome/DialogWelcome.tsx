@@ -2,6 +2,7 @@
 
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowRight, Key } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Card } from '@/atoms/Card/Card';
 import { Container } from '@/atoms/Container/Container';
@@ -23,6 +24,7 @@ import { AvatarWithFallback } from '../AvatarWithFallback/AvatarWithFallback';
  * No props needed - it fetches user data and manages dialog state internally.
  */
 export function DialogWelcome() {
+  const ui = useTranslations('DialogWelcome');
   const { currentUserPubky } = useAuthStore();
   const { showWelcomeDialog, setShowWelcomeDialog } = useOnboardingStore();
 
@@ -64,8 +66,8 @@ export function DialogWelcome() {
     <Dialog open={showWelcomeDialog} onOpenChange={setShowWelcomeDialog}>
       <DialogContent className="sm:max-w-2xl" hiddenTitle="Welcome to Pubky!">
         <DialogHeader className="mb-3 gap-0 pr-6 text-left">
-          <DialogTitle id="welcome-title">Welcome to Pubky!</DialogTitle>
-          <DialogDescription className="font-medium">Your keys, your content, your rules.</DialogDescription>
+          <DialogTitle id="welcome-title">{ui('welcomeToPubky')}</DialogTitle>
+          <DialogDescription className="font-medium">{ui('yourKeysYourContentYourRules')}</DialogDescription>
         </DialogHeader>
         <Container className="max-h-[420px] overflow-y-auto">
           <Container className="flex flex-col gap-4">
@@ -99,7 +101,7 @@ export function DialogWelcome() {
             </Card>
             <Button id="welcome-explore-pubky-btn" className="w-auto" size="lg" onClick={handleExplorePubky}>
               <ArrowRight className="mr-2 h-4 w-4" />
-              Explore Pubky
+              {ui('explorePubky')}
             </Button>
           </Container>
         </Container>

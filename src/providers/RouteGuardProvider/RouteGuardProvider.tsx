@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import {
   AUTH_ROUTES,
   isCoreExploreRoute,
@@ -71,6 +72,7 @@ interface RouteGuardProviderProps {
  * still holds (ADR-0026 amendment of 2026-11-13).
  */
 export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
+  const ui = useTranslations('RouteGuardProvider');
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams().toString();
@@ -147,11 +149,11 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
       if (isWrongEnvironmentHomeserverError(error))
         toast({
           variant: 'error',
-          description: 'This key is linked to a different homeserver. Use a staging account on this site.',
+          description: ui('thisKeyIsLinkedToADifferentHomeserver'),
         });
     });
     return () => coordinator.stop();
-  }, []);
+  }, [ui]);
 
   // Post-migration re-sync: fetch critical homeserver data after DB recreation
   // TODO: Consider using BroadcastChannel to notify other browser tabs when DB was recreated / resync completed
@@ -334,7 +336,7 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
       <div className="flex min-h-screen items-center justify-center">
         <div className="text-center">
           <Spinner className="mx-auto" />
-          <p className="mt-2 text-muted-foreground">{isLoading || wasDbReset ? 'Loading...' : 'Redirecting...'}</p>
+          <p className="mt-2 text-muted-foreground">{isLoading || wasDbReset ? ui('loading') : ui('redirecting')}</p>
         </div>
       </div>
     );

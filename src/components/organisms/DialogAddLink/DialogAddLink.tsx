@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Clipboard, Link } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { z } from 'zod';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -31,6 +32,7 @@ interface DialogAddLinkProps {
   disabled?: boolean;
 }
 export function DialogAddLink({ onSave, disabled = false }: DialogAddLinkProps) {
+  const ui = useTranslations('DialogAddLink');
   const [label, setLabel] = useState('');
   const [url, setUrl] = useState('');
   const [labelError, setLabelError] = useState<string | null>(null);
@@ -80,20 +82,20 @@ export function DialogAddLink({ onSave, disabled = false }: DialogAddLinkProps) 
           className="w-full lg:h-8 lg:w-fit lg:text-xs lg:has-[>svg]:px-3.5"
         >
           <Link className="h-4 w-4" />
-          <span>{'Add link'}</span>
+          <span>{ui('addLink')}</span>
         </Button>
       </DialogTrigger>
       <DialogContent avoidKeyboard className="w-xl max-w-xl" hiddenTitle={'Add link'}>
         <DialogHeader className="pr-6">
-          <DialogTitle>{'Add link'}</DialogTitle>
+          <DialogTitle>{ui('addLink')}</DialogTitle>
         </DialogHeader>
 
         <Container className="gap-6">
           <Container className="gap-2">
-            <Label className="text-xs font-medium tracking-wide text-muted-foreground">{'LABEL'}</Label>
+            <Label className="text-xs font-medium tracking-wide text-muted-foreground">{ui('label')}</Label>
             <InputField
               dataCy="add-profile-link-label-input"
-              placeholder={'Twitter'}
+              placeholder={ui('twitter')}
               variant="dashed"
               value={label}
               onChange={(e) => {
@@ -110,7 +112,7 @@ export function DialogAddLink({ onSave, disabled = false }: DialogAddLinkProps) 
           </Container>
 
           <Container className="gap-2">
-            <Label className="text-xs font-medium tracking-wide text-muted-foreground">{'URL'}</Label>
+            <Label className="text-xs font-medium tracking-wide text-muted-foreground">{ui('url')}</Label>
             <InputField
               dataCy="add-profile-link-url-input"
               placeholder={'https://twitter.com/satoshi'}
@@ -146,7 +148,7 @@ export function DialogAddLink({ onSave, disabled = false }: DialogAddLinkProps) 
               size="lg"
               className="sm:size-default flex-1 rounded-full border border-border bg-background"
             >
-              {'Cancel'}
+              {ui('cancel')}
             </Button>
           </DialogClose>
           <DialogClose asChild>
@@ -157,7 +159,7 @@ export function DialogAddLink({ onSave, disabled = false }: DialogAddLinkProps) 
               onClick={handleSave}
               disabled={!isValid}
             >
-              {'Save link'}
+              {ui('saveLink')}
             </Button>
           </DialogClose>
         </DialogFooter>

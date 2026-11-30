@@ -1,6 +1,7 @@
 'use client';
 
 import { Key, Loader2, RefreshCw } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Link } from '@/atoms/Link/Link';
@@ -14,17 +15,18 @@ import { toast } from '@/molecules/Toaster/toast';
 
 /** The dialog copy that goes with the panel, shared by the creator setup and the reader notice. */
 export function SessionUpgradeDescription() {
+  const ui = useTranslations('SessionUpgradePanel');
   return (
     <>
-      {'Use '}
+      {ui('use') + ' '}
       <Link href={getPubkyRingLink()} className="text-base font-bold">
-        {'Pubky Ring'}
+        {ui('pubkyRing')}
       </Link>
-      {' or '}
+      {' ' + ui('or') + ' '}
       <Link href={BITKIT_WEBSITE_URL} className="text-base font-bold">
-        {'Bitkit'}
+        {ui('bitkit')}
       </Link>
-      {' to authorize Pubky.app to access your private Locks data.'}
+      {' ' + ui('toAuthorizePubkyAppToAccessYourPrivate')}
     </>
   );
 }
@@ -34,6 +36,7 @@ export function SessionUpgradeDescription() {
  * Starts the flow on mount, so mount it only while it is on screen.
  */
 export function SessionUpgradePanel({ requiredCapabilities }: { requiredCapabilities?: readonly string[] } = {}) {
+  const ui = useTranslations('SessionUpgradePanel');
   const {
     url,
     isLoading,
@@ -56,9 +59,9 @@ export function SessionUpgradePanel({ requiredCapabilities }: { requiredCapabili
     if (!url) return;
     try {
       await copyToClipboard({ text: url });
-      toast({ variant: 'info', title: 'Authorization link copied' });
+      toast({ variant: 'info', title: ui('authorizationLinkCopied') });
     } catch {
-      toast({ variant: 'error', description: 'Could not copy to clipboard' });
+      toast({ variant: 'error', description: ui('couldNotCopyToClipboard') });
     }
   };
 
@@ -72,7 +75,7 @@ export function SessionUpgradePanel({ requiredCapabilities }: { requiredCapabili
         className="group relative flex size-48 cursor-pointer items-center justify-center rounded-md bg-white p-2 pointer-coarse:hidden"
         onClick={isExpired ? fetchUrl : handleQrClick}
         disabled={isLoading || (!url && !isExpired)}
-        aria-label={isExpired ? 'Reload authorization QR code' : 'Copy authorization link'}
+        aria-label={isExpired ? ui('reloadAuthorizationQrCode') : ui('copyAuthorizationLink')}
       >
         <QrCodeSlot
           isLoading={isLoading}
@@ -93,17 +96,17 @@ export function SessionUpgradePanel({ requiredCapabilities }: { requiredCapabili
         {isLoading || isOpeningRing ? (
           <>
             <Loader2 className="mr-2 size-4 animate-spin" />
-            {isOpeningRing ? 'Opening Pubky Ring...' : 'Generating...'}
+            {isOpeningRing ? ui('openingPubkyRing') : ui('generating')}
           </>
         ) : isExpired ? (
           <>
             <RefreshCw className="mr-2 size-4" />
-            {'Click to reload'}
+            {ui('clickToReload')}
           </>
         ) : (
           <>
             <Key className="mr-2 size-4" />
-            {'Continue with Pubky Ring'}
+            {ui('continueWithPubkyRing')}
           </>
         )}
       </Button>
@@ -117,22 +120,22 @@ export function SessionUpgradePanel({ requiredCapabilities }: { requiredCapabili
         {isLoading || isOpeningBitkit ? (
           <>
             <Loader2 className="mr-2 size-4 animate-spin" />
-            {isOpeningBitkit ? 'Opening Bitkit...' : 'Generating...'}
+            {isOpeningBitkit ? ui('openingBitkit') : ui('generating')}
           </>
         ) : isExpired ? (
           <>
             <RefreshCw className="mr-2 size-4" />
-            {'Click to reload'}
+            {ui('clickToReload')}
           </>
         ) : (
           <>
             <Bitkit className="mr-2 size-4 [&_path]:fill-current" />
-            {'Continue with Bitkit'}
+            {ui('continueWithBitkit')}
           </>
         )}
       </Button>
       <AppDownload
-        logo={{ src: '/images/logo-pubky-ring.svg', alt: 'Pubky Ring', width: 147, className: 'light:invert' }}
+        logo={{ src: '/images/logo-pubky-ring.svg', alt: ui('pubkyRing'), width: 147, className: 'light:invert' }}
         appStoreUrl={getAppStoreLink()}
         playStoreUrl={getPlayStoreLink()}
       />

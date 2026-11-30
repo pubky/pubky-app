@@ -1,5 +1,6 @@
 'use client';
 import { Lightbulb, SlidersHorizontal } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import type React from 'react';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -34,12 +35,13 @@ export function MobileHeader({
   fixed = false,
   containerClassName,
 }: MobileHeaderProps) {
+  const ui = useTranslations('MobileHeader');
   const isAuthenticated = useAuthStore((state) => Boolean(selectDisplayUserPubky(state)));
   const setShowSignInDialog = useAuthStore((state) => state.setShowSignInDialog);
   const { isPublicExploreRoute } = usePublicRoute();
   // Layout filters drawer: signed-in users and guests on explore/public routes (/home, /post/..., etc.)
   const showLeftIcon = showLeftButton && (isAuthenticated || isPublicExploreRoute);
-  const rightButtonLabel = isAuthenticated ? 'Open right panel' : 'Join Pubky';
+  const rightButtonLabel = isAuthenticated ? ui('openRightPanel') : ui('joinPubky');
   return (
     <Container
       overrideDefaults

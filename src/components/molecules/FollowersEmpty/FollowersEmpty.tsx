@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import { Plus, UsersRound } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
@@ -10,6 +11,7 @@ import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { DialogNewPost } from '@/organisms/DialogNewPost/DialogNewPost';
 
 export function FollowersEmpty() {
+  const ui = useTranslations('FollowersEmpty');
   const [newPostOpen, setNewPostOpen] = useState(false);
   const { requireAuth } = useRequireAuth();
 
@@ -23,7 +25,7 @@ export function FollowersEmpty() {
         {/* Background image */}
         <Image
           src="/images/connections-empty-state.webp"
-          alt={'Followers - Empty state'}
+          alt={ui('followersEmptyState')}
           fill
           className="pointer-events-none object-contain object-center light:invert"
           aria-hidden="true"
@@ -37,7 +39,7 @@ export function FollowersEmpty() {
         {/* Title and subtitle */}
         <Container className="items-center gap-6">
           <Typography as="h3" size="lg">
-            {'Looking for followers?'}
+            {ui('lookingForFollowers')}
           </Typography>
 
           <Typography className="text-center text-base leading-6 font-medium text-secondary-foreground">
@@ -63,7 +65,7 @@ export function FollowersEmpty() {
         >
           <Plus className="size-4" />
           <Typography as="span" overrideDefaults={true}>
-            {'Create a Post'}
+            {ui('createAPost')}
           </Typography>
         </Button>
       </Container>

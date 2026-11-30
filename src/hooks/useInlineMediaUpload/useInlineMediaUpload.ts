@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { useTranslations } from 'next-intl';
 import { buildFile } from 'pubky-social-specs';
 import { ARTICLE_INLINE_SUPPORTED_FILE_TYPES, ARTICLE_INLINE_SUPPORTED_MIME_TYPES } from '@/config/attachmentMimeTypes';
 import { IMAGE_MAX_RAW_SIZE } from '@/config/images';
@@ -89,6 +90,7 @@ export function useInlineMediaUpload({
   authorPubky,
   getInlineBudget,
 }: UseInlineMediaUploadOptions): UseInlineMediaUploadReturn {
+  const ui = useTranslations('useInlineMediaUpload');
   const sessionRef = useRef<Session | null>(null);
   // Same-tick staging calls (one drop/paste of many files) collected for a
   // single all-or-nothing budget decision one microtask later.
@@ -204,7 +206,9 @@ export function useInlineMediaUpload({
             if (batch.length > getInlineBudget()) {
               toast({
                 variant: 'error',
-                description: `Articles support up to ${ARTICLE_ATTACHMENT_MAX_FILES} attachments including the cover.`,
+                description: ui('articlesSupportUpToArticleAttachmentMaxFiles', {
+                  ARTICLE_ATTACHMENT_MAX_FILES: String(ARTICLE_ATTACHMENT_MAX_FILES),
+                }),
               });
               rejectBatch('Inline media rejected: the batch exceeds the article attachment limit.');
               return;
@@ -226,7 +230,7 @@ export function useInlineMediaUpload({
             // A promise nobody settles would strand the editor's insert; tell the
             // author once and let every caller see a handled rejection
             Logger.error('[useInlineMediaUpload] Inline media staging failed', { error });
-            toast({ variant: 'error', description: 'Could not add the file. Try again.' });
+            toast({ variant: 'error', description: ui('couldNotAddTheFileTryAgain') });
             rejectBatch('Inline media staging failed.');
           }
         });

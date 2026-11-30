@@ -1,6 +1,7 @@
 'use client';
 
 import { Eye, Image as ImageIcon, type LucideIcon, TextAlignStart, Type } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { TabsList, TabsTrigger } from '@/atoms/Tabs/Tabs';
 import { cn } from '@/libs/utils/utils';
 import { ARTICLE_COMPOSER_TAB, type ArticleComposerTab } from './ArticleComposerTabs.constants';
@@ -31,10 +32,11 @@ const MOBILE_TABS: readonly ArticleComposerTab[] = [
  * panels) belong to the composer, which owns the active tab.
  */
 export function ArticleComposerTabs({ isMobile }: ArticleComposerTabsProps) {
+  const ui = useTranslations('ArticleComposerTabs');
   const tabs = isMobile ? MOBILE_TABS : DESKTOP_TABS;
 
   return (
-    <TabsList aria-label="Article sections" className="cursor-auto" data-testid="article-composer-tabs">
+    <TabsList aria-label={ui('articleSections')} className="cursor-auto" data-testid="article-composer-tabs">
       {tabs.map((tab) => {
         const { label, Icon } = TAB_UI[tab];
         return (

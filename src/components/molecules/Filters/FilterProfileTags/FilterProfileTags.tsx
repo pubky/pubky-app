@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { canonicalizeTagLabel, cn } from '@/libs/utils/utils';
 import { PostTag } from '@/molecules/PostTag/PostTag';
@@ -13,6 +14,7 @@ export function FilterProfileTags({
   disabled = false,
   maxTags = HOME_PROFILE_TAGS_MAX_SELECTED,
 }: FilterProfileTagsProps) {
+  const ui = useTranslations('FilterProfileTags');
   const isAtLimit = selectedTags.length >= maxTags;
   const isInputDisabled = disabled || isAtLimit;
   const existingTags = selectedTags.map((label) => ({ label }));
@@ -40,7 +42,7 @@ export function FilterProfileTags({
         <Container overrideDefaults className="flex w-full flex-col gap-1 py-1">
           <TagInput
             onTagAdd={handleTagAdd}
-            placeholder={'profile tag'}
+            placeholder={ui('profileTag')}
             existingTags={existingTags}
             viewerTags={existingTags}
             disabled={isInputDisabled}

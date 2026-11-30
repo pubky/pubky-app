@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { Check, Grid2X2, LayoutDashboard, type LucideIcon, Rows4 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import {
@@ -99,6 +100,7 @@ function CollectionLayoutPickerContent({ layout, onSelect, layouts }: Collection
 }
 
 export function CollectionLayoutPicker({ layout, onLayoutChange }: CollectionLayoutPickerProps) {
+  const ui = useTranslations('CollectionLayoutPicker');
   const [open, setOpen] = useState(false);
   const [tooltipOpen, setTooltipOpen] = useState(false);
   const pointerInteraction = useRef(false);
@@ -119,7 +121,12 @@ export function CollectionLayoutPicker({ layout, onLayoutChange }: CollectionLay
   };
 
   const trigger = (
-    <Button variant="secondary" size="icon" aria-label={`Layout: ${layoutLabel}`} data-cy="collection-layout-menu">
+    <Button
+      variant="secondary"
+      size="icon"
+      aria-label={ui('layoutLayoutlabel', { layoutLabel: String(layoutLabel) })}
+      data-cy="collection-layout-menu"
+    >
       <ActiveIcon className="size-4" />
     </Button>
   );
@@ -149,7 +156,7 @@ export function CollectionLayoutPicker({ layout, onLayoutChange }: CollectionLay
             {trigger}
           </TooltipTrigger>
         </DropdownMenuTrigger>
-        <TooltipPortal>{!open && <TooltipContent variant="accent">Change layout</TooltipContent>}</TooltipPortal>
+        <TooltipPortal>{!open && <TooltipContent variant="accent">{ui('changeLayout')}</TooltipContent>}</TooltipPortal>
       </Tooltip>
       <DropdownMenuContent
         align="end"

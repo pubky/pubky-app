@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { useTranslations } from 'next-intl';
 import { copyToClipboard } from '@/libs/utils/utils';
 import { toast } from '@/molecules/Toaster/toast';
 
@@ -11,9 +12,12 @@ interface UseCopyToClipboardOptions {
 }
 
 export function useCopyToClipboard(options: UseCopyToClipboardOptions = {}) {
+  const ui = useTranslations('useCopyToClipboard');
   const { kind = 'text', onSuccess, onError, successTitle, errorDescription } = options;
 
-  const resolvedErrorDescription = errorDescription ?? 'Could not copy to clipboard';
+  const resolvedSuccessTitle =
+    successTitle ?? (kind === 'pubky' ? ui('pubkyCopiedToClipboard') : ui('copiedToClipboard'));
+  const resolvedErrorDescription = errorDescription ?? ui('couldNotCopyToClipboard');
 
   const copyToClipboardHandler = useCallback(
     async (text: string) => {
@@ -21,9 +25,9 @@ export function useCopyToClipboard(options: UseCopyToClipboardOptions = {}) {
         await copyToClipboard({ text });
 
         if (kind === 'pubky') {
-          toast({ title: successTitle ?? 'Pubky copied to clipboard', description: text });
+          toast({ title: resolvedSuccessTitle, description: text });
         } else {
-          toast({ variant: 'info', title: successTitle ?? 'Copied to clipboard', dismissButton: true });
+          toast({ variant: 'info', title: resolvedSuccessTitle, dismissButton: true });
         }
 
         onSuccess?.(text);
@@ -38,7 +42,7 @@ export function useCopyToClipboard(options: UseCopyToClipboardOptions = {}) {
         return false;
       }
     },
-    [kind, onSuccess, onError, successTitle, resolvedErrorDescription],
+    [kind, onSuccess, onError, resolvedSuccessTitle, resolvedErrorDescription],
   );
 
   return { copyToClipboard: copyToClipboardHandler };

@@ -143,7 +143,7 @@ These apply to every diff and are what a reviewer (human or Greptile) checks fir
 
 ## Legacy and Removed Patterns
 
-- **i18n is gone** (tracking issue #2305; #2306 made English the only language, #2313 removed the infrastructure and rewrote ~1,000 call sites). New copy is an inline US-English literal at the call site; JSX text with apostrophes stays in a `{'...'}` container. `next-intl`, `messages/`, `src/i18n/`, `useTranslations`, `useFormatter`, `t.rich` must not come back, including as a lookalike "message registry". Duplicated copy across components is accepted. If your branch predates the removal, follow `migrations/2305-i18n-conflict-guide.md` and keep `grep -rn "next-intl\|useTranslations\|@/i18n" src cypress` empty.
+- Keep user-facing product copy in the next-intl catalogs. Use the same message keys and interpolation arguments in every supported language. Preserve user-authored content. English (US) is the source. The manual selector belongs in Settings.
 - `isPublicRoute` on `usePublicRoute()` is a legacy alias for `isDynamicPublicRoute` (false on `/home`, which is browsable). Use `isCoreExploreRoute` / `isDynamicPublicRoute` / `isPublicExploreRoute`.
 - `AppError.type` / `statusCode` / `details` still exist on some paths (phase-2 migration of ADR-0015); new code uses `category` + `code` from `Err.*` factories.
 - Some older hooks still hand-roll `useEffect` + `useLiveQuery`; migrate to `useLocalFirstQuery` when you touch one, never copy the old shape.

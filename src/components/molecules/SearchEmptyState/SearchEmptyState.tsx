@@ -7,20 +7,22 @@
  * Guides the user on how to search for posts.
  */
 import { Search } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { IllustratedEmptyState } from '../IllustratedEmptyState/IllustratedEmptyState';
 
 export function SearchEmptyState() {
+  const ui = useTranslations('SearchEmptyState');
   return (
     <IllustratedEmptyState
       imageSrc="/images/tagged-empty-state.webp"
       imageAlt={'Search - Empty state'}
       icon={Search}
-      title={'Search for posts by tags'}
+      title={ui('searchForPostsByTags')}
       subtitle={
         <>
-          {'Use the search bar or click on a tag to discover posts.'}
+          {ui('useTheSearchBarOrClickOnA')}
           <br />
-          {'You can search for multiple tags separated by commas.'}
+          {ui('youCanSearchForMultipleTagsSeparatedBy')}
         </>
       }
     />

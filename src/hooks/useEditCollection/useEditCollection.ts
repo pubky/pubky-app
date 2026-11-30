@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { useTranslations } from 'next-intl';
 import { useForm, type UseFormReturn } from 'react-hook-form';
 import { DEFAULT_COLLECTION_LAYOUT } from '@/config/collections';
 import { PostController } from '@/controllers/post/post';
@@ -14,6 +14,7 @@ import {
 } from '@/hooks/useCreateCollection/useCreateCollection.types';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { useLocalizedFormResolver } from '@/i18n/useLocalizedFormResolver';
 import { isAppError, requiresLogin } from '@/libs/error/error.utils';
 import { getImageUploadSizeLimitToastMessage } from '@/libs/image/imageUploadSizeLimit';
 import { Logger } from '@/libs/logger/logger';
@@ -53,6 +54,7 @@ export function useEditCollection({
   compositeCollectionId,
   active = true,
 }: UseEditCollectionParams): UseEditCollectionResult {
+  const ui = useTranslations('useEditCollection');
   const { waitForAuth } = useRequireAuth(active);
   const { postDetails } = usePostDetails(compositeCollectionId);
   const collection = postDetails ? parseCollectionContent(postDetails.content) : null;
@@ -74,7 +76,7 @@ export function useEditCollection({
   const cover = useCoverImagePicker({ initialPreviewUrl });
 
   const form = useForm<CreateCollectionFormData>({
-    resolver: zodResolver(createCollectionFormSchema),
+    resolver: useLocalizedFormResolver(createCollectionFormSchema),
     defaultValues: createCollectionFormDefaults,
     // See useCreateCollection for the rationale — `onChange` (not `all`) keeps
     // blur from firing validation, so closing the dialog doesn't risk a
@@ -153,7 +155,7 @@ export function useEditCollection({
         }
 
         toast({
-          title: 'Collection updated',
+          title: ui('collectionUpdated'),
         });
         ok = true;
       } catch (error) {
@@ -165,7 +167,7 @@ export function useEditCollection({
         if (isAppError(error) && requiresLogin(error)) {
           toast({
             variant: 'error',
-            description: 'Session expired. Please sign in.',
+            description: ui('sessionExpiredPleaseSignIn'),
           });
           return;
         }
@@ -174,7 +176,7 @@ export function useEditCollection({
           variant: 'error',
           description:
             getImageUploadSizeLimitToastMessage(error) ??
-            (isAppError(error) ? error.message : 'Failed to update collection.'),
+            (isAppError(error) ? error.message : ui('failedToUpdateCollection')),
         });
       }
     })();

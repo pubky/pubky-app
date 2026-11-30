@@ -2,6 +2,7 @@
 
 import { type MouseEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
 import { LockOpen, Pencil, Wallet } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Image } from '@/atoms/Image/Image';
 import { Spinner } from '@/atoms/Spinner/Spinner';
@@ -72,6 +73,7 @@ export function LockedPostCard({
   onChangePrice,
   className,
 }: LockedPostCardProps) {
+  const ui = useTranslations('LockedPostCard');
   // Loading is inert but undimmed: a dimmed pill would flash as disabled right before the price arrives.
   const isDimmed = !isLoading && (disabled ?? !onUnlock);
   const isDisabled = isLoading || isDimmed;
@@ -247,7 +249,7 @@ export function LockedPostCard({
                   placeholder={defaultTitle}
                   disabled={editableTitle.disabled}
                   maxLength={editableTitle.maxLength}
-                  aria-label={'Lock title'}
+                  aria-label={ui('lockTitle')}
                   data-cy="lock-title-input"
                   // Marks the input for the composer's outside-click collapse exclusion (usePostInput).
                   data-lock-title-input=""
@@ -262,7 +264,7 @@ export function LockedPostCard({
                 type="button"
                 onClick={() => titleInputRef.current?.focus()}
                 disabled={editableTitle.disabled}
-                aria-label={'Edit lock title'}
+                aria-label={ui('editLockTitle')}
                 data-cy="lock-title-edit"
                 className="shrink-0 cursor-pointer rounded-full p-1 text-muted-foreground outline-none group-hover:text-brand focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -311,7 +313,7 @@ export function LockedPostCard({
             data-cy="locked-post-unlock-btn"
           >
             <LockOpen className="size-4 shrink-0" aria-hidden />
-            {'Unlock'}
+            {ui('unlock')}
           </Button>
           {onChangePrice ? (
             <Button
@@ -322,7 +324,7 @@ export function LockedPostCard({
               className="flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-4 text-brand outline-none hover:bg-brand/16 focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
               {/* Prefix, not `aria-label`: the price stays part of the accessible name. */}
-              <span className="sr-only">{'Change price: '}</span>
+              <span className="sr-only">{ui('changePrice') + ' '}</span>
               {priceContent}
             </Button>
           ) : (

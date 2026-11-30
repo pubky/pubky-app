@@ -1,5 +1,6 @@
 'use client';
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import {
   Carousel,
@@ -86,6 +87,7 @@ export const PostAttachmentsImagesAndVideos = ({
   collapsible = false,
   renderTrigger,
 }: PostAttachmentsImagesAndVideosProps) => {
+  const ui = useTranslations('PostAttachmentsImagesAndVideos');
   const total = imagesAndVideos.length;
   const [open, setOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -148,7 +150,9 @@ export const PostAttachmentsImagesAndVideos = ({
         <Button
           overrideDefaults
           type="button"
-          aria-label={`Open media carousel with ${remainingMediaCount} more items`}
+          aria-label={ui('openMediaCarouselWithRemainingmediacountMoreItems', {
+            remainingMediaCount: String(remainingMediaCount),
+          })}
           onClick={onClick}
           className={REMAINING_OVERLAY_CLASS}
         >
@@ -249,7 +253,7 @@ export const PostAttachmentsImagesAndVideos = ({
                   setIsExpanded((expanded) => !expanded);
                 }}
               >
-                {isExpanded ? 'Show less' : 'Show more'}
+                {isExpanded ? ui('showLess') : ui('showMore')}
               </Button>
             </Container>
           )}

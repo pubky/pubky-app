@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { AUTH_ROUTES, ROOT_ROUTES } from '@/app/routes';
 import { Card } from '@/atoms/Card/Card';
 import { Container } from '@/atoms/Container/Container';
@@ -11,24 +12,26 @@ import { ButtonsNavigation } from '../ButtonsNavigation/ButtonsNavigation';
 import { PageTitle } from '../Page/Page';
 
 export const LogoutContent = () => {
+  const ui = useTranslations('Logout');
   return (
     <Container size="container">
       <LogoutHeader />
       <Card data-testid="logout-image-card" className="w-full items-center justify-center rounded-md p-6 lg:p-12">
-        <Image src="/images/tag.webp" alt="Pubky tag" width={192} height={192} className="size-48" priority />
+        <Image src="/images/tag.webp" alt={ui('pubkyTag')} width={192} height={192} className="size-48" priority />
       </Card>
     </Container>
   );
 };
 
 export const LogoutHeader = () => {
+  const ui = useTranslations('Logout');
   return (
     <PageHeader>
       <PageTitle size="large">
-        {'See you '}
-        <span className="text-brand">{'soon!'}</span>
+        {ui('seeYou') + ' '}
+        <span className="text-brand">{ui('soon')}</span>
       </PageTitle>
-      <PageSubtitle>{'You have signed out.'}</PageSubtitle>
+      <PageSubtitle>{ui('youHaveSignedOut')}</PageSubtitle>
     </PageHeader>
   );
 };

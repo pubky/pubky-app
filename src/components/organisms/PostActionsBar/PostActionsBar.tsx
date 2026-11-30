@@ -1,6 +1,7 @@
 'use client';
 
 import { Ellipsis, MessageCircle, Repeat, Tag } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
@@ -23,6 +24,7 @@ export function PostActionsBar({
   className,
   variant = 'default',
 }: PostActionsBarProps) {
+  const ui = useTranslations('PostActionsBar');
   const { postCounts, isLoading: isCountsLoading } = usePostCounts(postId);
   const { postDetails } = usePostDetails(postId);
   const { requireAuth } = useRequireAuth();
@@ -66,7 +68,7 @@ export function PostActionsBar({
     },
   ];
   const moreButton = (
-    <Button {...commonButtonProps} aria-label="More options" data-cy="post-more-btn">
+    <Button {...commonButtonProps} aria-label={ui('moreOptions')} data-cy="post-more-btn">
       <Ellipsis />
     </Button>
   );

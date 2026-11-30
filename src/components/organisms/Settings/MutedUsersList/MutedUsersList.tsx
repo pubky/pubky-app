@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { Megaphone } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { getUserProfileUrl } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -19,6 +20,7 @@ import { MutedUsersListSkeleton } from './MutedUsersList.skeleton';
 import { mapUserIdsToMutedUsers } from './MutedUsersList.utils';
 
 export function MutedUsersList() {
+  const ui = useTranslations('MutedUsersList');
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const { mutedUserIds, isLoading: isMutedLoading } = useMutedUsers();
   const { usersMap, isLoading: isUsersLoading } = useBulkUserAvatars(mutedUserIds);
@@ -30,12 +32,12 @@ export function MutedUsersList() {
     try {
       if (!(await toggleMute(userId, true))) return;
       toast({
-        title: 'User unmuted',
+        title: ui('userUnmuted'),
       });
     } catch (error) {
       toast({
         variant: 'error',
-        description: isAppError(error) ? error.message : 'Could not update mute status',
+        description: isAppError(error) ? error.message : ui('couldNotUpdateMuteStatus'),
       });
     }
   };
@@ -52,18 +54,21 @@ export function MutedUsersList() {
       if (failedCount > 0) {
         toast({
           variant: 'warning',
-          title: 'Partial success',
-          description: `${idsToUnmute.length - failedCount} users unmuted, ${failedCount} failed.`,
+          title: ui('partialSuccess'),
+          description: ui('value1UsersUnmutedFailedcountFailed', {
+            value1: String(idsToUnmute.length - failedCount),
+            failedCount: String(failedCount),
+          }),
         });
       } else {
         toast({
-          title: 'All users unmuted',
+          title: ui('allUsersUnmuted'),
         });
       }
     } catch (error) {
       toast({
         variant: 'error',
-        description: isAppError(error) ? error.message : 'Could not update mute status',
+        description: isAppError(error) ? error.message : ui('couldNotUpdateMuteStatus'),
       });
     } finally {
       setIsLoadingUnmuteAll(false);
@@ -90,7 +95,7 @@ export function MutedUsersList() {
                 />
                 <Container overrideDefaults className="flex min-w-0 flex-1 flex-col items-start">
                   <Typography as="span" overrideDefaults className="block max-w-full truncate text-base font-bold">
-                    {mutedUser?.name || 'Unknown User'}
+                    {mutedUser?.name || ui('unknownUser')}
                   </Typography>
                   <Typography
                     as="span"
@@ -110,7 +115,7 @@ export function MutedUsersList() {
                 disabled={isMuteLoading || isMuteUserLoading(mutedUser.id)}
               >
                 <Megaphone size={16} />
-                {'Unmute'}
+                {ui('unmute')}
               </Button>
             </Container>
           ))}
@@ -123,13 +128,13 @@ export function MutedUsersList() {
               disabled={isLoadingUnmuteAll}
             >
               <Megaphone size={16} />
-              {'Unmute all users'}
+              {ui('unmuteAllUsers')}
             </Button>
           )}
         </>
       ) : (
         <Typography as="p" overrideDefaults className="w-full py-4 text-center text-lg text-muted-foreground">
-          {'No muted users yet'}
+          {ui('noMutedUsersYet')}
         </Typography>
       )}
     </Container>

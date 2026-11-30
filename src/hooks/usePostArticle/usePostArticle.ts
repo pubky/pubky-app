@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { useTranslations } from 'next-intl';
 import { useAttachmentsMetadata } from '@/hooks/useAttachmentsMetadata/useAttachmentsMetadata';
 import { pubkyUriToCdnUrl } from '@/libs/file/pubkyFileCdnUrl';
 import { parseArticleContent } from '@/libs/post/articleContent';
@@ -112,6 +113,7 @@ export function usePostArticle({
   coverImageDesktopVariant,
   coverImageDesktopFallbackVariant,
 }: UsePostArticleParams): UsePostArticleResult {
+  const ui = useTranslations('usePostArticle');
   // Parsed on render, so a surface that mounts with this content never paints an empty title first
   const parsed = parseArticleContent(content);
   const title = parsed?.title ?? '';
@@ -122,10 +124,10 @@ export function usePostArticle({
     if (isParseFailed) {
       toast({
         variant: 'error',
-        description: 'Could not parse article content',
+        description: ui('couldNotParseArticleContent'),
       });
     }
-  }, [content, isParseFailed]);
+  }, [content, isParseFailed, ui]);
 
   const localSlotZero = getAttachmentAtSlot(localAttachments, 0);
   const pendingSlotZero = getAttachmentAtSlot(pendingAttachments, 0);
@@ -153,7 +155,7 @@ export function usePostArticle({
   const coverFileUri = located.cover ?? located.coverCandidate ?? undefined;
   const { files, isLoading: isCoverLoading } = useAttachmentsMetadata({
     fileUris: coverFileUri ? [coverFileUri] : [],
-    onError: () => toast({ variant: 'error', description: 'Could not load cover image' }),
+    onError: () => toast({ variant: 'error', description: ui('couldNotLoadCoverImage') }),
   });
   // The row for *this* uri, not merely the first of a retained previous snapshot: when the
   // attachment is replaced, the old row must not carry its alt text onto the new cover.

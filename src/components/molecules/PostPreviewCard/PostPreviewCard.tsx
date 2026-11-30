@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Card, CardContent } from '@/atoms/Card/Card';
 import { Container } from '@/atoms/Container/Container';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
@@ -80,6 +81,7 @@ export function PostPreviewCard({
   flush = false,
   navigable = true,
 }: PostPreviewCardProps) {
+  const ui = useTranslations('PostPreviewCard');
   const { navigateToPost } = usePostNavigation();
   const { postDetails, isLoading } = usePostDetails(postId);
   const { ref: ttlRef } = useTtlSubscription({
@@ -141,7 +143,7 @@ export function PostPreviewCard({
         onKeyDown={navigable ? handleKeyDown : undefined}
         role={navigable ? 'link' : undefined}
         tabIndex={navigable ? 0 : undefined}
-        aria-label={navigable ? 'View original post' : undefined}
+        aria-label={navigable ? ui('viewOriginalPost') : undefined}
       >
         {isMissing ? (
           <PostUnavailable message={'Post not found.'} />

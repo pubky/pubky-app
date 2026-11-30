@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import type { TLockConfig } from '@/application/locks/locks.types';
 import { getLockServer, getPaykitServerUrl } from '@/config/network';
 import { LocksController } from '@/controllers/locks/locks';
@@ -61,6 +62,7 @@ export function usePostInputLock({
   onPublished,
   onNormalSubmit,
 }: UsePostInputLockOptions): UsePostInputLockReturn {
+  const ui = useTranslations('usePostInputLock');
   const [lockEnabled, setLockEnabled] = useState(false);
   const [isLockDialogOpen, setIsLockDialogOpen] = useState(false);
   const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
@@ -308,7 +310,7 @@ export function usePostInputLock({
       return;
     }
     if (result.status === 'failed') {
-      toast({ variant: 'error', description: result.description ?? 'Something went wrong. Try again.' });
+      toast({ variant: 'error', description: result.description ?? ui('somethingWentWrongTryAgain') });
       return;
     }
 

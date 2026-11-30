@@ -1,6 +1,7 @@
 'use client';
 
 import { Key, Link, Megaphone, MegaphoneOff, UserRoundMinus, UserRoundPlus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { PROFILE_ROUTES } from '@/app/routes';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
 import { useFollowUser } from '@/hooks/useFollowUser/useFollowUser';
@@ -26,6 +27,7 @@ import type { ProfileMenuActionItem, UseProfileMenuActionsResult } from './usePr
  * @returns Menu items array and loading state
  */
 export function useProfileMenuActions(userId: string, active = true): UseProfileMenuActionsResult {
+  const ui = useTranslations('useProfileMenuActions');
   const { profile, isLoading: isProfileLoading } = useUserProfile(userId);
   const { isFollowing, isLoading: isFollowingLoading } = useIsFollowing(userId);
   const { toggleFollow, isLoading: isFollowLoading, isUserLoading } = useFollowUser(active);
@@ -47,7 +49,9 @@ export function useProfileMenuActions(userId: string, active = true): UseProfile
   // Follow/Unfollow
   menuItems.push({
     id: PROFILE_MENU_ACTION_IDS.FOLLOW,
-    label: isFollowing ? `Unfollow ${username}` : `Follow ${username}`,
+    label: isFollowing
+      ? ui('unfollowUsername', { username: String(username) })
+      : ui('followUsername', { username: String(username) }),
     icon: isFollowing ? UserRoundMinus : UserRoundPlus,
     onClick: async () => {
       // useFollowUser handles all feedback (toast + state) and never throws.
@@ -59,7 +63,7 @@ export function useProfileMenuActions(userId: string, active = true): UseProfile
   // Copy pubky
   menuItems.push({
     id: PROFILE_MENU_ACTION_IDS.COPY_PUBKY,
-    label: 'Copy user pubky',
+    label: ui('copyUserPubky'),
     icon: Key,
     onClick: async () => {
       // useCopyToClipboard reports its own success/failure toasts and never throws.
@@ -70,7 +74,7 @@ export function useProfileMenuActions(userId: string, active = true): UseProfile
   // Copy profile link
   menuItems.push({
     id: PROFILE_MENU_ACTION_IDS.COPY_LINK,
-    label: 'Copy profile link',
+    label: ui('copyProfileLink'),
     icon: Link,
     onClick: async () => {
       // useShareUrl reports its own success/failure toasts and never throws.
@@ -81,18 +85,20 @@ export function useProfileMenuActions(userId: string, active = true): UseProfile
   // Mute/Unmute
   menuItems.push({
     id: PROFILE_MENU_ACTION_IDS.MUTE,
-    label: isUserMuted ? `Unmute ${username}` : `Mute ${username}`,
+    label: isUserMuted
+      ? ui('unmuteUsername', { username: String(username) })
+      : ui('muteUsername', { username: String(username) }),
     icon: isUserMuted ? Megaphone : MegaphoneOff,
     onClick: async () => {
       try {
         if (!(await toggleMute(userId, isUserMuted))) return;
         toast({
-          title: isUserMuted ? 'User unmuted' : 'User muted',
+          title: isUserMuted ? ui('userUnmuted') : ui('userMuted'),
         });
       } catch (error) {
         toast({
           variant: 'error',
-          description: isAppError(error) ? error.message : 'Could not update mute status',
+          description: isAppError(error) ? error.message : ui('couldNotUpdateMuteStatus'),
         });
       }
     },

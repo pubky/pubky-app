@@ -30,6 +30,7 @@
  */
 import { type ReactNode, useEffect, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import {
@@ -91,6 +92,7 @@ export function DialogLocksAuth({
   asset = 'BTC',
   mode = 'setup',
 }: DialogLocksAuthProps) {
+  const ui = useTranslations('DialogLocksAuth');
   const {
     status: locksStatus,
     connectUrl,
@@ -186,8 +188,8 @@ export function DialogLocksAuth({
   // The Paykit iframe is on screen only once its page reported ready; copy and badges follow it.
   const isSetupVisible = Boolean(setupUrl && isSetupReady);
 
-  let title = 'Lock Content';
-  let description: ReactNode = 'Pubky Locks allows you to lock content with payments.';
+  let title = ui('lockContent');
+  let description: ReactNode = ui('pubkyLocksAllowsYouToLockContentWith');
   if (isSuccess) {
     title = 'Locks Enabled';
     description = 'You authorized the Locks server to manage your Locks data.';
@@ -196,16 +198,16 @@ export function DialogLocksAuth({
     // Same `pointer-coarse` switch as the iframe box: the shell shows the QR, or the app buttons on touch.
     description = (
       <>
-        <span className="pointer-coarse:hidden">{'Scan this QR with '}</span>
-        <span className="hidden pointer-coarse:inline">{'Use '}</span>
+        <span className="pointer-coarse:hidden">{ui('scanThisQrWith') + ' '}</span>
+        <span className="hidden pointer-coarse:inline">{ui('use') + ' '}</span>
         <Link href={getPubkyRingLink()} className="text-base font-bold">
-          {'Pubky Ring'}
+          {ui('pubkyRing')}
         </Link>
-        {' or '}
+        {' ' + ui('or') + ' '}
         <Link href={BITKIT_WEBSITE_URL} className="text-base font-bold">
-          {'Bitkit'}
+          {ui('bitkit')}
         </Link>
-        {' to authorize Locks server to manage your data. Use the same pubky you signed in with.'}
+        {' ' + ui('toAuthorizeLocksServerToManageYourData')}
       </>
     );
   } else if (isSessionStep) {
@@ -217,11 +219,11 @@ export function DialogLocksAuth({
     // running, or the iframe is still hidden behind the spinner.
     description = isSetupVisible ? (
       <>
-        {'Scan this QR with your '}
+        {ui('scanThisQrWithYour') + ' '}
         <Link href={BITKIT_WEBSITE_URL} className="text-base font-bold">
-          {'Bitkit'}
+          {ui('bitkit')}
         </Link>
-        {isReconnecting ? ' wallet to reconnect payments.' : ' wallet to enable payments.'}
+        {isReconnecting ? ' ' + ui('walletToReconnectPayments') : ' ' + ui('walletToEnablePayments')}
       </>
     ) : (
       'Checking whether your Bitkit wallet is connected.'
@@ -267,7 +269,7 @@ export function DialogLocksAuth({
 
         {isServerUnavailable && (
           <Typography size="sm" className="text-center text-destructive">
-            {'The Lock Server is unavailable right now. Please try again later.'}
+            {ui('theLockServerIsUnavailableRightNowPlease')}
           </Typography>
         )}
 
@@ -285,7 +287,7 @@ export function DialogLocksAuth({
                 <iframe
                   ref={locksIframeRef}
                   src={mountedConnectUrl}
-                  title={'Lock Server authorization'}
+                  title={ui('lockServerAuthorization')}
                   // The parent accepts the auth code only from the configured Lock Server origin.
                   // Without allow-same-origin, sandboxed postMessage uses origin "null" and gets rejected.
                   // The other flags let /connect run JS, submit its approval form, and open the signer apps.
@@ -304,14 +306,14 @@ export function DialogLocksAuth({
               <Link href={getPubkyRingLink()} overrideDefaults>
                 <Image
                   src="/images/logo-pubky-ring.svg"
-                  alt="Pubky Ring"
+                  alt={ui('pubkyRing')}
                   width={101}
                   height={22}
                   className="light:invert"
                 />
               </Link>
               <Link href={BITKIT_WEBSITE_URL} overrideDefaults>
-                <Image src="/images/bitkit-logo.svg" alt="Bitkit" width={75} height={22} />
+                <Image src="/images/bitkit-logo.svg" alt={ui('bitkit')} width={75} height={22} />
               </Link>
             </Container>
           </Container>
@@ -328,7 +330,7 @@ export function DialogLocksAuth({
                 <iframe
                   ref={paykitIframeRef}
                   src={setupUrl}
-                  title={isReconnecting ? 'Bitkit payout account reconnect' : 'Bitkit payout account setup'}
+                  title={isReconnecting ? ui('bitkitPayoutAccountReconnect') : ui('bitkitPayoutAccountSetup')}
                   // Same origin rule as the Lock Server iframe above: without allow-same-origin a
                   // sandboxed postMessage arrives as origin "null" and is rejected. allow-popups is
                   // for the Bitkit deep link Paykit's page opens on touch devices.
@@ -343,7 +345,7 @@ export function DialogLocksAuth({
             </Container>
             {isSetupVisible && (
               <AppDownload
-                logo={{ src: '/images/bitkit-logo.svg', alt: 'Bitkit', width: 110 }}
+                logo={{ src: '/images/bitkit-logo.svg', alt: ui('bitkit'), width: 110 }}
                 appStoreUrl={BITKIT_APP_STORE_URL}
                 playStoreUrl={BITKIT_PLAY_STORE_URL}
               />
@@ -355,9 +357,7 @@ export function DialogLocksAuth({
 
         {isReconnectRequired && (
           <Typography size="sm" className="text-center text-secondary-foreground">
-            {
-              "Approve the reconnect in Bitkit. Bitkit gives Paykit a new Bitcoin account, which can cancel a buyer's pending Bitcoin request that has not been accepted yet."
-            }
+            {ui('approveTheReconnectInBitkitBitkitGivesPaykit')}
           </Typography>
         )}
 
@@ -365,19 +365,19 @@ export function DialogLocksAuth({
           <Typography size="sm" className="text-destructive">
             {/* Raw error messages are diagnostic text that already reaches logs and Sentry, so the dialog shows fixed copy only (#3028). */}
             {isPaykitUnavailable
-              ? 'Payments are unavailable right now. Please try again later.'
+              ? ui('paymentsAreUnavailableRightNowPleaseTryAgain')
               : isReconnectFailed
-                ? 'Reconnecting Bitkit failed.'
+                ? ui('reconnectingBitkitFailed')
                 : isPaykitError
-                  ? "Couldn't connect your Bitkit wallet. Please try again."
-                  : "Couldn't authorize the Lock Server. Please try again."}
+                  ? ui('couldnTConnectYourBitkitWalletPleaseTry')
+                  : ui('couldnTAuthorizeTheLockServerPleaseTry')}
           </Typography>
         )}
 
         {isIntroPhase && (
           <DialogFooter className="flex-row gap-4">
             <Button variant={ButtonVariant.OUTLINE} size="lg" className="flex-1" onClick={close}>
-              {'Cancel'}
+              {ui('cancel')}
             </Button>
             {/* Enabled only once the server is confirmed ready; a spinner shows while probing. */}
             <Button
@@ -388,7 +388,7 @@ export function DialogLocksAuth({
               onClick={startLocks}
               data-cy="locks-auth-intro-continue"
             >
-              {isCheckingServer ? <LoaderCircle className="size-5 animate-spin" /> : 'Continue'}
+              {isCheckingServer ? <LoaderCircle className="size-5 animate-spin" /> : ui('continue')}
             </Button>
           </DialogFooter>
         )}
@@ -396,7 +396,7 @@ export function DialogLocksAuth({
         {isSuccess && (
           <DialogFooter className="flex-row gap-4">
             <Button variant={ButtonVariant.OUTLINE} size="lg" className="flex-1" onClick={close}>
-              {'Cancel'}
+              {ui('cancel')}
             </Button>
             <Button
               variant={ButtonVariant.DEFAULT}
@@ -408,7 +408,7 @@ export function DialogLocksAuth({
               }}
               data-cy="locks-auth-success-continue"
             >
-              {'Continue'}
+              {ui('continue')}
             </Button>
           </DialogFooter>
         )}
@@ -416,7 +416,7 @@ export function DialogLocksAuth({
         {(isReconnectRequired || isSetupIncomplete) && (
           <DialogFooter className="flex-row flex-wrap gap-4">
             <Button variant={ButtonVariant.OUTLINE} size="lg" className="flex-1" onClick={close}>
-              {'Cancel'}
+              {ui('cancel')}
             </Button>
             {/* The main action is the one that can work: a held creator is refused `/setup`, and a creator
                 Paykit does not hold has no reconnect. */}
@@ -426,7 +426,7 @@ export function DialogLocksAuth({
               className="flex-1"
               onClick={isReconnectRequired ? reconnectPaykit : checkPaykit}
             >
-              {isReconnectRequired ? 'Reconnect Bitkit' : 'Connect Bitkit'}
+              {isReconnectRequired ? ui('reconnectBitkit') : ui('connectBitkit')}
             </Button>
           </DialogFooter>
         )}
@@ -434,7 +434,7 @@ export function DialogLocksAuth({
         {isError && (
           <DialogFooter className="flex-row flex-wrap gap-4">
             <Button variant={ButtonVariant.OUTLINE} size="lg" className="flex-1" onClick={close}>
-              {'Cancel'}
+              {ui('cancel')}
             </Button>
             {/* Recheck readiness even after a reconnect error: Paykit may have committed before its callback
                 failed. A held creator still needing setup must confirm another reconnect before it opens. */}
@@ -444,7 +444,7 @@ export function DialogLocksAuth({
               className="flex-1"
               onClick={isPaykitUnavailable || isPaykitError ? checkPaykit : startLocks}
             >
-              {isReconnectFailed ? 'Reconnect Bitkit' : 'Try again'}
+              {isReconnectFailed ? ui('reconnectBitkit') : ui('tryAgain')}
             </Button>
           </DialogFooter>
         )}

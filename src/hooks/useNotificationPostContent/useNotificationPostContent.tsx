@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { Logger } from '@/libs/logger/logger';
 import { parseCollectionContent } from '@/libs/post/collectionContent';
@@ -37,6 +38,7 @@ export function useNotificationPostContent({
   isMissing: boolean;
   isResolving: boolean;
 } {
+  const ui = useTranslations('useNotificationPostContent');
   const { postDetails, isLoading } = usePostDetails(compositeId);
 
   const rawContent = postDetails?.content ?? null;
@@ -97,10 +99,10 @@ export function useNotificationPostContent({
     if (collectionParseFailed && notifyOnCollectionParseError) {
       toast({
         variant: 'error',
-        description: 'Could not parse collection content',
+        description: ui('couldNotParseCollectionContent'),
       });
     }
-  }, [collectionParseFailed, notifyOnCollectionParseError, rawContent]);
+  }, [collectionParseFailed, notifyOnCollectionParseError, rawContent, ui]);
 
   // Derive the label for the current post. Because this reads the live query's value
   // directly, a compositeId change can never leak the previous post's text.

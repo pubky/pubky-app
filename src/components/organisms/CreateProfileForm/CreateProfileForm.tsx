@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { File, Trash2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { ONBOARDING_ROUTES } from '@/app/routes';
 import { Avatar, AvatarFallback, AvatarImage } from '@/atoms/Avatar/Avatar';
 import { Button } from '@/atoms/Button/Button';
@@ -26,6 +27,7 @@ import { DialogAddLink } from '../DialogAddLink/DialogAddLink';
 import { DialogCropImage } from '../DialogCropImage/DialogCropImage';
 
 export const CreateProfileForm = () => {
+  const ui = useTranslations('CreateProfileForm');
   const router = useRouter();
   const { setShowWelcomeDialog } = useOnboardingStore();
   const authStore = useAuthStore();
@@ -62,16 +64,16 @@ export const CreateProfileForm = () => {
           <Container className="w-full gap-6">
             <Container className="gap-3">
               <Heading level={3} size="xl" className="text-2xl">
-                {'Profile'}
+                {ui('profile')}
               </Heading>
             </Container>
 
             <Container className="gap-6">
               <Container className="gap-2">
-                <Label className="text-xs font-medium tracking-wide text-muted-foreground">{'NAME*'}</Label>
+                <Label className="text-xs font-medium tracking-wide text-muted-foreground">{ui('name')}</Label>
                 <InputField
                   id="profile-name-input"
-                  placeholder={'Enter your name'}
+                  placeholder={ui('enterYourName')}
                   variant="dashed"
                   value={state.name}
                   onChange={(e) => handlers.setName(e.target.value)}
@@ -82,10 +84,10 @@ export const CreateProfileForm = () => {
               </Container>
 
               <Container className="gap-2">
-                <Label className="text-xs font-medium tracking-wide text-muted-foreground">{'BIO'}</Label>
+                <Label className="text-xs font-medium tracking-wide text-muted-foreground">{ui('bio')}</Label>
                 <TextareaField
                   id="profile-bio-input"
-                  placeholder={'Tell a bit about yourself.'}
+                  placeholder={ui('tellABitAboutYourself')}
                   value={state.bio}
                   variant="dashed"
                   rows={40}
@@ -102,7 +104,7 @@ export const CreateProfileForm = () => {
           <Container className="mt-6 w-full gap-6 lg:mt-0">
             <Container className="gap-3">
               <Heading level={3} size="xl" className="text-2xl">
-                {'Links'}
+                {ui('links')}
               </Heading>
             </Container>
 
@@ -114,7 +116,7 @@ export const CreateProfileForm = () => {
                   </Label>
                   <InputField
                     id={`profile-links-input-${index}`}
-                    placeholder={link.label.toUpperCase().includes('TWITTER') ? '@user' : 'https://'}
+                    placeholder={link.label.toUpperCase().includes('TWITTER') ? ui('user') : 'https://'}
                     value={link.url}
                     variant="dashed"
                     onChange={(e) => {
@@ -160,7 +162,7 @@ export const CreateProfileForm = () => {
           <Container className="mt-6 w-full gap-6 lg:mt-0">
             <Container className="gap-3 md:text-center">
               <Heading level={3} size="xl" className="text-2xl">
-                {'Avatar'}
+                {ui('avatar')}
               </Heading>
             </Container>
 
@@ -170,13 +172,15 @@ export const CreateProfileForm = () => {
                 className="h-48 w-48 cursor-pointer bg-muted"
                 onClick={handlers.handleChooseFileClick}
                 role="button"
-                aria-label={'Choose avatar image'}
+                aria-label={ui('chooseAvatarImage')}
               >
                 {state.avatarPreview ? (
                   <AvatarImage
                     src={state.avatarPreview}
                     alt={
-                      state.avatarFile ? `Selected avatar preview: ${state.avatarFile.name}` : 'Selected avatar preview'
+                      state.avatarFile
+                        ? ui('selectedAvatarPreviewName', { name: String(state.avatarFile.name) })
+                        : ui('selectedAvatarPreview')
                     }
                   />
                 ) : (
@@ -204,12 +208,12 @@ export const CreateProfileForm = () => {
                 {state.avatarPreview ? (
                   <>
                     <Trash2 className="h-4 w-4" />
-                    <span>{'Delete'}</span>
+                    <span>{ui('delete')}</span>
                   </>
                 ) : (
                   <>
                     <File className="h-4 w-4" />
-                    <span>{'Choose file'}</span>
+                    <span>{ui('chooseFile')}</span>
                   </>
                 )}
               </Button>

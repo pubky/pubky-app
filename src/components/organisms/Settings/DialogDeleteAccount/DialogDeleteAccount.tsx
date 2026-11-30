@@ -1,5 +1,6 @@
 'use client';
 import { Trash2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/atoms/Dialog/Dialog';
 import { Typography } from '@/atoms/Typography/Typography';
@@ -10,6 +11,7 @@ interface DialogDeleteAccountProps {
   onOpenChangeAction: (open: boolean) => void;
 }
 export function DialogDeleteAccount({ isOpen, onOpenChangeAction }: DialogDeleteAccountProps) {
+  const ui = useTranslations('DialogDeleteAccount');
   const { handleDeleteAccount, isDeleting, isWaiting, progress } = useDeleteAccount(isOpen);
 
   // Deletion cannot be interrupted, so block dismissal (cancel, X, overlay, Escape) while it runs
@@ -23,10 +25,10 @@ export function DialogDeleteAccount({ isOpen, onOpenChangeAction }: DialogDelete
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-md sm:max-w-lg" hiddenTitle={'Delete Account'}>
         <DialogHeader>
-          <DialogTitle>{'Delete Account'}</DialogTitle>
+          <DialogTitle>{ui('deleteAccount')}</DialogTitle>
         </DialogHeader>
         <Typography className="text-base leading-6 font-normal tracking-wide text-foreground/80">
-          {'Are you sure? Your account information cannot be recovered.'}
+          {ui('areYouSureYourAccountInformationCannotBe')}
         </Typography>
         <DialogFooter>
           <Button
@@ -38,7 +40,7 @@ export function DialogDeleteAccount({ isOpen, onOpenChangeAction }: DialogDelete
             className="order-1 sm:order-2"
           >
             <Trash2 className="h-4 w-4" />
-            {isDeleting ? `Deleting... ${progress}%` : 'Delete Account'}
+            {isDeleting ? ui('deletingProgress', { progress: String(progress) }) : ui('deleteAccount')}
           </Button>
           <Button
             variant="outline"
@@ -47,7 +49,7 @@ export function DialogDeleteAccount({ isOpen, onOpenChangeAction }: DialogDelete
             disabled={isDeleting}
             className="order-2 sm:order-1"
           >
-            {'Cancel'}
+            {ui('cancel')}
           </Button>
         </DialogFooter>
       </DialogContent>

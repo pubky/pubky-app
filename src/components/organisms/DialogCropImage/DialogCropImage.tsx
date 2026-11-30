@@ -7,6 +7,7 @@
 // This prevents duplicate style inclusion and ensures consistent styling across the app.
 import 'react-easy-crop/react-easy-crop.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import Cropper, { type Area } from 'react-easy-crop';
 import { Button } from '@/atoms/Button/Button';
 import {
@@ -33,6 +34,7 @@ type DialogCropImageProps = {
 const DEFAULT_FILE_NAME = 'cropped-image.png';
 
 export function DialogCropImage({ open, imageSrc, fileName, fileType, onClose, onBack, onCrop }: DialogCropImageProps) {
+  const ui = useTranslations('DialogCropImage');
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
@@ -84,8 +86,8 @@ export function DialogCropImage({ open, imageSrc, fileName, fileType, onClose, o
         hiddenTitle="Cropped Image"
       >
         <DialogHeader className="gap-1">
-          <DialogTitle className="text-2xl sm:text-xl">Cropped Image</DialogTitle>
-          <DialogDescription>Adjust the selection to create the perfect circular avatar.</DialogDescription>
+          <DialogTitle className="text-2xl sm:text-xl">{ui('croppedImage')}</DialogTitle>
+          <DialogDescription>{ui('adjustTheSelectionToCreateThePerfectCircular')}</DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
@@ -106,7 +108,7 @@ export function DialogCropImage({ open, imageSrc, fileName, fileType, onClose, o
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
-                Select an image to start cropping
+                {ui('selectAnImageToStartCropping')}
               </div>
             )}
 
@@ -117,13 +119,13 @@ export function DialogCropImage({ open, imageSrc, fileName, fileType, onClose, o
               className="absolute bottom-4 left-4 rounded-full bg-black/50 px-4 text-white hover:bg-black/70"
               onClick={onBack}
             >
-              ← Back
+              {ui('back')}
             </Button>
           </div>
 
           <div className="flex items-center gap-4">
             <span id="zoom-label" className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-              Zoom
+              {ui('zoom')}
             </span>
             <input
               type="range"
@@ -140,7 +142,7 @@ export function DialogCropImage({ open, imageSrc, fileName, fileType, onClose, o
 
         <DialogFooter className="gap-4">
           <Button type="button" variant="outline" size="lg" className="flex-1 rounded-full" onClick={onClose}>
-            Cancel
+            {ui('cancel')}
           </Button>
           <Button
             type="button"
@@ -149,7 +151,7 @@ export function DialogCropImage({ open, imageSrc, fileName, fileType, onClose, o
             onClick={handleDone}
             disabled={!hasImage || !croppedAreaPixels || isCropping}
           >
-            {isCropping ? 'Processing…' : 'Done'}
+            {isCropping ? ui('processing') : ui('done')}
           </Button>
         </DialogFooter>
       </DialogContent>

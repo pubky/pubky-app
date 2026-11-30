@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, FileQuestion, Tag, UserRound } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES, getUserProfileUrl } from '@/app/routes';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -17,6 +18,7 @@ interface PostNotFoundProps {
  * Empty state when a post URL does not resolve to a post (cache miss after fetch).
  */
 export function PostNotFound({ postId }: PostNotFoundProps) {
+  const ui = useTranslations('PostNotFound');
   const router = useRouter();
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const viewProfilePubky = getValidAuthorPubkyFromPostCompositeId(postId);
@@ -26,19 +28,19 @@ export function PostNotFound({ postId }: PostNotFoundProps) {
       imageSrc="/images/post-not-found-empty-state.webp"
       imageAlt={'Post Not Found'}
       icon={FileQuestion}
-      title={'Post Not Found'}
+      title={ui('postNotFound')}
       subtitle={
         <>
-          {"This post isn't available."}
+          {ui('thisPostIsnTAvailable')}
           <br />
-          {'It may have been removed or the link is no longer valid.'}
+          {ui('itMayHaveBeenRemovedOrTheLink')}
         </>
       }
     >
       <Container overrideDefaults className="flex flex-col flex-wrap items-center justify-center gap-3 sm:flex-row">
         <Button type="button" variant={ButtonVariant.SECONDARY} onClick={() => router.push(APP_ROUTES.HOME)}>
           <ArrowLeft className="size-4 shrink-0" />
-          {'Back to Feed'}
+          {ui('backToFeed')}
         </Button>
         {viewProfilePubky ? (
           <Button
@@ -47,12 +49,12 @@ export function PostNotFound({ postId }: PostNotFoundProps) {
             onClick={() => router.push(getUserProfileUrl(viewProfilePubky, currentUserPubky))}
           >
             <UserRound className="size-4 shrink-0" />
-            {'View profile'}
+            {ui('viewProfile')}
           </Button>
         ) : null}
         <Button type="button" variant={ButtonVariant.SECONDARY} onClick={() => router.push(APP_ROUTES.HOT)}>
           <Tag className="size-4 shrink-0" />
-          {'Explore Tags'}
+          {ui('exploreTags')}
         </Button>
       </Container>
     </IllustratedEmptyState>

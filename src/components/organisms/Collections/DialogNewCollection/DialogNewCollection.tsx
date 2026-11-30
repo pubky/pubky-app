@@ -3,6 +3,7 @@
 import { type ReactNode, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { Slot } from 'radix-ui';
 import { getCollectionRoute } from '@/app/routes';
 import { useAuthoredCollections } from '@/hooks/useAuthoredCollections/useAuthoredCollections';
@@ -26,6 +27,7 @@ export function DialogNewCollection({
   open: openProp,
   onOpenChange: onOpenChangeProp,
 }: DialogNewCollectionProps) {
+  const ui = useTranslations('DialogNewCollection');
   const router = useRouter();
   const { requireAuth } = useRequireAuth();
   const [openState, setOpenState] = useState(false);
@@ -91,7 +93,7 @@ export function DialogNewCollection({
       <DialogCollectionForm
         open={formOpen}
         onOpenChange={handleDismiss}
-        title={'New Collection'}
+        title={ui('newCollection')}
         submitLabel={'Save collection'}
         layoutLabel={'Layout'}
         form={form}

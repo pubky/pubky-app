@@ -54,14 +54,16 @@ export function getNotificationKindBucket(notification: FlatNotification): Notif
 /**
  * Get notification action text (without the username) based on type
  */
-export function getNotificationActionText(notification: FlatNotification): string {
+export function getNotificationActionText(notification: FlatNotification, translate?: (key: string) => string): string {
   const kindBucket = getNotificationKindBucket(notification);
   if (kindBucket !== 'post') {
     const actionText = KIND_SPECIFIC_NOTIFICATION_ACTION_TEXT[notification.type]?.[kindBucket];
-    if (actionText) return actionText;
+    if (actionText) return translate ? translate(notification.type + '_' + kindBucket) : actionText;
   }
 
-  return NOTIFICATION_ACTION_TEXT[notification.type] ?? 'New notification';
+  const text = NOTIFICATION_ACTION_TEXT[notification.type];
+  if (translate) return translate(text ? notification.type : 'unknown');
+  return text ?? 'New notification';
 }
 
 /**

@@ -1,0 +1,2610 @@
+{
+  "Language": {
+    "title": "Language",
+    "description": "Choose the language used in the app.",
+    "select": "Select language"
+  },
+  "SettingsMenu": {
+    "title": "Settings",
+    "account": "Account",
+    "notifications": "Notifications",
+    "appearance": "Appearance",
+    "privacySafety": "Privacy & Safety",
+    "mutedUsers": "Muted Users",
+    "help": "Help",
+    "language": "Language"
+  },
+  "RouteError": {
+    "somethingWentWrong": "Something went wrong",
+    "unexpectedErrorOccurred": "Unexpected error occurred.",
+    "tryAgain": "Try again"
+  },
+  "RouteLayout": {
+    "pubkyAppUnlockTheWeb": "Pubky App - Unlock the web",
+    "pubkyAppIsASocialMediaLikeExperience": "Pubky App is a social-media-like experience built over the Pubky protocol. It serves as a working example on how to build over the Pubky protocol to create simple or complex applications."
+  },
+  "RouteNotfound": {
+    "notFound": "Not Found",
+    "couldNotFindRequestedResource": "Could not find requested resource",
+    "pageNotFoundPubkyApp": "Page Not Found - Pubky App",
+    "thePageYouAreLookingForDoesNot": "The page you are looking for does not exist."
+  },
+  "RoutePrivacyPolicyPage": {
+    "privacyPolicyPubkyApp": "Privacy Policy - Pubky App",
+    "howSynonymCollectsUsesSharesAndProtectsYour": "How Synonym collects, uses, shares and protects your personal information on the Pubky platform."
+  },
+  "RouteTermsOfUsePage": {
+    "termsOfServicePubkyApp": "Terms of Service - Pubky App",
+    "theTermsAndConditionsThatGovernYourAccess": "The terms and conditions that govern your access to and use of the Pubky platform and the Pubky App."
+  },
+  "Carousel": {
+    "carousel": "carousel",
+    "slide": "slide",
+    "previousSlide": "Previous slide",
+    "nextSlide": "Next slide"
+  },
+  "Dialog": {
+    "close": "Close"
+  },
+  "ActionButtons": {
+    "joinNow": "Join now",
+    "learn": "Learn",
+    "explore": "Explore"
+  },
+  "AppDownload": {
+    "appStore": "App Store",
+    "googlePlay": "Google Play"
+  },
+  "ArticleComposerTabs": {
+    "articleSections": "Article sections"
+  },
+  "ArticleInlineImage": {
+    "imageUnavailable": "Image unavailable"
+  },
+  "ArticleInlineMedia": {
+    "fileUnavailable": "File unavailable",
+    "openPdf": "Open PDF",
+    "videoUnavailable": "Video unavailable",
+    "audioUnavailable": "Audio unavailable",
+    "pdfDocument": "PDF document"
+  },
+  "AuthQrCopyButton": {
+    "authenticationLinkCopied": "Authentication link copied",
+    "couldNotCopyToClipboard": "Could not copy to clipboard",
+    "copyAuthenticationLink": "Copy authentication link"
+  },
+  "CollectionDeleted": {
+    "thisCollectionHasBeenDeletedByItsAuthor": "This collection has been deleted by its author."
+  },
+  "CollectionMissing": {
+    "collectionNotFound": "Collection not found."
+  },
+  "CollectionsEmpty": {
+    "noCollectionsYet": "No collections yet",
+    "curateIdeasFilterSignalFromNoiseAndShare": "Curate ideas, filter signal from noise, and share what matters.",
+    "thisUserHasnTCreatedAnyCollectionsYet": "This user hasn't created any collections yet.",
+    "createCollection": "Create Collection"
+  },
+  "Content": {
+    "image": "Image"
+  },
+  "ContextualBanner": {
+    "joinPubky": "Join Pubky",
+    "signIn": "Sign in",
+    "continueWith": "Continue with",
+    "waitingForPassport": "Waiting for Passport...",
+    "continueWithGoogleOrApple": "Continue with Google or Apple",
+    "continueWithGoogle": "Continue with Google"
+  },
+  "ContinueWithPassport": {
+    "continueWithGoogleOrApple": "Continue with Google or Apple",
+    "waitingForPassport": "Waiting for Passport...",
+    "continueWith": "Continue with",
+    "continueWithGoogle": "Continue with Google"
+  },
+  "DatabaseErrorScreen": {
+    "storageUnavailable": "Storage unavailable",
+    "weCouldnTAccessYourDeviceSLocal": "We couldn't access your device's local storage. Some mobile browsers, especially in-app browsers, can interrupt it. Please try again or reload the page.",
+    "retrying": "Retrying…",
+    "tryAgain": "Try again",
+    "reloadPage": "Reload page"
+  },
+  "DialogConfirmDelete": {
+    "signIn": "Sign in",
+    "delete": "Delete",
+    "cancel": "Cancel"
+  },
+  "DialogConfirmDiscard": {
+    "doYouWantToCloseIt": "Do you want to close it?",
+    "ifYouDoYouWillLoseTheContent": "If you do, you will lose the content.",
+    "discard": "Discard",
+    "cancel": "Cancel"
+  },
+  "DialogLockContent": {
+    "lockContent": "Lock Content",
+    "setThePricePeopleNeedToPayTo": "Set the price people need to pay to unlock your content.",
+    "priceCurrency": "Price currency",
+    "bitcoin": "Bitcoin",
+    "bitcoinAmount": "Bitcoin Amount",
+    "onlyWholeSatAmountsAreAccepted": "Only whole sat amounts are accepted.",
+    "theDollarValueCanTBeShownRight": "The dollar value can't be shown right now. Your Bitcoin price is unaffected.",
+    "cancel": "Cancel",
+    "applyLock": "Apply Lock",
+    "usd": "USD",
+    "assetAmount": "{asset} Amount"
+  },
+  "DialogPayToUnlock": {
+    "unlocked": "Unlocked",
+    "paymentReceived": "Payment received",
+    "payToUnlock": "Pay to Unlock",
+    "paymentReceived2": "PAYMENT RECEIVED",
+    "costToUnlock": "COST TO UNLOCK",
+    "ifThisCreatorIsNotInYourBitkit": "If this creator is not in your Bitkit contacts, scan this code to add them.",
+    "ifThisCreatorIsNotInYourBitkit2": "If this creator is not in your Bitkit contacts, add them.",
+    "openInBitkit": "Open in Bitkit",
+    "yourPaymentIsCompleteCheckAgainToOpen": "Your payment is complete. Check again to open the content.",
+    "thisPurchaseIsStillPendingCheckBitkitThen": "This purchase is still pending. Check Bitkit, then check again here.",
+    "checkAgain": "Check again",
+    "openingYourContent": "Opening your content…",
+    "thePaymentCouldNotContinueTryAgainWhen": "The payment could not continue. Try again when Bitkit is ready.",
+    "thePaymentWasNotCompletedYouCanTry": "The payment was not completed. You can try again.",
+    "yourWalletCanTReceivePaymentRequestsOn": "Your wallet can't receive payment requests on this profile. Connect Bitkit to this profile, then check again.",
+    "unlocked2": "Unlocked.",
+    "thankYouForSupportingCreators": "Thank you for supporting creators!",
+    "paymentReceivedTheContentCouldNotBeOpened": "Payment received. The content could not be opened — nothing is lost.",
+    "thisPurchaseCouldNotBeCheckedCloseThe": "This purchase could not be checked. Close the dialog and try again.",
+    "copyCreatorPubky": "Copy creator pubky",
+    "viewContent": "View Content",
+    "close": "Close",
+    "cancel": "Cancel",
+    "thePaymentIsStillRunning": "The payment is still running",
+    "yourPaymentIsCompleteYouCanOpenThis": "Your payment is complete. You can open this post again to access your content.",
+    "yourPaymentToUnlockThisPostHasNot": "Your payment to unlock this post has not finished yet. It keeps running if you close this, and you can open it again to come back to it.",
+    "keepWaiting": "Keep waiting",
+    "closeAnyway": "Close anyway",
+    "iCompletedTheSteps": "I completed the steps",
+    "tryAgain": "Try again"
+  },
+  "EmojiPickerDialog": {
+    "selectAnEmoji": "Select an emoji"
+  },
+  "FilterPostsBar": {
+    "filterPosts": "Filter posts",
+    "clearFilter": "Clear filter"
+  },
+  "FilterPostsEmpty": {
+    "noPostsMatchYourSearch": "No posts match your search",
+    "tryADifferentSearchTerm": "Try a different search term."
+  },
+  "FilterContent": {
+    "all": "All",
+    "posts": "Posts",
+    "articles": "Articles",
+    "collections": "Collections",
+    "images": "Images",
+    "videos": "Videos",
+    "links": "Links",
+    "files": "Files",
+    "locks": "Locks",
+    "content": "Content"
+  },
+  "FilterLayout": {
+    "columns": "Columns",
+    "wide": "Wide",
+    "list": "List",
+    "visual": "Visual",
+    "cards": "Cards",
+    "layout": "Layout"
+  },
+  "FilterProfileTags": {
+    "profileTag": "profile tag"
+  },
+  "FilterReach": {
+    "reach": "Reach"
+  },
+  "FilterSort": {
+    "recent": "Recent",
+    "popularity": "Popularity",
+    "sort": "Sort"
+  },
+  "FilterSortWhoToFollow": {
+    "suggested": "Suggested",
+    "mutual": "Mutual",
+    "followers": "Followers",
+    "username": "Username",
+    "sort": "Sort"
+  },
+  "FollowButton": {
+    "unfollow": "Unfollow",
+    "follow": "Follow",
+    "following": "Following"
+  },
+  "FollowersEmpty": {
+    "followersEmptyState": "Followers - Empty state",
+    "lookingForFollowers": "Looking for followers?",
+    "createAPost": "Create a Post"
+  },
+  "FollowingEmpty": {
+    "followingEmptyState": "Following - Empty state",
+    "youAreTheAlgorithm": "You are the algorithm",
+    "whoToFollow": "Who to Follow",
+    "popularUsers": "Popular Users"
+  },
+  "FriendsEmpty": {
+    "friendsEmptyState": "Friends - Empty state",
+    "noFriendsYet": "No friends yet",
+    "whoToFollow": "Who to Follow",
+    "popularUsers": "Popular Users"
+  },
+  "Header": {
+    "profile": "Profile",
+    "joinPubky": "Join Pubky",
+    "signIn": "Sign in"
+  },
+  "HeaderPublicContent": {
+    "github": "GitHub",
+    "telegram": "Telegram"
+  },
+  "HeaderButtonSignIn": {
+    "newHere": "New here?",
+    "signIn": "Sign in"
+  },
+  "HeaderHome": {
+    "learn": "Learn",
+    "explore": "Explore",
+    "join": "Join"
+  },
+  "Home": {
+    "byJoiningContinuingOrCreatingA": "By joining, continuing, or creating a",
+    "pubky": "Pubky",
+    "accountYouAgreeToThe": "account, you agree to the",
+    "termsOfService": "Terms of Service",
+    "privacyPolicy": "Privacy Policy",
+    "andConfirmYouAre": ", and confirm you are",
+    "pubkyIsPoweredBy": "Pubky is powered by",
+    "pubkyProtocol": "Pubky Protocol",
+    "synonym": "Synonym",
+    "aTetherCompany": "a tether. company",
+    "yourKeysYourContentYourRules": "Your keys, your content, your rules.",
+    "unlock": "Unlock",
+    "theWeb": "the web.",
+    "andWasBuiltByLegalEntityName2026": " and was built by {LEGAL_ENTITY_NAME} ©2026. All rights reserved."
+  },
+  "HumanFooter": {
+    "pubkyIsPoweredBy": "Pubky is powered by",
+    "pubkyProtocol": "Pubky Protocol",
+    "byJoiningContinuingOrCreatingA": "By joining, continuing, or creating a",
+    "byCreatingA": "By creating a",
+    "pubky": "Pubky",
+    "accountYouAgreeToThe": "account, you agree to the",
+    "termsOfService": "Terms of Service",
+    "privacyPolicy": "Privacy Policy",
+    "andConfirmYouAre": ", and confirm you are",
+    "andWasBuiltByLegalEntityName2026": " and was built by {LEGAL_ENTITY_NAME} ©2026. All rights reserved."
+  },
+  "HumanPhoneInputField": {
+    "pubkyPhoneRepresentingPhoneNumberEntry": "Pubky phone representing phone number entry",
+    "phoneNumber": "Phone number",
+    "enterYourPhoneNumberIncludingCountryCodeE": "Enter your phone number, including country code (e.g. +1 for US).",
+    "316xxxxxxxx": "+316XXXXXXXX"
+  },
+  "HumanSmsCard": {
+    "limePubkyPhoneRepresentingPhoneNumberVerification": "Lime Pubky phone representing phone number verification",
+    "phoneVerification": "Phone verification",
+    "easyAndFree": "Easy and free",
+    "phoneNumber": "Phone number"
+  },
+  "HumanVerificationStatus": {
+    "whyBitcoinPaymentIsUnavailable": "Why Bitcoin payment is unavailable",
+    "whyPhoneVerificationIsUnavailable": "Why phone verification is unavailable",
+    "tryADifferentVerificationMethod": "Try a different verification method",
+    "notAvailableInYourCountry": "Not available in your country",
+    "serviceTemporarilyUnavailable": "Service temporarily unavailable"
+  },
+  "Install": {
+    "pickYour": "Pick your",
+    "keychain": "keychain.",
+    "installAKeychainForYourIdentityKeys": "Install a keychain for your identity keys.",
+    "limePubkyKeyringRepresentingKeysYouControl": "Lime Pubky keyring representing keys you control",
+    "inviteCodeApplied": "Invite code applied",
+    "inviteCodeAlreadyUsed": "Invite code already used",
+    "invalidInviteCode": "Invalid invite code",
+    "couldnTVerifyInviteCode": "Couldn't verify invite code"
+  },
+  "LockAccessLabel": {
+    "myLockedContent": "My locked content",
+    "unlocked": "Unlocked"
+  },
+  "LockedPostCard": {
+    "lockTitle": "Lock title",
+    "editLockTitle": "Edit lock title",
+    "unlock": "Unlock",
+    "changePrice": "Change price:"
+  },
+  "LocksRegionNotice": {
+    "aboutThisLimit": "About this limit"
+  },
+  "Logout": {
+    "pubkyTag": "Pubky tag",
+    "seeYou": "See you",
+    "soon": "soon!",
+    "youHaveSignedOut": "You have signed out.",
+    "signingYouOut": "Signing you out...",
+    "weReEndingYourSessionSecurely": "We're ending your session securely.",
+    "weCouldnTSignYouOutYet": "We couldn't sign you out yet",
+    "pleaseTryAgainToFinishSigningOutSecurely": "Please try again to finish signing out securely.",
+    "backUpYourKeyBeforeSigningOut": "Back up your key before signing out",
+    "yourRecoveryKeyIsOnlySavedInThis": "Your recovery key is only saved in this browser, and Pubky App signs in with Pubky Ring. Export it to Pubky Ring before you sign out. If you already have a backup, choose Done to confirm and sign out.",
+    "yourAccountChanged": "Your account changed",
+    "signOutWasCanceledBecauseAnotherTabUpdated": "Sign-out was canceled because another tab updated your session."
+  },
+  "InitializedMDXEditor": {
+    "notEnoughSpaceLeftInTheArticleFor": "Not enough space left in the article for the file.",
+    "markdownEditingToolbar": "Markdown editing toolbar",
+    "emoji": "Emoji",
+    "richText": "Rich Text",
+    "startWritingYourMasterpiece": "Start writing your masterpiece",
+    "markdown": "Markdown"
+  },
+  "InlineMediaEditor": {
+    "deleteMedia": "Delete media",
+    "editMedia": "Edit media"
+  },
+  "MarkdownEditorMediaDialog": {
+    "cancel": "Cancel",
+    "uploading": "Uploading…",
+    "save": "Save",
+    "titleDialog": "{title} dialog"
+  },
+  "MentionPopover": {
+    "userSuggestions": "User suggestions"
+  },
+  "MobileFooter": {
+    "home": "Home",
+    "search": "Search",
+    "hot": "Hot",
+    "shop": "Shop",
+    "collections": "Collections",
+    "settings": "Settings",
+    "profile": "Profile",
+    "joinPubky": "Join Pubky"
+  },
+  "NotificationsEmpty": {
+    "noNotificationsYet": "No notifications yet",
+    "tagsFollowsRepostsAndAccountInformationWillBe": "Tags, follows, reposts and account information will be displayed here."
+  },
+  "PopoverGoogleSignIn": {
+    "aboutSigningInWithAppleOrGoogle": "About signing in with Apple or Google",
+    "aboutSigningInWithGoogle": "About signing in with Google",
+    "signInWithAppleOrGoogle": "Sign in with Apple or Google",
+    "signInWithGoogle": "Sign in with Google",
+    "useAnExistingAccountToCreateOrAccess": "Use an existing account to create or access your pubky with Pubky Passport.",
+    "learnMore": "Learn more"
+  },
+  "PopoverInvite": {
+    "donTHaveAnInviteYet": "Don't have an invite yet?",
+    "askThePubkyTeam": "Ask the Pubky team!"
+  },
+  "PopoverInviteHomeserver": {
+    "donTHaveAnInviteYet": "Don't have an invite yet?",
+    "askThePubkyTeamForYourInviteCode": "Ask the Pubky team for your invite code to access the Pubky homeserver.",
+    "aHomeserverIsAStorageProviderThatHosts": "A homeserver is a storage provider that hosts your pubky-app-related data. Prefer to use another provider or host yourself? Support for custom homeservers is coming soon."
+  },
+  "PopoverPublicKey": {
+    "whyNotANormalUserHandle": "Why not a normal user @handle?",
+    "thisUserHandleIsACryptographicPublicKey": "This user handle is a cryptographic public key, making it unique and platform-independent. No need for a centralized username registry."
+  },
+  "PopoverSocialGraph": {
+    "aboutSocialGraphStatus": "About social graph status",
+    "socialGraphStatus": "Social Graph Status",
+    "showsHowEstablishedAnAccountIsInPubky": "Shows how established an account is in Pubky's follow graph. It is based on network relationships and updated daily.",
+    "thisIsNotAnEndorsementOrGuaranteeThat": "This is not an endorsement or guarantee that an account is trustworthy."
+  },
+  "PostAttachmentsGenericFiles": {
+    "previewFile": "Preview file"
+  },
+  "PostAttachmentsImagesAndVideos": {
+    "showLess": "Show less",
+    "showMore": "Show more",
+    "openMediaCarouselWithRemainingmediacountMoreItems": "Open media carousel with {remainingMediaCount} more items"
+  },
+  "PostCodeBlock": {
+    "copied": "Copied!",
+    "copy": "Copy"
+  },
+  "GenericPreview": {
+    "imagePreview": "Image preview",
+    "websiteSocialImage": "Website social image"
+  },
+  "PostListMediaThumbnail": {
+    "openMediaPreview": "Open media preview"
+  },
+  "PostMediaCarousel": {
+    "postMedia": "Post media",
+    "mediaUnavailable": "Media unavailable",
+    "openOriginal": "Open original",
+    "value1OfLength": "{value1} of {length}",
+    "openImageValue1OfLengthName": "Open image {value1} of {length}: {name}",
+    "openVideoValue1OfLength": "Open video {value1} of {length}"
+  },
+  "PostNotFound": {
+    "postNotFound": "Post Not Found",
+    "thisPostIsnTAvailable": "This post isn't available.",
+    "itMayHaveBeenRemovedOrTheLink": "It may have been removed or the link is no longer valid.",
+    "backToFeed": "Back to Feed",
+    "viewProfile": "View profile",
+    "exploreTags": "Explore Tags"
+  },
+  "PostPreviewCard": {
+    "viewOriginalPost": "View original post"
+  },
+  "PostTagAddButton": {
+    "addNewTag": "Add new tag"
+  },
+  "PostUnavailable": {
+    "remove": "Remove"
+  },
+  "PostsEmpty": {
+    "noPostsYet": "No posts yet",
+    "whatSOnYourMind": "What's on your mind?",
+    "thisUserHasnTPostedYet": "This user hasn't posted yet.",
+    "createAPost": "Create a Post"
+  },
+  "ProfilePageLinks": {
+    "links": "Links",
+    "noLinksAddedYet": "No links added yet.",
+    "addLink": "Add Link"
+  },
+  "ProfilePageSocialGraph": {
+    "socialGraph": "Social Graph"
+  },
+  "ProfilePageTaggedAs": {
+    "taggedAs": "Tagged as",
+    "noTagsAddedYet": "No tags added yet.",
+    "seeAll": "See All",
+    "taggedCount": "Tagged ({count})",
+    "seeAllCount": "See all ({count})"
+  },
+  "RepliesEmpty": {
+    "noRepliesYet": "No replies yet",
+    "findAPostInYourFeedToReply": "Find a post in your feed to reply to.",
+    "thisUserHasnTRepliedYet": "This user hasn't replied yet.",
+    "createAPost": "Create a Post"
+  },
+  "RepostHeader": {
+    "repeat": "Repeat",
+    "youSharedThis": "You shared this",
+    "youReposted": "You reposted",
+    "undo": "Undo"
+  },
+  "SearchEmptyState": {
+    "searchForPostsByTags": "Search for posts by tags",
+    "useTheSearchBarOrClickOnA": "Use the search bar or click on a tag to discover posts.",
+    "youCanSearchForMultipleTagsSeparatedBy": "You can search for multiple tags separated by commas."
+  },
+  "SearchInputBar": {
+    "activeSearchTags": "Active search tags",
+    "search": "Search",
+    "searchInput": "Search input",
+    "clearAndCloseSearch": "Clear and close search"
+  },
+  "SearchRecentSection": {
+    "recentSearches": "Recent searches",
+    "clearAllRecentSearches": "Clear all recent searches"
+  },
+  "SearchRecentUserItem": {
+    "unknownUser": "Unknown User",
+    "viewProfileForValue1": "View profile for {value1}"
+  },
+  "SearchResultsEmpty": {
+    "noCollectionsMatchYourSearch": "No collections match your search",
+    "noPostsMatchYourSearch": "No posts match your search",
+    "trySearchingInAll": "Try searching in All.",
+    "tryDifferentSearchTermsOrFilters": "Try different search terms or filters.",
+    "searchInAll": "Search in All"
+  },
+  "SearchSuggestions": {
+    "tags": "Tags",
+    "users": "Users",
+    "hotTags": "Hot tags",
+    "showAllResults": "Show all results"
+  },
+  "HelpContent": {
+    "1GettingStartedOnboarding": "1. Getting Started & Onboarding",
+    "2BackupsAccountRecovery": "2. Backups & Account Recovery",
+    "3ProfileSocialFeatures": "3. Profile & Social Features",
+    "4HowPubkyAppWorks": "4. How Pubky App Works",
+    "frequentlyAskedQuestionsFromPubkyUsers": "Frequently asked questions from Pubky users",
+    "feedback": "Feedback",
+    "weDLoveToHearYourThoughtsOn": "We'd love to hear your thoughts on Pubky. Share your feedback with us!",
+    "sendFeedback": "Send feedback",
+    "userGuide": "User Guide",
+    "thePubkyUserGuideWillHelpYouNavigate": "The Pubky User Guide will help you navigate through the app, utilize its key features, and get the most out of your Pubky experience.",
+    "userGuide2": "User guide",
+    "support": "Support",
+    "cannotFindTheAnswerYouReLookingFor": "Cannot find the answer you're looking for? Pubky support will help you out in no time.",
+    "supportTelegram": "Support (Telegram)",
+    "termsOfServicePrivacy": "Terms of Service & Privacy",
+    "pleaseReadOurTermsCarefully": "Please read our terms carefully.",
+    "termsOfService": "Terms of service",
+    "privacyPolicy": "Privacy policy",
+    "howDoIUsePubkyRingWithThe": "How do I use Pubky Ring with the web app?",
+    "firstCreateYourKeypairInThePubkyRing": "First, create your keypair in the Pubky Ring app. Then visit the Pubky web app and log in using the same keypair. The apps are connected through your cryptographic identity.",
+    "whyDoesLoginSometimesFailWhenUsingThe": "Why does login sometimes fail when using the PWA on Android?",
+    "howCanIRestoreMyAccount": "How can I restore my account?",
+    "ifYouSignedUpWithPubkyRingSign": "If you signed up with Pubky Ring, sign in with Pubky Ring to restore your account.\n\nIf your keys were created in the browser with an earlier version of Pubky App, you were prompted to back them up using one of the following:\n\n- Recovery file (.pkarr)\n- Recovery phrase (mnemonic)\n- QR code\n\nImport that backup into Pubky Ring, then sign in with Pubky Ring.",
+    "canIRestoreMyPubkyAccountOnAnother": "Can I restore my Pubky account on another device?",
+    "yesSignInWithPubkyRingOnThe": "Yes. Sign in with Pubky Ring on the new device. If you only have a .pkarr file or recovery phrase, import it into Pubky Ring first.",
+    "canIConvertASeedPhraseIntoA": "Can I convert a seed phrase into a .pkarr file later?",
+    "notYetThisFunctionalityIsPlannedForA": "Not yet. This functionality is planned for a future update.",
+    "iBackedUpMyAccountButCanT": "I backed up my account but can't access the file. What happened?",
+    "someOperatingSystemsMayRenameThePkarrFile": "Some operating systems may rename the .pkarr file or mislabel it. Try renaming the file extension to .pkarr and reimporting.",
+    "iDownloadedATxtFileInsteadOfA": "I downloaded a .txt file instead of a .pkarr backup. What do I do?",
+    "thisHappensIfYouChoseTheMnemonicSeed": "This happens if you chose the mnemonic (seed phrase) backup option. Import that recovery phrase into Pubky Ring, then sign in with Pubky Ring.",
+    "iMissedDownloadingTheRecoveryFileCanI": "I missed downloading the recovery file. Can I back up again?",
+    "currentlyBackupsCanOnlyBeCreatedOnceVia": "Currently, backups can only be created once via the web app. This may change in future updates.",
+    "howCanIUpdateMyProfileInformation": "How can I update my profile information?",
+    "clickYourAvatarTopRightCornerThenClick": "Click your avatar (top-right corner), then click \"Edit\" to update your profile info.",
+    "howCanIDeleteMyPost": "How can I delete my post?",
+    "hoverOverTheThreeDotsOnThePost": "Hover over the three dots on the post you wish to delete and select \"Delete Post\".",
+    "howDoIMuteSomeone": "How do I mute someone?",
+    "goToTheirProfileClickTheThreeDots": "Go to their profile, click the three dots, and choose \"Mute User\".",
+    "howIsPubkyDifferentFromOtherSocialMedia": "How is Pubky different from other social media platforms?",
+    "pubkyIsBuiltForSelfSovereignDecentralizedSocial": "Pubky is built for self-sovereign, decentralized social interaction. Key differences:\n\n- You are the algorithm: customize what you see with semantic tags and curation.\n- No email or phone required: your identity is your public key.\n- Full control over your social graph via tagging and trust models.\n- Browser-based PWA that respects privacy.",
+    "howDoesPubkyDifferFromNostr": "How does Pubky differ from Nostr?",
+    "pubkyUsesEd25519KeysForCompatibilityAndAvoids": "Pubky uses Ed25519 keys for compatibility and avoids centralized relays. Instead, it uses a Distributed Hash Table (DHT) for decentralized lookup and identity resolution.",
+    "faq": "FAQ"
+  },
+  "SettingsInfo": {
+    "termsOfServicePrivacy": "Terms of Service & Privacy",
+    "pleaseReadOurTermsCarefully": "Please read our terms carefully.",
+    "termsOfService": "Terms of service",
+    "privacyPolicy": "Privacy policy",
+    "moreFaq": "More FAQ",
+    "version": "Version",
+    "pubky": "Pubky",
+    "synonym": "Synonym",
+    "aTetherCompany": "a tether company",
+    "faq": "FAQ",
+    "howCanIUpdateMyProfileInformation": "How can I update my profile information?",
+    "howCanIDeleteMyPost": "How can I delete my post?",
+    "howDoIMuteSomeone": "How do I mute someone?",
+    "howCanIRestoreMyAccount": "How can I restore my account?",
+    "howIsPubkyDifferentFromOtherSocialPlatforms": "How is Pubky different from other social platforms?"
+  },
+  "SidebarSection": {
+    "action": "Action"
+  },
+  "StatusPickerContent": {
+    "customStatus": "Custom Status",
+    "changeEmoji": "Change emoji",
+    "openEmojiPicker": "Open emoji picker",
+    "addStatus": "Add status"
+  },
+  "StatusPickerWrapper": {
+    "selectStatus": "Select Status",
+    "chooseAStatusToDisplayOnYourProfile": "Choose a status to display on your profile"
+  },
+  "StructuredData": {
+    "pubkyAppIsASocialMediaLikeExperience": "Pubky App is a social-media-like experience built over Pubky, a decentralised, censorship-resistant protocol."
+  },
+  "TagInput": {
+    "openEmojiPicker": "Open emoji picker",
+    "closeTagInput": "Close tag input",
+    "addTag": "add tag",
+    "limitReached": "limit reached"
+  },
+  "TaggedEmpty": {
+    "discoverWhoTaggedYou": "Discover who tagged you",
+    "noOneHasTaggedYouYet": "No one has tagged you yet.",
+    "tipYouCanAddTagsToYourOwn": "Tip: You can add tags to your own profile too."
+  },
+  "TaggedList": {
+    "loadMore": "Load more"
+  },
+  "TaggedSection": {
+    "taggedAs": "Tagged as:",
+    "usernameWasTaggedAs": "{userName} was tagged as:"
+  },
+  "ThreadExpandToggle": {
+    "collapseAllReplies": "Collapse all replies",
+    "expandAllReplies": "Expand all replies"
+  },
+  "TimelineEndMessage": {
+    "youVeReachedTheEnd": "You've reached the end! 🎉"
+  },
+  "TimelineError": {
+    "errorLoadingMorePosts": "Error loading more posts:"
+  },
+  "TimelineErrorState": {
+    "error": "Error:"
+  },
+  "TimelineLoadMore": {
+    "loadMore": "Load more"
+  },
+  "TimelineStateWrapper": {
+    "noPostsFound": "No posts found"
+  },
+  "UserInfoPopoverContent": {
+    "editProfile": "Edit profile"
+  },
+  "UserInfoPopoverFollowButton": {
+    "unfollow": "Unfollow",
+    "follow": "Follow",
+    "following": "Following"
+  },
+  "UserInfoPopoverStats": {
+    "followers": "FOLLOWERS",
+    "following": "FOLLOWING"
+  },
+  "UserNotFound": {
+    "userNotFound": "User Not Found",
+    "theUserYouReLookingForDoesnT": "The user you're looking for doesn't exist or may have been removed.",
+    "backToFeed": "Back to Feed",
+    "exploreTags": "Explore Tags"
+  },
+  "UsersList": {
+    "seeAll": "See all"
+  },
+  "WhoTaggedExpandedList": {
+    "whoTaggedExpandedList": "Who tagged expanded list",
+    "retryLoadingTaggers": "Retry loading taggers"
+  },
+  "WordSlot": {
+    "word": "word",
+    "clickToRemoveThisWord": "Click to remove this word"
+  },
+  "ActiveUsers": {
+    "activeUsers": "Active users",
+    "noUsersToShow": "No users to show"
+  },
+  "AlertBackup": {
+    "backUpNow": "Back up now",
+    "backUpYourKeyToPubkyRing": "Back up your key to Pubky Ring!",
+    "exportYourKeyToPubkyRingUsingBackup": "Export your key to Pubky Ring using Backup, then sign in with Pubky Ring to access your account again. If you already saved a recovery phrase or encrypted file, import it into Pubky Ring instead."
+  },
+  "AlertInstall": {
+    "installPubky": "Install Pubky",
+    "installPubkyForFasterAccess": "Install Pubky for faster access",
+    "later": "Later",
+    "install": "Install"
+  },
+  "ArticleComposerPreview": {
+    "untitledArticle": "Untitled article",
+    "nothingToPreviewYet": "Nothing to preview yet."
+  },
+  "AvatarWithFallback": {
+    "showBlurredContent": "Show blurred content",
+    "deletedUser": "Deleted user"
+  },
+  "BookmarksHero": {
+    "bookmarks": "Bookmarks",
+    "everythingYouSavedForLater": "Everything you saved for later."
+  },
+  "CollectionCardBlurred": {
+    "collectionTitlePlaceholder": "Collection title placeholder",
+    "loremIpsumDolorSitAmetConsecteturAdipiscingElit": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.",
+    "collectionContentModerated": "Collection content moderated."
+  },
+  "CollectionHero": {
+    "shareCollection": "Share Collection",
+    "collection": "Collection",
+    "share": "Share",
+    "copyLink": "Copy link",
+    "saveOrder": "Save order",
+    "cancel": "Cancel",
+    "reorder": "Reorder",
+    "edit": "Edit",
+    "delete": "Delete",
+    "unfollow": "Unfollow",
+    "follow": "Follow",
+    "deleteCollection": "Delete collection?",
+    "areYouSureYouWantToDeleteValue1": "Are you sure you want to delete ''{value1}''? People following this collection will no longer have access to it. Posts inside the collection will not be deleted."
+  },
+  "CollectionHeroBlurred": {
+    "collectionTitlePlaceholder": "Collection title placeholder",
+    "loremIpsumDolorSitAmetConsecteturAdipiscingElit": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+    "collectionContentModerated": "Collection content moderated."
+  },
+  "CollectionHiddenItemsNotice": {
+    "someItemsInThisCollectionAreHiddenDue": "Some items in this collection are hidden due to the selected layout type."
+  },
+  "CollectionItemsEmpty": {
+    "thisCollectionIsEmpty": "This collection is empty."
+  },
+  "CollectionLayoutPicker": {
+    "changeLayout": "Change layout",
+    "layoutLayoutlabel": "Layout: {layoutLabel}"
+  },
+  "CollectionNotFound": {
+    "collectionNotFound": "Collection Not Found",
+    "thisCollectionIsnTAvailable": "This collection isn't available.",
+    "itMayHaveBeenRemovedOrTheLink": "It may have been removed or the link is no longer valid.",
+    "backToCollections": "Back to Collections",
+    "viewProfile": "View profile"
+  },
+  "DialogAddContent": {
+    "addPost": "Add Post",
+    "addFromFeed": "Add from feed",
+    "feed": "Feed",
+    "myPosts": "My posts",
+    "pastePostUrl": "Paste post url",
+    "adding": "Adding...",
+    "createNewPost": "Create new post",
+    "startWriting": "Start writing",
+    "chooseHowToAddPostsToYourCollection": "Choose how to add posts to your collection.",
+    "thereAreSeveralWaysToAddPostsTo": "There are several ways to add posts to your collection."
+  },
+  "DialogCollectionForm": {
+    "cards": "Cards",
+    "list": "List",
+    "visual": "Visual",
+    "title": "Title",
+    "nameYourCollection": "Name your collection",
+    "description": "Description",
+    "whatWillPeopleFindHere": "What will people find here?",
+    "background": "Background",
+    "removeImage": "Remove image",
+    "addImage": "Add image",
+    "saving": "Saving...",
+    "cancel": "Cancel",
+    "coverImageMustBeAnImageFile": "Cover image must be an image file.",
+    "coverImageIsTooLargeMaximumSizeIs": "Cover image is too large. Maximum size is {value1}."
+  },
+  "DialogCollectionsIntro": {
+    "welcomeToCollections": "Welcome to Collections",
+    "savePostsWorthKeepingCollectTheBestContent": "Save posts worth keeping. Collect the best content from your network. Curate ideas, filter signal from noise, and share what matters.",
+    "collections": "Collections",
+    "pleaseNoteCollectionsArePublicAndDiscoverable": "Please note: collections are public and discoverable.",
+    "continue": "Continue",
+    "cancel": "Cancel"
+  },
+  "DialogEditCollection": {
+    "editCollection": "Edit Collection"
+  },
+  "DialogNewCollection": {
+    "newCollection": "New Collection"
+  },
+  "DiscoverCollections": {
+    "failedToLoadCollectionsPleaseTryAgain": "Failed to load collections. Please try again.",
+    "noNewCollectionsFoundRightNowTryAgain": "No new collections found right now. Try again later.",
+    "discoverCollections": "Discover Collections",
+    "noCollectionsToDiscoverRightNow": "No collections to discover right now.",
+    "showMore": "Show more"
+  },
+  "FollowedCollections": {
+    "failedToLoadCollectionsPleaseTryAgain": "Failed to load collections. Please try again.",
+    "followedCollections": "Followed Collections",
+    "showMore": "Show more"
+  },
+  "MyCollections": {
+    "myCollections": "My Collections",
+    "new": "New",
+    "failedToLoadCollectionsPleaseTryAgain": "Failed to load collections. Please try again.",
+    "showMore": "Show more"
+  },
+  "NewCollectionCardCTA": {
+    "newCollection": "New Collection"
+  },
+  "SearchCollections": {
+    "failedToLoadCollectionsPleaseTryAgain": "Failed to load collections. Please try again.",
+    "collections": "Collections",
+    "seeAll": "See all",
+    "showMore": "Show more"
+  },
+  "CopyrightForm": {
+    "copyrightRemovalRequest": "Copyright Removal Request",
+    "87AvenidaNorteCalleElMiradorEdificioTorre": "87 avenida norte, calle El Mirador, edificio Torre Futura, oficina 06, nivel 11, colonia Escalón, del municipio de San Salvador, departamento de San Salvador. Código postal 01101, República de El Salvador.",
+    "dearSynonym": "Dear Synonym:",
+    "weWriteOnBehalfOf": "We write on behalf of:",
+    "rightsOwnerInformation": "Rights Owner Information",
+    "iAmTheRightsOwner": "I am the rights owner",
+    "iAmReportingOnBehalfOfMyOrganization": "I am reporting on behalf of my organization or client",
+    "nameOfTheRightsOwner": "Name of the rights owner",
+    "thisMayBeYourFullNameOrThe": "(This may be your full name or the name of the organization)",
+    "weHerebyProvideNoticeOfCopyrightInfringementsPursuant": "We hereby provide notice of copyright infringements pursuant to the terms of the Digital Millennium Copyright Act (the \"Act\") and the Pubky Terms and Conditions. Copyright Owner is the owner of the copyrights in the following work(s) (collectively, the \"Work(s)\"):",
+    "originalContentUrls": "Original Content URLs",
+    "enterUrlsOfYourOriginalContent": "Enter URLs of your original content",
+    "briefDescriptionOfYourOriginalContent": "Brief description of your original content",
+    "describeYourOriginalContent": "Describe your original content",
+    "itHasComeToCopyrightOwnerSAttention": "It has come to Copyright Owner's attention that your platform (the \"Platform\") displays, provides access to or caches materials that infringe Copyright Owner's copyrights in the Work(s). The following is a list of the infringing material(s) and the URL(s), if applicable, at which the infringing material(s) are accessible on the Platform:",
+    "infringingWorkDetails": "Infringing work details",
+    "infringingContentUrls": "Infringing Content URLs",
+    "enterUrlsOfInfringingContent": "Enter URLs of infringing content",
+    "weHaveAGoodFaithBeliefThatThe": "We have a good faith belief that the use of the Works described in this letter are not authorized by Copyright Owner, any agent of Copyright Owner or any applicable law. The information in this notification is accurate. We swear under penalty of perjury that we are authorized to act on behalf of Copyright Owner with respect to the subject matter of this letter.",
+    "weThereforeRequestThatYouRemoveOrDisable": "We therefore request that you remove or disable access to the infringing materials as set forth in Section 512(c)(1)(C), Section 512(d)(3) and/or Section 512(b)(2)(E) of the Act, as applicable, and pursuant to the Pubky Terms and Conditions. Please contact the undersigned no later than one week from the date of this copyright removal request to confirm that the infringing materials have been removed or access disabled. The undersigned may be contacted at the telephone number, address and email address set forth below, as follows:",
+    "contactInformation": "Contact Information",
+    "firstName": "First Name",
+    "satoshi": "Satoshi",
+    "lastName": "Last Name",
+    "nakamoto": "Nakamoto",
+    "email": "Email",
+    "emailExampleCom": "email@example.com",
+    "phoneNumber": "Phone number",
+    "address": "Address",
+    "streetAddress": "Street address",
+    "streetNumberAndName": "Street number and name",
+    "country": "Country",
+    "unitedStates": "United States",
+    "city": "City",
+    "cityName": "City name",
+    "stateProvince": "State/Province",
+    "stateName": "State name",
+    "zipCode": "Zip code",
+    "signature": "Signature",
+    "fullNameAsSignature": "Full Name as Signature",
+    "fullName": "Full name",
+    "submitting": "Submitting...",
+    "submitForm": "Submit Form",
+    "dateCurrentdate": "Date: {currentDate}",
+    "legalEntityNameSynonym": "{LEGAL_ENTITY_NAME} (\"Synonym\")"
+  },
+  "CreateProfileForm": {
+    "profile": "Profile",
+    "enterYourName": "Enter your name",
+    "tellABitAboutYourself": "Tell a bit about yourself.",
+    "links": "Links",
+    "avatar": "Avatar",
+    "chooseAvatarImage": "Choose avatar image",
+    "selectedAvatarPreview": "Selected avatar preview",
+    "delete": "Delete",
+    "chooseFile": "Choose file",
+    "name": "NAME*",
+    "bio": "BIO",
+    "user": "@user",
+    "selectedAvatarPreviewName": "Selected avatar preview: {name}"
+  },
+  "CreateProfileHeader": {
+    "createYour": "Create your",
+    "profile": "profile.",
+    "addYourNameBioLinksAndAvatar": "Add your name, bio, links, and avatar."
+  },
+  "CustomFeedDialog": {
+    "recent": "Recent",
+    "popularity": "Popularity",
+    "columns": "Columns",
+    "wide": "Wide",
+    "visual": "Visual",
+    "list": "List",
+    "cards": "Cards",
+    "all": "All",
+    "posts": "Posts",
+    "articles": "Articles",
+    "collections": "Collections",
+    "images": "Images",
+    "videos": "Videos",
+    "links": "Links",
+    "files": "Files",
+    "createFeed": "Create Feed",
+    "editFeed": "Edit Feed",
+    "feedTitle": "Feed Title",
+    "nameYourFeed": "Name your feed",
+    "feedIcon": "Feed Icon",
+    "chooseACustomIconForYourNewFeed": "Choose a custom icon for your new feed.",
+    "chooseACustomIconForYourFeed": "Choose a custom icon for your feed.",
+    "selectIcon": "Select icon",
+    "reach": "Reach",
+    "selectAReach": "Select a reach",
+    "sort": "Sort",
+    "selectASort": "Select a sort",
+    "layout": "Layout",
+    "aboutLayoutSettings": "About layout settings",
+    "selectALayout": "Select a layout",
+    "content": "Content",
+    "selectContent": "Select content",
+    "postTags": "Post Tags",
+    "filterByWhatPostsAreAbout": "Filter by what posts are about.",
+    "profileTags": "Profile Tags",
+    "filterByHowPeopleAreTagged": "Filter by how people are tagged.",
+    "profileTag": "profile tag",
+    "deleteFeed": "Delete Feed",
+    "saveFeed": "Save Feed"
+  },
+  "CustomFeedFilters": {
+    "filterOnContentTags": "Filter on Content Tags",
+    "profileTags": "Profile Tags"
+  },
+  "DialogAddLink": {
+    "addLink": "Add link",
+    "twitter": "Twitter",
+    "cancel": "Cancel",
+    "saveLink": "Save link",
+    "label": "LABEL",
+    "url": "URL"
+  },
+  "DialogAge": {
+    "over18YearsOld": "over 18 years old.",
+    "ageMinimum18": "Age minimum: 18",
+    "youCanOnlyUsePubkyIfYouAre": "You can only use Pubky if you are over 18 years old."
+  },
+  "DialogBackup": {
+    "backup": "Backup",
+    "backUpYourPubky": "Back up your pubky",
+    "pubkyAppNowSignsInWithPubkyRing": "Pubky App now signs in with Pubky Ring. Export your secret seed to Pubky Ring to keep your account, or save a recovery phrase or encrypted file you can import into Pubky Ring later. You can choose more than one.",
+    "recoveryPhrase": "Recovery phrase",
+    "downloadEncryptedFile": "Download encrypted file",
+    "exportToPubkyRing": "Export to Pubky Ring"
+  },
+  "DialogBackupEncrypted": {
+    "backupAsEncryptedFile": "Backup as encrypted file",
+    "encryptYourRecoveryFileBelowWithASecure": "Encrypt your recovery file below with a secure password, download it, and save it to your computer or cloud provider.",
+    "neverShareThisFileWithAnyone": "Never share this file with anyone.",
+    "neverShareThisFileAndPasswordWithAnyone": "Never share this file and password with anyone.",
+    "password": "PASSWORD",
+    "enterAStrongPassword": "Enter a strong password",
+    "weRecommendUsingALong": "We recommend using a long",
+    "passphrase": "passphrase",
+    "over16Characters": "over 16 characters",
+    "forBetterSecurity": "for better security.",
+    "repeatPassword": "REPEAT PASSWORD",
+    "repeatYourPassword": "Repeat your password",
+    "passwordsDoNotMatch": "Passwords do not match",
+    "downloadFile": "Download file",
+    "cancel": "Cancel",
+    "backupComplete": "Backup complete",
+    "importYourEncryptedFileIntoPubkyRingTo": "Import your encrypted file into Pubky Ring to sign in to your account later.",
+    "backupComplete2": "Backup Complete",
+    "finish": "Finish",
+    "continue": "Continue"
+  },
+  "DialogBackupExport": {
+    "continue": "Continue",
+    "appPreview": "App preview",
+    "pubkyRing": "Pubky Ring",
+    "appStore": "App Store",
+    "googlePlay": "Google Play",
+    "importToPubkyRing": "Import to Pubky Ring",
+    "importRecoveryPhrase": "Import recovery phrase",
+    "pubkyRingExport": "Pubky Ring export"
+  },
+  "DialogBackupPhrase": {
+    "continue": "Continue",
+    "backupRecoveryPhrase": "Backup recovery phrase",
+    "useTheRecoveryPhraseBelowToRecoverYour": "Use the recovery phrase below to recover your account at a later date. Write down these 12 words in the correct order and store them in a safe place.",
+    "writeDownThese12WordsInTheCorrect": "Write down these 12 words in the correct order and store them in a safe place.",
+    "neverShareThisRecoveryPhraseWithAnyone": "Never share this recovery phrase with anyone.",
+    "cancel": "Cancel",
+    "revealRecoveryPhrase": "Reveal recovery phrase",
+    "confirmRecoveryPhrase": "Confirm recovery phrase",
+    "hideRecoveryPhrase": "Hide recovery phrase",
+    "clickOrTapThe12WordsInThe": "Click or tap the 12 words in the correct order or enter the words manually.",
+    "back": "Back",
+    "validate": "Validate",
+    "backupComplete": "Backup complete",
+    "importYourRecoveryPhraseIntoPubkyRingTo": "Import your recovery phrase into Pubky Ring to sign in to your account later.",
+    "finish": "Finish"
+  },
+  "DialogCheckLink": {
+    "doubleCheckThisLink": "Double-check this link",
+    "theLinkIsTakingYouToAnotherSite": "The link is taking you to another site:",
+    "areYouSureYouWantToContinue": "Are you sure you want to continue?",
+    "donTShowThisAgain": "Don't show this again",
+    "cancel": "Cancel",
+    "continue": "Continue"
+  },
+  "DialogConfirmBackup": {
+    "done": "Done",
+    "allBackedUp": "All backed up?",
+    "pleaseConfirmThatYouHaveExportedYourKey": "Please confirm that you have exported your key to Pubky Ring, or saved a recovery phrase or encrypted file. For your security, the secret seed will be deleted from your browser. From then on you sign in with Pubky Ring; a saved phrase or file has to be imported into Pubky Ring first.",
+    "afterConfirmingYourSeedWillBeDeletedFrom": "After confirming, your seed will be deleted from the browser (!)",
+    "backupMethods": "Backup methods",
+    "confirmDeleteSeed": "Confirm (delete seed)"
+  },
+  "DialogCropImage": {
+    "croppedImage": "Cropped Image",
+    "adjustTheSelectionToCreateThePerfectCircular": "Adjust the selection to create the perfect circular avatar.",
+    "selectAnImageToStartCropping": "Select an image to start cropping",
+    "back": "← Back",
+    "zoom": "Zoom",
+    "cancel": "Cancel",
+    "processing": "Processing…",
+    "done": "Done"
+  },
+  "DialogDownloadPubkyRing": {
+    "appStore": "App Store",
+    "googlePlay": "Google Play",
+    "downloadPubkyRing": "Download Pubky Ring",
+    "scanTheQrWithYourMobileCameraTo": "Scan the QR with your mobile camera to download Pubky Ring from the App Store.",
+    "appPreview": "App preview"
+  },
+  "DialogEditPost": {
+    "dialog": "dialog",
+    "editArticle": "Edit Article",
+    "editPost": "Edit Post"
+  },
+  "DialogFeedbackContent": {
+    "provideFeedback": "Provide Feedback",
+    "feedbackDialog": "Feedback dialog",
+    "whatDoYouThinkAboutPubkyAnySuggestions": "What do you think about Pubky? Any suggestions?",
+    "send": "Send"
+  },
+  "DialogFeedbackSuccess": {
+    "feedbackReceived": "Feedback Received",
+    "thankYouForHelpingUsImprovePubky": "Thank you for helping us improve Pubky.",
+    "youReWelcome": "You're welcome!"
+  },
+  "DialogInstallIos": {
+    "installPubky": "Install Pubky",
+    "addPubkyToYourHomeScreenForQuick": "Add Pubky to your Home Screen for quick access.",
+    "tapTheShareButtonInYourBrowserToolbar": "Tap the Share button in your browser toolbar",
+    "tapAddToHomeScreen": "Tap 'Add to Home Screen'",
+    "gotIt": "Got it"
+  },
+  "DialogLocksAuth": {
+    "scanThisQrWith": "Scan this QR with",
+    "use": "Use",
+    "pubkyRing": "Pubky Ring",
+    "or": "or",
+    "bitkit": "Bitkit",
+    "toAuthorizeLocksServerToManageYourData": "to authorize Locks server to manage your data. Use the same pubky you signed in with.",
+    "scanThisQrWithYour": "Scan this QR with your",
+    "walletToReconnectPayments": "wallet to reconnect payments.",
+    "walletToEnablePayments": "wallet to enable payments.",
+    "theLockServerIsUnavailableRightNowPlease": "The Lock Server is unavailable right now. Please try again later.",
+    "lockServerAuthorization": "Lock Server authorization",
+    "bitkitPayoutAccountReconnect": "Bitkit payout account reconnect",
+    "bitkitPayoutAccountSetup": "Bitkit payout account setup",
+    "approveTheReconnectInBitkitBitkitGivesPaykit": "Approve the reconnect in Bitkit. Bitkit gives Paykit a new Bitcoin account, which can cancel a buyer's pending Bitcoin request that has not been accepted yet.",
+    "paymentsAreUnavailableRightNowPleaseTryAgain": "Payments are unavailable right now. Please try again later.",
+    "reconnectingBitkitFailed": "Reconnecting Bitkit failed.",
+    "couldnTConnectYourBitkitWalletPleaseTry": "Couldn't connect your Bitkit wallet. Please try again.",
+    "couldnTAuthorizeTheLockServerPleaseTry": "Couldn't authorize the Lock Server. Please try again.",
+    "cancel": "Cancel",
+    "continue": "Continue",
+    "reconnectBitkit": "Reconnect Bitkit",
+    "connectBitkit": "Connect Bitkit",
+    "tryAgain": "Try again",
+    "lockContent": "Lock Content",
+    "pubkyLocksAllowsYouToLockContentWith": "Pubky Locks allows you to lock content with payments."
+  },
+  "DialogReply": {
+    "reply": "Reply",
+    "replyDialog": "Reply dialog"
+  },
+  "DialogReportPostIssueStep": {
+    "reportPost": "Report Post",
+    "whatSortOfIssueAreYouReporting": "What sort of issue are you reporting?",
+    "issueTypes": "Issue types",
+    "cancel": "Cancel",
+    "continue": "Continue"
+  },
+  "DialogReportPostReasonStep": {
+    "reportPost": "Report Post",
+    "pleaseDescribeTheReasonWhyYouReReporting": "Please describe the reason why you're reporting this post.",
+    "reportReason": "Report reason",
+    "whyAreYouReporting": "Why are you reporting?",
+    "cancelReport": "Cancel report",
+    "cancel": "Cancel",
+    "submittingReport": "Submitting report",
+    "submitReport": "Submit report"
+  },
+  "DialogReportPostSuccess": {
+    "reportSent": "Report Sent",
+    "yourReportWillBeReviewedSoonThankYou": "Your report will be reviewed soon. Thank you.",
+    "close": "Close",
+    "youReWelcome": "You're welcome!"
+  },
+  "DialogSignIn": {
+    "joinPubky": "Join Pubky",
+    "likeWhatYouSeeJoinTheFreedomWeb": "Like what you see? Join the freedom web now.",
+    "newHere": "New here?",
+    "alreadyHaveAPubky": "Already have a pubky?",
+    "signIn": "Sign In"
+  },
+  "DialogWelcome": {
+    "welcomeToPubky": "Welcome to Pubky!",
+    "yourKeysYourContentYourRules": "Your keys, your content, your rules.",
+    "explorePubky": "Explore Pubky"
+  },
+  "FeedNavigation": {
+    "createFeed": "Create feed",
+    "feed": "Feed",
+    "editName": "Edit {name}"
+  },
+  "FeedbackCard": {
+    "feedback": "Feedback",
+    "whatDoYouThinkAboutPubky": "What do you think about Pubky?"
+  },
+  "FollowBestMatchesForm": {
+    "followYourBestMatches": "Follow your best matches",
+    "suggestedPeople": "Suggested people",
+    "suggestionsAreUnavailableRightNowYouCanStill": "Suggestions are unavailable right now. You can still finish and explore.",
+    "noSuggestionsYetYouCanStillFinishAnd": "No suggestions yet. You can still finish and explore.",
+    "followingCompletedTotal": "Following {completed}/{total}",
+    "followAllLength": "Follow all ({length})"
+  },
+  "FollowBestMatchesHeader": {
+    "follow": "Follow",
+    "yourBestMatches": "your best matches.",
+    "addPeopleYouLikeToBuildYourFeed": "Add people you like to build your feed."
+  },
+  "HotActiveUsers": {
+    "activeUsers": "Active users",
+    "failedToLoadUsers": "Failed to load users",
+    "noUsersToShow": "No users to show"
+  },
+  "HotFeedFilters": {
+    "today": "Today",
+    "thisWeek": "This Week",
+    "thisMonth": "This Month",
+    "allTime": "All Time",
+    "timeframe": "Timeframe"
+  },
+  "HotTags": {
+    "hotTags": "Hot tags",
+    "noTagsToShow": "No tags to show"
+  },
+  "HotTagsCardsSection": {
+    "hotTags": "Hot tags",
+    "failedToLoadTags": "Failed to load tags",
+    "noTagsToShow": "No tags to show"
+  },
+  "HumanBitcoinCard": {
+    "limePubkyCoinsRepresentingBitcoinPayments": "Lime Pubky coins representing Bitcoin payments",
+    "smallPayment": "Small payment",
+    "secureVerification": "Secure verification",
+    "bitcoinPayment": "Bitcoin payment",
+    "payFormattedpriceForSecureVerification": "Pay ₿{formattedPrice} for secure verification",
+    "bitcoinPaymentUsdamount": "Bitcoin payment (${usdAmount})"
+  },
+  "HumanInviteCode": {
+    "use": "Use",
+    "invite": "Invite.",
+    "phoneOrPaymentVerificationNotAvailableAskUs": "Phone or payment verification not available? Ask us for an invite code.",
+    "gift": "Gift",
+    "enterInviteCode": "Enter invite code",
+    "youGet1gbOfStorageUsedForYour": "You get 1GB of storage, used for your posts, photos, videos, and your profile.",
+    "inviteCode": "Invite code",
+    "inviteCodeApplied": "Invite code applied",
+    "customHomeserver": "Custom homeserver",
+    "usingADifferentHomeserverWillBePossibleSoon": "Using a different homeserver will be possible soon.",
+    "back": "Back",
+    "continue": "Continue",
+    "xxxxXxxxXxxx": "XXXX-XXXX-XXXX",
+    "useInviteTitle": "Use <accent>Invite.</accent>"
+  },
+  "HumanLightningPayment": {
+    "couldNotRequestLightningInvoiceTryAgainLater": "Could not request Lightning invoice. Try again later.",
+    "paymentSuccessful": "Payment successful",
+    "paymentExpired": "Payment expired",
+    "invoiceCopiedToClipboard": "Invoice copied to clipboard",
+    "couldNotCopyInvoice": "Could not copy invoice.",
+    "newInvoice": "New invoice",
+    "payNow": "Pay now",
+    "bitcoinLogo": "Bitcoin logo",
+    "tapTo": "Tap to",
+    "scanTo": "Scan to",
+    "pay": "Pay.",
+    "scanTheQrCodeWithYourFavoriteWallet": "Scan the QR code with your favorite wallet.",
+    "bitcoinLightningPayment": "Bitcoin Lightning Payment",
+    "back": "Back",
+    "copyInvoice": "Copy Invoice"
+  },
+  "HumanPhoneCode": {
+    "verificationCodeValid": "Verification code valid",
+    "verificationCodeInvalidTryAgain": "Verification Code Invalid. Try again.",
+    "couldNotVerifyCodeTryAgainLater": "Could not verify code. Try again later.",
+    "enter": "Enter",
+    "code": "Code.",
+    "pubkyPadlockRepresentingVerificationCode": "Pubky padlock representing verification code",
+    "verificationCode": "Verification code",
+    "itWasLikelySentBySmsWhatsappOr": "It was likely sent by SMS, WhatsApp, or Telegram.",
+    "resendCode": "Resend Code",
+    "verifyCode": "Verify Code",
+    "weSentA6DigitVerificationCodeTo": "We sent a 6-digit verification code to {phoneNumber}.",
+    "enterTheCodeYouReceivedOnPhonenumber": "Enter the code you received on {phoneNumber}.",
+    "resendCodeResendtimerS": "Resend Code ({resendTimer}s)"
+  },
+  "HumanPhoneInput": {
+    "thisPhoneNumberCannotBeUsedForVerification": "This phone number cannot be used for verification.",
+    "tooManyVerificationAttempts": "Too many verification attempts",
+    "couldNotSendVerificationCodeTryAgainLater": "Could not send verification code. Try again later.",
+    "phoneVerificationFailedTryAgain": "Phone verification failed. Try again.",
+    "enter": "Enter",
+    "phone": "Phone.",
+    "weWillSendYouAVerificationCode": "We will send you a verification code.",
+    "back": "Back",
+    "sendCode": "Send Code",
+    "tooManyVerificationAttemptsRetryInRetryafterS": "Too many verification attempts. Retry in {retryAfter}s."
+  },
+  "HumanSelection": {
+    "proveYouRe": "Prove you’re",
+    "notARobot": "not a robot.",
+    "verifyToGet1gbOfStorageUsedFor": "Verify to get 1GB of storage, used for your posts, media, and your profile.",
+    "pickVerificationMethod": "Pick verification method",
+    "limePubkyGiftRepresentingAnInviteCode": "Lime Pubky gift representing an invite code",
+    "inviteCode": "Invite code",
+    "askUsForAnInviteCode": "Ask us for an invite code",
+    "devMode": "Dev Mode",
+    "skip": "Skip",
+    "enterInviteCode": "Enter invite code"
+  },
+  "IconPickerDialog": {
+    "clearSearch": "Clear search",
+    "loadingIcons": "Loading icons",
+    "chooseIcon": "Choose icon",
+    "searchForIcon": "Search for icon",
+    "noIconsFound": "No icons found",
+    "lengthIcons": "{length} icons"
+  },
+  "LocksPermissionNotice": {
+    "pubkyAppNeedsYourPermissionToReadYour": "Pubky.app needs your permission to read your Locks data on your homeserver.",
+    "authorizeWithPubkyRingOrBitkit": "Authorize with Pubky Ring or Bitkit",
+    "enableLocks": "Enable Locks"
+  },
+  "NotificationGroupItem": {
+    "hide": "Hide",
+    "show": "Show"
+  },
+  "NotificationItem": {
+    "youFollowEachOther": "(you follow each other)"
+  },
+  "NotificationsContainer": {
+    "tryAgain": "Try again",
+    "notifications": "Notifications",
+    "loadMore": "Load more"
+  },
+  "PassportMethodCard": {
+    "limeCloudRepresentingAnAccountBackedByAn": "Lime cloud representing an account backed by an existing sign-in provider"
+  },
+  "PostActionsBar": {
+    "moreOptions": "More options"
+  },
+  "PostAttachments": {
+    "couldNotLoadAttachments": "Could not load attachments"
+  },
+  "PostContentBlurred": {
+    "loremIpsumDolorSitAmetConsecteturAdipiscingElit": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.",
+    "postContentModerated": "Post content moderated."
+  },
+  "PostInput": {
+    "addATitleAndABodyToLock": "Add a title and a body to lock this article.",
+    "anAttachmentWithABrokenReferenceWasRemoved": "An attachment with a broken reference was removed from the article.",
+    "couldNotParseArticleContent": "Could not parse article content",
+    "title": "Title",
+    "dropFilesHere": "Drop files here",
+    "writeAShortAnnouncementToTeaseYourContent": "Write a short announcement to tease your content.",
+    "lengthAttachmentsWithBrokenReferencesWereRemovedFrom": "{length} attachments with broken references were removed from the article."
+  },
+  "PostInputActionBar": {
+    "addEmoji": "Add emoji",
+    "addImage": "Add image",
+    "addArticle": "Add article",
+    "exitFullscreen": "Exit fullscreen",
+    "enterFullscreen": "Enter fullscreen",
+    "lockContent": "Lock content"
+  },
+  "PostMenuActions": {
+    "postActions": "Post Actions",
+    "thisActionCannotBeUndoneThePostAnd": "This action cannot be undone. The post and its locked content will be permanently deleted. Readers who already unlocked it keep their copy."
+  },
+  "PostNotFoundDiscoveryView": {
+    "trendingPosts": "Trending posts"
+  },
+  "PostPageBreadcrumb": {
+    "unknown": "Unknown"
+  },
+  "PostSavePicker": {
+    "loadingCollections": "Loading collections...",
+    "addToCollection": "Add to collection",
+    "bookmarks": "Bookmarks",
+    "loadMore": "Load more",
+    "newCollection": "New Collection",
+    "collectionName": "Collection name",
+    "createCollection": "Create collection",
+    "alsoInCollections": "Also in collections:",
+    "savePost": "Save post",
+    "savePostCollectionscount": "Save post ({collectionsCount})"
+  },
+  "PostTagToggleButton": {
+    "hideTags": "Hide tags",
+    "showTags": "Show tags",
+    "tagPostTagcount": "Tag post ({tagCount})"
+  },
+  "PostTagsPanel": {
+    "seeAll": "See all"
+  },
+  "PrivacyPolicy": {
+    "privacy": "Privacy",
+    "policy": "Policy",
+    "scopeText1": "SCOPE",
+    "scopeText2": "This Privacy Policy (“Policy“) describes how",
+    "scopeText3": "treats personal information on the Pubky progressive web application and the products, services and features made available as part of the application (collectively, the “Platform“).",
+    "policySummaryText1": "POLICY SUMMARY",
+    "policySummaryText2": "This summary offers a concise overview of how",
+    "policySummaryText3": "(“Synonym“) collects, uses, shares, and protects your personal information on the Pubky platform. For full details, please read the complete Privacy Policy.",
+    "noticeAtCollectionText1": "NOTICE AT COLLECTION",
+    "noticeAtCollectionText2": "We collect, and in the past 12 months have collected, the following categories of information from and about you: identifiers (such as your public key, IP address, account identifiers and cryptographic keys), internet or similar network activity (such as device information, log data, and usage information) and communications (where you contact us directly). We collect these categories of information from you in order to provide our services to you, to run our business, to communicate with you, and as required by law. We may have disclosed each of these categories of personal information for a business purpose as described below. We have not “sold” or “shared” personal information in the past 12 months, as those terms are defined by the California Consumer Privacy Act (“CCPA”) or General Data Protection Regulation (“GDPR”). For a description of your rights under the CCPA or GDPR, and instructions on how to exercise your rights, please see the Your Privacy Rights section below.",
+    "noticeAtCollectionText3": "We will retain each of these categories of personal information for as long as it is necessary for the purposes for which it was collected. Retention periods are determined based on: (i) duration of the user relationship; (ii) legal and regulatory requirements; (iii) security and fraud-prevention needs; and (iv) dispute resolution obligations. When data is no longer required, it is securely deleted or anonymized.",
+    "typesOfInformationText1": "TYPES OF INFORMATION WE COLLECT",
+    "typesOfInformationText2": "We collect information from you and about you. Here are some examples of the information we may collect:",
+    "typesOfInformationText3": "Identifiers.",
+    "typesOfInformationText4": "This includes your Pubky address and cryptographic keys.",
+    "typesOfInformationText5": "Phone Number.",
+    "typesOfInformationText6": "We will collect your phone number you provide for SMS verification purposes.",
+    "typesOfInformationText7": "Information You Submit.",
+    "typesOfInformationText8": "We may collect any information that you submit or provide to us if you contact us.",
+    "typesOfInformationText9": "Device Information.",
+    "typesOfInformationText10": "For example, we may collect information about the type of device you use to access our Platform. We may also collect your device identifier, IP address or mobile operating system. Based on your IP address, we may also collect information relating to your general location.",
+    "typesOfInformationText11": "Payment Information.",
+    "typesOfInformationText12": "If you choose the Lightning payment verification, we collect payment hashes and transaction timestamps associated with the Lightning payment.",
+    "typesOfInformationText13": "Profile Information.",
+    "typesOfInformationText14": "We may collect information you provide when creating your profile, such as your display name, bio, profile picture, and links you choose to share.",
+    "typesOfInformationText15": "Content You Post.",
+    "typesOfInformationText16": "This includes posts, replies, images, videos, and other content you submit to the Platform.",
+    "typesOfInformationText17": "Social Connections.",
+    "typesOfInformationText18": "This includes information about users you follow, users who follow you, and users you have muted.",
+    "typesOfInformationText19": "Bookmarks.",
+    "typesOfInformationText20": "This includes posts you have bookmarked for later viewing.",
+    "legalBasisText1": "LEGAL BASIS",
+    "legalBasisText2": "We must have a lawful basis (a valid legal reason) for using your information, and more specifically personal data. Our legal basis will be one of the following:",
+    "legalBasisText3": "Consent:",
+    "legalBasisText4": "You have agreed to us collecting your personal data, or sensitive personal data, for example when you tick a box to indicate consent.",
+    "legalBasisText5": "Keeping to our contracts and agreements with you:",
+    "legalBasisText6": "We need certain personal data to provide our services and cannot provide them without this personal data.",
+    "legalBasisText7": "Legal obligations:",
+    "legalBasisText8": "At times, we have a legal responsibility to collect and store your personal data (for example, under anti-money laundering laws we must hold certain information about our users).",
+    "legalBasisText9": "Legitimate interests:",
+    "legalBasisText10": "We sometimes collect and use your personal data because we have a legitimate reason to use it and this is reasonable when balanced against your human rights and freedoms. Where we rely on legitimate interests, such interests include operating, securing, and improving the Platform and preventing fraud.",
+    "legalBasisText11": "Substantial public interest:",
+    "legalBasisText12": "Where we process your personal data, or your sensitive personal data (sometimes known as special category personal data under GDPR), to adhere to government regulations or guidance, such as our obligation to prevent fraud or support you if you are, or become, a vulnerable user.",
+    "howWeCollectText1": "HOW WE COLLECT YOUR INFORMATION",
+    "howWeCollectText2": "We collect your information in different ways. Below are some examples of how we may collect your information.",
+    "howWeCollectText3": "Directly From You.",
+    "howWeCollectText4": "For example, when you create a profile, post on the Platform, or submit an inquiry to us.",
+    "howWeCollectText5": "Passively.",
+    "howWeCollectText6": "For example, when you visit and navigate our Platform on any device or scan a provided QR code. We may also collect information about users over time and across different websites and devices when you use the Platform.",
+    "howWeCollectText7": "From Third Parties.",
+    "howWeCollectText8": "We may receive information about you from other sources. For example, this may include information we receive from our SMS verification service provider during the account registration process.",
+    "howWeCollectText9": "By Combining Information.",
+    "howWeCollectText10": "We may combine information that we collect offline with information we collect through our Platform. We may also combine information we collect about you from the different devices you use to access our Platform.",
+    "howWeCollectText11": "Privacy-Focused Analytics, to help operate, secure, and improve the Platform.",
+    "howWeCollectText12": "We may use privacy-focused analytics service providers to measure aggregate usage of the Platform, such as page views, referral sources, device types, and general usage trends. Such services operate without advertising cookies or cross-site tracking.",
+    "howWeUseText1": "HOW WE USE YOUR INFORMATION",
+    "howWeUseText2": "Examples of how we may use your information include:",
+    "howWeUseText3": "To Run and Improve Our Platform and Business.",
+    "howWeUseText4": "We may use your information to operate and improve the Platform. We may also use your information to provide you with information about our business.",
+    "howWeUseText5": "To Respond to Your Requests or Questions.",
+    "howWeUseText6": "This may include responding to your feedback.",
+    "howWeUseText7": "For Security and Fraud Prevention Purposes.",
+    "howWeUseText8": "This could include protecting our company and consumers who use our products and services. It may also include protecting our Platform.",
+    "howWeUseText9": "As Otherwise Permitted By Law or As We May Notify You.",
+    "howWeUseText10": "This includes using your data as required to comply with applicable regulations or fraud detection.",
+    "howWeUseText11": "As Requested or Directed By You.",
+    "humanVerificationText1": "HUMAN VERIFICATION",
+    "humanVerificationText2": "To prevent spam and verify you are not a robot, we offer the following verification options:",
+    "smsVerificationText1": "SMS Verification",
+    "smsVerificationText2": "We use a third-party SMS verification service to send one-time codes to your phone number. During this process, we collect:",
+    "smsVerificationText3": "Your phone number (stored in hashed form)",
+    "smsVerificationText4": "Your IP address",
+    "smsVerificationText5": "Your device user-agent",
+    "smsVerificationText6": "Verification attempts at timestamps",
+    "smsVerificationText7": "Phone number verifications are rate-limited to prevent abuse. SMS verification may not be available in all regions.",
+    "lightningPaymentVerificationText1": "Lightning Payment Verification",
+    "lightningPaymentVerificationText2": "As an alternative, you may verify that you are not a robot by making a small Lightning Network payment. During this process, we collect:",
+    "lightningPaymentVerificationText3": "Payment hash (invoice identifier)",
+    "lightningPaymentVerificationText4": "Payment amount",
+    "lightningPaymentVerificationText5": "Payment timestamp",
+    "lightningPaymentVerificationText6": "Lightning payments are processed through our own infrastructure. Lightning verification may not be available in all regions due to applicable laws and regulatory requirements.",
+    "inviteCodeVerificationText1": "Invite Code Verification",
+    "inviteCodeVerificationText2": "You may also verify your account using an invite code provided by another user or by Synonym.",
+    "localStorageText1": "Local Storage",
+    "localStorageText2": "The Pubky App stores data locally on your device using browser storage technologies (IndexedDB) to provide a fast, offline-capable experience. Locally stored data includes:",
+    "localStorageText3": "Your profile information and posts",
+    "localStorageText4": "Your social connections (following, followers, friends)",
+    "localStorageText5": "Cached content from users you interact with",
+    "localStorageText6": "Notification history",
+    "localStorageText7": "Bookmarked posts",
+    "localStorageText8": "Media file metadata",
+    "localStorageText9": "This data remains on your device and syncs with our servers when you're online. You can clear this data through your browser settings.",
+    "howWeShareText1": "HOW WE SHARE YOUR INFORMATION",
+    "howWeShareText2": "We may share your information in the following ways:",
+    "howWeShareText3": "Internally.",
+    "howWeShareText4": "We may share your information with our parent, subsidiary, and affiliate entities.",
+    "howWeShareText5": "With Our Service Providers.",
+    "howWeShareText6": "We may share your information with third parties who perform services on our behalf. For example, this may include companies that send emails on our behalf, help us run our Platform, or provide security and identity verification services.",
+    "howWeShareText7": "On the Platform.",
+    "howWeShareText8": "If you choose to make posts on the Platform, anything that you post will be posted publicly on the Platform and visible to other users. In addition, due to the decentralized nature of the Platform, any information that you upload to the Platform may be hosted on servers hosted by other users of the Platform.",
+    "howWeShareText9": "With Any Successors to All or Part of Our Business.",
+    "howWeShareText10": "For example, if we merge with, are acquired by, or sell part of our business to another entity. This may include an asset sale, corporate reorganization or other change of control.",
+    "howWeShareText11": "To Comply With the Law or To Protect Ourselves.",
+    "howWeShareText12": "For example, this could include responding to a court order or subpoena. It could also include sharing information if a government agency or investigatory body requests. We might share information when we are investigating a potential fraud.",
+    "howWeShareText13": "For Other Reasons We May Describe to You.",
+    "childrenText1": "CHILDREN UNDER 18",
+    "childrenText2": "The Platform where this Policy is located is meant for adults. We do not knowingly collect personally identifiable data from persons under the age of 18, and strive to comply with the provisions of COPPA (The Children’s Online Privacy Protection Act). If you are a parent or legal guardian and think your child under 18 has provided us with information, please contact us at",
+    "childrenText3": ". You can also write to us at the address listed at the end of this website Policy. Please mark your inquiries “COPPA Information Request.” Parents, you can learn more about how to protect children’s privacy on-line",
+    "childrenText4": "here",
+    "choicesText1": "CHOICES REGARDING YOUR INFORMATION",
+    "choicesText2": "You have certain choices about how we use your information. Certain choices you make are browser and device specific.",
+    "smsMessagesText1": "SMS Messages",
+    "smsMessagesText2": "We may send you SMS messages in order to verify your identity as part of the account creation process. Note that message and data rates may apply. The frequency of messages may vary. You may reply “HELP” if you need assistance or “STOP” to stop receiving SMS messages. If you opt out, we may send you a confirmation SMS message to acknowledge your request. We do not sell or share phone numbers to third parties for their own marketing purposes.",
+    "cookiesText1": "Cookies & Other Tracking Technologies",
+    "cookiesText2": "Cookies:",
+    "cookiesText3": "Non-essential cookies are used only where permitted by applicable law and, where required, with your consent. You may withdraw consent at any time. For more information on how to control browser cookies,",
+    "cookiesText4": "click here",
+    "cookiesText5": ". Note that deleting or blocking cookies may impact your experience on our website, as some features may not be available. Certain options you select are browser and device specific.",
+    "doNotTrackText1": "Our Do Not Track Policy",
+    "doNotTrackText2": "Some browsers have “do not track” features that allow you to tell a website not to track you. These features are not all uniform. We do not currently respond to those signals.",
+    "doNotTrackText3": "If you block cookies, certain features on our sites may not work. If you block or reject cookies, not all of the tracking described here will stop.",
+    "doNotTrackText4": "Options you select are browser and device specific.",
+    "yourPrivacyRightsText1": "YOUR PRIVACY RIGHTS",
+    "yourPrivacyRightsText2": "Based on your state or country of residence, you may have the rights listed below with respect to the personal information that we maintain about you. We may take steps to verify your identity, as permitted or required under applicable law, before we process your request. Verification may include asking you to provide information about yourself that we can match against information already in our possession.",
+    "yourPrivacyRightsText3": "Notice.",
+    "yourPrivacyRightsText4": "This means that you can request that we disclose what personal information we have collected about you, including the categories of personal information, the categories of sources from which the personal information is collected, the business or commercial purpose for collecting, selling, or sharing personal information, the categories of third parties to whom we have disclosed personal information, and the specific pieces of personal information we have collected about you.",
+    "yourPrivacyRightsText5": "Access.",
+    "yourPrivacyRightsText6": "This means that you have the right to access your personal data. This enables you to receive a copy of the personal data we hold about you and to check that we are lawfully processing it.",
+    "yourPrivacyRightsText7": "Deletion.",
+    "yourPrivacyRightsText8": "This means that you can request that we delete personal information about you which we have collected from you. Note, however, that we may not always be able to comply with your request of erasure for specific legal reasons which will be notified to you, if applicable, at the time of your request.",
+    "yourPrivacyRightsText9": "Correction.",
+    "yourPrivacyRightsText10": "This means that you can rectify inaccurate personal information that we maintain about you.",
+    "yourPrivacyRightsText11": "Erasure.",
+    "yourPrivacyRightsText12": "This means that you have the right to be forgotten.",
+    "yourPrivacyRightsText13": "Object to Specific Processing.",
+    "yourPrivacyRightsText14": "This means that you may object to processing of your personal information where we are relying on a legitimate interest (or those of a third party) and there is something about your particular situation which makes you want to object to processing on this ground as you feel it impacts on your fundamental rights and freedoms. In some cases, we may demonstrate that we have compelling legitimate grounds to process your information which override your rights and freedoms.",
+    "yourPrivacyRightsText15": "Restrict Processing.",
+    "yourPrivacyRightsText16": "This means that you may restrict processing of your personal information.",
+    "yourPrivacyRightsText17": "Withdraw Consent.",
+    "yourPrivacyRightsText18": "Where we are relying on consent to process your personal information, you may withdraw that consent at any time. However, this will not affect the lawfulness of any processing carried out before you withdraw your consent. If you withdraw your consent, we may not be able to provide certain products or services to you. We will advise you if this is the case at the time you withdraw your consent.",
+    "yourPrivacyRightsText19": "Limit the Use or Disclosure of Sensitive Personal Information.",
+    "yourPrivacyRightsText20": "The CCPA provides a right for consumers to request that business limit the use or disclosure of their “sensitive” personal information. In our normal business operations, we do not process sensitive personal information as that term is defined under CCPA. Please do not submit this information to us.",
+    "yourPrivacyRightsText21": "Opt-Out of the Sale or Sharing of Personal Information.",
+    "yourPrivacyRightsText22": "You may have the right to opt out of the “sale” or sharing of personal information with third parties for cross-contextual marketing purposes.",
+    "yourPrivacyRightsText23": "We do not knowingly “sell” or “share” any personal information, including any personal information relating to consumers under the age of 16, as we understand those terms to be defined under applicable law.",
+    "yourPrivacyRightsText24": "Complaint.",
+    "yourPrivacyRightsText25": "You have a right to lodge a complaint with a relevant supervisory authority.",
+    "yourPrivacyRightsText26": "Agents that you have authorized to act on your behalf may also submit requests as instructed below. The agent must also provide evidence that they have your written permission to submit a request on your behalf. If we are unable to verify the authenticity of a request, we may ask you for more information or may deny the request.",
+    "yourPrivacyRightsText27": "Synonym or third-party providers may use machine learning models or automated decision-making technology (“ADMT”) to perform fraud detection and geoblocking, which might restrict data subjects’ access to the products, services, and features available through the Pubky platform. Data subjects have the right to obtain human intervention to express their point of view and contest such ADMT.",
+    "yourPrivacyRightsText28": "Individuals who wish to exercise their rights as provided in this section, including submitting a request to opt-out or to access information about our use of ADMT, can contact us at",
+    "yourPrivacyRightsText29": ". Please include your name, public key, and email address, and indicate you are making a “Privacy Rights” request. If we deny your rights request and you would like to appeal, you may contact us again at",
+    "yourPrivacyRightsText30": ". In addition, you may delete your account or data associated with your account at any time by visiting the ‘Settings’ dashboard within the Pubky application.",
+    "yourPrivacyRightsText31": "Should you wish to report a complaint or if you feel that we have not addressed your concern in a satisfactory manner, you may contact the supervisory authority of your state or country.",
+    "securityText1": "SECURITY",
+    "securityText2": "The Internet is not 100% secure. We cannot promise that your use of our Platform will be completely safe. We encourage you to use caution when using the Internet. While we use reasonable means to safeguard personal information under our control, due to the decentralized nature of the Platform, any information that you upload to the Platform may be shared in different locations and different servers. This may include servers not controlled or maintained by Synonym.",
+    "storageAndTransferText1": "STORAGE AND TRANSFER OF INFORMATION",
+    "storageAndTransferText2": "Due to the decentralized nature of the Platform, information we maintain may be stored or hosted in any jurisdiction, including the United States. If you live outside of the United States, you understand and agree that we may transfer your personal information to the United States. This Platform is subject to the laws of the United States, which may not provide the same level of protections as those in your own country. Personal information processed and stored in another country, including the United States, may be subject to disclosure or access requests by the governments, courts or law enforcement or regulatory agencies in that country according to its laws.",
+    "storageAndTransferText3": "Where personal data is transferred outside the European Economic Area, such transfers are carried out on the basis of appropriate safeguards under Article 44-49 GDPR, including Standard Contractual Clauses via third-party service providers.",
+    "linksText1": "LINKS",
+    "linksText2": "Our Platform may contain links to other third-party sites or platform that are not governed by this Policy. If you click on a link to a third-party site, you will be taken to a site we do not control. We are not responsible for the privacy practices used by third-party sites. We suggest that you read the privacy policies of those sites carefully.",
+    "linksText3": "When you view posts containing links to video or social media platforms, your browser may load embedded content directly from those services (e.g., YouTube, Twitter/X, Vimeo). Those services may collect information according to their own privacy policies.",
+    "contactText1": "HOW TO CONTACT US",
+    "contactText2": "If you have any questions, comments or concerns with respect to our privacy practices or this Policy, or wish to update your information, please feel free to contact us at",
+    "changesText1": "CHANGES IN POLICY",
+    "changesText2": "From time to time, we may change our Policy. We will notify you of any material changes to our Policy as required by law. We will also post an updated copy on our Platform. Please check our Platform periodically for updates."
+  },
+  "ProfileFollowers": {
+    "followers": "Followers"
+  },
+  "ProfileFollowing": {
+    "following": "Following"
+  },
+  "ProfileFriends": {
+    "friends": "Friends"
+  },
+  "ProfileMenuActions": {
+    "profileActions": "Profile Actions"
+  },
+  "ProfilePageHeader": {
+    "editProfile": "Edit profile",
+    "profileLink": "Profile link",
+    "loggingOut": "Logging out...",
+    "signOut": "Sign out",
+    "following": "Following",
+    "unfollow": "Unfollow",
+    "follow": "Follow",
+    "link": "Link",
+    "profileActions": "Profile actions",
+    "followersCount": "{count} FOLLOWERS",
+    "textStatus": "{text} status"
+  },
+  "ProfileTagged": {
+    "tagged": "Tagged ("
+  },
+  "ProfileUnlocked": {
+    "couldnTLoadYourUnlockedContentTryAgain": "Couldn't load your unlocked content. Try again later.",
+    "youHavenTUnlockedAnyContentYet": "You haven't unlocked any content yet.",
+    "unlocked": "Unlocked"
+  },
+  "ProfileUnlockedCard": {
+    "readFullArticle": "Read full article"
+  },
+  "PulseConsent": {
+    "pulseAnalytics": "Pulse analytics",
+    "pubkyPulseAnalyticsConsent": "Pubky Pulse analytics consent",
+    "helpImprovePubky": "Help improve Pubky",
+    "optionalAndThisChoiceCoversPubkyPulseOnly": "Optional, and this choice covers Pubky Pulse only. You can use Pubky with Pulse off, and change your choice anytime in Pulse analytics or Settings → Privacy and Safety.",
+    "withdrawConsent": "Withdraw consent",
+    "decline": "Decline",
+    "accept": "Accept",
+    "close": "Close",
+    "pubkyPulseAnalytics": "Pubky Pulse analytics",
+    "consentDescriptionTurnOffAnytimeToWithdrawConsent": "{CONSENT_DESCRIPTION} Turn off anytime to withdraw consent on this browser."
+  },
+  "QuickReply": {
+    "dropFilesHere": "Drop files here"
+  },
+  "QuickReplyComposerRow": {
+    "reply": "Reply"
+  },
+  "Scan": {
+    "generating": "Generating...",
+    "clickToReload": "Click to reload",
+    "authorizeConfigure": "Authorize & configure",
+    "authorize": "Authorize",
+    "withKeychain": "with keychain.",
+    "scanQr": "Scan QR",
+    "namePhoneScanningAQrCode": "{name} phone scanning a QR code",
+    "tapBelowToOpenKeychainnameAndAutomaticallyConfigure": "Tap below to open {keychainName} and automatically configure your pubky.",
+    "useKeychainnameAndFollowTheInstructionsBelow": "Use {keychainName} and follow the instructions below."
+  },
+  "SearchContentTags": {
+    "tags": "Tags"
+  },
+  "SearchInput": {
+    "searchSuggestions": "Search suggestions"
+  },
+  "SearchPeople": {
+    "failedToLoadPeoplePleaseTryAgain": "Failed to load people. Please try again.",
+    "people": "People",
+    "seeAll": "See all",
+    "showMore": "Show more"
+  },
+  "SessionUpgradePanel": {
+    "use": "Use",
+    "pubkyRing": "Pubky Ring",
+    "or": "or",
+    "bitkit": "Bitkit",
+    "toAuthorizePubkyAppToAccessYourPrivate": "to authorize Pubky.app to access your private Locks data.",
+    "authorizationLinkCopied": "Authorization link copied",
+    "couldNotCopyToClipboard": "Could not copy to clipboard",
+    "reloadAuthorizationQrCode": "Reload authorization QR code",
+    "copyAuthorizationLink": "Copy authorization link",
+    "openingPubkyRing": "Opening Pubky Ring...",
+    "generating": "Generating...",
+    "clickToReload": "Click to reload",
+    "continueWithPubkyRing": "Continue with Pubky Ring",
+    "openingBitkit": "Opening Bitkit...",
+    "continueWithBitkit": "Continue with Bitkit"
+  },
+  "AppearanceSettings": {
+    "interface": "Interface",
+    "chooseHowPubkyLooksToYou": "Choose how Pubky looks to you.",
+    "interfaceTheme": "Interface theme",
+    "tagColorsInLightMode": "Tag colors in Light mode",
+    "tagColorPreview": "Tag color preview",
+    "saturatedLabel": "Saturated",
+    "pastelLabel": "Pastel",
+    "darkLabel": "Dark",
+    "darkDescription": "Always use the dark interface.",
+    "lightLabel": "Light",
+    "lightDescription": "Always use the light interface.",
+    "systemLabel": "Auto",
+    "systemDescription": "Follow your browser or system setting."
+  },
+  "DialogDeleteAccount": {
+    "deleteAccount": "Delete Account",
+    "areYouSureYourAccountInformationCannotBe": "Are you sure? Your account information cannot be recovered.",
+    "cancel": "Cancel",
+    "deletingProgress": "Deleting... {progress}%"
+  },
+  "EditProfileForm": {
+    "yourProfilePictureCouldNotBeCarriedOver": "Your profile picture could not be carried over by the account update. Set it again.",
+    "oneOfYourProfileLinksCouldNotBe": "One of your profile links could not be carried over. Check your links.",
+    "someOfYourProfileLinksCouldNotBe": "Some of your profile links could not be carried over. Check your links.",
+    "dismiss": "Dismiss",
+    "profile": "Profile",
+    "enterYourName": "Enter your name",
+    "tellABitAboutYourself": "Tell a bit about yourself.",
+    "links": "Links",
+    "avatar": "Avatar",
+    "chooseAvatarImage": "Choose avatar image",
+    "currentAvatar": "Current avatar",
+    "delete": "Delete",
+    "chooseFile": "Choose file",
+    "cancel": "Cancel",
+    "name": "NAME*",
+    "bio": "BIO",
+    "user": "@user",
+    "selectedAvatarPreviewName": "Selected avatar preview: {name}"
+  },
+  "EditProfileHeader": {
+    "editYour": "Edit your",
+    "profile": "profile.",
+    "updateYourNameBioLinksAndAvatar": "Update your name, bio, links, and avatar."
+  },
+  "MutedUsersList": {
+    "userUnmuted": "User unmuted",
+    "couldNotUpdateMuteStatus": "Could not update mute status",
+    "partialSuccess": "Partial success",
+    "allUsersUnmuted": "All users unmuted",
+    "unknownUser": "Unknown User",
+    "unmute": "Unmute",
+    "unmuteAllUsers": "Unmute all users",
+    "noMutedUsersYet": "No muted users yet",
+    "value1UsersUnmutedFailedcountFailed": "{value1} users unmuted, {failedCount} failed."
+  },
+  "ShopEmbed": {
+    "pubkyShop": "Pubky Shop",
+    "enableShop": "Enable Shop",
+    "usePubkyRingOrBitkitToApproveAccess": "Use Pubky Ring or Bitkit to approve access to your Shop and Paykit data with the Pubky account you are signed in with.",
+    "usePassport": "Use Passport",
+    "cancel": "Cancel"
+  },
+  "ShopUnavailable": {
+    "shopUnavailable": "Shop unavailable",
+    "shopIsTemporarilyUnavailableItWillReopenAutomatically": "Shop is temporarily unavailable. It will reopen automatically when the connection is restored."
+  },
+  "SignIn": {
+    "openingPubkyRing": "Opening Pubky Ring...",
+    "generating": "Generating...",
+    "clickToReload": "Click to reload",
+    "continueWithPubkyRing": "Continue with Pubky Ring",
+    "openingBitkit": "Opening Bitkit...",
+    "continueWithBitkit": "Continue with Bitkit",
+    "limePubkyKeyringRepresentingKeysYouControl": "Lime Pubky keyring representing keys you control",
+    "scanWith": "Scan with",
+    "pubkyRing": "Pubky Ring",
+    "or": "or",
+    "bitkit": "Bitkit",
+    "pubkyRingPhoneScanningAQrCode": "Pubky Ring phone scanning a QR code",
+    "haveARecoveryPhraseOrEncryptedFileImport": "Have a recovery phrase or encrypted file? Import it into",
+    "toSignInSecurely": "to sign in securely.",
+    "signInTo": "Sign in to",
+    "pubky": "Pubky.",
+    "chooseYourPreferredMethodToSignIn": "Choose your preferred method to sign in.",
+    "authorizeWith": "Authorize with",
+    "toSignIn": "to sign in.",
+    "signingIn": "Signing in.",
+    "pleaseWaitWhileYourPubkyExperienceLoads": "Please wait while your Pubky experience loads."
+  },
+  "SinglePostContent": {
+    "replies": "Replies"
+  },
+  "SinglePostParticipants": {
+    "participants": "Participants"
+  },
+  "SocialMigrationProgress": {
+    "migrationProgress": "Migration progress",
+    "finishingUp": "Finishing up...",
+    "preparing": "Preparing...",
+    "continuingFromAnEarlierRun": "Continuing from an earlier run",
+    "doneOfTotal": "{done} of {total}"
+  },
+  "TagsOfInterestForm": {
+    "tagsOfInterest": "Tags of interest",
+    "popularInterests": "Popular interests",
+    "selectWhichTopicsYouFindInteresting": "Select which topics you find interesting.",
+    "popularInterestsAreUnavailableYouCanStillAdd": "Popular interests are unavailable. You can still add your own.",
+    "yourInterests": "Your interests",
+    "addOtherTopicsYouLike": "Add other topics you like.",
+    "addTag": "add tag",
+    "selectedpopularcountSelected": " ({selectedPopularCount} selected)"
+  },
+  "TagsOfInterestHeader": {
+    "tagsOf": "Tags of",
+    "interest": "interest.",
+    "selectTopicsToGetSuggestionsOnWhoTo": "Select topics to get suggestions on who to follow."
+  },
+  "TermsOfService": {
+    "termsOf": "Terms of",
+    "service": "Service",
+    "termsAndConditionsText1": "TERMS AND CONDITIONS",
+    "termsAndConditionsText2": "Thank you for using the Pubky platform and the products, services and features we make available to you as part of the platform, including the Pubky App and Pubky Shop (collectively, the \"Platform\"). The terms and conditions set forth below (as updated and amended from time to time, and collectively with the Privacy Policy and any other materials explicitly incorporated by us, these \"Terms\") govern your access to and use of the Platform.",
+    "termsAndConditionsText3": "PLEASE REVIEW THE ARBITRATION PROVISION SET FORTH BELOW CAREFULLY, AS IT WILL REQUIRE ALL PERSONS TO RESOLVE DISPUTES ON AN INDIVIDUAL BASIS THROUGH FINAL AND BINDING ARBITRATION AND TO WAIVE ANY RIGHT TO PROCEED AS A REPRESENTATIVE OR CLASS MEMBER IN ANY CLASS OR REPRESENTATIVE PROCEEDING. BY USING THE PLATFORM, YOU EXPRESSLY ACKNOWLEDGE THAT YOU HAVE READ AND UNDERSTAND ALL OF THE TERMS OF THIS PROVISION AND HAVE TAKEN TIME TO CONSIDER THE CONSEQUENCES OF THIS IMPORTANT DECISION.",
+    "termsAndConditionsText4": "THESE TERMS FORM A LEGALLY BINDING AGREEMENT BETWEEN YOU AND SYNONYM (AS DEFINED BELOW). BY ACCESSING, DOWNLOADING OR USING THE PLATFORM, YOU CONFIRM THAT YOU ACCEPT THESE TERMS AND AGREE TO COMPLY WITH THEM. IF YOU DO NOT AGREE TO BE BOUND BY THESE TERMS OR OTHER REFERENCED DOCUMENTATION, YOU MUST CEASE TO ACCESS OR USE THE PLATFORM. IF YOU ARE USING THE PLATFORM ON BEHALF OF ANOTHER PERSON OR ENTITY, YOU REPRESENT THAT YOU HAVE THE AUTHORITY TO ACT ON BEHALF OF SUCH PERSON OR ENTITY, AND THAT SUCH PERSON OR ENTITY ACCEPTS THESE TERMS.",
+    "introductionText1": "INTRODUCTION",
+    "introductionText2": "In order to assist your understanding of these Terms, we have included, in italicised text, an introductory paragraph to each section. These introductions should not be viewed as a substitute for reading the full text and are qualified by the text in full. If you have any doubt over the meaning of these Terms, please contact us at",
+    "introductionText3": "before you use the Platform. Any decision to utilise the Platform should be based on consideration of these Terms as a whole.",
+    "introductionText4": "This section introduces Synonym and these Terms.",
+    "introductionText5": "These Terms constitute the entire agreement and understanding with respect to the access or use of any or all of the Platform and any manner of accessing the Platform, between you (referred to as “",
+    "introductionText6": "you",
+    "introductionText7": "your",
+    "introductionText8": "”, or “",
+    "introductionText9": "User",
+    "introductionText10": "”) and",
+    "introductionText11": ", a company operating under the laws of the Republic of El Salvador, located at 87 Avenida Norte, Calle El Mirador, Edificio Torre Futura, Oficina 06, Nivel 11, Colonia Escalón, Del Municipio de San Salvador, Departamento de San Salvador, Código Postal 01101, República de El Salvador (referred to as “",
+    "introductionText12": "Synonym",
+    "introductionText13": "we",
+    "introductionText14": "us",
+    "introductionText15": "our",
+    "introductionText16": "”) (each of you and Synonym being a “",
+    "introductionText17": "Party",
+    "introductionText18": "”, and collectively the “",
+    "introductionText19": "Parties",
+    "introductionText20": "Only Eligible Users as described below are permitted to access or use the Platform. Any Person that is not an Eligible User that utilises the Platform will be in breach of these Terms and may have their account closed immediately.",
+    "acceptanceText1": "ACCEPTANCE OF THESE TERMS AND CONDITIONS THROUGH USE",
+    "acceptanceText2": "This section explains your acceptance of these Terms and our ability to update or revise these Terms.",
+    "acceptanceText3": "These Terms may be amended, changed, or updated by Synonym at any time and without prior notice to you. You should check back often on our website to confirm that your copy and understanding of these Terms is current and correct. Your non-termination or continued access or use of the Platform after the effective date of any amendments, changes, or updates constitutes your acceptance of these Terms, as modified by such amendments, changes, or updates. Your only recourse in the case of your unwillingness to continue to be bound by these Terms is to stop using the Platform altogether and to request the closure of your account.",
+    "acceptanceText4": "Access or use of the Platform is void where such access or use is prohibited by, would constitute a violation of, or would be subject to penalties under applicable Laws, and shall not be the basis for the assertion or recognition of any interest, right, remedy, power, or privilege.",
+    "requirementsText1": "REQUIREMENTS TO USE THE PLATFORM",
+    "requirementsText2": "This section explains the requirements and restrictions that Users are subject to when using the Platform.",
+    "userIdentityRequirementsText1": "User Identity Requirements",
+    "userIdentityRequirementsText2": "You acknowledge and agree that in order to use the Platform:",
+    "userIdentityRequirementsText3": "You must be at least eighteen (18) years old;",
+    "userIdentityRequirementsText4": "We must not have previously disabled your account for violation of Law or any of our policies referenced herein;",
+    "userIdentityRequirementsText5": "You must not be a convicted sex offender;",
+    "userIdentityRequirementsText6": "If you are under eighteen (18) years old, you represent that you have your parent or legal guardian’s permission to use the Platform and will have your parent or legal guardian read these Terms with you; provided, that if you are a parent or legal guardian of a User under the age of eighteen (18), by allowing your child to use the Platform, you are subject to these Terms and responsible for your child’s activity on the Platform; and",
+    "userIdentityRequirementsText7": "If you are using the Platform on behalf of a company or organization, you represent that you have authority to act on behalf of that company or organization, and that such entity accepts these Terms.",
+    "eligibleUsersText1": "Eligible Users",
+    "eligibleUsersText2": "Users of the Platform shall be “Eligible Users” where: they comply with the “User Identity Requirements” listed above and they do not utilise the Platform to facilitate any Prohibited Uses as described below. The access or use of any of the Platform by any Person other than an Eligible User is void and shall not be the basis for the assertion or recognition of any interest, right, remedy, power, or privilege.",
+    "licenseToSynonymText1": "License to Synonym",
+    "licenseToSynonymText2": "When you share, post or upload Content as described below that is covered by intellectual property rights (such as photos or videos) on or in connection with the Platform, you hereby grant to us a non-exclusive, royalty-free, transferable, sublicensable, worldwide license to host, use, distribute, modify, run, copy, publicly perform or display, translate and create derivative works of your Content (consistent with your settings). This license will end when your Content is deleted from our systems. You understand and agree, however, that we may retain, but not display, distribute, or perform, server copies of your Content that has been removed or deleted.",
+    "licenseToUsersText1": "License to Users",
+    "licenseToUsersText2": "You also grant each other user of the Platform a worldwide, non-exclusive, royalty-free license to access your Content through the Platform, and to use that Content, including to reproduce, distribute, prepare derivative works, display, and perform it, only as enabled by a feature of the Platform (such as video playback or embeds). For clarity, this license does not grant any rights or permissions for a User to make use of your Content independent of the Platform.",
+    "removalOfContentText1": "Removal of Content",
+    "removalOfContentText2": "You may remove your Content from the Platform at any time. You also have the option to make a copy of your Content before removing it. You must remove your Content if you no longer have the rights required by these Terms.",
+    "removalOfContentText3": "You can report suspected illegal Content or Content which otherwise breaches these Terms. To contact us, please follow the “Complaint Procedure” outlined below.",
+    "cryptographicKeysText1": "CRYPTOGRAPHIC KEYS AND ACCOUNT RECOVERY",
+    "cryptographicKeysText2": "This section explains your responsibilities regarding the cryptographic keys that secure your account.",
+    "cryptographicKeysText3": "Your Pubky account is secured by cryptographic keys that only you control. During the signup process, you will be provided with recovery options including:",
+    "cryptographicKeysText4": "Recovery Phrase:",
+    "cryptographicKeysText5": "A 12-word phrase that can restore your account.",
+    "cryptographicKeysText6": "Encrypted Backup File:",
+    "cryptographicKeysText7": "A password-protected .pkarr file.",
+    "cryptographicKeysText8": "QR Code:",
+    "cryptographicKeysText9": "A scannable backup option.",
+    "cryptographicKeysText10": "IMPORTANT: We do not store your private keys or recovery phrase. If you lose all means of recovery, your account cannot be recovered by Synonym or any third party. You alone are responsible for safeguarding your recovery information, keeping your recovery phrase and backup files secure and confidential, not sharing your private keys or recovery phase with any third party, and maintaining backups of your recovery materials listed above.",
+    "cryptographicKeysText11": "If you believe your account credentials have been compromised, you should immediately create a new account and transfer your content as appropriate.",
+    "humanVerificationText1": "HUMAN VERIFICATION",
+    "humanVerificationText2": "This section explains the verification process required to use the Platform.",
+    "humanVerificationText3": "To prevent spam and ensure the quality of the Platform, you must complete human verification during account creation. We offer the following verification methods:",
+    "humanVerificationText4": "SMS Verification",
+    "humanVerificationText5": ": You may verify your account by receiving a one-time code via SMS to your phone number. Standard message and data rates may apply. SMS verification may not be available in all regions.",
+    "humanVerificationText6": "Lightning Payment Verification",
+    "humanVerificationText7": ": You may verify your account by making a small payment via the Lightning Network. Lightning payment verification may not be available in all regions due to applicable Laws and regulatory requirements.",
+    "humanVerificationText8": "Invite Code Verification",
+    "humanVerificationText9": ": You may verify your account using an invite code provided by another user or by Synonym.",
+    "regionalAvailabilityText1": "REGIONAL AVAILABILITY",
+    "regionalAvailabilityText2": "This section explains geographic restrictions on Platform features.",
+    "regionalAvailabilityText3": "Certain features and verification methods may not be available in all jurisdictions due to legal, regulatory, or operational requirements. We reserve the right to restrict access to specific features based on your location.",
+    "regionalAvailabilityText4": "Commerce features:",
+    "regionalAvailabilityText5": "Buying, selling, and paid unlocks of digital content (together, “",
+    "regionalAvailabilityText6": "commerce features",
+    "regionalAvailabilityText7": "”) are not available in the European Union (including each EU Member State), the United Kingdom, or the United States. This is a restriction on specific features based on your location, as described above. We may apply it based on the location of the buyer, the seller or creator, or the item, as we determine from the information available to us (including IP address and declared country), and we may refuse or restrict any commerce feature accordingly. It applies to commerce features only: the rest of the Platform remains available in those places.",
+    "regionalAvailabilityText8": "The Platform is not available to users in Prohibited Jurisdictions as defined below.",
+    "communityGuidelinesText1": "COMMUNITY GUIDELINES",
+    "communityGuidelinesText2": "This section explains the Synonym Community Guidelines.",
+    "communityGuidelinesText3": "Synonym enables creators of Content to submit Content to the Platform. To allow all users of the Platform to safely participate in public conversation, you agree to comply with all applicable Laws when submitting Content to the Platform. In addition, you agree that under no circumstances shall the following be submitted to the Platform:",
+    "communityGuidelinesText4": "Content which includes, in whole or in part, audio, video, text, or images that are subject to copyright by another person unless such inclusion is subject to applicable Laws concerning fair use or is otherwise expressly authorized by the copyright holder;",
+    "communityGuidelinesText5": "Content that is subject to any third-party contractual provisions or limitations, including license restrictions;",
+    "communityGuidelinesText6": "Content which displays the trademarks of another person without that person's authorization, subject to applicable Laws concerning fair use;",
+    "communityGuidelinesText7": "Content that is pornographic, obscene, or of an adult or sexual nature;",
+    "communityGuidelinesText8": "Content that is offensive, including harassment and discrimination;",
+    "communityGuidelinesText9": "Content that:",
+    "communityGuidelinesText10": "Promotes, supports, or incites violence or unlawful acts;",
+    "communityGuidelinesText11": "Promotes, supports, or incites individuals and/or groups which engage in violence, hateful or unlawful acts, such as extremist or criminal organisations; and/or",
+    "communityGuidelinesText12": "Promotes or supports entities and/or persons designated by governments of the United States, the Republic of El Salvador, or the United Nations as terrorists or terrorist organizations.",
+    "communityGuidelinesText13": "Content that exploits children under the age of eighteen (18) or posts or discloses any personally identifying information about any person at any age, including personally identifying information about children under the age of eighteen (18);",
+    "communityGuidelinesText14": "Content that displays, promotes, or provides instructional information about illegal activities or harm to any group, individual or animal;",
+    "communityGuidelinesText15": "Content that infringes or encroaches on the rights of others, including infringement of privacy, publicity rights, and harm to reputation; and",
+    "communityGuidelinesText16": "Any other Content or material that we in our sole, unfettered, and arbitrary discretion, determine undesirable on the Platform.",
+    "communityGuidelinesText17": "We have the sole discretion to decide whether Content or material is permitted on the Platform and any materials submitted to the Platform may be, but are not necessarily, examined by us before they are made available on the Platform. You acknowledge that we have the absolute right (but not the obligation) to prohibit, refuse, delete, move and edit Content for any reason, in any manner, at any time, without notice to you except as otherwise required by applicable Law. We can also suspend or disable your access to the Platform for certain conduct as described in these Terms.",
+    "communityGuidelinesText18": "You should also know that in using the Platform, you may be exposed to materials which you consider to be offensive or inappropriate and you assume the risk and sole responsibility for your exposure to any such Content or material.",
+    "complaintProcedureText1": "COMPLAINT PROCEDURE",
+    "complaintProcedureText2": "This Section explains how to report a violation of the Terms.",
+    "complaintProcedureText3": "To report any violation of our Terms, please email",
+    "complaintProcedureText4": ". Please use the word “",
+    "complaintProcedureText5": "Complaint",
+    "complaintProcedureText6": "” in the subject line, and include the following information in your email:",
+    "complaintProcedureText7": "Your name and, if you are a registered user of the Platform, your user ID;",
+    "complaintProcedureText8": "The basis of your complaint (provide as much detail as possible);",
+    "complaintProcedureText9": "If your complaint concerns the activities of other Users/visitors on the Platform, identify the specific type of inappropriate or offensive behaviour engaged in and, insofar as possible, the identity of the offending person;",
+    "complaintProcedureText10": "If your complaint concerns particular Content, please provide the URL for the Content that is the subject of your complaint, timestamps within the video where the alleged violative Content appears, and the reason for your Complaint; and",
+    "complaintProcedureText11": "If your complaint concerns any particular listing on Pubky Shop, please provide the listing information identifying the specific reasons for your complaint (e.g., fraud).",
+    "complaintProcedureText12": "If, in our determination, your complaint is a valid one, we will take appropriate actions in our sole discretion. If you have been restricted due to a violation of the Community Guidelines, you must not use another channel to circumvent these restrictions. Violation of this prohibition is a material breach of these Terms, and Synonym reserves the right to terminate your account or access to all of part of the Platform in its sole discretion.",
+    "complianceText1": "COMPLIANCE WITH APPLICABLE LAW",
+    "complianceText2": "This section requires that you comply with all applicable Laws in using the Platform.",
+    "complianceText3": "You agree to comply with all applicable Laws with respect to your use of the Platform, including but not limited to sanctions, anti-money laundering, export control, privacy, and anti-terrorism Laws. Without limiting the foregoing, you acknowledge and agree that Synonym makes no representation that materials accessible via the Platform are appropriate or available for use in any particular locations, and accessing them from territories where their contents are illegal is prohibited. Those who choose to access the Platform from any location do so on their own initiative, at their own risk, and are responsible for compliance with all applicable Laws. If you use the Platform in a jurisdiction that prohibits or restricts such use, your use will be subject to any other provision of these Terms, and Synonym shall not have any liability with respect to such use. Further, you agree to not access the Platform from Prohibited Jurisdictions as defined herein.",
+    "complianceText4": "You further agree to comply with all state, provincial and/or federal regulations with respect to the Content you upload to the Platform, including those regulations related to accessibility (e.g. closed captioning of Content where required by law).",
+    "privacyPolicyText1": "PRIVACY POLICY",
+    "privacyPolicyText2": "This section provides a link to our Privacy Policy.",
+    "privacyPolicyText3": "Our",
+    "privacyPolicyText4": "Privacy Policy",
+    "privacyPolicyText5": "explains how we treat your personal data and protect your privacy information when you use the Platform. The Privacy Policy also explains the many ways you can control your information.",
+    "intellectualPropertyText1": "INTELLECTUAL PROPERTY",
+    "intellectualPropertyText2": "This section lays out the requirements to abide by all Laws applicable to copyrighted material, intellectual property or contractual rights or interests while using the Platform.",
+    "intellectualPropertyText3": "You affirm, represent, and warrant that you have the legal right, including copyright, to submit your Content to the Platform.",
+    "intellectualPropertyText4": "You further represent and warrant that any Content submitted does not contain third-party copyrighted material, or material that is subject to other third-party proprietary, intellectual property or contractual rights or interests, unless you have express written permission from the rights holder of the relevant material or the usage constitutes fair use under applicable Law. In the event you claim to have been granted such rights from a third-party, you agree to furnish evidence of same in writing forthwith upon request by Synonym. You are required to obtain such written permission before submitting such Content to the Platform. Such written permission must not be limited in any way and shall remain in effect for the duration that the Content remains on the Platform.",
+    "intellectualPropertyText5": "Any infringement or other violation of a third-party's rights with respect to the Content submitted by you to the Platform and which has been identified as such by Synonym or by a third-party, may immediately and without notice to you result in the removal of such Content. You hereby agree to defend, indemnify and hold harmless Synonym and its Associates, as to any allegations, demands, claims, investigations or disputes arising from your submission of Content to Synonym and/or monetization of your Content, insofar as it relates to any infringement or violation of the intellectual property rights, proprietary rights, contractual rights, or other rights of a third-party.",
+    "intellectualPropertyText6": "If you believe your copyright has been infringed on the Platform, please send us a",
+    "intellectualPropertyText7": "Takedown Notice",
+    "intellectualPropertyText8": ". We respond to notices of alleged copyright infringement according to the process laid out in",
+    "intellectualPropertyText9": "If you believe your Content has been wrongfully removed from the Platform, please send us a",
+    "intellectualPropertyText10": "Counter Notification",
+    "intellectualPropertyText11": ". Please note that any person who knowingly materially misrepresents that material or activity was removed or disabled by mistake or misidentification may be subject to liability.",
+    "intellectualPropertyText12": "Synonym policies provide for the termination, in appropriate circumstances, of repeat infringers’ access to the Platform.",
+    "pubkyShopText1": "PUBKY SHOP AND PUBKY MARKET",
+    "pubkyShopText2": "This section explains Pubky Shop. It does not replace the rest of these Terms. Listings and related material remain Content. Prohibited Uses still apply, including to goods and services offered for sale.",
+    "whatPubkyShopIsText1": "What Pubky Shop is",
+    "whatPubkyShopIsText2": "Pubky Shop is our marketplace client. Sellers may publish listings. Buyers may browse, bid, make offers, join timed drops, place orders, and pay the seller. We operate the Shop website, a catalog index, a transaction service (including stock, auction close, and drop timing), payment verification, and a Lock Server for gated digital content. We are not the seller of listed goods or services unless a listing is made by an account we operate and that listing says so.",
+    "whatPubkyMarketIsText1": "What Pubky Market is",
+    "whatPubkyMarketIsText2": "Pubky Market is the name we use for commerce on Pubky. These Terms govern Pubky Shop. They do not automatically govern some other operator’s marketplace.",
+    "notAPartyToTheSaleText1": "Not a party to the sale",
+    "notAPartyToTheSaleText2": "A contract of sale (if any) is between buyer and seller. We are not the merchant, carrier, insurer, escrow, or dispute tribunal. We do not guarantee authenticity, condition, delivery, returns, or that the other party will perform. Seller return policies and shipping terms are the seller’s, except where Law says otherwise and cannot be disapplied.",
+    "listingsAndTheIndexText1": "Listings and the index",
+    "listingsAndTheIndexText2": "Listings are published by the seller. Our catalog is an index and a cache. Auction ends, drop clocks, and remaining stock for a sale we coordinate are determined by our transaction service, not by a copy on your device. Removing a listing from our index or blocking an order on our transaction service does not delete the origin copy on a Homeserver.",
+    "prohibitedGoodsText1": "Prohibited goods",
+    "prohibitedGoodsText2": "You must not list or buy through Pubky Shop anything that is illegal to offer or acquire in a place that applies to you, or that otherwise breaches these Terms or our Community Guidelines. We may refuse, unlist, or restrict listings and orders. We operate moderation for prohibited goods. Moderation on our services is not a promise that every listing is lawful or that origin copies are gone.",
+    "paymentsNoSynonymFeeText1": "Payments: no Synonym fee",
+    "paymentsNoSynonymFeeText2": "We do not charge a fee for Pubky Shop in these Terms. You do not pay Synonym the price of the listed item. We do not custody the purchase amount. We are not the PayPal merchant of record for the sale.",
+    "howBuyersPaySellersText1": "How buyers pay sellers",
+    "howBuyersPaySellersText2": "Payment is from buyer to seller, by a method the seller has enabled:",
+    "howBuyersPaySellersText3": "Bitcoin:",
+    "howBuyersPaySellersText4": "payment is requested through Paykit and settles to the seller’s own bitcoin wallet. We and Paykit Server may hold only watch-only information (such as a BIP84 account xpub) to create invoices and see that payment arrived. Spending keys stay in the seller’s wallet (for example Bitkit). We do not store your recovery phrase.",
+    "howBuyersPaySellersText5": "PayPal:",
+    "howBuyersPaySellersText6": "the buyer pays the seller’s PayPal address. PayPal confirms payment, not Pubky Shop.",
+    "howBuyersPaySellersText7": "PayPal, Bitkit, and similar tools are Third-Party Materials. Their terms and privacy policies apply to that payment.",
+    "verificationAndLocksText1": "Verification and Locks",
+    "verificationAndLocksText2": "We may verify that a payment appears to have been made before we mark an order paid or before a Lock Server grants access to gated digital content. Verification is not a guarantee of funds, a refund, or lasting access. Access credentials can be lost if you lose keys, change operators, or the Lock Server is unavailable. We do not promise perpetual unlock across every operator or device.",
+    "ordersShippingAndMessagesText1": "Orders, shipping, and messages",
+    "ordersShippingAndMessagesText2": "Checkout may collect a delivery address and other order details to pass between buyer and seller. You are responsible for the accuracy of what you submit. Shop may include messages about an order. We are not a party to those messages. Do not treat Shop messages as legal notice to Synonym.",
+    "purchaseGuaranteesText1": "Purchase guarantees",
+    "purchaseGuaranteesText2": "Any in-app control labelled as a purchase guarantee is not a guarantee by Synonym unless we say so in writing in that feature. If the control does nothing beyond a label, it creates no extra obligation on us.",
+    "shopTaxesText1": "Taxes",
+    "shopTaxesText2": "You remain responsible for taxes on your sales and purchases, as already stated in these Terms. No Synonym fee does not mean no tax for you as buyer or seller.",
+    "yourKeysText1": "Your keys",
+    "yourKeysText2": "The Recovery Phrase rules in these Terms still apply. Do not enter a recovery phrase into Pubky Shop, a Lock Server page, PayPal, or setup except through Pubky Ring or the wallet itself as designed.",
+    "thirdPartyMaterialsText1": "THIRD-PARTY MATERIALS",
+    "thirdPartyMaterialsText2": "This section explains the risks of websites and other services provided by parties other than Synonym.",
+    "thirdPartyMaterialsText3": "The Platform may provide Third-Party Materials, and thereby produce third-party advertisements and/or third-party search results. The Platform and/or Content may otherwise link to Third-Party Materials. Synonym is not responsible for the content, privacy settings, policies and/or procedures of Third-Party Materials. Products and services comprising Third-Party Materials are the sole responsibility of each individual author, vendor or operator of the Third-Party Materials. The inclusion and/or availability of links to Third-Party Materials does not imply endorsement of such Third-Party Materials or any content, information, material or products, nor does it imply any association with the authors, vendors or operators of such Third-Party Materials. Third-Party Materials may contain information or content that some people may find inappropriate or offensive. You will need to make your own independent judgement regarding your interaction with Third-Party Materials. Synonym makes no representations or warranties whatsoever concerning:",
+    "thirdPartyMaterialsText4": "the information, software or other material appearing on, or accessible through, any Third-Party Materials, including any advertisement for products or services;",
+    "thirdPartyMaterialsText5": "the performance or operation of any Third-Party Materials, including any transactions initiated or conducted, any taxes associated therewith and any use by third-parties of User personal information;",
+    "thirdPartyMaterialsText6": "any products or services advertised or sold on or through any Third-Party Materials, including the quality, safety and legality of such products or services or the sale thereof;",
+    "thirdPartyMaterialsText7": "the sellers of any products or services advertised or sold on or through any Third-Party Materials; or",
+    "thirdPartyMaterialsText8": "the accuracy, copyright compliance, legality, decency, or any other aspect of the content of any Third-Party Material.",
+    "thirdPartyMaterialsText9": "If you decide to access any Third-Party Materials, you do so entirely at your own risk. If you are accessing Third-Party Materials through the Platform, you are advised to read any terms of use and privacy policies of such Third-Party Materials before you use or access them.",
+    "thirdPartyMaterialsText10": "You understand, acknowledge, and agree that where the Platform is licensed for use by a third-party, such third-party may be using the Platform for certain purposes or to display certain content, that is not content owned, controlled, distributed, authorized or endorsed by Synonym.",
+    "thirdPartyMaterialsText11": "We do not guarantee that the Platform will be secure or free from bugs, viruses or other harmful components. You are responsible for configuring your information technology, computer programmes and platform to access and utilise the Platform. You should use your own antivirus and anti-malware protection software.",
+    "publishingText1": "PUBLISHING AND DISTRIBUTION OF CONTENT VIA THE PLATFORM",
+    "publishingText2": "This section explains that while the Platform may choose to publish user content across different media and formats at its discretion, it is not obligated to do so and reserves the right to reject any submitted content.",
+    "publishingText3": "We may, but are not obliged to, have your Content published and displayed through various media channels and in various formats via the Platform, in our sole commercial discretion. We reserve the right to decline or reject any Content submitted to the Platform in our sole discretion.",
+    "prohibitedUsesText1": "PROHIBITED USES",
+    "prohibitedUsesText2": "This section sets out what you must not use the Platform for, and the actions we might take if you breach these restrictions.",
+    "prohibitedUsesText3": "You agree not to engage in any of the following prohibited activities: (i) using any automated system, including “robots,” “spiders,” “offline readers,” etc., to access the Platform in a manner that sends more request messages to the Synonym servers than a human can reasonably produce in the same period of time by using a conventional on-line web browser (except that Synonym grants the operators of public search engines revocable permission to use spiders to copy publicly available materials from the Platform for the sole purpose of and solely to the extent necessary for creating publicly available searchable indices of the materials, but not caches or archives of such materials); (ii) transmitting spam, chain letters, or other unsolicited email; (iii) attempting to interfere with, compromise the system integrity or security or decipher any transmissions to or from the servers running the Platform; (iv) taking any action that imposes, or may impose at our sole discretion an unreasonable or disproportionately large load on our infrastructure; (v) uploading invalid data, viruses, worms, or other software agents through the Platform; (vi) collecting or harvesting any personally identifiable information, including account names, from the Platform; (vii) using the Platform for any commercial solicitation purposes in violation with all applicable Laws thereto; (viii) interfering with the proper working of the Platform; (ix) bypassing any of the security or privacy measures of the Platform; (x) using the Platform if any applicable Laws prohibit, penalize, sanction, or otherwise expose Synonym or any of its affiliates, officers, directors, employees, agents, or contractors to liability in connection with your use of the Platform; (xi) using the Platform to facilitate, approve, evade, avoid, violate, attempt to violate, aid or abet the violation of, or otherwise circumvent any applicable Laws; (xii) using or accessing the Platform if you are not an Eligible User; or (xiii) using the Platform to evade or attempt to evade taxes under the Laws of any applicable jurisdiction.",
+    "prohibitedUsesText4": "Any use as described in this section is a “",
+    "prohibitedUsesText5": "Prohibited Use",
+    "prohibitedUsesText6": "”. If Synonym determines or suspects that you have engaged in any Prohibited Use, Synonym may address such Prohibited Use through an appropriate sanction, in its sole and absolute discretion. Such sanction may include: (i) making a report to any government, law enforcement, or other authorities, without providing any notice of you about any such report; or (ii) immediately suspending or terminating your access to the Platform without notice to you. In addition, should your actions or inaction result in Loss being suffered by Synonym or any of its Associates, you shall pay an amount to Synonym or the Associate so as to render Synonym or the Associate whole, including the amount of taxes or penalties that might be imposed on Synonym or the Associate.",
+    "noRepresentationText1": "NO REPRESENTATION BY SYNONYM",
+    "noRepresentationText2": "This section explains that we do not make any promises about the Platform and that we are providing the Platform on an “as is” basis. We cannot confirm that the Platform will suit your needs.",
+    "noRepresentationText3": "Synonym makes no representations, warranties, covenants or guarantees to you of any kind and, to the extent permitted by applicable Laws, Synonym expressly disclaims all representations, warranties, covenants or guarantees, express, implied or statutory, with respect to the Platform. The Platform is offered strictly on an as-is, where-is basis and, without limiting the generality of the foregoing, is offered without any representation as to merchantability or fitness for any particular purpose. When you access the Platform or certain features or services comprising the Platform that are identified as “beta” or pre-release, you understand that such services are still in development, may have bugs or errors, may be feature incomplete, may materially change prior to a full commercial launch, or may never be released commercially.",
+    "noRepresentationText4": "Without limiting the generality of the above paragraph, Synonym makes no representations, warranties, covenants or guarantees to you in respect of any Third-Party Materials.",
+    "progressiveWebApplicationText1": "PUBKY IS A PROGRESSIVE WEB APPLICATION",
+    "progressiveWebApplicationText2": "This section explains certain requirements and restrictions because the Pubky App is a progressive web application.",
+    "progressiveWebApplicationRequirementsText1": "Progressive Web Application",
+    "progressiveWebApplicationRequirementsText2": "To use the Pubky App you must have either a computer or a mobile device that is compatible with the Pubky App. Synonym does not warrant that the Pubky App will be compatible with your computer or mobile device. You may use mobile data in connection with the Pubky App used by mobile device and may incur additional charges from your wireless provider for these services. You agree that you are solely responsible for any such charges. You acknowledge that Synonym may from time to time issue upgraded versions of the Pubky App, and may automatically electronically upgrade the version of the Pubky App that you are using. You consent to such automatic upgrading on your computer or mobile device, and agree that the terms and conditions of these Terms will apply to all such upgrades.",
+    "taxText1": "TAX",
+    "taxText2": "This section makes it clear that you are responsible for any taxes in relation to any transactions you carry out through the Platform.",
+    "taxText3": "It is your sole responsibility to determine whether and to what extent taxes and tax reporting obligations may apply to you (including any goods and services tax) with respect to any transactions carried out through the Platform and you shall timely pay all such taxes and shall file all returns, reports, and disclosures required by applicable Law. You agree to indemnify and hold Synonym and its Associates harmless from and against any and all taxes (other than income or similar taxes on income earned by Synonym in providing the Platform) payable with respect to any transactions carried out through the Platform.",
+    "liabilityText1": "RESPONSIBILITIES, LIMITATION OF LIABILITY AND INDEMNITY",
+    "liabilityText2": "In this section, we limit our liability to you and require you to release claims against us and indemnify us for any losses we incur as a result of a breach by you of these Terms.",
+    "liabilityText3": "To the maximum extent permitted by applicable Law, you irrevocably agree and acknowledge that neither Synonym nor any of its Associates assumes any liability or responsibility for and neither Synonym nor any of its Associates shall have any liability or responsibility for any Losses directly or indirectly arising out of or related to the Platform.",
+    "liabilityText4": "You hereby agree to release Synonym and its Associates from liability for any and all such Losses, and you shall indemnify and save and hold Synonym and its Associates harmless from and against all such Losses incurred by them as a result of your use of the Platform in breach of these Terms, in violation of applicable Laws, including but not limited to sanctions, anti-money laundering, export control, privacy, and anti-terrorism Laws, for any Content or for any stolen, lost, or unauthorized use of any account credentials, data or other information. To the maximum extent permitted by applicable Law, the foregoing indemnity and limitations of liability and releases shall apply whether the alleged liability or Losses are based on contract, negligence, tort, unjust enrichment, strict liability, violation of law or regulation, or any other basis, even if Synonym or any of its Associates have been advised of or should have known of the possibility of such Losses and damages, and without regard to the success or effectiveness of any other remedies.",
+    "liabilityText5": "To the fullest extent permissible by Law, the maximum aggregate monetary liability of Synonym under these Terms shall in no event exceed the fees paid by you to Synonym (if any) in respect of the Platform in relation to which the liability has arisen.",
+    "forceMajeureText1": "FORCE MAJEURE",
+    "forceMajeureText2": "This section explains that we cannot be held responsible for things outside of our control.",
+    "forceMajeureText3": "Synonym is not responsible for Losses caused by delay or failure of Synonym or the Platform, including when the delay or failure is due to fires; strikes; floods; power outages or failures; pandemics and public health events; acts of God or the state’s enemies; disease pandemics; government acts; any and all market movements, shifts, or volatility; computer, server, protocol or internet malfunctions; security breaches or cyberattacks; criminal acts; delays or defaults caused by common carriers; acts or omissions of other Persons; or, any other delays, defaults, failures or interruptions that cannot reasonably be foreseen or provided against by Synonym.",
+    "arbitrationText1": "MANDATORY RESOLUTION OF DISPUTES THROUGH ARBITRATION",
+    "arbitrationText2": "This Section requires that most disputes relating to the Platform be resolved through individual arbitration.",
+    "coveredClaimsText1": "Covered Claims",
+    "coveredClaimsText2": "Except for excluded claims described in the paragraph below, Synonym and you each agree that any dispute, claim or controversy arising out of or relating to (i) these Terms or the existence, breach, termination, enforcement, interpretation or validity thereof, (ii) your Content or (iii) your use of Pubky at any time, will be subject to and finally resolved by confidential, binding arbitration on an individual basis and not in a class, representative or consolidated action or proceeding. If you are a person subject to the jurisdiction of the United States of America, the interpretation and enforceability of this arbitration provision will be governed by the Federal Arbitration Act, 9 U.S.C. §§ 1 et seq. Arbitration will be conducted through the use of videoconferencing technology (unless both parties agree that an in-person hearing is appropriate given the nature of the dispute) before a single arbitrator in accordance with the LCIA Rules. The sole arbitrator must be a legal practitioner in London, England with at least fifteen (15) years of experience in commercial disputes, that holds a current practising certificate. If an arbitrator cannot be jointly appointed by the arbitration parties within thirty (30) days of the commencement of the arbitration, an arbitrator meeting the above qualifications will be selected under the Arbitration Rules of the London Court of International Arbitration (LCIA). Judgement upon the award rendered by the arbitrator may be entered by any court having jurisdiction thereof. If the arbitral parties do not promptly agree on the seat of arbitration if an in-person hearing is selected, the seat will be London, England. The language of the arbitral proceedings will be English. No discovery shall be conducted except by agreement of the parties or after approval by the arbitrator, who shall attempt to minimize the burden of discovery. The arbitrator may award any relief that a court of competent jurisdiction could award, including attorneys’ fees when authorized by laws, and the arbitral decision may be enforced in court. For claims less than U.S.$15,000, Synonym will reimburse you for all initiating filing fees in the event that the claim is successful. The prevailing party, as determined by the arbitrator, will be entitled to its costs of the arbitration (including the arbitrator’s fees) and its reasonable attorney’s fees and costs.",
+    "excludedClaimsText1": "Excluded Claims",
+    "excludedClaimsText2": "The following claims and causes of action will be excluded from arbitration as described in the paragraph above: causes of action or claims in which either Party seeks injunctive or other equitable relief for the alleged unlawful use of its intellectual property or its confidential information or private data. The Parties shall be at liberty to pursue claims or causes of actions excluded from arbitration through any court of competent jurisdiction.",
+    "delegationText1": "Delegation",
+    "delegationText2": "The arbitrator will have the power to hear and determine challenges to its jurisdiction, including any objections with respect to the formation, existence, scope, enforceability or validity of the arbitration agreement. This authority extends to jurisdictional challenges with respect to both the subject matter of the dispute and the parties to the arbitration. Further, the arbitrator will have the power to determine the existence, validity, or scope of the contract of which an arbitration clause forms a part. For the purposes of challenges to the jurisdiction of the arbitrator, each clause in this section will be considered as separable from any contract of which it forms a part. Any challenges to the jurisdiction of the arbitrator, except challenges based on the award itself, will be made not later than the notice of defense or, with respect to a counterclaim, the reply to the counterclaim; provided, however, that if a claim or counterclaim is later added or amended such a challenge may be made not later than the response to such claim or counterclaim as provided under LCIA Rules.",
+    "classActionWaiverText1": "Class Action Waiver",
+    "classActionWaiverText2": "You and Synonym expressly intend and agree that: (i) class action and representative action procedures are hereby waived and will not be asserted, nor will they apply, in any arbitration pursuant to these Terms; (ii) neither you nor Synonym will assert class action or representative action claims against the other in arbitration or otherwise; (iii) each of you and Synonym will only submit their own, individual claims in arbitration and will not seek to represent the interests of any other person, or consolidate claims with any other person; (iv) nothing in these Terms will be interpreted as your or Synonym’ intent to arbitrate claims on a class or representative basis; and (v) any relief awarded to any one User cannot and may not affect any other User. No adjudicator may consolidate or join more than one Person’s or Party’s claims and may not otherwise preside over any form of a consolidated, representative, or class proceeding.",
+    "confidentialityText1": "Confidentiality",
+    "confidentialityText2": "You and Synonym and any other arbitration parties will maintain the confidential nature of the arbitration proceeding and any award, including the hearing, except as may be necessary to prepare for or conduct the arbitration hearing on the merits, or except as may be necessary in connection with a court application for a preliminary remedy, a judicial challenge to an award or its enforcement, or unless otherwise required by Law or judicial decision.",
+    "juryTrialWaiverText1": "JURY TRIAL WAIVER",
+    "juryTrialWaiverText2": "TO THE FULLEST EXTENT PERMITTED BY APPLICABLE LAW, THE PARTIES HEREBY IRREVOCABLY AND UNCONDITIONALLY WAIVE ALL RIGHT TO TRIAL BY JURY IN ANY LEGAL ACTION OR PROCEEDING OF ANY KIND WHATSOEVER ARISING OUT OF OR RELATING TO THESE TERMS OR ANY BREACH THEREOF, ANY USE OR ATTEMPTED USE OF THE PLATFORM BY YOU, AND/OR ANY OTHER MATTER INVOLVING THE USER AND SYNONYM.",
+    "definitionsText1": "DEFINITIONS",
+    "definitionsText2": "In this section, we define certain terms used throughout these Terms. If a word is capitalised in these Terms, please refer to this section for its intended meaning.",
+    "definitionsText3": "In these Terms, the following words have the following meanings, unless otherwise indicated:",
+    "definitionsText4": "Associates",
+    "definitionsText5": "” means Synonym, its subsidiaries and affiliates and their respective officers, directors, agents, co-branders and other partners, contractors, and employees;",
+    "definitionsText6": "Community Guidelines",
+    "definitionsText7": "” means the Pubky Community Guidelines;",
+    "definitionsText8": "Content",
+    "definitionsText9": "” means user-generated text, images, videos and other content provided on the Platform, listings, listing photographs, shop profiles, reviews, bids, offers, order messages, and other Pubky Shop material.;",
+    "definitionsText10": "Law",
+    "definitionsText11": "” means all laws, statutes, orders, regulations, rules, treaties, and/or official obligations or requirements enacted, promulgated, issued, ratified, enforced, or administered by any Government that apply to you, Synonym or the Platform;",
+    "definitionsText12": "LCIA Rules",
+    "definitionsText13": "” means LCIA Arbitration Rules 2020;",
+    "definitionsText14": "Losses",
+    "definitionsText15": "” means, collectively, any claim, application, loss, injury, delay, accident, cost, business interruption costs, or any other expenses (including attorneys’ fees or the costs of any claim or suit), including any incidental, direct, indirect, general, special, punitive, exemplary, or consequential damages, loss of goodwill or business profits, work stoppage, data loss, computer failure or malfunction, or any and all other commercial losses;",
+    "definitionsText16": "Person",
+    "definitionsText17": "” includes an individual, association, partnership, corporation, company, other body corporate, trust, estate, and any form of organization, group, or entity (whether or not having separate legal personality);",
+    "definitionsText18": "” means the Pubky",
+    "definitionsText19": "located at:",
+    "definitionsText20": "https://pubky.app/privacy",
+    "definitionsText21": "Prohibited Jurisdiction",
+    "definitionsText22": "” means any of: Cuba, Democratic People’s Republic of Korea (North Korea), Iran, Syria, Russia, Belarus, Crimea (a region of Ukraine annexed by the Russian Federation), the self-proclaimed Donetsk People’s Republic (a region of Ukraine) and the self-proclaimed Luhansk People’s Republic (a region of Ukraine);",
+    "definitionsText23": "Pubky App",
+    "definitionsText24": "” means the progressive web application software named Pubky as provided by Synonym. Pubky App may display a control that opens Pubky Shop. Use of Pubky Shop is use of the Platform under these Terms;",
+    "definitionsText25": "Pubky Shop",
+    "definitionsText26": "\" means the Synonym-operated commerce client and related services at shop.pubky.app (including catalog, cart, checkout, orders, seller studio, and associated transaction, index, Lock Server, and payment-verification services we operate).",
+    "definitionsText27": "Pubky Market",
+    "definitionsText28": "\" means the concept of commerce among Pubky identities. Pubky Shop is the Synonym-operated instance of that concept. Pubky Market is not a separate product or a second set of Terms.",
+    "definitionsText29": "Lock Server",
+    "definitionsText30": "\" means a service that applies access conditions (including proof of payment) to digital content a seller has chosen to gate. Synonym operates a Lock Server used by Pubky Shop. A Lock Server does not receive your identity secret (recovery phrase or root key).",
+    "definitionsText31": "Third-Party Material(s)",
+    "definitionsText32": "” means sites on the Internet, software application, content other than Content submitted by Users, data and other information that are not authored, operated or controlled by Synonym; and",
+    "definitionsText33": "Users",
+    "definitionsText34": "” means all users and others who access the Platform.",
+    "miscellaneousText1": "MISCELLANEOUS",
+    "miscellaneousText2": "This section contains provisions relating to which law governs these Terms, our relationship and whether we can transfer the rights of these Terms, among other things.",
+    "governingLawText1": "Governing law",
+    "governingLawText2": "These Terms shall be governed by and construed and enforced in accordance with the Laws of the England and Wales and shall be interpreted in all respects as an English law contract. Any transaction, dispute, controversy, claim or action arising from or related to your access to the Platform or these Terms shall be governed by the Laws of England and Wales, exclusive of choice-of-law principles.",
+    "noWaiverText1": "No Waiver; Available Remedies",
+    "noWaiverText2": "Any failure by Synonym to exercise any of its rights, powers, or remedies under these Terms, or any delay by Synonym in doing so, does not constitute a waiver of any such right, power, or remedy. The single or partial exercise of any right, power, or remedy by Synonym does not prevent either from exercising any other rights, powers, or remedies. The remedies of Synonym are cumulative with and not exclusive of any other remedy conferred by the provisions of these Terms, or by law or equity. You agree that the remedies to which Synonym is entitled include (i) injunctions to prevent breaches of these Terms and to enforce specifically the terms and provisions hereof, and you waive the requirement of any posting of a bond in connection with such remedies, (ii) the right to recover the amount of any Losses by set off against any amounts that Synonym would otherwise be obligated to pay to you, and (iii) the right to seize and recover against any of your assets, or your interests therein, that are held by Synonym or any of its Associates.",
+    "assignmentText1": "Assignment and Third-Party Rights",
+    "assignmentText2": "These Terms, and any of the rights, duties, and obligations contained or incorporated herein, are not assignable by you without prior written consent of Synonym and any attempt by you to assign these Terms without Synonym’s written consent is void. These Terms, and any of the rights, duties, and obligations contained herein, are freely assignable by Synonym, in whole or in part, without notice or your consent (for clarity, this assignment right includes the right for Synonym to assign any claim, in whole or in part, arising hereunder). Any attempt by you to assign these Terms without written consent is void. Subject to the foregoing, these Terms, and any of the rights, duties, and obligations contained or incorporated herein, shall be binding upon and inure to the benefit of the heirs, executors, administrators, personal or legal representatives, successors and assigns of you and of Synonym. None of the provisions of these Terms, or any of the rights, duties, and obligations contained or incorporated herein, are for the benefit of or enforceable by any creditors of you or Synonym or any other persons, except: (i) such as inure to a successor or assign in accordance herewith; and (ii) that the Associates of Synonym are intended third party beneficiaries of the rights and privileges expressly stated to apply to the Associates hereunder and shall be entitled to enforce such rights and privileges (including those rights and privileges set out in the paragraph titled “Responsibilities, Limitation of Liability and Indemnity”) as if a direct party to these Terms. No consent of any Person is required for any modification or amendment to these Terms.",
+    "severabilityText1": "Severability",
+    "severabilityText2": "If any provision of these Terms or part thereof, as amended from time to time, is determined to be invalid, void, or unenforceable, in whole or in part, by any court of competent jurisdiction, such invalidity, voidness, or unenforceability attaches only to such provision to the extent of its illegality, unenforceability, invalidity, or voidness, as may be, and everything else in these Terms continues in full force and effect.",
+    "electronicCommunicationsText1": "Electronic Communications and Acceptance",
+    "electronicCommunicationsText2": "You agree and consent to receive electronically all communications, agreements, documents, receipts, notices and disclosures that Synonym may provide in connection with these Terms through publication on any part of the Platform or to an e-mail address on file that you have previously provided to Synonym. Such notices shall be deemed effective and received by you on the date on which the notice is published on any part of the Platform or on which the e-mail is sent to such e-mail address. These Terms may be accepted electronically, and it is the intention of the Parties that such acceptance shall be deemed to be as valid as an original signature being applied to these Terms.",
+    "terminationText1": "Termination and No Liability for Termination",
+    "terminationText2": "We reserve the right, in our sole discretion, to suspend and/or terminate your access to the Platform for any reason, including if we determine that you (i) repeatedly provided manifestly illegal Content; (ii) repeatedly submitted manifestly unfounded notices or complaints; (iii) otherwise violated these Terms or applicable Law. This includes our right to terminate your ability to upload Content, post comments or use any function available via the Platform.",
+    "terminationText3": "In general, we will notify you at the latest from the date the action is taken and provide you with an opportunity to remedy the relevant breach or breaches. However, advanced notification and/or opportunity to remedy will not be provided if the seriousness of the breach requires immediate termination of your access to the Platform, or when it is impossible to remedy the breach.",
+    "terminationText4": "Where we disable or delete your account, we will also provide information about this action and, where required under applicable data protection law, the reasons for it. Where the decision is based solely on automated processing and produces legal or similarly significant effects, you have the right to request human intervention, to express your point of view, and to contest the decision. We may limit or withhold specific information where providing it would adversely affect the rights and freedoms of others, compromise the security or integrity of our services, or where we are legally required to do so.",
+    "terminationText5": "You acknowledge and agree that we shall not be liable to you or any third-party for any termination or suspension of your access to the Platform."
+  },
+  "NewPostsSection": {
+    "couldNotLoadNewPosts": "Could not load new posts"
+  },
+  "UserListItem": {
+    "thisIsYou": "This is you",
+    "me": "Me",
+    "viewDisplaynameSProfile": "View {displayName}'s profile"
+  },
+  "WhoToFollow": {
+    "noRecommendationsYet": "No recommendations yet",
+    "weReStillLearningAboutYourInterests": "We're still learning about your interests.",
+    "followSomeUsersOrExploreTagsToGet": "Follow some users or explore tags to get personalized recommendations."
+  },
+  "WhoToFollowSidebar": {
+    "whoToFollow": "Who to follow"
+  },
+  "SocialMigration": {
+    "thisKeyIsLinkedToADifferentHomeserver": "This key is linked to a different homeserver. Use a staging account on this site.",
+    "checkingYourAccount": "Checking your account.",
+    "backUpYourKeyBeforeContinuing": "Back up your key before continuing",
+    "pubkyAppMovedToANewDataFormat": "Pubky.app moved to a new data format, so you have to sign in again with the new permissions. Your recovery key is still saved only in this browser: back it up first. If you already have a backup, choose Done to confirm and sign out.",
+    "weCouldnTSignYouOutYet": "We couldn't sign you out yet",
+    "pleaseTryAgainToFinishSigningOutSecurely": "Please try again to finish signing out securely.",
+    "weCouldnTReachYourHomeserver": "We couldn't reach your homeserver",
+    "yourAccountStaysOnThisDeviceCheckYour": "Your account stays on this device. Check your connection, then retry to continue the update.",
+    "pubkyAppMovedToANewDataFormat2": "Pubky.app moved to a new data format. We will copy your posts, tags, follows and media to it. This can take a few minutes, longer if you have a lot of media. Keep this tab open and stay connected until it finishes.",
+    "anotherTabIsUpdatingYourAccount": "Another tab is updating your account",
+    "keepThatTabOpenThisPageContinuesWhen": "Keep that tab open. This page continues when it finishes.",
+    "yourHomeserverIsOutOfSpace": "Your homeserver is out of space",
+    "yourAccountIsUpToDate": "Your account is up to date",
+    "checkingYourAccount2": "Checking your account",
+    "updatingYourAccount": "Updating your account",
+    "copyingYourPostsTagsFollowsAndMediaTo": "Copying your posts, tags, follows and media to the new format. Do not close this tab.",
+    "aboutValue1MoreIsNeededForYourMedia": "About {value1} more is needed for your media. Free up space or contact your homeserver operator, then retry."
+  },
+  "Hot": {
+    "trendingPosts": "Trending posts"
+  },
+  "Search": {
+    "posts": "Posts"
+  },
+  "ShareTarget": {
+    "shareToPubky": "Share to Pubky",
+    "cancel": "Cancel"
+  },
+  "Human": {
+    "inviteCodeAlreadyUsed": "Invite code already used",
+    "invalidInviteCode": "Invalid invite code",
+    "couldnTVerifyInviteCode": "Couldn't verify invite code"
+  },
+  "Join": {
+    "letSJoin": "Let’s join",
+    "pubky": "Pubky.",
+    "howWouldYouLikeToCreateYourPubky": "How would you like to create your pubky?",
+    "limePubkyKeyringRepresentingKeysYouControl": "Lime Pubky keyring representing keys you control"
+  },
+  "LandingBrokenSection": {
+    "theProblem": "The problem",
+    "theWebIs": "The web is",
+    "broken": "broken",
+    "centralizedPlatformsControlYourIdentityYourDataAnd": "Centralized platforms control your identity, your data, and your reach.",
+    "theyOwnYou": "They own you",
+    "theyHookYouOnCheapContentAndDopamin": "They hook you on cheap content and dopamine. Access can be revoked anytime.",
+    "theyTrapYou": "They trap you",
+    "postsProfilesAndRelationshipsAreLocke": "Posts, profiles, and relationships are locked inside silos that make it difficult to leave.",
+    "theyLimitYou": "They limit you",
+    "algorithmsDecideWhoHearsYouWhatSprea": "Algorithms decide who hears you, what spreads, and what disappears in the void."
+  },
+  "LandingFinalSection": {
+    "enterThe": "Enter the",
+    "freedomWeb": "freedom web",
+    "joinNow": "Join now",
+    "byCreatingA": "By creating a",
+    "pubky": "Pubky",
+    "accountYouAgreeToThe": "account, you agree to the",
+    "termsOfService": "Terms of Service",
+    "privacyPolicy": "Privacy Policy",
+    "andConfirmYouAre": ", and confirm you are",
+    "pubkyIsPoweredBy": "Pubky is powered by",
+    "pubkyProtocol": "Pubky Protocol",
+    "andWasBuiltByLegalEntityName2026": " and was built by {LEGAL_ENTITY_NAME} ©2026. All rights reserved."
+  },
+  "LandingFreedomSection": {
+    "builtForFreedom": "Built for freedom",
+    "youAre": "You are",
+    "theAlgorithm": "the algorithm",
+    "nobodyFeedsYouCreateShapeAndExperienceThe": "Nobody feeds you. Create, shape, and experience the web on your terms.",
+    "slideNavigation": "Slide navigation",
+    "nextSlide": "Next slide",
+    "goToSlideValue1Title": "Go to slide {value1}: {title}",
+    "createWithoutLimits": "Create without limits",
+    "postAnythingThoughtsArticlesPhotosVid": "Post anything: thoughts, articles, photos, videos, links. Your content starts with you, and stays with you.",
+    "browseYourWay": "Browse your way",
+    "switchBetweenLayoutsOrChangeYourReac": "Switch between layouts or change your reach to filter out the noise, and focus on what matters.",
+    "shapePerspectives": "Shape perspectives",
+    "buildDynamicFeedsThatUpdateInRealTi": "Build dynamic feeds that update in real time and stay saved as reusable perspectives.",
+    "tagEverything": "Tag everything",
+    "tagPostsMediaAndProfilesToAddContex": "Tag posts, media, and profiles to add context, find better content, discover people, and react quickly.",
+    "collectWhatMatters": "Collect what matters",
+    "savePostsWorthKeepingCurateYourOwnI": "Save posts worth keeping, curate your own ideas, and share your collections with others.",
+    "sellYourContent": "Sell your content",
+    "putAPriceOnYourContentWithPubkyLoc": "Put a price on your content with Pubky Locks. Let people pay to unlock the value you create.",
+    "makeALiving": "Make a living",
+    "sellProductsOnPubkyMarketTurnYourKe": "Sell products on Pubky Market. Turn your key into a shop and connect directly with buyers."
+  },
+  "LandingHowItWorksSection": {
+    "theSolution": "The solution",
+    "pubky": "Pubky",
+    "isDifferent": "is different.",
+    "itPutsYouBackInControlOfYour": "It puts you back in control of your digital life.",
+    "youAreYourKeys": "You are your keys",
+    "accountsArePoweredByCryptographicKeys": "Accounts are powered by cryptographic keys. No central server, no gatekeepers.",
+    "theTaggableWeb": "The taggable web",
+    "tagPostsMediaAndProfilesTagsAddMean": "Tag posts, media, and profiles. Tags add meaning and help shape your social graph.",
+    "socialButPersonal": "Social, but personal",
+    "youAreInChargeOfYourFeedContentAnd": "You are in charge of your feed, content, and connections. You choose your experience.",
+    "aPortableIdentity": "A portable identity",
+    "moveBetweenAppsWithoutStartingOverYo": "Move between apps without starting over. Your identity, data, and friends stay yours."
+  },
+  "LandingScrollCue": {
+    "scrollToTop": "Scroll to top",
+    "scrollToNextSection": "Scroll to next section"
+  },
+  "LandingVideo": {
+    "pubkyVideo": "Pubky video"
+  },
+  "Account": {
+    "account": "Account",
+    "signOutFromPubky": "Sign out from Pubky",
+    "signOutToProtectYourAccountFromUnauthorized": "Sign out to protect your account from unauthorized access.",
+    "signingOut": "Signing out...",
+    "signOut": "Sign out",
+    "editYourProfile": "Edit your profile",
+    "updateYourBioOrUserPictureSoFriends": "Update your bio or user picture, so friends can find you easier.",
+    "editProfile": "Edit profile",
+    "backupYourAccount": "Backup your account",
+    "withoutABackupYouLoseYourAccountIf": "Without a backup you lose your account if you close your browser!",
+    "youHaveAlreadyCompletedTheBackupOrClosed": "You have already completed the backup, or closed your browser before doing so. Your recovery file and seed phrase have been deleted.",
+    "backUp": "Back up",
+    "deleteYourAccount": "Delete your account",
+    "deletingYourAccountWillRemoveAllOfYour": "Deleting your account will remove all of your posts, tags, profile information, contacts, custom streams, and settings or preferences.",
+    "deleteAccount": "Delete Account"
+  },
+  "Appearance": {
+    "appearance": "Appearance",
+    "chooseHowPubkyLooksOnThisDeviceYour": "Choose how Pubky looks on this device. Your preference is saved in this browser."
+  },
+  "MutedUsers": {
+    "mutedUsers": "Muted users",
+    "hereIsAnOverviewOfAllUsersYou": "Here is an overview of all users you muted. You can choose to unmute users if you want."
+  },
+  "Notifications": {
+    "platformNotifications": "Platform notifications",
+    "pleaseSelectWhichNotificationsYouWantToReceive": "Please select which notifications you want to receive on Pubky."
+  },
+  "Privacy": {
+    "privacyAndSafety": "Privacy and Safety",
+    "privacyIsNotACrimeManageYourVisibility": "Privacy is not a crime. Manage your visibility and safety on Pubky."
+  },
+  "useAuthUrl": {
+    "thisKeyIsLinkedToADifferentHomeserver": "This key is linked to a different homeserver. Use a staging account on this site.",
+    "authorizationFailedApproveEveryRequestedPermissionAndTry": "Authorization failed. Approve every requested permission and try again.",
+    "authorizationFailedApproveWithTheKeyYouAre": "Authorization failed. Approve with the key you are signed in with.",
+    "authorizationFailedTryAgain": "Authorization failed. Try again.",
+    "couldNotGenerateQrRefreshAndTryAgain": "Could not generate QR. Refresh and try again."
+  },
+  "useBookmark": {
+    "removedFromBookmarksOnThisDeviceButSyncing": "Removed from bookmarks on this device, but syncing failed.",
+    "savedToBookmarksOnThisDeviceButSyncing": "Saved to bookmarks on this device, but syncing failed.",
+    "couldNotRemoveBookmark": "Could not remove bookmark",
+    "couldNotAddBookmark": "Could not add bookmark",
+    "postSavedToBookmarks": "Post saved to bookmarks",
+    "postRemovedFromBookmarks": "Post removed from bookmarks"
+  },
+  "useCopyrightForm": {
+    "requestSent": "Request sent",
+    "couldNotSendRequest": "Could not send request"
+  },
+  "useCreateCollection": {
+    "collectionCreated": "Collection created",
+    "sessionExpiredPleaseSignIn": "Session expired. Please sign in.",
+    "failedToCreateCollection": "Failed to create collection."
+  },
+  "useCustomFeedForm": {
+    "feedCreated": "Feed created",
+    "feedUpdated": "Feed updated",
+    "couldNotCreateFeedTryAgain": "Could not create feed. Try again.",
+    "couldNotUpdateFeedTryAgain": "Could not update feed. Try again.",
+    "feedDeleted": "Feed deleted",
+    "couldNotDeleteFeedTryAgain": "Could not delete feed. Try again."
+  },
+  "useDeleteAccount": {
+    "failedToDeleteAccountPleaseTryAgain": "Failed to delete account. Please try again."
+  },
+  "useDeletePost": {
+    "invalidPostTryAgain": "Invalid post. Try again.",
+    "postDeleted": "Post deleted"
+  },
+  "useEditCollection": {
+    "collectionUpdated": "Collection updated",
+    "sessionExpiredPleaseSignIn": "Session expired. Please sign in.",
+    "failedToUpdateCollection": "Failed to update collection."
+  },
+  "useFeedback": {
+    "couldNotLoadProfile": "Could not load profile",
+    "couldNotSubmitFeedbackTryAgain": "Could not submit feedback. Try again."
+  },
+  "useFollowAll": {
+    "failedToFollowSuggestedPeople": "Failed to follow suggested people"
+  },
+  "useFollowUser": {
+    "userUnfollowed": "User unfollowed",
+    "userFollowed": "User followed"
+  },
+  "useFullscreen": {
+    "couldNotExitFullscreen": "Could not exit fullscreen.",
+    "couldNotEnterFullscreen": "Could not enter fullscreen."
+  },
+  "useInlineMediaUpload": {
+    "couldNotAddTheFileTryAgain": "Could not add the file. Try again.",
+    "articlesSupportUpToArticleAttachmentMaxFiles": "Articles support up to {ARTICLE_ATTACHMENT_MAX_FILES} attachments including the cover."
+  },
+  "useNetworkStatusToasts": {
+    "youReOffline": "You're offline",
+    "showingWhatSSavedOnThisDevice": "Showing what's saved on this device.",
+    "backOnline": "Back online"
+  },
+  "useNotificationPostContent": {
+    "couldNotParseCollectionContent": "Could not parse collection content"
+  },
+  "usePassportAuth": {
+    "thisAccountIsLinkedToADifferentHomeserver": "This account is linked to a different homeserver. Use a staging account on this site.",
+    "authorizationFailedApproveEveryRequestedPermissionAndTry": "Authorization failed. Approve every requested permission and try again.",
+    "approveWithTheAccountYouAreSignedIn": "Approve with the account you are signed in with.",
+    "signInFailedTryAgain": "Sign in failed. Try again.",
+    "signInWithGoogleIsNotAvailableRight": "Sign in with Google is not available right now."
+  },
+  "usePayToUnlock": {
+    "thePaymentWasNotCompletedYouCanTry": "The payment was not completed. You can try again.",
+    "thePaymentFailedYouCanTryAgain": "The payment failed. You can try again."
+  },
+  "usePost": {
+    "sessionExpiredPleaseSignIn": "Session expired. Please sign in.",
+    "replyPosted": "Reply posted",
+    "postPublished": "Post published",
+    "reposted": "Reposted",
+    "undo": "Undo",
+    "postUpdated": "Post updated",
+    "articlesSupportOneCoverImage": "Articles support one cover image",
+    "articlesSupportUpToArticleAttachmentMaxFiles": "Articles support up to {ARTICLE_ATTACHMENT_MAX_FILES} attachments, including attachments kept from previous versions. Remove some images to save."
+  },
+  "usePostArticle": {
+    "couldNotParseArticleContent": "Could not parse article content",
+    "couldNotLoadCoverImage": "Could not load cover image"
+  },
+  "usePostInput": {
+    "articlesSupportOneCoverImageRemoveItFirst": "Articles support one cover image. Remove it first, or drop the image in the editor to add it inline.",
+    "couldNotInsertTheFileTryAgain": "Could not insert the file. Try again.",
+    "maximumAttachmentMaxFilesFilesAllowed": "Maximum {ATTACHMENT_MAX_FILES} files allowed"
+  },
+  "usePostInputLock": {
+    "somethingWentWrongTryAgain": "Something went wrong. Try again."
+  },
+  "usePostMenuActions": {
+    "copyPubky": "Copy pubky",
+    "copyLinkToPost": "Copy link to post",
+    "copyTextOfPost": "Copy text of post",
+    "userUnmuted": "User unmuted",
+    "userMuted": "User muted",
+    "couldNotUpdateMuteStatus": "Could not update mute status",
+    "reportPost": "Report post",
+    "editPost": "Edit post",
+    "deletePost": "Delete post",
+    "unfollowUsername": "Unfollow {username}",
+    "followUsername": "Follow {username}",
+    "unmuteUsername": "Unmute {username}",
+    "muteUsername": "Mute {username}"
+  },
+  "usePostSaveTargets": {
+    "failedToLoadCollections": "Failed to load collections.",
+    "postRemovedFromCollection": "Post removed from collection.",
+    "postAddedToCollection": "Post added to collection.",
+    "failedToUpdateCollection": "Failed to update collection.",
+    "collectionCreatedAndPostSaved": "Collection created and post saved.",
+    "failedToCreateCollection": "Failed to create collection."
+  },
+  "useProfileActions": {
+    "couldNotLoadProfileTryAgain": "Could not load profile. Try again.",
+    "couldNotUpdateStatusTryAgain": "Could not update status. Try again."
+  },
+  "useProfileForm": {
+    "profileUpdated": "Profile updated",
+    "sessionExpiredPleaseSignIn": "Session expired. Please sign in.",
+    "couldNotSaveProfile": "Could not save profile",
+    "couldNotRefreshProfile": "Could not refresh profile",
+    "couldNotUpdateProfile": "Could not update profile"
+  },
+  "useProfileMenuActions": {
+    "copyUserPubky": "Copy user pubky",
+    "copyProfileLink": "Copy profile link",
+    "userUnmuted": "User unmuted",
+    "userMuted": "User muted",
+    "couldNotUpdateMuteStatus": "Could not update mute status",
+    "unfollowUsername": "Unfollow {username}",
+    "followUsername": "Follow {username}",
+    "unmuteUsername": "Unmute {username}",
+    "muteUsername": "Mute {username}"
+  },
+  "useRemoveDeletedPost": {
+    "postRemovedFromBookmarks": "Post removed from bookmarks",
+    "postRemovedFromCollection": "Post removed from collection.",
+    "couldNotRemoveBookmark": "Could not remove bookmark",
+    "failedToUpdateCollection": "Failed to update collection.",
+    "removedFromBookmarksOnThisDeviceButSyncing": "Removed from bookmarks on this device, but syncing failed.",
+    "removedFromTheCollectionOnThisDeviceBut": "Removed from the collection on this device, but syncing failed."
+  },
+  "useReorderCollection": {
+    "collectionOrderSaved": "Collection order saved",
+    "failedToSaveTheNewOrderPleaseTry": "Failed to save the new order. Please try again."
+  },
+  "useReportPost": {
+    "couldNotLoadProfile": "Could not load profile",
+    "couldNotSubmitReportTryAgain": "Could not submit report. Try again."
+  },
+  "useRequireAuth": {
+    "couldNotRestoreYourSessionPleaseTryAgain": "Could not restore your session. Please try again."
+  },
+  "useSaveCreatedPostToTarget": {
+    "success": "Success",
+    "postAddedToCollection": "Post added to collection.",
+    "signInToBookmarkPosts": "Sign in to bookmark posts",
+    "postSavedToBookmarks": "Post saved to bookmarks",
+    "failedToUpdateCollection": "Failed to update collection.",
+    "couldNotAddBookmark": "Could not add bookmark"
+  },
+  "useServiceWorkerUpdate": {
+    "updateAvailable": "Update available",
+    "reloadToGetTheLatestVersion": "Reload to get the latest version.",
+    "reload": "Reload",
+    "reloadToUpdate": "Reload to update",
+    "updateInstalled": "Update installed",
+    "reloadToFinishUpdating": "Reload to finish updating.",
+    "reloadToFinishUpdating2": "Reload to finish updating"
+  },
+  "useSignOut": {
+    "couldNotSignOutTryAgain": "Could not sign out. Try again."
+  },
+  "useTagCache": {
+    "couldNotLoadMoreTags": "Could not load more tags"
+  },
+  "useUnlockedContent": {
+    "couldNotLoadAttachments": "Could not load attachments"
+  },
+  "DatabaseProvider": {
+    "closeOtherPubkyTabsThenRetry": "Close other Pubky tabs, then retry."
+  },
+  "ErrorFallback": {
+    "somethingWentWrong": "Something went wrong",
+    "tryAgain": "Try again"
+  },
+  "RouteGuardProvider": {
+    "thisKeyIsLinkedToADifferentHomeserver": "This key is linked to a different homeserver. Use a staging account on this site.",
+    "loading": "Loading...",
+    "redirecting": "Redirecting..."
+  },
+  "ShowMoreReplies": {
+    "remaining": "{count, plural, one {# more reply} other {# more replies}}"
+  },
+  "CollectionCountBadge": {
+    "label": "{count, plural, one {post} other {posts}}"
+  },
+  "TaggedAsHeadline": {
+    "headline": "Posts from people tagged as {tags} by my network"
+  },
+  "RelativeTime": {
+    "second": "{count}s",
+    "minute": "{count}m",
+    "hour": "{count}h",
+    "day": "{count}d",
+    "week": "{count}w",
+    "month": "{count}M",
+    "year": "{count}Y"
+  },
+  "RouteEditProfileSettingsEditPage": {
+    "editProfileSettings": "Edit Profile - Settings",
+    "editYourProfileOnPubkyApp": "Edit your profile on pubky app."
+  },
+  "RouteCollectionsUserIdPostIdPage": {
+    "thisCollectionHasBeenDeletedByItsAuthor": "This collection has been deleted by its author.",
+    "usernameOnPubky": "{username} on Pubky"
+  },
+  "RouteOnboardingFollowPage": {
+    "followYourBestMatchesOnboarding": "Follow Your Best Matches - Onboarding",
+    "onboardingFollowYourBestMatchesPageOnPubky": "Onboarding follow your best matches page on pubky app."
+  },
+  "RouteOnboardingHumanPage": {
+    "fairAccessOnboarding": "Fair Access - Onboarding",
+    "onboardingFairAccessPageOnPubkyApp": "Onboarding fair access page on pubky app."
+  },
+  "RouteOnboardingInstallPage": {
+    "installOnboarding": "Install - Onboarding",
+    "onboardingInstallPageOnPubkyApp": "Onboarding install page on pubky app."
+  },
+  "RouteOnboardingJoinPage": {
+    "joinOnboarding": "Join - Onboarding",
+    "chooseHowToCreateYourPubkyOnPubky": "Choose how to create your pubky on pubky app."
+  },
+  "RouteOnboardingProfilePage": {
+    "profileOnboarding": "Profile - Onboarding",
+    "onboardingProfilePageOnPubkyApp": "Onboarding profile page on pubky app."
+  },
+  "RouteOnboardingScanPage": {
+    "scanOnboarding": "Scan - Onboarding",
+    "onboardingScanPageOnPubkyApp": "Onboarding scan page on pubky app."
+  },
+  "RouteOnboardingTagsPage": {
+    "tagsOfInterestOnboarding": "Tags of Interest - Onboarding",
+    "onboardingTagsOfInterestPageOnPubkyApp": "Onboarding tags of interest page on pubky app."
+  },
+  "RoutePostUserIdPostIdPage": {
+    "usernameOnPubky": "{username} on Pubky"
+  },
+  "RouteProfilePubkyPage": {
+    "value1OnPubky": "{value1} on Pubky"
+  },
+  "RouteSharePage": {
+    "shareToPubky": "Share to Pubky",
+    "shareContentToPubkyApp": "Share content to Pubky App."
+  },
+  "AvatarZoomModal": {
+    "nameSAvatarEnlarged": "{name}'s avatar enlarged",
+    "nameSAvatar": "{name}'s avatar"
+  },
+  "LockTitle": {
+    "pubkyPubky": "pubky{pubky}"
+  },
+  "MobileHeader": {
+    "openRightPanel": "Open right panel",
+    "joinPubky": "Join Pubky"
+  },
+  "NewPostsButton": {
+    "seeCountNewPost": "See {count} new post",
+    "seeCountNewPosts": "See {count} new posts"
+  },
+  "PostHeaderUserInfo": {
+    "textStatus": "{text} status"
+  },
+  "PostTag": {
+    "labelTagCountPosts": "{label} tag ({count} posts)",
+    "labelTag": "{label} tag",
+    "removeLabelTag": "Remove {label} tag"
+  },
+  "PostTagPopoverWrapper": {
+    "showAllTaggerscountTaggers": "Show all {taggersCount} taggers"
+  },
+  "SearchRecentItem": {
+    "searchForQuery": "Search for {query}"
+  },
+  "SearchUserSuggestion": {
+    "userNameFormattedpubky": "User {name} ({formattedPubky})"
+  },
+  "TaggedItem": {
+    "showTaggersCountUsersWhoTagged": "Show {taggers_count} users who tagged"
+  },
+  "Toaster": {
+    "error": "Error",
+    "ok": "OK"
+  },
+  "UserStats": {
+    "tags": "TAGS",
+    "posts": "POSTS"
+  },
+  "CollectionBookmarkCard": {
+    "bookmarks": "Bookmarks",
+    "everythingYouSavedForLater": "Everything you saved for later."
+  },
+  "DialogNewPost": {
+    "newPost": "New Post",
+    "titleDialog": "{title} dialog"
+  },
+  "DialogRepost": {
+    "repost": "Repost",
+    "titleDialog": "{title} dialog"
+  },
+  "LegalDocument": {
+    "effectiveDateEffectivedate": "Effective Date: {effectiveDate}"
+  },
+  "NotificationGroupPostTitle": {
+    "untitledPost": "Untitled post"
+  },
+  "VisualTimelinePosts": {
+    "openPostPostid": "Open post {postId}"
+  },
+  "useCopyToClipboard": {
+    "copiedToClipboard": "Copied to clipboard",
+    "pubkyCopiedToClipboard": "Pubky copied to clipboard",
+    "couldNotCopyToClipboard": "Could not copy to clipboard"
+  },
+  "useCreateInterestsFeed": {
+    "couldNotSaveYourInterestsFeedNameFeed": "Could not save your {INTERESTS_FEED_NAME} feed. Try again."
+  },
+  "useHotTags": {
+    "failedToFetchHotTags": "Failed to fetch hot tags"
+  },
+  "useMuteUser": {
+    "couldNotUpdateMuteStatus": "Could not update mute status"
+  },
+  "useProfileConnections": {
+    "failedToFetchConnections": "Failed to fetch connections"
+  },
+  "useStreamPagination": {
+    "anUnknownErrorOccurred": "An unknown error occurred."
+  },
+  "Navigation": {
+    "collections": "Collections",
+    "home": "Home",
+    "hot": "Hot",
+    "shop": "Shop",
+    "settings": "Settings"
+  },
+  "NotificationSettings": {
+    "follow": "New follower",
+    "newFriend": "New friend",
+    "tagPost": "Someone tagged your post",
+    "tagProfile": "Someone tagged your profile",
+    "mention": "Someone mentioned your profile",
+    "reply": "New reply to your post",
+    "repost": "New repost to your post",
+    "postDeleted": "Someone deleted the post you interacted with",
+    "postEdited": "Someone edited the post you interacted with"
+  },
+  "PrivacySettings": {
+    "showConfirm": "Show confirmation before redirecting",
+    "blurCensored": "Blur censored posts or profile pictures",
+    "signOutInactive": "Sign me out when inactive for 5 minutes",
+    "requirePin": "Require PIN when inactive for 5 minutes",
+    "hideWhoToFollow": "Hide your profile in 'Who to Follow'",
+    "hideActiveFriends": "Hide your profile in 'Active Friends'",
+    "hideSearch": "Hide your profile in search results",
+    "neverShowPosts": "Never show posts from people you don't follow"
+  },
+  "ProfileNavigation": {
+    "collections": "Collections",
+    "unlocked": "Unlocked",
+    "posts": "Posts",
+    "replies": "Replies",
+    "tagged": "Tagged",
+    "following": "Following",
+    "profile": "Profile",
+    "notifications": "Notifications",
+    "followers": "Followers",
+    "friends": "Friends"
+  },
+  "ProductCopy": {
+    "maxCharacters": "Max characters",
+    "youVeReachedTheMaximumLengthForThisPost": "You've reached the maximum length for this post",
+    "yourPaymentWentThroughButTheContentCouldNot": "Your payment went through, but the content could not be opened. Nothing is lost — try again.",
+    "sessionExpiredPleaseSignIn": "Session expired. Please sign in.",
+    "bitkitIsNotSetUpYetFinishTheSteps": "Bitkit is not set up yet. Finish the steps, then try again.",
+    "thePaymentCouldNotBeStartedTryAgainLater": "The payment could not be started. Try again later.",
+    "someAttachmentsReferenceFilesFromOutsideThisArticleRemove": "Some attachments reference files from outside this article. Remove them, or insert the files again so they upload fresh.",
+    "sellYourContent": "Sell your content",
+    "letPeoplePayToUnlockTheValueYouCreate": "Let people pay to unlock the value you create. Add content first, then switch on the lock.",
+    "allowPubkyPulseToStoreAnAnonymousIdIn": "Allow Pubky Pulse to store an anonymous ID in this browser and measure how you use Pubky across visits, including page views, errors, and which browser and operating system you use. This helps us improve the app.",
+    "pubkyPulseIsOffButYourChoiceCouldNot": "Pubky Pulse is off, but your choice could not be saved. Please check your browser storage settings.",
+    "tapTheButtonBelowToImportYourRecoveryPhrase": "Tap the button below to import your recovery phrase into Pubky Ring for a safer and easier sign-in experience.",
+    "tapTheButtonBelowToExportYourPubkyAnd": "Tap the button below to export your pubky and import it into Pubky Ring for a safer and easier sign-in experience.",
+    "yourAccountNeedsAnUpdate": "Your account needs an update",
+    "quickEasy": "Quick & Easy",
+    "useYourExistingSignInMethods": "Use your existing sign-in methods.",
+    "sovereignSecure": "Sovereign & Secure",
+    "unsupportedSetElsewhere": "Unsupported (set elsewhere)",
+    "cardsAlsoAppliesOnMobileOtherLayoutsUseA": "Cards also applies on mobile. Other layouts use a single column on mobile.",
+    "manageYourOwnKeys": "Manage your own keys",
+    "takeFullControlOfYourPubky": "Take full control of your pubky.",
+    "contents": "Contents"
+  },
+  "Validation": {
+    "labelIsRequired": "Label is required",
+    "alphanumericOnly": "Alphanumeric only",
+    "linksMustStartWithHttpOrHttps": "Links must start with http:// or https://",
+    "invalidUrl": "Invalid URL",
+    "thisNameIsReserved": "This name is reserved",
+    "avatarMustBeAnImageFile": "Avatar must be an image file",
+    "pasteAPostUrl": "Paste a post URL.",
+    "enterAValidPostUrl": "Enter a valid post URL.",
+    "nameOfRightsOwnerIsRequired": "Name of rights owner is required",
+    "originalContentUrlsAreRequired": "Original content URLs are required",
+    "briefDescriptionIsRequired": "Brief description is required",
+    "infringingContentUrlIsRequired": "Infringing content URL is required",
+    "firstNameIsRequired": "First name is required",
+    "lastNameIsRequired": "Last name is required",
+    "emailIsRequired": "Email is required",
+    "phoneNumberIsRequired": "Phone number is required",
+    "streetAddressIsRequired": "Street address is required",
+    "countryIsRequired": "Country is required",
+    "cityIsRequired": "City is required",
+    "stateProvinceIsRequired": "State/Province is required",
+    "zipCodeIsRequired": "Zip code is required",
+    "signatureIsRequired": "Signature is required",
+    "collectionTitleIsRequired": "Collection title is required.",
+    "enterAPositiveAmountInSatsOrUsdWith": "Enter a positive amount in sats or USD with at most two decimal places.",
+    "expectedA52CharacterZBase32Pubky": "Expected a 52-character z-base-32 Pubky",
+    "expectedTrueOrFalse": "Expected \"true\" or \"false\"",
+    "expectedAPositiveInteger": "Expected a positive integer",
+    "expectedANumberBetween0And1": "Expected a number between 0 and 1",
+    "e2eLocksStubUrlMustNotBeSetIn": "E2E Locks stub URL must not be set in production"
+  },
+  "NotificationActions": {
+    "follow": "followed you",
+    "new_friend": "is now your friend",
+    "tag_post": "tagged your post",
+    "tag_profile": "tagged your profile",
+    "reply": "replied to your post",
+    "repost": "reposted your post",
+    "mention": "mentioned you in post",
+    "post_deleted": "deleted a post",
+    "post_edited": "edited a post you have interacted with",
+    "tag_post_collection": "tagged your collection",
+    "tag_post_long": "tagged your article",
+    "reply_collection": "replied to your collection",
+    "reply_long": "replied to your article",
+    "repost_collection": "reposted your collection",
+    "repost_long": "reposted your article",
+    "mention_collection": "mentioned you in a collection",
+    "mention_long": "mentioned you in an article",
+    "post_deleted_collection": "deleted a collection",
+    "post_deleted_long": "deleted an article",
+    "post_edited_collection": "updated collection",
+    "post_edited_long": "updated an article",
+    "unknown": "New notification",
+    "user": "User"
+  },
+  "ProfileSubmit": {
+    "saveProfile": "Save Profile",
+    "continue": "Continue",
+    "saving": "Saving...",
+    "uploadingAvatar": "Uploading avatar...",
+    "savingProfile": "Saving profile...",
+    "tryAgain": "Try again!"
+  },
+  "InterfaceText": {
+    "openRing": "1. Open Pubky Ring, tap 'Add pubky'",
+    "chooseImport": "2. Choose 'Import pubky' option",
+    "chooseImportOther": "2. Choose the 'Import pubky' option",
+    "scanOption": "3. Tap 'Scan QR to import'",
+    "scanRecovery": "4. Scan this QR code to import your recovery phrase",
+    "scanToImport": "3. Scan this QR to import",
+    "addImage": "Add image",
+    "imagePreview": "Image preview",
+    "removeImage": "Remove image",
+    "removeAttachment": "Remove attachment",
+    "appStore": "Download Bitkit on the App Store",
+    "googlePlay": "Get Bitkit on Google Play",
+    "ringButton": "Continue with Pubky Ring",
+    "bitkitButton": "Continue with Bitkit",
+    "ringDescription": "Pubky Ring is a mobile keychain that enables you to securely authorize web services and apps.",
+    "bitkitDescription": "Bitkit is a simple, yet powerful self‑custodial wallet, that also functions as keychain for the Pubky ecosystem."
+  }
+}

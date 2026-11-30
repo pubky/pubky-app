@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Input } from '@/atoms/Input/Input';
 import { PostThreadConnector } from '@/atoms/PostThreadConnector/PostThreadConnector';
@@ -101,6 +102,7 @@ export function PostInput({
   initialAttachments,
   layoutOverride,
 }: PostInputProps) {
+  const ui = useTranslations('PostInput');
   const [lockDraft, setLockDraft] = useState<TLockDraft | null>(null);
   // The edit dialog reads its post through a live query (`usePostDetails`): a failed save writes the
   // row with the new content and attachments and reverts it, and another device or a background
@@ -291,7 +293,7 @@ export function PostInput({
       // leave out an image inserted since, and its upload is deleted after publishing.
       const { title, body } = getLatestArticle();
       if (!title.trim() || !body.trim()) {
-        toast({ variant: 'error', description: 'Add a title and a body to lock this article.' });
+        toast({ variant: 'error', description: ui('addATitleAndABodyToLock') });
         return null;
       }
       const serializedArticle = serializeArticleForLock(body);
@@ -400,14 +402,16 @@ export function PostInput({
             variant: 'warning',
             description:
               deserialized.warnings.length === 1
-                ? 'An attachment with a broken reference was removed from the article.'
-                : `${deserialized.warnings.length} attachments with broken references were removed from the article.`,
+                ? ui('anAttachmentWithABrokenReferenceWasRemoved')
+                : ui('lengthAttachmentsWithBrokenReferencesWereRemovedFrom', {
+                    length: String(deserialized.warnings.length),
+                  }),
           });
         }
       } else {
         toast({
           variant: 'error',
-          description: 'Could not parse article content',
+          description: ui('couldNotParseArticleContent'),
         });
       }
     } else {
@@ -486,7 +490,7 @@ export function PostInput({
   // its own, styled as the heading it becomes.
   const articleTitleInput = (
     <Input
-      placeholder={'Title'}
+      placeholder={ui('title')}
       value={articleTitleDraft}
       onChange={(event) => {
         // The same cap the composer applies: a value it refuses must not show in the field either
@@ -550,7 +554,7 @@ export function PostInput({
             className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-md bg-brand/10"
             overrideDefaults
           >
-            <Typography className="text-brand">{'Drop files here'}</Typography>
+            <Typography className="text-brand">{ui('dropFilesHere')}</Typography>
           </Container>
         )}
 
@@ -654,7 +658,7 @@ export function PostInput({
                           data-cy="post-input-textarea"
                           ref={textareaRef}
                           placeholder={
-                            isLockMode ? 'Write a short announcement to tease your content.' : displayPlaceholder
+                            isLockMode ? ui('writeAShortAnnouncementToTeaseYourContent') : displayPlaceholder
                           }
                           variant="inline"
                           className={cn(

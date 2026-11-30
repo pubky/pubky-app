@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Checkbox } from '@/atoms/Checkbox/Checkbox';
 import { Container } from '@/atoms/Container/Container';
@@ -21,6 +22,7 @@ import { useSettingsStore } from '@/stores/settings/settings.store';
 import type { DialogCheckLinkProps } from './DialogCheckLink.types';
 
 export function DialogCheckLink({ open, onOpenChangeAction, linkUrl }: DialogCheckLinkProps) {
+  const ui = useTranslations('DialogCheckLink');
   const [dontShowAgain, setDontShowAgain] = useState(false);
   const { setShowConfirm } = useSettingsStore();
 
@@ -58,26 +60,26 @@ export function DialogCheckLink({ open, onOpenChangeAction, linkUrl }: DialogChe
     <Dialog open={open} onOpenChange={onOpenChangeAction}>
       <DialogContent className="w-2xl" hiddenTitle="Double-check this link" onClick={(e) => e.stopPropagation()}>
         <DialogHeader>
-          <DialogTitle>Double-check this link</DialogTitle>
-          <DialogDescription>The link is taking you to another site:</DialogDescription>
+          <DialogTitle>{ui('doubleCheckThisLink')}</DialogTitle>
+          <DialogDescription>{ui('theLinkIsTakingYouToAnotherSite')}</DialogDescription>
         </DialogHeader>
         <Container className="gap-3">
           <Typography className="text-sm font-bold break-all text-foreground">{displayUrl}</Typography>
-          <Typography className="text-sm text-muted-foreground">Are you sure you want to continue?</Typography>
+          <Typography className="text-sm text-muted-foreground">{ui('areYouSureYouWantToContinue')}</Typography>
           <Checkbox
             id="dont-show-again"
             checked={dontShowAgain}
             onCheckedChange={(checked) => setDontShowAgain(checked === true)}
-            label="Don't show this again"
+            label={ui('donTShowThisAgain')}
           />
         </Container>
         <DialogFooter>
           <Button variant="outline" size="lg" onClick={handleCancel}>
-            Cancel
+            {ui('cancel')}
           </Button>
           <Button size="lg" onClick={handleContinue}>
             <ExternalLink className="h-4 w-4" />
-            Continue
+            {ui('continue')}
           </Button>
         </DialogFooter>
       </DialogContent>

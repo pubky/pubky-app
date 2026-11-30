@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { getPassportUrl, isPassportAppleEnabled } from '@/config/network';
 import {
   PASSPORT_ATTEMPT_TIMEOUT_MS,
@@ -92,6 +93,7 @@ const failureToastCopy = (reason: PassportFailureReason): string =>
  * early. See `docs/environment.md` (Passport) and `pubky-passport/docs/integration.md`.
  */
 export function usePassportAuth(options: UsePassportAuthOptions = {}): UsePassportAuthReturn {
+  const ui = useTranslations('usePassportAuth');
   const [isPending, setIsPending] = useState(false);
   const isMountedRef = useRef(true);
   const activeAttemptRef = useRef<PassportAttempt | null>(null);
@@ -260,12 +262,12 @@ export function usePassportAuth(options: UsePassportAuthOptions = {}): UsePasspo
         toast({
           variant: 'error',
           description: isWrongEnvironment
-            ? 'This account is linked to a different homeserver. Use a staging account on this site.'
+            ? ui('thisAccountIsLinkedToADifferentHomeserver')
             : isAuthApprovalCapabilityError(error)
-              ? 'Authorization failed. Approve every requested permission and try again.'
+              ? ui('authorizationFailedApproveEveryRequestedPermissionAndTry')
               : isAuthApprovalMismatchError(error)
-                ? 'Approve with the account you are signed in with.'
-                : 'Sign in failed. Try again.',
+                ? ui('approveWithTheAccountYouAreSignedIn')
+                : ui('signInFailedTryAgain'),
         });
         settle(attempt, 'failed');
         return;
@@ -291,7 +293,7 @@ export function usePassportAuth(options: UsePassportAuthOptions = {}): UsePasspo
 
     const passportUrl = getPassportUrl();
     if (!passportUrl) {
-      toast({ variant: 'error', description: 'Sign in with Google is not available right now.' });
+      toast({ variant: 'error', description: ui('signInWithGoogleIsNotAvailableRight') });
       return;
     }
 

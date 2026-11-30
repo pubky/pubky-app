@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { HeartHandshake, Radio, Tags, UserRound, Waypoints } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
 import { UsersRound2 } from '@/icons';
 import { REACH, type ReachFilterValue, type ReachType } from '@/stores/home/home.types';
@@ -67,6 +68,7 @@ export function FilterReach<T extends ReachType = ReachType>({
   onProfileTagRemove,
   profileTagsDisabled = false,
 }: FilterReachProps<T>) {
+  const ui = useTranslations('FilterReach');
   const orderedReachKeys: readonly ReachFilterValue[] = showTaggedAs
     ? [REACH.NETWORK, TAGGED_AS_FILTER_KEY, REACH.FOLLOWING, REACH.FRIENDS, REACH.ME, REACH.ALL]
     : (options ?? DEFAULT_REACH_OPTIONS);
@@ -102,7 +104,7 @@ export function FilterReach<T extends ReachType = ReachType>({
 
   return (
     <FilterRadioGroup
-      title={'Reach'}
+      title={ui('reach')}
       items={reachItems}
       itemExtras={showTaggedAs ? { [TAGGED_AS_FILTER_KEY]: profileTagEditor } : undefined}
       selectedValue={selectedTab}

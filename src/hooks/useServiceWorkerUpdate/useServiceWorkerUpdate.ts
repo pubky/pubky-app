@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import type {} from '@serwist/next/typings';
+import { useTranslations } from 'next-intl';
 import { APP_VERSION } from '@/config/app';
 import { SW_CLIENT_ANNOUNCE, SW_TAKEOVER_SKIPPED, SW_UPDATE_CHECK_MIN_INTERVAL_MS } from '@/config/pwa';
 import { toast, type ToastHandle, type ToastOptions } from '@/molecules/Toaster/toast';
@@ -36,6 +37,7 @@ import { toast, type ToastHandle, type ToastOptions } from '@/molecules/Toaster/
  * worker support: `window.serwist` is undefined in both cases.
  */
 export function useServiceWorkerUpdate() {
+  const ui = useTranslations('useServiceWorkerUpdate');
   useEffect(() => {
     if (!window.serwist || !('serviceWorker' in navigator)) return;
     const container = navigator.serviceWorker;
@@ -98,11 +100,11 @@ export function useServiceWorkerUpdate() {
       promptedWorker = waiting;
       showPrompt({
         variant: 'info',
-        title: 'Update available',
-        description: 'Reload to get the latest version.',
+        title: ui('updateAvailable'),
+        description: ui('reloadToGetTheLatestVersion'),
         persistent: true,
         dismissButton: true,
-        action: { label: 'Reload', altText: 'Reload to update', onClick: acceptUpdate },
+        action: { label: ui('reload'), altText: ui('reloadToUpdate'), onClick: acceptUpdate },
       });
     };
 
@@ -144,11 +146,15 @@ export function useServiceWorkerUpdate() {
       if (!isUpdate) return;
       showPrompt({
         variant: 'info',
-        title: 'Update installed',
-        description: 'Reload to finish updating.',
+        title: ui('updateInstalled'),
+        description: ui('reloadToFinishUpdating'),
         persistent: true,
         dismissButton: true,
-        action: { label: 'Reload', altText: 'Reload to finish updating', onClick: () => window.location.reload() },
+        action: {
+          label: ui('reload'),
+          altText: ui('reloadToFinishUpdating2'),
+          onClick: () => window.location.reload(),
+        },
       });
     };
 
@@ -185,5 +191,5 @@ export function useServiceWorkerUpdate() {
       workerListeners.forEach((remove) => remove());
       workerListeners.clear();
     };
-  }, []);
+  }, [ui]);
 }

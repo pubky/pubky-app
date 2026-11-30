@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { useTranslations } from 'next-intl';
 import { toast } from '@/components/molecules/Toaster/toast';
 
 export const MAX_CHARACTERS_TOAST_TITLE = 'Max characters';
@@ -21,6 +22,7 @@ interface CharacterLimit {
  * Re-arms after the content drops below the limit, so hitting it twice warns twice.
  */
 export function useCharacterLimitWarning(limit?: CharacterLimit) {
+  const productText = useTranslations('ProductCopy');
   const isAtLimit = !!limit && limit.count >= limit.max;
   const wasAtLimit = useRef(false);
 
@@ -28,10 +30,10 @@ export function useCharacterLimitWarning(limit?: CharacterLimit) {
     if (isAtLimit && !wasAtLimit.current) {
       toast({
         variant: 'warning',
-        title: MAX_CHARACTERS_TOAST_TITLE,
-        description: MAX_CHARACTERS_TOAST_DESCRIPTION,
+        title: productText('maxCharacters'),
+        description: productText('youVeReachedTheMaximumLengthForThisPost'),
       });
     }
     wasAtLimit.current = isAtLimit;
-  }, [isAtLimit]);
+  }, [isAtLimit, productText]);
 }

@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { UsersRound } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES, getUserProfileUrl } from '@/app/routes';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useUserStream } from '@/hooks/useUserStream/useUserStream';
@@ -27,6 +28,7 @@ import { useAuthStore } from '@/stores/auth/auth.store';
  * Note: This is an Organism because it interacts with data hooks (useUserStream, useFollowUser).
  */
 export function WhoToFollowSidebar() {
+  const ui = useTranslations('WhoToFollowSidebar');
   const router = useRouter();
   const pathname = usePathname();
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
@@ -55,7 +57,7 @@ export function WhoToFollowSidebar() {
   };
   return (
     <SidebarSection
-      title={'Who to follow'}
+      title={ui('whoToFollow')}
       footerIcon={UsersRound}
       footerText={'See all'}
       onFooterClick={handleSeeAll}

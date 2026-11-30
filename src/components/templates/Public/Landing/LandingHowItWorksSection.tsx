@@ -1,3 +1,4 @@
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
 import { Image } from '@/atoms/Image/Image';
@@ -10,43 +11,44 @@ const FEATURES: Array<{ key: string; image: string; title: string; description: 
   {
     key: 'core',
     image: '/images/landing-keys.png',
-    title: 'You are your keys',
-    description: 'Accounts are powered by cryptographic keys. No central server, no gatekeepers.',
+    title: 'youAreYourKeys',
+    description: 'accountsArePoweredByCryptographicKeys',
   },
   {
     key: 'taggable',
     image: '/images/landing-tag.png',
-    title: 'The taggable web',
-    description: 'Tag posts, media, and profiles. Tags add meaning and help shape your social graph.',
+    title: 'theTaggableWeb',
+    description: 'tagPostsMediaAndProfilesTagsAddMean',
   },
   {
     key: 'social',
     image: '/images/landing-user.png',
-    title: 'Social, but personal',
-    description: 'You are in charge of your feed, content, and connections. You choose your experience.',
+    title: 'socialButPersonal',
+    description: 'youAreInChargeOfYourFeedContentAnd',
   },
   {
     key: 'portable',
     image: '/images/landing-move.png',
-    title: 'A portable identity',
-    description: 'Move between apps without starting over. Your identity, data, and friends stay yours.',
+    title: 'aPortableIdentity',
+    description: 'moveBetweenAppsWithoutStartingOverYo',
   },
 ];
 
 export function LandingHowItWorksSection() {
+  const ui = useTranslations('LandingHowItWorksSection');
   return (
     <section id={LANDING_HOW_SECTION_ID} className="relative z-0 min-h-svh scroll-mt-[48px] py-10 sm:py-24">
       <Container size="container" className={cn('gap-10', CONTENT_GUTTER_CLASS)}>
         <Container className="mx-0 max-w-[760px] gap-5">
           <Typography as="span" size="xs" className="text-brand tracking-[1.2px] uppercase">
-            {'The solution'}
+            {ui('theSolution')}
           </Typography>
           <Heading level={2} size="xl" className="max-w-[680px] text-4xl sm:text-6xl">
-            <span className="text-brand">{'Pubky'}</span>
-            {' is different.'}
+            <span className="text-brand">{ui('pubky')}</span>
+            {' ' + ui('isDifferent')}
           </Heading>
           <Typography size="md" className="max-w-[680px] text-muted-foreground sm:text-xl">
-            {'It puts you back in control of your digital life.'}
+            {ui('itPutsYouBackInControlOfYour')}
           </Typography>
         </Container>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -66,10 +68,10 @@ export function LandingHowItWorksSection() {
               />
               <div className="min-w-0">
                 <Typography as="h3" size="lg" className="relative text-xl">
-                  {title}
+                  {ui(title)}
                 </Typography>
                 <Typography size="sm" className="relative mt-1 text-muted-foreground sm:text-base">
-                  {description}
+                  {ui(description)}
                 </Typography>
               </div>
             </article>

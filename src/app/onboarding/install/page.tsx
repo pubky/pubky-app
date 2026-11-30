@@ -1,10 +1,14 @@
-import { Metadata } from '@/molecules/Metadata/Metadata';
+import { getTranslations } from 'next-intl/server';
+import { localizedMetadata } from '@/i18n/metadata';
 import { Install } from '@/templates/Onboarding/Install/Install';
 
-export const metadata = Metadata({
-  title: 'Install - Onboarding',
-  description: 'Onboarding install page on pubky app.',
-});
+export async function generateMetadata() {
+  const ui = await getTranslations('RouteOnboardingInstallPage');
+  return localizedMetadata({
+    title: ui('installOnboarding'),
+    description: ui('onboardingInstallPageOnPubkyApp'),
+  });
+}
 
 export default function InstallPage() {
   return <Install />;

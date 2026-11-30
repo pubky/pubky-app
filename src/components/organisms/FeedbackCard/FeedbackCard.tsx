@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -12,6 +13,7 @@ import { DialogFeedback } from '../DialogFeedback/DialogFeedback';
 import { FeedbackCardSkeleton } from './FeedbackCard.skeleton';
 
 export function FeedbackCard() {
+  const ui = useTranslations('FeedbackCard');
   const { userDetails, currentUserPubky } = useCurrentUserProfile();
   const { requireAuth } = useRequireAuth();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -31,7 +33,7 @@ export function FeedbackCard() {
         className="flex w-full max-w-(--filter-bar-width) flex-col gap-2"
       >
         <Heading level={2} size="lg" className="font-light text-muted-foreground">
-          {'Feedback'}
+          {ui('feedback')}
         </Heading>
 
         <Container
@@ -58,7 +60,7 @@ export function FeedbackCard() {
             overrideDefaults
             className="w-full cursor-pointer text-left text-base leading-normal font-medium wrap-break-word text-muted-foreground"
           >
-            {'What do you think about Pubky?'}
+            {ui('whatDoYouThinkAboutPubky')}
           </Button>
         </Container>
       </Container>

@@ -1,4 +1,4 @@
-import { Bell, CircleHelp, MegaphoneOff, Shield, SunMoon, UserRound } from 'lucide-react';
+import { Bell, CircleHelp, Globe, MegaphoneOff, Shield, SunMoon, UserRound } from 'lucide-react';
 import { SETTINGS_ROUTES } from '@/app/routes';
 import type { SettingsMenuItem } from '../SettingsMenu/SettingsMenu.types';
 
@@ -20,6 +20,12 @@ export const SETTINGS_MOBILE_ITEMS: SettingsMenuItem[] = [
     id: 'appearance',
     label: 'Appearance',
     path: SETTINGS_ROUTES.APPEARANCE,
+  },
+  {
+    icon: Globe,
+    id: 'language',
+    label: 'Language',
+    path: SETTINGS_ROUTES.LANGUAGE,
   },
   {
     icon: Shield,

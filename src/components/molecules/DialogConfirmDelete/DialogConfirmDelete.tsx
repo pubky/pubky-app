@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/atoms/Dialog/Dialog';
 import { Typography } from '@/atoms/Typography/Typography';
@@ -33,6 +34,7 @@ export function DialogConfirmDelete({
   signInNotice,
   onSignIn,
 }: DialogConfirmDeleteProps) {
+  const ui = useTranslations('DialogConfirmDelete');
   const [isDeleting, setIsDeleting] = useState(false);
   const inFlight = useRef(false);
   const handleDelete = async () => {
@@ -60,7 +62,7 @@ export function DialogConfirmDelete({
           <div className="flex items-center justify-between gap-4">
             <Typography className="text-sm text-destructive">{signInNotice}</Typography>
             <Button variant="secondary" size="sm" onClick={onSignIn} data-cy="dialog-confirm-delete-sign-in">
-              {'Sign in'}
+              {ui('signIn')}
             </Button>
           </div>
         )}
@@ -73,10 +75,10 @@ export function DialogConfirmDelete({
             data-cy="dialog-confirm-delete-btn"
           >
             <Trash2 className="h-4 w-4" />
-            {'Delete'}
+            {ui('delete')}
           </Button>
           <Button variant="outline" size="lg" onClick={handleCancel}>
-            {'Cancel'}
+            {ui('cancel')}
           </Button>
         </DialogFooter>
       </DialogContent>

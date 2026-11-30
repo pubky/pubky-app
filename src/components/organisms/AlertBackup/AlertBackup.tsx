@@ -10,6 +10,7 @@
  */
 import { useEffect, useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useHasBackupAccount } from '@/hooks/useHasBackupAccount/useHasBackupAccount';
@@ -20,6 +21,7 @@ import { DialogBackup } from '../DialogBackup/DialogBackup';
 import { DialogConfirmBackup } from '../DialogConfirmBackup/DialogConfirmBackup';
 
 export const AlertBackup = () => {
+  const ui = useTranslations('AlertBackup');
   const { secretKey } = useOnboardingStore();
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const restoreStatus = useAuthStore((state) => state.restoreStatus);
@@ -49,16 +51,15 @@ export const AlertBackup = () => {
       <Container className="flex-1 flex-row items-center gap-3">
         <TriangleAlert className="h-4 w-4 font-bold text-brand-foreground" />
         <Typography size="sm" className="font-bold whitespace-nowrap text-brand-foreground">
-          <span className="md:hidden">{'Back up now'}</span>
-          <span className="hidden md:inline">{'Back up your key to Pubky Ring!'}</span>
+          <span className="md:hidden">{ui('backUpNow')}</span>
+          <span className="hidden md:inline">{ui('backUpYourKeyToPubkyRing')}</span>
         </Typography>
       </Container>
       <DialogBackup />
       <DialogConfirmBackup onConfirm={handleDismiss} />
       {needsSignIn && (
         <Typography size="sm" className="basis-full text-brand-foreground">
-          Export your key to Pubky Ring using Backup, then sign in with Pubky Ring to access your account again. If you
-          already saved a recovery phrase or encrypted file, import it into Pubky Ring instead.
+          {ui('exportYourKeyToPubkyRingUsingBackup')}
         </Typography>
       )}
     </Container>

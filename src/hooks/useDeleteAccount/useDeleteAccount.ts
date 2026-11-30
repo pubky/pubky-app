@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { AUTH_ROUTES } from '@/app/routes';
 import { AuthController } from '@/controllers/auth/auth';
 import { ProfileController } from '@/controllers/profile/profile';
@@ -25,6 +26,7 @@ interface UseDeleteAccountResult {
  * On failure, shows an error toast and resets state so the user can retry.
  */
 export function useDeleteAccount(active = true): UseDeleteAccountResult {
+  const ui = useTranslations('useDeleteAccount');
   const router = useRouter();
   const { waitForAuth, isWaiting } = useRequireAuth(active);
   const inFlight = useRef(false);
@@ -53,7 +55,7 @@ export function useDeleteAccount(active = true): UseDeleteAccountResult {
       Logger.error('Failed to delete account:', { error });
       toast({
         variant: 'error',
-        description: 'Failed to delete account. Please try again.',
+        description: ui('failedToDeleteAccountPleaseTryAgain'),
       });
       inFlight.current = false;
       setIsDeleting(false);

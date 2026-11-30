@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { useTranslations } from 'next-intl';
 import { useForm, type UseFormReturn } from 'react-hook-form';
 import { APP_ROUTES } from '@/app/routes';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
 import { FeedController } from '@/controllers/feed/feed';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { useLocalizedFormResolver } from '@/i18n/useLocalizedFormResolver';
 import { toast } from '@/molecules/Toaster/toast';
 import {
   CUSTOM_FEED_CONTENT_ALL,
@@ -44,6 +45,7 @@ type UseCustomFeedFormResult = {
  *   while reading a different one leaves you where you are
  */
 export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFeedFormResult {
+  const ui = useTranslations('useCustomFeedForm');
   const { mode, feed, open } = params;
   const { waitForAuth } = useRequireAuth(open);
   const [loading, setLoading] = useState(false);
@@ -55,7 +57,7 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
   const router = useRouter();
 
   const form = useForm<CustomFeedFormData>({
-    resolver: zodResolver(customFeedFormSchema),
+    resolver: useLocalizedFormResolver(customFeedFormSchema),
     defaultValues: feed ? customFeedFormValuesFromFeed(feed) : customFeedFormDefaults,
     mode: 'onChange',
   });
@@ -101,7 +103,7 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
             if (!createdFeed) return;
 
             toast({
-              title: 'Feed created',
+              title: ui('feedCreated'),
             });
             router.push(`${APP_ROUTES.FEED}/${createdFeed.id}`);
             saved = true;
@@ -117,7 +119,7 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
           if (!updatedFeed) return;
 
           toast({
-            title: 'Feed updated',
+            title: ui('feedUpdated'),
           });
 
           // Config edits rehash the id, which moves the feed's route. Only a
@@ -131,7 +133,7 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
         } catch {
           toast({
             variant: 'error',
-            description: mode === 'create' ? 'Could not create feed. Try again.' : 'Could not update feed. Try again.',
+            description: mode === 'create' ? ui('couldNotCreateFeedTryAgain') : ui('couldNotUpdateFeedTryAgain'),
           });
         }
       })();
@@ -158,7 +160,7 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
       // false: the account changed while the delete waited for the sync lock; nothing to announce.
       if (!deleted) return false;
       toast({
-        title: 'Feed deleted',
+        title: ui('feedDeleted'),
       });
 
       if (pathname === currentFeedHref) {
@@ -169,7 +171,7 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
     } catch {
       toast({
         variant: 'error',
-        description: 'Could not delete feed. Try again.',
+        description: ui('couldNotDeleteFeedTryAgain'),
       });
 
       return false;

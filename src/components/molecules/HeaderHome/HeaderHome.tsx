@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { usePathname } from 'next/navigation';
 import { BookOpen, Eye, UserRoundPlus } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES, AUTH_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -14,6 +15,7 @@ import { HeaderSocialLinks } from '../Header/HeaderPublicContent';
 import { HeaderButtonSignIn } from '../HeaderButtonSignIn/HeaderButtonSignIn';
 
 export const HeaderHome = ({ ...props }: React.HTMLAttributes<HTMLDivElement>) => {
+  const ui = useTranslations('HeaderHome');
   const router = useRouter();
   const pathname = usePathname();
   const joinRoute = useJoinRoute();
@@ -82,7 +84,7 @@ export const HeaderHome = ({ ...props }: React.HTMLAttributes<HTMLDivElement>) =
         className="hidden gap-2 md:inline-flex"
       >
         <BookOpen className="size-4" />
-        {'Learn'}
+        {ui('learn')}
       </Button>
       <Button
         id="header-explore-btn"
@@ -92,7 +94,7 @@ export const HeaderHome = ({ ...props }: React.HTMLAttributes<HTMLDivElement>) =
         className="hidden gap-2 md:inline-flex"
       >
         <Eye className="size-4" />
-        {'Explore'}
+        {ui('explore')}
       </Button>
     </>
   );
@@ -126,7 +128,7 @@ export const HeaderHome = ({ ...props }: React.HTMLAttributes<HTMLDivElement>) =
                 className="size-10 shrink-0 gap-0 px-0 whitespace-nowrap sm:h-10 sm:w-auto sm:gap-2 sm:px-4"
               >
                 <UserRoundPlus className="size-4" />
-                <span className="sr-only sm:not-sr-only">{'Join'}</span>
+                <span className="sr-only sm:not-sr-only">{ui('join')}</span>
               </Button>
             </div>
           </motion.div>

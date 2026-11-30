@@ -32,6 +32,7 @@ import {
   UndoRedo,
 } from '@mdxeditor/editor';
 import { AlertTriangle, Smile, Type } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Input } from '@/atoms/Input/Input';
@@ -95,6 +96,7 @@ export default function InitializedMDXEditor({
   editorRef: ForwardedRef<MDXEditorMethods> | null;
   inlineMedia?: MarkdownEditorInlineMedia;
 } & MDXEditorProps) {
+  const ui = useTranslations('InitializedMDXEditor');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [maxLengthWarning, setMaxLengthWarning] = useState<null | 'approaching' | 'reached'>(null);
   const [mode, setMode] = useState<EditorMode>('richtext');
@@ -220,7 +222,7 @@ export default function InitializedMDXEditor({
     const next = current.slice(0, offset) + snippet + current.slice(offset);
     if (next.length > ARTICLE_MAX_CHARACTER_LENGTH) {
       // The staged files hold nothing but a preview each; the session releases them unreferenced
-      toast({ variant: 'error', description: 'Not enough space left in the article for the file.' });
+      toast({ variant: 'error', description: ui('notEnoughSpaceLeftInTheArticleFor') });
       return;
     }
 
@@ -284,13 +286,13 @@ export default function InitializedMDXEditor({
           overrideDefaults
           className="flex min-h-10.75 cursor-auto flex-wrap items-center gap-0.5 rounded-md border bg-background px-1 py-1.5"
           role="toolbar"
-          aria-label={'Markdown editing toolbar'}
+          aria-label={ui('markdownEditingToolbar')}
           data-testid="markdown-toolbar"
         >
           <Button
             variant="ghost"
             size="icon"
-            title={'Emoji'}
+            title={ui('emoji')}
             onClick={() => setShowEmojiPicker(true)}
             disabled={readOnly}
             className="size-7 cursor-default rounded disabled:pointer-events-auto disabled:opacity-100"
@@ -334,7 +336,7 @@ export default function InitializedMDXEditor({
           <Button
             variant="ghost"
             size="icon"
-            title={'Rich Text'}
+            title={ui('richText')}
             onClick={switchToRichTextMode}
             disabled={readOnly}
             className="size-7 cursor-default rounded disabled:pointer-events-auto disabled:opacity-100"
@@ -351,7 +353,7 @@ export default function InitializedMDXEditor({
           onPaste={handleMarkdownTextareaPaste}
           onDrop={handleMarkdownTextareaDrop}
           readOnly={readOnly}
-          placeholder={'Start writing your masterpiece'}
+          placeholder={ui('startWritingYourMasterpiece')}
           maxLength={ARTICLE_MAX_CHARACTER_LENGTH}
           variant="inline"
           className="max-h-[60dvh] min-h-11 rounded-none pt-4 font-normal text-foreground placeholder:text-muted-foreground/70"
@@ -373,7 +375,7 @@ export default function InitializedMDXEditor({
         <MDXEditor
           readOnly={readOnly}
           overlayContainer={overlayContainer}
-          placeholder={'Start writing your masterpiece'}
+          placeholder={ui('startWritingYourMasterpiece')}
           className="dark-theme cursor-auto"
           // leading-6, font-medium and text-secondary-foreground mirror PostText's
           // article body text so the editor previews the published spacing (WYSIWYG).
@@ -402,10 +404,10 @@ export default function InitializedMDXEditor({
                   )}
                   <CodeToggle />
                   <InsertCodeBlock />
-                  <ButtonWithTooltip title={'Emoji'} onClick={() => setShowEmojiPicker(true)}>
+                  <ButtonWithTooltip title={ui('emoji')} onClick={() => setShowEmojiPicker(true)}>
                     <Smile className="size-6" />
                   </ButtonWithTooltip>
-                  <ButtonWithTooltip title={'Markdown'} onClick={switchToMarkdownMode}>
+                  <ButtonWithTooltip title={ui('markdown')} onClick={switchToMarkdownMode}>
                     <MarkdownMark className="size-6" />
                   </ButtonWithTooltip>
                 </>

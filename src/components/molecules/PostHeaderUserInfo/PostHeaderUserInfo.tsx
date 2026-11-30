@@ -1,6 +1,7 @@
 'use client';
 
 import { type ReactNode, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { getUserProfileUrl } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { Link } from '@/atoms/Link/Link';
@@ -61,6 +62,7 @@ export function PostHeaderUserInfo({
   navigable = true,
   metadataSlot,
 }: PostHeaderUserInfoProps) {
+  const ui = useTranslations('PostHeaderUserInfo');
   const [isStatusTooltipOpen, setIsStatusTooltipOpen] = useState(false);
   const formattedPublicKey = formatPublicKey({ key: userId });
   const parsedStatus = parseStatus(status || '');
@@ -149,7 +151,7 @@ export function PostHeaderUserInfo({
         <TooltipTrigger asChild>
           <button
             type="button"
-            aria-label={`${parsedStatus.text} status`}
+            aria-label={ui('textStatus', { text: String(parsedStatus.text) })}
             className={cn(
               'shrink-0 rounded-sm border-0 bg-transparent p-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
               USERNAME_CLASS_BY_HEADER_SIZE[size],

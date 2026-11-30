@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, type ReactNode, useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Spinner } from '@/atoms/Spinner/Spinner';
 import { db } from '@/database/franky/franky';
@@ -25,6 +26,7 @@ export const DatabaseContext = createContext<DatabaseContextType>({
  * components try to query the database before it's initialized.
  */
 export function DatabaseProvider({ children }: { children: ReactNode }) {
+  const ui = useTranslations('DatabaseProvider');
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
   // Guards against the 'close' event (manually deleteding indexedDB fires this event) that fires during recreateDatabase() → this.close().
@@ -91,9 +93,7 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
     content = (
       <DatabaseErrorScreen
         onRetry={retry}
-        description={
-          error.code === DatabaseErrorCode.VERSION_CONFLICT ? 'Close other Pubky tabs, then retry.' : undefined
-        }
+        description={error.code === DatabaseErrorCode.VERSION_CONFLICT ? ui('closeOtherPubkyTabsThenRetry') : undefined}
       />
     );
   } else if (!isReady) {

@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { UserRoundPlus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { LEGAL_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -19,6 +20,7 @@ import { DialogAge } from '@/organisms/DialogAge/DialogAge';
 import { LANDING_FINAL_SECTION_ID } from './Landing.constants';
 
 export function LandingFinalSection() {
+  const ui = useTranslations('LandingFinalSection');
   const router = useRouter();
   const joinRoute = useJoinRoute();
 
@@ -30,28 +32,28 @@ export function LandingFinalSection() {
     <section id={LANDING_FINAL_SECTION_ID} className="relative z-0 flex min-h-svh items-center py-10 sm:py-20">
       <Container size="container" className={cn('items-center gap-8 text-center', CONTENT_GUTTER_CLASS)}>
         <Heading level={2} size="xl" className="max-w-[820px] text-5xl sm:text-7xl">
-          {'Enter the '}
+          {ui('enterThe') + ' '}
           <span className="block">
-            <span className="text-brand">{'freedom web'}</span>
+            <span className="text-brand">{ui('freedomWeb')}</span>
             {'.'}
           </span>
         </Heading>
         <Button variant="brand" size="lg" className="px-10" onClick={handleJoin}>
           <UserRoundPlus className="mr-2 h-4 w-4" />
-          {'Join now'}
+          {ui('joinNow')}
         </Button>
         <Logo noLink width={151} height={50} />
         <FooterLinks className="max-w-xl text-center [&_a]:no-underline">
-          {'By creating a '}
-          {'Pubky'}
-          {' account, you agree to the'} <Link href={LEGAL_ROUTES.TERMS_OF_USE}>{'Terms of Service'}</Link>,{' '}
-          <Link href={LEGAL_ROUTES.PRIVACY_POLICY}>{'Privacy Policy'}</Link>
-          {', and confirm you are'} <DialogAge />{' '}
-          {'Pubky is powered by '}
+          {ui('byCreatingA') + ' '}
+          {ui('pubky')}
+          {' ' + ui('accountYouAgreeToThe')} <Link href={LEGAL_ROUTES.TERMS_OF_USE}>{ui('termsOfService')}</Link>,{' '}
+          <Link href={LEGAL_ROUTES.PRIVACY_POLICY}>{ui('privacyPolicy')}</Link>
+          {ui('andConfirmYouAre')} <DialogAge />{' '}
+          {ui('pubkyIsPoweredBy') + ' '}
           <Link href={getPubkyProtocolLink()} target="_blank" className="font-semibold">
-            {'Pubky Protocol'}
+            {ui('pubkyProtocol')}
           </Link>
-          {` and was built by ${LEGAL_ENTITY_NAME} ©2026. All rights reserved.`}
+          {ui('andWasBuiltByLegalEntityName2026', { LEGAL_ENTITY_NAME: String(LEGAL_ENTITY_NAME) })}
         </FooterLinks>
         <HomeBrandFooter />
       </Container>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { POST_ROUTES } from '@/app/routes';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
 import { postJson } from '@/libs/api/client-request';
@@ -23,6 +24,7 @@ import type { UseReportPostReturn } from './useReportPost.types';
  * @returns Report state and handlers
  */
 export function useReportPost(postId: string): UseReportPostReturn {
+  const ui = useTranslations('useReportPost');
   const { currentUserPubky, userDetails } = useCurrentUserProfile();
   const parsedId = parseCompositeId(postId);
   const postUrl = `${window.location.origin}${POST_ROUTES.POST}/${parsedId.pubky}/${parsedId.id}`;
@@ -49,7 +51,7 @@ export function useReportPost(postId: string): UseReportPostReturn {
     if (!canSubmit) return;
 
     if (!currentUserPubky || !userDetails?.name) {
-      toast({ variant: 'error', description: 'Could not load profile' });
+      toast({ variant: 'error', description: ui('couldNotLoadProfile') });
       return;
     }
 
@@ -69,7 +71,7 @@ export function useReportPost(postId: string): UseReportPostReturn {
       Logger.error('Error submitting report:', err);
       toast({
         variant: 'error',
-        description: err instanceof Error ? err.message : 'Could not submit report. Try again.',
+        description: err instanceof Error ? err.message : ui('couldNotSubmitReportTryAgain'),
       });
     } finally {
       setIsSubmitting(false);

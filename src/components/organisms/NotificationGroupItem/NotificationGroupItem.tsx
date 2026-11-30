@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/atoms/Collapsible/Collapsible';
 import { Container } from '@/atoms/Container/Container';
@@ -57,6 +58,7 @@ export function NotificationGroupItem({
   isExpanded: expandedProp,
   onExpandedChange,
 }: NotificationGroupItemProps) {
+  const ui = useTranslations('NotificationGroupItem');
   const [ownExpanded, setOwnExpanded] = useState(false);
   const isExpanded = expandedProp ?? ownExpanded;
 
@@ -142,7 +144,7 @@ export function NotificationGroupItem({
           shouldRestoreFocusRef.current = document.activeElement === event.currentTarget;
         }}
       >
-        {isExpanded ? 'Hide' : 'Show'}
+        {isExpanded ? ui('hide') : ui('show')}
       </Button>
     </CollapsibleTrigger>
   );

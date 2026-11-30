@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { closeImageDialog$, imageDialogState$, imageUploadHandler$, saveImage$ } from '@mdxeditor/editor';
 import { useCellValues, usePublisher } from '@mdxeditor/gurx';
 import { Trash2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import {
@@ -198,6 +199,7 @@ function MediaDialogForm({
   onSave,
   onClose,
 }: MediaDialogFormProps) {
+  const ui = useTranslations('MarkdownEditorMediaDialog');
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [src, setSrc] = useState(initialSrc);
@@ -287,7 +289,7 @@ function MediaDialogForm({
       <DialogContent className="w-lg" hiddenTitle={title}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="sr-only">{`${title} dialog`}</DialogDescription>
+          <DialogDescription className="sr-only">{ui('titleDialog', { title: String(title) })}</DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit}>
@@ -391,11 +393,11 @@ function MediaDialogForm({
                 disabled={isSaving}
                 data-testid={`${testId}-cancel-button`}
               >
-                {'Cancel'}
+                {ui('cancel')}
               </Button>
               <Button type="submit" disabled={!canSave} data-testid={`${testId}-save-button`}>
                 {isSaving && <Spinner size="sm" className="mr-2" />}
-                {isSaving ? 'Uploading…' : 'Save'}
+                {isSaving ? ui('uploading') : ui('save')}
               </Button>
             </DialogFooter>
           </Container>

@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { LEGAL_ROUTES } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { FooterLinks } from '@/atoms/FooterLinks/FooterLinks';
@@ -16,14 +17,15 @@ export const HumanFooter = ({
   variant?: 'default' | 'inline';
   showBranding?: boolean;
 }) => {
+  const ui = useTranslations('HumanFooter');
   const isInline = variant === 'inline';
   const attribution = (
     <>
-      {'Pubky is powered by '}
+      {ui('pubkyIsPoweredBy') + ' '}
       <Link href={getPubkyProtocolLink()} target="_blank">
-        {'Pubky Protocol'}
+        {ui('pubkyProtocol')}
       </Link>
-      {` and was built by ${LEGAL_ENTITY_NAME} ©2026. All rights reserved.`}
+      {ui('andWasBuiltByLegalEntityName2026', { LEGAL_ENTITY_NAME: String(LEGAL_ENTITY_NAME) })}
     </>
   );
 
@@ -31,17 +33,17 @@ export const HumanFooter = ({
     <Container className={cn('flex-col gap-0 py-6')}>
       <FooterLinks className="[&_span_a]:no-underline">
         <span>
-          {isInline ? 'By joining, continuing, or creating a ' : 'By creating a '}
-          {'Pubky'}
-          {' account, you agree to the'}{' '}
+          {isInline ? ui('byJoiningContinuingOrCreatingA') + ' ' : ui('byCreatingA') + ' '}
+          {ui('pubky')}
+          {' ' + ui('accountYouAgreeToThe')}{' '}
           <Link href={LEGAL_ROUTES.TERMS_OF_USE} target="_blank">
-            {'Terms of Service'}
+            {ui('termsOfService')}
           </Link>
           ,{' '}
           <Link href={LEGAL_ROUTES.PRIVACY_POLICY} target="_blank">
-            {'Privacy Policy'}
+            {ui('privacyPolicy')}
           </Link>
-          {', and confirm you are'} <DialogAge />
+          {ui('andConfirmYouAre')} <DialogAge />
         </span>
         {isInline && <> {attribution}</>}
       </FooterLinks>

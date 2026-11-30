@@ -2,6 +2,7 @@
 
 import { useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { SETTINGS_ROUTES } from '@/app/routes';
 import { ProfileController } from '@/controllers/profile/profile';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
@@ -37,6 +38,7 @@ export interface UseProfileActionsProps {
  * @returns Action handlers
  */
 export function useProfileActions({ publicKey, link }: UseProfileActionsProps): ProfileActions {
+  const ui = useTranslations('useProfileActions');
   const router = useRouter();
   const { copyToClipboard } = useCopyToClipboard({ kind: 'pubky' });
   const { copyToClipboard: copyProfileLinkToClipboard } = useCopyToClipboard({
@@ -62,7 +64,7 @@ export function useProfileActions({ publicKey, link }: UseProfileActionsProps): 
     const currentUserPubky = useAuthStore.getState().currentUserPubky;
     if (!currentUserPubky) {
       Logger.error('No authenticated user found');
-      toast({ variant: 'error', description: 'Could not load profile. Try again.' });
+      toast({ variant: 'error', description: ui('couldNotLoadProfileTryAgain') });
       return;
     }
 
@@ -75,7 +77,7 @@ export function useProfileActions({ publicKey, link }: UseProfileActionsProps): 
       const isDeletedProfile = isAppError(error) && error.code === ClientErrorCode.GONE;
       toast({
         variant: 'error',
-        description: isDeletedProfile ? error.message : 'Could not update status. Try again.',
+        description: isDeletedProfile ? error.message : ui('couldNotUpdateStatusTryAgain'),
       });
     }
   };

@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { Flame, Home, Library, Search, Settings, Store, UserRoundPlus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES, isNavItemActive, SETTINGS_ROUTES } from '@/app/routes';
 import { Badge } from '@/atoms/Badge/Badge';
 import { Button } from '@/atoms/Button/Button';
@@ -31,6 +32,7 @@ export interface MobileFooterProps {
  * following pubky-app pattern.
  */
 export function MobileFooter({ className }: MobileFooterProps) {
+  const ui = useTranslations('MobileFooter');
   const pathname = usePathname();
   const isAuthenticated = useAuthStore((state) => Boolean(selectDisplayUserPubky(state)));
   const setShowSignInDialog = useAuthStore((state) => state.setShowSignInDialog);
@@ -51,32 +53,32 @@ export function MobileFooter({ className }: MobileFooterProps) {
     {
       href: APP_ROUTES.HOME,
       icon: Home,
-      label: 'Home',
+      label: ui('home'),
       isFeedRoute: true,
     },
     {
       href: APP_ROUTES.SEARCH,
       icon: Search,
-      label: 'Search',
+      label: ui('search'),
       isFeedRoute: true,
     },
     {
       href: APP_ROUTES.HOT,
       icon: Flame,
-      label: 'Hot',
+      label: ui('hot'),
     },
-    { href: APP_ROUTES.SHOP, icon: Store, label: 'Shop' },
+    { href: APP_ROUTES.SHOP, icon: Store, label: ui('shop') },
     {
       href: APP_ROUTES.COLLECTIONS,
       activePrefix: APP_ROUTES.COLLECTIONS,
       icon: Library,
-      label: 'Collections',
+      label: ui('collections'),
     },
     {
       href: SETTINGS_ROUTES.ACCOUNT,
       activePrefix: APP_ROUTES.SETTINGS,
       icon: Settings,
-      label: 'Settings',
+      label: ui('settings'),
     },
   ];
   const protectedNavHrefs = new Set<string>([SETTINGS_ROUTES.ACCOUNT]);
@@ -132,7 +134,7 @@ export function MobileFooter({ className }: MobileFooterProps) {
           <Link
             data-cy="footer-nav-profile-btn"
             href={APP_ROUTES.PROFILE}
-            aria-label={'Profile'}
+            aria-label={ui('profile')}
             className="relative shrink-0 rounded-full"
           >
             <AvatarWithFallback
@@ -141,7 +143,7 @@ export function MobileFooter({ className }: MobileFooterProps) {
               fallbackSeed={currentUserPubky || avatarName}
               size="lg"
               className="h-10 w-10 cursor-pointer sm:h-12 sm:w-12"
-              alt={'Profile'}
+              alt={ui('profile')}
             />
             {unreadNotifications > 0 && (
               <Badge
@@ -164,7 +166,7 @@ export function MobileFooter({ className }: MobileFooterProps) {
             variant="secondary"
             size="icon"
             className="size-10 items-center justify-center border bg-glass sm:size-12"
-            aria-label="Join Pubky"
+            aria-label={ui('joinPubky')}
             onClick={() => setShowSignInDialog(true)}
           >
             <UserRoundPlus className="size-6" />

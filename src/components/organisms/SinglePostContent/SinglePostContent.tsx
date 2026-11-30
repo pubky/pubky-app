@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Card } from '@/atoms/Card/Card';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
@@ -30,6 +31,7 @@ import type { SinglePostContentProps } from './SinglePostContent.types';
  * - Below: two columns with Replies timeline (larger) and Participants sidebar (smaller)
  */
 export function SinglePostContent({ postId, postDetails }: SinglePostContentProps) {
+  const ui = useTranslations('SinglePostContent');
   const visibility = usePostHeaderVisibility(postId);
   // The thread (replies, quick reply) of a contentless repost is the original's, for every viewer.
   const displayedPostId = getInteractionPostId(postId, visibility);
@@ -98,7 +100,9 @@ export function SinglePostContent({ postId, postDetails }: SinglePostContentProp
         <Container overrideDefaults className="mb-6 flex">
           {/* Left column - Replies thread with QuickReply directly below the parent post (larger) */}
           <Container className="mb-12 w-full min-w-0 flex-1 gap-0 overflow-hidden sm:mb-0">
-            {isArticle && <Typography className="text-2xl font-light text-muted-foreground">{'Replies'}</Typography>}
+            {isArticle && (
+              <Typography className="text-2xl font-light text-muted-foreground">{ui('replies')}</Typography>
+            )}
             <Container overrideDefaults className="ml-3">
               <ThreadTree key={displayedPostId} postId={displayedPostId} showQuickReply={canReply} />
             </Container>

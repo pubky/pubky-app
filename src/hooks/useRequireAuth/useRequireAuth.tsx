@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { AuthController } from '@/controllers/auth/auth';
 import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -13,6 +14,7 @@ const canActAsAccount = (state: AuthState): boolean =>
 
 /** Synchronous UI guards preserve browser activation; mutations await waitForAuth before changing data. */
 export function useRequireAuth(active = true, options?: UseRequireAuthOptions): UseRequireAuthResult {
+  const ui = useTranslations('useRequireAuth');
   const outlivesOwner = options?.outlivesOwner ?? false;
   const isAuthenticated = useAuthStore(canActAsAccount);
   const account = useAuthStore((state) => state.currentUserPubky);
@@ -42,7 +44,7 @@ export function useRequireAuth(active = true, options?: UseRequireAuthOptions): 
     )
       return undefined;
     if (state.restoreStatus === 'temporary-error') {
-      toast({ variant: 'error', description: 'Could not restore your session. Please try again.' });
+      toast({ variant: 'error', description: ui('couldNotRestoreYourSessionPleaseTryAgain') });
     } else state.setShowSignInDialog(true);
     return undefined;
   };
@@ -68,7 +70,7 @@ export function useRequireAuth(active = true, options?: UseRequireAuthOptions): 
       if (result === 'ready') return canActAsAccount(state);
       if (result === 'sign-in') state.setShowSignInDialog(true);
       else if (result === 'unavailable')
-        toast({ variant: 'error', description: 'Could not restore your session. Please try again.' });
+        toast({ variant: 'error', description: ui('couldNotRestoreYourSessionPleaseTryAgain') });
       return false;
     } finally {
       waiting.current.delete(actionKey);
