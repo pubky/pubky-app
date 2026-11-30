@@ -142,6 +142,27 @@ describe('useCopyToClipboard', () => {
     expect(mockCopyToClipboard).toHaveBeenCalledWith({ text: 'test text' });
   });
 
+  it('shows the complete public key that was written to the clipboard', async () => {
+    const pubky = 'pubky' + 'y'.repeat(52);
+    const { result } = renderHook(() => useCopyToClipboard({ kind: 'pubky' }));
+
+    await expect(result.current.copyToClipboard(pubky)).resolves.toBe(true);
+
+    expect(mockCopyToClipboard).toHaveBeenCalledWith({ text: pubky });
+    expect(toast).toHaveBeenCalledWith({ title: 'Pubky copied to clipboard', description: pubky });
+  });
+
+  it('keeps the copied value out of ordinary copy confirmations', async () => {
+    const { result } = renderHook(() => useCopyToClipboard({ successTitle: 'Link copied to clipboard' }));
+    await result.current.copyToClipboard('https://example.com');
+
+    expect(toast).toHaveBeenCalledWith({
+      variant: 'info',
+      title: 'Link copied to clipboard',
+      dismissButton: true,
+    });
+  });
+
   it('should resolve to false when copying fails', async () => {
     const error = new Error('clipboard failed');
     mockCopyToClipboard.mockRejectedValueOnce(error);
