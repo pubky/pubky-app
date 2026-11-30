@@ -1905,6 +1905,23 @@ describe('saved index in the runtime', () => {
     expect(b.runtime.status().savedIndex).toMatchObject({ appliedFiles: 1, refusedFiles: 0, error: null });
   });
 
+  it('reports the change of the files it starts from at once, with no debounce period to wait for', async () => {
+    const w = world();
+    await savedDevice(w);
+
+    const b = runtimeDevice(w);
+    b.hold();
+    const changes: StoreChange[] = [];
+    b.runtime.onChange((change) => changes.push(change));
+    b.runtime.start('alice');
+    await until(() => b.runtime.status().savedIndex?.appliedFiles === 1, 'the load');
+
+    expect(changes).toHaveLength(1);
+    expect(changes[0].seeds).toEqual(['alice']);
+    b.gate.open();
+    await b.synced();
+  });
+
   it('asks again for an index file answered 429 once the gate opens its route, and starts from it', async () => {
     const w = world();
     const a = await savedDevice(w);

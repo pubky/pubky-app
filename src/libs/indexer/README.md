@@ -172,7 +172,8 @@ before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
 | `maxVisitedUsers`, `maxLoosePosts`, `maxProfiles`, `maxFiles` | 50, 500, 500, 500 | social indexer: its `visitLimits` for users, posts, profiles and files                 |
 
 Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a resolved user asked again after 6 h, 8 lookups at
-once, a finished `ensure*` reused for 5 min, a visit unasked for a day ended, changes reported at most every 250 ms, a
+once, a finished `ensure*` reused for 5 min, a visit unasked for a day ended, changes reported at most every 250 ms
+(those of a load of the saved index, and of a fill once it ends, at once), a
 backfill at most every 30 s unless forced, and a backfill's restore check reused for 30 s.
 
 ## Saved index

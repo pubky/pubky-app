@@ -423,6 +423,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     if (currentLoad !== mine || found === null) return;
     currentLoad = null;
     landed(found);
+    // A new device's first screen comes from these files: its view is built now, not a debounce period later.
+    if (found.changed) flushNow();
     state = loadEnded(state, found.changed);
     pump();
     emitStatus();
