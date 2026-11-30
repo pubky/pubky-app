@@ -441,8 +441,9 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   /**
    * Starts fetching the files that crawls left to fetch, and with a scan due those any stored record lacks, once the
    * crawls no longer wait for the saved index: as soon as a crawl commits a record whose file comes later, beside that
-   * crawl and the ones that follow. Its requests queue with a scope sync's, behind a request someone waits for, and it commits each file
-   * as it arrives, so it never aborts a request, and only a stop or a step down aborts it. Whether it started.
+   * crawl and the ones that follow. Its requests queue with a scope sync's, behind a request someone waits for, and it
+   * commits each file as it arrives, so it never aborts a request, and only a stop or a step down aborts it. Whether it
+   * started.
    */
   function startFill(): boolean {
     if (filling !== null || loading || loadDue || !(scanDue || fillDue)) return false;
@@ -504,12 +505,13 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
    * Reads the saved index beside the crawls, which wait for it until it lands or `loadWaitMs` passes: a healthy folder
    * answers well within it, so a new device's first page comes from the files without a crawl, and a folder that hangs
    * or fails holds nothing up past it. The files only speed things up: a load that lands after a crawl merges with it.
+   * Only a start's first sync waits: after it the store holds what a crawl reads, so a load read again waits for none.
    */
   function startLoad(current: string): void {
     loadDue = false;
-    loading = true;
+    loading = lastSyncAt === null;
     const load: Promise<void> = loadIndex(current).then((applied) => {
-      cancelWait();
+      cancelWait?.();
       if (loadingIndex !== load) return;
       loadingIndex = null;
       loading = false;
@@ -519,12 +521,14 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       afterCrawl();
     });
     loadingIndex = load;
-    const cancelWait = schedule(() => {
-      if (loadingIndex !== load || !loading) return;
-      loading = false;
-      pump();
-      emitStatus();
-    }, options.loadWaitMs);
+    const cancelWait = !loading
+      ? null
+      : schedule(() => {
+          if (loadingIndex !== load || !loading) return;
+          loading = false;
+          pump();
+          emitStatus();
+        }, options.loadWaitMs);
   }
 
   /** The next request; `null` when none waits. */
