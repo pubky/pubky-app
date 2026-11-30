@@ -28,10 +28,13 @@ export const EditProfileHeader = () => {
   return (
     <PageHeader>
       <PageTitle size="large">
-        {ui('editYour')}{' '}
-        <Typography as="span" overrideDefaults className="text-brand">
-          {ui('profile')}
-        </Typography>
+        {ui.rich('title', {
+          accent: (text) => (
+            <Typography as="span" overrideDefaults className="text-brand">
+              {text}
+            </Typography>
+          ),
+        })}
       </PageTitle>
       <Container className="m-0 w-auto flex-col gap-4 md:flex-row md:items-center">
         <PageSubtitle>{ui('updateYourNameBioLinksAndAvatar')}</PageSubtitle>

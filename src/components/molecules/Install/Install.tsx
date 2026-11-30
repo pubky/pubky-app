@@ -27,8 +27,7 @@ export const InstallHeader = () => {
   return (
     <PageHeader>
       <PageTitle size="large">
-        {ui('pickYour') + ' '}
-        <span className="block text-brand md:inline">{ui('keychain')}</span>
+        {ui.rich('title', { accent: (text) => <span className="block text-brand md:inline">{text}</span> })}
       </PageTitle>
       <PageSubtitle>{ui('installAKeychainForYourIdentityKeys')}</PageSubtitle>
     </PageHeader>

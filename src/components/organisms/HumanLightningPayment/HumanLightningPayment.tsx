@@ -173,10 +173,13 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
     <React.Fragment>
       <PageHeader>
         <PageTitle size="large">
-          {isMobile ? ui('tapTo') + ' ' : ui('scanTo') + ' '}
-          <Typography as="span" overrideDefaults className="text-brand">
-            {ui('pay')}
-          </Typography>
+          {ui.rich(isMobile ? 'tapToPay' : 'scanToPay', {
+            accent: (text) => (
+              <Typography as="span" overrideDefaults className="text-brand">
+                {text}
+              </Typography>
+            ),
+          })}
         </PageTitle>
         <PageSubtitle>{ui('scanTheQrCodeWithYourFavoriteWallet')}</PageSubtitle>
       </PageHeader>

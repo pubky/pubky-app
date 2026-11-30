@@ -28,8 +28,7 @@ export const LogoutHeader = () => {
   return (
     <PageHeader>
       <PageTitle size="large">
-        {ui('seeYou') + ' '}
-        <span className="text-brand">{ui('soon')}</span>
+        {ui.rich('title', { accent: (text) => <span className="text-brand">{text}</span> })}
       </PageTitle>
       <PageSubtitle>{ui('youHaveSignedOut')}</PageSubtitle>
     </PageHeader>

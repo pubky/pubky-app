@@ -4,14 +4,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { DialogInlineTrigger } from '@/atoms/DialogInlineTrigger/DialogInlineTrigger';
 import { Typography } from '@/atoms/Typography/Typography';
 
-export function DialogAge() {
+export function DialogAge({ children }: { children?: React.ReactNode }) {
   const ui = useTranslations('DialogAge');
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <DialogInlineTrigger>{ui('over18YearsOld')}</DialogInlineTrigger>
+        <DialogInlineTrigger>{children ?? ui('over18YearsOld')}</DialogInlineTrigger>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-xl" hiddenTitle="Age minimum: 18">
+      <DialogContent className="sm:max-w-xl" hiddenTitle={ui('ageMinimum18')}>
         <DialogHeader className="pr-6">
           <DialogTitle>{ui('ageMinimum18')}</DialogTitle>
         </DialogHeader>

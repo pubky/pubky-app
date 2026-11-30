@@ -255,32 +255,10 @@
     "join": "Join"
   },
   "Home": {
-    "byJoiningContinuingOrCreatingA": "By joining, continuing, or creating a",
-    "pubky": "Pubky",
-    "accountYouAgreeToThe": "account, you agree to the",
-    "termsOfService": "Terms of Service",
-    "privacyPolicy": "Privacy Policy",
-    "andConfirmYouAre": ", and confirm you are",
-    "pubkyIsPoweredBy": "Pubky is powered by",
-    "pubkyProtocol": "Pubky Protocol",
     "synonym": "Synonym",
     "aTetherCompany": "a tether. company",
     "yourKeysYourContentYourRules": "Your keys, your content, your rules.",
-    "unlock": "Unlock",
-    "theWeb": "the web.",
-    "andWasBuiltByLegalEntityName2026": " and was built by {LEGAL_ENTITY_NAME} ©2026. All rights reserved."
-  },
-  "HumanFooter": {
-    "pubkyIsPoweredBy": "Pubky is powered by",
-    "pubkyProtocol": "Pubky Protocol",
-    "byJoiningContinuingOrCreatingA": "By joining, continuing, or creating a",
-    "byCreatingA": "By creating a",
-    "pubky": "Pubky",
-    "accountYouAgreeToThe": "account, you agree to the",
-    "termsOfService": "Terms of Service",
-    "privacyPolicy": "Privacy Policy",
-    "andConfirmYouAre": ", and confirm you are",
-    "andWasBuiltByLegalEntityName2026": " and was built by {LEGAL_ENTITY_NAME} ©2026. All rights reserved."
+    "title": "<accent>Unlock</accent> the web."
   },
   "HumanPhoneInputField": {
     "pubkyPhoneRepresentingPhoneNumberEntry": "Pubky phone representing phone number entry",
@@ -302,14 +280,13 @@
     "serviceTemporarilyUnavailable": "Service temporarily unavailable"
   },
   "Install": {
-    "pickYour": "Pick your",
-    "keychain": "keychain.",
     "installAKeychainForYourIdentityKeys": "Install a keychain for your identity keys.",
     "limePubkyKeyringRepresentingKeysYouControl": "Lime Pubky keyring representing keys you control",
     "inviteCodeApplied": "Invite code applied",
     "inviteCodeAlreadyUsed": "Invite code already used",
     "invalidInviteCode": "Invalid invite code",
-    "couldnTVerifyInviteCode": "Couldn't verify invite code"
+    "couldnTVerifyInviteCode": "Couldn't verify invite code",
+    "title": "Pick your <accent>keychain.</accent>"
   },
   "LockAccessLabel": {
     "myLockedContent": "My locked content",
@@ -326,8 +303,6 @@
   },
   "Logout": {
     "pubkyTag": "Pubky tag",
-    "seeYou": "See you",
-    "soon": "soon!",
     "youHaveSignedOut": "You have signed out.",
     "signingYouOut": "Signing you out...",
     "weReEndingYourSessionSecurely": "We're ending your session securely.",
@@ -336,7 +311,8 @@
     "backUpYourKeyBeforeSigningOut": "Back up your key before signing out",
     "yourRecoveryKeyIsOnlySavedInThis": "Your recovery key is only saved in this browser, and Pubky App signs in with Pubky Ring. Export it to Pubky Ring before you sign out. If you already have a backup, choose Done to confirm and sign out.",
     "yourAccountChanged": "Your account changed",
-    "signOutWasCanceledBecauseAnotherTabUpdated": "Sign-out was canceled because another tab updated your session."
+    "signOutWasCanceledBecauseAnotherTabUpdated": "Sign-out was canceled because another tab updated your session.",
+    "title": "See you <accent>soon!</accent>"
   },
   "InitializedMDXEditor": {
     "notEnoughSpaceLeftInTheArticleFor": "Not enough space left in the article for the file.",
@@ -855,9 +831,8 @@
     "selectedAvatarPreviewName": "Selected avatar preview: {name}"
   },
   "CreateProfileHeader": {
-    "createYour": "Create your",
-    "profile": "profile.",
-    "addYourNameBioLinksAndAvatar": "Add your name, bio, links, and avatar."
+    "addYourNameBioLinksAndAvatar": "Add your name, bio, links, and avatar.",
+    "title": "Create your <accent>profile.</accent>"
   },
   "CustomFeedDialog": {
     "recent": "Recent",
@@ -1111,9 +1086,8 @@
     "followAllLength": "Follow all ({length})"
   },
   "FollowBestMatchesHeader": {
-    "follow": "Follow",
-    "yourBestMatches": "your best matches.",
-    "addPeopleYouLikeToBuildYourFeed": "Add people you like to build your feed."
+    "addPeopleYouLikeToBuildYourFeed": "Add people you like to build your feed.",
+    "title": "Follow<accent> your best matches.</accent>"
   },
   "HotActiveUsers": {
     "activeUsers": "Active users",
@@ -1169,20 +1143,17 @@
     "newInvoice": "New invoice",
     "payNow": "Pay now",
     "bitcoinLogo": "Bitcoin logo",
-    "tapTo": "Tap to",
-    "scanTo": "Scan to",
-    "pay": "Pay.",
     "scanTheQrCodeWithYourFavoriteWallet": "Scan the QR code with your favorite wallet.",
     "bitcoinLightningPayment": "Bitcoin Lightning Payment",
     "back": "Back",
-    "copyInvoice": "Copy Invoice"
+    "copyInvoice": "Copy Invoice",
+    "tapToPay": "Tap to <accent>Pay.</accent>",
+    "scanToPay": "Scan to <accent>Pay.</accent>"
   },
   "HumanPhoneCode": {
     "verificationCodeValid": "Verification code valid",
     "verificationCodeInvalidTryAgain": "Verification Code Invalid. Try again.",
     "couldNotVerifyCodeTryAgainLater": "Could not verify code. Try again later.",
-    "enter": "Enter",
-    "code": "Code.",
     "pubkyPadlockRepresentingVerificationCode": "Pubky padlock representing verification code",
     "verificationCode": "Verification code",
     "itWasLikelySentBySmsWhatsappOr": "It was likely sent by SMS, WhatsApp, or Telegram.",
@@ -1190,23 +1161,21 @@
     "verifyCode": "Verify Code",
     "weSentA6DigitVerificationCodeTo": "We sent a 6-digit verification code to {phoneNumber}.",
     "enterTheCodeYouReceivedOnPhonenumber": "Enter the code you received on {phoneNumber}.",
-    "resendCodeResendtimerS": "Resend Code ({resendTimer}s)"
+    "resendCodeResendtimerS": "Resend Code ({resendTimer}s)",
+    "title": "Enter <accent>Code.</accent>"
   },
   "HumanPhoneInput": {
     "thisPhoneNumberCannotBeUsedForVerification": "This phone number cannot be used for verification.",
     "tooManyVerificationAttempts": "Too many verification attempts",
     "couldNotSendVerificationCodeTryAgainLater": "Could not send verification code. Try again later.",
     "phoneVerificationFailedTryAgain": "Phone verification failed. Try again.",
-    "enter": "Enter",
-    "phone": "Phone.",
     "weWillSendYouAVerificationCode": "We will send you a verification code.",
     "back": "Back",
     "sendCode": "Send Code",
-    "tooManyVerificationAttemptsRetryInRetryafterS": "Too many verification attempts. Retry in {retryAfter}s."
+    "tooManyVerificationAttemptsRetryInRetryafterS": "Too many verification attempts. Retry in {retryAfter}s.",
+    "title": "Enter <accent>Phone.</accent>"
   },
   "HumanSelection": {
-    "proveYouRe": "Prove you’re",
-    "notARobot": "not a robot.",
     "verifyToGet1gbOfStorageUsedFor": "Verify to get 1GB of storage, used for your posts, media, and your profile.",
     "pickVerificationMethod": "Pick verification method",
     "limePubkyGiftRepresentingAnInviteCode": "Lime Pubky gift representing an invite code",
@@ -1214,7 +1183,8 @@
     "askUsForAnInviteCode": "Ask us for an invite code",
     "devMode": "Dev Mode",
     "skip": "Skip",
-    "enterInviteCode": "Enter invite code"
+    "enterInviteCode": "Enter invite code",
+    "title": "Prove you’re <accent>not a robot.</accent>"
   },
   "IconPickerDialog": {
     "clearSearch": "Clear search",
@@ -1553,9 +1523,8 @@
     "selectedAvatarPreviewName": "Selected avatar preview: {name}"
   },
   "EditProfileHeader": {
-    "editYour": "Edit your",
-    "profile": "profile.",
-    "updateYourNameBioLinksAndAvatar": "Update your name, bio, links, and avatar."
+    "updateYourNameBioLinksAndAvatar": "Update your name, bio, links, and avatar.",
+    "title": "Edit your <accent>profile.</accent>"
   },
   "MutedUsersList": {
     "userUnmuted": "User unmuted",
@@ -1625,9 +1594,8 @@
     "selectedpopularcountSelected": " ({selectedPopularCount} selected)"
   },
   "TagsOfInterestHeader": {
-    "tagsOf": "Tags of",
-    "interest": "interest.",
-    "selectTopicsToGetSuggestionsOnWhoTo": "Select topics to get suggestions on who to follow."
+    "selectTopicsToGetSuggestionsOnWhoTo": "Select topics to get suggestions on who to follow.",
+    "title": "Tags of <accent>interest.</accent>"
   },
   "TermsOfService": {
     "termsAndConditionsText1": "TERMS AND CONDITIONS",
@@ -1913,16 +1881,7 @@
   "LandingFinalSection": {
     "enterThe": "Enter the",
     "freedomWeb": "freedom web",
-    "joinNow": "Join now",
-    "byCreatingA": "By creating a",
-    "pubky": "Pubky",
-    "accountYouAgreeToThe": "account, you agree to the",
-    "termsOfService": "Terms of Service",
-    "privacyPolicy": "Privacy Policy",
-    "andConfirmYouAre": ", and confirm you are",
-    "pubkyIsPoweredBy": "Pubky is powered by",
-    "pubkyProtocol": "Pubky Protocol",
-    "andWasBuiltByLegalEntityName2026": " and was built by {LEGAL_ENTITY_NAME} ©2026. All rights reserved."
+    "joinNow": "Join now"
   },
   "LandingFreedomSection": {
     "builtForFreedom": "Built for freedom",
@@ -2503,5 +2462,10 @@
     "bitkitButton": "Continue with Bitkit",
     "ringDescription": "Pubky Ring is a mobile keychain that enables you to securely authorize web services and apps.",
     "bitkitDescription": "Bitkit is a simple, yet powerful self‑custodial wallet, that also functions as keychain for the Pubky ecosystem."
+  },
+  "AccountLegalCopy": {
+    "creating": "By creating a Pubky account, you agree to the <terms>Terms of Service</terms>, <privacy>Privacy Policy</privacy>, and confirm you are <age>over 18 years old.</age>",
+    "joining": "By joining, continuing, or creating a Pubky account, you agree to the <terms>Terms of Service</terms>, <privacy>Privacy Policy</privacy>, and confirm you are <age>over 18 years old.</age>",
+    "attribution": "Pubky is powered by <protocol>Pubky Protocol</protocol> and was built by {entity} ©2026. All rights reserved."
   }
 }

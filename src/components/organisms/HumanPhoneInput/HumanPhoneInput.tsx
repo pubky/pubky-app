@@ -107,8 +107,7 @@ export const HumanPhoneInput = ({ onBack, onCodeSent, initialPhoneNumber }: Huma
     <React.Fragment>
       <PageHeader>
         <PageTitle size="large">
-          {ui('enter') + ' '}
-          <span className="text-brand">{ui('phone')}</span>
+          {ui.rich('title', { accent: (text) => <span className="text-brand">{text}</span> })}
         </PageTitle>
         <PageSubtitle>{ui('weWillSendYouAVerificationCode')}</PageSubtitle>
       </PageHeader>

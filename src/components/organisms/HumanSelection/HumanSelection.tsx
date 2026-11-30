@@ -22,8 +22,7 @@ export const HumanSelection = ({ onClick, onInviteCodeClick, onDevMode }: HumanS
     <React.Fragment>
       <PageHeader className="pt-0">
         <PageTitle size="large">
-          {ui('proveYouRe') + ' '}
-          <span className="block text-brand lg:inline">{ui('notARobot')}</span>
+          {ui.rich('title', { accent: (text) => <span className="block text-brand lg:inline">{text}</span> })}
         </PageTitle>
         <PageSubtitle>{ui('verifyToGet1gbOfStorageUsedFor')}</PageSubtitle>
       </PageHeader>

@@ -68,8 +68,7 @@ export const HumanPhoneCode = ({ phoneNumber, onBack, onSuccess }: HumanPhoneCod
     <React.Fragment>
       <PageHeader>
         <PageTitle size="large">
-          {ui('enter') + ' '}
-          <span className="text-brand">{ui('code')}</span>
+          {ui.rich('title', { accent: (text) => <span className="text-brand">{text}</span> })}
         </PageTitle>
         <PageSubtitle>{ui('weSentA6DigitVerificationCodeTo', { phoneNumber: String(phoneNumber) })}</PageSubtitle>
       </PageHeader>

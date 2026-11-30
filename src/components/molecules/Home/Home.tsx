@@ -2,20 +2,18 @@
 
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { APP_ROUTES, LEGAL_ROUTES } from '@/app/routes';
+import { APP_ROUTES } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { FooterLinks } from '@/atoms/FooterLinks/FooterLinks';
 import { Heading } from '@/atoms/Heading/Heading';
 import { Image } from '@/atoms/Image/Image';
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
-import { getPubkyProtocolLink } from '@/config/externalLinks';
-import { LEGAL_ENTITY_NAME } from '@/config/legal';
 import { useJoinRoute } from '@/hooks/useJoinRoute/useJoinRoute';
 import { usePassportAuth } from '@/hooks/usePassportAuth/usePassportAuth';
 import { usePassportEligibility } from '@/hooks/usePassportEligibility/usePassportEligibility';
 import { cn } from '@/libs/utils/utils';
-import { DialogAge } from '@/organisms/DialogAge/DialogAge';
+import { AccountAgreement, PubkyAttribution } from '@/molecules/HumanFooter/AccountLegalCopy';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { LANDING_NEXT_SECTION_ID } from '@/templates/Public/Landing/Landing.constants';
 import { ActionButtons } from '../ActionButtons/ActionButtons';
@@ -58,19 +56,10 @@ export const HomeActions = () => {
 };
 
 export const HomeFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => {
-  const ui = useTranslations('Home');
   return (
     <Container className={cn('flex-1 flex-col items-start justify-end gap-1', className)} {...props}>
       <FooterLinks className="[&_a]:no-underline">
-        {ui('byJoiningContinuingOrCreatingA') + ' '}
-        {ui('pubky')}
-        {' ' + ui('accountYouAgreeToThe')} <Link href={LEGAL_ROUTES.TERMS_OF_USE}>{ui('termsOfService')}</Link>,{' '}
-        <Link href={LEGAL_ROUTES.PRIVACY_POLICY}>{ui('privacyPolicy')}</Link>
-        {ui('andConfirmYouAre')} <DialogAge /> {ui('pubkyIsPoweredBy') + ' '}
-        <Link href={getPubkyProtocolLink()} target="_blank" className="font-semibold">
-          {ui('pubkyProtocol')}
-        </Link>
-        {ui('andWasBuiltByLegalEntityName2026', { LEGAL_ENTITY_NAME: String(LEGAL_ENTITY_NAME) })}
+        <AccountAgreement joining /> <PubkyAttribution linkClassName="font-semibold" />
       </FooterLinks>
       <Container className="mt-2 flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
         <HomeBrandFooter />
@@ -121,9 +110,14 @@ export const HomePageHeading = () => {
   const ui = useTranslations('Home');
   return (
     <Heading level={1} size="2xl" className="lg:max-xl:text-[104px]">
-      <span className="text-brand">{ui('unlock')}</span>
-      <br />
-      {' ' + ui('theWeb')}
+      {ui.rich('title', {
+        accent: (text) => (
+          <>
+            <span className="text-brand">{text}</span>
+            <br />
+          </>
+        ),
+      })}
     </Heading>
   );
 };

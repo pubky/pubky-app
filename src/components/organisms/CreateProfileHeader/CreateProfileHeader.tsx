@@ -26,8 +26,7 @@ export const CreateProfileHeader = () => {
   return (
     <PageHeader>
       <PageTitle size="large">
-        {ui('createYour') + ' '}
-        <span className="text-brand">{ui('profile')}</span>
+        {ui.rich('title', { accent: (text) => <span className="text-brand">{text}</span> })}
       </PageTitle>
       <Container className="m-0 w-auto flex-col gap-4 md:flex-row md:items-center">
         <PageSubtitle>{ui('addYourNameBioLinksAndAvatar')}</PageSubtitle>

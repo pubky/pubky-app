@@ -3,20 +3,16 @@
 import { useRouter } from 'next/navigation';
 import { UserRoundPlus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { LEGAL_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { FooterLinks } from '@/atoms/FooterLinks/FooterLinks';
 import { Heading } from '@/atoms/Heading/Heading';
-import { Link } from '@/atoms/Link/Link';
-import { getPubkyProtocolLink } from '@/config/externalLinks';
 import { CONTENT_GUTTER_CLASS } from '@/config/layoutClasses';
-import { LEGAL_ENTITY_NAME } from '@/config/legal';
 import { useJoinRoute } from '@/hooks/useJoinRoute/useJoinRoute';
 import { cn } from '@/libs/utils/utils';
 import { HomeBrandFooter } from '@/molecules/Home/Home';
+import { AccountAgreement, PubkyAttribution } from '@/molecules/HumanFooter/AccountLegalCopy';
 import { Logo } from '@/molecules/Logo/Logo';
-import { DialogAge } from '@/organisms/DialogAge/DialogAge';
 import { LANDING_FINAL_SECTION_ID } from './Landing.constants';
 
 export function LandingFinalSection() {
@@ -44,16 +40,7 @@ export function LandingFinalSection() {
         </Button>
         <Logo noLink width={151} height={50} />
         <FooterLinks className="max-w-xl text-center [&_a]:no-underline">
-          {ui('byCreatingA') + ' '}
-          {ui('pubky')}
-          {' ' + ui('accountYouAgreeToThe')} <Link href={LEGAL_ROUTES.TERMS_OF_USE}>{ui('termsOfService')}</Link>,{' '}
-          <Link href={LEGAL_ROUTES.PRIVACY_POLICY}>{ui('privacyPolicy')}</Link>
-          {ui('andConfirmYouAre')} <DialogAge />{' '}
-          {ui('pubkyIsPoweredBy') + ' '}
-          <Link href={getPubkyProtocolLink()} target="_blank" className="font-semibold">
-            {ui('pubkyProtocol')}
-          </Link>
-          {ui('andWasBuiltByLegalEntityName2026', { LEGAL_ENTITY_NAME: String(LEGAL_ENTITY_NAME) })}
+          <AccountAgreement /> <PubkyAttribution linkClassName="font-semibold" />
         </FooterLinks>
         <HomeBrandFooter />
       </Container>

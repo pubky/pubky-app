@@ -10,8 +10,7 @@ export const TagsOfInterestHeader = () => {
       <PageTitle size="large">
         {/* Space lives inside the span: a trailing space on the text node would end up
             as trailing whitespace in snapshot files and trip `git diff --check`. */}
-        {ui('tagsOf')}
-        <span className="text-brand">{' ' + ui('interest')}</span>
+        {ui.rich('title', { accent: (text) => <span className="text-brand">{text}</span> })}
       </PageTitle>
       <PageSubtitle>{ui('selectTopicsToGetSuggestionsOnWhoTo')}</PageSubtitle>
     </PageHeader>
