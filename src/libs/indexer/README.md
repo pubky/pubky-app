@@ -198,16 +198,16 @@ stored from there, the crawl reading the rest. Marks the store's log already hol
 it whose event the store holds, and for a homeserver never read, the mark the files give when they give one; when they
 give several, each is verified. A save writes the delta of what the writer's base lacks (`savedIndex.known.ts`), less a
 head grown with no event. A fold, when the delta passes 48 KB, its oldest change is a day old or the folder has no
-`hot`, takes the WebDAV lock on `hot` (30 s, refreshed every 10 s while held, as every lock a fold takes), takes in
-`hot`, every other delta and the packs of a layout it replaces, or every pack listed when `hot` is gone, writes each
-pack whose authors changed under its own lock (all of them after a reshard or without `hot`), then `hot`, then deletes
-the packs of the replaced layout and deltas of writers silent for 30 days. A fold writes the store's members alone. A
-file is written only once its own parser reads it back. A pack the directory does not name stays: it holds nothing the
-named ones lack. A file the listing shows, or a `hot` the last load found, that reads 404 stops the fold, and a delta's
-generation is stored before the delta is written. A fold that cannot finish writes the delta instead and never
-overwrites a file it cannot read. Over the 200 MB budget each pack is trimmed to its share, data first, then windowed
-history, farthest hop first; the graph is never trimmed. Unsealed, the files are plain gzip under `/priv`: the
-homeserver's operator can read them and write runs every device of the user trusts.
+`hot`, takes the WebDAV lock on `hot` (30 s, refreshed every 10 s, as every lock a fold takes), takes in `hot`, the
+packs of unfolded deltas' graphs (all listed without `hot`), every other delta and the packs of a layout it replaces,
+writes each pack whose authors changed under its own lock (all of them after a reshard or without `hot`), then `hot`,
+naming folded only the deltas those files hold whole, then deletes the packs of the replaced layout and the folded
+deltas of writers silent for 30 days. A fold writes the store's members alone. A file is written only once its own
+parser reads it back. A pack the directory does not name stays: it holds nothing the named ones lack. A file the listing
+shows, or a `hot` the last load found, that reads 404 stops the fold, and a delta's generation is stored before the
+delta is written. A fold that cannot finish writes the delta instead and never overwrites a file it cannot read. Over
+the 200 MB budget each pack is trimmed to its share, data first, then windowed history, farthest hop first; the graph is
+never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's operator can read them and plant runs.
 
 ## What it needs from a homeserver
 
@@ -237,8 +237,8 @@ homeserver's operator can read them and write runs every device of the user trus
   left, and a first lookup that gets a stale packet takes it.
 - A key that publishes no packet, such as a follow of a key nobody uses, counts as unresolved for good: answers over a
   scope that reaches one say `syncing`.
-- A saved file's runs under a mark no check proves, or of a full group above what is stored, stay out, and a fold then
-  writes the folder without them: work lost, which the crawl reads again where it can.
+- A pack's or `hot`'s runs under a mark no check proves stay out, and a fold writes the folder without them. A delta a
+  fold left a run of out stays unfolded: its writer sends it again, a gone writer's for good.
 - A `render` file that can never be its record is fetched once more by the fill before it leaves the list.
 - Records of a user's homeserver before a move stay stored unfetched: nothing evicts them.
 - A member who leaves is forgotten: one who comes back, as after a move to a homeserver that failed, is read again

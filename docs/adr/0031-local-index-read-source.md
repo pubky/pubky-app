@@ -136,7 +136,9 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   those, so another device's stale file never brings back someone this device's sync dropped; a new device takes the
   files' members until its first sync. A store keeps a follow list whole from the start or not at all: a file's newest
   part of one whose start the store lacks, the rest in a pack not landed yet, stays out, and the sync reads that list
-  itself. The files are not encrypted: the library seals them with
+  itself. A fold takes such a part in after the packs it joins, and counts another device's delta as folded only once
+  the files it wrote hold all of it, so no device stops sending what the folder lacks. The files are not encrypted:
+  the library seals them with
   `createIndexSealer` when given a key, and the app gives none. The SDK can deliver path-scoped content keys
   (`EncryptionKeys.deriveCryptoKeyForPath`) for scopes granted with the `e` action in a signed approval; sealing means
   requesting `e` on that path in every grant, keeping the key for the session, and passing the sealer to the indexer.

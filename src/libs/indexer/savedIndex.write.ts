@@ -14,9 +14,9 @@ import {
 import { evictBelow } from './merge';
 import type { Applied, Checks } from './savedIndex.apply';
 import { newChecks } from './savedIndex.apply';
-import { knownOf, type KnownScopes, knowsAll, unknownRuns } from './savedIndex.known';
+import { holdsRange, knownOf, type KnownScopes, knowsAll, unknownRuns } from './savedIndex.known';
 import { bucketOf, deltaPath, hotPath, packPath, type SavedState } from './savedIndex.layout';
-import { scopeId } from './store.helpers';
+import { fullGroupsOf, scopeId } from './store.helpers';
 import type { HomeserverState, IndexStore, ScopeKey, ScopesExport, UserHomeserver } from './store.types';
 import { buildTimeTable, cursorAt } from './timeTable';
 import type { IndexFileLock, IndexFiles } from './transport.types';
@@ -29,6 +29,8 @@ const MICROS_PER_MS = BigInt(1000);
 const HOT_MIN_RECORDS = 20;
 /** With packs, `hot` keeps the activity of hops 0 and 1 back to the time of their newest this many dated records. */
 const HOT_DATED_RECORDS = 100;
+/** The part of a `hot` that holds the whole index, before a fold names what it folded. */
+const WHOLE_HOT: Extract<IndexFilePart, { kind: 'hot' }> = { kind: 'hot', shards: 0, folded: [], packs: [], cut: [] };
 /** Lifetime asked for a lock. */
 const LOCK_SECONDS = 30;
 
@@ -98,6 +100,7 @@ export function createWriter<D>(params: WriterContext<D>) {
   const { isHot, isDeltaAt, isPackOf, applyFiles } = params;
   const groups = domain.groups.map(({ id }) => id);
   const windowGroups = new Set(domain.groups.filter(({ history }) => history === 'window').map(({ id }) => id));
+  const fullGroups = fullGroupsOf(domain.groups);
 
   /**
    * Runs `work` holding the lock on `path`, refreshed every `lockRefreshMs` for as long as it runs, then released. A
@@ -123,11 +126,16 @@ export function createWriter<D>(params: WriterContext<D>) {
 
   /**
    * Applies files a fold takes in, the store's change announced as a load's is: one whose runs are left for later stops
-   * the fold, which would overwrite them.
+   * the fold, which would overwrite them. The runs that went in.
    */
-  async function takeIn(models: readonly IndexFileModel<D>[], checks: Checks, base?: KnownScopes): Promise<void> {
-    const { pending } = await applyFiles(models, checks, base);
+  async function takeIn(
+    models: readonly IndexFileModel<D>[],
+    checks: Checks,
+    base?: KnownScopes,
+  ): Promise<ReadonlySet<Run<D>>> {
+    const { applied, pending } = await applyFiles(models, checks, base);
     if (pending.length > 0) throw new FoldRefused('a file the fold takes in could not be checked');
+    return new Set(applied.flatMap(({ runs }) => runs));
   }
 
   /**
@@ -374,13 +382,14 @@ export function createWriter<D>(params: WriterContext<D>) {
   }
 
   /**
-   * One fold, holding the lock on `hot` throughout so folds of the folder run one at a time. Takes in `hot` and every
-   * other writer's delta, writes each pack their authors fall in under its own lock, then
-   * `hot`, then deletes what no file needs. The new base is what the files it wrote hold of each scope as read for
-   * them, and what it took in of the others: whatever a commit adds after those reads goes into the next delta. `null`
-   * when another writer folds. A file that reads as missing while the listing shows it, or `hot` while this device
-   * found it before (`hotKnown`), is one it cannot read. The only packs it deletes are those of a layout it replaced,
-   * each taken in and every bucket of the new layout written: a 404 says nothing of what the folder holds.
+   * One fold, holding the lock on `hot` throughout so folds of the folder run one at a time. Takes in `hot`, the packs
+   * of the graphs the deltas not folded yet hold, then every other writer's delta, writes each pack their authors fall
+   * in under its own lock, then `hot`, then deletes what no file needs. The new base is what the files it wrote hold of
+   * each scope as read for them, and what it took in of the others: whatever a commit adds after those reads goes into
+   * the next delta. `null` when another writer folds. A file that reads as missing while the listing shows it, or `hot`
+   * while this device found it before (`hotKnown`), is one it cannot read. The only packs it deletes are those of a
+   * layout it replaced, each taken in and every bucket of the new layout written: a 404 says nothing of what the folder
+   * holds.
    */
   async function fold(state: SavedState, hotKnown: boolean): Promise<SavedState | null> {
     const f = await folderPath();
@@ -402,16 +411,43 @@ export function createWriter<D>(params: WriterContext<D>) {
         const previous = hot === 'missing' ? null : hot.model;
         const part = previous?.part.kind === 'hot' ? previous.part : null;
         const shared: KnownScopes = { ...state.base };
-        await takeIn([...(previous === null ? [] : [previous]), ...deltas.map(({ model }) => model)], checks, shared);
-
         const folded = new Map((part?.folded ?? []).map(({ writer: who, gen }): [string, number] => [who, gen]));
+        const unfolded = deltas.filter(
+          ({ model }) => model.part.kind === 'delta' && model.part.gen > (folded.get(model.writer) ?? 0),
+        );
+        const shards = part?.shards ?? 0;
+        /** Takes in a pack; one the listing shows that it cannot read stops the fold, which would lose what it holds. */
+        const takeInPack = async (path: string) => {
+          const [size, bucket] = path.slice(`${f}p/`.length).split('/').map(Number);
+          const old = await readFile(path, isPackOf(size, bucket));
+          if (typeof old === 'object') await takeIn([old.model], checks, shared);
+          else if (old !== 'missing' || listed.has(path)) throw new FoldRefused(path);
+        };
+        if (previous !== null) await takeIn([previous], checks, shared);
+        // The packs go in before the deltas, so a delta's newer part of a graph joins the older part a pack holds.
+        // Without `hot`, the packs the listing shows are all the folder holds besides the deltas, and the fold rewrites
+        // every pack. With `hot`, a pack it does not name holds nothing the named ones lack, and stays.
+        const before =
+          previous === null
+            ? listing.filter((path) => path.startsWith(`${f}p/`))
+            : shards === 0
+              ? []
+              : unfolded.flatMap(({ model }) =>
+                  model.runs
+                    .filter(({ group }) => fullGroups.has(group))
+                    .map(({ author }) => packPath(f, shards, bucketOf(author, shards))),
+                );
+        const taken = new Set(before);
+        for (const path of taken) await takeInPack(path);
+        const kept = await takeIn(
+          deltas.map(({ model }) => model),
+          checks,
+          shared,
+        );
+
         const ms = await memberScopes();
         const touched = new Set<string>();
-        for (const { model } of deltas) {
-          if (model.part.kind === 'delta' && model.part.gen > (folded.get(model.writer) ?? 0)) {
-            for (const { author } of model.runs) touched.add(author);
-          }
-        }
+        for (const { model } of unfolded) for (const { author } of model.runs) touched.add(author);
         // A pack is rewritten for what its authors hold that it lacks, entries: a sync moves every head, and a range
         // grown with no event in it waits for the next write of the pack.
         const glance = await store.exportScopes(ms.scopes, { runs: false });
@@ -422,20 +458,8 @@ export function createWriter<D>(params: WriterContext<D>) {
           if (runs.some(({ entries }) => entries.length > 0)) touched.add(scope.author);
         }
 
-        const shards = part?.shards ?? 0;
-        /** Takes in a pack; one the listing shows that it cannot read stops the fold, which would lose what it holds. */
-        const takeInPack = async (path: string) => {
-          const [size, bucket] = path.slice(`${f}p/`.length).split('/').map(Number);
-          const old = await readFile(path, isPackOf(size, bucket));
-          if (typeof old === 'object') await takeIn([old.model], checks, shared);
-          else if (old !== 'missing' || listed.has(path)) throw new FoldRefused(path);
-        };
-        // Without `hot`, the packs the listing shows are all the folder holds besides the deltas: they go in before
-        // anything is written from the store, and the fold rewrites every pack. With `hot`, a pack it does not name holds
-        // nothing the named ones lack, and stays.
-        if (previous === null) for (const path of listing) if (path.startsWith(`${f}p/`)) await takeInPack(path);
         const hotBytes = hot === 'missing' ? 0 : hot.bytes;
-        const whole = shards === 0 ? await hotOf(ms, { kind: 'hot', shards: 0, folded: [], packs: [], cut: [] }) : null;
+        const whole = shards === 0 ? await hotOf(ms, WHOLE_HOT) : null;
         const wholeBytes = whole === null ? null : (await encodeIndexFile(whole.model)).length;
         const next = shardsAfter(shards, wholeBytes, part?.packs ?? [], hotBytes);
         const reshard = next !== shards;
@@ -445,8 +469,10 @@ export function createWriter<D>(params: WriterContext<D>) {
         );
         /** The packs of the layout this fold replaces, taken in first, deleted once `hot` names the new ones. */
         const replaced = reshard ? Array.from({ length: shards }, (_, bucket) => packPath(f, shards, bucket)) : [];
-        for (const path of replaced) await takeInPack(path);
+        for (const path of replaced) if (!taken.has(path)) await takeInPack(path);
         const base: KnownScopes = {};
+        /** Per scope, what the files this fold writes hold. */
+        const holds: KnownScopes = {};
         for (const scope of ms.scopes) {
           const known = shared[scopeId(scope)];
           if (known !== undefined) base[scopeId(scope)] = known;
@@ -461,13 +487,20 @@ export function createWriter<D>(params: WriterContext<D>) {
             const written = await foldPack(packPath(f, next, bucket), next, bucket, ms, share, shared, checks, listed);
             directory.set(bucket, written.pack);
             Object.assign(base, written.known);
+            Object.assign(holds, written.known);
           }
         }
+        const wholeHot = next === 0 ? (whole ?? (await hotOf(ms, WHOLE_HOT))) : null;
+        if (wholeHot !== null && wholeHot.known !== null) Object.assign(holds, wholeHot.known);
 
-        for (const { model } of deltas) {
-          if (model.part.kind === 'delta')
-            folded.set(model.writer, Math.max(folded.get(model.writer) ?? 0, model.part.gen));
+        // A delta is folded only once the files written here hold all of it: each run went in, and a file written holds
+        // its range. Its writer then counts it as shared; until then it sends it again.
+        for (const { model } of unfolded) {
+          if (model.part.kind !== 'delta') continue;
+          if (model.runs.every((run) => kept.has(run) && holdsRange(holds[scopeId(run)], run)))
+            folded.set(model.writer, model.part.gen);
         }
+        // Its own delta came from this store, which the files are written from.
         if (state.gen > 0) folded.set(writer, Math.max(folded.get(writer) ?? 0, state.gen));
         const hotPart: Extract<IndexFilePart, { kind: 'hot' }> = {
           kind: 'hot',
@@ -479,9 +512,7 @@ export function createWriter<D>(params: WriterContext<D>) {
           cut: [],
         };
         const written =
-          next === 0 && whole !== null
-            ? { ...whole, model: { ...whole.model, part: hotPart } }
-            : await hotOf(ms, hotPart);
+          wholeHot !== null ? { ...wholeHot, model: { ...wholeHot.model, part: hotPart } } : await hotOf(ms, hotPart);
         const { model } = written;
         await writeFile(hotPath(f), model, next === 0 ? params.budget - limits.deltaMaxBytes * writers : null, hotLock);
         if (written.known !== null) Object.assign(base, written.known);

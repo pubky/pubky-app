@@ -2704,6 +2704,67 @@ describe('saved index and who is served', () => {
     expect(sent.map(({ tail }) => tail)).toEqual([CURSOR_ZERO]);
   });
 
+  it('folds another device’s newer part of a graph onto the part a pack holds, and it stays in the folder', async () => {
+    const w = world({ alice: 2, bob: 3, carol: 4 }, 60);
+    const limits = { ...PACKED, hotMaxBytes: 1000, packSplitBytes: 100_000 };
+    // a is a tab whose last good sync read bob's graph before b's fold read it further.
+    const a = device(w, 'wa', { limits });
+    await a.sync();
+    w.network.put('bob', `${FOLLOWS}u0`);
+    const b = device(w, 'wb', { limits });
+    await b.sync();
+    expect(await b.flush()).toBe('folded');
+    expect((await decoded(w.files, hotPath(FOLDER))).runs.some((run) => scopeId(run) === scopeId(BOB_GRAPH))).toBe(
+      false,
+    );
+    // bob follows alice, a follow only b's delta holds, above the part of bob's graph the pack holds.
+    w.network.put('bob', `${FOLLOWS}alice`);
+    await b.sync();
+    expect(await b.flush(false)).toBe('delta');
+    const part = (await decoded(w.files, deltaPath(FOLDER, 'wb'))).runs.find(
+      (run) => scopeId(run) === scopeId(BOB_GRAPH),
+    );
+    expect(part?.tail).toBeGreaterThan(CURSOR_ZERO);
+
+    w.clock.now += 1;
+    expect(await a.flush()).toBe('folded');
+    expect((await decoded(w.files, hotPath(FOLDER))).part).toMatchObject({ folded: [{ writer: 'wb', gen: 1 }] });
+
+    // b loads, takes its delta as folded, and writes another one of something else.
+    b.restart();
+    await b.load();
+    w.network.putJson('carol', postPath(HOUR_MS / 2), { text: 'carol new' });
+    await b.sync();
+    expect(await b.flush(false)).toBe('delta');
+    const next = (await decoded(w.files, deltaPath(FOLDER, 'wb'))).runs;
+    expect(next.some((run) => scopeId(run) === scopeId(BOB_GRAPH))).toBe(false);
+
+    const c = device(w, 'wc', { limits });
+    await c.load();
+    expect([...(await served(c.store, 'bob', 'hs1', GRAPH))]).toEqual([...w.network.liveOf('bob', [FOLLOWS])]);
+  });
+
+  it('marks folded no delta whose runs the files it wrote do not all hold', async () => {
+    const w = world();
+    // b synced while alice followed bob: its delta names bob and carol, whom a drops before it folds.
+    const b = device(w, 'wb');
+    await b.sync();
+    expect(await b.flush(false)).toBe('delta');
+    const a = device(w, 'wa', { limits: { deltaFoldBytes: 0 } });
+    await a.sync();
+    w.network.del('alice', `${FOLLOWS}bob`);
+    await a.sync();
+
+    expect(await a.flush()).toBe('folded');
+
+    expect((await decoded(w.files, hotPath(FOLDER))).part).toMatchObject({ folded: [] });
+    // b's next load does not rebase: its next delta, of what `hot` changed, still holds all it sent.
+    b.restart();
+    await b.loadFirst();
+    expect(await b.flush(false)).toBe('delta');
+    expect(authorsOf((await decoded(w.files, deltaPath(FOLDER, 'wb'))).runs)).toEqual(USERS);
+  });
+
   it('announces what a fold’s take-in changed, a restore’s drop as forgotten', async () => {
     const w = world();
     // Posts deleted, which a rebuilt log no longer holds: its cursors restart lower.

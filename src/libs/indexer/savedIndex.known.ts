@@ -63,6 +63,10 @@ export function withApplied(known: Known | undefined, epoch: Epoch, stamp: numbe
   return { ...known, epoch, also: [...known.also, stamp].slice(-ALSO_MAX), ranges: encoded(coverage) };
 }
 
+/** Whether what is known holds the whole range of a run. */
+export const holdsRange = (known: Known | undefined, { tail, head }: Range): boolean =>
+  known !== undefined && rangesOf(known).some((range) => range.tail <= tail && head <= range.head);
+
 /** The later of two knowns of a scope: the newer epoch, or under one epoch the higher stamp. */
 function laterOf(a: Known | undefined, b: Known | undefined): Known | undefined {
   if (a === undefined || b === undefined) return a ?? b;
