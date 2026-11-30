@@ -40,7 +40,16 @@ import {
   SYNC_INTERVAL_MS,
 } from './runtime.types';
 import { createSavedIndex, type LoadOutcome, type SavedIndexLimits } from './savedIndex';
-import { bucketOf, deltaPath, fitToBudget, folderOf, hotPath, packPath, stateKey } from './savedIndex.layout';
+import {
+  bucketOf,
+  deltaPath,
+  fitToBudget,
+  folderOf,
+  hotPath,
+  packPath,
+  parseState,
+  stateKey,
+} from './savedIndex.layout';
 import { scopeId } from './store.helpers';
 import type { HighWater, IndexStore, MarkVerdict, ScopeKey } from './store.types';
 import type { IndexerTransport, IndexFiles, ReadEventsRequest } from './transport.types';
@@ -275,6 +284,32 @@ async function deltaMarks(w: World): Promise<string[]> {
 const PACKED = { hotMaxBytes: 1500, firstShards: 2, packSplitBytes: 1200, packMergeBytes: 10, deltaFoldBytes: 0 };
 
 type Device = ReturnType<typeof device>;
+
+/**
+ * A folded folder, and a delta holding bob's history older than the window, which only a backfill reads: no crawl
+ * brings it to another device.
+ */
+async function backfilledFolder() {
+  const network = new FakeNetwork().addHomeserver('hs1');
+  const w = { network, clock: { now: NOW }, files: network.indexFiles };
+  network.indexFiles.now = () => w.clock.now;
+  for (const user of USERS) network.addUser(user, 'hs1');
+  // Older than the window, written first: the window stops above them.
+  for (const user of USERS) network.putJson(user, postPath(41 * DAY_MS), { text: `${user} older` });
+  for (let i = 0; i < 5; i += 1) network.putJson('bob', postPath(40 * DAY_MS - i * HOUR_MS), { text: `old ${i}` });
+  network.put('alice', `${FOLLOWS}bob`);
+  network.put('bob', `${FOLLOWS}carol`);
+  for (const user of USERS) network.putJson(user, postPath(HOUR_MS), { text: `${user} recent` });
+  const recent = device(w, 'wa');
+  await recent.sync();
+  expect(await recent.flush()).toBe('folded');
+  const scope = { author: 'bob', homeserver: 'hs1', group: ACTIVITY };
+  const before = await recent.store.readCoverage(scope);
+  expect(await recent.crawler.backfill('bob', ACTIVITY, 5)).toMatchObject({ tail: CURSOR_ZERO });
+  expect(await recent.store.readCoverage(scope)).not.toEqual(before);
+  expect(await recent.flush(false)).toBe('delta');
+  return { w, recent, scope };
+}
 type LoadOrder = 'hot first' | 'deltas first';
 
 /**
@@ -874,6 +909,43 @@ describe('saved index folder', () => {
     });
   });
 
+  it('folds truthfully over a crawl that committed between `hot` and the deltas, keeping another device’s delta', async () => {
+    const { w, recent, scope } = await backfilledFolder();
+    const b = device(w, 'wb', { limits: { deltaFoldBytes: 0 } });
+    await b.loadHot();
+    w.network.putJson('carol', postPath(HOUR_MS / 2), { text: 'carol new' });
+    await b.sync();
+    await b.loadDeltas();
+    await b.loadPacks();
+    expect(await b.flush()).toBe('folded');
+
+    await expectTruthful(b.store, w.network, 'the folding device');
+    const hot = await decoded(w.files, hotPath(FOLDER));
+    const kept = mergeRuns(hot.runs.filter((run) => scopeId(run) === scopeId(scope))).coverage;
+    expect(kept).toEqual(await recent.store.readCoverage(scope));
+    const fresh = device(w, 'wf');
+    await fresh.load();
+    await expectTruthful(fresh.store, w.network, 'a new device');
+    expect(await servedAll(fresh.store, USERS)).toEqual(await servedAll(b.store, USERS));
+  });
+
+  it('applies every delta again at the next start after a close between `hot` and the deltas, the base claiming none', async () => {
+    const { w, recent, scope } = await backfilledFolder();
+    const b = device(w, 'wb');
+    await b.loadHot();
+    // The tab closes here.
+    const state = async () => parseState((await b.store.readMeta?.(stateKey('alice'))) ?? null);
+    const claimed = (await state()).base[scopeId(scope)]?.ranges ?? [];
+    expect(claimed.some(([tail]) => BigInt(tail) === CURSOR_ZERO)).toBe(false);
+
+    b.restart();
+    expect(await b.loadFirst()).toMatchObject({ applied: 2, pending: 0 });
+    await b.loadPacks();
+    expect(await b.store.readCoverage(scope)).toEqual(await recent.store.readCoverage(scope));
+    expect(await servedAll(b.store, USERS)).toEqual(await servedAll(recent.store, USERS));
+    await expectTruthful(b.store, w.network, 'loaded again');
+  });
+
   it('checks the same marks whichever lands first, `hot` or the deltas, each once', async () => {
     await expectSameEitherOrder(async (files) => {
       const w = world(undefined, 30);
@@ -1313,25 +1385,7 @@ describe('saved index folder', () => {
   });
 
   it('shares history a backfill read below the head, which another device then loads', async () => {
-    const network = new FakeNetwork().addHomeserver('hs1');
-    const w = { network, clock: { now: NOW }, files: network.indexFiles };
-    network.indexFiles.now = () => w.clock.now;
-    for (const user of USERS) network.addUser(user, 'hs1');
-    // Older than the window, written first: the window stops above them.
-    for (const user of USERS) network.putJson(user, postPath(41 * DAY_MS), { text: `${user} older` });
-    for (let i = 0; i < 5; i += 1) network.putJson('bob', postPath(40 * DAY_MS - i * HOUR_MS), { text: `old ${i}` });
-    network.put('alice', `${FOLLOWS}bob`);
-    network.put('bob', `${FOLLOWS}carol`);
-    for (const user of USERS) network.putJson(user, postPath(HOUR_MS), { text: `${user} recent` });
-    const recent = device(w, 'wa');
-    await recent.sync();
-    expect(await recent.flush()).toBe('folded');
-    const scope = { author: 'bob', homeserver: 'hs1', group: ACTIVITY };
-    const before = await recent.store.readCoverage(scope);
-    expect(await recent.crawler.backfill('bob', ACTIVITY, 5)).toMatchObject({ tail: CURSOR_ZERO });
-    expect(await recent.store.readCoverage(scope)).not.toEqual(before);
-
-    expect(await recent.flush(false)).toBe('delta');
+    const { w, recent, scope } = await backfilledFolder();
     const b = device(w, 'wb');
     await b.load();
     expect(await b.store.readCoverage(scope)).toEqual(await recent.store.readCoverage(scope));
