@@ -1,7 +1,7 @@
 import type { Schedule } from './concurrency';
 import type { Domain } from './domain.types';
 import type { Cursor } from './indexer.types';
-import type { HighWater, IndexStore, ScopeKey } from './store.types';
+import type { HighWater, IndexStore, MarkVerdict, ScopeKey } from './store.types';
 import type { IndexerTransport, IndexFiles } from './transport.types';
 
 export interface CrawlerOptions {
@@ -96,8 +96,8 @@ export interface SyncOutcome {
 }
 
 export interface LeavesOutcome extends SyncOutcome {
-  /** Per leaf, in the order given: the error that refused it, `null` for one that was synced. */
-  refused: (Error | null)[];
+  /** Per leaf, in the order given: the error that kept it from syncing, `null` for one that was synced. */
+  errors: (Error | null)[];
 }
 
 export interface SyncResult extends SyncOutcome {
@@ -195,11 +195,10 @@ export interface Crawler {
    */
   indexFilesOf(user: string, files: IndexFiles, timeoutMs: number, signal?: AbortSignal): IndexFiles;
   /**
-   * Whether the homeserver's live log holds the mark's event at its cursor, as the restore check reads it: one
-   * background stream read, a second when the first comes back empty; `null` when the answers prove neither, and
-   * rejects when the homeserver cannot be read.
+   * Verifies the mark as the restore check does: one background stream read, a second when the first comes back
+   * empty. Rejects when the homeserver cannot be read.
    */
-  markHolds(homeserver: string, mark: HighWater, signal?: AbortSignal): Promise<boolean | null>;
+  verifyMark(homeserver: string, mark: HighWater, signal?: AbortSignal): Promise<MarkVerdict>;
   stats(): CrawlerStats;
   /** Calls `listener` with fresh stats after every change. Returns the unsubscribe function. */
   subscribe(listener: (stats: CrawlerStats) => void): () => void;

@@ -496,7 +496,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }],
       };
 
-      expect(await store.commit(stale)).toEqual({ refused: true, stamp: null });
+      expect(await store.commit(stale)).toEqual({ stale: true, stamp: null });
 
       await expectScopeOf(store, META, []);
       await expectScopeOf(store, hs2, [runOf(0, 2, hs2)]);
@@ -506,12 +506,12 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       expect(await store.readScopeMembers('alice')).toEqual(new Map());
 
       const current = { ...stale, readAt: [{ homeserver: 'hs1', epoch: 'r5.a' }], deleteHomeservers: [] };
-      expect(await store.commit(current)).toMatchObject({ refused: false, stamp: expect.any(Number) });
+      expect(await store.commit(current)).toMatchObject({ stale: false, stamp: expect.any(Number) });
       await expectScopeOf(store, META, [runOf(2, 4)]);
       expect((await store.readHomeserverState('hs1')).highWater).toEqual(mark(4, 'alice'));
       // Taken, though it changed no scope: what it holds is in the store already.
       expect(await store.commit({ readAt: current.readAt, applyRuns: [runOf(2, 4)] })).toEqual({
-        refused: false,
+        stale: false,
         stamp: null,
       });
     });

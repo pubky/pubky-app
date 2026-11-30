@@ -475,7 +475,7 @@ describe('createSocialIndexer', () => {
     await second.whenSynced();
     const answer = await second.request({ url: FOLLOWING, method: 'GET' });
 
-    expect(second.status().savedIndex).toMatchObject({ loadedFiles: 1, error: null });
+    expect(second.status().savedIndex).toMatchObject({ appliedFiles: 1, error: null });
     expect(answer.json).toMatchObject({ post_keys: [key(BRAN, image), key(CLEO, quote), key(BRAN, repost)] });
   });
 
@@ -805,7 +805,7 @@ describe('createSocialIndexer', () => {
     };
     const second = indexerOf(offline, createMemoryStore<SocialData>());
     second.start(ALICE);
-    await until(() => second.status().savedIndex?.loadedFiles === 1, 'the file to load');
+    await until(() => second.status().savedIndex?.appliedFiles === 1, 'the file to load');
     await time.advance(DEBOUNCE);
     await second.ready();
 

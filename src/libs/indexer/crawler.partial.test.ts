@@ -181,7 +181,7 @@ describe('syncLeaves', () => {
 
     expect(crawler.stats().lookups).toBe(1);
     expect(outcome.failedHomeservers).toEqual([]);
-    expect(outcome.refused.map((error) => error instanceof InvalidIndexInputError)).toEqual([false, false, true]);
+    expect(outcome.errors.map((error) => error instanceof InvalidIndexInputError)).toEqual([false, false, true]);
     expect(await servedData(store, 'carol', 'hs1', 'post:first')).toEqual(new Map([[first, { text: 'first' }]]));
     expect(await servedData(store, 'carol', 'hs1', 'post:second')).toEqual(new Map([[second, { text: 'second' }]]));
 

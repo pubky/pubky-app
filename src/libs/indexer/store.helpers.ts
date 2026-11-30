@@ -161,16 +161,16 @@ export const deletedState = (current: Readonly<HomeserverState>, epoch: Epoch): 
 });
 
 /** Every name of the homeserver's stored log, its epoch first; none for a homeserver never read. */
-export const namesOf = (state: Readonly<HomeserverState>): Epoch[] =>
+export const logNames = (state: Readonly<HomeserverState>): Epoch[] =>
   state.epoch === NO_EPOCH ? [] : [state.epoch, ...state.aliases];
 
 /** Whether `epoch` names the stored log, or, for `NO_EPOCH`, whether the homeserver was never read. */
-export const names = (state: Readonly<HomeserverState>, epoch: Epoch): boolean =>
+export const isLogName = (state: Readonly<HomeserverState>, epoch: Epoch): boolean =>
   epoch === state.epoch || (epoch !== NO_EPOCH && state.aliases.includes(epoch));
 
 /** The state once `epoch` names its log too: the newest name is the epoch, the others its aliases. */
 export function joinedState(current: Readonly<HomeserverState>, epoch: Epoch): HomeserverState {
-  const all = [...new Set([...namesOf(current), epoch])];
+  const all = [...new Set([...logNames(current), epoch])];
   const newest = newestEpoch(all);
   return { ...current, epoch: newest, aliases: all.filter((name) => name !== newest) };
 }
@@ -179,7 +179,7 @@ export function joinedState(current: Readonly<HomeserverState>, epoch: Epoch): H
 export const readsCurrent = (
   readAt: readonly ReadAt[] | undefined,
   current: (homeserver: string) => Readonly<HomeserverState>,
-) => (readAt ?? []).every(({ homeserver, epoch }) => names(current(homeserver), epoch));
+) => (readAt ?? []).every(({ homeserver, epoch }) => isLogName(current(homeserver), epoch));
 
 /** An empty export, to fill. */
 export const emptyExport = <D>(): ScopesExport<D> => ({

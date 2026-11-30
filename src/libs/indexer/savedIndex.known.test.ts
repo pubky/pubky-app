@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Run } from './indexer.types';
 import { createMemoryStore } from './memoryStore';
-import { holds, knownOf, unknownRuns, withApplied } from './savedIndex.known';
+import { knownOf, knowsAll, unknownRuns, withApplied } from './savedIndex.known';
 import { c, META, type Payload, rec, runWith } from './store.contract';
 
 const bare = (path: string, cursor: number) => ({ kind: 'record' as const, path, cursor: c(cursor) });
@@ -21,7 +21,7 @@ describe('what a writer knows the saved files hold', () => {
   it('lacks only the part above the known head where only the top grew', async () => {
     const { known, read } = await sharedAfter([[runWith(0, 10, [rec('a', 4)])], [runWith(10, 20, [rec('b', 15)])]]);
 
-    expect(holds(known, read, META)).toBe(false);
+    expect(knowsAll(known, read, META)).toBe(false);
     expect(unknownRuns(known, read, META).runs).toEqual([runWith(10, 20, [rec('b', 15)])]);
   });
 
@@ -50,6 +50,6 @@ describe('what a writer knows the saved files hold', () => {
     const unknown = unknownRuns(applied, after, META);
     expect(unknown.runs).toEqual([]);
     expect(unknown.compacted).toEqual({ ...applied, stamp, also: [] });
-    expect(holds(unknown.compacted, after, META)).toBe(true);
+    expect(knowsAll(unknown.compacted, after, META)).toBe(true);
   });
 });

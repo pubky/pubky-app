@@ -98,7 +98,7 @@ export interface WindowReads {
 
 export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
   const { store, domain, now, options, windowGroups, ready, syncGroup, commitRuns } = deps;
-  const { reader, guard, bodyOf, attachBodies } = deps.requests;
+  const { reader, tryHomeserver, bodyOf, attachBodies } = deps.requests;
   /** Each homeserver's clock table, built again once the operation read more dated writes of it. */
   const tables = new WeakMap<TimeSample[], { size: number; table: TimeSample[] }>();
   function tableOf(ctx: OperationContext, homeserver: string): TimeSample[] {
@@ -126,7 +126,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
    */
   async function syncWindow(ctx: OperationContext, homeserver: string, users: readonly string[]) {
     if (windowGroups.length === 0 || !(await ready(ctx, homeserver))) return;
-    await guard(ctx, homeserver, async () => {
+    await tryHomeserver(ctx, homeserver, async () => {
       for (const group of windowGroups) {
         const startMs = windowStartMs();
         const forward: string[] = [];
@@ -403,7 +403,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
    */
   async function syncNewest(ctx: OperationContext, homeserver: string, users: readonly string[]) {
     if (windowGroups.length === 0 || !(await ready(ctx, homeserver))) return;
-    await guard(ctx, homeserver, async () => {
+    await tryHomeserver(ctx, homeserver, async () => {
       for (const group of windowGroups) {
         for (const user of users) {
           const scope = { author: user, homeserver, group: group.id };

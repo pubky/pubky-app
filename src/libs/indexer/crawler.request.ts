@@ -48,7 +48,7 @@ export interface RequestDeps<D> {
 /** How the crawler asks homeservers: each request retried, each failure kept to its homeserver. */
 export interface Requests<D> {
   reader(ctx: OperationContext, homeserver: string, paths: string[], limit: number): ReadPage;
-  guard(ctx: OperationContext, homeserver: string, work: () => Promise<void>): Promise<boolean>;
+  tryHomeserver(ctx: OperationContext, homeserver: string, work: () => Promise<void>): Promise<boolean>;
   bodyOf(ctx: OperationContext, homeserver: string, author: string, record: RecordEntry<D>): Promise<D | null>;
   attachBodies(ctx: OperationContext, runs: readonly Run<D>[]): Promise<void>;
   /**
@@ -147,8 +147,8 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     };
   }
 
-  /** Runs `work` for one homeserver. A failure marks it failed for this operation instead of throwing. */
-  async function guard(ctx: OperationContext, homeserver: string, work: () => Promise<void>): Promise<boolean> {
+  /** Runs `work` for one homeserver, whether it succeeded: a failure marks it failed for this operation. */
+  async function tryHomeserver(ctx: OperationContext, homeserver: string, work: () => Promise<void>): Promise<boolean> {
     try {
       await work();
       return true;
@@ -222,5 +222,5 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     }
   }
 
-  return { reader, guard, bodyOf, attachBodies, send };
+  return { reader, tryHomeserver, bodyOf, attachBodies, send };
 }

@@ -38,7 +38,7 @@ export interface Fill<D> {
 
 export function createFill<D>(deps: FillDeps<D>): Fill<D> {
   const { store, domain, now, options, markFailed, commit } = deps;
-  const { guard, bodyOf } = deps.requests;
+  const { tryHomeserver, bodyOf } = deps.requests;
 
   /**
    * Records stored without the file they need, by scope id then path, each with the epoch of the read that stored it.
@@ -159,7 +159,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
           }
         }
       };
-      await guard(ctx, homeserver, async () => {
+      await tryHomeserver(ctx, homeserver, async () => {
         await Promise.all(Array.from({ length: options.homeserverConcurrency }, worker));
       });
     }

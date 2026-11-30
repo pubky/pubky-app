@@ -150,7 +150,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   let saving: Promise<void> | null = null;
   /** The saved index of the current seed, made on first use; `null` for a store that keeps no meta values. */
   let savedIndex: Promise<SavedIndex | null> | null = null;
-  let saved: SavedIndexStatus = { loadedFiles: 0, ignoredFiles: 0, pendingFiles: 0, lastSavedAt: null, error: null };
+  let saved: SavedIndexStatus = { appliedFiles: 0, refusedFiles: 0, pendingFiles: 0, lastSavedAt: null, error: null };
   let nextId = 0;
   const waitingFor = new Set<string>();
   /** This tab's requests sent to the crawling tab, by id. */
@@ -277,7 +277,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
             budget: FILE_BUDGET_BYTES,
             expiryMs: WRITER_EXPIRY_MS,
             sealer: options.sealer,
-            markHolds: (homeserver, mark) => crawler.markHolds(homeserver, mark, signal),
+            verifyMark: (homeserver, mark) => crawler.verifyMark(homeserver, mark, signal),
           }),
     );
     return savedIndex;
@@ -297,8 +297,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       if (controller !== run) return false;
       saved = {
         ...saved,
-        loadedFiles: outcome.loaded,
-        ignoredFiles: outcome.ignored,
+        appliedFiles: outcome.applied,
+        refusedFiles: outcome.refused,
         pendingFiles: outcome.pending,
         error: null,
       };
@@ -328,11 +328,11 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     try {
       const outcome = await index.loadPacks(announce);
       if (controller !== run) return;
-      const { loadedFiles, ignoredFiles, pendingFiles } = saved;
+      const { appliedFiles, refusedFiles, pendingFiles } = saved;
       saved = {
         ...saved,
-        loadedFiles: loadedFiles + outcome.loaded,
-        ignoredFiles: ignoredFiles + outcome.ignored,
+        appliedFiles: appliedFiles + outcome.applied,
+        refusedFiles: refusedFiles + outcome.refused,
         pendingFiles: pendingFiles + outcome.pending,
       };
       if (outcome.pending > 0) loadAgain = true;
@@ -422,9 +422,9 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   async function executeLeaves(tasks: Task<QueuedRequest>[], signal: AbortSignal): Promise<void> {
     const leaves = tasks.flatMap(({ request }) => (request.kind === 'leaf' ? [request.leaf] : []));
     try {
-      const { refused } = await crawler.syncLeaves(leaves, signal);
+      const { errors } = await crawler.syncLeaves(leaves, signal);
       tasks.forEach((task, i) => {
-        const error = refused[i];
+        const error = errors[i];
         if (error === null) task.resolve();
         else task.reject(error);
       });
@@ -876,7 +876,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       dirty = false;
       lastSaveAt = null;
       savedIndex = null;
-      saved = { loadedFiles: 0, ignoredFiles: 0, pendingFiles: 0, lastSavedAt: null, error: null };
+      saved = { appliedFiles: 0, refusedFiles: 0, pendingFiles: 0, lastSavedAt: null, error: null };
       shared = next === null ? null : coordination;
       if (shared !== null) unsubscribe = shared.subscribe(onMessage);
       if (next !== null) readStoredAsOf(next);

@@ -130,8 +130,8 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   stamp: the tag guards read a stamp as proof that the snapshot holds every event before it, and `asOf` is not that,
   since a homeserver that failed or backed off during the sync, and anything loaded on demand, can be older.
 - **Visibility.** With `local` among the sources the privacy settings page shows the index's live status (state,
-  users per hop, homeservers found and failed, request counts, last sync, first sync, saved index files loaded,
-  pending and ignored) and a sync
+  users per hop, homeservers found and failed, request counts, last sync, first sync, saved index files applied,
+  pending and refused) and a sync
   button. Sidebar rankings and suggestions answered by the index (hot tags, active users, who to follow) carry an
   "In your network" hint, decided by the sources and the session rather than per response (`useLocalScopeHint`).
   Counts that range over reverse edges carry the same hint without changing layout: a tooltip on the number

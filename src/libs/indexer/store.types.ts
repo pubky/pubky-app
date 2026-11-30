@@ -23,6 +23,12 @@ export interface MarkEvent {
  * The newest event seen on a homeserver. A homeserver deletes no event, so its log holds this event at this cursor
  * for good, unless the log went back, a restore or a rebuild: then the cursor names another event or none.
  */
+/**
+ * What verifying a mark found: the live log `holds` its event, `refuted` when another event or none sits where it
+ * must, `unanswered` when the answers prove neither.
+ */
+export type MarkVerdict = 'holds' | 'refuted' | 'unanswered';
+
 export interface HighWater {
   cursor: Cursor;
   author: string;
@@ -131,7 +137,8 @@ export interface StoreBatch<D> {
 
 /** What a `commit` did. */
 export interface Committed {
-  refused: boolean;
+  /** An epoch the batch read under no longer names its log: nothing changed. */
+  stale: boolean;
   stamp: number | null;
 }
 
@@ -185,7 +192,7 @@ export interface IndexStore<D> {
   /** An empty map for a seed never written. */
   readScopeMembers(seed: string): Promise<Map<string, number>>;
   /**
-   * `refused` when an epoch of `readAt` no longer named its log, so the batch changed nothing; else the stamp the
+   * `stale` when an epoch of `readAt` no longer named its log, so the batch changed nothing; else the stamp the
    * commit gave the scopes it changed (`ScopesExport.stamps`), `null` when it changed none.
    */
   commit(batch: StoreBatch<D>): Promise<Committed>;

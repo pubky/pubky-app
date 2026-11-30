@@ -1,7 +1,7 @@
 import { addRange } from './coverage';
 import { compareEpochs, type Epoch, NO_EPOCH } from './epoch';
 import type { Coverage, Range, Run } from './indexer.types';
-import { names, scopeId, scopeOf } from './store.helpers';
+import { isLogName, scopeId, scopeOf } from './store.helpers';
 import type { ScopeKey, ScopesExport } from './store.types';
 
 // What a writer knows the saved files hold of each scope, in the terms of its own store: the store stamps every entry
@@ -38,7 +38,7 @@ const epochIn = <D>(read: ScopesExport<D>, scope: ScopeKey) =>
 /** Whether what is known was read from the log the scope's homeserver holds as read, under any of its names. */
 const sameLog = <D>(known: Known, read: ScopesExport<D>, scope: ScopeKey) => {
   const state = read.homeservers.get(scope.homeserver);
-  return state === undefined ? known.epoch === NO_EPOCH : names(state, known.epoch);
+  return state === undefined ? known.epoch === NO_EPOCH : isLogName(state, known.epoch);
 };
 
 /** All of the scope as read, what a file written from this read holds; `undefined` for a scope without coverage. */
@@ -50,7 +50,7 @@ export function knownOf<D>(read: ScopesExport<D>, scope: ScopeKey): Known | unde
 }
 
 /** Whether nothing the store holds of the scope, as read, can lie outside what is known. */
-export function holds<D>(known: Known | undefined, read: ScopesExport<D>, scope: ScopeKey): boolean {
+export function knowsAll<D>(known: Known | undefined, read: ScopesExport<D>, scope: ScopeKey): boolean {
   const id = scopeId(scope);
   if (!read.coverage.has(id)) return true;
   return known !== undefined && sameLog(known, read, scope) && (read.stamps.get(id) ?? 0) <= known.stamp;

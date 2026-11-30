@@ -48,9 +48,9 @@ function statusRows(status: RuntimeStatus): Row[] {
   if (status.lastError) rows.push(['Last error', status.lastError.message]);
   if (savedIndex) {
     rows.push(['Saved index written', formatTime(savedIndex.lastSavedAt)]);
-    rows.push(['Saved index files loaded', String(savedIndex.loadedFiles)]);
+    rows.push(['Saved index files applied', String(savedIndex.appliedFiles)]);
     rows.push(['Saved index files pending', String(savedIndex.pendingFiles)]);
-    rows.push(['Saved index files ignored', String(savedIndex.ignoredFiles)]);
+    rows.push(['Saved index files refused', String(savedIndex.refusedFiles)]);
     if (savedIndex.error) rows.push(['Saved index error', savedIndex.error.message]);
   }
   return rows;

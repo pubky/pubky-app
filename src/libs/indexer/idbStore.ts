@@ -271,7 +271,7 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
       const read = await Promise.all((copy.readAt ?? []).map(({ homeserver }) => stateOfHomeserver(homeserver)));
       (copy.readAt ?? []).forEach(({ homeserver }, i) => states.set(homeserver, read[i]));
       if (!readsCurrent(copy.readAt, (homeserver) => states.get(homeserver) ?? EMPTY_HOMESERVER_STATE)) {
-        return { refused: true, stamp: null };
+        return { stale: true, stamp: null };
       }
       const stamp = Number((await meta.get(STAMP_KEY))?.value ?? '0') + 1;
       let stamped = false;
@@ -315,7 +315,7 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
       await scopeMembers.bulkPut(
         (copy.scopeMembers ?? []).map(({ seed, members }) => ({ seed, members: new Map(members) })),
       );
-      return { refused: false, stamp: stamped ? stamp : null };
+      return { stale: false, stamp: stamped ? stamp : null };
     });
   }
 

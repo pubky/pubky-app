@@ -232,11 +232,11 @@ describe('operations racing over one homeserver', () => {
       windowDays: 30,
       budget: Infinity,
       expiryMs: DAY_MS,
-      markHolds: crawler.markHolds,
+      verifyMark: crawler.verifyMark,
     }).load(() => undefined);
     await crawler.syncScope('alice');
 
-    expect(outcome).toMatchObject({ loaded: 0, ignored: 1 });
+    expect(outcome).toMatchObject({ applied: 0, refused: 1 });
     expect((await store.readHomeserverState('hs1')).highWater).toEqual(mark);
     expect((await store.readHomeserverState('hs1')).epoch).toBe(epoch);
     expect(await everything(store)).toEqual(before);

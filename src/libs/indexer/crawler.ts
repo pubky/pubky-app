@@ -40,8 +40,8 @@ import { HomeserverUnreachableError, IndexerError, InvalidIndexInputError } from
 import type { Cursor, Run } from './indexer.types';
 import { readForward } from './paging';
 import { foldEvents } from './run';
-import { isMarkEvent, isVerifiable, names, scopeOf } from './store.helpers';
-import type { HighWater, StoreBatch } from './store.types';
+import { isLogName, isMarkEvent, isVerifiable, scopeOf } from './store.helpers';
+import type { HighWater, MarkVerdict, StoreBatch } from './store.types';
 import type { IndexFiles } from './transport.types';
 
 /** A run changes what is served when it brings entries or does not extend the stored top range. */
@@ -132,7 +132,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     count,
     markFailed,
   });
-  const { reader, guard, attachBodies, send } = requests;
+  const { reader, tryHomeserver, attachBodies, send } = requests;
   const fill = createFill<D>({ store, domain, now, options, requests, markFailed, commit });
   const { syncWindow, syncNewest, readSlice } = createWindowReads<D>({
     store,
@@ -147,20 +147,20 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   });
 
   /**
-   * Whether the live log holds the mark's event at its cursor, `null` when the answers prove neither. A homeserver
+   * Whether the live log holds the mark's event at its cursor. A homeserver
    * deletes no event, so the first event of the mark's author at or above its cursor is the mark's own, and another
    * one there proves the log went back. An empty answer proves nothing: a stream ends after its last event the same
    * way it ends on a database error or a cut body. Then only the author's newest event lying below the cursor does.
    */
-  async function holdsMark(ctx: OperationContext, homeserver: string, mark: HighWater): Promise<boolean | null> {
-    if (!isVerifiable(mark)) return false;
+  async function verify(ctx: OperationContext, homeserver: string, mark: HighWater): Promise<MarkVerdict> {
+    if (!isVerifiable(mark)) return 'refuted';
     // The mark's own path too, in case it was read under other groups, so no later event of the author passes it.
     const read = reader(ctx, homeserver, [...new Set([...allPaths, mark.event.path])], 1);
     const below = mark.cursor - ONE;
     const [first] = await read([{ user: mark.author, cursor: below === CURSOR_ZERO ? null : below }], false);
-    if (first !== undefined) return isMarkEvent(first, mark);
+    if (first !== undefined) return isMarkEvent(first, mark) ? 'holds' : 'refuted';
     const [newest] = await read([{ user: mark.author, cursor: null }], true);
-    return newest !== undefined && newest.cursor < mark.cursor ? false : null;
+    return newest !== undefined && newest.cursor < mark.cursor ? 'refuted' : 'unanswered';
   }
 
   /**
@@ -170,9 +170,9 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
    */
   async function detectRestore(ctx: OperationContext, homeserver: string, highWater: HighWater | null) {
     if (highWater === null) return;
-    const holds = await holdsMark(ctx, homeserver, highWater);
-    if (holds === null) throw new HomeserverUnreachableError(homeserver);
-    if (holds) return;
+    const verdict = await verify(ctx, homeserver, highWater);
+    if (verdict === 'unanswered') throw new HomeserverUnreachableError(homeserver);
+    if (verdict === 'holds') return;
     const scopes = (await store.listScopes()).filter((scope) => scope.homeserver === homeserver);
     const epoch = restoreEpoch(ctx.epochs.get(homeserver) ?? NO_EPOCH, now());
     await commit({ ...readAtOf(ctx, homeserver), deleteHomeservers: [{ homeserver, epoch }] }, { scopes, seeds: [] });
@@ -184,8 +184,8 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     ctx.unsaved.delete(homeserver);
   }
 
-  const markHolds = (homeserver: string, mark: HighWater, signal?: AbortSignal) =>
-    holdsMark(contextOf(signal, 'background'), homeserver, mark);
+  const verifyMark = (homeserver: string, mark: HighWater, signal?: AbortSignal) =>
+    verify(contextOf(signal, 'background'), homeserver, mark);
 
   /** Whether the homeserver may be crawled now: not failed, not backing off, checked for a restore. */
   async function ready(ctx: OperationContext, homeserver: string): Promise<boolean> {
@@ -207,7 +207,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     if (check === undefined) {
       ctx.epochs.set(homeserver, state.epoch);
       ctx.clocks.set(homeserver, state.clock);
-      check = guard(ctx, homeserver, () => detectRestore(ctx, homeserver, state.highWater));
+      check = tryHomeserver(ctx, homeserver, () => detectRestore(ctx, homeserver, state.highWater));
       ctx.checked.set(homeserver, check);
     }
     return check;
@@ -267,7 +267,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
 
   async function syncFull(ctx: OperationContext, homeserver: string, users: readonly string[]) {
     if (!(await ready(ctx, homeserver))) return;
-    await guard(ctx, homeserver, async () => {
+    await tryHomeserver(ctx, homeserver, async () => {
       for (const group of fullGroups) await syncGroup(ctx, homeserver, group, users, fromHead);
     });
   }
@@ -440,8 +440,8 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   }
 
   async function syncLeaves(leaves: readonly LeafRequest[], signal?: AbortSignal): Promise<LeavesOutcome> {
-    const refused = leaves.map(leafError);
-    const valid = leaves.filter((_, i) => refused[i] === null);
+    const errors = leaves.map(leafError);
+    const valid = leaves.filter((_, i) => errors[i] === null);
     const ctx = contextOf(signal);
     const { homeserverOf, byHomeserver } = await resolveAll(ctx, [...new Set(valid.map(({ author }) => author))]);
     // One restore check per homeserver, before any leaf of it is read.
@@ -452,11 +452,11 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
         const homeserver = homeserverOf.get(author) ?? null;
         if (homeserver === null || !readable.has(homeserver)) return;
         const leaf: PathGroup = { id: group, paths: [...paths], history: 'full' };
-        await guard(ctx, homeserver, () => syncGroup(ctx, homeserver, leaf, [author], fromHead));
+        await tryHomeserver(ctx, homeserver, () => syncGroup(ctx, homeserver, leaf, [author], fromHead));
       }),
     );
     throwIfAborted(signal);
-    return { failedHomeservers: [...ctx.failed], refused };
+    return { failedHomeservers: [...ctx.failed], errors };
   }
 
   async function syncLeaf(leaf: LeafRequest, signal?: AbortSignal): Promise<SyncOutcome> {
@@ -477,7 +477,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     // step right after another shares its check: a restore found meanwhile moved the epoch, refusing what it read.
     const state = await store.readHomeserverState(homeserver);
     const shared = backfillChecks.get(homeserver);
-    const fresh = shared !== undefined && names(state, shared.epoch) && now() - shared.at < BACKFILL_CHECK_MS;
+    const fresh = shared !== undefined && isLogName(state, shared.epoch) && now() - shared.at < BACKFILL_CHECK_MS;
     if (fresh) {
       ctx.epochs.set(homeserver, shared.epoch);
       ctx.clocks.set(homeserver, state.clock);
@@ -527,7 +527,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
 
   return {
     indexFilesOf,
-    markHolds,
+    verifyMark,
     syncScope,
     backfill,
     syncUsers,

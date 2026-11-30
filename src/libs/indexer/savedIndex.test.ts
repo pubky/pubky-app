@@ -46,8 +46,8 @@ import {
   packPath,
   type SavedIndexLimits,
 } from './savedIndex';
-import { namesOf, scopeId } from './store.helpers';
-import type { HighWater, IndexStore, ScopeKey } from './store.types';
+import { logNames, scopeId } from './store.helpers';
+import type { HighWater, IndexStore, MarkVerdict, ScopeKey } from './store.types';
 import type { IndexerTransport, IndexFiles, ReadEventsRequest } from './transport.types';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -114,7 +114,7 @@ interface DeviceOptions {
   budget?: number;
   domain?: Domain<Post>;
   /** In place of the crawler's check of a mark. */
-  markHolds?: (homeserver: string, mark: HighWater) => Promise<boolean | null>;
+  verifyMark?: (homeserver: string, mark: HighWater) => Promise<MarkVerdict>;
 }
 
 /** One device: its store, a crawler, and its saved index, made again by `restart` as a new session does. */
@@ -142,7 +142,7 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
       expiryMs: 30 * DAY_MS,
       sealer: options.sealer,
       limits: options.limits,
-      markHolds: options.markHolds ?? crawler.markHolds,
+      verifyMark: options.verifyMark ?? crawler.verifyMark,
     });
   let saved = make();
   return {
@@ -155,8 +155,8 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
       const rest = await saved.loadPacks(() => undefined);
       return {
         ...first,
-        loaded: first.loaded + rest.loaded,
-        ignored: first.ignored + rest.ignored,
+        applied: first.applied + rest.applied,
+        refused: first.refused + rest.refused,
         pending: first.pending + rest.pending,
         packs: rest,
       };
@@ -287,7 +287,7 @@ describe('saved index folder', () => {
     const outcome = await b.load();
 
     expect(requestsSince(w.files, from).sort()).toEqual(['list d/', 'read d/wa', 'read hot']);
-    expect(outcome).toMatchObject({ loaded: 2, ignored: 0 });
+    expect(outcome).toMatchObject({ applied: 2, refused: 0 });
     expect(await everything(b.store)).toEqual(await everything(a.store));
     expect(await b.store.readScopeMembers('alice')).toEqual(await a.store.readScopeMembers('alice'));
     await expectTruthful(b.store, w.network, 'loaded');
@@ -588,7 +588,7 @@ describe('saved index folder', () => {
       budget: Infinity,
       expiryMs: 30 * DAY_MS,
       limits: PACKED,
-      markHolds: b.crawler.markHolds,
+      verifyMark: b.crawler.verifyMark,
     });
     const from = w.files.requests.length;
     await saved.load(() => undefined);
@@ -786,7 +786,7 @@ describe('saved index folder', () => {
     c.restart();
     await c.load();
     // Its own mark failed: it dropped the homeserver under a name of its own, joined to the one of the files.
-    expect(namesOf(await c.store.readHomeserverState('hs1'))).toContain(epoch);
+    expect(logNames(await c.store.readHomeserverState('hs1'))).toContain(epoch);
     await expectTruthful(c.store, w.network, 'the stale device');
     const fresh = device(w, 'wf');
     await fresh.load();
@@ -1153,8 +1153,8 @@ describe('saved index folder', () => {
 
     expect(fired).toBe(true);
     expect(await servedAll(inner, USERS)).toEqual(truthOf(w.network, USERS));
-    expect(outcome).toMatchObject({ loaded: 1, ignored: 0, pending: 0 });
-    expect(namesOf(await inner.readHomeserverState('hs1'))).toContain('c99.zz');
+    expect(outcome).toMatchObject({ applied: 1, refused: 0, pending: 0 });
+    expect(logNames(await inner.readHomeserverState('hs1'))).toContain('c99.zz');
   });
 
   it('counts a pack whose check could not be made as pending, and fetches it again at the next load', async () => {
@@ -1169,20 +1169,20 @@ describe('saved index folder', () => {
     let down = true;
     const b = device(w, 'wb', {
       limits: PACKED,
-      markHolds: async (homeserver, mark) => {
+      verifyMark: async (homeserver, mark) => {
         if (down) throw new HomeserverUnreachableError(homeserver);
-        return b.crawler.markHolds(homeserver, mark);
+        return b.crawler.verifyMark(homeserver, mark);
       },
     });
     await b.sync();
 
     const first = await b.load();
-    expect(first).toMatchObject({ loaded: 0, pending: 1 + packs.length });
+    expect(first).toMatchObject({ applied: 0, pending: 1 + packs.length });
     down = false;
     const from = w.files.requests.length;
     const again = await b.load();
 
-    expect(again).toMatchObject({ loaded: 1 + packs.length, pending: 0 });
+    expect(again).toMatchObject({ applied: 1 + packs.length, pending: 0 });
     expect(requestsSince(w.files, from).filter((request) => request.startsWith('read p/'))).toHaveLength(packs.length);
     expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
@@ -1264,9 +1264,9 @@ describe('saved index folder', () => {
     const asked: string[] = [];
     const b = device(w, 'wb', {
       limits: PACKED,
-      markHolds: async (homeserver, mark) => {
+      verifyMark: async (homeserver, mark) => {
         asked.push(`${mark.author} ${mark.cursor}`);
-        return b.crawler.markHolds(homeserver, mark);
+        return b.crawler.verifyMark(homeserver, mark);
       },
     });
     await b.sync();
@@ -1285,7 +1285,7 @@ describe('saved index folder', () => {
 
     const outcome = await b.load();
 
-    expect(outcome).toMatchObject({ loaded: 3 + packs.length, ignored: 0, pending: 0 });
+    expect(outcome).toMatchObject({ applied: 3 + packs.length, refused: 0, pending: 0 });
     // The marks of `hot` and of every pack are events b read: only the deltas' marks and b's own are asked, once.
     expect(asked.sort()).toEqual([`${own?.author} ${own?.cursor}`, ...(await deltaMarks(w))].sort());
     expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
@@ -1312,17 +1312,20 @@ describe('saved index folder', () => {
       domain: savedDomain,
       now: () => NOW,
     });
-    const b = device(w, 'wb', { limits: PACKED, markHolds: (homeserver, mark) => checks.markHolds(homeserver, mark) });
+    const b = device(w, 'wb', {
+      limits: PACKED,
+      verifyMark: (homeserver, mark) => checks.verifyMark(homeserver, mark),
+    });
     await b.sync();
     const state = await b.store.readHomeserverState('hs1');
     const before = await everything(b.store);
 
-    expect(await b.load()).toMatchObject({ loaded: 0, ignored: 0, pending: 1 + packs.length });
+    expect(await b.load()).toMatchObject({ applied: 0, refused: 0, pending: 1 + packs.length });
     expect(await b.store.readHomeserverState('hs1')).toEqual(state);
     expect(await everything(b.store)).toEqual(before);
     empty = false;
 
-    expect(await b.load()).toMatchObject({ loaded: 1 + packs.length, ignored: 0, pending: 0 });
+    expect(await b.load()).toMatchObject({ applied: 1 + packs.length, refused: 0, pending: 0 });
     expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
 
@@ -1345,7 +1348,7 @@ describe('saved index folder', () => {
       const before = await everything(b.store);
       const checks = readsOf(w.network);
 
-      expect(await b.load()).toMatchObject({ loaded: 0, ignored: 1, pending: 0 });
+      expect(await b.load()).toMatchObject({ applied: 0, refused: 1, pending: 0 });
       expect(checks.count).toBe(0);
       expect(await everything(b.store)).toEqual(before);
     }
@@ -1364,17 +1367,17 @@ describe('saved index folder', () => {
     await expect(decodeIndexFile(sealedHot)).rejects.toMatchObject({ code: 'malformed' });
 
     const b = device(w, 'wb', { sealer: createIndexSealer(key) });
-    expect(await b.load()).toMatchObject({ loaded: 2, ignored: 0 });
+    expect(await b.load()).toMatchObject({ applied: 2, refused: 0 });
     expect(await everything(b.store)).toEqual(await everything(a.store));
 
     const plain = device(w, 'wp', { limits: { deltaFoldBytes: 0 } });
-    expect(await plain.load()).toMatchObject({ loaded: 0, ignored: 2 });
+    expect(await plain.load()).toMatchObject({ applied: 0, refused: 2 });
     await plain.sync();
     expect(await plain.flush()).toBe('delta');
     expect(await w.files.read(hotPath(FOLDER))).toEqual(sealedHot);
 
     const other = device(w, 'wo', { sealer: createIndexSealer(new Uint8Array(32).fill(8)) });
-    expect(await other.load()).toMatchObject({ loaded: 0, ignored: 3 });
+    expect(await other.load()).toMatchObject({ applied: 0, refused: 3 });
 
     // A file moved to another path, and a corrupted one, do not open.
     await w.files.write(deltaPath(FOLDER, 'moved'), sealedHot);
@@ -1382,7 +1385,7 @@ describe('saved index folder', () => {
     delta[delta.length - 1] ^= 1;
     await w.files.write(deltaPath(FOLDER, 'wa'), delta);
     const c = device(w, 'wc', { sealer: createIndexSealer(key) });
-    expect(await c.load()).toMatchObject({ loaded: 1, ignored: 3 });
+    expect(await c.load()).toMatchObject({ applied: 1, refused: 3 });
   });
 
   it('trims a fold to the budget, never the graph', async () => {
@@ -1557,7 +1560,7 @@ describe('saved index in the runtime', () => {
         expect(cursor, `${user} ${group}`).toBe(await headOf(a.store, { author: user, homeserver: 'hs1', group }));
       }
     }
-    expect(b.runtime.status().savedIndex).toMatchObject({ loadedFiles: 1, ignoredFiles: 0, error: null });
+    expect(b.runtime.status().savedIndex).toMatchObject({ appliedFiles: 1, refusedFiles: 0, error: null });
   });
 
   it('asks again for an index file answered 429 once the gate opens its route, and starts from it', async () => {
@@ -1576,7 +1579,7 @@ describe('saved index in the runtime', () => {
     b.runtime.start('alice');
     await until(async () => {
       await b.time.advance(250);
-      return b.runtime.status().savedIndex?.loadedFiles === 1;
+      return b.runtime.status().savedIndex?.appliedFiles === 1;
     }, 'the load');
     expect(refused).toBe(1);
     expect(errors).toEqual([]);
@@ -1605,9 +1608,9 @@ describe('saved index in the runtime', () => {
     };
 
     const b = device(w, 'wb');
-    expect(await b.load()).toMatchObject({ loaded: 2, pending: 1 });
+    expect(await b.load()).toMatchObject({ applied: 2, pending: 1 });
     w.files.fault = null;
-    expect(await b.load()).toMatchObject({ loaded: 3, pending: 0 });
+    expect(await b.load()).toMatchObject({ applied: 3, pending: 0 });
     expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
 
@@ -1627,7 +1630,7 @@ describe('saved index in the runtime', () => {
     expect(b.runtime.status().lastSyncAt).toBe(NOW + LOAD_WAIT_MS);
     expect(await servedAll(b.store, USERS)).toEqual(await servedAll(a.store, USERS));
     // A load the crawls no longer wait for runs beside them, as the packs do: nothing says it syncs.
-    expect(b.runtime.status()).toMatchObject({ state: 'idle', savedIndex: { loadedFiles: 0, error: null } });
+    expect(b.runtime.status()).toMatchObject({ state: 'idle', savedIndex: { appliedFiles: 0, error: null } });
 
     // Past its deadline the read fails, never tried again before the next scope sync reads the folder anew; the save
     // that waited for it runs.
@@ -1653,15 +1656,15 @@ describe('saved index in the runtime', () => {
     b.runtime.start('bob');
     await until(() => held.reads === 2, "bob's load");
     release();
-    await until(() => b.runtime.status().savedIndex?.ignoredFiles === 1, "bob's load");
+    await until(() => b.runtime.status().savedIndex?.refusedFiles === 1, "bob's load");
     await b.time.advance(LOAD_WAIT_MS);
     await until(() => b.runtime.status().lastSyncAt !== null && b.runtime.status().state === 'idle', "bob's sync");
 
     // Alice's load applied nothing and reported nothing: bob's scope never reaches alice.
     expect(await store.listScopes()).not.toContainEqual(expect.objectContaining({ author: 'alice' }));
     expect(b.runtime.status().savedIndex).toMatchObject({
-      loadedFiles: 0,
-      ignoredFiles: 1,
+      appliedFiles: 0,
+      refusedFiles: 1,
       pendingFiles: 0,
       error: null,
     });
@@ -1713,7 +1716,7 @@ describe('saved index in the runtime', () => {
     expect(b.runtime.status().lastSyncAt).toBe(NOW);
     expect(reads).toBe(2);
     expect(errors).toEqual([]);
-    expect(b.runtime.status().savedIndex).toMatchObject({ loadedFiles: 0, pendingFiles: 1 });
+    expect(b.runtime.status().savedIndex).toMatchObject({ appliedFiles: 0, pendingFiles: 1 });
     expect(await servedAll(b.store, USERS)).toEqual(liveAll(w));
     w.files.fault = null;
   });
@@ -1744,7 +1747,7 @@ describe('saved index in the runtime', () => {
     expect(bodies).toBeGreaterThan(0);
 
     release();
-    await until(() => b.runtime.status().savedIndex?.loadedFiles === 2 && b.runtime.status().state === 'idle', 'load');
+    await until(() => b.runtime.status().savedIndex?.appliedFiles === 2 && b.runtime.status().state === 'idle', 'load');
     expect(await servedAll(b.store, USERS)).toEqual(liveAll(w));
     expect((await b.store.readHomeserverState('hs1')).epoch).toBe(epoch);
     expect(b.counts.bodies).toBe(bodies);
@@ -1773,7 +1776,7 @@ describe('saved index in the runtime', () => {
     expect(await served(c.store, 'alice', 'hs1', GRAPH)).toEqual(w.network.liveOf('alice', [FOLLOWS]));
     expect(c.counts.reads.every(isMarkCheck)).toBe(true);
     c.gate.open();
-    await until(() => c.runtime.status().savedIndex?.loadedFiles === 3, 'the deltas');
+    await until(() => c.runtime.status().savedIndex?.appliedFiles === 3, 'the deltas');
     expect(await servedAll(c.store, USERS)).toEqual(liveAll(w));
   });
 
@@ -1811,7 +1814,7 @@ describe('saved index in the runtime', () => {
     const bodies = b.counts.bodies;
 
     release();
-    await until(() => b.runtime.status().savedIndex?.loadedFiles === 1 && b.runtime.status().state === 'idle', 'load');
+    await until(() => b.runtime.status().savedIndex?.appliedFiles === 1 && b.runtime.status().state === 'idle', 'load');
     expect(seen.length).toBeGreaterThan(0);
     expect(seen).not.toContain('missing');
     const joined = newestEpoch([theirs, own]);
@@ -1847,8 +1850,8 @@ describe('saved index in the runtime', () => {
 
     release();
     // The restored log lacks the file's mark: it was read before the restore, and none of it is loaded.
-    await until(() => b.runtime.status().savedIndex?.ignoredFiles === 1 && b.runtime.status().state === 'idle', 'load');
-    expect(b.runtime.status().savedIndex).toMatchObject({ loadedFiles: 0, pendingFiles: 0 });
+    await until(() => b.runtime.status().savedIndex?.refusedFiles === 1 && b.runtime.status().state === 'idle', 'load');
+    expect(b.runtime.status().savedIndex).toMatchObject({ appliedFiles: 0, pendingFiles: 0 });
     expect((await b.store.readHomeserverState('hs1')).epoch).toBe(own);
     expect(await everything(b.store)).toEqual(before);
     expect(await servedAll(b.store, USERS)).toEqual(liveAll(w));
@@ -1870,7 +1873,7 @@ describe('saved index in the runtime', () => {
     again.runtime.start('alice');
     await again.synced();
 
-    expect(again.runtime.status().savedIndex?.loadedFiles).toBeGreaterThan(0);
+    expect(again.runtime.status().savedIndex?.appliedFiles).toBeGreaterThan(0);
     expect(await everything(b.store)).toEqual(before);
     expect(again.counts.bodies).toBe(0);
   });
@@ -1889,11 +1892,11 @@ describe('saved index in the runtime', () => {
     const b = runtimeDevice(w);
     b.runtime.start('alice');
     await b.synced();
-    expect(b.runtime.status().savedIndex).toMatchObject({ loadedFiles: 0, error: { message: 'no session yet' } });
+    expect(b.runtime.status().savedIndex).toMatchObject({ appliedFiles: 0, error: { message: 'no session yet' } });
 
     w.files.fault = null;
     await b.runtime.refresh();
-    await until(() => b.runtime.status().savedIndex?.loadedFiles === 1, 'the second load');
+    await until(() => b.runtime.status().savedIndex?.appliedFiles === 1, 'the second load');
     expect(b.runtime.status().savedIndex?.error).toBeNull();
   });
 
@@ -1921,11 +1924,11 @@ describe('saved index in the runtime', () => {
     b.runtime.start('alice');
     await b.synced();
     // Its own delta, of the mark it holds, needs no check: `hot` waits.
-    expect(b.runtime.status().savedIndex).toMatchObject({ loadedFiles: 1, pendingFiles: 1, error: null });
+    expect(b.runtime.status().savedIndex).toMatchObject({ appliedFiles: 1, pendingFiles: 1, error: null });
 
     failing = false;
     await b.runtime.refresh();
-    await until(() => b.runtime.status().savedIndex?.loadedFiles === 2, 'the load after the sync');
+    await until(() => b.runtime.status().savedIndex?.appliedFiles === 2, 'the load after the sync');
     expect(b.runtime.status().savedIndex).toMatchObject({ pendingFiles: 0, error: null });
   });
 
@@ -1941,7 +1944,7 @@ describe('saved index in the runtime', () => {
 
     expect(a.runtime.status()).toMatchObject({
       lastError: null,
-      savedIndex: { loadedFiles: 0, ignoredFiles: 3, error: null },
+      savedIndex: { appliedFiles: 0, refusedFiles: 3, error: null },
     });
     expect(await served(a.store, 'alice', 'hs1', GRAPH)).toEqual(w.network.liveOf('alice', [FOLLOWS]));
   });

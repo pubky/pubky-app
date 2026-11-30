@@ -101,13 +101,13 @@ describe('LocalIndexStatus', () => {
     expect(valueOf('Tags and counts')).toBe('Waiting for 2 failing homeservers');
   });
 
-  it('shows the last sync time, the last error and the saved index files loaded, pending and ignored', () => {
+  it('shows the last sync time, the last error and the saved index files applied, pending and refused', () => {
     const lastSyncAt = Date.UTC(2026, 10, 25, 12, 0, 0);
     fake.status = statusOf({
       state: 'error',
       lastSyncAt,
       lastError: new Error('homeserver unreachable'),
-      savedIndex: { loadedFiles: 2, ignoredFiles: 1, pendingFiles: 3, lastSavedAt: null, error: null },
+      savedIndex: { appliedFiles: 2, refusedFiles: 1, pendingFiles: 3, lastSavedAt: null, error: null },
     });
     render(<LocalIndexStatus />);
 
@@ -115,9 +115,9 @@ describe('LocalIndexStatus', () => {
     expect(valueOf('Last sync')).toBe(new Date(lastSyncAt).toLocaleString('en-US'));
     expect(valueOf('Last error')).toBe('homeserver unreachable');
     expect(valueOf('Saved index written')).toBe('Never');
-    expect(valueOf('Saved index files loaded')).toBe('2');
+    expect(valueOf('Saved index files applied')).toBe('2');
     expect(valueOf('Saved index files pending')).toBe('3');
-    expect(valueOf('Saved index files ignored')).toBe('1');
+    expect(valueOf('Saved index files refused')).toBe('1');
   });
 
   it('syncs now on click, and not while a sync runs', () => {
