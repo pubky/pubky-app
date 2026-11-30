@@ -27,6 +27,9 @@ export function restoreEpoch(previous: Epoch, nowMs: number): Epoch {
   return `r${Math.max(after, msOf(nowMs))}.${randomPart()}`;
 }
 
+/** Whether the epoch names a log after a restore, which dropped what the store read of the log before it. */
+export const isRestoreEpoch = (epoch: Epoch): boolean => NAMED.exec(epoch)?.[1] === 'r';
+
 function rankOf(epoch: Epoch): [number, number, string] {
   if (epoch === NO_EPOCH) return [0, 0, ''];
   const named = NAMED.exec(epoch);

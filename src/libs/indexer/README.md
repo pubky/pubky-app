@@ -14,6 +14,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - A tombstone is never dropped by a merge, so a path deleted inside a range stays deleted when the range is read again.
 - Nothing is committed under an epoch that no longer names its homeserver's log: a restore voids every read made before it.
 - An operation that read a homeserver another operation found restored meanwhile reads it again before it settles.
+- Members come only from graphs read: a user stays served on their homeserver until a read on one a lookup names
+  instead brings their events, and a user whose graph a restore dropped keeps every member one hop further until a
+  read brings it back. A scope sync never drops a member for a read that did not happen.
 - Nothing stored for a homeserver survives a refuted mark: the store drops it and reads the homeserver again.
 - A saved file's runs of a homeserver apply only when the live log holds the event of that file's mark; a mark goes
   unverified only for a homeserver never read, and only when no other mark applies with it.
@@ -182,5 +185,7 @@ them and write runs every device of the user trusts.
 - An answer with no event cannot tell a complete stream from one cut short, so it proves nothing: a batch of users with
   no event in a group commits nothing, and each scope sync reads it again.
 - A record whose file answers 404 waits without data for a later event of its path, or the next session's fill.
-- A lookup that finds no record keeps the homeserver found before; a user never found is looked up again after 6 h.
+- A page cut short reads as the end of a stream: a graph read again from the start after a restore can drop members
+  until the next scope sync reads on.
+- A lookup that fails, finds no record or names a homeserver that fails is asked again at the next operation.
 - Unsealed saved files are trusted as the user's own: the storage operator could plant runs.

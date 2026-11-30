@@ -554,3 +554,139 @@ describe('abort', () => {
     }
   });
 });
+
+/** The network seen through `wrap`, which may answer a read itself; every other call passes through. */
+function through(network: FakeNetwork, wrap: Partial<IndexerTransport>): IndexerTransport {
+  return {
+    resolveHomeserver: (user) => network.resolveHomeserver(user),
+    readEvents: (request) => network.readEvents(request),
+    getPublic: (request) => network.getPublic(request),
+    indexFiles: network.indexFiles,
+    ...wrap,
+  };
+}
+
+/** alice on hs1 follows bob, who follows carol, both on hs1; one sync has run. */
+async function synced() {
+  const setup = harness();
+  const { network, crawler } = setup;
+  network.addHomeserver('hs1').addHomeserver('hs2');
+  for (const user of ['alice', 'bob', 'carol']) network.addUser(user, 'hs1');
+  network.put('alice', `${FOLLOWS}bob`);
+  network.put('bob', `${FOLLOWS}carol`);
+  await crawler.syncScope('alice');
+  return setup;
+}
+
+const LOOKUP_LIFETIME_MS = 7 * 60 * 60 * 1000;
+const ALL = ['alice', 'bob', 'carol'];
+
+describe('members a sync cannot prove', () => {
+  it('keeps serving a user on their homeserver while one a lookup names instead holds no event of theirs', async () => {
+    const { network, store, crawlerOf, clock } = await synced();
+    clock.now += LOOKUP_LIFETIME_MS;
+    const elsewhere = through(network, {
+      resolveHomeserver: async (user) => (user === 'alice' ? 'hs2' : network.resolveHomeserver(user)),
+    });
+
+    const { members, failedHomeservers } = await crawlerOf(elsewhere).syncScope('alice');
+
+    expect([...members.keys()]).toEqual(ALL);
+    expect(failedHomeservers).toEqual([]);
+    expect(await store.readUserHomeserver('alice')).toEqual({ homeserver: 'hs1', resolvedAt: clock.now });
+  });
+
+  it('keeps the members of a user whose newly named homeserver fails, and asks the lookup again next time', async () => {
+    const { network, store, crawlerOf, clock } = await synced();
+    clock.now += LOOKUP_LIFETIME_MS;
+    network.setDown('hs2', true);
+    let lookups = 0;
+    const elsewhere = through(network, {
+      resolveHomeserver: async (user) => {
+        if (user !== 'alice') return network.resolveHomeserver(user);
+        lookups += 1;
+        return 'hs2';
+      },
+    });
+
+    const { members, failedHomeservers } = await crawlerOf(elsewhere).syncScope('alice');
+
+    expect([...members.keys()]).toEqual(ALL);
+    expect(failedHomeservers).toEqual(['hs2']);
+    expect((await store.readUserHomeserver('alice'))?.homeserver).toBe('hs1');
+    await crawlerOf(elsewhere).syncScope('alice');
+    expect(lookups).toBe(2);
+  });
+
+  it('serves a user on the homeserver a lookup names once a read there brings their events', async () => {
+    const { network, store, crawlerOf, clock } = await synced();
+    clock.now += LOOKUP_LIFETIME_MS;
+    network.addUser('alice', 'hs2');
+    network.addUser('dave', 'hs2');
+    network.put('alice', `${FOLLOWS}dave`);
+
+    const { members } = await crawlerOf(network).syncScope('alice');
+
+    expect((await store.readUserHomeserver('alice'))?.homeserver).toBe('hs2');
+    expect([...members.keys()]).toEqual(['alice', 'dave']);
+  });
+
+  it('never goes back to a homeserver a user left when a stale lookup names it again', async () => {
+    const { network, store, crawlerOf, clock } = await synced();
+    clock.now += LOOKUP_LIFETIME_MS;
+    network.addUser('alice', 'hs2');
+    network.put('alice', `${FOLLOWS}carol`);
+    await crawlerOf(network).syncScope('alice');
+    expect((await store.readUserHomeserver('alice'))?.homeserver).toBe('hs2');
+    clock.now += LOOKUP_LIFETIME_MS;
+    const stale = through(network, {
+      resolveHomeserver: async (user) => (user === 'alice' ? 'hs1' : network.resolveHomeserver(user)),
+    });
+
+    const { members } = await crawlerOf(stale).syncScope('alice');
+
+    expect((await store.readUserHomeserver('alice'))?.homeserver).toBe('hs2');
+    expect([...members]).toEqual([
+      ['alice', 0],
+      ['carol', 1],
+    ]);
+  });
+
+  it('keeps the members a restored graph linked to until a read brings the graph back', async () => {
+    const { network, store, crawlerOf } = await synced();
+    // The store reads past a backup, then the homeserver goes back to it and another event takes the mark's cursor.
+    network.putJson('carol', postPath(2 * DAY_MS), { text: 'kept' });
+    const backup = network.headOf('hs1');
+    network.putJson('carol', postPath(DAY_MS), { text: 'lost in the restore' });
+    await crawlerOf(network).syncScope('alice');
+    network.rollback('hs1', backup);
+    network.putJson('bob', postPath(DAY_MS), { text: 'after the restore' });
+    // Only the restore check answers: every read of more than one event fails.
+    const failing = through(network, {
+      readEvents: async (request) => {
+        if (request.limit > 1) throw new HomeserverUnreachableError(request.homeserver);
+        return network.readEvents(request);
+      },
+    });
+
+    const { members, failedHomeservers } = await crawlerOf(failing).syncScope('alice');
+
+    expect((await store.readHomeserverState('hs1')).epoch).toMatch(/^r/);
+    expect(failedHomeservers).toEqual(['hs1']);
+    expect([...members.keys()]).toEqual(ALL);
+  });
+
+  it('drops a member nobody links to any more, though a user nearer the seed sits on a homeserver never read', async () => {
+    const { network, crawler } = await synced();
+    network.addHomeserver('hs3').addUser('dave', 'hs3');
+    network.setDown('hs3', true);
+    network.put('alice', `${FOLLOWS}dave`);
+    expect([...(await crawler.syncScope('alice')).members.keys()].sort()).toEqual([...ALL, 'dave']);
+    network.del('bob', `${FOLLOWS}carol`);
+
+    const { members, failedHomeservers } = await crawler.syncScope('alice');
+
+    expect(failedHomeservers).toEqual(['hs3']);
+    expect([...members.keys()].sort()).toEqual(['alice', 'bob', 'dave']);
+  });
+});
