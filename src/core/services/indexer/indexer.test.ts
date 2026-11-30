@@ -144,12 +144,12 @@ describe('IndexerService', () => {
     expect(performance.getEntriesByName('pubky:local index first sync', 'mark')).toHaveLength(1);
   });
 
-  it('runs a visitor’s index in its own database, with no tab coordination and no write refresh', () => {
+  it('runs a visitor’s index in the tab’s memory, with no tab coordination and no write refresh', () => {
     IndexerService.start(null);
     IndexerService.start(null);
 
     expect(createSocialIndexer).toHaveBeenCalledOnce();
-    expect(createIdbStore).toHaveBeenCalledWith('pubky-index-visitor', { needsFile: expect.any(Function) });
+    expect(createIdbStore).not.toHaveBeenCalled();
     expect(createSocialIndexer).toHaveBeenCalledWith(expect.objectContaining({ options: { savedIndex: false } }));
     expect(createBrowserCoordination).not.toHaveBeenCalled();
     expect(HomeserverService.subscribeOwnedWrites).not.toHaveBeenCalled();
@@ -192,13 +192,11 @@ describe('IndexerService', () => {
     expect(vi.mocked(createSocialIndexer).mock.calls[0][0]).not.toHaveProperty('legacyTree');
   });
 
-  it('stops the visitor’s index and deletes its database when an account starts', () => {
+  it('stops the visitor’s index when an account starts', () => {
     IndexerService.start(null);
     IndexerService.start(ALICE);
 
     expect(fakes.indexers[0].stop).toHaveBeenCalledOnce();
-    const visitorStores = fakes.stores.filter((store) => store.name === 'pubky-index-visitor');
-    expect(visitorStores.some((store) => store.destroy.mock.calls.length === 1)).toBe(true);
     expect(fakes.indexers[1].start).toHaveBeenCalledExactlyOnceWith(ALICE);
   });
 

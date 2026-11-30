@@ -1,12 +1,13 @@
 import { liveQuery } from 'dexie';
-import { INDEXER_DATABASE_PREFIX, INDEXER_VISITOR_DATABASE } from '@/config/indexer';
+import { INDEXER_DATABASE_PREFIX } from '@/config/indexer';
 import { LOCAL_MEDIA_MAX_BYTES, LOCAL_MEDIA_READ_TIMEOUT_MS } from '@/config/pwa';
 import {
   browserApis,
   type BrowserCoordination,
   createBrowserCoordination,
   createIdbStore,
-  type IdbIndexStore,
+  createMemoryStore,
+  type IndexStore,
   type RuntimeStatus,
 } from '@/libs/indexer';
 import {
@@ -28,8 +29,7 @@ import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import { clearLocalMedia, serveLocalMedia } from './indexer.media';
 import { createIndexerTransport } from './indexer.transport';
 
-const databaseName = (owner: Pubky | null) =>
-  owner === null ? INDEXER_VISITOR_DATABASE : `${INDEXER_DATABASE_PREFIX}${owner}`;
+const databaseName = (owner: Pubky) => `${INDEXER_DATABASE_PREFIX}${owner}`;
 
 const PUBLIC_PATH_PREFIX = '/pub/';
 
@@ -45,7 +45,8 @@ type RunningIndex = {
   /** `null` for a signed-out visitor. */
   owner: Pubky | null;
   indexer: SocialIndexer;
-  store: IdbIndexStore<SocialData>;
+  /** Closes the store; what it holds stays for the account's next start. */
+  closeStore: () => void;
   coordination: BrowserCoordination | null;
   unsubscribe: () => void;
 };
@@ -84,7 +85,7 @@ function excludeMutedUsers(indexer: SocialIndexer): () => void {
  * The local index of the signed-in account: one `SocialIndexer` per tab, crawling the account's social scope from
  * homeservers into its own IndexedDB database and answering Nexus reads from it. Tabs of one account share the
  * database; only the tab holding the browser lock crawls. A signed-out visitor gets an index without a scope, which
- * loads the posts and profiles opened, in a database of its own.
+ * loads the posts and profiles opened, in each tab's own memory.
  */
 export class IndexerService {
   private constructor() {}
@@ -101,22 +102,14 @@ export class IndexerService {
     for (const listener of this.statusListeners) listener();
   }
 
-  /**
-   * Starts `owner`'s index, or a visitor's for `null`, keeping it when it already runs; another index stops first. A
-   * visitor's index that gives way to an account's is deleted: what it loaded is no use to the account.
-   */
+  /** Starts `owner`'s index, or a visitor's for `null`, keeping it when it already runs; another index stops first. */
   static start(owner: Pubky | null): void {
     if (this.running !== null && this.running.owner === owner) return;
-    const leavesVisitor = this.running?.owner === null && owner !== null;
     this.stop();
-    if (leavesVisitor) {
-      void createIdbStore<SocialData>(INDEXER_VISITOR_DATABASE)
-        .destroy()
-        .catch((error: unknown) => Logger.debug('Visitor index not deleted', { error }));
-    }
-    const store = createIdbStore<SocialData>(databaseName(owner), { needsFile });
-    // Scoped by the database: tabs of two accounts in one browser must not hear each other. A visitor's tabs each load
-    // on their own.
+    // A visitor's tabs each load on their own, so each keeps its own store and evicts only from it.
+    const database = owner === null ? null : createIdbStore<SocialData>(databaseName(owner), { needsFile });
+    const store: IndexStore<SocialData> = database ?? createMemoryStore<SocialData>({ needsFile });
+    // Scoped by the database: tabs of two accounts in one browser must not hear each other.
     const coordination = owner === null ? null : createBrowserCoordination(browserApis(), databaseName(owner));
     // Authors who have not moved to social v1 yet are read from their older tree too; the app still writes v1 only.
     const legacy = getIndexerLegacyTree();
@@ -174,7 +167,7 @@ export class IndexerService {
     this.running = {
       owner,
       indexer,
-      store,
+      closeStore: () => database?.close(),
       coordination,
       unsubscribe: () => {
         stopRefreshing();
@@ -196,7 +189,7 @@ export class IndexerService {
     running.indexer.stop();
     // The indexer never closes the coordination it was given.
     running.coordination?.close();
-    running.store.close();
+    running.closeStore();
     this.publishStatus(null);
   }
 
@@ -228,12 +221,15 @@ export class IndexerService {
   }
 
   /**
-   * Deletes `owner`'s index database, or a visitor's for `null`, and the media the service worker kept, stopping the
-   * index first when it runs.
+   * Deletes `owner`'s index database, and the media the service worker kept, stopping the index first when it runs; a
+   * visitor's index, for `null`, keeps nothing past its tab.
    */
   static async clear(owner: Pubky | null): Promise<void> {
     if (this.running?.owner === owner) this.stop();
-    await Promise.all([createIdbStore<SocialData>(databaseName(owner)).destroy(), clearLocalMedia()]);
+    await Promise.all([
+      ...(owner === null ? [] : [createIdbStore<SocialData>(databaseName(owner)).destroy()]),
+      clearLocalMedia(),
+    ]);
   }
 
   /** The running index, a visitor's included, `null` when this tab runs none. */
