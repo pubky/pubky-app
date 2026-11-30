@@ -78,7 +78,7 @@ export interface WindowDeps<D> {
   options: CrawlerOptions;
   requests: Requests<D>;
   windowGroups: readonly PathGroup[];
-  ready: (ctx: OperationContext, homeserver: string) => Promise<boolean>;
+  onHomeserver: (ctx: OperationContext, homeserver: string, work: () => Promise<void>) => Promise<boolean>;
   syncGroup: (
     ctx: OperationContext,
     homeserver: string,
@@ -86,7 +86,7 @@ export interface WindowDeps<D> {
     users: readonly string[],
     tailOf: (head: Cursor | null) => Cursor,
   ) => Promise<void>;
-  commitRuns: (batch: StoreBatch<D>, change: StoreChange) => Promise<void>;
+  commitRuns: (homeserver: string, batch: StoreBatch<D>, change: StoreChange) => Promise<void>;
 }
 
 /** The windowed groups' reads: newest first off the homeserver's clock, or a slice at a time. */
@@ -97,8 +97,8 @@ export interface WindowReads {
 }
 
 export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
-  const { store, domain, now, options, windowGroups, ready, syncGroup, commitRuns } = deps;
-  const { reader, tryHomeserver, bodyOf, attachBodies } = deps.requests;
+  const { store, domain, now, options, windowGroups, onHomeserver, syncGroup, commitRuns } = deps;
+  const { reader, bodyOf, attachBodies } = deps.requests;
   /** Each homeserver's clock table, built again once the operation read more dated writes of it. */
   const tables = new WeakMap<TimeSample[], { size: number; table: TimeSample[] }>();
   function tableOf(ctx: OperationContext, homeserver: string): TimeSample[] {
@@ -125,8 +125,8 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
    * cutoff or their head, so what a feed shows first arrives first and nothing older than the window is read forward.
    */
   async function syncWindow(ctx: OperationContext, homeserver: string, users: readonly string[]) {
-    if (windowGroups.length === 0 || !(await ready(ctx, homeserver))) return;
-    await tryHomeserver(ctx, homeserver, async () => {
+    if (windowGroups.length === 0) return;
+    await onHomeserver(ctx, homeserver, async () => {
       for (const group of windowGroups) {
         const startMs = windowStartMs();
         const forward: string[] = [];
@@ -213,8 +213,11 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
         if (stop !== null && batch.low <= stop) end(batch, user, stop);
       }
     };
-    /** Takes in a page of the users still reading. A full page holds all their events down to its lowest cursor. */
-    const take = (batch: Batch, page: readonly AuthoredStreamEvent[]) => {
+    /**
+     * Takes in a page of the users still reading. Any page holds all their events down to its lowest cursor; a full one
+     * goes on below it. Whether the page was short with users still reading, whose stream start needs a proof.
+     */
+    const take = (batch: Batch, page: readonly AuthoredStreamEvent[]): boolean => {
       taken += page.length;
       batch.pages += 1;
       const cutoff = plan.cutoff();
@@ -243,11 +246,41 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
         batch.events.push(event);
       }
       const lowest = lowestOf(page);
-      batch.low = page.length >= limit && lowest !== null ? lowest - ONE : CURSOR_ZERO;
+      if (lowest !== null) batch.low = lowest - ONE;
       settle(batch);
-      // The stream start, or the plan's last page: whoever is still reading stops at what this page reached.
-      if (batch.low === CURSOR_ZERO || batch.pages >= plan.pages) {
+      const short = page.length < limit;
+      // The stream start read, or the plan's last full page: whoever is still reading stops at what was read.
+      if (batch.low === CURSOR_ZERO || (!short && batch.pages >= plan.pages)) {
         for (const user of [...batch.reading]) end(batch, user, batch.low);
+      }
+      return short && batch.reading.size > 0;
+    };
+    /**
+     * Ends the users still reading after a short page. A short page proves nothing below its lowest event: a stream
+     * ends after its last event the same way it ends on a database error or a cut body. So one forward read of each
+     * from their stop asks for their first event above it: one above everything read so far proves nothing lies
+     * between, and the user stops at their stop. Otherwise, or with no answer, they stop at what was read.
+     */
+    const prove = async (batch: Batch) => {
+      const cutoff = plan.cutoff();
+      const users = [...batch.reading];
+      const stops = new Map(users.map((user): [string, Cursor] => [user, stopOf(user, cutoff) ?? CURSOR_ZERO]));
+      const [first] = await reader(
+        ctx,
+        homeserver,
+        group.paths,
+        1,
+      )(
+        users.map((user) => {
+          const stop = stops.get(user) ?? CURSOR_ZERO;
+          return { user, cursor: stop === CURSOR_ZERO ? null : stop };
+        }),
+        false,
+      );
+      for (const user of users) {
+        const top = batch.tops.get(user);
+        const read = top !== undefined && top < batch.low ? top : batch.low;
+        end(batch, user, first !== undefined && first.cursor > read ? (stops.get(user) ?? CURSOR_ZERO) : read);
       }
     };
     const readFirst = async (users: Array<[string, WindowBound]>): Promise<Batch> => {
@@ -269,10 +302,11 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
         paths: new Map(),
         rendered: new Map(),
         events: [],
-        low: CURSOR_ZERO,
+        // Nothing read yet: every user's range starts at their top.
+        low: [...tops.values()].reduce((high, top) => (top > high ? top : high), CURSOR_ZERO),
         pages: 0,
       };
-      take(batch, page);
+      if (take(batch, page)) await prove(batch);
       return batch;
     };
     const readMore = async (batch: Batch) => {
@@ -283,7 +317,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
         }),
         true,
       );
-      take(batch, page);
+      if (take(batch, page)) await prove(batch);
     };
     const batches = await Promise.all(chunks([...bounds], options.batchSize).map(readFirst));
     for (;;) {
@@ -372,6 +406,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
           .then(() => {
             if (errors.length > 0) return undefined;
             return commitRuns(
+              homeserver,
               { applyRuns: runs, ...readStateOf(ctx, homeserver) },
               { scopes: runs.map(scopeOf), seeds: [] },
             );
@@ -402,8 +437,8 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
    * any other gets their newest page, read backwards as `backfill` reads, and `backfill` closes the gap below it.
    */
   async function syncNewest(ctx: OperationContext, homeserver: string, users: readonly string[]) {
-    if (windowGroups.length === 0 || !(await ready(ctx, homeserver))) return;
-    await tryHomeserver(ctx, homeserver, async () => {
+    if (windowGroups.length === 0) return;
+    await onHomeserver(ctx, homeserver, async () => {
       for (const group of windowGroups) {
         for (const user of users) {
           const scope = { author: user, homeserver, group: group.id };
@@ -428,6 +463,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     const run = foldEvents<D>(scope, head, highestOf(page), page);
     await attachBodies(ctx, [run]);
     await commitRuns(
+      scope.homeserver,
       { applyRuns: [run], ...readStateOf(ctx, scope.homeserver) },
       { scopes: [scopeOf(run)], seeds: [] },
     );

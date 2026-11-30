@@ -106,6 +106,26 @@ describe('syncScope scope', () => {
     expect(members.get('bob')).toBe(1);
   });
 
+  it('keeps the homeserver it found for a user when a later lookup finds no record', async () => {
+    const { network, store, crawlerOf, clock } = harness();
+    network.addHomeserver('hs1');
+    chain(network, ['alice', 'bob']);
+    await crawlerOf(network).syncScope('alice');
+    // Past the lookup's lifetime the resolver misses bob's record, as one that cannot reach it does.
+    clock.now += 7 * 60 * 60 * 1000;
+    const missing: IndexerTransport = {
+      resolveHomeserver: (user) => (user === 'bob' ? Promise.resolve(null) : network.resolveHomeserver(user)),
+      readEvents: (request) => network.readEvents(request),
+      getPublic: (request) => network.getPublic(request),
+      indexFiles: network.indexFiles,
+    };
+
+    const { members } = await crawlerOf(missing).syncScope('alice');
+
+    expect(members.get('bob')).toBe(1);
+    expect((await store.readUserHomeserver('bob'))?.homeserver).toBe('hs1');
+  });
+
   it('leaves out excluded users and whoever is reached only through them', async () => {
     const { network, crawler } = harness({ excluded: new Set(['erin']) });
     network.addHomeserver('hs1');

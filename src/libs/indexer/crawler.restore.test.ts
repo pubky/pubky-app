@@ -15,6 +15,7 @@ import {
   servedData,
   testDomain,
 } from './crawler.fixtures';
+import { restoreEpoch } from './epoch';
 import { FakeNetwork, isMarkCheck } from './fakeNetwork';
 import type { Entry } from './indexer.types';
 import { encodeIndexFile } from './indexFile';
@@ -118,7 +119,7 @@ describe('operations racing over one homeserver', () => {
     expect([...(await served(store, 'u1', 'hs1', ACTIVITY)).keys()]).toEqual([fresh]);
   });
 
-  it('keeps nothing a backfill read before another operation found the homeserver restored', async () => {
+  it('keeps nothing a backfill read before another operation found the homeserver restored, and reads it again', async () => {
     const { network, store, crawlerOf } = harness({ sliceLimit: 4 });
     network.addHomeserver('hs1').addUser('alice', 'hs1');
     for (let i = 0; i < 10; i += 1) {
@@ -140,12 +141,18 @@ describe('operations racing over one homeserver', () => {
     await until(() => asked.length > 0, 'the backfill page');
     network.restore('hs1');
     await crawler.syncUsers(['alice']);
-    const after = await everything(store);
+    const { epoch } = await store.readHomeserverState('hs1');
     release();
-    await backfill;
+    const step = await backfill;
 
-    expect(await everything(store)).toEqual(after);
-    expect((await store.readHomeserverState('hs1')).epoch).toMatch(/^r/);
+    // Its page commits nothing; the step reads again under the new name, so every entry is one of the new log.
+    expect(epoch).toMatch(/^r/);
+    expect((await store.readHomeserverState('hs1')).epoch).toBe(epoch);
+    expect(step.pages).toBe(1);
+    const live = network.liveOf('alice', [POSTS]);
+    for (const { scope } of await everything(store)) {
+      for (const [path, entry] of scope.entries) if (path.startsWith(POSTS)) expect(entry.cursor).toBe(live.get(path));
+    }
   });
 
   it("keeps nothing of a scope sync's read in flight when another operation finds the homeserver restored", async () => {
@@ -177,6 +184,56 @@ describe('operations racing over one homeserver', () => {
       expect(await served(store, user, 'hs1', ACTIVITY)).toEqual(network.liveOf(user, [POSTS]));
       expect(await served(store, user, 'hs1', GRAPH)).toEqual(network.liveOf(user, [FOLLOWS]));
     }
+  });
+
+  it('reads a homeserver again under its new name when a restore another operation found refuses its commits', async () => {
+    const { network, store, crawlerOf, kept } = shrinking();
+    network.addUser('carol', 'hs1');
+    network.putJson('carol', postPath(DAY_MS), { text: 'carol' });
+    const crawler = crawlerOf(network);
+    await crawler.syncScope('alice');
+    network.put('alice', `${FOLLOWS}carol`);
+    const { transport, asked, release } = holding(
+      network,
+      ({ users, reverse }) => reverse && users.some(({ user }) => user === 'carol'),
+    );
+    const held = crawlerOf(transport);
+    const sync = held.syncScope('alice');
+    await until(() => asked.length > 0, "carol's window read");
+
+    network.restore('hs1');
+    network.del('u1', kept);
+    network.putJson('carol', postPath(DAY_MS / 2), { text: 'carol again' });
+    await crawler.syncUsers(['u1']);
+    release();
+
+    // The sync that settles holds what it says it read: every member under the new log, without a second sync.
+    expect((await sync).failedHomeservers).toEqual([]);
+    for (const user of ['alice', 'u1', 'carol']) {
+      expect(await served(store, user, 'hs1', ACTIVITY)).toEqual(network.liveOf(user, [POSTS]));
+      expect(await served(store, user, 'hs1', GRAPH)).toEqual(network.liveOf(user, [FOLLOWS]));
+    }
+  });
+
+  it('fails a homeserver for the operation when another restore renames it during the second run too', async () => {
+    const { network, store, crawlerOf } = shrinking();
+    const crawler = crawlerOf(network);
+    await crawler.syncScope('alice');
+    // Before each commit of runs another operation finds a restore, so every commit of these reads is refused.
+    const refusing: IndexStore<Post> = {
+      ...store,
+      commit: async (batch) => {
+        if ((batch.applyRuns ?? []).length > 0) {
+          const { epoch } = await store.readHomeserverState('hs1');
+          await store.commit({ deleteHomeservers: [{ homeserver: 'hs1', epoch: restoreEpoch(epoch, NOW) }] });
+        }
+        return store.commit(batch);
+      },
+    };
+    network.putJson('u1', postPath(DAY_MS), { text: 'new' });
+    const stale = createCrawler({ transport: network, store: refusing, domain: testDomain, now: () => NOW });
+
+    expect((await stale.syncUsers(['u1'])).failedHomeservers).toEqual(['hs1']);
   });
 
   it('deletes a restored homeserver once when two operations find the restore together', async () => {
@@ -339,7 +396,11 @@ describe('the restore check', () => {
 
     await crawler.syncScope('alice');
 
-    const checks = network.reads.slice(reads).filter((read) => read.limit === 1 && read.users[0] === 'u1');
+    // The check comes before any other read of the homeserver.
+    const checks = network.reads
+      .slice(reads)
+      .filter((read) => read.limit === 1 && read.users[0] === 'u1')
+      .slice(0, 2);
     expect(checks.map(({ reverse, events }) => ({ reverse, events: events.length }))).toEqual([
       { reverse: false, events: 0 },
       { reverse: true, events: 1 },

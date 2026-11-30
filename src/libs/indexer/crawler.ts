@@ -17,6 +17,7 @@ import {
   type OperationContext,
   readAtOf,
   readStateOf,
+  StaleReadError,
   topTailOf,
 } from './crawler.context';
 import { createFill } from './crawler.fill';
@@ -114,10 +115,12 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     changed();
   };
 
-  async function commit(batch: StoreBatch<D>, change: StoreChange): Promise<void> {
-    await store.commit(batch);
-    if (change.scopes.length === 0 && change.seeds.length === 0) return;
+  /** Commits the batch and reports the change; false, with nothing changed, when the batch is stale. */
+  async function commit(batch: StoreBatch<D>, change: StoreChange): Promise<boolean> {
+    if ((await store.commit(batch)).stale) return false;
+    if (change.scopes.length === 0 && change.seeds.length === 0) return true;
     for (const listener of commitListeners) listener(change);
+    return true;
   }
 
   const requests = createRequests<D>({
@@ -141,7 +144,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     options,
     requests,
     windowGroups,
-    ready,
+    onHomeserver,
     syncGroup,
     commitRuns,
   });
@@ -222,10 +225,52 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     return heads;
   }
 
-  /** Commits fresh runs and leaves the files of their `later` records to the fill. */
-  async function commitRuns(batch: StoreBatch<D>, change: StoreChange): Promise<void> {
-    await commit(batch, change);
+  /** Commits runs read from the homeserver and leaves the files of their `later` records to the fill. */
+  async function commitRuns(homeserver: string, batch: StoreBatch<D>, change: StoreChange): Promise<void> {
+    if (!(await commit(batch, change))) throw new StaleReadError(homeserver);
     fill.noteRuns(batch);
+  }
+
+  /** Runs `work`; a commit refused as stale ends it, leaving the homeserver to the operation's end (`operation`). */
+  async function untilStale(work: () => Promise<boolean>): Promise<boolean> {
+    try {
+      return await work();
+    } catch (error) {
+      if (error instanceof StaleReadError) return false;
+      throw error;
+    }
+  }
+
+  /** Runs `work` on the homeserver once it is ready, a failure kept to it (`tryHomeserver`). Whether it ran. */
+  function onHomeserver(ctx: OperationContext, homeserver: string, work: () => Promise<void>): Promise<boolean> {
+    return untilStale(async () => (await ready(ctx, homeserver)) && tryHomeserver(ctx, homeserver, work));
+  }
+
+  /** The homeservers the operation read whose log no longer has the name it read them under. */
+  async function renamed(ctx: OperationContext): Promise<string[]> {
+    const out: string[] = [];
+    for (const [homeserver, epoch] of ctx.epochs) {
+      if (!isLogName(await store.readHomeserverState(homeserver), epoch)) out.push(homeserver);
+    }
+    return out;
+  }
+
+  /**
+   * Runs an operation, and once more under a fresh context when a restore another operation found renamed the log of
+   * a homeserver it read: everything it read there, committed or refused, is void, so it did not do what it says. A
+   * homeserver renamed again during the second run fails for it. The second run reads from what is stored, so it
+   * costs a request per batch where nothing changed. The outcome, and the context of the run that counts.
+   */
+  async function operation<T>(
+    ctx: OperationContext,
+    run: (ctx: OperationContext) => Promise<T>,
+  ): Promise<{ value: T; ctx: OperationContext }> {
+    const value = await run(ctx);
+    if ((await renamed(ctx)).length === 0) return { value, ctx };
+    const again = contextOf(ctx.signal, ctx.priority);
+    const second = await run(again);
+    for (const homeserver of await renamed(again)) markFailed(again, homeserver);
+    return { value: second, ctx: again };
   }
 
   /** Reads one batch forward from its tails and commits the run of each user that moved, with the new high water. */
@@ -246,7 +291,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     }
     await attachBodies(ctx, runs);
     const scopes = runs.filter((run) => changesServed(run, stored.get(run.author) ?? null)).map(scopeOf);
-    await commitRuns({ applyRuns: runs, ...readStateOf(ctx, homeserver) }, { scopes, seeds: [] });
+    await commitRuns(homeserver, { applyRuns: runs, ...readStateOf(ctx, homeserver) }, { scopes, seeds: [] });
   }
 
   /** Crawls the group for the users batch by batch, each from the tail `tailOf` gives for its stored head. */
@@ -266,8 +311,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   }
 
   async function syncFull(ctx: OperationContext, homeserver: string, users: readonly string[]) {
-    if (!(await ready(ctx, homeserver))) return;
-    await tryHomeserver(ctx, homeserver, async () => {
+    await onHomeserver(ctx, homeserver, async () => {
       for (const group of fullGroups) await syncGroup(ctx, homeserver, group, users, fromHead);
     });
   }
@@ -311,6 +355,9 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       if (!(error instanceof IndexerError)) throw error;
       return cached?.homeserver ?? null;
     }
+    // A lookup that finds no record proves nothing: a resolver misses a record it cannot reach the same way. It never
+    // replaces a homeserver found before, and is asked again next time.
+    if (homeserver === null && cached !== null && cached.homeserver !== null) return cached.homeserver;
     await store.commit({ userHomeservers: [{ user, value: { homeserver, resolvedAt: now() } }] });
     return homeserver;
   }
@@ -353,10 +400,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   }
 
   async function syncScope(seed: string, signal?: AbortSignal): Promise<SyncResult> {
-    // Nobody waits for it: the requests of an operation someone waits for go first at each homeserver.
-    const ctx = contextOf(signal, 'background');
-    Object.assign(counters, { usersPerHop: [], lookups: 0, streamRequests: 0, bodyRequests: 0, events: 0 });
-    seedReach = undefined;
+    Object.assign(counters, { lookups: 0, streamRequests: 0, bodyRequests: 0, events: 0 });
     seen.clear();
     failed.clear();
     changed();
@@ -370,60 +414,68 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       await commit({ scopeMembers: [{ seed, members: next }] }, { scopes: [], seeds: same ? [] : [seed] });
       written = next;
     };
-
     // A change of the excluded users applies from the next sync on, never halfway through one.
     const skipped = excluded;
-    const members = new Map([[seed, 0]]);
-    let frontier = [seed];
-    let resolving = resolveAll(ctx, frontier);
-    /** Each hop's activity, read beside its graph and the hops after it; failures wait for the end. */
-    const windows: Promise<void>[] = [];
-    const errors: unknown[] = [];
-    try {
-      for (let hop = 0; frontier.length > 0; hop += 1) {
-        counters.usersPerHop.push(frontier.length);
-        changed();
-        const { homeserverOf, byHomeserver } = await resolving;
-        // The window read needs no link, so a feed's newest posts do not wait for the hop's whole graph.
-        const window = eachHomeserver(byHomeserver, (homeserver, users) => syncWindow(ctx, homeserver, users));
-        windows.push(
-          window
-            .then(() => {
-              if (hop > 0) return;
-              const homeserver = homeserverOf.get(seed) ?? null;
-              seedReach = { homeserver, failed: homeserver !== null && ctx.failed.has(homeserver) };
-              changed();
-            })
-            .catch((error: unknown) => {
-              errors.push(error);
-            }),
-        );
-        await eachHomeserver(byHomeserver, (homeserver, users) => syncFull(ctx, homeserver, users));
-        const next = hop < options.hops ? await nextHop(frontier, homeserverOf, members, hop + 1, skipped) : [];
-        // Lookups go to the resolvers, not the homeservers: the next hop's run while this hop's activity is read.
-        resolving = resolveAll(ctx, next);
-        // Awaited at the next hop; when this one throws first, its rejection is dropped here.
-        resolving.catch(() => undefined);
-        throwIfAborted(signal);
-        // The hop's graph names the next one: they join the stored members at once, so answers grow during a first
-        // sync, the seed's as soon as its profile and follows are in. None leaves before the sync ends.
-        await publish(new Map([...before, ...members]), false);
-        frontier = next;
+
+    const traverse = async (ctx: OperationContext) => {
+      counters.usersPerHop = [];
+      seedReach = undefined;
+      const members = new Map([[seed, 0]]);
+      let frontier = [seed];
+      let resolving = resolveAll(ctx, frontier);
+      /** Each hop's activity, read beside its graph and the hops after it; failures wait for the end. */
+      const windows: Promise<void>[] = [];
+      const errors: unknown[] = [];
+      try {
+        for (let hop = 0; frontier.length > 0; hop += 1) {
+          counters.usersPerHop.push(frontier.length);
+          changed();
+          const { homeserverOf, byHomeserver } = await resolving;
+          // The window read needs no link, so a feed's newest posts do not wait for the hop's whole graph.
+          const window = eachHomeserver(byHomeserver, (homeserver, users) => syncWindow(ctx, homeserver, users));
+          windows.push(
+            window
+              .then(() => {
+                if (hop > 0) return;
+                const homeserver = homeserverOf.get(seed) ?? null;
+                seedReach = { homeserver, failed: homeserver !== null && ctx.failed.has(homeserver) };
+                changed();
+              })
+              .catch((error: unknown) => {
+                errors.push(error);
+              }),
+          );
+          await eachHomeserver(byHomeserver, (homeserver, users) => syncFull(ctx, homeserver, users));
+          const next = hop < options.hops ? await nextHop(frontier, homeserverOf, members, hop + 1, skipped) : [];
+          // Lookups go to the resolvers, not the homeservers: the next hop's run while this hop's activity is read.
+          resolving = resolveAll(ctx, next);
+          // Awaited at the next hop; when this one throws first, its rejection is dropped here.
+          resolving.catch(() => undefined);
+          throwIfAborted(signal);
+          // The hop's graph names the next one: they join the stored members at once, so answers grow during a first
+          // sync, the seed's as soon as its profile and follows are in. None leaves before the sync ends.
+          await publish(new Map([...before, ...members]), false);
+          frontier = next;
+        }
+      } finally {
+        await Promise.all(windows);
       }
-    } finally {
-      await Promise.all(windows);
-    }
-    if (errors.length > 0) throw errors[0];
+      if (errors.length > 0) throw errors[0];
+      return members;
+    };
+    // Nobody waits for it: the requests of an operation someone waits for go first at each homeserver.
+    const { value: members, ctx } = await operation(contextOf(signal, 'background'), traverse);
     throwIfAborted(signal);
     await publish(members, true);
     return { members, failedHomeservers: [...ctx.failed] };
   }
 
   async function syncUsers(users: readonly string[], signal?: AbortSignal): Promise<SyncOutcome> {
-    const ctx = contextOf(signal);
-    const { byHomeserver } = await resolveAll(ctx, [...new Set(users)]);
-    await eachHomeserver(byHomeserver, (homeserver, batch) => syncFull(ctx, homeserver, batch));
-    await eachHomeserver(byHomeserver, (homeserver, batch) => syncNewest(ctx, homeserver, batch));
+    const { ctx } = await operation(contextOf(signal), async (op) => {
+      const { byHomeserver } = await resolveAll(op, [...new Set(users)]);
+      await eachHomeserver(byHomeserver, (homeserver, batch) => syncFull(op, homeserver, batch));
+      await eachHomeserver(byHomeserver, (homeserver, batch) => syncNewest(op, homeserver, batch));
+    });
     throwIfAborted(signal);
     return { failedHomeservers: [...ctx.failed] };
   }
@@ -442,19 +494,20 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   async function syncLeaves(leaves: readonly LeafRequest[], signal?: AbortSignal): Promise<LeavesOutcome> {
     const errors = leaves.map(leafError);
     const valid = leaves.filter((_, i) => errors[i] === null);
-    const ctx = contextOf(signal);
-    const { homeserverOf, byHomeserver } = await resolveAll(ctx, [...new Set(valid.map(({ author }) => author))]);
-    // One restore check per homeserver, before any leaf of it is read.
-    const readable = new Set<string>();
-    for (const homeserver of byHomeserver.keys()) if (await ready(ctx, homeserver)) readable.add(homeserver);
-    await Promise.all(
-      valid.map(async ({ author, group, paths }) => {
-        const homeserver = homeserverOf.get(author) ?? null;
-        if (homeserver === null || !readable.has(homeserver)) return;
-        const leaf: PathGroup = { id: group, paths: [...paths], history: 'full' };
-        await tryHomeserver(ctx, homeserver, () => syncGroup(ctx, homeserver, leaf, [author], fromHead));
-      }),
-    );
+    const { ctx } = await operation(contextOf(signal), async (op) => {
+      const { homeserverOf, byHomeserver } = await resolveAll(op, [...new Set(valid.map(({ author }) => author))]);
+      // One restore check per homeserver, before any leaf of it is read.
+      const readable = new Set<string>();
+      for (const homeserver of byHomeserver.keys()) if (await ready(op, homeserver)) readable.add(homeserver);
+      await Promise.all(
+        valid.map(async ({ author, group, paths }) => {
+          const homeserver = homeserverOf.get(author) ?? null;
+          if (homeserver === null || !readable.has(homeserver)) return;
+          const leaf: PathGroup = { id: group, paths: [...paths], history: 'full' };
+          await onHomeserver(op, homeserver, () => syncGroup(op, homeserver, leaf, [author], fromHead));
+        }),
+      );
+    });
     throwIfAborted(signal);
     return { failedHomeservers: [...ctx.failed], errors };
   }
@@ -483,23 +536,27 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       ctx.clocks.set(homeserver, state.clock);
       ctx.checked.set(homeserver, Promise.resolve(true));
     }
-    if (!(await ready(ctx, homeserver)))
-      return { tail: topTailOf(await store.readCoverage(scope)), pages: 0, events: 0 };
-    const epoch = ctx.epochs.get(homeserver);
-    if (!fresh && epoch !== undefined) backfillChecks.set(homeserver, { epoch, at: now() });
-    let events = 0;
-    let done = 0;
-    for (; done < pages; done += 1) {
-      // Read each time: the last run may have joined a lower stored range, and reading resumes below it. Without a
-      // range, as after a window that held none of the author's events, it starts at their newest event.
-      const tail = topTailOf(await store.readCoverage(scope));
-      if (tail === CURSOR_ZERO) break;
-      const read = await readSlice(ctx, scope, group, tail);
-      // An empty newest slice: the author has no event in the group.
-      if (tail === null && read === 0) break;
-      events += read;
-    }
-    return { tail: topTailOf(await store.readCoverage(scope)), pages: done, events };
+    const { value } = await operation(ctx, async (op) => {
+      const step = { pages: 0, events: 0 };
+      if (!(await ready(op, homeserver))) return step;
+      const epoch = op.epochs.get(homeserver);
+      if ((!fresh || op !== ctx) && epoch !== undefined) backfillChecks.set(homeserver, { epoch, at: now() });
+      await untilStale(async () => {
+        for (; step.pages < pages; step.pages += 1) {
+          // Read each time: the last run may have joined a lower stored range, and reading resumes below it. Without
+          // a range, as after a window that held none of the author's events, it starts at their newest event.
+          const tail = topTailOf(await store.readCoverage(scope));
+          if (tail === CURSOR_ZERO) break;
+          const read = await readSlice(op, scope, group, tail);
+          // An empty newest slice: the author has no event in the group.
+          if (tail === null && read === 0) break;
+          step.events += read;
+        }
+        return true;
+      });
+      return step;
+    });
+    return { tail: topTailOf(await store.readCoverage(scope)), ...value };
   }
 
   function indexFilesOf(user: string, files: IndexFiles, timeoutMs: number, signal?: AbortSignal): IndexFiles {

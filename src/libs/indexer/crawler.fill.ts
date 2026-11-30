@@ -23,7 +23,8 @@ export interface FillDeps<D> {
   options: CrawlerOptions;
   requests: Requests<D>;
   markFailed: (ctx: OperationContext, homeserver: string) => void;
-  commit: (batch: StoreBatch<D>, change: StoreChange) => Promise<void>;
+  /** False when the batch was stale and changed nothing. */
+  commit: (batch: StoreBatch<D>, change: StoreChange) => Promise<boolean>;
 }
 
 /** The records stored without their files, and the fill that fetches them. */
@@ -164,8 +165,8 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       });
     }
 
-    /** Files fetched and not committed yet, each with what settles its fetch once its commit ends. */
-    let fetchedFiles: Array<{ item: Unfilled<D>; data: D; settle: (error?: unknown) => void }> = [];
+    /** Files fetched and not committed yet, each with what settles it once its commit ends: whether it landed. */
+    let fetchedFiles: Array<{ item: Unfilled<D>; data: D; settle: (landed: boolean, error?: unknown) => void }> = [];
     let committing = false;
 
     /**
@@ -189,7 +190,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
           try {
             // Crawls run beside it: one that replaced, forgot or dropped a record meanwhile wins, and its data is set
             // on nothing.
-            await commit(
+            const landed = await commit(
               {
                 readAt: [{ homeserver, epoch: group[0].item.epoch }],
                 recordData: group.map(({ item: { scope, record }, data }) => ({
@@ -201,9 +202,10 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
               },
               { scopes, seeds: [] },
             );
-            for (const file of group) file.settle();
+            // A stale commit: a restore dropped the records these files belong to.
+            for (const file of group) file.settle(landed);
           } catch (error) {
-            for (const file of group) file.settle(error);
+            for (const file of group) file.settle(false, error);
           }
         }
       }
@@ -215,11 +217,15 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       const data = await bodyOf(ctx, scope.homeserver, scope.author, record);
       if (data !== null) {
         // Committed even when the call stops meanwhile, so a stopped call keeps every file it got.
-        await new Promise<void>((resolve, reject) => {
-          fetchedFiles.push({ item, data, settle: (error) => (error === undefined ? resolve() : reject(error)) });
+        const landed = await new Promise<boolean>((resolve, reject) => {
+          fetchedFiles.push({
+            item,
+            data,
+            settle: (done, error) => (error === undefined ? resolve(done) : reject(error)),
+          });
           if (!committing) void commitFetched();
         });
-        fetched += 1;
+        if (landed) fetched += 1;
       }
       // A file that is gone or fails its hash waits for a later event of its path.
       settleUnfilled(item);

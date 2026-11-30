@@ -1,6 +1,7 @@
 import type { Priority } from './concurrency';
 import { CURSOR_ZERO } from './cursor';
 import type { Epoch } from './epoch';
+import { IndexerError } from './indexer.errors';
 import type { Coverage, Cursor } from './indexer.types';
 import type { HighWater, ReadAt } from './store.types';
 import type { TimeSample } from './timeTable';
@@ -39,6 +40,17 @@ export const contextOf = (signal?: AbortSignal, priority: Priority = 'foreground
   unsaved: new Map(),
   failed: new Set(),
 });
+
+/**
+ * A commit of what an operation read from the homeserver was refused: a restore another operation found since renamed
+ * its log, so those reads are void and the operation reads the homeserver again.
+ */
+export class StaleReadError extends IndexerError {
+  constructor(readonly homeserver: string) {
+    super(`reads of ${homeserver} were made before a restore`);
+    this.name = 'StaleReadError';
+  }
+}
 
 export type Counter = 'lookups' | 'streamRequests' | 'bodyRequests' | 'events';
 

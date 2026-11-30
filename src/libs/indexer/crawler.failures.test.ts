@@ -403,7 +403,7 @@ describe('backfill', () => {
     expect(await store.readCoverage({ author: 'alice', homeserver: 'hs1', group: ACTIVITY })).toHaveLength(1);
   });
 
-  it('ends an exactly full page below its lowest cursor, and the empty page after it at the stream start', async () => {
+  it('ends an exactly full page below its lowest cursor, and the empty page after it where a forward read proves the start', async () => {
     const { network, store, crawler } = harness({ sliceLimit: 5 });
     network.addHomeserver('hs1').addUser('alice', 'hs1').addUser('zed', 'hs1');
     // Someone else's event first, so alice's oldest post is not at cursor 1 and its page ends above zero.
@@ -416,9 +416,101 @@ describe('backfill', () => {
     // The window starts at the newest old post, which lies outside the range: the first page reads it too.
     expect(await crawler.backfill('alice', ACTIVITY, 2)).toEqual({ tail: old[0] - BigInt(1), pages: 2, events: 10 });
     expect(await store.readCoverage(scope)).toHaveLength(1);
+    const reads = network.reads.length;
     expect(await crawler.backfill('alice', ACTIVITY, 5)).toEqual({ tail: CURSOR_ZERO, pages: 1, events: 0 });
+    // The empty page, then alice's first event from the stream start: the lowest one read.
+    expect(network.reads.slice(reads).map(({ reverse, limit, events }) => [reverse, limit, events.length])).toEqual([
+      [true, 5, 0],
+      [false, 1, 1],
+    ]);
+    expect(network.reads[network.reads.length - 1].events[0].cursor).toBe(old[0]);
     expect(await store.readCoverage(scope)).toEqual([{ tail: CURSOR_ZERO, head: network.headOf('hs1') }]);
     expect(await served(store, 'alice', 'hs1', ACTIVITY)).toEqual(network.liveOf('alice', [POSTS]));
+  });
+
+  it('claims nothing below an empty page a database error answers, nor below a short one, and reads it later', async () => {
+    const { network, store, crawlerOf } = harness({ sliceLimit: 5 });
+    network.addHomeserver('hs1').addUser('alice', 'hs1');
+    const old = Array.from({ length: 10 }, (_, i) => network.putJson('alice', postPath((60 - i) * DAY_MS), { i }));
+    network.putJson('alice', postPath(2 * DAY_MS), { text: 'recent' });
+    // A database error answers a backfill's page with no events, or with the newest two of them only.
+    let answer: 'empty' | 'short' | 'whole' = 'empty';
+    const failing: IndexerTransport = {
+      resolveHomeserver: (user) => network.resolveHomeserver(user),
+      readEvents: async (request) => {
+        const events = await network.readEvents(request);
+        const backfill = request.reverse && request.users.every(({ cursor }) => cursor !== null);
+        if (!backfill || answer === 'whole') return events;
+        return answer === 'empty' ? [] : events.slice(0, 2);
+      },
+      getPublic: (request) => network.getPublic(request),
+      indexFiles: network.indexFiles,
+    };
+    const crawler = crawlerOf(failing);
+    await crawler.syncScope('alice');
+    const scope = { author: 'alice', homeserver: 'hs1', group: ACTIVITY };
+    const before = await store.readCoverage(scope);
+    const tail = before[before.length - 1].tail;
+    expect(tail).toBeGreaterThan(CURSOR_ZERO);
+
+    expect(await crawler.backfill('alice', ACTIVITY, 1)).toEqual({ tail, pages: 1, events: 0 });
+    expect(await store.readCoverage(scope)).toEqual(before);
+
+    answer = 'short';
+    const short = await crawler.backfill('alice', ACTIVITY, 1);
+    // Down to the lowest of the two events it read, no further.
+    expect(short).toEqual({ tail: tail - BigInt(2), pages: 1, events: 2 });
+
+    answer = 'whole';
+    expect((await crawler.backfill('alice', ACTIVITY, 10)).tail).toBe(CURSOR_ZERO);
+    expect(await served(store, 'alice', 'hs1', ACTIVITY)).toEqual(network.liveOf('alice', [POSTS]));
+    expect(old).toHaveLength(10);
+  });
+
+  it('keeps reading the window below a top range when a database error answers its page with nothing', async () => {
+    const { network, store, crawlerOf, clock } = harness({ pageLimit: 4 });
+    network.addHomeserver('hs1').addUser('alice', 'hs1');
+    // An old post places the cutoff; the window holds six posts, more than one page.
+    network.putJson('alice', postPath(31 * DAY_MS), { text: 'old' });
+    const inside = Array.from({ length: 6 }, (_, i) => network.putJson('alice', postPath((20 - i) * DAY_MS), { i }));
+    let failNext = 0;
+    let stopAfter = Infinity;
+    let pages = 0;
+    const failing: IndexerTransport = {
+      resolveHomeserver: (user) => network.resolveHomeserver(user),
+      readEvents: async (request) => {
+        const events = await network.readEvents(request);
+        if (!request.reverse || request.limit !== 4) return events;
+        pages += 1;
+        if (pages > stopAfter) throw new HomeserverUnreachableError('hs1');
+        if (failNext > 0) {
+          failNext -= 1;
+          return [];
+        }
+        return events;
+      },
+      getPublic: (request) => network.getPublic(request),
+      indexFiles: network.indexFiles,
+    };
+    const crawler = crawlerOf(failing);
+    // The first sync reads one page of the window and stops there: a top range above the cutoff.
+    stopAfter = 1;
+    await crawler.syncScope('alice');
+    const scope = { author: 'alice', homeserver: 'hs1', group: ACTIVITY };
+    const halfway = await store.readCoverage(scope);
+    expect(halfway[halfway.length - 1].tail).toBe(inside[2] - BigInt(1));
+    clock.now += 10 * MINUTE_MS;
+
+    // The next one asks below it, and a database error answers nothing.
+    stopAfter = Infinity;
+    failNext = 1;
+    expect((await crawler.syncScope('alice')).failedHomeservers).toEqual([]);
+    expect(await store.readCoverage(scope)).toEqual(halfway);
+
+    await crawler.syncScope('alice');
+    expect(await served(store, 'alice', 'hs1', ACTIVITY)).toEqual(
+      network.liveOf('alice', [POSTS], inside[0] - BigInt(1)),
+    );
   });
 });
 
