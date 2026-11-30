@@ -108,17 +108,17 @@ describe('createIndexerTransport', () => {
       expect(failed).toBeInstanceOf(HomeserverUnreachableError);
     });
 
-    it('fetches a public file by author and path, null when it is gone', async () => {
+    it('fetches a public file from the homeserver whose log named it, null when it is gone', async () => {
       vi.mocked(HomeserverService.getPublicFileBytes)
         .mockResolvedValueOnce(new Uint8Array([1]))
         .mockResolvedValueOnce(null);
 
-      await expect(transport.getPublic({ author: 'alice', path: '/pub/social/v1/profile.json' })).resolves.toEqual(
-        new Uint8Array([1]),
-      );
-      await expect(transport.getPublic({ author: 'alice', path: '/pub/x' })).resolves.toBeNull();
+      await expect(
+        transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/social/v1/profile.json' }),
+      ).resolves.toEqual(new Uint8Array([1]));
+      await expect(transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/x' })).resolves.toBeNull();
       expect(HomeserverService.getPublicFileBytes).toHaveBeenCalledWith({
-        url: 'pubky://alice/pub/social/v1/profile.json',
+        url: 'https://hs/storage/alice/pub/social/v1/profile.json',
         maxBytes: INDEXER_RECORD_MAX_BYTES,
         timeoutMs: INDEXER_READ_TIMEOUT_MS,
         signal: undefined,
@@ -130,7 +130,9 @@ describe('createIndexerTransport', () => {
         Err.client(ClientErrorCode.PAYLOAD_TOO_LARGE, 'too large', params),
       );
 
-      await expect(transport.getPublic({ author: 'alice', path: '/pub/social/v1/posts/x' })).resolves.toBe('too-large');
+      await expect(
+        transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/social/v1/posts/x' }),
+      ).resolves.toBe('too-large');
       expect(INDEXER_RECORD_MAX_BYTES).toBe(1024 * 1024);
     });
   });

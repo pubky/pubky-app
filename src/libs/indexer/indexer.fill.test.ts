@@ -290,6 +290,48 @@ describe('createIndexerRuntime fill', () => {
     expect(runtime.status()).toMatchObject({ state: 'idle', lastError: null });
   });
 
+  it('stops asking for the files of a user who left the scope, and says nothing is missing', async () => {
+    const { network, store, time, runtime } = world();
+    network.put('bob', `${FOLLOWS}carol`);
+    network.putJson('carol', `${TAGS}c1`, { text: 'c1' });
+    // Gone before the fill asks, its DEL not read yet: a 404 that proves nothing while carol is read.
+    network.overrideFile('carol', `${TAGS}c1`, null);
+    let asked = 0;
+    const getPublic = network.getPublic.bind(network);
+    network.getPublic = (request) => {
+      if (request.path === `${TAGS}c1`) asked += 1;
+      return getPublic(request);
+    };
+    runtime.start('alice');
+    await settle();
+    expect(runtime.status()).toMatchObject({ bodiesFailing: ['hs1'] });
+
+    network.del('bob', `${FOLLOWS}carol`);
+    await runtime.refresh();
+    await settle();
+    expect(runtime.status()).toMatchObject({ state: 'idle', bodiesFailing: [] });
+    const before = asked;
+    await time.advance(2 * 60 * MINUTE_MS);
+    expect(asked).toBe(before);
+    expect(runtime.status()).toMatchObject({ bodiesFailing: [] });
+    // Its records stay: nothing reads them, and they serve again if carol comes back.
+    expect((await servedData(store, 'carol', 'hs1', ACTIVITY)).has(`${TAGS}c1`)).toBe(true);
+    runtime.stop();
+  });
+
+  it('fills the files of a user visited outside the scope', async () => {
+    const { network, store, runtime } = world();
+    network.putJson('carol', `${TAGS}c1`, { text: 'c1' });
+    runtime.start('alice');
+    await settle();
+
+    await runtime.ensureUser('carol');
+    await settle();
+    expect((await servedData(store, 'carol', 'hs1', ACTIVITY)).get(`${TAGS}c1`)).toEqual({ text: 'c1' });
+    expect(runtime.status()).toMatchObject({ state: 'idle', bodiesFailing: [] });
+    runtime.stop();
+  });
+
   it('runs a request beside the fill, aborting none of its fetches, and keeps the files they bring', async () => {
     const { post, tags, open, store, runtime, bob } = world();
     runtime.start(null);

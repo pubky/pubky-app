@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MAX_CURSOR } from './cursor';
-import { createIdbStore, type IdbIndexStore } from './idbStore';
+import { createIdbStore, deleteOlderGenerations, type IdbIndexStore, storeName } from './idbStore';
 import { benchIndexStore, type BenchPayload } from './idbStore.bench';
 import type { Entry, MergedRuns, Run } from './indexer.types';
 import { mergeRuns } from './merge';
@@ -237,6 +237,26 @@ describe('createIdbStore', () => {
     } finally {
       await store.destroy();
     }
+  });
+
+  it('keeps the stores of two generations of one account apart, and deletes the older ones only', async () => {
+    const legacy = open('gen-test-alice');
+    const older = open(storeName('gen-test-', 'alice', 5));
+    const current = open(storeName('gen-test-', 'alice'));
+    const newer = open(storeName('gen-test-', 'alice', 99));
+    await legacy.writeMeta('writer', 'legacy');
+    await older.commit({ applyRuns: [runOf(0, 2)] });
+    await older.writeMeta('writer', 'old');
+    await newer.writeMeta('writer', 'new');
+
+    expect(await current.listScopes()).toEqual([]);
+    expect(await current.readMeta('writer')).toBeNull();
+
+    for (const store of [legacy, older, current, newer]) store.close();
+    await deleteOlderGenerations('gen-test-');
+    expect((await Dexie.getDatabaseNames()).filter((name) => name.startsWith('gen-test-')).sort()).toEqual(
+      [storeName('gen-test-', 'alice'), storeName('gen-test-', 'alice', 99)].sort(),
+    );
   });
 
   it('starts empty after destroy', async () => {

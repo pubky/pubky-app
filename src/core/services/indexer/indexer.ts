@@ -7,8 +7,10 @@ import {
   createBrowserCoordination,
   createIdbStore,
   createMemoryStore,
+  deleteOlderGenerations,
   type IndexStore,
   type RuntimeStatus,
+  storeName,
 } from '@/libs/indexer';
 import {
   createSocialDomain,
@@ -27,9 +29,11 @@ import { HomeserverService } from '@/services/homeserver/homeserver';
 import { postStreamDirtyRegistry } from '@/services/local/stream/posts/postStreamDirtyRegistry';
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import { clearLocalMedia, serveLocalMedia } from './indexer.media';
+import { canVerifyPackets } from './indexer.pkarr';
 import { createIndexerTransport } from './indexer.transport';
+import type { IndexerStatus } from './indexer.types';
 
-const databaseName = (owner: Pubky) => `${INDEXER_DATABASE_PREFIX}${owner}`;
+const databaseName = (owner: Pubky) => storeName(INDEXER_DATABASE_PREFIX, owner);
 
 const PUBLIC_PATH_PREFIX = '/pub/';
 
@@ -49,6 +53,8 @@ type RunningIndex = {
   closeStore: () => void;
   coordination: BrowserCoordination | null;
   unsubscribe: () => void;
+  /** Set once this browser proved it cannot verify the packets that name users' homeservers. */
+  packetsUnverifiable: boolean;
 };
 
 /**
@@ -93,12 +99,13 @@ export class IndexerService {
   private static running: RunningIndex | null = null;
 
   /** The running index's last status, kept so readers get the same object until it changes. */
-  private static latestStatus: RuntimeStatus | null = null;
+  private static latestStatus: IndexerStatus | null = null;
 
   private static readonly statusListeners = new Set<() => void>();
 
   private static publishStatus(status: RuntimeStatus | null): void {
-    this.latestStatus = status;
+    this.latestStatus =
+      status === null ? null : { ...status, packetsUnverifiable: this.running?.packetsUnverifiable ?? false };
     for (const listener of this.statusListeners) listener();
   }
 
@@ -106,10 +113,13 @@ export class IndexerService {
   static start(owner: Pubky | null): void {
     if (this.running !== null && this.running.owner === owner) return;
     this.stop();
+    void deleteOlderGenerations(INDEXER_DATABASE_PREFIX).catch((error: unknown) =>
+      Logger.debug('Local index databases of older builds not deleted', { error }),
+    );
     // A visitor's tabs each load on their own, so each keeps its own store and evicts only from it.
     const database = owner === null ? null : createIdbStore<SocialData>(databaseName(owner), { needsFile });
     const store: IndexStore<SocialData> = database ?? createMemoryStore<SocialData>({ needsFile });
-    // Scoped by the database: tabs of two accounts in one browser must not hear each other.
+    // Named as the database: tabs of two accounts, or of builds of two store generations, never hear each other.
     const coordination = owner === null ? null : createBrowserCoordination(browserApis(), databaseName(owner));
     // Authors who have not moved to social v1 yet are read from their older tree too; the app still writes v1 only.
     const legacy = getIndexerLegacyTree();
@@ -176,8 +186,15 @@ export class IndexerService {
         stopServingMedia();
         stopReporting();
       },
+      packetsUnverifiable: false,
     };
     this.publishStatus(indexer.status());
+    void canVerifyPackets().then((verifies) => {
+      const { running } = this;
+      if (verifies || running === null || running.indexer !== indexer) return;
+      running.packetsUnverifiable = true;
+      this.publishStatus(indexer.status());
+    });
   }
 
   /** Stops the running index and closes its database and tab channel; what it stored stays for the next start. */
@@ -194,7 +211,7 @@ export class IndexerService {
   }
 
   /** The running index's status, the same object until it changes; `null` when this tab runs none. */
-  static status(): RuntimeStatus | null {
+  static status(): IndexerStatus | null {
     return this.latestStatus;
   }
 

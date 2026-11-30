@@ -8,6 +8,7 @@ import { useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexSt
 import type { RuntimeState, RuntimeStatus } from '@/libs/indexer';
 import { SettingsDivider } from '@/molecules/Settings/SettingsDivider/SettingsDivider';
 import { SettingsSection } from '@/molecules/Settings/SettingsSection/SettingsSection';
+import type { IndexerStatus } from '@/services/indexer/indexer.types';
 
 const STATE_LABELS: Record<RuntimeState, string> = {
   idle: 'Idle',
@@ -30,7 +31,7 @@ function bodiesLabel({ bodiesPending, bodiesFailing }: RuntimeStatus): string {
   return bodiesPending ? 'Loading' : 'Done';
 }
 
-function statusRows(status: RuntimeStatus): Row[] {
+function statusRows(status: IndexerStatus): Row[] {
   const { stats, savedIndex } = status;
   const rows: Row[] = [
     ['State', STATE_LABELS[status.state]],
@@ -46,6 +47,8 @@ function statusRows(status: RuntimeStatus): Row[] {
     ['File fetches', String(stats.bodyRequests)],
     ['Events', String(stats.events)],
   ];
+  // No relay failing looks like this: nothing will resolve in this browser.
+  if (status.packetsUnverifiable) rows.push(['Homeserver lookups', 'Not supported by this browser']);
   if (status.lastError) rows.push(['Last error', status.lastError.message]);
   if (savedIndex) {
     rows.push(['Saved index written', formatTime(savedIndex.lastSavedAt)]);

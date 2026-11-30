@@ -118,7 +118,9 @@ describe('FakeNetwork.readEvents', () => {
     network.setDown('hs1', false);
     network.rateLimit('hs1', 2, 30);
     await expect(network.readEvents(request([['alice', null]]))).rejects.toThrow(RateLimitedError);
-    await expect(network.getPublic({ author: 'alice', path: '/b/3' })).rejects.toMatchObject({ retryAfterMs: 30 });
+    await expect(network.getPublic({ homeserver: 'hs1', author: 'alice', path: '/b/3' })).rejects.toMatchObject({
+      retryAfterMs: 30,
+    });
 
     expect(await network.readEvents(request([['alice', null]]))).toHaveLength(3);
   });
@@ -130,9 +132,9 @@ describe('FakeNetwork files and history', () => {
     network.putJson('alice', '/b/3', { v: 2 });
     network.overrideFile('bob', '/a/2', null);
 
-    expect(await network.getPublic({ author: 'alice', path: '/b/3' })).toEqual(encodeJson({ v: 2 }));
-    expect(await network.getPublic({ author: 'alice', path: '/a/1' })).toBeNull();
-    expect(await network.getPublic({ author: 'bob', path: '/a/2' })).toBeNull();
+    expect(await network.getPublic({ homeserver: 'hs1', author: 'alice', path: '/b/3' })).toEqual(encodeJson({ v: 2 }));
+    expect(await network.getPublic({ homeserver: 'hs1', author: 'alice', path: '/a/1' })).toBeNull();
+    expect(await network.getPublic({ homeserver: 'hs1', author: 'bob', path: '/a/2' })).toBeNull();
   });
 
   it('resolves known users only, each move signed later than the packet before', async () => {

@@ -5,6 +5,7 @@ import {
   buildUri,
   buildUser,
   type BuiltPost,
+  createMediaHasher,
   editPost,
   encodeContent,
 } from 'pubky-social-specs';
@@ -25,6 +26,30 @@ const HOPS = new Map([
   [CLEO, 1],
   [DION, 2],
 ]);
+
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/**
+ * The content hash a homeserver's event gives the bytes, BLAKE3, cut to the 16 bytes a saved index keeps: the media id
+ * of the specs, decoded. Pass it to `FakeNetwork`, so the social domain's check holds as against a real homeserver.
+ */
+export function blake3Hash(bytes: Uint8Array): string {
+  const hasher = createMediaHasher();
+  hasher.update(bytes);
+  let out = '';
+  let held = 0;
+  let bits = 0;
+  for (const char of hasher.id()) {
+    held = (held << 5) | CROCKFORD.indexOf(char);
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      out += String.fromCharCode((held >> bits) & 255);
+      held &= (1 << bits) - 1;
+    }
+  }
+  return btoa(out);
+}
 
 /** The homeserver every fixture user publishes to, unless a test moves one. */
 export const HOMESERVER = 'hs1';

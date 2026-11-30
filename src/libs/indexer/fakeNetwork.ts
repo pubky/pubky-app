@@ -206,6 +206,9 @@ export class FakeNetwork implements IndexerTransport {
   private signed = 0;
   readonly indexFiles = new FakeIndexFiles();
 
+  /** `hashOf` gives the content hash each PUT event carries. */
+  constructor(private readonly hashOf: (bytes: Uint8Array) => string = contentHash) {}
+
   addHomeserver(homeserver: string): this {
     this.homeservers.set(homeserver, {
       log: [],
@@ -236,7 +239,7 @@ export class FakeNetwork implements IndexerTransport {
   put(user: string, path: string, bytes: Uint8Array = encodeJson(path)): Cursor {
     const server = this.server(this.homeserverOfUser(user));
     server.files.set(fileKey(user, path), bytes);
-    const cursor = this.append(server, { type: 'PUT', path, author: user, hash: contentHash(bytes) });
+    const cursor = this.append(server, { type: 'PUT', path, author: user, hash: this.hashOf(bytes) });
     server.written.set(cursor, bytes);
     return cursor;
   }
@@ -369,8 +372,8 @@ export class FakeNetwork implements IndexerTransport {
     return events;
   }
 
-  async getPublic({ author, path }: GetPublicRequest): Promise<Uint8Array | null | 'too-large'> {
-    const server = this.reachable(this.homeserverOfUser(author));
+  async getPublic({ homeserver, author, path }: GetPublicRequest): Promise<Uint8Array | null | 'too-large'> {
+    const server = this.reachable(homeserver);
     const bytes = server.files.get(fileKey(author, path));
     return bytes === undefined || bytes === 'too-large' ? (bytes ?? null) : bytes.slice();
   }

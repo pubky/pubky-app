@@ -15,6 +15,7 @@ import {
 import type { LeafRequest } from '../crawler.types';
 import type { BodyNeed, Domain } from '../domain.types';
 import type { Entry } from '../indexer.types';
+import { matchesContentHash } from './contentHash';
 import { parseMentions } from './mentions';
 import type {
   AttachmentData,
@@ -432,6 +433,7 @@ export function createSocialDomain(legacyTree?: SocialTree): SocialDomain {
       }
     },
     timeOfPath: (path) => treeAt(path)?.timeOfPath(path) ?? null,
+    matchesHash: matchesContentHash,
     reviveData: (author, path, value) => treeAt(path)?.reviveData(author, path, value) ?? null,
     trees,
     graphGroup,

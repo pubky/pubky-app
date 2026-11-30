@@ -26,7 +26,7 @@ export interface FillDeps<D> {
 export interface Fill<D> {
   /** Whether the runs leave a record without the file it needs; a fill running reads the store again for it. */
   noteRuns(runs: readonly Run<D>[]): boolean;
-  hydrate(signal?: AbortSignal): Promise<HydrateResult>;
+  hydrate(signal?: AbortSignal, served?: () => Promise<readonly string[]>): Promise<HydrateResult>;
 }
 
 const keyOf = <D>({ scope, record }: UnfilledRecord<D>) =>
@@ -54,15 +54,23 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     return left;
   }
 
-  /** What the store lists to fetch that the domain needs a file for. */
-  async function listed(): Promise<UnfilledRecord<D>[]> {
-    const items = (await store.readUnfilled()).filter(({ record }) => domain.needsBody(record.path) !== null);
+  /**
+   * What the store lists to fetch that the domain needs a file for. With `served`, only of the scopes answers serve: of
+   * those authors, on the homeserver each is read on now. A scope of anyone else, an ex-member or a user's homeserver
+   * before a move, is read by nothing, so its files would fail for good.
+   */
+  async function listed(served?: () => Promise<readonly string[]>): Promise<UnfilledRecord<D>[]> {
+    let items = (await store.readUnfilled()).filter(({ record }) => domain.needsBody(record.path) !== null);
+    if (served !== undefined) {
+      const homeservers = await store.readUserHomeservers(await served());
+      items = items.filter(({ scope }) => homeservers.get(scope.author)?.homeserver === scope.homeserver);
+    }
     const keys = new Set(items.map(keyOf));
     for (const key of absent.keys()) if (!keys.has(key)) absent.delete(key);
     return items;
   }
 
-  async function hydrate(signal?: AbortSignal): Promise<HydrateResult> {
+  async function hydrate(signal?: AbortSignal, served?: () => Promise<readonly string[]>): Promise<HydrateResult> {
     // It keeps what is shown complete, as a scope sync keeps it current: both queue in the same place.
     const ctx = contextOf(signal, 'background');
     /** Each record is fetched at most once per call. */
@@ -86,7 +94,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
         let queued = false;
         do {
           again = false;
-          last = await listed();
+          last = await listed(served);
           for (const item of last) {
             const key = keyOf(item);
             if (tried.has(key) || (absent.get(key)?.retryAt ?? 0) > now()) continue;

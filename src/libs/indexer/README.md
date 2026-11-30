@@ -16,7 +16,10 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   before it.
 - An operation that read a homeserver another operation found restored meanwhile reads it again before it settles.
 - A user is read on the homeserver of the newest signed packet seen for them, from a lookup or another device's saved
-  file: a packet signed earlier never replaces it. A lookup that misses or fails is never stored.
+  file: a packet signed earlier never replaces it. A lookup that misses or fails is never stored. When the resolvers
+  were last asked, from a saved file, counts as no later than now.
+- A record's file is read on the homeserver whose log named the record, and becomes its data only when its bytes
+  match the event's hash, for a domain that checks one (`matchesHash`).
 - Members come only from the graphs stored on their users' homeservers. A member leaves only when such a graph no
   longer links them, or when the graph that did is not stored, as after a move or a restore no read brought back: then
   the sync reports the read it misses.
@@ -44,7 +47,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - **Record files**: the domain says when a record's file is fetched (`needsBody`): a `render` record before its run
   commits, a `later` one by a fill (`hydrate`) afterwards. The store lists every record stored without the file it
   needs (`readUnfilled`) until the file lands, a later event replaces the record, it is evicted or dropped, or the file
-  proves it can never be the record's. The fill fetches what the store lists, so no tab hands anything to another.
+  proves it can never be the record's. The fill fetches what the store lists of the scopes answers serve: the seed's
+  members and the users this runtime crawled on request, each on the homeserver they are read on now. No tab hands
+  anything to another.
 - **Epoch**: the name a store gives a homeserver's log when it first reads it or takes in saved runs of it, renamed on
   a restore (`epoch.ts`), never to a name it had before. A commit names the epochs it read under and is stale, changing
   nothing, once one is no longer its homeserver's epoch. A saved file's name is its writer's and binds no other store.
@@ -58,25 +63,26 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 
 ## Glossary
 
-| word          | meaning                                                                                                                                                          |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| verify a mark | one stream read of the mark's author from just below its cursor, a second for their newest event when the first is empty (`Crawler.verifyMark`)                  |
-| prove a start | after a short newest-first page, one forward read of one event from each user's stop: an event above all that was read proves the gap empty                      |
-| `holds`       | the live log has the mark's event at its cursor                                                                                                                  |
-| `refuted`     | another event sits there, or the author's newest event lies below the cursor: the log went back                                                                  |
-| `unanswered`  | the reads prove neither; the homeserver fails for the operation, nothing is dropped, and a saved file's runs under that mark stay out: the crawl reads it itself |
-| `applied`     | a saved file's runs are in the store, but for those of a log they were not read from                                                                             |
-| `refused`     | a saved file did not open or decode, contradicts the store, or every run was read from another log                                                               |
-| `pending`     | a saved file could not be read, or its commit kept being overtaken; the next load tries it again                                                                 |
-| stale         | a commit read under an epoch that no longer names its log, so it changed nothing                                                                                 |
-| `absent`      | a record's file answered 404: proves nothing while the newest event of its path is a PUT; asked again later, failing meanwhile                                   |
-| `unusable`    | a record's file is over the size cap, or holds other bytes than its event wrote or no valid record: it leaves the list, failing nothing                          |
+| word          | meaning                                                                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| verify a mark | one stream read of the mark's author from just below its cursor, a second for their newest event when the first is empty (`Crawler.verifyMark`)                    |
+| prove a start | after a short newest-first page, one forward read of one event from each user's stop: an event above all that was read proves the gap empty                        |
+| `holds`       | the live log has the mark's event at its cursor                                                                                                                    |
+| `refuted`     | another event sits there, or the author's newest event lies below the cursor: the log went back                                                                    |
+| `unanswered`  | the reads prove neither; the homeserver fails for the operation, nothing is dropped, and a saved file's runs under that mark stay out: the crawl reads it itself   |
+| `applied`     | a saved file's runs are in the store, but for those of a log they were not read from                                                                               |
+| `refused`     | a saved file did not open or decode, contradicts the store, or every run was read from another log                                                                 |
+| `pending`     | a saved file could not be read, or its commit kept being overtaken; the next load tries it again                                                                   |
+| stale         | a commit read under an epoch that no longer names its log, so it changed nothing                                                                                   |
+| `absent`      | a record's file answered 404 or other bytes than its event wrote: proves nothing while the newest event of its path is a PUT; asked again later, failing meanwhile |
+| `unusable`    | a record's file is over the size cap or holds no valid record: it leaves the list, failing nothing                                                                 |
 
 ## Pieces
 
 - `merge.ts`, `run.ts`, `coverage.ts`, `cursor.ts`: the pure merge rule and its parts.
 - `store.types.ts`, `store.helpers.ts`, `memoryStore.ts`, `idbStore.ts`: the `IndexStore` and its two
-  implementations. Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable
+  implementations. An IndexedDB store's rows and the tabs' messages have a generation, part of every name `storeName`
+  gives: builds of two generations share no database, lock or channel, and a change of either is a new generation. Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable
   files, homeserver states, members. Each commit that changes a scope stamps it, and each entry it writes, higher than
   any before. An IndexedDB store made with `needsFile` keeps the list of files to fetch as an index of its own.
 - `crawler*.ts`: scope, user, leaf and backfill syncs, the window read, the fill, the restore check, all through
@@ -115,7 +121,9 @@ read.
 - `createIndexerRuntime({ transport, store, domain, now, schedule?, coordination?, options? })`: `IndexerRuntime`
   with `start(seed | null)`, `stop`, `pause`, `resume`, `refresh(users?)`, `ensureUser`, `ensureLeaf`,
   `backfill(author, group, pages, { force? })`, `forget`, `setExcluded`, `onChange`, `status`, `onStatus`.
-- `createIdbStore(name)`, `createMemoryStore()`: stores. `createBrowserCoordination(apis, name)`, `browserApis()`: tabs.
+- `createIdbStore(name)`, `createMemoryStore()`: stores; `storeName(prefix, account)` names an account's store and its
+  tabs, `deleteOlderGenerations(prefix)` drops what older builds kept. `createBrowserCoordination(apis, name)`,
+  `browserApis()`: tabs.
 - `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256. Off unless passed.
 - Errors: `IndexerError` and `InvalidIndexInputError`, `HomeserverUnreachableError`, `RateLimitedError`,
   `IndexerAbortedError`, `IndexerNotStartedError`, `IndexFileLockedError`, `IndexFileLockLostError`.
@@ -183,7 +191,7 @@ verified. A save writes the delta of what the writer's base lacks (`savedIndex.k
 10 s while held, as every lock a fold takes), takes in `hot`, every other delta and the packs of a layout it replaces,
 or every pack listed when `hot` is gone, writes each pack whose authors changed under its own lock (all of them after a
 reshard or without `hot`), then `hot`, then deletes the packs of the replaced layout and deltas of writers silent for 30
-days. A pack the directory does not name stays: it holds nothing the named ones lack. A file the listing shows, or a
+days. A file is written only once its own parser reads it back. A pack the directory does not name stays: it holds nothing the named ones lack. A file the listing shows, or a
 `hot` the last load found, that reads 404 stops the fold, and a delta's generation is stored before the delta is
 written. A fold that cannot finish writes the delta instead and never overwrites a file it cannot read. Over the 200 MB
 budget each pack is trimmed to its share, data first, then windowed history, farthest hop first; the graph is never
@@ -195,8 +203,9 @@ device of the user trusts.
 - From the transport's lookup, the homeserver a user's PKARR packet names with the time it was signed; `null` only when
   the resolvers answered and hold none (the app reads the relays itself and checks the signature).
 - The event stream per user list: forward and reverse, `limit` up to 1000, at most 50 users, path prefixes, and each
-  event's cursor, author, kind, path and content hash for a PUT.
-- Public file reads for record files, and the user's own storage for the saved index: list, read, write, delete, and
+  event's cursor, author, kind, path and content hash for a PUT (BLAKE3, base64, which the social domain checks).
+- Public file reads addressed to the homeserver itself (the app uses path-addressed storage, a simple GET), and the
+  user's own storage for the saved index: list, read, write, delete, and
   WebDAV `LOCK`/`UNLOCK` (423 while held, 412 for a write whose lock expired, 405 without locks, then folds run
   unlocked).
 - A log that only grows: no event deleted, a later write of a path adds an event.
@@ -221,4 +230,6 @@ device of the user trusts.
 - A saved file's runs under a mark no check proves stay out, and a fold then writes the folder without them: work lost,
   which the crawl reads again where it can.
 - A `render` file that can never be its record is fetched once more by the fill before it leaves the list.
+- Records of scopes no answer serves, an ex-member's or a user's homeserver before a move, stay stored unfetched:
+  nothing evicts them, and they are fetched again if the user comes back.
 - Unsealed saved files are trusted as the user's own: the storage operator could plant runs.

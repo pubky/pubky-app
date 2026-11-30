@@ -46,8 +46,9 @@ export interface RequestDeps<D> {
 }
 
 /**
- * What fetching a record's file found: its `data`; `absent`, a 404, which proves nothing while the newest event of the
- * path is a PUT; or `unusable`, bytes that can never be the record's: too large, not what the event wrote, invalid.
+ * What fetching a record's file found: its `data`; `absent`, a 404 or other bytes than its event wrote, which prove
+ * nothing while the newest event of the path is a PUT; or `unusable`, bytes that can never be the record's: too large
+ * or no valid record.
  */
 export type Body<D> = { kind: 'data'; data: D } | { kind: 'absent' } | { kind: 'unusable' };
 
@@ -184,13 +185,16 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
   async function bodyOf(ctx: OperationContext, homeserver: string, author: string, record: RecordEntry<D>) {
     const bytes = await attempt(ctx, homeserver, () => {
       count('bodyRequests');
-      return call(ctx, homeserver, 'file', (signal) => transport.getPublic({ author, path: record.path, signal }));
+      return call(ctx, homeserver, 'file', (signal) =>
+        transport.getPublic({ homeserver, author, path: record.path, signal }),
+      );
     });
     if (bytes === null) return ABSENT;
     if (bytes === 'too-large') return UNUSABLE;
-    // Other bytes than the event wrote mean a later event replaced it: this record's own are gone for good.
+    // Other bytes than the event wrote are never this record's data: a later write the next read brings, or a
+    // homeserver serving what it did not log. Asked again, as a 404 is.
     if (record.hash !== undefined && domain.matchesHash !== undefined && !domain.matchesHash(bytes, record.hash)) {
-      return UNUSABLE;
+      return ABSENT;
     }
     const data = domain.reduce(author, record.path, bytes);
     return data === null ? UNUSABLE : { kind: 'data' as const, data };

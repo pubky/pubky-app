@@ -16,6 +16,29 @@ const SVCB = 64;
 const HTTPS = 65;
 /** Below the indexer's 10 s lookup deadline, so one slow relay leaves time for the others' answers to count. */
 const RELAY_TIMEOUT_MS = 8_000;
+/** The public key of RFC 8032's first Ed25519 test vector: a valid key to probe the algorithm with. */
+const PROBE_KEY = Uint8Array.from([
+  0xd7, 0x5a, 0x98, 0x01, 0x82, 0xb1, 0x0a, 0xb7, 0xd5, 0x4b, 0xfe, 0xd3, 0xc9, 0x64, 0x07, 0x3a, 0x0e, 0xe1, 0x72,
+  0xf3, 0xda, 0xa6, 0x23, 0x25, 0xaf, 0x02, 0x1a, 0x68, 0xf7, 0x07, 0x51, 0x1a,
+]);
+
+let verifies: Promise<boolean> | null = null;
+
+/**
+ * Whether this browser's WebCrypto verifies Ed25519 (Chrome 137, Safari 17, Firefox 129 on, in a secure context),
+ * asked once. Without it no packet can be checked, so no lookup ever succeeds.
+ */
+export function canVerifyPackets(): Promise<boolean> {
+  verifies ??= (async () => {
+    try {
+      await crypto.subtle.importKey('raw', PROBE_KEY, { name: 'Ed25519' }, false, ['verify']);
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  return verifies;
+}
 
 /** The 32 bytes of a z-base-32 public key, `null` for a string that is none. */
 function keyBytes(key: string): Uint8Array<ArrayBuffer> | null {
@@ -119,6 +142,10 @@ export async function resolveSignedHomeserver(
 ): Promise<ResolvedHomeserver | null> {
   const key = keyBytes(user);
   if (key === null) return null;
+  // Not a relay failing: asking them would only fail again.
+  if (!(await canVerifyPackets())) {
+    throw new HomeserverUnreachableError(user, { cause: new Error('this browser cannot verify Ed25519 signatures') });
+  }
   const answers = await Promise.allSettled(relays.map((relay) => askRelay(relay, user, key)));
   let newest: { homeserver: string | null; signedAt: number } | null = null;
   let failed: unknown = null;

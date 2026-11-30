@@ -184,11 +184,23 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
   const isPackOf = (shards: number, bucket: number) => (model: IndexFileModel<D>) =>
     model.part.kind === 'pack' && model.part.shards === shards && model.part.bucket === bucket;
 
-  async function writeFile(path: string, model: IndexFileModel<D>, budget: number | null, lock?: IndexFileLock) {
-    const bytes = budget === null ? await encodeIndexFile(model) : await fitToBudget(model, budget, windowGroups);
+  /**
+   * Writes a file only once its own parser reads it back: every device refuses a file it cannot read, and a fold never
+   * overwrites one, so a bad `hot` would stop every fold of the folder for good. The sealed length.
+   */
+  async function put(path: string, bytes: Uint8Array, lock?: IndexFileLock) {
+    await decodeIndexFile(bytes);
     const sealed = sealer === undefined ? bytes : await sealer.seal(bytes, path);
     await files.write(path, sealed, lock);
     return sealed.length;
+  }
+
+  async function writeFile(path: string, model: IndexFileModel<D>, budget: number | null, lock?: IndexFileLock) {
+    return put(
+      path,
+      budget === null ? await encodeIndexFile(model) : await fitToBudget(model, budget, windowGroups),
+      lock,
+    );
   }
 
   const { applyFiles } = createApplier({ store, domain, seed, now, verifyMark: params.verifyMark });
@@ -355,7 +367,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         // The generation is spent before the write: a tab closed between the two skips a number, and never writes one
         // number twice with different runs, which a fold that folded the first would take for the same delta.
         await writeState({ ...state, gen: state.gen + 1 });
-        await files.write(path, sealer === undefined ? bytes : await sealer.seal(bytes, path));
+        await put(path, bytes);
         await writeState({
           ...state,
           base,

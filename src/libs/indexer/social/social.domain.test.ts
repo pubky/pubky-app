@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { buildFile, buildFollow, buildMute, buildUri, buildUser, idMicros } from 'pubky-social-specs';
 import { describe, expect, it } from 'vitest';
+import { shortHash } from '../hash';
 import type { RecordEntry } from '../indexer.types';
 import {
   createSocialDomain,
@@ -31,7 +32,20 @@ describe('createSocialDomain groups', () => {
       { id: SOCIAL_ACTIVITY, paths: [POSTS_PREFIX, TAGS_PREFIX], history: 'window' },
     ]);
     expect(domain.scopeGroup).toBe(SOCIAL_GRAPH);
-    expect(domain.matchesHash).toBeUndefined();
+  });
+
+  it('takes a file only as the bytes its event’s BLAKE3 hash names, whole or cut to 16 bytes by a saved index', () => {
+    const bytes = new TextEncoder().encode('{"name":"alice"}');
+    const hash = 'IOUQySemgq1Yz+oFs+tve7gDO7gd5tVuxMLWgEQ4j2g=';
+    const check = (file: Uint8Array, of: string) => domain.matchesHash?.(file, of);
+
+    expect(check(bytes, hash)).toBe(true);
+    expect(check(bytes, shortHash(hash))).toBe(true);
+    expect(check(new Uint8Array(), 'rxNJufX5oaagQE3qNtzJSZvLJcmtwRK3zJqTyuQfMmI=')).toBe(true);
+    expect(check(new TextEncoder().encode('{"name":"alicf"}'), hash)).toBe(false);
+    expect(check(bytes, 'rxNJufX5oaagQE3qNtzJSZvLJcmtwRK3zJqTyuQfMmI=')).toBe(false);
+    expect(check(bytes, 'not base64!')).toBe(false);
+    expect(check(bytes, btoa('short'))).toBe(false);
   });
 
   it('matches the paths the builders write', () => {

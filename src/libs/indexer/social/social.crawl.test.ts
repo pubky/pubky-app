@@ -5,7 +5,7 @@ import { FakeNetwork } from '../fakeNetwork';
 import type { MergedRuns } from '../indexer.types';
 import { createMemoryStore } from '../memoryStore';
 import { createSocialDomain, SOCIAL_ACTIVITY, SOCIAL_GRAPH } from './social.domain';
-import { ALICE, BRAN, CLEO, DION, MINUTE_MS, recordsOf, socialNetwork, T0 } from './social.fixtures';
+import { ALICE, blake3Hash, BRAN, CLEO, DION, MINUTE_MS, recordsOf, socialNetwork, T0 } from './social.fixtures';
 import type { AuthorRecords, SocialData } from './social.types';
 import { buildSocialView, type SocialPost } from './social.view';
 
@@ -16,7 +16,7 @@ describe('the social domain behind the crawler', () => {
   it('crawls a network from a seed into the view a full index gives', async () => {
     const fixture = socialNetwork();
     const { a1, b1, repost, quote, image } = fixture.posts;
-    const network = new FakeNetwork().addHomeserver('hs1').addHomeserver('hs2');
+    const network = new FakeNetwork(blake3Hash).addHomeserver('hs1').addHomeserver('hs2');
     network.addUser(ALICE, 'hs1').addUser(BRAN, 'hs1').addUser(CLEO, 'hs2').addUser(DION, 'hs2');
     for (const { author, path, body } of fixture.writes) network.put(author, path, body);
     for (const { author, path } of fixture.deletes) network.del(author, path);

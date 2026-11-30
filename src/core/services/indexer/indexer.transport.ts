@@ -187,10 +187,12 @@ export function createIndexerTransport(owner: Pubky | null): IndexerTransport {
         throw toIndexerError(homeserver, error);
       }
     },
-    async getPublic({ author, path, signal }) {
+    async getPublic({ homeserver, author, path, signal }) {
       try {
+        // Addressed to the homeserver itself, never where the author's packet points: the record is that log's. A
+        // homeserver serving path-addressed storage gets a simple GET, with no preflight.
         return await HomeserverService.getPublicFileBytes({
-          url: `pubky://${author}${path}`,
+          url: `https://${homeserver}/storage/${author}${path}`,
           maxBytes: INDEXER_RECORD_MAX_BYTES,
           timeoutMs: INDEXER_READ_TIMEOUT_MS,
           signal,
@@ -198,8 +200,7 @@ export function createIndexerTransport(owner: Pubky | null): IndexerTransport {
       } catch (error) {
         // Too large for any record: a file the crawl never takes, and no failure of the homeserver.
         if (isAppError(error) && error.code === ClientErrorCode.PAYLOAD_TOO_LARGE) return 'too-large';
-        // The transport is not told the author's homeserver; the author names the failing one well enough.
-        throw toIndexerError(author, error);
+        throw toIndexerError(homeserver, error);
       }
     },
   };

@@ -132,4 +132,20 @@ describe('resolveSignedHomeserver', () => {
 
     await expect(resolveSignedHomeserver(bob.key, [A])).resolves.toEqual({ homeserver: HS2, signedAt: 5 });
   });
+
+  it('asks no relay in a browser whose WebCrypto lacks Ed25519, which it probes once', async () => {
+    const bob = await user();
+    vi.resetModules();
+    const probe = vi
+      .spyOn(crypto.subtle, 'importKey')
+      .mockRejectedValue(new DOMException('Ed25519 is not supported', 'NotSupportedError'));
+    const asked = relays({ [A]: await bob.naming(HS1, 1) });
+    const fresh = await import('./indexer.pkarr');
+
+    await expect(fresh.resolveSignedHomeserver(bob.key, [A])).rejects.toMatchObject({ homeserver: bob.key });
+    await expect(fresh.resolveSignedHomeserver(bob.key, [A])).rejects.toMatchObject({ homeserver: bob.key });
+    await expect(fresh.canVerifyPackets()).resolves.toBe(false);
+    expect(probe).toHaveBeenCalledOnce();
+    expect(asked).not.toHaveBeenCalled();
+  });
 });

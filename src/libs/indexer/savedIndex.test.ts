@@ -942,6 +942,59 @@ describe('saved index folder', () => {
     expect(await b.store.readUserHomeserver('carol')).toEqual(b2);
   });
 
+  it('writes no file its own parser cannot read: the save fails and the folder stays as it was', async () => {
+    const w = world();
+    const inner = createMemoryStore<Post>();
+    // A row no file can carry, as a bug of a writer could leave: a fold never overwrites a file it cannot read, so a bad
+    // `hot` would stop every fold of every device.
+    const store: IndexStore<Post> = {
+      ...inner,
+      readUserHomeserver: async (user) => {
+        const value = await inner.readUserHomeserver(user);
+        return value === null || user !== 'carol' ? value : { ...value, signedAt: -1 };
+      },
+    };
+    const a = device(w, 'wa', { store });
+    await a.sync();
+
+    await expect(a.flush()).rejects.toMatchObject({ code: 'malformed' });
+    expect([...w.files.files.keys()]).toEqual([]);
+  });
+
+  it('takes when another device asked the resolvers as no later than now, so a clock running ahead holds no lookup back', async () => {
+    const w = world();
+    w.network.addHomeserver('hs2');
+    const a = device(w, 'wa');
+    await a.sync();
+    const own = await a.store.readUserHomeserver('carol');
+    // A device whose clock runs a year ahead resolved carol too, and saved.
+    const ahead = device(w, 'wb');
+    await ahead.sync();
+    await ahead.store.commit({
+      userHomeservers: [
+        { user: 'carol', value: { ...(own ?? { homeserver: '', signedAt: 0 }), resolvedAt: NOW + 365 * DAY_MS } },
+      ],
+    });
+    await ahead.flush(false);
+    expect(
+      (await decoded(w.files, `${FOLDER}d/wb`)).members.find(({ user }) => user === 'carol')?.homeserver,
+    ).toMatchObject({
+      resolvedAt: NOW + 365 * DAY_MS,
+    });
+
+    await a.load();
+    expect(await a.store.readUserHomeserver('carol')).toEqual(own);
+    const fresh = device(w, 'wc');
+    await fresh.load();
+    expect(await fresh.store.readUserHomeserver('carol')).toEqual({ ...own, resolvedAt: NOW });
+
+    // carol moves: once the lookup is due, this device follows her.
+    w.clock.now += 7 * HOUR_MS;
+    w.network.addUser('carol', 'hs2');
+    await a.sync();
+    expect((await a.store.readUserHomeserver('carol'))?.homeserver).toBe('hs2');
+  });
+
   it('round trips each homeserver’s mark and records still waiting for their file, a new device naming the log', async () => {
     const w = world({ alice: 1, bob: 2, carol: 1 });
     w.network.put('bob', `${TAGS}t1`, new TextEncoder().encode(JSON.stringify({ text: 'tag' })));

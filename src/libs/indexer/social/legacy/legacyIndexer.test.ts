@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { FakeNetwork } from '../../fakeNetwork';
 import { createMemoryStore } from '../../memoryStore';
 import { fakeTime } from '../../runtime.fixtures';
-import { ALICE, at, BRAN, CLEO, DION, MINUTE_MS, T0 } from '../social.fixtures';
+import { ALICE, at, blake3Hash, BRAN, CLEO, DION, MINUTE_MS, T0 } from '../social.fixtures';
 import type { SocialData } from '../social.types';
 import { ViewMismatchError } from '../social.verify';
 import { createSocialIndexer, type SocialIndexer } from '../socialIndexer';
@@ -38,7 +38,7 @@ afterEach(() => {
  * file: its record names the type and a blob of his.
  */
 function world() {
-  const network = new FakeNetwork().addHomeserver('hs1');
+  const network = new FakeNetwork(blake3Hash).addHomeserver('hs1');
   for (const user of [ALICE, BRAN, CLEO, DION]) network.addUser(user, 'hs1');
   const put = (user: string, built: { path: string; body: Uint8Array }) => network.put(user, built.path, built.body);
 

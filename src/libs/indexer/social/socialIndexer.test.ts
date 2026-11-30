@@ -12,7 +12,7 @@ import type { IndexStore } from '../store.types';
 import type { IndexerTransport } from '../transport.types';
 import { UnavailableQueryError } from './queries/queries.errors';
 import { SOCIAL_ACTIVITY, SOCIAL_GRAPH } from './social.domain';
-import { ALICE, at, BRAN, CLEO, DION, MINUTE_MS, socialNetwork, T0 } from './social.fixtures';
+import { ALICE, at, blake3Hash, BRAN, CLEO, DION, MINUTE_MS, socialNetwork, T0 } from './social.fixtures';
 import type { SocialData } from './social.types';
 import { ViewMismatchError } from './social.verify';
 import { createSocialIndexer, type SocialChange, type SocialIndexer, type SocialLimits } from './socialIndexer';
@@ -113,7 +113,7 @@ afterEach(() => {
 /** The fixture network on two homeservers, a shared store, and an indexer over any transport and store. */
 function socialWorld(crawler: Partial<CrawlerOptions> = {}, runtime: Partial<RuntimeOptions & SocialLimits> = {}) {
   const fixture = socialNetwork();
-  const network = new FakeNetwork().addHomeserver('hs1').addHomeserver('hs2');
+  const network = new FakeNetwork(blake3Hash).addHomeserver('hs1').addHomeserver('hs2');
   network.addUser(ALICE, 'hs1').addUser(BRAN, 'hs1').addUser(CLEO, 'hs2').addUser(DION, 'hs2');
   for (const { author, path, body } of fixture.writes) network.put(author, path, body);
   for (const { author, path } of fixture.deletes) network.del(author, path);

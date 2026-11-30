@@ -1,7 +1,7 @@
 import { IndexerApplication } from '@/application/indexer/indexer';
-import type { RuntimeStatus } from '@/libs/indexer';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
+import type { IndexerStatus } from '@/services/indexer/indexer.types';
 
 /** Entry point of the local index's lifecycle for `IndexerCoordinator`, and of its status for the UI. */
 export class IndexerController {
@@ -25,7 +25,7 @@ export class IndexerController {
   }
 
   /** The running local index's status, `null` when this tab runs none; the same object until it changes. */
-  static getLocalIndexStatus(): RuntimeStatus | null {
+  static getLocalIndexStatus(): IndexerStatus | null {
     return IndexerApplication.getStatus();
   }
 

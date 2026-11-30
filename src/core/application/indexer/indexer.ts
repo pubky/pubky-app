@@ -1,6 +1,6 @@
-import type { RuntimeStatus } from '@/libs/indexer';
 import type { Pubky } from '@/models/models.types';
 import { IndexerService } from '@/services/indexer/indexer';
+import type { IndexerStatus } from '@/services/indexer/indexer.types';
 
 /** The local index's lifecycle: the account it crawls for or a visitor, page visibility and sign-out. */
 export class IndexerApplication {
@@ -23,7 +23,7 @@ export class IndexerApplication {
     IndexerService.resume();
   }
 
-  static getStatus(): RuntimeStatus | null {
+  static getStatus(): IndexerStatus | null {
     return IndexerService.status();
   }
 

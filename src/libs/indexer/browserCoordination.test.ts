@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { type BrowserApis, createBrowserCoordination } from './browserCoordination';
+import { storeName } from './idbStore';
 import type { Coordination, CoordinationMessage } from './runtime.types';
 
 /** One browser's locks and channels, shared by the tabs that call `apis`. */
@@ -149,6 +150,33 @@ describe('createBrowserCoordination', () => {
         ['bob', []],
       ]),
     );
+  });
+
+  it('keeps a tab of another store generation off the account’s lock and channel', async () => {
+    const browser = fakeBrowser();
+    const older = coordinate(browser.apis(), storeName('index-', 'alice', 5));
+    const current = coordinate(browser.apis(), storeName('index-', 'alice'));
+    const heard: CoordinationMessage[] = [];
+    current.subscribe((message) => heard.push(message));
+    let release: () => void = () => undefined;
+    const olderLeads = older.runExclusive(
+      'pubky-indexer:alice',
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    older.post({ type: 'leader', seed: 'alice' });
+
+    // The older build's tab holds its lock, and this one leads all the same; it heard nothing the older one said.
+    let led = false;
+    await current.runExclusive('pubky-indexer:alice', async () => {
+      led = true;
+    });
+    expect(led).toBe(true);
+    expect(heard).toEqual([]);
+    release();
+    await olderLeads;
   });
 
   it('hears a sync, and closes its channel so that it hears nothing after', () => {

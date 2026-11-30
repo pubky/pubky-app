@@ -132,9 +132,13 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark }: Appli
       homeservers: model.homeservers.filter((row) => appliesTo(model, row.homeserver, plans)),
       runs: model.runs.filter((run) => appliesTo(model, run.homeserver, plans)),
     }));
-    // Another device's resolutions, which the store takes as it takes a lookup's: only one signed later replaces.
+    // Another device's resolutions, which the store takes as it takes a lookup's: only one signed later replaces. When
+    // that device asked is on its own clock: never later than now here, so a clock running ahead holds no lookup back
+    // past the time this store's own would.
     const userHomeservers = kept.flatMap(({ members }) =>
-      members.flatMap(({ user, homeserver }) => (homeserver === null ? [] : [{ user, value: homeserver }])),
+      members.flatMap(({ user, homeserver: at }) =>
+        at === null ? [] : [{ user, value: { ...at, resolvedAt: Math.min(at.resolvedAt, now()) } }],
+      ),
     );
     // Each dated record is a sample of its homeserver's clock, as if it had been read.
     const clocks = new Map<string, TimeSample[]>();

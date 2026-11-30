@@ -72,7 +72,7 @@ describe('createCrawler hydrate', () => {
 
   it('keeps a record whose file answers 404 to fill, asking again after a minute, then two, and fills it once it answers', async () => {
     const { network, paths, store, crawler, clock } = await setup();
-    const bytes = await network.getPublic({ author: 'alice', path: paths[0] });
+    const bytes = await network.getPublic({ homeserver: 'hs1', author: 'alice', path: paths[0] });
     network.overrideFile('alice', paths[0], null);
 
     expect(await crawler.hydrate()).toEqual({ fetched: 2, remaining: 1, failedHomeservers: ['hs1'] });
@@ -92,6 +92,31 @@ describe('createCrawler hydrate', () => {
     expect((await servedData(store, 'alice', 'hs1', ACTIVITY)).get(paths[0])).toEqual({ text: paths[0] });
   });
 
+  it('keeps a file with other bytes than its event wrote out of the store, asking again as for a 404', async () => {
+    const { network, paths, store, crawler, clock } = await setup();
+    const bytes = await network.getPublic({ homeserver: 'hs1', author: 'alice', path: paths[0] });
+    network.overrideFile('alice', paths[0], new TextEncoder().encode(JSON.stringify({ text: 'not what was logged' })));
+
+    expect(await crawler.hydrate()).toEqual({ fetched: 2, remaining: 1, failedHomeservers: ['hs1'] });
+    expect((await servedData(store, 'alice', 'hs1', ACTIVITY)).get(paths[0])).toBeUndefined();
+    network.overrideFile('alice', paths[0], bytes);
+    clock.now += 60 * 1000;
+    expect(await crawler.hydrate()).toEqual({ fetched: 1, remaining: 0, failedHomeservers: [] });
+    expect((await servedData(store, 'alice', 'hs1', ACTIVITY)).get(paths[0])).toEqual({ text: paths[0] });
+  });
+
+  it('reads each file on the homeserver whose log named its record, never where its author points now', async () => {
+    const { network, paths, store, crawler, fetched } = await setup();
+    // alice moved and wrote the path again there; this store still reads her where her records came from.
+    network.addHomeserver('hs2').addUser('alice', 'hs2');
+    network.putJson('alice', paths[0], { text: 'on hs2' });
+
+    expect(await crawler.hydrate()).toEqual({ fetched: 3, remaining: 0, failedHomeservers: [] });
+    expect(fetched).toHaveLength(3);
+    const data = await servedData(store, 'alice', 'hs1', ACTIVITY);
+    expect(paths.map((path) => data.get(path))).toEqual(paths.map((text) => ({ text })));
+  });
+
   it('leaves the records of a failing homeserver for a later call, naming it', async () => {
     const { network, store, crawler } = await setup();
     network.setDown('hs1', true);
@@ -102,19 +127,17 @@ describe('createCrawler hydrate', () => {
     expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 3, failedHomeservers: ['hs1'] });
   });
 
-  it('takes a file over the size cap or with other bytes than its event wrote off the list for good, failing nothing', async () => {
+  it('takes a file over the size cap off the list for good, failing nothing', async () => {
     const { network, paths, store, crawler, clock } = await setup();
     network.overrideFile('alice', paths[0], 'too-large');
-    network.overrideFile('alice', paths[1], new TextEncoder().encode('not what the event wrote'));
 
-    expect(await crawler.hydrate()).toEqual({ fetched: 1, remaining: 0, failedHomeservers: [] });
+    expect(await crawler.hydrate()).toEqual({ fetched: 2, remaining: 0, failedHomeservers: [] });
     expect(await store.readUnfilled()).toEqual([]);
     const requests = crawler.stats().bodyRequests;
     clock.now += 60 * 60 * 1000;
     expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 0, failedHomeservers: [] });
     expect(crawler.stats().bodyRequests).toBe(requests);
-    const data = await servedData(store, 'alice', 'hs1', ACTIVITY);
-    expect([data.get(paths[0]), data.get(paths[1])]).toEqual([undefined, undefined]);
+    expect((await servedData(store, 'alice', 'hs1', ACTIVITY)).get(paths[0])).toBeUndefined();
 
     // A later write of the path is another record, fetched as any.
     network.putJson('alice', paths[0], { text: 'small again' });

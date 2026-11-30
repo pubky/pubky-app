@@ -178,10 +178,11 @@ export interface Crawler {
    * homeserver, and commits them as they arrive, on the record if it is still stored: one commit at a time, each taking
    * every file that arrived while the one before ran. Its requests are background ones, queued with a scope sync's. It
    * reads the store again whenever a crawl leaves records without files meanwhile, and ends once a read finds nothing it
-   * has not tried. Each record is tried once per call: a file over the size cap or with other bytes than its event
-   * wrote leaves the list for good; one that answers 404 is asked again a minute later, doubling up to 30 minutes.
+   * has not tried. Each record is tried once per call: a file over the size cap or with no valid record leaves the list
+   * for good; one that answers 404 or with other bytes than its event wrote is asked again a minute later, doubling up
+   * to 30 minutes. With `served`, only the records of those authors' scopes on the homeserver each is read on now.
    */
-  hydrate(signal?: AbortSignal): Promise<HydrateResult>;
+  hydrate(signal?: AbortSignal, served?: () => Promise<readonly string[]>): Promise<HydrateResult>;
   /** Replaces the `excluded` option from the next `syncScope` on. */
   setExcluded(users: Iterable<string>): void;
   /**

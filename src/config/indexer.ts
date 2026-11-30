@@ -23,7 +23,10 @@ export const INDEXER_READ_TIMEOUT_MS = 20_000;
  */
 export const INDEXER_RECORD_MAX_BYTES = 1024 * 1024;
 
-/** Each account keeps its index in its own IndexedDB database, named by this prefix and its public key. */
+/**
+ * Each account keeps its index in its own IndexedDB database, named by this prefix, the store's generation and its
+ * public key (`storeName`).
+ */
 export const INDEXER_DATABASE_PREFIX = 'pubky-index-';
 
 /** Pages of an author's older activity loaded when a local answer asks for more. */

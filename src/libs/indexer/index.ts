@@ -5,7 +5,7 @@ export { browserApis, type BrowserCoordination, createBrowserCoordination } from
 export { createCrawler } from './crawler';
 export type { Crawler, StoreChange } from './crawler.types';
 export type { Domain } from './domain.types';
-export { createIdbStore, type IdbIndexStore } from './idbStore';
+export { createIdbStore, deleteOlderGenerations, type IdbIndexStore, storeName } from './idbStore';
 export { createIndexerRuntime } from './indexer';
 export {
   HomeserverUnreachableError,

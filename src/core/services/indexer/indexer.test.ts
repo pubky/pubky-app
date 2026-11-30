@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '@/database/franky/franky';
-import { type BrowserCoordination, createBrowserCoordination, createIdbStore } from '@/libs/indexer';
+import {
+  type BrowserCoordination,
+  createBrowserCoordination,
+  createIdbStore,
+  deleteOlderGenerations,
+  storeName,
+} from '@/libs/indexer';
 import { createSocialIndexer, type SocialChange } from '@/libs/indexer/social';
 import { legacySocialTree } from '@/libs/indexer/social/legacy';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
@@ -12,6 +18,7 @@ import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { IndexerService } from './indexer';
 import { serveLocalMedia } from './indexer.media';
+import { canVerifyPackets } from './indexer.pkarr';
 
 const fakes = vi.hoisted(() => ({
   indexers: [] as Array<{
@@ -30,6 +37,7 @@ vi.mock('@/libs/indexer', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/indexer')>()),
   browserApis: () => null,
   createBrowserCoordination: vi.fn(() => null),
+  deleteOlderGenerations: vi.fn().mockResolvedValue(undefined),
   createIdbStore: vi.fn((name: string) => {
     const store = { name, close: vi.fn(), destroy: vi.fn().mockResolvedValue(undefined) };
     fakes.stores.push(store);
@@ -71,6 +79,7 @@ vi.mock('@/libs/indexer/social', async (importOriginal) => ({
   }),
 }));
 vi.mock('./indexer.transport', () => ({ createIndexerTransport: vi.fn(() => ({})) }));
+vi.mock('./indexer.pkarr', () => ({ canVerifyPackets: vi.fn().mockResolvedValue(true) }));
 vi.mock('./indexer.media', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./indexer.media')>()),
   serveLocalMedia: vi.fn(() => () => {}),
@@ -121,14 +130,19 @@ describe('IndexerService', () => {
     IndexerService.stop();
   });
 
-  it('runs one index per tab, in a database named by the account, seeded with it', () => {
+  it('runs one index per tab, in a database named by the store generation and the account, seeded with it', () => {
     IndexerService.start(ALICE);
     IndexerService.start(ALICE);
 
+    const name = storeName('pubky-index-', ALICE);
+    expect(name).toMatch(/^pubky-index-\d+-alice-pubky$/);
     expect(createSocialIndexer).toHaveBeenCalledOnce();
-    expect(createIdbStore).toHaveBeenCalledWith(`pubky-index-${ALICE}`, { needsFile: expect.any(Function) });
+    expect(createIdbStore).toHaveBeenCalledWith(name, { needsFile: expect.any(Function) });
     expect(createSocialIndexer).toHaveBeenCalledWith(expect.objectContaining({ options: { savedIndex: true } }));
-    expect(createBrowserCoordination).toHaveBeenCalledWith(null, `pubky-index-${ALICE}`);
+    // Its tabs' lock and channel take the database's name, so a build of another generation shares neither.
+    expect(createBrowserCoordination).toHaveBeenCalledWith(null, name);
+    // What older builds kept goes, best effort.
+    expect(deleteOlderGenerations).toHaveBeenCalledWith('pubky-index-');
     expect(fakes.indexers[0].start).toHaveBeenCalledExactlyOnceWith(ALICE);
     expect(IndexerService.current()).toBe(fakes.indexers[0]);
   });
@@ -316,12 +330,11 @@ describe('IndexerService', () => {
     expect(IndexerService.status()).toBeNull();
 
     IndexerService.start(ALICE);
-    expect(IndexerService.status()).toEqual({ state: 'idle' });
+    expect(IndexerService.status()).toEqual({ state: 'idle', packetsUnverifiable: false });
     expect(IndexerService.status()).toBe(IndexerService.status());
 
-    const syncing = { state: 'syncing' };
-    fakes.indexers[0].report(syncing);
-    expect(IndexerService.status()).toBe(syncing);
+    fakes.indexers[0].report({ state: 'syncing' });
+    expect(IndexerService.status()).toEqual({ state: 'syncing', packetsUnverifiable: false });
 
     IndexerService.stop();
     expect(IndexerService.status()).toBeNull();
@@ -329,6 +342,17 @@ describe('IndexerService', () => {
     expect(IndexerService.status()).toBeNull();
     expect(listener).toHaveBeenCalledTimes(3);
     unsubscribe();
+  });
+
+  it('says so in its status once this browser proves it cannot verify the packets naming homeservers', async () => {
+    vi.mocked(canVerifyPackets).mockResolvedValueOnce(false);
+    IndexerService.start(ALICE);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(IndexerService.status()).toEqual({ state: 'idle', packetsUnverifiable: true });
+    fakes.indexers[0].report({ state: 'syncing' });
+    expect(IndexerService.status()).toEqual({ state: 'syncing', packetsUnverifiable: true });
   });
 
   it('syncs the running index’s scope on refresh, and does nothing without one', async () => {
@@ -355,7 +379,7 @@ describe('IndexerService', () => {
     await IndexerService.clear(ALICE);
 
     expect(fakes.indexers[0].stop).toHaveBeenCalledOnce();
-    expect(fakes.stores.at(-1)).toMatchObject({ name: `pubky-index-${ALICE}` });
+    expect(fakes.stores.at(-1)).toMatchObject({ name: storeName('pubky-index-', ALICE) });
     expect(fakes.stores.at(-1)?.destroy).toHaveBeenCalledOnce();
     expect(IndexerService.current()).toBeNull();
   });
@@ -378,7 +402,7 @@ describe('IndexerService', () => {
     await IndexerService.clear(BOB);
 
     expect(fakes.indexers[0].stop).not.toHaveBeenCalled();
-    expect(fakes.stores.at(-1)).toMatchObject({ name: `pubky-index-${BOB}` });
+    expect(fakes.stores.at(-1)).toMatchObject({ name: storeName('pubky-index-', BOB) });
     expect(IndexerService.current()).toBe(fakes.indexers[0]);
   });
 });

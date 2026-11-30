@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IndexerController } from '@/controllers/indexer/indexer';
-import type { RuntimeStatus } from '@/libs/indexer';
+import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { LocalIndexStatus } from './LocalIndexStatus';
 
 const fake = vi.hoisted(() => ({
@@ -20,7 +20,7 @@ vi.mock('@/controllers/indexer/indexer', () => ({
   },
 }));
 
-const statusOf = (overrides: Partial<RuntimeStatus> = {}): RuntimeStatus => ({
+const statusOf = (overrides: Partial<IndexerStatus> = {}): IndexerStatus => ({
   state: 'idle',
   seed: 'alice-pubky',
   lastSyncAt: null,
@@ -40,10 +40,11 @@ const statusOf = (overrides: Partial<RuntimeStatus> = {}): RuntimeStatus => ({
   failedHomeservers: [],
   unresolvedUsers: [],
   asOf: null,
+  packetsUnverifiable: false,
   ...overrides,
 });
 
-function report(status: RuntimeStatus | null) {
+function report(status: IndexerStatus | null) {
   fake.status = status;
   for (const listener of fake.listeners) listener();
 }
@@ -121,6 +122,15 @@ describe('LocalIndexStatus', () => {
     expect(valueOf('Saved index files applied')).toBe('2');
     expect(valueOf('Saved index files pending')).toBe('3');
     expect(valueOf('Saved index files refused')).toBe('1');
+  });
+
+  it('says apart from any relay failing when this browser cannot check the packets naming homeservers', () => {
+    fake.status = statusOf({ state: 'syncing', unresolvedUsers: ['bob-pubky'] });
+    render(<LocalIndexStatus />);
+    expect(screen.queryByText('Homeserver lookups')).not.toBeInTheDocument();
+
+    act(() => report(statusOf({ state: 'syncing', unresolvedUsers: ['bob-pubky'], packetsUnverifiable: true })));
+    expect(valueOf('Homeserver lookups')).toBe('Not supported by this browser');
   });
 
   it('syncs now on click, and not while a sync runs', () => {

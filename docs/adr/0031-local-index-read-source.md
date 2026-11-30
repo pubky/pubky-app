@@ -27,10 +27,17 @@ default, today's behavior), `local`, or `local,nexus`. Without `nexus` the Nexus
 - **Transport.** `createIndexerTransport` (`src/core/services/indexer/`) implements the library's transport over
   `HomeserverService`, which stays the only holder of the SDK client. The crawl's reads are anonymous: a batched,
   non-live `/events-stream` page through `client.fetch` (for the reason `subscribeUserEventStream` gives), PKARR
-  lookups and public files, each bounded by `INDEXER_READ_TIMEOUT_MS`. Their failures are routine for a crawl over
+  lookups and public files, each bounded by `INDEXER_READ_TIMEOUT_MS`. Lookups read the PKARR relays directly
+  (`indexer.pkarr.ts`): each relay's signed packet is checked with WebCrypto Ed25519 and the one signed last names the
+  homeserver, since the SDK returns neither the packet's time nor a miss apart from a failure. A browser without
+  Ed25519 in WebCrypto asks no relay; the status says so. A record's file is read on the homeserver whose event stream
+  named it, path-addressed (`https://<homeserver>/storage/<user>/<path>`, a simple GET with no preflight on a
+  homeserver that lists `path-addressed-storage`), and kept only when its bytes match the event's BLAKE3 hash. Their failures are routine for a crawl over
   homeservers other people run, so they carry dedicated operations that a Sentry drop rule matches.
-- **Lifecycle.** `IndexerService` owns one `SocialIndexer` per tab, in a database named by the account's key, with
-  cross-tab coordination scoped by that name so one tab per account crawls. `IndexerCoordinator` (started by
+- **Lifecycle.** `IndexerService` owns one `SocialIndexer` per tab, in a database named by the store's generation and
+  the account's key (`storeName`), with cross-tab coordination scoped by that name so one tab per account crawls. A
+  build that changes the store's rows or the tabs' messages takes a new generation, so tabs of two deploys never share
+  a database, a lock or a channel, and a start deletes, best effort, the databases of older generations. `IndexerCoordinator` (started by
   `LocalIndexManager`, outside the route guard, whose spinner unmounts `CoordinatorsManager` while the account is
   prepared) starts it when a session enters the auth store, which is after the migration gate and before the profile
   bootstrap, or as soon as a saved session starts restoring, so a reload reads what the account's index stored; it
@@ -91,7 +98,7 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   the feeds fill in through the invalidation above. An empty Home says the network is loading
   (`LocalIndexFeedEmpty`) and loads again when the first sync ends; a Home already showing posts keeps its place and
   the stream coordinator polls its head as soon as that sync ends, rather than an interval later.
-- **Visitors.** Without a session the coordinator runs a visitor index (`start(null)`) in its own database (behind
+- **Visitors.** Without a session the coordinator runs a visitor index (`start(null)`) in each tab's memory (behind
   the migration gate it runs none, since every page shows the gate): no scope,
   no saved index, no tab coordination. Shared post and profile links render from what it loads on demand, through
   the same `more` hints. A post loads with its author's profile in one batch of leaf reads, and the posts it replies
@@ -114,7 +121,7 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
 - **Mutes.** The account's muted users go to `setExcluded` from a Dexie live query on the local muted stream, where a
   mute, its rollback and the homeserver poll all land.
 - **Saved index.** On for accounts: the devices of an account share one folder under `/priv/app.pubky/v1/index/`,
-  inside `SOCIAL_V1_APP_CAPABILITIES`, so another device starts warm. It holds `3/g<group tag>/`, one per set of path
+  inside `SOCIAL_V1_APP_CAPABILITIES`, so another device starts warm. It holds `4/g<group tag>/`, one per set of path
   groups the index reads, with a `hot` file with the first screen (the whole index while it fits in 1 MB), packs by
   author hash past that, between about 128 and 512 KB each, and one small delta per device (library README). Each device writes only its
   delta; every write of a shared file is a fold, which holds the homeserver's WebDAV lock on `hot` throughout and
@@ -130,8 +137,9 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   stamp: the tag guards read a stamp as proof that the snapshot holds every event before it, and `asOf` is not that,
   since a homeserver that failed or backed off during the sync, and anything loaded on demand, can be older.
 - **Visibility.** With `local` among the sources the privacy settings page shows the index's live status (state,
-  users per hop, homeservers found and failed, request counts, last sync, first sync, saved index files applied,
-  pending and refused) and a sync
+  users per hop, homeservers found and failed, users not resolved, files waiting on failing homeservers, request
+  counts, last sync, first sync, saved index files applied, pending and refused, and a row when the browser cannot
+  verify PKARR packets) and a sync
   button. Sidebar rankings and suggestions answered by the index (hot tags, active users, who to follow) carry an
   "In your network" hint, decided by the sources and the session rather than per response (`useLocalScopeHint`).
   Counts that range over reverse edges carry the same hint without changing layout: a tooltip on the number

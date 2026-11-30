@@ -24,6 +24,8 @@ export interface ResolvedHomeserver {
 }
 
 export interface GetPublicRequest {
+  /** The homeserver whose event stream named the record: its file is read there, wherever its author points now. */
+  homeserver: string;
   author: string;
   path: string;
   signal?: AbortSignal;
