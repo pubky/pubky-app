@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { InvalidIndexInputError } from './indexer.errors';
+import { IndexerError, InvalidIndexInputError } from './indexer.errors';
 import type { Cursor, Entry, Run, RunMeta } from './indexer.types';
 import { compactRuns, evictBelow, mergeRuns } from './merge';
 import { GENERATED_META, int, randomCase, seeded, shuffled } from './merge.generators';
@@ -876,9 +876,15 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
           { id: 'posts', paths: ['/p/'], history: 'window' },
         ],
       });
+      // A writer's bug and never its input, so no error a crawl takes for a homeserver's fault.
       const refused = async (batch: StoreBatch<Payload>) => {
         const before = await store.exportScopes([graph, META], { runs: true });
-        await expect(store.commit(batch)).rejects.toThrow(InvalidIndexInputError);
+        const error = await store.commit(batch).then(
+          () => null,
+          (thrown: unknown) => thrown,
+        );
+        expect(error).toBeInstanceOf(IndexerError);
+        expect(error).not.toBeInstanceOf(InvalidIndexInputError);
         expect(await store.exportScopes([graph, META], { runs: true })).toEqual(before);
       };
 

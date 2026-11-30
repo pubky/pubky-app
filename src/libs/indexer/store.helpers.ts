@@ -2,7 +2,7 @@ import { addRange } from './coverage';
 import { CURSOR_ZERO, isValidCursor } from './cursor';
 import type { PathGroup } from './domain.types';
 import { type Epoch, isEpoch } from './epoch';
-import { InvalidIndexInputError } from './indexer.errors';
+import { IndexerError, InvalidIndexInputError } from './indexer.errors';
 import type { Coverage, Cursor, Entry, MergedRuns, Range, RecordEntry, Run } from './indexer.types';
 import { replaces, sameEvent } from './merge';
 import { assertValidRun, comparePaths } from './run';
@@ -206,11 +206,12 @@ export function fullScopesOf<D>(batch: StoreBatch<D>, full: ReadonlySet<string>)
 
 /**
  * Throws unless the coverage a commit leaves a scope of a full group is none or one range from the stream start: a
- * full group is trusted only whole, so a store never holds its newest part alone.
+ * full group is trusted only whole, so a store never holds its newest part alone. No writer's input breaks it, only a
+ * writer's bug, so it is no `InvalidIndexInputError`, which a crawl takes for a homeserver's fault.
  */
 export function assertFromStart(scope: ScopeKey, coverage: Coverage): void {
   if (coverage.length === 0 || (coverage.length === 1 && coverage[0].tail === CURSOR_ZERO)) return;
-  throw new InvalidIndexInputError(`${scope.group} of ${scope.author} would not reach the stream start`);
+  throw new IndexerError(`${scope.group} of ${scope.author} would not reach the stream start`);
 }
 
 /** Whether the cursor a run was read on from still lies in the scope's top range, given its coverage. */

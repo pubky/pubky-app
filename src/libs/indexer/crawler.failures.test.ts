@@ -7,6 +7,7 @@ import { encodeJson, type FakeNetwork } from './fakeNetwork';
 import { HomeserverUnreachableError, IndexerAbortedError } from './indexer.errors';
 import { mergeRuns } from './merge';
 import { validateRun } from './run';
+import { assertFromStart } from './store.helpers';
 import type { GetPublicRequest, IndexerTransport } from './transport.types';
 
 const MINUTE_MS = 60 * 1000;
@@ -55,6 +56,22 @@ describe('syncScope failures', () => {
     expect((await crawler.syncScope('alice')).failedHomeservers).toEqual([]);
     expect((await store.readHomeserverState('hs2')).failure).toBeNull();
     expect(await served(store, 'bob', 'hs2', ACTIVITY)).toEqual(network.liveOf('bob', [POSTS]));
+  });
+
+  it('fails a sync whose commit breaks the store’s full group rule, failing and backing off no homeserver', async () => {
+    const { store, crawler } = threeHomeservers();
+    const commit = store.commit.bind(store);
+    // As a writer's bug would: a commit that leaves alice's graph a range above the stream start.
+    store.commit = async (batch) => {
+      const graph = (batch.applyRuns ?? []).find(({ author, group }) => author === 'alice' && group === GRAPH);
+      if (graph !== undefined) assertFromStart(graph, [{ tail: graph.head, head: graph.head + BigInt(1) }]);
+      return commit(batch);
+    };
+
+    await expect(crawler.syncScope('alice')).rejects.toThrow('would not reach the stream start');
+
+    expect(crawler.stats().homeserversFailed).toBe(0);
+    expect((await store.readHomeserverState('hs1')).failure).toBeNull();
   });
 
   it('retries a rate-limited request once the asked wait is over and succeeds', async () => {
