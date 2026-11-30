@@ -37,7 +37,7 @@ export interface IndexFileLock {
 }
 
 /**
- * The index's own files, at paths relative to the index's folder in the user's storage, such as `4/g1a2b3/hot`. Each
+ * The index's own files, at paths relative to the index's folder in the user's storage, such as `5/g1a2b3/hot`. Each
  * PUT replaces a file whole. A lock is an exclusive write lock on one path that expires on its own: while it lives,
  * only writes presenting it land there.
  */

@@ -6,8 +6,8 @@ import type { Cursor, Entry, RecordEntry, Run } from './indexer.types';
 import { validateRun } from './run';
 import type { HighWater, MarkEvent, UserHomeserver } from './store.types';
 
-// A saved index file: gzipped JSON, positional and compact. Layout, version 4:
-// [4, kind, writer, writtenAt, seed, hops, windowDays, keys, members, homeservers, runs, extra]
+// A saved index file: gzipped JSON, positional and compact. Layout, version 5:
+// [5, kind, writer, writtenAt, seed, hops, windowDays, keys, members, homeservers, runs, extra]
 // Every public key is written once in `keys`; everywhere else a key is its index there.
 //   kind:        "hot", "pack" or "delta", the file's part of the saved index (`savedIndex.ts`)
 //   members:     [user, hop] or [user, hop, homeserver, signedAt, resolvedAt] once the user was resolved
@@ -23,7 +23,11 @@ import type { HighWater, MarkEvent, UserHomeserver } from './store.types';
 // Cursors are decimal strings. A record without data keeps the first 16 bytes of its hash, one with data the whole
 // hash, which ties the data to its event. An epoch names the homeserver's log the runs were read from (`epoch.ts`).
 
-const INDEX_FILE_VERSION = 4;
+/**
+ * What a file's writer guaranteed, so a change in what a build checks before it stores is a new version: version 5
+ * files hold only data whose bytes matched their event's hash, which no version 4 writer checked.
+ */
+const INDEX_FILE_VERSION = 5;
 
 const RECORD = 0;
 const TOMBSTONE = 1;

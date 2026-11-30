@@ -7,7 +7,7 @@ import { scopeId } from './store.helpers';
 import type { IndexStore } from './store.types';
 
 // The saved index folder: its layout, the state a writer keeps of it, the budget its files are trimmed to and the lane
-// that runs a store's saved index work one at a time. Under `4/<group tag>/`, the file format's version:
+// that runs a store's saved index work one at a time. Under `5/<group tag>/`, the file format's version:
 //   hot          shared: the members and their homeservers, the directory of packs, the graph of hops 0 and 1 and their
 //                activity back to a cut; the whole index while that fits in `hotMaxBytes`
 //   p/<S>/<b>    shared: every run of the members whose key hashes to bucket `b` of `S`
@@ -16,10 +16,11 @@ import type { IndexStore } from './store.types';
 // under the lock, unlock. Every file is a set of valid runs, so any set of files a reader finds merges into a truthful
 // index; a lock keeps work from being lost, never truth.
 
-const VERSION_DIR = '4/';
+/** A folder of another format version is never read, written or deleted: an older build's tab may still use it. */
+const VERSION_DIR = '5/';
 const WRITER_KEY = 'savedIndex.writer';
-/** The meta key of what this writer knows of the seed's folder. */
-export const stateKey = (seed: string) => `savedIndex.state.2:${seed}`;
+/** The meta key of what this writer knows of the seed's folder, of this format version: another's is not this one. */
+export const stateKey = (seed: string) => `savedIndex.state.2:${VERSION_DIR}${seed}`;
 
 /** FNV-1a over the UTF-8 bytes. */
 function fnv1a32(text: string): number {
