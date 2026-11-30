@@ -11,7 +11,9 @@ import type { HighWater, UserHomeserver } from './store.types';
 // Every public key is written once in `keys`; everywhere else a key is its index there.
 //   kind:        "hot", "pack" or "delta", the file's part of the saved index (`savedIndex.ts`)
 //   members:     [user, hop] or [user, hop, homeserver | null, resolvedAt] once the user was resolved
-//   homeservers: [homeserver, epoch] or [homeserver, epoch, cursor, author] with its high-water mark
+//   homeservers: [homeserver, epoch] or [homeserver, epoch, cursor, author, type, path, hash | null] with its
+//                high-water mark, the event at that cursor; [homeserver, epoch, cursor, author], as earlier files of
+//                this version wrote, is a mark that names no event
 //   runs:        [author, homeserver, group, tail, head, prefix, entries]
 //   entries:     [path after the prefix, cursor, 1] for a tombstone, [path, cursor, 0, hash?] for a record without
 //                data, [path, cursor, 0, hash | null, data] for one with its data
@@ -23,7 +25,8 @@ import type { HighWater, UserHomeserver } from './store.types';
 // hash, which ties the data to its event. An epoch names the homeserver's log the runs were read from (`epoch.ts`);
 // earlier files of this version wrote a count, read as the counted epoch. Version 2 is one file per writer, written
 // by earlier releases: [2, writer, writtenAt, seed, hops, windowDays, keys, members, highWater, runs] with highWater
-// rows [homeserver, cursor, author], read as counted epoch 0. Version 1 is version 2 without data. Both are still read.
+// rows [homeserver, cursor, author], read as counted epoch 0 with marks that name no event. Version 1 is version 2
+// without data. Both are still read.
 
 export const INDEX_FILE_VERSION = 3;
 const SINGLE_FILE_VERSION = 2;
@@ -167,11 +170,12 @@ export function indexFileJson<D>(model: IndexFileModel<D>): unknown[] {
       ? [key(user), hop]
       : [key(user), hop, homeserver.homeserver === null ? null : key(homeserver.homeserver), homeserver.resolvedAt],
   );
-  const homeservers = model.homeservers.map(({ homeserver, epoch, highWater }) =>
-    highWater === null
-      ? [key(homeserver), epoch]
-      : [key(homeserver), epoch, formatCursor(highWater.cursor), key(highWater.author)],
-  );
+  const homeservers = model.homeservers.map(({ homeserver, epoch, highWater }) => {
+    if (highWater === null) return [key(homeserver), epoch];
+    const { cursor: at, author, event } = highWater;
+    const mark = [key(homeserver), epoch, formatCursor(at), key(author)];
+    return event === null ? mark : [...mark, event.type, event.path, event.hash ?? null];
+  });
   const runs = model.runs.map((run) => {
     const prefix = commonPrefix(run.entries.map(({ path }) => path));
     const entries = run.entries.map((entry) => {
@@ -322,7 +326,7 @@ function parseModel<D>(top: unknown, revive: ReviveData<D> | undefined): IndexFi
     if (single) {
       const [rawHomeserver, rawCursor, rawAuthor] = tuple(value, [3], what);
       row = [rawHomeserver, countedEpoch(0), rawCursor, rawAuthor];
-    } else row = tuple(value, [2, 4], what);
+    } else row = tuple(value, [2, 4, 7], what);
     const homeserver = key(row[0], `${what} key`);
     if (seen.has(homeserver)) fail(`homeserver ${homeserver} repeats`);
     seen.add(homeserver);
@@ -330,11 +334,13 @@ function parseModel<D>(top: unknown, revive: ReviveData<D> | undefined): IndexFi
       typeof row[1] === 'number' ? countedEpoch(count(row[1], `${what} epoch`)) : string(row[1], `${what} epoch`);
     if (!isEpoch(epoch)) fail(`${what} epoch is not one`);
     if (row.length === 2) return { homeserver, epoch, highWater: null };
-    return {
-      homeserver,
-      epoch,
-      highWater: { cursor: cursor(row[2], `${what} cursor`), author: key(row[3], `${what} author`) },
-    };
+    const mark = { cursor: cursor(row[2], `${what} cursor`), author: key(row[3], `${what} author`) };
+    if (row.length === 4) return { homeserver, epoch, highWater: { ...mark, event: null } };
+    const rawType = row[4];
+    const type = rawType === 'PUT' || rawType === 'DEL' ? rawType : fail(`${what} event type is not one`);
+    const path = string(row[5], `${what} event path`);
+    const event = row[6] === null ? { type, path } : { type, path, hash: string(row[6], `${what} event hash`) };
+    return { homeserver, epoch, highWater: { ...mark, event } };
   });
 
   const entryLengths = version === POINTERS_ONLY_VERSION ? [3, 4] : [3, 4, 5];

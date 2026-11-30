@@ -11,6 +11,7 @@ import {
 } from './indexer.errors';
 import type { RecordEntry, Run } from './indexer.types';
 import type { ReadPage } from './paging';
+import { markOf } from './store.helpers';
 import type { IndexStore } from './store.types';
 import type { TimeSample } from './timeTable';
 import type { AuthoredStreamEvent, IndexerTransport } from './transport.types';
@@ -122,7 +123,7 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
       );
       const known = ctx.highWater.get(homeserver);
       if (newest !== null && (known === undefined || newest.cursor > known.cursor)) {
-        ctx.highWater.set(homeserver, { cursor: newest.cursor, author: newest.author });
+        ctx.highWater.set(homeserver, markOf(newest));
       }
       // Only a write dates its cursor: a delete of an old path can happen any time later.
       const dated = events.flatMap(({ type, path, cursor, author }): TimeSample[] => {

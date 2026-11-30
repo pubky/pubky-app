@@ -47,8 +47,8 @@ heads and tails alone. `store.contract.ts` checks this equivalence after every s
 
 The store also keeps each user's resolved homeserver, read one at a time or many in one read, per-homeserver crawl state (high-water mark, epoch, failures
 and clock) and the members of each scope. `commit` applies a whole batch atomically, and values
-are copied in and out, so callers never share objects with the store. A homeserver's high-water mark only
-rises. Its epoch names the log a device read from it (`epoch.ts`): the crawler names it at its first read of the
+are copied in and out, so callers never share objects with the store. A homeserver's high-water mark is the newest
+event read from it, with its cursor, author, kind, path and content hash, and only rises. Its epoch names the log a device read from it (`epoch.ts`): the crawler names it at its first read of the
 homeserver and names it anew when it finds a restore, deleting everything stored for it. A log can carry other names
 too, its aliases, joined once a check found they read it (`joinEpochs`); a deletion forgets them. A batch names the
 epochs it read under, and changes nothing once one of them no longer names the log, so what an operation read before
@@ -121,8 +121,23 @@ log went backwards (a restore) loses everything stored for it and is synced agai
 `hydrate` included, reads a homeserver under the epoch it found, so a restore one operation finds also voids what
 the others read before it. The steps of one scroll share a check: a `backfill` within `backfillCheckMs` (30 s) of one
 that checked the homeserver reads under that check's epoch, as any operation reads under its own check for as long as
-it runs, and a restore found meanwhile moved the epoch, so what it read is refused. The check reads the newest event of the high-water mark's author, which a homeserver never
-drops: it deletes no event, and a disabled user's events still stream.
+it runs, and a restore found meanwhile moved the epoch, so what it read is refused.
+
+The check asks whether the log still holds the event of the high-water mark, the newest event read from the
+homeserver: one stream read of the mark's author forward from just below its cursor, on the mark's path, limit 1. The
+log holds it when that read returns the event at the mark's cursor with its kind, path and, for a write, content hash. A
+homeserver's log only grows: it deletes no event, a later write of a path adds an event and keeps the old one, and a
+disabled user's events still stream. So a log that answers with another event or none went back, a restore or a
+rebuild, whatever its counter reached since, and a log that holds the event holds everything up to it as it was read.
+Every run stored lies at or below the mark, so a mark that holds vouches for everything stored. A mark an earlier
+release kept names no event: no check confirms it, and its homeserver is dropped and read again.
+
+What the check cannot see: a rebuild that writes, at the mark's cursor, the same author, kind, path and content as the
+event that was there, which leaves the history below the mark unchecked; and a restore during an operation that passed
+its check, whose reads before and after it commit under that check until the next one. A restore to a point at or past
+the mark keeps the mark's event and everything below it, so what is stored stays valid, and stays. A homeserver that
+never reused a cursor after a restore, or named its log so that a restore changes the name, would close both; until
+then this is the strongest check its stream allows.
 
 Requests to a homeserver queue in the crawler, at most `homeserverConcurrency` (6) in flight at once across every
 operation, so the order is the crawler's and not the browser's: a browser runs 6 connections per host over HTTP/1.1
@@ -369,13 +384,14 @@ Only the members' domain groups are written, so what the user opened on demand n
 first; the graph is never trimmed.
 
 At start the crawling tab reads `hot` and lists `d/` at once, then fetches the deltas: three requests for a feed at
-any size with one other device. It applies them in one commit and reports it, so the view rebuilds from `hot`. The
+any size with one other device. It applies `hot` alone and reports it, so the view rebuilds from `hot`, then the
+deltas, once the checks of their marks below answer. The
 crawls wait for that load until it lands or `loadWaitMs` (3 s, a few healthy reads) passes, whichever comes first:
 with healthy files the first page needs no crawl, and a folder that hangs or fails delays the first sync by no more.
 Only a start's first sync waits: a load read again after a sync, as after a failed one, holds no crawl up.
 A load that lands later merges with what the crawl wrote, and a load that applied anything starts a scope sync, which
 reads on from where the files leave the store. Where the crawl first read a homeserver meanwhile, it named that log
-itself; the files' name for it is joined to the crawl's once both marks hold, so neither side's runs go.
+itself; the files' marks are checked against it, as below, so neither side's runs go.
 Beside the crawls the packs arrive, four at a time, each reported as it lands: those whose version the directory
 names, its writer's clock reading, is not the one this store applied, so a writer whose clock runs ahead never hides a
 later pack. A sync that reads an author before their pack lands reads what the pack holds too; runs
@@ -386,21 +402,20 @@ stored body at the same cursor, and each dated record goes into its homeserver's
 window of the next sync is placed from the start.
 
 Each file carries every homeserver's epoch and mark exactly as read with its runs, one read of the store, so a restore
-committed while a save runs leaves the old runs under the old epoch and mark. An epoch names a log, so equal epochs on
-two devices mean the same log, whoever counted how many restores. A name is a cache of a past check, and the check is
-the evidence: one log gets two names when two devices, or a device and a file, read a homeserver first apart, and that
-costs no data. Loading or folding, a file whose name for a homeserver the store does not know is checked against the
-live log with the store's own mark (`Crawler.marksHold`, the restore check's read): a mark the homeserver no longer
-holds is a restore after it. When both hold, the file's runs merge with the store's and its name joins the store's
-names (`joinEpochs`), every name of the log reading it from then on; when the file's fails, the file was read before a
-restore and its runs of that homeserver are left out; when the store's fails, the store drops what it holds of that
-homeserver and takes the file's runs. A store that never read the homeserver takes the one name the files give it
-unchecked, its next restore check reading that mark; a check that cannot be made leaves that name's runs out of this
-load. The order every device gives names (`epoch.ts`) only picks which of a log's names files carry, the newest, so
-devices converge on one and later loads check nothing. The high-water marks still let the next sync catch a restore
-nobody saw yet. Files
-that could not be read, such as an account's before its session is restored, are read again after the next scope
-sync.
+committed while a save runs leaves the old runs under the old epoch and mark. The mark is the evidence and the name only
+a label: a name says which device first read a log, never that the log is still the one it read, since a restore to a
+point before a file's mark leaves the name and changes the log. So loading or folding, a file's runs of a homeserver
+apply only when the live log holds its mark (`Crawler.markHolds`, the restore check's read): its runs lie at or below
+the mark, so they were read from the live log. A mark the store holds itself needs no check here, the crawl checks it
+before it reads the homeserver, and nor does, for a homeserver never read, the highest mark the files give, which
+becomes the store's for that crawl to check; `hot` is applied alone first so that its mark is that one. Every other
+mark is checked, once per load, and with it the store's own, so what the store holds merges only into a log it was read
+from: when the store's does not hold, the store drops what it holds of the homeserver under a new name and takes the
+runs of the files whose marks hold. A file whose mark does not hold, or names no event, as those of version 2 files and
+of earlier files of this version do, was read from a log a restore replaced, and its runs of that homeserver are left
+out; a check that cannot be made leaves them out of this load. The names of the files whose runs apply join the store's
+(`joinEpochs`), and the order every device gives names (`epoch.ts`) picks which one files carry, the newest. Files that
+could not be read, such as an account's before its session is restored, are read again after the next scope sync.
 
 Unsealed, which is the default and what the app runs, the files are plain gzip under `/priv`. That keeps them from other
 users and from anyone without the session, and nothing more: the homeserver's operator reads them, and can write runs

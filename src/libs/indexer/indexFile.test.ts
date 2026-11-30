@@ -6,6 +6,7 @@ import { InvalidIndexInputError } from './indexer.errors';
 import type { Entry, Run } from './indexer.types';
 import { decodeIndexFile, encodeIndexFile, type IndexFileModel, type ReviveData } from './indexFile';
 import { int, randomCase, type Rng, seeded } from './merge.generators';
+import type { MarkEvent } from './store.types';
 
 interface Body {
   text: string;
@@ -30,7 +31,13 @@ const FIXED: IndexFileModel<Body> = {
     { user: 'alice', hop: 0, homeserver: { homeserver: 'hs1', resolvedAt: 1699999999000 } },
     { user: 'bob', hop: 1, homeserver: null },
   ],
-  homeservers: [{ homeserver: 'hs1', epoch: 'r1700000000000.k3', highWater: { cursor: BigInt(9), author: 'bob' } }],
+  homeservers: [
+    {
+      homeserver: 'hs1',
+      epoch: 'r1700000000000.k3',
+      highWater: { cursor: BigInt(9), author: 'bob', event: { type: 'PUT', path: '/pub/f/9', hash: 'h9' } },
+    },
+  ],
   runs: [
     {
       author: 'alice',
@@ -63,7 +70,7 @@ const RUNS_JSON =
 
 // The reference vector of format version 3, for a reader in any language: FIXED gunzipped.
 const FIXED_JSON =
-  '[3,"hot","w1",1700000000000,0,2,30,["alice","hs1","bob"],[[0,0,1,1699999999000],[2,1]],[[1,"r1700000000000.k3","9",2]],' +
+  '[3,"hot","w1",1700000000000,0,2,30,["alice","hs1","bob"],[[0,0,1,1699999999000],[2,1]],[[1,"r1700000000000.k3","9",2,"PUT","/pub/f/9","h9"]],' +
   `${RUNS_JSON},[4,[["w2",3]],[[1,2048,2,1699999990000]],[[1,"5"]]]]`;
 
 // Version 2, one file per writer, which earlier releases wrote: no kind, no extra, marks without an epoch.
@@ -74,7 +81,7 @@ const VERSION_2_JSON =
 const FIXED_V2: IndexFileModel<Body> = {
   ...FIXED,
   part: { kind: 'single' },
-  homeservers: [{ homeserver: 'hs1', epoch: '0', highWater: { cursor: BigInt(9), author: 'bob' } }],
+  homeservers: [{ homeserver: 'hs1', epoch: '0', highWater: { cursor: BigInt(9), author: 'bob', event: null } }],
 };
 
 // Version 1, which the format still reads: records without data, hashes cut to 16 bytes.
@@ -164,13 +171,24 @@ function randomModel(rng: Rng): IndexFileModel<Body> {
       {
         homeserver: 'hs2',
         epoch: EPOCHS[int(rng, 0, 3)],
-        highWater: { cursor: BigInt(int(rng, 0, 1000)), author: 'carol' },
+        highWater: {
+          cursor: BigInt(int(rng, 0, 1000)),
+          author: 'carol',
+          event: MARK_EVENTS[int(rng, 0, MARK_EVENTS.length - 1)],
+        },
       },
       { homeserver: 'hs1', epoch: EPOCHS[int(rng, 0, 3)], highWater: null },
     ],
     runs,
   };
 }
+
+/** A mark's event as files carry it: none, as earlier files wrote, a delete, a write with its hash. */
+const MARK_EVENTS: Array<MarkEvent | null> = [
+  null,
+  { type: 'DEL', path: '/pub/x' },
+  { type: 'PUT', path: '/pub/y', hash: 'hy' },
+];
 
 describe('index file codec', () => {
   it('reads back what it wrote, data through the reviver, and pointer hashes cut to 16 bytes', async () => {
@@ -195,6 +213,17 @@ describe('index file codec', () => {
 
   it('still reads version 2, each mark at counted epoch 0', async () => {
     expect(await decodeIndexFile(gzipJson(JSON.parse(VERSION_2_JSON)), revive)).toEqual(FIXED_V2);
+  });
+
+  it('reads a mark an earlier file of this version wrote without its event as one that names no event', async () => {
+    const value = fixedValue();
+    (value[9] as unknown[][])[0].splice(4);
+
+    expect((await decodeIndexFile(gzipJson(value), revive)).homeservers[0].highWater).toEqual({
+      cursor: BigInt(9),
+      author: 'bob',
+      event: null,
+    });
   });
 
   it('reads the count an earlier file of this version wrote as the counted epoch', async () => {
@@ -242,6 +271,8 @@ describe('index file codec', () => {
     ['a repeated key', (value) => ((value[7] as unknown[])[2] = 'alice')],
     ['a high water author outside the key table', (value) => ((value[9] as unknown[][])[0][3] = -1)],
     ['an epoch that is no count', (value) => ((value[9] as unknown[][])[0][1] = -1)],
+    ['a mark event of no kind', (value) => ((value[9] as unknown[][])[0][4] = 'GET')],
+    ['a mark event without its path', (value) => (value[9] as unknown[][])[0].pop()],
     ['an epoch that is no name', (value) => ((value[9] as unknown[][])[0][1] = 'r1.')],
     ['a cursor with a leading zero', (value) => ((value[10] as unknown[][])[0][4] = '04')],
     ['a cursor above 64 bits', (value) => ((value[10] as unknown[][])[0][4] = '18446744073709551616')],

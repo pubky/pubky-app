@@ -36,6 +36,8 @@ interface FakeHomeserver {
   next: number;
   /** Bytes served per `author\u0000path`; absent means 404. */
   files: Map<string, Uint8Array>;
+  /** The bytes each PUT wrote, by cursor, so a rollback serves what was there. */
+  written: Map<Cursor, Uint8Array>;
   down: boolean;
   rateLimits: number;
   retryAfterMs?: number;
@@ -46,8 +48,13 @@ export interface ReadLogEntry {
   homeserver: string;
   users: string[];
   reverse: boolean;
+  limit: number;
   events: AuthoredStreamEvent[];
 }
+
+/** A read of one event forward, as a mark check makes, rather than a page of a crawl. */
+export const isMarkCheck = (read: Pick<ReadLogEntry, 'reverse' | 'limit'>): boolean =>
+  !read.reverse && read.limit === 1;
 
 const fileKey = (author: string, path: string) => `${author}\u0000${path}`;
 
@@ -196,7 +203,14 @@ export class FakeNetwork implements IndexerTransport {
   readonly indexFiles = new FakeIndexFiles();
 
   addHomeserver(homeserver: string): this {
-    this.homeservers.set(homeserver, { log: [], next: 1, files: new Map(), down: false, rateLimits: 0 });
+    this.homeservers.set(homeserver, {
+      log: [],
+      next: 1,
+      files: new Map(),
+      written: new Map(),
+      down: false,
+      rateLimits: 0,
+    });
     return this;
   }
 
@@ -209,7 +223,9 @@ export class FakeNetwork implements IndexerTransport {
   put(user: string, path: string, bytes: Uint8Array = encodeJson(path)): Cursor {
     const server = this.server(this.homeserverOfUser(user));
     server.files.set(fileKey(user, path), bytes);
-    return this.append(server, { type: 'PUT', path, author: user, hash: contentHash(bytes) });
+    const cursor = this.append(server, { type: 'PUT', path, author: user, hash: contentHash(bytes) });
+    server.written.set(cursor, bytes);
+    return cursor;
   }
 
   putJson(user: string, path: string, value: unknown): Cursor {
@@ -248,12 +264,31 @@ export class FakeNetwork implements IndexerTransport {
     const server = this.server(homeserver);
     const latest = new Map<string, AuthoredStreamEvent>();
     for (const event of server.log) latest.set(fileKey(event.author, event.path), event);
+    const written = server.written;
     server.log = [];
     server.next = 1;
+    server.written = new Map();
     for (const event of latest.values()) {
-      if (event.type === 'PUT') {
-        this.append(server, { type: 'PUT', path: event.path, author: event.author, hash: event.hash });
-      }
+      if (event.type !== 'PUT') continue;
+      const cursor = this.append(server, { type: 'PUT', path: event.path, author: event.author, hash: event.hash });
+      const bytes = written.get(event.cursor);
+      if (bytes !== undefined) server.written.set(cursor, bytes);
+    }
+  }
+
+  /**
+   * Restores the homeserver from a backup taken at `to`, as a database restore does: the log up to `to` stays as it was,
+   * everything after it is gone, and the next event is numbered `to + 1` again.
+   */
+  rollback(homeserver: string, to: Cursor): void {
+    const server = this.server(homeserver);
+    server.log = server.log.filter(({ cursor }) => cursor <= to);
+    server.next = Number(to) + 1;
+    server.files.clear();
+    for (const { type, author, path, cursor } of server.log) {
+      const bytes = server.written.get(cursor);
+      if (type === 'PUT' && bytes !== undefined) server.files.set(fileKey(author, path), bytes);
+      else server.files.delete(fileKey(author, path));
     }
   }
 
@@ -315,6 +350,7 @@ export class FakeNetwork implements IndexerTransport {
       homeserver: request.homeserver,
       users: request.users.map(({ user }) => user),
       reverse: request.reverse,
+      limit: request.limit,
       events: events.map(copyEvent),
     });
     return events;

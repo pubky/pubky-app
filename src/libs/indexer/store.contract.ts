@@ -6,7 +6,7 @@ import { GENERATED_META, int, randomCase, seeded, shuffled } from './merge.gener
 import { readScopesOf } from './readScopes';
 import { comparePaths } from './run';
 import { scopeId } from './store.helpers';
-import { EMPTY_HOMESERVER_STATE, type IndexStore, type ScopeKey, type StoreBatch } from './store.types';
+import { EMPTY_HOMESERVER_STATE, type HighWater, type IndexStore, type ScopeKey, type StoreBatch } from './store.types';
 
 // Test-only: the behavior every `IndexStore` must have, registered once per implementation.
 
@@ -26,6 +26,12 @@ export const runWith = (tail: number, head: number, entries: Entry<Payload>[], m
   tail: c(tail),
   head: c(head),
   entries,
+});
+/** A high-water mark at `cursor`: a write by `author` there. */
+export const mark = (cursor: number, author: string): HighWater => ({
+  cursor: c(cursor),
+  author,
+  event: { type: 'PUT', path: `/pub/${cursor}`, hash: `h${cursor}` },
 });
 /** A run whose only entry writes path `a` at its head. */
 export const runOf = (tail: number, head: number, meta: RunMeta = META): Run<Payload> =>
@@ -278,7 +284,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
     it('copies every other value on the way in and out', async () => {
       const store = fresh();
       const user = { homeserver: 'hs1', resolvedAt: 5 };
-      const highWater = { cursor: c(9), author: 'alice' };
+      const highWater = mark(9, 'alice');
       const members = new Map([['alice', 0]]);
       await store.writeUserHomeserver('alice', user);
       await store.patchHomeserverState('hs1', { highWater });
@@ -286,18 +292,20 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
 
       user.resolvedAt = 6;
       highWater.cursor = c(10);
+      if (highWater.event !== null) highWater.event.path = '/pub/other';
       members.set('bob', 1);
       const readUser = await store.readUserHomeserver('alice');
       if (readUser !== null) readUser.resolvedAt = 7;
       const readState = await store.readHomeserverState('hs1');
       if (readState.highWater !== null) readState.highWater.cursor = c(11);
+      if (readState.highWater?.event) readState.highWater.event.path = '/pub/again';
       readState.failure = { failures: 1, retryAt: 1 };
       (await store.readScopeMembers('alice')).set('carol', 2);
 
       expect(await store.readUserHomeserver('alice')).toEqual({ homeserver: 'hs1', resolvedAt: 5 });
       expect(await store.readHomeserverState('hs1')).toEqual({
         ...EMPTY_HOMESERVER_STATE,
-        highWater: { cursor: c(9), author: 'alice' },
+        highWater: mark(9, 'alice'),
       });
       expect(await store.readScopeMembers('alice')).toEqual(new Map([['alice', 0]]));
     });
@@ -377,14 +385,14 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
     it('keeps homeserver state fields a patch leaves out, per homeserver', async () => {
       const store = fresh();
 
-      await store.patchHomeserverState('hs1', { highWater: { cursor: c(9), author: 'alice' } });
+      await store.patchHomeserverState('hs1', { highWater: mark(9, 'alice') });
       await store.patchHomeserverState('hs1', { failure: { failures: 1, retryAt: 60 } });
       await store.patchHomeserverState('hs2', { failure: { failures: 2, retryAt: 70 } });
       await store.commit({ homeserverStates: [{ homeserver: 'hs1', patch: { failure: null } }] });
 
       expect(await store.readHomeserverState('hs1')).toEqual({
         ...EMPTY_HOMESERVER_STATE,
-        highWater: { cursor: c(9), author: 'alice' },
+        highWater: mark(9, 'alice'),
       });
       expect(await store.readHomeserverState('hs2')).toEqual({
         ...EMPTY_HOMESERVER_STATE,
@@ -395,36 +403,36 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
     it('only ever raises the high-water mark, whatever order the patches come in', async () => {
       const store = fresh();
 
-      await store.patchHomeserverState('hs1', { highWater: { cursor: c(9), author: 'alice' } });
+      await store.patchHomeserverState('hs1', { highWater: mark(9, 'alice') });
       await store.commit({
         homeserverStates: [
-          { homeserver: 'hs1', patch: { highWater: { cursor: c(4), author: 'bob' } } },
-          { homeserver: 'hs1', patch: { highWater: { cursor: c(9), author: 'carol' } } },
+          { homeserver: 'hs1', patch: { highWater: mark(4, 'bob') } },
+          { homeserver: 'hs1', patch: { highWater: mark(9, 'carol') } },
         ],
       });
-      expect((await store.readHomeserverState('hs1')).highWater).toEqual({ cursor: c(9), author: 'alice' });
+      expect((await store.readHomeserverState('hs1')).highWater).toEqual(mark(9, 'alice'));
 
-      await store.patchHomeserverState('hs1', { highWater: { cursor: c(12), author: 'bob' } });
-      expect((await store.readHomeserverState('hs1')).highWater).toEqual({ cursor: c(12), author: 'bob' });
+      await store.patchHomeserverState('hs1', { highWater: mark(12, 'bob') });
+      expect((await store.readHomeserverState('hs1')).highWater).toEqual(mark(12, 'bob'));
     });
 
     it('starts the epoch it names without a mark when it deletes a homeserver, keeping its failures', async () => {
       const store = fresh();
       await store.applyRuns([runOf(0, 2), runOf(0, 3, { ...META, homeserver: 'hs2' })]);
       await store.patchHomeserverState('hs1', {
-        highWater: { cursor: c(9), author: 'alice' },
+        highWater: mark(9, 'alice'),
         failure: { failures: 1, retryAt: 60 },
       });
 
       await store.deleteHomeserver('hs1', 'r5.a');
       await store.commit({
         deleteHomeservers: [{ homeserver: 'hs1', epoch: 'r6.b' }],
-        homeserverStates: [{ homeserver: 'hs1', patch: { highWater: { cursor: c(2), author: 'bob' } } }],
+        homeserverStates: [{ homeserver: 'hs1', patch: { highWater: mark(2, 'bob') } }],
       });
 
       expect(await store.readHomeserverState('hs1')).toEqual({
         ...EMPTY_HOMESERVER_STATE,
-        highWater: { cursor: c(2), author: 'bob' },
+        highWater: mark(2, 'bob'),
         epoch: 'r6.b',
         failure: { failures: 1, retryAt: 60 },
       });
@@ -447,7 +455,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         recordData: [{ scope: hs2, path: 'a', cursor: c(2), data: { n: 7 } }],
         userHomeservers: [{ user: 'alice', value: { homeserver: 'hs1', resolvedAt: 5 } }],
         homeserverStates: [
-          { homeserver: 'hs1', patch: { highWater: { cursor: c(4), author: 'alice' } } },
+          { homeserver: 'hs1', patch: { highWater: mark(4, 'alice') } },
           { homeserver: 'hs2', patch: { clock: [{ cursor: c(3), ms: 3, writer: 'alice' }] } },
         ],
         scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }],
@@ -464,7 +472,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
 
       await store.commit({ ...stale, readAt: [{ homeserver: 'hs1', epoch: 'r5.a' }], deleteHomeservers: [] });
       await expectScopeOf(store, META, [runOf(2, 4)]);
-      expect((await store.readHomeserverState('hs1')).highWater).toEqual({ cursor: c(4), author: 'alice' });
+      expect((await store.readHomeserverState('hs1')).highWater).toEqual(mark(4, 'alice'));
     });
 
     it('stamps a scope higher at each commit that changes it, and each entry with the commit that wrote it', async () => {
@@ -539,14 +547,14 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       await store.commit({
         homeserverStates: [
           { homeserver: 'hs1', patch: { clock: [sample(20, 2, 'carol'), sample(25, 0, 'dave')] } },
-          { homeserver: 'hs1', patch: { highWater: { cursor: c(30), author: 'bob' } } },
+          { homeserver: 'hs1', patch: { highWater: mark(30, 'bob') } },
         ],
       });
       await store.patchHomeserverState('hs1', { failure: { failures: 1, retryAt: 60 } });
 
       expect(await store.readHomeserverState('hs1')).toEqual({
         ...EMPTY_HOMESERVER_STATE,
-        highWater: { cursor: c(30), author: 'bob' },
+        highWater: mark(30, 'bob'),
         failure: { failures: 1, retryAt: 60 },
         // The backdated sample breaks the order of the three others.
         clock: [sample(10, 1, 'alice'), sample(20, 2, 'carol'), sample(30, 3, 'bob')],
@@ -573,7 +581,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
 
     it('joins another name to a stored log, keeping its data, and reads under any of its names until a deletion', async () => {
       const store = fresh();
-      await store.patchHomeserverState('hs1', { epoch: 'c5.a', highWater: { cursor: c(2), author: 'alice' } });
+      await store.patchHomeserverState('hs1', { epoch: 'c5.a', highWater: mark(2, 'alice') });
       await store.commit({ readAt: [{ homeserver: 'hs1', epoch: 'c5.a' }], applyRuns: [runOf(0, 2)] });
 
       await store.commit({
@@ -586,7 +594,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         ...EMPTY_HOMESERVER_STATE,
         epoch: 'c4.b',
         aliases: ['c5.a'],
-        highWater: { cursor: c(2), author: 'alice' },
+        highWater: mark(2, 'alice'),
       });
       await expectScopeOf(store, META, [runOf(0, 2)]);
       await store.commit({ readAt: [{ homeserver: 'hs1', epoch: 'c5.a' }], applyRuns: [runOf(2, 3)] });
@@ -618,7 +626,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       const missing: RunMeta = { ...META, author: 'bob' };
       const runs = [runWith(0, 10, [rec('a', 4), tomb('b', 7)]), runWith(20, 30, [rec('c', 25)])];
       await store.applyRuns([...runs, runOf(0, 3, hs2)]);
-      await store.patchHomeserverState('hs1', { epoch: 'c5.a', highWater: { cursor: c(30), author: 'alice' } });
+      await store.patchHomeserverState('hs1', { epoch: 'c5.a', highWater: mark(30, 'alice') });
 
       const coverage = await store.exportScopes([META, hs2, missing], { runs: false });
       expect(coverage.homeservers).toEqual(

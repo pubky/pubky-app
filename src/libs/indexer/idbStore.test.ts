@@ -182,7 +182,7 @@ describe('createIdbStore', () => {
       homeserverStates: [
         {
           homeserver: 'hs1',
-          patch: { highWater: { cursor: MAX_CURSOR, author: 'alice' } },
+          patch: { highWater: { cursor: MAX_CURSOR, author: 'alice', event: { type: 'DEL', path: 'b' } } },
         },
       ],
       scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }],
@@ -208,7 +208,7 @@ describe('createIdbStore', () => {
     expect(await second.readUserHomeserver('alice')).toEqual({ homeserver: 'hs1', resolvedAt: 5 });
     expect(await second.readHomeserverState('hs1')).toEqual({
       ...EMPTY_HOMESERVER_STATE,
-      highWater: { cursor: MAX_CURSOR, author: 'alice' },
+      highWater: { cursor: MAX_CURSOR, author: 'alice', event: { type: 'DEL', path: 'b' } },
     });
     expect(await second.readScopeMembers('alice')).toEqual(new Map([['alice', 0]]));
   });
@@ -262,7 +262,7 @@ describe('createIdbStore', () => {
     expect(await store.readScope(META)).toEqual(mergeRuns([runOf(2, 4)]));
   });
 
-  it('reads rows earlier rules wrote, ignoring their window fields, an epoch count as its name, and grows a clock', async () => {
+  it('reads rows earlier rules wrote: no window fields, an epoch count as its name, a mark naming no event, a clock', async () => {
     const name = nextName();
     const first = open(name);
     await first.applyRuns([runOf(0, 2)]);
@@ -298,7 +298,8 @@ describe('createIdbStore', () => {
     );
     expect(await store.readHomeserverState('hs1')).toEqual({
       ...EMPTY_HOMESERVER_STATE,
-      highWater: { cursor: c(2), author: 'alice' },
+      // A mark kept before marks named their event: kept, and no check confirms it.
+      highWater: { cursor: c(2), author: 'alice', event: null },
       epoch: '0',
       clock: [{ cursor: c(3), ms: 30, writer: 'alice' }],
     });

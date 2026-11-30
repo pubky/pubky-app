@@ -3,18 +3,18 @@ import { describe, expect, it } from 'vitest';
 import { ACTIVITY, DAY_MS, FOLLOWS, GRAPH, harness, postPath, POSTS, served, servedData } from './crawler.fixtures';
 import type { CrawlerOptions, StoreChange } from './crawler.types';
 import { CURSOR_ZERO } from './cursor';
-import type { FakeNetwork } from './fakeNetwork';
+import { type FakeNetwork, isMarkCheck } from './fakeNetwork';
 import { InvalidIndexInputError } from './indexer.errors';
 import { scopeId } from './store.helpers';
 import type { ScopeKey } from './store.types';
 
 const LEAF = 'post:old';
 
-/** Events the fake served to forward reads from the read numbered `from` on. */
+/** Events the fake served to forward crawl reads from the read numbered `from` on. */
 const forwardEvents = (network: FakeNetwork, from: number) =>
   network.reads
     .slice(from)
-    .filter((read) => !read.reverse)
+    .filter((read) => !read.reverse && !isMarkCheck(read))
     .flatMap((read) => read.events).length;
 
 /** The ids of every scope the changes name, sorted. */
@@ -188,8 +188,8 @@ describe('syncLeaves', () => {
     const mark = network.reads.length;
     await crawler.syncLeaves(leaves.slice(0, 2));
 
-    // The restore check is the one backward read, made once for the homeserver of both leaves.
-    expect(network.reads.slice(mark).filter((read) => read.reverse)).toHaveLength(1);
+    // The restore check reads one event, once for the homeserver of both leaves.
+    expect(network.reads.slice(mark).filter(isMarkCheck)).toHaveLength(1);
   });
 });
 

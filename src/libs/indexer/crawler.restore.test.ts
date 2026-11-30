@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import { createCrawler } from './crawler';
 import {
   ACTIVITY,
   DAY_MS,
@@ -11,14 +12,19 @@ import {
   postPath,
   POSTS,
   served,
+  servedData,
   testDomain,
 } from './crawler.fixtures';
-import type { FakeNetwork } from './fakeNetwork';
+import { FakeNetwork, isMarkCheck } from './fakeNetwork';
+import type { Entry } from './indexer.types';
 import { encodeIndexFile } from './indexFile';
+import { createMemoryStore } from './memoryStore';
 import { createSavedIndex, folderOf, hotPath } from './savedIndex';
 import { scopeId } from './store.helpers';
 import type { IndexStore } from './store.types';
 import type { IndexerTransport, ReadEventsRequest } from './transport.types';
+
+const HOUR_MS = 60 * 60 * 1000;
 
 // Operations that run together over one homeserver: none sets its high-water mark back, and none keeps what it read
 // before another one found the homeserver restored.
@@ -203,7 +209,11 @@ describe('operations racing over one homeserver', () => {
       members: [{ user: 'alice', hop: 0, homeserver: { homeserver: 'hs1', resolvedAt: NOW } }],
       // A restore's epoch, newer than any the store has, which would drop what it holds.
       homeservers: [
-        { homeserver: 'hs1', epoch: 'r9999999999999.z', highWater: { cursor: BigInt(1000), author: 'bob' } },
+        {
+          homeserver: 'hs1',
+          epoch: 'r9999999999999.z',
+          highWater: { cursor: BigInt(1000), author: 'bob', event: { type: 'PUT', path: '/pub/legacy/1' } },
+        },
       ],
       runs: [
         { author: 'alice', homeserver: 'hs1', group: `${GRAPH}+legacy`, tail: BigInt(0), head: BigInt(5), entries: [] },
@@ -222,7 +232,7 @@ describe('operations racing over one homeserver', () => {
       windowDays: 30,
       budget: Infinity,
       expiryMs: DAY_MS,
-      marksHold: crawler.marksHold,
+      markHolds: crawler.markHolds,
     }).load(() => undefined);
     await crawler.syncScope('alice');
 
@@ -230,5 +240,131 @@ describe('operations racing over one homeserver', () => {
     expect((await store.readHomeserverState('hs1')).highWater).toEqual(mark);
     expect((await store.readHomeserverState('hs1')).epoch).toBe(epoch);
     expect(await everything(store)).toEqual(before);
+  });
+});
+
+describe('the restore check', () => {
+  it('finds a restore once the rebuilt log regrew past the mark and its author wrote past it again', async () => {
+    const { network, store, crawler, kept } = shrinking();
+    await crawler.syncScope('alice');
+    const mark = (await store.readHomeserverState('hs1')).highWater;
+    expect(mark?.author).toBe('u1');
+
+    // The rebuilt log restarts low; u1 deletes the post and writes until the log passes the old mark, so their newest
+    // event lies past it again. Only the event at the mark's cursor tells the logs apart.
+    network.restore('hs1');
+    network.del('u1', kept);
+    for (let i = 0; network.headOf('hs1') <= (mark?.cursor ?? BigInt(0)); i += 1) {
+      network.putJson('u1', postPath(DAY_MS - i), { text: `after ${i}` });
+    }
+    await crawler.syncScope('alice');
+
+    expect((await store.readHomeserverState('hs1')).epoch).toMatch(/^r/);
+    expect((await served(store, 'u1', 'hs1', ACTIVITY)).has(kept)).toBe(false);
+    expect(await served(store, 'u1', 'hs1', ACTIVITY)).toEqual(network.liveOf('u1', [POSTS]));
+  });
+
+  it('keeps what it read when the log was restored to a point at or past the mark, which both logs share', async () => {
+    const { network, store, crawler } = shrinking();
+    await crawler.syncScope('alice');
+    const { epoch, highWater: mark } = await store.readHomeserverState('hs1');
+    network.putJson('u1', postPath(DAY_MS), { text: 'lost in the restore' });
+    network.rollback('hs1', mark?.cursor ?? BigInt(0));
+    const fresh = network.putJson('u1', postPath(DAY_MS / 2), { text: 'after the restore' });
+    const reads = network.reads.length;
+
+    await crawler.syncScope('alice');
+
+    expect((await store.readHomeserverState('hs1')).epoch).toBe(epoch);
+    // Nothing read again from the stream start: every forward read went on from the stored heads.
+    const forward = network.reads.slice(reads).filter((read) => !read.reverse && !isMarkCheck(read));
+    expect(forward.flatMap((read) => read.events).every((event) => event.cursor > (mark?.cursor ?? BigInt(0)))).toBe(
+      true,
+    );
+    expect((await served(store, 'u1', 'hs1', ACTIVITY)).get(postPath(DAY_MS / 2))).toBe(fresh);
+    expect(await served(store, 'u1', 'hs1', ACTIVITY)).toEqual(network.liveOf('u1', [POSTS]));
+  });
+
+  it('drops a homeserver whose mark names no event, as an earlier release kept it, and reads it again', async () => {
+    const { network, store, crawler, kept } = shrinking();
+    await crawler.syncScope('alice');
+    const { epoch, highWater } = await store.readHomeserverState('hs1');
+    // As read back from a store an earlier release wrote: a deletion, then the old mark alone.
+    await store.deleteHomeserver('hs1', epoch);
+    if (highWater !== null) await store.patchHomeserverState('hs1', { highWater: { ...highWater, event: null } });
+    const reads = network.reads.length;
+
+    await crawler.syncScope('alice');
+
+    expect((await store.readHomeserverState('hs1')).epoch).not.toBe(epoch);
+    expect((await store.readHomeserverState('hs1')).highWater?.event).not.toBeNull();
+    // No check could confirm the mark, so no request was made for it.
+    expect(network.reads.slice(reads).filter(isMarkCheck)).toEqual([]);
+    expect((await served(store, 'u1', 'hs1', ACTIVITY)).has(kept)).toBe(true);
+  });
+
+  it('keeps none of the files a fill fetched before a restore it spanned, even where the new log reuses a cursor', async () => {
+    const network = new FakeNetwork().addHomeserver('hs1').addUser('alice', 'hs1');
+    const paths = [1, 2, 3].map((k) => postPath(k * HOUR_MS));
+    for (const path of paths) network.putJson('alice', path, { text: `old ${path}` });
+    const synced = createMemoryStore<Post>();
+    const scope = { author: 'alice', homeserver: 'hs1', group: ACTIVITY };
+    await createCrawler({ transport: network, store: synced, domain: testDomain, now: () => NOW }).syncScope('alice');
+    // A device that loaded the runs without their files, under the log's name and mark.
+    const store = createMemoryStore<Post>();
+    const state = await synced.readHomeserverState('hs1');
+    await store.commit({
+      applyRuns: (await synced.exportRuns(scope)).map((run) => ({
+        ...run,
+        entries: run.entries.map((entry): Entry<Post> =>
+          entry.kind === 'record' ? { ...entry, data: undefined } : entry,
+        ),
+      })),
+      userHomeservers: [{ user: 'alice', value: { homeserver: 'hs1', resolvedAt: NOW } }],
+      homeserverStates: [
+        {
+          homeserver: 'hs1',
+          patch: { epoch: state.epoch, ...(state.highWater === null ? {} : { highWater: state.highWater }) },
+        },
+      ],
+      scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }],
+    });
+    // The fill's fetches are answered with the bytes as they were when asked, once released.
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let holding = true;
+    const crawler = createCrawler({
+      transport: {
+        resolveHomeserver: (user) => network.resolveHomeserver(user),
+        readEvents: (request) => network.readEvents(request),
+        getPublic: async (request) => {
+          const bytes = await network.getPublic(request);
+          if (holding) await released;
+          return bytes;
+        },
+        indexFiles: network.indexFiles,
+      },
+      store,
+      domain: testDomain,
+      now: () => NOW,
+      sleep: async () => undefined,
+    });
+    const fill = crawler.hydrate([scope]);
+    await until(() => crawler.stats().bodyRequests === 3, 'the fill fetches');
+
+    // A restore to before any of it: the new log writes the same paths at the same cursors, with other content.
+    network.rollback('hs1', BigInt(0));
+    for (const path of paths) network.putJson('alice', path, { text: `new ${path}` });
+    holding = false;
+    await crawler.syncScope('alice');
+    release();
+    await fill;
+
+    expect((await store.readHomeserverState('hs1')).epoch).toMatch(/^r/);
+    expect(await servedData(store, 'alice', 'hs1', ACTIVITY)).toEqual(
+      new Map(paths.map((path) => [path, { text: `new ${path}` }])),
+    );
   });
 });

@@ -11,13 +11,23 @@ export interface UserHomeserver {
   resolvedAt: number;
 }
 
+/** What an event wrote, apart from its cursor and author: what tells it from another event at the same cursor. */
+export interface MarkEvent {
+  type: 'PUT' | 'DEL';
+  path: string;
+  /** The content hash the stream gave with a PUT. */
+  hash?: string;
+}
+
 /**
- * The newest event seen on a homeserver and its author. A later read of that author's newest event can
- * only find it again or something newer, unless the homeserver lost its log.
+ * The newest event seen on a homeserver. A homeserver deletes no event, so its log holds this event at this cursor
+ * for good, unless the log went back, a restore or a rebuild: then the cursor names another event or none.
  */
 export interface HighWater {
   cursor: Cursor;
   author: string;
+  /** `null` for a mark an earlier release kept, which named no event: no check can confirm it. */
+  event: MarkEvent | null;
 }
 
 /** Consecutive failures and when the homeserver may be tried again (ms). */

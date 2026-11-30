@@ -111,6 +111,7 @@ export interface TrackedRead {
   users: string[];
   paths: string[];
   reverse: boolean;
+  limit: number;
 }
 
 /**
@@ -126,6 +127,7 @@ export function tracked(network: FakeNetwork) {
         users: request.users.map(({ user }) => user),
         paths: [...request.paths],
         reverse: request.reverse,
+        limit: request.limit,
       });
       state.inFlight += 1;
       state.peak = Math.max(state.peak, state.inFlight);

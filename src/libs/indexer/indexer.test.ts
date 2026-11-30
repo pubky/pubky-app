@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ACTIVITY, DAY_MS, FOLLOWS, GRAPH, NOW, type Post, postPath, POSTS, testDomain } from './crawler.fixtures';
 import type { StoreChange } from './crawler.types';
 import { CURSOR_ZERO } from './cursor';
-import { FakeNetwork } from './fakeNetwork';
+import { FakeNetwork, isMarkCheck } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
 import { HomeserverUnreachableError } from './indexer.errors';
 import { createMemoryStore } from './memoryStore';
@@ -44,13 +44,15 @@ function runtimeOf({ network, store, time }: World, coordination?: Coordination)
 
 /** Scope syncs started: each opens with one forward read of alice's graph. */
 const scopeSyncs = (reads: readonly TrackedRead[]) =>
-  reads.filter((read) => !read.reverse && read.paths.includes(FOLLOWS) && read.users.includes('alice')).length;
+  reads.filter(
+    (read) => !read.reverse && !isMarkCheck(read) && read.paths.includes(FOLLOWS) && read.users.includes('alice'),
+  ).length;
 
-/** Whose crawl each forward read served, in order and run-length collapsed: an outsider's name, else `scope`. */
+/** Whose crawl each forward crawl read served, in order and run-length collapsed: an outsider's name, else `scope`. */
 function crawlOrder(reads: readonly TrackedRead[]): string[] {
   const order: string[] = [];
   for (const read of reads) {
-    if (read.reverse) continue;
+    if (read.reverse || isMarkCheck(read)) continue;
     const label = read.users.length === 1 && OUTSIDERS.includes(read.users[0]) ? read.users[0] : 'scope';
     if (order[order.length - 1] !== label) order.push(label);
   }
@@ -422,7 +424,10 @@ describe('createIndexerRuntime leaves', () => {
       runtime.ensureLeaf({ author: 'dave', group: 'post', paths: [POSTS] }),
     ]);
 
-    expect(state.reads.filter((read) => !read.reverse).map((read) => read.users)).toEqual([['carol'], ['dave']]);
+    expect(state.reads.filter((read) => !read.reverse && !isMarkCheck(read)).map((read) => read.users)).toEqual([
+      ['carol'],
+      ['dave'],
+    ]);
     expect(state.peak).toBe(2);
     expect(await w.store.readCoverage({ author: 'dave', homeserver: 'hs1', group: 'post' })).toHaveLength(1);
   });

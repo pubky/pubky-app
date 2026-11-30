@@ -7,6 +7,7 @@ import { replaces, sameEvent } from './merge';
 import { assertValidRun, comparePaths } from './run';
 import {
   EMPTY_HOMESERVER_STATE,
+  type HighWater,
   type HomeserverPatch,
   type HomeserverState,
   type ReadAt,
@@ -15,6 +16,7 @@ import {
   type StoreBatch,
 } from './store.types';
 import { mergeClock } from './timeTable';
+import type { AuthoredStreamEvent } from './transport.types';
 
 // Rules every `IndexStore` applies the same way, so the stores differ only in where they keep the data.
 
@@ -109,10 +111,39 @@ const epochOf = (stored: unknown): Epoch =>
       ? stored
       : EMPTY_HOMESERVER_STATE.epoch;
 
+/** The mark of a stream event: the event itself. */
+export const markOf = ({ cursor, author, type, path, hash }: AuthoredStreamEvent): HighWater => ({
+  cursor,
+  author,
+  event: hash === undefined ? { type, path } : { type, path, hash },
+});
+
+/**
+ * Whether `event` is the mark's event: at its cursor, by its author, of its kind and path, and with its hash when the
+ * mark has one. Never for a mark that names no event.
+ */
+export const isMarkEvent = (event: AuthoredStreamEvent, { cursor, author, event: marked }: HighWater): boolean =>
+  marked !== null &&
+  event.cursor === cursor &&
+  event.author === author &&
+  event.type === marked.type &&
+  event.path === marked.path &&
+  (marked.hash === undefined || event.hash === marked.hash);
+
+/** One string per mark, equal for two marks of the same event. */
+export const markKey = ({ cursor, author, event }: HighWater): string =>
+  JSON.stringify([String(cursor), author, event?.type ?? null, event?.path ?? null, event?.hash ?? null]);
+
+/** A stored mark in the current shape: an earlier release kept no event, which leaves it unverifiable. */
+const highWaterOf = (stored: Partial<HighWater> | null | undefined): HighWater | null =>
+  stored?.cursor === undefined || stored.author === undefined
+    ? null
+    : { cursor: stored.cursor, author: stored.author, event: stored.event ?? null };
+
 /** A stored homeserver state in the current shape, `EMPTY_HOMESERVER_STATE` for none. */
 export function homeserverStateOf(stored: Partial<HomeserverState> | undefined): HomeserverState {
   return {
-    highWater: stored?.highWater ?? null,
+    highWater: highWaterOf(stored?.highWater),
     epoch: epochOf(stored?.epoch),
     aliases: [...(stored?.aliases ?? [])],
     failure: stored?.failure ?? null,

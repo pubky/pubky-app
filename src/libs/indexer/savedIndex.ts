@@ -1,7 +1,7 @@
 import type { StoreChange } from './crawler.types';
 import { compareCursors } from './cursor';
 import type { Domain } from './domain.types';
-import { type Epoch, newestEpoch, NO_EPOCH, restoreEpoch } from './epoch';
+import { type Epoch, NO_EPOCH, restoreEpoch } from './epoch';
 import { IndexerAbortedError, IndexerError, IndexFileLockedError, InvalidIndexInputError } from './indexer.errors';
 import type { Cursor, Entry, Run } from './indexer.types';
 import {
@@ -26,7 +26,7 @@ import {
   unknownRuns,
   withApplied,
 } from './savedIndex.known';
-import { names, namesOf, scopeId, scopeOf } from './store.helpers';
+import { markKey, names, namesOf, scopeId, scopeOf } from './store.helpers';
 import type {
   HighWater,
   HomeserverState,
@@ -287,19 +287,35 @@ export interface SavedIndexParams<D> {
   sealer?: IndexSealer;
   limits?: Partial<SavedIndexLimits>;
   /**
-   * Whether the homeserver's live log still holds each mark (`Crawler.marksHold`): what tells a file read from the
-   * stored log under another name from one read before a restore.
+   * Whether the homeserver's live log holds the mark's event at its cursor (`Crawler.markHolds`): what tells a file
+   * read from the stored log from one read before a restore, whatever names the two give it.
    */
-  marksHold: (homeserver: string, marks: readonly HighWater[]) => Promise<boolean[]>;
+  markHolds: (homeserver: string, mark: HighWater) => Promise<boolean>;
 }
 
-/** What a load keeps of one homeserver: the runs of the `live` names, joining `join`, after dropping to `drop`. */
+/**
+ * What a load keeps of one homeserver: by `markKey`, the marks of the files whose runs apply, joining `join`, after
+ * dropping to `drop`.
+ */
 interface LogPlan {
   state: HomeserverState;
-  live: Set<Epoch>;
+  apply: Set<string>;
   join: Epoch[];
   drop: Epoch | null;
 }
+
+/** The checks one load makes, by homeserver and mark, each made once: `null` for one that could not be made. */
+type Checks = Map<string, Promise<boolean | null>>;
+
+/** The highest of the marks, the first by key among equal cursors; `null` for none. */
+const highestMark = (marks: readonly HighWater[]): HighWater | null =>
+  marks.reduce<HighWater | null>(
+    (top, mark) =>
+      top === null || mark.cursor > top.cursor || (mark.cursor === top.cursor && markKey(mark) < markKey(top))
+        ? mark
+        : top,
+    null,
+  );
 
 export interface LoadOutcome {
   /** Files applied to the store. */
@@ -373,8 +389,8 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
   const folderPath = () => (folder ??= folderOf(groups));
   /** Until a load finds `hot` and no version 2 file, the next flush that may fold does. */
   let foldWanted = true;
-  /** The packs the `hot` the last load read names, for `loadPacks`. */
-  let directory: { shards: number; packs: IndexFilePack[] } | null = null;
+  /** The packs the `hot` the last load read names, for `loadPacks`, with the checks that load made. */
+  let directory: { shards: number; packs: IndexFilePack[]; checks: Checks } | null = null;
 
   async function readState(): Promise<SavedState> {
     return parseState((await store.readMeta?.(stateKey(seed))) ?? null);
@@ -415,63 +431,69 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     return sealed.length;
   }
 
+  /** Whether the live log holds the mark, asked once per load. */
+  function check(checks: Checks, homeserver: string, mark: HighWater): Promise<boolean | null> {
+    const key = JSON.stringify([homeserver, markKey(mark)]);
+    let known = checks.get(key);
+    if (known === undefined) {
+      known = params.markHolds(homeserver, mark).catch((error: unknown) => {
+        if (error instanceof IndexerAbortedError) throw error;
+        return null;
+      });
+      checks.set(key, known);
+    }
+    return known;
+  }
+
   /**
-   * Per homeserver of the files, which of their logs is the one stored, by evidence and not by name: a name is a cache
-   * of a past check. A file read under a name the store knows is read from its log. Another name is checked against the
-   * live log with the store's own mark: a mark the homeserver no longer holds is a restore after it, and a log whose
-   * mark holds is the stored one, whichever device named it. So two names of one log keep both sides' data and are
-   * joined, and only the side of a restore loses its runs: the files' that name the log before it, or the store's,
-   * which then drops what it holds of the homeserver. A homeserver never read takes the one name the files give it
-   * unchecked: its next restore check reads that mark. A check that cannot be made leaves that name's runs out.
+   * Per homeserver of the files, whose runs were read from the live log, by evidence and never by name: a file's runs
+   * lie at or below its mark, so they were read from the live log when the live log holds the mark's event. Each mark
+   * the files give is checked, but for the store's own, which the crawl checks before it reads the homeserver, and, for
+   * a homeserver never read, the highest, which becomes its own for the crawl to check. When any is, the store's own
+   * is checked with them, so what the store holds merges only into a log it was read from: when it does not hold, the
+   * store drops what it holds of the homeserver under a new name. A file whose mark does not hold, or names no event,
+   * was read from a log a restore replaced, and its runs of the homeserver are left out, as are those of a check that
+   * cannot be made. The names of the files whose runs apply are joined: names label a log, the marks are the evidence.
    */
-  async function plansOf(models: readonly IndexFileModel<D>[], homeservers: ReadonlySet<string>) {
+  async function plansOf(models: readonly IndexFileModel<D>[], homeservers: ReadonlySet<string>, checks: Checks) {
     const plans = new Map<string, LogPlan>();
     for (const homeserver of homeservers) {
       const state = await store.readHomeserverState(homeserver);
-      const marks = new Map<Epoch, HighWater[]>();
+      const marks = new Map<string, { mark: HighWater; epochs: Set<Epoch> }>();
       for (const model of models) {
-        for (const row of model.homeservers) {
-          if (row.homeserver !== homeserver || row.epoch === NO_EPOCH) continue;
-          marks.set(row.epoch, [...(marks.get(row.epoch) ?? []), ...(row.highWater === null ? [] : [row.highWater])]);
+        for (const { homeserver: of, epoch, highWater } of model.homeservers) {
+          if (of !== homeserver || highWater === null) continue;
+          const key = markKey(highWater);
+          const known = marks.get(key) ?? { mark: highWater, epochs: new Set<Epoch>() };
+          known.epochs.add(epoch);
+          marks.set(key, known);
         }
       }
-      const known = namesOf(state);
-      const unknown = [...marks.keys()].filter((epoch) => !names(state, epoch));
-      const plan: LogPlan = { state, live: new Set(known), join: [], drop: null };
-      if (known.length === 0 && marks.size === 0) plan.live.add(NO_EPOCH);
-      if (unknown.length === 1 && known.length === 0) {
-        plan.live.add(unknown[0]);
-        plan.join.push(unknown[0]);
-      } else if (unknown.length > 0) {
-        const own = state.highWater === null ? [] : [state.highWater];
-        const asked = [...own, ...unknown.flatMap((epoch) => marks.get(epoch) ?? [])];
-        let held: boolean[] | null;
-        try {
-          held = await params.marksHold(homeserver, asked);
-        } catch {
-          held = null;
-        }
-        if (held !== null) {
-          const answers = held;
-          let at = own.length;
-          const holding = unknown.filter((epoch) => {
-            const count = marks.get(epoch)?.length ?? 0;
-            const ok = answers.slice(at, at + count).every(Boolean);
-            at += count;
-            return ok;
-          });
-          if (answers.slice(0, own.length).every(Boolean)) {
-            for (const epoch of holding) plan.live.add(epoch);
-            plan.join.push(...holding);
-          } else {
-            const fresh = newestEpoch(holding);
-            plan.live = new Set(holding);
-            plan.drop = fresh === NO_EPOCH ? restoreEpoch(state.epoch, now()) : fresh;
-            plan.join.push(...holding.filter((epoch) => epoch !== fresh));
-          }
-        }
-      }
-      plans.set(homeserver, plan);
+      const own = state.highWater;
+      const ownKey = own === null ? null : markKey(own);
+      const verifiable = [...marks.values()].flatMap(({ mark }) => (mark.event === null ? [] : [mark]));
+      const adopted = state.epoch === NO_EPOCH ? highestMark(verifiable) : null;
+      const adoptedKey = adopted === null ? null : markKey(adopted);
+      const asked = [...marks].filter(([key]) => key !== ownKey && key !== adoptedKey);
+      const [ownHolds, ...answers] = await Promise.all([
+        own === null || asked.length === 0 ? true : check(checks, homeserver, own),
+        ...asked.map(([, { mark }]) => check(checks, homeserver, mark)),
+      ]);
+      const apply = new Set<string>();
+      if (ownKey !== null && marks.has(ownKey) && ownHolds !== false) apply.add(ownKey);
+      if (adoptedKey !== null) apply.add(adoptedKey);
+      asked.forEach(([key, { mark }], i) => {
+        // Above the store's mark, a file's mark becomes the one the crawl checks: only once the store's holds, or goes.
+        const raising = own !== null && mark.cursor > own.cursor;
+        if (answers[i] === true && (!raising || ownHolds !== null)) apply.add(key);
+      });
+      const drop = ownHolds === false ? restoreEpoch(state.epoch, now()) : null;
+      const join = [...apply].flatMap((key) =>
+        [...(marks.get(key)?.epochs ?? [])].filter(
+          (epoch) => epoch !== NO_EPOCH && (drop !== null || !names(state, epoch)),
+        ),
+      );
+      plans.set(homeserver, { state, apply, join: [...new Set(join)], drop });
     }
     return plans;
   }
@@ -484,6 +506,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
    */
   async function applyFiles(
     models: readonly IndexFileModel<D>[],
+    checks: Checks,
     base?: KnownScopes,
   ): Promise<{ applied: IndexFileModel<D>[]; refused: number; change: StoreChange }> {
     const none = { applied: [], refused: 0, change: { scopes: [], seeds: [] } };
@@ -494,20 +517,21 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         ...runs.map(({ homeserver }) => homeserver),
       ]),
     );
-    // A check reads the network: a restore or a first read committed meanwhile is planned for again.
-    let plans = await plansOf(models, homeservers);
+    // A check reads the network: a restore or a first read committed meanwhile, which the plan's epoch no longer
+    // names, is planned for again.
+    let plans = await plansOf(models, homeservers, checks);
     for (let tries = 1; tries < 3; tries += 1) {
       let moved = false;
       for (const [homeserver, { state }] of plans) {
-        moved = moved || (await store.readHomeserverState(homeserver)).epoch !== state.epoch;
+        moved = moved || !names(await store.readHomeserverState(homeserver), state.epoch);
       }
       if (!moved) break;
-      plans = await plansOf(models, homeservers);
+      plans = await plansOf(models, homeservers, checks);
     }
-    const epochIn = (model: IndexFileModel<D>, homeserver: string) =>
-      model.homeservers.find((row) => row.homeserver === homeserver)?.epoch ?? NO_EPOCH;
-    const isLive = (model: IndexFileModel<D>, homeserver: string) =>
-      plans.get(homeserver)?.live.has(epochIn(model, homeserver)) ?? false;
+    const isLive = (model: IndexFileModel<D>, homeserver: string) => {
+      const mark = model.homeservers.find((row) => row.homeserver === homeserver)?.highWater ?? null;
+      return mark !== null && (plans.get(homeserver)?.apply.has(markKey(mark)) ?? false);
+    };
     const kept = models.map((model) => ({
       ...model,
       homeservers: model.homeservers.filter((row) => isLive(model, row.homeserver)),
@@ -566,7 +590,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       if (!(error instanceof InvalidIndexInputError)) throw error;
       if (models.length === 1) return { ...none, refused: 1 };
       const outcomes: Array<Awaited<ReturnType<typeof applyFiles>>> = [];
-      for (const model of models) outcomes.push(await applyFiles([model], base));
+      for (const model of models) outcomes.push(await applyFiles([model], checks, base));
       return {
         applied: outcomes.flatMap(({ applied }) => applied),
         refused: outcomes.reduce((sum, { refused }) => sum + refused, 0),
@@ -781,12 +805,13 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     ms: MemberScopes,
     share: number,
     shared: KnownScopes,
+    checks: Checks,
   ) {
     const lock = await files.lock(path, limits.lockSeconds);
     try {
       const current = await readFile(path, isPackOf(shards, bucket));
       if (current === 'bad' || current === 'unsupported') throw new FoldRefused(path);
-      if (current !== 'missing') await applyFiles([current.model], shared);
+      if (current !== 'missing') await applyFiles([current.model], checks, shared);
       const users = [...ms.members.keys()].filter((user) => bucketOf(user, shards) === bucket);
       const exported = await runsOf(ms, new Set(users));
       const model = modelOf({ kind: 'pack', shards, bucket }, ms, users, exported);
@@ -852,6 +877,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       if (error instanceof IndexFileLockedError) return null;
       throw error;
     }
+    const checks: Checks = new Map();
     let lockedAt = now();
     const keepLock = async () => {
       if (now() - lockedAt < limits.lockRefreshMs) return;
@@ -873,9 +899,12 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       const previous = hot === 'missing' ? null : hot.model;
       const part = previous?.part.kind === 'hot' ? previous.part : null;
       const shared: KnownScopes = { ...state.base };
-      await applyFiles([...(previous === null ? [] : [previous]), ...deltas.map(({ model }) => model)], shared);
+      await applyFiles([...(previous === null ? [] : [previous]), ...deltas.map(({ model }) => model)], checks, shared);
       // Only this fold puts what a version 2 file holds into a pack: what it changes here is not shared yet.
-      await applyFiles(singles.map(({ model }) => model));
+      await applyFiles(
+        singles.map(({ model }) => model),
+        checks,
+      );
 
       const folded = new Map((part?.folded ?? []).map(({ writer: who, gen }): [string, number] => [who, gen]));
       const ms = await memberScopes([...deltas, ...singles].map(({ model }) => model));
@@ -911,7 +940,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
           await keepLock();
           const old = await readFile(packPath(f, shards, bucket), isPackOf(shards, bucket));
           if (old === 'bad' || old === 'unsupported') throw new FoldRefused(packPath(f, shards, bucket));
-          if (old !== 'missing') await applyFiles([old.model], shared);
+          if (old !== 'missing') await applyFiles([old.model], checks, shared);
         }
       }
       const base: KnownScopes = {};
@@ -927,7 +956,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
           : [...new Set([...touched].map((author) => bucketOf(author, next)))];
         for (const bucket of buckets.sort((a, b) => a - b)) {
           await keepLock();
-          const written = await foldPack(packPath(f, next, bucket), next, bucket, ms, share, shared);
+          const written = await foldPack(packPath(f, next, bucket), next, bucket, ms, share, shared, checks);
           directory.set(bucket, written.pack);
           Object.assign(base, written.known);
         }
@@ -977,20 +1006,37 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       const f = await folderPath();
       const state = await readState();
       const base: KnownScopes = { ...state.base };
+      const checks: Checks = new Map();
       const [hot, deltaPaths] = await Promise.all([readFile(hotPath(f), isHot), files.list(`${f}d/`)]);
       const singlePaths = hot === 'missing' ? (await files.list('')).filter((path) => SINGLE_FILE.test(path)) : [];
       const reads = await Promise.all([
         ...deltaPaths.map((path) => readFile(path, isDeltaAt(path))),
         ...singlePaths.map((path) => readFile(path, isSingleAt(path))),
       ]);
-      const first = [hot, ...reads].flatMap((result) => (typeof result === 'object' ? [result.model] : []));
+      const modelsOf = (results: readonly ReadResult<D>[]) =>
+        results.flatMap((result) => (typeof result === 'object' ? [result.model] : []));
       const unread = [hot, ...reads].filter((result) => result === 'bad' || result === 'unsupported').length;
-      const outcome = await applyFiles(first, base);
-      const writtenAt = outcome.applied.reduce<number | null>((at, { writtenAt: w }) => Math.max(at ?? w, w), null);
-      if (outcome.change.scopes.length > 0 || outcome.change.seeds.length > 0) onChange(outcome.change);
+      // `hot` alone first, reported at once: a homeserver never read takes its mark, which the crawl checks before it
+      // reads, so a first feed waits for no check; the deltas' marks are checked against it.
+      const applied: IndexFileModel<D>[] = [];
+      let refused = 0;
+      let change: StoreChange = { scopes: [], seeds: [] };
+      for (const results of [[hot], reads]) {
+        const outcome = await applyFiles(modelsOf(results), checks, base);
+        if (outcome.change.scopes.length > 0 || outcome.change.seeds.length > 0) onChange(outcome.change);
+        applied.push(...outcome.applied);
+        refused += outcome.refused;
+        change = {
+          scopes: [
+            ...new Map([...change.scopes, ...outcome.change.scopes].map((scope) => [scopeId(scope), scope])).values(),
+          ],
+          seeds: [...new Set([...change.seeds, ...outcome.change.seeds])],
+        };
+      }
+      const writtenAt = applied.reduce<number | null>((at, { writtenAt: w }) => Math.max(at ?? w, w), null);
 
       const part = typeof hot === 'object' && hot.model.part.kind === 'hot' ? hot.model.part : null;
-      directory = part === null ? null : { shards: part.shards, packs: part.packs };
+      directory = part === null ? null : { shards: part.shards, packs: part.packs, checks };
       const mine = part?.folded.find(({ writer: who }) => who === writer);
       const rebased = mine !== undefined && state.gen > 0 && mine.gen >= state.gen;
       await writeState({
@@ -999,7 +1045,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         ...(rebased ? { baseGen: state.gen, since: null, sent: {} } : {}),
       });
       foldWanted = hot === 'missing' || singlePaths.length > 0;
-      return { loaded: outcome.applied.length, ignored: unread + outcome.refused, change: outcome.change, writtenAt };
+      return { loaded: applied.length, ignored: unread + refused, change, writtenAt };
     },
 
     async loadPacks(onChange) {
@@ -1032,7 +1078,8 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
               outcome.ignored += 1;
               continue;
             }
-            const applied = await applyFiles([pack.model], base);
+            // The packs of one fold give one mark per homeserver, mostly that of `hot`: the workers share its checks.
+            const applied = await applyFiles([pack.model], read.checks, base);
             outcome.ignored += applied.refused;
             outcome.loaded += applied.applied.length;
             packs[path] = at;

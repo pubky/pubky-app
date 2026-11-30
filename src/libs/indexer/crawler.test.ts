@@ -17,7 +17,7 @@ import {
 } from './crawler.fixtures';
 import { CURSOR_ZERO } from './cursor';
 import type { Domain } from './domain.types';
-import type { FakeNetwork } from './fakeNetwork';
+import { type FakeNetwork, isMarkCheck } from './fakeNetwork';
 import { HomeserverUnreachableError, InvalidIndexInputError } from './indexer.errors';
 import { createMemoryStore } from './memoryStore';
 import { settle } from './runtime.fixtures';
@@ -31,11 +31,11 @@ function chain(network: FakeNetwork, users: string[], homeserver = 'hs1'): void 
   users.slice(1).forEach((user, i) => network.put(users[i], `${FOLLOWS}${user}`));
 }
 
-/** Events the fake served to forward reads from the read numbered `from` on, optionally of one author. */
+/** Events the fake served to forward crawl reads from the read numbered `from` on, optionally of one author. */
 function forwardEvents(network: FakeNetwork, from: number, author?: string): number {
   return network.reads
     .slice(from)
-    .filter((read) => !read.reverse)
+    .filter((read) => !read.reverse && !isMarkCheck(read))
     .flatMap((read) => read.events)
     .filter((event) => author === undefined || event.author === author).length;
 }
@@ -475,8 +475,8 @@ describe('syncScope window', () => {
       [{ tail: CURSOR_ZERO, head: expect.anything() }],
     ]);
     expect(await served(store, 'calm', 'hs1', ACTIVITY)).toEqual(network.liveOf('calm', [POSTS]));
-    // A range at its cap is not read below again: only the restore check reads backwards.
-    expect(backwardEvents(network, mark)).toEqual([1]);
+    // A range at its cap is not read below again: nothing reads backwards.
+    expect(backwardEvents(network, mark)).toEqual([]);
   });
 
   it('catches up forward once the window start moved on, dropping nothing older', async () => {
@@ -495,7 +495,7 @@ describe('syncScope window', () => {
     // The post of 20 days ago is now 35 days old and stays: no sync drops anything.
     expect(await coverageOf(store, ['alice'])).toEqual([[{ tail: start, head: top }]]);
     expect((await served(store, 'alice', 'hs1', ACTIVITY)).size).toBe(3);
-    expect(backwardEvents(network, mark)).toEqual([1]);
+    expect(backwardEvents(network, mark)).toEqual([]);
   });
 
   it('reads newest first down to the new window start after two months closed, the old range left below a gap', async () => {
@@ -555,8 +555,14 @@ describe('syncScope window', () => {
 
     const mark = network.reads.length;
     await crawler.syncScope('alice');
-    // Only the restore check reads backwards, one event.
-    expect(backwardEvents(network, mark)).toEqual([1]);
+    // Nothing reads backwards, and the restore check reads its one event.
+    expect(backwardEvents(network, mark)).toEqual([]);
+    expect(
+      network.reads
+        .slice(mark)
+        .filter(isMarkCheck)
+        .map((read) => read.events.length),
+    ).toEqual([1]);
   });
 });
 

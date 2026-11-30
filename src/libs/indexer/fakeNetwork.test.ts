@@ -90,7 +90,13 @@ describe('FakeNetwork.readEvents', () => {
     await network.readEvents(request([['alice', c(4)]], { reverse: true, limit: 1 }));
 
     expect(network.reads).toEqual([
-      { homeserver: 'hs1', users: ['alice'], reverse: true, events: [expect.objectContaining({ cursor: c(3) })] },
+      {
+        homeserver: 'hs1',
+        users: ['alice'],
+        reverse: true,
+        limit: 1,
+        events: [expect.objectContaining({ cursor: c(3) })],
+      },
     ]);
   });
 

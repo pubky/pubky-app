@@ -213,10 +213,10 @@ export interface Crawler {
    */
   indexFilesOf(user: string, files: IndexFiles, timeoutMs: number): IndexFiles;
   /**
-   * Whether the homeserver's log still holds each mark: its author's newest event is at or past it, as the restore
-   * check reads it. A background read of each author's newest event; rejects when the homeserver cannot be read.
+   * Whether the homeserver's live log holds the mark's event at its cursor, as the restore check reads it: one
+   * background stream read; rejects when the homeserver cannot be read.
    */
-  marksHold(homeserver: string, marks: readonly HighWater[], signal?: AbortSignal): Promise<boolean[]>;
+  markHolds(homeserver: string, mark: HighWater, signal?: AbortSignal): Promise<boolean>;
   stats(): CrawlerStats;
   /** Calls `listener` with fresh stats after every change. Returns the unsubscribe function. */
   subscribe(listener: (stats: CrawlerStats) => void): () => void;

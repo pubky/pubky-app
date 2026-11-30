@@ -13,6 +13,7 @@ import {
   type Counter,
   fromHead,
   headOf,
+  ONE,
   type OperationContext,
   readAtOf,
   readStateOf,
@@ -39,7 +40,7 @@ import { IndexerError, InvalidIndexInputError } from './indexer.errors';
 import type { Cursor, Run } from './indexer.types';
 import { readForward } from './paging';
 import { foldEvents } from './run';
-import { names, scopeOf } from './store.helpers';
+import { isMarkEvent, names, scopeOf } from './store.helpers';
 import type { HighWater, StoreBatch } from './store.types';
 import type { IndexFiles } from './transport.types';
 
@@ -135,13 +136,29 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   });
 
   /**
-   * Re-reads the newest event of the author of the stored high-water mark. Only a homeserver that lost its
-   * log, a restore or a rebuild, can answer with something older; then everything stored for it goes.
+   * Whether the live log holds the mark's event at its cursor: the first event of its author on its path from that
+   * cursor on. A homeserver deletes no event, so only a log that went back, a restore or a rebuild, answers with
+   * another event or none.
+   */
+  async function holdsMark(ctx: OperationContext, homeserver: string, mark: HighWater): Promise<boolean> {
+    if (mark.event === null) return false;
+    const below = mark.cursor - ONE;
+    const [found] = await reader(
+      ctx,
+      homeserver,
+      [mark.event.path],
+      1,
+    )([{ user: mark.author, cursor: below === CURSOR_ZERO ? null : below }], false);
+    return found !== undefined && isMarkEvent(found, mark);
+  }
+
+  /**
+   * Checks the stored high-water mark: every run stored lies at or below it, so a log that still holds its event still
+   * holds what was read up to it. Otherwise everything stored for the homeserver goes.
    */
   async function detectRestore(ctx: OperationContext, homeserver: string, highWater: HighWater | null) {
     if (highWater === null) return;
-    const newest = await reader(ctx, homeserver, allPaths, 1)([{ user: highWater.author, cursor: null }], true);
-    if (newest.length > 0 && newest[0].cursor >= highWater.cursor) return;
+    if (await holdsMark(ctx, homeserver, highWater)) return;
     const scopes = (await store.listScopes()).filter((scope) => scope.homeserver === homeserver);
     const epoch = restoreEpoch(ctx.epochs.get(homeserver) ?? NO_EPOCH, now());
     await commit({ ...readAtOf(ctx, homeserver), deleteHomeservers: [{ homeserver, epoch }] }, { scopes, seeds: [] });
@@ -153,18 +170,8 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     ctx.unsaved.delete(homeserver);
   }
 
-  async function marksHold(homeserver: string, marks: readonly HighWater[], signal?: AbortSignal) {
-    const ctx = contextOf(signal, 'background');
-    const newest = new Map<string, Cursor | null>();
-    for (const author of new Set(marks.map((mark) => mark.author))) {
-      const read = await reader(ctx, homeserver, allPaths, 1)([{ user: author, cursor: null }], true);
-      newest.set(author, read.length > 0 ? read[0].cursor : null);
-    }
-    return marks.map(({ author, cursor }) => {
-      const top = newest.get(author) ?? null;
-      return top !== null && top >= cursor;
-    });
-  }
+  const markHolds = (homeserver: string, mark: HighWater, signal?: AbortSignal) =>
+    holdsMark(contextOf(signal, 'background'), homeserver, mark);
 
   /** Whether the homeserver may be crawled now: not failed, not backing off, checked for a restore. */
   async function ready(ctx: OperationContext, homeserver: string): Promise<boolean> {
@@ -411,7 +418,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     if (domain.groups.some(({ id }) => id === group)) {
       return new InvalidIndexInputError(`leaf group ${group} is one of the domain's groups`);
     }
-    // The restore check re-reads an author's newest event over the domain's paths, so a leaf stays inside them.
+    // A leaf reads inside the domain's paths, as every other read does.
     if (paths.length === 0 || !paths.every((path) => allPaths.some((prefix) => path.startsWith(prefix)))) {
       return new InvalidIndexInputError(`leaf paths of ${group} must lie inside the domain's paths`);
     }
@@ -506,7 +513,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
 
   return {
     indexFilesOf,
-    marksHold,
+    markHolds,
     syncScope,
     backfill,
     syncUsers,
