@@ -8,7 +8,6 @@ import type { Coordination, RuntimeOptions, RuntimeStatus, Schedule } from '../r
 import { scopeId } from '../store.helpers';
 import type { IndexStore, ScopeKey } from '../store.types';
 import type { TimeSample } from '../timeTable';
-import { trace } from '../trace';
 import type { IndexerTransport } from '../transport.types';
 import { createNexusRouter, type NexusRequest, type NexusResponse, type NexusRouter } from './nexusRouter';
 import { createSocialQueries } from './queries/socialQueries';
@@ -568,9 +567,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       pendingAuthors = new Set();
       pendingActivity = false;
       try {
-        const builtAt = Date.now();
         const { next, memberships, hasScope } = await buildOnce(forSeed);
-        if (Date.now() - builtAt > 300) trace('rebuild', { ms: Date.now() - builtAt });
         const { view } = next;
         // Started again meanwhile: its own rebuild follows.
         if (generation !== run) continue;
@@ -671,12 +668,9 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   ): Promise<BackfillOutcome> {
     const before = new Set(current.postsBy(author).map(({ postId }) => postId));
     const stored = group === SOCIAL_ACTIVITY ? activityGroup : group === SOCIAL_GRAPH ? graphGroup : group;
-    const began = Date.now();
     const step = await runtime.backfill(author, stored, pages, options);
-    trace('social backfill step', { ms: Date.now() - began, events: step?.events });
     // Changes reach the view debounced; a rebuild of its own makes the step visible before this resolves.
     if (step !== null && step.pages > 0) await requestRebuild([]);
-    trace('social backfill rebuilt', { ms: Date.now() - began });
     const tail = step === null ? await storedTail(author, stored) : step.tail;
     const complete = tail === CURSOR_ZERO;
     return {
