@@ -273,6 +273,23 @@ function parseState(value: string | null): SavedState {
   }
 }
 
+/** Per store, the tail of the saved index work that reads and writes what its writer knows of the folder. */
+const lanes = new WeakMap<object, Promise<unknown>>();
+
+/**
+ * Runs `work` once every earlier work of the store's lane settled. A load, a pack load and a save each read the state
+ * a store keeps of the folder and write it back: one at a time, none writes back over what another wrote meanwhile,
+ * whichever saved index of the store, in this tab, runs them.
+ */
+function inLane<T>(store: object, work: () => Promise<T>): Promise<T> {
+  const run = (lanes.get(store) ?? Promise.resolve()).then(work, work);
+  lanes.set(
+    store,
+    run.catch(() => undefined),
+  );
+  return run;
+}
+
 export interface SavedIndexParams<D> {
   files: IndexFiles;
   store: IndexStore<D>;
@@ -1054,152 +1071,155 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
   }
 
   return {
-    async load(onChange) {
-      const f = await folderPath();
-      const state = await readState();
-      const base: KnownScopes = { ...state.base };
-      const checks: Checks = new Map();
-      const [hot, deltaPaths] = await Promise.all([readFile(hotPath(f), isHot), files.list(`${f}d/`)]);
-      const singlePaths = hot === 'missing' ? (await files.list('')).filter((path) => SINGLE_FILE.test(path)) : [];
-      const reads = await Promise.all([
-        ...deltaPaths.map((path) => readFile(path, isDeltaAt(path))),
-        ...singlePaths.map((path) => readFile(path, isSingleAt(path))),
-      ]);
-      const modelsOf = (results: readonly ReadResult<D>[]) =>
-        results.flatMap((result) => (typeof result === 'object' ? [result.model] : []));
-      const unread = [hot, ...reads].filter((result) => result === 'bad' || result === 'unsupported').length;
-      // `hot` alone first, reported at once: a homeserver never read takes its mark, which the crawl checks before it
-      // reads, so a first feed waits for no check; the deltas' marks are checked against it.
-      const applied: IndexFileModel<D>[] = [];
-      let refused = 0;
-      let pending = 0;
-      let change: StoreChange = { scopes: [], seeds: [] };
-      for (const results of [[hot], reads]) {
-        const outcome = await applyFiles(modelsOf(results), checks, base);
-        if (outcome.change.scopes.length > 0 || outcome.change.seeds.length > 0) onChange(outcome.change);
-        applied.push(...outcome.applied);
-        refused += outcome.refused;
-        pending += outcome.pending.length;
-        change = {
-          scopes: [
-            ...new Map([...change.scopes, ...outcome.change.scopes].map((scope) => [scopeId(scope), scope])).values(),
-          ],
-          seeds: [...new Set([...change.seeds, ...outcome.change.seeds])],
+    load: (onChange) =>
+      inLane<LoadOutcome>(store, async () => {
+        const f = await folderPath();
+        const state = await readState();
+        const base: KnownScopes = { ...state.base };
+        const checks: Checks = new Map();
+        const [hot, deltaPaths] = await Promise.all([readFile(hotPath(f), isHot), files.list(`${f}d/`)]);
+        const singlePaths = hot === 'missing' ? (await files.list('')).filter((path) => SINGLE_FILE.test(path)) : [];
+        const reads = await Promise.all([
+          ...deltaPaths.map((path) => readFile(path, isDeltaAt(path))),
+          ...singlePaths.map((path) => readFile(path, isSingleAt(path))),
+        ]);
+        const modelsOf = (results: readonly ReadResult<D>[]) =>
+          results.flatMap((result) => (typeof result === 'object' ? [result.model] : []));
+        const unread = [hot, ...reads].filter((result) => result === 'bad' || result === 'unsupported').length;
+        // `hot` alone first, reported at once: a homeserver never read takes its mark, which the crawl checks before it
+        // reads, so a first feed waits for no check; the deltas' marks are checked against it.
+        const applied: IndexFileModel<D>[] = [];
+        let refused = 0;
+        let pending = 0;
+        let change: StoreChange = { scopes: [], seeds: [] };
+        for (const results of [[hot], reads]) {
+          const outcome = await applyFiles(modelsOf(results), checks, base);
+          if (outcome.change.scopes.length > 0 || outcome.change.seeds.length > 0) onChange(outcome.change);
+          applied.push(...outcome.applied);
+          refused += outcome.refused;
+          pending += outcome.pending.length;
+          change = {
+            scopes: [
+              ...new Map([...change.scopes, ...outcome.change.scopes].map((scope) => [scopeId(scope), scope])).values(),
+            ],
+            seeds: [...new Set([...change.seeds, ...outcome.change.seeds])],
+          };
+        }
+        const writtenAt = applied.reduce<number | null>((at, { writtenAt: w }) => Math.max(at ?? w, w), null);
+
+        const part = typeof hot === 'object' && hot.model.part.kind === 'hot' ? hot.model.part : null;
+        directory = part === null ? null : { shards: part.shards, packs: part.packs, checks };
+        const mine = part?.folded.find(({ writer: who }) => who === writer);
+        const rebased = mine !== undefined && state.gen > 0 && mine.gen >= state.gen;
+        await writeState({
+          ...state,
+          base: rebased ? laterAll(base, state.sent) : base,
+          ...(rebased ? { baseGen: state.gen, since: null, sent: {} } : {}),
+        });
+        foldWanted = hot === 'missing' || singlePaths.length > 0;
+        return { loaded: applied.length, ignored: unread + refused, pending, change, writtenAt };
+      }),
+
+    loadPacks: (onChange) =>
+      inLane<LoadOutcome>(store, async () => {
+        const f = await folderPath();
+        const state = await readState();
+        const base: KnownScopes = { ...state.base };
+        const read = directory;
+        const outcome: LoadOutcome = {
+          loaded: 0,
+          ignored: 0,
+          pending: 0,
+          change: { scopes: [], seeds: [] },
+          writtenAt: null,
         };
-      }
-      const writtenAt = applied.reduce<number | null>((at, { writtenAt: w }) => Math.max(at ?? w, w), null);
+        if (read === null) return outcome;
+        // A version is the writer's clock reading: only one other than the applied is due, whoever's clock runs ahead.
+        const packs: Record<string, number> = {};
+        const due: IndexFilePack[] = [];
+        for (const pack of read.packs) {
+          const path = packPath(f, read.shards, pack.bucket);
+          if (state.packs[path] === pack.writtenAt) packs[path] = pack.writtenAt;
+          else due.push(pack);
+        }
+        const scopes = new Map<string, ScopeKey>();
+        let failure: unknown = null;
+        let taken = 0;
+        const worker = async () => {
+          while (taken < due.length) {
+            const { bucket, writtenAt: at } = due[taken];
+            taken += 1;
+            const path = packPath(f, read.shards, bucket);
+            try {
+              const pack = await readFile(path, isPackOf(read.shards, bucket));
+              if (pack === 'missing') continue;
+              if (pack === 'bad' || pack === 'unsupported') {
+                outcome.ignored += 1;
+                continue;
+              }
+              // The packs of one fold give one mark per homeserver, mostly that of `hot`: the workers share its checks.
+              const applied = await applyFiles([pack.model], read.checks, base);
+              outcome.ignored += applied.refused;
+              outcome.loaded += applied.applied.length;
+              outcome.pending += applied.pending.length;
+              // Only a version whose runs went in, or never will, is not fetched again.
+              if (applied.pending.length === 0) packs[path] = at;
+              if (applied.applied.length > 0) {
+                outcome.writtenAt = Math.max(outcome.writtenAt ?? pack.model.writtenAt, pack.model.writtenAt);
+              }
+              for (const scope of applied.change.scopes) scopes.set(scopeId(scope), scope);
+              if (applied.change.scopes.length > 0) onChange(applied.change);
+            } catch (error) {
+              failure ??= error;
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: PACK_READS }, worker));
+        await writeState({ ...(await readState()), base, packs });
+        if (failure !== null) throw failure;
+        return { ...outcome, change: { scopes: [...scopes.values()], seeds: [] } };
+      }),
 
-      const part = typeof hot === 'object' && hot.model.part.kind === 'hot' ? hot.model.part : null;
-      directory = part === null ? null : { shards: part.shards, packs: part.packs, checks };
-      const mine = part?.folded.find(({ writer: who }) => who === writer);
-      const rebased = mine !== undefined && state.gen > 0 && mine.gen >= state.gen;
-      await writeState({
-        ...state,
-        base: rebased ? laterAll(base, state.sent) : base,
-        ...(rebased ? { baseGen: state.gen, since: null, sent: {} } : {}),
-      });
-      foldWanted = hot === 'missing' || singlePaths.length > 0;
-      return { loaded: applied.length, ignored: unread + refused, pending, change, writtenAt };
-    },
-
-    async loadPacks(onChange) {
-      const f = await folderPath();
-      const state = await readState();
-      const base: KnownScopes = { ...state.base };
-      const read = directory;
-      const outcome: LoadOutcome = {
-        loaded: 0,
-        ignored: 0,
-        pending: 0,
-        change: { scopes: [], seeds: [] },
-        writtenAt: null,
-      };
-      if (read === null) return outcome;
-      // A version is the writer's clock reading: only one other than the applied is due, whoever's clock runs ahead.
-      const packs: Record<string, number> = {};
-      const due: IndexFilePack[] = [];
-      for (const pack of read.packs) {
-        const path = packPath(f, read.shards, pack.bucket);
-        if (state.packs[path] === pack.writtenAt) packs[path] = pack.writtenAt;
-        else due.push(pack);
-      }
-      const scopes = new Map<string, ScopeKey>();
-      let failure: unknown = null;
-      let taken = 0;
-      const worker = async () => {
-        while (taken < due.length) {
-          const { bucket, writtenAt: at } = due[taken];
-          taken += 1;
-          const path = packPath(f, read.shards, bucket);
+    flush: (mayFold) =>
+      inLane<FlushOutcome>(store, async () => {
+        const state = await readState();
+        const ms = await memberScopes();
+        const delta = await deltaOf(state, ms);
+        const bytes = delta.model.runs.length === 0 ? null : await encodeIndexFile(delta.model);
+        const due =
+          foldWanted ||
+          (bytes !== null && bytes.length > limits.deltaFoldBytes) ||
+          (state.since !== null && now() - state.since >= limits.foldAgeMs);
+        if (mayFold && due) {
+          let folded: SavedState | null = null;
           try {
-            const pack = await readFile(path, isPackOf(read.shards, bucket));
-            if (pack === 'missing') continue;
-            if (pack === 'bad' || pack === 'unsupported') {
-              outcome.ignored += 1;
-              continue;
-            }
-            // The packs of one fold give one mark per homeserver, mostly that of `hot`: the workers share its checks.
-            const applied = await applyFiles([pack.model], read.checks, base);
-            outcome.ignored += applied.refused;
-            outcome.loaded += applied.applied.length;
-            outcome.pending += applied.pending.length;
-            // Only a version whose runs went in, or never will, is not fetched again.
-            if (applied.pending.length === 0) packs[path] = at;
-            if (applied.applied.length > 0) {
-              outcome.writtenAt = Math.max(outcome.writtenAt ?? pack.model.writtenAt, pack.model.writtenAt);
-            }
-            for (const scope of applied.change.scopes) scopes.set(scopeId(scope), scope);
-            if (applied.change.scopes.length > 0) onChange(applied.change);
+            folded = await fold(state);
           } catch (error) {
-            failure ??= error;
+            // Whatever stopped it, a lock, a file this device cannot read, a failed request: the delta keeps the changes.
+            if (error instanceof IndexerAbortedError) throw error;
+          }
+          if (folded !== null) {
+            await writeState(folded);
+            foldWanted = false;
+            return 'folded';
           }
         }
-      };
-      await Promise.all(Array.from({ length: PACK_READS }, worker));
-      await writeState({ ...(await readState()), base, packs });
-      if (failure !== null) throw failure;
-      return { ...outcome, change: { scopes: [...scopes.values()], seeds: [] } };
-    },
-
-    async flush(mayFold) {
-      const state = await readState();
-      const ms = await memberScopes();
-      const delta = await deltaOf(state, ms);
-      const bytes = delta.model.runs.length === 0 ? null : await encodeIndexFile(delta.model);
-      const due =
-        foldWanted ||
-        (bytes !== null && bytes.length > limits.deltaFoldBytes) ||
-        (state.since !== null && now() - state.since >= limits.foldAgeMs);
-      if (mayFold && due) {
-        let folded: SavedState | null = null;
-        try {
-          folded = await fold(state);
-        } catch (error) {
-          // Whatever stopped it, a lock, a file this device cannot read, a failed request: the delta keeps the changes.
-          if (error instanceof IndexerAbortedError) throw error;
+        const base = delta.base ?? state.base;
+        // The delta on the homeserver already carries all of it: a commit of something else changed nothing here.
+        if (bytes === null || (state.gen > 0 && sameKnownScopes(delta.sent, state.sent))) {
+          if (delta.base !== null) await writeState({ ...state, base });
+          return 'unchanged';
         }
-        if (folded !== null) {
-          await writeState(folded);
-          foldWanted = false;
-          return 'folded';
-        }
-      }
-      const base = delta.base ?? state.base;
-      // The delta on the homeserver already carries all of it: a commit of something else changed nothing here.
-      if (bytes === null || (state.gen > 0 && sameKnownScopes(delta.sent, state.sent))) {
-        if (delta.base !== null) await writeState({ ...state, base });
-        return 'unchanged';
-      }
-      const path = deltaPath(await folderPath(), writer);
-      await files.write(path, sealer === undefined ? bytes : await sealer.seal(bytes, path));
-      await writeState({
-        ...state,
-        base,
-        gen: state.gen + 1,
-        since: state.since ?? now(),
-        sent: delta.sent,
-      });
-      return 'delta';
-    },
+        const path = deltaPath(await folderPath(), writer);
+        await files.write(path, sealer === undefined ? bytes : await sealer.seal(bytes, path));
+        await writeState({
+          ...state,
+          base,
+          gen: state.gen + 1,
+          since: state.since ?? now(),
+          sent: delta.sent,
+        });
+        return 'delta';
+      }),
   };
 }

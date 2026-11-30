@@ -361,7 +361,9 @@ of the entries they hold and their ranges. Each part of the delta is a valid run
 the top goes from the known head up, any other new or changed range goes whole, and an entry stamped since inside a
 known range, such as a tag's file a fill fetched, goes as the run of its one event. The whole scope goes where the base
 is unknown or of another epoch. Applying files tells the base what they brought: the commit's stamp and their ranges,
-so a fill that lands meanwhile still counts as unshared.
+so a fill that lands meanwhile still counts as unshared. A load, a pack load and a save, fold included, each read what
+the writer knows of the folder and write it back, so a store runs them one at a time, in the order asked: none writes
+back over what another wrote meanwhile, and no generation of a delta is written twice.
 
 Right after a scope sync, whose members are whole, a save folds instead when the delta passes 48 KB, its oldest change
 is a day old, or the folder has no `hot` yet or a version 2 file: it takes in `hot`, every other writer's delta and the

@@ -676,6 +676,44 @@ describe('saved index folder', () => {
     expect(await servedAll(c.store, users)).toEqual(await servedAll(a.store, users));
   });
 
+  it('runs a load beside a save one after the other, so neither writes back over the other and no generation repeats', async () => {
+    const w = world();
+    const a = device(w, 'wa');
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    // b's read of `hot` hangs until released, as a reload after a failed first load can while a save starts.
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const b = device(w, 'wb', {
+      files: w.files.with({
+        read: async (path) => {
+          if (path === hotPath(FOLDER)) await released;
+          return w.files.read(path);
+        },
+      }),
+    });
+    w.network.putJson('carol', postPath(10 * HOUR_MS), { text: 'only b read it' });
+    await b.sync();
+
+    const load = b.load();
+    const save = b.flush(false);
+    release();
+    await Promise.all([load, save]);
+    expect(await save).toBe('delta');
+    const generationOf = async () => {
+      const { part } = await decoded(w.files, deltaPath(FOLDER, 'wb'));
+      return part.kind === 'delta' ? part.gen : -1;
+    };
+    expect(await generationOf()).toBe(1);
+
+    w.network.putJson('carol', postPath(11 * HOUR_MS), { text: 'b read it too' });
+    await b.sync();
+    expect(await b.flush(false)).toBe('delta');
+    expect(await generationOf()).toBe(2);
+  });
+
   it('keeps a delta its writer rewrote while a fold read the one before, and the follows made on that device', async () => {
     const w = world();
     w.network.addUser('dave', 'hs1');

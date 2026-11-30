@@ -336,7 +336,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     if (!options.savedIndex || current === null || saving !== null) return;
     if (!force && lastSaveAt !== null && now() - lastSaveAt < options.saveMinIntervalMs) return;
     saving = (after ?? Promise.resolve())
-      // A save reads and writes what the writer knows of the folder, which a load and the packs still landing change.
+      // After the files landing, so a delta never carries what they hold; the saved index runs one at a time anyway.
       .then(() => loadingIndex)
       .then(() => packing)
       .then(async () => {
