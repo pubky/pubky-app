@@ -1,0 +1,204 @@
+import type { Crawler, StoreChange } from './crawler.types';
+import type { Domain } from './domain.types';
+import { INDEX_FILE_TIMEOUT_MS, type RuntimeOptions, type SavedIndexStatus } from './runtime.types';
+import { createSavedIndex, type SavedIndex, writerIdOf } from './savedIndex';
+import type { IndexStore } from './store.types';
+import type { IndexFiles } from './transport.types';
+
+/** A fold deletes another device's delta it folded once that device has not written it for this long. */
+const WRITER_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000;
+/** Largest the saved index folder aims for, sealed: packs past their share lose data first, then windowed history. */
+const FILE_BUDGET_BYTES = 200 * 1024 * 1024;
+
+const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
+
+const NO_FILES: SavedIndexStatus = Object.freeze({
+  appliedFiles: 0,
+  refusedFiles: 0,
+  pendingFiles: 0,
+  lastSavedAt: null,
+  error: null,
+});
+
+/** What a load or a pack load found, for the runtime's state; `writtenAt` of the newest file applied. */
+export interface FilesFound {
+  changed: boolean;
+  again: boolean;
+  writtenAt: number | null;
+}
+
+export interface SavedIndexDriverParams<D> {
+  store: IndexStore<D>;
+  domain: Domain<D>;
+  crawler: Crawler;
+  indexFiles: IndexFiles;
+  now: () => number;
+  hops: number;
+  windowDays: number;
+  options: Pick<RuntimeOptions, 'savedIndex' | 'saveMinIntervalMs' | 'sealer'>;
+  /** Each change the files make, as it lands. */
+  announce: (change: StoreChange) => void;
+  /** The packs a load left landed, or failed. */
+  onPacks: (found: FilesFound) => void;
+  /** A save settled. */
+  onSaved: () => void;
+}
+
+/**
+ * The runtime's side of the saved index: one per runtime, reset by each run. A stop aborts the run's controller, which
+ * aborts every file call and check of its saved index; what a run's calls settle with after another run began is
+ * dropped, so an old account's load or save never writes the new one's state.
+ */
+export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
+  const { store, domain, crawler, now, options } = params;
+  let run = new AbortController();
+  let index: Promise<SavedIndex | null> | null = null;
+  let status: SavedIndexStatus = NO_FILES;
+  /** Whether this tab committed anything since its last save. */
+  let dirty = false;
+  let lastSaveAt: number | null = null;
+  let loading: Promise<unknown> | null = null;
+  let packing: Promise<void> | null = null;
+  let saving: Promise<void> | null = null;
+
+  function indexOf(seed: string): Promise<SavedIndex | null> {
+    const { signal } = run;
+    index ??= writerIdOf(store).then((writer) =>
+      writer === null
+        ? null
+        : createSavedIndex({
+            // Requests to the user's homeserver like any other: queued with the crawl's, paced after a 429.
+            files: crawler.indexFilesOf(seed, params.indexFiles, INDEX_FILE_TIMEOUT_MS, signal),
+            store,
+            domain,
+            seed,
+            writer,
+            now,
+            hops: params.hops,
+            windowDays: params.windowDays,
+            budget: FILE_BUDGET_BYTES,
+            expiryMs: WRITER_EXPIRY_MS,
+            sealer: options.sealer,
+            verifyMark: (homeserver, mark) => crawler.verifyMark(homeserver, mark, signal),
+          }),
+    );
+    return index;
+  }
+
+  /** Never rejects: a failure goes to the status, and the folder is read again after the next scope sync. */
+  async function loadPacks(saved: SavedIndex, mine: AbortController): Promise<void> {
+    let found: FilesFound;
+    try {
+      const outcome = await saved.loadPacks(params.announce);
+      if (run !== mine) return;
+      status = {
+        ...status,
+        appliedFiles: status.appliedFiles + outcome.applied,
+        refusedFiles: status.refusedFiles + outcome.refused,
+        pendingFiles: status.pendingFiles + outcome.pending,
+      };
+      const changed = outcome.change.scopes.length > 0;
+      if (changed) dirty = true;
+      found = { changed, again: outcome.pending > 0, writtenAt: outcome.writtenAt };
+    } catch (error) {
+      if (run !== mine) return;
+      status = { ...status, error: asError(error) };
+      found = { changed: false, again: true, writtenAt: null };
+    }
+    params.onPacks(found);
+  }
+
+  /**
+   * Reads `hot` and the deltas, then starts the packs beside the crawls, each reported as it lands. Never rejects: a
+   * failure goes to the status. `null` when another run began meanwhile.
+   */
+  async function readFiles(seed: string): Promise<FilesFound | null> {
+    const mine = run;
+    try {
+      const saved = await indexOf(seed);
+      if (saved === null) return run === mine ? { changed: false, again: false, writtenAt: null } : null;
+      if (run !== mine) return null;
+      const outcome = await saved.load(params.announce);
+      if (run !== mine) return null;
+      status = {
+        ...status,
+        appliedFiles: outcome.applied,
+        refusedFiles: outcome.refused,
+        pendingFiles: outcome.pending,
+        error: null,
+      };
+      const changed = outcome.change.scopes.length > 0 || outcome.change.seeds.length > 0;
+      if (changed) dirty = true;
+      const packs: Promise<void> = loadPacks(saved, mine).finally(() => {
+        if (packing === packs) packing = null;
+      });
+      packing = packs;
+      return { changed, again: outcome.pending > 0, writtenAt: outcome.writtenAt };
+    } catch (error) {
+      if (run !== mine) return null;
+      status = { ...status, error: asError(error) };
+      return { changed: false, again: true, writtenAt: null };
+    }
+  }
+
+  return {
+    /** Starts a run: forgets the previous run's saved index, status and saves. */
+    reset(controller: AbortController): void {
+      run = controller;
+      index = null;
+      status = NO_FILES;
+      dirty = false;
+      lastSaveAt = null;
+      loading = null;
+    },
+    status: (): SavedIndexStatus => ({ ...status }),
+    /** This tab committed something since its last save. */
+    touch(): void {
+      dirty = true;
+    },
+    load(seed: string): Promise<FilesFound | null> {
+      const read = readFiles(seed);
+      loading = read;
+      void read.finally(() => {
+        if (loading === read) loading = null;
+      });
+      return read;
+    },
+    /**
+     * Writes this tab's changes after `after` settles, when anything changed since the last save and, unless `force`,
+     * the last save is old enough. Only right after a scope sync, whose members are whole, may it fold. Never rejects,
+     * and never waits for a save already running.
+     */
+    save(seed: string | null, force: boolean, after: Promise<void> | null = null, mayFold = false): void {
+      const mine = run;
+      if (!options.savedIndex || seed === null || saving !== null) return;
+      if (!force && lastSaveAt !== null && now() - lastSaveAt < options.saveMinIntervalMs) return;
+      saving = (after ?? Promise.resolve())
+        // After the files landing, so a delta never carries what they hold; the saved index runs one at a time anyway.
+        .then(() => loading)
+        .then(() => packing)
+        .then(async () => {
+          if (!dirty || run !== mine) return;
+          dirty = false;
+          try {
+            await (await indexOf(seed))?.flush(mayFold);
+            if (run !== mine) return;
+            lastSaveAt = now();
+            status = { ...status, lastSavedAt: lastSaveAt, error: null };
+          } catch (error) {
+            if (run !== mine) return;
+            dirty = true;
+            status = { ...status, error: asError(error) };
+          }
+        })
+        .then(() => {
+          saving = null;
+          params.onSaved();
+        });
+    },
+    /** The save running, `null` when none does. */
+    saving: (): Promise<void> | null => saving,
+  };
+}
+
+export type SavedIndexDriver = ReturnType<typeof createSavedIndexDriver>;
