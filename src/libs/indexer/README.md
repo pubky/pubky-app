@@ -88,7 +88,7 @@ the next one.
 - `createIndexerRuntime({ transport, store, domain, now, schedule?, coordination?, options? })`: `IndexerRuntime`
   with `start(seed | null)`, `stop`, `pause`, `resume`, `refresh(users?)`, `ensureUser`, `ensureLeaf`,
   `backfill(author, group, pages, { force? })`, `forget`, `setExcluded`, `onChange`, `status`, `onStatus`.
-- `createIdbStore(name)`, `createMemoryStore()`: stores. `createBrowserCoordination()`, `browserApis()`: tabs.
+- `createIdbStore(name)`, `createMemoryStore()`: stores. `createBrowserCoordination(apis, name)`, `browserApis()`: tabs.
 - `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256. Off unless passed.
 - Errors: `IndexerError` and `InvalidIndexInputError`, `HomeserverUnreachableError`, `RateLimitedError`,
   `IndexerAbortedError`, `IndexerNotStartedError`, `IndexFileLockedError`, `IndexFileLockLostError`.
@@ -97,8 +97,9 @@ the next one.
   `StoreChange`, `Crawler`, `Cursor`.
 - For tools: `createCrawler`, `createSavedIndex`, `decodeIndexFile`, `folderOf`, `hotPath`.
 
-`@/libs/indexer/social`: `createSocialIndexer` (`SocialIndexer`: the runtime's calls plus `request` for a nexus
-`/v1` request answered locally, `ready`, `whenSynced`, `ensurePost`, `ensureProfile`, `ensureFile`), the query errors
+`@/libs/indexer/social`: `createSocialIndexer` (`SocialIndexer`: the runtime's calls except `ensureLeaf` and
+`forget`, plus `view`, `request` for a nexus `/v1` request answered locally, `ready`, `whenSynced`, `ensurePost`,
+`ensureProfile`, `ensureFile`), the query errors
 `InvalidQueryError` and `UnavailableQueryError`, `SOCIAL_ACTIVITY`, `createSocialDomain`, `buildSocialView`, and the
 types `SocialChange`, `BackfillOutcome`, `NexusRequest`, `NexusResponse`, `MoreHint`, `SocialData`, `UserData`,
 `History`, `SocialView`, `AuthorRecords`, `SocialIndexerParams`.
@@ -108,22 +109,24 @@ before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
 
 ## Options
 
-| option                                                        | default           | what it bounds                                                                      |
-| ------------------------------------------------------------- | ----------------- | ----------------------------------------------------------------------------------- |
-| `crawler.hops`                                                | 2                 | link distance from the seed still in scope                                          |
-| `crawler.maxUsers`                                            | 2000              | users in a scope, nearer hops first                                                 |
-| `crawler.windowDays`                                          | 30                | age of the oldest events a windowed group indexes before a backfill                 |
-| `crawler.windowMaxEntries`                                    | 1000              | `render` records of one user a window read takes                                    |
-| `crawler.windowMaxPaths`                                      | 10000             | paths of one user a window read takes                                               |
-| `crawler.batchSize`                                           | 50                | users per stream request (a homeserver takes at most 50)                            |
-| `crawler.pageLimit`                                           | 1000              | events per stream request (a homeserver takes at most 1000)                         |
-| `crawler.sliceLimit`                                          | 100               | events per newest-first slice: a backfill step, a window commit                     |
-| `crawler.homeserverConcurrency`                               | 6                 | requests in flight per homeserver; raise it for HTTP/2                              |
-| `savedIndex`                                                  | false             | keep and load the saved index; needs a store with meta values                       |
-| `saveMinIntervalMs`                                           | 60 s              | least time between two saves after scope syncs                                      |
-| `loadWaitMs`                                                  | 3 s               | longest the first sync waits for the saved index                                    |
-| `sealer`                                                      | none              | seals saved files                                                                   |
-| `maxVisitedUsers`, `maxLoosePosts`, `maxProfiles`, `maxFiles` | 50, 500, 500, 500 | what a tab loads on demand; past a cap the least recently ensured item is forgotten |
+| option                                                        | default           | what it bounds                                                                         |
+| ------------------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------- |
+| `crawler.hops`                                                | 2                 | link distance from the seed still in scope                                             |
+| `crawler.maxUsers`                                            | 2000              | users in a scope, nearer hops first                                                    |
+| `crawler.windowDays`                                          | 30                | age of the oldest events a windowed group indexes before a backfill                    |
+| `crawler.windowMaxEntries`                                    | 1000              | `render` records of one user a window read takes                                       |
+| `crawler.windowMaxPaths`                                      | 10000             | paths of one user a window read takes                                                  |
+| `crawler.batchSize`                                           | 50                | users per stream request (a homeserver takes at most 50)                               |
+| `crawler.pageLimit`                                           | 1000              | events per stream request (a homeserver takes at most 1000)                            |
+| `crawler.sliceLimit`                                          | 100               | events per newest-first slice: a backfill step, a window commit                        |
+| `crawler.homeserverConcurrency`                               | 6                 | requests in flight per homeserver; raise it for HTTP/2                                 |
+| `crawler.excluded`                                            | none              | users the crawl skips; changed at runtime with `setExcluded`                           |
+| `savedIndex`                                                  | false             | keep and load the saved index; needs a store with meta values                          |
+| `saveMinIntervalMs`                                           | 60 s              | least time between two saves after scope syncs                                         |
+| `loadWaitMs`                                                  | 3 s               | longest the first sync waits for the saved index                                       |
+| `sealer`                                                      | none              | seals saved files                                                                      |
+| `verifyView`                                                  | false             | social indexer, for tests: rebuild the view after each update and fail on a difference |
+| `maxVisitedUsers`, `maxLoosePosts`, `maxProfiles`, `maxFiles` | 50, 500, 500, 500 | what a tab loads on demand; past a cap the least recently ensured item is forgotten    |
 
 Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a resolved homeserver kept 6 h, 8 lookups at once,
 a finished `ensure*` reused for 5 min, changes reported at most every 250 ms, a backfill at most every 30 s unless

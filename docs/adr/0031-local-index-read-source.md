@@ -55,7 +55,7 @@ default, today's behavior), `local`, or `local,nexus`. Without `nexus` the Nexus
   ending the feed, once no named author is left. `INDEXER_PAGE_BACKFILL_MAX_ROUNDS` (20) caps the rounds as a safety
   net. There is no wall-clock budget: the stream layer reads only the page length (`reachedEnd: rawPageIds.length <
 limit`) and has no way to say short but not ended, so a page cut short by time would end the feed with older posts
-  still to load. A step's time is bounded by its size (one page of `backfillPageLimit` events) and the transport's
+  still to load. A step's time is bounded by its size (one newest-first slice of `crawler.sliceLimit` events) and the transport's
   request deadlines. A full page is served as it came, so the first page
   of a feed waits on nothing it does not show. The wait shows as the feed's loading-more state. Only the author streams and Following name older history; the All, friends and web of trust
   feeds end at the loaded window. With `local,nexus`, an unavailable read
@@ -114,9 +114,9 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
 - **Mutes.** The account's muted users go to `setExcluded` from a Dexie live query on the local muted stream, where a
   mute, its rollback and the homeserver poll all land.
 - **Saved index.** On for accounts: the devices of an account share one folder under `/priv/app.pubky/v1/index/`,
-  inside `SOCIAL_V1_APP_CAPABILITIES`, so another device starts warm. It holds `3/<group tag>/`, one per set of path
-  groups the index reads, with a `hot` file with the first screen (the whole index while it fits in 1 MB), packs of
-  about 256 KB by author hash past that, and one small delta per device (library README). Each device writes only its
+  inside `SOCIAL_V1_APP_CAPABILITIES`, so another device starts warm. It holds `3/g<group tag>/`, one per set of path
+  groups the index reads, with a `hot` file with the first screen (the whole index while it fits in 1 MB), packs by
+  author hash past that, between about 128 and 512 KB each, and one small delta per device (library README). Each device writes only its
   delta; every write of a shared file is a fold, which holds the homeserver's WebDAV lock on `hot` throughout and
   locks each pack it writes (`HomeserverService.lockOwned`, SDK `storage.lock`), which staging and production list in
   `/info` as `webdav-locks`. Every file is a set of valid runs, so a lost lock or a closed tab loses work, never truth.
