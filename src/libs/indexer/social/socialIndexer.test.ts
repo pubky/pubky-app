@@ -160,6 +160,47 @@ describe('createSocialIndexer', () => {
     });
   });
 
+  it('rebuilds in three store reads whatever the scope holds, plus a read of each scope whose stamp moved', async () => {
+    const { network, store, indexerOf } = socialWorld();
+    const counts = new Map<string, number>();
+    const count =
+      <A extends unknown[], R>(name: string, call: (...args: A) => Promise<R>) =>
+      (...args: A) => {
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+        return call(...args);
+      };
+    const counted: IndexStore<SocialData> = {
+      ...store,
+      readScope: count('readScope', store.readScope),
+      readCoverage: count('readCoverage', store.readCoverage),
+      readUserHomeserver: count('readUserHomeserver', store.readUserHomeserver),
+      readUserHomeservers: count('readUserHomeservers', store.readUserHomeservers),
+      readHomeserverState: count('readHomeserverState', store.readHomeserverState),
+      readScopeMembers: count('readScopeMembers', store.readScopeMembers),
+      exportScopes: count('exportScopes', store.exportScopes),
+    };
+    const indexer = indexerOf(network, counted);
+    indexer.start(ALICE);
+    await indexer.whenSynced();
+    const scope = (await store.listScopes()).find(({ author, group }) => author === BRAN && group === SOCIAL_ACTIVITY);
+    if (scope === undefined) throw new Error('the sync stored no activity of BRAN');
+    const coverage = await store.readCoverage(scope);
+    const { head } = coverage[coverage.length - 1];
+
+    // A run that only moves the coverage: no answer changes, so no change is reported, yet the stamp moves.
+    await store.applyRuns([{ ...scope, tail: head, head: head + BigInt(1), entries: [] }]);
+    counts.clear();
+    indexer.setExcluded([]);
+    await settle();
+
+    expect(Object.fromEntries(counts)).toEqual({
+      readScopeMembers: 1,
+      readUserHomeservers: 1,
+      exportScopes: 1,
+      readScope: 1,
+    });
+  });
+
   it('names a followee at the window cap partial in the following feed instead of waiting on them', async () => {
     const { indexerOf } = socialWorld({ windowMaxEntries: 1 });
     const indexer = indexerOf();

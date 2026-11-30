@@ -3,10 +3,11 @@ import { atWindowCap, heldOf } from '../crawler.window';
 import { CURSOR_ZERO } from '../cursor';
 import { createIndexerRuntime } from '../indexer';
 import { IndexerNotStartedError } from '../indexer.errors';
-import type { Coverage, Cursor, Entry, MergedRuns, RecordEntry } from '../indexer.types';
+import type { Cursor, Entry, MergedRuns, RecordEntry } from '../indexer.types';
+import { readScopesOf } from '../readScopes';
 import type { Coordination, RuntimeOptions, RuntimeStatus, Schedule } from '../runtime.types';
 import { scopeId } from '../store.helpers';
-import type { IndexStore, ScopeKey } from '../store.types';
+import type { HomeserverState, IndexStore, ScopeKey } from '../store.types';
 import type { TimeSample } from '../timeTable';
 import type { IndexerTransport } from '../transport.types';
 import { createNexusRouter, type NexusRequest, type NexusResponse, type NexusRouter } from './nexusRouter';
@@ -18,6 +19,7 @@ import {
   buildSocialState,
   buildSocialView,
   type Clocks,
+  partOf,
   type SocialState,
   type SocialView,
   updateSocialState,
@@ -167,6 +169,9 @@ export interface SocialIndexer {
   onStatus(listener: (status: RuntimeStatus) => void): () => void;
 }
 
+/** Main thread time a rebuild spends deriving authors before it lets other tasks run. */
+const DERIVE_SLICE_MS = 10;
+
 const V1_DOMAIN = createSocialDomain();
 
 /** The leaf scope holding a user's profile alone, with social v1 alone. */
@@ -192,9 +197,6 @@ const NOTHING: MergedRuns<SocialData> = { entries: new Map(), live: new Map(), c
 
 const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
 
-const sameCoverage = (a: Coverage, b: Coverage) =>
-  a.length === b.length && a.every((range, i) => range.tail === b[i].tail && range.head === b[i].head);
-
 const historyOf = ({ trusted }: MergedRuns<SocialData>, held: boolean): GroupHistory => ({
   complete: trusted !== null && trusted.tail === CURSOR_ZERO,
   tail: trusted === null ? null : trusted.tail,
@@ -204,6 +206,26 @@ const historyOf = ({ trusted }: MergedRuns<SocialData>, held: boolean): GroupHis
 /** Whether the entry lies in the scope's trusted range, where no later event can hide in a gap. */
 const isTrusted = ({ trusted }: MergedRuns<SocialData>, { cursor }: Entry<SocialData>): boolean =>
   trusted !== null && cursor > trusted.tail && cursor <= trusted.head;
+
+/**
+ * Whether two reads of a scope serve the same: the same trusted tail and the same entries, each at the same cursor and
+ * with or without its data. Data at a cursor is that event's file, so it never differs once there.
+ */
+function sameServed(a: MergedRuns<SocialData>, b: MergedRuns<SocialData>): boolean {
+  if ((a.trusted?.tail ?? null) !== (b.trusted?.tail ?? null) || a.entries.size !== b.entries.size) return false;
+  for (const [path, entry] of b.entries) {
+    const known = a.entries.get(path);
+    if (known === undefined || known.cursor !== entry.cursor || known.kind !== entry.kind) return false;
+    if (
+      entry.kind === 'record' &&
+      known.kind === 'record' &&
+      (entry.data === undefined) !== (known.data === undefined)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 /** The posts whose every version's newest entry over these scopes of one author is a trusted tombstone. */
 function deletedPosts(tree: SocialTree, author: string, scopes: readonly MergedRuns<SocialData>[]): Set<string> {
@@ -324,8 +346,6 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   const { graphGroup, activityGroup, profileGroup } = domain;
   const runtime = createIndexerRuntime({ ...params, domain });
   const crawlerOptions = { ...DEFAULT_CRAWLER_OPTIONS, ...params.options?.crawler };
-  /** Per homeserver, whether it failed the last read of it, read once per build. */
-  let failingOf = new Map<string, boolean>();
   const verifyView = params.options?.verifyView ?? false;
   const emptyState = buildSocialState([]);
   const empty = emptyState.view;
@@ -359,10 +379,11 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   const ensuredFiles = new Map<string, LeafRequest>();
   /** Scopes another tab, or this one, forgot: what still has none drops out of the ensured items. */
   let pendingForgotten: ScopeKey[] = [];
-  /** Merged scopes by scope id, with the scope's change count when read. */
-  const cache = new Map<string, { merged: MergedRuns<SocialData>; changes: number }>();
-  /** Per scope id, the changes reported for it: data filled in at a stored cursor leaves the coverage as it was. */
-  const changeCounts = new Map<string, number>();
+  /**
+   * Merged scopes by scope id, with the stamp they were read at: every commit that changes a scope, its coverage, its
+   * entries or the data of one, stamps it higher, so a scope whose stamp is the same holds the same.
+   */
+  const cache = new Map<string, { merged: MergedRuns<SocialData>; stamp: number }>();
   let pendingAuthors = new Set<string>();
   /** Whether posts or tags changed since the last rebuild. */
   let pendingActivity = false;
@@ -391,43 +412,67 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     markSynced = resolve;
   });
 
-  /**
-   * The scope from the cache while its coverage is unchanged and no change was reported for it: every applied run
-   * adds its range to the coverage, and a run inside it can only repeat what is stored or fill in a body, which is
-   * reported as a change.
-   */
-  async function served(scope: ScopeKey): Promise<MergedRuns<SocialData>> {
-    const id = scopeId(scope);
-    const changes = changeCounts.get(id) ?? 0;
-    const known = cache.get(id);
-    if (
-      known !== undefined &&
-      known.changes === changes &&
-      sameCoverage(known.merged.coverage, await store.readCoverage(scope))
-    ) {
-      return known.merged;
-    }
-    const merged = await store.readScope(scope);
-    cache.set(id, { merged, changes });
-    return merged;
-  }
-
   async function homeserverOf(user: string): Promise<string | null> {
     return (await store.readUserHomeserver(user))?.homeserver ?? null;
   }
 
-  /** A referenced author brings only their graph, for the profile. */
-  async function load(loaded: Map<string, Loaded>, author: string, membership: Membership, hop: number | null) {
-    if (loaded.has(author)) return;
-    const homeserver = await homeserverOf(author);
-    if (homeserver === null) return;
-    const graph = await served({ author, homeserver, group: graphGroup });
-    const activity = membership === 'referenced' ? NOTHING : await served({ author, homeserver, group: activityGroup });
-    let failing = failingOf.get(homeserver);
-    if (failing === undefined) {
-      failing = (await store.readHomeserverState(homeserver)).failure !== null;
-      failingOf.set(homeserver, failing);
+  /**
+   * Reads what a build serves of these users, all of it in a few reads whatever their number: their homeservers, the
+   * stamps of their scopes with their homeservers' states, then the scopes whose stamp moved. Activity only for `full`.
+   */
+  async function readSnapshot(users: ReadonlySet<string>, full: ReadonlySet<string>, leaves: readonly LeafRequest[]) {
+    const resolved = await store.readUserHomeservers([...users]);
+    const resolvedOf = (user: string) => resolved.get(user)?.homeserver ?? null;
+    const asked = new Map<string, ScopeKey>();
+    const ask = (author: string, group: string) => {
+      const homeserver = resolvedOf(author);
+      if (homeserver !== null) asked.set(scopeId({ author, homeserver, group }), { author, homeserver, group });
+    };
+    for (const user of users) {
+      ask(user, graphGroup);
+      if (full.has(user)) ask(user, activityGroup);
     }
+    for (const leaf of leaves) ask(leaf.author, leaf.group);
+    const exported = await store.exportScopes([...asked.values()], { runs: false });
+    const stale = [...asked].filter(
+      ([id]) => exported.stamps.has(id) && cache.get(id)?.stamp !== exported.stamps.get(id),
+    );
+    const read = await readScopesOf(
+      store,
+      stale.map(([, scope]) => scope),
+    );
+    stale.forEach(([id], i) => {
+      const known = cache.get(id)?.merged;
+      // A sync moves every scope's head; one that read nothing new keeps its object, and so the author's records.
+      const merged = known !== undefined && sameServed(known, read[i]) ? known : read[i];
+      cache.set(id, { merged, stamp: exported.stamps.get(id) ?? 0 });
+    });
+    // What no build asks for any more, or the store no longer holds, leaves the cache.
+    for (const id of cache.keys()) if (!exported.stamps.has(id)) cache.delete(id);
+    return {
+      homeserverOf: resolvedOf,
+      served: (scope: ScopeKey): MergedRuns<SocialData> => cache.get(scopeId(scope))?.merged ?? NOTHING,
+      state: (homeserver: string): HomeserverState | undefined => exported.homeservers.get(homeserver),
+    };
+  }
+
+  type Snapshot = Awaited<ReturnType<typeof readSnapshot>>;
+
+  /** A referenced author brings only their graph, for the profile. */
+  function load(
+    snapshot: Snapshot,
+    loaded: Map<string, Loaded>,
+    author: string,
+    membership: Membership,
+    hop: number | null,
+  ) {
+    if (loaded.has(author)) return;
+    const homeserver = snapshot.homeserverOf(author);
+    if (homeserver === null) return;
+    const graph = snapshot.served({ author, homeserver, group: graphGroup });
+    const activity =
+      membership === 'referenced' ? NOTHING : snapshot.served({ author, homeserver, group: activityGroup });
+    const failing = (snapshot.state(homeserver)?.failure ?? null) !== null;
     const { trusted } = activity;
     const held = heldOf(
       domain,
@@ -440,13 +485,13 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   }
 
   /** Adds each ensured post's or file's leaf scope to its author, who is referenced when not loaded otherwise. */
-  async function addLeaves(loaded: Map<string, Loaded>): Promise<void> {
+  function addLeaves(snapshot: Snapshot, loaded: Map<string, Loaded>): void {
     for (const leaf of [...ensuredPosts.values(), ...ensuredFiles.values()]) {
-      const homeserver = await homeserverOf(leaf.author);
+      const homeserver = snapshot.homeserverOf(leaf.author);
       if (homeserver === null) continue;
-      const scope = await served({ author: leaf.author, homeserver, group: leaf.group });
+      const scope = snapshot.served({ author: leaf.author, homeserver, group: leaf.group });
       if (scope.entries.size === 0) continue;
-      await load(loaded, leaf.author, 'referenced', null);
+      load(snapshot, loaded, leaf.author, 'referenced', null);
       const target = loaded.get(leaf.author);
       // Cursors of two homeservers never compare.
       if (target !== undefined && target.homeserver === homeserver) target.leaves.push(scope);
@@ -454,13 +499,13 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   }
 
   /** Uses an ensured profile over the stored one of an author the view holds only as referenced, when newer. */
-  async function addProfiles(loaded: Map<string, Loaded>): Promise<void> {
+  function addProfiles(snapshot: Snapshot, loaded: Map<string, Loaded>): void {
     for (const leaf of ensuredProfiles.values()) {
-      const homeserver = await homeserverOf(leaf.author);
+      const homeserver = snapshot.homeserverOf(leaf.author);
       if (homeserver === null) continue;
-      const scope = await served({ author: leaf.author, homeserver, group: leaf.group });
+      const scope = snapshot.served({ author: leaf.author, homeserver, group: leaf.group });
       if (scope.coverage.length === 0) continue;
-      await load(loaded, leaf.author, 'referenced', null);
+      load(snapshot, loaded, leaf.author, 'referenced', null);
       const target = loaded.get(leaf.author);
       if (target === undefined || target.membership !== 'referenced' || target.homeserver !== homeserver) continue;
       const stored = target.graph.entries.get(domain.treeOf([target.graph.entries]).profilePath);
@@ -535,19 +580,30 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const members = forSeed === null ? new Map<string, number>() : await store.readScopeMembers(forSeed);
     const hops = new Map<string, number>(members);
     if (forSeed !== null && !hops.has(forSeed)) hops.set(forSeed, 0);
-    failingOf = new Map();
     await dropForgotten();
+    const leaves = [...ensuredPosts.values(), ...ensuredFiles.values(), ...ensuredProfiles.values()];
+    const full = new Set([...hops.keys(), ...ensuredUsers.keys()]);
+    const snapshot = await readSnapshot(new Set([...full, ...leaves.map(({ author }) => author)]), full, leaves);
     const loaded = new Map<string, Loaded>();
-    for (const [author, hop] of hops) await load(loaded, author, 'member', hop);
+    for (const [author, hop] of hops) load(snapshot, loaded, author, 'member', hop);
     if (forSeed !== null && excluded.size > 0) pruneExcluded(loaded, forSeed);
-    for (const user of ensuredUsers.keys()) if (!loaded.has(user)) await load(loaded, user, 'visited', null);
-    await addLeaves(loaded);
-    await addProfiles(loaded);
+    for (const user of ensuredUsers.keys()) if (!loaded.has(user)) load(snapshot, loaded, user, 'visited', null);
+    addLeaves(snapshot, loaded);
+    addProfiles(snapshot, loaded);
     for (const author of built.keys()) if (!loaded.has(author)) built.delete(author);
-    const records = [...loaded].map(([author, entry]) => recordsOf(author, entry));
+    const records: AuthorRecords[] = [];
+    let sliceStart = performance.now();
+    for (const [author, entry] of loaded) {
+      // Derived now, so the state built after has only the combining left; a slice per task keeps each task short.
+      records.push(recordsOf(author, entry));
+      partOf(records[records.length - 1]);
+      if (performance.now() - sliceStart < DERIVE_SLICE_MS) continue;
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      sliceStart = performance.now();
+    }
     const clocks = new Map<string, readonly TimeSample[]>();
     for (const { homeserver } of loaded.values()) {
-      if (!clocks.has(homeserver)) clocks.set(homeserver, (await store.readHomeserverState(homeserver)).clock);
+      if (!clocks.has(homeserver)) clocks.set(homeserver, snapshot.state(homeserver)?.clock ?? []);
     }
     return { next: viewOf(records, clocks), memberships: membershipsOf(loaded), hasScope: members.size > 0 };
   }
@@ -625,8 +681,6 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   runtime.onChange((change) => {
     pendingForgotten.push(...(change.forgotten ?? []));
     for (const scope of change.scopes) {
-      const id = scopeId(scope);
-      changeCounts.set(id, (changeCounts.get(id) ?? 0) + 1);
       if (scope.group !== graphGroup && scope.group !== profileGroup) pendingActivity = true;
     }
     void requestRebuild(change.scopes.map(({ author }) => author));

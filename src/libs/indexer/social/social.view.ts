@@ -294,12 +294,27 @@ function stateOf(
   return { view, parts, combined, tables, clocks, nowMs };
 }
 
+/** Parts by the records they derive from: records are never mutated, so the same object derives the same part. */
+const derived = new WeakMap<AuthorRecords, AuthorPart>();
+
+/**
+ * The author's part, derived once per records object: a caller may derive the parts of many authors ahead, a slice at
+ * a time, and the state built from them after reuses them.
+ */
+export function partOf(records: AuthorRecords): AuthorPart {
+  const known = derived.get(records);
+  if (known !== undefined) return known;
+  const part = authorPartOf(records);
+  derived.set(records, part);
+  return part;
+}
+
 /** Each author's part, a later entry of an author replacing an earlier one; `previous` lends its unchanged parts. */
 function partsOf(records: Iterable<AuthorRecords>, previous: SocialState | null): Map<string, AuthorPart> {
   const parts = new Map<string, AuthorPart>();
   for (const entry of records) {
     const known = previous?.parts.get(entry.author);
-    parts.set(entry.author, known !== undefined && known.records === entry ? known : authorPartOf(entry));
+    parts.set(entry.author, known !== undefined && known.records === entry ? known : partOf(entry));
   }
   return parts;
 }

@@ -45,7 +45,7 @@ of the scope. For any runs applied in any order, `readScope` equals `mergeRuns` 
 equals their `compactRuns`, the form a run takes when it leaves the device. `readCoverage` reads the
 heads and tails alone. `store.contract.ts` checks this equivalence after every step of random histories.
 
-The store also keeps each user's resolved homeserver, per-homeserver crawl state (high-water mark, epoch, failures
+The store also keeps each user's resolved homeserver, read one at a time or many in one read, per-homeserver crawl state (high-water mark, epoch, failures
 and clock) and the members of each scope. `commit` applies a whole batch atomically, and values
 are copied in and out, so callers never share objects with the store. A homeserver's high-water mark only
 rises. Its epoch names the log a device read from it (`epoch.ts`): the crawler names it at its first read of the
@@ -58,7 +58,9 @@ the data of one or its coverage, stamps it higher than any stamp before, and eac
 stamp, which `commit` returns: what changed since any moment is exact, wherever it lies. `createMemoryStore` keeps it in memory, for tests and short-lived
 use. `createIdbStore` keeps it in IndexedDB through Dexie, each `commit` in one read-write transaction.
 Entries are keyed by scope then path, so a scope is one range of the primary key, and a run reads and
-writes only the rows of its own paths. Payloads and cursors are stored by structured clone, so `D` must
+writes only the rows of its own paths. A commit sends its reads out together, the row of every scope it names and the
+rows of their paths, applies the batch to them and writes each changed row once, a slice of rows per turn: it costs
+the rows it changes, never a round trip per scope, and never holds the main thread for long. Payloads and cursors are stored by structured clone, so `D` must
 be structured-cloneable; cursors stay `bigint` and are never part of a key.
 
 ## Crawler
@@ -174,7 +176,10 @@ one range over normal syncs; a gap, such as a newest page loaded on demand above
 ## Using it
 
 `createSocialIndexer` (`social/socialIndexer.ts`) is what an app holds: it syncs the scope and answers the
-central indexer's routes from a view rebuilt after each change.
+central indexer's routes from a view rebuilt after each change. A rebuild reads the store in a few reads whatever the
+scope holds: the members, their homeservers, the stamp of every scope with its homeserver's state, then only the
+scopes whose stamp moved. A scope read again that serves the same, as after a sync that found nothing new, keeps its
+records, so only the authors whose answers can differ are derived again.
 
 ```ts
 const indexer = createSocialIndexer({
