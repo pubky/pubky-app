@@ -1366,7 +1366,7 @@ describe('saved index folder', () => {
     expect((await inner.readHomeserverState('hs1')).epoch).toBe('c99.zz');
   });
 
-  it('counts a pack whose check could not be made as pending, and fetches it again at the next load', async () => {
+  it('keeps out the runs of files whose check could not be made, fetches none again, and folds over them', async () => {
     const w = world(undefined, 30);
     const a = device(w, 'wa', { limits: PACKED });
     await a.sync();
@@ -1386,14 +1386,17 @@ describe('saved index folder', () => {
     await b.sync();
 
     const first = await b.load();
-    expect(first).toMatchObject({ applied: 0, pending: 1 + packs.length });
-    down = false;
+    expect(first).toMatchObject({ applied: 0, refused: 1 + packs.length, pending: 0 });
     const from = w.files.requests.length;
-    const again = await b.load();
-
-    expect(again).toMatchObject({ applied: 1 + packs.length, pending: 0 });
-    expect(requestsSince(w.files, from).filter((request) => request.startsWith('read p/'))).toHaveLength(packs.length);
+    expect(await b.load()).toMatchObject({ pending: 0 });
+    expect(requestsSince(w.files, from).filter((request) => request.startsWith('read p/'))).toHaveLength(0);
     expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
+    // A fold waits for no check either: it writes what this store read.
+    expect(await b.flush()).toBe('folded');
+    down = false;
+    const reader = device(w, 'wr', { limits: PACKED });
+    await reader.load();
+    await expectTruthful(reader.store, w.network, 'after a fold over files left unchecked');
   });
 
   it('applies no pack on a check made before a restore the crawl found meanwhile, and serves nothing it removed', async () => {
@@ -1500,7 +1503,7 @@ describe('saved index folder', () => {
     expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
 
-  it('leaves files whose check comes back empty pending, keeping the store, and loads them once it answers', async () => {
+  it('keeps out files whose check comes back empty, keeping the store, and waits for nothing', async () => {
     const w = world(undefined, 30);
     const a = device(w, 'wa', { limits: PACKED });
     await a.sync();
@@ -1529,12 +1532,10 @@ describe('saved index folder', () => {
     const state = await b.store.readHomeserverState('hs1');
     const before = await everything(b.store);
 
-    expect(await b.load()).toMatchObject({ applied: 0, refused: 0, pending: 1 + packs.length });
+    expect(await b.load()).toMatchObject({ applied: 0, refused: 1 + packs.length, pending: 0 });
     expect(await b.store.readHomeserverState('hs1')).toEqual(state);
     expect(await everything(b.store)).toEqual(before);
     empty = false;
-
-    expect(await b.load()).toMatchObject({ applied: 1 + packs.length, refused: 0, pending: 0 });
     expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
 
@@ -2151,7 +2152,7 @@ describe('saved index in the runtime', () => {
     expect(b.runtime.status().savedIndex?.error).toBeNull();
   });
 
-  it('reads a file again after the next scope sync when its check could not be made, saying so meanwhile', async () => {
+  it('keeps out a file whose check could not be made, and reads the folder no more after each sync for it', async () => {
     const w = world();
     await savedDevice(w);
     // A device that read hs1 itself, past the file's mark and its event, so a load checks it.
@@ -2174,13 +2175,14 @@ describe('saved index in the runtime', () => {
     const b = runtimeDevice(w, {}, earlier.store);
     b.runtime.start('alice');
     await b.synced();
-    // Its own delta, of the mark it holds, needs no check: `hot` waits.
-    expect(b.runtime.status().savedIndex).toMatchObject({ appliedFiles: 1, pendingFiles: 1, error: null });
+    // Its own delta, of the mark it holds, needs no check; `hot`'s runs stay out.
+    expect(b.runtime.status().savedIndex).toMatchObject({ appliedFiles: 1, refusedFiles: 1, pendingFiles: 0 });
 
-    failing = false;
+    const from = w.files.requests.length;
     await b.runtime.refresh();
-    await until(() => b.runtime.status().savedIndex?.appliedFiles === 2, 'the load after the sync');
-    expect(b.runtime.status().savedIndex).toMatchObject({ pendingFiles: 0, error: null });
+    await settle();
+    expect(requestsSince(w.files, from).filter((request) => request === 'read hot')).toEqual([]);
+    failing = false;
   });
 
   it('ignores a file of another seed, a corrupt one and one of an unknown version', async () => {

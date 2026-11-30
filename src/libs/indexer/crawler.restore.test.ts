@@ -362,6 +362,22 @@ describe('operations racing over one homeserver', () => {
 });
 
 describe('the restore check', () => {
+  it('answers a saved file’s mark unanswered at once while its homeserver backs off, asking nothing', async () => {
+    const { network, store, crawler } = harness();
+    network.addHomeserver('hs1').addUser('alice', 'hs1');
+    network.putJson('alice', postPath(DAY_MS), { text: 'a' });
+    await crawler.syncScope('alice');
+    const { highWater } = await store.readHomeserverState('hs1');
+    if (highWater === null) throw new Error('no mark');
+    await store.commit({
+      homeserverStates: [{ homeserver: 'hs1', patch: { failure: { failures: 1, retryAt: NOW + 1 } } }],
+    });
+    const reads = network.reads.length;
+
+    expect(await crawler.verifyMark('hs1', highWater)).toBe('unanswered');
+    expect(network.reads).toHaveLength(reads);
+  });
+
   it('finds a restore once the rebuilt log regrew past the mark and its author wrote past it again', async () => {
     const { network, store, crawler, kept } = shrinking();
     await crawler.syncScope('alice');

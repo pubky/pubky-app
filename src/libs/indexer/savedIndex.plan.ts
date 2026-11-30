@@ -15,7 +15,9 @@ import type { HighWater, HomeserverState, MarkVerdict } from './store.types';
 // a lone mark the files give becomes the store's own, for that crawl to verify; when they give several, a mark merged
 // with others unverified could name another log, so each is verified and applies on its own verdict. Every other mark
 // is verified, and the store's own with it, so what the store holds merges only into a log it was read from: when the
-// store's own is refuted, the store drops what it holds of the homeserver under a new name.
+// store's own is refuted, the store drops what it holds of the homeserver under a new name. A mark no verdict proves,
+// `unanswered`, keeps its runs out as a refuted one does, for good: the crawl reads that homeserver itself, and no load
+// or fold waits on a homeserver that may never answer.
 
 /** What the store says of a homeserver: its state, and the file marks below its own whose event it holds itself. */
 export interface StoreView {
@@ -25,13 +27,12 @@ export interface StoreView {
 }
 
 /**
- * What a load keeps of one homeserver: by `markKey`, the marks of the files whose runs apply and those that wait for a
- * verdict, and whether the store's own log goes (a restore). The runs of any other mark were read from another log.
+ * What a load keeps of one homeserver: by `markKey`, the marks of the files whose runs apply, and whether the store's
+ * own log goes (a restore). The runs of any other mark were read from another log, or from one no verdict proved.
  */
 export interface LogPlan {
   state: HomeserverState;
   apply: ReadonlySet<string>;
-  pending: ReadonlySet<string>;
   restore: boolean;
 }
 
@@ -80,7 +81,7 @@ export function toVerify(view: StoreView, marks: ReadonlyMap<string, HighWater>)
 
 /**
  * The plan of one homeserver, from the store's view, the files' marks and the verdicts on `toVerify`'s marks by
- * `markKey`. A mark above the store's own becomes the one the crawl verifies, so it applies only once the store's own
+ * `markKey`. A mark above the store's own becomes the one the crawl verifies, so it applies only when the store's own
  * holds, or goes.
  */
 export function planOf(
@@ -93,17 +94,14 @@ export function planOf(
   const { held, adopted } = trusted(view, marks);
   const ownVerdict = own === null ? 'holds' : (verdicts.get(markKey(own)) ?? 'holds');
   const apply = new Set<string>();
-  const pending = new Set<string>();
   if (ownVerdict !== 'refuted') for (const key of held) apply.add(key);
   if (adopted !== null) apply.add(adopted);
   for (const [key, mark] of marks) {
-    if (held.has(key) || key === adopted) continue;
-    const verdict = verdicts.get(key) ?? 'unanswered';
+    if (held.has(key) || key === adopted || verdicts.get(key) !== 'holds') continue;
     const raising = own !== null && mark.cursor > own.cursor;
-    if (verdict === 'unanswered' || (verdict === 'holds' && raising && ownVerdict === 'unanswered')) pending.add(key);
-    else if (verdict === 'holds') apply.add(key);
+    if (!raising || ownVerdict !== 'unanswered') apply.add(key);
   }
-  return { state, apply, pending, restore: ownVerdict === 'refuted' };
+  return { state, apply, restore: ownVerdict === 'refuted' };
 }
 
 /** The mark a file carries for `homeserver`, by `markKey`; `null` for none. */
@@ -118,20 +116,10 @@ export function appliesTo<D>(model: IndexFileModel<D>, homeserver: string, plans
   return key !== null && (plans.get(homeserver)?.apply.has(key) ?? false);
 }
 
-/**
- * What became of a file: `pending` when a mark of it waits, `applied` when the plans apply the runs of any of its
- * homeservers, or it names none, `refused` otherwise.
- */
-export function outcomeOf<D>(
-  model: IndexFileModel<D>,
-  plans: ReadonlyMap<string, LogPlan>,
-): 'applied' | 'refused' | 'pending' {
+/** What became of a file: `applied` when the plans apply the runs of any of its homeservers, or it names none. */
+export function outcomeOf<D>(model: IndexFileModel<D>, plans: ReadonlyMap<string, LogPlan>): 'applied' | 'refused' {
   const parts = new Set([...model.homeservers, ...model.runs].map(({ homeserver }) => homeserver));
-  let applied = parts.size === 0;
-  for (const homeserver of parts) {
-    const key = fileMarkKey(model, homeserver);
-    if (key !== null && plans.get(homeserver)?.pending.has(key)) return 'pending';
-    if (key !== null && plans.get(homeserver)?.apply.has(key)) applied = true;
-  }
-  return applied ? 'applied' : 'refused';
+  return parts.size === 0 || [...parts].some((homeserver) => appliesTo(model, homeserver, plans))
+    ? 'applied'
+    : 'refused';
 }

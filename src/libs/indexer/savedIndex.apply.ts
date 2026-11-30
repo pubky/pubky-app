@@ -234,7 +234,7 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark }: Appli
       return {
         applied: kept.filter((_, i) => outcomes[i] === 'applied'),
         refused: outcomes.filter((outcome) => outcome === 'refused').length,
-        pending: models.filter((_, i) => outcomes[i] === 'pending'),
+        pending: [],
         // Files the store held already change nothing to report, as on a load read again.
         change: stamp === null ? { ...change, scopes: [] } : change,
       };

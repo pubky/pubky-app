@@ -198,8 +198,12 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     ctx.unsaved.delete(homeserver);
   }
 
-  const verifyMark = (homeserver: string, mark: HighWater, signal?: AbortSignal) =>
-    verify(contextOf(signal, 'background'), homeserver, mark);
+  /** The verdict on a saved file's mark; `unanswered` at once while the homeserver backs off, as it would answer. */
+  async function verifyMark(homeserver: string, mark: HighWater, signal?: AbortSignal): Promise<MarkVerdict> {
+    const { failure } = await store.readHomeserverState(homeserver);
+    if (failure !== null && failure.retryAt > now()) return 'unanswered';
+    return verify(contextOf(signal, 'background'), homeserver, mark);
+  }
 
   /** Whether the homeserver may be crawled now: not failed, not backing off, checked for a restore. */
   async function ready(ctx: OperationContext, homeserver: string): Promise<boolean> {

@@ -21,7 +21,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   the sync reports the read it misses.
 - Nothing stored for a homeserver survives a refuted mark: the store drops it and reads the homeserver again.
 - A saved file's runs of a homeserver apply only when the live log holds the event of that file's mark; a mark goes
-  unverified only for a homeserver never read, and only when no other mark applies with it.
+  unverified only for a homeserver never read, and only when no other mark applies with it. A mark that cannot be
+  checked keeps its runs out, so no load or fold waits on a homeserver that may never answer; one backing off is not
+  asked.
 - Any set of saved files merges into a truthful index; a lost lock or a closed tab loses work, never truth.
 - A request someone waits for never waits for a scope sync and never aborts one.
 - An answer says it is settled only when the index knows of no missing record or file behind it.
@@ -55,19 +57,19 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 
 ## Glossary
 
-| word          | meaning                                                                                                                                         |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| verify a mark | one stream read of the mark's author from just below its cursor, a second for their newest event when the first is empty (`Crawler.verifyMark`) |
-| prove a start | after a short newest-first page, one forward read of one event from each user's stop: an event above all that was read proves the gap empty     |
-| `holds`       | the live log has the mark's event at its cursor                                                                                                 |
-| `refuted`     | another event sits there, or the author's newest event lies below the cursor: the log went back                                                 |
-| `unanswered`  | the reads prove neither; the homeserver fails for the operation, nothing is dropped                                                             |
-| `applied`     | a saved file's runs are in the store, but for those of a log they were not read from                                                            |
-| `refused`     | a saved file did not open or decode, contradicts the store, or every run was read from another log                                              |
-| `pending`     | some of a saved file's runs wait for a verdict or a replanned commit; the next load tries it again                                              |
-| stale         | a commit read under an epoch that no longer names its log, so it changed nothing                                                                |
-| `absent`      | a record's file answered 404: proves nothing while the newest event of its path is a PUT; asked again later, failing meanwhile                  |
-| `unusable`    | a record's file is over the size cap, or holds other bytes than its event wrote or no valid record: it leaves the list, failing nothing         |
+| word          | meaning                                                                                                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| verify a mark | one stream read of the mark's author from just below its cursor, a second for their newest event when the first is empty (`Crawler.verifyMark`)                  |
+| prove a start | after a short newest-first page, one forward read of one event from each user's stop: an event above all that was read proves the gap empty                      |
+| `holds`       | the live log has the mark's event at its cursor                                                                                                                  |
+| `refuted`     | another event sits there, or the author's newest event lies below the cursor: the log went back                                                                  |
+| `unanswered`  | the reads prove neither; the homeserver fails for the operation, nothing is dropped, and a saved file's runs under that mark stay out: the crawl reads it itself |
+| `applied`     | a saved file's runs are in the store, but for those of a log they were not read from                                                                             |
+| `refused`     | a saved file did not open or decode, contradicts the store, or every run was read from another log                                                               |
+| `pending`     | a saved file could not be read, or its commit kept being overtaken; the next load tries it again                                                                 |
+| stale         | a commit read under an epoch that no longer names its log, so it changed nothing                                                                                 |
+| `absent`      | a record's file answered 404: proves nothing while the newest event of its path is a PUT; asked again later, failing meanwhile                                   |
+| `unusable`    | a record's file is over the size cap, or holds other bytes than its event wrote or no valid record: it leaves the list, failing nothing                          |
 
 ## Pieces
 

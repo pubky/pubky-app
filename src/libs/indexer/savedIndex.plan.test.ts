@@ -48,7 +48,7 @@ const cursorsOf = (keys: Iterable<string>) =>
 
 describe('planning a load', () => {
   // own: the store's mark; files: the files' marks; held: those below own whose event the store holds; verdicts: what
-  // verifying gave. Expected: the marks verified, then those whose runs apply and those that wait, and a restore.
+  // verifying gave. Expected: the marks verified, then those whose runs apply, and a restore.
   it.each<{
     name: string;
     own: number | null;
@@ -57,7 +57,6 @@ describe('planning a load', () => {
     given?: Array<[number, MarkVerdict]>;
     verified: number[];
     apply: number[];
-    pending?: number[];
     restore?: boolean;
   }>([
     { name: 'a new device adopts a lone mark', own: null, files: [12], verified: [], apply: [12] },
@@ -73,7 +72,7 @@ describe('planning a load', () => {
       apply: [9],
     },
     {
-      name: 'a new device applies the marks that hold while the highest is unanswered',
+      name: 'a new device applies the marks that hold, and keeps out the highest left unanswered',
       own: null,
       files: [9, 12],
       given: [
@@ -82,7 +81,6 @@ describe('planning a load', () => {
       ],
       verified: [9, 12],
       apply: [9],
-      pending: [12],
     },
     { name: 'a mark equal to the store’s own needs no verdict', own: 10, files: [10], verified: [], apply: [10] },
     {
@@ -116,7 +114,7 @@ describe('planning a load', () => {
       apply: [],
     },
     {
-      name: 'an unanswered mark waits',
+      name: 'an unanswered mark keeps its runs out, as a refuted one, waiting for nothing',
       own: 10,
       files: [8],
       given: [
@@ -125,10 +123,9 @@ describe('planning a load', () => {
       ],
       verified: [10, 8],
       apply: [],
-      pending: [8],
     },
     {
-      name: 'a mark above the store’s own waits while its own is unanswered',
+      name: 'a mark above the store’s own keeps its runs out while its own is unanswered',
       own: 10,
       files: [12],
       given: [
@@ -137,7 +134,6 @@ describe('planning a load', () => {
       ],
       verified: [10, 12],
       apply: [],
-      pending: [12],
     },
     {
       name: 'a mark below it applies however its own is answered',
@@ -162,14 +158,13 @@ describe('planning a load', () => {
       apply: [12],
       restore: true,
     },
-  ])('$name', ({ own, files, held = [], given = [], verified, apply, pending = [], restore = false }) => {
+  ])('$name', ({ own, files, held = [], given = [], verified, apply, restore = false }) => {
     const store = view(own, held);
     const marks = marksAt(...files);
     const plan = planOf(store, marks, verdicts(given));
 
     expect(toVerify(store, marks).map(({ cursor }) => Number(cursor))).toEqual(verified);
     expect(cursorsOf(plan.apply)).toEqual(apply);
-    expect(cursorsOf(plan.pending)).toEqual(pending);
     expect(plan.restore).toBe(restore);
   });
 
@@ -179,7 +174,7 @@ describe('planning a load', () => {
     expect(cursorsOf(marks.keys())).toEqual([8, 9]);
   });
 
-  it('calls a file pending while a mark of it waits, applied while any applies or it names none, else refused', () => {
+  it('calls a file applied while any of its marks applies or it names none, else refused', () => {
     const plans = new Map([
       [
         'hs1',
@@ -198,6 +193,6 @@ describe('planning a load', () => {
 
     expect(
       [file(8), file(9), file(11), { ...file(8), homeservers: [] }].map((model) => outcomeOf(model, plans)),
-    ).toEqual(['applied', 'refused', 'pending', 'applied']);
+    ).toEqual(['applied', 'refused', 'refused', 'applied']);
   });
 });
