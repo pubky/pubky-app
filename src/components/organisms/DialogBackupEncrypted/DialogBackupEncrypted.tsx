@@ -94,12 +94,14 @@ function RecoveryStep1({ setStep }: { setStep: (step: number) => void }) {
               />
             </Container>
             <Typography id="password-help" size="sm" className="text-xs leading-none font-medium text-muted-foreground">
-              {ui('weRecommendUsingALong')}{' '}
-              <Link href={PASSPHRASE_LINK_URL} target="_blank" rel="noopener noreferrer">
-                {ui('passphrase')}
-              </Link>{' '}
-              <span className={showWeakWarning ? 'text-destructive' : undefined}>{ui('over16Characters')}</span>{' '}
-              {ui('forBetterSecurity')}
+              {ui.rich('passphraseAdvice', {
+                guide: (text) => (
+                  <Link href={PASSPHRASE_LINK_URL} target="_blank" rel="noopener noreferrer">
+                    {text}
+                  </Link>
+                ),
+                length: (text) => <span className={showWeakWarning ? 'text-destructive' : undefined}>{text}</span>,
+              })}
             </Typography>
           </Container>
         </Container>

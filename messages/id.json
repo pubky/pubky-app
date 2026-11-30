@@ -21,7 +21,7 @@
   },
   "RouteLayout": {
     "pubkyAppUnlockTheWeb": "Pubky App – Buka potensi web",
-    "pubkyAppIsASocialMediaLikeExperience": "Pubky App adalah pengalaman sosial-media-seperti dibangun atas protokol Pubky. Ini menjadi contoh kerja tentang cara membangun lebih dari protokol Pubky untuk membuat aplikasi sederhana atau kompleks."
+    "pubkyAppIsASocialMediaLikeExperience": "Pubky App menawarkan pengalaman seperti media sosial yang dibangun di atas protokol Pubky. Aplikasi ini menunjukkan cara menggunakan protokol tersebut untuk membuat aplikasi sederhana maupun kompleks."
   },
   "RouteNotfound": {
     "notFound": "Tidak Ditemukan",
@@ -30,12 +30,12 @@
     "thePageYouAreLookingForDoesNot": "Halaman yang Anda cari tidak ada."
   },
   "RoutePrivacyPolicyPage": {
-    "privacyPolicyPubkyApp": "Kebijakan Privasi - Aplikasi Pubky",
-    "howSynonymCollectsUsesSharesAndProtectsYour": "Bagaimana Sinonis mengumpulkan, menggunakan, berbagi dan melindungi informasi pribadi Anda di platform Pubky."
+    "privacyPolicyPubkyApp": "Kebijakan privasi - Pubky App",
+    "howSynonymCollectsUsesSharesAndProtectsYour": "Cara Synonym mengumpulkan, menggunakan, membagikan, dan melindungi informasi pribadi Anda di platform Pubky."
   },
   "RouteTermsOfUsePage": {
-    "termsOfServicePubkyApp": "Syarat Layanan - Aplikasi Pubky",
-    "theTermsAndConditionsThatGovernYourAccess": "Istilah dan kondisi yang mengatur akses dan penggunaan platform Pubky dan App Pubky."
+    "termsOfServicePubkyApp": "Ketentuan layanan - Pubky App",
+    "theTermsAndConditionsThatGovernYourAccess": "Syarat dan ketentuan yang mengatur akses dan penggunaan platform Pubky serta Pubky App."
   },
   "Carousel": {
     "carousel": "korsel",
@@ -169,7 +169,7 @@
     "selectAnEmoji": "Pilih sebuah emoji"
   },
   "FilterPostsBar": {
-    "filterPosts": "Filter posting",
+    "filterPosts": "Filter postingan",
     "clearFilter": "Bersihkan penyaring"
   },
   "FilterPostsEmpty": {
@@ -222,18 +222,18 @@
   "FollowersEmpty": {
     "followersEmptyState": "Pengikut - Keadaan Kosong",
     "lookingForFollowers": "Mencari pengikut?",
-    "createAPost": "Buat Post"
+    "createAPost": "Buat postingan"
   },
   "FollowingEmpty": {
     "followingEmptyState": "Keadaan Setelahnya - Kosong",
     "youAreTheAlgorithm": "Kau adalah algoritmanya.",
-    "whoToFollow": "Siapa yang Harus Diikuti",
+    "whoToFollow": "Saran untuk diikuti",
     "popularUsers": "Pengguna Populer"
   },
   "FriendsEmpty": {
     "friendsEmptyState": "Teman - Kondisi Kosong",
     "noFriendsYet": "Belum ada teman.",
-    "whoToFollow": "Siapa yang Harus Diikuti",
+    "whoToFollow": "Saran untuk diikuti",
     "popularUsers": "Pengguna Populer"
   },
   "Header": {
@@ -404,8 +404,8 @@
     "previewFile": "Pratilik berkas"
   },
   "PostAttachmentsImagesAndVideos": {
-    "showLess": "Tampilkan kurang",
-    "showMore": "Tampilkan lebih",
+    "showLess": "Tampilkan lebih sedikit",
+    "showMore": "Tampilkan lebih banyak",
     "openMediaCarouselWithRemainingmediacountMoreItems": "Buka carousel media dengan {remainingMediaCount} item lebih lanjut"
   },
   "PostCodeBlock": {
@@ -420,7 +420,7 @@
     "openMediaPreview": "Buka pratinjau media"
   },
   "PostMediaCarousel": {
-    "postMedia": "Post media",
+    "postMedia": "Media postingan",
     "mediaUnavailable": "Media tak tersedia",
     "openOriginal": "Buka asli",
     "value1OfLength": "Nilai {value1} dari {length}",
@@ -428,8 +428,8 @@
     "openVideoValue1OfLength": "Buka video {value1} dari {length}"
   },
   "PostNotFound": {
-    "postNotFound": "Post Tak Ditemukan",
-    "thisPostIsnTAvailable": "Pos ini tidak tersedia.",
+    "postNotFound": "Postingan tidak ditemukan",
+    "thisPostIsnTAvailable": "Postingan ini tidak tersedia.",
     "itMayHaveBeenRemovedOrTheLink": "Mungkin telah dihapus atau link tidak lagi valid.",
     "backToFeed": "Kembali ke Asupan",
     "viewProfile": "Lihat profil",
@@ -445,10 +445,10 @@
     "remove": "Hapus"
   },
   "PostsEmpty": {
-    "noPostsYet": "Belum ada posting",
+    "noPostsYet": "Belum ada postingan",
     "whatSOnYourMind": "Apa yang ada di pikiran Anda?",
     "thisUserHasnTPostedYet": "Pengguna ini belum memposting.",
-    "createAPost": "Buat Post"
+    "createAPost": "Buat postingan"
   },
   "ProfilePageLinks": {
     "links": "Taut",
@@ -469,7 +469,7 @@
     "noRepliesYet": "Belum ada jawaban",
     "findAPostInYourFeedToReply": "Temukan pos di pakan Anda untuk membalas.",
     "thisUserHasnTRepliedYet": "Pengguna ini belum menjawab.",
-    "createAPost": "Buat Post"
+    "createAPost": "Buat postingan"
   },
   "RepostHeader": {
     "repeat": "Ulangi",
@@ -478,7 +478,7 @@
     "undo": "Batal"
   },
   "SearchEmptyState": {
-    "searchForPostsByTags": "Cari posting berdasarkan tag",
+    "searchForPostsByTags": "Cari postingan berdasarkan tag",
     "useTheSearchBarOrClickOnA": "Gunakan batang pencarian atau klik pada tag untuk menemukan postingan.",
     "youCanSearchForMultipleTagsSeparatedBy": "Anda dapat mencari beberapa tag dipisahkan oleh koma."
   },
@@ -506,14 +506,14 @@
   "SearchSuggestions": {
     "tags": "Tag",
     "users": "Pengguna",
-    "hotTags": "Tag panas",
+    "hotTags": "Tag populer",
     "showAllResults": "Tampilkan semua hasil"
   },
   "HelpContent": {
     "1GettingStartedOnboarding": "1. Mulai & Onboard",
     "2BackupsAccountRecovery": "2. Backup & Pemulihan Akun",
     "3ProfileSocialFeatures": "3. Fitur Profil & Sosial",
-    "4HowPubkyAppWorks": "4. Cara Kerja Aplikasi Pubky",
+    "4HowPubkyAppWorks": "4. Cara kerja Pubky App",
     "frequentlyAskedQuestionsFromPubkyUsers": "Sering kali ditanya dari pengguna Pubky",
     "feedback": "Feedback",
     "weDLoveToHearYourThoughtsOn": "Kami ingin mendengar pendapatmu tentang Pubky. Ceritakan tanggapanmu pada kami!",
@@ -526,7 +526,7 @@
     "supportTelegram": "Dukungan (Telegram)",
     "termsOfServicePrivacy": "Syarat Dinas & Privasi",
     "pleaseReadOurTermsCarefully": "Tolong baca syarat kami dengan hati-hati.",
-    "termsOfService": "Syarat - syarat pelayanan",
+    "termsOfService": "Ketentuan layanan",
     "privacyPolicy": "Kebijakan privasi",
     "howDoIUsePubkyRingWithThe": "Bagaimana cara menggunakan Pubky Ring dengan aplikasi web?",
     "firstCreateYourKeypairInThePubkyRing": "Pertama, buat kursi kunci Anda di aplikasi Pubky Ring. Kemudian kunjungi aplikasi web Pubky dan masuk menggunakan keypair yang sama. Aplikasi-aplikasi itu terhubung melalui identitas kriptografimu.",
@@ -558,7 +558,7 @@
   "SettingsInfo": {
     "termsOfServicePrivacy": "Syarat Dinas & Privasi",
     "pleaseReadOurTermsCarefully": "Tolong baca syarat kami dengan hati-hati.",
-    "termsOfService": "Syarat - syarat pelayanan",
+    "termsOfService": "Ketentuan layanan",
     "privacyPolicy": "Kebijakan privasi",
     "moreFaq": "Lebih Banyak PSD",
     "version": "Versi",
@@ -770,18 +770,18 @@
     "noNewCollectionsFoundRightNowTryAgain": "Tidak ada koleksi baru yang ditemukan sekarang. Coba lagi nanti.",
     "discoverCollections": "Temukan Koleksi",
     "noCollectionsToDiscoverRightNow": "Tidak ada koleksi untuk ditemukan sekarang.",
-    "showMore": "Tampilkan lebih"
+    "showMore": "Tampilkan lebih banyak"
   },
   "FollowedCollections": {
     "failedToLoadCollectionsPleaseTryAgain": "Gagal memuat koleksi. Silakan coba lagi.",
     "followedCollections": "Koleksi yang Diikuti",
-    "showMore": "Tampilkan lebih"
+    "showMore": "Tampilkan lebih banyak"
   },
   "MyCollections": {
     "myCollections": "Koleksiku",
     "new": "Baru",
     "failedToLoadCollectionsPleaseTryAgain": "Gagal memuat koleksi. Silakan coba lagi.",
-    "showMore": "Tampilkan lebih"
+    "showMore": "Tampilkan lebih banyak"
   },
   "NewCollectionCardCTA": {
     "newCollection": "Koleksi Baru"
@@ -790,7 +790,7 @@
     "failedToLoadCollectionsPleaseTryAgain": "Gagal memuat koleksi. Silakan coba lagi.",
     "collections": "Koleksi",
     "seeAll": "Lihat semua",
-    "showMore": "Tampilkan lebih"
+    "showMore": "Tampilkan lebih banyak"
   },
   "CopyrightForm": {
     "copyrightRemovalRequest": "Hak Cipta Permintaan Penghapusan",
@@ -919,11 +919,11 @@
   },
   "DialogBackup": {
     "backup": "Backup",
-    "backUpYourPubky": "Back up pubky Anda",
-    "pubkyAppNowSignsInWithPubkyRing": "Pubky App sekarang masuk dengan Cincin Pubky. Ekspor benih rahasia Anda ke Cincin Pubky untuk menyimpan akun Anda, atau simpan frasa pemulihan atau berkas terenkripsi yang dapat Anda impor ke Pubky Ring nanti. Kau bisa memilih lebih dari satu.",
-    "recoveryPhrase": "Frase pemulihan",
-    "downloadEncryptedFile": "Unduh berkas terenkripsi",
-    "exportToPubkyRing": "Ekspor ke Cincin Pubky"
+    "backUpYourPubky": "Cadangkan pubky Anda",
+    "pubkyAppNowSignsInWithPubkyRing": "Kini Anda masuk ke Pubky App melalui Pubky Ring. Agar tetap dapat mengakses akun, ekspor seed rahasia Anda ke Pubky Ring, atau simpan frasa pemulihan atau file terenkripsi untuk diimpor ke Pubky Ring nanti. Anda dapat memilih lebih dari satu opsi.",
+    "recoveryPhrase": "Frasa pemulihan",
+    "downloadEncryptedFile": "Unduh file terenkripsi",
+    "exportToPubkyRing": "Ekspor ke Pubky Ring"
   },
   "DialogBackupEncrypted": {
     "backupAsEncryptedFile": "Backup sebagai file terenkripsi",
@@ -932,10 +932,6 @@
     "neverShareThisFileAndPasswordWithAnyone": "Jangan pernah berbagi file ini dan password dengan siapa pun.",
     "password": "PASSWORD",
     "enterAStrongPassword": "Masukkan sandi yang kuat",
-    "weRecommendUsingALong": "Kami merekomendasikan menggunakan panjang",
-    "passphrase": "passphrase",
-    "over16Characters": "lebih dari 16 karakter",
-    "forBetterSecurity": "untuk keamanan yang lebih baik.",
     "repeatPassword": "JALAN REPEAT",
     "repeatYourPassword": "Ulangi kata sandi Anda",
     "passwordsDoNotMatch": "Sandi tidak cocok",
@@ -945,7 +941,8 @@
     "importYourEncryptedFileIntoPubkyRingTo": "Impor berkas terenkripsi Anda ke Cincin Pubky untuk masuk ke akun Anda nanti.",
     "backupComplete2": "Backup Selesai",
     "finish": "Selesai",
-    "continue": "Lanjutkan"
+    "continue": "Lanjutkan",
+    "passphraseAdvice": "Untuk keamanan yang lebih baik, sebaiknya gunakan <guide>frasa sandi</guide> dengan panjang <length>lebih dari 16 karakter</length>."
   },
   "DialogBackupExport": {
     "continue": "Lanjutkan",
@@ -1131,11 +1128,11 @@
     "timeframe": "Timeframe"
   },
   "HotTags": {
-    "hotTags": "Tag panas",
+    "hotTags": "Tag populer",
     "noTagsToShow": "Tak ada tag untuk ditampilkan"
   },
   "HotTagsCardsSection": {
-    "hotTags": "Tag panas",
+    "hotTags": "Tag populer",
     "failedToLoadTags": "Gagal memuat tag",
     "noTagsToShow": "Tak ada tag untuk ditampilkan"
   },
@@ -1305,71 +1302,44 @@
     "seeAll": "Lihat semua"
   },
   "PrivacyPolicy": {
-    "privacy": "Privasi",
-    "policy": "Kebijakan",
     "scopeText1": "SCOP",
-    "scopeText2": "Kebijakan Privasi ini (Negara politik) menjelaskan bagaimana",
-    "scopeText3": "Perlakukan informasi pribadi tentang aplikasi web progresif Pubky dan produk-produk, layanan dan fitur yang tersedia sebagai bagian dari aplikasi (secara kolektif, Platform ▪).",
+    "scopeText2Rich": "Kebijakan Privasi ini (Negara politik) menjelaskan bagaimana {entity} Perlakukan informasi pribadi tentang aplikasi web progresif Pubky dan produk-produk, layanan dan fitur yang tersedia sebagai bagian dari aplikasi (secara kolektif, Platform ▪).",
     "policySummaryText1": "POLlCY SUMMARY",
-    "policySummaryText2": "Ringkasan ini memberikan gambaran singkat tentang bagaimana",
-    "policySummaryText3": "(ynonym) mengumpulkan, menggunakan, berbagi, dan melindungi informasi pribadi Anda di platform Pubky. Untuk rincian lengkap, silakan baca Kebijakan Privasi yang lengkap.",
+    "policySummaryText2Rich": "Ringkasan ini memberikan gambaran singkat tentang bagaimana {entity} (ynonym) mengumpulkan, menggunakan, berbagi, dan melindungi informasi pribadi Anda di platform Pubky. Untuk rincian lengkap, silakan baca Kebijakan Privasi yang lengkap.",
     "noticeAtCollectionText1": "PESAN DI KOLEKSI",
     "noticeAtCollectionText2": "Kami mengumpulkan, dan dalam 12 bulan terakhir telah dikumpulkan, kategori-kategori informasi dari dan tentang anda: identifier (seperti kunci publik Anda, alamat IP, akun identifikasi dan tombol kriptografi), aktivitas jaringan internet atau serupa (misal informasi perangkat, data log, dan penggunaan informasi) dan komunikasi (dimana Anda menghubungi kami secara langsung). Kami mengumpulkan kategori informasi ini darimu untuk menyediakan layanan kami padamu, menjalankan bisnis kami, berkomunikasi denganmu, dan seperti yang diwajibkan oleh hukum. Kita mungkin telah mengungkapkan setiap kategori informasi pribadi untuk tujuan bisnis seperti yang dijelaskan di bawah ini. Kami belum menerima informasi pribadi dalam 12 bulan terakhir, karena istilah tersebut didefinisikan oleh Undang-Undang Privasi Konsumen California (CCPA) atau Peraturan Perlindungan Data Umum (protection Data). Untuk deskripsi hak-hak anda di bawah CCPA atau GDPR, dan instruksi tentang cara melatih hak-hak anda, silakan lihat bagian Hak Privasi Anda dibawah.",
     "noticeAtCollectionText3": "Kami akan mempertahankan setiap kategori informasi pribadi selama diperlukan untuk tujuan yang dikumpulkan. Periode penahanan ditentukan berdasarkan: (i) durasi hubungan pengguna; (ii) persyaratan legal dan regulasi; (ii) keamanan dan kebutuhan prevensi penipuan, dan (iv) sengketa kewajiban resolusi. Ketika data tidak lagi diperlukan, itu secara aman dihapus atau anonim.",
     "typesOfInformationText1": "JENIS INFORMASI KAMI COLLECT",
     "typesOfInformationText2": "Kami mengumpulkan informasi darimu dan tentangmu. Berikut ini beberapa contoh informasi yang mungkin kita kumpulkan:",
-    "typesOfInformationText3": "Identifair.",
-    "typesOfInformationText4": "Ini termasuk alamat Pubky dan kunci kriptografi.",
-    "typesOfInformationText5": "Nomor telepon.",
-    "typesOfInformationText6": "Kami akan mengumpulkan nomor telepon Anda Anda menyediakan untuk tujuan verifikasi SMS.",
-    "typesOfInformationText7": "Informasi yang Anda ajukan.",
-    "typesOfInformationText8": "Kami mungkin mengumpulkan informasi apapun yang Anda berikan atau menyediakan kepada kami jika Anda menghubungi kami.",
-    "typesOfInformationText9": "Informasi Perangkat.",
-    "typesOfInformationText10": "Misalnya, kita dapat mengumpulkan informasi tentang jenis perangkat yang Anda gunakan untuk mengakses platform kami. Kami juga mungkin mengumpulkan identifikasi perangkat Anda, alamat IP atau sistem operasi bergerak. Berdasarkan alamat IP-mu, kami juga mungkin mengumpulkan informasi yang berhubungan dengan lokasi umummu.",
-    "typesOfInformationText11": "Informasi Pembayaran.",
-    "typesOfInformationText12": "Jika kau memilih verifikasi pembayaran Lightning, kita kumpulkan uang tunai dan tanda waktu transaksi yang terkait dengan pembayaran Lightning.",
-    "typesOfInformationText13": "Informasi Profil.",
-    "typesOfInformationText14": "Kami mungkin mengumpulkan informasi yang Anda berikan ketika membuat profil Anda, seperti nama layar Anda, bio, profile picture, dan link yang Anda pilih untuk berbagi.",
-    "typesOfInformationText15": "Isi Anda Post.",
-    "typesOfInformationText16": "Ini termasuk postingan, jawaban, gambar, video, dan konten lainnya yang Anda ajukan ke Peron.",
-    "typesOfInformationText17": "Koneksi Sosial.",
-    "typesOfInformationText18": "Ini termasuk informasi tentang pengguna yang Anda ikuti, pengguna yang mengikuti Anda, dan pengguna yang telah Anda diamkan.",
-    "typesOfInformationText19": "Bookmarks.",
-    "typesOfInformationText20": "Ini termasuk postingan yang Anda telah bookmark untuk dilihat nanti.",
+    "typesOfInformationText3Rich": "<b>Identifair.</b> Ini termasuk alamat Pubky dan kunci kriptografi.",
+    "typesOfInformationText5Rich": "<b>Nomor telepon.</b> Kami akan mengumpulkan nomor telepon Anda Anda menyediakan untuk tujuan verifikasi SMS.",
+    "typesOfInformationText7Rich": "<b>Informasi yang Anda ajukan.</b> Kami mungkin mengumpulkan informasi apapun yang Anda berikan atau menyediakan kepada kami jika Anda menghubungi kami.",
+    "typesOfInformationText9Rich": "<b>Informasi Perangkat.</b> Misalnya, kita dapat mengumpulkan informasi tentang jenis perangkat yang Anda gunakan untuk mengakses platform kami. Kami juga mungkin mengumpulkan identifikasi perangkat Anda, alamat IP atau sistem operasi bergerak. Berdasarkan alamat IP-mu, kami juga mungkin mengumpulkan informasi yang berhubungan dengan lokasi umummu.",
+    "typesOfInformationText11Rich": "<b>Informasi Pembayaran.</b> Jika kau memilih verifikasi pembayaran Lightning, kita kumpulkan uang tunai dan tanda waktu transaksi yang terkait dengan pembayaran Lightning.",
+    "typesOfInformationText13Rich": "<b>Informasi Profil.</b> Kami mungkin mengumpulkan informasi yang Anda berikan ketika membuat profil Anda, seperti nama layar Anda, bio, profile picture, dan link yang Anda pilih untuk berbagi.",
+    "typesOfInformationText15Rich": "<b>Isi Anda Post.</b> Ini termasuk postingan, jawaban, gambar, video, dan konten lainnya yang Anda ajukan ke Peron.",
+    "typesOfInformationText17Rich": "<b>Koneksi Sosial.</b> Ini termasuk informasi tentang pengguna yang Anda ikuti, pengguna yang mengikuti Anda, dan pengguna yang telah Anda diamkan.",
+    "typesOfInformationText19Rich": "<b>Bookmarks.</b> Ini termasuk postingan yang Anda telah bookmark untuk dilihat nanti.",
     "legalBasisText1": "BASIS LEGAL",
     "legalBasisText2": "Kita harus memiliki dasar hukum yang sah (alasan yang sah) untuk menggunakan informasi Anda, dan data pribadi lebih spesifik. Dasar hukum kita akan menjadi salah satu dari berikut:",
-    "legalBasisText3": "Konsentasi:",
-    "legalBasisText4": "Anda telah setuju untuk kami mengumpulkan data pribadi pribadi pribadi, atau data sensitif, misalnya ketika Anda mencentang kotak untuk menunjukkan persetujuan.",
-    "legalBasisText5": "Menjaga kontrak dan kesepakatan kami denganmu:",
-    "legalBasisText6": "Kita perlu data pribadi tertentu untuk menyediakan layanan kita dan tidak dapat memberikan mereka tanpa data pribadi ini.",
-    "legalBasisText7": "Kewajiban hukum:",
-    "legalBasisText8": "Kadang-kadang, kami memiliki tanggung jawab hukum untuk mengumpulkan dan menyimpan data pribadi Anda (misalnya, di bawah undang-undang anti pencucian uang kita harus memegang informasi tertentu tentang pengguna kita).",
-    "legalBasisText9": "Kepentingan yang sah:",
-    "legalBasisText10": "Kami kadang-kadang mengumpulkan dan menggunakan data pribadi Anda karena kami memiliki alasan yang sah untuk menggunakannya dan ini wajar ketika seimbang terhadap hak asasi manusia Anda dan kebebasan. Di mana kita mengandalkan kepentingan yang sah, minat semacam itu mencakup operasi, mengamankan, dan meningkatkan Peron dan mencegah penipuan.",
-    "legalBasisText11": "Kepentingan publik yang tidak ada habisnya:",
-    "legalBasisText12": "Di mana kami memproses data pribadi Anda, atau data pribadi sensitif Anda (kadang-kadang dikenal sebagai kategori khusus data pribadi di bawah GDPR), untuk mematuhi peraturan pemerintah atau bimbingan, seperti kewajiban kita untuk mencegah penipuan atau mendukung Anda jika Anda menjadi pengguna yang rentan.",
+    "legalBasisText3Rich": "<b>Konsentasi:</b> Anda telah setuju untuk kami mengumpulkan data pribadi pribadi pribadi, atau data sensitif, misalnya ketika Anda mencentang kotak untuk menunjukkan persetujuan.",
+    "legalBasisText5Rich": "<b>Menjaga kontrak dan kesepakatan kami denganmu:</b> Kita perlu data pribadi tertentu untuk menyediakan layanan kita dan tidak dapat memberikan mereka tanpa data pribadi ini.",
+    "legalBasisText7Rich": "<b>Kewajiban hukum:</b> Kadang-kadang, kami memiliki tanggung jawab hukum untuk mengumpulkan dan menyimpan data pribadi Anda (misalnya, di bawah undang-undang anti pencucian uang kita harus memegang informasi tertentu tentang pengguna kita).",
+    "legalBasisText9Rich": "<b>Kepentingan yang sah:</b> Kami kadang-kadang mengumpulkan dan menggunakan data pribadi Anda karena kami memiliki alasan yang sah untuk menggunakannya dan ini wajar ketika seimbang terhadap hak asasi manusia Anda dan kebebasan. Di mana kita mengandalkan kepentingan yang sah, minat semacam itu mencakup operasi, mengamankan, dan meningkatkan Peron dan mencegah penipuan.",
+    "legalBasisText11Rich": "<b>Kepentingan publik yang tidak ada habisnya:</b> Di mana kami memproses data pribadi Anda, atau data pribadi sensitif Anda (kadang-kadang dikenal sebagai kategori khusus data pribadi di bawah GDPR), untuk mematuhi peraturan pemerintah atau bimbingan, seperti kewajiban kita untuk mencegah penipuan atau mendukung Anda jika Anda menjadi pengguna yang rentan.",
     "howWeCollectText1": "BAGAIMANA KITA MENGHUBUNGI INFORMASI ANDA",
     "howWeCollectText2": "Kami mengumpulkan informasi Anda dengan cara yang berbeda. Berikut ini beberapa contoh bagaimana kami bisa mendapatkan informasi Anda.",
-    "howWeCollectText3": "Langsung darimu.",
-    "howWeCollectText4": "Misalnya, ketika Anda membuat profil, posting di Platform, atau menyerahkan penyelidikan kepada kami.",
-    "howWeCollectText5": "Secara diam-diam.",
-    "howWeCollectText6": "Misalnya, sewaktu Anda berkunjung dan menavigasi Platform kami pada perangkat apa pun atau memindai kode QR yang disediakan. Kita juga dapat mengumpulkan informasi tentang pengguna dari waktu ke waktu dan situs web dan perangkat yang berbeda ketika Anda menggunakan Platform.",
-    "howWeCollectText7": "Dari Pesta Ketiga.",
-    "howWeCollectText8": "Kami mungkin menerima informasi tentang Anda dari sumber lain. Misalnya, ini mungkin mencakup informasi yang kita terima dari penyedia layanan verifikasi SMS kami selama proses pendaftaran akun.",
-    "howWeCollectText9": "Dengan Mengkombinasikan Informasi.",
-    "howWeCollectText10": "Kita bisa menggabungkan informasi yang kita kumpulkan secara offline dengan informasi yang kita kumpulkan melalui platform. Kami juga mungkin menggabungkan informasi yang kami kumpulkan tentang Anda dari perangkat berbeda yang Anda gunakan untuk mengakses Platform kami.",
-    "howWeCollectText11": "Analysis yang digunakan privasi, untuk membantu mengoperasikan, mengamankan, dan meningkatkan platform.",
-    "howWeCollectText12": "Kita dapat menggunakan penyedia layanan analisis privasi untuk mengukur penggunaan platform, seperti pandangan halaman, sumber referensi, tipe perangkat, dan kecenderungan penggunaan umum. Layanan tersebut beroperasi tanpa iklan cookie atau cross-site pelacakan.",
+    "howWeCollectText3Rich": "<b>Langsung darimu.</b> Misalnya, ketika Anda membuat profil, posting di Platform, atau menyerahkan penyelidikan kepada kami.",
+    "howWeCollectText5Rich": "<b>Secara diam-diam.</b> Misalnya, sewaktu Anda berkunjung dan menavigasi Platform kami pada perangkat apa pun atau memindai kode QR yang disediakan. Kita juga dapat mengumpulkan informasi tentang pengguna dari waktu ke waktu dan situs web dan perangkat yang berbeda ketika Anda menggunakan Platform.",
+    "howWeCollectText7Rich": "<b>Dari Pesta Ketiga.</b> Kami mungkin menerima informasi tentang Anda dari sumber lain. Misalnya, ini mungkin mencakup informasi yang kita terima dari penyedia layanan verifikasi SMS kami selama proses pendaftaran akun.",
+    "howWeCollectText9Rich": "<b>Dengan Mengkombinasikan Informasi.</b> Kita bisa menggabungkan informasi yang kita kumpulkan secara offline dengan informasi yang kita kumpulkan melalui platform. Kami juga mungkin menggabungkan informasi yang kami kumpulkan tentang Anda dari perangkat berbeda yang Anda gunakan untuk mengakses Platform kami.",
+    "howWeCollectText11Rich": "<b>Analysis yang digunakan privasi, untuk membantu mengoperasikan, mengamankan, dan meningkatkan platform.</b> Kita dapat menggunakan penyedia layanan analisis privasi untuk mengukur penggunaan platform, seperti pandangan halaman, sumber referensi, tipe perangkat, dan kecenderungan penggunaan umum. Layanan tersebut beroperasi tanpa iklan cookie atau cross-site pelacakan.",
     "howWeUseText1": "BAGAIMANA KITA MENGGUNAKAN INFORMASI ANDA",
     "howWeUseText2": "Contoh bagaimana kita dapat menggunakan informasi Anda antara lain:",
-    "howWeUseText3": "Untuk Menjalankan dan Meningkatkan Peron kami dan Bisnis.",
-    "howWeUseText4": "Kami mungkin menggunakan informasimu untuk mengoperasikan dan meningkatkan platform. Kami juga mungkin menggunakan informasimu untuk memberikan informasi tentang bisnis kami.",
-    "howWeUseText5": "Untuk menjawab permohonanmu atau Pertanyaan.",
-    "howWeUseText6": "Hal ini mungkin mencakup menanggapi tanggapan Anda.",
-    "howWeUseText7": "Untuk Keamanan dan Tujuan Pencegahan Penipuan.",
-    "howWeUseText8": "Ini termasuk melindungi perusahaan dan konsumen yang menggunakan produk dan jasa kami. Ini juga termasuk melindungi platform kami.",
-    "howWeUseText9": "Sebagaimana Kami telah menetapkan atas Diri-Mu, dan telah mewajibkan kepadamu sekalian berlaku adil.",
-    "howWeUseText10": "Ini termasuk menggunakan data Anda sebagaimana diperlukan untuk mematuhi dengan peraturan yang berlaku atau deteksi penipuan.",
+    "howWeUseText3Rich": "<b>Untuk Menjalankan dan Meningkatkan Peron kami dan Bisnis.</b> Kami mungkin menggunakan informasimu untuk mengoperasikan dan meningkatkan platform. Kami juga mungkin menggunakan informasimu untuk memberikan informasi tentang bisnis kami.",
+    "howWeUseText5Rich": "<b>Untuk menjawab permohonanmu atau Pertanyaan.</b> Hal ini mungkin mencakup menanggapi tanggapan Anda.",
+    "howWeUseText7Rich": "<b>Untuk Keamanan dan Tujuan Pencegahan Penipuan.</b> Ini termasuk melindungi perusahaan dan konsumen yang menggunakan produk dan jasa kami. Ini juga termasuk melindungi platform kami.",
+    "howWeUseText9Rich": "<b>Sebagaimana Kami telah menetapkan atas Diri-Mu, dan telah mewajibkan kepadamu sekalian berlaku adil.</b> Ini termasuk menggunakan data Anda sebagaimana diperlukan untuk mematuhi dengan peraturan yang berlaku atau deteksi penipuan.",
     "howWeUseText11": "Seperti yang diminta atau Disutradarai oleh Anda.",
     "humanVerificationText1": "PERCAKAPAN MANUSIA",
     "humanVerificationText2": "Untuk mencegah spam dan memverifikasi Anda bukan robot, kami menawarkan pilihan verifikasi berikut:",
@@ -1399,64 +1369,39 @@
     "localStorageText9": "Data ini tetap pada perangkat Anda dan sinkronisasi dengan server kami ketika Anda online. Anda dapat membersihkan data ini melalui pengaturan peramban anda.",
     "howWeShareText1": "BAGAIMANA KITA MEMBHABISKAN INFORMASI ANDA",
     "howWeShareText2": "Kami mungkin berbagi informasi Anda dengan cara-cara berikut:",
-    "howWeShareText3": "Internal.",
-    "howWeShareText4": "Kami dapat berbagi informasi Anda dengan orangtua kami, anak perusahaan, dan afiliasi entitas.",
-    "howWeShareText5": "Bersama Penyedia Pelayanan Kami.",
-    "howWeShareText6": "Kami dapat berbagi informasi Anda dengan pihak ketiga yang melakukan layanan atas nama kami. Misalnya, ini mungkin mencakup perusahaan - perusahaan yang mengirimkan email demi kepentingan kita, membantu kami menjalankan Peron kami, atau menyediakan layanan keamanan dan verifikasi identitas.",
-    "howWeShareText7": "Di Platform.",
-    "howWeShareText8": "Jika Anda memilih untuk membuat posting di Platform, apa pun yang Anda posting akan diposting publik pada platform dan terlihat oleh pengguna lain. Selain itu, karena sifat destrukralisasi dari Platform, informasi apapun yang Anda unggah ke Peron dapat disediakan pada server yang disediakan oleh pengguna platform lainnya.",
-    "howWeShareText9": "Dengan setiap Mahkota untuk Semua atau Bagian dari Bisnis Kami.",
-    "howWeShareText10": "Misalnya, jika kita bergabung dengan, diperoleh oleh, atau menjual bagian dari bisnis kita ke entitas lain. Hal ini mungkin mencakup penjualan aset, reorganisasi perusahaan atau perubahan kontrol lainnya.",
-    "howWeShareText11": "Untuk Selaras dengan Hukum atau Melindungi Diri Sendiri.",
-    "howWeShareText12": "Misalnya, hal ini bisa mencakup menanggapi perintah pengadilan atau surat perintah pengadilan. Itu juga bisa mencakup membagikan informasi jika sebuah lembaga pemerintah atau badan penyelidik meminta. Kita mungkin berbagi informasi ketika kita menyelidiki penipuan potensial.",
+    "howWeShareText3Rich": "<b>Internal.</b> Kami dapat berbagi informasi Anda dengan orangtua kami, anak perusahaan, dan afiliasi entitas.",
+    "howWeShareText5Rich": "<b>Bersama Penyedia Pelayanan Kami.</b> Kami dapat berbagi informasi Anda dengan pihak ketiga yang melakukan layanan atas nama kami. Misalnya, ini mungkin mencakup perusahaan - perusahaan yang mengirimkan email demi kepentingan kita, membantu kami menjalankan Peron kami, atau menyediakan layanan keamanan dan verifikasi identitas.",
+    "howWeShareText7Rich": "<b>Di Platform.</b> Jika Anda memilih untuk membuat posting di Platform, apa pun yang Anda posting akan diposting publik pada platform dan terlihat oleh pengguna lain. Selain itu, karena sifat destrukralisasi dari Platform, informasi apapun yang Anda unggah ke Peron dapat disediakan pada server yang disediakan oleh pengguna platform lainnya.",
+    "howWeShareText9Rich": "<b>Dengan setiap Mahkota untuk Semua atau Bagian dari Bisnis Kami.</b> Misalnya, jika kita bergabung dengan, diperoleh oleh, atau menjual bagian dari bisnis kita ke entitas lain. Hal ini mungkin mencakup penjualan aset, reorganisasi perusahaan atau perubahan kontrol lainnya.",
+    "howWeShareText11Rich": "<b>Untuk Selaras dengan Hukum atau Melindungi Diri Sendiri.</b> Misalnya, hal ini bisa mencakup menanggapi perintah pengadilan atau surat perintah pengadilan. Itu juga bisa mencakup membagikan informasi jika sebuah lembaga pemerintah atau badan penyelidik meminta. Kita mungkin berbagi informasi ketika kita menyelidiki penipuan potensial.",
     "howWeShareText13": "Untuk Alasan Lain Kami Bisa Jelaskan kepada Anda.",
     "childrenText1": "ANAK - ANAK DI BAWAH 18",
-    "childrenText2": "Platform dimana kebijakan ini berada dimaksudkan untuk orang dewasa. Kami tidak tahu mengumpulkan data yang dapat diidentifikasi secara pribadi dari orang - orang di bawah usia 18, dan berupayalah untuk mematuhi ketentuan COPPA (The ChildrenNegery Privacy Act) daring. Jika kau orang tua atau wali sah dan berpikir anakmu dibawah 18 tahun telah memberikan informasi, tolong hubungi kami di",
-    "childrenText3": ". Anda juga dapat menulis kepada kami di alamat yang terdaftar pada akhir kebijakan situs ini. Silakan tandai permintaan informasi åCOPA.",
-    "childrenText4": "sini",
+    "childrenText2Rich": "Platform dimana kebijakan ini berada dimaksudkan untuk orang dewasa. Kami tidak tahu mengumpulkan data yang dapat diidentifikasi secara pribadi dari orang - orang di bawah usia 18, dan berupayalah untuk mematuhi ketentuan COPPA (The ChildrenNegery Privacy Act) daring. Jika kau orang tua atau wali sah dan berpikir anakmu dibawah 18 tahun telah memberikan informasi, tolong hubungi kami di <email>privacy@synonym.to</email>. Anda juga dapat menulis kepada kami di alamat yang terdaftar pada akhir kebijakan situs ini. Silakan tandai permintaan informasi åCOPA. <link>sini</link>.",
     "choicesText1": "MEMILIH MENGHASILKAN INFORMASI ANDA",
     "choicesText2": "Kau punya pilihan tertentu tentang bagaimana kami menggunakan informasimu. Pilihan tertentu yang Anda buat adalah peramban dan perangkat spesifik.",
     "smsMessagesText1": "Pesan SMS",
     "smsMessagesText2": "Kami akan mengirimkan SMS untuk memastikan identitasmu sebagai bagian dari proses pembuatan rekening. Perhatikan bahwa pesan dan tingkat data dapat diterapkan. Frekuensi pesan mungkin bervariasi. Anda mungkin menjawab jika Anda membutuhkan bantuan atau ÁSTOP • untuk berhenti menerima SMS. Jika Anda memilih keluar, kami dapat mengirimkan pesan SMS konfirmasi untuk mengakui permintaan Anda. Kami tidak menjual atau berbagi nomor telepon pihak ketiga untuk tujuan pemasaran mereka sendiri.",
     "cookiesText1": "Cookies & Technologies Pelacakan Lainnya",
-    "cookiesText2": "Cookies:",
-    "cookiesText3": "Kue-kue tidak penting digunakan hanya di mana diizinkan oleh hukum yang berlaku dan, di mana diperlukan, dengan persetujuan Anda. Kau boleh menarik persetujuan setiap saat. Untuk informasi lebih lanjut tentang bagaimana mengontrol kue peramban,",
-    "cookiesText4": "klik di sini",
-    "cookiesText5": ". Perhatikan bahwa menghapus atau memblokir kue dapat mempengaruhi pengalaman Anda di situs kami, karena beberapa fitur mungkin tidak tersedia. Pilihan tertentu yang Anda pilih adalah peramban dan perangkat spesifik.",
+    "cookiesText2Rich": "<b>Cookies:</b> Kue-kue tidak penting digunakan hanya di mana diizinkan oleh hukum yang berlaku dan, di mana diperlukan, dengan persetujuan Anda. Kau boleh menarik persetujuan setiap saat. Untuk informasi lebih lanjut tentang bagaimana mengontrol kue peramban, <link>klik di sini</link>. Perhatikan bahwa menghapus atau memblokir kue dapat mempengaruhi pengalaman Anda di situs kami, karena beberapa fitur mungkin tidak tersedia. Pilihan tertentu yang Anda pilih adalah peramban dan perangkat spesifik.",
     "doNotTrackText1": "Kebijakan Kami Tidak Melacak",
-    "doNotTrackText2": "Beberapa peramban memiliki ådo tidak melacak fitur yang memungkinkan Anda untuk memberitahu sebuah situs web agar tidak melacak Anda. Fitur ini tidak semua seragam. Kami tidak menanggapi sinyal tersebut.",
-    "doNotTrackText3": "Jika Anda memblokir kue, fitur tertentu di situs kami mungkin tidak bekerja. Jika Anda memblokir atau menolak cookie, tidak semua pelacakan yang dijelaskan di sini akan berhenti.",
+    "doNotTrackText2Rich": "<b>Beberapa peramban memiliki ådo tidak melacak fitur yang memungkinkan Anda untuk memberitahu sebuah situs web agar tidak melacak Anda. Fitur ini tidak semua seragam. Kami tidak menanggapi sinyal tersebut.</b> Jika Anda memblokir kue, fitur tertentu di situs kami mungkin tidak bekerja. Jika Anda memblokir atau menolak cookie, tidak semua pelacakan yang dijelaskan di sini akan berhenti.",
     "doNotTrackText4": "Pilihan yang Anda pilih adalah peramban dan perangkat spesifik.",
     "yourPrivacyRightsText1": "HAK PRIVASI ANDA",
     "yourPrivacyRightsText2": "Berdasarkan keadaan atau tempat tinggal Anda, Anda mungkin memiliki hak - hak yang tertera di bawah ini sehubungan dengan informasi pribadi yang kami pertahankan tentang Anda. Kita mungkin mengambil langkah-langkah untuk memverifikasi identitas Anda, sebagaimana diperbolehkan atau dituntut di bawah hukum yang berlaku, sebelum kita memproses permintaan Anda. Verifikasi mungkin termasuk meminta Anda untuk memberikan informasi tentang diri Anda bahwa kita dapat cocok melawan informasi sudah dalam kepemilikan kami.",
-    "yourPrivacyRightsText3": "Perhatikan.",
-    "yourPrivacyRightsText4": "Ini berarti bahwa Anda dapat meminta agar kami mengungkapkan informasi pribadi apa yang telah kami kumpulkan tentang Anda, termasuk kategori informasi pribadi, kategori sumber-sumber dari mana informasi pribadi dikumpulkan, bisnis atau tujuan komersial untuk mengumpulkan, menjual, atau berbagi informasi pribadi, kategori pihak ketiga yang telah kami ungkapkan informasi pribadi, dan potongan spesifik informasi pribadi yang kami kumpulkan tentang Anda.",
-    "yourPrivacyRightsText5": "Akses.",
-    "yourPrivacyRightsText6": "Ini berarti bahwa Anda memiliki hak untuk mengakses data pribadi Anda. Hal ini memungkinkan Anda untuk menerima salinan data pribadi yang kami simpan tentang Anda dan memeriksa bahwa kita sedang memprosesnya secara resmi.",
-    "yourPrivacyRightsText7": "Penghapusan.",
-    "yourPrivacyRightsText8": "Ini berarti bahwa Anda dapat meminta kami menghapus informasi pribadi tentang Anda yang telah kami kumpulkan dari Anda. Namun, perhatikan bahwa kita mungkin tidak selalu dapat memenuhi permintaan Anda untuk menghapus alasan - alasan hukum tertentu yang akan diberitahukan kepada Anda, jika bisa diterapkan, pada saat permintaan Anda.",
-    "yourPrivacyRightsText9": "Koreksi.",
-    "yourPrivacyRightsText10": "Ini berarti Anda dapat memperbaiki informasi pribadi yang tidak akurat yang kami pertahankan tentang Anda.",
-    "yourPrivacyRightsText11": "Memusnahkan.",
-    "yourPrivacyRightsText12": "Ini berarti bahwa Anda memiliki hak untuk dilupakan.",
-    "yourPrivacyRightsText13": "Objek ke Pemrosesan Spesifik.",
-    "yourPrivacyRightsText14": "Ini berarti bahwa Anda mungkin keberatan untuk memproses informasi pribadi Anda di mana kita mengandalkan minat yang sah (atau pihak ketiga) dan ada sesuatu tentang situasi tertentu Anda yang membuat Anda ingin objek untuk memproses di tanah ini karena Anda merasa itu berdampak pada hak fundamental Anda dan kebebasan. Dalam beberapa kasus, kita mungkin menunjukkan bahwa kita memiliki alasan yang sah menarik untuk memproses informasi Anda yang menimpa hak dan kebebasan Anda.",
-    "yourPrivacyRightsText15": "Batasi Proses.",
-    "yourPrivacyRightsText16": "Ini berarti Anda mungkin membatasi pemrosesan informasi pribadi Anda.",
-    "yourPrivacyRightsText17": "Mundur Consent.",
-    "yourPrivacyRightsText18": "Di mana kita mengandalkan persetujuan untuk memproses informasi pribadi Anda, Anda dapat menarik persetujuan yang setiap saat. Namun, ini tidak akan mempengaruhi hukum proses apapun dilakukan sebelum Anda menarik kembali persetujuan Anda. Jika kau menarik persetujuanmu, kami mungkin tidak bisa menyediakan produk atau jasa tertentu untukmu. Kami akan menghisab kalian pada hari kiamat, hai jin dan manusia.",
-    "yourPrivacyRightsText19": "Batasi Penggunaan atau Keterbukaan Informasi Pribadi yang Sensitif.",
-    "yourPrivacyRightsText20": "CCPA menyediakan hak bagi konsumen untuk meminta agar bisnis membatasi penggunaan atau pengungkapan informasi pribadi mereka yang sensitif. Dalam operasi bisnis normal kami, kami tidak memproses informasi pribadi sensitif sebagai istilah yang didefinisikan di bawah CCPA. Tolong jangan kirimkan informasi ini kepada kami.",
-    "yourPrivacyRightsText21": "Teropt-Out dari Penjualan atau Berbagi Informasi Pribadi.",
-    "yourPrivacyRightsText22": "Anda mungkin berhak memilih dari Ásale atau berbagi informasi pribadi dengan pihak ketiga untuk tujuan pemasaran silang kontekstual.",
-    "yourPrivacyRightsText23": "Kita tidak tahu dengan pasti atau ▪berbagi informasi pribadi, termasuk informasi pribadi apa pun yang berkaitan dengan konsumen di bawah usia 16 tahun, karena kita memahami istilah - istilah tersebut untuk didefinisikan di bawah hukum yang berlaku.",
-    "yourPrivacyRightsText24": "Keluhan.",
-    "yourPrivacyRightsText25": "Kau berhak mengajukan keluhan dengan otoritas pengawas yang relevan.",
+    "yourPrivacyRightsText3Rich": "<b>Perhatikan.</b> Ini berarti bahwa Anda dapat meminta agar kami mengungkapkan informasi pribadi apa yang telah kami kumpulkan tentang Anda, termasuk kategori informasi pribadi, kategori sumber-sumber dari mana informasi pribadi dikumpulkan, bisnis atau tujuan komersial untuk mengumpulkan, menjual, atau berbagi informasi pribadi, kategori pihak ketiga yang telah kami ungkapkan informasi pribadi, dan potongan spesifik informasi pribadi yang kami kumpulkan tentang Anda.",
+    "yourPrivacyRightsText5Rich": "<b>Akses.</b> Ini berarti bahwa Anda memiliki hak untuk mengakses data pribadi Anda. Hal ini memungkinkan Anda untuk menerima salinan data pribadi yang kami simpan tentang Anda dan memeriksa bahwa kita sedang memprosesnya secara resmi.",
+    "yourPrivacyRightsText7Rich": "<b>Penghapusan.</b> Ini berarti bahwa Anda dapat meminta kami menghapus informasi pribadi tentang Anda yang telah kami kumpulkan dari Anda. Namun, perhatikan bahwa kita mungkin tidak selalu dapat memenuhi permintaan Anda untuk menghapus alasan - alasan hukum tertentu yang akan diberitahukan kepada Anda, jika bisa diterapkan, pada saat permintaan Anda.",
+    "yourPrivacyRightsText9Rich": "<b>Koreksi.</b> Ini berarti Anda dapat memperbaiki informasi pribadi yang tidak akurat yang kami pertahankan tentang Anda.",
+    "yourPrivacyRightsText11Rich": "<b>Memusnahkan.</b> Ini berarti bahwa Anda memiliki hak untuk dilupakan.",
+    "yourPrivacyRightsText13Rich": "<b>Objek ke Pemrosesan Spesifik.</b> Ini berarti bahwa Anda mungkin keberatan untuk memproses informasi pribadi Anda di mana kita mengandalkan minat yang sah (atau pihak ketiga) dan ada sesuatu tentang situasi tertentu Anda yang membuat Anda ingin objek untuk memproses di tanah ini karena Anda merasa itu berdampak pada hak fundamental Anda dan kebebasan. Dalam beberapa kasus, kita mungkin menunjukkan bahwa kita memiliki alasan yang sah menarik untuk memproses informasi Anda yang menimpa hak dan kebebasan Anda.",
+    "yourPrivacyRightsText15Rich": "<b>Batasi Proses.</b> Ini berarti Anda mungkin membatasi pemrosesan informasi pribadi Anda.",
+    "yourPrivacyRightsText17Rich": "<b>Mundur Consent.</b> Di mana kita mengandalkan persetujuan untuk memproses informasi pribadi Anda, Anda dapat menarik persetujuan yang setiap saat. Namun, ini tidak akan mempengaruhi hukum proses apapun dilakukan sebelum Anda menarik kembali persetujuan Anda. Jika kau menarik persetujuanmu, kami mungkin tidak bisa menyediakan produk atau jasa tertentu untukmu. Kami akan menghisab kalian pada hari kiamat, hai jin dan manusia.",
+    "yourPrivacyRightsText19Rich": "<b>Batasi Penggunaan atau Keterbukaan Informasi Pribadi yang Sensitif.</b> CCPA menyediakan hak bagi konsumen untuk meminta agar bisnis membatasi penggunaan atau pengungkapan informasi pribadi mereka yang sensitif. Dalam operasi bisnis normal kami, kami tidak memproses informasi pribadi sensitif sebagai istilah yang didefinisikan di bawah CCPA. Tolong jangan kirimkan informasi ini kepada kami.",
+    "yourPrivacyRightsText21Rich": "<b>Teropt-Out dari Penjualan atau Berbagi Informasi Pribadi.</b> Anda mungkin berhak memilih dari Ásale atau berbagi informasi pribadi dengan pihak ketiga untuk tujuan pemasaran silang kontekstual. <b>Kita tidak tahu dengan pasti atau ▪berbagi informasi pribadi, termasuk informasi pribadi apa pun yang berkaitan dengan konsumen di bawah usia 16 tahun, karena kita memahami istilah - istilah tersebut untuk didefinisikan di bawah hukum yang berlaku.</b>",
+    "yourPrivacyRightsText24Rich": "<b>Keluhan.</b> Kau berhak mengajukan keluhan dengan otoritas pengawas yang relevan.",
     "yourPrivacyRightsText26": "Agen yang anda berwenang untuk bertindak atas nama anda juga mungkin akan mengajukan permintaan seperti yang diinstruksikan di bawah ini. Agen juga harus memberikan bukti bahwa mereka memiliki izin tertulis Anda untuk mengirimkan permintaan atas nama Anda. Jika kami tidak dapat memverifikasi keaslian permintaan, kami mungkin meminta Anda untuk informasi lebih lanjut atau mungkin menolak permintaan tersebut.",
     "yourPrivacyRightsText27": "Sinonim atau penyedia pihak ketiga mungkin menggunakan model belajar mesin atau teknologi pengambilan keputusan otomatis (NembadMT) untuk melakukan deteksi penipuan dan bloking, yang dapat membatasi subjek data-- akses ke produk, layanan, dan fitur yang tersedia melalui platform Pubky. Subjek data memiliki hak untuk mendapatkan intervensi manusia untuk mengungkapkan sudut pandang mereka dan kontes ADMT tersebut.",
-    "yourPrivacyRightsText28": "Individu yang ingin melatih hak-hak mereka seperti yang disediakan di bagian ini, termasuk mengirimkan permintaan untuk memilih atau mengakses informasi tentang penggunaan ADMT, dapat menghubungi kita di",
-    "yourPrivacyRightsText29": ". Silakan masukkan nama, kunci publik, dan alamat email, dan tunjukkan Anda membuat permintaan ▪Privacy Rights å. Jika kami menolak permintaan hakmu dan kau ingin mengajukan banding, kau bisa menghubungi kami lagi di",
-    "yourPrivacyRightsText30": ". Selain itu, Anda dapat menghapus akun atau data yang terkait dengan sayan Anda kapan saja dengan mengunjungi dashboard dalam aplikasi Pubky.",
+    "yourPrivacyRightsText28Rich": "Individu yang ingin melatih hak-hak mereka seperti yang disediakan di bagian ini, termasuk mengirimkan permintaan untuk memilih atau mengakses informasi tentang penggunaan ADMT, dapat menghubungi kita di <email>privacy@synonym.to</email>. Silakan masukkan nama, kunci publik, dan alamat email, dan tunjukkan Anda membuat permintaan ▪Privacy Rights å. Jika kami menolak permintaan hakmu dan kau ingin mengajukan banding, kau bisa menghubungi kami lagi di<email> privacy@synonym.to</email>. Selain itu, Anda dapat menghapus akun atau data yang terkait dengan sayan Anda kapan saja dengan mengunjungi dashboard dalam aplikasi Pubky.",
     "yourPrivacyRightsText31": "Jika Anda ingin melaporkan keluhan atau jika Anda merasa bahwa kami belum menyampaikan kekhawatiran Anda dengan cara yang memuaskan, Anda dapat menghubungi wewenang pengawas negara Anda atau negeri.",
     "securityText1": "KEAMANAN",
     "securityText2": "Internet tidak 100% aman. Kami tidak bisa menjanjikan bahwa Anda menggunakan platform kami akan benar-benar aman. Kami menganjurkan Anda untuk berhati - hati sewaktu menggunakan Internet. Sementara kita menggunakan cara yang masuk akal untuk menjaga informasi pribadi di bawah kendali kita, karena sifat terdesentralisasi dari Platform, informasi apapun yang Anda upload ke Platform dapat dibagi di lokasi yang berbeda dan server yang berbeda. Ini mungkin termasuk server yang tidak dikendalikan atau dipelihara oleh Sinonim.",
@@ -1467,9 +1412,10 @@
     "linksText2": "Platform kami mungkin berisi link ke pihak ketiga lainnya situs atau platform yang tidak diatur oleh Kebijakan ini. Jika Anda mengklik link ke situs pihak ketiga, Anda akan dibawa ke situs yang tidak kami kendalikan. Kami tidak bertanggung jawab untuk praktek privasi digunakan oleh pihak ketiga situs. Kami menyarankan agar Anda membaca kebijakan privasi situs tersebut dengan hati-hati.",
     "linksText3": "Saat Anda melihat posting yang berisi tautan ke media video atau sosial, peramban Anda dapat memuat konten yang tertanam langsung dari layanan tersebut (mis. YouTube, Twitter/X, Vimeo). Layanan tersebut dapat mengumpulkan informasi sesuai dengan kebijakan privasi mereka sendiri.",
     "contactText1": "CARA MENONTAKAN KITA",
-    "contactText2": "Jika Anda memiliki pertanyaan, komentar atau keprihatinan terhadap praktek privasi kami atau Kebijakan ini, atau ingin memperbarui informasi Anda, silakan hubungi kami di",
+    "contactText2Rich": "Jika Anda memiliki pertanyaan, komentar atau keprihatinan terhadap praktek privasi kami atau Kebijakan ini, atau ingin memperbarui informasi Anda, silakan hubungi kami di <email>privacy@synonym.to</email>.",
     "changesText1": "PERUBAHAN DI POLISI",
-    "changesText2": "Dari waktu ke waktu, kita mungkin mengubah kebijakan kita. Kami akan memberitahu Anda tentang perubahan materi Kebijakan kami sebagaimana diwajibkan oleh hukum. Kami juga akan mengirim salinan terbaru di platform kami. Tolong periksa peron kami secara berkala untuk pemutakhiran."
+    "changesText2": "Dari waktu ke waktu, kita mungkin mengubah kebijakan kita. Kami akan memberitahu Anda tentang perubahan materi Kebijakan kami sebagaimana diwajibkan oleh hukum. Kami juga akan mengirim salinan terbaru di platform kami. Tolong periksa peron kami secara berkala untuk pemutakhiran.",
+    "privacyTitle": "Kebijakan <accent>privasi</accent>"
   },
   "ProfileFollowers": {
     "followers": "Pengikut"
@@ -1517,7 +1463,7 @@
     "accept": "Terima",
     "close": "Tutup",
     "pubkyPulseAnalytics": "Analysis Pulsa Pubky",
-    "consentDescriptionTurnOffAnytimeToWithdrawConsent": "{CONSENT_DESCRIPTION} Matikan kapan saja untuk menarik persetujuan di browser ini."
+    "consentDescriptionTurnOffAnytimeToWithdrawConsent": "{CONSENT_DESCRIPTION} Anda dapat menonaktifkan opsi ini kapan saja untuk menarik persetujuan di browser ini."
   },
   "QuickReply": {
     "dropFilesHere": "Jatuhkan berkas di sini"
@@ -1546,7 +1492,7 @@
     "failedToLoadPeoplePleaseTryAgain": "Gagal memuat orang. Silakan coba lagi.",
     "people": "Orang",
     "seeAll": "Lihat semua",
-    "showMore": "Tampilkan lebih"
+    "showMore": "Tampilkan lebih banyak"
   },
   "SessionUpgradePanel": {
     "use": "Gunakan",
@@ -1558,10 +1504,10 @@
     "couldNotCopyToClipboard": "Tak bisa menyalin ke papan klip",
     "reloadAuthorizationQrCode": "Muat ulang kode otorisasi QR",
     "copyAuthorizationLink": "Salin taut otorisasi",
-    "openingPubkyRing": "Membuka Cincin Pubky...",
+    "openingPubkyRing": "Membuka Pubky Ring…",
     "generating": "Menjangkitkan...",
     "clickToReload": "Klik untuk memuat ulang",
-    "continueWithPubkyRing": "Lanjutkan dengan Cincin Pubky",
+    "continueWithPubkyRing": "Lanjutkan dengan Pubky Ring",
     "openingBitkit": "Membuka Bitkit...",
     "continueWithBitkit": "Lanjutkan dengan Bitkit"
   },
@@ -1634,27 +1580,26 @@
     "shopIsTemporarilyUnavailableItWillReopenAutomatically": "Toko sementara tidak tersedia. Ini akan terbuka kembali secara otomatis ketika koneksi dipulihkan."
   },
   "SignIn": {
-    "openingPubkyRing": "Membuka Cincin Pubky...",
+    "openingPubkyRing": "Membuka Pubky Ring…",
     "generating": "Menjangkitkan...",
     "clickToReload": "Klik untuk memuat ulang",
-    "continueWithPubkyRing": "Lanjutkan dengan Cincin Pubky",
+    "continueWithPubkyRing": "Lanjutkan dengan Pubky Ring",
     "openingBitkit": "Membuka Bitkit...",
     "continueWithBitkit": "Lanjutkan dengan Bitkit",
     "limePubkyKeyringRepresentingKeysYouControl": "Keyring Lime Pubky yang mewakili kunci yang Anda kendalikan",
-    "scanWith": "Pindai dengan",
     "pubkyRing": "Pubky Ring",
-    "or": "atau",
-    "bitkit": "Bitkit",
     "pubkyRingPhoneScanningAQrCode": "Telepon Pubky Ring memindai kode QR",
-    "haveARecoveryPhraseOrEncryptedFileImport": "Memiliki frase pemulihan atau file terenkripsi? Impor ke",
-    "toSignInSecurely": "untuk menandatangani dengan aman.",
-    "signInTo": "Masuk ke",
-    "pubky": "Pubky.",
     "chooseYourPreferredMethodToSignIn": "Pilih metode yang Anda sukai untuk mendaftar.",
-    "authorizeWith": "Otorisasikan dengan",
-    "toSignIn": "untuk mendaftar.",
-    "signingIn": "Mendaftar masuk.",
-    "pleaseWaitWhileYourPubkyExperienceLoads": "Harap tunggu sementara Anda Pengalaman Pubky beban."
+    "signingIn": "Sedang masuk…",
+    "pleaseWaitWhileYourPubkyExperienceLoads": "Tunggu sebentar, Pubky sedang dimuat.",
+    "signInTitle": "Masuk ke <brand>Pubky.</brand>",
+    "authorizeWithSigners": "Untuk masuk, izinkan akses melalui <ring>Pubky Ring</ring> atau <bitkit>Bitkit</bitkit>.",
+    "scanWithSigners": "Pindai kode dengan <ring>Pubky Ring</ring> atau <bitkit>Bitkit</bitkit>.",
+    "importRecoveryForSignIn": "Punya frasa pemulihan atau file terenkripsi? Impor frasa atau file tersebut ke <ring>Pubky Ring</ring> agar Anda dapat masuk dengan aman.",
+    "profileChecked": "Memverifikasi akun",
+    "bootstrapFetched": "Memuat data Anda",
+    "dataPersisted": "Menyiapkan linimasa Anda",
+    "homeserverSynced": "Menyinkronkan pengaturan"
   },
   "SinglePostContent": {
     "replies": "Balasan"
@@ -1685,31 +1630,14 @@
     "selectTopicsToGetSuggestionsOnWhoTo": "Pilih topik untuk mendapatkan saran tentang siapa yang harus diikuti."
   },
   "TermsOfService": {
-    "termsOf": "Syarat dari",
-    "service": "Layanan",
     "termsAndConditionsText1": "SENAI DAN KONDISI",
     "termsAndConditionsText2": "Terima kasih telah menggunakan platform Pubky dan produk, layanan dan fitur yang kami sediakan untuk Anda sebagai bagian dari platform, termasuk Pubky App and Pubky Shop (secara kolektif, \"Platform\"). Istilah dan kondisi yang ditetapkan di bawah ini (sebagai diperbarui dan diubah dari waktu ke waktu, dan secara kolektif dengan Kebijakan Privasi dan bahan-bahan lain secara eksplisit dimasukkan oleh kami, \"Terms\" ini) mengatur akses Anda untuk dan penggunaan platform.",
     "termsAndConditionsText3": "Harap perhatikan pernyataan AMPRIASI SEKALINYA DENGAN HATI - HATI SEHAT, AS IT AKAN MEMPERTAHANKAN SEMUA ORANG UNTUK MENERIMA DI BAISAN INDVIDAL SEPANJANG FINAL DAN BINALKAN ARBITRASI DAN UNTUK MERUSAK APAPUN BERASASI OR KELAS ATAU KELAS DALAM TERKUS DAN REPRESENTASI. Dengan menggunakan keterangan, kau secara tepat menyimpulkan bahwa kau telah membaca dan memahami semua bagian dari penyelidikan ini dan telah mengambil waktu untuk menyelesaikan keputusan penting ini.",
     "termsAndConditionsText4": "Ini adalah bagian dari kesepakatan yang sah. Dengan mengakses, mendengung atau menggunakan PATFORM, kau setuju untuk menerima ini dan setuju untuk bergabung dengan mereka. Jika kau tidak setuju untuk dikomunikasikan dengan ini atau dokumen lain yang diterima, kau harus menolak akses atau gunakan PATFORM. Jika kau menggunakan PATFORM tentang BEHALF orang lain atau ENITY , kau merasa bahwa kau memiliki hak untuk bertindak pada seseorang atau barang-barang, dan itu seperti orang atau alasan yang menerima hal ini.",
     "introductionText1": "INTRODUKSI",
-    "introductionText2": "Untuk membantu pemahaman Anda tentang Term ini, kami telah memasukkan, dalam teks miring, sebuah paragraf pengantar ke setiap bagian. Perkenalan ini hendaknya tidak dipandang sebagai pengganti untuk membaca teks lengkap dan memenuhi syarat oleh teks secara penuh. Jika kau ragu dengan arti dari \"Terms\" ini, tolong hubungi kami.",
-    "introductionText3": "Sebelum kau menggunakan platform. Setiap keputusan untuk menggunakan Platform harus didasarkan pada pertimbangan dari Istilah ini secara keseluruhan.",
+    "introductionText2Rich": "Untuk membantu pemahaman Anda tentang Term ini, kami telah memasukkan, dalam teks miring, sebuah paragraf pengantar ke setiap bagian. Perkenalan ini hendaknya tidak dipandang sebagai pengganti untuk membaca teks lengkap dan memenuhi syarat oleh teks secara penuh. Jika kau ragu dengan arti dari \"Terms\" ini, tolong hubungi kami. <email>info@synonym.to</email> Sebelum kau menggunakan platform. Setiap keputusan untuk menggunakan Platform harus didasarkan pada pertimbangan dari Istilah ini secara keseluruhan.",
     "introductionText4": "Bagian ini memperkenalkan Sinonim dan Syarat-syarat ini.",
-    "introductionText5": "Istilah ini merupakan seluruh kesepakatan dan pemahaman dengan akses atau penggunaan apapun atau semua platform dan cara apapun untuk mengakses Platform, antara Anda (direferred menjadi sebagai å",
-    "introductionText6": "anda",
-    "introductionText7": "anda",
-    "introductionText8": "Jadi, atau °C (atau sel TB)",
-    "introductionText9": "Pengguna",
-    "introductionText10": "dan",
-    "introductionText11": ", sebuah perusahaan yang beroperasi di bawah hukum Republik El Salvador, berlokasi di 87 Avenida Norte, Calle El Mirador, Edificio Torre Futura, Oficina 06, Nivel 11, Colonia Escalón, Del Municipio de San Salvador, Departamento de San Salvador, Kode Posal 01101, Republik El Salvador (yang selanjutnya disebut sebagai “",
-    "introductionText12": "Sinonim",
-    "introductionText13": "kami",
-    "introductionText14": "Tugas",
-    "introductionText15": "kami",
-    "introductionText16": "(Kalian semua adalah Sinnonim)",
-    "introductionText17": "Pesta",
-    "introductionText18": "Dan secara kolektif,",
-    "introductionText19": "Pesta",
+    "introductionText5Rich": "Istilah ini merupakan seluruh kesepakatan dan pemahaman dengan akses atau penggunaan apapun atau semua platform dan cara apapun untuk mengakses Platform, antara Anda (direferred menjadi sebagai å<b>anda</b>”, “<b>anda</b>Jadi, atau °C (atau sel TB)<b>Pengguna</b>dan {entity}, sebuah perusahaan yang beroperasi di bawah hukum Republik El Salvador, berlokasi di 87 Avenida Norte, Calle El Mirador, Edificio Torre Futura, Oficina 06, Nivel 11, Colonia Escalón, Del Municipio de San Salvador, Departamento de San Salvador, Kode Posal 01101, Republik El Salvador (yang selanjutnya disebut sebagai “<b>Sinonim</b>”, “<b>kami</b>”, “<b>Tugas</b>Jadi, atau °C (atau sel TB)<b>kami</b>(Kalian semua adalah Sinnonim)<b>Pesta</b>Dan secara kolektif,<b>Pesta</b>”).",
     "introductionText20": "Hanya Pengguna Eligible yang bisa mengakses atau menggunakan Platform. Setiap orang yang bukan pengguna Eligible yang menggunakan Platform akan melanggar Terms ini dan mungkin memiliki account mereka ditutup segera.",
     "acceptanceText1": "MENGERTI TERMINASI INI DAN KONDISI MENGGUNAKAN PENGGUNAAN",
     "acceptanceText2": "Bagian ini menjelaskan penerimaan Anda dari Syarat-syarat dan kemampuan kita untuk memperbarui atau merevisi Istilah tersebut.",
@@ -1747,19 +1675,13 @@
     "humanVerificationText1": "PERCAKAPAN MANUSIA",
     "humanVerificationText2": "Bagian ini menjelaskan proses verifikasi yang diperlukan untuk menggunakan Platform.",
     "humanVerificationText3": "Untuk mencegah spam dan memastikan kualitas platform, Anda harus menyelesaikan verifikasi manusia selama penciptaan akun. Kami menawarkan metode verifikasi berikut:",
-    "humanVerificationText4": "Verifikasi SMS",
-    "humanVerificationText5": ": Anda dapat memverifikasi akun Anda dengan menerima kode satu kali melalui SMS ke nomor telepon Anda. Pesan standar dan tingkat data mungkin berlaku. Verifikasi SMS mungkin tidak tersedia di semua daerah.",
-    "humanVerificationText6": "Verifikasi Pembayaran Lightning",
-    "humanVerificationText7": ": Anda dapat memverifikasi akun Anda dengan membuat pembayaran kecil melalui Lightning Network. Verifikasi pembayaran kilat mungkin tidak tersedia di semua daerah karena Hukum dan persyaratan regulasi yang berlaku.",
-    "humanVerificationText8": "Undang Verifikasi Kode",
-    "humanVerificationText9": ": Anda dapat memverifikasi akun Anda menggunakan kode undangan yang disediakan oleh pengguna lain atau oleh Sinonim.",
+    "humanVerificationText4Rich": "<b>Verifikasi SMS</b>: Anda dapat memverifikasi akun Anda dengan menerima kode satu kali melalui SMS ke nomor telepon Anda. Pesan standar dan tingkat data mungkin berlaku. Verifikasi SMS mungkin tidak tersedia di semua daerah.",
+    "humanVerificationText6Rich": "<b>Verifikasi Pembayaran Lightning</b>: Anda dapat memverifikasi akun Anda dengan membuat pembayaran kecil melalui Lightning Network. Verifikasi pembayaran kilat mungkin tidak tersedia di semua daerah karena Hukum dan persyaratan regulasi yang berlaku.",
+    "humanVerificationText8Rich": "<b>Undang Verifikasi Kode</b>: Anda dapat memverifikasi akun Anda menggunakan kode undangan yang disediakan oleh pengguna lain atau oleh Sinonim.",
     "regionalAvailabilityText1": "KENYATAAN REGIONAL",
     "regionalAvailabilityText2": "Bagian ini menjelaskan pembatasan geografis pada fitur Platform.",
     "regionalAvailabilityText3": "Beberapa fitur dan metode verifikasi mungkin tidak tersedia di semua yurisdiksi karena persyaratan legal, regulasi, atau operasional. Kami berhak untuk membatasi akses ke fitur spesifik berdasarkan lokasi Anda.",
-    "regionalAvailabilityText4": "Fitur perdagangan:",
-    "regionalAvailabilityText5": "Membeli, menjual, dan membayar membuka kunci konten digital (bersama-sama, ▪",
-    "regionalAvailabilityText6": "Ciri khas perdagangan",
-    "regionalAvailabilityText7": "▪ Tidak tersedia di Uni Eropa (termasuk setiap Negara Anggota UE), Kerajaan Inggris, atau Amerika Serikat. Ini adalah pembatasan pada fitur tertentu berdasarkan lokasi Anda, seperti yang dijelaskan di atas. Kita dapat menerapkannya berdasarkan lokasi pembeli, penjual atau pencipta, atau barang - barang itu, sebagaimana kita menentukan dari informasi yang tersedia bagi kita (termasuk alamat IP dan negara yang dinyatakan), dan kita mungkin menolak atau membatasi fitur perdagangan apa pun yang sesuai. Hal ini hanya berlaku pada fitur perdagangan: sisa - sisa dari platform yang masih tersedia di tempat - tempat tersebut.",
+    "regionalAvailabilityText4Rich": "<b>Fitur perdagangan:</b> Membeli, menjual, dan membayar membuka kunci konten digital (bersama-sama, ▪<b>Ciri khas perdagangan</b>▪ Tidak tersedia di Uni Eropa (termasuk setiap Negara Anggota UE), Kerajaan Inggris, atau Amerika Serikat. Ini adalah pembatasan pada fitur tertentu berdasarkan lokasi Anda, seperti yang dijelaskan di atas. Kita dapat menerapkannya berdasarkan lokasi pembeli, penjual atau pencipta, atau barang - barang itu, sebagaimana kita menentukan dari informasi yang tersedia bagi kita (termasuk alamat IP dan negara yang dinyatakan), dan kita mungkin menolak atau membatasi fitur perdagangan apa pun yang sesuai. Hal ini hanya berlaku pada fitur perdagangan: sisa - sisa dari platform yang masih tersedia di tempat - tempat tersebut.",
     "regionalAvailabilityText8": "Platform ini tidak tersedia bagi pengguna dalam Jurisdiksi yang dilarang sebagaimana didefinisikan di bawah.",
     "communityGuidelinesText1": "GUIDINE KOMUMENITASI",
     "communityGuidelinesText2": "Bagian ini menjelaskan Sintim Community Guidelines.",
@@ -1781,10 +1703,7 @@
     "communityGuidelinesText18": "Anda juga harus tahu bahwa dalam menggunakan Platform, Anda mungkin terkena materi yang menurut Anda tidak pantas atau tidak sopan dan Anda menganggap risiko dan tanggung jawab satu - satunya untuk mengetahui isi atau bahan apa pun.",
     "complaintProcedureText1": "PROSEDUR KELUAR",
     "complaintProcedureText2": "Bagian ini menjelaskan bagaimana melaporkan pelanggaran dari Syarat.",
-    "complaintProcedureText3": "Untuk melaporkan pelanggaran dari Syarat kita, silakan email",
-    "complaintProcedureText4": ". Tolong gunakan kata itu.",
-    "complaintProcedureText5": "Keluhan",
-    "complaintProcedureText6": "▪ dalam baris subjek, dan sertakan informasi berikut dalam surel Anda:",
+    "complaintProcedureText3Rich": "Untuk melaporkan pelanggaran dari Syarat kita, silakan email<email> report@synonym.to</email>. Tolong gunakan kata itu.<b>Keluhan</b>▪ dalam baris subjek, dan sertakan informasi berikut dalam surel Anda:",
     "complaintProcedureText7": "Nama Anda dan, jika Anda adalah pengguna terdaftar dari platform, ID user Anda;",
     "complaintProcedureText8": "Dasar keluhan Anda (memperlihatkan sebagai detail sebanyak mungkin)",
     "complaintProcedureText9": "Jika keluhan Anda menyangkut aktivitas pengguna lain/paravisitors di platform, mengidentifikasi tipe tertentu perilaku yang tidak pantas atau ofensif terlibat dan, sejauh mungkin, identitas orang tersinggung;",
@@ -1797,20 +1716,15 @@
     "complianceText4": "Anda lebih lanjut setuju untuk mematuhi semua peraturan negara, provinsi dan / atau federal dengan Konten yang Anda upload ke Platform, termasuk peraturan-peraturan yang berkaitan dengan aksesibilitas (mis. inset tertutup Konten dimana diwajibkan oleh hukum).",
     "privacyPolicyText1": "POLISI PRIVASI",
     "privacyPolicyText2": "Bagian ini menyediakan link ke Kebijakan Privasi kami.",
-    "privacyPolicyText3": "Kami",
-    "privacyPolicyText4": "Kebijakan Privasi",
-    "privacyPolicyText5": "menjelaskan bagaimana kami memperlakukan data pribadimu dan melindungi informasi privasimu ketika kau menggunakan platform. Kebijakan Privasi juga menjelaskan banyak cara Anda dapat mengendalikan informasi.",
+    "privacyPolicyText3Rich": "Kami <privacy>Kebijakan Privasi</privacy> menjelaskan bagaimana kami memperlakukan data pribadimu dan melindungi informasi privasimu ketika kau menggunakan platform. Kebijakan Privasi juga menjelaskan banyak cara Anda dapat mengendalikan informasi.",
+    "privacyPolicyText4Rich": "“<b>Kebijakan Privasi</b>▪ Berarti Pubky<privacy> Kebijakan Privasi</privacy> terletak di:<privacy> https://pubky.app/privacy</privacy>.",
     "intellectualPropertyText1": "PROPERTI INTELEKTAL",
     "intellectualPropertyText2": "Bagian ini meletakkan persyaratan untuk mematuhi semua Hukum yang berlaku untuk material hak cipta, kekayaan intelektual atau hak kontrak atau kepentingan sementara menggunakan Platform.",
     "intellectualPropertyText3": "Kau menegaskan, mewakili, dan menjamin bahwa kau memiliki hak hukum, termasuk hak cipta, untuk menyerahkan kontenmu ke Platform.",
     "intellectualPropertyText4": "Anda lebih lanjut mewakili dan menjamin bahwa setiap konten yang mengajukan tidak berisi bahan hak cipta pihak ketiga, atau materi yang tunduk pada pemilik pihak ketiga lainnya, kekayaan intelektual atau hak kontraktual atau kepentingan, kecuali jika anda telah menyatakan izin tertulis dari pemegang hak-hak materi yang relevan atau penggunaannya berlaku adil di bawah hukum yang dapat diterapkan. Dalam hal Anda mengklaim telah diberikan hak tersebut dari pihak ketiga, Anda setuju untuk memberikan bukti yang sama dalam menulis sebagainya atas permintaan oleh Sintim. Anda diharuskan mendapatkan izin tertulis seperti itu sebelum memasukkan isi tersebut ke Peron. Izin tertulis tersebut tidak boleh dibatasi dengan cara apapun dan akan tetap berlaku selama Konten tetap di platform.",
     "intellectualPropertyText5": "Pelanggaran apapun atau pelanggaran hak pihak ketiga terhadap isi yang diserahkan kepadamu ke Peron dan yang telah diidentifikasi oleh Sintim atau pihak ketiga, mungkin segera dan tanpa pemberitahuan kau akan menghapus Konten tersebut. Anda setuju untuk membela, mengimpulkan dan menahan Sintimisme yang tidak berbahaya dan asosiasinya, atas tuduhan apapun, tuntutan, klaim, investigasi atau sengketa dari ketundukan Anda kepada Synonym dan / atau monetisasi Konten Anda, karena berhubungan dengan pelanggaran apapun atau pelanggaran hak-hak intelektual, hak kepemilikan, hak kontrak, atau hak-hak lainnya dari pihak ketiga.",
-    "intellectualPropertyText6": "Jika kau percaya hak ciptamu telah dilanggar di platform, tolong kirimkan kami",
-    "intellectualPropertyText7": "Pemberitahuan Penggalian",
-    "intellectualPropertyText8": ". Kami menanggapi dugaan pelanggaran hak cipta sesuai dengan proses yang ditata",
-    "intellectualPropertyText9": "Jika kau percaya kontenmu telah salah di keluarkan dari platform, tolong kirimkan kami",
-    "intellectualPropertyText10": "Kontra Pemberitahuan",
-    "intellectualPropertyText11": ". Harap diperhatikan bahwa siapa pun yang secara materi tidak benar - benar tahu bahwa materi atau kegiatan disingkirkan atau cacat akibat kesalahan atau salah mengenali orang mungkin menjadi sasaran tanggung jawab.",
+    "intellectualPropertyText6Rich": "Jika kau percaya hak ciptamu telah dilanggar di platform, tolong kirimkan kami <copyright>Pemberitahuan Penggalian</copyright>. Kami menanggapi dugaan pelanggaran hak cipta sesuai dengan proses yang ditata<copyright> Pemberitahuan Penggalian</copyright>.",
+    "intellectualPropertyText9Rich": "Jika kau percaya kontenmu telah salah di keluarkan dari platform, tolong kirimkan kami <copyright>Kontra Pemberitahuan</copyright>. Harap diperhatikan bahwa siapa pun yang secara materi tidak benar - benar tahu bahwa materi atau kegiatan disingkirkan atau cacat akibat kesalahan atau salah mengenali orang mungkin menjadi sasaran tanggung jawab.",
     "intellectualPropertyText12": "Kebijakan sinonim menyediakan untuk penghentian, dalam keadaan yang tepat, dari pelanggaran berulang kali.",
     "pubkyShopText1": "SHOP PUBKY DAN MARKET PUBKI",
     "pubkyShopText2": "Bagian ini menjelaskan Pubky Shop. Itu tidak menggantikan sisa dari istilah-istilah ini. Daftar dan bahan yang terkait tetap Isi. Penggunaan yang dilarang masih berlaku, termasuk barang dan jasa yang ditawarkan untuk dijual.",
@@ -1828,10 +1742,8 @@
     "paymentsNoSynonymFeeText2": "Kami tidak biaya untuk Pubky Shop dalam Istilah ini. Anda tidak membayar Sinonim harga item yang terdaftar. Kami tidak menahan jumlah pembelian. Kami bukan pedagang PayPal catatan untuk penjualan.",
     "howBuyersPaySellersText1": "Bagaimana pembeli membayar penjual",
     "howBuyersPaySellersText2": "Pembayaran adalah dari pembeli ke penjual, dengan metode yang telah memungkinkan penjual:",
-    "howBuyersPaySellersText3": "Bitcoin:",
-    "howBuyersPaySellersText4": "Pembayaran diminta melalui Paykit dan menetap ke penjual dompet bitcoin sendiri. Kami dan Server Paykit hanya dapat menyimpan informasi menonton (seperti BIP84 akun xpub) untuk membuat faktur dan melihat pembayarannya tiba. Kunci belanja tetap di dompet penjual (misalnya Bitkit). Kami tidak menyimpan kalimat pemulihanmu.",
-    "howBuyersPaySellersText5": "PayPal:",
-    "howBuyersPaySellersText6": "pembeli membayar alamat PayPal penjualnya. PayPal mengkonfirmasi pembayaran, bukan Pubky Shop.",
+    "howBuyersPaySellersText3Rich": "<b>Bitcoin:</b> Pembayaran diminta melalui Paykit dan menetap ke penjual dompet bitcoin sendiri. Kami dan Server Paykit hanya dapat menyimpan informasi menonton (seperti BIP84 akun xpub) untuk membuat faktur dan melihat pembayarannya tiba. Kunci belanja tetap di dompet penjual (misalnya Bitkit). Kami tidak menyimpan kalimat pemulihanmu.",
+    "howBuyersPaySellersText5Rich": "<b>PayPal:</b> pembeli membayar alamat PayPal penjualnya. PayPal mengkonfirmasi pembayaran, bukan Pubky Shop.",
     "howBuyersPaySellersText7": "PayPal, Bitkit, dan alat serupa adalah material ketiga-Party. Istilah dan kebijakan privasi mereka berlaku untuk pembayaran itu.",
     "verificationAndLocksText1": "Verifikasi dan Kunci",
     "verificationAndLocksText2": "Kami dapat memverifikasi bahwa pembayaran tampaknya telah dibuat sebelum kita menandai perintah dibayar atau sebelum Lock Server memberikan akses ke gerbang konten digital. Verifikasi bukanlah jaminan dana, pengembalian uang, atau akses yang bertahan lama. Kredensial akses dapat hilang jika Anda kehilangan kunci, operator berubah, atau Server Lock tidak tersedia. Kami tidak berjanji untuk selamanya membuka melalui setiap operator atau perangkat.",
@@ -1860,9 +1772,7 @@
     "prohibitedUsesText1": "PENGGUNAAN YANG DIHEBAT",
     "prohibitedUsesText2": "Bagian ini menetapkan apa yang Anda tidak harus menggunakan Platform untuk, dan tindakan yang mungkin kita ambil jika Anda melanggar pembatasan ini.",
     "prohibitedUsesText3": "Anda setuju untuk tidak terlibat dalam kegiatan terlarang berikut ini: (i) menggunakan sistem otomatis apapun, termasuk årobots, ·spiders, åoffline pembaca, dsb., untuk mengakses platform dengan cara yang mengirimkan pesan lebih banyak permintaan ke server Sinem daripada manusia dapat cukup menghasilkan dalam periode waktu yang sama dengan menggunakan peramban web konvensional (kecuali bahwa Synonym memberikan operator mesin pencari publik dapat direkosepsikan untuk menggunakan laba-laba untuk menyalin bahan yang tersedia secara terbuka dari publik Peron untuk tujuan tunggal dan semata-mata sampai tingkat yang diperlukan untuk menciptakan indikes terbuka dari material, tapi tidak cache atau arsip dari bahan-bahan tersebut); (i) transmisi spam, surat berantai, atau lainnya email yang tidak diminta; (ii) mencoba untuk mengganggu, kompromi integritas sistem atau keamanan atau menguraikan setiap transmisi ke atau dari server menjalankan platform; (iv) mengambil tindakan apapun yang memaksakan, atau mungkin memaksakan kebijakan kita satu-satunya suatu ketidaksesuaian atau tidak proporsional besar beban pada infrastruktur kami; (v) mengunggah data yang tidak valid, virus, cacing, atau agen perangkat lunak lainnya melalui Platform; (vi) mengumpulkan atau memanen informasi pribadi, termasuk nama akun, dari platform; (vii) menggunakan platform untuk setiap tujuan komersial permohonan dalam pelanggaran dengan semua undang-undang yang berlaku di sana; (vii) mengganggu pekerjaan yang tepat dari platform; (ix) melewati salah satu keamanan atau tindakan privasi dari plainper; (x) menggunakan platform jika ada Hukum applical melarang, menghukum, sanksi, atau sebaliknya, mengekspos sinonim atau afiliasi, petugas, direktur, karyawan, agen, atau kontraktor yang bertanggung jawab dalam penggunaan Perononperon; (xi) menggunakan platform untuk memfasilitasi, menghindari, melanggar, mencoba melanggar, membantu atau bersekongkol pelanggaran, atau jika tidak menyuratkan setiap undang-undang yang berlaku; (xi) menggunakan atau mengakses platform itu jika Anda bukan pengguna Eligable; atau (xii) menggunakan platform untuk menghindari pajak di bawah hukum yurisdiksi applical.",
-    "prohibitedUsesText4": "Penggunaan apapun yang dijelaskan di bagian ini adalah sebuah ı",
-    "prohibitedUsesText5": "Penggunaan yang dilarang",
-    "prohibitedUsesText6": "Aku tidak tahu. Jika Sinonim menentukan atau mencurigai bahwa Anda telah terlibat dalam penggunaan yang dilarang, Sinonim dapat menangani penggunaan yang dilarang tersebut melalui sanksi yang tepat, dengan hanya satu - satunya dan kebijaksanaan mutlak. sanksi tersebut mungkin mencakup: (i) membuat laporan kepada setiap pemerintah, penegak hukum, atau kalangan berwenang lainnya, tanpa memberikan pemberitahuan apa pun tentang Anda mengenai laporan semacam itu; atau (i) segera menunda atau mengakhiri akses Anda ke Peron tanpa pemberitahuan. Selain itu, jika tindakan atau perilaku Anda mengakibatkan kehilangan yang diderita oleh Sinonim atau asosiasinya, Anda harus membayar satu per satu untuk Sinonim atau Asosiasi sehingga dapat memberikan Sinonim atau keseluruhan Associate, termasuk jumlah pajak atau hukuman yang mungkin dikenakan pada Synonym atau Asosiasi.",
+    "prohibitedUsesText4Rich": "Penggunaan apapun yang dijelaskan di bagian ini adalah sebuah ı<b>Penggunaan yang dilarang</b>Aku tidak tahu. Jika Sinonim menentukan atau mencurigai bahwa Anda telah terlibat dalam penggunaan yang dilarang, Sinonim dapat menangani penggunaan yang dilarang tersebut melalui sanksi yang tepat, dengan hanya satu - satunya dan kebijaksanaan mutlak. sanksi tersebut mungkin mencakup: (i) membuat laporan kepada setiap pemerintah, penegak hukum, atau kalangan berwenang lainnya, tanpa memberikan pemberitahuan apa pun tentang Anda mengenai laporan semacam itu; atau (i) segera menunda atau mengakhiri akses Anda ke Peron tanpa pemberitahuan. Selain itu, jika tindakan atau perilaku Anda mengakibatkan kehilangan yang diderita oleh Sinonim atau asosiasinya, Anda harus membayar satu per satu untuk Sinonim atau Asosiasi sehingga dapat memberikan Sinonim atau keseluruhan Associate, termasuk jumlah pajak atau hukuman yang mungkin dikenakan pada Synonym atau Asosiasi.",
     "noRepresentationText1": "NO REPRESENTASI OLEH SINONYM",
     "noRepresentationText2": "Bagian ini menjelaskan bahwa kita tidak membuat janji tentang Platform dan bahwa kita menyediakan platform pada ·as adalah dasar. Kami tidak bisa mengkonfirmasi bahwa platform akan sesuai dengan kebutuhan Anda.",
     "noRepresentationText3": "Sinonim tidak membuat representasi, garansi, perjanjian atau jaminan kepada Anda dari segala jenis dan, sampai batas yang diizinkan oleh Hukum yang berlaku, Sintim secara tegas mengabaikan semua perwakilan, surat perjanjian, jaminan, atau jaminan, menyatakan, tersirat atau statugasi, dengan hormat terhadap Platform. Platform ditawarkan ketat pada sebuah as-is, di mana-adalah dasar dan, tanpa membatasi umum dari yang disebutkan tadi, ditawarkan tanpa representasi apapun sebagai pedagang atau kebugaran untuk tujuan tertentu. Sewaktu Anda mengakses Peron atau fitur tertentu atau layanan yang memenuhi syarat untuk memasang platform yang diidentifikasi sebagai åbeta atau pra-release, Anda mengerti bahwa layanan semacam itu masih dalam pengembangan, mungkin memiliki bug atau kesalahan, mungkin belum lengkap, secara materi berubah sebelum peluncuran komersial penuh, atau mungkin tidak pernah dirilis secara komersial.",
@@ -1899,37 +1809,20 @@
     "definitionsText1": "DEFINISI",
     "definitionsText2": "Dalam bagian ini, kita mendefinisikan istilah tertentu digunakan sepanjang Syarat-syarat ini. Jika sebuah kata dicapital dalam Syarat ini, silakan merujuk ke bagian ini untuk arti yang dimaksudkan.",
     "definitionsText3": "Dalam istilah - istilah ini, kata - kata berikut memiliki makna berikut, kecuali jika disebutkan lain:",
-    "definitionsText4": "Rekan",
-    "definitionsText5": "Jadi Sintonim, subsidiaries dan afiliasi dan masing-masing petugas mereka, direktur, agen, co-branders dan mitra lain, kontraktor, dan karyawan;",
-    "definitionsText6": "Panduan Masyarakat",
-    "definitionsText7": "▪ Berarti Pubky Community Guidelines;",
-    "definitionsText8": "Isi",
-    "definitionsText9": "▪ Artinya teks, gambar, video, dan isi lainnya yang disediakan di Peron, daftar foto, profil toko, ulasan, tawaran, penawaran, pesan pesanan, dan materi Pubky Shop lainnya.;",
-    "definitionsText10": "Law",
-    "definitionsText11": "Semua hukum, undang-undang, aturan, peraturan, perjanjian, dan/atau tuntutan resmi yang berlaku, dikeluarkan, disahkan, ditegakkan, atau dikelola oleh Pemerintah apapun yang berlaku untuk Anda, Sintim atau Peronton;",
-    "definitionsText12": "Aturan LCIA",
-    "definitionsText13": "▪ Artinya LCIA Arbitration Aturan 2020;",
-    "definitionsText14": "Kehilangan",
-    "definitionsText15": "▪ Artinya, secara kolektif, permohonan, permohonan, kerugian, cedera, penundaan, kecelakaan, biaya gangguan bisnis, atau biaya - biaya lain (termasuk biaya pengacara atau biaya klaim atau setelan), termasuk setiap tuntutan, langsung, tidak langsung, khususnya, hukuman, patut diteladani, atau konsekuensi kerugian, hilangnya itikad baik atau keuntungan bisnis, berhenti kerja, kehilangan data, kegagalan komputer, atau kerusakan komersial lainnya;",
-    "definitionsText16": "Orang",
-    "definitionsText17": "▪ Termasuk individu, asosiasi, kemitraan, perusahaan, perusahaan lain, badan perusahaan lain, kepercayaan, real estate, dan bentuk organisasi, kelompok, atau entitas (yang berbeda atau tidak memiliki kepribadian hukum yang terpisah);",
-    "definitionsText18": "▪ Berarti Pubky",
-    "definitionsText19": "terletak di:",
-    "definitionsText20": "https://pubky.app/privacy",
-    "definitionsText21": "Pengadilan Dilarang",
-    "definitionsText22": "Jadi, apa pun artinya: Kuba, Republik Demokratik Korea (Korea Utara), Iran, Siria, Rusia, Belarus, Krimia (sebuah wilayah di Ukraina yang dicap oleh Federasi Rusia), orang Donetsk diri (wilayah Ukraina) dan negara yang mengaku dirinya sendiri sebagai Luhansk People (bagian Ukraina);",
-    "definitionsText23": "Pubky App",
-    "definitionsText24": "▪ Artinya aplikasi web progresif bernama Pubky yang disediakan oleh Sinonim. Pubky App dapat memperlihatkan suatu kendali yang membuka Pubky Shop. Penggunaan Pubky Shop adalah penggunaan platform di bawah Terms ini;",
-    "definitionsText25": "Pubky Shop",
-    "definitionsText26": "\" berarti klien perdagangan Sintimisme yang dioperasikan dan jasa terkait di shop.pubky.ap (termasuk katalog, gerobak, checkout, checkout, order, studio penjual, dan transaksi yang terkait, indeks, Lock Server, dan layanan pembayaran kami beroperasi).",
-    "definitionsText27": "Pubky Market",
-    "definitionsText28": "\"berarti konsep perdagangan di antara identitas Pubky. Pubky Shop adalah Sinnonim-dioperasi contoh konsep itu. Pasar Pubky bukanlah produk terpisah atau istilah kedua.",
-    "definitionsText29": "Server Kunci",
-    "definitionsText30": "\" berarti layanan yang menerapkan kondisi akses (termasuk bukti pembayaran) bagi konten digital yang telah dipilih oleh penjual ke gerbang. Sinonim mengoperasikan Lock Server yang digunakan oleh Pubky Shop. Server Lock tak menerima rahasia identitas Anda (ecovery frase atau root key).",
-    "definitionsText31": "Ketiga-Partial materialal Allah)",
-    "definitionsText32": "▪ Artinya situs di Internet, aplikasi perangkat lunak, konten selain yang disampaikan oleh Pengguna, data, dan informasi lain yang tidak berotorisasi, dioperasikan atau dikendalikan oleh Sinonim; dan",
-    "definitionsText33": "Pengguna",
-    "definitionsText34": "▪ Artinya semua pengguna dan yang lainnya yang mengakses Platform.",
+    "definitionsText4Rich": "“<b>Rekan</b>Jadi Sintonim, subsidiaries dan afiliasi dan masing-masing petugas mereka, direktur, agen, co-branders dan mitra lain, kontraktor, dan karyawan;",
+    "definitionsText6Rich": "“<b>Panduan Masyarakat</b>▪ Berarti Pubky Community Guidelines;",
+    "definitionsText8Rich": "“<b>Isi</b>▪ Artinya teks, gambar, video, dan isi lainnya yang disediakan di Peron, daftar foto, profil toko, ulasan, tawaran, penawaran, pesan pesanan, dan materi Pubky Shop lainnya.;",
+    "definitionsText10Rich": "“<b>Law</b>Semua hukum, undang-undang, aturan, peraturan, perjanjian, dan/atau tuntutan resmi yang berlaku, dikeluarkan, disahkan, ditegakkan, atau dikelola oleh Pemerintah apapun yang berlaku untuk Anda, Sintim atau Peronton;",
+    "definitionsText12Rich": "“<b>Aturan LCIA</b>▪ Artinya LCIA Arbitration Aturan 2020;",
+    "definitionsText14Rich": "“<b>Kehilangan</b>▪ Artinya, secara kolektif, permohonan, permohonan, kerugian, cedera, penundaan, kecelakaan, biaya gangguan bisnis, atau biaya - biaya lain (termasuk biaya pengacara atau biaya klaim atau setelan), termasuk setiap tuntutan, langsung, tidak langsung, khususnya, hukuman, patut diteladani, atau konsekuensi kerugian, hilangnya itikad baik atau keuntungan bisnis, berhenti kerja, kehilangan data, kegagalan komputer, atau kerusakan komersial lainnya;",
+    "definitionsText16Rich": "“<b>Orang</b>▪ Termasuk individu, asosiasi, kemitraan, perusahaan, perusahaan lain, badan perusahaan lain, kepercayaan, real estate, dan bentuk organisasi, kelompok, atau entitas (yang berbeda atau tidak memiliki kepribadian hukum yang terpisah);",
+    "definitionsText21Rich": "“<b>Pengadilan Dilarang</b>Jadi, apa pun artinya: Kuba, Republik Demokratik Korea (Korea Utara), Iran, Siria, Rusia, Belarus, Krimia (sebuah wilayah di Ukraina yang dicap oleh Federasi Rusia), orang Donetsk diri (wilayah Ukraina) dan negara yang mengaku dirinya sendiri sebagai Luhansk People (bagian Ukraina);",
+    "definitionsText23Rich": "“<b>Pubky App</b>▪ Artinya aplikasi web progresif bernama Pubky yang disediakan oleh Sinonim. Pubky App dapat memperlihatkan suatu kendali yang membuka Pubky Shop. Penggunaan Pubky Shop adalah penggunaan platform di bawah Terms ini;",
+    "definitionsText25Rich": "\"<b>Pubky Shop</b>\" berarti klien perdagangan Sintimisme yang dioperasikan dan jasa terkait di shop.pubky.ap (termasuk katalog, gerobak, checkout, checkout, order, studio penjual, dan transaksi yang terkait, indeks, Lock Server, dan layanan pembayaran kami beroperasi).",
+    "definitionsText27Rich": "\"<b>Pubky Market</b>\"berarti konsep perdagangan di antara identitas Pubky. Pubky Shop adalah Sinnonim-dioperasi contoh konsep itu. Pasar Pubky bukanlah produk terpisah atau istilah kedua.",
+    "definitionsText29Rich": "\"<b>Server Kunci</b>\" berarti layanan yang menerapkan kondisi akses (termasuk bukti pembayaran) bagi konten digital yang telah dipilih oleh penjual ke gerbang. Sinonim mengoperasikan Lock Server yang digunakan oleh Pubky Shop. Server Lock tak menerima rahasia identitas Anda (ecovery frase atau root key).",
+    "definitionsText31Rich": "“<b>Ketiga-Partial materialal Allah)</b>▪ Artinya situs di Internet, aplikasi perangkat lunak, konten selain yang disampaikan oleh Pengguna, data, dan informasi lain yang tidak berotorisasi, dioperasikan atau dikendalikan oleh Sinonim; dan",
+    "definitionsText33Rich": "“<b>Pengguna</b>▪ Artinya semua pengguna dan yang lainnya yang mengakses Platform.",
     "miscellaneousText1": "Mengapa Tidak Ada Lagi?",
     "miscellaneousText2": "Bagian ini berisi ketentuan yang berhubungan dengan hukum yang mengatur istilah-istilah ini, hubungan kita dan apakah kita dapat mentransfer hak-hak dari Istilah-syarat ini, antara lain.",
     "governingLawText1": "Hukum pemerintah",
@@ -1946,7 +1839,8 @@
     "terminationText2": "Kami menyimpan hak, dalam kebijaksanaan tunggal kami, untuk menangguhkan dan/atau mengakhiri akses Anda ke Platform untuk alasan apapun, termasuk jika kita menentukan bahwa Anda (i) berulang kali disediakan nyata ilegal Konten; (i) berulang kali diajukan jelas tidak berdasar pemberitahuan atau keluhan; (iii) sebaliknya melanggar Istilah ini atau Hukum yang berlaku. Ini termasuk hak kami untuk mengakhiri kemampuan Anda mengunggah komentar, atau menggunakan fungsi apapun yang tersedia melalui platform.",
     "terminationText3": "Secara umum, kami akan memberitahu Anda pada tanggal terakhir tindakan diambil dan memberikan Anda dengan kesempatan untuk memperbaiki pelanggaran atau pelanggaran yang relevan. Namun, tingkat lanjut pemberitahuan dan/atau kesempatan untuk memperbaiki tidak akan disediakan jika keseriusan pelanggaran membutuhkan segera penghentian akses Anda ke Platform, atau ketika mustahil untuk memperbaiki pelanggaran.",
     "terminationText4": "Dimana kita menonaktifkan atau menghapus akun Anda, kami juga akan memberikan informasi tentang aksi ini dan, di mana diperlukan dalam hukum perlindungan data yang dapat diterapkan, alasan untuk itu. Di mana keputusan didasarkan semata - mata pada pemrosesan otomatis dan menghasilkan efek hukum atau efek yang sama signifikan, Anda berhak meminta campur tangan manusia, untuk menyatakan sudut pandang Anda, dan untuk melawan keputusan itu. Kita mungkin membatasi atau menahan informasi spesifik yang memberikan informasi yang berdampak buruk terhadap hak dan kebebasan orang lain, mengkompromikan keamanan atau integritas pelayanan kita, atau di mana kita secara hukum diwajibkan untuk melakukannya.",
-    "terminationText5": "Kau mengakui dan setuju bahwa kami tidak bertanggung jawab padamu atau pihak ketiga untuk setiap penghentian atau suspensi aksesmu ke Platform."
+    "terminationText5": "Kau mengakui dan setuju bahwa kami tidak bertanggung jawab padamu atau pihak ketiga untuk setiap penghentian atau suspensi aksesmu ke Platform.",
+    "termsTitle": "Ketentuan <accent>layanan</accent>"
   },
   "NewPostsSection": {
     "couldNotLoadNewPosts": "Tak bisa memuat posting baru"
@@ -1962,7 +1856,7 @@
     "followSomeUsersOrExploreTagsToGet": "Ikuti beberapa pengguna atau jelajahi tag untuk mendapatkan rekomendasi pribadi."
   },
   "WhoToFollowSidebar": {
-    "whoToFollow": "Siapa yang mengikuti"
+    "whoToFollow": "Saran untuk diikuti"
   },
   "SocialMigration": {
     "thisKeyIsLinkedToADifferentHomeserver": "Kunci ini dihubungkan ke server rumah yang berbeda. Gunakan akun pementasan di situs ini.",
@@ -2433,7 +2327,7 @@
     "titleDialog": "Dialog {title}"
   },
   "LegalDocument": {
-    "effectiveDateEffectivedate": "Tanggal Efektif: {effectiveDate}"
+    "effectiveDateEffectivedate": "Tanggal berlaku: {effectiveDate}"
   },
   "NotificationGroupPostTitle": {
     "untitledPost": "Pos tanpa judul"
@@ -2511,7 +2405,7 @@
     "someAttachmentsReferenceFilesFromOutsideThisArticleRemove": "Beberapa lampiran berkas referensi dari luar artikel ini. Hapus mereka, atau masukkan file lagi sehingga mereka meng-upload segar.",
     "sellYourContent": "Jual konten Anda",
     "letPeoplePayToUnlockTheValueYouCreate": "Biarkan orang membayar untuk membuka nilai yang Anda buat. Tambahkan isi dulu, lalu ganti kunci.",
-    "allowPubkyPulseToStoreAnAnonymousIdIn": "Ijinkan Pulsa Pubky untuk menyimpan ID anonim dalam peramban ini dan ukur cara Anda menggunakan Pubky melintasi kunjungan, termasuk tampilan halaman, kesalahan, dan sistem yang Anda gunakan peramban dan operasi. Ini membantu kami memperbaiki aplikasi.",
+    "allowPubkyPulseToStoreAnAnonymousIdIn": "Izinkan Pubky Pulse menyimpan ID anonim di browser ini untuk mengetahui cara Anda menggunakan Pubky dari satu kunjungan ke kunjungan berikutnya. Data yang diukur mencakup halaman yang Anda lihat, kesalahan yang terjadi, serta browser dan sistem operasi yang Anda gunakan. Informasi ini membantu kami menyempurnakan aplikasi.",
     "pubkyPulseIsOffButYourChoiceCouldNot": "Pubky Pulse tidak aktif, tetapi pilihan Anda tidak dapat disimpan. Silakan periksa pengaturan penyimpanan browser Anda.",
     "tapTheButtonBelowToImportYourRecoveryPhrase": "Tekan tombol di bawah ini untuk mengimpor frase pemulihan Anda ke dalam Cincin Pubky untuk pengalaman yang lebih aman dan mudah masuk.",
     "tapTheButtonBelowToExportYourPubkyAnd": "Tekan tombol di bawah ini untuk mengekspor pubky Anda dan impor ke Cincin Pubky untuk pengalaman masuk yang lebih aman dan mudah.",

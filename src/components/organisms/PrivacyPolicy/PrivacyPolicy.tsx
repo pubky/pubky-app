@@ -5,16 +5,14 @@ import type { LegalSection } from '@/organisms/LegalDocument/LegalDocument.types
 
 const EMAIL_PRIVACY_URL = 'mailto:privacy@synonym.to';
 
-function getSections(t: (key: string) => string): LegalSection[] {
+function getSections(t: ReturnType<typeof useTranslations>): LegalSection[] {
   return [
     {
       id: 'scope',
       title: t('scopeText1'),
       content: (
         <>
-          <LegalParagraph>
-            {t('scopeText2')} {LEGAL_ENTITY_NAME} {t('scopeText3')}
-          </LegalParagraph>
+          <LegalParagraph>{t('scopeText2Rich', { entity: LEGAL_ENTITY_NAME })}</LegalParagraph>
         </>
       ),
     },
@@ -23,9 +21,7 @@ function getSections(t: (key: string) => string): LegalSection[] {
       title: t('policySummaryText1'),
       content: (
         <>
-          <LegalParagraph>
-            {t('policySummaryText2')} {LEGAL_ENTITY_NAME} {t('policySummaryText3')}
-          </LegalParagraph>
+          <LegalParagraph>{t('policySummaryText2Rich', { entity: LEGAL_ENTITY_NAME })}</LegalParagraph>
         </>
       ),
     },
@@ -46,33 +42,15 @@ function getSections(t: (key: string) => string): LegalSection[] {
         <>
           <LegalParagraph>{t('typesOfInformationText2')}</LegalParagraph>
           <LegalList>
-            <li>
-              <strong>{t('typesOfInformationText3')}</strong> {t('typesOfInformationText4')}
-            </li>
-            <li>
-              <strong>{t('typesOfInformationText5')}</strong> {t('typesOfInformationText6')}
-            </li>
-            <li>
-              <strong>{t('typesOfInformationText7')}</strong> {t('typesOfInformationText8')}
-            </li>
-            <li>
-              <strong>{t('typesOfInformationText9')}</strong> {t('typesOfInformationText10')}
-            </li>
-            <li>
-              <strong>{t('typesOfInformationText11')}</strong> {t('typesOfInformationText12')}
-            </li>
-            <li>
-              <strong>{t('typesOfInformationText13')}</strong> {t('typesOfInformationText14')}
-            </li>
-            <li>
-              <strong>{t('typesOfInformationText15')}</strong> {t('typesOfInformationText16')}
-            </li>
-            <li>
-              <strong>{t('typesOfInformationText17')}</strong> {t('typesOfInformationText18')}
-            </li>
-            <li>
-              <strong>{t('typesOfInformationText19')}</strong> {t('typesOfInformationText20')}
-            </li>
+            <li>{t.rich('typesOfInformationText3Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('typesOfInformationText5Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('typesOfInformationText7Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('typesOfInformationText9Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('typesOfInformationText11Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('typesOfInformationText13Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('typesOfInformationText15Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('typesOfInformationText17Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('typesOfInformationText19Rich', { b: (text) => <strong>{text}</strong> })}</li>
           </LegalList>
         </>
       ),
@@ -84,21 +62,11 @@ function getSections(t: (key: string) => string): LegalSection[] {
         <>
           <LegalParagraph>{t('legalBasisText2')}</LegalParagraph>
           <LegalList>
-            <li>
-              <strong>{t('legalBasisText3')}</strong> {t('legalBasisText4')}
-            </li>
-            <li>
-              <strong>{t('legalBasisText5')}</strong> {t('legalBasisText6')}
-            </li>
-            <li>
-              <strong>{t('legalBasisText7')}</strong> {t('legalBasisText8')}
-            </li>
-            <li>
-              <strong>{t('legalBasisText9')}</strong> {t('legalBasisText10')}
-            </li>
-            <li>
-              <strong>{t('legalBasisText11')}</strong> {t('legalBasisText12')}
-            </li>
+            <li>{t.rich('legalBasisText3Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('legalBasisText5Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('legalBasisText7Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('legalBasisText9Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('legalBasisText11Rich', { b: (text) => <strong>{text}</strong> })}</li>
           </LegalList>
         </>
       ),
@@ -110,21 +78,11 @@ function getSections(t: (key: string) => string): LegalSection[] {
         <>
           <LegalParagraph>{t('howWeCollectText2')}</LegalParagraph>
           <LegalList>
-            <li>
-              <strong>{t('howWeCollectText3')}</strong> {t('howWeCollectText4')}
-            </li>
-            <li>
-              <strong>{t('howWeCollectText5')}</strong> {t('howWeCollectText6')}
-            </li>
-            <li>
-              <strong>{t('howWeCollectText7')}</strong> {t('howWeCollectText8')}
-            </li>
-            <li>
-              <strong>{t('howWeCollectText9')}</strong> {t('howWeCollectText10')}
-            </li>
-            <li>
-              <strong>{t('howWeCollectText11')}</strong> {t('howWeCollectText12')}
-            </li>
+            <li>{t.rich('howWeCollectText3Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('howWeCollectText5Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('howWeCollectText7Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('howWeCollectText9Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('howWeCollectText11Rich', { b: (text) => <strong>{text}</strong> })}</li>
           </LegalList>
         </>
       ),
@@ -136,18 +94,10 @@ function getSections(t: (key: string) => string): LegalSection[] {
         <>
           <LegalParagraph>{t('howWeUseText2')}</LegalParagraph>
           <LegalList>
-            <li>
-              <strong>{t('howWeUseText3')}</strong> {t('howWeUseText4')}
-            </li>
-            <li>
-              <strong>{t('howWeUseText5')}</strong> {t('howWeUseText6')}
-            </li>
-            <li>
-              <strong>{t('howWeUseText7')}</strong> {t('howWeUseText8')}
-            </li>
-            <li>
-              <strong>{t('howWeUseText9')}</strong> {t('howWeUseText10')}
-            </li>
+            <li>{t.rich('howWeUseText3Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('howWeUseText5Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('howWeUseText7Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('howWeUseText9Rich', { b: (text) => <strong>{text}</strong> })}</li>
             <li>
               <strong>{t('howWeUseText11')}</strong>
             </li>
@@ -231,21 +181,11 @@ function getSections(t: (key: string) => string): LegalSection[] {
         <>
           <LegalParagraph>{t('howWeShareText2')}</LegalParagraph>
           <LegalList>
-            <li>
-              <strong>{t('howWeShareText3')}</strong> {t('howWeShareText4')}
-            </li>
-            <li>
-              <strong>{t('howWeShareText5')}</strong> {t('howWeShareText6')}
-            </li>
-            <li>
-              <strong>{t('howWeShareText7')}</strong> {t('howWeShareText8')}
-            </li>
-            <li>
-              <strong>{t('howWeShareText9')}</strong> {t('howWeShareText10')}
-            </li>
-            <li>
-              <strong>{t('howWeShareText11')}</strong> {t('howWeShareText12')}
-            </li>
+            <li>{t.rich('howWeShareText3Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('howWeShareText5Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('howWeShareText7Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('howWeShareText9Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('howWeShareText11Rich', { b: (text) => <strong>{text}</strong> })}</li>
             <li>
               <strong>{t('howWeShareText13')}</strong>
             </li>
@@ -262,15 +202,17 @@ function getSections(t: (key: string) => string): LegalSection[] {
       content: (
         <>
           <LegalParagraph>
-            {t('childrenText2')} <LegalLink href={EMAIL_PRIVACY_URL}>privacy@synonym.to</LegalLink>
-            {t('childrenText3')}{' '}
-            <LegalLink
-              target="_blank"
-              href="https://www.consumer.ftc.gov/articles/0031-protecting-your-childs-privacy-online"
-            >
-              {t('childrenText4')}
-            </LegalLink>
-            .
+            {t.rich('childrenText2Rich', {
+              email: (text) => <LegalLink href={EMAIL_PRIVACY_URL}>{text}</LegalLink>,
+              link: (text) => (
+                <LegalLink
+                  target="_blank"
+                  href="https://www.consumer.ftc.gov/articles/0031-protecting-your-childs-privacy-online"
+                >
+                  {text}
+                </LegalLink>
+              ),
+            })}
           </LegalParagraph>
         </>
       ),
@@ -300,14 +242,17 @@ function getSections(t: (key: string) => string): LegalSection[] {
             <>
               <LegalList>
                 <li>
-                  <strong>{t('cookiesText2')}</strong> {t('cookiesText3')}{' '}
-                  <LegalLink
-                    target="_blank"
-                    href="https://www.networkadvertising.org/understanding-online-advertising/what-are-my-options"
-                  >
-                    {t('cookiesText4')}
-                  </LegalLink>
-                  {t('cookiesText5')}
+                  {t.rich('cookiesText2Rich', {
+                    b: (text) => <strong>{text}</strong>,
+                    link: (text) => (
+                      <LegalLink
+                        target="_blank"
+                        href="https://www.networkadvertising.org/understanding-online-advertising/what-are-my-options"
+                      >
+                        {text}
+                      </LegalLink>
+                    ),
+                  })}
                 </li>
               </LegalList>
             </>
@@ -319,9 +264,7 @@ function getSections(t: (key: string) => string): LegalSection[] {
           content: (
             <>
               <LegalList>
-                <li>
-                  <strong>{t('doNotTrackText2')}</strong> {t('doNotTrackText3')}
-                </li>
+                <li>{t.rich('doNotTrackText2Rich', { b: (text) => <strong>{text}</strong> })}</li>
                 <li>{t('doNotTrackText4')}</li>
               </LegalList>
             </>
@@ -336,48 +279,24 @@ function getSections(t: (key: string) => string): LegalSection[] {
         <>
           <LegalParagraph>{t('yourPrivacyRightsText2')}</LegalParagraph>
           <LegalList>
-            <li>
-              <strong>{t('yourPrivacyRightsText3')}</strong> {t('yourPrivacyRightsText4')}
-            </li>
-            <li>
-              <strong>{t('yourPrivacyRightsText5')}</strong> {t('yourPrivacyRightsText6')}
-            </li>
-            <li>
-              <strong>{t('yourPrivacyRightsText7')}</strong> {t('yourPrivacyRightsText8')}
-            </li>
-            <li>
-              <strong>{t('yourPrivacyRightsText9')}</strong> {t('yourPrivacyRightsText10')}
-            </li>
-            <li>
-              <strong>{t('yourPrivacyRightsText11')}</strong> {t('yourPrivacyRightsText12')}
-            </li>
-            <li>
-              <strong>{t('yourPrivacyRightsText13')}</strong> {t('yourPrivacyRightsText14')}
-            </li>
-            <li>
-              <strong>{t('yourPrivacyRightsText15')}</strong> {t('yourPrivacyRightsText16')}
-            </li>
-            <li>
-              <strong>{t('yourPrivacyRightsText17')}</strong> {t('yourPrivacyRightsText18')}
-            </li>
-            <li>
-              <strong>{t('yourPrivacyRightsText19')}</strong> {t('yourPrivacyRightsText20')}
-            </li>
-            <li>
-              <strong>{t('yourPrivacyRightsText21')}</strong> {t('yourPrivacyRightsText22')}{' '}
-              <strong>{t('yourPrivacyRightsText23')}</strong>
-            </li>
-            <li>
-              <strong>{t('yourPrivacyRightsText24')}</strong> {t('yourPrivacyRightsText25')}
-            </li>
+            <li>{t.rich('yourPrivacyRightsText3Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('yourPrivacyRightsText5Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('yourPrivacyRightsText7Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('yourPrivacyRightsText9Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('yourPrivacyRightsText11Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('yourPrivacyRightsText13Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('yourPrivacyRightsText15Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('yourPrivacyRightsText17Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('yourPrivacyRightsText19Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('yourPrivacyRightsText21Rich', { b: (text) => <strong>{text}</strong> })}</li>
+            <li>{t.rich('yourPrivacyRightsText24Rich', { b: (text) => <strong>{text}</strong> })}</li>
           </LegalList>
           <LegalParagraph>{t('yourPrivacyRightsText26')}</LegalParagraph>
           <LegalParagraph>{t('yourPrivacyRightsText27')}</LegalParagraph>
           <LegalParagraph>
-            {t('yourPrivacyRightsText28')} <LegalLink href={EMAIL_PRIVACY_URL}>privacy@synonym.to</LegalLink>
-            {t('yourPrivacyRightsText29')}
-            <LegalLink href={EMAIL_PRIVACY_URL}> privacy@synonym.to</LegalLink>
-            {t('yourPrivacyRightsText30')}
+            {t.rich('yourPrivacyRightsText28Rich', {
+              email: (text) => <LegalLink href={EMAIL_PRIVACY_URL}>{text}</LegalLink>,
+            })}
           </LegalParagraph>
           <LegalParagraph>{t('yourPrivacyRightsText31')}</LegalParagraph>
         </>
@@ -418,7 +337,7 @@ function getSections(t: (key: string) => string): LegalSection[] {
       content: (
         <>
           <LegalParagraph>
-            {t('contactText2')} <LegalLink href={EMAIL_PRIVACY_URL}>privacy@synonym.to</LegalLink>.
+            {t.rich('contactText2Rich', { email: (text) => <LegalLink href={EMAIL_PRIVACY_URL}>{text}</LegalLink> })}
           </LegalParagraph>
         </>
       ),
@@ -440,13 +359,8 @@ export function PrivacyPolicy() {
   const ui = useTranslations('PrivacyPolicy');
   return (
     <LegalDocument
-      title={
-        <>
-          {ui('privacy') + ' '}
-          <span className="text-brand">{ui('policy')}</span>
-        </>
-      }
-      effectiveDate="January 29, 2026"
+      title={ui.rich('privacyTitle', { accent: (text) => <span className="text-brand">{text}</span> })}
+      effectiveDate="2026-01-29"
       sections={getSections(ui)}
     />
   );

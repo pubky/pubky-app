@@ -1,41 +1,23 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import english from '../../messages/en-US.json';
+import spanish from '../../messages/es.json';
+import indonesian from '../../messages/id.json';
+import brazilian from '../../messages/pt-BR.json';
+import portuguese from '../../messages/pt-PT.json';
+import turkish from '../../messages/tr.json';
 import { type Language, LANGUAGE_COOKIE, resolveLanguage } from './locales';
 
-// The root error page replaces the layout, so the normal request provider is unavailable.
-const messages: Record<Language, { heading: string; detail: string; retry: string }> = {
-  'en-US': {
-    heading: 'Something went wrong',
-    detail: 'Unexpected error occurred.',
-    retry: 'Try again',
-  },
-  'pt-BR': {
-    heading: 'Algo deu errado',
-    detail: 'Ocorreu um erro inesperado.',
-    retry: 'Tentar novamente',
-  },
-  'pt-PT': {
-    heading: 'Ocorreu um erro',
-    detail: 'Ocorreu um erro inesperado.',
-    retry: 'Tentar novamente',
-  },
-  es: {
-    heading: 'Se ha producido un error',
-    detail: 'Se ha producido un error inesperado.',
-    retry: 'Volver a intentar',
-  },
-  tr: {
-    heading: 'Bir hata oluştu',
-    detail: 'Beklenmeyen bir hata oluştu.',
-    retry: 'Tekrar dene',
-  },
-  id: {
-    heading: 'Terjadi kesalahan',
-    detail: 'Terjadi kesalahan tak terduga.',
-    retry: 'Coba lagi',
-  },
-};
+// Global errors replace the layout, so read the catalog namespace without a provider.
+const messages = {
+  'en-US': english.RouteError,
+  'pt-BR': brazilian.RouteError,
+  'pt-PT': portuguese.RouteError,
+  es: spanish.RouteError,
+  tr: turkish.RouteError,
+  id: indonesian.RouteError,
+} satisfies Record<Language, typeof english.RouteError>;
 
 function getBrowserLanguage() {
   const preference = document.cookie

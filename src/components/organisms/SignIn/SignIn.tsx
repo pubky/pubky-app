@@ -28,31 +28,14 @@ import { useSignInStore } from '@/stores/signIn/signIn.store';
 import type { SignInState } from '@/stores/signIn/signIn.types';
 
 // Step configuration for the progress display
-const SIGN_IN_STEPS = [
-  {
-    key: 'profileChecked',
-    label: 'Verifying account',
-  },
-  {
-    key: 'bootstrapFetched',
-    label: 'Loading your data',
-  },
-  {
-    key: 'dataPersisted',
-    label: 'Building your feed',
-  },
-  {
-    key: 'homeserverSynced',
-    label: 'Syncing settings',
-  },
-] as const;
-type StepKey = (typeof SIGN_IN_STEPS)[number]['key'];
+const SIGN_IN_STEPS = ['profileChecked', 'bootstrapFetched', 'dataPersisted', 'homeserverSynced'] as const;
+type StepKey = (typeof SIGN_IN_STEPS)[number];
 type StepStatus = 'completed' | 'running' | 'pending';
 const getStepStatus = (stepKey: StepKey, state: SignInState): StepStatus => {
   if (state[stepKey]) return 'completed';
 
   // Find the first false step (currently running)
-  const firstPendingKey = SIGN_IN_STEPS.find((step) => !state[step.key])?.key;
+  const firstPendingKey = SIGN_IN_STEPS.find((step) => !state[step]);
   if (stepKey === firstPendingKey) return 'running';
   return 'pending';
 };
@@ -67,14 +50,15 @@ const StepIcon = ({ status }: { status: StepStatus }) => {
   }
 };
 const SignInProgress = () => {
+  const ui = useTranslations('SignIn');
   const state = useSignInStore();
   return (
     <Container className="items-start justify-center">
       <div className="flex w-full max-w-sm flex-col gap-4">
         {SIGN_IN_STEPS.map((step) => {
-          const status = getStepStatus(step.key, state);
+          const status = getStepStatus(step, state);
           return (
-            <div key={step.key} className="flex items-center gap-3">
+            <div key={step} className="flex items-center gap-3">
               <StepIcon status={status} />
               <Typography
                 as="span"
@@ -85,7 +69,7 @@ const SignInProgress = () => {
                   status === 'pending' && 'text-muted-foreground',
                 )}
               >
-                {step.label}
+                {ui(step)}
               </Typography>
             </div>
           );
@@ -240,11 +224,10 @@ export const SignInContent = () => {
                   {productText('sovereignSecure')}
                 </Typography>
                 <Typography as="p" className="leading-6 text-secondary-foreground/80">
-                  {ui('scanWith') + ' '}
-                  <span className="text-brand">{ui('pubkyRing')}</span>
-                  {' ' + ui('or') + ' '}
-                  <span className="text-brand">{ui('bitkit')}</span>
-                  {'.'}
+                  {ui.rich('scanWithSigners', {
+                    ring: (text) => <span className="text-brand">{text}</span>,
+                    bitkit: (text) => <span className="text-brand">{text}</span>,
+                  })}
                 </Typography>
               </Container>
               {qrButton}
@@ -303,11 +286,13 @@ export const SignInFooter = () => {
   if (authUrlResolved) return null;
   return (
     <FooterLinks className="py-6">
-      {ui('haveARecoveryPhraseOrEncryptedFileImport') + ' '}
-      <Link href="https://pubkyring.app/" target="_blank" rel="noopener noreferrer">
-        {ui('pubkyRing')}
-      </Link>
-      {' ' + ui('toSignInSecurely')}
+      {ui.rich('importRecoveryForSignIn', {
+        ring: (text) => (
+          <Link href="https://pubkyring.app/" target="_blank" rel="noopener noreferrer">
+            {text}
+          </Link>
+        ),
+      })}
     </FooterLinks>
   );
 };
@@ -316,21 +301,15 @@ export const SignInHeader = ({ isPassportEnabled = false }: { isPassportEnabled?
   return (
     <PageHeader className="pt-0 md:pt-2">
       <PageTitle size="large">
-        {ui('signInTo') + ' '}
-        <span className="block text-brand md:inline">{ui('pubky')}</span>
+        {ui.rich('signInTitle', { brand: (text) => <span className="block text-brand md:inline">{text}</span> })}
       </PageTitle>
       <PageSubtitle className="hidden md:block">
-        {isPassportEnabled ? (
-          ui('chooseYourPreferredMethodToSignIn')
-        ) : (
-          <>
-            {ui('authorizeWith') + ' '}
-            <span className="text-brand">{ui('pubkyRing')}</span>
-            {' ' + ui('or') + ' '}
-            <span className="text-brand">{ui('bitkit')}</span>
-            {' ' + ui('toSignIn')}
-          </>
-        )}
+        {isPassportEnabled
+          ? ui('chooseYourPreferredMethodToSignIn')
+          : ui.rich('authorizeWithSigners', {
+              ring: (text) => <span className="text-brand">{text}</span>,
+              bitkit: (text) => <span className="text-brand">{text}</span>,
+            })}
       </PageSubtitle>
     </PageHeader>
   );

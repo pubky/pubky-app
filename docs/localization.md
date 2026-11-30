@@ -1,6 +1,6 @@
 # Interface languages
 
-The Settings → Language control stores the choice for this browser. The embedded Shop shares the parent origin’s cookie. A standalone Shop on a separate domain keeps its own preference. On the first visit the server reads the browser’s preferred languages. English (US) is the fallback.
+Signed-in users choose Settings → Language. Guests can open Language from the desktop or mobile navigation. The choice is stored for this browser. The embedded Shop shares the parent origin’s cookie. A standalone Shop on a separate domain keeps its own preference. On the first visit the server reads the browser’s preferred languages. English (US) is the fallback.
 
 ## Shared vocabulary for review
 
@@ -25,6 +25,31 @@ The entries below are the current drafts used in the social app and Shop. “Mak
 | Place bid     | Dar lance             | Licitar               | Pujar               | Teklif ver         | Ajukan tawaran         |
 | Shipping      | Frete                 | Envio                 | Envío               | Kargo              | Pengiriman             |
 | Inventory     | Estoque               | Inventário            | Inventario          | Envanter           | Inventaris             |
+
+## Wording in context
+
+The checkout progress indicator names the action or state that the buyer has reached. Step two is the order review. Payment confirmation appears only after all payments are confirmed. A refund address on the USDT screen is a wallet address. The seller's delivery address and a buyer's address label such as “Home” have separate meanings. Keep shop names, Pubky Ring, Bitkit, Synonym and user-supplied rate labels intact.
+
+| Screen / meaning    | Português (Brasil)   | Português (Portugal)  | Español               | Türkçe           | Bahasa Indonesia         |
+| ------------------- | -------------------- | --------------------- | --------------------- | ---------------- | ------------------------ |
+| Order review step   | Revisão do pedido    | Revisão da encomenda  | Revisión del pedido   | Sipariş kontrolü | Tinjau pesanan           |
+| Payment confirmed   | Pagamento confirmado | Pagamento confirmado  | Pago confirmado       | Ödeme onaylandı  | Pembayaran terkonfirmasi |
+| Free shipping       | Frete grátis         | Portes grátis         | Envío gratis          | Ücretsiz kargo   | Gratis ongkir            |
+| Local pickup        | Retirada no local    | Levantamento no local | Recogida en persona   | Elden teslim     | Ambil di tempat          |
+| Recovery phrase     | Frase de recuperação | Frase de recuperação  | Frase de recuperación | Kurtarma ifadesi | Frasa pemulihan          |
+| Marketplace listing | Anúncio              | Anúncio               | Anuncio               | İlan             | Iklan                    |
+
+## Language references
+
+Use published interface text for vocabulary, then read the English message and its component to establish who acts, what happened and what the user can do next. Use international Spanish with _tú_ in instructions. Brazilian and European Portuguese have separate wording for account access, files, orders, shipping and pickup. In Turkish, keep the verb and its subject or object in one message so the translation controls their order. Indonesian buttons use direct verbs such as _pilih_, _simpan_ and _kirim_.
+
+- For Brazilian shipping, orders and refunds, compare the terms in Mercado Livre's buyer benefits and Mercado Pago's seller help. [Mercado Livre](https://www.mercadolivre.com.br/l/conheca-seus-beneficios) · [Mercado Pago](https://vendedores.mercadolivre.com.br/aprender/nota/como-fazer-estorno-de-dinheiro-com-o-mercado-pago)
+- For Portugal, Worten provides delivery and collection terminology. Apple Portugal provides account and password wording. [Worten](https://www.worten.pt/worten-entregas/) · [Apple Portugal](https://support.apple.com/pt-pt/102656)
+- For Spanish, compare purchase and refund wording in Mercado Libre México and auction bidding in eBay España. [Mercado Libre México](https://www.mercadolibre.com.mx/compra-protegida/) · [eBay España](https://www.ebay.es/help/selling/listings/vender-mediante-subastas?id=4110)
+- For Turkish, compare the return flow with Trendyol and negotiated offers with sahibinden. [Trendyol](https://www.trendyol.com/s/trendyol-iade) · [sahibinden](https://yardim.sahibinden.com/hc/tr/articles/13572905739036-Al%C4%B1%C5%9Fveri%C5%9F-%C4%B0lanlar%C4%B1-Teklif-%C3%96zelli%C4%9Fi)
+- For Indonesian, compare refund wording with Blibli and wallet recovery instructions with MetaMask. [Blibli](https://www.blibli.com/faq/topic/pengembalian-produk/pengembalian-dana/) · [MetaMask](https://support.metamask.io/id/configure/wallet/using-the-same-metamask-wallet-on-multiple-devices/)
+
+Across all five locales, the review also used Mastodon's web catalogs for social interactions, WooCommerce 11.3.1 for commerce terminology and Bitcoin Core v32.1 for wallet vocabulary. For Pubky-specific features, check the signer, protocol or transaction state in the product. [Mastodon](https://github.com/mastodon/mastodon/tree/56258cf6d278de3e7f16dd27d279bf33a1a53d15/app/javascript/mastodon/locales) · [WooCommerce](https://translate.wordpress.org/projects/wp-plugins/woocommerce/stable/) · [Bitcoin Core](https://github.com/bitcoin/bitcoin/tree/v32.1/src/qt/locale)
 
 ## Editing messages
 

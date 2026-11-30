@@ -29,6 +29,7 @@ export interface LegalDocumentProps {
   /** Page heading (`h1`); may highlight a word with `text-brand`. */
   title: ReactNode;
   /** Date the text took effect, as written in the document (e.g. `January 29, 2026`). */
+  /** ISO calendar date of the published document. */
   effectiveDate: string;
   preamble?: LegalPreamble;
   sections: LegalSection[];

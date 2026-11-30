@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import type { ComponentProps, ReactNode } from 'react';
 import { Button } from '@/atoms/Button/Button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/atoms/Collapsible/Collapsible';
@@ -123,11 +123,16 @@ function LegalContentsSidebar({ sections }: { sections: LegalSection[] }) {
  */
 export function LegalDocument({ title, effectiveDate, preamble, sections }: LegalDocumentProps) {
   const ui = useTranslations('LegalDocument');
+  const format = useFormatter();
   return (
     <div className="grid w-full items-start gap-10 lg:grid-cols-2 xl:grid-cols-[minmax(0,588px)_minmax(320px,560px)] xl:justify-between">
       <PageHeader className="p-0 lg:col-start-1">
         <PageTitle>{title}</PageTitle>
-        <PageSubtitle as="p">{ui('effectiveDateEffectivedate', { effectiveDate: String(effectiveDate) })}</PageSubtitle>
+        <PageSubtitle as="p">
+          {ui('effectiveDateEffectivedate', {
+            effectiveDate: format.dateTime(new Date(effectiveDate), { dateStyle: 'long', timeZone: 'UTC' }),
+          })}
+        </PageSubtitle>
       </PageHeader>
       <LegalContentsCollapsible sections={sections} />
       <LegalContentsSidebar sections={sections} />
