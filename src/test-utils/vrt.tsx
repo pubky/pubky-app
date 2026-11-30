@@ -225,11 +225,13 @@ export async function renderForVRT(ui: ReactNode, options: RenderForVRTOptions) 
       mutations: { retry: false },
     },
   });
-  const screen = render(
-    <VRTProviders viewport={options.viewport} queryClient={queryClient}>
-      {ui}
-    </VRTProviders>,
-  );
+  const screen = await render(ui, {
+    wrapper: ({ children }) => (
+      <VRTProviders viewport={options.viewport} queryClient={queryClient}>
+        {children}
+      </VRTProviders>
+    ),
+  });
   // Inter Tight is loaded in vrt.setup.ts before any test. This only covers a
   // face that starts loading with the render (font-display: block). An
   // unbounded `document.fonts.ready` can sit for the whole 30s test budget
