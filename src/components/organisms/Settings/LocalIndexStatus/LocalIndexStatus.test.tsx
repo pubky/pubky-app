@@ -39,6 +39,7 @@ const statusOf = (overrides: Partial<IndexerStatus> = {}): IndexerStatus => ({
   bodiesFailing: [],
   failedHomeservers: [],
   unresolvedUsers: [],
+  syncFailed: false,
   asOf: null,
   packetsUnverifiable: false,
   ...overrides,

@@ -38,6 +38,7 @@ const statusOf = (overrides: Partial<RuntimeStatus> = {}): RuntimeStatus => ({
   bodiesFailing: [],
   failedHomeservers: [],
   unresolvedUsers: [],
+  syncFailed: false,
   asOf: null,
   ...overrides,
 });

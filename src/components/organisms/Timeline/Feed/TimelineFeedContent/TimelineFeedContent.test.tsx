@@ -1373,6 +1373,7 @@ describe('Visual layout variants', () => {
       bodiesFailing: [],
       failedHomeservers: [],
       unresolvedUsers: [],
+      syncFailed: false,
       asOf: null,
     });
     const setSources = (sources: string) => {

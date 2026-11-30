@@ -311,6 +311,55 @@ describe('createSocialIndexer', () => {
     expect(await indexer.request({ url: FOLLOWING, method: 'GET' })).toMatchObject({ syncing: false });
   });
 
+  it('answers as syncing in every tab after a scope sync that throws, first run or not, until a sync succeeds', async () => {
+    const { network, store, time } = socialWorld();
+    let broken = true;
+    const failing: IndexStore<SocialData> = {
+      ...store,
+      commit: (batch) => (broken ? Promise.reject(new Error('quota exceeded')) : store.commit(batch)),
+    };
+    const tabs = createTabs();
+    const tab = () => {
+      const indexer = createSocialIndexer({
+        transport: network,
+        store: failing,
+        now: () => time.clock.now,
+        schedule: time.schedule,
+        coordination: tabs.join(),
+        options: { verifyView: true },
+      });
+      made.push(indexer);
+      return indexer;
+    };
+    const crawling = tab();
+    const other = tab();
+    const syncing = async () =>
+      Promise.all(
+        [crawling, other].map(
+          async (indexer) => (await indexer.request({ url: authorStream(ALICE), method: 'GET' })).syncing,
+        ),
+      );
+    crawling.start(ALICE);
+    other.start(ALICE);
+    await crawling.whenSynced();
+    await other.whenSynced();
+    expect(crawling.status()).toMatchObject({ syncFailed: true, failedHomeservers: [] });
+    expect(await syncing()).toEqual([true, true]);
+
+    broken = false;
+    await time.advance(2 * MINUTE_MS);
+    await crawling.refresh();
+    await settle();
+    expect(await syncing()).toEqual([false, false]);
+
+    broken = true;
+    await time.advance(2 * MINUTE_MS);
+    await expect(crawling.refresh()).rejects.toThrow('quota exceeded');
+    await settle();
+    expect(other.status()).toMatchObject({ syncFailed: true });
+    expect(await syncing()).toEqual([true, true]);
+  });
+
   it('settles while a tag’s file answers 404, answering as syncing until the file is fetched', async () => {
     const { fixture, network, time, indexerOf } = socialWorld();
     const url = `/v1/post/${ALICE}/${fixture.posts.a1.id}`;

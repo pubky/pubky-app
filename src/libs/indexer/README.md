@@ -117,7 +117,8 @@ sync may fold. Pause and a lost lock let the running work end and start nothing;
 nothing a stopped run settles with changes the next one.
 
 The status has one meaning for what is missing: a homeserver the last scope sync could not read (`failedHomeservers`), a
-user it could not resolve (`unresolvedUsers`) or a homeserver whose files the last fill could not get (`bodiesFailing`).
+user it could not resolve (`unresolvedUsers`), a homeserver whose files the last fill could not get (`bodiesFailing`), or
+a last scope sync that ended in an error (`syncFailed`).
 `whenSynced` resolves once the first scope sync and its fill were tried, so a homeserver that never answers holds
 nothing up; answers say `syncing` until that and while anything is missing, so none says it is complete over a failed
 read.

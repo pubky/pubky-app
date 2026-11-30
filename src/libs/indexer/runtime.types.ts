@@ -69,12 +69,12 @@ export type CoordinationMessage =
   | { type: 'settled'; id: string; error: string | null; backfill?: BackfillResult }
   /**
    * The sender finished a scope sync of the seed at `at` (ms), its fill still to come when `bodiesPending`, without
-   * reading `failedHomeservers` nor the users of `unresolvedUsers`.
+   * reading `failedHomeservers` nor the users of `unresolvedUsers`. `at` is `null` when the sync ended in an error.
    */
   | {
       type: 'synced';
       seed: string;
-      at: number;
+      at: number | null;
       bodiesPending: boolean;
       failedHomeservers: string[];
       unresolvedUsers: string[];
@@ -139,6 +139,11 @@ export interface RuntimeStatus {
    * lookup missed or failed, so nothing of theirs was read and their links are unknown. Asked again next sync.
    */
   unresolvedUsers: string[];
+  /**
+   * The last scope sync, in this tab or the crawling one, ended in an error: the scope may be missing anything until a
+   * sync succeeds.
+   */
+  syncFailed: boolean;
   /**
    * When the data behind the answers was last synced (ms): the newest of this run's scope syncs, in any tab, the
    * previous session's last one kept in the store, and the loaded index files; `null` when none is known.

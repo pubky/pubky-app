@@ -77,13 +77,14 @@ interface Bodies {
 
 const NO_BODIES: Bodies = Object.freeze({ pending: false, failing: Object.freeze([]) });
 
-/** What a scope sync could not read: homeservers that failed, users that resolved to none. */
+/** What a scope sync could not read: homeservers that failed, users that resolved to none, or all of it. */
 interface SyncMissed {
   failedHomeservers: readonly string[];
   unresolvedUsers: readonly string[];
+  syncFailed: boolean;
 }
 
-const NOTHING_MISSED: SyncMissed = Object.freeze({ failedHomeservers: [], unresolvedUsers: [] });
+const NOTHING_MISSED: SyncMissed = Object.freeze({ failedHomeservers: [], unresolvedUsers: [], syncFailed: false });
 
 const sameBodies = (a: Bodies, b: Bodies) =>
   a.pending === b.pending && a.failing.length === b.failing.length && a.failing.every((hs, i) => b.failing[i] === hs);
@@ -203,6 +204,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       bodiesFailing: [...failing],
       failedHomeservers: [...syncMissed.failedHomeservers],
       unresolvedUsers: [...syncMissed.unresolvedUsers],
+      syncFailed: syncMissed.syncFailed,
       asOf,
       ...(options.savedIndex ? { savedIndex: saved.status() } : {}),
     };
@@ -323,17 +325,19 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     let missed: SyncMissed;
     try {
       const { failedHomeservers, unresolvedUsers } = await crawler.syncScope(seed, signal);
-      missed = { failedHomeservers, unresolvedUsers };
+      missed = { failedHomeservers, unresolvedUsers, syncFailed: false };
     } catch (error) {
       if (run !== controller) {
         for (const task of waiters) task.reject(error);
         return;
       }
+      state = scopeSettled(state, null);
       if (!signal.aborted) {
         lastError = asError(error);
         firstSyncPending = false;
+        syncMissed = { ...syncMissed, syncFailed: true };
+        postSynced(seed, null);
       }
-      state = scopeSettled(state, null);
       for (const task of waiters) task.reject(error);
       // A failed sync keeps the interval too.
       scheduleSync(SYNC_INTERVAL_MS);
@@ -349,19 +353,24 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     firstSyncPending = false;
     syncMissed = missed;
     noteAsOf(at);
-    shared?.post({
-      type: 'synced',
-      seed,
-      at,
-      bodiesPending: ownBodies().pending,
-      failedHomeservers: [...missed.failedHomeservers],
-      unresolvedUsers: [...missed.unresolvedUsers],
-    });
+    postSynced(seed, at);
     // Best effort: without it the next session knows no time until its own first sync.
     void store.writeMeta?.(syncedKey(seed), String(at)).catch(() => undefined);
     for (const task of waiters) task.resolve();
     scheduleSync(SYNC_INTERVAL_MS);
     saved.save(false, null, true);
+  }
+
+  /** Tells the other tabs the scope sync settled: at `at`, or in an error when `null`. */
+  function postSynced(seed: string, at: number | null) {
+    shared?.post({
+      type: 'synced',
+      seed,
+      at,
+      bodiesPending: ownBodies().pending,
+      failedHomeservers: [...syncMissed.failedHomeservers],
+      unresolvedUsers: [...syncMissed.unresolvedUsers],
+    });
   }
 
   /**
@@ -560,9 +569,10 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
         syncMissed = {
           failedHomeservers: [...message.failedHomeservers],
           unresolvedUsers: [...message.unresolvedUsers],
+          syncFailed: message.at === null,
         };
         heardBodies = { ...heardBodies, pending: message.bodiesPending };
-        noteAsOf(message.at);
+        if (message.at !== null) noteAsOf(message.at);
         emitStatus();
         return;
       case 'bodies':
