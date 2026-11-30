@@ -40,7 +40,7 @@ import { HomeserverUnreachableError, IndexerError, InvalidIndexInputError } from
 import type { Cursor, Run } from './indexer.types';
 import { readForward } from './paging';
 import { foldEvents } from './run';
-import { isMarkEvent, names, scopeOf } from './store.helpers';
+import { isMarkEvent, isVerifiable, names, scopeOf } from './store.helpers';
 import type { HighWater, StoreBatch } from './store.types';
 import type { IndexFiles } from './transport.types';
 
@@ -142,7 +142,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
    * way it ends on a database error or a cut body. Then only the author's newest event lying below the cursor does.
    */
   async function holdsMark(ctx: OperationContext, homeserver: string, mark: HighWater): Promise<boolean | null> {
-    if (mark.event === null) return false;
+    if (mark.event === null || !isVerifiable(mark)) return false;
     // The mark's own path too, in case it was read under other groups, so no later event of the author passes it.
     const read = reader(ctx, homeserver, [...new Set([...allPaths, mark.event.path])], 1);
     const below = mark.cursor - ONE;

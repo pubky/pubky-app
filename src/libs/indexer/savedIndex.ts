@@ -34,7 +34,7 @@ import {
   unknownRuns,
   withApplied,
 } from './savedIndex.known';
-import { deletedState, joinedState, markKey, names, namesOf, scopeId, scopeOf } from './store.helpers';
+import { deletedState, isVerifiable, joinedState, markKey, names, namesOf, scopeId, scopeOf } from './store.helpers';
 import type {
   Committed,
   HighWater,
@@ -567,7 +567,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       const marks = new Map<string, { mark: HighWater; epochs: Set<Epoch> }>();
       for (const model of models) {
         for (const { homeserver: of, epoch, highWater } of model.homeservers) {
-          if (of !== homeserver || highWater === null) continue;
+          if (of !== homeserver || highWater === null || !isVerifiable(highWater)) continue;
           const key = markKey(highWater);
           const known = marks.get(key) ?? { mark: highWater, epochs: new Set<Epoch>() };
           known.epochs.add(epoch);
@@ -576,7 +576,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       }
       const own = state.highWater;
       const held = new Set<string>();
-      if (own !== null) {
+      if (own !== null && isVerifiable(own)) {
         for (const [key, { mark }] of marks) {
           if (
             key === markKey(own) ||
@@ -585,8 +585,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
             held.add(key);
         }
       }
-      const verifiable = [...marks.values()].flatMap(({ mark }) => (mark.event === null ? [] : [mark]));
-      const adopted = state.epoch === NO_EPOCH ? highestMark(verifiable) : null;
+      const adopted = state.epoch === NO_EPOCH ? highestMark([...marks.values()].map(({ mark }) => mark)) : null;
       const adoptedKey = adopted === null ? null : markKey(adopted);
       const asked = [...marks].filter(([key]) => !held.has(key) && key !== adoptedKey);
       const [ownHolds, ...answers] = await Promise.all([

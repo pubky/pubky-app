@@ -1,5 +1,5 @@
 import { addRange } from './coverage';
-import { isValidCursor } from './cursor';
+import { CURSOR_ZERO, isValidCursor } from './cursor';
 import { countedEpoch, type Epoch, isEpoch, newestEpoch, NO_EPOCH } from './epoch';
 import { InvalidIndexInputError } from './indexer.errors';
 import type { Coverage, Cursor, Entry, MergedRuns, Range, RecordEntry, Run } from './indexer.types';
@@ -129,6 +129,9 @@ export const isMarkEvent = (event: AuthoredStreamEvent, { cursor, author, event:
   event.type === marked.type &&
   event.path === marked.path &&
   (marked.hash === undefined || event.hash === marked.hash);
+
+/** Whether a check can confirm the mark: it names an event, at a cursor past the stream start. */
+export const isVerifiable = (mark: HighWater): boolean => mark.event !== null && mark.cursor > CURSOR_ZERO;
 
 /** One string per mark, equal for two marks of the same event. */
 export const markKey = ({ cursor, author, event }: HighWater): string =>

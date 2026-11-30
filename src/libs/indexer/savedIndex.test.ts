@@ -1405,6 +1405,56 @@ describe('saved index folder', () => {
     expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
   });
 
+  it('applies no file whose mark names no event, even one equal to the store’s own, and asks nothing for it', async () => {
+    const w = world();
+    const a = device(w, 'wa');
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    const hot = await decoded(w.files, hotPath(FOLDER));
+    const [row] = hot.homeservers;
+    if (row.highWater === null) throw new Error('hot carries no mark');
+    const eventless = { ...row.highWater, event: null };
+    w.files.files.set(
+      hotPath(FOLDER),
+      await encodeIndexFile({ ...hot, homeservers: [{ ...row, highWater: eventless }] }),
+    );
+    // A store an earlier release wrote, under the same mark, eventless too.
+    const b = device(w, 'wb');
+    await b.store.commit({
+      homeserverStates: [{ homeserver: 'hs1', patch: { epoch: row.epoch, highWater: eventless } }],
+    });
+    const reads = readsOf(w.network);
+
+    expect(await b.load()).toMatchObject({ loaded: 0, ignored: 1, pending: 0 });
+    expect(await b.store.listScopes()).toEqual([]);
+    expect(reads.count).toBe(0);
+  });
+
+  it('refuses a file whose mark lies at the stream start without asking, and never fetches it again as pending', async () => {
+    const w = world();
+    const a = device(w, 'wa');
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    const hot = await decoded(w.files, hotPath(FOLDER));
+    const [row] = hot.homeservers;
+    if (row.highWater === null) throw new Error('hot carries no mark');
+    const atStart = { ...row.highWater, cursor: CURSOR_ZERO };
+    w.files.files.set(
+      hotPath(FOLDER),
+      await encodeIndexFile({ ...hot, homeservers: [{ ...row, highWater: atStart }] }),
+    );
+    for (const read of [false, true]) {
+      const b = device(w, read ? 'wb' : 'wc');
+      if (read) await b.sync();
+      const before = await everything(b.store);
+      const checks = readsOf(w.network);
+
+      expect(await b.load()).toMatchObject({ loaded: 0, ignored: 1, pending: 0 });
+      expect(checks.count).toBe(0);
+      expect(await everything(b.store)).toEqual(before);
+    }
+  });
+
   it('seals every file under its own path, and a device without the key neither reads nor overwrites it', async () => {
     const w = world();
     const key = new Uint8Array(32).fill(7);
