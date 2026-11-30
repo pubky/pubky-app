@@ -177,7 +177,7 @@ files' marks and the verdicts, per homeserver, which runs apply, which wait and 
 apply under the store's own epoch. Marks the store's log already holds need no verdict: its own, one below it whose event the store holds,
 and for a homeserver never read, the mark the files give when they give one; when they give several, each is verified. A save writes the delta of what the writer's base
 lacks (`savedIndex.known.ts`). A fold, when the delta passes 48 KB, its oldest change is a day old or the folder has
-no `hot`, takes the WebDAV lock on `hot` (30 s, refreshed every 10 s), takes in `hot`, every other delta and the packs
+no `hot`, takes the WebDAV lock on `hot` (30 s, refreshed every 10 s while held, as every lock a fold takes), takes in `hot`, every other delta and the packs
 of a layout it replaces, or every pack listed when `hot` is gone, writes each pack whose authors changed under its own
 lock (all of them after a reshard or without `hot`), then `hot`, then deletes the packs of the replaced layout and
 deltas of writers silent for 30 days. A pack the directory does not name stays: it holds nothing the named ones lack. A

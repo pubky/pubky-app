@@ -1,3 +1,4 @@
+import type { Schedule } from './concurrency';
 import type { Crawler, StoreChange } from './crawler.types';
 import type { Domain } from './domain.types';
 import { INDEX_FILE_TIMEOUT_MS, type RuntimeOptions, type SavedIndexStatus } from './runtime.types';
@@ -34,6 +35,7 @@ export interface SavedIndexDriverParams<D> {
   crawler: Crawler;
   indexFiles: IndexFiles;
   now: () => number;
+  schedule: Schedule;
   hops: number;
   windowDays: number;
   options: Pick<RuntimeOptions, 'savedIndex' | 'saveMinIntervalMs' | 'sealer'>;
@@ -52,7 +54,7 @@ export interface SavedIndexDriverParams<D> {
  * one's state.
  */
 export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
-  const { store, domain, crawler, now, options } = params;
+  const { store, domain, crawler, now, schedule, options } = params;
   let run = new AbortController();
   let seed: string | null = null;
   let index: Promise<SavedIndex | null> | null = null;
@@ -80,6 +82,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
             seed: owner,
             writer,
             now,
+            schedule,
             hops: params.hops,
             windowDays: params.windowDays,
             budget: FILE_BUDGET_BYTES,

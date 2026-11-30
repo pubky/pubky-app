@@ -150,6 +150,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     crawler,
     indexFiles: params.transport.indexFiles,
     now,
+    schedule,
     hops: crawlerOptions.hops,
     windowDays: crawlerOptions.windowDays,
     options,

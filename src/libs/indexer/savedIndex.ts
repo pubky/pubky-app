@@ -1,3 +1,4 @@
+import { type Schedule, timerSchedule } from './concurrency';
 import type { StoreChange } from './crawler.types';
 import type { Domain } from './domain.types';
 import { HomeserverUnreachableError, IndexerAbortedError, RateLimitedError } from './indexer.errors';
@@ -46,7 +47,7 @@ export interface SavedIndexLimits {
   deltaFoldBytes: number;
   /** What the budget keeps for each writer's delta. */
   deltaMaxBytes: number;
-  /** How often a fold refreshes the lock on `hot` it holds. */
+  /** How often a fold refreshes each lock it holds. */
   lockRefreshMs: number;
 }
 
@@ -67,6 +68,8 @@ export interface SavedIndexParams<D> {
   seed: string;
   writer: string;
   now: () => number;
+  /** Timers, the refresh of a lock held included; `setTimeout` by default. */
+  schedule?: Schedule;
   hops: number;
   windowDays: number;
   /** Largest the whole folder aims for: past their share, packs lose data first, then windowed history. */
@@ -191,6 +194,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
   const { applyFiles } = createApplier({ store, domain, seed, now, verifyMark: params.verifyMark });
   const { memberScopes, deltaOf, fold } = createWriter({
     ...params,
+    schedule: params.schedule ?? timerSchedule,
     limits,
     folderPath,
     readFile,

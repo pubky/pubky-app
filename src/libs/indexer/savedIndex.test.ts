@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import type { Schedule } from './concurrency';
 import { createCrawler } from './crawler';
 import {
   ACTIVITY,
@@ -27,7 +28,7 @@ import { decodeIndexFile, encodeIndexFile, type IndexFileModel, type ReviveData 
 import { createIndexSealer } from './indexSealer';
 import { createMemoryStore } from './memoryStore';
 import { mergeRuns } from './merge';
-import { fakeTime } from './runtime.fixtures';
+import { fakeTime, settle } from './runtime.fixtures';
 import { createSavedIndexDriver } from './runtime.saved';
 import {
   DEFAULT_RUNTIME_OPTIONS,
@@ -110,6 +111,7 @@ interface DeviceOptions {
   domain?: Domain<Post>;
   /** In place of the crawler's check of a mark. */
   verifyMark?: (homeserver: string, mark: HighWater) => Promise<MarkVerdict>;
+  schedule?: Schedule;
 }
 
 /** One device: its store, a crawler, and its saved index, made again by `restart` as a new session does. */
@@ -137,6 +139,7 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
       expiryMs: 30 * DAY_MS,
       sealer: options.sealer,
       limits: options.limits,
+      schedule: options.schedule,
       verifyMark: options.verifyMark ?? crawler.verifyMark,
     });
   let saved = make();
@@ -411,14 +414,49 @@ describe('saved index folder', () => {
     expect(w.files.locked(hotPath(FOLDER))).toBe(false);
   });
 
-  it('refreshes the lock on hot it holds while a fold runs long', async () => {
+  it('refreshes the lock on hot every 10 s for as long as a fold holds it, a slow call under it included', async () => {
     const w = world();
-    const a = device(w, 'wa', { limits: { lockRefreshMs: 0 } });
+    // Timers on the world's clock, which the folder's locks expire by.
+    const timers: Array<{ at: number; fire: () => void }> = [];
+    const schedule: Schedule = (fire, ms) => {
+      const timer = { at: w.clock.now + ms, fire };
+      timers.push(timer);
+      return () => {
+        if (timers.includes(timer)) timers.splice(timers.indexOf(timer), 1);
+      };
+    };
+    let slow: (() => void) | null = null;
+    const files = w.files.with({
+      read: async (path) => {
+        if (slow === null && path === hotPath(FOLDER) && w.files.locked(path)) {
+          await new Promise<void>((resolve) => {
+            slow = resolve;
+          });
+        }
+        return w.files.read(path);
+      },
+    });
+    const a = device(w, 'wa', { files, schedule, limits: { deltaFoldBytes: 0 } });
     await a.sync();
-    const from = w.files.requests.length;
+    const folding = a.flush();
+    await until(() => slow !== null, 'the fold to read hot under its lock');
 
-    expect(await a.flush()).toBe('folded');
-    expect(requestsSince(w.files, from)).toContain('refresh hot');
+    // The read takes 35 s, past the lock's 30 s life.
+    const end = w.clock.now + 35 * 1000;
+    for (let due = timers.find(({ at }) => at <= end); due !== undefined; due = timers.find(({ at }) => at <= end)) {
+      timers.splice(timers.indexOf(due), 1);
+      w.clock.now = due.at;
+      due.fire();
+      await settle();
+    }
+    w.clock.now = end;
+    const from = w.files.requests.length;
+    (slow as unknown as () => void)();
+
+    expect(await folding).toBe('folded');
+    expect(w.files.requests.filter(({ op }) => op === 'refresh')).toHaveLength(3);
+    expect(requestsSince(w.files, from)).toContain('write hot');
+    expect(timers).toEqual([]);
   });
 
   /**
