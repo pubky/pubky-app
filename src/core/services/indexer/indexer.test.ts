@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '@/database/franky/franky';
-import { type BrowserCoordination, createBrowserCoordination } from '@/libs/indexer/browserCoordination';
-import { createIdbStore } from '@/libs/indexer/idbStore';
-import { legacySocialTree } from '@/libs/indexer/social/legacy/legacyTree';
-import { createSocialIndexer, type SocialChange } from '@/libs/indexer/social/socialIndexer';
+import { type BrowserCoordination, createBrowserCoordination, createIdbStore } from '@/libs/indexer';
+import { createSocialIndexer, type SocialChange } from '@/libs/indexer/social';
+import { legacySocialTree } from '@/libs/indexer/social/legacy';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import type { Pubky } from '@/models/models.types';
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
@@ -27,14 +26,18 @@ const fakes = vi.hoisted(() => ({
   stores: [] as Array<{ name: string; close: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn> }>,
 }));
 
-vi.mock('@/libs/indexer/idbStore', () => ({
+vi.mock('@/libs/indexer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/indexer')>()),
+  browserApis: () => null,
+  createBrowserCoordination: vi.fn(() => null),
   createIdbStore: vi.fn((name: string) => {
     const store = { name, close: vi.fn(), destroy: vi.fn().mockResolvedValue(undefined) };
     fakes.stores.push(store);
     return store;
   }),
 }));
-vi.mock('@/libs/indexer/social/socialIndexer', () => ({
+vi.mock('@/libs/indexer/social', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/indexer/social')>()),
   createSocialIndexer: vi.fn(() => {
     const listeners = new Set<(change: SocialChange) => void>();
     const statusListeners = new Set<(status: { state: string }) => void>();
@@ -66,10 +69,6 @@ vi.mock('@/libs/indexer/social/socialIndexer', () => ({
     fakes.indexers.push(indexer);
     return indexer;
   }),
-}));
-vi.mock('@/libs/indexer/browserCoordination', () => ({
-  browserApis: () => null,
-  createBrowserCoordination: vi.fn(() => null),
 }));
 vi.mock('./indexer.transport', () => ({ createIndexerTransport: vi.fn(() => ({})) }));
 vi.mock('./indexer.media', async (importOriginal) => ({

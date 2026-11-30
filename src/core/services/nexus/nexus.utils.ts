@@ -19,11 +19,16 @@ import { ErrorService } from '@/libs/error/error.types';
 import { toAppError } from '@/libs/error/error.utils';
 import { HttpMethod, HttpStatusCode, JSON_HEADERS } from '@/libs/http/http.types';
 import { parseResponseOrThrow } from '@/libs/http/response.utils';
-import type { NexusRequest, NexusResponse } from '@/libs/indexer/social/nexusRouter';
-import { InvalidQueryError, UnavailableQueryError } from '@/libs/indexer/social/queries/queries.errors';
-import type { MoreHint } from '@/libs/indexer/social/queries/queries.types';
-import { SOCIAL_ACTIVITY } from '@/libs/indexer/social/social.domain';
-import type { BackfillOutcome, SocialIndexer } from '@/libs/indexer/social/socialIndexer';
+import {
+  type BackfillOutcome,
+  InvalidQueryError,
+  type MoreHint,
+  type NexusRequest,
+  type NexusResponse,
+  SOCIAL_ACTIVITY,
+  type SocialIndexer,
+  UnavailableQueryError,
+} from '@/libs/indexer/social';
 import { Logger } from '@/libs/logger/logger';
 import { NEXUS_LOCAL_INDEX_OPERATION } from '@/libs/observability/sentry.constants';
 import { IndexerService } from '@/services/indexer/indexer';

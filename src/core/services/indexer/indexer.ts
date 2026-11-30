@@ -1,13 +1,16 @@
 import { liveQuery } from 'dexie';
 import { INDEXER_DATABASE_PREFIX, INDEXER_VISITOR_DATABASE } from '@/config/indexer';
 import { LOCAL_MEDIA_MAX_BYTES, LOCAL_MEDIA_READ_TIMEOUT_MS } from '@/config/pwa';
-import { browserApis, type BrowserCoordination, createBrowserCoordination } from '@/libs/indexer/browserCoordination';
-import { createIdbStore, type IdbIndexStore } from '@/libs/indexer/idbStore';
-import type { RuntimeStatus } from '@/libs/indexer/runtime.types';
-import { readLegacyFile } from '@/libs/indexer/social/legacy/legacyMedia';
-import { legacySocialTree } from '@/libs/indexer/social/legacy/legacyTree';
-import type { SocialData } from '@/libs/indexer/social/social.types';
-import { createSocialIndexer, type SocialChange, type SocialIndexer } from '@/libs/indexer/social/socialIndexer';
+import {
+  browserApis,
+  type BrowserCoordination,
+  createBrowserCoordination,
+  createIdbStore,
+  type IdbIndexStore,
+  type RuntimeStatus,
+} from '@/libs/indexer';
+import { createSocialIndexer, type SocialChange, type SocialData, type SocialIndexer } from '@/libs/indexer/social';
+import { legacySocialTree, readLegacyFile } from '@/libs/indexer/social/legacy';
 import { Logger } from '@/libs/logger/logger';
 import { getIndexerLegacyTree, getIndexerWindowMs } from '@/libs/runtime-config/runtime-config';
 import { markPhase } from '@/libs/timing/timing';

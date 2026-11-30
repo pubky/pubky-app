@@ -1,4 +1,4 @@
-import type { RuntimeStatus } from '@/libs/indexer/runtime.types';
+import type { RuntimeStatus } from '@/libs/indexer';
 import type { Pubky } from '@/models/models.types';
 import { IndexerService } from '@/services/indexer/indexer';
 

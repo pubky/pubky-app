@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { IndexerController } from '@/controllers/indexer/indexer';
-import type { RuntimeStatus } from '@/libs/indexer/runtime.types';
+import type { RuntimeStatus } from '@/libs/indexer';
 
 /**
  * What `select` picks from the local index's status, `null` passed while this tab runs no index. The component renders

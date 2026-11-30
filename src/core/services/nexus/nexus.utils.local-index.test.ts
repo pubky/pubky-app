@@ -3,11 +3,16 @@ import type { AppError } from '@/libs/error/error';
 import { ClientErrorCode } from '@/libs/error/error.codes';
 import { ErrorService } from '@/libs/error/error.types';
 import { HttpMethod } from '@/libs/http/http.types';
-import type { NexusResponse } from '@/libs/indexer/social/nexusRouter';
-import { InvalidQueryError, UnavailableQueryError } from '@/libs/indexer/social/queries/queries.errors';
-import type { MoreHint } from '@/libs/indexer/social/queries/queries.types';
-import type { History, SocialView } from '@/libs/indexer/social/social.view';
-import type { BackfillOutcome, SocialIndexer } from '@/libs/indexer/social/socialIndexer';
+import {
+  type BackfillOutcome,
+  type History,
+  InvalidQueryError,
+  type MoreHint,
+  type NexusResponse,
+  type SocialIndexer,
+  type SocialView,
+  UnavailableQueryError,
+} from '@/libs/indexer/social';
 import { NEXUS_LOCAL_INDEX_OPERATION } from '@/libs/observability/sentry.constants';
 import { shouldDropAppErrorFromSentry } from '@/libs/observability/sentry.utils';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';

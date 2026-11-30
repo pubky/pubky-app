@@ -9,7 +9,7 @@ import { useMutedUsers } from '@/hooks/useMutedUsers/useMutedUsers';
 import type { UsePullToRefreshOptions, UsePullToRefreshResult } from '@/hooks/usePullToRefresh/usePullToRefresh.types';
 import { useStreamPagination } from '@/hooks/useStreamPagination/useStreamPagination';
 import { useUnreadPosts } from '@/hooks/useUnreadPosts/useUnreadPosts';
-import type { RuntimeStatus } from '@/libs/indexer/runtime.types';
+import type { RuntimeStatus } from '@/libs/indexer';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import type { Pubky } from '@/models/models.types';
 import {

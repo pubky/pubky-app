@@ -1,5 +1,5 @@
 import { IndexerApplication } from '@/application/indexer/indexer';
-import type { RuntimeStatus } from '@/libs/indexer/runtime.types';
+import type { RuntimeStatus } from '@/libs/indexer';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
 

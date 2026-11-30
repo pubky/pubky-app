@@ -13,12 +13,14 @@ import { HttpStatusCode } from '@/libs/http/http.types';
 import {
   HomeserverUnreachableError,
   IndexerError,
+  type IndexerTransport,
+  type IndexFileLock,
   IndexFileLockedError,
   IndexFileLockLostError,
+  type IndexFiles,
   InvalidIndexInputError,
   RateLimitedError,
-} from '@/libs/indexer/indexer.errors';
-import type { IndexerTransport, IndexFileLock, IndexFiles } from '@/libs/indexer/transport.types';
+} from '@/libs/indexer';
 import type { Pubky } from '@/models/models.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 

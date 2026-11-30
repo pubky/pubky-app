@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ClientErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
-import { legacyFileUri } from '@/libs/indexer/social/legacy/legacyMedia';
+import { legacyFileUri } from '@/libs/indexer/social/legacy';
 import type { LocalMediaAnswer } from '@/libs/pwa/localMedia';
 import { answerLocalMedia, type LocalMediaSources } from './indexer.media';
 

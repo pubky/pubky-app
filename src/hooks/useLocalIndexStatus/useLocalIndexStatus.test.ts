@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IndexerController } from '@/controllers/indexer/indexer';
-import type { RuntimeStatus } from '@/libs/indexer/runtime.types';
+import type { RuntimeStatus } from '@/libs/indexer';
 import { selectFirstSyncPending, useLocalIndexStatus } from './useLocalIndexStatus';
 
 const fake = vi.hoisted(() => ({

@@ -11,7 +11,7 @@ import {
   IndexFileLockLostError,
   InvalidIndexInputError,
   RateLimitedError,
-} from '@/libs/indexer/indexer.errors';
+} from '@/libs/indexer';
 import type { Pubky } from '@/models/models.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { createIndexerTransport } from './indexer.transport';

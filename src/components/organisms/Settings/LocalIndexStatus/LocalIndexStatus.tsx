@@ -5,7 +5,7 @@ import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import { useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexStatus';
-import type { RuntimeState, RuntimeStatus } from '@/libs/indexer/runtime.types';
+import type { RuntimeState, RuntimeStatus } from '@/libs/indexer';
 import { SettingsDivider } from '@/molecules/Settings/SettingsDivider/SettingsDivider';
 import { SettingsSection } from '@/molecules/Settings/SettingsSection/SettingsSection';
 
