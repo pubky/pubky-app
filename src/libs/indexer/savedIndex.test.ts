@@ -258,8 +258,6 @@ async function deltaMarks(w: World): Promise<string[]> {
 }
 
 const PACKED = { hotMaxBytes: 1500, firstShards: 2, packSplitBytes: 1200, packMergeBytes: 10, deltaFoldBytes: 0 };
-const writesOf = (files: FakeIndexFiles, from: number) =>
-  files.requests.slice(from).flatMap(({ op, path }) => (op === 'write' ? [path.slice(FOLDER.length)] : []));
 
 describe('saved index folder', () => {
   it('names the folder by its groups', async () => {
