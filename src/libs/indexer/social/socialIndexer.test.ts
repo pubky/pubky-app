@@ -778,38 +778,70 @@ describe('createSocialIndexer', () => {
     expect(indexer.view().membershipOf(CLEO)).toBeNull();
   });
 
-  it('loads a user again when the crawling tab forgets them while another tab still shows them', async () => {
+  it('ends a visit past the limit in every tab at once, whichever tab made it', async () => {
     const { network, store, time } = socialWorld({ hops: 0 });
     const tabs = createTabs();
-    const tabOf = (maxVisitedUsers: number) => {
+    const tab = () => {
       const indexer = createSocialIndexer({
         transport: network,
         store,
         now: () => time.clock.now,
         schedule: time.schedule,
         coordination: tabs.join(),
-        options: { crawler: { hops: 0 }, maxVisitedUsers, verifyView: true },
+        options: { crawler: { hops: 0 }, maxVisitedUsers: 1, verifyView: true },
       });
       made.push(indexer);
       return indexer;
     };
-    const crawling = tabOf(1);
-    const other = tabOf(50);
+    const crawling = tab();
+    const other = tab();
     crawling.start(ALICE);
     other.start(ALICE);
     await crawling.whenSynced();
     await other.ensureUser(BRAN);
-    await crawling.ensureUser(BRAN);
+    await time.advance(DEBOUNCE);
+    await settle();
+    expect(crawling.view().membershipOf(BRAN)).toBe('visited');
 
-    // Past its own cap, the crawling tab forgets Bran, whom the other tab still shows.
     await crawling.ensureUser(CLEO);
     for (let turn = 0; turn < 4; turn += 1) {
       await time.advance(DEBOUNCE);
       await settle();
     }
 
-    expect(other.view().membershipOf(BRAN)).toBe('visited');
-    expect((await store.listScopes()).some(({ author }) => author === BRAN)).toBe(true);
+    expect(other.view().membershipOf(BRAN)).toBeNull();
+    expect(crawling.view().membershipOf(BRAN)).toBeNull();
+    expect(other.view().membershipOf(CLEO)).toBe('visited');
+    expect((await store.listScopes()).some(({ author }) => author === BRAN)).toBe(false);
+  });
+
+  it('keeps the name and avatar on a post card of an author who stops being a member', async () => {
+    const { fixture, network, time, indexerOf, store } = socialWorld({ hops: 1 });
+    const { quote } = fixture.posts;
+    const indexer = indexerOf();
+    indexer.start(ALICE);
+    await indexer.whenSynced();
+    const groupsOf = async (author: string) =>
+      (await store.listScopes())
+        .filter((scope) => scope.author === author)
+        .map(({ group }) => group)
+        .sort();
+    // Cleo is a member: the card's name and avatar come from her graph, and no profile leaf is loaded.
+    await indexer.ensurePost(CLEO, quote.id);
+    expect(await groupsOf(CLEO)).toEqual([SOCIAL_ACTIVITY, SOCIAL_GRAPH, `post:${quote.id}`].sort());
+
+    network.del(ALICE, buildFollow(ALICE, CLEO).path);
+    await indexer.refresh();
+    for (let turn = 0; turn < 4; turn += 1) {
+      await time.advance(DEBOUNCE);
+      await settle();
+    }
+
+    expect(await groupsOf(CLEO)).toEqual([`post:${quote.id}`, 'profile'].sort());
+    const view = indexer.view();
+    expect(view.membershipOf(CLEO)).toBe('referenced');
+    expect(view.post(CLEO, quote.id)).not.toBeNull();
+    expect(view.profile(CLEO)).toMatchObject({ name: 'Cleo', image: 'https://example.com/cleo.png' });
   });
 
   it('leaves an excluded user out of the view at once and of the scope at the next sync', async () => {

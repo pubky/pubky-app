@@ -220,11 +220,8 @@ describe('onCommit', () => {
     network.putJson('bob', postPath(DAY_MS / 2), { text: 'more' });
     network.del('alice', `${FOLLOWS}bob`);
     await crawler.syncScope('alice');
-    // bob left: his scopes are forgotten with the members, his new post never read.
-    const bobs = [
-      { ...bob, group: GRAPH },
-      { ...bob, group: ACTIVITY },
-    ];
+    // bob left: what the store holds of him, his activity, is forgotten with the members, his new post never read.
+    const bobs = [{ ...bob, group: ACTIVITY }];
     expect(changedIds(changes)).toEqual(idsOf([{ ...alice, group: GRAPH }, ...bobs]));
     expect(idsOf(changes.flatMap((change) => change.forgotten ?? []))).toEqual(idsOf(bobs));
     expect(changes.flatMap((change) => change.seeds)).toEqual(['alice']);
@@ -276,5 +273,48 @@ describe('onCommit', () => {
     network.restore('hs1');
     await crawler.syncScope('alice');
     expect(idsOf(changes[0].scopes)).toEqual(before);
+  });
+});
+
+describe('a read across an eviction', () => {
+  it('never commits a read on from a stored head after that scope was evicted, reading it whole again', async () => {
+    const { network, store, crawler } = twoCircles();
+    network.put('bob', `${FOLLOWS}carol`);
+    await crawler.syncScope('alice');
+    const graph = { author: 'bob', homeserver: 'hs1', group: GRAPH };
+    const [{ head }] = await store.readCoverage(graph);
+    // The next forward read of bob's graph waits, as on a slow homeserver, after the stored head was read.
+    let release: () => void = () => undefined;
+    let held = false;
+    const read = network.readEvents.bind(network);
+    network.readEvents = async (request) => {
+      const ofBob = request.users.some(({ user }) => user === 'bob') && request.paths.includes(FOLLOWS);
+      if (!held && ofBob && !request.reverse && !isMarkCheck(request)) {
+        held = true;
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+      return read(request);
+    };
+    const crawl = crawler.syncUsers(['bob']);
+    for (let i = 0; i < 100 && !held; i += 1) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(held).toBe(true);
+
+    // bob leaves the scope, his graph evicted, and follows dave after the head the held read started from.
+    network.del('alice', `${FOLLOWS}bob`);
+    await crawler.syncScope('alice');
+    expect(await store.readCoverage(graph)).toEqual([]);
+    network.put('bob', `${FOLLOWS}dave`);
+    release();
+    await crawl;
+
+    const coverage = await store.readCoverage(graph);
+    expect(coverage.map(({ tail }) => tail)).toEqual([CURSOR_ZERO]);
+    expect(coverage[0].head > head).toBe(true);
+    expect(await served(store, 'bob', 'hs1', GRAPH)).toEqual(network.liveOf('bob', [FOLLOWS]));
+    // Nobody is served by bob's scopes: the next sync evicts them.
+    await crawler.syncScope('alice');
+    expect((await store.listScopes()).filter(({ author }) => author === 'bob')).toEqual([]);
   });
 });

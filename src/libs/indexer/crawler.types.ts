@@ -1,7 +1,7 @@
 import type { Schedule } from './concurrency';
 import type { Domain } from './domain.types';
 import type { Cursor } from './indexer.types';
-import type { HighWater, IndexStore, MarkVerdict, ScopeKey } from './store.types';
+import type { HighWater, IndexStore, MarkVerdict, ScopeKey, Visit } from './store.types';
 import type { IndexerTransport, IndexFiles } from './transport.types';
 
 export interface CrawlerOptions {
@@ -69,6 +69,8 @@ export interface CrawlerParams<D> {
   /** Timers for request deadlines; `setTimeout` by default. */
   schedule?: Schedule;
   options?: Partial<CrawlerOptions>;
+  /** Most visits kept per kind, the least recently asked ending first; a kind not named ends by age alone. */
+  visitLimits?: Readonly<Record<string, number>>;
 }
 
 /** Counters since the last `syncScope` started, the operations after it included. */
@@ -124,7 +126,7 @@ export interface StoreChange {
   scopes: ScopeKey[];
   /** Seeds whose scope members changed. */
   seeds: string[];
-  /** Scopes deleted whole because nothing needs them any longer (`forget`), also listed in `scopes`. */
+  /** Scopes deleted whole because they serve nobody any longer, also listed in `scopes`. */
   forgotten?: ScopeKey[];
 }
 
@@ -155,9 +157,15 @@ export interface Crawler {
   /**
    * Syncs the seed's whole scope, hop by hop, each hop's activity read beside its graph and the next hop started once
    * the graph is in. Its requests are background ones, as `hydrate`'s: at each homeserver they wait while a
-   * foreground request does, and never take its last free slot.
+   * foreground request does, and never take its last free slot. Its last commit replaces the members, ends the visits
+   * past their limit or age, and evicts every stored scope then served by nobody.
    */
   syncScope(seed: string, signal?: AbortSignal): Promise<SyncResult>;
+  /**
+   * Commits the visits, and when that ends any, past its kind's limit or age, evicts every stored scope nobody is
+   * served by then (`visits.ts`), reported in `forgotten`. The seed's members are served; `null` in visitor mode.
+   */
+  visit(seed: string | null, visits: readonly Visit[]): Promise<void>;
   /**
    * Extends the author's top contiguous coverage of the group backwards by up to `pages` pages of `sliceLimit`
    * events. Without any coverage, as after a window that held none of the author's events, it starts at their newest

@@ -99,8 +99,30 @@ export interface UnfilledRecord<D> {
 }
 
 /**
+ * What was loaded on demand: a user's scopes of the domain's groups (`group` `null`), or one leaf scope read over
+ * `paths`, last asked for at `at` (ms). Visits are shared by every tab of the store; `kind` names the limit it counts
+ * against.
+ */
+export interface Visit {
+  author: string;
+  group: string | null;
+  paths: string[];
+  kind: string;
+  at: number;
+}
+
+/** A visit as it ends: unless it was asked for again since `at`. */
+export type VisitEnd = Pick<Visit, 'author' | 'group' | 'at'>;
+
+/** A run read on from a scope's stored head, which the read joins. */
+export interface Continuation {
+  scope: ScopeKey;
+  head: Cursor;
+}
+
+/**
  * Changes applied together by `commit`, in this order: homeserver deletions, evictions, runs, record data, unfillable
- * records, then user homeservers, homeserver state patches and scope members.
+ * records, then user homeservers, homeserver state patches, scope members and visits.
  */
 export interface StoreBatch<D> {
   /**
@@ -108,6 +130,12 @@ export interface StoreBatch<D> {
    * nothing: what it read may predate a deletion.
    */
   readAt?: ReadAt[];
+  /**
+   * The stored heads the batch's runs were read on from. Unless each still lies in its scope's top range, the batch
+   * changes nothing: the range it continues was evicted or dropped since, and the run alone would claim a range with
+   * nothing stored below it.
+   */
+  continues?: Continuation[];
   /** Drops every scope stored under each homeserver and makes `epoch` its epoch, without a high-water mark or a clock. */
   deleteHomeservers?: Array<{ homeserver: string; epoch: Epoch }>;
   /** Forgets each scope's entries and coverage at or below the cutoff. */
@@ -129,11 +157,15 @@ export interface StoreBatch<D> {
   homeserverStates?: Array<{ homeserver: string; patch: HomeserverPatch }>;
   /** Replaces the users in scope of a seed, each with its hop distance. */
   scopeMembers?: Array<{ seed: string; members: ReadonlyMap<string, number> }>;
+  /** Each replaces the visit of its author and group, keeping the later `at`. */
+  visits?: Visit[];
+  /** Each deletes the visit of its author and group unless it was asked for after `at`. */
+  endVisits?: VisitEnd[];
 }
 
 /** What a `commit` did. */
 export interface Committed {
-  /** An epoch the batch read under no longer names its log: nothing changed. */
+  /** An epoch the batch read under no longer names its log, or a range it continues is gone: nothing changed. */
   stale: boolean;
   stamp: number | null;
 }
@@ -193,9 +225,12 @@ export interface IndexStore<D> {
   readHomeserverState(homeserver: string): Promise<HomeserverState>;
   /** An empty map for a seed never written. */
   readScopeMembers(seed: string): Promise<Map<string, number>>;
+  /** Every visit, of every tab. */
+  readVisits(): Promise<Visit[]>;
   /**
-   * `stale` when an epoch of `readAt` no longer named its log, so the batch changed nothing; else the stamp the
-   * commit gave the scopes it changed (`ScopesExport.stamps`), `null` when it changed none.
+   * `stale` when an epoch of `readAt` no longer named its log or a head of `continues` left its scope's top range, so
+   * the batch changed nothing; else the stamp the commit gave the scopes it changed (`ScopesExport.stamps`), `null`
+   * when it changed none.
    */
   commit(batch: StoreBatch<D>): Promise<Committed>;
   /** A value the indexer keeps for itself, such as its writer id; `null` when never written. */

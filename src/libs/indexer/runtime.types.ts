@@ -35,6 +35,11 @@ export interface RuntimeOptions {
    * healthy read takes, about a second, so a folder that hangs or fails delays the first sync by no more.
    */
   loadWaitMs: number;
+  /**
+   * Most visits the store keeps per kind, `user` for `ensureUser` and `leaf` for `ensureLeaf` unless it names another:
+   * past one, the least recently asked visit ends in every tab. A kind not named ends by age alone.
+   */
+  visitLimits: Readonly<Record<string, number>>;
   crawler: Partial<CrawlerOptions>;
 }
 
@@ -42,6 +47,7 @@ export const DEFAULT_RUNTIME_OPTIONS: Readonly<RuntimeOptions> = Object.freeze({
   savedIndex: false,
   saveMinIntervalMs: 60 * 1000,
   loadWaitMs: 3 * 1000,
+  visitLimits: Object.freeze({ user: 50, leaf: 500 }),
   crawler: {},
 });
 
@@ -177,20 +183,22 @@ export interface IndexerRuntime {
   resume(): void;
   /** Syncs the whole scope, or only these users. Resolves once committed. */
   refresh(users?: readonly string[]): Promise<void>;
+  /**
+   * Visits the user, a visit of kind `user`, then syncs them; a call within 5 min of one shares it. The store holds
+   * them until the visit ends, by its kind's limit or a day without a call.
+   */
   ensureUser(user: string): Promise<void>;
-  ensureLeaf(leaf: LeafRequest): Promise<void>;
+  /**
+   * Visits the leaf, of `kind` (`leaf` by default), then syncs it; as `ensureUser` otherwise. `at`, now by default, is
+   * when it counts as asked for: an earlier time puts it first to end when its kind's limit is passed.
+   */
+  ensureLeaf(leaf: LeafRequest, kind?: string, at?: number): Promise<void>;
   /**
    * Shares a call while one for the same author and group is pending, and settles at once with `null`, doing nothing,
    * within 30 s after one finished, unless `force`: each finished backfill moves further back.
    * Otherwise settles with the step, once committed.
    */
   backfill(author: string, group: string, pages: number, options?: { force?: boolean }): Promise<BackfillResult | null>;
-  /**
-   * Lets the next `ensureUser` or `ensureLeaf` of these load them again, and in the tab that crawls deletes what they
-   * loaded, but the domain groups of the seed's scope members. Every tab hears a deletion as a change listing the scopes
-   * in `forgotten`.
-   */
-  forget(target: { users?: readonly string[]; leaves?: readonly LeafRequest[] }): Promise<void>;
   /**
    * Leaves these users out of the scope from the next scope sync on, and whoever is reached only through them. Each
    * tab sets its own; the crawling tab's apply.

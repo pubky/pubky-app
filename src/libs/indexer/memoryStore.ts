@@ -2,10 +2,13 @@ import type { Coverage, Cursor, Entry } from './indexer.types';
 import {
   applyRun,
   assertValidBatch,
+  continuesTop,
   deletedState,
   emptyExport,
+  ends,
   evictCoverage,
   homeserverStateOf,
+  laterVisit,
   newerResolution,
   patchedState,
   readsCurrent,
@@ -14,6 +17,7 @@ import {
   scopeId,
   scopeOf,
   scopeState,
+  visitKey,
   withData,
 } from './store.helpers';
 import {
@@ -24,6 +28,7 @@ import {
   type StoreBatch,
   type UnfilledRecord,
   type UserHomeserver,
+  type Visit,
 } from './store.types';
 
 interface CoverageRow {
@@ -68,6 +73,7 @@ export function createMemoryStore<D>(options: { needsFile?: (path: string) => bo
   const userHomeservers = new Map<string, UserHomeserver>();
   const homeserverStates = new Map<string, HomeserverState>();
   const scopeMembers = new Map<string, Map<string, number>>();
+  const visits = new Map<string, Visit>();
   const meta = new Map<string, string>();
   /** Per scope id, the records `unfillable` named, by path, at their cursor; any write of the path clears its own. */
   const unfillable = new Map<string, Map<string, Cursor>>();
@@ -77,6 +83,10 @@ export function createMemoryStore<D>(options: { needsFile?: (path: string) => bo
     assertValidBatch(copy);
     const stateOfHomeserver = (homeserver: string) => homeserverStateOf(homeserverStates.get(homeserver));
     if (!readsCurrent(copy.readAt, stateOfHomeserver)) return { stale: true, stamp: null };
+    const continued = (copy.continues ?? []).every(({ scope, head }) =>
+      continuesTop(head, coverage.get(scopeId(scope))?.coverage ?? []),
+    );
+    if (!continued) return { stale: true, stamp: null };
 
     // Only a run that disagrees with a stored entry can still throw; the journal undoes what came before it.
     const writes = journal();
@@ -166,6 +176,8 @@ export function createMemoryStore<D>(options: { needsFile?: (path: string) => bo
       homeserverStates.set(homeserver, patchedState(stateOfHomeserver(homeserver), patch));
     }
     for (const { seed, members } of copy.scopeMembers ?? []) scopeMembers.set(seed, new Map(members));
+    for (const visit of copy.visits ?? []) visits.set(visitKey(visit), laterVisit(visits.get(visitKey(visit)), visit));
+    for (const end of copy.endVisits ?? []) if (ends(visits.get(visitKey(end)), end)) visits.delete(visitKey(end));
     return { stale: false, stamp: stamped ? stamp : null };
   }
 
@@ -224,6 +236,7 @@ export function createMemoryStore<D>(options: { needsFile?: (path: string) => bo
       ),
     readHomeserverState: async (homeserver) => structuredClone(homeserverStateOf(homeserverStates.get(homeserver))),
     readScopeMembers: async (seed) => new Map(scopeMembers.get(seed) ?? []),
+    readVisits: async () => structuredClone([...visits.values()]),
     readMeta: async (key) => meta.get(key) ?? null,
     writeMeta: async (key, value) => {
       meta.set(key, value);

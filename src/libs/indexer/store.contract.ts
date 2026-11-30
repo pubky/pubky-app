@@ -6,7 +6,14 @@ import { GENERATED_META, int, randomCase, seeded, shuffled } from './merge.gener
 import { readScopesOf } from './readScopes';
 import { comparePaths } from './run';
 import { scopeId } from './store.helpers';
-import { EMPTY_HOMESERVER_STATE, type HighWater, type IndexStore, type ScopeKey, type StoreBatch } from './store.types';
+import {
+  EMPTY_HOMESERVER_STATE,
+  type HighWater,
+  type IndexStore,
+  type ScopeKey,
+  type StoreBatch,
+  type Visit,
+} from './store.types';
 
 // Test-only: the behavior every `IndexStore` must have, registered once per implementation.
 
@@ -36,6 +43,10 @@ export const mark = (cursor: number, author: string): HighWater => ({
 /** A run whose only entry writes path `a` at its head. */
 export const runOf = (tail: number, head: number, meta: RunMeta = META): Run<Payload> =>
   runWith(tail, head, [rec('a', head)], meta);
+
+/** Visits in a fixed order: the interface does not promise one. */
+const sortedVisits = (visits: Visit[]) =>
+  [...visits].sort((a, b) => comparePaths(JSON.stringify([a.author, a.group]), JSON.stringify([b.author, b.group])));
 
 /** Scopes in a fixed order: the interface does not promise one. */
 export const sortedScopes = (scopes: ScopeKey[]) => [...scopes].sort((a, b) => comparePaths(scopeId(a), scopeId(b)));
@@ -519,6 +530,43 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         stale: false,
         stamp: null,
       });
+    });
+
+    it('changes nothing for a batch whose run continues a head no longer in its scope’s top range', async () => {
+      const store = fresh();
+      const other: RunMeta = { ...META, author: 'bob' };
+      await store.commit({ applyRuns: [runOf(0, 4), runOf(0, 4, other)] });
+      // A head inside the top range, its end included, continues it; one in a lower range or past the head does not.
+      const continuing = (head: number, meta: RunMeta = META): StoreBatch<Payload> => ({
+        continues: [{ scope: meta, head: c(head) }],
+        applyRuns: [runOf(head, 9, meta)],
+        visits: [{ author: 'alice', group: null, paths: [], kind: 'user', at: 1 }],
+      });
+      expect(await store.commit(continuing(5))).toEqual({ stale: true, stamp: null });
+      expect(await store.commit(continuing(2))).toMatchObject({ stale: false });
+      await expectScopeOf(store, META, [runWith(0, 9, [rec('a', 9)])]);
+
+      await store.commit({ evictions: [{ scope: other, cutoff: c(10) }] });
+      expect(await store.commit(continuing(4, other))).toEqual({ stale: true, stamp: null });
+      await expectScopeOf(store, other, []);
+      expect(await store.readVisits()).toEqual([{ author: 'alice', group: null, paths: [], kind: 'user', at: 1 }]);
+      await store.commit({ applyRuns: [runOf(10, 12), runOf(0, 6, other)] });
+      expect(await store.commit(continuing(4, other))).toMatchObject({ stale: false });
+      await expectScopeOf(store, other, [runWith(0, 9, [rec('a', 9)], other)]);
+    });
+
+    it('keeps a visit per author and group at its latest time, and ends one unless asked for since', async () => {
+      const store = fresh();
+      const user = { author: 'alice', group: null, paths: [], kind: 'user', at: 5 };
+      const leaf = { author: 'alice', group: 'post:1', paths: ['/p/1'], kind: 'post', at: 5 };
+      await store.commit({ visits: [user, leaf, { ...user, at: 3 }] });
+      expect(sortedVisits(await store.readVisits())).toEqual(sortedVisits([user, leaf]));
+
+      await store.commit({ visits: [{ ...leaf, at: 9 }], endVisits: [{ author: 'alice', group: 'post:1', at: 5 }] });
+      await store.commit({ endVisits: [{ author: 'alice', group: null, at: 5 }] });
+
+      expect(await store.readVisits()).toEqual([{ ...leaf, at: 9 }]);
+      await expect(store.commit({ visits: [{ ...user, at: Number.NaN }] })).rejects.toThrow(InvalidIndexInputError);
     });
 
     it('stamps a scope higher at each commit that changes it, and each entry with the commit that wrote it', async () => {

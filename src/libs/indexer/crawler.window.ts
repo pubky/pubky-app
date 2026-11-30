@@ -464,7 +464,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     await attachBodies(ctx, [run]);
     await commitRuns(
       scope.homeserver,
-      { applyRuns: [run], ...readStateOf(ctx, scope.homeserver) },
+      { applyRuns: [run], continues: [{ scope, head }], ...readStateOf(ctx, scope.homeserver) },
       { scopes: [scopeOf(run)], seeds: [] },
     );
     return true;

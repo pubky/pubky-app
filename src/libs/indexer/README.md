@@ -13,8 +13,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   to a user's stream start or the window's start, only once a read proves nothing lies between.
 - A tombstone is never dropped by a merge, so a path deleted inside a range stays deleted when the range is read again.
 - Nothing is committed under an epoch that no longer names its homeserver's log: a restore voids every read made
-  before it.
-- An operation that read a homeserver another operation found restored meanwhile reads it again before it settles.
+  before it. A run read on from a stored head commits only while that head lies in its scope's top range.
+- An operation that read a homeserver another operation found restored meanwhile, or whose commit was refused, reads
+  it again before it settles.
 - A user is read on the homeserver of the newest signed packet seen for them, from a lookup or another device's saved
   file: a packet signed earlier never replaces it. A lookup that misses or fails is never stored. When the resolvers
   were last asked, from a saved file, counts as no later than now.
@@ -48,9 +49,10 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   commits, a `later` one by a fill (`hydrate`) afterwards. The store lists every record stored without the file it
   needs (`readUnfilled`) until the file lands, a later event replaces the record, it is evicted or dropped, or the file
   proves it can never be the record's. The fill fetches what the store lists of each scope on the homeserver its author
-  is read on now. The store holds the seed's members and what tabs visited: a scope sync forgets a member who leaves,
-  as a tab forgets a visited user past its cap, so what it holds is what answers serve. No tab hands anything to
-  another.
+  is read on now.
+- **Served**: what the store holds (`visits.ts`): the scopes of the seed and its members, and the **visits**, users or
+  leaves loaded on demand, which the store keeps for every tab, each ending past its kind's limit or a day unasked. A
+  commit that ends a visit, and a scope sync's last, evicts every other stored scope, whatever brought it in.
 - **Epoch**: the name a store gives a homeserver's log when it first reads it or takes in saved runs of it, renamed on
   a restore (`epoch.ts`), never to a name it had before. A commit names the epochs it read under and is stale, changing
   nothing, once one is no longer its homeserver's epoch. A saved file's name is its writer's and binds no other store.
@@ -100,16 +102,16 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 
 A run is started for a seed, or for `null` in visitor mode (on-demand loads only, every tab on its own and evicting from
 its store, so each needs a store of its own: the app gives each tab one in memory). With coordination only the tab
-holding the lock crawls and deletes from the store; the others forward their requests, hear its changes and load again
-what it forgot while they show it. While it crawls, a start first loads the saved index, and the crawls wait for that
-load until it lands or `loadWaitMs` passes. Then the next queued request and a scope sync run side by side; leaf
-requests asked together run as one crawl. A fill runs each time a tab starts to lead and as soon as a crawl or a load
-stores records without their files, beside the crawls, and fetches what the store lists. A file that failed is tried
-again after the next crawl, one `absent` after a minute, doubling up to 30 minutes, and an `unusable` one never again.
-The scope sync repeats 60 s after the last one ends. A save writes this tab's delta after a scope sync (at most once per
-`saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold. Pause and a lost lock let the
-running work end and start nothing; stop aborts everything of the run, and nothing a stopped run settles with changes
-the next one.
+holding the lock crawls; the others forward their requests and hear its changes. Every tab stores its own visits, and a
+view loads again what an eviction took that a visit still shows. While it crawls, a start first loads the saved index,
+and the crawls wait for that load until it lands or `loadWaitMs` passes. Then the next queued request and a scope sync
+run side by side; leaf requests asked together run as one crawl. A fill runs each time a tab starts to lead and as soon
+as a crawl or a load stores records without their files, beside the crawls, and fetches what the store lists. A file
+that failed is tried again after the next crawl, one `absent` after a minute, doubling up to 30 minutes, and an
+`unusable` one never again. The scope sync repeats 60 s after the last one ends. A save writes this tab's delta after a
+scope sync (at most once per `saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold. Pause
+and a lost lock let the running work end and start nothing; stop aborts everything of the run, and nothing a stopped run
+settles with changes the next one.
 
 The status has one meaning for what is missing: a homeserver the last scope sync could not read (`failedHomeservers`), a
 user it could not resolve (`unresolvedUsers`) or a homeserver whose files the last fill could not get (`bodiesFailing`).
@@ -122,8 +124,8 @@ read.
 `@/libs/indexer`:
 
 - `createIndexerRuntime({ transport, store, domain, now, schedule?, coordination?, options? })`: `IndexerRuntime`
-  with `start(seed | null)`, `stop`, `pause`, `resume`, `refresh(users?)`, `ensureUser`, `ensureLeaf`,
-  `backfill(author, group, pages, { force? })`, `forget`, `setExcluded`, `onChange`, `status`, `onStatus`.
+  with `start(seed | null)`, `stop`, `pause`, `resume`, `refresh(users?)`, `ensureUser`, `ensureLeaf(leaf, kind?, at?)`,
+  `backfill(author, group, pages, { force? })`, `setExcluded`, `onChange`, `status`, `onStatus`.
 - `createIdbStore(name)`, `createMemoryStore()`: stores; `storeName(prefix, account)` names an account's store and its
   tabs. `createBrowserCoordination(apis, name)`, `browserApis()`: tabs.
 - `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256. Off unless passed.
@@ -131,15 +133,14 @@ read.
   `IndexerAbortedError`, `IndexerNotStartedError`, `IndexFileLockedError`, `IndexFileLockLostError`.
 - Types: `IndexerTransport`, `IndexFiles`, `IndexFileLock`, `IndexStore`, `Domain`, `Coordination`,
   `CoordinationMessage`, `RuntimeOptions`, `RuntimeStatus`, `RuntimeState`, `SavedIndexStatus`, `MarkVerdict`,
-  `StoreChange`, `Crawler`, `Cursor`.
+  `StoreChange`, `Crawler`, `Cursor`, `Visit`.
 - For tools: `createCrawler`, `createSavedIndex`, `decodeIndexFile`, `folderOf`, `hotPath`.
 
-`@/libs/indexer/social`: `createSocialIndexer` (`SocialIndexer`: the runtime's calls except `ensureLeaf` and
-`forget`, plus `view`, `request` for a nexus `/v1` request answered locally, `ready`, `whenSynced`, `ensurePost`,
-`ensureProfile`, `ensureFile`), the query errors
-`InvalidQueryError` and `UnavailableQueryError`, `SOCIAL_ACTIVITY`, `createSocialDomain`, `buildSocialView`, and the
-types `SocialChange`, `BackfillOutcome`, `NexusRequest`, `NexusResponse`, `MoreHint`, `SocialData`, `UserData`,
-`History`, `SocialView`, `AuthorRecords`, `SocialIndexerParams`.
+`@/libs/indexer/social`: `createSocialIndexer` (`SocialIndexer`: the runtime's calls except `ensureLeaf`, plus `view`,
+`request` for a nexus `/v1` request answered locally, `ready`, `whenSynced`, `ensurePost`, `ensureProfile`,
+`ensureFile`), the query errors `InvalidQueryError` and `UnavailableQueryError`, `SOCIAL_ACTIVITY`,
+`createSocialDomain`, `buildSocialView`, and the types `SocialChange`, `BackfillOutcome`, `NexusRequest`,
+`NexusResponse`, `MoreHint`, `SocialData`, `UserData`, `History`, `SocialView`, `AuthorRecords`, `SocialIndexerParams`.
 
 `@/libs/indexer/social/legacy`: `legacySocialTree` (pass as `legacyTree` to read the tree every account wrote
 before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
@@ -163,11 +164,12 @@ before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
 | `loadWaitMs`                                                  | 3 s               | longest the first sync waits for the saved index                                       |
 | `sealer`                                                      | none              | seals saved files                                                                      |
 | `verifyView`                                                  | false             | social indexer, for tests: rebuild the view after each update and fail on a difference |
-| `maxVisitedUsers`, `maxLoosePosts`, `maxProfiles`, `maxFiles` | 50, 500, 500, 500 | what a tab loads on demand; past a cap the least recently ensured item is forgotten    |
+| `visitLimits`                                                 | user 50, leaf 500 | visits kept per kind, all tabs together; past one the least recently asked ends        |
+| `maxVisitedUsers`, `maxLoosePosts`, `maxProfiles`, `maxFiles` | 50, 500, 500, 500 | social indexer: its `visitLimits` for users, posts, profiles and files                 |
 
 Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a resolved user asked again after 6 h, 8 lookups at
-once, a finished `ensure*` reused for 5 min, changes reported at most every 250 ms, a backfill at most every 30 s unless
-forced, and a backfill's restore check reused for 30 s.
+once, a finished `ensure*` reused for 5 min, a visit unasked for a day ended, changes reported at most every 250 ms, a
+backfill at most every 30 s unless forced, and a backfill's restore check reused for 30 s.
 
 ## Saved index
 
@@ -185,16 +187,18 @@ hex digits of the SHA-256 of the domain's sorted group ids, so a deploy reading 
 Files are gzipped positional JSON (`indexFile.ts`, format version 5), records with their data and hash, each payload
 checked by the domain's `reviveData`. A change in what a build verifies before it stores is a format change, and so a
 new folder; a folder of another version is never read, written or deleted. A load reads `hot` and the deltas, applies
-`hot` alone first, then the deltas, then fetches the packs four at a time. Planning a load (`savedIndex.plan.ts`) is pure: from the store's view, the files'
-marks and the verdicts, per homeserver, which runs apply and whether the store's own log goes; runs apply under the
-store's own epoch. Marks the store's log already holds need no verdict: its own, one below it whose event the store
-holds, and for a homeserver never read, the mark the files give when they give one; when they give several, each is
-verified. A save writes the delta of what the writer's base lacks (`savedIndex.known.ts`). A fold, when the delta passes
-48 KB, its oldest change is a day old or the folder has no `hot`, takes the WebDAV lock on `hot` (30 s, refreshed every
-10 s while held, as every lock a fold takes), takes in `hot`, every other delta and the packs of a layout it replaces,
-or every pack listed when `hot` is gone, writes each pack whose authors changed under its own lock (all of them after a
-reshard or without `hot`), then `hot`, then deletes the packs of the replaced layout and deltas of writers silent for 30
-days. A file is written only once its own parser reads it back. A pack the directory does not name stays: it holds nothing the named ones lack. A file the listing shows, or a
+`hot` alone first, then the deltas, then fetches the packs four at a time. Planning a load (`savedIndex.plan.ts`) is
+pure: from the store's view, the files' marks and the verdicts, per homeserver, which runs apply and whether the store's
+own log goes; runs apply under the store's own epoch, and only the runs and member rows of the store's members, of the
+files' own members on a store that has none yet. Marks the store's log already holds need no verdict: its own, one below
+it whose event the store holds, and for a homeserver never read, the mark the files give when they give one; when they
+give several, each is verified. A save writes the delta of what the writer's base lacks (`savedIndex.known.ts`). A fold,
+when the delta passes 48 KB, its oldest change is a day old or the folder has no `hot`, takes the WebDAV lock on `hot`
+(30 s, refreshed every 10 s while held, as every lock a fold takes), takes in `hot`, every other delta and the packs of
+a layout it replaces, or every pack listed when `hot` is gone, writes each pack whose authors changed under its own lock
+(all of them after a reshard or without `hot`), then `hot`, then deletes the packs of the replaced layout and deltas of
+writers silent for 30 days. A fold writes the store's members alone. A file is written only once its own parser reads it
+back. A pack the directory does not name stays: it holds nothing the named ones lack. A file the listing shows, or a
 `hot` the last load found, that reads 404 stops the fold, and a delta's generation is stored before the delta is
 written. A fold that cannot finish writes the delta instead and never overwrites a file it cannot read. Over the 200 MB
 budget each pack is trimmed to its share, data first, then windowed history, farthest hop first; the graph is never
@@ -236,7 +240,7 @@ device of the user trusts.
 - Records of a user's homeserver before a move stay stored unfetched: nothing evicts them.
 - A member who leaves is forgotten: one who comes back, as after a move to a homeserver that failed, is read again
   from the start.
-- What a tab visited stays stored once the tab closes, as does what a tab that does not crawl forgot, and the fill
-  serves it: a file of it that answers 404 keeps its homeserver in `bodiesFailing` until the user is visited again.
+- A follow only another device's saved file holds stays out of this device's loads and folds until a sync reads it.
+- A scope a crawl commits between an eviction's read of the store and its commit stays until the next eviction.
 - Databases of older store generations stay until the site's data is cleared: nothing tells that no tab uses them.
 - Unsealed saved files are trusted as the user's own: the storage operator could plant runs.

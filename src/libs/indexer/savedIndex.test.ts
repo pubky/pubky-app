@@ -862,7 +862,7 @@ describe('saved index folder', () => {
     expect(await generationOf()).toBe(2);
   });
 
-  it('keeps a delta its writer rewrote while a fold read the one before, and the follows made on that device', async () => {
+  it('keeps a delta its writer rewrote while a fold read the one before, its follows waiting for a scope sync', async () => {
     const w = world();
     w.network.addUser('dave', 'hs1');
     const b = device(w, 'wb');
@@ -903,8 +903,11 @@ describe('saved index folder', () => {
 
     expect(wrote).toBe(true);
     expect((await decoded(w.files, deltaPath(FOLDER, 'wb'))).part).toMatchObject({ kind: 'delta', gen: 2 });
+    // A new device takes the members of `hot`, the folding device's: dave, whom only b's delta names, waits for a sync.
     const c = device(w, 'wc');
     await c.load();
+    expect(await c.store.readCoverage({ author: 'dave', homeserver: 'hs1', group: ACTIVITY })).toEqual([]);
+    await c.sync();
     expect(await served(c.store, 'dave', 'hs1', ACTIVITY)).toEqual(w.network.liveOf('dave', [POSTS]));
   });
 
@@ -2399,5 +2402,124 @@ describe('saved index budget', () => {
 
     expect(read.runs).toEqual(graphRuns(model.runs));
     expect(read.members).toEqual(model.members);
+  });
+});
+
+describe('saved index and who is served', () => {
+  const authorsIn = async (store: IndexStore<Post>) =>
+    [...new Set((await store.listScopes()).map(({ author }) => author))].sort();
+
+  it('brings back no one a scope sync dropped when a fold takes in the files that still hold them', async () => {
+    const w = world();
+    const a = device(w, 'wa', { limits: { deltaFoldBytes: 0 } });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    // carol is reached only through bob: both leave.
+    w.network.del('alice', `${FOLLOWS}bob`);
+    await a.sync();
+    expect(await authorsIn(a.store)).toEqual(['alice']);
+
+    w.clock.now += 1;
+    expect(await a.flush()).toBe('folded');
+
+    expect(await authorsIn(a.store)).toEqual(['alice']);
+    const hot = await decoded(w.files, hotPath(FOLDER));
+    expect(hot.members.map(({ user }) => user)).toEqual(['alice']);
+    expect(authorsOf(hot.runs)).toEqual(['alice']);
+  });
+
+  it('loads no one a scope sync dropped, in the next session or on a device whose files land late', async () => {
+    const w = world({ alice: 2, bob: 3, carol: 4 }, 8);
+    const a = device(w, 'wa', { limits: PACKED });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    expect((await decoded(w.files, hotPath(FOLDER))).part).toMatchObject({ kind: 'hot' });
+    w.network.del('alice', `${FOLLOWS}bob`);
+    await a.sync();
+    expect(await authorsIn(a.store)).toEqual(['alice']);
+
+    a.restart();
+    expect((await a.load()).applied).toBeGreaterThan(0);
+    expect(await authorsIn(a.store)).toEqual(['alice']);
+
+    // A device that synced after the unfollow, its saved index loading late: every pack is new to it.
+    const c = device(w, 'wc', { limits: PACKED });
+    await c.sync();
+    expect((await c.load()).packs.applied).toBeGreaterThan(0);
+    expect(await authorsIn(c.store)).toEqual(['alice']);
+  });
+
+  it('keeps out of the store and of hot whom another device’s delta still names after this one dropped them', async () => {
+    const w = world();
+    // b synced while alice followed bob and has not synced since: its delta names bob and carol.
+    const b = device(w, 'wb');
+    await b.sync();
+    expect(await b.flush(false)).toBe('delta');
+    const a = device(w, 'wa', { limits: { deltaFoldBytes: 0 } });
+    await a.sync();
+    w.network.del('alice', `${FOLLOWS}bob`);
+    await a.sync();
+
+    expect(await a.flush()).toBe('folded');
+
+    expect(await authorsIn(a.store)).toEqual(['alice']);
+    const hot = await decoded(w.files, hotPath(FOLDER));
+    expect(hot.members.map(({ user }) => user)).toEqual(['alice']);
+    expect(authorsOf(hot.runs)).toEqual(['alice']);
+    // A new device takes hot's members, and of b's delta only what they need.
+    const c = device(w, 'wc');
+    await c.load();
+    expect(await c.store.readScopeMembers('alice')).toEqual(new Map([['alice', 0]]));
+    expect(await authorsIn(c.store)).toEqual(['alice']);
+  });
+
+  it('evicts a member who left and keeps them out of the folder, the runtime saving and folding', async () => {
+    const w = world();
+    const a = runtimeDevice(w, { saveMinIntervalMs: 0 });
+    a.runtime.start('alice');
+    await a.synced();
+    await until(() => a.counts.writes === 1, 'the first save, a fold');
+    w.network.del('alice', `${FOLLOWS}bob`);
+    await a.time.advance(SYNC_INTERVAL_MS);
+    await until(() => a.counts.writes === 2 && a.runtime.status().state === 'idle', 'the delta');
+    expect(await authorsIn(a.store)).toEqual(['alice']);
+
+    a.runtime.stop();
+
+    // Days on, a session loads hot, which still holds bob, and the save after its sync folds, taking hot in again.
+    const next = runtimeDevice(w, {}, a.store);
+    next.time.clock.now += 2 * DAY_MS;
+    w.network.putJson('alice', postPath(HOUR_MS / 2), { text: 'alice new' });
+    next.runtime.start('alice');
+    await next.synced();
+    await until(() => next.counts.writes > 0 && next.runtime.status().state === 'idle', 'the fold');
+
+    expect(next.counts.writes).toBe(1);
+    expect(await authorsIn(next.store)).toEqual(['alice']);
+    const hot = await decoded(w.files, hotPath(FOLDER));
+    expect(hot.writtenAt).toBe(next.time.clock.now);
+    expect(hot.members.map(({ user }) => user)).toEqual(['alice']);
+    expect(authorsOf(hot.runs)).toEqual(['alice']);
+    next.runtime.stop();
+  });
+
+  it('loads no one a scope sync dropped in the next session of the runtime', async () => {
+    const w = world();
+    const a = runtimeDevice(w, { saveMinIntervalMs: 0 });
+    a.runtime.start('alice');
+    await a.synced();
+    await until(() => a.counts.writes === 1, 'the first save, a fold');
+    w.network.del('alice', `${FOLLOWS}bob`);
+    await a.time.advance(SYNC_INTERVAL_MS);
+    await until(() => a.counts.writes === 2 && a.runtime.status().state === 'idle', 'the delta');
+    a.runtime.stop();
+
+    const next = runtimeDevice(w, {}, a.store);
+    next.runtime.start('alice');
+    await next.synced();
+
+    expect(next.runtime.status().savedIndex?.appliedFiles).toBeGreaterThan(0);
+    expect(await authorsIn(next.store)).toEqual(['alice']);
+    next.runtime.stop();
   });
 });

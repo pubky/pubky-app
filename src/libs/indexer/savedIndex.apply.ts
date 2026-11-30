@@ -125,12 +125,25 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark }: Appli
     return out;
   }
 
-  /** The batch of what the plans keep of the files: per homeserver only the runs read from the live log. */
+  /**
+   * The batch of what the plans keep of the files: per homeserver only the runs read from the live log, and of those
+   * only the runs and member rows of the store's members, the seed included. A store with no members yet takes the
+   * files' members, which its first scope sync replaces: what another device's file still names after this store's sync
+   * dropped it never comes back.
+   */
   async function batchOf(models: readonly IndexFileModel<D>[], { plans, epochs }: Plans) {
+    const fileMembers = new Map<string, number>();
+    for (const { members } of models) {
+      for (const { user, hop } of members) fileMembers.set(user, Math.min(fileMembers.get(user) ?? hop, hop));
+    }
+    const stored = await store.readScopeMembers(seed);
+    const members = stored.size > 0 ? stored : fileMembers;
+    const served = (user: string) => user === seed || members.has(user);
     const kept = models.map((model) => ({
       ...model,
+      members: model.members.filter(({ user }) => served(user)),
       homeservers: model.homeservers.filter((row) => appliesTo(model, row.homeserver, plans)),
-      runs: model.runs.filter((run) => appliesTo(model, run.homeserver, plans)),
+      runs: model.runs.filter((run) => appliesTo(model, run.homeserver, plans) && served(run.author)),
     }));
     // Another device's resolutions, which the store takes as it takes a lookup's: only one signed later replaces. When
     // that device asked is on its own clock: never later than now here, so a clock running ahead holds no lookup back
@@ -151,11 +164,7 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark }: Appli
         clocks.set(run.homeserver, samples);
       }
     }
-    const fileMembers = new Map<string, number>();
-    for (const { members } of kept) {
-      for (const { user, hop } of members) fileMembers.set(user, Math.min(fileMembers.get(user) ?? hop, hop));
-    }
-    const seeds = fileMembers.size > 0 && (await store.readScopeMembers(seed)).size === 0 ? [seed] : [];
+    const seeds = stored.size === 0 && fileMembers.size > 0 ? [seed] : [];
     const batch: StoreBatch<D> = {
       // A restore or a first read committed since the plan voids it.
       readAt: [...plans].map(([homeserver, { state }]): ReadAt => ({ homeserver, epoch: state.epoch })),

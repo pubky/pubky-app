@@ -7,7 +7,7 @@ import { FakeNetwork, isMarkCheck } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
 import { createMemoryStore } from './memoryStore';
 import { createTabs, fakeTime, settle, tracked, type TrackedRead } from './runtime.fixtures';
-import type { Coordination } from './runtime.types';
+import type { Coordination, RuntimeOptions } from './runtime.types';
 import { scopeId } from './store.helpers';
 import type { ScopeKey } from './store.types';
 import type { IndexerTransport, ReadEventsRequest } from './transport.types';
@@ -28,7 +28,7 @@ function world(network: FakeNetwork = new FakeNetwork()) {
 
 type World = ReturnType<typeof world>;
 
-function runtimeOf({ network, store, time }: World, coordination?: Coordination) {
+function runtimeOf({ network, store, time }: World, coordination?: Coordination, options?: Partial<RuntimeOptions>) {
   const { transport, state } = tracked(network);
   const runtime = createIndexerRuntime({
     transport,
@@ -37,6 +37,7 @@ function runtimeOf({ network, store, time }: World, coordination?: Coordination)
     now: () => time.clock.now,
     schedule: time.schedule,
     coordination,
+    options,
   });
   return { runtime, state };
 }
@@ -488,52 +489,81 @@ describe('createIndexerRuntime leaves', () => {
   });
 });
 
-describe('createIndexerRuntime forget', () => {
-  it('deletes a visited user and a leaf, keeps members, and loads them again on the next ensure', async () => {
+describe('createIndexerRuntime visits', () => {
+  it('ends the least recently asked visit past its limit, keeps members, and loads it again on the next ensure', async () => {
     const w = world();
-    const { runtime, state } = runtimeOf(w);
+    const { runtime, state } = runtimeOf(w, undefined, { visitLimits: { user: 1, leaf: 1 } });
     const changes: StoreChange[] = [];
     runtime.onChange((change) => changes.push(change));
     runtime.start('alice');
     await settle();
-    const leaf = { author: 'dave', group: 'post', paths: [POSTS] };
     await runtime.ensureUser('carol');
-    await runtime.ensureLeaf(leaf);
-    const before = state.reads.length;
+    await runtime.ensureLeaf({ author: 'dave', group: 'post', paths: [POSTS] });
 
-    await runtime.forget({ users: ['carol', 'bob'], leaves: [leaf] });
+    // bob is a member: his visit pushes carol's out, and his scopes stay; dave's other leaf pushes his first one out.
+    await runtime.ensureUser('bob');
+    await runtime.ensureLeaf({ author: 'dave', group: 'other', paths: [POSTS] });
     await w.time.advance(DEBOUNCE);
 
     const left = (await w.store.listScopes()).map(scopeId);
-    expect(left.some((id) => id.includes('carol') || id.includes('dave'))).toBe(false);
+    expect(left.filter((id) => id.includes('carol') || id.includes('"post"'))).toEqual([]);
     expect(left.some((id) => id.includes('bob'))).toBe(true);
-    expect(idsOf(changes[changes.length - 1].forgotten ?? [])).toEqual(
+    expect(idsOf(changes.flatMap((change) => change.forgotten ?? []))).toEqual(
       idsOf([
-        { author: 'carol', homeserver: 'hs1', group: GRAPH },
         { author: 'carol', homeserver: 'hs1', group: ACTIVITY },
         { author: 'dave', homeserver: 'hs1', group: 'post' },
       ]),
     );
+    expect((await w.store.readVisits()).map(({ author, group }) => [author, group]).sort()).toEqual([
+      ['bob', null],
+      ['dave', 'other'],
+    ]);
+    const mark = state.reads.length;
     await runtime.ensureUser('carol');
-    expect(crawlOrder(state.reads.slice(before))).toEqual(['carol']);
+    expect(crawlOrder(state.reads.slice(mark))).toEqual(['carol']);
   });
 
-  it('deletes nothing from the shared store when a tab that does not crawl forgets', async () => {
+  it('ends a visit another tab made in every tab, the one that does not crawl included', async () => {
     const w = world();
     const tabs = createTabs();
-    const first = runtimeOf(w, tabs.join());
-    const second = runtimeOf(w, tabs.join());
+    const first = runtimeOf(w, tabs.join(), { visitLimits: { user: 1 } });
+    const second = runtimeOf(w, tabs.join(), { visitLimits: { user: 1 } });
+    const heard: StoreChange[] = [];
+    first.runtime.onChange((change) => heard.push(change));
     first.runtime.start('alice');
     second.runtime.start('alice');
     await settle();
     await first.runtime.ensureUser('carol');
-    const before = (await w.store.listScopes()).map(scopeId);
+    expect((await w.store.listScopes()).some(({ author }) => author === 'carol')).toBe(true);
 
-    await second.runtime.forget({ users: ['carol'] });
+    await second.runtime.ensureUser('dave');
     await w.time.advance(DEBOUNCE);
 
-    expect((await w.store.listScopes()).map(scopeId)).toEqual(before);
-    expect(before.some((id) => id.includes('carol'))).toBe(true);
+    expect((await w.store.listScopes()).some(({ author }) => author === 'carol')).toBe(false);
+    expect(heard.flatMap((change) => change.forgotten ?? []).map(({ author }) => author)).toContain('carol');
+  });
+
+  it('ends a visit not asked for again within a day at the next scope sync, and keeps one asked for since', async () => {
+    const w = world();
+    const { runtime } = runtimeOf(w);
+    runtime.start('alice');
+    await settle();
+    await runtime.ensureUser('carol');
+    await runtime.ensureUser('dave');
+    // A session closed for most of a day, then dave asked for again.
+    runtime.stop();
+    w.time.clock.now += DAY_MS - INTERVAL;
+    runtime.start('alice');
+    await runtime.ensureUser('dave');
+    await settle();
+    expect((await w.store.readVisits()).map(({ author }) => author).sort()).toEqual(['carol', 'dave']);
+
+    await w.time.advance(2 * INTERVAL);
+
+    const authors = new Set((await w.store.listScopes()).map(({ author }) => author));
+    expect(authors.has('carol')).toBe(false);
+    expect(authors.has('dave')).toBe(true);
+    expect((await w.store.readVisits()).map(({ author }) => author)).toEqual(['dave']);
   });
 });
 

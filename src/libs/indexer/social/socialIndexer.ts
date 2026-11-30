@@ -1,13 +1,13 @@
 import { DEFAULT_CRAWLER_OPTIONS, type LeafRequest } from '../crawler.types';
 import { atWindowCap, heldOf } from '../crawler.window';
 import { CURSOR_ZERO } from '../cursor';
-import { createIndexerRuntime } from '../indexer';
+import { createIndexerRuntime, USER_VISIT } from '../indexer';
 import { IndexerNotStartedError } from '../indexer.errors';
 import type { Cursor, Entry, MergedRuns, RecordEntry } from '../indexer.types';
 import { readScopesOf } from '../readScopes';
 import type { Coordination, RuntimeOptions, RuntimeStatus, Schedule } from '../runtime.types';
 import { scopeId } from '../store.helpers';
-import type { HomeserverState, IndexStore, ScopeKey } from '../store.types';
+import type { HomeserverState, IndexStore, ScopeKey, Visit } from '../store.types';
 import type { TimeSample } from '../timeTable';
 import type { IndexerTransport } from '../transport.types';
 import { createNexusRouter, type NexusRequest, type NexusResponse, type NexusRouter } from './nexusRouter';
@@ -26,8 +26,8 @@ import {
 } from './social.view';
 
 /**
- * What one tab keeps loaded on demand. Past a limit the least recently ensured item leaves the view and its scopes
- * leave the store.
+ * What the store keeps loaded on demand, for every tab together. Past a limit the least recently ensured item leaves
+ * every view and its scopes leave the store.
  */
 export interface SocialLimits {
   /** Users loaded with `ensureUser`. */
@@ -178,18 +178,14 @@ const V1_DOMAIN = createSocialDomain();
 /** The leaf scope holding a user's profile alone, with social v1 alone. */
 export const profileLeaf = (user: string): LeafRequest => V1_DOMAIN.profileLeaf(user);
 
-/** Moves `key` to the most recent end and returns the values pushed out past `max`, least recent first. */
-function touch<V>(items: Map<string, V>, key: string, value: V, max: number): V[] {
-  items.delete(key);
-  items.set(key, value);
-  const out: V[] = [];
-  for (const [old, item] of items) {
-    if (items.size <= max || old === key) break;
-    items.delete(old);
-    out.push(item);
-  }
-  return out;
-}
+/** The kinds of the visits the social indexer makes, each counted against its limit. */
+const POST_VISIT = 'post';
+const PROFILE_VISIT = 'profile';
+const FILE_VISIT = 'file';
+
+/** The leaf a visit names, `null` for a visit of a user. */
+const leafOf = ({ author, group, paths }: Visit): LeafRequest | null =>
+  group === null ? null : { author, group, paths };
 
 /** The leaf scope holding every version of one post, with social v1 alone. */
 export const postLeaf = (author: string, postId: string): LeafRequest => V1_DOMAIN.postLeaf(author, postId);
@@ -256,7 +252,7 @@ interface Loaded {
   hop: number | null;
   graph: MergedRuns<SocialData>;
   activity: MergedRuns<SocialData>;
-  /** The leaf scopes of the author's ensured posts. */
+  /** The leaf scopes of the author's visited posts and files. */
   leaves: MergedRuns<SocialData>[];
   /** Whether their homeserver failed the last read of it. */
   failing: boolean;
@@ -345,7 +341,13 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   const limits: SocialLimits = { ...DEFAULT_SOCIAL_LIMITS, ...params.options };
   const domain = createSocialDomain(params.legacyTree);
   const { graphGroup, activityGroup, profileGroup } = domain;
-  const runtime = createIndexerRuntime({ ...params, domain });
+  const visitLimits = {
+    [USER_VISIT]: limits.maxVisitedUsers,
+    [POST_VISIT]: limits.maxLoosePosts,
+    [PROFILE_VISIT]: limits.maxProfiles,
+    [FILE_VISIT]: limits.maxFiles,
+  };
+  const runtime = createIndexerRuntime({ ...params, domain, options: { ...params.options, visitLimits } });
   const crawlerOptions = { ...DEFAULT_CRAWLER_OPTIONS, ...params.options?.crawler };
   const verifyView = params.options?.verifyView ?? false;
   const emptyState = buildSocialState([]);
@@ -373,12 +375,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   /** Whether the runtime had nothing left to bring at its last status, and how often it got there. */
   let runtimeSettled = false;
   let completions = 0;
-  /** What was loaded on demand, least recently ensured first. */
-  const ensuredUsers = new Map<string, string>();
-  const ensuredPosts = new Map<string, LeafRequest>();
-  const ensuredProfiles = new Map<string, LeafRequest>();
-  const ensuredFiles = new Map<string, LeafRequest>();
-  /** Scopes another tab, or this one, forgot: what still has none drops out of the ensured items. */
+  /** Scopes a commit of any tab evicted, for the next build to load again what a visit still shows. */
   let pendingForgotten: ScopeKey[] = [];
   /**
    * Merged scopes by scope id, with the stamp they were read at: every commit that changes a scope, its coverage, its
@@ -491,9 +488,9 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     loaded.set(author, { homeserver, membership, hop, graph, activity, leaves: [], failing, capped });
   }
 
-  /** Adds each ensured post's or file's leaf scope to its author, who is referenced when not loaded otherwise. */
-  function addLeaves(snapshot: Snapshot, loaded: Map<string, Loaded>): void {
-    for (const leaf of [...ensuredPosts.values(), ...ensuredFiles.values()]) {
+  /** Adds each visited post's or file's leaf scope to its author, who is referenced when not loaded otherwise. */
+  function addLeaves(snapshot: Snapshot, loaded: Map<string, Loaded>, leaves: readonly LeafRequest[]): void {
+    for (const leaf of leaves) {
       const homeserver = snapshot.homeserverOf(leaf.author);
       if (homeserver === null) continue;
       const scope = snapshot.served({ author: leaf.author, homeserver, group: leaf.group });
@@ -505,9 +502,9 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     }
   }
 
-  /** Uses an ensured profile over the stored one of an author the view holds only as referenced, when newer. */
-  function addProfiles(snapshot: Snapshot, loaded: Map<string, Loaded>): void {
-    for (const leaf of ensuredProfiles.values()) {
+  /** Uses a visited profile over the stored one of an author the view holds only as referenced, when newer. */
+  function addProfiles(snapshot: Snapshot, loaded: Map<string, Loaded>, profiles: readonly LeafRequest[]): void {
+    for (const leaf of profiles) {
       const homeserver = snapshot.homeserverOf(leaf.author);
       if (homeserver === null) continue;
       const scope = snapshot.served({ author: leaf.author, homeserver, group: leaf.group });
@@ -521,27 +518,32 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     }
   }
 
-  /** Loads again what another tab's forget evicted while this one still shows it: a tab forgets only for itself. */
-  async function dropForgotten(): Promise<void> {
+  /**
+   * The scopes the view reads for a visit, each with the call that loads it: a user's graph, which holds their profile,
+   * and a leaf's own scope, with its author's graph for a post or a file, whose card shows the author's profile.
+   */
+  function shownBy(visit: Visit): Array<{ group: string; load: () => Promise<void> }> {
+    const leaf = leafOf(visit);
+    if (leaf === null) return [{ group: graphGroup, load: () => runtime.ensureUser(visit.author) }];
+    const own = { group: leaf.group, load: () => runtime.ensureLeaf(leaf, visit.kind) };
+    if (visit.kind === PROFILE_VISIT) return [own];
+    // The author's graph is theirs while they are a member; once it is evicted their profile comes as a leaf.
+    return [own, { group: graphGroup, load: () => ensureProfile(visit.author) }];
+  }
+
+  /** Loads again each scope a visit shows that a commit evicted, whichever tab made the visit and the eviction. */
+  async function reloadForgotten(visits: readonly Visit[]): Promise<void> {
     const forgotten = pendingForgotten;
     pendingForgotten = [];
+    const gone = new Set<string>();
     for (const scope of forgotten) {
-      // An activity scope may stay empty for a user who is loaded; the graph says.
-      if (scope.group === activityGroup || (await store.readCoverage(scope)).length > 0) continue;
-      const key = JSON.stringify([scope.author, scope.group]);
-      const leaf =
-        scope.group === profileGroup
-          ? ensuredProfiles.get(scope.author)
-          : (ensuredPosts.get(key) ?? ensuredFiles.get(key));
-      const load =
-        scope.group === graphGroup
-          ? ensuredUsers.has(scope.author)
-            ? runtime.ensureUser(scope.author)
-            : null
-          : leaf === undefined
-            ? null
-            : runtime.ensureLeaf(leaf);
-      if (load !== null) void loadedThen(load, null).catch(() => undefined);
+      if ((await store.readCoverage(scope)).length === 0) gone.add(JSON.stringify([scope.author, scope.group]));
+    }
+    if (gone.size === 0) return;
+    for (const visit of visits) {
+      for (const { group, load } of shownBy(visit)) {
+        if (gone.has(JSON.stringify([visit.author, group]))) void loadedThen(load()).catch(() => undefined);
+      }
     }
   }
 
@@ -595,16 +597,25 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const members = forSeed === null ? new Map<string, number>() : await store.readScopeMembers(forSeed);
     const hops = new Map<string, number>(members);
     if (forSeed !== null && !hops.has(forSeed)) hops.set(forSeed, 0);
-    await dropForgotten();
-    const leaves = [...ensuredPosts.values(), ...ensuredFiles.values(), ...ensuredProfiles.values()];
-    const full = new Set([...hops.keys(), ...ensuredUsers.keys()]);
-    const snapshot = await readSnapshot(new Set([...full, ...leaves.map(({ author }) => author)]), full, leaves);
+    const visits = (await store.readVisits()).sort((a, b) => a.at - b.at);
+    await reloadForgotten(visits);
+    const users = visits.flatMap(({ author, group }) => (group === null ? [author] : []));
+    const leavesOf = (...kinds: string[]) =>
+      visits.flatMap((visit) => {
+        const leaf = leafOf(visit);
+        return leaf !== null && kinds.includes(visit.kind) ? [leaf] : [];
+      });
+    const leaves = leavesOf(POST_VISIT, FILE_VISIT);
+    const profiles = leavesOf(PROFILE_VISIT);
+    const full = new Set([...hops.keys(), ...users]);
+    const asked = [...leaves, ...profiles];
+    const snapshot = await readSnapshot(new Set([...full, ...asked.map(({ author }) => author)]), full, asked);
     const loaded = new Map<string, Loaded>();
     for (const [author, hop] of hops) load(snapshot, loaded, author, 'member', hop);
     if (forSeed !== null && excluded.size > 0) pruneExcluded(loaded, forSeed);
-    for (const user of ensuredUsers.keys()) if (!loaded.has(user)) load(snapshot, loaded, user, 'visited', null);
-    addLeaves(snapshot, loaded);
-    addProfiles(snapshot, loaded);
+    for (const user of users) if (!loaded.has(user)) load(snapshot, loaded, user, 'visited', null);
+    addLeaves(snapshot, loaded, leaves);
+    addProfiles(snapshot, loaded, profiles);
     for (const author of built.keys()) if (!loaded.has(author)) built.delete(author);
     const records: AuthorRecords[] = [];
     let sliceStart = performance.now();
@@ -714,11 +725,9 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     if (firstSettles || completes) void requestRebuild([]);
   });
 
-  /** Waits for a load and for what it pushed out to be forgotten, then for the view. */
-  function loadedThen(load: Promise<void>, forgetting: Promise<void> | null): Promise<void> {
-    // A failed forget leaves only rows the view no longer reads.
-    const forgotten = forgetting?.catch(() => undefined) ?? null;
-    return Promise.all([load, forgotten]).then(() => requestRebuild([]));
+  /** Waits for a load, then for the view. */
+  function loadedThen(load: Promise<void>): Promise<void> {
+    return load.then(() => requestRebuild([]));
   }
 
   /** The tail of the author's top contiguous coverage of the group in the store, `null` when none. */
@@ -751,26 +760,22 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     };
   }
 
-  function ensureLeaf(items: Map<string, LeafRequest>, key: string, leaf: LeafRequest, max: number): Promise<void> {
-    const known = items.has(key);
-    const evicted = touch(items, key, leaf, max);
-    if (!known || evicted.length > 0) void requestRebuild([]);
-    return loadedThen(runtime.ensureLeaf(leaf), evicted.length === 0 ? null : runtime.forget({ leaves: evicted }));
+  /** Loads the leaf, then the view holding it; one past its kind's limit pushes the least recently asked one out. */
+  function ensureLeaf(leaf: LeafRequest, kind: string): Promise<void> {
+    return loadedThen(runtime.ensureLeaf(leaf, kind));
   }
 
   function ensurePostAlone(author: string, postId: string): Promise<void> {
-    const leaf = domain.postLeaf(author, postId);
-    return ensureLeaf(ensuredPosts, JSON.stringify([author, leaf.group]), leaf, limits.maxLoosePosts);
+    return ensureLeaf(domain.postLeaf(author, postId), POST_VISIT);
   }
 
   function ensureProfile(user: string): Promise<void> {
-    return ensureLeaf(ensuredProfiles, user, domain.profileLeaf(user), limits.maxProfiles);
+    return ensureLeaf(domain.profileLeaf(user), PROFILE_VISIT);
   }
 
   function ensureFile(author: string, path: string): Promise<void> {
     const leaf = domain.fileLeaf(author, path);
-    if (leaf === null) return Promise.resolve();
-    return ensureLeaf(ensuredFiles, JSON.stringify([author, leaf.group]), leaf, limits.maxFiles);
+    return leaf === null ? Promise.resolve() : ensureLeaf(leaf, FILE_VISIT);
   }
 
   /** Never rejects: the post loads without it. */
@@ -780,17 +785,16 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
 
   /**
    * Loads a leaf nobody asked for yet, inside the same limit as the asked ones but never pushing one of them out: it
-   * enters as the least recently ensured item, so it goes first, and is skipped while the limit is reached. Asking
-   * for it later makes it the most recent like any other.
+   * counts as asked for before every visit of its kind, so it goes first, and is skipped while the limit is reached.
+   * Asking for it later makes it the most recent like any other.
    */
-  function prefetchLeaf(items: Map<string, LeafRequest>, key: string, leaf: LeafRequest, max: number): void {
-    if (items.has(key) || items.size >= max) return;
-    const rest = [...items];
-    items.clear();
-    items.set(key, leaf);
-    for (const [known, item] of rest) items.set(known, item);
-    void requestRebuild([]);
-    void loadedThen(runtime.ensureLeaf(leaf), null).catch(() => undefined);
+  async function prefetchLeaf(leaf: LeafRequest, kind: string, max: number): Promise<void> {
+    const visits = (await store.readVisits()).filter((visit) => visit.kind === kind);
+    if (visits.length >= max || visits.some(({ author, group }) => author === leaf.author && group === leaf.group)) {
+      return;
+    }
+    const at = visits.reduce((first, visit) => Math.min(first, visit.at - 1), now());
+    await loadedThen(runtime.ensureLeaf(leaf, kind, at));
   }
 
   function prefetchReferences(author: string, postId: string): void {
@@ -798,11 +802,13 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     if (post === null) return;
     for (const target of [post.data.parent, post.data.embed]) {
       if (target === null || target.kind !== 'post' || current.post(target.author, target.postId) !== null) continue;
-      const leaf = domain.postLeaf(target.author, target.postId);
-      prefetchLeaf(ensuredPosts, JSON.stringify([target.author, leaf.group]), leaf, limits.maxLoosePosts);
+      const leaves: Array<[LeafRequest, string, number]> = [
+        [domain.postLeaf(target.author, target.postId), POST_VISIT, limits.maxLoosePosts],
+      ];
       if (current.profile(target.author) === null) {
-        prefetchLeaf(ensuredProfiles, target.author, domain.profileLeaf(target.author), limits.maxProfiles);
+        leaves.push([domain.profileLeaf(target.author), PROFILE_VISIT, limits.maxProfiles]);
       }
+      for (const [leaf, kind, max] of leaves) void prefetchLeaf(leaf, kind, max).catch(() => undefined);
     }
   }
 
@@ -820,10 +826,6 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
         current = empty;
         currentMemberships = new Map();
         routed = null;
-        ensuredUsers.clear();
-        ensuredPosts.clear();
-        ensuredProfiles.clear();
-        ensuredFiles.clear();
         pendingForgotten = [];
         cache.clear();
         built.clear();
@@ -852,12 +854,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     pause: () => runtime.pause(),
     resume: () => runtime.resume(),
     refresh: (users) => runtime.refresh(users),
-    ensureUser(user) {
-      const known = ensuredUsers.has(user);
-      const evicted = touch(ensuredUsers, user, user, limits.maxVisitedUsers);
-      if (!known || evicted.length > 0) void requestRebuild([]);
-      return loadedThen(runtime.ensureUser(user), evicted.length === 0 ? null : runtime.forget({ users: evicted }));
-    },
+    ensureUser: (user) => loadedThen(runtime.ensureUser(user)),
     ensurePost(author, postId) {
       const post = ensurePostAlone(author, postId);
       // A card needs its author's name and avatar: asked in the same turn, the two leaves load as one batch.

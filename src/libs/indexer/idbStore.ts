@@ -4,10 +4,13 @@ import type { BulkScopeReader } from './readScopes';
 import {
   applyRun,
   assertValidBatch,
+  continuesTop,
   deletedState,
   emptyExport,
+  ends,
   evictCoverage,
   homeserverStateOf,
+  laterVisit,
   newerResolution,
   patchedState,
   readsCurrent,
@@ -16,6 +19,7 @@ import {
   scopeId,
   scopeOf,
   scopeState,
+  visitKey,
   withData,
 } from './store.helpers';
 import {
@@ -27,6 +31,7 @@ import {
   type StoreBatch,
   type UnfilledRecord,
   type UserHomeserver,
+  type Visit,
 } from './store.types';
 
 /** A scope with coverage, under the small id its entry rows carry instead of its three names. */
@@ -73,6 +78,12 @@ interface HomeserverStateRow {
 interface ScopeMembersRow {
   seed: string;
   members: Map<string, number>;
+}
+
+/** A visit under its `visitKey`: a key cannot hold a user visit's `null` group. */
+interface VisitRow {
+  key: string;
+  visit: Visit;
 }
 
 interface MetaRow {
@@ -125,7 +136,7 @@ const unpackEntry = <D>(path: string, stored: StoredEntry<D>): Entry<D> => unpac
  * generations never share a database, a lock or a channel: a tab of an older build never writes rows a newer one
  * misreads. Nothing deletes an older generation's database: no check tells that no tab of an older build still uses it.
  */
-const STORE_GENERATION = 7;
+const STORE_GENERATION = 8;
 
 /** The name of `account`'s store under `prefix`: its database's, and the name its tabs' coordination takes. */
 export const storeName = (prefix: string, account: string, generation = STORE_GENERATION): string =>
@@ -160,6 +171,7 @@ export function createIdbStore<D>(
     userHomeservers: 'user',
     homeserverStates: 'homeserver',
     scopeMembers: 'seed',
+    visits: 'key',
     scopes: `++id, &${SCOPE_INDEX}, homeserver`,
     paths: '',
     unfilled: '',
@@ -176,8 +188,9 @@ export function createIdbStore<D>(
   const userHomeservers = db.table<UserHomeserverRow, string>('userHomeservers');
   const homeserverStates = db.table<HomeserverStateRow, string>('homeserverStates');
   const scopeMembers = db.table<ScopeMembersRow, string>('scopeMembers');
+  const visits = db.table<VisitRow, string>('visits');
   const meta = db.table<MetaRow, string>('meta');
-  const tables = [scopes, paths, unfilled, userHomeservers, homeserverStates, scopeMembers, meta];
+  const tables = [scopes, paths, unfilled, userHomeservers, homeserverStates, scopeMembers, visits, meta];
 
   const scopeRow = (scope: ScopeKey) => scopes.where(SCOPE_INDEX).equals(scopeTuple(scope)).first();
 
@@ -324,6 +337,12 @@ export function createIdbStore<D>(
       if (!readsCurrent(copy.readAt, (homeserver) => states.get(homeserver) ?? EMPTY_HOMESERVER_STATE)) {
         return { stale: true, stamp: null };
       }
+      const continued = await Promise.all(
+        (copy.continues ?? []).map(async ({ scope, head }) =>
+          continuesTop(head, (await scopeRow(scope))?.coverage ?? []),
+        ),
+      );
+      if (continued.includes(false)) return { stale: true, stamp: null };
       const stamp = Number((await meta.get(STAMP_KEY))?.value ?? '0') + 1;
       let stamped = false;
       // Every scope's requests go out together: a drop or an eviction of many scopes costs a few round trips.
@@ -376,6 +395,16 @@ export function createIdbStore<D>(
       await scopeMembers.bulkPut(
         (copy.scopeMembers ?? []).map(({ seed, members }) => ({ seed, members: new Map(members) })),
       );
+      const visited = new Map<string, Visit>();
+      for (const visit of copy.visits ?? []) {
+        const key = visitKey(visit);
+        visited.set(key, laterVisit(visited.get(key) ?? (await visits.get(key))?.visit, visit));
+      }
+      await visits.bulkPut([...visited].map(([key, visit]) => ({ key, visit })));
+      for (const end of copy.endVisits ?? []) {
+        const key = visitKey(end);
+        if (ends((await visits.get(key))?.visit, end)) await visits.delete(key);
+      }
       return { stale: false, stamp: stamped ? stamp : null };
     });
   }
@@ -460,6 +489,7 @@ export function createIdbStore<D>(
     },
     readHomeserverState: async (homeserver) => homeserverStateOf((await homeserverStates.get(homeserver))?.state),
     readScopeMembers: async (seed) => (await scopeMembers.get(seed))?.members ?? new Map<string, number>(),
+    readVisits: async () => (await visits.toArray()).map(({ visit }) => visit),
     readMeta: async (key) => (await meta.get(key))?.value ?? null,
     writeMeta: async (key, value) => {
       await meta.put({ key, value });

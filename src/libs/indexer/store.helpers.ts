@@ -15,6 +15,8 @@ import {
   type ScopesExport,
   type StoreBatch,
   type UserHomeserver,
+  type Visit,
+  type VisitEnd,
 } from './store.types';
 import { mergeClock } from './timeTable';
 import type { AuthoredStreamEvent } from './transport.types';
@@ -43,6 +45,12 @@ export function assertValidBatch<D>(batch: StoreBatch<D>): void {
   }
   for (const { cursor } of batch.recordData ?? []) {
     if (!isValidCursor(cursor)) throw new InvalidIndexInputError(`record cursor ${cursor} is out of range`);
+  }
+  for (const { head } of batch.continues ?? []) {
+    if (!isValidCursor(head)) throw new InvalidIndexInputError(`continued head ${head} is out of range`);
+  }
+  for (const { at } of [...(batch.visits ?? []), ...(batch.endVisits ?? [])]) {
+    if (!Number.isFinite(at)) throw new InvalidIndexInputError('a visit has no valid time');
   }
 }
 
@@ -180,6 +188,21 @@ export const readsCurrent = (
   readAt: readonly ReadAt[] | undefined,
   current: (homeserver: string) => Readonly<HomeserverState>,
 ) => (readAt ?? []).every(({ homeserver, epoch }) => isLogName(current(homeserver), epoch));
+
+/** Whether the head a run was read on from still lies in the scope's top range, given its coverage. */
+export function continuesTop(head: Cursor, coverage: Coverage): boolean {
+  const top = coverage[coverage.length - 1];
+  return top !== undefined && top.tail <= head && head <= top.head;
+}
+
+export const visitKey = ({ author, group }: Pick<Visit, 'author' | 'group'>): string => JSON.stringify([author, group]);
+
+/** The visit a store keeps of a stored one and a new one: the new one, asked for at the later time. */
+export const laterVisit = (stored: Visit | undefined, next: Visit): Visit =>
+  stored === undefined || next.at >= stored.at ? next : { ...next, at: stored.at };
+
+/** Whether an end removes the stored visit: one asked for again after it is kept. */
+export const ends = (stored: Visit | undefined, end: VisitEnd): boolean => stored !== undefined && stored.at <= end.at;
 
 /** An empty export, to fill. */
 export const emptyExport = <D>(): ScopesExport<D> => ({

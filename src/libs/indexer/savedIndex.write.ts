@@ -127,14 +127,14 @@ export function createWriter<D>(params: WriterContext<D>) {
     if (pending.length > 0) throw new FoldRefused('a file the fold takes in could not be checked');
   }
 
-  /** The seed's members with their scopes, and the members of `taken`, files folded in, this store does not have. */
-  async function memberScopes(taken: readonly IndexFileModel<D>[] = []): Promise<MemberScopes> {
+  /**
+   * The store's members, the seed included, with their scopes: the only ones a file is written of. A member another
+   * device's file names and this store's last scope sync does not stays out until a scope sync reads them, so a stale
+   * file never brings back someone a sync dropped.
+   */
+  async function memberScopes(): Promise<MemberScopes> {
     const members = await store.readScopeMembers(seed);
     if (!members.has(seed)) members.set(seed, 0);
-    // A follow made on another device after this one's scope sync is in that device's file only: it stays a member of
-    // the folder until a scope sync of the device that folds says otherwise.
-    for (const { members: rows } of taken)
-      for (const { user, hop } of rows) if (!members.has(user)) members.set(user, hop);
     const homeserverOf = new Map<string, UserHomeserver | null>();
     const scopes: ScopeKey[] = [];
     for (const user of members.keys()) {
@@ -402,7 +402,7 @@ export function createWriter<D>(params: WriterContext<D>) {
         await takeIn([...(previous === null ? [] : [previous]), ...deltas.map(({ model }) => model)], checks, shared);
 
         const folded = new Map((part?.folded ?? []).map(({ writer: who, gen }): [string, number] => [who, gen]));
-        const ms = await memberScopes(deltas.map(({ model }) => model));
+        const ms = await memberScopes();
         const touched = new Set<string>();
         for (const { model } of deltas) {
           if (model.part.kind === 'delta' && model.part.gen > (folded.get(model.writer) ?? 0)) {

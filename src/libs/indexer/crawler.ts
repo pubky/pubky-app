@@ -41,9 +41,10 @@ import { HomeserverUnreachableError, IndexerError, InvalidIndexInputError } from
 import type { Cursor, Run } from './indexer.types';
 import { readForward } from './paging';
 import { foldEvents } from './run';
-import { isLogName, isMarkEvent, isVerifiable, scopeOf } from './store.helpers';
-import type { HighWater, MarkVerdict, ScopeKey, StoreBatch } from './store.types';
+import { isLogName, isMarkEvent, isVerifiable, scopeOf, visitKey } from './store.helpers';
+import type { Continuation, HighWater, MarkVerdict, StoreBatch, Visit } from './store.types';
 import type { IndexFiles } from './transport.types';
+import { endedVisits, unservedScopes } from './visits';
 
 const LOOKUP_CONCURRENCY = 8;
 /** How long a stored resolution is used before asking the resolvers again. */
@@ -61,6 +62,8 @@ const changesServed = (run: Run<unknown>, storedHead: Cursor | null): boolean =>
 
 const sameMembers = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean =>
   a.size === b.size && [...b].every(([user, hop]) => a.get(user) === hop);
+
+const endOf = ({ author, group, at }: Visit) => ({ author, group, at });
 
 /** The users by the homeserver they resolved to; a user who resolved to none is left out. */
 function grouped(homeserverOf: ReadonlyMap<string, string | null>) {
@@ -84,6 +87,8 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   const fullGroups = domain.groups.filter((group) => group.history === 'full');
   const windowGroups = domain.groups.filter((group) => group.history === 'window');
   const allPaths = domain.groups.flatMap((group) => group.paths);
+  const groupIds = new Set(domain.groups.map(({ id }) => id));
+  const visitLimits = params.visitLimits ?? {};
 
   /** Every request to a homeserver, of every operation, queues here, so the crawler and not the browser orders them. */
   const gate = createRequestGate(options.homeserverConcurrency, { now, sleep: (ms) => wait(ms) });
@@ -246,18 +251,19 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   }
 
   /** Runs `work`; a commit refused as stale ends it, leaving the homeserver to the operation's end (`operation`). */
-  async function untilStale(work: () => Promise<boolean>): Promise<boolean> {
+  async function untilStale(ctx: OperationContext, work: () => Promise<boolean>): Promise<boolean> {
     try {
       return await work();
     } catch (error) {
-      if (error instanceof StaleReadError) return false;
-      throw error;
+      if (!(error instanceof StaleReadError)) throw error;
+      ctx.stale.add(error.homeserver);
+      return false;
     }
   }
 
   /** Runs `work` on the homeserver once it is ready, a failure kept to it (`tryHomeserver`). Whether it ran. */
   function onHomeserver(ctx: OperationContext, homeserver: string, work: () => Promise<void>): Promise<boolean> {
-    return untilStale(async () => (await ready(ctx, homeserver)) && tryHomeserver(ctx, homeserver, work));
+    return untilStale(ctx, async () => (await ready(ctx, homeserver)) && tryHomeserver(ctx, homeserver, work));
   }
 
   /** The homeservers the operation read whose log no longer has the name it read them under. */
@@ -271,19 +277,20 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
 
   /**
    * Runs an operation, and once more under a fresh context when a restore another operation found renamed the log of
-   * a homeserver it read: everything it read there, committed or refused, is void, so it did not do what it says. A
-   * homeserver renamed again during the second run fails for it. The second run reads from what is stored, so it
-   * costs a request per batch where nothing changed. The outcome, and the context of the run that counts.
+   * a homeserver it read, or a commit of it was refused: everything it read there, committed or refused, is void, so
+   * it did not do what it says. A homeserver renamed or refused again during the second run fails for it. The second
+   * run reads from what is stored, so it costs a request per batch where nothing changed. The outcome, and the context
+   * of the run that counts.
    */
   async function operation<T>(
     ctx: OperationContext,
     run: (ctx: OperationContext) => Promise<T>,
   ): Promise<{ value: T; ctx: OperationContext }> {
     const value = await run(ctx);
-    if ((await renamed(ctx)).length === 0) return { value, ctx };
+    if (ctx.stale.size === 0 && (await renamed(ctx)).length === 0) return { value, ctx };
     const again = contextOf(ctx.signal, ctx.priority);
     const second = await run(again);
-    for (const homeserver of await renamed(again)) markFailed(again, homeserver);
+    for (const homeserver of new Set([...again.stale, ...(await renamed(again))])) markFailed(again, homeserver);
     return { value: second, ctx: again };
   }
 
@@ -298,14 +305,22 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     const read = reader(ctx, homeserver, group.paths, options.pageLimit);
     const { heads, events } = await readForward(tails, options.pageLimit, read);
     const runs: Run<D>[] = [];
+    const continues: Continuation[] = [];
     for (const [author, tail] of tails) {
       const head = heads.get(author) ?? tail;
       if (head <= tail) continue;
-      runs.push(foldEvents<D>({ author, homeserver, group: group.id }, tail, head, events.get(author) ?? []));
+      const scope = { author, homeserver, group: group.id };
+      runs.push(foldEvents<D>(scope, tail, head, events.get(author) ?? []));
+      const from = stored.get(author) ?? null;
+      if (from !== null) continues.push({ scope, head: from });
     }
     await attachBodies(ctx, runs);
     const scopes = runs.filter((run) => changesServed(run, stored.get(run.author) ?? null)).map(scopeOf);
-    await commitRuns(homeserver, { applyRuns: runs, ...readStateOf(ctx, homeserver) }, { scopes, seeds: [] });
+    await commitRuns(
+      homeserver,
+      { applyRuns: runs, continues, ...readStateOf(ctx, homeserver) },
+      { scopes, seeds: [] },
+    );
   }
 
   /** Crawls the group for the users batch by batch, each from the tail `tailOf` gives for its stored head. */
@@ -428,6 +443,50 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     return next;
   }
 
+  /**
+   * The stored visits with `added`, split into those kept and those that end now (`endedVisits`). An added visit goes
+   * first, so it ends after a stored one asked for in the same millisecond, as by another tab.
+   */
+  async function visitsAfter(added: readonly Visit[]) {
+    const visits = new Map(added.map((visit): [string, Visit] => [visitKey(visit), visit]));
+    for (const visit of await store.readVisits()) if (!visits.has(visitKey(visit))) visits.set(visitKey(visit), visit);
+    const ended = endedVisits([...visits.values()], visitLimits, now());
+    for (const visit of ended) visits.delete(visitKey(visit));
+    return { kept: [...visits.values()], ended };
+  }
+
+  /**
+   * Commits the change of who is served, `members` the seed's and `kept` the visits, ending `ended`, with the eviction
+   * of every stored scope that then serves nobody, whatever wrote it. A scope committed between the read of the stored
+   * ones and the commit waits for the next.
+   */
+  async function serve(
+    seed: string | null,
+    members: ReadonlyMap<string, number>,
+    { kept, ended }: { kept: readonly Visit[]; ended: readonly Visit[] },
+    batch: StoreBatch<D>,
+    seeds: string[],
+  ): Promise<void> {
+    const users = new Set([...(seed === null ? [] : [seed]), ...members.keys()]);
+    const forgotten = unservedScopes(await store.listScopes(), users, kept, groupIds);
+    await commit(
+      {
+        ...batch,
+        // Every cursor is at or below the largest one, so the eviction drops each scope whole.
+        evictions: forgotten.map((scope) => ({ scope, cutoff: MAX_CURSOR })),
+        endVisits: ended.map(endOf),
+      },
+      { scopes: forgotten, seeds, ...(forgotten.length === 0 ? {} : { forgotten }) },
+    );
+  }
+
+  async function visit(seed: string | null, visits: readonly Visit[]): Promise<void> {
+    const after = await visitsAfter(visits);
+    const batch = { visits: [...visits] };
+    if (after.ended.length === 0) await store.commit(batch);
+    else await serve(seed, seed === null ? new Map() : await store.readScopeMembers(seed), after, batch, []);
+  }
+
   async function syncScope(seed: string, signal?: AbortSignal): Promise<SyncResult> {
     Object.assign(counters, { lookups: 0, streamRequests: 0, bodyRequests: 0, events: 0 });
     seen.clear();
@@ -436,18 +495,10 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
 
     const before = await store.readScopeMembers(seed);
     let written: ReadonlyMap<string, number> = before;
-    /** Commits the members when they differ from the stored ones, or always when `always`, evicting `forgotten`. */
-    const publish = async (next: ReadonlyMap<string, number>, always: boolean, forgotten: ScopeKey[] = []) => {
-      const same = sameMembers(written, next);
-      if (same && !always) return;
-      await commit(
-        {
-          // Every cursor is at or below the largest one, so the eviction drops each scope whole.
-          evictions: forgotten.map((scope) => ({ scope, cutoff: MAX_CURSOR })),
-          scopeMembers: [{ seed, members: next }],
-        },
-        { scopes: forgotten, seeds: same ? [] : [seed], ...(forgotten.length === 0 ? {} : { forgotten }) },
-      );
+    /** Commits the members when they differ from the stored ones. */
+    const publish = async (next: ReadonlyMap<string, number>) => {
+      if (sameMembers(written, next)) return;
+      await commit({ scopeMembers: [{ seed, members: next }] }, { scopes: [], seeds: [seed] });
       written = next;
     };
     // A change of the excluded users applies from the next sync on, never halfway through one.
@@ -494,7 +545,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           throwIfAborted(signal);
           // The hop's graph names the next one: they join the stored members at once, so answers grow during a first
           // sync, the seed's as soon as its profile and follows are in. None leaves before the sync ends.
-          await publish(new Map([...before, ...members]), false);
+          await publish(new Map([...before, ...members]));
           frontier = next;
         }
       } finally {
@@ -506,15 +557,10 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     // Nobody waits for it: the requests of an operation someone waits for go first at each homeserver.
     const { value: members, ctx } = await operation(contextOf(signal, 'background'), traverse);
     throwIfAborted(signal);
-    // A member who leaves is forgotten with the change, as a visited user past a tab's cap is: what the store holds of
-    // anyone else is what a tab visited, and a tab that still shows them loads them again.
-    const left = [...written.keys()].filter((user) => !members.has(user));
-    const homeservers = await store.readUserHomeservers(left);
-    const forgotten = left.flatMap((author) => {
-      const homeserver = homeservers.get(author)?.homeserver;
-      return homeserver === undefined ? [] : domain.groups.map(({ id }) => ({ author, homeserver, group: id }));
-    });
-    await publish(members, true, forgotten);
+    // The members replace the stored ones, and whatever is stored that neither they nor a visit need goes with them:
+    // a member who left, and anything another writer brought in since the last sync.
+    const seeds = sameMembers(written, members) ? [] : [seed];
+    await serve(seed, members, await visitsAfter([]), { scopeMembers: [{ seed, members }] }, seeds);
     return { members, failedHomeservers: [...ctx.failed], unresolvedUsers: [...ctx.unresolved] };
   }
 
@@ -592,7 +638,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       if (!(await ready(op, homeserver))) return step;
       const epoch = op.epochs.get(homeserver);
       if ((!fresh || op !== ctx) && epoch !== undefined) backfillChecks.set(homeserver, { epoch, at: now() });
-      await untilStale(async () => {
+      await untilStale(op, async () => {
         for (; step.pages < pages; step.pages += 1) {
           // Read each time: the last run may have joined a lower stored range, and reading resumes below it. Without
           // a range, as after a window that held none of the author's events, it starts at their newest event.
@@ -636,6 +682,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   return {
     indexFilesOf,
     verifyMark,
+    visit,
     syncScope,
     backfill,
     syncUsers,

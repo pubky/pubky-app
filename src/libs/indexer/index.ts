@@ -33,5 +33,5 @@ export type {
 } from './runtime.types';
 export { createSavedIndex } from './savedIndex';
 export { folderOf, hotPath } from './savedIndex.layout';
-export type { IndexStore, MarkVerdict } from './store.types';
+export type { IndexStore, MarkVerdict, Visit } from './store.types';
 export type { IndexerTransport, IndexFileLock, IndexFiles, ResolvedHomeserver } from './transport.types';

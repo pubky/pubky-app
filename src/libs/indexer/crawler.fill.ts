@@ -56,8 +56,8 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
 
   /**
    * What the store lists to fetch that the domain needs a file for, of the scopes on the homeserver each author is read
-   * on now. The store holds the scope's members and what tabs visited, a scope sync evicting a member who leaves, so
-   * these are the scopes answers serve; one before a move is read by nothing, and its files would fail for good.
+   * on now. The store holds only what is served (`visits.ts`), so these are the scopes answers serve; one before a move
+   * is read by nothing, and its files would fail for good.
    */
   async function listed(): Promise<UnfilledRecord<D>[]> {
     const needed = (await store.readUnfilled()).filter(({ record }) => domain.needsBody(record.path) !== null);

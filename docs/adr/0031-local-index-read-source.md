@@ -35,7 +35,9 @@ default, today's behavior), `local`, or `local,nexus`. Without `nexus` the Nexus
   homeserver that lists `path-addressed-storage`), and kept only when its bytes match the event's BLAKE3 hash. Their failures are routine for a crawl over
   homeservers other people run, so they carry dedicated operations that a Sentry drop rule matches.
 - **Lifecycle.** `IndexerService` owns one `SocialIndexer` per tab, in a database named by the store's generation and
-  the account's key (`storeName`), with cross-tab coordination scoped by that name so one tab per account crawls. A
+  the account's key (`storeName`), with cross-tab coordination scoped by that name so one tab per account crawls. The
+  database holds the account's scope and what tabs loaded on demand, as visits every tab shares, each ending past its
+  kind's limit or a day unasked; each scope sync evicts anything else, so the fill and the answers cover the same set. A
   build that changes the store's rows or the tabs' messages takes a new generation, so tabs of two deploys never share
   a database, a lock or a channel. Nothing deletes an older generation's database, since no check tells that no tab of
   an older build still uses it; a tab whose database is deleted or upgraded under it fails instead of reopening it
@@ -130,7 +132,9 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   locks each pack it writes (`HomeserverService.lockOwned`, SDK `storage.lock`), which staging and production list in
   `/info` as `webdav-locks`. Every file is a set of valid runs, so a lost lock or a closed tab loses work, never truth.
   A file's runs of a homeserver apply only when that homeserver's live log still holds the event of the file's mark,
-  the same check the crawl makes for a restore. The files are not encrypted: the library seals them with
+  the same check the crawl makes for a restore. A device applies only its own members' runs and a fold writes only
+  those, so another device's stale file never brings back someone this device's sync dropped; a new device takes the
+  files' members until its first sync. The files are not encrypted: the library seals them with
   `createIndexSealer` when given a key, and the app gives none. The SDK can deliver path-scoped content keys
   (`EncryptionKeys.deriveCryptoKeyForPath`) for scopes granted with the `e` action in a signed approval; sealing means
   requesting `e` on that path in every grant, keeping the key for the session, and passing the sealer to the indexer.

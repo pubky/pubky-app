@@ -1,7 +1,6 @@
 import { timerSchedule } from './concurrency';
 import { createCrawler } from './crawler';
-import { type BackfillResult, DEFAULT_CRAWLER_OPTIONS, type LeafRequest, type StoreChange } from './crawler.types';
-import { MAX_CURSOR } from './cursor';
+import { type BackfillResult, DEFAULT_CRAWLER_OPTIONS, type StoreChange } from './crawler.types';
 import { IndexerAbortedError, IndexerError, IndexerNotStartedError } from './indexer.errors';
 import { createEnsured, createRequestQueue, type QueuedRequest, type Settled, type Task } from './runtime.queue';
 import { createSavedIndexDriver, type FilesFound } from './runtime.saved';
@@ -37,7 +36,7 @@ import {
   SYNC_INTERVAL_MS,
 } from './runtime.types';
 import { scopeId } from './store.helpers';
-import type { ScopeKey } from './store.types';
+import type { ScopeKey, Visit } from './store.types';
 
 const LOCK_PREFIX = 'pubky-indexer:';
 /** How long a finished `ensureUser` or `ensureLeaf` satisfies the same call again. */
@@ -59,6 +58,10 @@ function mergeChanges(a: StoreChange, b: StoreChange): StoreChange {
   const forgotten = byId(a.forgotten ?? [], b.forgotten ?? []);
   return forgotten.length === 0 ? merged : { ...merged, forgotten };
 }
+
+/** The kinds of visit the runtime makes, each with its own limit (`RuntimeOptions.visitLimits`). */
+export const USER_VISIT = 'user';
+export const LEAF_VISIT = 'leaf';
 
 const userKey = (user: string) => JSON.stringify(['user', user]);
 /** The meta key of the seed's last scope sync, which the next session starts from. */
@@ -106,6 +109,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     now,
     schedule,
     options: options.crawler,
+    visitLimits: options.visitLimits,
   });
   const crawlerOptions = { ...DEFAULT_CRAWLER_OPTIONS, ...options.crawler };
   const tab = Math.random().toString(36).slice(2);
@@ -141,6 +145,10 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   const waitingFor = new Set<string>();
   const ensured = createEnsured<void>(now);
   const backfills = createEnsured<BackfillResult>(now);
+  /** Visits asked for in this turn, committed together, and the time of the last one. */
+  let asked: Visit[] = [];
+  let visiting: Promise<void> | null = null;
+  let lastVisitAt = 0;
   const changeListeners = new Set<(change: StoreChange) => void>();
   const statusListeners = new Set<(status: RuntimeStatus) => void>();
 
@@ -226,7 +234,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   }
 
   function noteChange(change: StoreChange) {
-    // A forgotten scope loads again on the next ensure, in whichever tab forgot it.
+    // A forgotten scope loads again on the next ensure, in every tab.
     for (const { author, group } of change.forgotten ?? []) {
       ensured.delete(domain.groups.some(({ id }) => id === group) ? userKey(author) : leafKey(author, group));
     }
@@ -598,30 +606,29 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       .catch(() => undefined);
   }
 
-  async function forget(target: { users?: readonly string[]; leaves?: readonly LeafRequest[] }): Promise<void> {
-    const users = target.users ?? [];
-    const leaves = target.leaves ?? [];
-    for (const user of users) ensured.delete(userKey(user));
-    for (const { author, group } of leaves) ensured.delete(leafKey(author, group));
-    // The store is shared: only the tab that crawls evicts from it, so a tab never takes what another one shows.
-    if (shared !== null && !state.leading) return;
-    const { seed } = state;
-    const members = seed === null ? new Map<string, number>() : await store.readScopeMembers(seed);
-    const homeserverOf = async (user: string) => (await store.readUserHomeserver(user))?.homeserver ?? null;
-    const scopes: ScopeKey[] = [];
-    for (const user of users) {
-      const homeserver = await homeserverOf(user);
-      if (homeserver === null || user === seed || members.has(user)) continue;
-      for (const { id } of domain.groups) scopes.push({ author: user, homeserver, group: id });
-    }
-    for (const { author, group } of leaves) {
-      const homeserver = await homeserverOf(author);
-      if (homeserver !== null) scopes.push({ author, homeserver, group });
-    }
-    if (scopes.length === 0) return;
-    // Every cursor is at or below the largest one, so the eviction drops each scope whole.
-    await store.commit({ evictions: scopes.map((scope) => ({ scope, cutoff: MAX_CURSOR })) });
-    announce({ scopes, seeds: [], forgotten: scopes });
+  /**
+   * Stores the visit, asked for now: its commit is issued before the crawl it asks for commits anything. The visits
+   * asked for in one turn commit together. Any tab commits its own: the visits are the store's, shared by every tab.
+   */
+  function visit(author: string, group: string | null, paths: readonly string[], kind: string, at?: number) {
+    // Strictly later than the last, so two asked for in one millisecond keep their order.
+    if (at === undefined) lastVisitAt = Math.max(now(), lastVisitAt + 1);
+    asked.push({ author, group, paths: [...paths], kind, at: at ?? lastVisitAt });
+    visiting ??= Promise.resolve().then(() => {
+      const visits = asked;
+      asked = [];
+      visiting = null;
+      return crawler.visit(state.seed, visits);
+    });
+    return visiting;
+  }
+
+  /** `load` with the visit, shared while a call is pending or finished within `ENSURE_TTL_MS`. */
+  function ensureVisited(key: string, visited: Promise<void>, load: () => Promise<void>): Promise<void> {
+    // A call shared with an earlier one still moves the visit's time.
+    void visited.catch(() => undefined);
+    ensured.release(ENSURE_TTL_MS);
+    return ensured.ensure(key, ENSURE_TTL_MS, () => Promise.all([visited, load()]).then(() => undefined));
   }
 
   function stop() {
@@ -681,13 +688,16 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       return state.started && state.seed === null ? Promise.resolve() : done(submit({ kind: 'scope' }));
     },
     ensureUser(user) {
-      ensured.release(ENSURE_TTL_MS);
-      return ensured.ensure(userKey(user), ENSURE_TTL_MS, () => done(submit({ kind: 'users', users: [user] })));
+      if (!state.started) return Promise.reject(new IndexerNotStartedError());
+      return ensureVisited(userKey(user), visit(user, null, [], USER_VISIT), () =>
+        done(submit({ kind: 'users', users: [user] })),
+      );
     },
-    ensureLeaf(leaf) {
-      ensured.release(ENSURE_TTL_MS);
-      return ensured.ensure(leafKey(leaf.author, leaf.group), ENSURE_TTL_MS, () =>
-        done(submit({ kind: 'leaf', leaf: { author: leaf.author, group: leaf.group, paths: [...leaf.paths] } })),
+    ensureLeaf(leaf, kind = LEAF_VISIT, at) {
+      if (!state.started) return Promise.reject(new IndexerNotStartedError());
+      const { author, group, paths } = leaf;
+      return ensureVisited(leafKey(author, group), visit(author, group, paths, kind, at), () =>
+        done(submit({ kind: 'leaf', leaf: { author, group, paths: [...paths] } })),
       );
     },
     backfill(author, group, pages, backfillOptions) {
@@ -701,7 +711,6 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
         submit({ kind: 'backfill', author, group, pages }).then((step) => step ?? NO_STEP),
       );
     },
-    forget,
     setExcluded: (users) => crawler.setExcluded(users),
     onChange(listener) {
       changeListeners.add(listener);

@@ -28,6 +28,8 @@ export interface OperationContext {
   unsaved: Map<string, TimeSample[]>;
   /** Homeservers failed or backing off, skipped for the rest of the operation. */
   failed: Set<string>;
+  /** Homeservers a commit of the operation's reads was refused for as stale. */
+  stale: Set<string>;
   /** Users with no homeserver: none stored, and the lookup missed or failed. */
   unresolved: Set<string>;
 }
@@ -41,12 +43,13 @@ export const contextOf = (signal?: AbortSignal, priority: Priority = 'foreground
   clocks: new Map(),
   unsaved: new Map(),
   failed: new Set(),
+  stale: new Set(),
   unresolved: new Set(),
 });
 
 /**
  * A commit of what an operation read from the homeserver was refused: a restore another operation found since renamed
- * its log, so those reads are void and the operation reads the homeserver again.
+ * its log, or the range a run continues is gone, so those reads are void and the operation reads the homeserver again.
  */
 export class StaleReadError extends IndexerError {
   constructor(readonly homeserver: string) {

@@ -17,7 +17,7 @@ import { createIndexerRuntime } from './indexer';
 import { HomeserverUnreachableError } from './indexer.errors';
 import { createMemoryStore } from './memoryStore';
 import { createTabs, fakeTime, settle } from './runtime.fixtures';
-import type { Coordination, RuntimeStatus, Schedule } from './runtime.types';
+import type { Coordination, RuntimeOptions, RuntimeStatus, Schedule } from './runtime.types';
 import { scopeId } from './store.helpers';
 import type { IndexStore } from './store.types';
 import type { IndexerTransport } from './transport.types';
@@ -32,7 +32,7 @@ const BOB = { author: 'bob', homeserver: 'hs1', group: ACTIVITY };
  * alice follows bob; bob posted and tagged twice, carol posted. Tag fetches can be held until `open`, each one also
  * ending when its signal fires as a fetch does, or failed as unreachable.
  */
-function world(coordination?: Coordination) {
+function world(coordination?: Coordination, options?: Partial<RuntimeOptions>) {
   const network = new FakeNetwork().addHomeserver('hs1');
   for (const user of ['alice', 'bob', 'carol']) network.addUser(user, 'hs1');
   network.put('alice', `${FOLLOWS}bob`);
@@ -87,6 +87,7 @@ function world(coordination?: Coordination) {
       now: () => time.clock.now,
       schedule: time.schedule,
       coordination: tab,
+      options,
     });
   const runtime = runtimeOn(coordination);
   const changes: StoreChange[] = [];
@@ -125,6 +126,7 @@ function queuedStore(inner: IndexStore<Post>, schedule: Schedule) {
     readUserHomeservers: read(inner.readUserHomeservers),
     readHomeserverState: read(inner.readHomeserverState),
     readScopeMembers: read(inner.readScopeMembers),
+    readVisits: read(inner.readVisits),
     readMeta: inner.readMeta === undefined ? undefined : read(inner.readMeta),
     writeMeta: inner.writeMeta === undefined ? undefined : queue(COMMIT_MS, inner.writeMeta),
     commit: async (batch) => {
@@ -402,20 +404,50 @@ describe('createIndexerRuntime fill', () => {
     expect((await bob()).get(`${TAGS}t1`)).toEqual({ text: 't1' });
   });
 
-  it('stores nothing from a file that arrives after its user was forgotten', async () => {
-    const { tags, open, store, runtime } = world();
+  it('stores nothing from a file that arrives after its user’s visit ended', async () => {
+    const { tags, open, store, runtime } = world(undefined, { visitLimits: { user: 1 } });
     runtime.start(null);
     tags.hold = true;
     await runtime.ensureUser('bob');
     await settle();
     expect(tags.held.size).toBe(2);
 
-    await runtime.forget({ users: ['bob'] });
+    await runtime.ensureUser('carol');
     open();
     await settle();
 
     expect((await store.listScopes()).filter(({ author }) => author === 'bob')).toEqual([]);
     expect(await store.readCoverage(BOB)).toEqual([]);
+  });
+
+  it('stops filling a visit that ended by its limit, in every tab', async () => {
+    const tabs = createTabs();
+    const { network, store, time, runtime, runtimeOn } = world(tabs.join(), { visitLimits: { user: 1 } });
+    const second = runtimeOn(tabs.join());
+    network.addUser('dave', 'hs1');
+    network.putJson('dave', postPath(DAY_MS), { text: 'dave' });
+    // carol's tag answers 404 for good, as a file its homeserver lost.
+    network.putJson('carol', `${TAGS}c1`, { text: 'c1' });
+    network.overrideFile('carol', `${TAGS}c1`, null);
+    runtime.start('alice');
+    second.start('alice');
+    await settle();
+
+    await second.ensureUser('carol');
+    await settle();
+    expect(runtime.status()).toMatchObject({ bodiesPending: false, bodiesFailing: ['hs1'] });
+    expect(second.status()).toMatchObject({ bodiesPending: false, bodiesFailing: ['hs1'] });
+
+    // A visit of dave, the limit one, ends carol's.
+    await second.ensureUser('dave');
+    await time.advance(2 * MINUTE_MS);
+
+    expect((await store.listScopes()).filter(({ author }) => author === 'carol')).toEqual([]);
+    expect((await store.readUnfilled()).filter(({ scope }) => scope.author === 'carol')).toEqual([]);
+    expect(runtime.status()).toMatchObject({ bodiesPending: false, bodiesFailing: [] });
+    expect(second.status()).toMatchObject({ bodiesPending: false, bodiesFailing: [] });
+    second.stop();
+    runtime.stop();
   });
 
   it('stops the fill with the runtime, which fetches the rest after the next start', async () => {
