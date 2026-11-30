@@ -1338,6 +1338,31 @@ describe('saved index in the runtime', () => {
     expect(held.reads).toBe(2);
   });
 
+  it('waits for no load read again after the first sync: a request runs while it hangs', async () => {
+    const w = world();
+    await savedDevice(w);
+    let reads = 0;
+    const files: Partial<IndexFiles> = {
+      read: async (path) => {
+        if (!path.endsWith('/hot') || w.files.locked(path)) return w.files.read(path);
+        reads += 1;
+        if (reads === 1) throw new HomeserverUnreachableError('hs1');
+        return new Promise<Uint8Array | null>(() => undefined);
+      },
+    };
+
+    const b = runtimeDevice(w, {}, createMemoryStore<Post>(), files);
+    b.runtime.start('alice');
+    await until(() => b.runtime.status().lastSyncAt !== null && reads === 2, 'the load read again');
+    let settled = false;
+    void b.runtime.refresh(['carol']).then(() => {
+      settled = true;
+    });
+    // No time passes: a request that waited for the load would never run.
+    await until(() => settled, 'the request');
+    expect(b.time.clock.now).toBe(NOW);
+  });
+
   it('starts the first sync at once when `hot` fails', async () => {
     const w = world();
     await savedDevice(w);
@@ -1362,7 +1387,7 @@ describe('saved index in the runtime', () => {
     w.files.fault = null;
   });
 
-  it('merges a load landing after the first sync without losing either side or fetching a file again', async () => {
+  it('merges a load landing after the first sync of a device that read the log before, losing nothing', async () => {
     const w = world();
     const a = await savedDevice(w, { saveMinIntervalMs: 0 });
     const earlier = runtimeDevice(w);

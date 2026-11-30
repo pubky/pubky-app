@@ -364,6 +364,7 @@ At start the crawling tab reads `hot` and lists `d/` at once, then fetches the d
 any size with one other device. It applies them in one commit and reports it, so the view rebuilds from `hot`. The
 crawls wait for that load until it lands or `loadWaitMs` (3 s, a few healthy reads) passes, whichever comes first:
 with healthy files the first page needs no crawl, and a folder that hangs or fails delays the first sync by no more.
+Only a start's first sync waits: a load read again after a sync, as after a failed one, holds no crawl up.
 A load that lands later merges with what the crawl wrote, and a load that applied anything starts a scope sync, which
 reads on from where the files leave the store. Where the crawl first read a homeserver meanwhile, it named that log
 itself; the files' name for it is joined to the crawl's once both marks hold, so neither side's runs go.
