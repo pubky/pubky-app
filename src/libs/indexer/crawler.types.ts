@@ -95,6 +95,7 @@ export interface CrawlerParams<D> {
 export interface CrawlerStats {
   /** Users in scope per hop. */
   usersPerHop: number[];
+  /** Homeservers the scope's users resolved to, failed ones included. */
   homeserversSeen: number;
   /** Homeservers that failed or were skipped while backing off. */
   homeserversFailed: number;

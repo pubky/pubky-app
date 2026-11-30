@@ -38,7 +38,7 @@ function statusRows(status: RuntimeStatus): Row[] {
     ['Tags and counts', bodiesLabel(status)],
     ['Last sync', formatTime(status.lastSyncAt)],
     ...stats.usersPerHop.map((users, hop): Row => [`Users at hop ${hop}`, String(users)]),
-    ['Homeservers reached', String(stats.homeserversSeen)],
+    ['Homeservers found', String(stats.homeserversSeen)],
     ['Homeservers failed', String(stats.homeserversFailed)],
     ['Lookups', String(stats.lookups)],
     ['Stream requests', String(stats.streamRequests)],
@@ -49,6 +49,8 @@ function statusRows(status: RuntimeStatus): Row[] {
   if (savedIndex) {
     rows.push(['Saved index written', formatTime(savedIndex.lastSavedAt)]);
     rows.push(['Saved index files loaded', String(savedIndex.loadedFiles)]);
+    rows.push(['Saved index files pending', String(savedIndex.pendingFiles)]);
+    rows.push(['Saved index files ignored', String(savedIndex.ignoredFiles)]);
     if (savedIndex.error) rows.push(['Saved index error', savedIndex.error.message]);
   }
   return rows;
