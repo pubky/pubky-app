@@ -2,11 +2,15 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DAY_MS, FOLLOWS, NOW, type Post, postPath, testDomain } from './crawler.fixtures';
 import { MAX_CURSOR } from './cursor';
-import { createIdbStore, deleteOlderGenerations, type IdbIndexStore, storeName } from './idbStore';
+import { FakeNetwork } from './fakeNetwork';
+import { createIdbStore, type IdbIndexStore, storeName } from './idbStore';
 import { benchIndexStore, type BenchPayload } from './idbStore.bench';
+import { createIndexerRuntime } from './indexer';
 import type { Entry, MergedRuns, Run } from './indexer.types';
 import { mergeRuns } from './merge';
+import { fakeTime, tracked } from './runtime.fixtures';
 import { c, describeIndexStoreContract, META, type Payload, rec, runOf, runWith, tomb } from './store.contract';
 import { EMPTY_HOMESERVER_STATE } from './store.types';
 
@@ -239,24 +243,71 @@ describe('createIdbStore', () => {
     }
   });
 
-  it('keeps the stores of two generations of one account apart, and deletes the older ones only', async () => {
-    const legacy = open('gen-test-alice');
+  it('keeps the stores of two generations of one account apart', async () => {
     const older = open(storeName('gen-test-', 'alice', 5));
     const current = open(storeName('gen-test-', 'alice'));
-    const newer = open(storeName('gen-test-', 'alice', 99));
-    await legacy.writeMeta('writer', 'legacy');
     await older.commit({ applyRuns: [runOf(0, 2)] });
     await older.writeMeta('writer', 'old');
-    await newer.writeMeta('writer', 'new');
 
     expect(await current.listScopes()).toEqual([]);
     expect(await current.readMeta('writer')).toBeNull();
+  });
 
-    for (const store of [legacy, older, current, newer]) store.close();
-    await deleteOlderGenerations('gen-test-');
-    expect((await Dexie.getDatabaseNames()).filter((name) => name.startsWith('gen-test-')).sort()).toEqual(
-      [storeName('gen-test-', 'alice'), storeName('gen-test-', 'alice', 99)].sort(),
-    );
+  it.each<[string, (name: string) => Promise<void>]>([
+    ['deleted', (name) => Dexie.delete(name)],
+    [
+      'upgraded',
+      async (name) => {
+        const later = new Dexie(name);
+        later.version(2).stores({ meta: 'key' });
+        await later.open();
+        later.close();
+      },
+    ],
+  ])('fails every call once its database is %s under it, never opening an empty one', async (_, change) => {
+    const name = nextName();
+    const store = open(name);
+    await store.commit({ applyRuns: [runOf(0, 2)] });
+    await store.writeMeta('writer', 'w1');
+
+    await change(name);
+
+    await expect(store.readMeta('writer')).rejects.toThrow();
+    await expect(store.listScopes()).rejects.toThrow();
+    await expect(store.writeMeta('writer', 'w2')).rejects.toThrow();
+  });
+
+  it('fails a runtime whose database is deleted under it: the status says so and no crawl reads on', async () => {
+    const name = nextName();
+    const store = createIdbStore<Post>(name);
+    const network = new FakeNetwork().addHomeserver('hs1');
+    for (const user of ['alice', 'bob']) network.addUser(user, 'hs1');
+    network.put('alice', `${FOLLOWS}bob`);
+    network.putJson('bob', postPath(DAY_MS), { text: 'bob' });
+    const { transport, state } = tracked(network);
+    const time = fakeTime(NOW);
+    const runtime = createIndexerRuntime({
+      transport,
+      store,
+      domain: testDomain,
+      now: () => time.clock.now,
+      schedule: time.schedule,
+    });
+    runtime.start('alice');
+    await runtime.refresh();
+    const reads = state.reads.length;
+
+    await Dexie.delete(name);
+    await expect(runtime.refresh()).rejects.toThrow();
+    await expect(runtime.ensureUser('bob')).rejects.toThrow();
+    for (let i = 0; i < 20 && runtime.status().state === 'syncing'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+
+    expect(runtime.status()).toMatchObject({ state: 'error', lastError: expect.any(Error) });
+    expect(state.reads.length).toBe(reads);
+    expect(await Dexie.getDatabaseNames()).not.toContain(name);
+    runtime.stop();
   });
 
   it('starts empty after destroy', async () => {

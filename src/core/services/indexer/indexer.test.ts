@@ -1,12 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '@/database/franky/franky';
-import {
-  type BrowserCoordination,
-  createBrowserCoordination,
-  createIdbStore,
-  deleteOlderGenerations,
-  storeName,
-} from '@/libs/indexer';
+import { type BrowserCoordination, createBrowserCoordination, createIdbStore, storeName } from '@/libs/indexer';
 import { createSocialIndexer, type SocialChange } from '@/libs/indexer/social';
 import { legacySocialTree } from '@/libs/indexer/social/legacy';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
@@ -37,7 +31,6 @@ vi.mock('@/libs/indexer', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/indexer')>()),
   browserApis: () => null,
   createBrowserCoordination: vi.fn(() => null),
-  deleteOlderGenerations: vi.fn().mockResolvedValue(undefined),
   createIdbStore: vi.fn((name: string) => {
     const store = { name, close: vi.fn(), destroy: vi.fn().mockResolvedValue(undefined) };
     fakes.stores.push(store);
@@ -141,8 +134,6 @@ describe('IndexerService', () => {
     expect(createSocialIndexer).toHaveBeenCalledWith(expect.objectContaining({ options: { savedIndex: true } }));
     // Its tabs' lock and channel take the database's name, so a build of another generation shares neither.
     expect(createBrowserCoordination).toHaveBeenCalledWith(null, name);
-    // What older builds kept goes, best effort.
-    expect(deleteOlderGenerations).toHaveBeenCalledWith('pubky-index-');
     expect(fakes.indexers[0].start).toHaveBeenCalledExactlyOnceWith(ALICE);
     expect(IndexerService.current()).toBe(fakes.indexers[0]);
   });

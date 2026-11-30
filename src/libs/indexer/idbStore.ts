@@ -123,23 +123,13 @@ const unpackEntry = <D>(path: string, stored: StoredEntry<D>): Entry<D> => unpac
  * The generation of the rows an IndexedDB store keeps and of the messages tabs exchange over its coordination. A build
  * that changes either, or what a row means, bumps it, and as it is part of every name `storeName` gives, builds of two
  * generations never share a database, a lock or a channel: a tab of an older build never writes rows a newer one
- * misreads.
+ * misreads. Nothing deletes an older generation's database: no check tells that no tab of an older build still uses it.
  */
 const STORE_GENERATION = 7;
 
 /** The name of `account`'s store under `prefix`: its database's, and the name its tabs' coordination takes. */
 export const storeName = (prefix: string, account: string, generation = STORE_GENERATION): string =>
   `${prefix}${generation}-${account}`;
-
-/**
- * Deletes the databases under `prefix` of older generations, named before generations were (no number), which no
- * build of this one reads. A newer generation's stays: a tab of a newer build may be using it.
- */
-export async function deleteOlderGenerations(prefix: string): Promise<void> {
-  const older = (name: string) => Number(/^(\d+)-/.exec(name.slice(prefix.length))?.[1] ?? 0) < STORE_GENERATION;
-  const names = await Dexie.getDatabaseNames();
-  await Promise.all(names.filter((name) => name.startsWith(prefix) && older(name)).map((name) => Dexie.delete(name)));
-}
 
 export type IdbIndexStore<D> = IndexStore<D> &
   Required<Pick<IndexStore<D>, 'readMeta' | 'writeMeta'>> &
@@ -163,7 +153,9 @@ export function createIdbStore<D>(
   options: { needsFile?: (path: string) => boolean } = {},
 ): IdbIndexStore<D> {
   const needsFile = options.needsFile ?? (() => true);
-  const db = new Dexie(databaseName);
+  // Opened once: a database deleted or upgraded under this tab closes the store for good, every call then rejecting,
+  // rather than opening an empty one and going on as if nothing had been stored.
+  const db = new Dexie(databaseName, { autoOpen: false });
   const schema = {
     userHomeservers: 'user',
     homeserverStates: 'homeserver',
@@ -175,6 +167,8 @@ export function createIdbStore<D>(
   };
   // A change of the schema or of a row's shape is a new generation, under another name: never an upgrade in place.
   db.version(1).stores(schema);
+  // A failed open fails every call.
+  db.open().catch(() => undefined);
   const scopes = db.table<ScopeRow, number, NewScopeRow>('scopes');
   const paths = db.table<StoredEntry<D>, PathKey>('paths');
   /** The records whose file is still to fetch, keyed as their entries: what `readUnfilled` reads, and nothing more. */

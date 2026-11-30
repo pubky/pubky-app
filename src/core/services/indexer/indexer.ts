@@ -7,7 +7,6 @@ import {
   createBrowserCoordination,
   createIdbStore,
   createMemoryStore,
-  deleteOlderGenerations,
   type IndexStore,
   type RuntimeStatus,
   storeName,
@@ -113,9 +112,6 @@ export class IndexerService {
   static start(owner: Pubky | null): void {
     if (this.running !== null && this.running.owner === owner) return;
     this.stop();
-    void deleteOlderGenerations(INDEXER_DATABASE_PREFIX).catch((error: unknown) =>
-      Logger.debug('Local index databases of older builds not deleted', { error }),
-    );
     // A visitor's tabs each load on their own, so each keeps its own store and evicts only from it.
     const database = owner === null ? null : createIdbStore<SocialData>(databaseName(owner), { needsFile });
     const store: IndexStore<SocialData> = database ?? createMemoryStore<SocialData>({ needsFile });

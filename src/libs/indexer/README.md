@@ -84,7 +84,8 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - `store.types.ts`, `store.helpers.ts`, `memoryStore.ts`, `idbStore.ts`: the `IndexStore` and its two
   implementations. An IndexedDB store's rows and the tabs' messages have a generation, part of every name `storeName`
   gives: builds of two generations share no database, lock or channel, and a change of either, or of what a row means,
-  is a new generation. Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable
+  is a new generation. A database deleted or upgraded under a tab fails every later call of its store, never reopened
+  empty. Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable
   files, homeserver states, members. Each commit that changes a scope stamps it, and each entry it writes, higher than
   any before. An IndexedDB store made with `needsFile` keeps the list of files to fetch as an index of its own.
 - `crawler*.ts`: scope, user, leaf and backfill syncs, the window read, the fill, the restore check, all through
@@ -124,8 +125,7 @@ read.
   with `start(seed | null)`, `stop`, `pause`, `resume`, `refresh(users?)`, `ensureUser`, `ensureLeaf`,
   `backfill(author, group, pages, { force? })`, `forget`, `setExcluded`, `onChange`, `status`, `onStatus`.
 - `createIdbStore(name)`, `createMemoryStore()`: stores; `storeName(prefix, account)` names an account's store and its
-  tabs, `deleteOlderGenerations(prefix)` drops what older builds kept. `createBrowserCoordination(apis, name)`,
-  `browserApis()`: tabs.
+  tabs. `createBrowserCoordination(apis, name)`, `browserApis()`: tabs.
 - `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256. Off unless passed.
 - Errors: `IndexerError` and `InvalidIndexInputError`, `HomeserverUnreachableError`, `RateLimitedError`,
   `IndexerAbortedError`, `IndexerNotStartedError`, `IndexFileLockedError`, `IndexFileLockLostError`.
@@ -237,4 +237,5 @@ device of the user trusts.
   from the start.
 - What a tab visited stays stored once the tab closes, as does what a tab that does not crawl forgot, and the fill
   serves it: a file of it that answers 404 keeps its homeserver in `bodiesFailing` until the user is visited again.
+- Databases of older store generations stay until the site's data is cleared: nothing tells that no tab uses them.
 - Unsealed saved files are trusted as the user's own: the storage operator could plant runs.

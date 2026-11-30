@@ -37,7 +37,9 @@ default, today's behavior), `local`, or `local,nexus`. Without `nexus` the Nexus
 - **Lifecycle.** `IndexerService` owns one `SocialIndexer` per tab, in a database named by the store's generation and
   the account's key (`storeName`), with cross-tab coordination scoped by that name so one tab per account crawls. A
   build that changes the store's rows or the tabs' messages takes a new generation, so tabs of two deploys never share
-  a database, a lock or a channel, and a start deletes, best effort, the databases of older generations. `IndexerCoordinator` (started by
+  a database, a lock or a channel. Nothing deletes an older generation's database, since no check tells that no tab of
+  an older build still uses it; a tab whose database is deleted or upgraded under it fails instead of reopening it
+  empty. `IndexerCoordinator` (started by
   `LocalIndexManager`, outside the route guard, whose spinner unmounts `CoordinatorsManager` while the account is
   prepared) starts it when a session enters the auth store, which is after the migration gate and before the profile
   bootstrap, or as soon as a saved session starts restoring, so a reload reads what the account's index stored; it
@@ -172,7 +174,8 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
 - Counts, rankings and reverse edges are correct for the crawled scope, not globally. The sidebar rankings and the
   main post and profile counts say so; the follower counts in user lists and popovers, and post and reply totals
   limited by the activity window, carry no hint yet.
-- One more IndexedDB database per account, deleted on sign-out.
+- One more IndexedDB database per account, deleted on sign-out. A deploy that takes a new store generation leaves the
+  older database behind until the site's data is cleared.
 
 ## Alternatives Considered
 
