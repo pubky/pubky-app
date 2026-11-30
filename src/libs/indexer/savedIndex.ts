@@ -70,6 +70,12 @@ const PLANS = 3;
 const PACK_READS = 4;
 /** With packs, the fewest dated records of hops 0 and 1 `hot` keeps the activity back to: a first screen. */
 const HOT_MIN_RECORDS = 20;
+/** With packs, `hot` keeps the activity of hops 0 and 1 back to the time of their newest this many dated records. */
+const HOT_DATED_RECORDS = 100;
+/** A delta whose oldest change is this old is folded. */
+const FOLD_AGE_MS = 24 * 60 * 60 * 1000;
+/** Lifetime asked for a lock. */
+const LOCK_SECONDS = 30;
 
 /** Sizes that shape the folder. Defaults suit production; tests shrink them. */
 export interface SavedIndexLimits {
@@ -85,12 +91,7 @@ export interface SavedIndexLimits {
   deltaFoldBytes: number;
   /** What the budget keeps for each writer's delta. */
   deltaMaxBytes: number;
-  /** A delta whose oldest change is this old is folded. */
-  foldAgeMs: number;
-  /** With packs, `hot` keeps the activity of hops 0 and 1 back to the time of their newest this many dated records. */
-  hotDatedRecords: number;
-  /** Lifetime asked for a lock, and how often a fold refreshes the lock on `hot` it holds. */
-  lockSeconds: number;
+  /** How often a fold refreshes the lock on `hot` it holds. */
   lockRefreshMs: number;
 }
 
@@ -101,9 +102,6 @@ const DEFAULT_SAVED_INDEX_LIMITS: Readonly<SavedIndexLimits> = Object.freeze({
   firstShards: 4,
   deltaFoldBytes: 48 * 1024,
   deltaMaxBytes: 64 * 1024,
-  foldAgeMs: 24 * 60 * 60 * 1000,
-  hotDatedRecords: 100,
-  lockSeconds: 30,
   lockRefreshMs: 10 * 1000,
 });
 
@@ -395,7 +393,7 @@ export interface SavedIndex {
   loadPacks(onChange: (change: StoreChange) => void): Promise<LoadOutcome>;
   /**
    * Writes this writer's changes since its base as its delta. With `mayFold`, folds instead when the delta outgrew
-   * `deltaFoldBytes`, its oldest change is `foldAgeMs` old, or the folder has no `hot` yet;
+   * `deltaFoldBytes`, its oldest change is `FOLD_AGE_MS` old, or the folder has no `hot` yet;
    * a fold that cannot finish, whatever stops it, writes the delta.
    */
   flush(mayFold: boolean): Promise<FlushOutcome>;
@@ -858,7 +856,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
 
   /**
    * With packs, `hot` keeps the activity of hops 0 and 1 above one time for all of them, that of their newest
-   * `hotDatedRecords` dated records, placed per homeserver by its clock: a feed stops above the latest start of its
+   * `HOT_DATED_RECORDS` dated records, placed per homeserver by its clock: a feed stops above the latest start of its
    * authors' histories, so a cut per author would end it at the busiest one's. `null` per homeserver keeps it whole.
    */
   /** Per homeserver, the cursor of the time of the newest `records` dated records of `near`; none with fewer. */
@@ -884,7 +882,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
   /**
    * `hot`, and while it holds the whole index, per scope what it holds. With packs it holds at most `hotMaxBytes`: the
    * members, the directory and the folded generations always, the seed's own scopes whole, then the activity of hop 1
-   * back to the time of the newest `hotDatedRecords` dated records of hops 0 and 1, halved while over the bound down
+   * back to the time of the newest `HOT_DATED_RECORDS` dated records of hops 0 and 1, halved while over the bound down
    * to `HOT_MIN_RECORDS`, and the graphs of hop 1 while they fit, the largest left out first. What it leaves out is
    * in the packs.
    */
@@ -912,7 +910,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
       const cutPart = { ...part, cut: [...cut].map(([homeserver, cursor]) => ({ homeserver, cursor })) };
       return modelOf(cutPart, ms, users, { homeservers: near.homeservers, runs });
     };
-    let records = limits.hotDatedRecords;
+    let records = HOT_DATED_RECORDS;
     let model = build(records);
     let bytes = (await encodeIndexFile(model)).length;
     while (bytes > limits.hotMaxBytes && records > HOT_MIN_RECORDS) {
@@ -953,7 +951,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     shared: KnownScopes,
     checks: Checks,
   ) {
-    const lock = await files.lock(path, limits.lockSeconds);
+    const lock = await files.lock(path, LOCK_SECONDS);
     try {
       const current = await readFile(path, isPackOf(shards, bucket));
       if (current === 'bad' || current === 'unsupported') throw new FoldRefused(path);
@@ -975,7 +973,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
   async function deleteFolded(path: string, read: IndexFileModel<D>) {
     let lock: IndexFileLock;
     try {
-      lock = await files.lock(path, limits.lockSeconds);
+      lock = await files.lock(path, LOCK_SECONDS);
     } catch {
       return;
     }
@@ -1018,7 +1016,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     const f = await folderPath();
     let hotLock: IndexFileLock;
     try {
-      hotLock = await files.lock(hotPath(f), limits.lockSeconds);
+      hotLock = await files.lock(hotPath(f), LOCK_SECONDS);
     } catch (error) {
       if (error instanceof IndexFileLockedError) return null;
       throw error;
@@ -1027,7 +1025,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     let lockedAt = now();
     const keepLock = async () => {
       if (now() - lockedAt < limits.lockRefreshMs) return;
-      await files.refresh(hotLock, limits.lockSeconds);
+      await files.refresh(hotLock, LOCK_SECONDS);
       lockedAt = now();
     };
     try {
@@ -1263,7 +1261,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         const due =
           foldWanted ||
           (bytes !== null && bytes.length > limits.deltaFoldBytes) ||
-          (state.since !== null && now() - state.since >= limits.foldAgeMs);
+          (state.since !== null && now() - state.since >= FOLD_AGE_MS);
         if (mayFold && due) {
           let folded: SavedState | null = null;
           try {

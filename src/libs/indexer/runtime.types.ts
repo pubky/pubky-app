@@ -15,13 +15,12 @@ export interface IndexSealer {
 
 export type { Schedule } from './concurrency';
 
+/** Pause between the end of a scope sync and the next one. */
+export const SYNC_INTERVAL_MS = 60 * 1000;
+/** Deadline of one index file call: a file may be as large as the folder's budget, so it gets longer than a read. */
+export const INDEX_FILE_TIMEOUT_MS = 2 * 60 * 1000;
+
 export interface RuntimeOptions {
-  /** Pause between the end of a scope sync and the next one. */
-  syncIntervalMs: number;
-  /** How long a finished `ensureUser` or `ensureLeaf` satisfies the same call again. */
-  ensureTtlMs: number;
-  /** Changes are reported at most once per this period, merged. */
-  changeDebounceMs: number;
   /**
    * Keeps the index in a folder of the user's storage that every device of theirs shares (`savedIndex.ts`), and
    * starts from it: a new device, or one that lost its local store, starts warm. Needs a store with meta values.
@@ -29,16 +28,8 @@ export interface RuntimeOptions {
   savedIndex: boolean;
   /** Least time between two saves after scope syncs; the save when pausing waits for none. */
   saveMinIntervalMs: number;
-  /** A fold deletes another device's delta it folded once that device has not written it for this long. */
-  writerExpiryMs: number;
-  /** Largest the saved index folder aims for, sealed: packs past their share lose data first, then windowed history. */
-  fileBudgetBytes: number;
   /** Seals the saved index files; a file that does not open is ignored, and never overwritten. */
   sealer?: IndexSealer;
-  /** Least time between two backfills of one author's group, unless forced. */
-  backfillMinIntervalMs: number;
-  /** Deadline of one index file call: a file may be as large as `fileBudgetBytes`, so it gets longer than a read. */
-  indexFileTimeoutMs: number;
   /**
    * Longest the crawls wait at start for the saved index's first files, `hot` and the deltas: a few times what a
    * healthy read takes, about a second, so a folder that hangs or fails delays the first sync by no more.
@@ -48,15 +39,8 @@ export interface RuntimeOptions {
 }
 
 export const DEFAULT_RUNTIME_OPTIONS: Readonly<RuntimeOptions> = Object.freeze({
-  syncIntervalMs: 60 * 1000,
-  ensureTtlMs: 5 * 60 * 1000,
-  changeDebounceMs: 250,
   savedIndex: false,
   saveMinIntervalMs: 60 * 1000,
-  writerExpiryMs: 30 * 24 * 60 * 60 * 1000,
-  fileBudgetBytes: 200 * 1024 * 1024,
-  backfillMinIntervalMs: 30 * 1000,
-  indexFileTimeoutMs: 2 * 60 * 1000,
   loadWaitMs: 3 * 1000,
   crawler: {},
 });
@@ -181,7 +165,7 @@ export interface IndexerRuntime {
   ensureLeaf(leaf: LeafRequest): Promise<void>;
   /**
    * Shares a call while one for the same author and group is pending, and settles at once with `null`, doing nothing,
-   * within `backfillMinIntervalMs` after one finished, unless `force`: each finished backfill moves further back.
+   * within 30 s after one finished, unless `force`: each finished backfill moves further back.
    * Otherwise settles with the step, once committed.
    */
   backfill(author: string, group: string, pages: number, options?: { force?: boolean }): Promise<BackfillResult | null>;
@@ -195,7 +179,7 @@ export interface IndexerRuntime {
    * tab sets its own; the crawling tab's apply.
    */
   setExcluded(users: Iterable<string>): void;
-  /** Called after commits, from this tab or another, merged and at most once per `changeDebounceMs`. */
+  /** Called after commits, from this tab or another, merged and at most once per 250 ms. */
   onChange(listener: (change: StoreChange) => void): () => void;
   status(): RuntimeStatus;
   onStatus(listener: (status: RuntimeStatus) => void): () => void;

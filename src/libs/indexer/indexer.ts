@@ -8,16 +8,28 @@ import {
   type CoordinationMessage,
   type CrawlRequest,
   DEFAULT_RUNTIME_OPTIONS,
+  INDEX_FILE_TIMEOUT_MS,
   type IndexerRuntime,
   type RuntimeParams,
   type RuntimeStatus,
   type SavedIndexStatus,
+  SYNC_INTERVAL_MS,
 } from './runtime.types';
 import { createSavedIndex, type SavedIndex, writerIdOf } from './savedIndex';
 import { scopeId } from './store.helpers';
 import type { ScopeKey } from './store.types';
 
 const LOCK_PREFIX = 'pubky-indexer:';
+/** How long a finished `ensureUser` or `ensureLeaf` satisfies the same call again. */
+const ENSURE_TTL_MS = 5 * 60 * 1000;
+/** Changes are reported at most once per this period, merged. */
+const CHANGE_DEBOUNCE_MS = 250;
+/** A fold deletes another device's delta it folded once that device has not written it for this long. */
+const WRITER_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000;
+/** Largest the saved index folder aims for, sealed: packs past their share lose data first, then windowed history. */
+const FILE_BUDGET_BYTES = 200 * 1024 * 1024;
+/** Least time between two backfills of one author's group, unless forced. */
+const BACKFILL_MIN_INTERVAL_MS = 30 * 1000;
 
 const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
 
@@ -145,7 +157,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   const forwarded = new Map<string, Task>();
   /**
    * The `ensureUser` and `ensureLeaf` calls by key, and the backfills by author and group. Each lives while it runs
-   * and for as long after it settles as a call reads it: `ensureTtlMs`, and `backfillMinIntervalMs` for a backfill.
+   * and for as long after it settles as a call reads it: `ENSURE_TTL_MS`, and `BACKFILL_MIN_INTERVAL_MS` for a backfill.
    */
   const ensured = new Map<string, Ensured<void>>();
   const backfills = new Map<string, Ensured<BackfillResult>>();
@@ -224,7 +236,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       ensured.delete(domain.groups.some(({ id }) => id === group) ? userKey(author) : leafKey(author, group));
     }
     pendingChange = pendingChange === null ? change : mergeChanges(pendingChange, change);
-    if (cancelFlush === null) cancelFlush = schedule(flushChange, options.changeDebounceMs);
+    if (cancelFlush === null) cancelFlush = schedule(flushChange, CHANGE_DEBOUNCE_MS);
   }
 
   function announce(change: StoreChange) {
@@ -254,7 +266,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
         ? null
         : createSavedIndex({
             // Requests to the user's homeserver like any other: queued with the crawl's, paced after a 429.
-            files: crawler.indexFilesOf(current, inner.indexFiles, options.indexFileTimeoutMs, signal),
+            files: crawler.indexFilesOf(current, inner.indexFiles, INDEX_FILE_TIMEOUT_MS, signal),
             store,
             domain,
             seed: current,
@@ -262,8 +274,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
             now,
             hops: crawlerOptions.hops,
             windowDays: crawlerOptions.windowDays,
-            budget: options.fileBudgetBytes,
-            expiryMs: options.writerExpiryMs,
+            budget: FILE_BUDGET_BYTES,
+            expiryMs: WRITER_EXPIRY_MS,
             sealer: options.sealer,
             markHolds: (homeserver, mark) => crawler.markHolds(homeserver, mark, signal),
           }),
@@ -450,7 +462,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       }
       for (const task of waiters) task.reject(error);
       // A failed sync keeps the interval too.
-      scheduleSync(options.syncIntervalMs);
+      scheduleSync(SYNC_INTERVAL_MS);
       return;
     } finally {
       // Its storage may answer by now, such as an account's once its session is restored.
@@ -465,7 +477,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     // Best effort: without it the next session knows no time until its own first sync.
     void store.writeMeta?.(syncedKey(current), String(lastSyncAt)).catch(() => undefined);
     for (const task of waiters) task.resolve();
-    scheduleSync(options.syncIntervalMs);
+    scheduleSync(SYNC_INTERVAL_MS);
     save(false, null, true);
   }
 
@@ -638,8 +650,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     }
     const since = lastSyncAt === null ? Infinity : now() - lastSyncAt;
     if (seed === null) periodicDue = false;
-    else if (since >= options.syncIntervalMs) periodicDue = true;
-    else scheduleSync(options.syncIntervalMs - since);
+    else if (since >= SYNC_INTERVAL_MS) periodicDue = true;
+    else scheduleSync(SYNC_INTERVAL_MS - since);
     pump();
     emitStatus();
   }
@@ -891,22 +903,22 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       return started && seed === null ? Promise.resolve() : done(submit({ kind: 'scope' }));
     },
     ensureUser(user) {
-      release(ensured, options.ensureTtlMs);
-      return ensure(ensured, userKey(user), options.ensureTtlMs, () => done(submit({ kind: 'users', users: [user] })));
+      release(ensured, ENSURE_TTL_MS);
+      return ensure(ensured, userKey(user), ENSURE_TTL_MS, () => done(submit({ kind: 'users', users: [user] })));
     },
     ensureLeaf(leaf) {
-      release(ensured, options.ensureTtlMs);
-      return ensure(ensured, leafKey(leaf.author, leaf.group), options.ensureTtlMs, () =>
+      release(ensured, ENSURE_TTL_MS);
+      return ensure(ensured, leafKey(leaf.author, leaf.group), ENSURE_TTL_MS, () =>
         done(submit({ kind: 'leaf', leaf: { author: leaf.author, group: leaf.group, paths: [...leaf.paths] } })),
       );
     },
     backfill(author, group, pages, backfillOptions) {
-      release(backfills, options.backfillMinIntervalMs);
+      release(backfills, BACKFILL_MIN_INTERVAL_MS);
       const key = backfillKey(author, group);
       const known = backfills.get(key);
       const force = backfillOptions?.force === true;
       const recent =
-        known !== undefined && known.settledAt !== null && now() - known.settledAt < options.backfillMinIntervalMs;
+        known !== undefined && known.settledAt !== null && now() - known.settledAt < BACKFILL_MIN_INTERVAL_MS;
       if (!force && recent) return Promise.resolve(null);
       // A step still running is shared, forced or not; a finished one is never reused.
       return ensure(backfills, key, 0, () =>

@@ -28,7 +28,14 @@ import { createIndexSealer } from './indexSealer';
 import { createMemoryStore } from './memoryStore';
 import { mergeRuns } from './merge';
 import { fakeTime } from './runtime.fixtures';
-import { DEFAULT_RUNTIME_OPTIONS, type IndexerRuntime, type IndexSealer, type RuntimeOptions } from './runtime.types';
+import {
+  DEFAULT_RUNTIME_OPTIONS,
+  INDEX_FILE_TIMEOUT_MS,
+  type IndexerRuntime,
+  type IndexSealer,
+  type RuntimeOptions,
+  SYNC_INTERVAL_MS,
+} from './runtime.types';
 import {
   bucketOf,
   createSavedIndex,
@@ -1625,11 +1632,11 @@ describe('saved index in the runtime', () => {
     // Past its deadline the read fails, never tried again before the next scope sync reads the folder anew; the save
     // that waited for it runs.
     expect(b.counts.writes).toBe(0);
-    const timeout = DEFAULT_RUNTIME_OPTIONS.indexFileTimeoutMs;
+    const timeout = INDEX_FILE_TIMEOUT_MS;
     await b.time.advance(timeout - LOAD_WAIT_MS + 2000);
     await until(() => b.counts.writes === 1, 'the save');
     expect(held.reads).toBe(1);
-    await b.time.advance(DEFAULT_RUNTIME_OPTIONS.syncIntervalMs);
+    await b.time.advance(SYNC_INTERVAL_MS);
     expect(held.reads).toBe(2);
   });
 

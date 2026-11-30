@@ -45,6 +45,17 @@ import type { HighWater, StoreBatch } from './store.types';
 import type { IndexFiles } from './transport.types';
 
 /** A run changes what is served when it brings entries or does not extend the stored top range. */
+const LOOKUP_CONCURRENCY = 8;
+/** How long a resolved homeserver is used before resolving the user again. */
+const HOMESERVER_TTL_MS = 6 * 60 * 60 * 1000;
+/** Deadline of one homeserver lookup; past it the lookup fails like any other. */
+const LOOKUP_TIMEOUT_MS = 10 * 1000;
+/**
+ * How long a restore check a `backfill` made serves the steps after it under the same epoch: the steps of one scroll
+ * come seconds apart, and any operation reads under its own check for as long as it runs.
+ */
+const BACKFILL_CHECK_MS = 30 * 1000;
+
 const changesServed = (run: Run<unknown>, storedHead: Cursor | null): boolean =>
   run.entries.length > 0 || (storedHead !== null && run.tail !== storedHead);
 
@@ -291,11 +302,11 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
 
   async function lookUp(user: string): Promise<string | null> {
     const cached = await store.readUserHomeserver(user);
-    if (cached !== null && now() - cached.resolvedAt < options.homeserverTtlMs) return cached.homeserver;
+    if (cached !== null && now() - cached.resolvedAt < HOMESERVER_TTL_MS) return cached.homeserver;
     count('lookups');
     let homeserver: string | null;
     try {
-      homeserver = await withDeadline(() => transport.resolveHomeserver(user), options.lookupTimeoutMs, schedule);
+      homeserver = await withDeadline(() => transport.resolveHomeserver(user), LOOKUP_TIMEOUT_MS, schedule);
     } catch (error) {
       if (!(error instanceof IndexerError)) throw error;
       return cached?.homeserver ?? null;
@@ -306,7 +317,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
 
   /** Resolves the users and groups the resolved ones by homeserver. */
   async function resolveAll(ctx: OperationContext, users: readonly string[]) {
-    const resolved = await mapLimit(users, options.lookupConcurrency, (user) => resolve(ctx, user));
+    const resolved = await mapLimit(users, LOOKUP_CONCURRENCY, (user) => resolve(ctx, user));
     const homeserverOf = new Map(users.map((user, i): [string, string | null] => [user, resolved[i]]));
     const byHomeserver = new Map<string, string[]>();
     for (const [user, homeserver] of homeserverOf) {
@@ -466,7 +477,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     // step right after another shares its check: a restore found meanwhile moved the epoch, refusing what it read.
     const state = await store.readHomeserverState(homeserver);
     const shared = backfillChecks.get(homeserver);
-    const fresh = shared !== undefined && names(state, shared.epoch) && now() - shared.at < options.backfillCheckMs;
+    const fresh = shared !== undefined && names(state, shared.epoch) && now() - shared.at < BACKFILL_CHECK_MS;
     if (fresh) {
       ctx.epochs.set(homeserver, shared.epoch);
       ctx.clocks.set(homeserver, state.clock);

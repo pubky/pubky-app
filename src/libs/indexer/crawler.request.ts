@@ -23,6 +23,11 @@ const RETRY_FIRST_WAIT_MS = 1000;
 const RETRY_MAX_WAIT_MS = 8 * 1000;
 const RETRIES = 3;
 const MICROS_PER_MS = BigInt(1000);
+/**
+ * Deadline of one stream read or file fetch. Past it the call's signal aborts and the request fails like one to an
+ * unreachable homeserver, so a transport whose request never settles cannot stall a crawl.
+ */
+const REQUEST_TIMEOUT_MS = 30 * 1000;
 
 /** The homeserver routes the crawler calls: the event stream, public files and the user's own index files. */
 export type Route = 'stream' | 'file' | 'index';
@@ -95,7 +100,7 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     homeserver: string,
     route: Route,
     request: (signal: AbortSignal) => Promise<T>,
-    timeoutMs = options.requestTimeoutMs,
+    timeoutMs = REQUEST_TIMEOUT_MS,
   ) {
     try {
       return await gate.run(

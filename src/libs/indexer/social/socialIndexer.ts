@@ -91,7 +91,7 @@ export interface SocialChange {
 /** What one `backfill` call did, read from the view once it holds the step. */
 export interface BackfillOutcome {
   /**
-   * `skipped` when the rate limit left the call out (`backfillMinIntervalMs`), reading nothing; `ran` otherwise, the
+   * `skipped` when the rate limit left the call out (30 s), reading nothing; `ran` otherwise, the
    * step shared with a call still running for the same author and group included.
    */
   status: 'ran' | 'skipped';
@@ -143,7 +143,7 @@ export interface SocialIndexer {
   /**
    * Loads up to `pages` pages of the author's older history of the group, `SOCIAL_GRAPH` or `SOCIAL_ACTIVITY` whatever
    * trees are read. Rate limited per author and group unless
-   * `force` (`backfillMinIntervalMs`). Resolves once the view holds the step, at once when the step committed
+   * `force` (30 s). Resolves once the view holds the step, at once when the step committed
    * nothing; rejects when the step fails.
    */
   backfill(author: string, group: string, pages: number, options?: { force?: boolean }): Promise<BackfillOutcome>;

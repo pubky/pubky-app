@@ -148,18 +148,6 @@ describe('request deadlines', () => {
     await settle();
   });
 
-  it('takes its deadlines from the options', async () => {
-    const time = fakeTime(NOW);
-    const setup = harness({ requestTimeoutMs: 5000 }, time.schedule);
-    setup.network.addHomeserver('hs1').addUser('alice', 'hs1');
-    const net = hanging(setup.network, { read: () => true });
-
-    const result = await drive(setup.crawlerOf(net.transport).syncScope('alice'), time);
-
-    expect(result.failedHomeservers).toEqual(['hs1']);
-    expect(time.clock.now - NOW).toBeLessThan(TRIES * 5000 + 2 * STEP_MS);
-  });
-
   it('rejects at once when aborted while a call hangs, with no deadline to wait for', async () => {
     const w = world();
     const net = hanging(w.network, { read: (homeserver) => homeserver === 'hs1' });

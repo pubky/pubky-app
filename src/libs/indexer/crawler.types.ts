@@ -17,7 +17,6 @@ export interface CrawlerOptions {
    * history on screen in small steps instead of one long wait.
    */
   sliceLimit: number;
-  lookupConcurrency: number;
   /**
    * Requests in flight to one homeserver at once, stream reads and file fetches of every operation together. The
    * crawler queues the rest itself, foreground first, instead of leaving the queue to the browser: a browser opens
@@ -40,24 +39,10 @@ export interface CrawlerOptions {
    * events it reads, a cost bound against a user who writes without end.
    */
   windowMaxPaths: number;
-  /** How long a resolved homeserver is used before resolving the user again. */
-  homeserverTtlMs: number;
   /** Most users in a scope, seed included; nearer hops win. */
   maxUsers: number;
   /** Users left out of every scope, and with them whoever is reached only through them. */
   excluded: ReadonlySet<string>;
-  /**
-   * Deadline of one stream read or file fetch. Past it the call's signal aborts and the request fails like one to an
-   * unreachable homeserver, so a transport whose request never settles cannot stall a crawl.
-   */
-  requestTimeoutMs: number;
-  /** Deadline of one homeserver lookup; past it the lookup fails like any other. */
-  lookupTimeoutMs: number;
-  /**
-   * How long a restore check a `backfill` made serves the steps after it under the same epoch: the steps of one scroll
-   * come seconds apart, and any operation reads under its own check for as long as it runs.
-   */
-  backfillCheckMs: number;
 }
 
 export const DEFAULT_CRAWLER_OPTIONS: Readonly<CrawlerOptions> = Object.freeze({
@@ -65,17 +50,12 @@ export const DEFAULT_CRAWLER_OPTIONS: Readonly<CrawlerOptions> = Object.freeze({
   batchSize: 50,
   pageLimit: 1000,
   sliceLimit: 100,
-  lookupConcurrency: 8,
   homeserverConcurrency: 6,
   windowDays: 30,
   windowMaxEntries: 1000,
   windowMaxPaths: 10000,
-  homeserverTtlMs: 6 * 60 * 60 * 1000,
   maxUsers: 2000,
   excluded: new Set<string>(),
-  requestTimeoutMs: 30 * 1000,
-  lookupTimeoutMs: 10 * 1000,
-  backfillCheckMs: 30 * 1000,
 });
 
 export interface CrawlerParams<D> {
