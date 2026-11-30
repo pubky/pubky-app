@@ -83,11 +83,17 @@ A run is started for a seed, or for `null` in visitor mode (on-demand loads only
 coordination only the tab holding the lock crawls; the others forward their requests and hear its changes. While it
 crawls, a start first loads the saved index, and the crawls wait for that load until it lands or `loadWaitMs` passes.
 Then the next queued request and a scope sync run side by side; leaf requests asked together run as one crawl. A fill
-starts as soon as a crawl commits a record whose file comes later, and runs beside the crawls. The scope sync repeats
+starts as soon as a crawl commits a record whose file it lacks, and runs beside the crawls; a file that failed or
+answered 404 is tried again by the fill after the next crawl. The scope sync repeats
 60 s after the last one ends. A save writes this tab's delta after a scope sync (at most once per
 `saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold. Pause and a lost lock let the
 running work end and start nothing; stop aborts everything of the run, and nothing a stopped run settles with changes
 the next one.
+
+The status has one meaning for what is missing: a homeserver the last scope sync could not read
+(`failedHomeservers`) or whose files the last fill could not get (`bodiesFailing`). `whenSynced` resolves once the
+first scope sync and its fill were tried, so a homeserver that never answers holds nothing up; answers say `syncing`
+until that and while anything is missing, so none says it is complete over a failed read.
 
 ## Public API
 
@@ -186,7 +192,6 @@ them and write runs every device of the user trusts.
 - A restore that leaves the mark's author no event reads as unanswered until that author writes again.
 - An answer with no event cannot tell a complete stream from one cut short, so it proves nothing: a batch of users with
   no event in a group commits nothing, and each scope sync reads it again.
-- A record whose file answers 404 waits without data for a later event of its path, or the next session's fill.
 - A page cut short reads as the end of a stream: a graph read again from the start after a restore can drop members
   until the next scope sync reads on.
 - A lookup that fails, finds no record or names a homeserver that fails is asked again at the next operation.

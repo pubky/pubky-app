@@ -129,9 +129,9 @@ export interface StoreChange {
 export interface HydrateResult {
   /** Records that got their data. */
   fetched: number;
-  /** Records still missing their data and not tried yet, as on a failing homeserver. */
+  /** Records still missing their data: on a failing homeserver, or whose file answered 404. */
   remaining: number;
-  /** The homeservers that failed or were backing off with records of theirs still to fill. */
+  /** The homeservers with records of theirs still to fill. */
   failedHomeservers: string[];
 }
 

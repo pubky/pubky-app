@@ -156,9 +156,10 @@ export interface SocialIndexer {
    */
   ready(): Promise<void>;
   /**
-   * Resolves the first time answers say `syncing: false`: the first scope sync of this run has settled, failed
-   * included, the files it left for later are fetched, and the view holds all of it. A visitor's resolves once the
-   * files the store lacked are fetched. While a homeserver holding some of those files fails, it waits for them.
+   * Resolves once everything was tried: the first scope sync of this run has settled and the fill after it ended,
+   * failures included, and the view holds all of it. A visitor's resolves once the fill of what the store lacked
+   * ended. It never waits on a homeserver that fails: answers say `syncing` until a sync reads what it holds, and
+   * `status()` names it (`failedHomeservers`, `bodiesFailing`).
    */
   whenSynced(): Promise<void>;
   /** Answers once `ready`; rejects with `IndexerNotStartedError` before `start` or after `stop`. */
@@ -368,9 +369,9 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   let viewError: Error | null = null;
   let firstSyncSettled = false;
   /** Whether the runtime had nothing left to bring while the current view was built. */
-  let viewComplete = false;
+  let viewSettled = false;
   /** Whether the runtime had nothing left to bring at its last status, and how often it got there. */
-  let runtimeComplete = false;
+  let runtimeSettled = false;
   let completions = 0;
   /** What was loaded on demand, least recently ensured first. */
   const ensuredUsers = new Map<string, string>();
@@ -400,8 +401,11 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   };
   const listeners = new Set<(change: SocialChange) => void>();
 
-  /** Nothing the answers depend on is still to come: the first sync settled and no file is pending. */
-  const isComplete = (status: RuntimeStatus) => firstSyncSettled && !status.bodiesPending;
+  /** Everything was tried: the first sync settled and no fill runs or is due. */
+  const isSettled = (status: RuntimeStatus) => firstSyncSettled && !status.bodiesPending;
+  /** Settled, and nothing failed: the answers miss no record or file the index knows of. */
+  const isComplete = (status: RuntimeStatus) =>
+    isSettled(status) && status.failedHomeservers.length === 0 && status.bodiesFailing.length === 0;
 
   let markReady: () => void = () => undefined;
   let readyPromise = new Promise<void>((resolve) => {
@@ -617,7 +621,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       builds += 1;
       const number = builds;
       const settled = firstSyncSettled;
-      const completion = runtimeComplete ? completions : -1;
+      const completion = runtimeSettled ? completions : -1;
       const changed = pendingAuthors;
       const activity = pendingActivity;
       pendingAuthors = new Set();
@@ -643,10 +647,10 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
         current = view;
         currentMemberships = memberships;
         viewError = null;
-        // Complete only when nothing arrived since the build began: what did is in the view built next.
-        viewComplete = runtimeComplete && completion === completions;
+        // Settled only when nothing arrived since the build began: what did is in the view built next.
+        viewSettled = runtimeSettled && completion === completions;
         if (hasScope || settled) markReady();
-        if (viewComplete) markSynced();
+        if (viewSettled) markSynced();
         if (changed.size > 0) {
           const change: SocialChange = { authors: [...changed], membersChanged, kinds };
           for (const listener of listeners) listener(change);
@@ -691,9 +695,9 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     // A first sync that failed still makes the view ready, empty or not, rather than leaving requests waiting.
     const firstSettles = !firstSyncSettled && !status.firstSyncPending;
     if (firstSettles) firstSyncSettled = true;
-    const completes = !runtimeComplete && isComplete(status);
-    runtimeComplete = isComplete(status);
-    if (!runtimeComplete) viewComplete = false;
+    const completes = !runtimeSettled && isSettled(status);
+    runtimeSettled = isSettled(status);
+    if (!runtimeSettled) viewSettled = false;
     if (completes) completions += 1;
     // The view built next holds everything the runtime brought.
     if (firstSettles || completes) void requestRebuild([]);
@@ -818,8 +822,8 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       }
       // A visitor has no scope to sync.
       firstSyncSettled = next === null;
-      viewComplete = false;
-      runtimeComplete = false;
+      viewSettled = false;
+      runtimeSettled = false;
       syncedPromise = new Promise<void>((resolve) => {
         markSynced = resolve;
       });
@@ -867,7 +871,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       await readyPromise;
       if (!started) throw new IndexerNotStartedError();
       if (mismatch !== null) throw mismatch;
-      const syncing = !viewComplete || !isComplete(runtime.status());
+      const syncing = !viewSettled || !isComplete(runtime.status());
       if (routed === null || routed.view !== current || routed.syncing !== syncing) {
         const queries = createSocialQueries(current, { seed, now, syncing });
         routed = { view: current, syncing, router: createNexusRouter(queries) };

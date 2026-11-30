@@ -28,7 +28,7 @@ export interface QueryContext {
   /** The signed-in user the scope was crawled from, `null` for a visitor: then there is no scope. */
   seed: string | null;
   now: () => number;
-  /** The first scope sync of this run has not settled, or files of stored records are still to be fetched. */
+  /** The index lacks something an answer may depend on (`AnswerFreshness.syncing`). */
   syncing?: boolean;
 }
 

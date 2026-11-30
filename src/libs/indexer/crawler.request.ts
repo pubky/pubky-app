@@ -49,7 +49,13 @@ export interface RequestDeps<D> {
 export interface Requests<D> {
   reader(ctx: OperationContext, homeserver: string, paths: string[], limit: number): ReadPage;
   tryHomeserver(ctx: OperationContext, homeserver: string, work: () => Promise<void>): Promise<boolean>;
-  bodyOf(ctx: OperationContext, homeserver: string, author: string, record: RecordEntry<D>): Promise<D | null>;
+  /** The record's data; `undefined` while its file answers 404, `null` for bytes that are not the record's. */
+  bodyOf(
+    ctx: OperationContext,
+    homeserver: string,
+    author: string,
+    record: RecordEntry<D>,
+  ): Promise<D | null | undefined>;
   attachBodies(ctx: OperationContext, runs: readonly Run<D>[]): Promise<void>;
   /**
    * One request to the homeserver on the route, under `timeoutMs`, for work its caller does again later: a failure is
@@ -177,13 +183,14 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     homeserver: string,
     author: string,
     record: RecordEntry<D>,
-  ): Promise<D | null> {
+  ): Promise<D | null | undefined> {
     const bytes = await attempt(ctx, homeserver, () => {
       count('bodyRequests');
       return call(ctx, homeserver, 'file', (signal) => transport.getPublic({ author, path: record.path, signal }));
     });
-    // A 404 or other bytes mean a later event replaced this one, and that event brings the data.
-    if (bytes === null) return null;
+    // A 404 proves nothing while the newest event of the path is a PUT. Other bytes mean a later event replaced this
+    // one, and that event brings the data.
+    if (bytes === null) return undefined;
     if (record.hash !== undefined && domain.matchesHash !== undefined && !domain.matchesHash(bytes, record.hash)) {
       return null;
     }
@@ -201,7 +208,7 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     );
     await mapLimit(records, options.homeserverConcurrency, async ({ homeserver, author, record }) => {
       const data = await bodyOf(ctx, homeserver, author, record);
-      if (data !== null) record.data = data;
+      if (data !== null && data !== undefined) record.data = data;
     });
   }
 

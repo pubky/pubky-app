@@ -125,8 +125,10 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   let heardBodies: Bodies = NO_BODIES;
   /** What this tab last told the others of the files it lacks, `null` before it told them anything. */
   let toldBodies: Bodies | null = null;
-  /** The homeservers the last fill could not reach while files of theirs were missing. */
+  /** The homeservers whose files the last fill could not get. */
   let fillFailing: string[] = [];
+  /** The homeservers the last scope sync could not read, in this tab or the crawling one. */
+  let syncFailing: string[] = [];
   const requests = createRequestQueue(tab);
   const waitingFor = new Set<string>();
   const ensured = createEnsured<void>(now);
@@ -167,14 +169,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
 
   const unfilled = () => crawler.unfilled() > 0;
 
-  /**
-   * What this tab knows its stored records lack: a file a fill runs or is due for, or one still missing after a fill,
-   * on the homeservers that fill could not reach.
-   */
-  const ownBodies = (): Bodies => {
-    const missing = unfilled();
-    return { pending: fillAhead(state) || missing, failing: missing ? [...fillFailing] : [] };
-  };
+  /** What this tab knows of the files its stored records lack: a fill runs or is due, or the last one left some. */
+  const ownBodies = (): Bodies => ({ pending: fillAhead(state), failing: unfilled() ? [...fillFailing] : [] });
 
   const bodies = (): Bodies =>
     !state.started ? NO_BODIES : shared === null || state.leading ? ownBodies() : heardBodies;
@@ -190,6 +186,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       firstSyncPending,
       bodiesPending: pending,
       bodiesFailing: [...failing],
+      failedHomeservers: [...syncFailing],
       asOf,
       ...(options.savedIndex ? { savedIndex: saved.status() } : {}),
     };
@@ -304,8 +301,9 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     const waiters = requests.takeScopeWaiters();
     const run = controller;
     const { signal } = run;
+    let failed: string[];
     try {
-      await crawler.syncScope(seed, signal);
+      ({ failedHomeservers: failed } = await crawler.syncScope(seed, signal));
     } catch (error) {
       if (run !== controller) {
         for (const task of waiters) task.reject(error);
@@ -329,8 +327,9 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     state = scopeSettled(state, at);
     lastError = null;
     firstSyncPending = false;
+    syncFailing = failed;
     noteAsOf(at);
-    shared?.post({ type: 'synced', seed, at, bodiesPending: ownBodies().pending });
+    shared?.post({ type: 'synced', seed, at, bodiesPending: ownBodies().pending, failedHomeservers: failed });
     // Best effort: without it the next session knows no time until its own first sync.
     void store.writeMeta?.(syncedKey(seed), String(at)).catch(() => undefined);
     for (const task of waiters) task.resolve();
@@ -534,6 +533,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       case 'synced':
         if (message.seed !== seed) return;
         firstSyncPending = false;
+        syncFailing = [...message.failedHomeservers];
         heardBodies = { ...heardBodies, pending: message.bodiesPending };
         noteAsOf(message.at);
         emitStatus();
@@ -637,6 +637,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       asOf = null;
       heardBodies = NO_BODIES;
       fillFailing = [];
+      syncFailing = [];
       shared = seed === null ? null : coordination;
       if (shared !== null) unsubscribe = shared.subscribe(onMessage);
       if (seed !== null) readStoredAsOf(seed);

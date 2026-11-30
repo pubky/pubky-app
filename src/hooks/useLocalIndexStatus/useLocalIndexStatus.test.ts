@@ -36,6 +36,7 @@ const statusOf = (overrides: Partial<RuntimeStatus> = {}): RuntimeStatus => ({
   firstSyncPending: true,
   bodiesPending: false,
   bodiesFailing: [],
+  failedHomeservers: [],
   asOf: null,
   ...overrides,
 });

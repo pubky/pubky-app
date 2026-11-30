@@ -51,14 +51,14 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
   /** The fills running, each told of every record a commit leaves without its file. */
   const fills = new Set<(item: Unfilled<D>) => void>();
   /** Keeps the newest event of each path: a record without data to fetch, or nothing once data or a delete won. */
-  const noteEntry = (scope: ScopeKey, entry: Entry<D>, epoch: Epoch, fetch: boolean) => {
+  const noteEntry = (scope: ScopeKey, entry: Entry<D>, epoch: Epoch) => {
     const id = scopeId(scope);
     const paths = unfilled.get(id) ?? new Map<string, Unfilled<D>>();
     const known = paths.get(entry.path);
     if (known !== undefined && known.record.cursor >= entry.cursor) return;
     if (known !== undefined) unfilledCount -= 1;
     paths.delete(entry.path);
-    if (fetch && entry.kind === 'record' && entry.data === undefined) {
+    if (entry.kind === 'record' && entry.data === undefined) {
       const item = { scope: scopeOf(scope), record: entry, epoch };
       paths.set(entry.path, item);
       unfilledCount += 1;
@@ -84,14 +84,11 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     }
   };
 
-  /** Takes in what a commit of fresh runs left without its files. */
+  /** Takes in what a commit of fresh runs left without its files: a `later` record's, or a `render` one's that failed. */
   function noteRuns(batch: StoreBatch<D>): void {
     for (const run of batch.applyRuns ?? []) {
       const epoch = batch.readAt?.find(({ homeserver }) => homeserver === run.homeserver)?.epoch ?? NO_EPOCH;
-      for (const entry of run.entries) {
-        const needs = domain.needsBody(entry.path);
-        if (needs !== null) noteEntry(run, entry, epoch, needs === 'later');
-      }
+      for (const entry of run.entries) if (domain.needsBody(entry.path) !== null) noteEntry(run, entry, epoch);
     }
   }
 
@@ -105,7 +102,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       const { epoch } = await store.readHomeserverState(scope.homeserver);
       const { live } = await store.readScope(scope);
       for (const record of live.values()) {
-        if (record.data === undefined && domain.needsBody(record.path) !== null) noteEntry(scope, record, epoch, true);
+        if (record.data === undefined && domain.needsBody(record.path) !== null) noteEntry(scope, record, epoch);
       }
     }
     /** Per homeserver, the records to fetch, newest first: a tag names its post only in its file. */
@@ -215,6 +212,8 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     async function fill(item: Unfilled<D>): Promise<void> {
       const { scope, record } = item;
       const data = await bodyOf(ctx, scope.homeserver, scope.author, record);
+      // A file that answers 404 stays to fill, for the fill after the next scope sync.
+      if (data === undefined) return;
       if (data !== null) {
         // Committed even when the call stops meanwhile, so a stopped call keeps every file it got.
         const landed = await new Promise<boolean>((resolve, reject) => {
@@ -227,7 +226,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
         });
         if (landed) fetched += 1;
       }
-      // A file that is gone or fails its hash waits for a later event of its path.
+      // A file that fails its hash waits for the later event of its path that wrote it.
       settleUnfilled(item);
     }
 
@@ -242,7 +241,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     const waiting = new Set(
       [...unfilled.values()].flatMap((paths) => [...paths.values()].map(({ scope }) => scope.homeserver)),
     );
-    return { fetched, remaining: unfilledCount, failedHomeservers: [...ctx.failed].filter((hs) => waiting.has(hs)) };
+    return { fetched, remaining: unfilledCount, failedHomeservers: [...waiting] };
   }
 
   /** Forgets the records of these scopes still to fill, which a `forget` deletes. */

@@ -131,9 +131,13 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     changed();
   };
 
-  /** Commits the batch and reports the change; false, with nothing changed, when the batch is stale. */
+  /**
+   * Commits the batch, leaves the files of the records it stored without them to the fill, and reports the change;
+   * false, with nothing changed, when the batch is stale.
+   */
   async function commit(batch: StoreBatch<D>, change: StoreChange): Promise<boolean> {
     if ((await store.commit(batch)).stale) return false;
+    fill.noteRuns(batch);
     if (change.scopes.length === 0 && change.seeds.length === 0) return true;
     for (const listener of commitListeners) listener(change);
     return true;
@@ -241,10 +245,9 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     return heads;
   }
 
-  /** Commits runs read from the homeserver and leaves the files of their `later` records to the fill. */
+  /** Commits runs read from the homeserver; a stale commit ends the operation's reads of it (`untilStale`). */
   async function commitRuns(homeserver: string, batch: StoreBatch<D>, change: StoreChange): Promise<void> {
     if (!(await commit(batch, change))) throw new StaleReadError(homeserver);
-    fill.noteRuns(batch);
   }
 
   /** Runs `work`; a commit refused as stale ends it, leaving the homeserver to the operation's end (`operation`). */

@@ -1371,6 +1371,7 @@ describe('Visual layout variants', () => {
       firstSyncPending,
       bodiesPending: false,
       bodiesFailing: [],
+      failedHomeservers: [],
       asOf: null,
     });
     const setSources = (sources: string) => {

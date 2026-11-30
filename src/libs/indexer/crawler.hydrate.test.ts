@@ -67,15 +67,20 @@ describe('createCrawler hydrate', () => {
     expect(await store.exportRuns(SCOPE)).toEqual(await synced.exportRuns(SCOPE));
   });
 
-  it('tries a body that is gone once per read of its scope and leaves the record without data', async () => {
+  it('keeps a record whose file answers 404 to fill, naming its homeserver, and fills it once the file answers', async () => {
     const { network, paths, store, crawler } = await setup();
+    const bytes = await network.getPublic({ author: 'alice', path: paths[0] });
     network.overrideFile('alice', paths[0], null);
 
-    expect(await crawler.hydrate([SCOPE])).toEqual({ fetched: 2, remaining: 0, failedHomeservers: [] });
+    expect(await crawler.hydrate([SCOPE])).toEqual({ fetched: 2, remaining: 1, failedHomeservers: ['hs1'] });
     const requests = crawler.stats().bodyRequests;
-    expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 0, failedHomeservers: [] });
-    expect(crawler.stats().bodyRequests).toBe(requests);
+    expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 1, failedHomeservers: ['hs1'] });
+    expect(crawler.stats().bodyRequests).toBe(requests + 1);
     expect((await servedData(store, 'alice', 'hs1', ACTIVITY)).get(paths[0])).toBeUndefined();
+
+    network.overrideFile('alice', paths[0], bytes);
+    expect(await crawler.hydrate()).toEqual({ fetched: 1, remaining: 0, failedHomeservers: [] });
+    expect((await servedData(store, 'alice', 'hs1', ACTIVITY)).get(paths[0])).toEqual({ text: paths[0] });
   });
 
   it('leaves the records of a failing homeserver for a later call, naming it', async () => {

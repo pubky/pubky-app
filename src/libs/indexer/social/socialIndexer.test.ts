@@ -291,6 +291,50 @@ describe('createSocialIndexer', () => {
     await until(labels, 'a settled answer');
   });
 
+  it('settles past a member’s homeserver that fails, answering as syncing until a sync reads it', async () => {
+    const { network, time, indexerOf } = socialWorld();
+    network.setDown('hs2', true);
+    const indexer = indexerOf();
+    indexer.start(ALICE);
+    // Past every retry wait of the reads of hs2.
+    await time.advance(30 * 1000);
+
+    await indexer.whenSynced();
+    expect(indexer.status()).toMatchObject({ failedHomeservers: ['hs2'] });
+    expect(await indexer.request({ url: FOLLOWING, method: 'GET' })).toMatchObject({ syncing: true });
+
+    network.setDown('hs2', false);
+    await time.advance(2 * MINUTE_MS);
+    await indexer.refresh();
+    await settle();
+    expect(indexer.status()).toMatchObject({ failedHomeservers: [] });
+    expect(await indexer.request({ url: FOLLOWING, method: 'GET' })).toMatchObject({ syncing: false });
+  });
+
+  it('settles while a tag’s file answers 404, answering as syncing until the file is fetched', async () => {
+    const { fixture, network, time, indexerOf } = socialWorld();
+    const url = `/v1/post/${ALICE}/${fixture.posts.a1.id}`;
+    const tags = { gone: true };
+    const transport: IndexerTransport = {
+      resolveHomeserver: (user) => network.resolveHomeserver(user),
+      readEvents: (request) => network.readEvents(request),
+      getPublic: async (request) => (tags.gone && request.path.includes('/tags/') ? null : network.getPublic(request)),
+      indexFiles: network.indexFiles,
+    };
+    const indexer = indexerOf(transport);
+    indexer.start(ALICE);
+
+    await indexer.whenSynced();
+    expect(indexer.status().bodiesFailing.length).toBeGreaterThan(0);
+    expect(await indexer.request({ url, method: 'GET' })).toMatchObject({ syncing: true });
+
+    tags.gone = false;
+    await time.advance(2 * MINUTE_MS);
+    await indexer.refresh();
+    await until(async () => (await indexer.request({ url, method: 'GET' })).syncing === false, 'a settled answer');
+    expect(indexer.status().bodiesFailing).toEqual([]);
+  });
+
   it('serves an author outside the scope once ensured, still outside the scope', async () => {
     const { fixture, indexerOf } = socialWorld({ hops: 1 });
     const indexer = indexerOf();

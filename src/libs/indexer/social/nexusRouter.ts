@@ -13,8 +13,8 @@ export interface NexusRequest {
 /** How fresh the view behind an answer is. `SocialIndexer.request` always sets both; a bare router sets neither. */
 export interface AnswerFreshness {
   /**
-   * The index is still taking in what the answer may depend on: the first scope sync of this run has not settled, or
-   * files of stored records, such as tags, are still to be fetched.
+   * The index lacks something the answer may depend on: the first scope sync of this run has not settled, files of
+   * stored records, such as tags, are still to be fetched, or a homeserver failed the last scope sync or fill.
    */
   syncing?: boolean;
   /** When the last scope sync behind the view completed (ms), `null` when unknown. */
