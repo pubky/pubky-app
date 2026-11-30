@@ -3036,6 +3036,20 @@ describe('HomeserverService', () => {
         expect(mockState.sessionStorageGet).not.toHaveBeenCalled();
       });
 
+      it('reads a file addressed to a homeserver as given', async () => {
+        mockState.clientFetch.mockResolvedValueOnce(new Response(encoder.encode('{}'), { status: 200 }));
+
+        await HomeserverService.getPublicFileBytes({
+          url: 'https://hs/storage/user/pub/social/v1/profile.json',
+          ...LIMITS,
+        });
+
+        expect(mockState.clientFetch).toHaveBeenCalledWith(
+          'https://hs/storage/user/pub/social/v1/profile.json',
+          expect.objectContaining({ method: HttpMethod.GET, credentials: 'omit' }),
+        );
+      });
+
       it('rejects a failed file read with an error kept out of Sentry', async () => {
         mockState.clientFetch.mockResolvedValue(new Response('', { status: 503 }));
 

@@ -1391,7 +1391,9 @@ export class HomeserverService {
   }
 
   /**
-   * The bytes of a public file, for the local index and its media; `null` on a 404. Always anonymous, the signed-in
+   * The bytes of a public file, for the local index and its media; `null` on a 404. `url` is a `pubky://` URL, read
+   * where its owner's homeserver is, or an `https://<homeserver key>/storage/<owner>/...` URL, read on that homeserver.
+   * Always anonymous, the signed-in
    * user's own files included, and aborted after `timeoutMs`. A file over `maxBytes` is refused with a
    * `PAYLOAD_TOO_LARGE` error without reading its body when the response states its length, else as soon as the bytes
    * read pass the limit, so a large file never sits in memory whole.
@@ -1416,7 +1418,7 @@ export class HomeserverService {
       });
     return await this.withReadDeadline(signal, timeoutMs, async (deadline) => {
       try {
-        const response = await this.getPubkySdk().client.fetch(resolvePubky(url), {
+        const response = await this.getPubkySdk().client.fetch(url.startsWith(PUBKY_PREFIX) ? resolvePubky(url) : url, {
           method: HttpMethod.GET,
           credentials: 'omit',
           signal: deadline,
