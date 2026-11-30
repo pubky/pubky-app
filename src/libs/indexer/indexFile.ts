@@ -4,7 +4,7 @@ import { shortHash } from './hash';
 import { IndexerError, InvalidIndexInputError } from './indexer.errors';
 import type { Cursor, Entry, RecordEntry, Run } from './indexer.types';
 import { validateRun } from './run';
-import type { HighWater, UserHomeserver } from './store.types';
+import type { HighWater, MarkEvent, UserHomeserver } from './store.types';
 
 // A saved index file: gzipped JSON, positional and compact. Layout, version 3:
 // [3, kind, writer, writtenAt, seed, hops, windowDays, keys, members, homeservers, runs, extra]
@@ -336,8 +336,8 @@ function parseModel<D>(top: unknown, revive: ReviveData<D> | undefined): IndexFi
     if (row.length === 2) return { homeserver, epoch, highWater: null };
     const mark = { cursor: cursor(row[2], `${what} cursor`), author: key(row[3], `${what} author`) };
     if (row.length === 4) return { homeserver, epoch, highWater: { ...mark, event: null } };
-    const rawType = row[4];
-    const type = rawType === 'PUT' || rawType === 'DEL' ? rawType : fail(`${what} event type is not one`);
+    const type: MarkEvent['type'] =
+      row[4] === 'PUT' ? 'PUT' : row[4] === 'DEL' ? 'DEL' : fail(`${what} event type is not one`);
     const path = string(row[5], `${what} event path`);
     const event = row[6] === null ? { type, path } : { type, path, hash: string(row[6], `${what} event hash`) };
     return { homeserver, epoch, highWater: { ...mark, event } };
