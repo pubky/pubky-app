@@ -350,7 +350,8 @@ describe('operations racing over one homeserver', () => {
       budget: Infinity,
       expiryMs: DAY_MS,
       verifyMark: crawler.verifyMark,
-    }).load(() => undefined);
+      onChange: () => undefined,
+    }).load();
     release();
 
     expect(outcome).toMatchObject({ applied: 1 });
@@ -416,7 +417,8 @@ describe('operations racing over one homeserver', () => {
       budget: Infinity,
       expiryMs: DAY_MS,
       verifyMark: crawler.verifyMark,
-    }).load(() => undefined);
+      onChange: () => undefined,
+    }).load();
     await crawler.syncScope('alice');
 
     expect(outcome).toMatchObject({ applied: 0, refused: 1 });

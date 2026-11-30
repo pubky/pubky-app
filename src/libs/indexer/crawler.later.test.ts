@@ -155,11 +155,12 @@ describe('crawler files fetched after the commit', () => {
         budget: Infinity,
         expiryMs: DAY_MS,
         verifyMark: crawlerOf(into).verifyMark,
+        onChange: () => undefined,
       });
     expect(await savedOf('w1', store).flush(true)).toBe('folded');
 
     const other = createMemoryStore<Post>({ needsFile });
-    const outcome = await savedOf('w2', other).load(() => undefined);
+    const outcome = await savedOf('w2', other).load();
     expect(outcome.applied).toBe(1);
     expect(await servedData(other, 'bob', 'hs1', ACTIVITY)).toEqual(await servedData(store, 'bob', 'hs1', ACTIVITY));
 

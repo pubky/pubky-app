@@ -121,7 +121,10 @@ export function createWriter<D>(params: WriterContext<D>) {
     }
   }
 
-  /** Applies files a fold takes in: one whose runs are left for later stops the fold, which would overwrite them. */
+  /**
+   * Applies files a fold takes in, the store's change announced as a load's is: one whose runs are left for later stops
+   * the fold, which would overwrite them.
+   */
   async function takeIn(models: readonly IndexFileModel<D>[], checks: Checks, base?: KnownScopes): Promise<void> {
     const { pending } = await applyFiles(models, checks, base);
     if (pending.length > 0) throw new FoldRefused('a file the fold takes in could not be checked');

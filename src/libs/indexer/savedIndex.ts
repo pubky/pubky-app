@@ -84,6 +84,8 @@ export interface SavedIndexParams<D> {
    * log from one read before a restore, whatever names the two give it.
    */
   verifyMark: (homeserver: string, mark: HighWater) => Promise<MarkVerdict>;
+  /** Each change applying files made to the store, as it lands, a fold's take-in too. */
+  onChange: (change: StoreChange) => void;
 }
 
 /**
@@ -109,14 +111,14 @@ export type FlushOutcome = 'unchanged' | 'delta' | 'folded';
 
 export interface SavedIndex {
   /**
-   * Reads `hot` and the deltas, applies `hot`, then the deltas, and reports each: what a first feed needs.
+   * Reads `hot` and the deltas, applies `hot`, then the deltas: what a first feed needs.
    */
-  load(onChange: (change: StoreChange) => void): Promise<LoadOutcome>;
+  load(): Promise<LoadOutcome>;
   /**
    * After `load`, fetches the packs whose version the directory in `hot` names is not the one this store applied, a
-   * few at a time, each reported as it lands. A crawl may run meanwhile; a save should wait for it.
+   * few at a time. A crawl may run meanwhile; a save should wait for it.
    */
-  loadPacks(onChange: (change: StoreChange) => void): Promise<LoadOutcome>;
+  loadPacks(): Promise<LoadOutcome>;
   /**
    * Writes this writer's changes since its base as its delta. With `mayFold`, folds instead when the delta outgrew
    * `deltaFoldBytes`, its oldest change is a day old, or the folder has no `hot` yet; a fold that cannot finish,
@@ -203,7 +205,14 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     );
   }
 
-  const { applyFiles } = createApplier({ store, domain, seed, now, verifyMark: params.verifyMark });
+  const { applyFiles } = createApplier({
+    store,
+    domain,
+    seed,
+    now,
+    verifyMark: params.verifyMark,
+    announce: params.onChange,
+  });
   const { memberScopes, deltaOf, fold } = createWriter({
     ...params,
     schedule: params.schedule ?? timerSchedule,
@@ -218,7 +227,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
   });
 
   return {
-    load: (onChange) =>
+    load: () =>
       inLane<LoadOutcome>(store, async () => {
         const f = await folderPath();
         const state = await readState();
@@ -236,7 +245,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
           results.flatMap((result) => (typeof result === 'object' ? [result.model] : []));
         const unread = [hot, ...reads].filter((result) => result === 'bad' || result === 'unsupported').length;
         const failed = [hot, deltaPaths, ...reads].filter((result) => result === FAILED).length;
-        // `hot` alone first, reported at once: a homeserver never read takes its mark, which the crawl checks before it
+        // `hot` alone first: a homeserver never read takes its mark, which the crawl checks before it
         // reads, so a first feed waits for no check; the deltas' marks are checked against it.
         const applied: IndexFileModel<D>[] = [];
         let refused = 0;
@@ -244,7 +253,6 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         let change: StoreChange = { scopes: [], seeds: [] };
         for (const results of [[hot], reads]) {
           const outcome = await applyFiles(modelsOf(results), checks, base);
-          if (outcome.change.scopes.length > 0 || outcome.change.seeds.length > 0) onChange(outcome.change);
           applied.push(...outcome.applied);
           refused += outcome.refused;
           pending += outcome.pending.length;
@@ -270,7 +278,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         return { applied: applied.length, refused: unread + refused, pending: pending + failed, change, writtenAt };
       }),
 
-    loadPacks: (onChange) =>
+    loadPacks: () =>
       inLane<LoadOutcome>(store, async () => {
         const f = await folderPath();
         const state = await readState();
@@ -319,7 +327,6 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
                 outcome.writtenAt = Math.max(outcome.writtenAt ?? pack.model.writtenAt, pack.model.writtenAt);
               }
               for (const scope of applied.change.scopes) scopes.set(scopeId(scope), scope);
-              if (applied.change.scopes.length > 0) onChange(applied.change);
             } catch (error) {
               if (isUnanswered(error)) outcome.pending += 1;
               else failure ??= error;

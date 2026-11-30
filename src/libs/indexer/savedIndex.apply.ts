@@ -29,7 +29,10 @@ export interface Checks {
 
 export const newChecks = (): Checks => ({ live: new Map(), stored: new Map() });
 
-/** What applying files did, by `FileOutcome`: the files applied and pending, and how many were refused. */
+/**
+ * What applying files did, by `FileOutcome`: the files applied and pending, and how many were refused; and what the
+ * store changed, which it announced.
+ */
 export interface Applied<D> {
   applied: IndexFileModel<D>[];
   refused: number;
@@ -52,10 +55,12 @@ export interface ApplierParams<D> {
   seed: string;
   now: () => number;
   verifyMark: (homeserver: string, mark: HighWater) => Promise<MarkVerdict>;
+  /** Each change a commit of files made, as it lands, whoever applied them: a load, a pack, a fold's take-in. */
+  announce: (change: StoreChange) => void;
 }
 
 /** Applies saved files to the store, per homeserver only the runs a plan (`savedIndex.plan.ts`) says were read live. */
-export function createApplier<D>({ store, domain, seed, now, verifyMark }: ApplierParams<D>) {
+export function createApplier<D>({ store, domain, seed, now, verifyMark, announce }: ApplierParams<D>) {
   /** `ask` once per homeserver, epoch and mark. */
   function once<T>(
     memo: Map<string, Promise<T>>,
@@ -197,7 +202,7 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark }: Appli
    * Merges files into the store in one commit, and plans again when the commit is stale, a restore, a first read or a
    * change of the members having committed since the plan. Files that contradict each other or the store are tried one
    * by one, each refused on its own. With `base`, each scope the commit changed is known to hold what the files
-   * brought: the entries the commit stamped, over the files' ranges.
+   * brought: the entries the commit stamped, over the files' ranges. Each commit's change is announced as it lands.
    */
   async function applyFiles(
     models: readonly IndexFileModel<D>[],
@@ -246,17 +251,18 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark }: Appli
         }
       }
       const outcomes = models.map((model) => outcomeOf(model, planned.plans));
+      // Files the store held already change nothing to report, as on a load read again; a restore's drop forgets.
+      const reported: StoreChange = {
+        ...change,
+        scopes: stamp === null ? [] : [...new Map([...change.scopes, ...removed].map((s) => [scopeId(s), s])).values()],
+        ...(removed.length === 0 ? {} : { forgotten: removed }),
+      };
+      if (reported.scopes.length > 0 || reported.seeds.length > 0) announce(reported);
       return {
         applied: kept.filter((_, i) => outcomes[i] === 'applied'),
         refused: outcomes.filter((outcome) => outcome === 'refused').length,
         pending: [],
-        // Files the store held already change nothing to report, as on a load read again; a restore's drop forgets.
-        change: {
-          ...change,
-          scopes:
-            stamp === null ? [] : [...new Map([...change.scopes, ...removed].map((s) => [scopeId(s), s])).values()],
-          ...(removed.length === 0 ? {} : { forgotten: removed }),
-        },
+        change: reported,
       };
     }
     return { ...none, pending: [...models] };

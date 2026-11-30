@@ -17,6 +17,7 @@ import {
   TAGS,
   testDomain,
 } from './crawler.fixtures';
+import type { StoreChange } from './crawler.types';
 import { CURSOR_ZERO } from './cursor';
 import type { Domain } from './domain.types';
 import { contactEpoch, restoreEpoch } from './epoch';
@@ -112,6 +113,7 @@ interface DeviceOptions {
   /** In place of the crawler's check of a mark. */
   verifyMark?: (homeserver: string, mark: HighWater) => Promise<MarkVerdict>;
   schedule?: Schedule;
+  onChange?: (change: StoreChange) => void;
 }
 
 /** One device: its store, a crawler, and its saved index, made again by `restart` as a new session does. */
@@ -141,6 +143,7 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
       limits: options.limits,
       schedule: options.schedule,
       verifyMark: options.verifyMark ?? crawler.verifyMark,
+      onChange: options.onChange ?? (() => undefined),
     });
   let saved = make();
   return {
@@ -149,8 +152,8 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
     sync: () => crawler.syncScope('alice'),
     /** `hot` and the deltas, then the packs, counted together. */
     load: async () => {
-      const first = await saved.load(() => undefined);
-      const rest = await saved.loadPacks(() => undefined);
+      const first = await saved.load();
+      const rest = await saved.loadPacks();
       return {
         ...first,
         applied: first.applied + rest.applied,
@@ -160,8 +163,8 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
       };
     },
     /** `hot` and the deltas alone, then the packs, as the runtime calls them apart. */
-    loadFirst: () => saved.load(() => undefined),
-    loadPacks: () => saved.loadPacks(() => undefined),
+    loadFirst: () => saved.load(),
+    loadPacks: () => saved.loadPacks(),
     flush: (mayFold = true) => saved.flush(mayFold),
     restart: () => {
       saved = make();
@@ -665,18 +668,19 @@ describe('saved index folder', () => {
       expiryMs: 30 * DAY_MS,
       limits: PACKED,
       verifyMark: b.crawler.verifyMark,
+      onChange: () => undefined,
     });
     const from = w.files.requests.length;
-    await saved.load(() => undefined);
+    await saved.load();
     expect(requestsSince(w.files, from).filter((request) => request.includes(' p/'))).toEqual([]);
     // A crawl and the packs at once: runs merge in any order.
-    await Promise.all([b.sync(), saved.loadPacks(() => undefined)]);
+    await Promise.all([b.sync(), saved.loadPacks()]);
     expect(requestsSince(w.files, from).filter((request) => request.includes(' p/'))).toHaveLength(shards);
     expect(await servedAll(store, users)).toEqual(truthOf(w.network, users));
     // Applied once: the next load fetches no pack again.
     const again = w.files.requests.length;
-    await saved.load(() => undefined);
-    await saved.loadPacks(() => undefined);
+    await saved.load();
+    await saved.loadPacks();
     expect(requestsSince(w.files, again).filter((request) => request.includes(' p/'))).toEqual([]);
   });
 
@@ -2575,6 +2579,29 @@ describe('saved index and who is served', () => {
 
     expect([...(await c.store.readScopeMembers('alice')).keys()].sort()).toEqual(users);
     expect(await servedAll(c.store, users)).toEqual(truthOf(w.network, users));
+  });
+
+  it('announces what a fold’s take-in changed, a restore’s drop as forgotten', async () => {
+    const w = world();
+    // Posts deleted, which a rebuilt log no longer holds: its cursors restart lower.
+    for (let i = 0; i < 5; i += 1) {
+      w.network.putJson('bob', postPath(2 * DAY_MS + i), { text: 'gone' });
+      w.network.del('bob', postPath(2 * DAY_MS + i));
+    }
+    const changes: StoreChange[] = [];
+    const b = device(w, 'wb', { limits: { deltaFoldBytes: 0 }, onChange: (change) => changes.push(change) });
+    await b.sync();
+    // a reads past b's mark and folds: `hot` carries a mark above b's own.
+    w.network.putJson('alice', postPath(HOUR_MS / 2), { text: 'alice new' });
+    const a = device(w, 'wa');
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    w.network.restore('hs1');
+
+    await b.flush();
+
+    const forgotten = changes.flatMap((change) => change.forgotten ?? []).map(({ author }) => author);
+    expect([...new Set(forgotten)].sort()).toEqual(USERS);
   });
 
   it('keeps the members a first sync published while a load read none, the load planning again on them', async () => {

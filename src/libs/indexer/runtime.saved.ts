@@ -39,7 +39,7 @@ export interface SavedIndexDriverParams<D> {
   hops: number;
   windowDays: number;
   options: Pick<RuntimeOptions, 'savedIndex' | 'saveMinIntervalMs' | 'sealer'>;
-  /** Each change the files make, as it lands. */
+  /** Each change the files make, as it lands: a load's, a pack's, a fold's take-in. */
   announce: (change: StoreChange) => void;
   /** The packs a load left landed, or failed. */
   onPacks: (found: FilesFound) => void;
@@ -89,6 +89,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
             expiryMs: WRITER_EXPIRY_MS,
             sealer: options.sealer,
             verifyMark: (homeserver, mark) => crawler.verifyMark(homeserver, mark, signal),
+            onChange: params.announce,
           }),
     );
     return index;
@@ -98,7 +99,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
   async function loadPacks(saved: SavedIndex, mine: AbortController): Promise<void> {
     let found: FilesFound;
     try {
-      const outcome = await saved.loadPacks(params.announce);
+      const outcome = await saved.loadPacks();
       if (run !== mine) return;
       status = {
         ...status,
@@ -127,7 +128,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       const saved = await indexOf();
       if (saved === null) return run === mine ? { changed: false, again: false, writtenAt: null } : null;
       if (run !== mine) return null;
-      const outcome = await saved.load(params.announce);
+      const outcome = await saved.load();
       if (run !== mine) return null;
       status = {
         ...status,
