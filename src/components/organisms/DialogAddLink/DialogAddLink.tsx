@@ -74,7 +74,11 @@ export function DialogAddLink({ onSave, disabled = false }: DialogAddLinkProps) 
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button data-cy="edit-profile-add-link-btn" variant="secondary" size="sm" className="w-fit rounded-full">
+        <Button
+          data-cy="edit-profile-add-link-btn"
+          variant="secondary"
+          className="w-full lg:h-8 lg:w-fit lg:text-xs lg:has-[>svg]:px-3.5"
+        >
           <Link className="h-4 w-4" />
           <span>{'Add link'}</span>
         </Button>

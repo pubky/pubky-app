@@ -110,7 +110,7 @@ export function DialogPayToUnlock({
   useEffect(() => {
     if (!open) setIsConfirmingClose(false);
   }, [open]);
-  const { copyToClipboard } = useCopyToClipboard();
+  const { copyToClipboard } = useCopyToClipboard({ kind: 'pubky' });
 
   const handleOpenChange = (next: boolean) => {
     // Paid content is already in memory. Closing should reveal that copy instead of enabling the

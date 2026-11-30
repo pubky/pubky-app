@@ -296,7 +296,9 @@ toast({ title: 'Reposted', action: { label: 'Undo', altText: 'Undo', onClick: ()
 
 ### Copy is static
 
-Toast `title` / `description` strings are fixed product copy. Never interpolate user-entered text into them — feed names, tag labels, display names, file names, or anything else a user typed. Toasts are narrow and user text is unbounded: a long feed name turns a one-line confirmation into a wrapped block (and, before the title learned to break long words, was clipped at the edge — see [#2419](https://github.com/pubky/pubky-app/issues/2419)). Say what happened generically instead:
+Toast titles and descriptions use fixed product copy. When someone copies a public Pubky key, pass `{ kind: 'pubky' }` to `useCopyToClipboard`. The success toast shows the key exactly as copied below its title, without an OK button. Other clipboard confirmations keep the value out of the toast.
+
+Never interpolate user-entered text into them — feed names, tag labels, display names, file names, or anything else a user typed. Toasts are narrow and user text is unbounded: a long feed name turns a one-line confirmation into a wrapped block (and, before the title learned to break long words, was clipped at the edge — see [#2419](https://github.com/pubky/pubky-app/issues/2419)). Say what happened generically instead:
 
 ```tsx
 // ❌ user-defined value — overflows the toast

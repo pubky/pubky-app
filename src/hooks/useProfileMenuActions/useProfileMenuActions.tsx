@@ -36,9 +36,7 @@ export function useProfileMenuActions(userId: string, active = true): UseProfile
   const { toggleFollow, isLoading: isFollowLoading, isUserLoading } = useFollowUser(active);
   const { toggleMute, isLoading: isMuteLoading, isUserLoading: isMuteUserLoading } = useMuteUser(active);
   const { isMuted } = useMutedUsers();
-  const { copyToClipboard: copyPubky } = useCopyToClipboard({
-    successTitle: 'Pubky copied to clipboard',
-  });
+  const { copyToClipboard: copyPubky } = useCopyToClipboard({ kind: 'pubky' });
   // Touch devices (an installed PWA has no address bar) get the native share sheet;
   // everywhere else the link is copied, as the label promises.
   const { shareUrl: copyLink } = useShareUrl({
