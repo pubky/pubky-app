@@ -16,8 +16,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - An operation that read a homeserver another operation found restored meanwhile reads it again before it settles.
 - A user is read on the homeserver of the newest signed packet seen for them, from a lookup or another device's saved
   file: a packet signed earlier never replaces it. A lookup that misses or fails is never stored.
-- Members come only from graphs read: a user whose graph a restore dropped keeps every member one hop further until a
-  read brings it back. A scope sync never drops a member for a read that did not happen.
+- Members come only from the graphs stored on their users' homeservers. A member leaves only when such a graph no
+  longer links them, or when the graph that did is not stored, as after a move or a restore no read brought back: then
+  the sync reports the read it misses.
 - Nothing stored for a homeserver survives a refuted mark: the store drops it and reads the homeserver again.
 - A saved file's runs of a homeserver apply only when the live log holds the event of that file's mark; a mark goes
   unverified only for a homeserver never read, and only when no other mark applies with it.
@@ -200,6 +201,8 @@ them and write runs every device of the user trusts.
   no event in a group commits nothing, and each scope sync reads it again.
 - A page cut short reads as the end of a stream: a graph read again from the start after a restore can drop members
   until the next scope sync reads on.
+- After a restore, or a move to a homeserver that fails, the members reached only through the users there leave until
+  a read of their graphs succeeds; answers say `syncing` meanwhile.
 - A user with no stored homeserver whose lookup misses or fails links to no one and is asked again at the next
   operation; answers say `syncing` meanwhile. One with a stored homeserver keeps it.
 - A packet is as fresh as the relays serve it: until a newer one reaches them, a user who moved is read where they

@@ -581,7 +581,7 @@ async function synced() {
 const LOOKUP_LIFETIME_MS = 7 * 60 * 60 * 1000;
 const ALL = ['alice', 'bob', 'carol'];
 
-describe('which homeserver serves a user', () => {
+describe('homeservers and members a sync reads', () => {
   it('counts a user unresolved when the first lookup misses, stores nothing, and asks again next sync', async () => {
     const { network, store, crawlerOf } = harness();
     network.addHomeserver('hs1');
@@ -684,7 +684,7 @@ describe('which homeserver serves a user', () => {
     expect((await store.readUserHomeserver('alice'))?.resolvedAt).toBe(clock.now);
   });
 
-  it('keeps the members a restored graph linked to until a read brings the graph back', async () => {
+  it('drops the members a restored graph linked to while no read brings it back, saying so, until one does', async () => {
     const { network, store, crawlerOf } = await synced();
     // The store reads past a backup, then the homeserver goes back to it and another event takes the mark's cursor.
     network.putJson('carol', postPath(2 * DAY_MS), { text: 'kept' });
@@ -705,7 +705,35 @@ describe('which homeserver serves a user', () => {
 
     expect((await store.readHomeserverState('hs1')).epoch).toMatch(/^r/);
     expect(failedHomeservers).toEqual(['hs1']);
-    expect([...members.keys()]).toEqual(ALL);
+    expect([...members.keys()]).toEqual(['alice']);
+    await store.commit({ homeserverStates: [{ homeserver: 'hs1', patch: { failure: null } }] });
+    expect([...(await crawlerOf(network).syncScope('alice')).members.keys()]).toEqual(ALL);
+  });
+
+  it('long after a restore, keeps no member nobody links to while that homeserver fails', async () => {
+    const { network, store, crawlerOf } = harness();
+    network.addHomeserver('hs1').addHomeserver('hs2');
+    network.addUser('alice', 'hs2').addUser('bob', 'hs1').addUser('carol', 'hs2').addUser('erin', 'hs2');
+    network.put('alice', `${FOLLOWS}bob`);
+    network.put('alice', `${FOLLOWS}carol`);
+    network.put('carol', `${FOLLOWS}erin`);
+    // bob follows no one: his graph has no coverage, ever.
+    network.putJson('bob', postPath(3 * DAY_MS), { text: 'kept' });
+    const backup = network.headOf('hs1');
+    network.putJson('bob', postPath(2 * DAY_MS), { text: 'lost in the restore' });
+    await crawlerOf(network).syncScope('alice');
+    network.rollback('hs1', backup);
+    network.putJson('bob', postPath(DAY_MS), { text: 'after the restore' });
+    await crawlerOf(network).syncScope('alice');
+    expect((await store.readHomeserverState('hs1')).epoch).toMatch(/^r/);
+    // Much later carol unfollows erin, and hs1 fails for one sync.
+    network.del('carol', `${FOLLOWS}erin`);
+    network.setDown('hs1', true);
+
+    const { members, failedHomeservers } = await crawlerOf(network).syncScope('alice');
+
+    expect(failedHomeservers).toEqual(['hs1']);
+    expect([...members.keys()].sort()).toEqual(['alice', 'bob', 'carol']);
   });
 
   it('drops a member nobody links to any more, though a user nearer the seed sits on a homeserver never read', async () => {

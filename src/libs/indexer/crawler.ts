@@ -36,7 +36,7 @@ import {
 import { createWindowReads } from './crawler.window';
 import { CURSOR_ZERO } from './cursor';
 import type { PathGroup } from './domain.types';
-import { contactEpoch, type Epoch, isRestoreEpoch, NO_EPOCH, restoreEpoch } from './epoch';
+import { contactEpoch, type Epoch, NO_EPOCH, restoreEpoch } from './epoch';
 import { HomeserverUnreachableError, IndexerError, InvalidIndexInputError } from './indexer.errors';
 import type { Cursor, Run } from './indexer.types';
 import { readForward } from './paging';
@@ -392,42 +392,30 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     return homeserverOf;
   }
 
-  /** Reads the full groups of the users on their homeservers, every homeserver at once; the homeservers read whole. */
-  async function readFull(ctx: OperationContext, homeserverOf: ReadonlyMap<string, string | null>) {
-    const read = new Set<string>();
-    await eachHomeserver(grouped(homeserverOf), async (homeserver, users) => {
-      if (await syncFull(ctx, homeserver, users)) read.add(homeserver);
+  /** Reads the full groups of the users on their homeservers, every homeserver at once. */
+  const readFull = (ctx: OperationContext, homeserverOf: ReadonlyMap<string, string | null>) =>
+    eachHomeserver(grouped(homeserverOf), async (homeserver, users) => {
+      await syncFull(ctx, homeserver, users);
     });
-    return read;
-  }
 
   /**
    * Users the frontier links to that are not in scope yet, added to `members` until the cap. A user's links are their
-   * stored graph on the homeserver served, unless a restore dropped it and no read of this operation brought it back:
-   * then they are unknown, and every member one hop further in `before` stays, since any of them may be theirs.
+   * graph stored on their homeserver: none where none is, as after a move or a restore no read brought back, and the
+   * sync reports that read as missing.
    */
   async function nextHop(
     frontier: readonly string[],
     homeserverOf: ReadonlyMap<string, string | null>,
-    read: ReadonlySet<string>,
     members: Map<string, number>,
     hop: number,
     skipped: ReadonlySet<string>,
-    before: ReadonlyMap<string, number>,
   ): Promise<string[]> {
     const next: string[] = [];
     for (const user of frontier) {
       const homeserver = homeserverOf.get(user) ?? null;
       if (homeserver === null) continue;
-      const { live, entries, coverage } = await store.readScope({ author: user, homeserver, group: scopeGroupId });
-      const known =
-        read.has(homeserver) ||
-        coverage.length > 0 ||
-        !isRestoreEpoch((await store.readHomeserverState(homeserver)).epoch);
-      const links = known
-        ? domain.linksOf(live, entries)
-        : [...before].flatMap(([member, at]) => (at === hop ? [member] : []));
-      for (const link of links) {
+      const { live, entries } = await store.readScope({ author: user, homeserver, group: scopeGroupId });
+      for (const link of domain.linksOf(live, entries)) {
         if (members.size >= options.maxUsers) return next;
         if (members.has(link) || skipped.has(link)) continue;
         members.set(link, hop);
@@ -487,9 +475,8 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
                 errors.push(error);
               }),
           );
-          const read = await readFull(ctx, homeserverOf);
-          const next =
-            hop < options.hops ? await nextHop(frontier, homeserverOf, read, members, hop + 1, skipped, before) : [];
+          await readFull(ctx, homeserverOf);
+          const next = hop < options.hops ? await nextHop(frontier, homeserverOf, members, hop + 1, skipped) : [];
           // Lookups go to the resolvers, not the homeservers: the next hop's run while this hop's activity is read.
           resolving = resolveAll(ctx, next);
           // Awaited at the next hop; when this one throws first, its rejection is dropped here.
