@@ -170,7 +170,7 @@ export interface Crawler {
    */
   visit(seed: string | null, visits: readonly Visit[]): Promise<void>;
   /**
-   * Extends the author's top contiguous coverage of the group backwards by up to `pages` pages of `sliceLimit`
+   * Extends the author's top contiguous coverage of the windowed group backwards by up to `pages` pages of `sliceLimit`
    * events. Without any coverage, as after a window that held none of the author's events, it starts at their newest
    * event.
    */

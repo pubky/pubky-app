@@ -1,3 +1,4 @@
+import type { PathGroup } from './domain.types';
 import { type Epoch, NO_EPOCH } from './epoch';
 import type { Coverage, Cursor, MergedRuns, RecordEntry, Run, RunMeta } from './indexer.types';
 import type { TimeSample } from './timeTable';
@@ -210,11 +211,22 @@ export interface ScopesExport<D> {
 }
 
 /**
+ * How a store is made. `needsFile`: the paths of the records whose file is still to fetch (`readUnfilled`), every path
+ * without it. `groups`: the domain's groups; a commit that would leave a scope of a `full` one with coverage that does
+ * not reach the stream start throws, so such a scope is either absent or whole up to its head.
+ */
+export interface StoreOptions {
+  needsFile?: (path: string) => boolean;
+  groups?: readonly PathGroup[];
+}
+
+/**
  * The indexer's persistent state. Every call is atomic: a failed call changes nothing. Values are copied on the
  * way in and out, so callers never share objects with the store. Runs are validated on the way in.
  *
  * A scope is stored merged: per path its winning entry, and its coverage. After any runs are applied, in any
- * order, `readScope` equals `mergeRuns` of those runs and `exportRuns` equals their `compactRuns`.
+ * order, `readScope` equals `mergeRuns` of those runs and `exportRuns` equals their `compactRuns`. A scope of a full
+ * group (`StoreOptions.groups`) has no coverage or one range from the stream start.
  */
 export interface IndexStore<D> {
   /** An empty scope reads as `mergeRuns([])`. */
@@ -249,7 +261,8 @@ export interface IndexStore<D> {
   /**
    * `stale` when an epoch of `readAt` no longer named its log, a cursor of `continues` left its scope's top range or
    * `readMembers` are no longer the stored members, so the batch changed nothing; else the stamp the commit gave the
-   * scopes it changed (`ScopesExport.stamps`), `null` when it changed none, and the scopes it removed whole.
+   * scopes it changed (`ScopesExport.stamps`), `null` when it changed none, and the scopes it removed whole. Throws,
+   * changing nothing, for an invalid batch or one that would leave a scope of a full group short of the stream start.
    */
   commit(batch: StoreBatch<D>): Promise<Committed>;
   /** A value the indexer keeps for itself, such as its writer id; `null` when never written. */

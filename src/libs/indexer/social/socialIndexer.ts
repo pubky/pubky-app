@@ -12,7 +12,7 @@ import type { TimeSample } from '../timeTable';
 import type { IndexerTransport } from '../transport.types';
 import { createNexusRouter, type NexusRequest, type NexusResponse, type NexusRouter } from './nexusRouter';
 import { createSocialQueries } from './queries/socialQueries';
-import { createSocialDomain, SOCIAL_ACTIVITY, SOCIAL_GRAPH, type SocialDomain } from './social.domain';
+import { createSocialDomain, SOCIAL_ACTIVITY, type SocialDomain } from './social.domain';
 import type { AuthorRecords, GroupHistory, Membership, SocialData, SocialTree } from './social.types';
 import { findViewMismatch, ViewMismatchError } from './social.verify';
 import {
@@ -141,8 +141,8 @@ export interface SocialIndexer {
    */
   setExcluded(users: Iterable<string>): void;
   /**
-   * Loads up to `pages` pages of the author's older history of the group, `SOCIAL_GRAPH` or `SOCIAL_ACTIVITY` whatever
-   * trees are read. Rate limited per author and group unless
+   * Loads up to `pages` pages of the author's older history of `SOCIAL_ACTIVITY`, whatever trees are read: the graph is
+   * always read whole. Rate limited per author and group unless
    * `force` (30 s). Resolves once the view holds the step, at once when the step committed
    * nothing; rejects when the step fails.
    */
@@ -745,7 +745,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     options?: { force?: boolean },
   ): Promise<BackfillOutcome> {
     const before = new Set(current.postsBy(author).map(({ postId }) => postId));
-    const stored = group === SOCIAL_ACTIVITY ? activityGroup : group === SOCIAL_GRAPH ? graphGroup : group;
+    const stored = group === SOCIAL_ACTIVITY ? activityGroup : group;
     const step = await runtime.backfill(author, stored, pages, options);
     // Changes reach the view debounced; a rebuild of its own makes the step visible before this resolves.
     if (step !== null && step.pages > 0) await requestRebuild([]);

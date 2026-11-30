@@ -11,6 +11,7 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - A record is served as live only inside the top contiguous range of its scope's coverage.
 - Coverage is claimed only from events read: a range reaches down to the lowest event a read returned, and further,
   to a user's stream start or the window's start, only once a read proves nothing lies between.
+- A scope of a full group is stored whole from the stream start or not at all: a commit that would break it throws.
 - A tombstone is never dropped by a merge, so a path deleted inside a range stays deleted when the range is read again.
 - Nothing is committed under an epoch that no longer names its homeserver's log: a restore voids every read made
   before it. A run read on from a stored range, up from its head or down from its tail, commits only while that cursor
@@ -39,9 +40,8 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - **Cursor**: a homeserver's event sequence number (`bigint`, a decimal string on the wire). Cursors of two
   homeservers never compare.
 - **Scope**: one author's paths of one **group** on one homeserver. A domain (`Domain`) names its groups, each with
-  path prefixes and a history: `full` groups (a profile, follows) are read whole, on from their head only while their
-  top range starts at the stream start, else from it again, as when a saved file held only their newest part; `window`
-  groups (posts, tags) from the window on, older history only through `backfill`.
+  path prefixes and a history: `full` groups (a profile, follows) are read whole, from the stream start or on from
+  their head; `window` groups (posts, tags) from the window on, older history only through `backfill`.
 - **Run**: the fold of one scope's events in a cursor range `(tail, head]`: per path the last event, a PUT as a
   record, a DEL as a tombstone. Per path the highest cursor wins; two entries at one cursor are the same event or the
   input is corrupt.
@@ -76,7 +76,7 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 | `holds`       | the live log has the mark's event at its cursor                                                                                                                    |
 | `refuted`     | another event sits there, or the author's newest event lies below the cursor: the log went back                                                                    |
 | `unanswered`  | the reads prove neither; the homeserver fails for the operation, nothing is dropped, and a saved file's runs under that mark stay out: the crawl reads it itself   |
-| `applied`     | a saved file's runs are in the store, but for those of a log they were not read from                                                                               |
+| `applied`     | a saved file's runs are in the store, but for those of a log they were not read from and of a full group joining nothing stored from the stream start              |
 | `refused`     | a saved file did not open or decode, contradicts the store, or every run was read from another log                                                                 |
 | `pending`     | a saved file could not be read, or its commit kept being overtaken; the next load tries it again                                                                   |
 | stale         | a commit read under an epoch that no longer names its log, so it changed nothing                                                                                   |
@@ -86,13 +86,13 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 ## Pieces
 
 - `merge.ts`, `run.ts`, `coverage.ts`, `cursor.ts`: the pure merge rule and its parts.
-- `store.types.ts`, `store.helpers.ts`, `memoryStore.ts`, `idbStore.ts`: the `IndexStore` and its two
-  implementations. An IndexedDB store's rows and the tabs' messages have a generation, part of every name `storeName`
-  gives: builds of two generations share no database, lock or channel, and a change of either, or of what a row means,
-  is a new generation. A database deleted or upgraded under a tab fails every later call of its store, never reopened
-  empty. Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable
-  files, homeserver states, members, each condition it was made on checked inside it. Each commit that changes a scope stamps it, and each entry it writes, higher than
-  any before. An IndexedDB store made with `needsFile` keeps the list of files to fetch as an index of its own.
+- `store.types.ts`, `store.helpers.ts`, `memoryStore.ts`, `idbStore.ts`: the `IndexStore` and its two implementations.
+  An IndexedDB store's rows and the tabs' messages have a generation, part of every name `storeName` gives: builds of
+  two generations share no database, lock or channel, and a change of either, or of what a row means, is a new
+  generation. A database deleted or upgraded under a tab fails every later call of its store, never reopened empty.
+  Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable files, homeserver
+  states, members, each condition it was made on checked inside it. Each commit that changes a scope stamps it, and each
+  entry it writes, higher than any before. An IndexedDB store keeps the files to fetch as an index of its own.
 - `crawler*.ts`: scope, user, leaf and backfill syncs, the window read, the fill, the restore check, all through
   `crawler.request.ts`, which retries a request three times (1 s doubling to 8 s), paces a route after a 429 (1 s
   doubling to 8 s, ended by a minute without one) and keeps a failure to its homeserver with backoff.
@@ -129,8 +129,8 @@ read.
 - `createIndexerRuntime({ transport, store, domain, now, schedule?, coordination?, options? })`: `IndexerRuntime`
   with `start(seed | null)`, `stop`, `pause`, `resume`, `refresh(users?)`, `ensureUser`, `ensureLeaf(leaf, kind?, at?)`,
   `backfill(author, group, pages, { force? })`, `setExcluded`, `onChange`, `status`, `onStatus`.
-- `createIdbStore(name)`, `createMemoryStore()`: stores; `storeName(prefix, account)` names an account's store and its
-  tabs. `createBrowserCoordination(apis, name)`, `browserApis()`: tabs.
+- `createIdbStore(name, options?)`, `createMemoryStore(options?)`: stores, given the domain's `groups` and `needsFile`;
+  `storeName(prefix, account)`: an account's store name; `createBrowserCoordination(apis, name)`, `browserApis()`: tabs.
 - `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256. Off unless passed.
 - Errors: `IndexerError` and `InvalidIndexInputError`, `HomeserverUnreachableError`, `RateLimitedError`,
   `IndexerAbortedError`, `IndexerNotStartedError`, `IndexFileLockedError`, `IndexFileLockLostError`.
@@ -193,20 +193,21 @@ new folder; a folder of another version is never read, written or deleted. A loa
 `hot` alone first, then the deltas, then fetches the packs four at a time. Planning a load (`savedIndex.plan.ts`) is
 pure: from the store's view, the files' marks and the verdicts, per homeserver, which runs apply and whether the store's
 own log goes; runs apply under the store's own epoch, and only the runs and member rows of the store's members, of the
-files' own members on a store that has none yet. Marks the store's log already holds need no verdict: its own, one below
+files' own members on a store that has none yet; of a full group only a run from the stream start or one joining what is
+stored from there, the crawl reading the rest. Marks the store's log already holds need no verdict: its own, one below
 it whose event the store holds, and for a homeserver never read, the mark the files give when they give one; when they
-give several, each is verified. A save writes the delta of what the writer's base lacks (`savedIndex.known.ts`). A fold,
-when the delta passes 48 KB, its oldest change is a day old or the folder has no `hot`, takes the WebDAV lock on `hot`
-(30 s, refreshed every 10 s while held, as every lock a fold takes), takes in `hot`, every other delta and the packs of
-a layout it replaces, or every pack listed when `hot` is gone, writes each pack whose authors changed under its own lock
-(all of them after a reshard or without `hot`), then `hot`, then deletes the packs of the replaced layout and deltas of
-writers silent for 30 days. A fold writes the store's members alone. A file is written only once its own parser reads it
-back. A pack the directory does not name stays: it holds nothing the named ones lack. A file the listing shows, or a
-`hot` the last load found, that reads 404 stops the fold, and a delta's generation is stored before the delta is
-written. A fold that cannot finish writes the delta instead and never overwrites a file it cannot read. Over the 200 MB
-budget each pack is trimmed to its share, data first, then windowed history, farthest hop first; the graph is never
-trimmed. Unsealed, the files are plain gzip under `/priv`: the homeserver's operator can read them and write runs every
-device of the user trusts.
+give several, each is verified. A save writes the delta of what the writer's base lacks (`savedIndex.known.ts`), less a
+head grown with no event. A fold, when the delta passes 48 KB, its oldest change is a day old or the folder has no
+`hot`, takes the WebDAV lock on `hot` (30 s, refreshed every 10 s while held, as every lock a fold takes), takes in
+`hot`, every other delta and the packs of a layout it replaces, or every pack listed when `hot` is gone, writes each
+pack whose authors changed under its own lock (all of them after a reshard or without `hot`), then `hot`, then deletes
+the packs of the replaced layout and deltas of writers silent for 30 days. A fold writes the store's members alone. A
+file is written only once its own parser reads it back. A pack the directory does not name stays: it holds nothing the
+named ones lack. A file the listing shows, or a `hot` the last load found, that reads 404 stops the fold, and a delta's
+generation is stored before the delta is written. A fold that cannot finish writes the delta instead and never
+overwrites a file it cannot read. Over the 200 MB budget each pack is trimmed to its share, data first, then windowed
+history, farthest hop first; the graph is never trimmed. Unsealed, the files are plain gzip under `/priv`: the
+homeserver's operator can read them and write runs every device of the user trusts.
 
 ## What it needs from a homeserver
 
@@ -215,9 +216,8 @@ device of the user trusts.
 - The event stream per user list: forward and reverse, `limit` up to 1000, at most 50 users, path prefixes, and each
   event's cursor, author, kind, path and content hash for a PUT (BLAKE3, base64, which the social domain checks).
 - Public file reads addressed to the homeserver itself (the app uses path-addressed storage, a simple GET), and the
-  user's own storage for the saved index: list, read, write, delete, and
-  WebDAV `LOCK`/`UNLOCK` (423 while held, 412 for a write whose lock expired, 405 without locks, then folds run
-  unlocked).
+  user's own storage for the saved index: list, read, write, delete, and WebDAV `LOCK`/`UNLOCK` (423 while held, 412
+  for a write whose lock expired, 405 without locks, then folds run unlocked).
 - A log that only grows: no event deleted, a later write of a path adds an event.
 
 ## Known limits
@@ -237,8 +237,8 @@ device of the user trusts.
   left, and a first lookup that gets a stale packet takes it.
 - A key that publishes no packet, such as a follow of a key nobody uses, counts as unresolved for good: answers over a
   scope that reaches one say `syncing`.
-- A saved file's runs under a mark no check proves stay out, and a fold then writes the folder without them: work lost,
-  which the crawl reads again where it can.
+- A saved file's runs under a mark no check proves, or of a full group above what is stored, stay out, and a fold then
+  writes the folder without them: work lost, which the crawl reads again where it can.
 - A `render` file that can never be its record is fetched once more by the fill before it leaves the list.
 - Records of a user's homeserver before a move stay stored unfetched: nothing evicts them.
 - A member who leaves is forgotten: one who comes back, as after a move to a homeserver that failed, is read again

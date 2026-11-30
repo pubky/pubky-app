@@ -7,9 +7,18 @@ import type { Run } from './indexer.types';
 import type { IndexFileModel } from './indexFile';
 import { mergeRuns } from './merge';
 import { type KnownScopes, withApplied } from './savedIndex.known';
-import { appliesTo, belowOwn, type LogPlan, marksOf, outcomeOf, planOf, toVerify } from './savedIndex.plan';
-import { markKey, scopeId, scopeOf } from './store.helpers';
-import type { HighWater, IndexStore, MarkVerdict, ReadAt, StoreBatch } from './store.types';
+import {
+  appliesTo,
+  belowOwn,
+  joiningRuns,
+  type LogPlan,
+  marksOf,
+  outcomeOf,
+  planOf,
+  toVerify,
+} from './savedIndex.plan';
+import { fullGroupsOf, markKey, scopeId, scopeOf } from './store.helpers';
+import type { HighWater, IndexStore, MarkVerdict, ReadAt, ScopeKey, StoreBatch } from './store.types';
 import type { TimeSample } from './timeTable';
 
 /** Microseconds per millisecond, the unit a domain dates a path in and the one a clock keeps. */
@@ -30,13 +39,15 @@ export interface Checks {
 export const newChecks = (): Checks => ({ live: new Map(), stored: new Map() });
 
 /**
- * What applying files did, by `FileOutcome`: the files applied and pending, and how many were refused; and what the
- * store changed, which it announced.
+ * What applying files did, by `FileOutcome`: the files applied and pending, and how many were refused; how many runs
+ * of full groups it left out as they joined nothing stored from the stream start (`joiningRuns`); and what the store
+ * changed, which it announced.
  */
 export interface Applied<D> {
   applied: IndexFileModel<D>[];
   refused: number;
   pending: IndexFileModel<D>[];
+  skipped: number;
   change: StoreChange;
 }
 
@@ -61,6 +72,8 @@ export interface ApplierParams<D> {
 
 /** Applies saved files to the store, per homeserver only the runs a plan (`savedIndex.plan.ts`) says were read live. */
 export function createApplier<D>({ store, domain, seed, now, verifyMark, announce }: ApplierParams<D>) {
+  const full = fullGroupsOf(domain.groups);
+
   /** `ask` once per homeserver, epoch and mark. */
   function once<T>(
     memo: Map<string, Promise<T>>,
@@ -135,6 +148,7 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark, announc
    * only the runs and member rows of the store's members, the seed included. A store with no members yet takes the
    * files' members, which its first scope sync replaces: what another device's file still names after this store's sync
    * dropped it never comes back. The batch is made on the members read, so a commit that changed them since refuses it.
+   * Of a full group only the runs that keep its scope whole go in (`joiningRuns`).
    */
   async function batchOf(models: readonly IndexFileModel<D>[], { plans, epochs }: Plans) {
     const fileMembers = new Map<string, number>();
@@ -144,12 +158,25 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark, announc
     const stored = await store.readScopeMembers(seed);
     const members = stored.size > 0 ? stored : fileMembers;
     const served = (user: string) => user === seed || members.has(user);
-    const kept = models.map((model) => ({
+    const live = models.map((model) => ({
       ...model,
       members: model.members.filter(({ user }) => served(user)),
       homeservers: model.homeservers.filter((row) => appliesTo(model, row.homeserver, plans)),
       runs: model.runs.filter((run) => appliesTo(model, run.homeserver, plans) && served(run.author)),
     }));
+    const candidates = live.flatMap(({ runs }) => runs);
+    const wholes = [...new Map(candidates.filter((run) => full.has(run.group)).map((run) => [scopeId(run), run]))];
+    const read = await store.exportScopes(
+      wholes.map(([, run]) => scopeOf(run)),
+      { runs: false },
+    );
+    // What a restore drops is no base to join.
+    const storedHead = (scope: ScopeKey) => {
+      const coverage = plans.get(scope.homeserver)?.restore ? undefined : read.coverage.get(scopeId(scope));
+      return coverage === undefined || coverage.length === 0 ? null : coverage[coverage.length - 1].head;
+    };
+    const joined = joiningRuns(candidates, full, storedHead);
+    const kept = live.map((model) => ({ ...model, runs: model.runs.filter((run) => joined.kept.has(run)) }));
     // Another device's resolutions, which the store takes as it takes a lookup's: only one signed later replaces. When
     // that device asked is on its own clock: never later than now here, so a clock running ahead holds no lookup back
     // past the time this store's own would.
@@ -173,6 +200,7 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark, announc
     const batch: StoreBatch<D> = {
       // A restore or a first read committed since the plan voids it.
       readAt: [...plans].map(([homeserver, { state }]): ReadAt => ({ homeserver, epoch: state.epoch })),
+      ...(joined.continues.length === 0 ? {} : { continues: joined.continues }),
       deleteHomeservers: [...plans].flatMap(([homeserver, { restore }]) =>
         restore ? [{ homeserver, epoch: epochs.get(homeserver) ?? NO_EPOCH }] : [],
       ),
@@ -195,21 +223,22 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark, announc
       ...(seeds.length > 0 ? { scopeMembers: [{ seed, members: fileMembers }] } : {}),
     };
     const scopes = [...new Map(kept.flatMap(({ runs }) => runs).map((run) => [scopeId(run), scopeOf(run)])).values()];
-    return { batch, kept, change: { scopes, seeds } };
+    return { batch, kept, skipped: candidates.length - joined.kept.size, change: { scopes, seeds } };
   }
 
   /**
-   * Merges files into the store in one commit, and plans again when the commit is stale, a restore, a first read or a
-   * change of the members having committed since the plan. Files that contradict each other or the store are tried one
-   * by one, each refused on its own. With `base`, each scope the commit changed is known to hold what the files
-   * brought: the entries the commit stamped, over the files' ranges. Each commit's change is announced as it lands.
+   * Merges files into the store in one commit, and plans again when the commit is stale, a restore, a first read, a
+   * change of the members or the loss of a range a run joins having committed since the plan. Files that contradict
+   * each other or the store are tried one by one, each refused on its own. With `base`, each scope the commit changed
+   * is known to hold what the files brought: the entries the commit stamped, over the ranges of the runs that went in.
+   * Each commit's change is announced as it lands.
    */
   async function applyFiles(
     models: readonly IndexFileModel<D>[],
     checks: Checks,
     base?: KnownScopes,
   ): Promise<Applied<D>> {
-    const none: Applied<D> = { applied: [], refused: 0, pending: [], change: { scopes: [], seeds: [] } };
+    const none: Applied<D> = { applied: [], refused: 0, pending: [], skipped: 0, change: { scopes: [], seeds: [] } };
     if (models.length === 0) return none;
     const homeservers = new Set(
       models.flatMap(({ homeservers: rows, runs }) => [
@@ -219,7 +248,7 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark, announc
     );
     for (let tries = 0; tries < PLANS; tries += 1) {
       const planned = await plansOf(models, homeservers, checks);
-      const { batch, kept, change } = await batchOf(models, planned);
+      const { batch, kept, skipped, change } = await batchOf(models, planned);
       let committed;
       try {
         committed = await store.commit(batch);
@@ -232,6 +261,7 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark, announc
           applied: outcomes.flatMap(({ applied }) => applied),
           refused: outcomes.reduce((sum, { refused }) => sum + refused, 0),
           pending: outcomes.flatMap(({ pending }) => pending),
+          skipped: outcomes.reduce((sum, outcome) => sum + outcome.skipped, 0),
           change: {
             scopes: outcomes.flatMap((outcome) => outcome.change.scopes),
             seeds: [...new Set(outcomes.flatMap((outcome) => outcome.change.seeds))],
@@ -262,6 +292,7 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark, announc
         applied: kept.filter((_, i) => outcomes[i] === 'applied'),
         refused: outcomes.filter((outcome) => outcome === 'refused').length,
         pending: [],
+        skipped,
         change: reported,
       };
     }

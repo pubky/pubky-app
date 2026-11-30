@@ -86,8 +86,10 @@ export const sameKnownScopes = (a: KnownScopes, b: KnownScopes): boolean =>
 
 /**
  * The runs of a scope, as read with `runs` and the stamps of their entries, that what is known lacks, each valid on
- * its own: per range all of it, or the part above the known head when only its top grew; then each entry stamped
- * since, such as data set on a record already shared, as the run of its one event. All of it under another epoch.
+ * its own: per range all of it, or the part above the known head when only its top grew and an event lies there; then
+ * each entry stamped since, such as data set on a record already shared, as the run of its one event. All of it under
+ * another epoch. A top that grew with no event only moves a head, which no reader needs: it reads on from the known
+ * head and finds nothing there either.
  */
 export function unknownRuns<D>(
   known: Known | undefined,
@@ -105,6 +107,7 @@ export function unknownRuns<D>(
     const below = inside.length === 1 && inside[0].tail === run.tail ? inside[0] : null;
     if (below !== null && below.head === run.head) continue;
     const from = below === null ? run.tail : below.head;
+    if (below !== null && !run.entries.some(({ cursor }) => cursor > from)) continue;
     out.push(
       from === run.tail ? run : { ...run, tail: from, entries: run.entries.filter(({ cursor }) => cursor > from) },
     );

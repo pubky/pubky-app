@@ -3,12 +3,15 @@ import type { Coverage, Cursor, Entry, MergedRuns, RecordEntry } from './indexer
 import type { BulkScopeReader } from './readScopes';
 import {
   applyRun,
+  assertFromStart,
   assertValidBatch,
   continuesTop,
   deletedState,
   emptyExport,
   ends,
   evictCoverage,
+  fullGroupsOf,
+  fullScopesOf,
   homeserverStateOf,
   laterVisit,
   membersCurrent,
@@ -30,6 +33,7 @@ import {
   type IndexStore,
   type ScopeKey,
   type StoreBatch,
+  type StoreOptions,
   type UnfilledRecord,
   type UserHomeserver,
   type Visit,
@@ -137,7 +141,7 @@ const unpackEntry = <D>(path: string, stored: StoredEntry<D>): Entry<D> => unpac
  * generations never share a database, a lock or a channel: a tab of an older build never writes rows a newer one
  * misreads. Nothing deletes an older generation's database: no check tells that no tab of an older build still uses it.
  */
-const STORE_GENERATION = 8;
+const STORE_GENERATION = 9;
 
 /** The name of `account`'s store under `prefix`: its database's, and the name its tabs' coordination takes. */
 export const storeName = (prefix: string, account: string, generation = STORE_GENERATION): string =>
@@ -160,11 +164,9 @@ export type IdbIndexStore<D> = IndexStore<D> &
  * Each scope gets a small integer id and its entries are keyed by that id then path, so a scope is one range of
  * the primary key and no entry row repeats the author, homeserver or group.
  */
-export function createIdbStore<D>(
-  databaseName: string,
-  options: { needsFile?: (path: string) => boolean } = {},
-): IdbIndexStore<D> {
+export function createIdbStore<D>(databaseName: string, options: StoreOptions = {}): IdbIndexStore<D> {
   const needsFile = options.needsFile ?? (() => true);
+  const full = fullGroupsOf(options.groups);
   // Opened once: a database deleted or upgraded under this tab closes the store for good, every call then rejecting,
   // rather than opening an empty one and going on as if nothing had been stored.
   const db = new Dexie(databaseName, { autoOpen: false });
@@ -382,6 +384,10 @@ export function createIdbStore<D>(
       );
       if (evictions.includes(true)) stamped = true;
       if (await applyChanges(copy, stamp)) stamped = true;
+      // A throw aborts the transaction: nothing of the batch lands.
+      const whole = fullScopesOf(copy, full);
+      const left = await Promise.all(whole.map(scopeRow));
+      whole.forEach((scope, i) => assertFromStart(scope, left[i]?.coverage ?? []));
       for (const { scope, path, cursor } of copy.unfillable ?? []) {
         const row = await scopeRow(scope);
         if (row !== undefined && (await unfilled.get([row.id, path]))?.[0] === cursor) {

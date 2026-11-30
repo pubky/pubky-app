@@ -73,6 +73,8 @@ function invalidatePostStreams({ kinds }: SocialChange): void {
 /** The paths whose records the index fetches a file for, in either tree: the store lists only those still to fetch. */
 const FILES_OF = createSocialDomain(legacySocialTree);
 const needsFile = (path: string) => FILES_OF.needsBody(path) !== null;
+/** The groups of the index read with the older tree or without: the store keeps each full one whole. */
+const groups = [...createSocialDomain().groups, ...FILES_OF.groups];
 
 /**
  * Keeps the account's muted users, and whoever the index reaches only through them, out of its answers. The local
@@ -113,8 +115,8 @@ export class IndexerService {
     if (this.running !== null && this.running.owner === owner) return;
     this.stop();
     // A visitor's tabs each load on their own, so each keeps its own store and evicts only from it.
-    const database = owner === null ? null : createIdbStore<SocialData>(databaseName(owner), { needsFile });
-    const store: IndexStore<SocialData> = database ?? createMemoryStore<SocialData>({ needsFile });
+    const database = owner === null ? null : createIdbStore<SocialData>(databaseName(owner), { needsFile, groups });
+    const store: IndexStore<SocialData> = database ?? createMemoryStore<SocialData>({ needsFile, groups });
     // Named as the database: tabs of two accounts, or of builds of two store generations, never hear each other.
     const coordination = owner === null ? null : createBrowserCoordination(browserApis(), databaseName(owner));
     // Authors who have not moved to social v1 yet are read from their older tree too; the app still writes v1 only.

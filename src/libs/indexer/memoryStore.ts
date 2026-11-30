@@ -1,12 +1,15 @@
 import type { Coverage, Cursor, Entry } from './indexer.types';
 import {
   applyRun,
+  assertFromStart,
   assertValidBatch,
   continuesTop,
   deletedState,
   emptyExport,
   ends,
   evictCoverage,
+  fullGroupsOf,
+  fullScopesOf,
   homeserverStateOf,
   laterVisit,
   membersCurrent,
@@ -27,6 +30,7 @@ import {
   type IndexStore,
   type ScopeKey,
   type StoreBatch,
+  type StoreOptions,
   type UnfilledRecord,
   type UserHomeserver,
   type Visit,
@@ -60,11 +64,11 @@ function journal() {
 
 /**
  * An `IndexStore` held in memory. Values go through `structuredClone` both ways, the same copy an IndexedDB
- * store makes, so payloads must be structured-cloneable here too. With `needsFile`, only the records whose path it
- * accepts are files to fetch (`readUnfilled`).
+ * store makes, so payloads must be structured-cloneable here too.
  */
-export function createMemoryStore<D>(options: { needsFile?: (path: string) => boolean } = {}): IndexStore<D> {
+export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> {
   const needsFile = options.needsFile ?? (() => true);
+  const full = fullGroupsOf(options.groups);
   // Per scope id: its winning entry per path, the stamp of the commit that wrote each, and its coverage. A scope with
   // entries always has coverage.
   const entries = new Map<string, Map<string, Entry<D>>>();
@@ -167,6 +171,8 @@ export function createMemoryStore<D>(options: { needsFile?: (path: string) => bo
         }
         writes.set(marked, path, cursor);
       }
+      for (const scope of fullScopesOf(copy, full))
+        assertFromStart(scope, coverage.get(scopeId(scope))?.coverage ?? []);
     } catch (error) {
       writes.rollback();
       throw error;

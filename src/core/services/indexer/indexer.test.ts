@@ -130,7 +130,7 @@ describe('IndexerService', () => {
     const name = storeName('pubky-index-', ALICE);
     expect(name).toMatch(/^pubky-index-\d+-alice-pubky$/);
     expect(createSocialIndexer).toHaveBeenCalledOnce();
-    expect(createIdbStore).toHaveBeenCalledWith(name, { needsFile: expect.any(Function) });
+    expect(createIdbStore).toHaveBeenCalledWith(name, { needsFile: expect.any(Function), groups: expect.any(Array) });
     expect(createSocialIndexer).toHaveBeenCalledWith(expect.objectContaining({ options: { savedIndex: true } }));
     // Its tabs' lock and channel take the database's name, so a build of another generation shares neither.
     expect(createBrowserCoordination).toHaveBeenCalledWith(null, name);

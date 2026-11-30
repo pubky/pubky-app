@@ -96,11 +96,12 @@ export interface SavedIndexParams<D> {
  */
 export type FileOutcome = 'applied' | 'refused' | 'pending';
 
-/** Per outcome, how many files had it. */
+/** Per outcome, how many files had it, and how many runs of full groups were left out (`joiningRuns`). */
 export interface LoadOutcome {
   applied: number;
   refused: number;
   pending: number;
+  skipped: number;
   change: StoreChange;
   /** When the newest file applied was written (ms), `null` when none was. */
   writtenAt: number | null;
@@ -250,12 +251,14 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         const applied: IndexFileModel<D>[] = [];
         let refused = 0;
         let pending = 0;
+        let skipped = 0;
         let change: StoreChange = { scopes: [], seeds: [] };
         for (const results of [[hot], reads]) {
           const outcome = await applyFiles(modelsOf(results), checks, base);
           applied.push(...outcome.applied);
           refused += outcome.refused;
           pending += outcome.pending.length;
+          skipped += outcome.skipped;
           change = {
             scopes: [
               ...new Map([...change.scopes, ...outcome.change.scopes].map((scope) => [scopeId(scope), scope])).values(),
@@ -275,7 +278,14 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
           ...(rebased ? { baseGen: state.gen, since: null, sent: {} } : {}),
         });
         if (hot !== FAILED) foldWanted = hot === 'missing';
-        return { applied: applied.length, refused: unread + refused, pending: pending + failed, change, writtenAt };
+        return {
+          applied: applied.length,
+          refused: unread + refused,
+          pending: pending + failed,
+          skipped,
+          change,
+          writtenAt,
+        };
       }),
 
     loadPacks: () =>
@@ -288,6 +298,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
           applied: 0,
           refused: 0,
           pending: 0,
+          skipped: 0,
           change: { scopes: [], seeds: [] },
           writtenAt: null,
         };
@@ -321,6 +332,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
               outcome.refused += applied.refused;
               outcome.applied += applied.applied.length;
               outcome.pending += applied.pending.length;
+              outcome.skipped += applied.skipped;
               // Only a version whose runs went in, or never will, is not fetched again.
               if (applied.pending.length === 0) packs[path] = at;
               if (applied.applied.length > 0) {

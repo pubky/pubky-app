@@ -1,7 +1,9 @@
+import { CURSOR_ZERO } from './cursor';
 import { NO_EPOCH } from './epoch';
+import type { Cursor, Run } from './indexer.types';
 import type { IndexFileModel } from './indexFile';
-import { isVerifiable, markKey } from './store.helpers';
-import type { HighWater, HomeserverState, MarkVerdict } from './store.types';
+import { isVerifiable, markKey, scopeId, scopeOf } from './store.helpers';
+import type { Continuation, HighWater, HomeserverState, MarkVerdict, ScopeKey } from './store.types';
 
 // Planning a load, as pure functions: which marks of the files a load verifies, and from the verdicts, per homeserver,
 // whose runs apply, which wait and whether the store's own log goes. Runs that apply go in under the store's own name
@@ -122,4 +124,37 @@ export function outcomeOf<D>(model: IndexFileModel<D>, plans: ReadonlyMap<string
   return parts.size === 0 || [...parts].some((homeserver) => appliesTo(model, homeserver, plans))
     ? 'applied'
     : 'refused';
+}
+
+/**
+ * Of the runs a load would apply, those it applies: every run of a windowed group, and of a full group, per scope in
+ * order of their tails, each that starts at the stream start or joins the stored range (`stored`, the head of a scope
+ * the store keeps) or a run kept before it. A run that joins the stored range continues it, so a commit after that
+ * range went refuses the batch. The rest, such as a delta's newest part of a graph whose older part is in a pack not
+ * landed, are left out: the crawl reads that scope from where the store holds it, or from the start.
+ */
+export function joiningRuns<D>(
+  runs: readonly Run<D>[],
+  full: ReadonlySet<string>,
+  stored: (scope: ScopeKey) => Cursor | null,
+): { kept: ReadonlySet<Run<D>>; continues: Continuation[] } {
+  const kept = new Set<Run<D>>();
+  const continues: Continuation[] = [];
+  const byScope = new Map<string, Run<D>[]>();
+  for (const run of runs) {
+    if (full.has(run.group)) byScope.set(scopeId(run), [...(byScope.get(scopeId(run)) ?? []), run]);
+    else kept.add(run);
+  }
+  for (const scoped of byScope.values()) {
+    const base = stored(scoped[0]);
+    let head = base;
+    for (const run of [...scoped].sort((a, b) => (a.tail < b.tail ? -1 : a.tail > b.tail ? 1 : 0))) {
+      const fromStart = run.tail === CURSOR_ZERO;
+      if (!fromStart && (head === null || run.tail > head)) continue;
+      kept.add(run);
+      if (!fromStart && base !== null && run.tail <= base) continues.push({ scope: scopeOf(run), at: run.tail });
+      if (head === null || run.head > head) head = run.head;
+    }
+  }
+  return { kept, continues };
 }

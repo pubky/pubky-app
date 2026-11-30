@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { NO_EPOCH } from './epoch';
+import type { Run } from './indexer.types';
 import type { IndexFileModel } from './indexFile';
-import { marksOf, outcomeOf, planOf, type StoreView, toVerify } from './savedIndex.plan';
+import { joiningRuns, marksOf, outcomeOf, planOf, type StoreView, toVerify } from './savedIndex.plan';
 import { markKey } from './store.helpers';
 import { EMPTY_HOMESERVER_STATE, type HighWater, type MarkVerdict } from './store.types';
 
@@ -194,5 +195,36 @@ describe('planning a load', () => {
     expect(
       [file(8), file(9), file(11), { ...file(8), homeservers: [] }].map((model) => outcomeOf(model, plans)),
     ).toEqual(['applied', 'refused', 'refused', 'applied']);
+  });
+});
+
+describe('joiningRuns', () => {
+  const run = (author: string, group: string, tail: number, head: number): Run<unknown> => ({
+    author,
+    homeserver: 'hs1',
+    group,
+    tail: BigInt(tail),
+    head: BigInt(head),
+    entries: [],
+  });
+
+  it('keeps of a full group only what reaches the stream start, continuing the stored range it joins', () => {
+    const runs = [
+      run('bob', 'graph', 25, 30),
+      run('bob', 'graph', 10, 20),
+      run('bob', 'graph', 20, 25),
+      run('bob', 'graph', 40, 50),
+      run('carol', 'graph', 3, 9),
+      run('carol', 'graph', 0, 2),
+      run('dave', 'graph', 0, 4),
+      run('dave', 'graph', 4, 8),
+      run('erin', 'posts', 7, 9),
+    ];
+    const stored = new Map([['bob', BigInt(12)]]);
+
+    const { kept, continues } = joiningRuns(runs, new Set(['graph']), ({ author }) => stored.get(author) ?? null);
+
+    expect(runs.filter((r) => kept.has(r))).toEqual([runs[0], runs[1], runs[2], runs[5], runs[6], runs[7], runs[8]]);
+    expect(continues).toEqual([{ scope: { author: 'bob', homeserver: 'hs1', group: 'graph' }, at: BigInt(10) }]);
   });
 });

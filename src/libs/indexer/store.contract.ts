@@ -12,6 +12,7 @@ import {
   type IndexStore,
   type ScopeKey,
   type StoreBatch,
+  type StoreOptions,
   type Visit,
 } from './store.types';
 
@@ -54,11 +55,6 @@ export const sortedScopes = (scopes: ScopeKey[]) => [...scopes].sort((a, b) => c
 export interface ContractOptions {
   /** Random histories the equivalence property checks. */
   seeds: number;
-}
-
-/** What a store is made with: the records it lists as files to fetch, all when absent. */
-export interface StoreOptions {
-  needsFile?: (path: string) => boolean;
 }
 
 /**
@@ -870,6 +866,36 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       await store.commit({ applyRuns: [runWith(0, 2, [bare('follow', 1), bare('tag', 2)])] });
 
       expect((await store.readUnfilled()).map(({ record }) => record.path)).toEqual(['tag']);
+    });
+
+    it('keeps every scope of a full group whole from the stream start, whatever the batch, and others as given', async () => {
+      const graph: ScopeKey = { ...META, group: 'graph' };
+      const store = fresh({
+        groups: [
+          { id: 'graph', paths: ['/f/'], history: 'full' },
+          { id: 'posts', paths: ['/p/'], history: 'window' },
+        ],
+      });
+      const refused = async (batch: StoreBatch<Payload>) => {
+        const before = await store.exportScopes([graph, META], { runs: true });
+        await expect(store.commit(batch)).rejects.toThrow(InvalidIndexInputError);
+        expect(await store.exportScopes([graph, META], { runs: true })).toEqual(before);
+      };
+
+      // Its newest part alone, with a windowed run that would apply on its own.
+      await refused({ applyRuns: [runOf(4, 10, graph), runOf(20, 30)] });
+      await store.commit({ applyRuns: [runOf(20, 30)] });
+      await store.commit({ applyRuns: [runOf(0, 10, graph)] });
+      // A gap above what is stored, or an eviction that would leave the newest part.
+      await refused({ applyRuns: [runOf(12, 15, graph)] });
+      await refused({ evictions: [{ scope: graph, cutoff: c(4) }] });
+      // A run from the stream start in the same batch fills what the eviction leaves.
+      await store.commit({ evictions: [{ scope: graph, cutoff: c(4) }], applyRuns: [runOf(0, 12, graph)] });
+      await store.commit({ applyRuns: [runOf(12, 15, graph)] });
+      await store.commit({ evictions: [{ scope: graph, cutoff: c(15) }] });
+
+      expect(await store.readCoverage(graph)).toEqual([]);
+      expect(await store.readCoverage(META)).toEqual([{ tail: c(20), head: c(30) }]);
     });
 
     it('keeps the resolution signed later, an older or equal one only moving the time it was asked', async () => {

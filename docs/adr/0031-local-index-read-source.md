@@ -134,8 +134,9 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   A file's runs of a homeserver apply only when that homeserver's live log still holds the event of the file's mark,
   the same check the crawl makes for a restore. A device applies only its own members' runs and a fold writes only
   those, so another device's stale file never brings back someone this device's sync dropped; a new device takes the
-  files' members until its first sync. A follow list a file holds only the newest part of, the rest in a pack not
-  landed yet, is read again from the start by the sync rather than waiting for the pack. The files are not encrypted: the library seals them with
+  files' members until its first sync. A store keeps a follow list whole from the start or not at all: a file's newest
+  part of one whose start the store lacks, the rest in a pack not landed yet, stays out, and the sync reads that list
+  itself. The files are not encrypted: the library seals them with
   `createIndexSealer` when given a key, and the app gives none. The SDK can deliver path-scoped content keys
   (`EncryptionKeys.deriveCryptoKeyForPath`) for scopes granted with the `e` action in a signed approval; sealing means
   requesting `e` on that path in every grant, keeping the key for the session, and passing the sealer to the indexer.

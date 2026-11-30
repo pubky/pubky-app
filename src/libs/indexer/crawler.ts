@@ -11,13 +11,13 @@ import {
 import {
   contextOf,
   type Counter,
+  fromHead,
   ONE,
   type OperationContext,
   readAtOf,
   readStateOf,
   StaleReadError,
   topTailOf,
-  whole,
 } from './crawler.context';
 import { createFill } from './crawler.fill';
 import { createRequests } from './crawler.request';
@@ -346,7 +346,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   /** Whether the full groups of the users were read whole. */
   function syncFull(ctx: OperationContext, homeserver: string, users: readonly string[]): Promise<boolean> {
     return onHomeserver(ctx, homeserver, async () => {
-      for (const group of fullGroups) await syncGroup(ctx, homeserver, group, users, whole);
+      for (const group of fullGroups) await syncGroup(ctx, homeserver, group, users, fromHead);
     });
   }
 
@@ -623,7 +623,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           const homeserver = homeserverOf.get(author) ?? null;
           if (homeserver === null || !readable.has(homeserver)) return;
           const leaf: PathGroup = { id: group, paths: [...paths], history: 'full' };
-          await onHomeserver(op, homeserver, () => syncGroup(op, homeserver, leaf, [author], whole));
+          await onHomeserver(op, homeserver, () => syncGroup(op, homeserver, leaf, [author], fromHead));
         }),
       );
     });
@@ -639,8 +639,9 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   }
 
   async function backfill(author: string, groupId: string, pages: number, signal?: AbortSignal) {
-    const group = domain.groups.find(({ id }) => id === groupId);
-    if (group === undefined) throw new InvalidIndexInputError(`unknown group ${groupId}`);
+    // A full group is read whole by every sync: nothing lies below what is stored of it.
+    const group = windowGroups.find(({ id }) => id === groupId);
+    if (group === undefined) throw new InvalidIndexInputError(`no windowed group ${groupId}`);
     const ctx = contextOf(signal);
     const homeserver = (await store.readUserHomeserver(author))?.homeserver ?? null;
     if (homeserver === null) return { tail: null, pages: 0, events: 0 };

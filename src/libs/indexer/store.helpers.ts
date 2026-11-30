@@ -1,5 +1,6 @@
 import { addRange } from './coverage';
 import { CURSOR_ZERO, isValidCursor } from './cursor';
+import type { PathGroup } from './domain.types';
 import { type Epoch, isEpoch } from './epoch';
 import { InvalidIndexInputError } from './indexer.errors';
 import type { Coverage, Cursor, Entry, MergedRuns, Range, RecordEntry, Run } from './indexer.types';
@@ -189,6 +190,28 @@ export const readsCurrent = (
   readAt: readonly ReadAt[] | undefined,
   current: (homeserver: string) => Readonly<HomeserverState>,
 ) => (readAt ?? []).every(({ homeserver, epoch }) => isLogName(current(homeserver), epoch));
+
+/** The ids of the groups with `full` history among `groups`. */
+export const fullGroupsOf = (groups: readonly PathGroup[] = []): ReadonlySet<string> =>
+  new Set(groups.filter(({ history }) => history === 'full').map(({ id }) => id));
+
+/** The scopes of full groups the batch's evictions and runs change, each once. */
+export function fullScopesOf<D>(batch: StoreBatch<D>, full: ReadonlySet<string>): ScopeKey[] {
+  const scopes = new Map<string, ScopeKey>();
+  for (const scope of [...(batch.evictions ?? []).map(({ scope }) => scope), ...(batch.applyRuns ?? [])]) {
+    if (full.has(scope.group)) scopes.set(scopeId(scope), scopeOf(scope));
+  }
+  return [...scopes.values()];
+}
+
+/**
+ * Throws unless the coverage a commit leaves a scope of a full group is none or one range from the stream start: a
+ * full group is trusted only whole, so a store never holds its newest part alone.
+ */
+export function assertFromStart(scope: ScopeKey, coverage: Coverage): void {
+  if (coverage.length === 0 || (coverage.length === 1 && coverage[0].tail === CURSOR_ZERO)) return;
+  throw new InvalidIndexInputError(`${scope.group} of ${scope.author} would not reach the stream start`);
+}
 
 /** Whether the cursor a run was read on from still lies in the scope's top range, given its coverage. */
 export function continuesTop(at: Cursor, coverage: Coverage): boolean {

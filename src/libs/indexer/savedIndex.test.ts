@@ -118,8 +118,8 @@ interface DeviceOptions {
 
 /** One device: its store, a crawler, and its saved index, made again by `restart` as a new session does. */
 function device(w: World, writer: string, options: DeviceOptions = {}) {
-  const store = options.store ?? createMemoryStore<Post>();
   const domain = options.domain ?? savedDomain;
+  const store = options.store ?? createMemoryStore<Post>({ groups: domain.groups });
   const crawler = createCrawler<Post>({
     transport: w.network,
     store,
@@ -2538,7 +2538,7 @@ describe('saved index and who is served', () => {
     return { w, a, b, users, limits };
   }
 
-  it('reads a graph whole whose older part waits in a pack, so no member reached through it leaves', async () => {
+  it('leaves out a delta’s newest part of a graph whose older part waits in a pack, so no member leaves', async () => {
     const { w, b, users, limits } = await graphInPackAndDelta();
     const evicted: ScopeKey[] = [];
     const inner = b.store.commit.bind(b.store);
@@ -2564,21 +2564,104 @@ describe('saved index and who is served', () => {
     expect(await servedAll(c.store, users)).toEqual(truthOf(w.network, users));
   });
 
-  it('reads a graph whole whose older part waits in a pack that never arrives', async () => {
-    const { w, users } = await graphInPackAndDelta();
+  const BOB_GRAPH: ScopeKey = { author: 'bob', homeserver: 'hs1', group: GRAPH };
+
+  /** Every scope the store's commits evict from now on. */
+  function evictionsOf(store: IndexStore<Post>): ScopeKey[] {
+    const evicted: ScopeKey[] = [];
+    const inner = store.commit.bind(store);
+    store.commit = async (batch) => {
+      evicted.push(...(batch.evictions ?? []).map(({ scope }) => scope));
+      return inner(batch);
+    };
+    return evicted;
+  }
+
+  /**
+   * bob follows 60 users, so his graph lives in a pack and not in `hot`; dave's, small, is in `hot`, his follow of carol
+   * the newest event of the graph group, above bob's last. After the fold dave
+   * follows erin and bob writes nothing. a syncs, the page of the batch {bob, dave} moving both heads, and writes a
+   * delta with dave's follow and, as a writer of an earlier build did, a run of bob's graph with no event that only
+   * moves its head.
+   */
+  async function dormantInPack() {
+    const w = world({ alice: 2, bob: 3, carol: 4 }, 60);
+    for (const user of ['dave', 'erin'])
+      w.network.addUser(user, 'hs1').putJson(user, postPath(HOUR_MS), { text: user });
+    w.network.put('alice', `${FOLLOWS}dave`);
+    // Above bob's last event: the fold's head of bob's graph lies past it.
+    w.network.put('dave', `${FOLLOWS}carol`);
+    const limits = { ...PACKED, hotMaxBytes: 1000, packSplitBytes: 100_000 };
+    const a = device(w, 'wa', { limits });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    const hot = await decoded(w.files, hotPath(FOLDER));
+    const inHot = (user: string) => hot.runs.some(({ author, group }) => author === user && group === GRAPH);
+    expect([inHot('bob'), inHot('dave')]).toEqual([false, true]);
+    const [{ head: folded }] = await a.store.readCoverage(BOB_GRAPH);
+    w.network.put('dave', `${FOLLOWS}erin`);
+    await a.sync();
+    const [{ head: moved }] = await a.store.readCoverage(BOB_GRAPH);
+    expect(moved).toBeGreaterThan(folded);
+    expect(await a.flush(false)).toBe('delta');
+    const path = deltaPath(FOLDER, 'wa');
+    const delta = await decoded(w.files, path);
+    const isBob = ({ author, group }: Run<Post>) => author === 'bob' && group === GRAPH;
+    // A head that moved with no event is not written any more.
+    expect(delta.runs.some(isBob)).toBe(false);
+    expect(delta.runs.some(({ author, group }) => author === 'dave' && group === GRAPH)).toBe(true);
+    const moves: Run<Post> = { ...BOB_GRAPH, tail: folded, head: moved, entries: [] };
+    await w.files.write(path, await encodeIndexFile({ ...delta, runs: [...delta.runs, moves] }));
+    const users = [...USERS, 'dave', 'erin', ...Array.from({ length: 60 }, (_, i) => `u${i}`)].sort();
+    return { w, users, limits };
+  }
+
+  it('reads a dormant graph whole whose older part waits in a pack, though a delta moved its head', async () => {
+    const { w, users, limits } = await dormantInPack();
+    const c = device(w, 'wc', { limits });
+    const evicted = evictionsOf(c.store);
+    const first = await c.loadFirst();
+
+    await c.sync();
+
+    expect(evicted).toEqual([]);
+    expect([...(await c.store.readScopeMembers('alice')).keys()].sort()).toEqual(users);
+    expect(await servedAll(c.store, users)).toEqual(truthOf(w.network, users));
+    expect(first.skipped).toBe(1);
+    // The pack lands after, and the fold that follows keeps everyone in the folder.
+    await c.loadPacks();
+    expect((await c.store.readCoverage(BOB_GRAPH)).map(({ tail }) => tail)).toEqual([CURSOR_ZERO]);
+    w.clock.now += 1;
+    expect(await c.flush()).toBe('folded');
+    expect((await decoded(w.files, hotPath(FOLDER))).members.map(({ user }) => user).sort()).toEqual(users);
+    const d = device(w, 'wd', { limits });
+    await d.load();
+    expect(await servedAll(d.store, users)).toEqual(truthOf(w.network, users));
+  });
+
+  it('reads a dormant graph whole whose older part waits in a pack that never arrives', async () => {
+    const { w, users, limits } = await dormantInPack();
     const files = w.files.with({
       read: async (path) => {
         if (path.includes('/p/')) throw new RateLimitedError('hs1');
         return w.files.read(path);
       },
     });
-    const c = device(w, 'wc', { files, limits: { ...PACKED, hotMaxBytes: 1000, packSplitBytes: 100_000 } });
+    const c = device(w, 'wc', { files, limits });
+    const evicted = evictionsOf(c.store);
     expect((await c.load()).packs.pending).toBeGreaterThan(0);
 
     await c.sync();
 
+    expect(evicted).toEqual([]);
     expect([...(await c.store.readScopeMembers('alice')).keys()].sort()).toEqual(users);
     expect(await servedAll(c.store, users)).toEqual(truthOf(w.network, users));
+    // The fold cannot read the pack and writes the delta instead, with all of bob's graph: none of it is known shared.
+    expect(await c.flush()).toBe('delta');
+    const sent = (await decoded(w.files, deltaPath(FOLDER, 'wc'))).runs.filter(
+      ({ author, group }) => author === 'bob' && group === GRAPH,
+    );
+    expect(sent.map(({ tail }) => tail)).toEqual([CURSOR_ZERO]);
   });
 
   it('announces what a fold’s take-in changed, a restore’s drop as forgotten', async () => {
