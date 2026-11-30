@@ -78,6 +78,26 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       expect(exported.coverage.get(id) ?? [], label).toEqual(mergeRuns(runs).coverage);
     }
 
+    it('drops a homeserver of many scopes and evicts scopes, one of them twice, in one commit', async () => {
+      const store = fresh();
+      const dropped = Array.from({ length: 40 }, (_, i): ScopeKey => ({ ...META, author: `a${i}`, homeserver: 'hs2' }));
+      const kept = [META, { ...META, author: 'bob' }];
+      await store.applyRuns([...dropped, ...kept].map((scope) => runWith(0, 10, [rec('a', 2), rec('b', 6)], scope)));
+
+      await store.commit({
+        deleteHomeservers: [{ homeserver: 'hs2', epoch: 'r1.a' }],
+        evictions: [
+          { scope: META, cutoff: c(6) },
+          { scope: META, cutoff: c(3) },
+          { scope: kept[1], cutoff: c(3) },
+        ],
+      });
+
+      expect(sortedScopes(await store.listScopes())).toEqual(sortedScopes(kept));
+      await expectScopeOf(store, META, evictBelow([runWith(0, 10, [rec('a', 2), rec('b', 6)])], c(6)));
+      await expectScopeOf(store, kept[1], evictBelow([runWith(0, 10, [rec('a', 2), rec('b', 6)], kept[1])], c(3)));
+    });
+
     it('reads nothing from an empty store', async () => {
       const store = fresh();
 

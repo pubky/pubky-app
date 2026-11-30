@@ -296,24 +296,34 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
       }
       const stamp = Number((await meta.get(STAMP_KEY))?.value ?? '0') + 1;
       let stamped = false;
+      // Every scope's requests go out together: a drop or an eviction of many scopes costs a few round trips.
       for (const { homeserver, epoch } of copy.deleteHomeservers ?? []) {
         const ids = await scopes.where('homeserver').equals(homeserver).primaryKeys();
-        for (const id of ids) await pathsOf(id).delete();
+        await Promise.all(ids.map((id) => pathsOf(id).delete()));
         await scopes.bulkDelete(ids);
         await homeserverStates.put({ homeserver, state: deletedState(await stateOfHomeserver(homeserver), epoch) });
         stamped = stamped || ids.length > 0;
       }
+      // A scope evicted twice in one batch is evicted once, at the higher cutoff, which forgets the same.
+      const cutoffs = new Map<string, { scope: ScopeKey; cutoff: Cursor }>();
       for (const { scope, cutoff } of copy.evictions ?? []) {
-        const row = await scopeRow(scope);
-        if (row === undefined) continue;
-        const evicted = (await entriesOf(row.id)).filter((entry) => entry.cursor <= cutoff);
-        await paths.bulkDelete(evicted.map((entry): PathKey => [row.id, entry.path]));
-        const kept = evictCoverage(row.coverage, cutoff);
-        if (evicted.length === 0 && sameCoverage(kept, row.coverage)) continue;
-        stamped = true;
-        if (kept.length === 0) await scopes.delete(row.id);
-        else await scopes.put({ ...row, coverage: kept, stamp });
+        const known = cutoffs.get(scopeId(scope));
+        if (known === undefined || cutoff > known.cutoff) cutoffs.set(scopeId(scope), { scope, cutoff });
       }
+      const evictions = await Promise.all(
+        [...cutoffs.values()].map(async ({ scope, cutoff }) => {
+          const row = await scopeRow(scope);
+          if (row === undefined) return false;
+          const evicted = (await entriesOf(row.id)).filter((entry) => entry.cursor <= cutoff);
+          await paths.bulkDelete(evicted.map((entry): PathKey => [row.id, entry.path]));
+          const kept = evictCoverage(row.coverage, cutoff);
+          if (evicted.length === 0 && sameCoverage(kept, row.coverage)) return false;
+          if (kept.length === 0) await scopes.delete(row.id);
+          else await scopes.put({ ...row, coverage: kept, stamp });
+          return true;
+        }),
+      );
+      if (evictions.includes(true)) stamped = true;
       if (await applyChanges(copy, stamp)) stamped = true;
       if (stamped) await meta.put({ key: STAMP_KEY, value: String(stamp) });
       await userHomeservers.bulkPut((copy.userHomeservers ?? []).map(({ user, value }) => ({ user, value })));
