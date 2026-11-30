@@ -58,7 +58,7 @@ import type { IndexFileLock, IndexFiles } from './transport.types';
 // A shared file changes only by a fold: lock it, read it, merge it into the local store, write the store's runs back
 // under the lock, unlock. Every file is a set of valid runs, so any set of files a reader finds merges into a truthful
 // index; a lock keeps work from being lost, never truth. Version 2 files, one per device at the folder's root, are
-// still read, and a fold takes them in and deletes them.
+// still read for their members, their marks naming no event, and a fold takes those in and deletes the files.
 
 const WRITER_KEY = 'savedIndex.writer';
 // Earlier states named shared heads, not stamps: read as none, which makes the next delta whole.

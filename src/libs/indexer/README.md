@@ -59,13 +59,14 @@ stamp, which `commit` returns: what changed since any moment is exact, wherever 
 use. `createIdbStore` keeps it in IndexedDB through Dexie, each `commit` in one read-write transaction.
 Entries are keyed by scope then path, so a scope is one range of the primary key, and a run reads and
 writes only the rows of its own paths. A commit sends its reads out together, the row of every scope it names and the
-rows of their paths, applies the batch to them and writes each changed row once, a slice of rows per turn: it costs
-the rows it changes, never a round trip per scope, and never holds the main thread for long. Payloads and cursors are stored by structured clone, so `D` must
+rows of their paths, applies the batch to them and writes each changed row once, a slice of rows per turn; a homeserver's deletion and the
+batch's evictions send the requests of all their scopes together too. So it costs the rows it changes, never a round
+trip per scope, and never holds the main thread for long. Payloads and cursors are stored by structured clone, so `D` must
 be structured-cloneable; cursors stay `bigint` and are never part of a key.
 
 ## Crawler
 
-The crawler is five files. `crawler.ts` composes the operations: the scope sync, the user and leaf syncs, `backfill`
+The crawler is six files. `crawler.types.ts` holds its types and options. `crawler.ts` composes the operations: the scope sync, the user and leaf syncs, `backfill`
 and the restore check. `crawler.request.ts` makes every request to a homeserver through the gate in
 `concurrency.ts`, and keeps a failure to its homeserver. `crawler.window.ts` reads the windowed groups newest first off
 the homeserver's clock (`timeTable.ts`) and commits them in slices. `crawler.fill.ts` keeps the records stored without
@@ -124,17 +125,25 @@ that checked the homeserver reads under that check's epoch, as any operation rea
 it runs, and a restore found meanwhile moved the epoch, so what it read is refused.
 
 The check asks whether the log still holds the event of the high-water mark, the newest event read from the
-homeserver: one stream read of the mark's author forward from just below its cursor, on the mark's path, limit 1. The
-log holds it when that read returns the event at the mark's cursor with its kind, path and, for a write, content hash. A
-homeserver's log only grows: it deletes no event, a later write of a path adds an event and keeps the old one, and a
-disabled user's events still stream. So a log that answers with another event or none went back, a restore or a
-rebuild, whatever its counter reached since, and a log that holds the event holds everything up to it as it was read.
-Every run stored lies at or below the mark, so a mark that holds vouches for everything stored. A mark an earlier
-release kept names no event: no check confirms it, and its homeserver is dropped and read again.
+homeserver: one stream read of the mark's author forward from just below its cursor, over the domain's paths and the
+mark's own, limit 1. The log holds it when that read returns the event at the mark's cursor with its kind, path and,
+for a write, content hash. A homeserver's log only grows: it deletes no event, a later write of a path adds an event
+and keeps the old one, and a disabled user's events still stream. Deleting a user's row deletes their events with it,
+but no route does that today. So the first event the read returns is the mark's when the log holds it, and another
+event there means the log went back, a restore or a rebuild, whatever its counter reached since. An answer with no
+event proves nothing: the stream ends after its last event as it ends on a database error, and a body cut short drops
+the event it cut, so nothing tells an empty answer from a complete one. Then a second read asks for the author's
+newest event (reverse, limit 1): one below the mark's cursor proves the log went back; anything else leaves the check
+unanswered, which fails the homeserver for the operation as an unanswered request does, and drops nothing. A log that
+holds the event holds everything up to it as it was read. Every run stored lies at or below the mark, so a mark that
+holds vouches for everything stored. A mark an earlier release kept names no event: no check confirms it, and its
+homeserver is dropped and read again, once, at the first sync after the upgrade.
 
 What the check cannot see: a rebuild that writes, at the mark's cursor, the same author, kind, path and content as the
 event that was there, which leaves the history below the mark unchecked; and a restore during an operation that passed
-its check, whose reads before and after it commit under that check until the next one. A restore to a point at or past
+its check, whose reads before and after it commit under that check until the next one. A restore that leaves the mark's
+author no event at all reads as unanswered: the homeserver fails each sync until that author writes again, which
+proves it. A restore to a point at or past
 the mark keeps the mark's event and everything below it, so what is stored stays valid, and stays. A homeserver that
 never reused a cursor after a restore would close the first, and one that named its log on every stream response, a
 name each restore changes, the second; until then this is the strongest check its stream allows.
@@ -371,8 +380,8 @@ version 2 files, writes each pack whose authors hold entries the packs lack, the
 needs any more. A sync moves every scope's head, so a range grown with no event in it waits for the next write of its
 pack. The members written are the seed's and those of every file taken in, so a follow made on another device after
 this one's scope sync stays in the folder. Deleted: packs of another `S`; the version 2 files it folded, which a device
-on an earlier release writes again at its next save, the next fold taking it in again at the cost of the packs of the
-authors it changed; and another writer's delta it folded once that writer has not written it for `writerExpiryMs`,
+on an earlier release writes again at its next save, the next fold taking in again only its members, since none of its
+runs apply (below); and another writer's delta it folded once that writer has not written it for `writerExpiryMs`,
 under the delta's lock and only while it is still the generation folded, so a writer that wakes meanwhile loses
 nothing. Its new base is what the files it wrote hold, as read for them, and what it took in of the rest; another
 writer rebases when it reads `hot` saying its latest generation is folded. A fold that cannot finish, whatever
@@ -386,9 +395,12 @@ Only the members' domain groups are written, so what the user opened on demand n
 (200 MB) each pack is trimmed to its share, data first, then windowed history, each oldest first and farthest hop
 first; the graph is never trimmed.
 
-At start the crawling tab reads `hot` and lists `d/` at once, then fetches the deltas: three requests for a feed at
-any size with one other device. It applies `hot` alone and reports it, so the view rebuilds from `hot`, then the
-deltas, once the checks of their marks below answer. The
+At start the crawling tab reads `hot` and lists `d/` at once, then fetches the deltas: three requests to the folder for
+a feed at any size with one other device, and the checks of the marks below, one stream read each. A new device checks
+none for `hot`, whose marks become its own, and one per delta and homeserver whose mark's event `hot` did not bring; a
+device that read the homeserver before checks each mark whose event it does not hold, and its own once with them, so
+`hot` waits for two checks per homeserver at most and none when it holds every mark's event. It applies `hot` alone and
+reports it, so the view rebuilds from `hot`, then the deltas, once their checks answer. The
 crawls wait for that load until it lands or `loadWaitMs` (3 s, a few healthy reads) passes, whichever comes first:
 with healthy files the first page needs no crawl, and a folder that hangs or fails delays the first sync by no more.
 Only a start's first sync waits: a load read again after a sync, as after a failed one, holds no crawl up, and the
@@ -403,7 +415,11 @@ names, its writer's clock reading, is not the one this store applied, so a write
 later pack. A sync that reads an author before their pack lands reads what the pack holds too; runs
 merge in any order, and a save waits for the packs. Without `hot` it reads the version 2 files,
 one per writer at the folder's root, which earlier releases wrote and still write while they run; those never see the
-new layout, whose names they do not read. Runs merge with what the store has, a record without data never erases a
+new layout, whose names they do not read. Their marks name no event, so they change no author's runs: a folder holding
+only version 2 files gives a new device the members and their homeservers, not a warm index, until a fold writes `hot`.
+Files of this version written before marks named an event are refused the same way, so after the upgrade a new device
+starts cold until a fold rewrites the packs, which the first fold does, the restore check having dropped its store's
+homeservers. Runs merge with what the store has, a record without data never erases a
 stored body at the same cursor, and each dated record goes into its homeserver's clock as if it had been read, so the
 window of the next sync is placed from the start.
 
@@ -412,14 +428,21 @@ committed while a save runs leaves the old runs under the old epoch and mark. Th
 a label: a name says which device first read a log, never that the log is still the one it read, since a restore to a
 point before a file's mark leaves the name and changes the log. So loading or folding, a file's runs of a homeserver
 apply only when the live log holds its mark (`Crawler.markHolds`, the restore check's read): its runs lie at or below
-the mark, so they were read from the live log. A mark the store holds itself needs no check here, the crawl checks it
-before it reads the homeserver, and nor does, for a homeserver never read, the highest mark the files give, which
-becomes the store's for that crawl to check; `hot` is applied alone first so that its mark is that one. Every other
-mark is checked, once per load, and with it the store's own, so what the store holds merges only into a log it was read
-from: when the store's does not hold, the store drops what it holds of the homeserver under a new name and takes the
-runs of the files whose marks hold. A file whose mark does not hold, or names no event, as those of version 2 files and
-of earlier files of this version do, was read from a log a restore replaced, and its runs of that homeserver are left
-out; a check that cannot be made leaves them out of this load. The names of the files whose runs apply join the store's
+the mark, so they were read from the live log. Two logs that hold the same event at a cursor hold the same events up to
+it, since a log only grows and a restore changes the event at every cursor it wrote again. So a mark the store's log
+holds needs no check here: the store's own, which the crawl checks before it reads the homeserver, and one below it
+whose event the store holds itself, as the entry of its path at its cursor. Nor does, for a homeserver never read, the
+highest mark the files give, which becomes the store's for that crawl to check; `hot` is applied alone first so that
+its mark is that one. A lower mark is never taken on the strength of a higher one that holds: another device saw it,
+in a log that is the same only if a check says so. Every other mark is checked, once per load with its packs and once
+per fold, and the store's own with them, so what the store holds merges only into a log it was read from: when the
+store's does not hold, the store drops what it holds of the homeserver under a new name and takes the runs of the
+files whose marks hold. An answer is about the log the store named when it was asked: answers are kept by that epoch,
+and the commit of the runs they let in states it, so a restore found in between refuses the commit, the plan after it
+asks again, and the files count as holding those runs under the names the plan read. A file whose mark does not hold,
+names no event or lies at the stream start, as those of version 2 files and of earlier files of this version do, was
+read from a log a restore replaced, and its runs of that homeserver are left out; a check that cannot be made, or comes
+back empty, leaves them out of this load. The names of the files whose runs apply join the store's
 (`joinEpochs`), and the order every device gives names (`epoch.ts`) picks which one files carry, the newest. Files that
 could not be read, such as an account's before its session is restored, are read again after the next scope sync, and
 so are those a check could not be made for, which the status counts as pending (`pendingFiles`) meanwhile. A file

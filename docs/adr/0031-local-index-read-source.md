@@ -35,7 +35,8 @@ default, today's behavior), `local`, or `local,nexus`. Without `nexus` the Nexus
   prepared) starts it when a session enters the auth store, which is after the migration gate and before the profile
   bootstrap, or as soon as a saved session starts restoring, so a reload reads what the account's index stored; it
   stops it when the session leaves, behind the gate or after a failed restore, and pauses it with the tab. Only the
-  saved index file needs the session: one that could not be read at start is read again after the next sync. Sign-out deletes its database
+  saved index needs the session: a file of its folder that could not be read at start, or whose mark could not be
+  checked, is read again after the next sync. Sign-out deletes its database
   next to the app's own. Without `local` among the sources, the coordinator only deletes, best effort, the database an
   earlier `local` deploy left for an account that signs in.
 - **Routing.** `queryNexus` asks the local index first when `local` is a source. A 200 returns its JSON; a 404 raises
@@ -113,20 +114,28 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
 - **Mutes.** The account's muted users go to `setExcluded` from a Dexie live query on the local muted stream, where a
   mute, its rollback and the homeserver poll all land.
 - **Saved index.** On for accounts: the devices of an account share one folder under `/priv/app.pubky/v1/index/`,
-  inside `SOCIAL_V1_APP_CAPABILITIES`, so another device starts warm: a `hot` file with the first screen (the whole
-  index while it fits in 1 MB), packs of about 256 KB by author hash past that, and one small delta per device
-  (library README). Shared files change only under the homeserver's WebDAV lock (`HomeserverService.lockOwned`, SDK
-  `storage.lock`), which staging and production list in `/info` as `webdav-locks`; every file is a set of valid runs,
-  so a lost lock or a closed tab loses work, never truth. The previous release's file per device is still read and is
-  folded in and deleted by the first write in the new layout. The files are not encrypted: the library seals them with
+  inside `SOCIAL_V1_APP_CAPABILITIES`, so another device starts warm. It holds `3/<group tag>/`, one per set of path
+  groups the index reads, with a `hot` file with the first screen (the whole index while it fits in 1 MB), packs of
+  about 256 KB by author hash past that, and one small delta per device (library README). Each device writes only its
+  delta; every write of a shared file is a fold, which holds the homeserver's WebDAV lock on `hot` throughout and
+  locks each pack it writes (`HomeserverService.lockOwned`, SDK `storage.lock`), which staging and production list in
+  `/info` as `webdav-locks`. Every file is a set of valid runs, so a lost lock or a closed tab loses work, never truth.
+  A file's runs of a homeserver apply only when that homeserver's live log still holds the event of the file's mark,
+  the same check the crawl makes for a restore. The previous release's file per device is still read, but its marks
+  name no event, so none of its runs apply: only its members and their homeservers carry over, and a fold deletes it.
+  Upgrading costs one cold start: a store an earlier release wrote keeps marks without an event, so its first sync
+  drops every homeserver and reads it again, and a saved file written before marks named an event is refused until a
+  fold writes it again. The files are not encrypted: the library seals them with
   `createIndexSealer` when given a key, and the app gives none. The SDK can deliver path-scoped content keys
   (`EncryptionKeys.deriveCryptoKeyForPath`) for scopes granted with the `e` action in a signed approval; sealing means
   requesting `e` on that path in every grant, keeping the key for the session, and passing the sealer to the indexer.
-- **Freshness stamp.** Local answers carry `asOf`, when the last scope sync ended. They still get no response start
+- **Freshness stamp.** Local answers carry `asOf`, the newest sync time known: this tab's or another tab's last scope
+  sync, the previous session's kept in the store, or the write time of a loaded saved file. They still get no response start
   stamp: the tag guards read a stamp as proof that the snapshot holds every event before it, and `asOf` is not that,
   since a homeserver that failed or backed off during the sync, and anything loaded on demand, can be older.
 - **Visibility.** With `local` among the sources the privacy settings page shows the index's live status (state,
-  users per hop, homeservers reached and failed, request counts, last sync, first sync, saved index) and a sync
+  users per hop, homeservers found and failed, request counts, last sync, first sync, saved index files loaded,
+  pending and ignored) and a sync
   button. Sidebar rankings and suggestions answered by the index (hot tags, active users, who to follow) carry an
   "In your network" hint, decided by the sources and the session rather than per response (`useLocalScopeHint`).
   Counts that range over reverse edges carry the same hint without changing layout: a tooltip on the number

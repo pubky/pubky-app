@@ -111,6 +111,8 @@ Signed out, opening a post or a profile contacts only the page's own origin, the
 the PKARR relays that resolve those homeservers.
 Beyond that, as the app is used:
 
+- signed in, the homeserver of every user in the account's network, two follows out, whose public event streams and
+  files the local index reads, and the account's own homeserver, where it writes the saved index folder under `/priv`;
 - the HTTP relay, for signing in with Pubky Ring;
 - Homegate, only while signing up;
 - an image an article hotlinks from another site.
