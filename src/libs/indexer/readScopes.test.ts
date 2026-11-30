@@ -12,7 +12,7 @@ describe('readScopesOf', () => {
 
   it('reads scope by scope, in order, from a store without a bulk read', async () => {
     const store = createMemoryStore<Payload>();
-    await store.applyRuns([runOf(0, 2), runOf(0, 3, other)]);
+    await store.commit({ applyRuns: [runOf(0, 2), runOf(0, 3, other)] });
     const readScope = vi.spyOn(store, 'readScope');
 
     const read = await readScopesOf(store, [other, META]);

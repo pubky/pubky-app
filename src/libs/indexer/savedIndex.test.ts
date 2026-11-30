@@ -706,14 +706,18 @@ describe('saved index folder', () => {
     });
     const a = device(w, 'wa', { files });
     await a.crawler.syncUsers(['alice', 'bob', 'carol']);
-    await a.store.writeScopeMembers(
-      'alice',
-      new Map([
-        ['alice', 0],
-        ['bob', 1],
-        ['carol', 2],
-      ]),
-    );
+    await a.store.commit({
+      scopeMembers: [
+        {
+          seed: 'alice',
+          members: new Map([
+            ['alice', 0],
+            ['bob', 1],
+            ['carol', 2],
+          ]),
+        },
+      ],
+    });
     w.clock.now += 1;
     expect(await a.flush()).toBe('folded');
 

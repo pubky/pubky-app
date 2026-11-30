@@ -158,9 +158,6 @@ export function createMemoryStore<D>(): IndexStore<D> {
 
   return {
     commit,
-    applyRuns: async (runs) => {
-      await commit({ applyRuns: runs });
-    },
     readScope: async (scope) => structuredClone(stateOf(scope)),
     readCoverage: async (scope) => structuredClone(coverage.get(scopeId(scope))?.coverage ?? []),
     exportRuns: async (scope) => structuredClone(runsOfScope(scope, stateOf(scope))),
@@ -182,13 +179,7 @@ export function createMemoryStore<D>(): IndexStore<D> {
       }
       return structuredClone(out);
     },
-    evictBelow: async (scope, cutoff) => {
-      await commit({ evictions: [{ scope, cutoff }] });
-    },
     listScopes: async () => [...coverage.values()].map(({ scope }) => scopeOf(scope)),
-    deleteHomeserver: async (homeserver, epoch) => {
-      await commit({ deleteHomeservers: [{ homeserver, epoch }] });
-    },
     readUserHomeserver: async (user) => structuredClone(userHomeservers.get(user) ?? null),
     readUserHomeservers: async (users) =>
       structuredClone(
@@ -199,17 +190,8 @@ export function createMemoryStore<D>(): IndexStore<D> {
           }),
         ),
       ),
-    writeUserHomeserver: async (user, value) => {
-      await commit({ userHomeservers: [{ user, value }] });
-    },
     readHomeserverState: async (homeserver) => structuredClone(homeserverStateOf(homeserverStates.get(homeserver))),
-    patchHomeserverState: async (homeserver, patch) => {
-      await commit({ homeserverStates: [{ homeserver, patch }] });
-    },
     readScopeMembers: async (seed) => new Map(scopeMembers.get(seed) ?? []),
-    writeScopeMembers: async (seed, members) => {
-      await commit({ scopeMembers: [{ seed, members }] });
-    },
     readMeta: async (key) => meta.get(key) ?? null,
     writeMeta: async (key, value) => {
       meta.set(key, value);

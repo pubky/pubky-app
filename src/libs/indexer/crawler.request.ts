@@ -159,7 +159,9 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
         const { failure } = await store.readHomeserverState(homeserver);
         const failures = (failure?.failures ?? 0) + 1;
         const delay = Math.min(BACKOFF_BASE_MS * 2 ** (failures - 1), BACKOFF_MAX_MS);
-        await store.patchHomeserverState(homeserver, { failure: { failures, retryAt: now() + delay } });
+        await store.commit({
+          homeserverStates: [{ homeserver, patch: { failure: { failures, retryAt: now() + delay } } }],
+        });
       }
       return false;
     }

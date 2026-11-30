@@ -548,7 +548,7 @@ describe('syncScope window', () => {
     expect((await served(store, 'alice', 'hs1', ACTIVITY)).size).toBeLessThan(12);
 
     const crawler = crawlerOf(network);
-    await store.patchHomeserverState('hs1', { failure: null });
+    await store.commit({ homeserverStates: [{ homeserver: 'hs1', patch: { failure: null } }] });
     await crawler.syncScope('alice');
     expect((await served(store, 'alice', 'hs1', ACTIVITY)).size).toBe(12);
     expect(await store.readCoverage(scope)).toEqual([{ tail: olds[2], head: top }]);
@@ -606,14 +606,16 @@ describe('syncScope coverage', () => {
     network.putJson('alice', postPath(35 * DAY_MS), { text: 'old' });
     const recent = network.putJson('alice', postPath(DAY_MS), { text: 'recent' });
     const scope = { author: 'alice', homeserver: 'hs1', group: ACTIVITY };
-    await store.applyRuns([
-      {
-        ...scope,
-        tail: CURSOR_ZERO,
-        head: ancientCursor,
-        entries: [{ kind: 'record', path: ancient, cursor: ancientCursor }],
-      },
-    ]);
+    await store.commit({
+      applyRuns: [
+        {
+          ...scope,
+          tail: CURSOR_ZERO,
+          head: ancientCursor,
+          entries: [{ kind: 'record', path: ancient, cursor: ancientCursor }],
+        },
+      ],
+    });
 
     await crawler.syncScope('alice');
     await crawler.syncScope('alice');

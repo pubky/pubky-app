@@ -9,10 +9,10 @@ const bare = (path: string, cursor: number) => ({ kind: 'record' as const, path,
 /** A store holding the batches of runs of META, and what is known once the first was applied. */
 async function sharedAfter(runs: Run<Payload>[][]) {
   const store = createMemoryStore<Payload>();
-  await store.patchHomeserverState('hs1', { epoch: 'c1.a' });
-  await store.applyRuns(runs[0]);
+  await store.commit({ homeserverStates: [{ homeserver: 'hs1', patch: { epoch: 'c1.a' } }] });
+  await store.commit({ applyRuns: runs[0] });
   const known = knownOf(await store.exportScopes([META], { runs: false }), META);
-  for (const more of runs.slice(1)) await store.applyRuns(more);
+  for (const more of runs.slice(1)) await store.commit({ applyRuns: more });
   const read = await store.exportScopes([META], { runs: true });
   return { store, known, read };
 }

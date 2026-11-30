@@ -302,7 +302,7 @@ describe('the restore check', () => {
     expect((await store.readHomeserverState('hs1')).epoch).toBe(state.epoch);
     expect(await everything(store)).toEqual(before);
     // Once the homeserver answers, the next sync reads on from what is stored.
-    await store.patchHomeserverState('hs1', { failure: null });
+    await store.commit({ homeserverStates: [{ homeserver: 'hs1', patch: { failure: null } }] });
     expect((await crawler.syncScope('alice')).failedHomeservers).toEqual([]);
     expect((await store.readHomeserverState('hs1')).epoch).toBe(state.epoch);
     expect((await served(store, 'u1', 'hs1', ACTIVITY)).has(kept)).toBe(true);

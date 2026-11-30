@@ -363,37 +363,19 @@ export function createIdbStore<D>(databaseName: string): IdbIndexStore<D> {
   // Reads need no copy: IndexedDB hands out a fresh structured clone on every read.
   return {
     commit,
-    applyRuns: async (runs) => {
-      await commit({ applyRuns: runs });
-    },
     readScope,
     readScopes,
     readCoverage: async (scope) => (await scopeRow(scope))?.coverage ?? [],
     exportRuns: async (scope) => runsOfScope(scope, await readScope(scope)),
     exportScopes,
-    evictBelow: async (scope, cutoff) => {
-      await commit({ evictions: [{ scope, cutoff }] });
-    },
     listScopes: async () => (await scopes.toArray()).map(scopeOf),
-    deleteHomeserver: async (homeserver, epoch) => {
-      await commit({ deleteHomeservers: [{ homeserver, epoch }] });
-    },
     readUserHomeserver: async (user) => (await userHomeservers.get(user))?.value ?? null,
     readUserHomeservers: async (users) => {
       const rows = await userHomeservers.bulkGet([...users]);
       return new Map(rows.flatMap((row) => (row === undefined ? [] : [[row.user, row.value]])));
     },
-    writeUserHomeserver: async (user, value) => {
-      await commit({ userHomeservers: [{ user, value }] });
-    },
     readHomeserverState: async (homeserver) => homeserverStateOf((await homeserverStates.get(homeserver))?.state),
-    patchHomeserverState: async (homeserver, patch) => {
-      await commit({ homeserverStates: [{ homeserver, patch }] });
-    },
     readScopeMembers: async (seed) => (await scopeMembers.get(seed))?.members ?? new Map<string, number>(),
-    writeScopeMembers: async (seed, members) => {
-      await commit({ scopeMembers: [{ seed, members }] });
-    },
     readMeta: async (key) => (await meta.get(key))?.value ?? null,
     writeMeta: async (key, value) => {
       await meta.put({ key, value });

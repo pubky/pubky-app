@@ -241,7 +241,7 @@ describe('syncScope newest first', () => {
     await crawler.syncScope('alice');
 
     const reversed = createMemoryStore<Post>();
-    await reversed.applyRuns(runs.map(({ run }) => run).reverse());
+    await reversed.commit({ applyRuns: runs.map(({ run }) => run).reverse() });
     for (const scope of await store.listScopes()) {
       expect(await reversed.readScope(scope)).toEqual(await store.readScope(scope));
       expect(await reversed.readCoverage(scope)).toEqual(await store.readCoverage(scope));

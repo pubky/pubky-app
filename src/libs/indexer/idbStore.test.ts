@@ -65,16 +65,16 @@ describe('createIdbStore', () => {
     const run = runWith(0, 10, [rec('a', 3), rec('b', 5), tomb('c', 7)]);
     const writes = countWrites();
 
-    await store.applyRuns([run]);
+    await store.commit({ applyRuns: [run] });
     expect(writes('paths')).toBe(3);
     expect(writes('scopes')).toBe(1);
 
-    await store.applyRuns([run]);
+    await store.commit({ applyRuns: [run] });
     expect(writes('paths')).toBe(3);
     expect(writes('scopes')).toBe(1);
 
     // Two runs of one scope in one commit write its row once; the second moves no coverage but writes an entry.
-    await store.applyRuns([runWith(10, 12, [rec('a', 11)]), runWith(0, 4, [rec('a', 2), tomb('d', 4)])]);
+    await store.commit({ applyRuns: [runWith(10, 12, [rec('a', 11)]), runWith(0, 4, [rec('a', 2), tomb('d', 4)])] });
     expect(writes('paths')).toBe(5);
     expect(writes('scopes')).toBe(2);
     expect([...(await store.readScope(META)).entries.keys()]).toEqual(['a', 'b', 'c', 'd']);
@@ -84,8 +84,8 @@ describe('createIdbStore', () => {
     const store = open(nextName());
     const authors = Array.from({ length: 10 }, (_, i) => `author${i}`);
     const cursorOf = (i: number, j: number) => c(i * 10 + j + 1);
-    await store.applyRuns(
-      authors.map((author, i) =>
+    await store.commit({
+      applyRuns: authors.map((author, i) =>
         runWith(
           0,
           100,
@@ -97,7 +97,7 @@ describe('createIdbStore', () => {
           { ...META, author },
         ),
       ),
-    );
+    });
     const writes = countWrites();
 
     const { stamp } = await store.commit({
@@ -120,7 +120,9 @@ describe('createIdbStore', () => {
   it('keys entries by scope id and path and stores each as a short tuple', async () => {
     const name = nextName();
     const store = open(name);
-    await store.applyRuns([runWith(0, 2, [rec('a', 1, 'h'), tomb('b', 2)]), runOf(0, 3, { ...META, author: 'bob' })]);
+    await store.commit({
+      applyRuns: [runWith(0, 2, [rec('a', 1, 'h'), tomb('b', 2)]), runOf(0, 3, { ...META, author: 'bob' })],
+    });
     store.close();
 
     const raw = new Dexie(name);
@@ -150,7 +152,7 @@ describe('createIdbStore', () => {
     const store = open(nextName());
     const other = { ...META, author: 'bob' };
     const missing = { ...META, group: 'graph' };
-    await store.applyRuns([runWith(0, 10, [rec('a', 4), tomb('b', 7)]), runOf(0, 3, other)]);
+    await store.commit({ applyRuns: [runWith(0, 10, [rec('a', 4), tomb('b', 7)]), runOf(0, 3, other)] });
     const asked = [other, missing, META, other];
     const each: MergedRuns<Payload>[] = [];
     for (const scope of asked) each.push(await store.readScope(scope));
@@ -240,7 +242,7 @@ describe('createIdbStore', () => {
   it('starts empty after destroy', async () => {
     const name = nextName();
     const first = open(name);
-    await first.applyRuns([runOf(0, 2)]);
+    await first.commit({ applyRuns: [runOf(0, 2)] });
     await first.destroy();
 
     expect(await open(name).listScopes()).toEqual([]);

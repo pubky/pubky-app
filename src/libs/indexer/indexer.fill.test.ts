@@ -115,21 +115,15 @@ function queuedStore(inner: IndexStore<Post>, schedule: Schedule) {
   const read = <A extends unknown[], R>(call: (...args: A) => Promise<R>) => queue(READ_MS, call);
   const commit = queue(COMMIT_MS, inner.commit);
   const store: IndexStore<Post> = {
-    applyRuns: queue(COMMIT_MS, inner.applyRuns),
     readScope: read(inner.readScope),
     readCoverage: read(inner.readCoverage),
     exportRuns: read(inner.exportRuns),
     exportScopes: read(inner.exportScopes),
-    evictBelow: queue(COMMIT_MS, inner.evictBelow),
     listScopes: read(inner.listScopes),
-    deleteHomeserver: queue(COMMIT_MS, inner.deleteHomeserver),
     readUserHomeserver: read(inner.readUserHomeserver),
     readUserHomeservers: read(inner.readUserHomeservers),
-    writeUserHomeserver: queue(COMMIT_MS, inner.writeUserHomeserver),
     readHomeserverState: read(inner.readHomeserverState),
-    patchHomeserverState: queue(COMMIT_MS, inner.patchHomeserverState),
     readScopeMembers: read(inner.readScopeMembers),
-    writeScopeMembers: queue(COMMIT_MS, inner.writeScopeMembers),
     readMeta: inner.readMeta === undefined ? undefined : read(inner.readMeta),
     writeMeta: inner.writeMeta === undefined ? undefined : queue(COMMIT_MS, inner.writeMeta),
     commit: async (batch) => {

@@ -188,7 +188,7 @@ describe('createSocialIndexer', () => {
     const { head } = coverage[coverage.length - 1];
 
     // A run that only moves the coverage: no answer changes, so no change is reported, yet the stamp moves.
-    await store.applyRuns([{ ...scope, tail: head, head: head + BigInt(1), entries: [] }]);
+    await store.commit({ applyRuns: [{ ...scope, tail: head, head: head + BigInt(1), entries: [] }] });
     counts.clear();
     indexer.setExcluded([]);
     await settle();

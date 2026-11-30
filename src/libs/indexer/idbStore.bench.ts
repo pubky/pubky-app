@@ -119,7 +119,7 @@ export async function benchIndexStore(
   for (let i = 0; i < perUser.length; i += perCommit) commits.push(perUser.slice(i, i + perCommit).flat());
   const scopes: ScopeKey[] = perUser.flat().map(({ author, homeserver, group }) => ({ author, homeserver, group }));
   const applyAll = async () => {
-    for (const runs of commits) await store.applyRuns(runs);
+    for (const runs of commits) await store.commit({ applyRuns: runs });
   };
 
   const bulkApplyMs = await elapsed(now, applyAll);
@@ -137,7 +137,7 @@ export async function benchIndexStore(
     head: cursor,
     entries: [{ kind: 'record', path: `${ROOT}posts/${fakeId(next())}/post.json`, cursor, data: payload(next()) }],
   };
-  const incrementalApplyMs = await elapsed(now, () => store.applyRuns([incremental]));
+  const incrementalApplyMs = await elapsed(now, () => store.commit({ applyRuns: [incremental] }));
 
   return {
     records: perUser.flat().reduce((sum, run) => sum + run.entries.length, 0),

@@ -82,7 +82,9 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       const store = fresh();
       const dropped = Array.from({ length: 40 }, (_, i): ScopeKey => ({ ...META, author: `a${i}`, homeserver: 'hs2' }));
       const kept = [META, { ...META, author: 'bob' }];
-      await store.applyRuns([...dropped, ...kept].map((scope) => runWith(0, 10, [rec('a', 2), rec('b', 6)], scope)));
+      await store.commit({
+        applyRuns: [...dropped, ...kept].map((scope) => runWith(0, 10, [rec('a', 2), rec('b', 6)], scope)),
+      });
 
       await store.commit({
         deleteHomeservers: [{ homeserver: 'hs2', epoch: 'r1.a' }],
@@ -112,8 +114,8 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       const store = fresh();
       const other: RunMeta = { ...META, group: 'graph' };
 
-      await store.applyRuns([runOf(0, 2), runOf(0, 1, other)]);
-      await store.applyRuns([runOf(2, 4)]);
+      await store.commit({ applyRuns: [runOf(0, 2), runOf(0, 1, other)] });
+      await store.commit({ applyRuns: [runOf(2, 4)] });
 
       await expectScopeOf(store, META, [runOf(0, 2), runOf(2, 4)]);
       expect(await store.exportRuns(META)).toEqual([runOf(0, 4)]);
@@ -126,7 +128,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       const other: RunMeta = { ...META, author: 'bob' };
       const missing: RunMeta = { ...META, group: 'graph' };
       const runs = [runWith(0, 10, [rec('a', 4), tomb('b', 7)]), runWith(20, 30, [rec('c', 25)])];
-      await store.applyRuns([...runs, runOf(0, 3, other)]);
+      await store.commit({ applyRuns: [...runs, runOf(0, 3, other)] });
 
       const read = await readScopesOf(store, [other, missing, META, other]);
 
@@ -150,7 +152,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         runWith(10, 20, [rec('a', 15), rec('b', 12)]),
       ];
 
-      await store.applyRuns(runs.slice(0, 2));
+      await store.commit({ applyRuns: runs.slice(0, 2) });
       const split = await store.readScope(META);
       expect(split.coverage).toEqual([
         { tail: c(0), head: c(10) },
@@ -160,7 +162,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       expect(await store.exportRuns(META)).toHaveLength(2);
       await expectScopeOf(store, META, runs.slice(0, 2));
 
-      await store.applyRuns(runs.slice(2));
+      await store.commit({ applyRuns: runs.slice(2) });
       const joined = await store.readScope(META);
       expect(joined.entries.get('a')).toEqual(tomb('a', 25));
       expect([...joined.live.keys()]).toEqual(['b', 'c']);
@@ -170,7 +172,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
     it('rejects a run that disagrees with a stored event, changing nothing', async () => {
       const store = fresh();
       const first = runWith(0, 10, [rec('a', 5, 'h1')]);
-      await store.applyRuns([first]);
+      await store.commit({ applyRuns: [first] });
 
       // The first run of the batch applies cleanly; the throw must undo it too.
       for (const conflicting of [tomb('a', 5), rec('a', 5, 'h2')]) {
@@ -183,7 +185,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       await expectScopeOf(store, META, [first]);
       expect(await store.readUserHomeserver('alice')).toBeNull();
 
-      await store.applyRuns([runWith(0, 10, [rec('a', 5)])]);
+      await store.commit({ applyRuns: [runWith(0, 10, [rec('a', 5)])] });
       await expectScopeOf(store, META, [first]);
     });
 
@@ -195,7 +197,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         { ...META, homeserver: 'hs2' },
         { ...META, group: 'graph' },
       ];
-      await store.applyRuns(scopes.map((scope, i) => runOf(0, i + 1, scope)));
+      await store.commit({ applyRuns: scopes.map((scope, i) => runOf(0, i + 1, scope)) });
 
       for (const [i, scope] of scopes.entries()) await expectScopeOf(store, scope, [runOf(0, i + 1, scope)]);
       expect(sortedScopes(await store.listScopes())).toEqual(sortedScopes(scopes));
@@ -204,9 +206,9 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
     it('deletes every scope of a homeserver only', async () => {
       const store = fresh();
       const elsewhere: RunMeta = { ...META, homeserver: 'hs2' };
-      await store.applyRuns([runOf(0, 2), runOf(0, 2, { ...META, author: 'bob' }), runOf(0, 3, elsewhere)]);
+      await store.commit({ applyRuns: [runOf(0, 2), runOf(0, 2, { ...META, author: 'bob' }), runOf(0, 3, elsewhere)] });
 
-      await store.deleteHomeserver('hs1', 'r5.a');
+      await store.commit({ deleteHomeservers: [{ homeserver: 'hs1', epoch: 'r5.a' }] });
 
       expect(await store.listScopes()).toEqual([elsewhere]);
       await expectScopeOf(store, META, []);
@@ -221,7 +223,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         runWith(0, 10, [bare('a', 4), tomb('b', 7), bare('d', 9)]),
         runWith(0, 3, [bare('a', 3)], elsewhere),
       ];
-      await store.applyRuns(runs);
+      await store.commit({ applyRuns: runs });
       const fill = (scope: RunMeta, path: string, cursor: number) => ({
         scope,
         path,
@@ -242,7 +244,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
 
       await expectScopeOf(store, META, [runs[0], runWith(3, 4, [rec('a', 4)])]);
       expect(sortedScopes(await store.listScopes())).toEqual(sortedScopes([META, elsewhere]));
-      await store.deleteHomeserver('hs2', 'r5.a');
+      await store.commit({ deleteHomeservers: [{ homeserver: 'hs2', epoch: 'r5.a' }] });
       await store.commit({ recordData: [fill(elsewhere, 'a', 3)] });
       expect(await store.listScopes()).toEqual([META]);
       await expect(store.commit({ recordData: [fill(META, 'a', -1)] })).rejects.toThrow(InvalidIndexInputError);
@@ -252,31 +254,33 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       const store = fresh();
       const other: RunMeta = { ...META, author: 'bob' };
       const runs = [runWith(0, 10, [rec('a', 4), tomb('b', 10)]), runWith(15, 30, [rec('a', 20), rec('c', 16)])];
-      await store.applyRuns([...runs, runOf(0, 3, other)]);
+      await store.commit({ applyRuns: [...runs, runOf(0, 3, other)] });
 
-      await store.evictBelow(META, c(16));
+      await store.commit({ evictions: [{ scope: META, cutoff: c(16) }] });
 
       const evicted = evictBelow(compactRuns(runs), c(16));
       expect(evicted).toEqual([runWith(16, 30, [rec('a', 20)])]);
       await expectScopeOf(store, META, evicted);
       await expectScopeOf(store, other, [runOf(0, 3, other)]);
 
-      await store.evictBelow(META, c(30));
+      await store.commit({ evictions: [{ scope: META, cutoff: c(30) }] });
       await expectScopeOf(store, META, []);
       expect(await store.listScopes()).toEqual([other]);
-      await expect(store.evictBelow(other, c(-1))).rejects.toThrow(InvalidIndexInputError);
+      await expect(store.commit({ evictions: [{ scope: other, cutoff: c(-1) }] })).rejects.toThrow(
+        InvalidIndexInputError,
+      );
       await expectScopeOf(store, other, [runOf(0, 3, other)]);
     });
 
     it('applies the same run twice without changing anything', async () => {
       const store = fresh();
       const runs = [runWith(0, 10, [rec('a', 4), tomb('b', 7)]), runWith(20, 30, [rec('b', 25)])];
-      await store.applyRuns(runs);
+      await store.commit({ applyRuns: runs });
       const scope = await store.readScope(META);
       const exported = await store.exportRuns(META);
 
-      await store.applyRuns(runs);
-      await store.applyRuns(exported);
+      await store.commit({ applyRuns: runs });
+      await store.commit({ applyRuns: exported });
 
       expect(await store.readScope(META)).toEqual(scope);
       expect(await store.exportRuns(META)).toEqual(exported);
@@ -285,7 +289,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
     it('copies runs on the way in and out', async () => {
       const store = fresh();
       const run = runWith(0, 2, [rec('a', 1), tomb('b', 2)]);
-      await store.applyRuns([run]);
+      await store.commit({ applyRuns: [run] });
 
       run.entries.length = 0;
       run.head = c(9);
@@ -306,9 +310,9 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       const user = { homeserver: 'hs1', resolvedAt: 5 };
       const highWater = mark(9, 'alice');
       const members = new Map([['alice', 0]]);
-      await store.writeUserHomeserver('alice', user);
-      await store.patchHomeserverState('hs1', { highWater });
-      await store.writeScopeMembers('alice', members);
+      await store.commit({ userHomeservers: [{ user: 'alice', value: user }] });
+      await store.commit({ homeserverStates: [{ homeserver: 'hs1', patch: { highWater } }] });
+      await store.commit({ scopeMembers: [{ seed: 'alice', members }] });
 
       user.resolvedAt = 6;
       highWater.cursor = c(10);
@@ -334,7 +338,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       const store = fresh();
 
       await expect(store.commit({ applyRuns: [runOf(0, 2), runOf(3, 3)] })).rejects.toThrow(InvalidIndexInputError);
-      await expect(store.applyRuns([runOf(0, 2), runWith(0, 2, [rec('a', 3)])])).rejects.toThrow(
+      await expect(store.commit({ applyRuns: [runOf(0, 2), runWith(0, 2, [rec('a', 3)])] })).rejects.toThrow(
         InvalidIndexInputError,
       );
       expect(await store.listScopes()).toEqual([]);
@@ -342,7 +346,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
 
     it('applies a commit whole or not at all', async () => {
       const store = fresh();
-      await store.applyRuns([runOf(0, 2)]);
+      await store.commit({ applyRuns: [runOf(0, 2)] });
       const batch: StoreBatch<Payload> = {
         deleteHomeservers: [{ homeserver: 'hs1', epoch: 'r5.a' }],
         userHomeservers: [{ user: 'alice', value: { homeserver: 'hs1', resolvedAt: 5 } }],
@@ -367,7 +371,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
 
     it('applies a commit in order: deletions, evictions, then runs', async () => {
       const store = fresh();
-      await store.applyRuns([runOf(0, 2)]);
+      await store.commit({ applyRuns: [runOf(0, 2)] });
 
       await store.commit({
         deleteHomeservers: [{ homeserver: 'hs1', epoch: 'r5.a' }],
@@ -405,9 +409,13 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
     it('keeps homeserver state fields a patch leaves out, per homeserver', async () => {
       const store = fresh();
 
-      await store.patchHomeserverState('hs1', { highWater: mark(9, 'alice') });
-      await store.patchHomeserverState('hs1', { failure: { failures: 1, retryAt: 60 } });
-      await store.patchHomeserverState('hs2', { failure: { failures: 2, retryAt: 70 } });
+      await store.commit({ homeserverStates: [{ homeserver: 'hs1', patch: { highWater: mark(9, 'alice') } }] });
+      await store.commit({
+        homeserverStates: [{ homeserver: 'hs1', patch: { failure: { failures: 1, retryAt: 60 } } }],
+      });
+      await store.commit({
+        homeserverStates: [{ homeserver: 'hs2', patch: { failure: { failures: 2, retryAt: 70 } } }],
+      });
       await store.commit({ homeserverStates: [{ homeserver: 'hs1', patch: { failure: null } }] });
 
       expect(await store.readHomeserverState('hs1')).toEqual({
@@ -423,7 +431,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
     it('only ever raises the high-water mark, whatever order the patches come in', async () => {
       const store = fresh();
 
-      await store.patchHomeserverState('hs1', { highWater: mark(9, 'alice') });
+      await store.commit({ homeserverStates: [{ homeserver: 'hs1', patch: { highWater: mark(9, 'alice') } }] });
       await store.commit({
         homeserverStates: [
           { homeserver: 'hs1', patch: { highWater: mark(4, 'bob') } },
@@ -432,19 +440,26 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       });
       expect((await store.readHomeserverState('hs1')).highWater).toEqual(mark(9, 'alice'));
 
-      await store.patchHomeserverState('hs1', { highWater: mark(12, 'bob') });
+      await store.commit({ homeserverStates: [{ homeserver: 'hs1', patch: { highWater: mark(12, 'bob') } }] });
       expect((await store.readHomeserverState('hs1')).highWater).toEqual(mark(12, 'bob'));
     });
 
     it('starts the epoch it names without a mark when it deletes a homeserver, keeping its failures', async () => {
       const store = fresh();
-      await store.applyRuns([runOf(0, 2), runOf(0, 3, { ...META, homeserver: 'hs2' })]);
-      await store.patchHomeserverState('hs1', {
-        highWater: mark(9, 'alice'),
-        failure: { failures: 1, retryAt: 60 },
+      await store.commit({ applyRuns: [runOf(0, 2), runOf(0, 3, { ...META, homeserver: 'hs2' })] });
+      await store.commit({
+        homeserverStates: [
+          {
+            homeserver: 'hs1',
+            patch: {
+              highWater: mark(9, 'alice'),
+              failure: { failures: 1, retryAt: 60 },
+            },
+          },
+        ],
       });
 
-      await store.deleteHomeserver('hs1', 'r5.a');
+      await store.commit({ deleteHomeservers: [{ homeserver: 'hs1', epoch: 'r5.a' }] });
       await store.commit({
         deleteHomeservers: [{ homeserver: 'hs1', epoch: 'r6.b' }],
         homeserverStates: [{ homeserver: 'hs1', patch: { highWater: mark(2, 'bob') } }],
@@ -463,8 +478,8 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
     it('changes nothing for a batch read under an epoch that is no longer current', async () => {
       const store = fresh();
       const hs2: RunMeta = { ...META, homeserver: 'hs2' };
-      await store.applyRuns([runOf(0, 2), runOf(0, 2, hs2)]);
-      await store.deleteHomeserver('hs1', 'r5.a');
+      await store.commit({ applyRuns: [runOf(0, 2), runOf(0, 2, hs2)] });
+      await store.commit({ deleteHomeservers: [{ homeserver: 'hs1', epoch: 'r5.a' }] });
       const stale: StoreBatch<Payload> = {
         readAt: [
           { homeserver: 'hs1', epoch: '' },
@@ -514,7 +529,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         };
       };
 
-      await store.applyRuns([runWith(10, 20, [bare('a', 12), rec('b', 15)])]);
+      await store.commit({ applyRuns: [runWith(10, 20, [bare('a', 12), rec('b', 15)])] });
       const first = await read();
       expect(first.written).toEqual(
         new Map([
@@ -525,8 +540,8 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       expect((await store.exportScopes([META], { runs: false })).stamps.get(scopeId(META))).toBe(first.stamp);
 
       // The same run again, another scope, data for a record no longer stored: nothing of the scope changes.
-      await store.applyRuns([runWith(10, 20, [bare('a', 12), rec('b', 15)])]);
-      await store.applyRuns([runOf(0, 3, other)]);
+      await store.commit({ applyRuns: [runWith(10, 20, [bare('a', 12), rec('b', 15)])] });
+      await store.commit({ applyRuns: [runOf(0, 3, other)] });
       await store.commit({ recordData: [{ scope: META, path: 'a', cursor: c(11), data: { n: 1 } }] });
       const still = await read();
       expect([still.stamp, still.written]).toEqual([first.stamp, first.written]);
@@ -544,17 +559,17 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       expect(filled.other).toBe(still.other);
 
       // Coverage alone moves it, below as above.
-      await store.applyRuns([runWith(5, 10, [])]);
+      await store.commit({ applyRuns: [runWith(5, 10, [])] });
       const below = await read();
       expect(below.stamp).toBeGreaterThan(filled.stamp);
       expect(below.written).toEqual(filled.written);
-      await store.evictBelow(META, c(12));
+      await store.commit({ evictions: [{ scope: META, cutoff: c(12) }] });
       const evicted = await read();
       expect(evicted.stamp).toBeGreaterThan(below.stamp);
       expect(evicted.written).toEqual(new Map([['b', first.stamp]]));
 
-      await store.deleteHomeserver('hs1', 'r5.a');
-      await store.applyRuns([runWith(10, 20, [rec('b', 15)])]);
+      await store.commit({ deleteHomeservers: [{ homeserver: 'hs1', epoch: 'r5.a' }] });
+      await store.commit({ applyRuns: [runWith(10, 20, [rec('b', 15)])] });
       const again = await read();
       expect(again.stamp).toBeGreaterThan(evicted.stamp);
       expect(again.written).toEqual(new Map([['b', again.stamp]]));
@@ -569,14 +584,18 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         writer,
       });
 
-      await store.patchHomeserverState('hs1', { clock: [sample(10, 1, 'alice'), sample(30, 3, 'bob')] });
+      await store.commit({
+        homeserverStates: [{ homeserver: 'hs1', patch: { clock: [sample(10, 1, 'alice'), sample(30, 3, 'bob')] } }],
+      });
       await store.commit({
         homeserverStates: [
           { homeserver: 'hs1', patch: { clock: [sample(20, 2, 'carol'), sample(25, 0, 'dave')] } },
           { homeserver: 'hs1', patch: { highWater: mark(30, 'bob') } },
         ],
       });
-      await store.patchHomeserverState('hs1', { failure: { failures: 1, retryAt: 60 } });
+      await store.commit({
+        homeserverStates: [{ homeserver: 'hs1', patch: { failure: { failures: 1, retryAt: 60 } } }],
+      });
 
       expect(await store.readHomeserverState('hs1')).toEqual({
         ...EMPTY_HOMESERVER_STATE,
@@ -585,29 +604,35 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         // The backdated sample breaks the order of the three others.
         clock: [sample(10, 1, 'alice'), sample(20, 2, 'carol'), sample(30, 3, 'bob')],
       });
-      await store.deleteHomeserver('hs1', 'r5.a');
+      await store.commit({ deleteHomeservers: [{ homeserver: 'hs1', epoch: 'r5.a' }] });
       expect((await store.readHomeserverState('hs1')).clock).toEqual([]);
     });
 
     it('names a homeserver never read once, and only a deletion names it again', async () => {
       const store = fresh();
-      await store.applyRuns([runOf(0, 2)]);
+      await store.commit({ applyRuns: [runOf(0, 2)] });
 
-      await store.patchHomeserverState('hs1', { epoch: 'c5.a' });
-      await store.patchHomeserverState('hs1', { epoch: 'c4.b' });
+      await store.commit({ homeserverStates: [{ homeserver: 'hs1', patch: { epoch: 'c5.a' } }] });
+      await store.commit({ homeserverStates: [{ homeserver: 'hs1', patch: { epoch: 'c4.b' } }] });
 
       expect((await store.readHomeserverState('hs1')).epoch).toBe('c5.a');
       await expectScopeOf(store, META, [runOf(0, 2)]);
-      await store.deleteHomeserver('hs1', 'r6.c');
-      await store.patchHomeserverState('hs1', { epoch: 'c4.b' });
+      await store.commit({ deleteHomeservers: [{ homeserver: 'hs1', epoch: 'r6.c' }] });
+      await store.commit({ homeserverStates: [{ homeserver: 'hs1', patch: { epoch: 'c4.b' } }] });
       expect((await store.readHomeserverState('hs1')).epoch).toBe('r6.c');
-      await expect(store.patchHomeserverState('hs1', { epoch: 'not one' })).rejects.toThrow(InvalidIndexInputError);
-      await expect(store.deleteHomeserver('hs1', '-1')).rejects.toThrow(InvalidIndexInputError);
+      await expect(
+        store.commit({ homeserverStates: [{ homeserver: 'hs1', patch: { epoch: 'not one' } }] }),
+      ).rejects.toThrow(InvalidIndexInputError);
+      await expect(store.commit({ deleteHomeservers: [{ homeserver: 'hs1', epoch: '-1' }] })).rejects.toThrow(
+        InvalidIndexInputError,
+      );
     });
 
     it('joins another name to a stored log, keeping its data, and reads under any of its names until a deletion', async () => {
       const store = fresh();
-      await store.patchHomeserverState('hs1', { epoch: 'c5.a', highWater: mark(2, 'alice') });
+      await store.commit({
+        homeserverStates: [{ homeserver: 'hs1', patch: { epoch: 'c5.a', highWater: mark(2, 'alice') } }],
+      });
       await store.commit({ readAt: [{ homeserver: 'hs1', epoch: 'c5.a' }], applyRuns: [runOf(0, 2)] });
 
       await store.commit({
@@ -630,7 +655,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       await store.commit({ joinEpochs: [{ homeserver: 'hs1', epoch: 'c4.b' }] });
       expect((await store.readHomeserverState('hs1')).aliases).toEqual(['c5.a']);
 
-      await store.deleteHomeserver('hs1', 'r7.c');
+      await store.commit({ deleteHomeservers: [{ homeserver: 'hs1', epoch: 'r7.c' }] });
       await store.commit({ readAt: [{ homeserver: 'hs1', epoch: 'c5.a' }], applyRuns: [runOf(0, 2)] });
       expect(await store.readHomeserverState('hs1')).toEqual({ ...EMPTY_HOMESERVER_STATE, epoch: 'r7.c' });
       await expectScopeOf(store, META, []);
@@ -651,8 +676,10 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       const hs2: RunMeta = { ...META, homeserver: 'hs2' };
       const missing: RunMeta = { ...META, author: 'bob' };
       const runs = [runWith(0, 10, [rec('a', 4), tomb('b', 7)]), runWith(20, 30, [rec('c', 25)])];
-      await store.applyRuns([...runs, runOf(0, 3, hs2)]);
-      await store.patchHomeserverState('hs1', { epoch: 'c5.a', highWater: mark(30, 'alice') });
+      await store.commit({ applyRuns: [...runs, runOf(0, 3, hs2)] });
+      await store.commit({
+        homeserverStates: [{ homeserver: 'hs1', patch: { epoch: 'c5.a', highWater: mark(30, 'alice') } }],
+      });
 
       const coverage = await store.exportScopes([META, hs2, missing], { runs: false });
       expect(coverage.homeservers).toEqual(
@@ -691,14 +718,18 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         userHomeservers: [{ user: 'bob', value: { homeserver: null, resolvedAt: 5 } }],
         scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }],
       });
-      await store.writeUserHomeserver('carol', { homeserver: 'hs2', resolvedAt: 6 });
-      await store.writeScopeMembers(
-        'alice',
-        new Map([
-          ['alice', 0],
-          ['bob', 1],
-        ]),
-      );
+      await store.commit({ userHomeservers: [{ user: 'carol', value: { homeserver: 'hs2', resolvedAt: 6 } }] });
+      await store.commit({
+        scopeMembers: [
+          {
+            seed: 'alice',
+            members: new Map([
+              ['alice', 0],
+              ['bob', 1],
+            ]),
+          },
+        ],
+      });
 
       expect(await store.readUserHomeserver('bob')).toEqual({ homeserver: null, resolvedAt: 5 });
       expect(await store.readUserHomeserver('carol')).toEqual({ homeserver: 'hs2', resolvedAt: 6 });
@@ -732,14 +763,14 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         const scopeOfRun = (run: Run<Payload>) => (run.author === other.author ? other : GENERATED_META);
 
         for (const run of shuffled(rng, [...cases[0].runs, ...cases[1].runs])) {
-          await store.applyRuns([run]);
+          await store.commit({ applyRuns: [run] });
           applied.get(scopeOfRun(run))?.push(run);
           for (const [scope, runs] of applied) await expectScopeOf(store, scope, runs, `seed ${seed}`);
         }
 
         const cutoff: Cursor = c(int(rng, 0, cases[0].history.n));
         const evicted = evictBelow(compactRuns(applied.get(GENERATED_META) ?? []), cutoff);
-        await store.evictBelow(GENERATED_META, cutoff);
+        await store.commit({ evictions: [{ scope: GENERATED_META, cutoff }] });
         await expectScopeOf(store, GENERATED_META, evicted, `seed ${seed} cutoff ${cutoff}`);
         await expectScopeOf(store, other, applied.get(other) ?? [], `seed ${seed}`);
       }

@@ -300,7 +300,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       if (!(error instanceof IndexerError)) throw error;
       return cached?.homeserver ?? null;
     }
-    await store.writeUserHomeserver(user, { homeserver, resolvedAt: now() });
+    await store.commit({ userHomeservers: [{ user, value: { homeserver, resolvedAt: now() } }] });
     return homeserver;
   }
 

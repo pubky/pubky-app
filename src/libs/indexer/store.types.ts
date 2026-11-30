@@ -163,8 +163,6 @@ export interface ScopesExport<D> {
  * order, `readScope` equals `mergeRuns` of those runs and `exportRuns` equals their `compactRuns`.
  */
 export interface IndexStore<D> {
-  /** Merges each run into its scope. Writes only the entries the run wins. */
-  applyRuns(runs: Run<D>[]): Promise<void>;
   /** An empty scope reads as `mergeRuns([])`. */
   readScope(scope: ScopeKey): Promise<MergedRuns<D>>;
   /** The scope's coverage alone, without loading its entries. */
@@ -176,23 +174,16 @@ export interface IndexStore<D> {
    * states, all in one read.
    */
   exportScopes(scopes: readonly ScopeKey[], options: { runs: boolean }): Promise<ScopesExport<D>>;
-  /** What the pure `evictBelow` makes of the scope's exported runs. */
-  evictBelow(scope: ScopeKey, cutoff: Cursor): Promise<void>;
   /** Every scope with coverage. */
   listScopes(): Promise<ScopeKey[]>;
-  /** The same as committing `deleteHomeservers: [{ homeserver, epoch }]`. */
-  deleteHomeserver(homeserver: string, epoch: Epoch): Promise<void>;
   /** `null` when the user was never resolved. */
   readUserHomeserver(user: string): Promise<UserHomeserver | null>;
   /** Each of the users ever resolved, in one read; a user never resolved is left out. */
   readUserHomeservers(users: readonly string[]): Promise<Map<string, UserHomeserver>>;
-  writeUserHomeserver(user: string, value: UserHomeserver): Promise<void>;
   /** `EMPTY_HOMESERVER_STATE` for a homeserver never written. */
   readHomeserverState(homeserver: string): Promise<HomeserverState>;
-  patchHomeserverState(homeserver: string, patch: HomeserverPatch): Promise<void>;
   /** An empty map for a seed never written. */
   readScopeMembers(seed: string): Promise<Map<string, number>>;
-  writeScopeMembers(seed: string, members: ReadonlyMap<string, number>): Promise<void>;
   /**
    * `refused` when an epoch of `readAt` no longer named its log, so the batch changed nothing; else the stamp the
    * commit gave the scopes it changed (`ScopesExport.stamps`), `null` when it changed none.

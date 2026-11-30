@@ -39,13 +39,13 @@ describe('records without data', () => {
 
   it('never lets a run without data erase a stored body, and lets a body fill a stored record', async () => {
     const kept = createMemoryStore<Body>();
-    await kept.applyRuns([run([record(3, FULL, { text: 'hi' })])]);
-    await kept.applyRuns([run([record(3, SHORT)])]);
+    await kept.commit({ applyRuns: [run([record(3, FULL, { text: 'hi' })])] });
+    await kept.commit({ applyRuns: [run([record(3, SHORT)])] });
     expect((await kept.readScope(META)).entries.get('p')).toEqual(record(3, FULL, { text: 'hi' }));
 
     const filled = createMemoryStore<Body>();
-    await filled.applyRuns([run([record(3, SHORT)])]);
-    await filled.applyRuns([run([record(3, FULL, { text: 'hi' })])]);
+    await filled.commit({ applyRuns: [run([record(3, SHORT)])] });
+    await filled.commit({ applyRuns: [run([record(3, FULL, { text: 'hi' })])] });
     expect((await filled.readScope(META)).entries.get('p')).toEqual(record(3, FULL, { text: 'hi' }));
   });
 
