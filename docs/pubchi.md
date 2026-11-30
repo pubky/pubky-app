@@ -93,6 +93,9 @@ Public graph/web context settings are visible in configuration; web context is o
 by default. The follower-history preference currently saves an opt-in only: this
 frontend has no snapshot writer or history card.
 
+New Synonym-hosted configurations use `kimi-k3.1-pro`. Existing configurations can
+keep `kimi-k3`. Reverting a model change restores the owner's previous selection.
+
 The current service accepts self-hosted OpenAI-compatible and Ollama model endpoints
 only on its exact loopback hosts. A URL such as `http://localhost:11434` is resolved
 from the **Pubchi service host**, not the user's browser or laptop. To use a locally

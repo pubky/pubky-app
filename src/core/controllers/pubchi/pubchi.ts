@@ -113,12 +113,11 @@ export class PubchiController {
 
   static async loadPubchi(): Promise<LoadedPubchi | undefined> {
     if (!isPubchiEnabled()) return undefined;
-    const ownerAtStart = useAuthStore.getState().currentUserPubky;
-    if (!ownerAtStart) return undefined;
-    const pubchi = await PubchiApplication.loadPubchi(ownerAtStart);
-    if (useAuthStore.getState().currentUserPubky === ownerAtStart) {
-      usePubchiStore.getState().setPubchi(pubchi, ownerAtStart);
-    }
+    const { currentUserPubky: owner, generation, isLoggingOut } = useAuthStore.getState();
+    if (!owner || isLoggingOut) return undefined;
+    const pubchi = await PubchiApplication.loadPubchi(owner);
+    if (!this.isSetupSessionCurrent(owner, generation)) return undefined;
+    usePubchiStore.getState().setPubchi(pubchi, owner);
     return pubchi;
   }
 
@@ -564,12 +563,20 @@ export class PubchiController {
     return PubchiApplication.reconcileActiveBinding(owner);
   }
 
+  private static isSetupSessionCurrent(owner: string, generation: string): boolean {
+    const auth = useAuthStore.getState();
+    return auth.currentUserPubky === owner && auth.generation === generation && !auth.isLoggingOut;
+  }
+
   static async ensureDeviceReady(): Promise<boolean> {
     if (!isPubchiEnabled()) return false;
-    const ownerAtStart = useAuthStore.getState().selectCurrentUserPubky();
-    const ready = await PubchiApplication.ensureDeviceReady(ownerAtStart);
-    if (ready) publishPubchiSync(ownerAtStart, 'devices-changed');
-    return ready;
+    const auth = useAuthStore.getState();
+    if (auth.isLoggingOut) return false;
+    const owner = auth.selectCurrentUserPubky();
+    const ready = await PubchiApplication.ensureDeviceReady(owner, auth.generation);
+    if (!ready || !this.isSetupSessionCurrent(owner, auth.generation)) return false;
+    publishPubchiSync(owner, 'devices-changed');
+    return true;
   }
 
   static async listDeviceKeys() {

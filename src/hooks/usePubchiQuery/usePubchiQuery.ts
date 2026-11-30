@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import type { PubchiQuerySuccess } from '@/application/pubchi/pubchi.types';
@@ -31,11 +31,17 @@ function isAbortError(error: unknown): boolean {
 export function usePubchiQuery() {
   const owner = useAuthStore((state) => state.currentUserPubky);
   const generation = useAuthStore((state) => state.generation);
+  const isLoggingOut = useAuthStore((state) => state.isLoggingOut);
   const addConversationTurn = usePubchiStore((state) => state.addConversationTurn);
   const abortRef = useRef<AbortController | null>(null);
   const inFlightRequestIdRef = useRef(0);
   const inFlightRequestKeyRef = useRef<string | null>(null);
   const requestIdRef = useRef(0);
+  const deviceSetupRef = useRef<{
+    isCurrent: () => boolean;
+    pending?: Promise<boolean>;
+    ready: boolean;
+  } | null>(null);
   const [signingAvailable, setSigningAvailable] = useState(false);
   const [pubchiAvailable, setPubchiAvailable] = useState<boolean | undefined>(undefined);
   const [setupLoading, setSetupLoading] = useState(false);
@@ -50,31 +56,59 @@ export function usePubchiQuery() {
     defaultValues: pubchiQueryFormDefaults,
   });
 
-  const setupDevice = async (): Promise<boolean> => {
+  const setupDevice = useCallback((): Promise<boolean> => {
+    const setup = deviceSetupRef.current;
+    if (!setup?.isCurrent()) return Promise.resolve(false);
+    if (setup.pending) return setup.pending;
     setSetupLoading(true);
-    try {
-      const pubchi = await PubchiController.loadPubchi();
-      const available = Boolean(pubchi?.verified);
-      setPubchiAvailable(available);
-      if (!available) {
-        setSigningAvailable(false);
+    const checkReadiness = async () => {
+      try {
+        const pubchi = await PubchiController.loadPubchi();
+        if (!setup.isCurrent()) return false;
+        const available = Boolean(pubchi?.verified);
+        setPubchiAvailable(available);
+        return available && (await PubchiController.ensureDeviceReady());
+      } catch {
         return false;
       }
-      const ready = await PubchiController.ensureDeviceReady();
+    };
+    setup.pending = checkReadiness().then((ready) => {
+      setup.pending = undefined;
+      if (!setup.isCurrent()) return false;
+      setup.ready = ready;
       setSigningAvailable(ready);
-      return ready;
-    } catch {
-      setSigningAvailable(false);
-      return false;
-    } finally {
       setSetupLoading(false);
-    }
-  };
+      return ready;
+    });
+    return setup.pending;
+  }, []);
 
   useEffect(() => {
-    if (!owner) return;
-    void setupDevice();
-  }, [owner]);
+    const setup = {
+      isCurrent: (): boolean => {
+        const auth = useAuthStore.getState();
+        return (
+          deviceSetupRef.current === setup &&
+          !!owner &&
+          !auth.isLoggingOut &&
+          auth.currentUserPubky === owner &&
+          auth.generation === generation
+        );
+      },
+      ready: false,
+    };
+    deviceSetupRef.current = setup;
+    setSigningAvailable(false);
+    setPubchiAvailable(undefined);
+    setSetupLoading(false);
+    setResult(undefined);
+    setErrorCode(undefined);
+    setCursorSource('none');
+    if (owner && !isLoggingOut) void setupDevice();
+    return () => {
+      deviceSetupRef.current = null;
+    };
+  }, [owner, generation, isLoggingOut, setupDevice]);
 
   useEffect(() => {
     if (!loading) {
@@ -82,7 +116,7 @@ export function usePubchiQuery() {
       return;
     }
     const startedAt = Date.now();
-    const timer = window.setInterval(() => setElapsedMs(Date.now() - startedAt), 50);
+    const timer = window.setInterval(() => setElapsedMs(Date.now() - startedAt), 250);
     return () => window.clearInterval(timer);
   }, [loading]);
 
@@ -108,7 +142,7 @@ export function usePubchiQuery() {
       inFlightRequestIdRef.current = 0;
       inFlightRequestKeyRef.current = null;
     };
-  }, [owner, generation]);
+  }, [owner, generation, isLoggingOut]);
 
   const submit = async (
     purpose: Phase0Purpose,
@@ -119,16 +153,14 @@ export function usePubchiQuery() {
       toast({ variant: 'error', title: 'PUBCHI_DISABLED', dismissButton: true });
       return false;
     }
-    if (!signingAvailable) {
-      setErrorCode(SIGNING_UNAVAILABLE);
-      return false;
-    }
+    const setup = deviceSetupRef.current;
+    const auth = useAuthStore.getState();
+    if (!setup?.isCurrent() || auth.currentUserPubky !== owner || auth.generation !== generation) return false;
     const submittedQuestion = form.getValues(QUERY_FORM_FIELDS.QUESTION);
     const requestGeneration = usePubchiStore.getState().conversationGeneration;
-    const authGeneration = useAuthStore.getState().generation;
     const requestKey = JSON.stringify({
       owner,
-      authGeneration,
+      authGeneration: generation,
       requestGeneration,
       question: submittedQuestion.trim(),
       purpose,
@@ -145,9 +177,8 @@ export function usePubchiQuery() {
     inFlightRequestKeyRef.current = requestKey;
     const isCurrent = () =>
       !controller.signal.aborted &&
+      setup.isCurrent() &&
       inFlightRequestIdRef.current === requestId &&
-      useAuthStore.getState().currentUserPubky === owner &&
-      useAuthStore.getState().generation === authGeneration &&
       usePubchiStore.getState().conversationGeneration === requestGeneration;
     setLoading(true);
     setErrorCode(undefined);
@@ -157,6 +188,12 @@ export function usePubchiQuery() {
         async (values) => {
           if (!isCurrent()) return;
           try {
+            const ready = setup.pending ? await setup.pending : setup.ready;
+            if (!isCurrent()) return;
+            if (!ready) {
+              setErrorCode(SIGNING_UNAVAILABLE);
+              return;
+            }
             const rawQuestion = values[QUERY_FORM_FIELDS.QUESTION];
             const remoteCursorAvailable = Boolean(
               owner &&
@@ -239,6 +276,7 @@ export function usePubchiQuery() {
           if (isCurrent()) document.getElementById(QUERY_FORM_FIELDS.QUESTION)?.focus();
         },
       )();
+      return ok && isCurrent();
     } finally {
       if (inFlightRequestIdRef.current === requestId) {
         inFlightRequestIdRef.current = 0;
@@ -247,7 +285,6 @@ export function usePubchiQuery() {
         setLoading(false);
       }
     }
-    return ok;
   };
 
   return {

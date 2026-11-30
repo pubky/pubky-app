@@ -153,7 +153,7 @@ describe('PubchiController', () => {
     expect(message).not.toHaveProperty('phrase');
   });
 
-  it('does not repopulate Pubchi after the owner changes during load', async () => {
+  it.each(['owner', 'session'])('discards a Pubchi lookup after the %s changes', async (changed) => {
     setPubchiEnv('true', 'https://pubchi.example.com');
     let resolveLoad!: (value: {
       bot: string;
@@ -168,13 +168,27 @@ describe('PubchiController', () => {
       }),
     );
     const loading = PubchiController.loadPubchi();
-    currentOwner = null;
+    if (changed === 'owner') currentOwner = null;
+    else vi.spyOn(useAuthStore, 'getState').mockReturnValue({ ...useAuthStore.getState(), generation: 'next-session' });
     resolveLoad({ bot: BOT, displayName: 'Old', createdAt: 1, backupConfirmedAt: null, verified: true });
 
-    await loading;
+    await expect(loading).resolves.toBeUndefined();
 
     expect(usePubchiStore.getState().pubchi).toBeUndefined();
     expect(usePubchiStore.getState().ownerPubky).toBeNull();
+  });
+
+  it('does not announce a device prepared by a replaced session of the same owner', async () => {
+    setPubchiEnv('true', 'https://pubchi.example.com');
+    const setup = Promise.withResolvers<boolean>();
+    vi.spyOn(PubchiApplication, 'ensureDeviceReady').mockReturnValue(setup.promise);
+    const ready = PubchiController.ensureDeviceReady();
+
+    vi.spyOn(useAuthStore, 'getState').mockReturnValue({ ...useAuthStore.getState(), generation: 'next-session' });
+    setup.resolve(true);
+
+    await expect(ready).resolves.toBe(false);
+    expect(RecordingBroadcastChannel.messages).toHaveLength(0);
   });
 
   it('passes an explicitly discovered binding bot to the application', async () => {

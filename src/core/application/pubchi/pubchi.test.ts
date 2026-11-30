@@ -797,10 +797,13 @@ describe('PubchiApplication', () => {
     });
 
     await expect(
-      Promise.all([PubchiApplication.ensureDeviceReady(OWNER), PubchiApplication.ensureDeviceReady(OWNER)]),
+      Promise.all([
+        PubchiApplication.ensureDeviceReady(OWNER, 'session'),
+        PubchiApplication.ensureDeviceReady(OWNER, 'session'),
+      ]),
     ).resolves.toEqual([true, true]);
     expect(loadDeviceSpy).toHaveBeenCalledOnce();
-    await expect(PubchiApplication.ensureDeviceReady(OWNER)).resolves.toBe(true);
+    await expect(PubchiApplication.ensureDeviceReady(OWNER, 'session')).resolves.toBe(true);
 
     const delegationPuts = requestSpy.mock.calls.filter(
       ([input]) => input.method === HttpMethod.PUT && String(input.url) === delegationUri(OWNER, device.signer),
@@ -817,6 +820,21 @@ describe('PubchiApplication', () => {
       expect.objectContaining({ owner: OWNER, bot: BOT, status: 'active' }),
       expect.any(Function),
     );
+  });
+
+  it('starts a fresh device check when the same owner signs in again during setup', async () => {
+    const oldRead = Promise.withResolvers<string>();
+    const lookup = vi
+      .spyOn(HomeserverService, 'requestRawText')
+      .mockReturnValueOnce(oldRead.promise)
+      .mockRejectedValue(notFoundError());
+
+    const first = PubchiApplication.ensureDeviceReady(OWNER, 'first-session');
+    const second = PubchiApplication.ensureDeviceReady(OWNER, 'second-session');
+    oldRead.reject(notFoundError());
+    await Promise.all([first, second]);
+
+    expect(lookup).toHaveBeenCalledTimes(2);
   });
 
   it('does not mint or publish when the session does not cover Pubchi', async () => {
@@ -849,7 +867,7 @@ describe('PubchiApplication', () => {
       };
     });
 
-    await expect(PubchiApplication.ensureDeviceReady(OWNER)).resolves.toBe(false);
+    await expect(PubchiApplication.ensureDeviceReady(OWNER, 'session')).resolves.toBe(false);
 
     expect(mintSpy).not.toHaveBeenCalled();
     expect(HomeserverService.request).not.toHaveBeenCalledWith(expect.objectContaining({ method: HttpMethod.PUT }));
@@ -889,7 +907,7 @@ describe('PubchiApplication', () => {
       return undefined;
     });
 
-    await expect(PubchiApplication.ensureDeviceReady(OWNER)).resolves.toBe(false);
+    await expect(PubchiApplication.ensureDeviceReady(OWNER, 'session')).resolves.toBe(false);
     expect(HomeserverService.request).not.toHaveBeenCalledWith(
       expect.objectContaining({ method: HttpMethod.PUT, url: delegationUri(OWNER, device.signer) }),
     );
@@ -933,7 +951,7 @@ describe('PubchiApplication', () => {
       return undefined;
     });
 
-    await expect(PubchiApplication.ensureDeviceReady(OWNER)).resolves.toBe(true);
+    await expect(PubchiApplication.ensureDeviceReady(OWNER, 'session')).resolves.toBe(true);
     expect(requestSpy.mock.calls.filter(([input]) => input.method === HttpMethod.PUT)).toHaveLength(1);
   });
 
@@ -941,7 +959,7 @@ describe('PubchiApplication', () => {
     const mintSpy = vi.spyOn(deviceKey, 'loadOrGenerateDeviceKey');
     vi.spyOn(HomeserverService, 'request').mockRejectedValue(notFoundError());
 
-    await expect(PubchiApplication.ensureDeviceReady(OWNER)).resolves.toBe(false);
+    await expect(PubchiApplication.ensureDeviceReady(OWNER, 'session')).resolves.toBe(false);
 
     expect(mintSpy).not.toHaveBeenCalled();
   });
@@ -1587,64 +1605,70 @@ describe('PubchiApplication', () => {
     expect(readPendingDelegationDeletes()).toEqual([]);
   });
 
-  it('merges config fields and verifies the read-back', async () => {
-    const config = {
-      schema: 'pubchi-config',
-      version: 1,
-      bot: BOT,
-      owner: OWNER,
-      updated_at: 1,
-      display_name: 'Existing name',
-      tier: 'read-only',
-      language: 'en',
-      summary: { length: 'short', include_sources: true, include_disagreement: true },
-      interests: { topics: [], excluded_topics: [] },
-      proactive: { enabled: false, max_suggestions_per_day: 1, quiet_hours_utc: { start: 22, end: 7 } },
-      follower_history_opt_in: false,
-      brain: {
-        adapter: 'vercel-ai',
-        execution: 'synonym-hosted',
-        provider_id: 'moonshot',
-        model_id: 'kimi-k3',
-        endpoint: null,
-        send_public_graph_context: true,
-        send_public_web_context: false,
-      },
-    } as const;
-    const request = vi.mocked(HomeserverService.request);
-    request.mockReset();
-    const bot = {
-      schema: 'pubchi-bot',
-      version: 1,
-      bot: BOT,
-      owner: OWNER,
-      display_name: 'Existing name',
-      created_at: 1,
-      backup_confirmed_at: null,
-      homeserver_account: null,
-      key_generation: 1,
-    };
-    let configReads = 0;
-    request.mockImplementation(async ({ method, url }) => {
-      if (method === HttpMethod.GET && url.endsWith('/config.json')) {
-        configReads += 1;
-        return configReads === 1
-          ? config
-          : { ...config, summary: { ...config.summary, length: 'long' }, updated_at: Math.floor(Date.now() / 1000) };
-      }
-      if (method === HttpMethod.GET && url.endsWith('/bot.json')) return bot;
-      if (method === HttpMethod.GET) return config;
-      return undefined;
-    });
+  it.each([
+    { existing: true, expectedModel: 'kimi-k3' },
+    { existing: false, expectedModel: 'kimi-k3.1-pro' },
+  ])(
+    'saves and verifies config with $expectedModel when existing is $existing',
+    async ({ existing, expectedModel }) => {
+      const config = {
+        schema: 'pubchi-config',
+        version: 1,
+        bot: BOT,
+        owner: OWNER,
+        updated_at: 1,
+        display_name: 'Existing name',
+        tier: 'read-only',
+        language: 'en',
+        summary: { length: 'short', include_sources: true, include_disagreement: true },
+        interests: { topics: [], excluded_topics: [] },
+        proactive: { enabled: false, max_suggestions_per_day: 1, quiet_hours_utc: { start: 22, end: 7 } },
+        follower_history_opt_in: false,
+        brain: {
+          adapter: 'vercel-ai',
+          execution: 'synonym-hosted',
+          provider_id: 'moonshot',
+          model_id: 'kimi-k3',
+          endpoint: null,
+          send_public_graph_context: true,
+          send_public_web_context: false,
+        },
+      } as const;
+      const request = vi.mocked(HomeserverService.request);
+      request.mockReset();
+      const bot = {
+        schema: 'pubchi-bot',
+        version: 1,
+        bot: BOT,
+        owner: OWNER,
+        display_name: 'Existing name',
+        created_at: 1,
+        backup_confirmed_at: null,
+        homeserver_account: null,
+        key_generation: 1,
+      };
+      let storedConfig: Record<string, unknown> | undefined = existing ? config : undefined;
+      request.mockImplementation(async ({ method, url, bodyJson }) => {
+        if (url.endsWith('/config.json')) {
+          if (method === HttpMethod.PUT) storedConfig = bodyJson;
+          if (!storedConfig) throw notFoundError();
+          return storedConfig;
+        }
+        if (method === HttpMethod.GET && url.endsWith('/bot.json')) return bot;
+        if (method === HttpMethod.GET) return config;
+        return undefined;
+      });
 
-    await expect(
-      PubchiApplication.savePubchiConfig(OWNER, { summary: { ...config.summary, length: 'long' } }),
-    ).resolves.toMatchObject({
-      display_name: 'Existing name',
-      summary: { length: 'long' },
-    });
-    expect(request.mock.calls.some(([input]) => input.method === HttpMethod.PUT)).toBe(true);
-  });
+      await expect(
+        PubchiApplication.savePubchiConfig(OWNER, { summary: { ...config.summary, length: 'long' } }),
+      ).resolves.toMatchObject({
+        display_name: 'Existing name',
+        summary: { length: 'long' },
+        brain: { model_id: expectedModel },
+      });
+      expect(request.mock.calls.some(([input]) => input.method === HttpMethod.PUT)).toBe(true);
+    },
+  );
 
   it('does not put when the initial config get fails', async () => {
     const request = vi.mocked(HomeserverService.request);

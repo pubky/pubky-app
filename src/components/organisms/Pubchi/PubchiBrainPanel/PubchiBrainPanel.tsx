@@ -12,17 +12,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Typography } from '@/atoms/Typography/Typography';
 import { PubchiBrainEditor } from '@/components/organisms/Pubchi/PubchiBrainEditor/PubchiBrainEditor';
 import type { PubchiOwnerContextV1 } from '@/libs/pubchi/schemas/context';
+import { PHASE0_BRAIN, type TenantV1 } from '@/libs/pubchi/schemas/tenant';
 
 export const PUBCHI_BRAIN_PANEL_SURFACE = 'pubchi-brain-panel';
 export const PUBCHI_HOSTED_BRAIN: PubchiBrainChoice = {
   execution: 'synonym-hosted',
   provider_id: 'moonshot',
-  model_id: 'kimi-k3',
+  model_id: PHASE0_BRAIN.model_id,
   endpoint: null,
 };
 
 export type PubchiBrainChoice =
-  | { execution: 'synonym-hosted'; provider_id: 'moonshot'; model_id: 'kimi-k3'; endpoint: null }
+  | Omit<TenantV1['brain'], 'adapter'>
   | { execution: 'self-hosted'; provider_id: 'openai-compatible' | 'ollama'; model_id: string; endpoint: string };
 
 export type PubchiBrainPanelProps = {

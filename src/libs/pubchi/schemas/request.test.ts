@@ -12,7 +12,7 @@ import {
   verifyRequestObjectV1,
   verifySignedRequestObjectV1,
 } from './request';
-import { PHASE0_BRAIN, PHASE0_BUDGETS, PHASE0_TIER } from './tenant';
+import { parseTenantV1, PHASE0_BRAIN, PHASE0_BUDGETS, PHASE0_TIER } from './tenant';
 
 const NOW = 1_800_000_000;
 const BODY = { question: 'Who tagged me?' };
@@ -45,6 +45,15 @@ function tenant(owner: string, bot: string) {
     updated_at: NOW,
   };
 }
+
+describe('Pubchi request tenant', () => {
+  it.each(['kimi-k3.1-pro', 'kimi-k3'])('accepts the stored hosted model %s', (model_id) => {
+    const owner = Keypair.random().publicKey.z32();
+    const doc = { ...tenant(owner, owner), brain: { ...PHASE0_BRAIN, model_id } };
+
+    expect(parseTenantV1(doc)).toEqual({ ok: true, value: doc });
+  });
+});
 
 describe('verifyRequestObjectV1 device signer', () => {
   it('verifies a device-signed request under the device key and not the owner key', async () => {

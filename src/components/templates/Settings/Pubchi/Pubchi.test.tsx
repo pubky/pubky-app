@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PubchiConfigV1 } from '@/libs/pubchi/schemas/config';
 import { PUBCHI_SETTINGS_SURFACE, PubchiSettings, saveBrain } from './Pubchi';
 
 const dialogState = vi.hoisted(() => ({
@@ -61,6 +62,7 @@ const hookState = vi.hoisted(() => ({
   pendingRevocations: [] as string[],
   currentSigner: undefined as string | undefined,
   loading: false,
+  saveConfig: vi.fn(),
   enrollmentLoaded: true,
   enabled: true,
   context: null,
@@ -69,7 +71,7 @@ const hookState = vi.hoisted(() => ({
     | {
         display_name: string;
         tier: 'read-only' | 'assisted' | 'autonomous';
-        brain: { execution: 'synonym-hosted' };
+        brain: Pick<PubchiConfigV1['brain'], 'execution'> & Partial<PubchiConfigV1['brain']>;
       }
     | undefined,
 }));
@@ -97,6 +99,7 @@ describe('PubchiSettings', () => {
     dialogState.approvalResult = undefined;
     hookState.needsReapproval = false;
     hookState.reapprove.mockReset();
+    hookState.saveConfig.mockReset();
     hookState.revokeDevice.mockReset();
     hookState.devices = [];
     hookState.pendingRevocations = [];
@@ -185,7 +188,7 @@ describe('PubchiSettings', () => {
       {
         execution: 'synonym-hosted',
         provider_id: 'moonshot',
-        model_id: 'kimi-k3',
+        model_id: 'kimi-k3.1-pro',
         endpoint: null,
       },
       null,
@@ -193,8 +196,47 @@ describe('PubchiSettings', () => {
     );
 
     expect(saveConfig).toHaveBeenCalledWith({
-      brain: expect.objectContaining({ send_public_web_context: false }),
+      brain: expect.objectContaining({ model_id: 'kimi-k3.1-pro', send_public_web_context: false }),
     });
+  });
+
+  it('restores the old hosted model and context permissions when rolling back a brain change', () => {
+    hookState.pubchi = {
+      bot: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      displayName: 'Pubchi',
+      createdAt: 1,
+      verified: true,
+      backupConfirmedAt: 2,
+    };
+    const oldBrain = {
+      adapter: 'vercel-ai',
+      execution: 'synonym-hosted',
+      provider_id: 'moonshot',
+      model_id: 'kimi-k3',
+      endpoint: null,
+      send_public_graph_context: false,
+      send_public_web_context: true,
+    } as const;
+    hookState.config = { display_name: 'Pubchi', tier: 'read-only', brain: oldBrain };
+    const { rerender } = render(<PubchiSettings />);
+    const panel = within(screen.getByTestId('pubchi-brain-panel'));
+    fireEvent.click(panel.getByLabelText('My own endpoint'));
+    fireEvent.change(panel.getByLabelText('Endpoint URL'), { target: { value: 'http://localhost:11434/v1' } });
+    fireEvent.change(panel.getByLabelText('Model ID'), { target: { value: 'local-model' } });
+    fireEvent.click(panel.getByRole('button', { name: 'Save' }));
+
+    const localBrain = {
+      ...oldBrain,
+      execution: 'self-hosted',
+      provider_id: 'openai-compatible',
+      model_id: 'local-model',
+      endpoint: 'http://localhost:11434/v1',
+    } as const;
+    expect(hookState.saveConfig).toHaveBeenLastCalledWith({ brain: localBrain });
+    hookState.config = { ...hookState.config, brain: localBrain };
+    rerender(<PubchiSettings />);
+    fireEvent.click(panel.getByRole('button', { name: 'Roll back to previous brain' }));
+    expect(hookState.saveConfig).toHaveBeenLastCalledWith({ brain: oldBrain });
   });
 
   it('renders remote signers, marks this browser, and revokes another signer', () => {

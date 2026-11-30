@@ -111,7 +111,7 @@ import {
   suggestionFromAnswer,
 } from '@/libs/pubchi/schemas/suggestion';
 import { parsePubchiTagApplication, type PubchiTagApplication } from '@/libs/pubchi/schemas/tag-application';
-import { type OwnerBindingV1, parseOwnerBindingV1 } from '@/libs/pubchi/schemas/tenant';
+import { type OwnerBindingV1, parseOwnerBindingV1, PHASE0_BRAIN } from '@/libs/pubchi/schemas/tenant';
 import { canApplyTagSuggestion, tagApplicationBinding } from '@/libs/pubchi/tag-application';
 import { parsePubchiTarget } from '@/libs/pubchi/uri';
 import { buildCompositeId } from '@/models/models.utils';
@@ -324,20 +324,12 @@ export class PubchiApplication {
     return LocalPubchiRecordService.getDraftPost(recordId);
   }
 
-  static ensureDeviceReady(owner: string): Promise<boolean> {
-    const inFlight = this.deviceReadiness.get(owner);
+  static ensureDeviceReady(owner: string, generation: string): Promise<boolean> {
+    const key = `${owner}:${generation}`;
+    const inFlight = this.deviceReadiness.get(key);
     if (inFlight) return inFlight;
-    let readiness!: Promise<boolean>;
-    readiness = (async () => {
-      try {
-        return await this.ensureDeviceReadyOnce(owner);
-      } finally {
-        if (this.deviceReadiness.get(owner) === readiness) {
-          this.deviceReadiness.delete(owner);
-        }
-      }
-    })();
-    this.deviceReadiness.set(owner, readiness);
+    const readiness = this.ensureDeviceReadyOnce(owner).finally(() => this.deviceReadiness.delete(key));
+    this.deviceReadiness.set(key, readiness);
     return readiness;
   }
 
@@ -354,6 +346,7 @@ export class PubchiApplication {
     if (!sessionCanWritePubchi(owner)) return false;
     const device = await loadTrustedDeviceKey(owner, Math.floor(Date.now() / 1000));
     try {
+      operationFence.assertCurrent();
       return await publishDeviceDelegation(owner, binding.bot, device);
     } catch {
       return false;
@@ -3064,11 +3057,7 @@ function defaultPubchiConfig(owner: string, bot: string, now: number): PubchiCon
     proactive: { enabled: false, max_suggestions_per_day: 1, quiet_hours_utc: { start: 22, end: 7 } },
     follower_history_opt_in: false,
     brain: {
-      adapter: 'vercel-ai',
-      execution: 'synonym-hosted',
-      provider_id: 'moonshot',
-      model_id: 'kimi-k3',
-      endpoint: null,
+      ...PHASE0_BRAIN,
       send_public_graph_context: true,
       send_public_web_context: DEFAULT_SEND_PUBLIC_WEB_CONTEXT,
     },

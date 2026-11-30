@@ -83,6 +83,7 @@ const mocks = vi.hoisted(() => ({
   sessionCapabilities: [] as string[],
   authOwner: 'a'.repeat(52),
   authGeneration: 'original-generation',
+  isLoggingOut: false,
 }));
 
 vi.mock('@/libs/pubchi/flags', () => ({
@@ -105,12 +106,17 @@ vi.mock('@/molecules/Toaster/toast', () => ({
 
 vi.mock('@/stores/auth/auth.store', () => ({
   useAuthStore: Object.assign(
-    (selector: (state: { currentUserPubky: string; generation: string }) => unknown) =>
-      selector({ currentUserPubky: mocks.authOwner, generation: mocks.authGeneration }),
+    (selector: (state: { currentUserPubky: string; generation: string; isLoggingOut: boolean }) => unknown) =>
+      selector({
+        currentUserPubky: mocks.authOwner,
+        generation: mocks.authGeneration,
+        isLoggingOut: mocks.isLoggingOut,
+      }),
     {
       getState: () => ({
         currentUserPubky: mocks.authOwner,
         generation: mocks.authGeneration,
+        isLoggingOut: mocks.isLoggingOut,
         selectSession: () => ({ info: { capabilities: mocks.sessionCapabilities } }),
       }),
     },
@@ -130,6 +136,7 @@ describe('usePubchiQuery', () => {
     mocks.sessionCapabilities = [];
     mocks.authOwner = 'a'.repeat(52);
     mocks.authGeneration = 'original-generation';
+    mocks.isLoggingOut = false;
     localStorage.clear();
   });
 
@@ -381,6 +388,140 @@ describe('usePubchiQuery', () => {
     expect(result.current.errorCode).toBe("This browser isn't set up for Pubchi yet. Set it up to start asking.");
   });
 
+  it('shares device setup with a submission on reload and sends the original question once', async () => {
+    const device = Promise.withResolvers<boolean>();
+    mocks.ensureDeviceReady.mockReturnValueOnce(device.promise);
+    mocks.fetchPubchiQuery.mockResolvedValue(answer({ continuation: false }));
+    const { result } = renderHook(() => usePubchiQuery());
+    await waitFor(() => expect(mocks.ensureDeviceReady).toHaveBeenCalledOnce());
+    let pending!: Promise<boolean>;
+    let setup!: Promise<boolean>;
+    await act(async () => {
+      result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, 'Original question');
+      setup = result.current.setupDevice();
+      pending = result.current.submit('ask');
+      await expect(result.current.submit('ask')).resolves.toBe(false);
+    });
+    expect(mocks.fetchPubchiQuery).not.toHaveBeenCalled();
+    await act(async () => {
+      result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, 'New draft');
+      device.resolve(true);
+      await expect(setup).resolves.toBe(true);
+      await expect(pending).resolves.toBe(true);
+    });
+    expect(mocks.loadPubchi).toHaveBeenCalledOnce();
+    expect(mocks.ensureDeviceReady).toHaveBeenCalledOnce();
+    expect(mocks.fetchPubchiQuery).toHaveBeenCalledOnce();
+    expect(mocks.fetchPubchiQuery).toHaveBeenCalledWith(expect.objectContaining({ question: 'Original question' }));
+    expect(result.current.form.getValues(QUERY_FORM_FIELDS.QUESTION)).toBe('New draft');
+    expect(result.current.errorCode).toBeUndefined();
+  });
+
+  it.each(['cancel', 'context change', 'unmount'] as const)(
+    'drops a queued submission on %s while the device is being prepared',
+    async (change) => {
+      const device = Promise.withResolvers<boolean>();
+      mocks.ensureDeviceReady.mockReturnValueOnce(device.promise);
+      const { result, unmount } = renderHook(() => usePubchiQuery());
+      await waitFor(() => expect(mocks.ensureDeviceReady).toHaveBeenCalledOnce());
+      let pending!: Promise<boolean>;
+      await act(async () => {
+        result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, 'Still waiting');
+        pending = result.current.submit('ask');
+      });
+      await act(async () => {
+        if (change === 'unmount') unmount();
+        else if (change === 'cancel') result.current.cancel();
+        else usePubchiStore.getState().clearConversation();
+        device.resolve(true);
+        await expect(pending).resolves.toBe(false);
+      });
+      expect(mocks.fetchPubchiQuery).not.toHaveBeenCalled();
+      expect(mocks.toast).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['owner', 'session'] as const)('ignores old device readiness after the %s changes', async (change) => {
+    const oldDevice = Promise.withResolvers<boolean>();
+    const nextDevice = Promise.withResolvers<boolean>();
+    mocks.ensureDeviceReady.mockReturnValueOnce(oldDevice.promise).mockReturnValueOnce(nextDevice.promise);
+    const { result, rerender } = renderHook(() => usePubchiQuery());
+    await waitFor(() => expect(mocks.ensureDeviceReady).toHaveBeenCalledOnce());
+    let pending!: Promise<boolean>;
+    await act(async () => {
+      result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, 'First session');
+      pending = result.current.submit('ask');
+    });
+    if (change === 'owner') mocks.authOwner = 'b'.repeat(52);
+    mocks.authGeneration = 'replacement-generation';
+    rerender();
+    await waitFor(() => expect(mocks.ensureDeviceReady).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      oldDevice.resolve(true);
+      await expect(pending).resolves.toBe(false);
+    });
+    expect(result.current.signingAvailable).toBe(false);
+    expect(result.current.setupLoading).toBe(true);
+    expect(mocks.fetchPubchiQuery).not.toHaveBeenCalled();
+    await act(async () => nextDevice.resolve(true));
+    expect(result.current.signingAvailable).toBe(true);
+    expect(result.current.setupLoading).toBe(false);
+  });
+
+  it('does not prepare a device for an obsolete enrollment lookup', async () => {
+    const enrollment = Promise.withResolvers<{ verified: true }>();
+    mocks.loadPubchi.mockReturnValueOnce(enrollment.promise).mockResolvedValueOnce(undefined);
+    const { result, rerender } = renderHook(() => usePubchiQuery());
+    mocks.authOwner = 'b'.repeat(52);
+    mocks.authGeneration = 'replacement-generation';
+    rerender();
+    await waitFor(() => expect(result.current.pubchiAvailable).toBe(false));
+    await act(async () => enrollment.resolve({ verified: true }));
+    expect(mocks.ensureDeviceReady).not.toHaveBeenCalled();
+    expect(result.current.pubchiAvailable).toBe(false);
+  });
+
+  it('stops a pending enrollment lookup when logout begins even before React rerenders', async () => {
+    const enrollment = Promise.withResolvers<{ verified: true }>();
+    mocks.loadPubchi.mockReturnValueOnce(enrollment.promise);
+    const { result, rerender } = renderHook(() => usePubchiQuery());
+    result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, 'Old session');
+    const oldSubmit = result.current.submit;
+    mocks.isLoggingOut = true;
+    await act(async () => {
+      enrollment.resolve({ verified: true });
+      await expect(oldSubmit('ask')).resolves.toBe(false);
+    });
+    rerender();
+    expect(result.current.setupLoading).toBe(false);
+    expect(mocks.ensureDeviceReady).not.toHaveBeenCalled();
+    expect(mocks.fetchPubchiQuery).not.toHaveBeenCalled();
+    mocks.authGeneration = 'replacement-generation';
+    mocks.isLoggingOut = false;
+    rerender();
+    await waitFor(() => expect(result.current.signingAvailable).toBe(true));
+    await act(async () => {
+      await expect(oldSubmit('ask')).resolves.toBe(false);
+    });
+    expect(mocks.fetchPubchiQuery).not.toHaveBeenCalled();
+  });
+
+  it('keeps failed setup available for manual retry without starting setup for every question', async () => {
+    mocks.ensureDeviceReady.mockRejectedValueOnce(new Error('unavailable'));
+    const { result } = renderHook(() => usePubchiQuery());
+    await waitFor(() => expect(result.current.setupLoading).toBe(false));
+    result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, 'Try again');
+    await act(async () => {
+      await expect(result.current.submit('ask')).resolves.toBe(false);
+      expect(mocks.ensureDeviceReady).toHaveBeenCalledOnce();
+      await expect(result.current.setupDevice()).resolves.toBe(true);
+      await expect(result.current.submit('ask')).resolves.toBe(true);
+    });
+    expect(mocks.ensureDeviceReady).toHaveBeenCalledTimes(2);
+    expect(mocks.fetchPubchiQuery).toHaveBeenCalledOnce();
+    expect(result.current.errorCode).toBeUndefined();
+  });
+
   it('does not set up a device when the owner has no Pubchi', async () => {
     mocks.loadPubchi.mockResolvedValue(undefined);
     const { result } = renderHook(() => usePubchiQuery());
@@ -617,6 +758,52 @@ describe('usePubchiQuery', () => {
       title: "Answer shown; couldn't save your catch-up position",
       dismissButton: true,
     });
+  });
+
+  it('clears the previous answer and cursor on account switch and ignores a late save failure', async () => {
+    const save = Promise.withResolvers<void>();
+    mocks.sessionCapabilities = ['/priv/app.pubchi/v1/:rw'];
+    mocks.loadPubchiCursor.mockResolvedValue('2026-09-10T06:00:00Z');
+    mocks.savePubchiCursor.mockReturnValueOnce(save.promise);
+    mocks.fetchPubchiQuery.mockResolvedValue(answer());
+    const { result, rerender } = renderHook(() => usePubchiQuery());
+    await waitFor(() => expect(result.current.signingAvailable).toBe(true));
+    let pending!: Promise<boolean>;
+    await act(async () => {
+      result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, 'What did I miss?');
+      pending = result.current.submit('ask');
+    });
+    await waitFor(() => expect(mocks.savePubchiCursor).toHaveBeenCalledOnce());
+    expect(result.current.result).toEqual(answer());
+    expect(result.current.cursorSource).toBe('remote');
+
+    mocks.authOwner = 'b'.repeat(52);
+    mocks.authGeneration = 'replacement-generation';
+    rerender();
+    expect(result.current.result).toBeUndefined();
+    expect(result.current.cursorSource).toBe('none');
+    await act(async () => {
+      save.reject(new Error('old session ended'));
+      await expect(pending).resolves.toBe(false);
+    });
+    expect(result.current.errorCode).toBeUndefined();
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it('clears a displayed query error when the owner changes', async () => {
+    mocks.fetchPubchiQuery.mockRejectedValueOnce(new Error('service unavailable'));
+    const { result, rerender } = renderHook(() => usePubchiQuery());
+    await waitFor(() => expect(result.current.signingAvailable).toBe(true));
+    await act(async () => {
+      result.current.form.setValue(QUERY_FORM_FIELDS.QUESTION, 'My question');
+      await expect(result.current.submit('ask')).resolves.toBe(false);
+    });
+    expect(result.current.errorCode).toBeDefined();
+    mocks.authOwner = 'b'.repeat(52);
+    mocks.authGeneration = 'replacement-generation';
+    rerender();
+    expect(result.current.errorCode).toBeUndefined();
+    await waitFor(() => expect(result.current.signingAvailable).toBe(true));
   });
 
   it('discards an in-flight summarize when a later post-menu summarize starts', async () => {
