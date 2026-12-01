@@ -23,6 +23,8 @@ const BACKOFF_MAX_MS = 30 * 60 * 1000;
 const RETRY_FIRST_WAIT_MS = 1000;
 const RETRY_MAX_WAIT_MS = 8 * 1000;
 const RETRIES = 3;
+/** Attempts of one request at most, however many of them other answers of its homeserver excused. */
+const MAX_ATTEMPTS = 8;
 const MICROS_PER_MS = BigInt(1000);
 /**
  * Deadline of one stream read or file fetch. Past it the call's signal aborts and the request fails like one to an
@@ -88,22 +90,34 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
   const { transport, store, domain, now, wait, schedule, options, gate, count, markFailed, facts } = deps;
 
   /**
-   * Runs a request to the homeserver, retrying a 429 or a failure up to `RETRIES` times: a 429 once the gate opens
-   * its route again, a failure after a wait that doubles per retry of this request. So one slow or failed request
-   * costs a retry, and only a request that keeps failing fails its homeserver.
+   * Runs a request to the homeserver, retrying a 429 or a failure: a 429 once the gate opens its route again, a failure
+   * after a wait that doubles per retry of this request. It gives up once `RETRIES` retries failed while the homeserver
+   * answered no other request, or after `MAX_ATTEMPTS`: a homeserver that keeps answering others is busy, not down, and
+   * the gate slows its route instead. So only a homeserver that stops answering fails, and only a busy one is slowed.
    */
-  async function attempt<T>(ctx: OperationContext, homeserver: string, request: () => Promise<T>): Promise<T> {
-    for (let retry = 0; ; retry += 1) {
+  async function attempt<T>(
+    ctx: OperationContext,
+    homeserver: string,
+    route: Route,
+    request: () => Promise<T>,
+  ): Promise<T> {
+    let unexcused = 0;
+    for (let tries = 1; ; tries += 1) {
       throwIfAborted(ctx.signal);
+      const startedAt = now();
       try {
         return await request();
       } catch (error) {
         throwIfAborted(ctx.signal);
         if (!(error instanceof RateLimitedError || error instanceof HomeserverUnreachableError)) throw error;
-        if (retry >= RETRIES) throw error;
+        if (!facts.answeredSince(homeserver, startedAt)) unexcused += 1;
+        // A proxy in front of a busy server drops requests or times them out, and a browser shows a 429 sent without
+        // CORS headers as a failed fetch: while others answer, a failure is a refusal.
+        else if (error instanceof HomeserverUnreachableError) gate.slow(homeserver, route, startedAt);
+        if (unexcused > RETRIES || tries >= MAX_ATTEMPTS) throw error;
         // The gate holds a rate-limited route closed for every request; a failure waits on its own.
         if (error instanceof HomeserverUnreachableError) {
-          await wait(Math.min(RETRY_FIRST_WAIT_MS * 2 ** retry, RETRY_MAX_WAIT_MS), ctx.signal);
+          await wait(Math.min(RETRY_FIRST_WAIT_MS * 2 ** (tries - 1), RETRY_MAX_WAIT_MS), ctx.signal);
         }
         // Another request of this operation gave up on the homeserver meanwhile: ask it nothing more.
         if (ctx.failed.has(homeserver)) throw error;
@@ -131,8 +145,9 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
         if (noted) facts.answered(homeserver, now() - startedAt);
         return value;
       } catch (error) {
-        if (noted && !ctx.signal?.aborted && !(error instanceof RateLimitedError)) {
-          facts.errored(homeserver, messageOf(error));
+        if (noted && !ctx.signal?.aborted) {
+          if (error instanceof RateLimitedError) facts.refused(homeserver);
+          else facts.errored(homeserver, messageOf(error));
         }
         throw error;
       }
@@ -147,7 +162,7 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
 
   function reader(ctx: OperationContext, homeserver: string, paths: string[], limit: number): ReadPage {
     return async (users, reverse) => {
-      const events = await attempt(ctx, homeserver, () => {
+      const events = await attempt(ctx, homeserver, 'stream', () => {
         count('streamRequests');
         return call(ctx, homeserver, 'stream', (signal) =>
           transport.readEvents({ homeserver, users, paths, limit, reverse, signal }),
@@ -202,7 +217,7 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
   }
 
   async function bodyOf(ctx: OperationContext, homeserver: string, author: string, record: RecordEntry<D>) {
-    const bytes = await attempt(ctx, homeserver, () => {
+    const bytes = await attempt(ctx, homeserver, 'file', () => {
       count('bodyRequests');
       return call(ctx, homeserver, 'file', (signal) =>
         transport.getPublic({ homeserver, author, path: record.path, signal }),

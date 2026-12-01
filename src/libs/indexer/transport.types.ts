@@ -66,7 +66,8 @@ export interface IndexFiles {
 export interface IndexerTransport {
   /**
    * The homeserver the user's packet names, `null` when the resolvers hold no packet naming one (a miss). A failed
-   * lookup throws: a miss and a failure prove nothing, so neither is ever stored.
+   * lookup throws: a miss and a failure prove nothing, so neither is ever stored. `RateLimitedError` says the resolvers
+   * that could hold the packet refused for now, with when to ask again: the lookup waits and asks again.
    */
   resolveHomeserver(user: string): Promise<ResolvedHomeserver | null>;
   readEvents(request: ReadEventsRequest): Promise<AuthoredStreamEvent[]>;

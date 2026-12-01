@@ -17,6 +17,7 @@ export {
   IndexFileLockLostError,
   InvalidIndexInputError,
   RateLimitedError,
+  StorageRefusedError,
 } from './indexer.errors';
 export type { Cursor } from './indexer.types';
 export { decodeIndexFile, INDEX_FILE_VERSION } from './indexFile';

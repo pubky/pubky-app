@@ -38,7 +38,7 @@ import { createWindowReads } from './crawler.window';
 import { CURSOR_ZERO, MAX_CURSOR } from './cursor';
 import type { PathGroup } from './domain.types';
 import { contactEpoch, type Epoch, NO_EPOCH, restoreEpoch } from './epoch';
-import { HomeserverUnreachableError, IndexerError, InvalidIndexInputError } from './indexer.errors';
+import { HomeserverUnreachableError, IndexerError, InvalidIndexInputError, RateLimitedError } from './indexer.errors';
 import type { Coverage, Cursor, Run } from './indexer.types';
 import { readForward } from './paging';
 import { foldEvents } from './run';
@@ -52,6 +52,9 @@ const LOOKUP_CONCURRENCY = 8;
 const HOMESERVER_TTL_MS = 6 * 60 * 60 * 1000;
 /** Deadline of one homeserver lookup; past it the lookup fails like any other. */
 const LOOKUP_TIMEOUT_MS = 10 * 1000;
+/** Lookups the resolvers refused are asked again this many times, each once they say they take it, at most this late. */
+const LOOKUP_RETRIES = 3;
+const LOOKUP_RETRY_MAX_WAIT_MS = 8 * 1000;
 /**
  * How long a restore check a `backfill` made serves the steps after it under the same epoch: the steps of one scroll
  * come seconds apart, and any operation reads under its own check for as long as it runs.
@@ -401,7 +404,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     if (stored !== null && now() - stored.resolvedAt < HOMESERVER_TTL_MS) return stored.homeserver;
     count('lookups');
     try {
-      const found = await withDeadline(() => transport.resolveHomeserver(user), LOOKUP_TIMEOUT_MS, schedule);
+      const found = await askResolvers(user);
       answeredLookups += 1;
       if (found === null) {
         facts.lookupMissed(user, 'noPacket', null);
@@ -412,11 +415,26 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       await store.commit({ userHomeservers: [{ user, value }] });
     } catch (error) {
       if (!(error instanceof IndexerError)) throw error;
-      facts.lookupMissed(user, 'lookupFailed', error.message);
+      facts.lookupMissed(user, error instanceof RateLimitedError ? 'lookupRefused' : 'lookupFailed', error.message);
       return stored?.homeserver ?? null;
     }
     // Read again: the store kept the newer of this answer and one another device or lookup stored meanwhile.
     return (await store.readUserHomeserver(user))?.homeserver ?? null;
+  }
+
+  /**
+   * The resolvers' answer for the user. A refusal says nothing of the user: the lookup waits until the resolvers take it
+   * again and asks once more, holding its place among the lookups running, so lookups slow down with the resolvers.
+   */
+  async function askResolvers(user: string) {
+    for (let retry = 0; ; retry += 1) {
+      try {
+        return await withDeadline(() => transport.resolveHomeserver(user), LOOKUP_TIMEOUT_MS, schedule);
+      } catch (error) {
+        if (!(error instanceof RateLimitedError) || retry >= LOOKUP_RETRIES) throw error;
+        await wait(Math.min(error.retryAfterMs ?? LOOKUP_RETRY_MAX_WAIT_MS, LOOKUP_RETRY_MAX_WAIT_MS));
+      }
+    }
   }
 
   /** The homeserver of each user, `null` for one unresolved, who is added to the operation's `unresolved`. */

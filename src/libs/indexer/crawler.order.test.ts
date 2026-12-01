@@ -85,7 +85,9 @@ function recorded(network: FakeNetwork, options: Partial<CrawlerOptions>, fails 
     store,
     domain: testDomain,
     now: () => clock.now,
-    sleep: async () => undefined,
+    sleep: async (ms) => {
+      clock.now += ms;
+    },
     options: { sliceLimit: 10, ...options },
   });
   return { crawler, store, steps, runs, clock };

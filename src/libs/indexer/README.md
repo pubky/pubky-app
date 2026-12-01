@@ -92,8 +92,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   states, members, each condition it was made on checked inside it. Each commit that changes a scope stamps it, and each
   entry it writes, higher than any before. An IndexedDB store keeps the files to fetch as an index of its own.
 - `crawler*.ts`: scope, user, leaf and backfill syncs, the window read, the fill, the restore check, all through
-  `crawler.request.ts`, which retries a request three times (1 s doubling to 8 s), paces a route after a 429 (1 s
-  doubling to 8 s, ended by a minute without one) and keeps a failure to its homeserver with backoff.
+  `crawler.request.ts`: a request is retried (1 s doubling to 8 s) until 3 retries fail with no other answer of its
+  homeserver (8 tries at most); a 429, or a failure while others answer, paces its route (1 s doubling to 8 s, ended
+  by a minute without one); a failure is kept to its homeserver with backoff. A busy one slows, a silent one is skipped.
 - `indexer.ts`: the runtime, an orchestrator of one `RunState` (`runtime.state.ts`, pure transitions), the request
   queue, the saved index driver and the log (`runtime.*.ts`). `savedIndex*.ts`: the saved index (below). `social/`:
   the social domain, its view and the central indexer's routes over it; `social/legacy/` the older tree.
@@ -134,8 +135,8 @@ has no packet. A tab keeps for the session what it learned of homeservers (`home
 - `createIdbStore(name, options?)`, `createMemoryStore(options?)`: stores, given the domain's `groups` and `needsFile`;
   `storeName(prefix, account)`: an account's store name; `createBrowserCoordination(apis, name)`, `browserApis()`: tabs;
   `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256, off unless passed.
-- Errors: `IndexerError` and `InvalidIndexInputError`, `HomeserverUnreachableError`, `RateLimitedError`,
-  `IndexerAbortedError`, `IndexerNotStartedError`, `IndexFileLockedError`, `IndexFileLockLostError`.
+- Errors: `IndexerError` and `InvalidIndexInputError`, `HomeserverUnreachableError` and its `StorageRefusedError`,
+  `RateLimitedError`, `IndexerAbortedError`, `IndexerNotStartedError`, `IndexFileLockedError`, `IndexFileLockLostError`.
 - Types: `IndexerTransport`, `IndexFiles`, `IndexFileLock`, `IndexStore`, `Domain`, `Coordination`,
   `CoordinationMessage`, `RuntimeOptions`, `RuntimeStatus` and its parts, `SavedIndexStatus`, `MarkVerdict`,
   `StoreChange`, `Crawler`, `Cursor`, `Visit`. For tools: `createCrawler`, `createSavedIndex`, `decodeIndexFile`,
@@ -171,10 +172,10 @@ before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
 | `visitLimits`                                                 | user 50, leaf 500 | visits kept per kind, all tabs together; past one the least recently asked ends        |
 | `maxVisitedUsers`, `maxLoosePosts`, `maxProfiles`, `maxFiles` | 50, 500, 500, 500 | social indexer: its `visitLimits` for users, posts, profiles and files                 |
 
-Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a resolved user asked again after 6 h, 8 lookups at
-once, a finished `ensure*` reused for 5 min, a visit unasked for a day ended, changes reported at most every 250 ms
-(those of a fill once it ends at once, and of a load of the saved index's `hot` at once only in the tab that loaded it),
-a backfill at most every 30 s unless forced, and a backfill's restore check reused for 30 s.
+Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a resolved user looked up again after 6 h, 8 lookups
+at once, a refused one retried 3 times (8 s apart at most), a finished `ensure*` reused for 5 min, a visit unasked for a
+day ended, changes reported at most every 250 ms (a fill's once it ends, a load of `hot`'s at once in the tab that
+loaded it), a backfill at most every 30 s unless forced, its restore check reused for 30 s.
 
 ## Saved index
 
@@ -237,7 +238,7 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
 - A user with no stored homeserver whose lookup misses or fails links to no one and is asked again at the next
   operation, for good when the key publishes no packet. One with a stored homeserver keeps it.
 - A packet is as fresh as the relays serve it: until a newer one reaches them, a user who moved is read where they
-  left, and a first lookup that gets a stale packet takes it.
+  left, and a first lookup that gets a stale packet takes it. While a relay refuses, the others' newest packet wins.
 - A pack's or `hot`'s runs under a mark no check proves stay out, and a fold writes the folder without them. A delta a
   fold left a run of out stays unfolded: its writer sends it again, a gone writer's for good.
 - A `render` file that can never be its record is fetched once more by the fill before it leaves the list.

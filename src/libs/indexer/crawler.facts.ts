@@ -14,6 +14,8 @@ export interface HomeserverFacts {
   lastReadAt: number | null;
   lastError: string | null;
   lastErrorAt: number | null;
+  /** When it last refused a request with a 429 (ms), this session: the crawl slows down on it. */
+  lastRefusedAt: number | null;
   /** Median time of its last 32 answered requests, `null` before any. */
   medianMs: number | null;
   /** Not asked before this (ms), after failing; `null` while it is not backing off. */
@@ -24,9 +26,12 @@ export interface HomeserverFacts {
 
 /**
  * Why nothing of a user of the last scope sync could be read: `noPacket`, the resolvers hold no packet for them;
- * `lookupFailed`, the lookup failed; `homeserverFailing`, the homeserver they resolved to failed.
+ * `lookupFailed`, the lookup failed; `lookupRefused`, the resolvers that might hold their packet refused to answer for
+ * now; `homeserverFailing`, the homeserver they resolved to failed.
  */
-export type MissingReason = 'noPacket' | 'lookupFailed' | 'homeserverFailing';
+export type MissingReason = 'noPacket' | 'lookupFailed' | 'lookupRefused' | 'homeserverFailing';
+
+type LookupMiss = Exclude<MissingReason, 'homeserverFailing'>;
 
 export interface MissingUser {
   user: string;
@@ -42,6 +47,7 @@ interface Fact {
   lastReadAt: number | null;
   lastError: string | null;
   lastErrorAt: number | null;
+  lastRefusedAt: number | null;
   durations: Float64Array;
   answered: number;
   backoffUntil: number | null;
@@ -64,7 +70,7 @@ export function createFacts(now: () => number, emit: (event: IndexEvent) => void
   let sweep: Map<string, number> | null = null;
   let swept = new Map<string, number>();
   /** Per user, why their last lookup found nothing. */
-  const lookups = new Map<string, { reason: 'noPacket' | 'lookupFailed'; error: string | null }>();
+  const lookups = new Map<string, { reason: LookupMiss; error: string | null }>();
   let missing = new Map<string, MissingUser>();
 
   const factOf = (homeserver: string): Fact => {
@@ -74,6 +80,7 @@ export function createFacts(now: () => number, emit: (event: IndexEvent) => void
         lastReadAt: null,
         lastError: null,
         lastErrorAt: null,
+        lastRefusedAt: null,
         durations: new Float64Array(DURATIONS),
         answered: 0,
         backoffUntil: null,
@@ -125,6 +132,14 @@ export function createFacts(now: () => number, emit: (event: IndexEvent) => void
       fact.lastError = error;
       fact.lastErrorAt = now();
     },
+    refused(homeserver: string): void {
+      factOf(homeserver).lastRefusedAt = now();
+    },
+    /** Whether a request to the homeserver answered after `at` (ms). */
+    answeredSince(homeserver: string, at: number): boolean {
+      const read = facts.get(homeserver)?.lastReadAt ?? null;
+      return read !== null && read > at;
+    },
     /** The homeserver failed an operation, or is skipped while it backs off until `retryAt`. */
     failed(homeserver: string, retryAt: number | null): void {
       const fact = factOf(homeserver);
@@ -133,7 +148,7 @@ export function createFacts(now: () => number, emit: (event: IndexEvent) => void
       fact.answering = false;
       emit({ kind: 'homeserver.failed', homeserver, error: fact.lastError ?? 'backing off', retryAt });
     },
-    lookupMissed(user: string, reason: 'noPacket' | 'lookupFailed', error: string | null): void {
+    lookupMissed(user: string, reason: LookupMiss, error: string | null): void {
       lookups.set(user, { reason, error });
     },
     lookupFound(user: string): void {
@@ -170,6 +185,7 @@ export function createFacts(now: () => number, emit: (event: IndexEvent) => void
             lastReadAt: fact?.lastReadAt ?? null,
             lastError: fact?.lastError ?? null,
             lastErrorAt: fact?.lastErrorAt ?? null,
+            lastRefusedAt: fact?.lastRefusedAt ?? null,
             medianMs: fact === undefined ? null : median(fact),
             backoffUntil: fact?.backoffUntil ?? null,
             answering: fact?.answering ?? null,

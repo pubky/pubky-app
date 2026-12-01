@@ -137,6 +137,8 @@ export interface RequestGate {
    * fires while it waits. A call that started runs to its end: the gate never interrupts one for another.
    */
   run<T>(key: string, priority: Priority, call: () => Promise<T>, signal?: AbortSignal, route?: string): Promise<T>;
+  /** Paces the key's route as a refusal of a call started at `startedAt` would. */
+  slow(key: string, route: string, startedAt: number): void;
 }
 
 /** How the gate tells time and waits, injected so tests control both. */
@@ -165,8 +167,9 @@ const PACE_CALM_MS = 60 * 1000;
  *
  * A call rejected with `RateLimitedError` closes its key's route for every call of it, until the wait the server
  * named or else the route's gap, and from then on its calls start one per gap: a server's token bucket refills one
- * token at a time, and a refusal says it is empty. Each refusal of a call that started after the last one doubles the
- * gap, up to its max; calls that were in flight together count once. A minute without a refusal ends the pace.
+ * token at a time, and a refusal says it is empty. `slow` paces the route the same way for a refusal the caller tells
+ * from a failure. Each refusal of a call that started after the last one doubles the gap, up to its max; calls that
+ * were in flight together count once. A minute without one ends the pace.
  */
 export function createRequestGate(limit: number, clock: GateClock = { now: Date.now, sleep }): RequestGate {
   interface Waiting {
@@ -242,6 +245,11 @@ export function createRequestGate(limit: number, clock: GateClock = { now: Date.
     lane.paces.set(route, { spacing, refusedAt: now, next: now + (retryAfterMs ?? spacing) });
   };
   return {
+    slow(key, route, startedAt) {
+      const lane = laneOf(key);
+      refuse(lane, route, startedAt, undefined);
+      drain(lane);
+    },
     run<T>(key: string, priority: Priority, call: () => Promise<T>, signal?: AbortSignal, route = ''): Promise<T> {
       return new Promise<T>((resolve, reject) => {
         if (signal?.aborted) {

@@ -25,6 +25,21 @@ export class HomeserverUnreachableError extends IndexerError {
   }
 }
 
+/**
+ * The user's storage refused the session its index files are read and written with (401, 403): nothing was read or
+ * written. Unanswered as any failure is, so the saved index tries again later, never at once.
+ */
+export class StorageRefusedError extends HomeserverUnreachableError {
+  readonly status: number;
+
+  constructor(homeserver: string, status: number, options?: ErrorOptions) {
+    super(homeserver, options);
+    this.name = 'StorageRefusedError';
+    this.message = `your storage refused this session (${status})`;
+    this.status = status;
+  }
+}
+
 export class RateLimitedError extends IndexerError {
   readonly homeserver: string;
   /** How long the homeserver asked us to wait, when it said. */

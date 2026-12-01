@@ -135,7 +135,9 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
     store,
     domain,
     now: () => w.clock.now,
-    sleep: async () => undefined,
+    sleep: async (ms) => {
+      w.clock.now += ms;
+    },
   });
   const make = () =>
     createSavedIndex({

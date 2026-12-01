@@ -45,6 +45,17 @@ describe('crawler facts', () => {
     expect(f.homeservers()[0]).toMatchObject({ lastReadAt: 70_000, lastError: 'connection reset', backoffUntil: null });
   });
 
+  it('keeps when a homeserver last refused, and tells whether it answered since a time', () => {
+    const { clock, facts: f } = facts();
+    expect(f.answeredSince('hs1', 0)).toBe(false);
+    f.answered('hs1', 5);
+    clock.now = 3000;
+    f.refused('hs1');
+    expect(f.homeservers()[0]).toMatchObject({ lastRefusedAt: 3000, lastError: null, answering: true });
+    expect(f.answeredSince('hs1', 999)).toBe(true);
+    expect(f.answeredSince('hs1', 1000)).toBe(false);
+  });
+
   it('tells a change of state once, however many requests', () => {
     const { events, facts: f } = facts();
     for (let i = 0; i < 100; i += 1) f.answered('hs1', 1);

@@ -55,7 +55,9 @@ async function setup() {
     store,
     domain: testDomain,
     now: () => clock.now,
-    sleep: async () => undefined,
+    sleep: async (ms) => {
+      clock.now += ms;
+    },
     options: { homeserverConcurrency: 1 },
   });
   return { network, paths, synced, store, crawler, fetched, clock };

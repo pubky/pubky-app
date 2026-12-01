@@ -56,7 +56,9 @@ function world() {
       store,
       domain: taggedDomain,
       now: () => clock.now,
-      sleep: async () => undefined,
+      sleep: async (ms) => {
+        clock.now += ms;
+      },
     });
   const store = createMemoryStore<Post>({ needsFile });
   const crawler = crawlerOf(store);

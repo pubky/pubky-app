@@ -4,7 +4,7 @@ import { ACTIVITY, DAY_MS, FOLLOWS, GRAPH, harness, postPath, POSTS, served, ser
 import type { CrawlerOptions } from './crawler.types';
 import { CURSOR_ZERO } from './cursor';
 import { encodeJson, type FakeNetwork } from './fakeNetwork';
-import { HomeserverUnreachableError, IndexerAbortedError } from './indexer.errors';
+import { HomeserverUnreachableError, IndexerAbortedError, RateLimitedError } from './indexer.errors';
 import { mergeRuns } from './merge';
 import { validateRun } from './run';
 import { assertFromStart } from './store.helpers';
@@ -209,6 +209,51 @@ function oneHomeserver(users: readonly string[], path: string, options: Partial<
   }
   return setup;
 }
+
+describe('lookups the resolvers refuse', () => {
+  /** alice follows bob, whose lookups are refused `refusals` times, each saying to wait 3 s. */
+  function refusing(refusals: number) {
+    const setup = harness();
+    setup.network.addHomeserver('hs1').addUser('alice', 'hs1').addUser('bob', 'hs1');
+    setup.network.put('alice', `${FOLLOWS}bob`);
+    setup.network.putJson('bob', postPath(DAY_MS), { text: 'bob' });
+    let refused = 0;
+    const transport: IndexerTransport = {
+      resolveHomeserver: async (user) => {
+        if (user === 'bob' && refused < refusals) {
+          refused += 1;
+          throw new RateLimitedError(user, 3000);
+        }
+        return setup.network.resolveHomeserver(user);
+      },
+      readEvents: (request) => setup.network.readEvents(request),
+      getPublic: (request) => setup.network.getPublic(request),
+      indexFiles: setup.network.indexFiles,
+    };
+    return { ...setup, crawler: setup.crawlerOf(transport) };
+  }
+
+  it('waits as the resolvers ask and asks again, reading the user once they answer', async () => {
+    const { crawler, store, waits } = refusing(3);
+
+    const result = await crawler.syncScope('alice');
+
+    expect(result.unresolvedUsers).toEqual([]);
+    expect(waits).toEqual([3000, 3000, 3000]);
+    expect(await servedData(store, 'bob', 'hs1', ACTIVITY)).toEqual(new Map([[postPath(DAY_MS), { text: 'bob' }]]));
+  });
+
+  it('leaves a user unresolved as refused after three waits, and reads them at the next sync', async () => {
+    const { crawler, store } = refusing(4);
+
+    expect((await crawler.syncScope('alice')).unresolvedUsers).toEqual(['bob']);
+    expect(crawler.missing().map(({ user, reason }) => [user, reason])).toEqual([['bob', 'lookupRefused']]);
+
+    expect((await crawler.syncScope('alice')).unresolvedUsers).toEqual([]);
+    expect(crawler.missing()).toEqual([]);
+    expect(await servedData(store, 'bob', 'hs1', ACTIVITY)).toEqual(new Map([[postPath(DAY_MS), { text: 'bob' }]]));
+  });
+});
 
 describe('syncScope request retries', () => {
   it('retries a file fetch that fails once, losing nothing and failing no homeserver', async () => {
