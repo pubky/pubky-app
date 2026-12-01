@@ -1,6 +1,5 @@
 import { postStreamQueue } from '@/application/stream/posts/muting/post-stream-queue';
 import { PostStreamApplication } from '@/application/stream/posts/post';
-import { isOwnPostsMergeStream } from '@/application/stream/posts/post.ownPosts';
 import { NEXUS_POSTS_PER_PAGE } from '@/config/nexus';
 import { NOT_FOUND_CACHED_STREAM, SKIP_FETCH_NEW_POSTS } from '@/controllers/stream/posts/post.constants';
 import type {
@@ -11,7 +10,11 @@ import type {
   TStreamIdParams,
 } from '@/controllers/stream/posts/posts.types';
 import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
-import { isAuthorScopedContentSearchStream, isCollectionItemsStream } from '@/models/stream/post/postStream.types';
+import {
+  isAuthorScopedContentSearchStream,
+  isCollectionItemsStream,
+  isOwnPostsMergeStream,
+} from '@/models/stream/post/postStream.types';
 import type { TStreamResult } from '@/services/local/stream/posts/post.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { postBelongsToStream } from '@/stores/home/home.utils';

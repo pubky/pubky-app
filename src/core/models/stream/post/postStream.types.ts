@@ -303,14 +303,25 @@ export function isWotStream(streamId: string): streamId is WotStreamId {
 }
 
 /**
- * 'Tagged as' (`wot_domain`) is the one feed that may leave out the viewer's own
- * posts: Nexus returns only posts matching its filter and the local create path
- * never writes into it. Consumers must not optimistically insert the viewer's
- * own new posts into it (#2308). 'My network' (`wot`) is a reach feed: the
- * viewer's own posts show there like on Following and Friends (#2733).
+ * Reach feeds that show the viewer's own posts although Nexus leaves them out: the app merges
+ * them in from the local author rows (#2733). 'Tagged as' (`wot_domain`) stays as Nexus returns it.
+ */
+export function isOwnPostsMergeStream(streamId: string): boolean {
+  const [sorting, source] = streamId.split(':');
+  return (
+    sorting === StreamSorting.TIMELINE &&
+    (source === StreamSource.FOLLOWING || source === StreamSource.FRIENDS || source === StreamSource.WOT)
+  );
+}
+
+/**
+ * WoT-sourced streams that never hold the viewer's new post: Nexus leaves it out and no local
+ * merge puts it back ('Tagged as', and 'My network' sorted by popularity). Consumers must not
+ * optimistically insert the viewer's new posts into them, or the post flashes and is lost on
+ * the next stream reset (#2308).
  */
 export function isViewerExcludedWotStream(streamId: string): boolean {
-  return isWotDomainStream(streamId);
+  return isWotDomainStream(streamId) || (isWotStream(streamId) && !isOwnPostsMergeStream(streamId));
 }
 
 const POST_STREAM_KIND_SEGMENTS: ReadonlySet<string> = new Set(['all', 'locked', ...Object.values<string>(StreamKind)]);

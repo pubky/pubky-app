@@ -4,6 +4,7 @@ import type {
   TFetchMissingUsersParams,
   TFetchStreamParams,
   TGetOrFetchStreamHeadParams,
+  TMergeOwnPostsParams,
   TMissingPostsParams,
   TPartialCacheHitParams,
   TPersistUnreadNewStreamChunkParams,
@@ -26,13 +27,15 @@ import { ErrorService } from '@/libs/error/error.types';
 import { toAppError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
 import { parseCollectionContent } from '@/libs/post/collectionContent';
-import { isPostDeleted } from '@/libs/utils/utils';
+import { canonicalizeTagLabel, isPostDeleted } from '@/libs/utils/utils';
 import { BookmarkModel } from '@/models/bookmark/bookmark';
 import { CompositeIdDomain, type Pubky } from '@/models/models.types';
 import { buildCompositeId, buildCompositeIdFromPubkyUri, parseCompositeId } from '@/models/models.utils';
 import { PostDetailsModel } from '@/models/post/details/postDetails';
+import type { PostDetailsModelSchema } from '@/models/post/details/postDetails.schema';
 import type { PostRelationshipsModelSchema } from '@/models/post/relationships/postRelationships.schema';
 import {
+  buildAuthorCollectionsStreamId,
   isAuthorScopedContentSearchStream,
   isAuthorStreamSkippingMuteFilter,
   isBookmarkStream,
@@ -54,12 +57,12 @@ import { postStreamDirtyRegistry } from '@/services/local/stream/posts/postStrea
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
 import { NexusPostStreamService } from '@/services/nexus/stream/posts/postStream';
+import { POST_STREAM_TAG_DELIMITER } from '@/services/nexus/stream/posts/postStream.constants';
 import { StreamKind, StreamOrder, StreamSource } from '@/services/nexus/stream/posts/postStream.types';
 import { breakDownStreamId, createPostStreamParams } from '@/services/nexus/stream/posts/postStream.utils';
 import { NexusUserStreamService } from '@/services/nexus/stream/users/userStream';
 import { MuteFilter } from './muting/mute-filter';
 import { postStreamQueue } from './muting/post-stream-queue';
-import { mergeOwnPosts, type TMergeOwnPostsParams } from './post.ownPosts';
 
 export class PostStreamApplication {
   private constructor() {}
@@ -198,15 +201,75 @@ export class PostStreamApplication {
   }
 
   /**
+   * Merges the viewer's own posts known locally into a reach feed page: Nexus leaves them out of
+   * Following, Friends and My network (#2733). An own post lands on the page whose window covers
+   * its timestamp: at or above the page's oldest post, below the oldest post already shown. The
+   * oldest, not the tail: an edited post keeps its stream position with a newer `indexed_at`.
+   * Cursors stay Nexus's; any failure returns the page unchanged.
+   */
+  static async mergeOwnPosts({
+    streamId,
+    viewerId,
+    pageIds,
+    visiblePostIds = [],
+    reachedEnd,
+    belongsToStream,
+  }: TMergeOwnPostsParams): Promise<string[]> {
+    try {
+      // New collections are stored in the author collections row, every other post in `author:`.
+      const rows = await Promise.all([
+        LocalStreamPostsService.read({ streamId: `author:${viewerId}` }),
+        LocalStreamPostsService.read({ streamId: buildAuthorCollectionsStreamId(viewerId) }),
+      ]);
+      const shown = new Set([...pageIds, ...visiblePostIds]);
+      const ownIds = rows.flatMap((row) => row?.stream ?? []).filter((id) => !shown.has(id));
+      // Drops deleted posts, and collections unless the feed asks for them.
+      const visibleOwnIds = await this.filterStreamPosts({ streamId, postIds: [...new Set(ownIds)] });
+      if (visibleOwnIds.length === 0) return pageIds;
+
+      const [ownDetails, ownRelationships, pageDetails, shownDetails] = await Promise.all([
+        LocalPostService.readDetailsByIds(visibleOwnIds),
+        LocalPostService.readRelationshipsByIds(visibleOwnIds),
+        LocalPostService.readDetailsByIds(pageIds),
+        LocalPostService.readDetailsByIds(visiblePostIds),
+      ]);
+      const oldest = (rows: (PostDetailsModelSchema | undefined)[]) =>
+        Math.min(...rows.map((row) => row?.indexed_at ?? Infinity));
+      const lower = reachedEnd ? -Infinity : oldest(pageDetails);
+      const upper = oldest(shownDetails);
+      const tags = breakDownStreamId(streamId).tags?.split(POST_STREAM_TAG_DELIMITER).map(canonicalizeTagLabel) ?? [];
+
+      const merging: PostDetailsModelSchema[] = [];
+      for (const [index, details] of ownDetails.entries()) {
+        if (!details || ownRelationships[index]?.replied || !belongsToStream(details)) continue;
+        if (details.indexed_at < lower || details.indexed_at >= upper) continue;
+        if (tags.length > 0) {
+          const tagRow = await LocalTagCacheService.read({ kind: 'post', id: details.id });
+          if (!tagRow?.tags.some((tag) => tags.includes(canonicalizeTagLabel(tag.label)))) continue;
+        }
+        merging.push(details);
+      }
+      merging.sort((a, b) => b.indexed_at - a.indexed_at);
+
+      // Page posts keep their order; an own post goes before the first page post older than it.
+      const merged = pageIds.flatMap((id, index) => {
+        const timestamp = pageDetails[index]?.indexed_at ?? Infinity;
+        const before = merging.filter((details) => details.indexed_at > timestamp);
+        merging.splice(0, before.length);
+        return [...before.map((details) => details.id), id];
+      });
+      return [...merged, ...merging.map((details) => details.id)];
+    } catch (error) {
+      Logger.warn('[PostStreamApplication] Failed to merge own posts into a reach feed page', { streamId, error });
+      return pageIds;
+    }
+  }
+
+  /**
    * Get local stream data from cache
    * @param streamId - The ID of the stream
    * @returns The cached stream or null if not found
    */
-  /** Merge the viewer's locally known own posts into a reach feed page (#2733). */
-  static async mergeOwnPosts(params: TMergeOwnPostsParams): Promise<string[]> {
-    return mergeOwnPosts(params);
-  }
-
   static async getLocalStream({ streamId }: TStreamIdParams): Promise<TStreamResult | null> {
     return await LocalStreamPostsService.read({ streamId });
   }

@@ -410,6 +410,8 @@ describe('isWotStream', () => {
 describe('isViewerExcludedWotStream', () => {
   it('returns true for wot_domain (Tagged as) streams', () => {
     expect(isViewerExcludedWotStream(buildWotDomainStreamId(StreamSorting.TIMELINE, 2, 'all', ['bitcoin']))).toBe(true);
+    // My network by popularity: no own-posts merge, so a prepend would be lost on refresh.
+    expect(isViewerExcludedWotStream('total_engagement:wot:all')).toBe(true);
   });
 
   it('returns false for streams that carry the viewer own posts', () => {

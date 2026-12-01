@@ -4,7 +4,12 @@ import type { Pubky } from '@/models/models.types';
 import { PostDetailsModel } from '@/models/post/details/postDetails';
 import { DELETED } from '@/models/post/details/postDetails.constants';
 import { PostTagsModel } from '@/models/post/tags/postTags';
-import { buildWotDomainStreamId, type PostStreamId, PostStreamTypes } from '@/models/stream/post/postStream.types';
+import {
+  buildAuthorCollectionsStreamId,
+  buildWotDomainStreamId,
+  type PostStreamId,
+  PostStreamTypes,
+} from '@/models/stream/post/postStream.types';
 import { PostStreamModel } from '@/models/stream/post/tables/postStream';
 import { StreamSorting } from '@/services/nexus/nexus.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -95,6 +100,33 @@ describe('StreamPostsController own posts in reach feeds', () => {
       visiblePostIds: [otherId(1), otherId(2)],
     });
     expect(second.nextPageIds).toEqual([ownId(1), otherId(3)]);
+  });
+
+  it('places own posts by the oldest page post, not an edited tail', async () => {
+    await seedDetails(otherId(1), 300);
+    await seedDetails(otherId(2), 500); // edited: kept at its stream position, re-indexed later
+    await seedDetails(ownId(1), 400);
+    await seedOwnRow([ownId(1)]);
+    mockPage([otherId(1), otherId(2)]);
+
+    const result = await StreamPostsController.getOrFetchStreamSlice({
+      streamId: PostStreamTypes.TIMELINE_FOLLOWING_ALL,
+    });
+
+    expect(result.nextPageIds).toEqual([ownId(1), otherId(1), otherId(2)]);
+  });
+
+  it('merges own collections from the author collections row into a collections feed', async () => {
+    await seedDetails(otherId(1), 100, { kind: 'collection' });
+    await seedDetails(ownId(1), 200, { kind: 'collection' });
+    await PostStreamModel.upsert(buildAuthorCollectionsStreamId(VIEWER) as PostStreamId, [ownId(1)]);
+    mockPage([otherId(1)]);
+
+    const result = await StreamPostsController.getOrFetchStreamSlice({
+      streamId: 'timeline:wot:collection' as PostStreamId,
+    });
+
+    expect(result.nextPageIds).toEqual([ownId(1), otherId(1)]);
   });
 
   it('shows own posts on an empty reach feed (the viewer follows nobody)', async () => {
