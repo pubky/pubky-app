@@ -59,10 +59,17 @@ export function networkSentence(state: IndexState, status: IndexerStatus, nowMs:
   }
 }
 
+/** The saved copy's last call was refused for this session: it is neither read nor written until it is taken again. */
+export const savedRefused = (status: IndexerStatus): boolean =>
+  status.savedIndex?.error?.name === 'StorageRefusedError';
+
 /** Up to three short facts that apply, in muted text under the sentence: never a counter or a key. */
 export function summaryFacts(state: IndexState, status: IndexerStatus, nowMs: number): string[] {
   const facts: string[] = [];
   if (status.packetsUnverifiable) facts.push('This browser cannot check where people keep their data');
+  if (status.relays.some(({ refusing }) => refusing))
+    facts.push('A lookup relay asks to slow down, so some people wait');
+  if (savedRefused(status)) facts.push('Your storage refused this session, so the saved copy waits');
   if (state === 'paused') {
     facts.push(status.paused ? 'Reading starts again when you resume' : 'Another tab is reading your network');
   }

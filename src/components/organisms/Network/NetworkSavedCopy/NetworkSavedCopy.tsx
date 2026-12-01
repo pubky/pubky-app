@@ -17,6 +17,9 @@ export function NetworkSavedCopy({ saved, nowMs }: { saved: SavedIndexStatus | u
     ['Files still to read', formatCount(saved.pendingFiles)],
     ['Files refused', formatCount(saved.refusedFiles)],
   ];
+  if (saved.error?.name === 'StorageRefusedError') {
+    rows.unshift(['State', 'Your storage refused this session. It is tried again after the next sync']);
+  }
   if (saved.error !== null) rows.push(['Last error', saved.error.message]);
   return <NetworkDetails rows={rows} data-testid="network-saved-copy" />;
 }

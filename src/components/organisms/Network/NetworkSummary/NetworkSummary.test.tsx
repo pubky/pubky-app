@@ -101,6 +101,25 @@ describe('NetworkSummary', () => {
     expect(screen.getByTestId('network-summary').textContent).not.toContain('hs-two-key');
   });
 
+  it('says a relay asks to slow down and the storage refused this session, before the rest', () => {
+    const refused = Object.assign(new Error('your storage refused this session (401)'), {
+      name: 'StorageRefusedError',
+    });
+    summaryOf({
+      relays: [
+        { relay: 'https://a.relay', refusing: false, nextAt: null },
+        { relay: 'https://b.relay', refusing: true, nextAt: NOW + 2000 },
+      ],
+      savedIndex: { appliedFiles: 0, refusedFiles: 0, pendingFiles: 1, lastSavedAt: null, error: refused },
+    });
+
+    expect(facts()).toEqual([
+      'A lookup relay asks to slow down, so some people wait',
+      'Your storage refused this session, so the saved copy waits',
+      'Older than 30 days loads when you scroll',
+    ]);
+  });
+
   it('syncs now, but not while a sync someone asked for runs or another tab reads', () => {
     summaryOf({});
     fireEvent.click(screen.getByTestId('network-summary-sync'));

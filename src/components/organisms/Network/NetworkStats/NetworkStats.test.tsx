@@ -290,6 +290,7 @@ describe('NetworkStats', () => {
         lastReadAt: NOW - 60_000,
         lastError: 'timeout',
         lastErrorAt: NOW - 30_000,
+        lastRefusedAt: null,
         medianMs: 140,
         backoffUntil: null,
         answering: false,
@@ -303,6 +304,46 @@ describe('NetworkStats', () => {
     expect(row).toHaveTextContent('read 1 minute ago');
     expect(row).toHaveTextContent('median 140 ms');
     expect(screen.getByTestId('network-homeserver-error')).toHaveTextContent('timeout');
+  });
+
+  it('lists the lookup relays, one asked to slow down, and a homeserver that refused lately', async () => {
+    fake.homeservers = [
+      {
+        homeserver: 'hs-one',
+        users: 3,
+        lastReadAt: NOW - 5_000,
+        lastError: null,
+        lastErrorAt: null,
+        lastRefusedAt: NOW - 10_000,
+        medianMs: 140,
+        backoffUntil: null,
+        answering: true,
+      },
+    ] satisfies HomeserverFacts[];
+    fake.status = statusOf({
+      relays: [
+        { relay: 'https://pkarr.one', refusing: false, nextAt: null },
+        { relay: 'https://pkarr.two', refusing: true, nextAt: NOW + 4_000 },
+      ],
+    });
+    render(<NetworkStats />);
+
+    const relays = await screen.findAllByTestId('network-relay');
+    expect(relays.map((row) => row.textContent)).toEqual([
+      expect.stringContaining('pkarr.oneAnswering'),
+      expect.stringContaining('pkarr.twoAsked to slow down'),
+    ]);
+    expect(screen.getByTestId('network-homeserver')).toHaveTextContent('asked to slow down just now');
+  });
+
+  it('says the saved copy is refused for this session', async () => {
+    const error = Object.assign(new Error('your storage refused this session (401)'), { name: 'StorageRefusedError' });
+    fake.status = statusOf({
+      savedIndex: { appliedFiles: 0, refusedFiles: 0, pendingFiles: 1, lastSavedAt: null, error },
+    });
+    render(<NetworkStats />);
+
+    expect(await screen.findByTestId('network-saved-copy')).toHaveTextContent('Your storage refused this session');
   });
 
   it('shows the log newest first, filters it, and copies the diagnostics', async () => {

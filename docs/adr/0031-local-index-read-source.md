@@ -29,10 +29,16 @@ default, today's behavior), `local`, or `local,nexus`. Without `nexus` the Nexus
   non-live `/events-stream` page through `client.fetch` (for the reason `subscribeUserEventStream` gives), PKARR
   lookups and public files, each bounded by `INDEXER_READ_TIMEOUT_MS`. Lookups read the PKARR relays directly
   (`indexer.pkarr.ts`): each relay's signed packet is checked with WebCrypto Ed25519 and the one signed last names the
-  homeserver, since the SDK returns neither the packet's time nor a miss apart from a failure. A browser without
+  homeserver, since the SDK returns neither the packet's time nor a miss apart from a failure. A relay that refuses or
+  does not answer (a relay's 429 carries no CORS headers, so a browser sees a failed fetch) is asked one lookup per
+  gap until a minute passes without a refusal; meanwhile the others' newest packet wins, and a miss it leaves unproven
+  goes back to the library as a rate limit to wait out. The status lists the relays it paces. A browser without
   Ed25519 in WebCrypto asks no relay; the status says so. A record's file is read on the homeserver whose event stream
   named it, path-addressed (`https://<homeserver>/storage/<user>/<path>`, a simple GET with no preflight on a
-  homeserver that lists `path-addressed-storage`), and kept only when its bytes match the event's BLAKE3 hash. Their failures are routine for a crawl over
+  homeserver that lists `path-addressed-storage`), and kept only when its bytes match the event's BLAKE3 hash. A request
+  that fails while its homeserver answers others counts as a refusal: the crawl paces that route and keeps asking, so
+  only a homeserver that stops answering fails and backs off. A 401 or 403 on the saved index's files says the storage
+  refused the session (`StorageRefusedError`), shown as such and tried again after the next sync. Their failures are routine for a crawl over
   homeservers other people run, so they carry dedicated operations that a Sentry drop rule matches.
 - **Lifecycle.** `IndexerService` owns one `SocialIndexer` per tab, in a database named by the store's generation and
   the account's key (`storeName`), with cross-tab coordination scoped by that name so one tab per account crawls. The

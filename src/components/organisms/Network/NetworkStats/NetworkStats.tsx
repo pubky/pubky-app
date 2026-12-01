@@ -287,7 +287,12 @@ export function NetworkStats() {
             title={'Homeservers'}
             description={`${plural(reached, 'homeserver serves', 'homeservers serve')} your network. This device reads each one directly.`}
           >
-            <NetworkHomeservers homeservers={stats.homeservers} facts={facts} nowMs={countNowMs} />
+            <NetworkHomeservers
+              homeservers={stats.homeservers}
+              facts={facts}
+              relays={status.relays}
+              nowMs={countNowMs}
+            />
           </Section>
           <Section
             id="feeds"

@@ -21,6 +21,8 @@ function reasonOf(missing: MissingUser, packetsUnverifiable: boolean): string {
       return 'No record of where their data lives';
     case 'lookupFailed':
       return packetsUnverifiable ? 'This browser cannot check their record' : 'Their record could not be looked up';
+    case 'lookupRefused':
+      return 'The lookup relays asked to wait, tried again soon';
     case 'homeserverFailing':
       return 'Their homeserver is not answering';
   }
