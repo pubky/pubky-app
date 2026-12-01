@@ -10,12 +10,17 @@ const BASE: LocalIndexSettings = { hops: 2, windowDays: 30, storageLimitMb: 50, 
 
 describe('network controls', () => {
   it('says what a change does until a sync after it ends', () => {
-    const change = (patch: Partial<LocalIndexSettings>) => ({ at: NOW, from: BASE, to: { ...BASE, ...patch } });
+    const change = (patch: Partial<LocalIndexSettings>) => ({
+      syncedAt: NOW - 1,
+      from: BASE,
+      to: { ...BASE, ...patch },
+    });
     const running = indexerStatusOf({ lastSyncAt: NOW - 1 });
     expect(changeLine(change({ windowDays: 90 }), running)).toBe('Reading 60 more days');
     expect(changeLine(change({ hops: 3 }), running)).toBe('Reading one step further');
     expect(changeLine(change({ storageLimitMb: 10 }), running)).toBe('Removing what is over the limit');
     expect(changeLine(change({ storageLimitMb: null }), running)).toBe('Reading back as far as the new limit allows');
+    expect(changeLine(change({ windowDays: 90 }), indexerStatusOf({ lastSyncAt: null }))).toBe('Reading 60 more days');
     expect(changeLine(change({ windowDays: 90 }), indexerStatusOf({ lastSyncAt: NOW + 1 }))).toBeNull();
   });
 

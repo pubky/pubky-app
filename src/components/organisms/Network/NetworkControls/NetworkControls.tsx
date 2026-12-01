@@ -156,7 +156,7 @@ export function NetworkControls({
   if (settings === null) return null;
 
   const update = (patch: Partial<LocalIndexSettings>) => {
-    setChange({ at: Date.now(), from: settings, to: { ...settings, ...patch } });
+    setChange({ syncedAt: status.lastSyncAt, from: settings, to: { ...settings, ...patch } });
     IndexerController.updateLocalIndexSettings(patch);
   };
   const run = async (action: () => void | Promise<void>) => {
@@ -183,13 +183,14 @@ export function NetworkControls({
       return;
     }
     const figure = reachFigure(stats, hops);
+    const many = figure.more === null || figure.more > figure.now / 2;
     const reach =
       figure.known === 'unknown'
         ? `How many people that adds is not known yet: ${figure.people.toLowerCase()}.`
-        : `${figure.people} in reach${figure.bytes === null ? '' : `, about ${formatBytes(figure.bytes)} more here, estimated from the people read`}.`;
+        : `${figure.people} in reach, ${formatCount(figure.more ?? 0)} more than now${figure.bytes === null ? '' : `, about ${formatBytes(figure.bytes)} more here, estimated from the people read`}.`;
     setConfirm({
       title: 'Read one step further?',
-      body: `${reach} Their first read can take minutes and many requests to their homeservers. It runs in the background.`,
+      body: `${reach} ${many ? 'Reading that many people the first time can take a long time. ' : ''}It runs in the background.`,
       action: 'Read further',
       run: () => update({ hops }),
     });
@@ -296,7 +297,7 @@ export function NetworkControls({
           aria-labelledby="network-control-storage-title"
           value={settings.storageLimitMb === null ? 'none' : String(settings.storageLimitMb)}
           onValueChange={chooseLimit}
-          className="w-full grid-cols-2 gap-3 md:grid-cols-5"
+          className="w-full grid-cols-3 gap-3 md:grid-cols-5"
         >
           {INDEXER_STORAGE_CHOICES_MB.map((mb) => (
             <RadioGroupItem
@@ -367,7 +368,7 @@ export function NetworkControls({
             variant="destructive-soft"
             size="sm"
             disabled={busy}
-            data-testid="network-control-clear"
+            data-testid="network-control-clear-button"
             onClick={() =>
               setConfirm({
                 title: 'Clear this device?',

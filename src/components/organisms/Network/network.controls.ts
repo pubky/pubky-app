@@ -17,26 +17,33 @@ export interface ReachFigure {
   known: 'counted' | 'estimated' | 'unknown';
   /** What reading it would add here, estimated; only for the hop past the farthest read. */
   bytes: number | null;
+  /** People it adds to those read now, for the hop past the farthest read. */
+  more: number | null;
+  /** People read now, the account left out. */
+  now: number;
 }
 
 export function reachFigure(stats: SocialStats | null, hops: number): ReachFigure {
-  if (stats === null) return { people: 'Counting', known: 'unknown', bytes: null };
+  if (stats === null) return { people: 'Counting', known: 'unknown', bytes: null, more: null, now: 0 };
   const farthest = stats.hops.length - 1;
+  const now = within(stats, farthest);
   if (hops <= farthest) {
-    return { people: plural(within(stats, hops), 'person', 'people'), known: 'counted', bytes: null };
+    return { people: plural(within(stats, hops), 'person', 'people'), known: 'counted', bytes: null, more: null, now };
   }
   const next = stats.next;
   if (next === null || hops !== next.hop) {
-    return { people: `Not known until hop ${hops - 1} is read`, known: 'unknown', bytes: null };
+    return { people: `Not known until hop ${hops - 1} is read`, known: 'unknown', bytes: null, more: null, now };
   }
   const far = stats.hops[farthest];
   const perPerson = far.people === 0 ? 0 : far.records.estimatedBytes / far.people;
-  const people = within(stats, farthest) + next.people;
+  const people = now + next.people;
   const more = next.capped ? ' or more' : next.unknown > 0 ? ' or more' : '';
   return {
     people: `About ${formatCount(people)} people${more}`,
     known: 'estimated',
     bytes: Math.round(perPerson * next.people),
+    more: next.people,
+    now,
   };
 }
 
@@ -70,14 +77,15 @@ export function removedByLimit(used: number | null, mb: number | null): number |
 
 /** A change made from this tab, and what the index does about it until the next sync after it ends. */
 export interface ControlChange {
-  at: number;
+  /** The last sync the status knew of when the change was made: the line stays until a later one ends. */
+  syncedAt: number | null;
   from: LocalIndexSettings;
   to: LocalIndexSettings;
 }
 
 /** The line for what the index does about a change, `null` once a sync after it ended or for none worth a line. */
 export function changeLine(change: ControlChange | null, status: IndexerStatus): string | null {
-  if (change === null || (status.lastSyncAt !== null && status.lastSyncAt >= change.at)) return null;
+  if (change === null || (status.lastSyncAt !== null && status.lastSyncAt !== change.syncedAt)) return null;
   const { from, to } = change;
   if (to.hops > from.hops) return 'Reading one step further';
   if (to.hops < from.hops) return `Removing people more than ${plural(to.hops, 'hop', 'hops')} away`;

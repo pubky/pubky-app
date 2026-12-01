@@ -98,7 +98,7 @@ describe('local index: controls', () => {
     openSettingsSection('network');
     cy.get('[data-testid="network-section-nav"]').filter(':visible').contains('a', 'Controls').click();
     figure('people').should('have.text', '4');
-    feedValue('All').invoke('text').as('allAtTwoHops');
+    feedValue('All').invoke('text').as('allAtTwoHops', { type: 'static' });
 
     // Reach: counted where read, Dan estimated from Carol's follows, which the index already holds
     control('reach').should('contain.text', '2 people').and('contain.text', '3 people');
@@ -108,7 +108,9 @@ describe('local index: controls', () => {
 
     // Three hops: asked first, with the estimate, then Dan joins and his post is in the All feed
     choose('And one step further');
-    confirmDialog().should('contain.text', 'Read one step further?').and('contain.text', 'About 4 people in reach');
+    confirmDialog()
+      .should('contain.text', 'Read one step further?')
+      .and('contain.text', 'About 4 people in reach, 1 more than now');
     shootDialog('reach-confirm');
     cy.viewport(DESKTOP.width, DESKTOP.height);
     cy.get('[data-testid="network-control-confirm"]').filter(':visible').click();
@@ -163,7 +165,7 @@ describe('local index: controls', () => {
     cy.get('#network-control-saved-switch').filter(':visible').should('have.attr', 'data-state', 'unchecked');
 
     // Clear: asked first, then the store is read again from the start and holds the same network
-    cy.get('[data-testid="network-control-clear"]').filter(':visible').click();
+    cy.get('[data-testid="network-control-clear-button"]').filter(':visible').click();
     confirmDialog().should('contain.text', 'Clear this device?');
     shootDialog('clear-confirm');
     cy.viewport(DESKTOP.width, DESKTOP.height);

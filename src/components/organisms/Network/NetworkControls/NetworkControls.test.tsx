@@ -98,7 +98,8 @@ describe('NetworkControls', () => {
     show();
     fireEvent.click(screen.getByRole('radio', { name: 'And one step further' }));
 
-    expect(dialog()).toHaveTextContent('About 1,986 people in reach, about 7 MB more here');
+    expect(dialog()).toHaveTextContent('About 1,986 people in reach, 1,500 more than now, about 7 MB more here');
+    expect(dialog()).toHaveTextContent('can take a long time');
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
     expect(IndexerController.updateLocalIndexSettings).not.toHaveBeenCalled();
 
@@ -129,13 +130,14 @@ describe('NetworkControls', () => {
     expect(control('storage')).toHaveTextContent('44 MB of 50 MB');
   });
 
-  it('asks before a limit smaller than what is held, saying about how much goes', () => {
+  it('asks before a limit smaller than what is held, saying about how much goes', async () => {
     show(statusOf({ storage: { limitBytes: 50 * MB, keptFromMs: null, usedBytes: 30 * MB, overBytes: 0, at: NOW } }));
     fireEvent.click(screen.getByRole('radio', { name: '25 MB' }));
 
     expect(dialog()).toHaveTextContent('About 7.5 MB goes at the next sync');
     fireEvent.click(screen.getByTestId('network-control-confirm'));
     expect(IndexerController.updateLocalIndexSettings).toHaveBeenCalledWith({ storageLimitMb: 25 });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('radio', { name: 'No limit' }));
     expect(IndexerController.updateLocalIndexSettings).toHaveBeenLastCalledWith({ storageLimitMb: null });
@@ -151,7 +153,7 @@ describe('NetworkControls', () => {
 
   it('clears this device and deletes the saved copy only once confirmed', async () => {
     show();
-    fireEvent.click(screen.getByTestId('network-control-clear'));
+    fireEvent.click(screen.getByTestId('network-control-clear-button'));
     expect(dialog()).toHaveTextContent('It reads it again from the start, from your saved copy first');
     fireEvent.click(screen.getByTestId('network-control-confirm'));
     expect(IndexerController.clearLocalIndex).toHaveBeenCalledOnce();
