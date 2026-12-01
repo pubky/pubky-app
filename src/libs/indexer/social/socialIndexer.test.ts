@@ -217,7 +217,7 @@ describe('createSocialIndexer', () => {
     expect(answer.more).toEqual(expect.arrayContaining([{ kind: 'backfill', author: BRAN }]));
   });
 
-  it('shows a post, marked syncing, while the tags on it are fetched, and is synced once they are in', async () => {
+  it('shows a post, marked not complete, while the tags on it are fetched, and complete once they are in', async () => {
     const { fixture, network, time, indexerOf } = socialWorld();
     const url = `/v1/post/${ALICE}/${fixture.posts.a1.id}`;
     const held = holdingTags(network);
@@ -234,7 +234,7 @@ describe('createSocialIndexer', () => {
     expect(held.state.held).toBeGreaterThan(0);
     expect(indexer.status()).toMatchObject({ state: 'syncing', firstSyncPending: false, bodiesPending: true });
     const pending = await indexer.request({ url, method: 'GET' });
-    expect(pending).toMatchObject({ syncing: true });
+    expect(pending).toMatchObject({ complete: false });
     expect(pending.json).toMatchObject({ details: { id: fixture.posts.a1.id }, counts: { tags: 0 }, tags: [] });
     const early = await indexer.request({ url: `/v1/bootstrap/${ALICE}`, method: 'GET' });
     expect(early.json).toMatchObject({ indexed: false });
@@ -244,12 +244,12 @@ describe('createSocialIndexer', () => {
     // Settles as the last file commits, with no debounce to wait for.
     await indexer.whenSynced();
     const filled = await indexer.request({ url, method: 'GET' });
-    expect(filled).toMatchObject({ syncing: false });
+    expect(filled).toMatchObject({ complete: true });
     expect(filled.json).toMatchObject({ tags: expect.arrayContaining([expect.objectContaining({ label: 'rust' })]) });
     expect(indexer.status()).toMatchObject({ state: 'idle', bodiesPending: false });
   });
 
-  it('marks answers syncing while a later crawl’s tags are fetched, and settled only with them', async () => {
+  it('marks answers not complete while a later crawl’s tags are fetched, and complete only with them', async () => {
     const { fixture, network, indexerOf } = socialWorld();
     const url = `/v1/post/${ALICE}/${fixture.posts.a1.id}`;
     const tags = { hold: false, waiting: [] as Array<() => void> };
@@ -276,22 +276,22 @@ describe('createSocialIndexer', () => {
 
     expect(tags.waiting).toHaveLength(1);
     expect(indexer.status()).toMatchObject({ state: 'syncing', bodiesPending: true });
-    expect(await indexer.request({ url, method: 'GET' })).toMatchObject({ syncing: true });
+    expect(await indexer.request({ url, method: 'GET' })).toMatchObject({ complete: false });
     expect(states).not.toContain('idle');
 
     for (const go of tags.waiting.splice(0)) go();
     const labels = async () => {
       const answer = await indexer.request({ url, method: 'GET' });
-      // A settled answer holds the tag: until it does, it says it is syncing.
-      if (answer.syncing === false) {
+      // A complete answer holds the tag: until it does, it says it is not complete.
+      if (answer.complete === true) {
         expect(answer.json).toMatchObject({ tags: expect.arrayContaining([expect.objectContaining({ label: 'go' })]) });
       }
-      return answer.syncing === false;
+      return answer.complete === true;
     };
-    await until(labels, 'a settled answer');
+    await until(labels, 'a complete answer');
   });
 
-  it('settles past a member’s homeserver that fails, answering as syncing until a sync reads it', async () => {
+  it('settles past a member’s homeserver that fails, answering as not complete until a sync reads it', async () => {
     const { network, time, indexerOf } = socialWorld();
     network.setDown('hs2', true);
     const indexer = indexerOf();
@@ -301,17 +301,17 @@ describe('createSocialIndexer', () => {
 
     await indexer.whenSynced();
     expect(indexer.status()).toMatchObject({ failedHomeservers: ['hs2'] });
-    expect(await indexer.request({ url: FOLLOWING, method: 'GET' })).toMatchObject({ syncing: true });
+    expect(await indexer.request({ url: FOLLOWING, method: 'GET' })).toMatchObject({ complete: false });
 
     network.setDown('hs2', false);
     await time.advance(2 * MINUTE_MS);
     await indexer.refresh();
     await settle();
     expect(indexer.status()).toMatchObject({ failedHomeservers: [] });
-    expect(await indexer.request({ url: FOLLOWING, method: 'GET' })).toMatchObject({ syncing: false });
+    expect(await indexer.request({ url: FOLLOWING, method: 'GET' })).toMatchObject({ complete: true });
   });
 
-  it('goes idle past a homeserver that never answers and a key with no packet, answers syncing and names both', async () => {
+  it('goes idle past a homeserver that never answers and a key with no packet, answers not complete and names both', async () => {
     const { network, time, indexerOf } = socialWorld();
     const ghost = `${'k'.repeat(51)}o`;
     const follow = buildFollow(ALICE, ghost);
@@ -333,14 +333,14 @@ describe('createSocialIndexer', () => {
         unresolvedUsers: [ghost],
         syncFailed: false,
       });
-      expect(await indexer.request({ url: FOLLOWING, method: 'GET' })).toMatchObject({ syncing: true });
+      expect(await indexer.request({ url: FOLLOWING, method: 'GET' })).toMatchObject({ complete: false });
       // The next interval sync, past every retry wait of hs2, then idle again.
       await time.advance(MINUTE_MS + 30 * 1000);
       expect(indexer.status().lastSyncAt).toBeGreaterThan(lastSync ?? 0);
     }
   });
 
-  it('answers as syncing in every tab after a scope sync that throws, first run or not, until a sync succeeds', async () => {
+  it('answers as not complete in every tab after a scope sync that throws, first run or not, until a sync succeeds', async () => {
     const { network, store, time } = socialWorld();
     let broken = true;
     const failing: IndexStore<SocialData> = {
@@ -362,10 +362,10 @@ describe('createSocialIndexer', () => {
     };
     const crawling = tab();
     const other = tab();
-    const syncing = async () =>
+    const complete = async () =>
       Promise.all(
         [crawling, other].map(
-          async (indexer) => (await indexer.request({ url: authorStream(ALICE), method: 'GET' })).syncing,
+          async (indexer) => (await indexer.request({ url: authorStream(ALICE), method: 'GET' })).complete,
         ),
       );
     crawling.start(ALICE);
@@ -373,23 +373,23 @@ describe('createSocialIndexer', () => {
     await crawling.whenSynced();
     await other.whenSynced();
     expect(crawling.status()).toMatchObject({ syncFailed: true, failedHomeservers: [] });
-    expect(await syncing()).toEqual([true, true]);
+    expect(await complete()).toEqual([false, false]);
 
     broken = false;
     await time.advance(2 * MINUTE_MS);
     await crawling.refresh();
     await settle();
-    expect(await syncing()).toEqual([false, false]);
+    expect(await complete()).toEqual([true, true]);
 
     broken = true;
     await time.advance(2 * MINUTE_MS);
     await expect(crawling.refresh()).rejects.toThrow('quota exceeded');
     await settle();
     expect(other.status()).toMatchObject({ syncFailed: true });
-    expect(await syncing()).toEqual([true, true]);
+    expect(await complete()).toEqual([false, false]);
   });
 
-  it('settles while a tag’s file answers 404, answering as syncing until the file is fetched', async () => {
+  it('settles while a tag’s file answers 404, answering as not complete until the file is fetched', async () => {
     const { fixture, network, time, indexerOf } = socialWorld();
     const url = `/v1/post/${ALICE}/${fixture.posts.a1.id}`;
     const tags = { gone: true };
@@ -404,12 +404,12 @@ describe('createSocialIndexer', () => {
 
     await indexer.whenSynced();
     expect(indexer.status().bodiesFailing.length).toBeGreaterThan(0);
-    expect(await indexer.request({ url, method: 'GET' })).toMatchObject({ syncing: true });
+    expect(await indexer.request({ url, method: 'GET' })).toMatchObject({ complete: false });
 
     tags.gone = false;
     await time.advance(2 * MINUTE_MS);
     await indexer.refresh();
-    await until(async () => (await indexer.request({ url, method: 'GET' })).syncing === false, 'a settled answer');
+    await until(async () => (await indexer.request({ url, method: 'GET' })).complete === true, 'a complete answer');
     expect(indexer.status().bodiesFailing).toEqual([]);
   });
 
@@ -580,7 +580,7 @@ describe('createSocialIndexer', () => {
     await settle();
 
     expect(answer.json).toMatchObject({ post_keys: [key(BRAN, image), key(CLEO, quote), key(BRAN, repost)] });
-    expect(answer).toMatchObject({ syncing: true, asOf: syncedAt });
+    expect(answer).toMatchObject({ complete: false, asOf: syncedAt });
     expect(calls).toBe(0);
   });
 
@@ -623,7 +623,7 @@ describe('createSocialIndexer', () => {
     expect(file.runs.every(({ group }) => group === SOCIAL_GRAPH || group === SOCIAL_ACTIVITY)).toBe(true);
   });
 
-  it('is ready once the seed’s hop is committed and answers, marked syncing, while the first sync runs', async () => {
+  it('is ready once the seed’s hop is committed and answers, marked not complete, while the first sync runs', async () => {
     const { fixture, network, time, indexerOf } = socialWorld();
     const { transport, state } = holding(network, [BRAN, CLEO]);
     const indexer = indexerOf(transport);
@@ -639,7 +639,7 @@ describe('createSocialIndexer', () => {
     expect(ready).toBe(true);
     expect(state.held).toBeGreaterThan(0);
     const own = await indexer.request({ url: authorStream(ALICE), method: 'GET' });
-    expect(own).toMatchObject({ status: 200, syncing: true });
+    expect(own).toMatchObject({ status: 200, complete: false });
     expect(own.json).toMatchObject({ post_keys: expect.arrayContaining([key(ALICE, fixture.posts.a1)]) });
     const early = await indexer.request({ url: `/v1/bootstrap/${ALICE}`, method: 'GET' });
     expect(early.json).toMatchObject({ indexed: false });
@@ -647,7 +647,7 @@ describe('createSocialIndexer', () => {
     state.release();
     await indexer.whenSynced();
     const following = await indexer.request({ url: FOLLOWING, method: 'GET' });
-    expect(following).toMatchObject({ syncing: false });
+    expect(following).toMatchObject({ complete: true });
     expect(following.json).toMatchObject({ post_keys: expect.arrayContaining([key(BRAN, fixture.posts.image)]) });
     const late = await indexer.request({ url: `/v1/bootstrap/${ALICE}`, method: 'GET' });
     expect(late.json).toMatchObject({ indexed: true });
@@ -732,7 +732,7 @@ describe('createSocialIndexer', () => {
       await indexer.ensurePost(ALICE, a1.id);
       const parent = await indexer.request({ url: `/v1/post/${ALICE}/${a1.id}`, method: 'GET' });
 
-      expect(reply).toMatchObject({ status: 200, syncing: false, json: { details: { content: 'Welcome' } } });
+      expect(reply).toMatchObject({ status: 200, complete: true, json: { details: { content: 'Welcome' } } });
       expect(reply.json).toMatchObject({ relationships: { replied: buildUri(ALICE, 'post', a1.id) } });
       expect(parent).toMatchObject({ status: 200, json: { details: { id: a1.id, author: ALICE } } });
       expect(indexer.view().authors).toEqual([]);
@@ -971,7 +971,7 @@ describe('createSocialIndexer', () => {
       { authors: [BRAN], membersChanged: false, kinds: ['graph'] },
     ]);
     const answer = await indexer.request({ url: FOLLOWING, method: 'GET' });
-    expect(answer).toMatchObject({ syncing: false, asOf: syncedAt });
+    expect(answer).toMatchObject({ complete: true, asOf: syncedAt });
   });
 
   it('serves the following feed from another device’s file before any stream or body answers', async () => {
@@ -1004,7 +1004,7 @@ describe('createSocialIndexer', () => {
       body: { post_ids: [key(BRAN, image)] },
     });
 
-    expect(feed).toMatchObject({ syncing: true, asOf: file.writtenAt });
+    expect(feed).toMatchObject({ complete: false, asOf: file.writtenAt });
     expect(feed.json).toMatchObject({ post_keys: [key(BRAN, image), key(CLEO, quote), key(BRAN, repost)] });
     expect(posts.json).toMatchObject([{ details: { id: image.id, author: BRAN } }]);
     second.stop();

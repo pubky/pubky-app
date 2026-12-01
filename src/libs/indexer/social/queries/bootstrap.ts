@@ -73,7 +73,7 @@ export function bootstrap(
       ? attempt(() => notifications(view, context, { user_id, limit: NOTIFICATIONS_LIMIT }).data, [])
       : [];
   // The app asks again later for a user not indexed, so a bootstrap of a partial scope gets refreshed.
-  const indexed = known && context.syncing !== true;
+  const indexed = known && context.complete !== false;
   return scoped(
     { users, posts, ids: { stream, influencers, recommended, hot_tags: hot }, indexed, notifications: notified },
     'notification and indexed_at times estimated from homeserver event order',

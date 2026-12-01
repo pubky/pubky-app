@@ -28,8 +28,8 @@ export interface QueryContext {
   /** The signed-in user the scope was crawled from, `null` for a visitor: then there is no scope. */
   seed: string | null;
   now: () => number;
-  /** The index lacks something an answer may depend on (`AnswerFreshness.syncing`). */
-  syncing?: boolean;
+  /** The index lacks nothing an answer may depend on (`AnswerFreshness.complete`); unset counts as complete. */
+  complete?: boolean;
 }
 
 export const exact = <T>(data: T, note?: string): Answer<T> => ({

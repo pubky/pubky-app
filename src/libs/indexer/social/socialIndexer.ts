@@ -151,14 +151,14 @@ export interface SocialIndexer {
   view(): SocialView;
   /**
    * Resolves once a view holds the seed's own scopes: from the store, from a loaded index file, or after the first
-   * sync committed the seed's graph (its activity follows, answers saying `syncing`), whichever comes first. A seed whose homeserver does not resolve or cannot be read
+   * sync committed the seed's graph (its activity follows, answers saying `complete: false`), whichever comes first. A seed whose homeserver does not resolve or cannot be read
    * makes it resolve once that attempt is over, with `status().stats.seed` saying which.
    */
   ready(): Promise<void>;
   /**
    * Resolves once everything was tried: the first scope sync of this run has settled and the fill after it ended,
    * failures included, and the view holds all of it. A visitor's resolves once the fill of what the store lacked
-   * ended. It never waits on a homeserver that fails: answers say `syncing` until a sync reads what it holds, and
+   * ended. It never waits on a homeserver that fails: answers say `complete: false` until a sync reads what it holds, and
    * `status()` names it (`failedHomeservers`, `unresolvedUsers`, `bodiesFailing`, `syncFailed`).
    */
   whenSynced(): Promise<void>;
@@ -367,7 +367,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   /** A failed verification is a bug: it is never cleared. */
   let mismatch: ViewMismatchError | null = null;
   let currentMemberships = new Map<string, Membership>();
-  let routed: { view: SocialView; syncing: boolean; router: NexusRouter } | null = null;
+  let routed: { view: SocialView; complete: boolean; router: NexusRouter } | null = null;
   let viewError: Error | null = null;
   let firstSyncSettled = false;
   /** Whether the runtime had nothing left to bring while the current view was built. */
@@ -880,12 +880,12 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       await readyPromise;
       if (!started) throw new IndexerNotStartedError();
       if (mismatch !== null) throw mismatch;
-      const syncing = !viewSettled || !isComplete(runtime.status());
-      if (routed === null || routed.view !== current || routed.syncing !== syncing) {
-        const queries = createSocialQueries(current, { seed, now, syncing });
-        routed = { view: current, syncing, router: createNexusRouter(queries) };
+      const complete = viewSettled && isComplete(runtime.status());
+      if (routed === null || routed.view !== current || routed.complete !== complete) {
+        const queries = createSocialQueries(current, { seed, now, complete });
+        routed = { view: current, complete, router: createNexusRouter(queries) };
       }
-      return { ...(await routed.router.route(request)), syncing, asOf: runtime.status().asOf };
+      return { ...(await routed.router.route(request)), complete, asOf: runtime.status().asOf };
     },
     onChange(listener) {
       listeners.add(listener);

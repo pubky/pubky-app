@@ -13,12 +13,12 @@ export interface NexusRequest {
 /** How fresh the view behind an answer is. `SocialIndexer.request` always sets both; a bare router sets neither. */
 export interface AnswerFreshness {
   /**
-   * The index lacks something the answer may depend on: the first scope sync of this run has not settled, files of
-   * stored records, such as tags, are still to be fetched, or a source is missing (`RuntimeStatus` names it). So it
-   * means not complete: while a homeserver never answers or a key has no packet it stays true after all work ended,
+   * The index lacks nothing the answer may depend on: the first scope sync of this run has settled, no files of
+   * stored records, such as tags, are left to fetch, no source is missing (`RuntimeStatus` names those) and the view
+   * holds all of it. While a homeserver never answers or a key has no packet it stays false after all work ended,
    * and only `status().state` tells whether more is on its way.
    */
-  syncing?: boolean;
+  complete?: boolean;
   /** When the last scope sync behind the view completed (ms), `null` when unknown. */
   asOf?: number | null;
 }

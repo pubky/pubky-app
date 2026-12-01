@@ -32,7 +32,7 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   its runs out, so no load or fold waits on a homeserver that may never answer; one backing off is not asked.
 - Any set of saved files merges into a truthful index; a lost lock or a closed tab loses work, never truth.
 - A request someone waits for never waits for a scope sync and never aborts one.
-- An answer says it is settled only when the crawls know of no missing record or file behind it.
+- An answer says it is complete only when the crawls know of no missing record or file behind it.
 
 ## Model
 
@@ -119,8 +119,8 @@ The status tells work from what is missing. Work: `state` is `syncing` while a c
 files are tried once per crawl. Missing: a homeserver the last scope sync could not read (`failedHomeservers`), a user
 it could not resolve (`unresolvedUsers`), a homeserver whose files the last fill could not get (`bodiesFailing`), or a
 last scope sync that ended in an error (`syncFailed`). `whenSynced` resolves once the first scope sync and its fill were
-tried. An answer's `syncing` means not complete, work ahead or anything missing, so none says it is complete over a
-failed read: it stays true for good while a homeserver never answers or a key has no packet, as `state` goes `idle`.
+tried. An answer's `complete` is true only with no work ahead and nothing missing, so none says it is complete over a
+failed read: it stays false for good while a homeserver never answers or a key has no packet, as `state` goes `idle`.
 
 ## Public API
 
