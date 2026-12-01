@@ -137,7 +137,8 @@ describe('local index: the first run and the inline lines', () => {
 
     // Everything let through: the posts of the people followed arrive without a reload, newer ones at the top while
     // the reader is there
-    cy.scrollTo('top', { ensureScrollable: false });
+    // The reader at the top, as the photographs scrolled the page: below it, new posts wait behind the button
+    cy.window().then((win) => win.scrollTo(0, 0));
     setGate('open');
     logPhase('every read let through');
     cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.bobNote, FIRST_SYNC_TIMEOUT).should('exist');
