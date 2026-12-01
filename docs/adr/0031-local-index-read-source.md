@@ -196,6 +196,20 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   says so in one line under its header: why the last sync could not read the person, or, once no first read can still
   reach them, that they are outside the network and read from their homeserver (`NetworkProfileNote`).
 
+- **Controls.** The Network page has a Controls section: reach (1, 2 or 3 hops), history (7, 30, 90 or 365 days), a
+  storage limit (10, 25, 50 or 100 MB, or none; 50 by default), the saved copy on or off with a delete, a pause and a
+  clear. They are this device's settings for the account, in local storage (`indexer.settings.ts`), and every tab of
+  the device applies a change: a pause holds the running index (`hold`: only what a page waits for is read), anything
+  else starts a new runtime on the same store under the new options. Nothing travels with the saved copy, which holds
+  only what was read and stays true under any settings; a device with other settings takes from it what its own
+  members need. More hops or days are read at the next sync and fewer hops leave at its end. The limit is the library's
+  (`retention.ts`): over it, members' history below the window goes first, farthest hop first, then the window
+  shortens for everyone and the crawl reads no further back, so feeds end where it cut and say older posts load on
+  scroll; who follows whom and what was opened are never cut. The reach choice shows people counted where read and,
+  one hop out, an estimate from the follows already held; three hops ask first. A web of trust feed deeper than the
+  hops read is unavailable. A clear deletes the database and the media, tells the other tabs through local storage, and
+  starts again, from the saved copy when kept. Deleting the saved copy takes the lock on `hot`, as a fold does.
+
 ## Consequences
 
 ### Positive ✅

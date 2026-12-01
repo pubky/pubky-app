@@ -3,6 +3,7 @@ import type { HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
 import type { SocialStats } from '@/libs/indexer/social';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
+import type { LocalIndexSettings } from '@/services/indexer/indexer.settings';
 import type { IndexerDiagnostics, IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
 
 /** Entry point of the local index's lifecycle for `IndexerCoordinator`, and of its status for the UI. */
@@ -24,6 +25,26 @@ export class IndexerController {
 
   static resumeLocalIndex(): void {
     IndexerApplication.resume();
+  }
+
+  /** This device's settings of the signed-in account's index; `null` for a visitor or when none runs. */
+  static getLocalIndexSettings(): LocalIndexSettings | null {
+    return IndexerApplication.getSettings();
+  }
+
+  /** Changes this device's settings of the account's index; every tab of the device applies them. */
+  static updateLocalIndexSettings(patch: Partial<LocalIndexSettings>): void {
+    IndexerApplication.updateSettings(patch);
+  }
+
+  /** Deletes this device's index of the account and reads the network again; settles once it started again. */
+  static async clearLocalIndex(): Promise<void> {
+    await IndexerApplication.clearIndex();
+  }
+
+  /** Stops keeping the saved copy on this device and deletes it from the account's storage. */
+  static async deleteLocalIndexSavedCopy(): Promise<void> {
+    await IndexerApplication.deleteSavedCopy();
   }
 
   /** The running local index's status, `null` when this tab runs none; the same object until it changes. */

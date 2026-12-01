@@ -44,3 +44,23 @@ export const INDEXER_PAGE_BACKFILL_AUTHORS = 3;
  * author, so the cap fires only on a history that sparse or on steps that never report an end.
  */
 export const INDEXER_PAGE_BACKFILL_MAX_ROUNDS = 20;
+
+/** This device's settings of an account's index, in local storage under this prefix and the account's key. */
+export const INDEXER_SETTINGS_PREFIX = 'pubky-index-settings:';
+
+/** Set to the time a tab cleared an account's index, so the other tabs of the device start it again. */
+export const INDEXER_CLEARED_PREFIX = 'pubky-index-cleared:';
+
+/** How far the index reads: the people followed, the people they follow, one step further. */
+export const INDEXER_REACH_CHOICES: readonly number[] = [1, 2, 3];
+
+/** Days of activity the index keeps ready. */
+export const INDEXER_HISTORY_CHOICES: readonly number[] = [7, 30, 90, 365];
+
+/**
+ * Most megabytes of records the index keeps, `null` for no limit. Two hops and 30 days of production held about 3 MB
+ * of records on 2026-12-01; three hops several times that.
+ */
+export const INDEXER_STORAGE_CHOICES_MB: ReadonlyArray<number | null> = [10, 25, 50, 100, null];
+
+export const INDEXER_DEFAULT_STORAGE_LIMIT_MB: number | null = 50;

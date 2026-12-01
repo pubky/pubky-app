@@ -8,6 +8,7 @@ import {
   createBrowserCoordination,
   createIdbStore,
   createMemoryStore,
+  deleteSavedIndex,
   type HomeserverFacts,
   type IndexStore,
   type LogEntry,
@@ -26,7 +27,7 @@ import {
 } from '@/libs/indexer/social';
 import { legacySocialTree, readLegacyFile } from '@/libs/indexer/social/legacy';
 import { Logger } from '@/libs/logger/logger';
-import { getIndexerLegacyTree, getIndexerWindowMs } from '@/libs/runtime-config/runtime-config';
+import { getIndexerLegacyTree } from '@/libs/runtime-config/runtime-config';
 import { markPhase } from '@/libs/timing/timing';
 import type { Pubky } from '@/models/models.types';
 import { parseCompositeId } from '@/models/models.utils';
@@ -36,6 +37,15 @@ import { postStreamDirtyRegistry } from '@/services/local/stream/posts/postStrea
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import { clearLocalMedia, serveLocalMedia } from './indexer.media';
 import { canVerifyPackets, relayStates } from './indexer.pkarr';
+import {
+  announceLocalIndexCleared,
+  defaultLocalIndexSettings,
+  type LocalIndexSettings,
+  readLocalIndexSettings,
+  subscribeLocalIndexCleared,
+  subscribeLocalIndexSettings,
+  writeLocalIndexSettings,
+} from './indexer.settings';
 import { createIndexerTransport, indexerRelays } from './indexer.transport';
 import type { IndexerDiagnostics, IndexerStatus, LocalUserFacts } from './indexer.types';
 
@@ -43,18 +53,29 @@ const databaseName = (owner: Pubky) => storeName(INDEXER_DATABASE_PREFIX, owner)
 
 const PUBLIC_PATH_PREFIX = '/pub/';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const MB = 1024 * 1024;
 
-/** The configured window of recent activity in the index's own unit, nothing for the index's default. */
-const crawlerWindow = (): { crawler?: { windowDays: number } } => {
-  const windowMs = getIndexerWindowMs();
-  return windowMs === undefined ? {} : { crawler: { windowDays: windowMs / DAY_MS } };
-};
+/** What the index reads under the device's settings: how far, how far back, and how much it keeps. */
+const crawlerOf = ({ hops, windowDays, storageLimitMb }: LocalIndexSettings) => ({
+  hops,
+  windowDays,
+  storageLimitBytes: storageLimitMb === null ? null : storageLimitMb * MB,
+});
+
+/** A change of these needs a new runtime: the crawl, the store's limit and the saved copy are made with them. */
+const sameRun = (a: LocalIndexSettings, b: LocalIndexSettings) =>
+  a.hops === b.hops &&
+  a.windowDays === b.windowDays &&
+  a.storageLimitMb === b.storageLimitMb &&
+  a.savedCopy === b.savedCopy;
 
 type RunningIndex = {
   /** `null` for a signed-out visitor. */
   owner: Pubky | null;
+  /** The device's settings it runs under; a visitor's are the defaults. */
+  settings: LocalIndexSettings;
   indexer: SocialIndexer;
+  store: IndexStore<SocialData>;
   /** Closes the store; what it holds stays for the account's next start. */
   closeStore: () => void;
   coordination: BrowserCoordination | null;
@@ -115,6 +136,9 @@ export class IndexerService {
 
   private static readonly logListeners = new Set<(entry: LogEntry) => void>();
 
+  /** Whether the coordinator paused this tab, hidden: kept across a restart for new settings. */
+  private static tabPaused = false;
+
   private static publishStatus(status: RuntimeStatus | null): void {
     this.latestStatus =
       status === null
@@ -132,6 +156,7 @@ export class IndexerService {
   static start(owner: Pubky | null): void {
     if (this.running !== null && this.running.owner === owner) return;
     this.stop();
+    const settings = owner === null ? defaultLocalIndexSettings() : readLocalIndexSettings(owner);
     // A visitor's tabs each load on their own, so each keeps its own store and evicts only from it.
     const database = owner === null ? null : createIdbStore<SocialData>(databaseName(owner), { needsFile, groups });
     const store: IndexStore<SocialData> = database ?? createMemoryStore<SocialData>({ needsFile, groups });
@@ -145,7 +170,7 @@ export class IndexerService {
       now: () => Date.now(),
       coordination,
       // The account's other devices start warm from the file this one saves under its private tree; a visitor has none.
-      options: { savedIndex: owner !== null, ...crawlerWindow() },
+      options: { savedIndex: owner !== null && settings.savedCopy, crawler: crawlerOf(settings) },
       ...(legacy ? { legacyTree: legacySocialTree } : {}),
     });
     // Every app write lands through HomeserverService; a refresh of the account makes it part of the answers.
@@ -180,8 +205,26 @@ export class IndexerService {
     const stopLogging = indexer.onLog((entry) => {
       for (const listener of this.logListeners) listener(entry);
     });
+    // Settings changed in any tab of this device apply here: a pause at once, the rest with a new runtime on the store.
+    const stopFollowing =
+      owner === null
+        ? () => {}
+        : (() => {
+            const stopSettings = subscribeLocalIndexSettings((changed) => {
+              if (changed === owner) this.applySettings(owner);
+            });
+            const stopCleared = subscribeLocalIndexCleared((cleared) => {
+              if (cleared === owner) this.restart(owner);
+            });
+            return () => {
+              stopSettings();
+              stopCleared();
+            };
+          })();
     const startedAt = Date.now();
     if (owner !== null) markPhase('local index started');
+    if (settings.paused) indexer.hold(true);
+    if (this.tabPaused) indexer.pause();
     indexer.start(owner);
     // Timings of a start, which say whether a slow first page waited on the index or on something else
     void indexer.ready().then(() => {
@@ -198,10 +241,13 @@ export class IndexerService {
     });
     this.running = {
       owner,
+      settings,
       indexer,
+      store,
       closeStore: () => database?.close(),
       coordination,
       unsubscribe: () => {
+        stopFollowing();
         stopRefreshing();
         stopInvalidating();
         stopExcluding();
@@ -358,11 +404,80 @@ export class IndexerService {
 
   /** Lets the running crawl finish and starts no other until `resume`; with other tabs open, one of them crawls. */
   static pause(): void {
+    this.tabPaused = true;
     this.running?.indexer.pause();
   }
 
   static resume(): void {
+    this.tabPaused = false;
     this.running?.indexer.resume();
+  }
+
+  /** This device's settings of the running account's index; `null` for a visitor or when none runs. */
+  static settings(): LocalIndexSettings | null {
+    const owner = this.running?.owner ?? null;
+    return owner === null ? null : readLocalIndexSettings(owner);
+  }
+
+  /** Changes this device's settings of the running account's index, in every tab of it. */
+  static updateSettings(patch: Partial<LocalIndexSettings>): void {
+    const owner = this.running?.owner ?? null;
+    if (owner !== null) writeLocalIndexSettings(owner, patch);
+  }
+
+  /** Applies the account's settings as they are stored now: a pause at once, anything else by a restart. */
+  private static applySettings(owner: Pubky): void {
+    const running = this.running;
+    if (running === null || running.owner !== owner) return;
+    const next = readLocalIndexSettings(owner);
+    if (!sameRun(running.settings, next)) {
+      this.restart(owner);
+      return;
+    }
+    running.settings = next;
+    running.indexer.hold(next.paused);
+  }
+
+  /** A new runtime for the account on the same store, under the settings stored now. */
+  private static restart(owner: Pubky): void {
+    if (this.running?.owner !== owner) return;
+    this.stop();
+    this.start(owner);
+  }
+
+  /**
+   * Deletes this device's index of the running account and starts it again empty, in every tab: the database goes
+   * once each tab's connection closes, which a deletion makes it do, and the others start again when told. The saved
+   * copy stays, so a new first sync starts from it when this device keeps one.
+   */
+  static async clearIndex(): Promise<void> {
+    const owner = this.running?.owner ?? null;
+    if (owner === null) return;
+    this.stop();
+    try {
+      await Promise.all([createIdbStore<SocialData>(databaseName(owner)).destroy(), clearLocalMedia()]);
+    } finally {
+      announceLocalIndexCleared(owner);
+      this.start(owner);
+    }
+  }
+
+  /**
+   * Stops keeping the saved copy on this device and deletes it from the account's storage. Another device that keeps
+   * one writes its own part again at its next save.
+   */
+  static async deleteSavedCopy(): Promise<void> {
+    const owner = this.running?.owner ?? null;
+    if (owner === null) return;
+    writeLocalIndexSettings(owner, { savedCopy: false });
+    const running = this.running;
+    if (running === null || running.owner !== owner) return;
+    await deleteSavedIndex({
+      files: createIndexerTransport(owner).indexFiles,
+      store: running.store,
+      domain: createSocialDomain(getIndexerLegacyTree() ? legacySocialTree : undefined),
+      seed: owner,
+    });
   }
 
   /**

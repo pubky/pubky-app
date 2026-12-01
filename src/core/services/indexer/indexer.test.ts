@@ -24,6 +24,8 @@ const fakes = vi.hoisted(() => ({
   indexers: [] as Array<{
     start: ReturnType<typeof vi.fn>;
     stop: ReturnType<typeof vi.fn>;
+    hold: ReturnType<typeof vi.fn>;
+    pause: ReturnType<typeof vi.fn>;
     refresh: ReturnType<typeof vi.fn>;
     setExcluded: ReturnType<typeof vi.fn>;
     stats: ReturnType<typeof vi.fn>;
@@ -56,6 +58,7 @@ vi.mock('@/libs/indexer/social', async (importOriginal) => ({
       stop: vi.fn(),
       pause: vi.fn(),
       resume: vi.fn(),
+      hold: vi.fn(),
       refresh: vi.fn().mockResolvedValue(undefined),
       setExcluded: vi.fn(),
       stats: vi.fn().mockResolvedValue({ people: 3 }),
@@ -126,6 +129,10 @@ function startWithLegacyTree(owner: Pubky | null, value: string) {
 /** The media sources the last start handed the service worker bridge. */
 const mediaSources = () => vi.mocked(serveLocalMedia).mock.calls.at(-1)?.[0];
 
+const MB = 1024 * 1024;
+/** What the index reads under the default settings of a device, with the window given. */
+const crawler = (windowDays = 30) => ({ hops: 2, windowDays, storageLimitBytes: 50 * MB });
+
 const ALICE = 'alice-pubky' as Pubky;
 const BOB = 'bob-pubky' as Pubky;
 
@@ -149,7 +156,9 @@ describe('IndexerService', () => {
     expect(name).toMatch(/^pubky-index-\d+-alice-pubky$/);
     expect(createSocialIndexer).toHaveBeenCalledOnce();
     expect(createIdbStore).toHaveBeenCalledWith(name, { needsFile: expect.any(Function), groups: expect.any(Array) });
-    expect(createSocialIndexer).toHaveBeenCalledWith(expect.objectContaining({ options: { savedIndex: true } }));
+    expect(createSocialIndexer).toHaveBeenCalledWith(
+      expect.objectContaining({ options: { savedIndex: true, crawler: crawler() } }),
+    );
     // Its tabs' lock and channel take the database's name, so a build of another generation shares neither.
     expect(createBrowserCoordination).toHaveBeenCalledWith(null, name);
     expect(fakes.indexers[0].start).toHaveBeenCalledExactlyOnceWith(ALICE);
@@ -173,7 +182,9 @@ describe('IndexerService', () => {
 
     expect(createSocialIndexer).toHaveBeenCalledOnce();
     expect(createIdbStore).not.toHaveBeenCalled();
-    expect(createSocialIndexer).toHaveBeenCalledWith(expect.objectContaining({ options: { savedIndex: false } }));
+    expect(createSocialIndexer).toHaveBeenCalledWith(
+      expect.objectContaining({ options: { savedIndex: false, crawler: crawler() } }),
+    );
     expect(createBrowserCoordination).not.toHaveBeenCalled();
     expect(HomeserverService.subscribeOwnedWrites).not.toHaveBeenCalled();
     expect(fakes.indexers[0].start).toHaveBeenCalledExactlyOnceWith(null);
@@ -191,8 +202,90 @@ describe('IndexerService', () => {
     }
 
     expect(createSocialIndexer).toHaveBeenCalledWith(
-      expect.objectContaining({ options: { savedIndex: true, crawler: { windowDays: 0.25 } } }),
+      expect.objectContaining({ options: { savedIndex: true, crawler: crawler(0.25) } }),
     );
+  });
+
+  describe('device settings', () => {
+    beforeEach(() => localStorage.clear());
+
+    it('runs under the settings this device stored for the account', () => {
+      localStorage.setItem(
+        'pubky-index-settings:alice-pubky',
+        JSON.stringify({ hops: 3, windowDays: 90, storageLimitMb: null, savedCopy: false, paused: true }),
+      );
+      IndexerService.start(ALICE);
+
+      expect(createSocialIndexer).toHaveBeenCalledWith(
+        expect.objectContaining({
+          options: { savedIndex: false, crawler: { hops: 3, windowDays: 90, storageLimitBytes: null } },
+        }),
+      );
+      expect(fakes.indexers[0].hold).toHaveBeenCalledWith(true);
+      expect(IndexerService.settings()).toMatchObject({ hops: 3, paused: true });
+    });
+
+    it('falls back to the defaults for anything stored that is not a choice', () => {
+      localStorage.setItem('pubky-index-settings:alice-pubky', JSON.stringify({ hops: 9, windowDays: 'all' }));
+      IndexerService.start(ALICE);
+      expect(IndexerService.settings()).toEqual({
+        hops: 2,
+        windowDays: 30,
+        storageLimitMb: 50,
+        savedCopy: true,
+        paused: false,
+      });
+    });
+
+    it('holds the running index for a pause, and starts a new one on the same store for anything else', () => {
+      IndexerService.start(ALICE);
+      IndexerService.updateSettings({ paused: true });
+      expect(fakes.indexers).toHaveLength(1);
+      expect(fakes.indexers[0].hold).toHaveBeenLastCalledWith(true);
+
+      IndexerService.updateSettings({ windowDays: 7 });
+      expect(fakes.indexers).toHaveLength(2);
+      expect(fakes.indexers[0].stop).toHaveBeenCalledOnce();
+      expect(createSocialIndexer).toHaveBeenLastCalledWith(
+        expect.objectContaining({ options: { savedIndex: true, crawler: crawler(7) } }),
+      );
+      expect(fakes.indexers[1].hold).toHaveBeenCalledWith(true);
+      expect(fakes.indexers[1].start).toHaveBeenCalledWith(ALICE);
+    });
+
+    it('applies a change another tab of the device stored', () => {
+      IndexerService.start(ALICE);
+      localStorage.setItem('pubky-index-settings:alice-pubky', JSON.stringify({ hops: 1 }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'pubky-index-settings:alice-pubky' }));
+      expect(fakes.indexers).toHaveLength(2);
+      expect(createSocialIndexer).toHaveBeenLastCalledWith(
+        expect.objectContaining({ options: { savedIndex: true, crawler: { ...crawler(), hops: 1 } } }),
+      );
+    });
+
+    it('keeps a tab hidden paused across a restart', () => {
+      IndexerService.start(ALICE);
+      IndexerService.pause();
+      IndexerService.updateSettings({ hops: 1 });
+      expect(fakes.indexers[1].pause).toHaveBeenCalledOnce();
+      IndexerService.resume();
+    });
+
+    it('clears the account’s database and media, tells the other tabs, and starts again', async () => {
+      IndexerService.start(ALICE);
+      await IndexerService.clearIndex();
+
+      expect(fakes.stores.at(-2)?.destroy).toHaveBeenCalledOnce();
+      expect(localStorage.getItem('pubky-index-cleared:alice-pubky')).not.toBeNull();
+      expect(fakes.indexers).toHaveLength(2);
+      expect(fakes.indexers[1].start).toHaveBeenCalledWith(ALICE);
+    });
+
+    it('starts again when another tab cleared the account’s index', () => {
+      IndexerService.start(ALICE);
+      window.dispatchEvent(new StorageEvent('storage', { key: 'pubky-index-cleared:alice-pubky' }));
+      expect(fakes.indexers).toHaveLength(2);
+    });
   });
 
   it('reads neither the older social tree nor its media unless set', () => {

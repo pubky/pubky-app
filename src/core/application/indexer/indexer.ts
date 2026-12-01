@@ -2,6 +2,7 @@ import type { HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
 import type { SocialStats } from '@/libs/indexer/social';
 import type { Pubky } from '@/models/models.types';
 import { IndexerService } from '@/services/indexer/indexer';
+import type { LocalIndexSettings } from '@/services/indexer/indexer.settings';
 import type { IndexerDiagnostics, IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
 
 /** The local index's lifecycle: the account it crawls for or a visitor, page visibility and sign-out. */
@@ -23,6 +24,22 @@ export class IndexerApplication {
 
   static resume(): void {
     IndexerService.resume();
+  }
+
+  static getSettings(): LocalIndexSettings | null {
+    return IndexerService.settings();
+  }
+
+  static updateSettings(patch: Partial<LocalIndexSettings>): void {
+    IndexerService.updateSettings(patch);
+  }
+
+  static async clearIndex(): Promise<void> {
+    await IndexerService.clearIndex();
+  }
+
+  static async deleteSavedCopy(): Promise<void> {
+    await IndexerService.deleteSavedCopy();
   }
 
   static getStatus(): IndexerStatus | null {
