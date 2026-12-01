@@ -43,7 +43,7 @@ describe('useLocalIndexStatus', () => {
   it('follows each status the index reports, and stops listening on unmount', () => {
     const { result, unmount } = renderHook(() => useLocalIndexStatus((status) => status?.stats.events ?? 0));
 
-    act(() => report(statusOf()));
+    act(() => report(statusOf({ stats: { ...statusOf().stats, events: 3 } })));
     expect(result.current).toBe(3);
 
     act(() => report(statusOf({ stats: { ...statusOf().stats, events: 8 } })));
