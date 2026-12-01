@@ -172,23 +172,24 @@ describe('local index: the ring and the Network page', () => {
     cy.get('[data-testid="network-log-entry"][data-kind="sync.ended"]').filter(':visible').should('exist');
     cy.get('[data-testid="network-log-entry"][data-kind="homeserver.ok"]').filter(':visible').should('exist');
 
-    // Copy diagnostics: status and log as JSON, with the app's toast
-    cy.window().then((win) => {
-      cy.stub(win.navigator.clipboard, 'writeText').as('clipboard').resolves();
-    });
+    // Copy diagnostics: status and log as JSON, with the app's toast, read back from the clipboard
     cy.get('#network-copy-diagnostics').filter(':visible').click();
     cy.contains('Diagnostics copied').should('be.visible');
-    cy.get('@clipboard').should('have.been.calledOnce');
-    cy.get<sinon.SinonStub>('@clipboard').then((stub) => {
-      const diagnostics = JSON.parse(String(stub.firstCall.args[0])) as {
-        status: { seed: string };
-        log: Array<{ kind: string }>;
-        stats: { people: number } | null;
-      };
-      expect(diagnostics.status.seed, 'the signed-in key').to.equal(network.viewer.id);
-      expect(diagnostics.log.map(({ kind }) => kind)).to.include('sync.ended');
-      expect(diagnostics.stats?.people, 'people in the network').to.equal(4);
-    });
+    cy.window()
+      .then((win) => {
+        win.focus();
+        return win.navigator.clipboard.readText();
+      })
+      .then((text) => {
+        const diagnostics = JSON.parse(text) as {
+          status: { seed: string };
+          log: Array<{ kind: string }>;
+          stats: { people: number } | null;
+        };
+        expect(diagnostics.status.seed, 'the signed-in key').to.equal(network.viewer.id);
+        expect(diagnostics.log.map(({ kind }) => kind)).to.include('sync.ended');
+        expect(diagnostics.stats?.people, 'people in the network').to.equal(4);
+      });
 
     // The page in both widths: whole, and each section
     cy.get('[data-testid="network-advanced-toggle"]').filter(':visible').click();
