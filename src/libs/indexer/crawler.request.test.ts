@@ -57,6 +57,7 @@ function setup(failures: number, othersAnswer: boolean) {
     },
     schedule: timerSchedule,
     options: DEFAULT_CRAWLER_OPTIONS,
+    windowStart: () => clock.now - DEFAULT_CRAWLER_OPTIONS.windowDays * 24 * 60 * 60 * 1000,
     gate,
     count: () => undefined,
     markFailed: () => undefined,

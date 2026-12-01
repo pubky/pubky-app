@@ -45,6 +45,11 @@ export interface CrawlerOptions {
   maxUsers: number;
   /** Users left out of every scope, and with them whoever is reached only through them. */
   excluded: ReadonlySet<string>;
+  /**
+   * Most bytes the store holds, by `entryBytes`, as each scope sync's end measures it (`retention.ts`); `null` for no
+   * limit. Over it, members' history below the window goes, then the window shortens for everyone.
+   */
+  storageLimitBytes: number | null;
 }
 
 export const DEFAULT_CRAWLER_OPTIONS: Readonly<CrawlerOptions> = Object.freeze({
@@ -58,6 +63,7 @@ export const DEFAULT_CRAWLER_OPTIONS: Readonly<CrawlerOptions> = Object.freeze({
   windowMaxPaths: 10000,
   maxUsers: 2000,
   excluded: new Set<string>(),
+  storageLimitBytes: null,
 });
 
 export interface CrawlerParams<D> {
@@ -73,6 +79,8 @@ export interface CrawlerParams<D> {
   options?: Partial<CrawlerOptions>;
   /** Most visits kept per kind, the least recently asked ending first; a kind not named ends by age alone. */
   visitLimits?: Readonly<Record<string, number>>;
+  /** What the storage limit kept as the store's meta last said, used until a scope sync of this crawler reads it. */
+  storedUse?: () => StorageUse | null;
   /** Told what the crawl did worth a line in a log: never once per request (`runtime.log.ts`). */
   onEvent?: (event: IndexEvent) => void;
 }
@@ -94,6 +102,19 @@ export interface CrawlerStats {
    * did not resolve, and `failed` when it could not be read.
    */
   seed?: { homeserver: string | null; failed: boolean };
+}
+
+/**
+ * What a storage limit keeps, as the leading tab's last scope sync left the store: where the window starts for it,
+ * `null` while it does not shorten the window, the bytes held and those past the limit that nothing it may cut takes.
+ */
+export interface StorageUse {
+  limitBytes: number;
+  keptFromMs: number | null;
+  usedBytes: number;
+  overBytes: number;
+  /** When it was measured (ms). */
+  at: number;
 }
 
 export interface SyncOutcome {
@@ -195,7 +216,8 @@ export interface Crawler {
    * Syncs the seed's whole scope, hop by hop, each hop's activity read beside its graph and the next hop started once
    * the graph is in. Its requests are background ones, ahead of `hydrate`'s: at each homeserver they wait while a
    * foreground request does, and never take its last free slot. Its last commit replaces the members, ends the visits
-   * past their limit or age, and evicts every stored scope then served by nobody.
+   * past their limit or age, and evicts every stored scope then served by nobody; with a storage limit, one more cuts
+   * what is over it (`retention.ts`).
    */
   syncScope(seed: string, signal?: AbortSignal): Promise<SyncResult>;
   /**
@@ -235,6 +257,11 @@ export interface Crawler {
   hydrate(signal?: AbortSignal): Promise<HydrateResult>;
   /** Replaces the `excluded` option from the next `syncScope` on. */
   setExcluded(users: Iterable<string>): void;
+  /**
+   * What the storage limit keeps, read from the store at a scope sync's start and measured at its end; `null` without
+   * a limit, or before either.
+   */
+  storageUse(): StorageUse | null;
   /**
    * The user's own index files, each call made to their homeserver like a request of the crawler: queued at its gate,
    * paced after a 429, under `timeoutMs`; a lock's calls ahead of crawls, others behind. A call answered 429 is tried

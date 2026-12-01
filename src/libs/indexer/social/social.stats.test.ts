@@ -49,6 +49,29 @@ function expectConsistent(stats: SocialStats): void {
 }
 
 describe('SocialIndexer.stats', () => {
+  it('counts who one more hop would add from the graphs the farthest hop stored, and who it cannot tell', async () => {
+    // One hop crawled: the graphs of alice's follows name dion, two hops out.
+    const { indexer } = world({ hops: 1 });
+    indexer.start(ALICE);
+    await indexer.whenSynced();
+
+    const stats = await indexer.stats();
+
+    expect(stats.hops.map(({ people }) => people)).toEqual([1, 2]);
+    expect(stats.next).toEqual({ hop: 2, people: 1, unknown: 0, capped: false });
+    expect(stats.feeds.find(({ feed }) => feed === 'network')?.posts).toBeNull();
+    expect(stats.totals.windowedBytes).toBeGreaterThan(0);
+    expect(stats.totals.windowedBytes).toBeLessThan(stats.totals.estimatedBytes);
+  });
+
+  it('caps who one more hop would add at the users the scope may still take', async () => {
+    const { indexer } = world({ hops: 1, maxUsers: 3 });
+    indexer.start(ALICE);
+    await indexer.whenSynced();
+
+    expect((await indexer.stats()).next).toEqual({ hop: 2, people: 0, unknown: 0, capped: true });
+  });
+
   it('counts what the store holds per hop, person, homeserver and feed, adding up across each', async () => {
     const { indexer } = world();
     indexer.start(ALICE);

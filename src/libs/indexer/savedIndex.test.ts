@@ -23,7 +23,7 @@ import type { Domain } from './domain.types';
 import { contactEpoch, restoreEpoch } from './epoch';
 import { FakeIndexFiles, FakeNetwork, isMarkCheck } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
-import { HomeserverUnreachableError, RateLimitedError } from './indexer.errors';
+import { HomeserverUnreachableError, IndexFileLockedError, RateLimitedError } from './indexer.errors';
 import type { Cursor, Entry, Run } from './indexer.types';
 import { decodeIndexFile, encodeIndexFile, type IndexFileModel, type ReviveData } from './indexFile';
 import { createIndexSealer } from './indexSealer';
@@ -43,6 +43,7 @@ import { createSavedIndex, type LoadOutcome, type SavedIndexLimits } from './sav
 import { type KnownScopes, knowsAll } from './savedIndex.known';
 import {
   bucketOf,
+  deleteSavedIndex,
   deltaPath,
   fitToBudget,
   folderOf,
@@ -2132,6 +2133,56 @@ const emptyDelta = (writer: string, seed: string, writtenAt: number) =>
   });
 
 describe('saved index in the runtime', () => {
+  it('deletes the folder under the lock on hot, hot last, and a later save writes it whole again', async () => {
+    const w = world({ alice: 2, bob: 3, carol: 4 }, 8);
+    const a = runtimeDevice(w, { saveMinIntervalMs: 0 });
+    a.runtime.start('alice');
+    await a.synced();
+    await until(() => [...w.files.files.keys()].some((path) => path.endsWith('/hot')), 'a save');
+    a.runtime.stop();
+    const folder = await folderOf(savedDomain.groups.map(({ id }) => id));
+    const written = [...w.files.files.keys()].filter((path) => path.startsWith(folder));
+    const from = w.files.requests.length;
+    const { gen } = parseState((await a.store.readMeta?.(stateKey('alice'))) ?? null);
+
+    expect(await deleteSavedIndex({ files: w.files, store: a.store, domain: savedDomain, seed: 'alice' })).toBe(
+      written.length,
+    );
+
+    expect([...w.files.files.keys()].filter((path) => path.startsWith(folder))).toEqual([]);
+    const calls = w.files.requests.slice(from).map(({ op, path }) => `${op} ${path.slice(folder.length)}`);
+    expect(calls[0]).toBe('lock hot');
+    expect(calls.slice(-2)).toEqual(['delete hot', 'unlock hot']);
+    const state = parseState((await a.store.readMeta?.(stateKey('alice'))) ?? null);
+    expect(state).toMatchObject({ base: {}, sent: {}, packs: {} });
+    expect(state.gen).toBe(gen);
+
+    // The next save after a change writes everything the store holds, its base forgotten.
+    w.network.putJson('bob', postPath(HOUR_MS / 2), { text: 'bob later' });
+    const b = runtimeDevice(w, { saveMinIntervalMs: 0 }, a.store);
+    b.runtime.start('alice');
+    await b.synced();
+    await until(() => w.files.files.has(hotPath(folder)), 'a fold that writes hot again');
+    b.runtime.stop();
+  });
+
+  it('deletes nothing while another device folds', async () => {
+    const w = world();
+    const a = runtimeDevice(w, { saveMinIntervalMs: 0 });
+    a.runtime.start('alice');
+    await a.synced();
+    await until(() => [...w.files.files.keys()].some((path) => path.endsWith('/hot')), 'a save');
+    a.runtime.stop();
+    const folder = await folderOf(savedDomain.groups.map(({ id }) => id));
+    const before = [...w.files.files.keys()];
+    await w.files.lock(hotPath(folder), 30);
+
+    await expect(
+      deleteSavedIndex({ files: w.files, store: a.store, domain: savedDomain, seed: 'alice' }),
+    ).rejects.toThrow(IndexFileLockedError);
+    expect([...w.files.files.keys()]).toEqual(before);
+  });
+
   it('counts a pack load among the work a step down waits for', async () => {
     const w = world({ alice: 2, bob: 3, carol: 4 }, 8);
     const a = device(w, 'wa', { limits: PACKED });

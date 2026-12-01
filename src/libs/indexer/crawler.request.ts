@@ -3,7 +3,7 @@ import { type Counter, type OperationContext } from './crawler.context';
 import type { Facts } from './crawler.facts';
 import type { CrawlerOptions } from './crawler.types';
 import type { Domain } from './domain.types';
-import { isHistory, windowStartOf } from './history';
+import { isHistory } from './history';
 import {
   HomeserverUnreachableError,
   IndexerAbortedError,
@@ -44,6 +44,8 @@ export interface RequestDeps<D> {
   wait: (ms: number, signal?: AbortSignal) => Promise<void>;
   schedule: Schedule;
   options: CrawlerOptions;
+  /** Where the window starts now (ms): a record its path dates earlier is history. */
+  windowStart: () => number;
   gate: RequestGate;
   count: (counter: Counter, by?: number) => void;
   markFailed: (ctx: OperationContext, homeserver: string) => void;
@@ -88,7 +90,7 @@ export interface Requests<D> {
 }
 
 export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
-  const { transport, store, domain, now, wait, schedule, options, gate, count, markFailed, facts } = deps;
+  const { transport, store, domain, now, wait, schedule, options, windowStart, gate, count, markFailed, facts } = deps;
 
   /**
    * Runs a request to the homeserver, retrying a 429 or a failure: a 429 once the gate opens its route again, a failure
@@ -237,7 +239,7 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
 
   /** Sets `data` on the records of fresh runs that need their file to render, history left to a backfill. */
   async function attachBodies(ctx: OperationContext, runs: readonly Run<D>[]): Promise<void> {
-    const startMs = windowStartOf(now(), options.windowDays);
+    const startMs = windowStart();
     const records = runs.flatMap((run) =>
       run.entries.flatMap((entry) =>
         entry.kind === 'record' &&

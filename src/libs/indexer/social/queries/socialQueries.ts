@@ -112,7 +112,7 @@ export function createSocialQueries(view: SocialView, context: QueryContext): So
   return {
     postStreamKeys: scopeWide(
       'stream/posts/keys',
-      (params: PostStreamParams) => postStreamKeys(view, params),
+      (params: PostStreamParams) => postStreamKeys(view, params, context.hops),
       ({ source }) => SCOPE_POST_SOURCES.has(source ?? 'all'),
     ),
     postsByIds: (params) => postsByIds(view, params),

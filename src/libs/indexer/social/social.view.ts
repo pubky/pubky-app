@@ -157,6 +157,8 @@ export interface SocialState {
   readonly nowMs: number;
   /** The crawl window's length: a post older than its start is history, fetched only by a backfill. */
   readonly windowDays: number;
+  /** Where a storage limit made the window start, when later than `windowDays` ago; `null` when it does not. */
+  readonly keptFromMs: number | null;
 }
 
 interface Table {
@@ -184,9 +186,13 @@ function stateOf(
   clocks: Clocks,
   nowMs: number,
   windowDays: number,
+  keptFromMs: number | null,
 ): SocialState {
   const { followers: followersOf, tagsOn, edges } = combined;
-  const historyStartMs = Number.isFinite(windowDays) ? windowStartOf(nowMs, windowDays) : Number.NEGATIVE_INFINITY;
+  const historyStartMs = Math.max(
+    Number.isFinite(windowDays) ? windowStartOf(nowMs, windowDays) : Number.NEGATIVE_INFINITY,
+    keptFromMs ?? Number.NEGATIVE_INFINITY,
+  );
   const tableOf = (homeserver: string): readonly TimeSample[] => {
     const known = tables.get(homeserver);
     if (known !== undefined) return known.table;
@@ -305,7 +311,7 @@ function stateOf(
       return cursor === undefined ? null : timeOf(follower, cursor);
     },
   };
-  return { view, parts, combined, tables, clocks, nowMs, windowDays };
+  return { view, parts, combined, tables, clocks, nowMs, windowDays, keptFromMs };
 }
 
 /** Parts by the records they derive from: records are never mutated, so the same object derives the same part. */
@@ -342,9 +348,10 @@ export function buildSocialState(
   clocks: Clocks = NO_CLOCKS,
   nowMs = Number.POSITIVE_INFINITY,
   windowDays = Number.POSITIVE_INFINITY,
+  keptFromMs: number | null = null,
 ): SocialState {
   const parts = partsOf(records, null);
-  return stateOf(parts, combine(parts.values()), new Map(), clocks, nowMs, windowDays);
+  return stateOf(parts, combine(parts.values()), new Map(), clocks, nowMs, windowDays, keptFromMs);
 }
 
 export function buildSocialView(
@@ -352,8 +359,9 @@ export function buildSocialView(
   clocks: Clocks = NO_CLOCKS,
   nowMs = Number.POSITIVE_INFINITY,
   windowDays = Number.POSITIVE_INFINITY,
+  keptFromMs: number | null = null,
 ): SocialView {
-  return buildSocialState(records, clocks, nowMs, windowDays).view;
+  return buildSocialState(records, clocks, nowMs, windowDays, keptFromMs).view;
 }
 
 const sameClock = (a: readonly TimeSample[] | undefined, b: readonly TimeSample[] | undefined): boolean =>
@@ -375,13 +383,14 @@ const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.
 /**
  * The state of the records, from `previous` and the authors whose records changed: an author whose `AuthorRecords`
  * is the same object as in `previous` is unchanged, so callers hand over the same object for unchanged records and
- * never mutate one. Answers exactly as `buildSocialState(records, clocks, nowMs, previous.windowDays)`.
+ * never mutate one. Answers exactly as `buildSocialState(records, clocks, nowMs, previous.windowDays, keptFromMs)`.
  */
 export function updateSocialState(
   previous: SocialState,
   records: Iterable<AuthorRecords>,
   clocks: Clocks = previous.clocks,
   nowMs = previous.nowMs,
+  keptFromMs = previous.keptFromMs,
 ): SocialState {
   const parts = partsOf(records, previous);
   const changes: AuthorChange[] = [];
@@ -401,6 +410,7 @@ export function updateSocialState(
     changes.length === 0 &&
     stale.size === 0 &&
     nowMs === previous.nowMs &&
+    keptFromMs === previous.keptFromMs &&
     sameList(
       previous.view.authors,
       members.map(({ records }) => records.author),
@@ -417,5 +427,5 @@ export function updateSocialState(
   // Past about an eighth of the authors, combining everyone again costs less than patching.
   const combined =
     changes.length * 8 > parts.size ? combine(parts.values()) : patchCombined(previous.combined, changes);
-  return stateOf(parts, combined, tables, clocks, nowMs, previous.windowDays);
+  return stateOf(parts, combined, tables, clocks, nowMs, previous.windowDays, keptFromMs);
 }

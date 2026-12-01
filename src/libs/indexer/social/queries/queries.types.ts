@@ -30,6 +30,8 @@ export interface QueryContext {
   now: () => number;
   /** The index lacks nothing an answer may depend on (`AnswerFreshness.complete`); unset counts as complete. */
   complete?: boolean;
+  /** Link distance the scope was crawled to; the crawler's default when unset. */
+  hops?: number;
 }
 
 export const exact = <T>(data: T, note?: string): Answer<T> => ({

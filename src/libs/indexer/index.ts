@@ -4,7 +4,7 @@
 export { browserApis, type BrowserCoordination, createBrowserCoordination } from './browserCoordination';
 export { createCrawler } from './crawler';
 export type { HomeserverFacts, MissingReason, MissingUser } from './crawler.facts';
-export type { Count, Crawler, StoreChange } from './crawler.types';
+export type { Count, Crawler, CrawlerOptions, StorageUse, StoreChange } from './crawler.types';
 export type { Domain } from './domain.types';
 export { createIdbStore, type IdbIndexStore, storeName } from './idbStore';
 export { createIndexerRuntime } from './indexer';
@@ -39,7 +39,7 @@ export type {
   SavedIndexStatus,
 } from './runtime.types';
 export { createSavedIndex } from './savedIndex';
-export { folderOf, hotPath } from './savedIndex.layout';
+export { deleteSavedIndex, folderOf, hotPath } from './savedIndex.layout';
 export { STORE_GENERATION } from './store.helpers';
 export type { IndexStore, MarkVerdict, Visit } from './store.types';
 export type { IndexerTransport, IndexFileLock, IndexFiles, ResolvedHomeserver } from './transport.types';

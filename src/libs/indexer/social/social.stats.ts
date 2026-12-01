@@ -1,6 +1,7 @@
 import { CURSOR_ZERO } from '../cursor';
-import { isHistory, windowStartOf } from '../history';
-import type { Cursor, Entry, MergedRuns } from '../indexer.types';
+import { isHistory } from '../history';
+import type { Cursor, MergedRuns } from '../indexer.types';
+import { entryBytes } from '../retention';
 import { scopeId } from '../store.helpers';
 import type { HomeserverState, ScopeKey, UnfilledRecord, Visit } from '../store.types';
 import { feedSize } from './queries/postStream';
@@ -31,9 +32,12 @@ export interface RecordCounts {
   tombstones: number;
   /**
    * An estimate of what the records take in the store: the characters of each entry's path, cursor, hash and JSON
-   * data. Indexes, coverage and the store's own overhead are left out; the bytes of files are never stored.
+   * data (`entryBytes`). Indexes, coverage and the store's own overhead are left out; the bytes of files are never
+   * stored. The same measure a storage limit counts.
    */
   estimatedBytes: number;
+  /** The part of `estimatedBytes` in windowed groups (posts, tags), which grows with the window. */
+  windowedBytes: number;
 }
 
 /**
@@ -62,6 +66,19 @@ export interface HopStats {
   hop: number;
   people: number;
   records: RecordCounts;
+}
+
+/**
+ * Who one more hop would add, from the graphs the farthest hop already stored: the people they follow that are not in
+ * scope, at most the users the scope may still take. `unknown` farthest members have no stored graph, as on a
+ * homeserver that never answered, so the people they follow are not counted.
+ */
+export interface NextHopStats {
+  hop: number;
+  people: number;
+  unknown: number;
+  /** The scope's user cap kept `people` below what the graphs name. */
+  capped: boolean;
 }
 
 /** `failing`: its last read failed and it may be tried now; `backingOff`: not before `retryAtMs`. */
@@ -104,6 +121,8 @@ export interface SocialStats {
   totals: RecordCounts;
   /** By hop from the seed, the seed at 0. */
   hops: HopStats[];
+  /** Who the hop after the farthest would add; `null` without a scope. */
+  next: NextHopStats | null;
   /** Every member, nearest hop first, then by user. */
   persons: PersonStats[];
   /** Every homeserver of a member or of a stored scope, by people served. */
@@ -140,8 +159,11 @@ export interface SocialStatsInput {
   domain: SocialDomain;
   view: SocialView;
   nowMs: number;
-  /** The crawl window's length: records older than its start wait for a backfill, not for a fill. */
-  windowDays: number;
+  /** Where the crawl window starts (ms): records older than it wait for a backfill, not for a fill. */
+  windowStartMs: number;
+  /** Link distance the scope is crawled to, and most users in it, seed included. */
+  hops: number;
+  maxUsers: number;
   /** By member, their hop. */
   members: ReadonlyMap<string, number>;
   homeserverOf: (user: string) => string | null;
@@ -167,6 +189,7 @@ export const emptyCounts = (): RecordCounts => ({
   older: 0,
   tombstones: 0,
   estimatedBytes: 0,
+  windowedBytes: 0,
 });
 
 function addCounts(into: RecordCounts, from: RecordCounts): void {
@@ -185,33 +208,22 @@ export const recordsIn = (counts: RecordCounts): number =>
   counts.profiles +
   counts.files;
 
-/** Entries are never mutated once stored, so an entry's size is measured once. */
-const sizes = new WeakMap<Entry<SocialData>, number>();
-
-function sizeOf(entry: Entry<SocialData>): number {
-  const known = sizes.get(entry);
-  if (known !== undefined) return known;
-  let size = entry.path.length + entry.cursor.toString().length;
-  if (entry.kind === 'record') {
-    size += entry.hash?.length ?? 0;
-    if (entry.data !== undefined) size += JSON.stringify(entry.data).length;
-  }
-  sizes.set(entry, size);
-  return size;
-}
-
 /** Adds one scope's served records, each post once with its newest version, and its tombstones. */
 function countScope(
   domain: SocialDomain,
-  author: string,
+  scope: ScopeKey,
   merged: MergedRuns<SocialData>,
   waiting: ReadonlySet<string>,
   older: ReadonlySet<string>,
   counts: RecordCounts,
 ): void {
+  const { author } = scope;
+  const windowed = domain.groups.some(({ id, history }) => id === scope.group && history === 'window');
   const newestVersion = new Map<string, { cursor: Cursor; data: SocialData | undefined }>();
   for (const entry of merged.entries.values()) {
-    counts.estimatedBytes += sizeOf(entry);
+    const bytes = entryBytes(entry);
+    counts.estimatedBytes += bytes;
+    if (windowed) counts.windowedBytes += bytes;
     if (entry.kind === 'tombstone') counts.tombstones += 1;
   }
   for (const record of merged.live.values()) {
@@ -270,7 +282,7 @@ const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 export function socialStats(input: SocialStatsInput): SocialStats {
   const { domain, view, nowMs, members, homeserverOf, homeserverState, seed } = input;
   const memberGroups = new Set([domain.graphGroup, domain.activityGroup]);
-  const startMs = windowStartOf(nowMs, input.windowDays);
+  const startMs = input.windowStartMs;
   const waitingByScope = new Map<string, Set<string>>();
   const olderByScope = new Map<string, Set<string>>();
   for (const { scope, record } of input.unfilled) {
@@ -304,6 +316,8 @@ export function socialStats(input: SocialStatsInput): SocialStats {
   const visitRecords = emptyCounts();
   const leftover = emptyCounts();
   const recordsOn = new Map<string, number>();
+  /** Members whose graph is stored on the homeserver they are read on. */
+  const graphRead = new Set<string>();
 
   for (const { scope, merged } of input.scopes) {
     const waiting = waitingByScope.get(scopeId(scope)) ?? new Set<string>();
@@ -311,7 +325,8 @@ export function socialStats(input: SocialStatsInput): SocialStats {
     const person = persons.get(scope.author);
     if (person !== undefined && memberGroups.has(scope.group) && person.homeserver === scope.homeserver) {
       const counts = emptyCounts();
-      countScope(domain, scope.author, merged, waiting, older, counts);
+      if (scope.group === domain.graphGroup && merged.trusted !== null) graphRead.add(scope.author);
+      countScope(domain, scope, merged, waiting, older, counts);
       addCounts(person.records, counts);
       recordsOn.set(scope.homeserver, (recordsOn.get(scope.homeserver) ?? 0) + recordsIn(counts));
       for (const { cursor } of merged.entries.values()) {
@@ -324,9 +339,9 @@ export function socialStats(input: SocialStatsInput): SocialStats {
         ? visitedUsers.has(scope.author)
         : visitedLeaves.has(JSON.stringify([scope.author, scope.group]))
     ) {
-      countScope(domain, scope.author, merged, waiting, older, visitRecords);
+      countScope(domain, scope, merged, waiting, older, visitRecords);
     } else {
-      countScope(domain, scope.author, merged, waiting, older, leftover);
+      countScope(domain, scope, merged, waiting, older, leftover);
     }
   }
 
@@ -368,6 +383,20 @@ export function socialStats(input: SocialStatsInput): SocialStats {
   for (const { scope } of input.scopes) homeserverStats(scope.homeserver);
   listed.sort((a, b) => a.hop - b.hop || compareText(a.user, b.user));
 
+  let next: NextHopStats | null = null;
+  if (seed !== null && hops.length > 0) {
+    const farthest = hops.length - 1;
+    const linked = new Set<string>();
+    let unknown = 0;
+    for (const { user, hop } of listed) {
+      if (hop !== farthest) continue;
+      if (!graphRead.has(user)) unknown += 1;
+      else for (const followee of view.following(user)) if (!members.has(followee)) linked.add(followee);
+    }
+    const room = Math.max(0, input.maxUsers - members.size);
+    next = { hop: farthest + 1, people: Math.min(linked.size, room), unknown, capped: linked.size > room };
+  }
+
   const held = new Map<string, number>();
   for (const { kind } of input.visits) held.set(kind, (held.get(kind) ?? 0) + 1);
   const kinds = new Set([...Object.keys(input.limits), ...held.keys()]);
@@ -377,10 +406,10 @@ export function socialStats(input: SocialStatsInput): SocialStats {
       ? []
       : [
           { feed: 'me', posts: view.membershipOf(seed) === null ? null : view.rootPostsBy(seed).length },
-          { feed: 'following', posts: feedSize(view, 'following', seed) },
-          { feed: 'friends', posts: feedSize(view, 'friends', seed) },
-          { feed: 'network', posts: feedSize(view, 'wot', seed) },
-          { feed: 'all', posts: feedSize(view, 'all', seed) },
+          { feed: 'following', posts: feedSize(view, 'following', seed, input.hops) },
+          { feed: 'friends', posts: feedSize(view, 'friends', seed, input.hops) },
+          { feed: 'network', posts: feedSize(view, 'wot', seed, input.hops) },
+          { feed: 'all', posts: feedSize(view, 'all', seed, input.hops) },
         ];
 
   return {
@@ -389,6 +418,7 @@ export function socialStats(input: SocialStatsInput): SocialStats {
     people: listed.length,
     totals,
     hops,
+    next,
     persons: listed,
     homeservers: [...homeservers.values()].sort(
       (a, b) => b.people - a.people || b.records - a.records || compareText(a.homeserver, b.homeserver),

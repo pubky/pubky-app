@@ -5,7 +5,7 @@ import type { Requests } from './crawler.request';
 import type { Count, CrawlerOptions, HydrateResult, StoreChange } from './crawler.types';
 import type { Domain } from './domain.types';
 import { createHeap, type Heap } from './heap';
-import { isHistory, windowStartOf } from './history';
+import { isHistory } from './history';
 import type { Run } from './indexer.types';
 import { leavesFiles, scopeId, scopeOf } from './store.helpers';
 import type { IndexStore, ScopeKey, StoreBatch, UnfilledRecord } from './store.types';
@@ -19,6 +19,8 @@ export interface FillDeps<D> {
   domain: Domain<D>;
   now: () => number;
   options: CrawlerOptions;
+  /** Where the window starts now (ms): a record its path dates earlier is history. */
+  windowStart: () => number;
   requests: Requests<D>;
   markFailed: (ctx: OperationContext, homeserver: string) => void;
   /** False when the batch was stale and changed nothing. */
@@ -66,7 +68,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
   const fills = new Set<() => void>();
   let progress = { done: 0, total: 0 };
 
-  const startMs = () => windowStartOf(now(), options.windowDays);
+  const startMs = deps.windowStart;
   const historyOf = ({ scope, record }: UnfilledRecord<D>) => isHistory(domain, scope.group, record.path, startMs());
 
   function noteRuns(runs: readonly Run<D>[]): boolean {

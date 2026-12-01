@@ -3,7 +3,7 @@
 // stay there, at the edge.
 //
 // A run is stopped or started for a seed (`null` in visitor mode). A started run crawls only while
-// it leads and is not paused. While crawling, a start reads the saved index's `hot` first (`load`), and the crawls wait
+// it leads and is not paused; held, it runs the requests someone waits for and nothing of its own. While crawling, a start reads the saved index's `hot` first (`load`), and the crawls wait
 // for it (`awaitLoad`) until it lands or `loadWaitMs` passes; after that the next request and a scope sync run side by
 // side, and a fill runs beside both once nothing waits for the load. Deltas, packs and saves run in the saved index
 // driver, beside all of it.
@@ -16,6 +16,8 @@ export interface RunState {
   /** The seed of the run, kept once it stops; `null` in visitor mode. */
   seed: string | null;
   paused: boolean;
+  /** Reads nothing on its own: no saved index load, scope sync or fill, only the requests someone waits for. */
+  held: boolean;
   /** Holds the lock, or runs alone: may crawl. */
   leading: boolean;
   /** When this run's last scope sync ended without error (ms). */
@@ -41,6 +43,7 @@ export const STOPPED: Readonly<RunState> = Object.freeze({
   started: false,
   seed: null,
   paused: false,
+  held: false,
   leading: false,
   lastSyncAt: null,
   load: false,
@@ -54,11 +57,12 @@ export const STOPPED: Readonly<RunState> = Object.freeze({
   syncDue: false,
 });
 
-/** A new run for `seed`, keeping only whether the tab is paused. */
+/** A new run for `seed`, keeping only whether the tab is paused and held. */
 export const startRun = (current: RunState, seed: string | null, savedIndex: boolean): RunState => ({
   ...STOPPED,
   started: true,
   paused: current.paused,
+  held: current.held,
   seed,
   loadDue: savedIndex && seed !== null,
 });
@@ -76,7 +80,7 @@ export function phaseOf(state: RunState, failed: boolean): 'stopped' | 'syncing'
   if (!state.started) return 'stopped';
   // A load the crawls no longer wait for runs beside them as the packs do, and changes nothing until it lands.
   const busy = state.request || state.scope || state.fill || state.awaitLoad;
-  if (busy || (canCrawl(state) && fillAhead(state))) return 'syncing';
+  if (busy || (canCrawl(state) && !state.held && fillAhead(state))) return 'syncing';
   return failed ? 'error' : 'idle';
 }
 
@@ -95,11 +99,16 @@ const ALL_WORK: readonly Work[] = ['load', 'request', 'scope', 'fill'];
 
 /**
  * What starts now, in this order, each start seen by the next: the saved index load first, then the next request and
- * the scope sync beside it once the crawls no longer wait for the load, then a fill. `only` limits it to some work.
+ * the scope sync beside it once the crawls no longer wait for the load, then a fill. `only` limits it to some work. A
+ * held run starts requests alone: what is due stays due until it is released.
  */
 export function plan(state: RunState, waiting: Waiting, only: readonly Work[] = ALL_WORK): Plan {
   const starts: Work[] = [];
   if (!canCrawl(state)) return { state, starts };
+  if (state.held) {
+    if (!only.includes('request') || state.request || state.awaitLoad || !waiting.requests) return { state, starts };
+    return { state: { ...state, request: true }, starts: ['request'] };
+  }
   let next = state;
   if (only.includes('load') && next.loadDue && next.seed !== null && !next.load) {
     next = { ...next, loadDue: false, load: true, awaitLoad: next.lastSyncAt === null };

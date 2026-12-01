@@ -30,6 +30,7 @@ import {
   DEFAULT_CRAWLER_OPTIONS,
   type LeafRequest,
   type LeavesOutcome,
+  type StorageUse,
   type StoreChange,
   type SyncOutcome,
   type SyncResult,
@@ -38,13 +39,15 @@ import { createWindowReads } from './crawler.window';
 import { CURSOR_ZERO, MAX_CURSOR } from './cursor';
 import type { PathGroup } from './domain.types';
 import { contactEpoch, type Epoch, NO_EPOCH, restoreEpoch } from './epoch';
+import { windowStartOf } from './history';
 import { HomeserverUnreachableError, IndexerError, InvalidIndexInputError, RateLimitedError } from './indexer.errors';
 import type { Coverage, Cursor, Run } from './indexer.types';
 import { readForward } from './paging';
+import { entryBytes, retention, type SizedScope } from './retention';
 import { foldEvents } from './run';
 import { isLogName, isMarkEvent, isVerifiable, sameMembers, scopeId, scopeOf, visitKey } from './store.helpers';
 import type { Continuation, HighWater, MarkVerdict, ScopeKey, StoreBatch, Visit } from './store.types';
-import { buildTimeTable, estimateMs } from './timeTable';
+import { buildTimeTable, cursorAt, estimateMs } from './timeTable';
 import type { IndexFiles } from './transport.types';
 import { endedVisits, unservedScopes } from './visits';
 
@@ -73,6 +76,25 @@ const byId = (scopes: readonly ScopeKey[]): ScopeKey[] => [
 
 const NO_MEMBERS: ReadonlyMap<string, number> = new Map();
 
+/** The meta key of what the storage limit keeps (`StorageUse`), which every tab and the next session read. */
+export const storageKey = (seed: string) => `storage:${seed}`;
+
+/** A stored `StorageUse` under this limit, `null` for any other value: one measured under another limit says nothing. */
+export function parseStorageUse(value: string | null, limitBytes: number): StorageUse | null {
+  if (value === null) return null;
+  try {
+    const use = JSON.parse(value) as Partial<StorageUse>;
+    const keptFromMs = use.keptFromMs ?? null;
+    const valid =
+      use.limitBytes === limitBytes &&
+      (keptFromMs === null || Number.isFinite(keptFromMs)) &&
+      [use.usedBytes, use.overBytes, use.at].every((n) => typeof n === 'number' && Number.isFinite(n));
+    return valid ? (use as StorageUse) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The users by the homeserver they resolved to; a user who resolved to none is left out. */
 function grouped(homeserverOf: ReadonlyMap<string, string | null>) {
   const byHomeserver = new Map<string, string[]>();
@@ -96,6 +118,14 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   const windowGroups = domain.groups.filter((group) => group.history === 'window');
   const allPaths = domain.groups.flatMap((group) => group.paths);
   const groupIds = new Set(domain.groups.map(({ id }) => id));
+  const windowGroupIds = new Set(windowGroups.map(({ id }) => id));
+  /** What the storage limit keeps; with no limit it never shortens the window. */
+  let storage: StorageUse | null = null;
+  /** Where the window starts now: the configured one's start, or later where the storage limit shortened it. */
+  const windowStart = () => {
+    const kept = options.storageLimitBytes === null ? null : (storage ?? params.storedUse?.() ?? null);
+    return Math.max(windowStartOf(now(), options.windowDays), kept?.keptFromMs ?? Number.NEGATIVE_INFINITY);
+  };
   const visitLimits = params.visitLimits ?? {};
 
   /** Every request to a homeserver, of every operation, queues here, so the crawler and not the browser orders them. */
@@ -174,18 +204,20 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     wait,
     schedule,
     options,
+    windowStart,
     gate,
     count,
     markFailed,
     facts,
   });
   const { reader, tryHomeserver, attachBodies, send } = requests;
-  const fill = createFill<D>({ store, domain, now, options, requests, markFailed, commit, facts });
+  const fill = createFill<D>({ store, domain, now, options, windowStart, requests, markFailed, commit, facts });
   const { syncWindow, syncNewest, readSlice } = createWindowReads<D>({
     store,
     domain,
     now,
     options,
+    windowStart,
     requests,
     windowGroups,
     onHomeserver,
@@ -552,6 +584,60 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     });
   }
 
+  /**
+   * Cuts what is over the storage limit (`retention.ts`) in one commit made on the seed's members, measured from what
+   * the store holds then: a commit that changed the members since refuses it, and it is measured again. What it keeps
+   * goes to the store's meta for the other tabs and the next session; a lost write only costs the next sync a read of
+   * what the limit cuts again.
+   */
+  async function retain(seed: string): Promise<void> {
+    const limitBytes = options.storageLimitBytes;
+    if (limitBytes === null) return;
+    for (;;) {
+      const members = await store.readScopeMembers(seed);
+      // What a visit holds ends by the visit's own limit, a member's included.
+      const visited = new Set(
+        (await store.readVisits()).flatMap(({ author, group }) => (group === null ? [author] : [])),
+      );
+      const scopes = await store.listScopes();
+      const { runs, homeservers } = await store.exportScopes(scopes, { runs: true });
+      const sized: SizedScope[] = scopes.map((scope) => {
+        const hop = visited.has(scope.author) ? null : scope.author === seed ? 0 : (members.get(scope.author) ?? null);
+        return {
+          scope,
+          hop: windowGroupIds.has(scope.group) ? hop : null,
+          entries: (runs.get(scopeId(scope)) ?? []).flatMap((run) =>
+            run.entries.map((entry) => ({ cursor: entry.cursor, bytes: entryBytes(entry) })),
+          ),
+        };
+      });
+      const nowMs = now();
+      const tables = new Map(
+        [...homeservers].map(([homeserver, state]) => [homeserver, buildTimeTable(state.clock, nowMs)]),
+      );
+      const kept = retention({
+        limitBytes,
+        scopes: sized,
+        nowMs,
+        windowStartMs: windowStartOf(nowMs, options.windowDays),
+        keptFromMs: storage?.keptFromMs ?? null,
+        cursorAt: (homeserver, ms) => cursorAt(tables.get(homeserver) ?? [], ms),
+        timeOf: (homeserver, cursor) => estimateMs(tables.get(homeserver) ?? [], cursor),
+      });
+      if (kept.evictions.length > 0) {
+        const batch: StoreBatch<D> = { evictions: kept.evictions, readMembers: { seed, members } };
+        if (!(await commit(batch, { scopes: kept.evictions.map(({ scope }) => scope), seeds: [] }))) continue;
+        const before = sized.reduce((bytes, { entries }) => entries.reduce((sum, e) => sum + e.bytes, bytes), 0);
+        emit({ kind: 'trimmed', bytes: before - kept.usedBytes, keptFromMs: kept.keptFromMs });
+      }
+      const { keptFromMs, usedBytes, overBytes } = kept;
+      storage = { limitBytes, keptFromMs, usedBytes, overBytes, at: nowMs };
+      changed();
+      await store.writeMeta?.(storageKey(seed), JSON.stringify(storage)).catch(() => undefined);
+      return;
+    }
+  }
+
   async function visit(seed: string | null, visits: readonly Visit[]): Promise<void> {
     if ((await visitsAfter(visits)).ended.length === 0) await store.commit({ visits: [...visits] });
     else await serve(seed, (stored) => stored, visits);
@@ -564,6 +650,10 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     failed.clear();
     facts.sweepStarted();
     fill.restartProgress();
+    // The window the last sync left, for this one to read down to; none without a limit.
+    const limit = options.storageLimitBytes;
+    const stored = limit === null ? null : await store.readMeta?.(storageKey(seed)).catch(() => null);
+    storage = limit === null ? null : parseStorageUse(stored ?? null, limit);
     Object.assign(scopeProgress, { traversing: true, users: { done: 0, total: 1 }, window: { done: 0, total: 1 } });
     changed();
     try {
@@ -671,6 +761,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     // The members replace the stored ones, and whatever is stored that neither they nor a visit need goes with them:
     // a member who left, and anything another writer brought in since the last sync.
     await serve(seed, () => members, []);
+    await retain(seed);
     facts.sweepEnded(reached, ctx.failed);
     const reachedNone = seen.size === failed.size && answeredLookups === 0 && (seen.size > 0 || counters.lookups > 0);
     return {
@@ -830,6 +921,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     setExcluded(users) {
       excluded = new Set(users);
     },
+    storageUse: () => (storage === null ? null : { ...storage }),
     stats,
     subscribe(listener) {
       listeners.add(listener);

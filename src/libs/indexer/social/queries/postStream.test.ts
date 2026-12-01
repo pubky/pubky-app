@@ -183,10 +183,20 @@ describe('postStreamKeys parameters', () => {
     expect(invalid({ source: 'wot', observer_id: ALICE, depth: 4 })).toBe('depth');
   });
 
+  it('streams the web of trust at depth 3 once three hops are crawled', () => {
+    expect(postStreamKeys(view, { source: 'wot', observer_id: ALICE, depth: 3 }, 3).data.post_keys).toEqual(
+      postStreamKeys(view, { source: 'wot', observer_id: ALICE, depth: 2 }).data.post_keys,
+    );
+  });
+
   it('refuses what needs more than the scope', () => {
     const unavailable = (params: PostStreamParams) => () => postStreamKeys(view, params);
 
     expect(unavailable({ source: 'wot', observer_id: ALICE, depth: 3 })).toThrow(UnavailableQueryError);
+    // A reach past the hops crawled, whatever the hops: one hop crawled streams no depth 2.
+    expect(() => postStreamKeys(view, { source: 'wot', observer_id: ALICE, depth: 2 }, 1)).toThrow(
+      UnavailableQueryError,
+    );
     expect(unavailable({ source: 'wot_domain', observer_id: ALICE, domain_tags: ['dev'] })).toThrow(
       UnavailableQueryError,
     );

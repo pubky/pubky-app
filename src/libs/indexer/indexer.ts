@@ -1,6 +1,12 @@
 import { timerSchedule } from './concurrency';
-import { createCrawler } from './crawler';
-import { type BackfillResult, DEFAULT_CRAWLER_OPTIONS, type HydrateResult, type StoreChange } from './crawler.types';
+import { createCrawler, parseStorageUse, storageKey } from './crawler';
+import {
+  type BackfillResult,
+  DEFAULT_CRAWLER_OPTIONS,
+  type HydrateResult,
+  type StorageUse,
+  type StoreChange,
+} from './crawler.types';
 import { IndexerAbortedError, IndexerError, IndexerNotStartedError } from './indexer.errors';
 import { INDEX_FILE_VERSION } from './indexFile';
 import { createEventLog } from './runtime.log';
@@ -121,6 +127,10 @@ const NO_STEP: BackfillResult = Object.freeze({ tail: null, pages: 0, events: 0,
 
 const done = (settled: Promise<Settled>): Promise<void> => settled.then(() => undefined);
 
+/** The later measured of two: a tab that crawled once keeps its own, which another tab's sync may have outdated. */
+const newerUse = (a: StorageUse | null, b: StorageUse | null): StorageUse | null =>
+  a === null ? b : b === null || a.at >= b.at ? a : b;
+
 /**
  * The runtime: one `RunState` (`runtime.state.ts`) changed only through its transitions, and the effects they call for:
  * crawls, fills, the saved index (`runtime.saved.ts`), timers, the lock and the messages between tabs.
@@ -133,6 +143,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   const log = createEventLog(now);
   const crawler = createCrawler({
     onEvent: log.add,
+    // Until this tab's first scope sync measures the store, the window starts where the store's meta says.
+    storedUse: () => storedUse,
     transport: params.transport,
     store,
     domain,
@@ -163,6 +175,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   let lastError: Error | null = null;
   let firstSyncPending = false;
   let asOf: number | null = null;
+  /** What the storage limit keeps as the store's meta last said, for a tab that has not measured it itself. */
+  let storedUse: StorageUse | null = null;
   /** What the crawling tab said of the files it lacks, for a tab that does not crawl. */
   let heardBodies: Bodies = NO_BODIES;
   /** What this tab last told the others of the files it lacks, `null` before it told them anything. */
@@ -250,6 +264,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       seed: state.seed,
       leading: state.leading,
       paused: state.paused,
+      held: state.held,
       progress: progress(),
       networkUnreachable: syncMissed.networkUnreachable,
       missingUsers: crawler.missingCount(),
@@ -264,6 +279,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       unresolvedUsers: [...syncMissed.unresolvedUsers],
       syncFailed: syncMissed.syncFailed,
       asOf,
+      storage: crawlerOptions.storageLimitBytes === null ? null : newerUse(crawler.storageUse(), storedUse),
       ...(options.savedIndex ? { savedIndex: saved.status() } : {}),
     };
   };
@@ -695,6 +711,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
         };
         heardBodies = { ...heardBodies, pending: message.bodiesPending };
         if (message.at !== null) noteAsOf(message.at);
+        readStoredUse(seed);
         emitStatus();
         return;
       case 'bodies':
@@ -736,6 +753,21 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       .then((value) => {
         if (controller !== run || value === null || !/^\d+$/.test(value)) return;
         noteAsOf(Number(value));
+        emitStatus();
+      })
+      .catch(() => undefined);
+  }
+
+  /** What the storage limit keeps, as the crawling tab left it in the store's meta. Never rejects. */
+  function readStoredUse(seed: string): void {
+    const limit = crawlerOptions.storageLimitBytes;
+    const run = controller;
+    if (limit === null) return;
+    void store
+      .readMeta?.(storageKey(seed))
+      .then((value) => {
+        if (controller !== run) return;
+        storedUse = parseStorageUse(value, limit);
         emitStatus();
       })
       .catch(() => undefined);
@@ -794,12 +826,16 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       lastError = null;
       firstSyncPending = seed !== null;
       asOf = null;
+      storedUse = null;
       heardBodies = NO_BODIES;
       fillFailing = [];
       syncMissed = NOTHING_MISSED;
       shared = seed === null ? null : coordination;
       if (shared !== null) unsubscribe = shared.subscribe(onMessage);
-      if (seed !== null) readStoredAsOf(seed);
+      if (seed !== null) {
+        readStoredAsOf(seed);
+        readStoredUse(seed);
+      }
       seekLead();
       emitStatus();
     },
@@ -807,7 +843,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     pause() {
       if (state.paused) return;
       state = { ...state, paused: true };
-      if (state.leading) saved.save(true, busy());
+      if (state.leading && !state.held) saved.save(true, busy());
       stepDown();
       emitStatus();
     },
@@ -815,6 +851,13 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       if (!state.paused) return;
       state = { ...state, paused: false };
       seekLead();
+      emitStatus();
+    },
+    hold(held) {
+      if (state.held === held) return;
+      state = { ...state, held };
+      log.add({ kind: 'held', held });
+      pump();
       emitStatus();
     },
     refresh(users) {

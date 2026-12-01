@@ -7,6 +7,7 @@ export const runtimeStatusOf = (overrides: Partial<RuntimeStatus> = {}): Runtime
   seed: 'viewer-pubky',
   leading: true,
   paused: false,
+  held: false,
   progress: {
     stage: null,
     asked: false,
@@ -35,6 +36,7 @@ export const runtimeStatusOf = (overrides: Partial<RuntimeStatus> = {}): Runtime
   unresolvedUsers: [],
   syncFailed: false,
   asOf: null,
+  storage: null,
   ...overrides,
 });
 

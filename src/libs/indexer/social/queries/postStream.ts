@@ -1,4 +1,5 @@
 import { postKinds } from 'pubky-social-specs';
+import { DEFAULT_CRAWLER_OPTIONS } from '../../crawler.types';
 import type { SocialPost, SocialView } from '../social.view';
 import { isCrawled, webOfTrust } from './graph';
 import { latestStart, partlyLoaded, scopeMergeNote } from './loaded';
@@ -110,6 +111,7 @@ function candidatesOf(
   view: SocialView,
   source: Exclude<PostStreamSource, 'collection'>,
   params: PostStreamParams,
+  hops: number,
 ): Candidates {
   switch (source) {
     case 'all':
@@ -157,7 +159,9 @@ function candidatesOf(
       if (!Number.isInteger(depth) || depth < 1 || depth > 3) {
         throw new InvalidQueryError(QUERY, 'depth', 'must be 1 to 3');
       }
-      if (depth === 3) throw new UnavailableQueryError(QUERY, 'source=wot at depth 3 reaches past the crawled hops');
+      // Only the crawled hops are read whole: a deeper reach would stream a part as if it were all of it.
+      if (depth > hops)
+        throw new UnavailableQueryError(QUERY, `source=wot at depth ${depth} reaches past the crawled hops`);
       requireCrawled(view, observer, source);
       return { posts: rootPostsBy(view, webOfTrust(view, observer, depth), observer), exact: false, streamed: [] };
     }
@@ -174,9 +178,10 @@ export function feedSize(
   view: SocialView,
   source: 'all' | 'following' | 'friends' | 'wot',
   observer: string,
+  hops = DEFAULT_CRAWLER_OPTIONS.hops,
 ): number | null {
   try {
-    return candidatesOf(view, source, { observer_id: observer }).posts.length;
+    return candidatesOf(view, source, { observer_id: observer }, hops).posts.length;
   } catch (error) {
     if (error instanceof UnavailableQueryError) return null;
     throw error;
@@ -214,7 +219,11 @@ function collectionKeys(
  * when an older post of theirs could join the page: the page is short, or it would continue past what is loaded for
  * them. For an author whose own records are not loaded it asks for the user.
  */
-export function postStreamKeys(view: SocialView, params: PostStreamParams): Answer<PostKeyStreamJson> {
+export function postStreamKeys(
+  view: SocialView,
+  params: PostStreamParams,
+  hops = DEFAULT_CRAWLER_OPTIONS.hops,
+): Answer<PostKeyStreamJson> {
   const source = oneOf(QUERY, 'source', POST_STREAM_SOURCES, params.source, 'all');
   validateCompat(source, params);
   const skip = skipOf(QUERY, params.skip);
@@ -241,7 +250,7 @@ export function postStreamKeys(view: SocialView, params: PostStreamParams): Answ
       ]);
     }
   }
-  const candidates = candidatesOf(view, source, params);
+  const candidates = candidatesOf(view, source, params, hops);
   const tagged = (post: SocialPost) =>
     tags === null || view.tagsOnPost(post.author, post.postId).some(({ label }) => tags.includes(label));
   const ofKind = (post: SocialPost) =>

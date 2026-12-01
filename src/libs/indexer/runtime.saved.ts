@@ -25,13 +25,35 @@ const failed = (error: unknown): IndexEvent => ({
 /** Whether a stage's commit dropped scopes, as a restore its marks found does. */
 const dropsScopes = (outcome: LoadOutcome): boolean => (outcome.change.forgotten?.length ?? 0) > 0;
 
-const NO_FILES: SavedIndexStatus = Object.freeze({
+const NO_FILES: Omit<SavedIndexStatus, 'knownBytes'> = Object.freeze({
   appliedFiles: 0,
   refusedFiles: 0,
   pendingFiles: 0,
   lastSavedAt: null,
   error: null,
 });
+
+/** The files, each read or write noting the size of what the path holds now, a delete or a 404 forgetting it. */
+function measured(files: IndexFiles, sizes: Map<string, number>): IndexFiles {
+  return {
+    ...files,
+    list: (prefix) => files.list(prefix),
+    async read(path) {
+      const bytes = await files.read(path);
+      if (bytes === null) sizes.delete(path);
+      else sizes.set(path, bytes.byteLength);
+      return bytes;
+    },
+    async write(path, bytes, lock) {
+      await files.write(path, bytes, lock);
+      sizes.set(path, bytes.byteLength);
+    },
+    async delete(path, lock) {
+      await files.delete(path, lock);
+      sizes.delete(path);
+    },
+  };
+}
 
 /** What a load, or a delta or pack load, found, for the runtime's state; `writtenAt` of the newest file applied. */
 export interface FilesFound {
@@ -73,7 +95,9 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
   let run = new AbortController();
   let seed: string | null = null;
   let index: Promise<SavedIndex | null> | null = null;
-  let status: SavedIndexStatus = NO_FILES;
+  let status = NO_FILES;
+  /** The size of each file of the folder this run read or wrote. */
+  let sizes = new Map<string, number>();
   /** Whether this tab committed anything since its last save. */
   let dirty = false;
   let lastSaveAt: number | null = null;
@@ -91,7 +115,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
         ? null
         : createSavedIndex({
             // Requests to the user's homeserver like any other: queued with the crawl's, paced after a 429.
-            files: crawler.indexFilesOf(owner, params.indexFiles, INDEX_FILE_TIMEOUT_MS, signal),
+            files: measured(crawler.indexFilesOf(owner, params.indexFiles, INDEX_FILE_TIMEOUT_MS, signal), sizes),
             store,
             domain,
             seed: owner,
@@ -194,11 +218,12 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       seed = owner;
       index = null;
       status = NO_FILES;
+      sizes = new Map();
       dirty = false;
       lastSaveAt = null;
       loading = null;
     },
-    status: (): SavedIndexStatus => ({ ...status }),
+    status: (): SavedIndexStatus => ({ ...status, knownBytes: [...sizes.values()].reduce((sum, n) => sum + n, 0) }),
     /** This tab committed something since its last save. */
     touch(): void {
       dirty = true;

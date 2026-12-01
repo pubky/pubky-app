@@ -13,7 +13,7 @@ import type { Requests } from './crawler.request';
 import type { CrawlerOptions, StoreChange } from './crawler.types';
 import { CURSOR_ZERO } from './cursor';
 import type { Domain, PathGroup } from './domain.types';
-import { isHistory, windowStartOf } from './history';
+import { isHistory } from './history';
 import type { Coverage, Cursor, Run } from './indexer.types';
 import { foldEvents } from './run';
 import { scopeOf } from './store.helpers';
@@ -78,6 +78,8 @@ export interface WindowDeps<D> {
   domain: Domain<D>;
   now: () => number;
   options: CrawlerOptions;
+  /** Where the window starts now (ms): the configured window, or later where a storage limit shortened it. */
+  windowStart: () => number;
   requests: Requests<D>;
   windowGroups: readonly PathGroup[];
   onHomeserver: (ctx: OperationContext, homeserver: string, work: () => Promise<void>) => Promise<boolean>;
@@ -112,7 +114,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     return table;
   }
 
-  const windowStartMs = () => windowStartOf(now(), options.windowDays);
+  const windowStartMs = deps.windowStart;
 
   /** The cursor the homeserver's clock places at the start of the window, `null` while it may lie below all it knows. */
   const cutoffOf = (ctx: OperationContext, homeserver: string): Cursor | null =>

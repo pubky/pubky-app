@@ -1,6 +1,14 @@
 import type { Schedule } from './concurrency';
 import type { HomeserverFacts, MissingUser } from './crawler.facts';
-import type { BackfillResult, Count, CrawlerOptions, CrawlerStats, LeafRequest, StoreChange } from './crawler.types';
+import type {
+  BackfillResult,
+  Count,
+  CrawlerOptions,
+  CrawlerStats,
+  LeafRequest,
+  StorageUse,
+  StoreChange,
+} from './crawler.types';
 import type { Domain } from './domain.types';
 import type { LogEntry } from './runtime.log';
 import type { IndexStore } from './store.types';
@@ -104,6 +112,8 @@ export interface SavedIndexStatus {
   lastSavedAt: number | null;
   /** The last failed load or save, cleared by the next save that succeeds. */
   error: Error | null;
+  /** What the files of the folder this run read or wrote held when it last read or wrote each: about the folder's size. */
+  knownBytes: number;
 }
 
 /**
@@ -128,6 +138,8 @@ export interface RuntimeStatus {
   leading: boolean;
   /** `pause()` was called and `resume()` not since. */
   paused: boolean;
+  /** `hold(true)` was called and `hold(false)` not since: this tab reads only what someone waits for. */
+  held: boolean;
   progress: Progress;
   /** This tab's last scope sync reached no homeserver and no resolver. */
   networkUnreachable: boolean;
@@ -176,6 +188,11 @@ export interface RuntimeStatus {
    * previous session's last one kept in the store, and the loaded index files; `null` when none is known.
    */
   asOf: number | null;
+  /**
+   * With a storage limit, what it keeps as the crawling tab's last scope sync measured it, in this tab or from the
+   * store; `null` without a limit, or until a sync of this store measured it under this one.
+   */
+  storage: StorageUse | null;
   /** Present while `savedIndex` is on. */
   savedIndex?: SavedIndexStatus;
 }
@@ -231,6 +248,12 @@ export interface IndexerRuntime {
    */
   pause(): void;
   resume(): void;
+  /**
+   * Held, the run reads nothing on its own, in whichever tab crawls: no saved index load or save, scope sync or fill,
+   * only the requests someone waits for, so a page still loads what it shows. What is due runs once released. Each tab
+   * sets its own; the crawling tab's apply.
+   */
+  hold(held: boolean): void;
   /** Syncs the whole scope, or only these users. Resolves once committed. */
   refresh(users?: readonly string[]): Promise<void>;
   /** Syncs these users now, asking their homeservers even while backing off, as `refresh(users)` otherwise. */

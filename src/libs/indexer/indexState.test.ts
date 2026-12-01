@@ -8,6 +8,7 @@ const idle: RuntimeStatus = {
   seed: 'alice',
   leading: true,
   paused: false,
+  held: false,
   progress: {
     stage: null,
     asked: false,
@@ -36,6 +37,7 @@ const idle: RuntimeStatus = {
   unresolvedUsers: [],
   syncFailed: false,
   asOf: 1,
+  storage: null,
 };
 
 const first = { firstSyncPending: true, asOf: null, state: 'syncing' as const };

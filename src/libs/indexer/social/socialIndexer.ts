@@ -130,6 +130,8 @@ export interface SocialIndexer {
   stop(): void;
   pause(): void;
   resume(): void;
+  /** The runtime's `hold`: reads only what someone waits for until released. */
+  hold(held: boolean): void;
   /** Resolves once committed; the view follows with the next change. */
   refresh(users?: readonly string[]): Promise<void>;
   /** `refresh(users)`, asking their homeservers even while backing off: someone asked to try again. */
@@ -379,6 +381,10 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   const crawlerOptions = { ...DEFAULT_CRAWLER_OPTIONS, ...params.options?.crawler };
   const verifyView = params.options?.verifyView ?? false;
   const emptyState = buildSocialState([], undefined, undefined, crawlerOptions.windowDays);
+  /** Where a storage limit made the window start, as the runtime last heard it. */
+  const keptFromMs = () => runtime.status().storage?.keptFromMs ?? null;
+  const windowStartMs = () =>
+    Math.max(windowStartOf(now(), crawlerOptions.windowDays), keptFromMs() ?? Number.NEGATIVE_INFINITY);
   const empty = emptyState.view;
 
   let seed: string | null = null;
@@ -509,7 +515,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       [...activity.entries.values()].flatMap(({ cursor, path }) =>
         trusted !== null && cursor > trusted.tail ? [path] : [],
       ),
-      windowStartOf(now(), crawlerOptions.windowDays),
+      windowStartMs(),
     );
     const capped = atWindowCap(held, crawlerOptions);
     loaded.set(author, { homeserver, membership, hop, graph, activity, leaves: [], failing, capped });
@@ -610,10 +616,10 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   /** The view of the records, updated from the current state for the authors whose records changed. */
   function viewOf(records: readonly AuthorRecords[], clocks: Clocks): SocialState {
     const nowMs = now();
-    const next = updateSocialState(state, records, clocks, nowMs);
+    const next = updateSocialState(state, records, clocks, nowMs, keptFromMs());
     if (verifyView) {
       const difference = findViewMismatch(
-        buildSocialView(records, clocks, nowMs, crawlerOptions.windowDays),
+        buildSocialView(records, clocks, nowMs, crawlerOptions.windowDays, keptFromMs()),
         next.view,
         records,
       );
@@ -752,8 +758,10 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     runtimeSettled = isSettled(status);
     if (!runtimeSettled) viewSettled = false;
     if (completes) completions += 1;
+    // A window the storage limit moved changes which posts are history, so the view is built again under it.
+    const moved = state.keptFromMs !== (status.storage?.keptFromMs ?? null);
     // The view built next holds everything the runtime brought.
-    if (firstSettles || completes) void requestRebuild([]);
+    if (firstSettles || completes || moved) void requestRebuild([]);
   });
 
   /** Waits for a load, then for the view. */
@@ -859,7 +867,9 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       domain,
       view,
       nowMs: now(),
-      windowDays: crawlerOptions.windowDays,
+      windowStartMs: windowStartMs(),
+      hops: crawlerOptions.hops,
+      maxUsers: crawlerOptions.maxUsers,
       members,
       homeserverOf: (user) => resolved.get(user)?.homeserver ?? null,
       homeserverState: (homeserver) => homeservers.get(homeserver) ?? EMPTY_HOMESERVER_STATE,
@@ -914,6 +924,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     },
     pause: () => runtime.pause(),
     resume: () => runtime.resume(),
+    hold: (held) => runtime.hold(held),
     refresh: (users) => runtime.refresh(users),
     retry: (users) => runtime.retry(users),
     ensureUser: (user) => loadedThen(runtime.ensureUser(user)),
@@ -943,7 +954,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       if (mismatch !== null) throw mismatch;
       const complete = viewSettled && isComplete(runtime.status());
       if (routed === null || routed.view !== current || routed.complete !== complete) {
-        const queries = createSocialQueries(current, { seed, now, complete });
+        const queries = createSocialQueries(current, { seed, now, complete, hops: crawlerOptions.hops });
         routed = { view: current, complete, router: createNexusRouter(queries) };
       }
       return { ...(await routed.router.route(request)), complete, asOf: runtime.status().asOf };

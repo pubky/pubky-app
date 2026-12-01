@@ -1,10 +1,12 @@
 import { compareCursors } from './cursor';
+import type { Domain } from './domain.types';
 import type { Cursor, Entry, Run } from './indexer.types';
 import { encodeIndexFile, type IndexFileModel, isWriterId } from './indexFile';
 import { evictBelow } from './merge';
 import type { KnownScopes } from './savedIndex.known';
 import { scopeId } from './store.helpers';
 import type { IndexStore } from './store.types';
+import type { IndexFiles } from './transport.types';
 
 // The saved index folder: its layout, the state a writer keeps of it, the budget its files are trimmed to and the lane
 // that runs a store's saved index work one at a time. Under `6/<group tag>/`, the file format's version:
@@ -215,4 +217,41 @@ export function inLane<T>(store: object, work: () => Promise<T>): Promise<T> {
     run.catch(() => undefined),
   );
   return run;
+}
+
+/** How long a delete holds the lock on `hot`: it lists and deletes a folder, a few calls. */
+const DELETE_LOCK_SECONDS = 30;
+
+/**
+ * Deletes the domain's saved index folder of this format version, under the lock on `hot` so no fold writes `hot`
+ * meanwhile, `hot` last, and forgets what this store knew of its files, so a later save writes everything again. Throws
+ * `IndexFileLockedError` while another device folds. Any subset of the files is still a truthful index, so a delete cut
+ * short leaves one. Another device that keeps a saved copy writes its delta again at its next save.
+ */
+export async function deleteSavedIndex<D>(params: {
+  files: IndexFiles;
+  store: IndexStore<D>;
+  domain: Domain<D>;
+  seed: string;
+}): Promise<number> {
+  const { files, store, domain, seed } = params;
+  // In the store's lane, so no save or load of this store writes back what it knew of the files meanwhile.
+  return inLane(store, () => deleteFolder(files, store, domain, seed));
+}
+
+async function deleteFolder<D>(files: IndexFiles, store: IndexStore<D>, domain: Domain<D>, seed: string) {
+  const folder = await folderOf(domain.groups.map(({ id }) => id));
+  const hot = hotPath(folder);
+  const lock = await files.lock(hot, DELETE_LOCK_SECONDS);
+  try {
+    const paths = (await files.list(folder)).filter((path) => path !== hot);
+    for (const path of paths) await files.delete(path);
+    await files.delete(hot, lock);
+    // Generations only grow, so a delta written later is never taken for one a fold already took.
+    const { gen, baseGen } = parseState((await store.readMeta?.(stateKey(seed))) ?? null);
+    await store.writeMeta?.(stateKey(seed), JSON.stringify({ ...EMPTY_STATE, gen, baseGen }));
+    return paths.length + 1;
+  } finally {
+    await files.unlock(lock);
+  }
 }

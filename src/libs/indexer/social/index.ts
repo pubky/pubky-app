@@ -11,6 +11,7 @@ export type {
   HomeserverHealth,
   HomeserverStats,
   HopStats,
+  NextHopStats,
   PersonState,
   PersonStats,
   RecordCounts,

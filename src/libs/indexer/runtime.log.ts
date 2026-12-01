@@ -35,8 +35,12 @@ export type IndexEvent =
   | { kind: 'saved.failed'; error: string; lockLost: boolean }
   /** This tab started or stopped crawling. */
   | { kind: 'leader'; leading: boolean }
+  /** This tab was held, reading only what someone waits for, or released. */
+  | { kind: 'held'; held: boolean }
   /** Stored scopes nothing serves any more were removed. */
-  | { kind: 'evicted'; scopes: number };
+  | { kind: 'evicted'; scopes: number }
+  /** What was over the storage limit was removed, about `bytes`; the window starts at `keptFromMs` for it, if set. */
+  | { kind: 'trimmed'; bytes: number; keptFromMs: number | null };
 
 export type IndexEventKind = IndexEvent['kind'];
 
