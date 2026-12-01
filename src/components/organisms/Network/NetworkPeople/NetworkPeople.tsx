@@ -67,7 +67,10 @@ function PersonRow({ person }: { person: PersonStats }) {
             </span>
             <span className="flex min-w-0 items-center gap-1.5 truncate text-xs font-medium text-muted-foreground">
               <span>{`Hop ${person.hop}`}</span>
-              <span className="tabular-nums md:hidden">{`· ${plural(posts, 'post', 'posts')} · ${plural(tags, 'tag', 'tags')}`}</span>
+              <span aria-hidden="true" className="md:hidden">
+                {'·'}
+              </span>
+              <span className="tabular-nums md:hidden">{`${plural(posts, 'post', 'posts')} · ${plural(tags, 'tag', 'tags')}`}</span>
               <StateMark state={person.state} />
             </span>
           </span>

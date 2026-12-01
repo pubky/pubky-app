@@ -60,7 +60,7 @@ function figuresOf(stats: SocialStats, deviceBytes: number | null): NetworkFigur
       id: 'device',
       label: 'On this device',
       value: formatBytes(deviceBytes ?? totals.estimatedBytes),
-      detail: `about ${formatBytes(totals.estimatedBytes)} of records`,
+      detail: `all site data, ${formatBytes(totals.estimatedBytes)} of it records`,
     },
   ];
 }
