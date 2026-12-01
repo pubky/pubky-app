@@ -74,7 +74,10 @@ describe('local index: the ring and the Network page', () => {
 
   beforeEach(() => {
     cy.intercept({ url: /\/events-stream(\?|$)/ }, (req) => {
-      if (slow) req.on('response', (res) => res.setDelay(STREAM_DELAY_MS));
+      if (!slow) return;
+      req.on('response', (res) => {
+        res.setDelay(STREAM_DELAY_MS);
+      });
     });
   });
 
