@@ -57,6 +57,10 @@ export class IndexerApplication {
     return IndexerService.userFacts(user);
   }
 
+  static getPostKnownAbsent(compositeId: string): boolean | null {
+    return IndexerService.postKnownAbsent(compositeId);
+  }
+
   static getNetworkHistoryComplete(): boolean | null {
     return IndexerService.networkHistoryComplete();
   }

@@ -18,6 +18,7 @@ import {
 import {
   createSocialDomain,
   createSocialIndexer,
+  postKnownAbsent,
   type SocialChange,
   type SocialData,
   type SocialIndexer,
@@ -28,6 +29,7 @@ import { Logger } from '@/libs/logger/logger';
 import { getIndexerLegacyTree, getIndexerWindowMs } from '@/libs/runtime-config/runtime-config';
 import { markPhase } from '@/libs/timing/timing';
 import type { Pubky } from '@/models/models.types';
+import { parseCompositeId } from '@/models/models.utils';
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { postStreamDirtyRegistry } from '@/services/local/stream/posts/postStreamDirtyRegistry';
@@ -286,6 +288,22 @@ export class IndexerService {
         ? null
         : (indexer.homeservers().find((facts) => facts.homeserver === homeserver)?.lastReadAt ?? null);
     return { membership: view.membershipOf(user), history: view.historyOf(user), missing, lastReadAt };
+  }
+
+  /**
+   * Whether the running index proves the post `compositeId` names gone, rather than only not loaded; `null` when this
+   * tab runs no index.
+   */
+  static postKnownAbsent(compositeId: string): boolean | null {
+    const indexer = this.running?.indexer;
+    if (indexer === undefined) return null;
+    let parsed: { pubky: Pubky; id: string };
+    try {
+      parsed = parseCompositeId(compositeId);
+    } catch {
+      return null;
+    }
+    return postKnownAbsent(indexer.view(), parsed.pubky, parsed.id);
   }
 
   /**

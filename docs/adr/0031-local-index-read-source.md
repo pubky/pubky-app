@@ -118,7 +118,9 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   loading state) and says more posts arrive instead of the end. Once the read ends it asks once more, and the end
   says whether every member's posts are loaded back to their first or offers to load older ones. A post's empty tag
   row shows a placeholder while tags may still grow (`tagsMayGrow`: a first read, or a fill running or due); no
-  path of a tag names its post, so this holds for every post at once.
+  path of a tag names its post, so this holds for every post at once; the tag count waits beside it instead of
+  saying zero. A post the app could not get says "Not loaded from their homeserver yet", with Load, unless the index
+  proves it gone (`postKnownAbsent`), when it stays "Post not found".
 - **Window.** A sync reads each member's events of the last 30 days by when they were written, which is what proves
   the index holds them, and fetches the files of the records their paths date inside that window, or that carry no
   date (tags, follows, profiles). A record dated earlier but written inside it, as each old post the move to social v1

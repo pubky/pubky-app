@@ -65,6 +65,11 @@ export class IndexerController {
     return IndexerApplication.getUserFacts(user);
   }
 
+  /** Whether the local index proves a post gone, not only unloaded; `null` when this tab runs no index. */
+  static getLocalIndexPostKnownAbsent(compositeId: string): boolean | null {
+    return IndexerApplication.getPostKnownAbsent(compositeId);
+  }
+
   /** Whether every member's posts are loaded back to their first; `null` when this tab runs no index. */
   static getLocalIndexNetworkHistoryComplete(): boolean | null {
     return IndexerApplication.getNetworkHistoryComplete();

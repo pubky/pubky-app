@@ -46,6 +46,8 @@ function useThrottledRead<T>(enabled: boolean, read: () => T, same: (a: T, b: T)
   return value;
 }
 
+const sameValue = (a: boolean | null, b: boolean | null) => a === b;
+
 const sameFacts = (a: LocalUserFacts | null, b: LocalUserFacts | null): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
 
@@ -58,8 +60,19 @@ export function useLocalUserFacts(user: string | null): LocalUserFacts | null {
   return useThrottledRead(hasLocalIndexSource() && user !== null, read, sameFacts) ?? null;
 }
 
+/**
+ * Whether a post the app could not get is only not loaded by the local index, rather than proven gone, following the
+ * index's changes; false while the local index is not a source or runs no index here.
+ */
+export function useLocalPostNotLoaded(compositeId: string | null): boolean {
+  const read = useMemo(
+    () => () => (compositeId === null ? null : IndexerController.getLocalIndexPostKnownAbsent(compositeId)),
+    [compositeId],
+  );
+  return useThrottledRead(hasLocalIndexSource() && compositeId !== null, read, sameValue) === false;
+}
+
 const readNetworkComplete = () => IndexerController.getLocalIndexNetworkHistoryComplete();
-const sameValue = (a: boolean | null, b: boolean | null) => a === b;
 
 /** Whether every member's posts are loaded back to their first; `null` when unknown or not asked for. */
 export function useLocalNetworkHistoryComplete(enabled: boolean): boolean | null {
