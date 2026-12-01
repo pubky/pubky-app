@@ -33,8 +33,8 @@ import { HomeserverService } from '@/services/homeserver/homeserver';
 import { postStreamDirtyRegistry } from '@/services/local/stream/posts/postStreamDirtyRegistry';
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import { clearLocalMedia, serveLocalMedia } from './indexer.media';
-import { canVerifyPackets } from './indexer.pkarr';
-import { createIndexerTransport } from './indexer.transport';
+import { canVerifyPackets, relayStates } from './indexer.pkarr';
+import { createIndexerTransport, indexerRelays } from './indexer.transport';
 import type { IndexerDiagnostics, IndexerStatus } from './indexer.types';
 
 const databaseName = (owner: Pubky) => storeName(INDEXER_DATABASE_PREFIX, owner);
@@ -115,7 +115,14 @@ export class IndexerService {
 
   private static publishStatus(status: RuntimeStatus | null): void {
     this.latestStatus =
-      status === null ? null : { ...status, packetsUnverifiable: this.running?.packetsUnverifiable ?? false };
+      status === null
+        ? null
+        : {
+            ...status,
+            packetsUnverifiable: this.running?.packetsUnverifiable ?? false,
+            // Every lookup changes the crawl's stats, so the relays are read again with each.
+            relays: relayStates(indexerRelays()),
+          };
     for (const listener of this.statusListeners) listener();
   }
 

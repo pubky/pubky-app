@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HomeserverUnreachableError } from '@/libs/indexer';
-import { resolveSignedHomeserver } from './indexer.pkarr';
+import { HomeserverUnreachableError, RateLimitedError } from '@/libs/indexer';
+import { relayStates, resetRelayPaces, resolveSignedHomeserver } from './indexer.pkarr';
 
 const Z32_ALPHABET = 'ybndrfg8ejkmcpqxot1uwisza345h769';
 
@@ -71,7 +71,10 @@ const A = 'https://a.relay';
 const B = 'https://b.relay';
 
 describe('resolveSignedHomeserver', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetRelayPaces();
+  });
 
   it('answers the homeserver of the newest packet the relays hold, with its signing time', async () => {
     const bob = await user();
@@ -80,14 +83,64 @@ describe('resolveSignedHomeserver', () => {
     await expect(resolveSignedHomeserver(bob.key, [A, B])).resolves.toEqual({ homeserver: HS2, signedAt: 2_000 });
   });
 
-  it('misses when every relay answers 404, and fails when one fails and none answers', async () => {
+  it('misses when every relay answers 404, and leaves the miss unproven when one did not answer', async () => {
     const bob = await user();
     relays({ [A]: 404, [B]: 404 });
     await expect(resolveSignedHomeserver(bob.key, [A, B])).resolves.toBeNull();
 
     vi.restoreAllMocks();
     relays({ [A]: 404, [B]: new TypeError('network') });
-    await expect(resolveSignedHomeserver(bob.key, [A, B])).rejects.toBeInstanceOf(HomeserverUnreachableError);
+    await expect(resolveSignedHomeserver(bob.key, [A, B])).rejects.toBeInstanceOf(RateLimitedError);
+  });
+
+  it('skips a relay that refused until its gap passes, taking the packets of the others meanwhile', async () => {
+    const bob = await user();
+    let at = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => at);
+    relays({ [A]: 429, [B]: await bob.naming(HS1, 7) });
+    await expect(resolveSignedHomeserver(bob.key, [A, B])).resolves.toEqual({ homeserver: HS1, signedAt: 7 });
+    expect(relayStates([A, B], at)).toEqual([
+      { relay: A, refusing: true, nextAt: at + 1000 },
+      { relay: B, refusing: false, nextAt: null },
+    ]);
+
+    const asked = relays({ [A]: await bob.naming(HS2, 9), [B]: await bob.naming(HS1, 7) });
+    asked.mockClear();
+    await expect(resolveSignedHomeserver(bob.key, [A, B])).resolves.toEqual({ homeserver: HS1, signedAt: 7 });
+    expect(asked.mock.calls.map(([input]) => new URL(String(input)).origin)).toEqual([B]);
+
+    at += 1000;
+    await expect(resolveSignedHomeserver(bob.key, [A, B])).resolves.toEqual({ homeserver: HS2, signedAt: 9 });
+  });
+
+  it('says when to ask again for a miss a skipped relay leaves unproven, and doubles the gap per refusal', async () => {
+    const bob = await user();
+    let at = 5_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => at);
+    relays({ [A]: new TypeError('network'), [B]: 404 });
+    await expect(resolveSignedHomeserver(bob.key, [A, B])).rejects.toMatchObject({ retryAfterMs: 1000 });
+    await expect(resolveSignedHomeserver(bob.key, [A, B])).rejects.toMatchObject({ retryAfterMs: 1000 });
+
+    at += 1000;
+    await expect(resolveSignedHomeserver(bob.key, [A, B])).rejects.toMatchObject({ retryAfterMs: 2000 });
+
+    at += 60_000;
+    vi.restoreAllMocks();
+    vi.spyOn(Date, 'now').mockImplementation(() => at);
+    relays({ [A]: 404, [B]: 404 });
+    await expect(resolveSignedHomeserver(bob.key, [A, B])).resolves.toBeNull();
+    expect(relayStates([A], at)).toEqual([{ relay: A, refusing: false, nextAt: null }]);
+  });
+
+  it('honors a retry-after the relay states', async () => {
+    const bob = await user();
+    const at = 9_000_000;
+    vi.spyOn(Date, 'now').mockReturnValue(at);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(null, { status: 429, headers: { 'retry-after': '5' } }),
+    );
+
+    await expect(resolveSignedHomeserver(bob.key, [A])).rejects.toMatchObject({ retryAfterMs: 5000 });
   });
 
   it('takes the answer of one relay while the other fails', async () => {
@@ -103,6 +156,8 @@ describe('resolveSignedHomeserver', () => {
     relays({ [A]: await bob.signed(packet, 9, true) });
 
     await expect(resolveSignedHomeserver(bob.key, [A])).rejects.toBeInstanceOf(HomeserverUnreachableError);
+    // The relay answered: a bad packet is no refusal, and it stays asked.
+    expect(relayStates([A])).toEqual([{ relay: A, refusing: false, nextAt: null }]);
   });
 
   it('misses for a signed packet that names no homeserver, and for a key that is none, asking nothing', async () => {

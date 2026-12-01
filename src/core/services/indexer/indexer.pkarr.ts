@@ -1,4 +1,4 @@
-import { HomeserverUnreachableError, type ResolvedHomeserver } from '@/libs/indexer';
+import { HomeserverUnreachableError, RateLimitedError, type ResolvedHomeserver } from '@/libs/indexer';
 
 // A user's homeserver read straight from the PKARR relays, with the time its packet was signed: what tells the current
 // homeserver from one a stale packet names. A relay answers `GET /<key>` with the signed packet, 404 when it holds
@@ -22,7 +22,87 @@ const PROBE_KEY = Uint8Array.from([
   0xf3, 0xda, 0xa6, 0x23, 0x25, 0xaf, 0x02, 0x1a, 0x68, 0xf7, 0x07, 0x51, 0x1a,
 ]);
 
+/** The first gap between a refused relay's requests, doubled by each refusal of one sent after the last, up to the max. */
+const PACE_FIRST_MS = 1000;
+const PACE_MAX_MS = 8 * 1000;
+/** A relay's token bucket refills within a minute: past it without a refusal, the pace ends. */
+const PACE_CALM_MS = 60 * 1000;
+
 let verifies: Promise<boolean> | null = null;
+
+/** A relay that refused: asked again no sooner than `next`, then once per `spacing`. */
+interface Pace {
+  next: number;
+  spacing: number;
+  refusedAt: number;
+}
+
+const paces = new Map<string, Pace>();
+
+/** What a relay told this tab lately: `refusing` while it is paced after refusing or not answering. */
+export interface RelayState {
+  relay: string;
+  refusing: boolean;
+  /** When it is asked again (ms), while refusing. */
+  nextAt: number | null;
+}
+
+function paceOf(relay: string, now: number): Pace | null {
+  const pace = paces.get(relay);
+  if (pace === undefined) return null;
+  if (now - pace.refusedAt >= PACE_CALM_MS) {
+    paces.delete(relay);
+    return null;
+  }
+  return pace;
+}
+
+/**
+ * The relays this tab paces now, each with when it is asked next. A relay leaves once it went a minute without
+ * refusing.
+ */
+export function relayStates(relays: readonly string[], now = Date.now()): RelayState[] {
+  return relays.map((relay) => {
+    const pace = paceOf(relay, now);
+    return { relay, refusing: pace !== null, nextAt: pace === null ? null : Math.max(pace.next, now) };
+  });
+}
+
+/**
+ * The relay refused, or no answer came, which is how a browser shows a 429 sent without CORS headers: it is asked again
+ * after `retryAfterMs` when it said, else after its gap, then one request per gap. A refusal of a request sent before
+ * the last one counts once with it.
+ */
+function refused(relay: string, sentAt: number, now: number, retryAfterMs: number | undefined) {
+  const known = paceOf(relay, now);
+  if (known !== null && sentAt <= known.refusedAt) return;
+  const spacing = known === null ? PACE_FIRST_MS : Math.min(known.spacing * 2, PACE_MAX_MS);
+  paces.set(relay, { spacing, refusedAt: now, next: now + Math.max(retryAfterMs ?? 0, spacing) });
+}
+
+/** Whether the relay may be asked now; asking it while paced moves its next turn a gap on. */
+function take(relay: string, now: number): boolean {
+  const pace = paceOf(relay, now);
+  if (pace === null) return true;
+  if (pace.next > now) return false;
+  pace.next = now + pace.spacing;
+  return true;
+}
+
+/** Forgets every relay's pace, for tests. */
+export function resetRelayPaces(): void {
+  paces.clear();
+}
+
+/** A relay that answered with a status other than a packet or a 404. */
+class RelayStatusError extends Error {
+  constructor(
+    readonly status: number,
+    readonly retryAfterMs: number | undefined,
+  ) {
+    super(`relay answered ${status}`);
+  }
+}
 
 /**
  * Whether this browser's WebCrypto verifies Ed25519 (Chrome 137, Safari 17, Firefox 129 on, in a secure context),
@@ -111,7 +191,10 @@ async function askRelay(relay: string, user: string, key: Uint8Array<ArrayBuffer
     signal: AbortSignal.timeout(RELAY_TIMEOUT_MS),
   });
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`relay answered ${response.status}`);
+  if (!response.ok) {
+    const seconds = Number(response.headers.get('retry-after') ?? Number.NaN);
+    throw new RelayStatusError(response.status, Number.isFinite(seconds) ? seconds * 1000 : undefined);
+  }
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.length < HEADER_BYTES + 12 || bytes.length > MAX_PAYLOAD_BYTES) throw new Error('no signed packet');
   const signedAt = new DataView(bytes.buffer, bytes.byteOffset + SIGNATURE_BYTES, 8).getBigUint64(0);
@@ -131,10 +214,18 @@ async function askRelay(relay: string, user: string, key: Uint8Array<ArrayBuffer
   return { homeserver, signedAt: Number(signedAt) };
 }
 
+/** Whether a relay's failure says nothing of the user, only that the relay did not take the request. */
+const isRefusal = (error: unknown): boolean =>
+  error instanceof RelayStatusError
+    ? error.status === 429 || error.status >= 500
+    : error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError');
+
 /**
  * The homeserver of the newest packet the relays hold for `user`, `null` when every relay answered and none names one
- * (a miss, as for a key that is none). Throws `HomeserverUnreachableError` when no relay answered with a packet and
- * some failed: a miss there is not proven.
+ * (a miss, as for a key that is none). Every relay is asked, so a packet only one of them holds yet still wins, except a
+ * relay paced after refusing: skipping it keeps its limit, and the packets of the others are taken meanwhile. Without a
+ * packet, a relay that refused, did not answer or was skipped leaves the miss unproven: `RateLimitedError` with the wait
+ * until the first of them is asked again. `HomeserverUnreachableError` when relays failed otherwise.
  */
 export async function resolveSignedHomeserver(
   user: string,
@@ -146,17 +237,35 @@ export async function resolveSignedHomeserver(
   if (!(await canVerifyPackets())) {
     throw new HomeserverUnreachableError(user, { cause: new Error('this browser cannot verify Ed25519 signatures') });
   }
-  const answers = await Promise.allSettled(relays.map((relay) => askRelay(relay, user, key)));
+  const sentAt = Date.now();
+  const asked = relays.filter((relay) => take(relay, sentAt));
+  const answers = await Promise.allSettled(asked.map((relay) => askRelay(relay, user, key)));
   let newest: { homeserver: string | null; signedAt: number } | null = null;
   let failed: unknown = null;
-  for (const answer of answers) {
-    if (answer.status === 'rejected') failed ??= answer.reason;
-    else if (answer.value !== null && (newest === null || answer.value.signedAt > newest.signedAt)) {
-      newest = answer.value;
+  let refusal: unknown = null;
+  for (const [i, answer] of answers.entries()) {
+    if (answer.status === 'fulfilled') {
+      if (answer.value !== null && (newest === null || answer.value.signedAt > newest.signedAt)) newest = answer.value;
+    } else if (!isRefusal(answer.reason)) {
+      failed ??= answer.reason;
+    } else {
+      refusal ??= answer.reason;
+      const retryAfterMs = answer.reason instanceof RelayStatusError ? answer.reason.retryAfterMs : undefined;
+      refused(asked[i], sentAt, Date.now(), retryAfterMs);
     }
   }
   if (newest !== null)
     return newest.homeserver === null ? null : { homeserver: newest.homeserver, signedAt: newest.signedAt };
+  const now = Date.now();
+  const waiting = relayStates(relays, now).flatMap(({ refusing, nextAt }) =>
+    refusing && nextAt !== null ? [nextAt] : [],
+  );
+  if (refusal !== null || asked.length < relays.length) {
+    const retryAfterMs = waiting.length === 0 ? undefined : Math.max(0, Math.min(...waiting) - now);
+    throw new RateLimitedError(user, retryAfterMs, {
+      cause: refusal ?? new Error('every relay that may hold it is paced'),
+    });
+  }
   if (failed !== null || relays.length === 0) throw new HomeserverUnreachableError(user, { cause: failed });
   return null;
 }

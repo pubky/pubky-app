@@ -1,7 +1,7 @@
 import type { StorageLock } from '@synonymdev/pubky';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { INDEXER_READ_TIMEOUT_MS, INDEXER_RECORD_MAX_BYTES } from '@/config/indexer';
-import { ClientErrorCode, RateLimitErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, ClientErrorCode, RateLimitErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { HttpStatusCode } from '@/libs/http/http.types';
@@ -11,6 +11,7 @@ import {
   IndexFileLockLostError,
   InvalidIndexInputError,
   RateLimitedError,
+  StorageRefusedError,
 } from '@/libs/indexer';
 import type { Pubky } from '@/models/models.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
@@ -197,6 +198,24 @@ describe('createIndexerTransport', () => {
       expect(limited).toBeInstanceOf(RateLimitedError);
       expect(limited).toMatchObject({ homeserver: OWNER, retryAfterMs: 2000 });
       expect(failed).toBeInstanceOf(HomeserverUnreachableError);
+    });
+
+    it('says the storage refused the session for a 401 or 403, never that the homeserver is unreachable', async () => {
+      vi.mocked(HomeserverService.listAll).mockRejectedValueOnce(
+        Err.auth(AuthErrorCode.SESSION_EXPIRED, 'Session expired', params),
+      );
+      vi.mocked(HomeserverService.putBlob).mockRejectedValueOnce(
+        Err.auth(AuthErrorCode.FORBIDDEN, 'Forbidden', params),
+      );
+
+      const listed = await transport.indexFiles.list('6/').catch((caught: unknown) => caught);
+      const written = await transport.indexFiles.write(HOT, new Uint8Array([1])).catch((caught: unknown) => caught);
+
+      expect(listed).toBeInstanceOf(StorageRefusedError);
+      expect(listed).toMatchObject({ status: 401, homeserver: OWNER });
+      expect(written).toMatchObject({ name: 'StorageRefusedError', status: 403 });
+      // Still unanswered to the library: the saved index tries it again later.
+      expect(written).toBeInstanceOf(HomeserverUnreachableError);
     });
 
     it('writes unlocked under a lock of a homeserver without locks', async () => {

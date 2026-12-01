@@ -41,5 +41,6 @@ export const runtimeStatusOf = (overrides: Partial<RuntimeStatus> = {}): Runtime
 export const indexerStatusOf = (overrides: Partial<IndexerStatus> = {}): IndexerStatus => ({
   ...runtimeStatusOf(overrides),
   packetsUnverifiable: false,
+  relays: [],
   ...overrides,
 });

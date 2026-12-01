@@ -7,7 +7,7 @@ import {
 } from '@/config/indexer';
 import { getPkarrRelays, getTestnet } from '@/config/network';
 import { isAppError } from '@/libs/error/error';
-import { ClientErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, ClientErrorCode } from '@/libs/error/error.codes';
 import { getRetryAfter, hasHttpStatus } from '@/libs/error/error.utils';
 import { HttpStatusCode } from '@/libs/http/http.types';
 import {
@@ -20,6 +20,7 @@ import {
   type IndexFiles,
   InvalidIndexInputError,
   RateLimitedError,
+  StorageRefusedError,
 } from '@/libs/indexer';
 import type { Pubky } from '@/models/models.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
@@ -40,6 +41,21 @@ function toIndexerError(homeserver: string, error: unknown): IndexerError {
     });
   }
   return new HomeserverUnreachableError(homeserver, { cause: error });
+}
+
+/** The status a refusal of the session carries: a token the homeserver no longer takes, or a scope it does not cover. */
+function refusedStatus(error: unknown): number | null {
+  if (!isAppError(error)) return null;
+  if (error.code === AuthErrorCode.SESSION_EXPIRED || error.code === AuthErrorCode.UNAUTHORIZED) {
+    return HttpStatusCode.UNAUTHORIZED;
+  }
+  return error.code === AuthErrorCode.FORBIDDEN ? HttpStatusCode.FORBIDDEN : null;
+}
+
+/** As `toIndexerError`, a session the storage refused saying so rather than an unreachable homeserver. */
+function toIndexFilesError(owner: Pubky, error: unknown): IndexerError {
+  const status = refusedStatus(error);
+  return status === null ? toIndexerError(owner, error) : new StorageRefusedError(owner, status, { cause: error });
 }
 
 /** A path of the index's own folder: segments a path carries unescaped, none of them a dot segment. */
@@ -83,7 +99,7 @@ function accountIndexFiles(owner: Pubky): IndexFiles {
     try {
       return await call();
     } catch (error) {
-      throw error instanceof IndexerError ? error : toIndexerError(owner, error);
+      throw error instanceof IndexerError ? error : toIndexFilesError(owner, error);
     }
   };
   return {
@@ -158,6 +174,9 @@ const VISITOR_INDEX_FILES: IndexFiles = {
   unlock: async () => noStorage(),
 };
 
+/** The PKARR relays lookups ask. */
+export const indexerRelays = (): string[] => (getTestnet() ? [TESTNET_PKARR_RELAY] : getPkarrRelays());
+
 /**
  * The local index's way out: anonymous public reads of any homeserver, and the index's own files in `owner`'s
  * private tree, none for a visitor (`null`). Every request goes through `HomeserverService`.
@@ -165,7 +184,7 @@ const VISITOR_INDEX_FILES: IndexFiles = {
 export function createIndexerTransport(owner: Pubky | null): IndexerTransport {
   return {
     indexFiles: owner === null ? VISITOR_INDEX_FILES : accountIndexFiles(owner),
-    resolveHomeserver: (user) => resolveSignedHomeserver(user, getTestnet() ? [TESTNET_PKARR_RELAY] : getPkarrRelays()),
+    resolveHomeserver: (user) => resolveSignedHomeserver(user, indexerRelays()),
     async readEvents({ homeserver, users, paths, limit, reverse, signal }) {
       try {
         const events = await HomeserverService.readPublicEventPage({

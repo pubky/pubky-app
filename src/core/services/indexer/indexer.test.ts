@@ -89,8 +89,8 @@ vi.mock('@/libs/indexer/social', async (importOriginal) => ({
     return indexer;
   }),
 }));
-vi.mock('./indexer.transport', () => ({ createIndexerTransport: vi.fn(() => ({})) }));
-vi.mock('./indexer.pkarr', () => ({ canVerifyPackets: vi.fn().mockResolvedValue(true) }));
+vi.mock('./indexer.transport', () => ({ createIndexerTransport: vi.fn(() => ({})), indexerRelays: vi.fn(() => []) }));
+vi.mock('./indexer.pkarr', () => ({ canVerifyPackets: vi.fn().mockResolvedValue(true), relayStates: vi.fn(() => []) }));
 vi.mock('./indexer.media', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./indexer.media')>()),
   serveLocalMedia: vi.fn(() => () => {}),
@@ -364,11 +364,11 @@ describe('IndexerService', () => {
     expect(IndexerService.status()).toBeNull();
 
     IndexerService.start(ALICE);
-    expect(IndexerService.status()).toEqual({ state: 'idle', packetsUnverifiable: false });
+    expect(IndexerService.status()).toEqual({ state: 'idle', packetsUnverifiable: false, relays: [] });
     expect(IndexerService.status()).toBe(IndexerService.status());
 
     fakes.indexers[0].report({ state: 'syncing' });
-    expect(IndexerService.status()).toEqual({ state: 'syncing', packetsUnverifiable: false });
+    expect(IndexerService.status()).toEqual({ state: 'syncing', packetsUnverifiable: false, relays: [] });
 
     IndexerService.stop();
     expect(IndexerService.status()).toBeNull();
@@ -384,9 +384,9 @@ describe('IndexerService', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(IndexerService.status()).toEqual({ state: 'idle', packetsUnverifiable: true });
+    expect(IndexerService.status()).toEqual({ state: 'idle', packetsUnverifiable: true, relays: [] });
     fakes.indexers[0].report({ state: 'syncing' });
-    expect(IndexerService.status()).toEqual({ state: 'syncing', packetsUnverifiable: true });
+    expect(IndexerService.status()).toEqual({ state: 'syncing', packetsUnverifiable: true, relays: [] });
   });
 
   it('syncs the running index’s scope on refresh, and does nothing without one', async () => {
