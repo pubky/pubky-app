@@ -59,3 +59,15 @@ export const displayName = (person: PersonStats): string => person.name ?? forma
 
 export const plural = (count: number, one: string, many: string): string =>
   `${formatCount(count)} ${count === 1 ? one : many}`;
+
+/** "850 ms", "4.2 s", "3 min 12 s". */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${counts.format(Math.round(ms))} ms`;
+  if (ms < MINUTE_MS) return `${oneDecimal.format(ms / 1000)} s`;
+  const minutes = Math.floor(ms / MINUTE_MS);
+  return `${counts.format(minutes)} min ${Math.round((ms - minutes * MINUTE_MS) / 1000)} s`;
+}
+
+/** A time of day to the second, 24 h, as log lines show it. */
+export const formatClock = (atMs: number): string =>
+  new Date(atMs).toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });

@@ -1,5 +1,7 @@
 'use client';
 
+import { type ReactNode, useEffect } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import {
   Activity,
   Database,
@@ -8,7 +10,10 @@ import {
   Network,
   Newspaper,
   RefreshCw,
+  ScrollText,
   Server,
+  SlidersHorizontal,
+  UserRoundX,
   UsersRound,
   Waypoints,
 } from 'lucide-react';
@@ -16,23 +21,30 @@ import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { Typography } from '@/atoms/Typography/Typography';
-import { useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexStatus';
+import { IndexerController } from '@/controllers/indexer/indexer';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
 import type { SocialStats } from '@/libs/indexer/social';
 import { cn } from '@/libs/utils/utils';
 import { SettingsSectionCard } from '@/molecules/Settings/SettingsSectionCard/SettingsSectionCard';
-import { LocalIndexStatus } from '@/organisms/Settings/LocalIndexStatus/LocalIndexStatus';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { formatBytes, formatCount, plural, postsOf, tagsOf } from '../network.format';
+import { isWorking, networkSentence, stateOf } from '../network.state';
+import { NetworkActivity } from '../NetworkActivity/NetworkActivity';
+import { NetworkAdvanced } from '../NetworkAdvanced/NetworkAdvanced';
 import { NetworkDepth } from '../NetworkDepth/NetworkDepth';
 import { NetworkFeeds } from '../NetworkFeeds/NetworkFeeds';
 import { type NetworkFigure, NetworkFigures } from '../NetworkFigures/NetworkFigures';
 import { NetworkHomeservers } from '../NetworkHomeservers/NetworkHomeservers';
+import { NetworkLog } from '../NetworkLog/NetworkLog';
+import { NetworkMissing } from '../NetworkMissing/NetworkMissing';
 import { NetworkOnDemand } from '../NetworkOnDemand/NetworkOnDemand';
 import { NetworkPeople } from '../NetworkPeople/NetworkPeople';
 import { NetworkSavedCopy } from '../NetworkSavedCopy/NetworkSavedCopy';
+import { type NetworkSection, NetworkSectionNav, SECTION_SCROLL_MARGIN } from '../NetworkSectionNav/NetworkSectionNav';
 import { NetworkStored } from '../NetworkStored/NetworkStored';
+import { useNetworkLog, usePageIndexStatus } from '../useNetworkIndex';
 import { useNetworkStats } from '../useNetworkStats';
-import { isReading, stateSentence } from './NetworkStats.utils';
+import { useNow } from '../useNow';
 
 function figuresOf(stats: SocialStats, deviceBytes: number | null): NetworkFigure[] {
   const { totals } = stats;
@@ -78,15 +90,14 @@ function StatsSkeleton() {
         ))}
       </div>
       <Skeleton className="h-3 w-full rounded-full" />
-      {[0, 1, 2].map((row) => (
-        <Skeleton key={row} className="h-8 w-full" />
-      ))}
     </Container>
   );
 }
 
 function Headline({
   status,
+  online,
+  nowMs,
   stats,
   deviceBytes,
   countMs,
@@ -94,26 +105,30 @@ function Headline({
   refresh,
 }: {
   status: IndexerStatus;
+  online: boolean;
+  nowMs: number;
   stats: SocialStats | null;
   deviceBytes: number | null;
   countMs: number | null;
   counting: boolean;
   refresh: () => void;
 }) {
-  const reading = isReading(status);
-  // Before the first count, the time of the data stands in for now.
-  const nowMs = stats?.atMs ?? status.asOf ?? 0;
+  const state = stateOf(status, online);
   return (
     <Container overrideDefaults className="flex w-full flex-col gap-6">
-      <p className="flex items-center gap-2.5 text-base font-semibold text-foreground" data-testid="network-state">
+      <p
+        className="flex items-center gap-2.5 text-base font-semibold text-foreground"
+        data-testid="network-state"
+        data-network-state={state}
+      >
         <span
           aria-hidden="true"
           className={cn(
             'size-2 shrink-0 rounded-full',
-            reading ? 'bg-brand motion-safe:animate-pulse' : 'bg-muted-foreground',
+            isWorking(state) ? 'bg-brand motion-safe:animate-pulse' : 'bg-muted-foreground',
           )}
         />
-        {stateSentence(status, stats, nowMs)}
+        {networkSentence(state, status, nowMs)}
       </p>
       {stats === null ? <StatsSkeleton /> : <NetworkFigures figures={figuresOf(stats, deviceBytes)} />}
       <div className="flex w-full flex-wrap items-center justify-between gap-3">
@@ -131,13 +146,64 @@ function Headline({
   );
 }
 
+/** One card of the page, under an anchor its section link scrolls to. */
+function Section({
+  id,
+  icon,
+  title,
+  description,
+  children,
+}: {
+  id: string;
+  icon: LucideIcon;
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} className={cn('w-full', SECTION_SCROLL_MARGIN)} data-testid={`network-section-${id}`}>
+      <SettingsSectionCard icon={icon} title={title} description={description} wrapChildren={false}>
+        {children}
+      </SettingsSectionCard>
+    </section>
+  );
+}
+
+const SECTIONS: readonly NetworkSection[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'activity', label: 'Activity' },
+  { id: 'missing', label: 'Missing' },
+  { id: 'depth', label: 'Depth' },
+  { id: 'stored', label: 'Stored' },
+  { id: 'people', label: 'People' },
+  { id: 'homeservers', label: 'Homeservers' },
+  { id: 'feeds', label: 'Feeds' },
+  { id: 'on-demand', label: 'On demand' },
+  { id: 'saved-copy', label: 'Saved copy' },
+  { id: 'log', label: 'Log' },
+  { id: 'advanced', label: 'Advanced' },
+];
+
+/** The sections only a count of the store can fill, absent from the anchors until it lands. */
+const COUNTED = new Set(['depth', 'stored', 'people', 'homeservers', 'feeds', 'on-demand', 'saved-copy']);
+
 /**
- * The indexer stats: what this device built of the network, by hop, kind, person, homeserver and feed, recounted a few
- * seconds after the index changes. Shown only while the local index is a read source.
+ * The Network page, the inspector: what this device built of the network and how it is doing, from the headline down
+ * to the raw counters, each section reachable by its anchor. Shown only while the local index is a read source.
  */
 export function NetworkStats() {
-  const status = useLocalIndexStatus((current) => current);
+  const status = usePageIndexStatus();
+  const online = useNetworkStatus();
+  const entries = useNetworkLog();
   const { stats, deviceBytes, countMs, counting, refresh } = useNetworkStats(status !== null);
+  const nowMs = useNow(status?.asOf);
+  const counted = stats !== null;
+
+  // A link to a section lands before the count that fills it: scroll to it once it is there.
+  useEffect(() => {
+    if (!counted || window.location.hash.length < 2) return;
+    document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [counted]);
 
   if (status === null) {
     return (
@@ -149,87 +215,120 @@ export function NetworkStats() {
     );
   }
 
-  const nowMs = stats?.atMs ?? 0;
+  const countNowMs = stats?.atMs ?? nowMs;
   const reached = stats?.homeservers.filter(({ people }) => people > 0).length ?? 0;
+  // Read at each render: the page renders at most twice a second, and these are this tab's lists in memory.
+  const missing = IndexerController.getLocalIndexMissing();
+  const facts = new Map(IndexerController.getLocalIndexHomeservers().map((fact) => [fact.homeserver, fact]));
+  const names = new Map(stats?.persons.map(({ user, name }) => [user, name]) ?? []);
   return (
     <Container overrideDefaults className="flex w-full flex-col gap-6" data-testid="network-stats">
-      <SettingsSectionCard
+      <NetworkSectionNav sections={SECTIONS.filter(({ id }) => counted || !COUNTED.has(id))} />
+      <Section
+        id="overview"
         icon={Network}
         title={'Indexer stats'}
         description={'Your own view of the network, read straight from homeservers and built on this device.'}
-        wrapChildren={false}
       >
         <Headline
           status={status}
+          online={online}
+          nowMs={nowMs}
           stats={stats}
           deviceBytes={deviceBytes}
           countMs={countMs}
           counting={counting}
           refresh={refresh}
         />
-      </SettingsSectionCard>
+      </Section>
+      <Section
+        id="activity"
+        icon={Activity}
+        title={'Activity'}
+        description={'What this tab reads now, and what it read last.'}
+      >
+        <NetworkActivity status={status} entries={entries} nowMs={nowMs} />
+      </Section>
+      <Section
+        id="missing"
+        icon={UserRoundX}
+        title={'Missing'}
+        description={'People of your network nothing could be read of in the last sync.'}
+      >
+        <NetworkMissing
+          missing={missing}
+          nameOf={(user) => names.get(user) ?? null}
+          nowMs={nowMs}
+          leading={status.leading}
+          packetsUnverifiable={status.packetsUnverifiable}
+        />
+      </Section>
       {stats !== null && (
         <>
-          <SettingsSectionCard
+          <Section
+            id="depth"
             icon={Waypoints}
             title={'Depth'}
             description={'You, the people you follow, and the people they follow, with their share of what is stored.'}
-            wrapChildren={false}
           >
             <NetworkDepth hops={stats.hops} />
-          </SettingsSectionCard>
-          <SettingsSectionCard icon={Database} title={'What is stored'} wrapChildren={false}>
+          </Section>
+          <Section id="stored" icon={Database} title={'What is stored'}>
             <NetworkStored totals={stats.totals} leftover={stats.leftover} />
-          </SettingsSectionCard>
-          <SettingsSectionCard
+          </Section>
+          <Section
+            id="people"
             icon={UsersRound}
             title={'People'}
             description={'Tap a person to open their profile. Sizes are estimates of their stored records.'}
-            wrapChildren={false}
           >
             <NetworkPeople persons={stats.persons} />
-          </SettingsSectionCard>
-          <SettingsSectionCard
+          </Section>
+          <Section
+            id="homeservers"
             icon={Server}
             title={'Homeservers'}
             description={`${plural(reached, 'homeserver serves', 'homeservers serve')} your network. This device reads each one directly.`}
-            wrapChildren={false}
           >
-            <NetworkHomeservers homeservers={stats.homeservers} nowMs={nowMs} />
-          </SettingsSectionCard>
-          <SettingsSectionCard
+            <NetworkHomeservers homeservers={stats.homeservers} facts={facts} nowMs={countNowMs} />
+          </Section>
+          <Section
+            id="feeds"
             icon={Newspaper}
             title={'Feeds'}
             description={'Posts each feed can show right now, before filters.'}
-            wrapChildren={false}
           >
             <NetworkFeeds feeds={stats.feeds} />
-          </SettingsSectionCard>
-          <SettingsSectionCard
+          </Section>
+          <Section
+            id="on-demand"
             icon={MousePointerClick}
             title={'On demand'}
             description={'People and posts outside your network, loaded because you opened them.'}
-            wrapChildren={false}
           >
             <NetworkOnDemand kinds={stats.visits.kinds} records={stats.visits.records} />
-          </SettingsSectionCard>
-          <SettingsSectionCard
+          </Section>
+          <Section
+            id="saved-copy"
             icon={HardDriveUpload}
             title={'Saved copy'}
             description={'Kept in your own storage, so your other devices start from it.'}
-            wrapChildren={false}
           >
-            <NetworkSavedCopy saved={status.savedIndex} nowMs={nowMs} />
-          </SettingsSectionCard>
+            <NetworkSavedCopy saved={status.savedIndex} nowMs={countNowMs} />
+          </Section>
         </>
       )}
-      <SettingsSectionCard
-        icon={Activity}
-        title={'Activity'}
-        description={'What the index in this tab read since it started.'}
+      <Section
+        id="log"
+        icon={ScrollText}
+        title={'Log'}
+        description={'What the index in this tab did, newest first. Copy the diagnostics into a bug report.'}
       >
-        <LocalIndexStatus />
-      </SettingsSectionCard>
+        <NetworkLog entries={entries} />
+      </Section>
+      <Section id="advanced" icon={SlidersHorizontal} title={'Advanced'}>
+        <NetworkAdvanced status={status} />
+      </Section>
     </Container>
   );
 }

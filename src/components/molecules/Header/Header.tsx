@@ -16,6 +16,7 @@ import { HAS_APP_SERVER } from '@/libs/static-export/appServer';
 import { handleFeedNavClick } from '@/libs/utils/feedScrollTop';
 import { cn } from '@/libs/utils/utils';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
+import { NetworkRing } from '@/organisms/Network/NetworkRing/NetworkRing';
 import { SearchInput } from '@/organisms/SearchInput/SearchInput';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { ProgressSteps } from '../ProgressSteps/ProgressSteps';
@@ -150,27 +151,29 @@ export function HeaderNavigationButtons({
         />
       ))}
 
-      <Link data-cy="header-nav-profile-btn" className="relative" href={APP_ROUTES.PROFILE}>
-        <AvatarWithFallback
-          avatarUrl={avatarImage}
-          name={avatarName}
-          fallbackSeed={avatarSeed || avatarName}
-          size="lg"
-          className="cursor-pointer"
-          alt={'Profile'}
-        />
-        {counter > 0 && (
-          <Badge
-            data-cy="header-notification-counter"
-            className="absolute right-0 bottom-0 h-5 w-5 rounded-full bg-brand shadow-sm"
-            variant="secondary"
-          >
-            <Typography className={cn('font-semibold text-brand-foreground', counter > 21 && 'text-xs')} size="xs">
-              {counterString}
-            </Typography>
-          </Badge>
-        )}
-      </Link>
+      <NetworkRing panel="popover">
+        <Link data-cy="header-nav-profile-btn" className="relative" href={APP_ROUTES.PROFILE}>
+          <AvatarWithFallback
+            avatarUrl={avatarImage}
+            name={avatarName}
+            fallbackSeed={avatarSeed || avatarName}
+            size="lg"
+            className="cursor-pointer"
+            alt={'Profile'}
+          />
+          {counter > 0 && (
+            <Badge
+              data-cy="header-notification-counter"
+              className="absolute right-0 bottom-0 h-5 w-5 rounded-full bg-brand shadow-sm"
+              variant="secondary"
+            >
+              <Typography className={cn('font-semibold text-brand-foreground', counter > 21 && 'text-xs')} size="xs">
+                {counterString}
+              </Typography>
+            </Badge>
+          )}
+        </Link>
+      </NetworkRing>
     </Container>
   );
 }

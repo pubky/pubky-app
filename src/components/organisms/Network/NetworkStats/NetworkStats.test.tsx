@@ -1,15 +1,21 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IndexerController } from '@/controllers/indexer/indexer';
+import type { HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
 import type { PersonStats, RecordCounts, SocialStats } from '@/libs/indexer/social';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
+import { indexerStatusOf } from '@/test-utils/indexer';
 import { NetworkStats } from './NetworkStats';
 
 const fake = vi.hoisted(() => ({
   status: null as unknown,
   stats: null as unknown,
+  log: [] as unknown[],
+  missing: [] as unknown[],
+  homeservers: [] as unknown[],
   statusListeners: new Set<() => void>(),
   changeListeners: new Set<() => void>(),
+  logListeners: new Set<() => void>(),
 }));
 
 vi.mock('@/controllers/indexer/indexer', () => ({
@@ -23,12 +29,27 @@ vi.mock('@/controllers/indexer/indexer', () => ({
       fake.changeListeners.add(listener);
       return () => fake.changeListeners.delete(listener);
     }),
+    subscribeLocalIndexLog: vi.fn((listener: () => void) => {
+      fake.logListeners.add(listener);
+      return () => fake.logListeners.delete(listener);
+    }),
+    getLocalIndexLog: vi.fn(() => fake.log),
+    getLocalIndexMissing: vi.fn(() => fake.missing),
+    getLocalIndexHomeservers: vi.fn(() => fake.homeservers),
+    getLocalIndexDiagnostics: vi.fn(() => Promise.resolve({ log: fake.log })),
     getLocalIndexStats: vi.fn(() => Promise.resolve(fake.stats)),
     getDeviceStorageUsage: vi.fn(() => Promise.resolve(3 * 1024 * 1024)),
     syncLocalIndexNow: vi.fn(),
+    retryLocalIndexUsers: vi.fn(),
   },
 }));
 vi.mock('@/organisms/AvatarWithFallback/AvatarWithFallback', () => ({ AvatarWithFallback: () => null }));
+const copied = vi.hoisted(() => vi.fn((_text: string) => Promise.resolve(true)));
+// Relative times are read against the fixtures' clock.
+vi.mock('../useNow', () => ({ useNow: () => Date.UTC(2026, 11, 1, 12) }));
+vi.mock('@/hooks/useCopyToClipboard/useCopyToClipboard', () => ({
+  useCopyToClipboard: () => ({ copyToClipboard: copied }),
+}));
 
 const counts = (overrides: Partial<RecordCounts> = {}): RecordCounts => ({
   posts: 0,
@@ -118,30 +139,11 @@ const STATS: SocialStats = {
   leftover: counts(),
 };
 
-const statusOf = (overrides: Partial<IndexerStatus> = {}): IndexerStatus => ({
-  state: 'idle',
-  seed: 'viewer',
-  lastSyncAt: null,
-  lastError: null,
-  stats: {
-    usersPerHop: [1, 2],
-    homeserversSeen: 1,
-    homeserversFailed: 0,
-    lookups: 3,
-    streamRequests: 2,
-    bodyRequests: 9,
-    events: 30,
-  },
-  firstSyncPending: false,
-  bodiesPending: false,
-  bodiesFailing: [],
-  failedHomeservers: [],
-  unresolvedUsers: [],
-  syncFailed: false,
-  asOf: NOW,
-  packetsUnverifiable: false,
-  ...overrides,
-});
+const statusOf = (overrides: Partial<IndexerStatus> = {}): IndexerStatus =>
+  indexerStatusOf({ seed: 'viewer', lastSyncAt: NOW, asOf: NOW, ...overrides });
+
+const entry = (at: number, event: Omit<LogEntry, 'seq' | 'at'>, seq = at): LogEntry =>
+  ({ ...event, at, seq }) as LogEntry;
 
 const names = () => screen.getAllByTestId('network-person-name').map((name) => name.textContent);
 
@@ -150,6 +152,9 @@ describe('NetworkStats', () => {
     vi.clearAllMocks();
     fake.status = null;
     fake.stats = STATS;
+    fake.log = [];
+    fake.missing = [];
+    fake.homeservers = [];
     fake.statusListeners.clear();
     fake.changeListeners.clear();
   });
@@ -162,7 +167,7 @@ describe('NetworkStats', () => {
   });
 
   it('shows the headline figures, the hops and the state in the index’s words', async () => {
-    fake.status = statusOf();
+    fake.status = statusOf({ unresolvedUsers: ['bob'], missingUsers: 1 });
     render(<NetworkStats />);
     expect(screen.getByTestId('network-stats-loading')).toBeInTheDocument();
 
@@ -197,13 +202,25 @@ describe('NetworkStats', () => {
   it('counts again a few seconds after the index changes, keeping the last count on screen', async () => {
     vi.useFakeTimers();
     try {
-      fake.status = statusOf({ state: 'syncing' });
+      fake.status = statusOf({
+        state: 'syncing',
+        firstSyncPending: true,
+        asOf: null,
+        progress: {
+          stage: 'users',
+          asked: false,
+          users: { done: 2, total: 3 },
+          window: { done: 1, total: 3 },
+          files: { done: 0, total: 0 },
+        },
+      });
       render(<NetworkStats />);
       await act(async () => {
         await vi.runOnlyPendingTimersAsync();
       });
       expect(IndexerController.getLocalIndexStats).toHaveBeenCalledOnce();
-      expect(screen.getByTestId('network-state')).toHaveTextContent('Reading your network, 3 people so far');
+      expect(screen.getByTestId('network-state')).toHaveTextContent('Reading your network, 2 of 3 people');
+      expect(screen.getByTestId('network-activity-now')).toHaveTextContent('Reading people, 2 of 3');
 
       act(() => {
         for (const listener of fake.changeListeners) listener();
@@ -217,5 +234,125 @@ describe('NetworkStats', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('links each section from a row of anchors, the counted ones once the count lands', async () => {
+    fake.status = statusOf();
+    render(<NetworkStats />);
+    const anchors = () =>
+      Array.from(screen.getByTestId('network-section-nav').querySelectorAll('a'), (a) => a.getAttribute('href'));
+    expect(anchors()).toEqual(['#overview', '#activity', '#missing', '#log', '#advanced']);
+
+    await screen.findByTestId('network-people');
+    expect(anchors()).toContain('#homeservers');
+    for (const href of anchors()) expect(document.getElementById(href?.slice(1) ?? '')).not.toBeNull();
+  });
+
+  it('lists who could not be read, with why, and tries one or all again', async () => {
+    const missing: MissingUser[] = [
+      { user: 'bob', reason: 'homeserverFailing', homeserver: 'hs-two-key', error: 'connection refused', triedAt: NOW },
+      { user: 'ghost', reason: 'noPacket', homeserver: null, error: null, triedAt: NOW - 120_000 },
+    ];
+    fake.missing = missing;
+    fake.status = statusOf({ unresolvedUsers: ['ghost'], failedHomeservers: ['hs-two-key'], missingUsers: 2 });
+    render(<NetworkStats />);
+    await screen.findByTestId('network-people');
+
+    const rows = screen.getAllByTestId('network-missing-person');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('Bob');
+    expect(rows[0]).toHaveTextContent('Their homeserver is not answering');
+    expect(rows[0]).toHaveTextContent('connection refused');
+    expect(rows[1]).toHaveTextContent('No record of where their data lives');
+    expect(rows[1]).toHaveTextContent('Tried 2 minutes ago');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try Bob again' }));
+    expect(IndexerController.retryLocalIndexUsers).toHaveBeenCalledWith(['bob']);
+    fireEvent.click(screen.getByTestId('network-missing-retry-all'));
+    expect(IndexerController.retryLocalIndexUsers).toHaveBeenLastCalledWith(['bob', 'ghost']);
+  });
+
+  it('says so when everyone could be read, and leaves the list to the tab that reads', () => {
+    fake.status = statusOf();
+    const { unmount } = render(<NetworkStats />);
+    expect(screen.getByTestId('network-missing')).toHaveTextContent('Everyone in your network could be read');
+    unmount();
+
+    fake.status = statusOf({ leading: false });
+    render(<NetworkStats />);
+    expect(screen.getByTestId('network-missing')).toHaveTextContent('Another tab is reading your network');
+  });
+
+  it('adds when each homeserver last answered, how fast, and an error still standing', async () => {
+    const facts: HomeserverFacts[] = [
+      {
+        homeserver: 'hs-one',
+        users: 3,
+        lastReadAt: NOW - 60_000,
+        lastError: 'timeout',
+        lastErrorAt: NOW - 30_000,
+        medianMs: 140,
+        backoffUntil: null,
+        answering: false,
+      },
+    ];
+    fake.homeservers = facts;
+    fake.status = statusOf();
+    render(<NetworkStats />);
+
+    const row = await screen.findByTestId('network-homeserver');
+    expect(row).toHaveTextContent('read 1 minute ago');
+    expect(row).toHaveTextContent('median 140 ms');
+    expect(screen.getByTestId('network-homeserver-error')).toHaveTextContent('timeout');
+  });
+
+  it('shows the log newest first, filters it, and copies the diagnostics', async () => {
+    fake.log = [
+      entry(NOW - 3000, { kind: 'sync.started', asked: false }, 1),
+      entry(NOW - 2000, { kind: 'homeserver.failed', homeserver: 'hs-two-key', error: 'refused', retryAt: null }, 2),
+      entry(
+        NOW - 1000,
+        {
+          kind: 'sync.ended',
+          ok: true,
+          users: 3,
+          homeservers: 2,
+          failedHomeservers: 1,
+          unresolvedUsers: 0,
+          requests: 12,
+          durationMs: 2000,
+        },
+        3,
+      ),
+    ];
+    fake.status = statusOf();
+    render(<NetworkStats />);
+
+    const kinds = () => screen.getAllByTestId('network-log-entry').map((row) => row.getAttribute('data-kind'));
+    expect(kinds()).toEqual(['sync.ended', 'homeserver.failed', 'sync.started']);
+    expect(screen.getAllByTestId('network-log-entry')[0]).toHaveTextContent(
+      'Sync ended in 2 s: 3 people on 2 homeservers, 1 not answering, 12 requests',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Homeservers' }));
+    expect(kinds()).toEqual(['homeserver.failed']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(copied).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(copied.mock.lastCall?.[0]))).toEqual({ log: JSON.parse(JSON.stringify(fake.log)) });
+    expect(screen.getByTestId('network-activity-last')).toHaveTextContent('Requests12');
+  });
+
+  it('keeps the raw counters folded until asked', () => {
+    fake.status = statusOf();
+    render(<NetworkStats />);
+    expect(screen.queryByTestId('local-index-stats')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('network-advanced-toggle'));
+    expect(screen.getByTestId('local-index-stats')).toHaveTextContent('Stream requests9');
+    expect(screen.getByTestId('local-index-stats')).toHaveTextContent('Store generation');
   });
 });
