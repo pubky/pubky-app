@@ -454,7 +454,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   }
 
   /**
-   * Fetches the files the store lists. Its requests queue with a scope sync's, behind a request someone waits for, and
+   * Fetches the files the store lists. Its requests queue behind a scope sync's and a request someone waits for, and
    * it commits the files as they arrive, one commit at a time, so it never aborts a request; only a stop or a step
    * down aborts it.
    */

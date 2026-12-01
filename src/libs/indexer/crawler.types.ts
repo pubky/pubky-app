@@ -191,7 +191,7 @@ export interface BackfillResult {
 export interface Crawler {
   /**
    * Syncs the seed's whole scope, hop by hop, each hop's activity read beside its graph and the next hop started once
-   * the graph is in. Its requests are background ones, as `hydrate`'s: at each homeserver they wait while a
+   * the graph is in. Its requests are background ones, ahead of `hydrate`'s: at each homeserver they wait while a
    * foreground request does, and never take its last free slot. Its last commit replaces the members, ends the visits
    * past their limit or age, and evicts every stored scope then served by nobody.
    */
@@ -222,7 +222,7 @@ export interface Crawler {
   /**
    * Fetches the files the store lists as still to fetch (`IndexStore.readUnfilled`), newest cursor first at each
    * homeserver, and commits them as they arrive, on the record if it is still stored: one commit at a time, each taking
-   * every file that arrived while the one before ran. Its requests are background ones, queued with a scope sync's. It
+   * every file that arrived while the one before ran. Its requests are idle ones, sent while no crawl's wait. It
    * reads the store again whenever a crawl leaves records without files meanwhile, and ends once a read finds nothing it
    * has not tried. Each record is tried once per call: a file over the size cap or with no valid record leaves the list
    * for good; one that answers 404 or with other bytes than its event wrote is asked again a minute later, doubling up

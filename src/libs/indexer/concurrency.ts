@@ -126,10 +126,13 @@ export async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (it
   return results;
 }
 
-/** Foreground calls answer what someone waits for; background calls keep what is shown current and complete. */
-export type Priority = 'foreground' | 'background';
+/**
+ * Foreground calls answer what someone waits for; background calls keep what is shown current; idle calls fetch what
+ * shows after it, such as the files of records that never hold up a page.
+ */
+export type Priority = 'foreground' | 'background' | 'idle';
 
-const PRIORITIES: readonly Priority[] = ['foreground', 'background'];
+const PRIORITIES: readonly Priority[] = ['foreground', 'background', 'idle'];
 
 export interface RequestGate {
   /**
@@ -162,8 +165,9 @@ const PACE_CALM_MS = 60 * 1000;
 
 /**
  * Admits at most `limit` calls per key at once, in arrival order within a priority and foreground first. A
- * background call starts only while no foreground call is ready to, and leaves one slot free when there are two or
- * more, so a foreground call arriving while the others run starts at once.
+ * background call starts only while no foreground call is ready to, and an idle call only while no call of either is;
+ * both leave one slot free when there are two or more, so a foreground call arriving while the others run starts at
+ * once.
  *
  * A call rejected with `RateLimitedError` closes its key's route for every call of it, until the wait the server
  * named or else the route's gap, and from then on its calls start one per gap: a server's token bucket refills one
@@ -188,7 +192,12 @@ export function createRequestGate(limit: number, clock: GateClock = { now: Date.
   const laneOf = (key: string): Lane => {
     const known = lanes.get(key);
     if (known !== undefined) return known;
-    const lane: Lane = { active: 0, waiting: { foreground: [], background: [] }, paces: new Map(), wakeAt: null };
+    const lane: Lane = {
+      active: 0,
+      waiting: { foreground: [], background: [], idle: [] },
+      paces: new Map(),
+      wakeAt: null,
+    };
     lanes.set(key, lane);
     return lane;
   };

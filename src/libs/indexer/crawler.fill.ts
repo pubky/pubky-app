@@ -71,8 +71,8 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
   }
 
   async function hydrate(signal?: AbortSignal): Promise<HydrateResult> {
-    // It keeps what is shown complete, as a scope sync keeps it current: both queue in the same place.
-    const ctx = contextOf(signal, 'background');
+    // Its files show after what a scope sync reads, which a page waits on: it takes the slots the crawls leave.
+    const ctx = contextOf(signal, 'idle');
     // Told with the next request's stats, or the fill's end: never a status of its own.
     const settled = (files: number) => {
       progress.done += files;

@@ -62,6 +62,23 @@ describe('createRequestGate', () => {
     expect(started).toEqual(['bg1', 'bg2', 'fg1', 'fg2', 'bg3']);
   });
 
+  it('starts an idle call only while no background call is ready, in the slots background calls may use', async () => {
+    const { ask, started, finish } = gated(3);
+    for (const name of ['idle1', 'idle2']) void ask('a', 'idle', name);
+    await settle();
+    expect(started).toEqual(['idle1', 'idle2']);
+
+    void ask('a', 'idle', 'idle3');
+    void ask('a', 'background', 'bg1');
+    await settle();
+    expect(started).toHaveLength(2);
+    // The freed slot goes to the background call, though the idle one asked first.
+    await finish('idle1');
+    expect(started).toEqual(['idle1', 'idle2', 'bg1']);
+    await finish('idle2');
+    expect(started).toEqual(['idle1', 'idle2', 'bg1', 'idle3']);
+  });
+
   it('runs one background call at a time with a limit of one', async () => {
     const { ask, started, finish } = gated(1);
     void ask('a', 'background', 'bg1');

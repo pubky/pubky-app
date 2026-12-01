@@ -62,8 +62,8 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - **Clock**: per homeserver, the dated writes read so far, the times most writers agree on (`timeTable.ts`). The
   window starts at the cursor the clock places `windowDays` ago.
 - **Lanes**: requests to one homeserver queue at its gate (`concurrency.ts`), at most `homeserverConcurrency` at once,
-  foreground (someone waits) ahead of background (scope sync, fill). Saved index work of one store runs one at a time
-  in its own lane (`inLane`).
+  foreground (someone waits) ahead of background (scope sync), and idle (fill) last. Saved index work of one store runs
+  one at a time in its own lane (`inLane`).
 
 ## Glossary
 
