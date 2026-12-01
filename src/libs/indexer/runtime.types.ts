@@ -1,6 +1,8 @@
 import type { Schedule } from './concurrency';
-import type { BackfillResult, CrawlerOptions, CrawlerStats, LeafRequest, StoreChange } from './crawler.types';
+import type { HomeserverFacts, MissingUser } from './crawler.facts';
+import type { BackfillResult, Count, CrawlerOptions, CrawlerStats, LeafRequest, StoreChange } from './crawler.types';
 import type { Domain } from './domain.types';
+import type { LogEntry } from './runtime.log';
 import type { IndexStore } from './store.types';
 import type { IndexerTransport } from './transport.types';
 
@@ -54,7 +56,7 @@ export const DEFAULT_RUNTIME_OPTIONS: Readonly<RuntimeOptions> = Object.freeze({
 /** One crawler operation, as it is queued and sent between tabs. */
 export type CrawlRequest =
   | { kind: 'scope' }
-  | { kind: 'users'; users: string[] }
+  | { kind: 'users'; users: string[]; force?: boolean }
   | { kind: 'leaf'; leaf: LeafRequest }
   | { kind: 'backfill'; author: string; group: string; pages: number };
 
@@ -104,10 +106,35 @@ export interface SavedIndexStatus {
   error: Error | null;
 }
 
+/**
+ * What this tab's work is doing: `users` while the scope sync follows links, `window` while it reads the activity of
+ * those it reached, `files` while a fill runs beside neither, `null` when none runs. The counts are the crawler's
+ * (`CrawlProgress`): `users` and `window` totals grow during a sync.
+ */
+export interface Progress {
+  stage: 'users' | 'window' | 'files' | null;
+  /** The scope sync running was asked for, by `refresh()`, rather than due. */
+  asked: boolean;
+  users: Count;
+  window: Count;
+  files: Count;
+}
+
 export interface RuntimeStatus {
   /** `syncing` while this tab runs a crawl or a fill, or has one due, or its crawls wait for the saved index. */
   state: RuntimeState;
   seed: string | null;
+  /** This tab crawls: it holds the lock, or runs alone. */
+  leading: boolean;
+  /** `pause()` was called and `resume()` not since. */
+  paused: boolean;
+  progress: Progress;
+  /** This tab's last scope sync reached no homeserver and no resolver. */
+  networkUnreachable: boolean;
+  /** Users of this tab's last scope sync nothing could be read of (`IndexerRuntime.missing`). */
+  missingUsers: number;
+  /** Age of the history windowed groups hold before a backfill. */
+  windowDays: number;
   /** When the last scope sync of this tab finished without error (ms). */
   lastSyncAt: number | null;
   /** The last failed crawl's error, cleared by a successful scope sync. */
@@ -153,6 +180,24 @@ export interface RuntimeStatus {
   savedIndex?: SavedIndexStatus;
 }
 
+/** `RuntimeStatus` as JSON can carry it: each error as its message. */
+export type RuntimeStatusJson = Omit<RuntimeStatus, 'lastError' | 'savedIndex'> & {
+  lastError: string | null;
+  savedIndex?: Omit<SavedIndexStatus, 'error'> & { error: string | null };
+};
+
+/** Everything a bug report needs from this tab, JSON-serializable: no key, sealer or token is in it. */
+export interface RuntimeDiagnostics {
+  at: number;
+  /** The store generation and the saved index's format version this build reads and writes. */
+  formats: { storeGeneration: number; savedFormat: number };
+  status: RuntimeStatusJson;
+  homeservers: HomeserverFacts[];
+  missing: MissingUser[];
+  /** This tab's log, oldest first. */
+  log: LogEntry[];
+}
+
 export interface RuntimeParams<D> {
   transport: IndexerTransport;
   store: IndexStore<D>;
@@ -188,6 +233,8 @@ export interface IndexerRuntime {
   resume(): void;
   /** Syncs the whole scope, or only these users. Resolves once committed. */
   refresh(users?: readonly string[]): Promise<void>;
+  /** Syncs these users now, asking their homeservers even while backing off, as `refresh(users)` otherwise. */
+  retry(users: readonly string[]): Promise<void>;
   /**
    * Visits the user, a visit of kind `user`, then syncs them; a call within 5 min of one shares it. The store holds
    * them until the visit ends, by its kind's limit or a day without a call.
@@ -213,4 +260,12 @@ export interface IndexerRuntime {
   onChange(listener: (change: StoreChange) => void): () => void;
   status(): RuntimeStatus;
   onStatus(listener: (status: RuntimeStatus) => void): () => void;
+  /** What this tab's crawls learned of each homeserver this session. */
+  homeservers(): HomeserverFacts[];
+  /** The users of this tab's last scope sync nothing could be read of, with why. */
+  missing(): MissingUser[];
+  /** This tab's events, oldest first, the last `LOG_CAPACITY` of them. */
+  log(): LogEntry[];
+  onLog(listener: (entry: LogEntry) => void): () => void;
+  diagnostics(): RuntimeDiagnostics;
 }

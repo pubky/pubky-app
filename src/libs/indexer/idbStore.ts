@@ -23,6 +23,7 @@ import {
   scopeId,
   scopeOf,
   scopeState,
+  STORE_GENERATION,
   visitKey,
   withData,
 } from './store.helpers';
@@ -134,14 +135,6 @@ function unpackStamped<D>(path: string, stored: StoredEntry<D>): { entry: Entry<
 }
 
 const unpackEntry = <D>(path: string, stored: StoredEntry<D>): Entry<D> => unpackStamped(path, stored).entry;
-
-/**
- * The generation of the rows an IndexedDB store keeps and of the messages tabs exchange over its coordination. A build
- * that changes either, or what a row means, bumps it, and as it is part of every name `storeName` gives, builds of two
- * generations never share a database, a lock or a channel: a tab of an older build never writes rows a newer one
- * misreads. Nothing deletes an older generation's database: no check tells that no tab of an older build still uses it.
- */
-const STORE_GENERATION = 9;
 
 /** The name of `account`'s store under `prefix`: its database's, and the name its tabs' coordination takes. */
 export const storeName = (prefix: string, account: string, generation = STORE_GENERATION): string =>

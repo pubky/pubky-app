@@ -2158,6 +2158,7 @@ describe('saved index in the runtime', () => {
       windowDays: 30,
       options: { savedIndex: true, saveMinIntervalMs: 0 },
       announce: () => undefined,
+      log: () => undefined,
       onFiles: () => undefined,
       onSaved: () => undefined,
     });

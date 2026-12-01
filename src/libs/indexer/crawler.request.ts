@@ -1,5 +1,6 @@
 import { mapLimit, type RequestGate, type Schedule, throwIfAborted, withDeadline } from './concurrency';
 import { type Counter, type OperationContext } from './crawler.context';
+import type { Facts } from './crawler.facts';
 import type { CrawlerOptions } from './crawler.types';
 import type { Domain } from './domain.types';
 import {
@@ -43,17 +44,26 @@ export interface RequestDeps<D> {
   gate: RequestGate;
   count: (counter: Counter, by?: number) => void;
   markFailed: (ctx: OperationContext, homeserver: string) => void;
+  facts: Facts;
 }
 
 /**
- * What fetching a record's file found: its `data`; `absent`, a 404 or other bytes than its event wrote, which prove
- * nothing while the newest event of the path is a PUT; or `unusable`, bytes that can never be the record's: too large
- * or no valid record.
+ * What fetching a record's file found: its `data`; `absent`, a 404 (`mismatch` false) or other bytes than its event
+ * wrote, which prove nothing while the newest event of the path is a PUT; or `unusable`, bytes that can never be the
+ * record's: too large or no valid record.
  */
-export type Body<D> = { kind: 'data'; data: D } | { kind: 'absent' } | { kind: 'unusable' };
+export type Body<D> = { kind: 'data'; data: D } | { kind: 'absent'; mismatch: boolean } | { kind: 'unusable' };
 
-const ABSENT = Object.freeze({ kind: 'absent' as const });
+const MISSING = Object.freeze({ kind: 'absent' as const, mismatch: false });
+const MISMATCH = Object.freeze({ kind: 'absent' as const, mismatch: true });
 const UNUSABLE = Object.freeze({ kind: 'unusable' as const });
+
+/** What a failed request says: the transport's own error under the crawler's, which names only the homeserver. */
+const messageOf = (error: unknown): string => {
+  const cause = error instanceof Error ? error.cause : undefined;
+  if (cause instanceof Error) return cause.message;
+  return error instanceof Error ? error.message : String(error);
+};
 
 /** How the crawler asks homeservers: each request retried, each failure kept to its homeserver. */
 export interface Requests<D> {
@@ -75,7 +85,7 @@ export interface Requests<D> {
 }
 
 export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
-  const { transport, store, domain, now, wait, schedule, options, gate, count, markFailed } = deps;
+  const { transport, store, domain, now, wait, schedule, options, gate, count, markFailed, facts } = deps;
 
   /**
    * Runs a request to the homeserver, retrying a 429 or a failure up to `RETRIES` times: a 429 once the gate opens
@@ -112,14 +122,23 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     request: (signal: AbortSignal) => Promise<T>,
     timeoutMs = REQUEST_TIMEOUT_MS,
   ) {
+    // The user's own index files are asked of a homeserver that may not be known yet: they say nothing of its health.
+    const noted = route !== 'index';
+    const timed = async () => {
+      const startedAt = now();
+      try {
+        const value = await withDeadline(request, timeoutMs, schedule, ctx.signal);
+        if (noted) facts.answered(homeserver, now() - startedAt);
+        return value;
+      } catch (error) {
+        if (noted && !ctx.signal?.aborted && !(error instanceof RateLimitedError)) {
+          facts.errored(homeserver, messageOf(error));
+        }
+        throw error;
+      }
+    };
     try {
-      return await gate.run(
-        homeserver,
-        ctx.priority,
-        () => withDeadline(request, timeoutMs, schedule, ctx.signal),
-        ctx.signal,
-        route,
-      );
+      return await gate.run(homeserver, ctx.priority, timed, ctx.signal, route);
     } catch (error) {
       if (error instanceof RequestTimeoutError) throw new HomeserverUnreachableError(homeserver, { cause: error });
       throw error;
@@ -173,10 +192,10 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
       if (unreachable) {
         const { failure } = await store.readHomeserverState(homeserver);
         const failures = (failure?.failures ?? 0) + 1;
-        const delay = Math.min(BACKOFF_BASE_MS * 2 ** (failures - 1), BACKOFF_MAX_MS);
-        await store.commit({
-          homeserverStates: [{ homeserver, patch: { failure: { failures, retryAt: now() + delay } } }],
-        });
+        const retryAt = now() + Math.min(BACKOFF_BASE_MS * 2 ** (failures - 1), BACKOFF_MAX_MS);
+        if (error instanceof InvalidIndexInputError) facts.errored(homeserver, error.message);
+        facts.failed(homeserver, retryAt);
+        await store.commit({ homeserverStates: [{ homeserver, patch: { failure: { failures, retryAt } } }] });
       }
       return false;
     }
@@ -189,12 +208,12 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
         transport.getPublic({ homeserver, author, path: record.path, signal }),
       );
     });
-    if (bytes === null) return ABSENT;
+    if (bytes === null) return MISSING;
     if (bytes === 'too-large') return UNUSABLE;
     // Other bytes than the event wrote are never this record's data: a later write the next read brings, or a
     // homeserver serving what it did not log. Asked again, as a 404 is.
     if (record.hash !== undefined && domain.matchesHash !== undefined && !domain.matchesHash(bytes, record.hash)) {
-      return ABSENT;
+      return MISMATCH;
     }
     const data = domain.reduce(author, record.path, bytes);
     return data === null ? UNUSABLE : { kind: 'data' as const, data };

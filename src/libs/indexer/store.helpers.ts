@@ -23,6 +23,14 @@ import {
 import { mergeClock } from './timeTable';
 import type { AuthoredStreamEvent } from './transport.types';
 
+/**
+ * The generation of the rows an IndexedDB store keeps and of the messages tabs exchange over its coordination. A build
+ * that changes either, or what a row means, bumps it, and as it is part of every name `storeName` gives, builds of two
+ * generations never share a database, a lock or a channel: a tab of an older build never writes rows a newer one
+ * misreads. Nothing deletes an older generation's database: no check tells that no tab of an older build still uses it.
+ */
+export const STORE_GENERATION = 9;
+
 // Rules every `IndexStore` applies the same way, so the stores differ only in where they keep the data.
 
 export const scopeId = ({ author, homeserver, group }: ScopeKey) => JSON.stringify([author, homeserver, group]);

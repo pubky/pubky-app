@@ -1,0 +1,116 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { type IndexState, indexState, isReading } from './indexState';
+import type { RuntimeStatus } from './runtime.types';
+
+const idle: RuntimeStatus = {
+  state: 'idle',
+  seed: 'alice',
+  leading: true,
+  paused: false,
+  progress: {
+    stage: null,
+    asked: false,
+    users: { done: 5, total: 5 },
+    window: { done: 5, total: 5 },
+    files: { done: 3, total: 3 },
+  },
+  networkUnreachable: false,
+  missingUsers: 0,
+  windowDays: 30,
+  lastSyncAt: 1,
+  lastError: null,
+  stats: {
+    usersPerHop: [1, 4],
+    homeserversSeen: 2,
+    homeserversFailed: 0,
+    lookups: 5,
+    streamRequests: 9,
+    bodyRequests: 3,
+    events: 20,
+  },
+  firstSyncPending: false,
+  bodiesPending: false,
+  bodiesFailing: [],
+  failedHomeservers: [],
+  unresolvedUsers: [],
+  syncFailed: false,
+  asOf: 1,
+};
+
+const first = { firstSyncPending: true, asOf: null, state: 'syncing' as const };
+const scope = (users: { done: number; total: number }, asked = false) => ({
+  ...idle.progress,
+  stage: 'users' as const,
+  asked,
+  users,
+});
+
+const CASES: Array<[name: string, patch: Partial<RuntimeStatus>, online: boolean, expected: IndexState]> = [
+  ['up to date', {}, true, 'upToDate'],
+  ['the app says the device is offline, whatever runs', { ...first }, false, 'offline'],
+  ['the last sync reached no homeserver and no resolver', { networkUnreachable: true }, true, 'offline'],
+  ['paused by the user', { paused: true }, true, 'paused'],
+  ['another tab crawls', { leading: false, failedHomeservers: ['hs2'] }, true, 'paused'],
+  ['stopped', { state: 'stopped' }, true, 'paused'],
+  [
+    'a first sync before the seed’s graph is read',
+    { ...first, progress: scope({ done: 0, total: 1 }) },
+    true,
+    'starting',
+  ],
+  [
+    'a first sync waiting for the saved index',
+    { ...first, progress: { ...idle.progress, users: { done: 0, total: 0 } } },
+    true,
+    'starting',
+  ],
+  ['a first sync with people to read', { ...first, progress: scope({ done: 12, total: 40 }) }, true, 'reading'],
+  ['a sync someone asked for', { state: 'syncing', progress: scope({ done: 1, total: 40 }, true) }, true, 'reading'],
+  [
+    'a fill with files left',
+    { state: 'syncing', progress: { ...idle.progress, stage: 'files', files: { done: 2, total: 9 } } },
+    true,
+    'reading',
+  ],
+  ['a sync the interval brought', { state: 'syncing', progress: scope({ done: 1, total: 40 }) }, true, 'upToDate'],
+  [
+    'a session’s first sync over a store already synced',
+    { state: 'syncing', firstSyncPending: true, asOf: 5, progress: scope({ done: 1, total: 40 }) },
+    true,
+    'upToDate',
+  ],
+  [
+    'a fill with nothing left to try',
+    { state: 'syncing', progress: { ...idle.progress, stage: 'files', files: { done: 9, total: 9 } } },
+    true,
+    'upToDate',
+  ],
+  ['the last sync threw', { syncFailed: true }, true, 'error'],
+  ['the runtime or view failed', { state: 'error', lastError: new Error('view') }, true, 'error'],
+  [
+    'reading wins over an earlier error',
+    { syncFailed: true, state: 'syncing', progress: scope({ done: 1, total: 4 }, true) },
+    true,
+    'reading',
+  ],
+  ['a homeserver failed', { failedHomeservers: ['hs2'] }, true, 'partial'],
+  ['a user has no homeserver', { unresolvedUsers: ['ghost'] }, true, 'partial'],
+  ['files of a homeserver failed', { bodiesFailing: ['hs2'] }, true, 'partial'],
+  ['an error is worse than a gap', { syncFailed: true, failedHomeservers: ['hs2'] }, true, 'error'],
+];
+
+describe('indexState', () => {
+  it.each(CASES)('%s', (_name, patch, online, expected) => {
+    expect(indexState({ ...idle, ...patch }, { online })).toBe(expected);
+  });
+
+  it('calls a running fill reading only while it has files left', () => {
+    const filling = (done: number) => ({
+      ...idle,
+      progress: { ...idle.progress, stage: 'files' as const, files: { done, total: 4 } },
+    });
+    expect(isReading(filling(3))).toBe(true);
+    expect(isReading(filling(4))).toBe(false);
+  });
+});

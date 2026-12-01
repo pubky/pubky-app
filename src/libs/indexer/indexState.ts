@@ -1,0 +1,42 @@
+import type { RuntimeStatus } from './runtime.types';
+
+/**
+ * The index in one word, for a person:
+ * - `starting`: the first sync runs and has nothing to measure yet, as the seed's graph is not read;
+ * - `reading`: a first sync of a store that knows no earlier one, a sync someone asked for, or a fill with files left,
+ *   runs in this tab;
+ * - `upToDate`: none of that runs, and the last sync missed nothing;
+ * - `partial`: none of that runs, and the last sync missed users, homeservers or files;
+ * - `offline`: the app says the device is offline, or the last sync reached no homeserver and no resolver;
+ * - `paused`: this tab does not crawl, paused or with another tab crawling;
+ * - `error`: the last sync, or the view, failed; the next sync tries again.
+ *
+ * A sync the interval brings around, or a session's first over a store already synced, runs quietly: what is shown
+ * stands until it ends.
+ */
+export type IndexState = 'starting' | 'reading' | 'upToDate' | 'partial' | 'offline' | 'paused' | 'error';
+
+export interface IndexStateInput {
+  /** What the app knows of the device's connection, as `navigator.onLine`; the library reads no browser state. */
+  online: boolean;
+}
+
+/** Whether this tab runs work a person waits on. */
+export function isReading(status: RuntimeStatus): boolean {
+  const { stage, asked, files } = status.progress;
+  const first = status.firstSyncPending && status.asOf === null;
+  return first || asked || (stage === 'files' && files.done < files.total);
+}
+
+export function indexState(status: RuntimeStatus, { online }: IndexStateInput): IndexState {
+  if (!online) return 'offline';
+  if (status.state === 'stopped' || status.paused || !status.leading) return 'paused';
+  if (isReading(status)) {
+    return status.firstSyncPending && status.progress.users.total <= 1 ? 'starting' : 'reading';
+  }
+  if (status.networkUnreachable) return 'offline';
+  if (status.state === 'error' || status.syncFailed) return 'error';
+  const missing =
+    status.failedHomeservers.length > 0 || status.unresolvedUsers.length > 0 || status.bodiesFailing.length > 0;
+  return missing ? 'partial' : 'upToDate';
+}

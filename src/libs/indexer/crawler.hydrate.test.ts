@@ -65,7 +65,7 @@ describe('createCrawler hydrate', () => {
   it('fetches the bodies of records without data, newest cursor first', async () => {
     const { paths, synced, store, crawler, fetched } = await setup();
 
-    expect(await crawler.hydrate()).toEqual({ fetched: 3, remaining: 0, failedHomeservers: [] });
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 3, remaining: 0, failedHomeservers: [] });
     expect(fetched).toEqual([...paths].reverse());
     expect(await store.exportRuns(SCOPE)).toEqual(await synced.exportRuns(SCOPE));
   });
@@ -75,20 +75,25 @@ describe('createCrawler hydrate', () => {
     const bytes = await network.getPublic({ homeserver: 'hs1', author: 'alice', path: paths[0] });
     network.overrideFile('alice', paths[0], null);
 
-    expect(await crawler.hydrate()).toEqual({ fetched: 2, remaining: 1, failedHomeservers: ['hs1'] });
+    expect(await crawler.hydrate()).toEqual({
+      fetched: 2,
+      remaining: 1,
+      failedHomeservers: ['hs1'],
+      absent: [{ homeserver: 'hs1', missing: 1, mismatched: 0 }],
+    });
     const requests = crawler.stats().bodyRequests;
-    expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 1, failedHomeservers: ['hs1'] });
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 0, remaining: 1, failedHomeservers: ['hs1'] });
     expect(crawler.stats().bodyRequests).toBe(requests);
     clock.now += 60 * 1000;
-    expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 1, failedHomeservers: ['hs1'] });
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 0, remaining: 1, failedHomeservers: ['hs1'] });
     expect(crawler.stats().bodyRequests).toBe(requests + 1);
     expect((await servedData(store, 'alice', 'hs1', ACTIVITY)).get(paths[0])).toBeUndefined();
 
     network.overrideFile('alice', paths[0], bytes);
     clock.now += 60 * 1000;
-    expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 1, failedHomeservers: ['hs1'] });
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 0, remaining: 1, failedHomeservers: ['hs1'] });
     clock.now += 60 * 1000;
-    expect(await crawler.hydrate()).toEqual({ fetched: 1, remaining: 0, failedHomeservers: [] });
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 1, remaining: 0, failedHomeservers: [] });
     expect((await servedData(store, 'alice', 'hs1', ACTIVITY)).get(paths[0])).toEqual({ text: paths[0] });
   });
 
@@ -97,11 +102,16 @@ describe('createCrawler hydrate', () => {
     const bytes = await network.getPublic({ homeserver: 'hs1', author: 'alice', path: paths[0] });
     network.overrideFile('alice', paths[0], new TextEncoder().encode(JSON.stringify({ text: 'not what was logged' })));
 
-    expect(await crawler.hydrate()).toEqual({ fetched: 2, remaining: 1, failedHomeservers: ['hs1'] });
+    expect(await crawler.hydrate()).toEqual({
+      fetched: 2,
+      remaining: 1,
+      failedHomeservers: ['hs1'],
+      absent: [{ homeserver: 'hs1', missing: 0, mismatched: 1 }],
+    });
     expect((await servedData(store, 'alice', 'hs1', ACTIVITY)).get(paths[0])).toBeUndefined();
     network.overrideFile('alice', paths[0], bytes);
     clock.now += 60 * 1000;
-    expect(await crawler.hydrate()).toEqual({ fetched: 1, remaining: 0, failedHomeservers: [] });
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 1, remaining: 0, failedHomeservers: [] });
     expect((await servedData(store, 'alice', 'hs1', ACTIVITY)).get(paths[0])).toEqual({ text: paths[0] });
   });
 
@@ -111,7 +121,7 @@ describe('createCrawler hydrate', () => {
     network.addHomeserver('hs2').addUser('alice', 'hs2');
     network.putJson('alice', paths[0], { text: 'on hs2' });
 
-    expect(await crawler.hydrate()).toEqual({ fetched: 3, remaining: 0, failedHomeservers: [] });
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 3, remaining: 0, failedHomeservers: [] });
     expect(fetched).toHaveLength(3);
     const data = await servedData(store, 'alice', 'hs1', ACTIVITY);
     expect(paths.map((path) => data.get(path))).toEqual(paths.map((text) => ({ text })));
@@ -121,21 +131,21 @@ describe('createCrawler hydrate', () => {
     const { network, store, crawler } = await setup();
     network.setDown('hs1', true);
 
-    expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 3, failedHomeservers: ['hs1'] });
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 0, remaining: 3, failedHomeservers: ['hs1'] });
     expect(await store.readUnfilled()).toHaveLength(3);
     network.setDown('hs1', false);
-    expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 3, failedHomeservers: ['hs1'] });
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 0, remaining: 3, failedHomeservers: ['hs1'] });
   });
 
   it('takes a file over the size cap off the list for good, failing nothing', async () => {
     const { network, paths, store, crawler, clock } = await setup();
     network.overrideFile('alice', paths[0], 'too-large');
 
-    expect(await crawler.hydrate()).toEqual({ fetched: 2, remaining: 0, failedHomeservers: [] });
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 2, remaining: 0, failedHomeservers: [] });
     expect(await store.readUnfilled()).toEqual([]);
     const requests = crawler.stats().bodyRequests;
     clock.now += 60 * 60 * 1000;
-    expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 0, failedHomeservers: [] });
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 0, remaining: 0, failedHomeservers: [] });
     expect(crawler.stats().bodyRequests).toBe(requests);
     expect((await servedData(store, 'alice', 'hs1', ACTIVITY)).get(paths[0])).toBeUndefined();
 
@@ -157,7 +167,7 @@ describe('createCrawler hydrate', () => {
     fetched.length = 0;
     clock.now += 60 * 1000;
 
-    expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 0, failedHomeservers: [] });
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 0, remaining: 0, failedHomeservers: [] });
     expect(fetched).toEqual([]);
   });
 

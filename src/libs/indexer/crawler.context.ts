@@ -32,6 +32,8 @@ export interface OperationContext {
   stale: Set<string>;
   /** Users with no homeserver: none stored, and the lookup missed or failed. */
   unresolved: Set<string>;
+  /** Someone asked to read these homeservers now: one backing off is asked all the same. */
+  force: boolean;
 }
 
 export const contextOf = (signal?: AbortSignal, priority: Priority = 'foreground'): OperationContext => ({
@@ -45,6 +47,7 @@ export const contextOf = (signal?: AbortSignal, priority: Priority = 'foreground
   failed: new Set(),
   stale: new Set(),
   unresolved: new Set(),
+  force: false,
 });
 
 /**

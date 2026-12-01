@@ -83,7 +83,7 @@ describe('crawler files fetched after the commit', () => {
     const coverage = await store.readCoverage(BOB);
     const mark = commits.length;
 
-    expect(await crawler.hydrate()).toEqual({ fetched: 1, remaining: 0, failedHomeservers: [] });
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 1, remaining: 0, failedHomeservers: [] });
 
     expect((await servedData(store, 'bob', 'hs1', ACTIVITY)).get(paths.tag2)).toEqual({ text: 't2' });
     expect(await store.readCoverage(BOB)).toEqual(coverage);
@@ -91,7 +91,7 @@ describe('crawler files fetched after the commit', () => {
     expect(await store.readUnfilled()).toEqual([]);
     const gets = state.gets.length;
     await crawler.syncScope('alice');
-    expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 0, failedHomeservers: [] });
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 0, remaining: 0, failedHomeservers: [] });
     expect(state.gets).toHaveLength(gets);
   });
 
@@ -100,7 +100,7 @@ describe('crawler files fetched after the commit', () => {
     state.failTags = true;
     await crawler.syncScope('alice');
 
-    expect(await crawler.hydrate()).toEqual({ fetched: 0, remaining: 1, failedHomeservers: ['hs1'] });
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 0, remaining: 1, failedHomeservers: ['hs1'] });
 
     expect(await servedData(store, 'bob', 'hs1', ACTIVITY)).toEqual(
       new Map([
@@ -116,7 +116,7 @@ describe('crawler files fetched after the commit', () => {
     state.failTags = false;
     clock.now += MINUTE_MS;
     await crawler.syncScope('alice');
-    expect(await crawler.hydrate()).toEqual({ fetched: 1, remaining: 0, failedHomeservers: [] });
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 1, remaining: 0, failedHomeservers: [] });
     expect((await servedData(store, 'bob', 'hs1', ACTIVITY)).get(paths.tag2)).toEqual({ text: 't2' });
   });
 
@@ -135,7 +135,7 @@ describe('crawler files fetched after the commit', () => {
     expect(served.get(paths.tag1)).toBeUndefined();
     expect(await store.readUnfilled()).toHaveLength(1);
 
-    expect(await crawler.hydrate()).toEqual({ fetched: 1, remaining: 0, failedHomeservers: [] });
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 1, remaining: 0, failedHomeservers: [] });
     expect((await servedData(store, 'bob', 'hs1', ACTIVITY)).get(paths.tag1)).toEqual({ text: 't1' });
   });
 
@@ -167,7 +167,7 @@ describe('crawler files fetched after the commit', () => {
     const loader = crawlerOf(other);
     expect(await other.readUnfilled()).toHaveLength(1);
     const gets = state.gets.length;
-    expect(await loader.hydrate()).toEqual({
+    expect(await loader.hydrate()).toMatchObject({
       fetched: 1,
       remaining: 0,
       failedHomeservers: [],

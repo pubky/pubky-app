@@ -95,9 +95,8 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   `crawler.request.ts`, which retries a request three times (1 s doubling to 8 s), paces a route after a 429 (1 s
   doubling to 8 s, ended by a minute without one) and keeps a failure to its homeserver with backoff.
 - `indexer.ts`: the runtime, an orchestrator of one `RunState` (`runtime.state.ts`, pure transitions), the request
-  queue (`runtime.queue.ts`) and the saved index driver (`runtime.saved.ts`).
-- `savedIndex*.ts`: the saved index (below).
-- `social/`: the social domain, its view and the central indexer's routes over it; `social/legacy/` the older tree.
+  queue, the saved index driver and the log (`runtime.*.ts`). `savedIndex*.ts`: the saved index (below). `social/`:
+  the social domain, its view and the central indexer's routes over it; `social/legacy/` the older tree.
 
 ## Runtime
 
@@ -116,35 +115,38 @@ nothing; stop aborts everything of the run, and nothing a stopped run settles wi
 
 The status tells work from what is missing. Work: `state` is `syncing` while a crawl or fill runs or is due,
 `firstSyncPending` until the first scope sync settles, `bodiesPending` while a fill runs or is due; each ends, as failed
-files are tried once per crawl. Missing: a homeserver the last scope sync could not read (`failedHomeservers`), a user
-it could not resolve (`unresolvedUsers`), a homeserver whose files the last fill could not get (`bodiesFailing`), or a
-last scope sync that ended in an error (`syncFailed`). `whenSynced` resolves once the first scope sync and its fill were
-tried. An answer's `complete` is true only with no work ahead and nothing missing, so none says it is complete over a
-failed read: it stays false for good while a homeserver never answers or a key has no packet, as `state` goes `idle`.
+files are tried once per crawl. `progress` says how far, by stage. Missing: a homeserver the last scope sync could not
+read (`failedHomeservers`), a user it could not resolve (`unresolvedUsers`), a homeserver whose files the last fill
+could not get (`bodiesFailing`), a last scope sync that threw (`syncFailed`) or reached no homeserver and no resolver
+(`networkUnreachable`). `whenSynced` resolves once the first scope sync and its fill were tried. An answer's `complete`
+is true only with no work ahead and nothing missing, staying false for good while a homeserver never answers or a key
+has no packet. A tab keeps for the session what it learned of homeservers (`homeservers`), who it could not read and why
+(`missing`; `retry` reads them past any backoff) and its last 500 events (`log`); `diagnostics` is all of it as JSON.
 
 ## Public API
 
 `@/libs/indexer`:
 
 - `createIndexerRuntime({ transport, store, domain, now, schedule?, coordination?, options? })`: `IndexerRuntime`
-  with `start(seed | null)`, `stop`, `pause`, `resume`, `refresh(users?)`, `ensureUser`, `ensureLeaf(leaf, kind?, at?)`,
-  `backfill(author, group, pages, { force? })`, `setExcluded`, `onChange`, `status`, `onStatus`.
+  with `start(seed | null)`, `stop`, `pause`, `resume`, `refresh(users?)`, `retry(users)`, `ensureUser`,
+  `ensureLeaf(leaf, kind?, at?)`, `backfill(author, group, pages, { force? })`, `setExcluded`, `onChange`, `status`,
+  `onStatus`, `homeservers`, `missing`, `log`, `onLog`, `diagnostics`; `indexState(status, { online })`, `isReading`.
 - `createIdbStore(name, options?)`, `createMemoryStore(options?)`: stores, given the domain's `groups` and `needsFile`;
-  `storeName(prefix, account)`: an account's store name; `createBrowserCoordination(apis, name)`, `browserApis()`: tabs.
-- `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256. Off unless passed.
+  `storeName(prefix, account)`: an account's store name; `createBrowserCoordination(apis, name)`, `browserApis()`: tabs;
+  `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256, off unless passed.
 - Errors: `IndexerError` and `InvalidIndexInputError`, `HomeserverUnreachableError`, `RateLimitedError`,
   `IndexerAbortedError`, `IndexerNotStartedError`, `IndexFileLockedError`, `IndexFileLockLostError`.
 - Types: `IndexerTransport`, `IndexFiles`, `IndexFileLock`, `IndexStore`, `Domain`, `Coordination`,
-  `CoordinationMessage`, `RuntimeOptions`, `RuntimeStatus`, `RuntimeState`, `SavedIndexStatus`, `MarkVerdict`,
-  `StoreChange`, `Crawler`, `Cursor`, `Visit`.
-- For tools: `createCrawler`, `createSavedIndex`, `decodeIndexFile`, `folderOf`, `hotPath`.
+  `CoordinationMessage`, `RuntimeOptions`, `RuntimeStatus` and its parts, `SavedIndexStatus`, `MarkVerdict`,
+  `StoreChange`, `Crawler`, `Cursor`, `Visit`. For tools: `createCrawler`, `createSavedIndex`, `decodeIndexFile`,
+  `folderOf`, `hotPath`, `STORE_GENERATION`, `INDEX_FILE_VERSION`.
 
 `@/libs/indexer/social`: `createSocialIndexer` (`SocialIndexer`: the runtime's calls except `ensureLeaf`, plus `view`,
 `request` for a nexus `/v1` request answered locally, `ready`, `whenSynced`, `ensurePost`, `ensureProfile`,
-`ensureFile`, `stats`), the query errors `InvalidQueryError` and `UnavailableQueryError`, `SOCIAL_ACTIVITY`,
-`createSocialDomain`, `buildSocialView`, and the types `SocialStats` (`social.stats.ts`), `SocialChange`,
-`BackfillOutcome`, `NexusRequest`, `NexusResponse`, `MoreHint`, `SocialData`, `UserData`, `History`, `SocialView`,
-`AuthorRecords`, `SocialIndexerParams`.
+`ensureFile`, `stats`, `diagnostics`), the query errors `InvalidQueryError` and `UnavailableQueryError`,
+`SOCIAL_ACTIVITY`, `createSocialDomain`, `buildSocialView`, and the types `SocialStats` (`social.stats.ts`),
+`SocialChange`, `BackfillOutcome`, `NexusRequest`, `NexusResponse`, `MoreHint`, `SocialData`, `UserData`, `History`,
+`SocialView`, `AuthorRecords`, `SocialIndexerParams`.
 
 `@/libs/indexer/social/legacy`: `legacySocialTree` (pass as `legacyTree` to read the tree every account wrote
 before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
@@ -158,15 +160,13 @@ before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
 | `crawler.windowDays`                                          | 30                | age of the oldest events a windowed group indexes before a backfill                    |
 | `crawler.windowMaxEntries`                                    | 1000              | `render` records of one user a window read takes                                       |
 | `crawler.windowMaxPaths`                                      | 10000             | paths of one user a window read takes                                                  |
-| `crawler.batchSize`                                           | 50                | users per stream request (a homeserver takes at most 50)                               |
-| `crawler.pageLimit`                                           | 1000              | events per stream request (a homeserver takes at most 1000)                            |
+| `crawler.batchSize`, `crawler.pageLimit`                      | 50, 1000          | users and events per stream request (a homeserver takes no more)                       |
 | `crawler.sliceLimit`                                          | 100               | events per newest-first slice: a backfill step, a window commit                        |
 | `crawler.homeserverConcurrency`                               | 6                 | requests in flight per homeserver; raise it for HTTP/2                                 |
 | `crawler.excluded`                                            | none              | users the crawl skips; changed at runtime with `setExcluded`                           |
-| `savedIndex`                                                  | false             | keep and load the saved index; needs a store with meta values                          |
+| `savedIndex`, `sealer`                                        | false, none       | keep and load the saved index, sealed by `sealer`; needs a store with meta values      |
 | `saveMinIntervalMs`                                           | 60 s              | least time between two saves after scope syncs                                         |
 | `loadWaitMs`                                                  | 3 s               | longest the first sync waits for the saved index's `hot`                               |
-| `sealer`                                                      | none              | seals saved files                                                                      |
 | `verifyView`                                                  | false             | social indexer, for tests: rebuild the view after each update and fail on a difference |
 | `visitLimits`                                                 | user 50, leaf 500 | visits kept per kind, all tabs together; past one the least recently asked ends        |
 | `maxVisitedUsers`, `maxLoosePosts`, `maxProfiles`, `maxFiles` | 50, 500, 500, 500 | social indexer: its `visitLimits` for users, posts, profiles and files                 |

@@ -1,0 +1,181 @@
+import type { IndexEvent } from './runtime.log';
+
+// What the crawler learns about homeservers and users as it goes, kept in memory for this session: the store keeps no
+// read times. Requests only overwrite fixed slots here; events go out when a homeserver changes state.
+
+/** Requests whose durations a homeserver's median is taken over. */
+const DURATIONS = 32;
+
+export interface HomeserverFacts {
+  homeserver: string;
+  /** Users the running scope sync resolved to it, else the last one's. */
+  users: number;
+  /** When a request to it last answered (ms), this session. */
+  lastReadAt: number | null;
+  lastError: string | null;
+  lastErrorAt: number | null;
+  /** Median time of its last 32 answered requests, `null` before any. */
+  medianMs: number | null;
+  /** Not asked before this (ms), after failing; `null` while it is not backing off. */
+  backoffUntil: number | null;
+  /** `null` until it answered or failed this session. */
+  answering: boolean | null;
+}
+
+/**
+ * Why nothing of a user of the last scope sync could be read: `noPacket`, the resolvers hold no packet for them;
+ * `lookupFailed`, the lookup failed; `homeserverFailing`, the homeserver they resolved to failed.
+ */
+export type MissingReason = 'noPacket' | 'lookupFailed' | 'homeserverFailing';
+
+export interface MissingUser {
+  user: string;
+  reason: MissingReason;
+  homeserver: string | null;
+  /** The failed lookup's or homeserver's last error. */
+  error: string | null;
+  /** When they were last tried (ms). */
+  triedAt: number;
+}
+
+interface Fact {
+  lastReadAt: number | null;
+  lastError: string | null;
+  lastErrorAt: number | null;
+  durations: Float64Array;
+  answered: number;
+  backoffUntil: number | null;
+  answering: boolean | null;
+}
+
+export type Facts = ReturnType<typeof createFacts>;
+
+function median(fact: Fact): number | null {
+  const count = Math.min(fact.answered, DURATIONS);
+  if (count === 0) return null;
+  const sorted = Array.from(fact.durations.subarray(0, count)).sort((a, b) => a - b);
+  const middle = count >> 1;
+  return count % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+export function createFacts(now: () => number, emit: (event: IndexEvent) => void) {
+  const facts = new Map<string, Fact>();
+  /** Users per homeserver of the scope sync running, `null` between syncs, and of the last one. */
+  let sweep: Map<string, number> | null = null;
+  let swept = new Map<string, number>();
+  /** Per user, why their last lookup found nothing. */
+  const lookups = new Map<string, { reason: 'noPacket' | 'lookupFailed'; error: string | null }>();
+  let missing = new Map<string, MissingUser>();
+
+  const factOf = (homeserver: string): Fact => {
+    let fact = facts.get(homeserver);
+    if (fact === undefined) {
+      fact = {
+        lastReadAt: null,
+        lastError: null,
+        lastErrorAt: null,
+        durations: new Float64Array(DURATIONS),
+        answered: 0,
+        backoffUntil: null,
+        answering: null,
+      };
+      facts.set(homeserver, fact);
+    }
+    return fact;
+  };
+
+  /** Who of `users` nothing could be read of: unresolved, or on a homeserver in `failed`. */
+  function missingOf(
+    users: Iterable<[user: string, homeserver: string | null]>,
+    failed: ReadonlySet<string>,
+  ): MissingUser[] {
+    const at = now();
+    const out: MissingUser[] = [];
+    for (const [user, homeserver] of users) {
+      if (homeserver === null) {
+        const lookup = lookups.get(user);
+        out.push({
+          user,
+          reason: lookup?.reason ?? 'noPacket',
+          homeserver: null,
+          error: lookup?.error ?? null,
+          triedAt: at,
+        });
+      } else if (failed.has(homeserver)) {
+        const error = facts.get(homeserver)?.lastError ?? null;
+        out.push({ user, reason: 'homeserverFailing', homeserver, error, triedAt: at });
+      }
+    }
+    return out;
+  }
+
+  return {
+    answered(homeserver: string, ms: number): void {
+      const fact = factOf(homeserver);
+      fact.lastReadAt = now();
+      fact.durations[fact.answered % DURATIONS] = ms;
+      fact.answered += 1;
+      fact.backoffUntil = null;
+      if (fact.answering === true) return;
+      emit({ kind: 'homeserver.ok', homeserver, recovered: fact.answering === false });
+      fact.answering = true;
+    },
+    errored(homeserver: string, error: string): void {
+      const fact = factOf(homeserver);
+      fact.lastError = error;
+      fact.lastErrorAt = now();
+    },
+    /** The homeserver failed an operation, or is skipped while it backs off until `retryAt`. */
+    failed(homeserver: string, retryAt: number | null): void {
+      const fact = factOf(homeserver);
+      fact.backoffUntil = retryAt;
+      if (fact.answering === false) return;
+      fact.answering = false;
+      emit({ kind: 'homeserver.failed', homeserver, error: fact.lastError ?? 'backing off', retryAt });
+    },
+    lookupMissed(user: string, reason: 'noPacket' | 'lookupFailed', error: string | null): void {
+      lookups.set(user, { reason, error });
+    },
+    lookupFound(user: string): void {
+      lookups.delete(user);
+    },
+    sweepStarted(): void {
+      sweep = new Map();
+    },
+    resolvedTo(homeserver: string, users: number): void {
+      sweep?.set(homeserver, (sweep.get(homeserver) ?? 0) + users);
+    },
+    /** The scope sync ended: `users` are all it reached, each with their homeserver; `failed` the homeservers it could not read. */
+    sweepEnded(users: Iterable<[string, string | null]>, failed: ReadonlySet<string>): void {
+      if (sweep !== null) swept = sweep;
+      sweep = null;
+      missing = new Map(missingOf(users, failed).map((entry) => [entry.user, entry]));
+    },
+    /** These users were read again on their own: they leave the missing list, or stay with the new reason. */
+    retried(users: Iterable<[string, string | null]>, failed: ReadonlySet<string>): void {
+      const entries = [...users];
+      for (const [user] of entries) missing.delete(user);
+      for (const entry of missingOf(entries, failed)) missing.set(entry.user, entry);
+    },
+    missingCount: (): number => missing.size,
+    missing: (): MissingUser[] => [...missing.values()],
+    homeservers(): HomeserverFacts[] {
+      const names = new Set([...facts.keys(), ...swept.keys(), ...(sweep?.keys() ?? [])]);
+      return [...names]
+        .map((homeserver): HomeserverFacts => {
+          const fact = facts.get(homeserver);
+          return {
+            homeserver,
+            users: sweep?.get(homeserver) ?? swept.get(homeserver) ?? 0,
+            lastReadAt: fact?.lastReadAt ?? null,
+            lastError: fact?.lastError ?? null,
+            lastErrorAt: fact?.lastErrorAt ?? null,
+            medianMs: fact === undefined ? null : median(fact),
+            backoffUntil: fact?.backoffUntil ?? null,
+            answering: fact?.answering ?? null,
+          };
+        })
+        .sort((a, b) => b.users - a.users || (a.homeserver < b.homeserver ? -1 : a.homeserver > b.homeserver ? 1 : 0));
+    },
+  };
+}

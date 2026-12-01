@@ -1,6 +1,8 @@
 import type { Schedule } from './concurrency';
+import type { HomeserverFacts, MissingUser } from './crawler.facts';
 import type { Domain } from './domain.types';
 import type { Cursor } from './indexer.types';
+import type { IndexEvent } from './runtime.log';
 import type { HighWater, IndexStore, MarkVerdict, ScopeKey, Visit } from './store.types';
 import type { IndexerTransport, IndexFiles } from './transport.types';
 
@@ -71,6 +73,8 @@ export interface CrawlerParams<D> {
   options?: Partial<CrawlerOptions>;
   /** Most visits kept per kind, the least recently asked ending first; a kind not named ends by age alone. */
   visitLimits?: Readonly<Record<string, number>>;
+  /** Told what the crawl did worth a line in a log: never once per request (`runtime.log.ts`). */
+  onEvent?: (event: IndexEvent) => void;
 }
 
 /** Counters since the last `syncScope` started, the operations after it included. */
@@ -107,6 +111,32 @@ export interface SyncResult extends SyncOutcome {
   members: Map<string, number>;
   /** Users with no homeserver: none stored, and the lookup missed or failed. Nothing of theirs was read. */
   unresolvedUsers: string[];
+  /** No homeserver answered and no resolver did: the device is likely offline. */
+  networkUnreachable: boolean;
+}
+
+/** Done of total; `done` never passes `total`. */
+export interface Count {
+  done: number;
+  total: number;
+}
+
+/**
+ * How far the work runs. The scope sync's counts are of the users it reached so far: `total` grows as each hop's
+ * graph names the next, and starts again at the seed with each sync. `files` counts the running fill, or the last.
+ */
+export interface CrawlProgress {
+  /** The scope sync still follows links: reads graphs, so its `users` total may grow. */
+  traversing: boolean;
+  /** Users whose full groups were read, or tried, failed and unresolved ones included. */
+  users: Count;
+  /** Users whose windowed groups were read, or tried. */
+  window: Count;
+  /**
+   * Files the fills listed since the last scope sync started, and those they tried, whatever came of it; one on a
+   * homeserver given up on counts as tried.
+   */
+  files: Count;
 }
 
 /**
@@ -140,6 +170,8 @@ export interface HydrateResult {
   remaining: number;
   /** The homeservers of those records. */
   failedHomeservers: string[];
+  /** Per homeserver, the files that answered 404 and those whose bytes were not what their event wrote. */
+  absent: Array<{ homeserver: string; missing: number; mismatched: number }>;
 }
 
 export interface BackfillResult {
@@ -175,8 +207,11 @@ export interface Crawler {
    * event.
    */
   backfill(author: string, groupId: string, pages: number, signal?: AbortSignal): Promise<BackfillResult>;
-  /** Syncs the domain's groups of these users alone: the scope members stay and no link is followed. */
-  syncUsers(users: readonly string[], signal?: AbortSignal): Promise<SyncOutcome>;
+  /**
+   * Syncs the domain's groups of these users alone: the scope members stay and no link is followed. With `force` their
+   * homeservers are asked even while backing off.
+   */
+  syncUsers(users: readonly string[], signal?: AbortSignal, force?: boolean): Promise<SyncOutcome>;
   /** Syncs a leaf scope from its stored head, or from the stream start. */
   syncLeaf(leaf: LeafRequest, signal?: AbortSignal): Promise<SyncOutcome>;
   /**
@@ -210,6 +245,12 @@ export interface Crawler {
    */
   verifyMark(homeserver: string, mark: HighWater, signal?: AbortSignal): Promise<MarkVerdict>;
   stats(): CrawlerStats;
+  progress(): CrawlProgress;
+  /** Every homeserver asked or reached this session, by users served (`crawler.facts.ts`). */
+  homeservers(): HomeserverFacts[];
+  /** The users of the last scope sync nothing could be read of, with why; a user read again since leaves. */
+  missing(): MissingUser[];
+  missingCount(): number;
   /** Calls `listener` with fresh stats after every change. Returns the unsubscribe function. */
   subscribe(listener: (stats: CrawlerStats) => void): () => void;
   /**

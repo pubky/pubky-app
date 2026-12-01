@@ -1,7 +1,9 @@
 import { timerSchedule } from './concurrency';
 import { createCrawler } from './crawler';
-import { type BackfillResult, DEFAULT_CRAWLER_OPTIONS, type StoreChange } from './crawler.types';
+import { type BackfillResult, DEFAULT_CRAWLER_OPTIONS, type HydrateResult, type StoreChange } from './crawler.types';
 import { IndexerAbortedError, IndexerError, IndexerNotStartedError } from './indexer.errors';
+import { INDEX_FILE_VERSION } from './indexFile';
+import { createEventLog } from './runtime.log';
 import { createEnsured, createRequestQueue, type QueuedRequest, type Settled, type Task } from './runtime.queue';
 import { createSavedIndexDriver, type FilesFound } from './runtime.saved';
 import {
@@ -31,11 +33,14 @@ import {
   type CrawlRequest,
   DEFAULT_RUNTIME_OPTIONS,
   type IndexerRuntime,
+  type Progress,
+  type RuntimeDiagnostics,
   type RuntimeParams,
   type RuntimeStatus,
+  type RuntimeStatusJson,
   SYNC_INTERVAL_MS,
 } from './runtime.types';
-import { scopeId } from './store.helpers';
+import { scopeId, STORE_GENERATION } from './store.helpers';
 import type { ScopeKey, Visit } from './store.types';
 
 const LOCK_PREFIX = 'pubky-indexer:';
@@ -77,14 +82,36 @@ interface Bodies {
 
 const NO_BODIES: Bodies = Object.freeze({ pending: false, failing: Object.freeze([]) });
 
-/** What a scope sync could not read: homeservers that failed, users that resolved to none, or all of it. */
+/**
+ * What a scope sync could not read: homeservers that failed, users that resolved to none, or all of it; and, in this
+ * tab's syncs only, whether it reached no homeserver and no resolver.
+ */
 interface SyncMissed {
   failedHomeservers: readonly string[];
   unresolvedUsers: readonly string[];
   syncFailed: boolean;
+  networkUnreachable: boolean;
 }
 
-const NOTHING_MISSED: SyncMissed = Object.freeze({ failedHomeservers: [], unresolvedUsers: [], syncFailed: false });
+const NOTHING_MISSED: SyncMissed = Object.freeze({
+  failedHomeservers: [],
+  unresolvedUsers: [],
+  syncFailed: false,
+  networkUnreachable: false,
+});
+
+const messageOf = (error: Error | null): string | null => (error === null ? null : error.message);
+
+/** The status as JSON carries it. */
+export function statusJson({ lastError, savedIndex, ...rest }: RuntimeStatus): RuntimeStatusJson {
+  return {
+    ...rest,
+    lastError: messageOf(lastError),
+    ...(savedIndex === undefined ? {} : { savedIndex: { ...savedIndex, error: messageOf(savedIndex.error) } }),
+  };
+}
+
+const clamped = ({ done, total }: { done: number; total: number }) => ({ done: Math.min(done, total), total });
 
 const sameBodies = (a: Bodies, b: Bodies) =>
   a.pending === b.pending && a.failing.length === b.failing.length && a.failing.every((hs, i) => b.failing[i] === hs);
@@ -103,7 +130,9 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   const schedule = params.schedule ?? timerSchedule;
   const coordination = params.coordination ?? null;
   const options = { ...DEFAULT_RUNTIME_OPTIONS, ...params.options };
+  const log = createEventLog(now);
   const crawler = createCrawler({
+    onEvent: log.add,
     transport: params.transport,
     store,
     domain,
@@ -142,6 +171,16 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   let fillFailing: string[] = [];
   /** What the last scope sync could not read, in this tab or the crawling one. */
   let syncMissed: SyncMissed = NOTHING_MISSED;
+  /** Whether the running scope sync was asked for. */
+  let scopeAsked = false;
+  /** The fills since the last one logged: they come in bursts beside a scope sync, and log as one once all end. */
+  let fills = {
+    fetched: 0,
+    remaining: 0,
+    failed: 0,
+    startedAt: null as number | null,
+    absent: new Map<string, [number, number]>(),
+  };
   const requests = createRequestQueue(tab);
   const waitingFor = new Set<string>();
   const ensured = createEnsured<void>(now);
@@ -164,6 +203,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     windowDays: crawlerOptions.windowDays,
     options,
     announce,
+    log: log.add,
     onFiles: (found) => {
       landed(found);
       pump();
@@ -191,11 +231,29 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   const bodies = (): Bodies =>
     !state.started ? NO_BODIES : shared === null || state.leading ? ownBodies() : heardBodies;
 
+  function progress(): Progress {
+    const { traversing, users, window, files } = crawler.progress();
+    const stage = state.scope ? (traversing ? 'users' : 'window') : state.fill ? 'files' : null;
+    return {
+      stage,
+      asked: state.scope && scopeAsked,
+      users: clamped(users),
+      window: clamped(window),
+      files: clamped(files),
+    };
+  }
+
   const status = (): RuntimeStatus => {
     const { pending, failing } = bodies();
     return {
       state: phaseOf(state, lastError !== null),
       seed: state.seed,
+      leading: state.leading,
+      paused: state.paused,
+      progress: progress(),
+      networkUnreachable: syncMissed.networkUnreachable,
+      missingUsers: crawler.missingCount(),
+      windowDays: crawlerOptions.windowDays,
       lastSyncAt: state.lastSyncAt,
       lastError,
       stats: crawler.stats(),
@@ -284,7 +342,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   async function crawl(request: QueuedRequest, signal: AbortSignal): Promise<Settled> {
     switch (request.kind) {
       case 'users':
-        await crawler.syncUsers(request.users, signal);
+        await crawler.syncUsers(request.users, signal, request.force === true);
         return;
       case 'leaf':
         await crawler.syncLeaf(request.leaf, signal);
@@ -322,10 +380,30 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     const waiters = requests.takeScopeWaiters();
     const run = controller;
     const { signal } = run;
+    const startedAt = now();
+    scopeAsked = waiters.length > 0;
+    log.add({ kind: 'sync.started', asked: scopeAsked });
+    const logEnd = (ok: boolean, users: number, error?: unknown) => {
+      const stats = crawler.stats();
+      log.add({
+        kind: 'sync.ended',
+        ok,
+        users,
+        homeservers: stats.homeserversSeen,
+        failedHomeservers: stats.homeserversFailed,
+        unresolvedUsers: syncMissed.unresolvedUsers.length,
+        requests: stats.lookups + stats.streamRequests + stats.bodyRequests,
+        durationMs: now() - startedAt,
+        ...(error === undefined ? {} : { error: asError(error).message }),
+      });
+    };
     let missed: SyncMissed;
+    let users = 0;
     try {
-      const { failedHomeservers, unresolvedUsers } = await crawler.syncScope(seed, signal);
-      missed = { failedHomeservers, unresolvedUsers, syncFailed: false };
+      const result = await crawler.syncScope(seed, signal);
+      const { failedHomeservers, unresolvedUsers, networkUnreachable } = result;
+      users = result.members.size;
+      missed = { failedHomeservers, unresolvedUsers, syncFailed: false, networkUnreachable };
     } catch (error) {
       if (run !== controller) {
         for (const task of waiters) task.reject(error);
@@ -337,6 +415,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
         firstSyncPending = false;
         syncMissed = { ...syncMissed, syncFailed: true };
         postSynced(seed, null);
+        logEnd(false, crawler.progress().users.total, error);
       }
       for (const task of waiters) task.reject(error);
       // A failed sync keeps the interval too.
@@ -352,6 +431,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     lastError = null;
     firstSyncPending = false;
     syncMissed = missed;
+    logEnd(true, users);
     noteAsOf(at);
     postSynced(seed, at);
     // Best effort: without it the next session knows no time until its own first sync.
@@ -384,10 +464,12 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     stopFill = stopper;
     let aborted = false;
     let fetched = 0;
+    const startedAt = now();
     try {
       const result = await crawler.hydrate(stopper.signal);
       fillFailing = result.failedHomeservers;
       fetched = result.fetched;
+      noteFill(result, startedAt);
     } catch (error) {
       if (stopper.signal.aborted) aborted = true;
       else lastError = asError(error);
@@ -398,7 +480,40 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     // A view rebuilt on the status that says the fill ended then holds every file it brought.
     if (fetched > 0) flushNow();
     pump();
+    logFills();
     emitStatus();
+  }
+
+  function noteFill(result: HydrateResult, startedAt: number) {
+    fills.startedAt ??= startedAt;
+    fills.fetched += result.fetched;
+    fills.remaining = result.remaining;
+    fills.failed = result.failedHomeservers.length;
+    for (const { homeserver, missing, mismatched } of result.absent) {
+      const [m, x] = fills.absent.get(homeserver) ?? [0, 0];
+      fills.absent.set(homeserver, [m + missing, x + mismatched]);
+    }
+  }
+
+  /** Logs the fills since the last logged, once neither a fill nor a scope sync runs or is due. */
+  function logFills() {
+    const { startedAt } = fills;
+    if (startedAt === null || state.scope || fillAhead(state)) return;
+    const worth = fills.fetched > 0 || fills.remaining > 0 || fills.absent.size > 0;
+    if (worth) {
+      for (const [homeserver, [missing, mismatched]] of fills.absent) {
+        if (missing > 0) log.add({ kind: 'file.missing', homeserver, files: missing });
+        if (mismatched > 0) log.add({ kind: 'file.mismatch', homeserver, files: mismatched });
+      }
+      log.add({
+        kind: 'fill.ended',
+        fetched: fills.fetched,
+        remaining: fills.remaining,
+        failedHomeservers: fills.failed,
+        durationMs: now() - startedAt,
+      });
+    }
+    fills = { fetched: 0, remaining: 0, failed: 0, startedAt: null, absent: new Map() };
   }
 
   /**
@@ -457,6 +572,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     if (run !== controller) return;
     state = crawlEnded(state, work, fillFailing.length > 0);
     pump();
+    logFills();
     emitStatus();
   }
 
@@ -489,6 +605,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   function lead() {
     const next = led(state, now(), SYNC_INTERVAL_MS);
     state = next.state;
+    if (state.seed !== null) log.add({ kind: 'leader', leading: true });
     toldBodies = null;
     const { seed } = state;
     if (shared !== null && seed !== null) {
@@ -534,6 +651,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   function stepDown() {
     if (!state.leading) return;
     state = steppedDown(state);
+    if (state.seed !== null) log.add({ kind: 'leader', leading: false });
     cancelTimer?.();
     cancelTimer = null;
     requests.dropRemote();
@@ -573,6 +691,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
           failedHomeservers: [...message.failedHomeservers],
           unresolvedUsers: [...message.unresolvedUsers],
           syncFailed: message.at === null,
+          networkUnreachable: false,
         };
         heardBodies = { ...heardBodies, pending: message.bodiesPending };
         if (message.at !== null) noteAsOf(message.at);
@@ -703,6 +822,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       // Visitor mode has no scope to sync.
       return state.started && state.seed === null ? Promise.resolve() : done(submit({ kind: 'scope' }));
     },
+    retry: (users) => done(submit({ kind: 'users', users: [...users], force: true })),
     ensureUser(user) {
       if (!state.started) return Promise.reject(new IndexerNotStartedError());
       return ensureVisited(userKey(user), visit(user, null, [], USER_VISIT), () =>
@@ -741,5 +861,17 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
         statusListeners.delete(listener);
       };
     },
+    homeservers: () => crawler.homeservers(),
+    missing: () => crawler.missing(),
+    log: () => log.entries(),
+    onLog: (listener) => log.subscribe(listener),
+    diagnostics: (): RuntimeDiagnostics => ({
+      at: now(),
+      formats: { storeGeneration: STORE_GENERATION, savedFormat: INDEX_FILE_VERSION },
+      status: statusJson(status()),
+      homeservers: crawler.homeservers(),
+      missing: crawler.missing(),
+      log: log.entries(),
+    }),
   };
 }

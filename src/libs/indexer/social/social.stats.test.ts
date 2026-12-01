@@ -134,6 +134,31 @@ describe('SocialIndexer.stats', () => {
     expect(stats.homeservers.find(({ homeserver }) => homeserver === 'hs2')?.state).not.toBe('ok');
   });
 
+  it('gives diagnostics as plain JSON: status, homeservers, missing users, log and a summary without the lists', async () => {
+    const { network, time, indexer } = world();
+    const ghost = `${'k'.repeat(51)}o`;
+    const follow = buildFollow(ALICE, ghost);
+    network.put(ALICE, follow.path, follow.body);
+    network.setDown('hs2', true);
+    indexer.start(ALICE);
+    await time.advance(30 * 1000);
+    await indexer.whenSynced();
+
+    const diagnostics = await indexer.diagnostics();
+
+    expect(JSON.parse(JSON.stringify(diagnostics))).toEqual(diagnostics);
+    expect(diagnostics.stats).toMatchObject({ seed: ALICE, people: 4, homeservers: 2, unreachable: 2 });
+    expect(diagnostics.stats).not.toHaveProperty('persons');
+    expect(diagnostics.missing.map(({ user, reason }) => [user, reason]).sort()).toEqual(
+      [
+        [CLEO, 'homeserverFailing'],
+        [ghost, 'noPacket'],
+      ].sort(),
+    );
+    expect(diagnostics.log.map(({ kind }) => kind)).toContain('sync.ended');
+    expect(diagnostics.status.seed).toBe(ALICE);
+  });
+
   it('reads again no scope the view holds at the same stamp', async () => {
     const reads = { scopes: 0 };
     const { indexer } = world({}, (store) => ({

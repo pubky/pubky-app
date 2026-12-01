@@ -19,12 +19,14 @@ import {
   StaleReadError,
   topTailOf,
 } from './crawler.context';
+import { createFacts } from './crawler.facts';
 import { createFill } from './crawler.fill';
 import { createRequests } from './crawler.request';
 import {
   type Crawler,
   type CrawlerParams,
   type CrawlerStats,
+  type CrawlProgress,
   DEFAULT_CRAWLER_OPTIONS,
   type LeafRequest,
   type LeavesOutcome,
@@ -95,6 +97,12 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   /** Every request to a homeserver, of every operation, queues here, so the crawler and not the browser orders them. */
   const gate = createRequestGate(options.homeserverConcurrency, { now, sleep: (ms) => wait(ms) });
   const counters = { usersPerHop: [] as number[], lookups: 0, streamRequests: 0, bodyRequests: 0, events: 0 };
+  /** Lookups the resolvers answered, a miss included, since the last scope sync started. */
+  let answeredLookups = 0;
+  const emit = params.onEvent ?? (() => undefined);
+  const facts = createFacts(now, emit);
+  /** The running scope sync's progress: users whose graph, then whose window, was read, of those it reached. */
+  const scopeProgress = { traversing: false, users: { done: 0, total: 0 }, window: { done: 0, total: 0 } };
   let seedReach: CrawlerStats['seed'];
   let excluded: ReadonlySet<string> = new Set(options.excluded);
   const seen = new Set<string>();
@@ -137,6 +145,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   async function commit(batch: StoreBatch<D>, change: StoreChange): Promise<boolean> {
     const { stale, removed } = await store.commit(batch);
     if (stale) return false;
+    if ((batch.evictions?.length ?? 0) > 0 && removed.length > 0) emit({ kind: 'evicted', scopes: removed.length });
     const filesLeft = fill.noteRuns(batch.applyRuns ?? []);
     const reported =
       removed.length === 0 ? change : { ...change, scopes: byId([...change.scopes, ...removed]), forgotten: removed };
@@ -156,9 +165,10 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     gate,
     count,
     markFailed,
+    facts,
   });
   const { reader, tryHomeserver, attachBodies, send } = requests;
-  const fill = createFill<D>({ store, domain, now, options, requests, markFailed, commit });
+  const fill = createFill<D>({ store, domain, now, options, requests, markFailed, commit, facts, changed });
   const { syncWindow, syncNewest, readSlice } = createWindowReads<D>({
     store,
     domain,
@@ -198,6 +208,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     const verdict = await verify(ctx, homeserver, highWater);
     if (verdict === 'unanswered') throw new HomeserverUnreachableError(homeserver);
     if (verdict === 'holds') return;
+    emit({ kind: 'restore', homeserver });
     const epoch = restoreEpoch(ctx.epochs.get(homeserver) ?? NO_EPOCH, now());
     await commit(
       { ...readAtOf(ctx, homeserver), deleteHomeservers: [{ homeserver, epoch }] },
@@ -229,7 +240,9 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       });
       state = await store.readHomeserverState(homeserver);
     }
-    if (state.failure !== null && state.failure.retryAt > now()) {
+    // Someone asked for this read: it does not wait out the backoff.
+    if (!ctx.force && state.failure !== null && state.failure.retryAt > now()) {
+      facts.failed(homeserver, state.failure.retryAt);
       markFailed(ctx, homeserver);
       return false;
     }
@@ -286,7 +299,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   ): Promise<{ value: T; ctx: OperationContext }> {
     const value = await run(ctx);
     if (ctx.stale.size === 0 && (await renamed(ctx)).length === 0) return { value, ctx };
-    const again = contextOf(ctx.signal, ctx.priority);
+    const again = { ...contextOf(ctx.signal, ctx.priority), force: ctx.force };
     const second = await run(again);
     for (const homeserver of new Set([...again.stale, ...(await renamed(again))])) markFailed(again, homeserver);
     return { value: second, ctx: again };
@@ -389,11 +402,17 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     count('lookups');
     try {
       const found = await withDeadline(() => transport.resolveHomeserver(user), LOOKUP_TIMEOUT_MS, schedule);
-      if (found === null) return stored?.homeserver ?? null;
+      answeredLookups += 1;
+      if (found === null) {
+        facts.lookupMissed(user, 'noPacket', null);
+        return stored?.homeserver ?? null;
+      }
+      facts.lookupFound(user);
       const value = { homeserver: found.homeserver, signedAt: found.signedAt, resolvedAt: now() };
       await store.commit({ userHomeservers: [{ user, value }] });
     } catch (error) {
       if (!(error instanceof IndexerError)) throw error;
+      facts.lookupMissed(user, 'lookupFailed', error.message);
       return stored?.homeserver ?? null;
     }
     // Read again: the store kept the newer of this answer and one another device or lookup stored meanwhile.
@@ -513,10 +532,21 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
 
   async function syncScope(seed: string, signal?: AbortSignal): Promise<SyncResult> {
     Object.assign(counters, { lookups: 0, streamRequests: 0, bodyRequests: 0, events: 0 });
+    answeredLookups = 0;
     seen.clear();
     failed.clear();
+    facts.sweepStarted();
+    fill.restartProgress();
+    Object.assign(scopeProgress, { traversing: true, users: { done: 0, total: 1 }, window: { done: 0, total: 1 } });
     changed();
+    try {
+      return await syncScopeOf(seed, signal);
+    } finally {
+      scopeProgress.traversing = false;
+    }
+  }
 
+  async function syncScopeOf(seed: string, signal?: AbortSignal): Promise<SyncResult> {
     /** Adds the members to the stored ones, when any is new or nearer. */
     const publish = (members: ReadonlyMap<string, number>) =>
       onMembers(seed, async (stored) => {
@@ -527,12 +557,21 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     // A change of the excluded users applies from the next sync on, never halfway through one.
     const skipped = excluded;
 
+    /** Every user reached, with their homeserver, `null` for one unresolved. */
+    let reached = new Map<string, string | null>();
     const traverse = async (ctx: OperationContext) => {
       counters.usersPerHop = [];
       seedReach = undefined;
+      reached = new Map();
+      // A second run of the operation reads everything again, so its progress starts again too.
+      Object.assign(scopeProgress, { traversing: true, users: { done: 0, total: 1 }, window: { done: 0, total: 1 } });
       const members = new Map([[seed, 0]]);
       let frontier = [seed];
       let resolving = resolveAll(ctx, frontier);
+      const progressed = (stage: 'users' | 'window', users: number) => {
+        scopeProgress[stage].done += users;
+        changed();
+      };
       /** Each hop's activity, read beside its graph and the hops after it; failures wait for the end. */
       const windows: Promise<void>[] = [];
       const errors: unknown[] = [];
@@ -543,8 +582,16 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           const homeserverOf = await resolving;
           const served = grouped(homeserverOf);
           const seedHomeserver = homeserverOf.get(seed) ?? null;
+          for (const [user, homeserver] of homeserverOf) reached.set(user, homeserver);
+          for (const [homeserver, users] of served) facts.resolvedTo(homeserver, users.length);
+          // Nothing of an unresolved user is read: they count as read at once.
+          const unresolved = frontier.length - [...served.values()].reduce((sum, users) => sum + users.length, 0);
+          progressed('users', unresolved);
+          progressed('window', unresolved);
           // The window read needs no link, so a feed's newest posts do not wait for the hop's whole graph.
-          const window = eachHomeserver(served, (homeserver, users) => syncWindow(ctx, homeserver, users));
+          const window = eachHomeserver(served, (homeserver, users) =>
+            syncWindow(ctx, homeserver, users).finally(() => progressed('window', users.length)),
+          );
           windows.push(
             window
               .then(() => {
@@ -559,8 +606,18 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
                 errors.push(error);
               }),
           );
-          await readFull(ctx, homeserverOf);
+          await eachHomeserver(served, (homeserver, users) =>
+            syncFull(ctx, homeserver, users).then(
+              () => progressed('users', users.length),
+              (error: unknown) => {
+                progressed('users', users.length);
+                throw error;
+              },
+            ),
+          );
           const next = hop < options.hops ? await nextHop(frontier, homeserverOf, members, hop + 1, skipped) : [];
+          scopeProgress.users.total = members.size;
+          scopeProgress.window.total = members.size;
           // Lookups go to the resolvers, not the homeservers: the next hop's run while this hop's activity is read.
           resolving = resolveAll(ctx, next);
           // Awaited at the next hop; when this one throws first, its rejection is dropped here.
@@ -571,6 +628,8 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           await publish(members);
           frontier = next;
         }
+        scopeProgress.traversing = false;
+        changed();
       } finally {
         await Promise.all(windows);
       }
@@ -583,17 +642,27 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     // The members replace the stored ones, and whatever is stored that neither they nor a visit need goes with them:
     // a member who left, and anything another writer brought in since the last sync.
     await serve(seed, () => members, []);
-    return { members, failedHomeservers: [...ctx.failed], unresolvedUsers: [...ctx.unresolved] };
+    facts.sweepEnded(reached, ctx.failed);
+    const reachedNone = seen.size === failed.size && answeredLookups === 0 && (seen.size > 0 || counters.lookups > 0);
+    return {
+      members,
+      failedHomeservers: [...ctx.failed],
+      unresolvedUsers: [...ctx.unresolved],
+      networkUnreachable: reachedNone,
+    };
   }
 
-  async function syncUsers(users: readonly string[], signal?: AbortSignal): Promise<SyncOutcome> {
-    const { ctx } = await operation(contextOf(signal), async (op) => {
+  async function syncUsers(users: readonly string[], signal?: AbortSignal, force = false): Promise<SyncOutcome> {
+    let resolved: ReadonlyMap<string, string | null> = new Map();
+    const { ctx } = await operation({ ...contextOf(signal), force }, async (op) => {
       const homeserverOf = await resolveAll(op, [...new Set(users)]);
+      resolved = homeserverOf;
       await readFull(op, homeserverOf);
       const served = grouped(homeserverOf);
       await eachHomeserver(served, (homeserver, batch) => syncNewest(op, homeserver, batch));
     });
     throwIfAborted(signal);
+    facts.retried(resolved, ctx.failed);
     return { failedHomeservers: [...ctx.failed] };
   }
 
@@ -712,6 +781,15 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     syncLeaf,
     syncLeaves,
     hydrate: fill.hydrate,
+    progress: (): CrawlProgress => ({
+      traversing: scopeProgress.traversing,
+      users: { ...scopeProgress.users },
+      window: { ...scopeProgress.window },
+      files: fill.progress(),
+    }),
+    homeservers: facts.homeservers,
+    missing: facts.missing,
+    missingCount: facts.missingCount,
     setExcluded(users) {
       excluded = new Set(users);
     },

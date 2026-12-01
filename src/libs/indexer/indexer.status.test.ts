@@ -1,0 +1,295 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { DAY_MS, FOLLOWS, NOW, type Post, postPath, taggedDomain, TAGS } from './crawler.fixtures';
+import { FakeNetwork } from './fakeNetwork';
+import { createIndexerRuntime } from './indexer';
+import { IndexerError } from './indexer.errors';
+import { createMemoryStore } from './memoryStore';
+import { fakeTime } from './runtime.fixtures';
+import { createEventLog } from './runtime.log';
+import type { RuntimeStatus } from './runtime.types';
+import type { IndexerTransport } from './transport.types';
+
+/**
+ * alice follows bob and carol, bob follows dave, and alice follows ghost, who publishes no packet. alice, bob and dave
+ * are on hs1, carol on hs2. Each but ghost posted once and tagged once.
+ */
+function world() {
+  const network = new FakeNetwork();
+  network.addHomeserver('hs1').addHomeserver('hs2');
+  for (const user of ['alice', 'bob', 'dave']) network.addUser(user, 'hs1');
+  network.addUser('carol', 'hs2');
+  for (const follow of ['bob', 'carol', 'ghost']) network.put('alice', `${FOLLOWS}${follow}`);
+  network.put('bob', `${FOLLOWS}dave`);
+  for (const user of ['alice', 'bob', 'carol', 'dave']) {
+    network.putJson(user, postPath(DAY_MS), { text: user });
+    network.putJson(user, `${TAGS}${user}`, { text: 'tag' });
+  }
+  return { network, store: createMemoryStore<Post>(), time: fakeTime(NOW) };
+}
+
+type World = ReturnType<typeof world>;
+
+function runtimeOf({ network, store, time }: World, transport: IndexerTransport = network) {
+  return createIndexerRuntime({
+    transport,
+    store,
+    domain: taggedDomain,
+    now: () => time.clock.now,
+    schedule: time.schedule,
+  });
+}
+
+/** Lookups of `failing` throw, as a relay that does not answer; of everyone when it is `*`. */
+const failingLookups = (network: FakeNetwork, failing: string): IndexerTransport => ({
+  resolveHomeserver: async (user) => {
+    if (user === failing || failing === '*') throw new IndexerError('relays did not answer');
+    return network.resolveHomeserver(user);
+  },
+  readEvents: (request) => network.readEvents(request),
+  getPublic: (request) => network.getPublic(request),
+  indexFiles: network.indexFiles,
+});
+
+describe('runtime status: progress', () => {
+  it('counts users read of users reached, then files fetched of files listed, never done past total', async () => {
+    const w = world();
+    const runtime = runtimeOf(w);
+    const seen: RuntimeStatus[] = [];
+    runtime.onStatus((status) => seen.push(status));
+
+    runtime.start('alice');
+    await w.time.advance(10 * 1000);
+
+    for (const { progress } of seen) {
+      for (const count of [progress.users, progress.window, progress.files]) {
+        expect(count.done).toBeLessThanOrEqual(count.total);
+      }
+    }
+    const stages = seen.map(({ progress }) => progress.stage).filter((stage, i, all) => stage !== all[i - 1]);
+    expect(stages[0]).toBe('users');
+    expect(stages[stages.length - 1]).toBe(null);
+    // The total grew hop by hop: the seed alone first, everyone reached at the end.
+    const totals = seen.map(({ progress }) => progress.users.total).filter((total) => total > 0);
+    expect(totals[0]).toBe(1);
+    expect(Math.max(...totals)).toBe(5);
+    expect(totals).toEqual([...totals].sort((a, b) => a - b));
+    const { progress } = runtime.status();
+    expect(progress).toEqual({
+      stage: null,
+      asked: false,
+      users: { done: 5, total: 5 },
+      window: { done: 5, total: 5 },
+      files: { done: 4, total: 4 },
+    });
+  });
+
+  it('marks a sync someone asked for', async () => {
+    const w = world();
+    const runtime = runtimeOf(w);
+    runtime.start('alice');
+    await w.time.advance(10 * 1000);
+    const asked: boolean[] = [];
+    runtime.onStatus((status) => {
+      if (status.progress.stage === 'users') asked.push(status.progress.asked);
+    });
+
+    await runtime.refresh();
+
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every(Boolean)).toBe(true);
+    expect(runtime.status().progress.asked).toBe(false);
+  });
+});
+
+describe('runtime status: homeservers', () => {
+  it('keeps each homeserver’s users, last read, median time, last error and backoff', async () => {
+    const w = world();
+    w.network.setDown('hs2', true);
+    const runtime = runtimeOf(w);
+    runtime.start('alice');
+    await w.time.advance(10 * 1000);
+
+    const [hs1, hs2] = runtime.homeservers();
+    expect(hs1).toMatchObject({ homeserver: 'hs1', users: 3, answering: true, lastError: null, backoffUntil: null });
+    expect(hs1.lastReadAt).toBeGreaterThanOrEqual(NOW);
+    // The fake answers at once.
+    expect(hs1.medianMs).toBe(0);
+    expect(hs2).toMatchObject({
+      homeserver: 'hs2',
+      users: 1,
+      lastReadAt: null,
+      answering: false,
+      lastError: 'homeserver hs2 is unreachable',
+      medianMs: null,
+    });
+    expect(hs2.backoffUntil).toBeGreaterThan(NOW);
+  });
+
+  it('logs a homeserver once when it fails and once when it answers again, whatever its requests', async () => {
+    const w = world();
+    w.network.setDown('hs2', true);
+    const runtime = runtimeOf(w);
+    runtime.start('alice');
+    await w.time.advance(10 * 1000);
+    await w.time.advance(2 * 60 * 1000);
+    w.network.setDown('hs2', false);
+    await w.time.advance(30 * 60 * 1000);
+
+    const hs2 = runtime
+      .log()
+      .filter((entry) => 'homeserver' in entry && entry.homeserver === 'hs2' && entry.kind.startsWith('homeserver.'))
+      .map(({ kind }) => kind);
+    expect(hs2).toEqual(['homeserver.failed', 'homeserver.ok']);
+    expect(runtime.homeservers()[1]).toMatchObject({ answering: true, backoffUntil: null });
+  });
+});
+
+describe('runtime status: missing users', () => {
+  it('names each user nothing could be read of, with why and when', async () => {
+    const w = world();
+    w.network.setDown('hs2', true);
+    const runtime = runtimeOf(w, failingLookups(w.network, 'bob'));
+    runtime.start('alice');
+    await w.time.advance(10 * 1000);
+
+    const byUser = new Map(runtime.missing().map((entry) => [entry.user, entry]));
+    expect(byUser.get('ghost')).toEqual({
+      user: 'ghost',
+      reason: 'noPacket',
+      homeserver: null,
+      error: null,
+      triedAt: expect.any(Number),
+    });
+    expect(byUser.get('bob')).toMatchObject({ reason: 'lookupFailed', error: 'relays did not answer' });
+    expect(byUser.get('carol')).toMatchObject({
+      reason: 'homeserverFailing',
+      homeserver: 'hs2',
+      error: 'homeserver hs2 is unreachable',
+    });
+    expect(byUser.size).toBe(3);
+    expect(runtime.status().missingUsers).toBe(3);
+  });
+
+  it('tries a user again at once when asked, past their homeserver’s backoff, and forgets them once read', async () => {
+    const w = world();
+    w.network.setDown('hs2', true);
+    const runtime = runtimeOf(w);
+    runtime.start('alice');
+    await w.time.advance(10 * 1000);
+    expect(runtime.missing().map(({ user }) => user)).toContain('carol');
+    w.network.setDown('hs2', false);
+
+    // A refresh waits out the backoff: nothing is asked.
+    await runtime.refresh(['carol']);
+    expect(runtime.missing().map(({ user }) => user)).toContain('carol');
+
+    await runtime.retry(['carol']);
+    expect(runtime.missing().map(({ user }) => user)).toEqual(['ghost']);
+  });
+});
+
+describe('runtime status: offline', () => {
+  it('says a sync reached nothing only when no homeserver and no resolver answered', async () => {
+    const w = world();
+    let resolvers = w.network as IndexerTransport;
+    const transport: IndexerTransport = {
+      ...failingLookups(w.network, 'none'),
+      resolveHomeserver: (user) => resolvers.resolveHomeserver(user),
+    };
+    const runtime = runtimeOf(w, transport);
+    runtime.start('alice');
+    await w.time.advance(10 * 1000);
+    expect(runtime.status().networkUnreachable).toBe(false);
+
+    w.network.setDown('hs1', true);
+    w.network.setDown('hs2', true);
+    // ghost has no packet, so each sync asks for it: the resolvers' miss is an answer.
+    await w.time.advance(2 * 60 * 1000);
+    expect(runtime.status().networkUnreachable).toBe(false);
+
+    resolvers = failingLookups(w.network, '*');
+    await w.time.advance(2 * 60 * 1000);
+    expect(runtime.status().networkUnreachable).toBe(true);
+  });
+});
+
+describe('runtime log', () => {
+  it('logs a sync from its start to its end with what it read, and a fill once', async () => {
+    const w = world();
+    const runtime = runtimeOf(w);
+    runtime.start('alice');
+    await w.time.advance(10 * 1000);
+
+    const kinds = runtime.log().map(({ kind }) => kind);
+    expect(kinds.filter((kind) => kind === 'sync.started')).toHaveLength(1);
+    expect(kinds.indexOf('sync.started')).toBeLessThan(kinds.indexOf('sync.ended'));
+    expect(runtime.log().find(({ kind }) => kind === 'sync.ended')).toMatchObject({
+      ok: true,
+      users: 5,
+      homeservers: 2,
+      failedHomeservers: 0,
+      unresolvedUsers: 1,
+    });
+    expect(runtime.log().find(({ kind }) => kind === 'fill.ended')).toMatchObject({ fetched: 4, remaining: 0 });
+    const seqs = runtime.log().map(({ seq }) => seq);
+    expect(seqs).toEqual(seqs.map((_, i) => seqs[0] + i));
+  });
+
+  it('logs the files a fill could not get once per homeserver, however many', async () => {
+    const w = world();
+    for (const user of ['alice', 'bob', 'dave']) w.network.overrideFile(user, `${TAGS}${user}`, null);
+    w.network.overrideFile('carol', `${TAGS}carol`, new TextEncoder().encode('{"text":"other"}'));
+    const runtime = runtimeOf(w);
+    runtime.start('alice');
+    await w.time.advance(10 * 1000);
+
+    const files = runtime.log().filter(({ kind }) => kind.startsWith('file.'));
+    expect(files).toEqual([
+      expect.objectContaining({ kind: 'file.missing', homeserver: 'hs1', files: 3 }),
+      expect.objectContaining({ kind: 'file.mismatch', homeserver: 'hs2', files: 1 }),
+    ]);
+  });
+
+  it('keeps the newest entries up to its capacity, in order, and tells subscribers each one', () => {
+    let at = 0;
+    const log = createEventLog(() => (at += 1), 3);
+    const heard: number[] = [];
+    log.subscribe(({ seq }) => heard.push(seq));
+    for (let scopes = 1; scopes <= 5; scopes += 1) log.add({ kind: 'evicted', scopes });
+
+    expect(log.entries()).toEqual([
+      { kind: 'evicted', scopes: 3, seq: 2, at: 3 },
+      { kind: 'evicted', scopes: 4, seq: 3, at: 4 },
+      { kind: 'evicted', scopes: 5, seq: 4, at: 5 },
+    ]);
+    expect(heard).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it('stays bounded through many syncs', async () => {
+    const w = world();
+    w.network.setDown('hs2', true);
+    const runtime = runtimeOf(w);
+    runtime.start('alice');
+    for (let i = 0; i < 300; i += 1) await w.time.advance(61 * 1000);
+    expect(runtime.log().length).toBe(500);
+  });
+});
+
+describe('runtime diagnostics', () => {
+  it('is plain JSON with the status, homeservers, missing users and log', async () => {
+    const w = world();
+    w.network.setDown('hs2', true);
+    const runtime = runtimeOf(w);
+    runtime.start('alice');
+    await w.time.advance(10 * 1000);
+
+    const diagnostics = runtime.diagnostics();
+    expect(JSON.parse(JSON.stringify(diagnostics))).toEqual(diagnostics);
+    expect(diagnostics.status).toMatchObject({ seed: 'alice', leading: true, lastError: null });
+    expect(diagnostics.formats).toEqual({ storeGeneration: expect.any(Number), savedFormat: expect.any(Number) });
+    expect(diagnostics.homeservers.map(({ homeserver }) => homeserver)).toEqual(['hs1', 'hs2']);
+    expect(diagnostics.missing.map(({ user }) => user).sort()).toEqual(['carol', 'ghost']);
+    expect(diagnostics.log).toEqual(runtime.log());
+  });
+});

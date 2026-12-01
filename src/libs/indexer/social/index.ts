@@ -14,6 +14,7 @@ export type {
   PersonStats,
   RecordCounts,
   SocialStats,
+  SocialStatsSummary,
   VisitKindStats,
 } from './social.stats';
 export type { AuthorRecords, SocialData, UserData } from './social.types';
@@ -22,6 +23,7 @@ export {
   type BackfillOutcome,
   createSocialIndexer,
   type SocialChange,
+  type SocialDiagnostics,
   type SocialIndexer,
   type SocialIndexerParams,
 } from './socialIndexer';

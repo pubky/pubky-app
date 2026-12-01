@@ -1,6 +1,7 @@
 import { contextOf, type OperationContext } from './crawler.context';
+import type { Facts } from './crawler.facts';
 import type { Requests } from './crawler.request';
-import type { CrawlerOptions, HydrateResult, StoreChange } from './crawler.types';
+import type { Count, CrawlerOptions, HydrateResult, StoreChange } from './crawler.types';
 import type { Domain } from './domain.types';
 import { createHeap, type Heap } from './heap';
 import type { Run } from './indexer.types';
@@ -20,6 +21,9 @@ export interface FillDeps<D> {
   markFailed: (ctx: OperationContext, homeserver: string) => void;
   /** False when the batch was stale and changed nothing. */
   commit: (batch: StoreBatch<D>, change: StoreChange) => Promise<boolean>;
+  facts: Facts;
+  /** Its progress moved. */
+  changed: () => void;
 }
 
 /** The fill: fetches the files the store lists as still to fetch (`IndexStore.readUnfilled`). */
@@ -27,13 +31,16 @@ export interface Fill<D> {
   /** Whether the runs leave a record without the file it needs; a fill running reads the store again for it. */
   noteRuns(runs: readonly Run<D>[]): boolean;
   hydrate(signal?: AbortSignal): Promise<HydrateResult>;
+  /** Files the fills listed and tried since `restartProgress`. */
+  progress(): Count;
+  restartProgress(): void;
 }
 
 const keyOf = <D>({ scope, record }: UnfilledRecord<D>) =>
   JSON.stringify([scopeId(scope), record.path, String(record.cursor)]);
 
 export function createFill<D>(deps: FillDeps<D>): Fill<D> {
-  const { store, domain, now, options, markFailed, commit } = deps;
+  const { store, domain, now, options, markFailed, commit, facts, changed } = deps;
   const { tryHomeserver, bodyOf } = deps.requests;
 
   /**
@@ -43,6 +50,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
   const absent = new Map<string, { answers: number; retryAt: number }>();
   /** The fills running, each told when a commit left records without files. */
   const fills = new Set<() => void>();
+  let progress = { done: 0, total: 0 };
 
   function noteRuns(runs: readonly Run<D>[]): boolean {
     const left = leavesFiles(domain, runs);
@@ -67,8 +75,14 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
   async function hydrate(signal?: AbortSignal): Promise<HydrateResult> {
     // It keeps what is shown complete, as a scope sync keeps it current: both queue in the same place.
     const ctx = contextOf(signal, 'background');
+    const settled = (files: number) => {
+      progress.done += files;
+      changed();
+    };
+    /** Per homeserver, files that answered 404 and files whose bytes were not their event's. */
+    const absences = new Map<string, { missing: number; mismatched: number }>();
     /** Each record is fetched at most once per call. */
-    const tried = new Set<string>();
+    const listedKeys = new Set<string>();
     /** Per homeserver, the records to fetch, newest first: a tag names its post only in its file. */
     const queues = new Map<string, Heap<UnfilledRecord<D>>>();
     const drains = new Map<string, Promise<void>>();
@@ -91,8 +105,9 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
           last = await listed();
           for (const item of last) {
             const key = keyOf(item);
-            if (tried.has(key) || (absent.get(key)?.retryAt ?? 0) > now()) continue;
-            tried.add(key);
+            if (listedKeys.has(key) || (absent.get(key)?.retryAt ?? 0) > now()) continue;
+            listedKeys.add(key);
+            progress.total += 1;
             enqueue(item);
             queued = true;
           }
@@ -136,13 +151,23 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
 
     /** Fetches the homeserver's queue; a failing homeserver leaves the rest untried, for a later call. */
     async function drain(homeserver: string): Promise<void> {
-      if (ctx.failed.has(homeserver)) return;
-      const { failure } = await store.readHomeserverState(homeserver);
-      if (failure !== null && failure.retryAt > now()) {
-        markFailed(ctx, homeserver);
+      const queue = queueOf(homeserver);
+      const giveUp = () => {
+        let left = 0;
+        while (queue.pop() !== undefined) left += 1;
+        if (left > 0) settled(left);
+      };
+      if (ctx.failed.has(homeserver)) {
+        giveUp();
         return;
       }
-      const queue = queueOf(homeserver);
+      const { failure } = await store.readHomeserverState(homeserver);
+      if (failure !== null && failure.retryAt > now()) {
+        facts.failed(homeserver, failure.retryAt);
+        markFailed(ctx, homeserver);
+        giveUp();
+        return;
+      }
       let stopped = false;
       const worker = async () => {
         for (let item = queue.pop(); item !== undefined && !stopped; item = queue.pop()) {
@@ -151,12 +176,15 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
           } catch (error) {
             stopped = true;
             throw error;
+          } finally {
+            settled(1);
           }
         }
       };
-      await tryHomeserver(ctx, homeserver, async () => {
+      const read = await tryHomeserver(ctx, homeserver, async () => {
         await Promise.all(Array.from({ length: options.homeserverConcurrency }, worker));
       });
+      if (!read) giveUp();
     }
 
     /** Files fetched and not committed yet, each with what settles it once its commit ends: whether it landed. */
@@ -211,6 +239,10 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       const { scope, record } = item;
       const body = await bodyOf(ctx, scope.homeserver, scope.author, record);
       if (body.kind === 'absent') {
+        const counts = absences.get(scope.homeserver) ?? { missing: 0, mismatched: 0 };
+        if (body.mismatch) counts.mismatched += 1;
+        else counts.missing += 1;
+        absences.set(scope.homeserver, counts);
         const answers = (absent.get(keyOf(item))?.answers ?? 0) + 1;
         absent.set(keyOf(item), {
           answers,
@@ -251,8 +283,20 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     if (errors.length > 0) throw errors[0];
     // What the store still lists once nothing more could be tried: absent, or on a homeserver that failed.
     const failing = new Set(last.map(({ scope }) => scope.homeserver));
-    return { fetched, remaining: last.length, failedHomeservers: [...failing] };
+    return {
+      fetched,
+      remaining: last.length,
+      failedHomeservers: [...failing],
+      absent: [...absences].map(([homeserver, counts]) => ({ homeserver, ...counts })),
+    };
   }
 
-  return { noteRuns, hydrate };
+  return {
+    noteRuns,
+    hydrate,
+    progress: () => ({ total: progress.total, done: Math.min(progress.done, progress.total) }),
+    restartProgress() {
+      progress = { done: 0, total: 0 };
+    },
+  };
 }

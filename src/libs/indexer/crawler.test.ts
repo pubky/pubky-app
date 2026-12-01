@@ -68,7 +68,12 @@ describe('syncScope scope', () => {
       ['bob', 1],
       ['carol', 2],
     ]);
-    expect(result).toEqual({ members: expected, failedHomeservers: [], unresolvedUsers: [] });
+    expect(result).toEqual({
+      members: expected,
+      failedHomeservers: [],
+      unresolvedUsers: [],
+      networkUnreachable: false,
+    });
     expect(await store.readScopeMembers('alice')).toEqual(expected);
     expect(await served(store, 'carol', 'hs2', GRAPH)).toEqual(network.liveOf('carol', [FOLLOWS]));
     expect(crawler.stats()).toMatchObject({ usersPerHop: [1, 1, 1], homeserversSeen: 2, lookups: 3 });

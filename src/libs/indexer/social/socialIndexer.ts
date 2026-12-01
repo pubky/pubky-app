@@ -1,11 +1,13 @@
+import type { HomeserverFacts, MissingUser } from '../crawler.facts';
 import { DEFAULT_CRAWLER_OPTIONS, type LeafRequest } from '../crawler.types';
 import { atWindowCap, heldOf } from '../crawler.window';
 import { CURSOR_ZERO } from '../cursor';
-import { createIndexerRuntime, USER_VISIT } from '../indexer';
+import { createIndexerRuntime, statusJson, USER_VISIT } from '../indexer';
 import { IndexerNotStartedError } from '../indexer.errors';
 import type { Cursor, Entry, MergedRuns, RecordEntry } from '../indexer.types';
 import { readScopesOf } from '../readScopes';
-import type { Coordination, RuntimeOptions, RuntimeStatus, Schedule } from '../runtime.types';
+import type { LogEntry } from '../runtime.log';
+import type { Coordination, RuntimeDiagnostics, RuntimeOptions, RuntimeStatus, Schedule } from '../runtime.types';
 import { scopeId } from '../store.helpers';
 import {
   EMPTY_HOMESERVER_STATE,
@@ -19,7 +21,7 @@ import type { IndexerTransport } from '../transport.types';
 import { createNexusRouter, type NexusRequest, type NexusResponse, type NexusRouter } from './nexusRouter';
 import { createSocialQueries } from './queries/socialQueries';
 import { createSocialDomain, SOCIAL_ACTIVITY, type SocialDomain } from './social.domain';
-import { type SocialStats, socialStats } from './social.stats';
+import { type SocialStats, socialStats, type SocialStatsSummary, summaryOf } from './social.stats';
 import type { AuthorRecords, GroupHistory, Membership, SocialData, SocialTree } from './social.types';
 import { findViewMismatch, ViewMismatchError } from './social.verify';
 import {
@@ -112,6 +114,9 @@ export interface BackfillOutcome {
   sinceMs: number | null;
 }
 
+/** The runtime's diagnostics with what the store holds, as `stats()` counts it less its per-person and homeserver lists. */
+export type SocialDiagnostics = RuntimeDiagnostics & { stats: SocialStatsSummary | null };
+
 /** The social runtime with its view kept current, answering the central indexer's requests locally. */
 export interface SocialIndexer {
   /**
@@ -124,6 +129,8 @@ export interface SocialIndexer {
   resume(): void;
   /** Resolves once committed; the view follows with the next change. */
   refresh(users?: readonly string[]): Promise<void>;
+  /** `refresh(users)`, asking their homeservers even while backing off: someone asked to try again. */
+  retry(users: readonly string[]): Promise<void>;
   /**
    * Loads a user outside the scope and keeps them in the view with their own records, outside the scope's answers.
    * Resolves once the view holds what was loaded.
@@ -180,6 +187,12 @@ export interface SocialIndexer {
    * the feeds of the current view. Scopes the view already read at the same stamp are not read again.
    */
   stats(): Promise<SocialStats>;
+  homeservers(): HomeserverFacts[];
+  missing(): MissingUser[];
+  log(): LogEntry[];
+  onLog(listener: (entry: LogEntry) => void): () => void;
+  /** Status, homeservers, missing users and log of this tab, with a summary of the stats; `stats` is `null` when they fail. */
+  diagnostics(): Promise<SocialDiagnostics>;
 }
 
 /** Main thread time a rebuild spends deriving authors before it lets other tasks run. */
@@ -903,6 +916,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     pause: () => runtime.pause(),
     resume: () => runtime.resume(),
     refresh: (users) => runtime.refresh(users),
+    retry: (users) => runtime.retry(users),
     ensureUser: (user) => loadedThen(runtime.ensureUser(user)),
     ensurePost(author, postId) {
       const post = ensurePostAlone(author, postId);
@@ -944,5 +958,13 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     status,
     onStatus: (listener) => runtime.onStatus(() => listener(status())),
     stats,
+    homeservers: () => runtime.homeservers(),
+    missing: () => runtime.missing(),
+    log: () => runtime.log(),
+    onLog: (listener) => runtime.onLog(listener),
+    async diagnostics() {
+      const summary = await stats().then(summaryOf, () => null);
+      return { ...runtime.diagnostics(), status: statusJson(status()), stats: summary };
+    },
   };
 }

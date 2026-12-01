@@ -1,6 +1,8 @@
 import type { Schedule } from './concurrency';
 import type { Crawler, StoreChange } from './crawler.types';
 import type { Domain } from './domain.types';
+import { IndexFileLockLostError } from './indexer.errors';
+import type { IndexEvent } from './runtime.log';
 import { INDEX_FILE_TIMEOUT_MS, type RuntimeOptions, type SavedIndexStatus } from './runtime.types';
 import { createSavedIndex, type LoadOutcome, type SavedIndex } from './savedIndex';
 import { writerIdOf } from './savedIndex.layout';
@@ -13,6 +15,12 @@ const WRITER_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000;
 const FILE_BUDGET_BYTES = 200 * 1024 * 1024;
 
 const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
+
+const failed = (error: unknown): IndexEvent => ({
+  kind: 'saved.failed',
+  error: asError(error).message,
+  lockLost: error instanceof IndexFileLockLostError,
+});
 
 /** Whether a stage's commit dropped scopes, as a restore its marks found does. */
 const dropsScopes = (outcome: LoadOutcome): boolean => (outcome.change.forgotten?.length ?? 0) > 0;
@@ -47,6 +55,7 @@ export interface SavedIndexDriverParams<D> {
   options: Pick<RuntimeOptions, 'savedIndex' | 'saveMinIntervalMs' | 'sealer'>;
   /** Each change the files make, as it lands: a load's, a pack's, a fold's take-in; whether it left files to fetch. */
   announce: (change: StoreChange, filesLeft: boolean) => void;
+  log: (event: IndexEvent) => void;
   /** The deltas or the packs a load left landed, or failed. */
   onFiles: (found: FilesFound) => void;
   /** A save settled. */
@@ -110,6 +119,14 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
     try {
       const outcome = await stage();
       if (run !== mine) return;
+      if (outcome.applied + outcome.refused + outcome.pending > 0) {
+        params.log({
+          kind: 'saved.loaded',
+          applied: outcome.applied,
+          refused: outcome.refused,
+          pending: outcome.pending,
+        });
+      }
       status = {
         ...status,
         appliedFiles: status.appliedFiles + outcome.applied,
@@ -121,6 +138,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       found = { changed, dropped: dropsScopes(outcome), again: outcome.pending > 0, writtenAt: outcome.writtenAt };
     } catch (error) {
       if (run !== mine) return;
+      params.log(failed(error));
       status = { ...status, error: asError(error) };
       found = { ...NOTHING_FOUND, again: true };
     }
@@ -139,6 +157,12 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       if (run !== mine) return null;
       const outcome = await saved.load();
       if (run !== mine) return null;
+      params.log({
+        kind: 'saved.loaded',
+        applied: outcome.applied,
+        refused: outcome.refused,
+        pending: outcome.pending,
+      });
       status = {
         ...status,
         appliedFiles: outcome.applied,
@@ -157,6 +181,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       return { changed, dropped: dropsScopes(outcome), again: outcome.pending > 0, writtenAt: outcome.writtenAt };
     } catch (error) {
       if (run !== mine) return null;
+      params.log(failed(error));
       status = { ...status, error: asError(error) };
       return { ...NOTHING_FOUND, again: true };
     }
@@ -203,13 +228,17 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
           if (!dirty || run !== mine) return;
           dirty = false;
           try {
-            await (await indexOf())?.flush(mayFold);
+            const outcome = await (await indexOf())?.flush(mayFold);
             if (run !== mine) return;
+            if (outcome !== undefined && outcome !== 'unchanged') {
+              params.log({ kind: 'saved.written', folded: outcome === 'folded' });
+            }
             lastSaveAt = now();
             status = { ...status, lastSavedAt: lastSaveAt, error: null };
           } catch (error) {
             if (run !== mine) return;
             dirty = true;
+            params.log(failed(error));
             status = { ...status, error: asError(error) };
           }
         })

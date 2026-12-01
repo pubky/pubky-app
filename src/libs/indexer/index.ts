@@ -3,7 +3,8 @@
 
 export { browserApis, type BrowserCoordination, createBrowserCoordination } from './browserCoordination';
 export { createCrawler } from './crawler';
-export type { Crawler, StoreChange } from './crawler.types';
+export type { HomeserverFacts, MissingReason, MissingUser } from './crawler.facts';
+export type { Count, Crawler, StoreChange } from './crawler.types';
 export type { Domain } from './domain.types';
 export { createIdbStore, type IdbIndexStore, storeName } from './idbStore';
 export { createIndexerRuntime } from './indexer';
@@ -18,20 +19,26 @@ export {
   RateLimitedError,
 } from './indexer.errors';
 export type { Cursor } from './indexer.types';
-export { decodeIndexFile } from './indexFile';
+export { decodeIndexFile, INDEX_FILE_VERSION } from './indexFile';
 export { createIndexSealer } from './indexSealer';
+export { type IndexState, indexState, type IndexStateInput, isReading } from './indexState';
 export { createMemoryStore } from './memoryStore';
+export { type IndexEvent, type IndexEventKind, LOG_CAPACITY, type LogEntry } from './runtime.log';
 export type {
   Coordination,
   CoordinationMessage,
   IndexerRuntime,
   IndexSealer,
+  Progress,
+  RuntimeDiagnostics,
   RuntimeOptions,
   RuntimeState,
   RuntimeStatus,
+  RuntimeStatusJson,
   SavedIndexStatus,
 } from './runtime.types';
 export { createSavedIndex } from './savedIndex';
 export { folderOf, hotPath } from './savedIndex.layout';
+export { STORE_GENERATION } from './store.helpers';
 export type { IndexStore, MarkVerdict, Visit } from './store.types';
 export type { IndexerTransport, IndexFileLock, IndexFiles, ResolvedHomeserver } from './transport.types';

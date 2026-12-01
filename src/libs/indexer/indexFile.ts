@@ -28,7 +28,7 @@ import type { HighWater, MarkEvent, UserHomeserver } from './store.types';
  * files hold only data whose bytes matched their event's hash, which no version 4 writer checked; in version 6 a fold
  * marks a delta folded only once the files it wrote hold all of it, which a version 5 fold did not.
  */
-const INDEX_FILE_VERSION = 6;
+export const INDEX_FILE_VERSION = 6;
 
 const RECORD = 0;
 const TOMBSTONE = 1;

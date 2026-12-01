@@ -115,6 +115,23 @@ export interface SocialStats {
   leftover: RecordCounts;
 }
 
+/** The stats without the lists that grow with the network: what a bug report carries. */
+export type SocialStatsSummary = Omit<SocialStats, 'persons' | 'homeservers'> & {
+  homeservers: number;
+  /** Members by state, the `ok` ones left out. */
+  partial: number;
+  unreachable: number;
+};
+
+export function summaryOf({ persons, homeservers, ...rest }: SocialStats): SocialStatsSummary {
+  return {
+    ...rest,
+    homeservers: homeservers.length,
+    partial: persons.filter(({ state }) => state === 'partial').length,
+    unreachable: persons.filter(({ state }) => state === 'unreachable').length,
+  };
+}
+
 export interface SocialStatsInput {
   seed: string | null;
   domain: SocialDomain;
