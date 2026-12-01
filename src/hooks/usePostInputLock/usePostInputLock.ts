@@ -5,17 +5,18 @@ import type { TLockConfig } from '@/application/locks/locks.types';
 import { getLockServer, getPaykitServerUrl } from '@/config/network';
 import { LocksController } from '@/controllers/locks/locks';
 import { PostController } from '@/controllers/post/post';
+import { TagCacheController } from '@/controllers/tag/tag-cache';
 import { useCreateLockContent } from '@/hooks/useCreateLockContent/useCreateLockContent';
 import { usePaidUnlockAvailability } from '@/hooks/usePaidUnlockAvailability/usePaidUnlockAvailability';
 import { useSessionNeedsUpgrade } from '@/hooks/useSessionNeedsUpgrade/useSessionNeedsUpgrade';
 import { Logger } from '@/libs/logger/logger';
 import { buildArticleContent } from '@/libs/post/articleContent';
 import { getLockContentDisplay } from '@/libs/post/lockContentKind';
-import { isViewerExcludedWotStream } from '@/models/stream/post/postStream.types';
+import { getPostStreamTags, isViewerExcludedWotStream } from '@/models/stream/post/postStream.types';
 import { toast } from '@/molecules/Toaster/toast';
 import { useTimelineFeedContext } from '@/organisms/Timeline/Feed/TimelineFeed/TimelineFeedContext';
 import { inferPostKindForCreate, toLocalPostKind, toLockContentKind } from '@/pipes/post/post.kind';
-import { postBelongsToStream } from '@/stores/home/home.utils';
+import { postBelongsToStream, postMatchesStreamTags } from '@/stores/home/home.utils';
 import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
 import { useLocksAuthStore } from '@/stores/locksAuth/locksAuth.store';
 import type { TLockDraft, UsePostInputLockOptions, UsePostInputLockReturn } from './usePostInputLock.types';
@@ -148,9 +149,13 @@ export function usePostInputLock({
         // normal publish in `usePostInput` (#2308, #2714).
         if (isViewerExcludedWotStream(streamId)) return;
         const details = await PostController.getDetails({ compositeId: postId });
-        if (!details?.kind || postBelongsToStream(details, streamId)) {
-          await timelineFeed.prependPosts(postId);
+        if (details?.kind && !postBelongsToStream(details, streamId)) return;
+        // A tag-filtered feed holds only posts carrying one of its tags, as in `usePostInput`.
+        if (getPostStreamTags(streamId).length > 0) {
+          const postTags = await TagCacheController.get({ kind: 'post', id: postId });
+          if (!postMatchesStreamTags(postTags?.tags.map((tag) => tag.label) ?? [], streamId)) return;
         }
+        await timelineFeed.prependPosts(postId);
       } catch (error) {
         Logger.error('[usePostInputLock] Failed to prepend the announcement to the timeline', { error, postId });
       }

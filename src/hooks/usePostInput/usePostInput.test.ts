@@ -11,6 +11,7 @@ import {
   POST_MAX_CHARACTER_LENGTH,
 } from '@/config/posts';
 import { PostController } from '@/controllers/post/post';
+import { TagCacheController } from '@/controllers/tag/tag-cache';
 import { useDeletePost } from '@/hooks/useDeletePost/useDeletePost';
 import { useEditAttachments } from '@/hooks/useEditAttachments/useEditAttachments';
 import { usePost } from '@/hooks/usePost/usePost';
@@ -139,6 +140,12 @@ vi.mock('@/controllers/post/post', () => ({
   },
 }));
 
+vi.mock('@/controllers/tag/tag-cache', () => ({
+  TagCacheController: {
+    get: vi.fn(),
+  },
+}));
+
 vi.mock('@/libs/logger/logger', async () => {
   const actual = await vi.importActual<typeof import('@/libs/logger/logger')>('@/libs/logger/logger');
   return {
@@ -195,6 +202,7 @@ describe('usePostInput', () => {
     mockCreateObjectURL.mockClear();
     vi.mocked(useTimelineFeedContext).mockReturnValue(mockTimelineFeedContext);
     vi.mocked(PostController.getDetails).mockResolvedValue({ kind: 'short' } as never);
+    vi.mocked(TagCacheController.get).mockResolvedValue(null);
   });
 
   describe('initial state', () => {
@@ -1386,6 +1394,89 @@ describe('usePostInput', () => {
         expect(mockPrependPosts).toHaveBeenCalledWith('created-post-id');
       });
       expect(mockOnSuccess).toHaveBeenCalledWith('created-post-id');
+    });
+
+    /*
+      A post-tag filtered feed (a custom feed or a tag search) only holds posts carrying one of its
+      tags, so an untagged post would flash and vanish on the next stream reset.
+    */
+    it.each([
+      ['My network', 'timeline:wot:all:bitcoin'],
+      ['following', 'timeline:following:all:bitcoin,nostr'],
+      ['Me (sorted author)', 'timeline:author:test-user-pubky:all:bitcoin'],
+    ])('does not prependPosts an untagged post on a tag-filtered %s stream', async (_label, streamId) => {
+      mockContent = 'Test content';
+      mockPost.mockImplementation(async ({ onSuccess }) => {
+        onSuccess('created-post-id');
+      });
+      vi.mocked(useTimelineFeedContext).mockReturnValue({
+        ...mockTimelineFeedContext,
+        streamId: streamId as PostStreamId,
+      });
+      vi.mocked(TagCacheController.get).mockResolvedValue({
+        id: 'created-post-id',
+        tags: [{ label: 'dev', taggers: ['test-user-pubky'], taggers_count: 1, relationship: true }],
+      });
+
+      const mockOnSuccess = vi.fn();
+      const { result } = renderHook(() => usePostInput({ variant: 'post', onSuccess: mockOnSuccess }));
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      await waitFor(() => {
+        expect(TagCacheController.get).toHaveBeenCalledWith({ kind: 'post', id: 'created-post-id' });
+      });
+      expect(mockOnSuccess).toHaveBeenCalledWith('created-post-id');
+      expect(mockPrependPosts).not.toHaveBeenCalled();
+    });
+
+    it('prependPosts a post carrying one of the stream tags, whatever its case', async () => {
+      mockContent = 'Test content';
+      mockPost.mockImplementation(async ({ onSuccess }) => {
+        onSuccess('created-post-id');
+      });
+      vi.mocked(useTimelineFeedContext).mockReturnValue({
+        ...mockTimelineFeedContext,
+        streamId: 'timeline:wot:all:bitcoin,nostr' as PostStreamId,
+      });
+      vi.mocked(TagCacheController.get).mockResolvedValue({
+        id: 'created-post-id',
+        tags: [{ label: 'Nostr', taggers: ['test-user-pubky'], taggers_count: 1, relationship: true }],
+      });
+
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      await waitFor(() => {
+        expect(mockPrependPosts).toHaveBeenCalledWith('created-post-id');
+      });
+    });
+
+    it('does not read the post tags on a stream without a tag filter', async () => {
+      mockContent = 'Test content';
+      mockPost.mockImplementation(async ({ onSuccess }) => {
+        onSuccess('created-post-id');
+      });
+      vi.mocked(useTimelineFeedContext).mockReturnValue({
+        ...mockTimelineFeedContext,
+        streamId: 'timeline:wot:all' as PostStreamId,
+      });
+
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      await waitFor(() => {
+        expect(mockPrependPosts).toHaveBeenCalledWith('created-post-id');
+      });
+      expect(TagCacheController.get).not.toHaveBeenCalled();
     });
 
     it('collapses PostInput when prepend is skipped on a WoT stream', async () => {

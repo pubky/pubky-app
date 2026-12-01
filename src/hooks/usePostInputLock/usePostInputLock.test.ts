@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   // The timeline the composer sits in; undefined outside a feed.
   streamId: undefined as string | undefined,
   getDetails: vi.fn(),
+  getTags: vi.fn(),
   setPostAttachments: vi.fn(),
   fetchPaykitSetupStatus: vi.fn(),
   markPaykitConnected: vi.fn(),
@@ -78,6 +79,9 @@ vi.mock('@/stores/localFiles/localFiles.store', () => ({
 }));
 vi.mock('@/controllers/post/post', () => ({
   PostController: { getDetails: (...args: unknown[]) => mocks.getDetails(...args) },
+}));
+vi.mock('@/controllers/tag/tag-cache', () => ({
+  TagCacheController: { get: (...args: unknown[]) => mocks.getTags(...args) },
 }));
 
 const file = new File(['x'], 'secret.png', { type: 'image/png' });
@@ -142,6 +146,7 @@ describe('usePostInputLock', () => {
     mocks.setPostAttachments.mockReset();
     mocks.streamId = undefined;
     mocks.getDetails.mockReset();
+    mocks.getTags.mockReset();
     mocks.lockContentOptions = null;
     mocks.fetchPaykitSetupStatus.mockReset();
     mocks.markPaykitConnected.mockReset();
@@ -765,6 +770,31 @@ describe('usePostInputLock', () => {
       await act(async () => result.current.submitOrPublish());
 
       await waitFor(() => expect(mocks.prependPosts).toHaveBeenCalledWith('alice:POST1'));
+    });
+
+    // A post-tag filtered feed only holds posts carrying one of its tags, so the announcement is
+    // prepended only when it carries one; the normal publish path gates the same way.
+    it.each([
+      ['an untagged', [], false],
+      ['a matching', [{ label: 'Bitcoin', taggers: ['alice'], taggers_count: 1, relationship: true }], true],
+    ])('gates %s announcement on a tag-filtered My network feed', async (_label, tags, prepended) => {
+      setUpLocks();
+      mocks.streamId = 'timeline:wot:all:bitcoin';
+      mocks.getDetails.mockResolvedValue({ kind: 'short' });
+      mocks.getTags.mockResolvedValue({ id: 'alice:POST1', tags });
+      mocks.publish.mockResolvedValue({ status: 'published', postId: 'alice:POST1' });
+      const { result, onPublished } = setup();
+
+      configureLock(result);
+      await act(async () => result.current.submitOrPublish());
+
+      expect(onPublished).toHaveBeenCalledWith('alice:POST1');
+      await waitFor(() => expect(mocks.getTags).toHaveBeenCalledWith({ kind: 'post', id: 'alice:POST1' }));
+      if (prepended) {
+        await waitFor(() => expect(mocks.prependPosts).toHaveBeenCalledWith('alice:POST1'));
+      } else {
+        expect(mocks.prependPosts).not.toHaveBeenCalled();
+      }
     });
 
     it('prepends the announcement to a Locks feed, whatever its kind', async () => {

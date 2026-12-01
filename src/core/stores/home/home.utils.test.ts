@@ -11,6 +11,7 @@ import {
   matchesFilters,
   parseStreamId,
   postBelongsToStream,
+  postMatchesStreamTags,
   resolveEnabledContent,
 } from './home.utils';
 
@@ -544,6 +545,21 @@ describe('filters.utils', () => {
 
     it('applies All for a filter text search cannot apply', () => {
       expect(getTextSearchKind(CONTENT.LOCKS)).toBe('all');
+    });
+  });
+
+  describe('postMatchesStreamTags', () => {
+    it('accepts every post on a stream without a tag filter', () => {
+      expect(postMatchesStreamTags([], 'timeline:wot:all')).toBe(true);
+      expect(postMatchesStreamTags([], PostStreamTypes.TIMELINE_ALL_ALL)).toBe(true);
+    });
+
+    it('requires one of the stream tags, compared in canonical form', () => {
+      expect(postMatchesStreamTags([], 'timeline:wot:all:bitcoin')).toBe(false);
+      expect(postMatchesStreamTags(['dev'], 'timeline:wot:all:bitcoin')).toBe(false);
+      expect(postMatchesStreamTags(['Nostr'], 'timeline:following:all:bitcoin,nostr')).toBe(true);
+      expect(postMatchesStreamTags(['rust'], 'timeline:wot_domain:2:all:builder:rust')).toBe(true);
+      expect(postMatchesStreamTags(['builder'], 'timeline:wot_domain:2:all:builder:rust')).toBe(false);
     });
   });
 

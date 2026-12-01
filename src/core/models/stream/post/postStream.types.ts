@@ -1,7 +1,9 @@
+import { getMaxStreamTags } from '@/libs/runtime-config/runtime-config';
 import { toContentSearchKey } from '@/libs/search/contentSearch';
 import type { Pubky } from '@/models/models.types';
 import { StreamSorting } from '@/services/nexus/nexus.types';
 import { isNexusSearchReach, type NexusSearchReach } from '@/services/nexus/search/search.types';
+import { POST_STREAM_TAG_DELIMITER } from '@/services/nexus/stream/posts/postStream.constants';
 import { StreamKind, StreamSource } from '@/services/nexus/stream/posts/postStream.types';
 
 // Post Stream ID Pattern: sorting:source:kind
@@ -364,6 +366,31 @@ export function getPostStreamKind(streamId: string): PostStreamKindSegment | und
   }
 
   return undefined;
+}
+
+/**
+ * The post-tag filter a stream id carries, as Nexus applies it: the first
+ * `getMaxStreamTags()` labels, any one of which a post must carry. Empty for
+ * shapes with no post-tag filter. 'Tagged as' (`wot_domain`) profile tags are
+ * not post tags and are not returned.
+ */
+export function getPostStreamTags(streamId: string): string[] {
+  if (isContentSearchStream(streamId)) return [];
+
+  const parts = streamId.split(':');
+  const [first, second] = parts;
+  if (!Object.values<string>(StreamSorting).includes(first)) return [];
+
+  // `${sorting}:wot_domain:<depth>:<kind>:<domainTags>[:postTags]`
+  // `${sorting}:author:<pubky>:<kind>[:tags]`
+  // `${sorting}:source:<kind>[:tags]`
+  const segment = second === StreamSource.WOT_DOMAIN ? parts[5] : second === StreamSource.AUTHOR ? parts[4] : parts[3];
+  if (!segment) return [];
+
+  return segment
+    .split(POST_STREAM_TAG_DELIMITER)
+    .filter((tag) => tag.length > 0)
+    .slice(0, getMaxStreamTags());
 }
 
 const NO_DEPENDENCY_SCOPES: ReadonlySet<StreamDependencyScope> = new Set();
