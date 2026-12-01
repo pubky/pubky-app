@@ -250,7 +250,7 @@ export function NetworkStats() {
         id="missing"
         icon={UserRoundX}
         title={'Missing'}
-        description={'People of your network nothing could be read of in the last sync.'}
+        description={'People in your network the last sync could not read, and why.'}
       >
         <NetworkMissing
           missing={missing}
