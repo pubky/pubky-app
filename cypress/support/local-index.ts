@@ -298,7 +298,7 @@ export const logAppMarks = (sinceLabel: string, sinceMs: number) => {
   });
 };
 
-/** The status card as `label=value` pairs, for a phase mark. */
+/** The raw counters as `label=value` pairs, for a phase mark. */
 const localIndexStats = () =>
   cy
     .get('[data-testid="local-index-stats"]')
@@ -307,24 +307,25 @@ const localIndexStats = () =>
     .then(($rows) =>
       $rows
         .toArray()
-        .map((row) => Array.from(row.querySelectorAll('span'), (span) => span.textContent ?? '').join('='))
+        .map((row) => Array.from(row.querySelectorAll('dt, dd'), (cell) => cell.textContent ?? '').join('='))
         .join(', '),
     );
 
-// The status card's value next to `label`, e.g. 'First sync' or 'Users at hop 1'
+// The raw counter next to `label` in the Network page's Advanced fold, e.g. 'First sync' or 'Users at hop 1'
 export const localIndexStat = (label: string, options: Partial<Cypress.Timeoutable> = {}) =>
   cy
     .get('[data-testid="local-index-stats"]', options)
     .filter(':visible')
-    .contains('span', new RegExp(`^${Cypress._.escapeRegExp(label)}$`), options)
-    .next(options);
+    .contains('dt', new RegExp(`^${Cypress._.escapeRegExp(label)}$`), options)
+    .next('dd', options);
 
-/** Opens Settings > Network, where the Activity card shows the local index's status. */
+/** Opens Settings > Network with its Advanced fold open, where the raw counters of the local index are. */
 export const openLocalIndexStatus = () => {
   goToSettingsPage();
   openSettingsSection('network');
   cy.location('pathname').should('eq', '/settings/network');
-  cy.contains('h2', 'Activity').should('be.visible');
+  cy.contains('h2', 'Advanced').should('be.visible');
+  cy.get('[data-testid="network-advanced-toggle"]').filter(':visible').click();
   cy.get('[data-testid="local-index-stats"]').filter(':visible').should('have.length', 1);
 };
 

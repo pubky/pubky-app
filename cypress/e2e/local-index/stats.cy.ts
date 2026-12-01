@@ -14,7 +14,7 @@ import {
   signInToLocalIndex,
 } from '../../support/local-index';
 
-const SECTIONS = ['Depth', 'What is stored', 'People', 'Homeservers', 'Feeds', 'On demand', 'Saved copy', 'Activity'];
+const SECTIONS = ['Depth', 'What is stored', 'People', 'Homeservers', 'Feeds', 'On demand', 'Saved copy'];
 
 const setFixedChromeHidden = (hidden: boolean) =>
   cy.document().then((doc) => {
