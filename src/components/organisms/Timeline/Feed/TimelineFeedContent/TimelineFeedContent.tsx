@@ -59,6 +59,9 @@ const NETWORK_FEED_VARIANTS: ReadonlySet<TimelineFeedProps['variant']> = new Set
   TIMELINE_FEED_VARIANT.SEARCH,
 ]);
 
+/** How long after a first read Home still shows new posts without the button: the poll its end starts lands in it. */
+const FIRST_READ_SHOW_MS = 15_000;
+
 // A spec-max collection needs ceil(100 / 50) = 2 eager pages after the
 // initial load; +1 round of headroom for a trailing empty/filtered page.
 const COLLECTION_EAGER_LOAD_MAX_ROUNDS = Math.ceil(COLLECTION_ITEMS_MAX_COUNT / NEXUS_STREAM_MAX_LIMIT) + 1;
@@ -267,8 +270,19 @@ function TimelineFeedContent({
     atEnd: !hasMore && !feedDisplayLoading && !loadingMore,
   });
   const arriving = localEnd?.kind === 'arriving';
-  // Newer posts than the first page arrive too during a first read: Home shows them as they do.
+  // Newer posts than the first page arrive too during a first read: Home shows them as they do, and those the poll at
+  // its end finds.
   const firstRead = useLocalIndexFirstRead();
+  const [afterFirstRead, setAfterFirstRead] = useState(false);
+  const firstReadRef = useRef(firstRead);
+  useEffect(() => {
+    const was = firstReadRef.current;
+    firstReadRef.current = firstRead;
+    if (!was || firstRead) return undefined;
+    setAfterFirstRead(true);
+    const timer = setTimeout(() => setAfterFirstRead(false), FIRST_READ_SHOW_MS);
+    return () => clearTimeout(timer);
+  }, [firstRead]);
   const { resume } = stream;
   useResumeWhileFirstRead(arriving, resume);
   const arrivingRef = useRef(arriving);
@@ -393,7 +407,7 @@ function TimelineFeedContent({
             mutedUsersLoading={mutedUsersLoading}
             loading={displayLoading}
             prependPosts={prependPosts}
-            autoShow={isHomeFeed && firstRead}
+            autoShow={isHomeFeed && (firstRead || afterFirstRead)}
           />
           {isCardsActive ? (
             <TimelineCardsPosts

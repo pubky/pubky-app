@@ -146,16 +146,14 @@ export function ProfilePageLayout({
       <ProfilePageLayoutWrapper>
         <Container overrideDefaults={true} className={profileHeaderWrapperClassName}>
           {!headerLoading && (
-            <>
-              <ProfilePageHeader
-                profile={profile}
-                actions={headerActions}
-                isOwnProfile={isOwnProfile}
-                userId={userId}
-                stats={stats}
-              />
-              <NetworkProfileNote user={userId} className="mt-4 lg:px-4" />
-            </>
+            <ProfilePageHeader
+              profile={profile}
+              actions={headerActions}
+              isOwnProfile={isOwnProfile}
+              userId={userId}
+              stats={stats}
+              note={<NetworkProfileNote user={userId} />}
+            />
           )}
         </Container>
 

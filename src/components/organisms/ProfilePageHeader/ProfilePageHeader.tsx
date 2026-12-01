@@ -47,7 +47,14 @@ const ACTION_BUTTON_GRID_CELL = 'min-w-0 justify-center lg:order-0';
 // Compact notation (e.g. 1.2K, 3M) keeps long follower counts from blowing out the row.
 const compactNumber = new Intl.NumberFormat('en-US', { notation: 'compact' });
 
-export function ProfilePageHeader({ profile, actions, isOwnProfile = true, userId, stats }: ProfilePageHeaderProps) {
+export function ProfilePageHeader({
+  profile,
+  actions,
+  isOwnProfile = true,
+  userId,
+  stats,
+  note,
+}: ProfilePageHeaderProps) {
   const { avatarUrl, emoji = '🌴', name, bio, publicKey, status } = profile;
   const {
     onEdit,
@@ -319,6 +326,11 @@ export function ProfilePageHeader({ profile, actions, isOwnProfile = true, userI
             </>
           )}
         </Container>
+        {note && (
+          <Container overrideDefaults className="col-span-full min-w-0 empty:hidden lg:col-auto">
+            {note}
+          </Container>
+        )}
       </Container>
     </Container>
   );

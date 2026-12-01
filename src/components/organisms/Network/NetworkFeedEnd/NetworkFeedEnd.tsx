@@ -26,6 +26,7 @@ function Arriving() {
     <div
       className="flex flex-col items-center gap-1 py-8 text-center"
       data-testid="network-feed-end"
+      data-cy="timeline-end-message"
       data-kind="arriving"
     >
       <p className="flex items-center gap-2 text-base leading-6 font-medium text-muted-foreground">
@@ -46,6 +47,7 @@ export function NetworkFeedEnd({ kind, scope, onLoadOlder }: NetworkFeedEndProps
       <div
         className="flex items-center justify-center py-8 text-center"
         data-testid="network-feed-end"
+        data-cy="timeline-end-message"
         data-kind="everything"
       >
         <p className="text-base leading-6 font-medium text-muted-foreground">
@@ -59,7 +61,12 @@ export function NetworkFeedEnd({ kind, scope, onLoadOlder }: NetworkFeedEndProps
     void onLoadOlder().finally(() => setLoading(false));
   };
   return (
-    <div className="flex flex-col items-center gap-3 py-8 text-center" data-testid="network-feed-end" data-kind="older">
+    <div
+      className="flex flex-col items-center gap-3 py-8 text-center"
+      data-testid="network-feed-end"
+      data-cy="timeline-end-message"
+      data-kind="older"
+    >
       <p className="text-base leading-6 font-medium text-muted-foreground">{'Older posts are not loaded yet'}</p>
       <Button
         variant={ButtonVariant.SECONDARY}

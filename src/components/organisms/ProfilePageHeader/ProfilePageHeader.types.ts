@@ -1,3 +1,4 @@
+import type * as React from 'react';
 import { FollowAction } from '@/hooks/useFollowUser/useFollowUser.types';
 import type { ProfileStats } from '@/hooks/useProfileStats/useProfileStats.types';
 
@@ -50,6 +51,8 @@ export interface ProfilePageHeaderProps {
   userId: string;
   /** Statistics for the profile, used by the mobile header summary */
   stats?: ProfileStats;
+  /** A quiet line under the actions, such as what the local index could not read of this person */
+  note?: React.ReactNode;
 }
 
 /**

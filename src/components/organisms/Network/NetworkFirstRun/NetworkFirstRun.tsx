@@ -54,9 +54,7 @@ export function NetworkFirstRun() {
       imageAlt="Feed - Reading your network"
       icon={Network}
       title={'Reading your network'}
-      subtitle={
-        'Your feed is built on this device from the homeservers of the people you follow. Posts appear here as they arrive.'
-      }
+      subtitle={'Your feed is built on this device from the people you follow. Posts appear as they arrive.'}
       dataCy="local-index-first-sync"
     >
       {stages.length > 0 && (
