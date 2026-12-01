@@ -197,7 +197,10 @@ describe('local index: the ring and the Network page', () => {
     VIEWPORTS.forEach(({ name, width, height }) => {
       cy.viewport(width, height);
       cy.get('[data-testid="network-section-nav"]').filter(':visible').should('have.length', 1);
-      cy.get('[data-testid="network-section-nav"]').filter(':visible').screenshot(`page-${name}-nav`);
+      // The anchors stay under the header while the page scrolls
+      cy.get('#homeservers').scrollIntoView();
+      cy.wait(300);
+      cy.screenshot(`page-${name}-scrolled`, { capture: 'viewport' });
       setChromeHidden(true);
       cy.scrollTo('top');
       cy.screenshot(`page-${name}-whole`, { capture: 'fullPage' });
