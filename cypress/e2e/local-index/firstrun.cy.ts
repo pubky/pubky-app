@@ -118,8 +118,17 @@ describe('local index: the first run and the inline lines', () => {
     cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.viewerRoot)
       .find('[data-testid="network-tags-arriving"]')
       .should('exist');
+    // and its tag count waits too, rather than saying zero
+    cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.viewerRoot)
+      .find('[data-testid="post-tag-count-arriving"]')
+      .should('exist');
     cy.wait(PLACEHOLDER_FADE_MS);
-    shootBoth('firstrun-arriving', () => cy.get('[data-testid="network-feed-end"]').filter(':visible'));
+    shootBoth('firstrun-arriving', () =>
+      cy
+        .get('[data-testid="network-feed-end"]')
+        .filter(':visible')
+        .scrollIntoView({ offset: { top: -300, left: 0 } }),
+    );
     setChromeHidden(true);
     cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.viewerRoot).screenshot('tags-arriving-desktop');
     setChromeHidden(false);
@@ -135,8 +144,14 @@ describe('local index: the first run and the inline lines', () => {
       .should('have.attr', 'data-network-state', 'none');
     feedEnd(/^(everything|older)$/, FIRST_SYNC_TIMEOUT);
     cy.get('[data-testid="network-tags-arriving"]', FIRST_SYNC_TIMEOUT).should('not.exist');
+    cy.get('[data-testid="post-tag-count-arriving"]').should('not.exist');
     cy.get('[data-testid="network-feed-end"]').filter(':visible').scrollIntoView();
-    shootBoth('firstrun-end', () => cy.get('[data-testid="network-feed-end"]').filter(':visible').scrollIntoView());
+    shootBoth('firstrun-end', () =>
+      cy
+        .get('[data-testid="network-feed-end"]')
+        .filter(':visible')
+        .scrollIntoView({ offset: { top: -300, left: 0 } }),
+    );
     logPhase('up to date');
 
     // A returning visit reads from the store: no first run, no flash of the empty state
