@@ -335,9 +335,13 @@ async function stepBack(indexer: SocialIndexer, author: string): Promise<Backfil
   }
 }
 
-/** Whether an author may give a page more after this step: it ran, read something and did not reach the start. */
+/** Whether the step brought anything: stream events, or files of older posts it already knew. */
+const brought = (outcome: BackfillOutcome | null): boolean =>
+  outcome !== null && (outcome.events > 0 || outcome.files > 0);
+
+/** Whether an author may give a page more after this step: it ran, brought something and did not reach the start. */
 const hasMoreAfter = (outcome: BackfillOutcome | null): boolean =>
-  outcome !== null && outcome.status === 'ran' && !outcome.complete && outcome.events > 0;
+  outcome !== null && outcome.status === 'ran' && !outcome.complete && brought(outcome);
 
 /**
  * Loads older history into a stream page that came back short while its answer names authors whose history older
@@ -364,7 +368,7 @@ async function extendStreamPage(
     outcomes.forEach((outcome, i) => {
       if (!hasMoreAfter(outcome)) done.add(authors[i]);
     });
-    if (!outcomes.some((outcome) => outcome !== null && outcome.events > 0)) return response;
+    if (!outcomes.some(brought)) return response;
     response = await indexer.request(request);
   }
   return response;

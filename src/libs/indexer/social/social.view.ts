@@ -1,4 +1,5 @@
 import type { KnownPostKind } from 'pubky-social-specs';
+import { windowStartOf } from '../history';
 import type { Cursor } from '../indexer.types';
 import { buildTimeTable, estimateMs, type TimeSample } from '../timeTable';
 import {
@@ -40,9 +41,12 @@ export interface SocialTag extends TagData {
 
 /** How much of an author's history is loaded. */
 export interface History {
-  /** Whether it reaches back to the author's first event. */
+  /** Whether it reaches back to the author's first event, with no post older than the window waiting for its file. */
   complete: boolean;
-  /** The estimated time from which it is loaded, `null` when complete or unknown. */
+  /**
+   * The estimated time from which it is loaded, `null` when complete or unknown: where the read stream ends, or later,
+   * the newest post older than the window still waiting for its file.
+   */
   sinceMs: number | null;
   /** Whether a sync will not load it further back (`GroupHistory.held`). */
   held: boolean;
@@ -151,6 +155,8 @@ export interface SocialState {
   readonly clocks: Clocks;
   /** When the state was built: a sample dated later is a lie for now. */
   readonly nowMs: number;
+  /** The crawl window's length: a post older than its start is history, fetched only by a backfill. */
+  readonly windowDays: number;
 }
 
 interface Table {
@@ -177,8 +183,10 @@ function stateOf(
   tables: Map<string, Table>,
   clocks: Clocks,
   nowMs: number,
+  windowDays: number,
 ): SocialState {
   const { followers: followersOf, tagsOn, edges } = combined;
+  const historyStartMs = Number.isFinite(windowDays) ? windowStartOf(nowMs, windowDays) : Number.NEGATIVE_INFINITY;
   const tableOf = (homeserver: string): readonly TimeSample[] => {
     const known = tables.get(homeserver);
     if (known !== undefined) return known.table;
@@ -273,11 +281,17 @@ function stateOf(
     },
     timeOf,
     historyOf: (author, group = 'activity') => {
-      const records = parts.get(author)?.records;
+      const part = parts.get(author);
+      const records = part?.records;
       const history = records === undefined || records.membership === 'referenced' ? undefined : records.history[group];
-      if (history === undefined) return { complete: false, sinceMs: null, held: false };
+      if (part === undefined || history === undefined) return { complete: false, sinceMs: null, held: false };
       const { complete, tail, held } = history;
-      return { complete, sinceMs: complete || tail === null ? null : timeOf(author, tail), held };
+      // A post older than the window waiting for its file is history no sync fetches: nothing below it is served yet.
+      const unfilled = group === 'activity' ? (part.unfilled.find((ms) => ms < historyStartMs) ?? null) : null;
+      if (complete && unfilled === null) return { complete, sinceMs: null, held };
+      const tailMs = complete || tail === null ? null : timeOf(author, tail);
+      const sinceMs = tailMs === null ? unfilled : unfilled === null ? tailMs : Math.max(tailMs, unfilled);
+      return { complete: false, sinceMs, held };
     },
     postDeleted: (author, postId) => parts.get(author)?.records.deleted?.posts.has(postId) ?? false,
     profileDeleted: (user) => parts.get(user)?.records.deleted?.profile ?? false,
@@ -291,7 +305,7 @@ function stateOf(
       return cursor === undefined ? null : timeOf(follower, cursor);
     },
   };
-  return { view, parts, combined, tables, clocks, nowMs };
+  return { view, parts, combined, tables, clocks, nowMs, windowDays };
 }
 
 /** Parts by the records they derive from: records are never mutated, so the same object derives the same part. */
@@ -327,17 +341,19 @@ export function buildSocialState(
   records: Iterable<AuthorRecords>,
   clocks: Clocks = NO_CLOCKS,
   nowMs = Number.POSITIVE_INFINITY,
+  windowDays = Number.POSITIVE_INFINITY,
 ): SocialState {
   const parts = partsOf(records, null);
-  return stateOf(parts, combine(parts.values()), new Map(), clocks, nowMs);
+  return stateOf(parts, combine(parts.values()), new Map(), clocks, nowMs, windowDays);
 }
 
 export function buildSocialView(
   records: Iterable<AuthorRecords>,
   clocks: Clocks = NO_CLOCKS,
   nowMs = Number.POSITIVE_INFINITY,
+  windowDays = Number.POSITIVE_INFINITY,
 ): SocialView {
-  return buildSocialState(records, clocks, nowMs).view;
+  return buildSocialState(records, clocks, nowMs, windowDays).view;
 }
 
 const sameClock = (a: readonly TimeSample[] | undefined, b: readonly TimeSample[] | undefined): boolean =>
@@ -359,7 +375,7 @@ const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.
 /**
  * The state of the records, from `previous` and the authors whose records changed: an author whose `AuthorRecords`
  * is the same object as in `previous` is unchanged, so callers hand over the same object for unchanged records and
- * never mutate one. Answers exactly as `buildSocialState(records, clocks, nowMs)`.
+ * never mutate one. Answers exactly as `buildSocialState(records, clocks, nowMs, previous.windowDays)`.
  */
 export function updateSocialState(
   previous: SocialState,
@@ -401,5 +417,5 @@ export function updateSocialState(
   // Past about an eighth of the authors, combining everyone again costs less than patching.
   const combined =
     changes.length * 8 > parts.size ? combine(parts.values()) : patchCombined(previous.combined, changes);
-  return stateOf(parts, combined, tables, clocks, nowMs);
+  return stateOf(parts, combined, tables, clocks, nowMs, previous.windowDays);
 }

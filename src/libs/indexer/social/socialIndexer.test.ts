@@ -502,7 +502,7 @@ describe('createSocialIndexer', () => {
     expect(outcome.posts).toBe(indexer.view().postsBy(ALICE).length - known);
     expect(outcome.posts).toBeGreaterThan(0);
 
-    const skipped = { status: 'skipped', complete: true, events: 0, posts: 0, sinceMs: null };
+    const skipped = { status: 'skipped', complete: true, events: 0, files: 0, posts: 0, sinceMs: null };
     expect(await indexer.backfill(ALICE, SOCIAL_ACTIVITY, 1)).toEqual(skipped);
     const empty = { ...skipped, status: 'ran' };
     expect(await indexer.backfill(ALICE, SOCIAL_ACTIVITY, 1, { force: true })).toEqual(empty);

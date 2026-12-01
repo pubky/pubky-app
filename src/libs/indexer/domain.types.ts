@@ -31,7 +31,8 @@ export interface Domain<D> {
   /**
    * When the record at the path was written, in microseconds, when the path encodes it, else `null`. Each write that
    * has one is a sample of the homeserver's clock, so it is the time of the write itself: a new version of an old
-   * record is new. A writer may claim any time; the clock keeps only what most writers agree on.
+   * record is new. A writer may claim any time; the clock keeps only what most writers agree on. It also dates the
+   * record for the window: one of a windowed group dated before the window start is history (`history.ts`).
    */
   timeOfPath(path: string): bigint | null;
   /**

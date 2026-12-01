@@ -424,13 +424,14 @@ describe('createIndexerRuntime backfill', () => {
 
     const first = runtime.backfill('bob', ACTIVITY, 1);
     expect(runtime.backfill('bob', ACTIVITY, 2, { force: true })).toBe(first);
-    expect(await first).toEqual({ tail: CURSOR_ZERO, pages: 1, events: 2 });
+    expect(await first).toEqual({ tail: CURSOR_ZERO, pages: 1, events: 2, files: 2 });
     expect(await runtime.backfill('bob', ACTIVITY, 1)).toBeNull();
 
     expect(await runtime.backfill('bob', ACTIVITY, 1, { force: true })).toEqual({
       tail: CURSOR_ZERO,
       pages: 0,
       events: 0,
+      files: 0,
     });
     await w.time.advance(30 * 1000);
     expect(await runtime.backfill('bob', ACTIVITY, 1)).not.toBeNull();
@@ -445,7 +446,12 @@ describe('createIndexerRuntime backfill', () => {
     second.runtime.start('alice');
     await settle();
 
-    expect(await second.runtime.backfill('bob', ACTIVITY, 1)).toEqual({ tail: CURSOR_ZERO, pages: 1, events: 2 });
+    expect(await second.runtime.backfill('bob', ACTIVITY, 1)).toEqual({
+      tail: CURSOR_ZERO,
+      pages: 1,
+      events: 2,
+      files: 2,
+    });
     expect(second.state.reads).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { buildFollow, buildPost, buildTag, buildUri, buildUser, type BuiltPost } from 'pubky-social-specs';
+import { buildFollow, buildPost, buildTag, buildUri, buildUser, type BuiltPost, idMicros } from 'pubky-social-specs';
 import { describe, expect, it } from 'vitest';
 import type { RecordEntry } from '../indexer.types';
 import { createSocialDomain } from './social.domain';
@@ -8,6 +8,7 @@ import {
   at,
   BRAN,
   CLEO,
+  DAY_MS,
   DION,
   fullHistory,
   HOMESERVER,
@@ -435,6 +436,40 @@ describe('buildSocialView history', () => {
     expect(partial.historyOf(CLEO, 'graph')).toEqual({ complete: true, sinceMs: null, held: false });
     expect(ids(partial.postsBy(CLEO))).toEqual([id(CLEO, quote)]);
     expect(partial.historyOf('stranger')).toEqual({ complete: false, sinceMs: null, held: false });
+  });
+
+  it('serves no history below a post older than the window still waiting for its file', () => {
+    const withoutFile = (records: AuthorRecords[], author: string, post: BuiltPost) =>
+      records.map((entry) => {
+        if (entry.author !== author) return entry;
+        const activity = new Map(entry.activity);
+        const record = activity.get(post.path);
+        if (record !== undefined) activity.set(post.path, { ...record, data: undefined });
+        return { ...entry, activity };
+      });
+    const records = withoutFile(recordsOf(network), ALICE, a1);
+    const days = (n: number) => T0 + n * DAY_MS;
+
+    // Older than a day-long window ten days on: history no sync fetches, so nothing below it is served yet.
+    expect(buildSocialView(records, undefined, days(10), 1).historyOf(ALICE)).toEqual({
+      complete: false,
+      sinceMs: minute(1),
+      held: false,
+    });
+    // Inside the window, a missing file is the fill's to retry: it holds nothing back.
+    expect(buildSocialView(records, undefined, days(10), 30).historyOf(ALICE).complete).toBe(true);
+    expect(buildSocialView(records).historyOf(ALICE).complete).toBe(true);
+    // Below where the read stream ends it changes nothing; above it, it is where the served history starts.
+    // A file found unusable is not told from one never fetched, so cleo's broken version is left out here.
+    const unbroken = recordsOf(network).map((entry) =>
+      entry.author === CLEO
+        ? { ...entry, activity: new Map([...entry.activity].filter(([path]) => path !== broken.path)) }
+        : entry,
+    );
+    const partial = withPartialActivity(withoutFile(unbroken, CLEO, quote), CLEO, BigInt(14));
+    const quoteMs = Math.floor(idMicros(quote.id) / 1000);
+    expect(quoteMs).toBeGreaterThan(minute(6));
+    expect(buildSocialView(partial, undefined, days(10), 1).historyOf(CLEO).sinceMs).toBe(quoteMs);
   });
 });
 

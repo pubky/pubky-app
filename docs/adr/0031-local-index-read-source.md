@@ -67,13 +67,14 @@ default, today's behavior), `local`, or `local,nexus`. Without `nexus` the Nexus
   extended, whatever its answer names: it asks for posts newer than a score, and a timer must not force crawls. A page that comes back short while its answer names such authors gets one forced step of that history for at
   most `INDEXER_PAGE_BACKFILL_AUTHORS` of them per round, those whose loaded history starts latest, and is asked
   again, round after round, until it is full. Each step resolves once the index's answers hold it and says whether it
-  ran, how many events it read and whether the history now reaches the author's first event. An author leaves the
-  extension once complete, or once a step of theirs was skipped, failed or read nothing; the page is served short,
+  ran, how many events it read and older posts' files it fetched, and whether the history now reaches the author's
+  first event. An author leaves the extension once complete, or once a step of theirs was skipped, failed or brought
+  nothing; the page is served short,
   ending the feed, once no named author is left. `INDEXER_PAGE_BACKFILL_MAX_ROUNDS` (20) caps the rounds as a safety
   net. There is no wall-clock budget: the stream layer reads only the page length (`reachedEnd: rawPageIds.length <
 limit`) and has no way to say short but not ended, so a page cut short by time would end the feed with older posts
-  still to load. A step's time is bounded by its size (one newest-first slice of `crawler.sliceLimit` events) and the transport's
-  request deadlines. A full page is served as it came, so the first page
+  still to load. A step's time is bounded by its size (one newest-first slice of `crawler.sliceLimit` events and as many files)
+  and the transport's request deadlines. A full page is served as it came, so the first page
   of a feed waits on nothing it does not show. The wait shows as the feed's loading-more state. Only the author streams and Following name older history; the All, friends and web of trust
   feeds end at the loaded window. With `local,nexus`, an unavailable read
   or an unproven 404 goes on to Nexus. Local answers bypass the Nexus transport cache and carry no response start
@@ -110,6 +111,13 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   `state`, `firstSyncPending` and `bodiesPending`, each of which ends. An empty Home says the network is loading
   (`LocalIndexFeedEmpty`) and loads again when the first sync ends; a Home already showing posts keeps its place and
   the stream coordinator polls its head as soon as that sync ends, rather than an interval later.
+- **Window.** A sync reads each member's events of the last 30 days by when they were written, which is what proves
+  the index holds them, and fetches the files of the records their paths date inside that window, or that carry no
+  date (tags, follows, profiles). A record dated earlier but written inside it, as each old post the move to social v1
+  writes again, is history: its event is stored and its file fetched only when someone scrolls to it, newest by its
+  date first. So an account's move costs a device the stream pages of its copies, not their files, and a feed's first
+  page waits for no file older than its own posts. An author's posts are served only above their newest history post
+  still without its file. Within the sync, nearer hops' requests go first at each homeserver.
 - **Visitors.** Without a session the coordinator runs a visitor index (`start(null)`) in each tab's memory (behind
   the migration gate it runs none, since every page shows the gate): no scope,
   no saved index, no tab coordination. Shared post and profile links render from what it loads on demand, through

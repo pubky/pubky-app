@@ -13,14 +13,13 @@ import type { Requests } from './crawler.request';
 import type { CrawlerOptions, StoreChange } from './crawler.types';
 import { CURSOR_ZERO } from './cursor';
 import type { Domain, PathGroup } from './domain.types';
+import { isHistory, windowStartOf } from './history';
 import type { Coverage, Cursor, Run } from './indexer.types';
 import { foldEvents } from './run';
 import { scopeOf } from './store.helpers';
 import type { Continuation, IndexStore, ScopeKey, StoreBatch } from './store.types';
 import { buildTimeTable, cursorAt, estimateMs, type TimeSample } from './timeTable';
 import type { AuthoredStreamEvent } from './transport.types';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Paths of one user's window: those that render before they show, and all of them. */
 interface Held {
@@ -31,13 +30,13 @@ interface Held {
 const NOTHING_HELD: Held = Object.freeze({ rendered: 0, paths: 0 });
 const NO_CAP: Held = Object.freeze({ rendered: Infinity, paths: Infinity });
 
-/** What a user's window holds of these paths. */
-export function heldOf<D>(domain: Domain<D>, paths: Iterable<string>): Held {
+/** What a user's window of the group, starting at `startMs`, holds of these paths: history renders nothing of it. */
+export function heldOf<D>(domain: Domain<D>, group: string, paths: Iterable<string>, startMs: number): Held {
   let rendered = 0;
   let count = 0;
   for (const path of paths) {
     count += 1;
-    if (domain.needsBody(path) === 'render') rendered += 1;
+    if (domain.needsBody(path) === 'render' && !isHistory(domain, group, path, startMs)) rendered += 1;
   }
   return { rendered, paths: count };
 }
@@ -113,7 +112,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     return table;
   }
 
-  const windowStartMs = () => now() - options.windowDays * DAY_MS;
+  const windowStartMs = () => windowStartOf(now(), options.windowDays);
 
   /** The cursor the homeserver's clock places at the start of the window, `null` while it may lie below all it knows. */
   const cutoffOf = (ctx: OperationContext, homeserver: string): Cursor | null =>
@@ -126,6 +125,8 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
    * first below it unless it is at a cap already. A user with no history, or whose head lies before
    * the window, as on a device closed for longer than it, is read newest first from their newest event, down to the
    * cutoff or their head, so what a feed shows first arrives first and nothing older than the window is read forward.
+   * The read events are the window's proof; of their records, those dated before the window start are history, whose
+   * files wait for a backfill.
    */
   async function syncWindow(ctx: OperationContext, homeserver: string, users: readonly string[]) {
     if (windowGroups.length === 0) return;
@@ -149,7 +150,9 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
           const { entries } = await store.readScope(scope);
           const held = heldOf(
             domain,
+            group.id,
             [...entries.values()].flatMap(({ cursor, path }) => (cursor > tail ? [path] : [])),
+            startMs,
           );
           if (!atWindowCap(held, options)) below.set(user, { top: tail, floor: null, held });
         }
@@ -180,6 +183,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
   ): Promise<number> {
     if (bounds.size === 0) return 0;
     const { limit } = plan;
+    const startMs = windowStartMs();
     const read = reader(ctx, homeserver, group.paths, limit);
     let taken = 0;
     interface Batch {
@@ -239,7 +243,8 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
         if (!paths.has(event.path)) {
           // The range keeps the user's newest paths: it ends just above the first one past a cap.
           const held = bounds.get(user)?.held ?? NOTHING_HELD;
-          const renders = domain.needsBody(event.path) === 'render';
+          const renders =
+            domain.needsBody(event.path) === 'render' && !isHistory(domain, group.id, event.path, startMs);
           const rendered = batch.rendered.get(user) ?? 0;
           if (held.paths + paths.size >= plan.cap.paths || (renders && held.rendered + rendered >= plan.cap.rendered)) {
             end(batch, user, event.cursor);
@@ -397,10 +402,15 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       slices.push({ runs, continues });
       high = low;
     }
+    const startMs = windowStartMs();
     const records = slices.flatMap(({ runs }, index) =>
       runs.flatMap((run) =>
         run.entries.flatMap((entry) =>
-          entry.kind === 'record' && domain.needsBody(entry.path) === 'render' ? [{ index, run, record: entry }] : [],
+          entry.kind === 'record' &&
+          domain.needsBody(entry.path) === 'render' &&
+          !isHistory(domain, group.id, entry.path, startMs)
+            ? [{ index, run, record: entry }]
+            : [],
         ),
       ),
     );

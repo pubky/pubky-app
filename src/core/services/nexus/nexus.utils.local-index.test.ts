@@ -39,7 +39,7 @@ const olderOf = (author: string): MoreHint => ({ kind: 'backfill', author });
 const keysOf = (from: number, count: number) => Array.from({ length: count }, (_, i) => `alice:${from + i}`);
 
 /** A step that read a page of older history short of the start. */
-const STEP: BackfillOutcome = { status: 'ran', complete: false, events: 100, posts: 1, sinceMs: 50 };
+const STEP: BackfillOutcome = { status: 'ran', complete: false, events: 100, files: 0, posts: 1, sinceMs: 50 };
 const COMPLETE: BackfillOutcome = { ...STEP, complete: true, sinceMs: null };
 
 /** A view whose authors' loaded history starts at these times, unknown for anyone else. */
@@ -340,6 +340,17 @@ describe('queryNexus routing by indexer sources', () => {
 
         expect(indexer.backfill).toHaveBeenCalledTimes(4);
         expect(indexer.request).toHaveBeenCalledTimes(5);
+      });
+
+      it('keeps stepping while steps fetch the files of older posts already known, reading no events', async () => {
+        const short = page(keysOf(0, 1), [olderOf('alice')]);
+        const indexer = fakeIndexer(short, short, page(keysOf(0, 3), [olderOf('alice')]));
+        indexer.backfill.mockResolvedValue({ ...STEP, events: 0, files: 10 });
+
+        await expect(queryNexus({ url: uniqueUrl(AUTHOR_PAGE) })).resolves.toMatchObject({ post_keys: keysOf(0, 3) });
+
+        expect(indexer.backfill).toHaveBeenCalledTimes(2);
+        expect(indexer.request).toHaveBeenCalledTimes(3);
       });
 
       it('ends without asking again when every step of a round fails or is skipped', async () => {

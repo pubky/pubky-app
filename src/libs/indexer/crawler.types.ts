@@ -181,6 +181,8 @@ export interface BackfillResult {
   pages: number;
   /** Stream events those pages held. */
   events: number;
+  /** History files the pages tried, fetched or not. */
+  files: number;
 }
 
 /**
@@ -202,9 +204,10 @@ export interface Crawler {
    */
   visit(seed: string | null, visits: readonly Visit[]): Promise<void>;
   /**
-   * Extends the author's top contiguous coverage of the windowed group backwards by up to `pages` pages of `sliceLimit`
-   * events. Without any coverage, as after a window that held none of the author's events, it starts at their newest
-   * event.
+   * Extends the author's history of the windowed group backwards by up to `pages` pages. A page is the files of their
+   * stored history (`isHistory`) dated after where their top contiguous coverage ends, `sliceLimit` of them newest first,
+   * or else the `sliceLimit` events below that coverage. Without any coverage, as after a window that held none of the
+   * author's events, it starts at their newest event.
    */
   backfill(author: string, groupId: string, pages: number, signal?: AbortSignal): Promise<BackfillResult>;
   /**

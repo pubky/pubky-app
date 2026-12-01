@@ -85,9 +85,10 @@ describe('syncUsers', () => {
     expect(carolReads.filter((read) => read.reverse).map((read) => read.events.length)).toEqual([4]);
     expect(await store.readCoverage(scope)).toEqual([{ tail: oldCursor - BigInt(1), head }]);
     expect((await store.readScope(scope)).entries.get(deleted)?.kind).toBe('tombstone');
+    // The post older than the window is history: stored without its file, which only a backfill fetches.
     expect(await servedData(store, 'carol', 'hs1', ACTIVITY)).toEqual(
       new Map([
-        [old, { text: 'old' }],
+        [old, undefined],
         [kept, { text: 'kept' }],
       ]),
     );
@@ -265,7 +266,9 @@ describe('onCommit', () => {
     crawler.onCommit((change) => changes.push(change));
 
     await crawler.backfill('alice', ACTIVITY, 1);
-    expect(changes).toEqual([{ scopes: [{ author: 'alice', homeserver: 'hs1', group: ACTIVITY }], seeds: [] }]);
+    // The page's events, then the files of its posts older than the window.
+    const backfilled = { scopes: [{ author: 'alice', homeserver: 'hs1', group: ACTIVITY }], seeds: [] };
+    expect(changes).toEqual([backfilled, backfilled]);
 
     changes.length = 0;
     // The delete makes the rebuilt log shorter, so the newest cursor goes backwards.

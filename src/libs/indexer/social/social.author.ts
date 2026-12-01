@@ -58,6 +58,8 @@ export interface AuthorPart {
   readonly followCursors: ReadonlyMap<string, Cursor>;
   /** The author's stream, newest first; empty for a referenced author. */
   readonly posts: readonly SocialPost[];
+  /** When each post of the stream whose newest version is stored without its file was written, newest first. */
+  readonly unfilled: readonly number[];
   /** By post id: the stream's posts over the ones loaded alone. */
   readonly byId: ReadonlyMap<string, SocialPost>;
   /** By label, then URI; empty for a referenced author. */
@@ -68,12 +70,15 @@ export interface AuthorPart {
   readonly files: ReadonlyMap<string, SocialFile>;
 }
 
-/** The newest live version of each post of the author, skipped when that version has no data. */
+/**
+ * The newest live version of each post of the author, skipped when that version has no data, and the times those
+ * skipped versions were written, newest first.
+ */
 function postsOf(
   tree: SocialTree,
   author: string,
   records: ReadonlyMap<string, RecordEntry<SocialData>>,
-): SocialPost[] {
+): { posts: SocialPost[]; unfilled: number[] } {
   const newest = new Map<string, { editId: string; record: RecordEntry<SocialData> }>();
   for (const [path, record] of records) {
     const key = tree.keyOf(author, path);
@@ -82,13 +87,15 @@ function postsOf(
     if (current === undefined || key.editId > current.editId) newest.set(key.postId, { editId: key.editId, record });
   }
   const posts: SocialPost[] = [];
+  const unfilled: number[] = [];
   for (const [postId, { editId, record }] of newest) {
+    if (record.data === undefined) unfilled.push(msOf(editId));
     if (record.data?.type !== 'post') continue;
     const createdAtMs = msOf(postId);
     const editedAtMs = editId === postId ? null : msOf(editId);
     posts.push({ author, postId, editId, createdAtMs, editedAtMs, data: record.data });
   }
-  return posts.sort(compareNewest);
+  return { posts: posts.sort(compareNewest), unfilled: unfilled.sort((a, b) => b - a) };
 }
 
 function filesInto(
@@ -126,7 +133,7 @@ export function authorPartOf(records: AuthorRecords): AuthorPart {
   const profile = stored?.data?.type === 'user' ? stored.data : null;
   const byId = new Map<string, SocialPost>();
   // A post in an author's stream wins over the same post loaded alone.
-  for (const post of postsOf(tree, author, loose)) byId.set(post.postId, post);
+  for (const post of postsOf(tree, author, loose).posts) byId.set(post.postId, post);
   const samples: TimeSample[] = [];
   const files = new Map<string, SocialFile>();
   filesInto(tree, author, loose, files);
@@ -140,7 +147,7 @@ export function authorPartOf(records: AuthorRecords): AuthorPart {
   };
   if (membership === 'referenced') {
     samplesOf(tree, author, loose, samples);
-    return { ...base, following: NONE, followCursors: new Map(), posts: NONE, tags: NONE };
+    return { ...base, following: NONE, followCursors: new Map(), posts: NONE, unfilled: NONE, tags: NONE };
   }
   samplesOf(tree, author, records.activity, samples);
   samplesOf(tree, author, loose, samples);
@@ -153,12 +160,12 @@ export function authorPartOf(records: AuthorRecords): AuthorPart {
     following.push(followee);
     followCursors.set(followee, record.cursor);
   }
-  const posts = postsOf(tree, author, records.activity);
+  const { posts, unfilled } = postsOf(tree, author, records.activity);
   for (const post of posts) byId.set(post.postId, post);
   const tags: AuthoredTag[] = [];
   for (const record of records.activity.values()) {
     if (record.data?.type === 'tag') tags.push({ data: record.data, cursor: record.cursor });
   }
   tags.sort((a, b) => compareText(a.data.label, b.data.label) || compareText(a.data.uri, b.data.uri));
-  return { ...base, following: following.sort(compareText), followCursors, posts, tags };
+  return { ...base, following: following.sort(compareText), followCursors, posts, unfilled, tags };
 }

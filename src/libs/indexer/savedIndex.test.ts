@@ -2724,7 +2724,7 @@ describe('saved index in the runtime', () => {
     });
   });
 
-  it('fills the records a fold’s take-in stored without their files, its status saying files are pending', async () => {
+  it('leaves the history a fold’s take-in stored without its file to a backfill, no fill pending for it', async () => {
     const w = world({ alice: 2, bob: 3, carol: 4 }, 0, ['carol']);
     const a = await savedDevice(w, { saveMinIntervalMs: 0 });
     w.network.putJson('alice', postPath(HOUR_MS / 2), { text: 'alice new' });
@@ -2755,12 +2755,19 @@ describe('saved index in the runtime', () => {
       const { part } = await decoded(w.files, hotPath(FOLDER));
       return part.kind === 'hot' && part.folded.some(({ writer }) => writer === 'wb');
     };
-    await until(async () => (await foldedB()) && a.runtime.status().state === 'idle', 'the fold and its fill');
+    await until(async () => (await foldedB()) && a.runtime.status().state === 'idle', 'the fold');
 
-    expect(pendingAtFetch).toBe(true);
-    const unfilled = await a.store.readUnfilled();
-    expect(unfilled.filter(({ record }) => savedDomain.needsBody(record.path) !== null)).toEqual([]);
+    // A post older than the window is history: no fill asks for its file, only a backfill.
+    const waiting = async () =>
+      (await a.store.readUnfilled()).flatMap(({ record }) =>
+        savedDomain.needsBody(record.path) === null ? [] : [record.path],
+      );
+    expect(pendingAtFetch).toBe(null);
+    expect(await waiting()).toEqual([old]);
     expect(a.runtime.status().bodiesPending).toBe(false);
+    await a.runtime.backfill('carol', ACTIVITY, 1, { force: true });
+    expect(pendingAtFetch).toBe(false);
+    expect(await waiting()).toEqual([]);
     a.runtime.stop();
   });
 

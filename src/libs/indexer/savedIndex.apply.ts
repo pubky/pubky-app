@@ -2,6 +2,7 @@ import type { StoreChange } from './crawler.types';
 import type { Domain } from './domain.types';
 import { contactEpoch, type Epoch, NO_EPOCH, restoreEpoch } from './epoch';
 import { shortHash } from './hash';
+import { windowStartOf } from './history';
 import { IndexerAbortedError, InvalidIndexInputError } from './indexer.errors';
 import type { Run } from './indexer.types';
 import type { IndexFileModel } from './indexFile';
@@ -65,6 +66,8 @@ export interface ApplierParams<D> {
   domain: Domain<D>;
   seed: string;
   now: () => number;
+  /** The window's length: its history waits for a backfill, never for a fill. */
+  windowDays: number;
   verifyMark: (homeserver: string, mark: HighWater) => Promise<MarkVerdict>;
   /**
    * Each change a commit of files made, as it lands, whoever applied them: a load, a pack, a fold's take-in; with
@@ -74,7 +77,7 @@ export interface ApplierParams<D> {
 }
 
 /** Applies saved files to the store, per homeserver only the runs a plan (`savedIndex.plan.ts`) says were read live. */
-export function createApplier<D>({ store, domain, seed, now, verifyMark, announce }: ApplierParams<D>) {
+export function createApplier<D>({ store, domain, seed, now, windowDays, verifyMark, announce }: ApplierParams<D>) {
   const full = fullGroupsOf(domain.groups);
 
   /** `ask` once per homeserver, epoch and mark. */
@@ -291,7 +294,7 @@ export function createApplier<D>({ store, domain, seed, now, verifyMark, announc
         ...(removed.length === 0 ? {} : { forgotten: removed }),
       };
       if (reported.scopes.length > 0 || reported.seeds.length > 0) {
-        announce(reported, leavesFiles(domain, batch.applyRuns ?? []));
+        announce(reported, leavesFiles(domain, batch.applyRuns ?? [], windowStartOf(now(), windowDays)));
       }
       return {
         applied: kept.filter((_, i) => outcomes[i] === 'applied'),

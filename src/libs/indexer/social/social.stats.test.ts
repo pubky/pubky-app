@@ -1,12 +1,12 @@
 // @vitest-environment node
-import { buildFollow } from 'pubky-social-specs';
+import { buildFollow, buildPost } from 'pubky-social-specs';
 import { describe, expect, it } from 'vitest';
 import type { CrawlerOptions } from '../crawler.types';
 import { FakeNetwork } from '../fakeNetwork';
 import { createMemoryStore } from '../memoryStore';
 import { fakeTime, settle } from '../runtime.fixtures';
 import type { IndexStore } from '../store.types';
-import { ALICE, blake3Hash, BRAN, CLEO, DAY_MS, DION, socialNetwork, T0 } from './social.fixtures';
+import { ALICE, at, blake3Hash, BRAN, CLEO, DAY_MS, DION, socialNetwork, T0 } from './social.fixtures';
 import { emptyCounts, type RecordCounts, recordsIn, type SocialStats } from './social.stats';
 import type { SocialData } from './social.types';
 import { createSocialIndexer } from './socialIndexer';
@@ -111,6 +111,26 @@ describe('SocialIndexer.stats', () => {
     expect(stats.visits.kinds.find(({ kind }) => kind === 'user')).toEqual({ kind: 'user', held: 1, limit: 50 });
     // Dion's reply and collection.
     expect(stats.visits.records).toMatchObject({ replies: 1, posts: 1 });
+  });
+
+  it('counts posts older than the window apart from the files a fill waits for, and never as partial', async () => {
+    const { network, indexer } = world({ windowDays: 0.5 });
+    // A day on, alice posts, then copies an old post under a new path: history to a half-day window.
+    const today = at(1430, () => buildPost(ALICE, { content: 'today' }));
+    network.put(ALICE, today.path, today.body);
+    const copy = at(5, () => buildPost(ALICE, { content: 'copied' }));
+    network.put(ALICE, copy.path, copy.body);
+    indexer.start(ALICE);
+    await indexer.whenSynced();
+
+    const stats = await indexer.stats();
+
+    expectConsistent(stats);
+    const alice = stats.persons.find(({ user }) => user === ALICE);
+    expect(alice?.records).toMatchObject({ older: 1, waiting: 0 });
+    expect(alice?.state).toBe('ok');
+    // Served from where the read stream ends, inside the window: the copy is below it.
+    expect(indexer.view().historyOf(ALICE).sinceMs).toBeGreaterThanOrEqual(T0 + DAY_MS / 2);
   });
 
   it('marks a member whose homeserver fails, and one with no homeserver, as unreachable', async () => {

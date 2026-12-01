@@ -23,6 +23,7 @@ export function NetworkStored({ totals, leftover }: { totals: RecordCounts; left
         ? '1 record waits for its file.'
         : `${formatCount(totals.waiting)} records wait for their files.`
       : null,
+    totals.older > 0 ? `${plural(totals.older, 'older post', 'older posts')} load when you scroll to them.` : null,
     totals.tombstones > 0
       ? `${plural(totals.tombstones, 'deletion', 'deletions')} kept, so deleted posts stay deleted.`
       : null,

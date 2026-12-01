@@ -14,8 +14,9 @@ export const ONE = BigInt(1);
 /** What one operation learned about homeservers, so each is checked once per operation. */
 export interface OperationContext {
   signal?: AbortSignal;
-  /** Where its requests queue at each homeserver. */
+  /** Where its requests queue at each homeserver, and in what order among those of the same priority. */
   priority: Priority;
+  rank: number;
   /** Each homeserver's restore check, shared by the reads of the operation that run together. */
   checked: Map<string, Promise<boolean>>;
   /** The epoch of each homeserver its reads are made under, stated by every commit of what they read. */
@@ -39,6 +40,7 @@ export interface OperationContext {
 export const contextOf = (signal?: AbortSignal, priority: Priority = 'foreground'): OperationContext => ({
   signal,
   priority,
+  rank: 0,
   checked: new Map(),
   epochs: new Map(),
   highWater: new Map(),

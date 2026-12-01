@@ -1,12 +1,14 @@
+import { mapLimit } from './concurrency';
 import { contextOf, type OperationContext } from './crawler.context';
 import type { Facts } from './crawler.facts';
 import type { Requests } from './crawler.request';
 import type { Count, CrawlerOptions, HydrateResult, StoreChange } from './crawler.types';
 import type { Domain } from './domain.types';
 import { createHeap, type Heap } from './heap';
+import { isHistory, windowStartOf } from './history';
 import type { Run } from './indexer.types';
 import { leavesFiles, scopeId, scopeOf } from './store.helpers';
-import type { IndexStore, StoreBatch, UnfilledRecord } from './store.types';
+import type { IndexStore, ScopeKey, StoreBatch, UnfilledRecord } from './store.types';
 
 /** A file that answered 404 is asked again after this, doubling per answer up to `ABSENT_MAX_MS`. */
 const ABSENT_FIRST_MS = 60 * 1000;
@@ -29,6 +31,12 @@ export interface Fill<D> {
   /** Whether the runs leave a record without the file it needs; a fill running reads the store again for it. */
   noteRuns(runs: readonly Run<D>[]): boolean;
   hydrate(signal?: AbortSignal): Promise<HydrateResult>;
+  /**
+   * Fetches up to `limit` files of the scope's history (`isHistory`) the store lists, dated at `fromMs` or later (any
+   * for `null`), the newest by the time their paths give first, for a backfill; one that answered 404 waits until it is
+   * due again. How many it tried.
+   */
+  fetchHistory(ctx: OperationContext, scope: ScopeKey, limit: number, fromMs: number | null): Promise<number>;
   /** Files the fills listed and tried since `restartProgress`. */
   progress(): Count;
   restartProgress(): void;
@@ -46,20 +54,31 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
    * path is a PUT. Only a pace, never a list: what the store no longer lists is dropped at the next read.
    */
   const absent = new Map<string, { answers: number; retryAt: number }>();
+  /** Paces the next try of a record whose file answered 404. */
+  const noteAbsent = (item: UnfilledRecord<D>) => {
+    const answers = (absent.get(keyOf(item))?.answers ?? 0) + 1;
+    absent.set(keyOf(item), {
+      answers,
+      retryAt: now() + Math.min(ABSENT_FIRST_MS * 2 ** (answers - 1), ABSENT_MAX_MS),
+    });
+  };
   /** The fills running, each told when a commit left records without files. */
   const fills = new Set<() => void>();
   let progress = { done: 0, total: 0 };
 
+  const startMs = () => windowStartOf(now(), options.windowDays);
+  const historyOf = ({ scope, record }: UnfilledRecord<D>) => isHistory(domain, scope.group, record.path, startMs());
+
   function noteRuns(runs: readonly Run<D>[]): boolean {
-    const left = leavesFiles(domain, runs);
+    const left = leavesFiles(domain, runs, startMs());
     if (left) for (const wake of fills) wake();
     return left;
   }
 
   /**
    * What the store lists to fetch that the domain needs a file for, of the scopes on the homeserver each author is read
-   * on now. The store holds only what is served (`visits.ts`), so these are the scopes answers serve; one before a move
-   * is read by nothing, and its files would fail for good.
+   * on now, history included. The store holds only what is served (`visits.ts`), so these are the scopes answers serve;
+   * one before a move is read by nothing, and its files would fail for good.
    */
   async function listed(): Promise<UnfilledRecord<D>[]> {
     const needed = (await store.readUnfilled()).filter(({ record }) => domain.needsBody(record.path) !== null);
@@ -100,7 +119,8 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
         let queued = false;
         do {
           again = false;
-          last = await listed();
+          // History is a backfill's to fetch.
+          last = (await listed()).filter((item) => !historyOf(item));
           for (const item of last) {
             const key = keyOf(item);
             if (listedKeys.has(key) || (absent.get(key)?.retryAt ?? 0) > now()) continue;
@@ -241,11 +261,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
         if (body.mismatch) counts.mismatched += 1;
         else counts.missing += 1;
         absences.set(scope.homeserver, counts);
-        const answers = (absent.get(keyOf(item))?.answers ?? 0) + 1;
-        absent.set(keyOf(item), {
-          answers,
-          retryAt: now() + Math.min(ABSENT_FIRST_MS * 2 ** (answers - 1), ABSENT_MAX_MS),
-        });
+        noteAbsent(item);
         return;
       }
       if (body.kind === 'unusable') {
@@ -289,9 +305,61 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     };
   }
 
+  async function fetchHistory(
+    ctx: OperationContext,
+    scope: ScopeKey,
+    limit: number,
+    fromMs: number | null,
+  ): Promise<number> {
+    const id = scopeId(scope);
+    const timeOf = ({ record }: UnfilledRecord<D>) => domain.timeOfPath(record.path) ?? BigInt(0);
+    const from = fromMs === null ? null : BigInt(Math.floor(fromMs)) * BigInt(1000);
+    const items = (await listed())
+      .filter(
+        (item) =>
+          scopeId(item.scope) === id &&
+          historyOf(item) &&
+          (from === null || timeOf(item) >= from) &&
+          (absent.get(keyOf(item))?.retryAt ?? 0) <= now(),
+      )
+      .sort((a, b) => (timeOf(a) > timeOf(b) ? -1 : timeOf(a) < timeOf(b) ? 1 : 0))
+      .slice(0, limit);
+    const got: Array<{ item: UnfilledRecord<D>; data: D }> = [];
+    const unusable: UnfilledRecord<D>[] = [];
+    await mapLimit(items, options.homeserverConcurrency, async (item) => {
+      const body = await bodyOf(ctx, scope.homeserver, scope.author, item.record);
+      if (body.kind === 'data') got.push({ item, data: body.data });
+      else if (body.kind === 'unusable') unusable.push(item);
+      else noteAbsent(item);
+    });
+    // One epoch per scope: its records are listed together.
+    const epoch = items[0]?.epoch;
+    if (epoch !== undefined && got.length + unusable.length > 0) {
+      await commit(
+        {
+          readAt: [{ homeserver: scope.homeserver, epoch }],
+          recordData: got.map(({ item: { record }, data }) => ({
+            scope: scopeOf(scope),
+            path: record.path,
+            cursor: record.cursor,
+            data,
+          })),
+          unfillable: unusable.map(({ record }) => ({
+            scope: scopeOf(scope),
+            path: record.path,
+            cursor: record.cursor,
+          })),
+        },
+        { scopes: got.length > 0 ? [scopeOf(scope)] : [], seeds: [] },
+      );
+    }
+    return items.length;
+  }
+
   return {
     noteRuns,
     hydrate,
+    fetchHistory,
     progress: () => ({ total: progress.total, done: Math.min(progress.done, progress.total) }),
     restartProgress() {
       progress = { done: 0, total: 0 };

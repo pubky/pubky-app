@@ -2,6 +2,7 @@ import { addRange } from './coverage';
 import { CURSOR_ZERO, isValidCursor } from './cursor';
 import type { Domain, PathGroup } from './domain.types';
 import { type Epoch, isEpoch } from './epoch';
+import { isHistory } from './history';
 import { IndexerError, InvalidIndexInputError } from './indexer.errors';
 import type { Coverage, Cursor, Entry, MergedRuns, Range, RecordEntry, Run } from './indexer.types';
 import { replaces, sameEvent } from './merge';
@@ -222,11 +223,18 @@ export function assertFromStart(scope: ScopeKey, coverage: Coverage): void {
   throw new IndexerError(`${scope.group} of ${scope.author} would not reach the stream start`);
 }
 
-/** Whether the runs store a record without the file the domain needs for it, which a fill then fetches. */
-export const leavesFiles = <D>(domain: Pick<Domain<D>, 'needsBody'>, runs: readonly Run<D>[]): boolean =>
-  runs.some(({ entries }) =>
+/**
+ * Whether the runs store a record without the file the domain needs for it, which a fill then fetches: history to a
+ * window starting at `startMs` waits for a backfill instead.
+ */
+export const leavesFiles = <D>(domain: Domain<D>, runs: readonly Run<D>[], startMs: number): boolean =>
+  runs.some(({ group, entries }) =>
     entries.some(
-      (entry) => entry.kind === 'record' && entry.data === undefined && domain.needsBody(entry.path) !== null,
+      (entry) =>
+        entry.kind === 'record' &&
+        entry.data === undefined &&
+        domain.needsBody(entry.path) !== null &&
+        !isHistory(domain, group, entry.path, startMs),
     ),
   );
 

@@ -117,7 +117,7 @@ const sameBodies = (a: Bodies, b: Bodies) =>
   a.pending === b.pending && a.failing.length === b.failing.length && a.failing.every((hs, i) => b.failing[i] === hs);
 
 /** Stands in for the step of a crawling tab that settled a backfill without one. */
-const NO_STEP: BackfillResult = Object.freeze({ tail: null, pages: 0, events: 0 });
+const NO_STEP: BackfillResult = Object.freeze({ tail: null, pages: 0, events: 0, files: 0 });
 
 const done = (settled: Promise<Settled>): Promise<void> => settled.then(() => undefined);
 

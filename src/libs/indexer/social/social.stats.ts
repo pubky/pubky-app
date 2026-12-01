@@ -1,4 +1,5 @@
 import { CURSOR_ZERO } from '../cursor';
+import { isHistory, windowStartOf } from '../history';
 import type { Cursor, Entry, MergedRuns } from '../indexer.types';
 import { scopeId } from '../store.helpers';
 import type { HomeserverState, ScopeKey, UnfilledRecord, Visit } from '../store.types';
@@ -24,6 +25,8 @@ export interface RecordCounts {
   files: number;
   /** Records stored without the file they need, each also counted under its kind. */
   waiting: number;
+  /** Posts older than the window stored without their file, which a backfill fetches; also counted under their kind. */
+  older: number;
   /** Deletions kept, so a range read again keeps the path deleted. */
   tombstones: number;
   /**
@@ -137,6 +140,8 @@ export interface SocialStatsInput {
   domain: SocialDomain;
   view: SocialView;
   nowMs: number;
+  /** The crawl window's length: records older than its start wait for a backfill, not for a fill. */
+  windowDays: number;
   /** By member, their hop. */
   members: ReadonlyMap<string, number>;
   homeserverOf: (user: string) => string | null;
@@ -159,6 +164,7 @@ export const emptyCounts = (): RecordCounts => ({
   profiles: 0,
   files: 0,
   waiting: 0,
+  older: 0,
   tombstones: 0,
   estimatedBytes: 0,
 });
@@ -200,6 +206,7 @@ function countScope(
   author: string,
   merged: MergedRuns<SocialData>,
   waiting: ReadonlySet<string>,
+  older: ReadonlySet<string>,
   counts: RecordCounts,
 ): void {
   const newestVersion = new Map<string, { cursor: Cursor; data: SocialData | undefined }>();
@@ -209,7 +216,10 @@ function countScope(
   }
   for (const record of merged.live.values()) {
     // A store made without `needsFile` lists every record without data, follows included.
-    if (waiting.has(record.path) && domain.needsBody(record.path) !== null) counts.waiting += 1;
+    if (domain.needsBody(record.path) !== null) {
+      if (waiting.has(record.path)) counts.waiting += 1;
+      if (older.has(record.path)) counts.older += 1;
+    }
     const key = domain.trees.find((tree) => tree.owns(record.path))?.keyOf(author, record.path) ?? null;
     if (key === null) continue;
     switch (key.kind) {
@@ -260,12 +270,15 @@ const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 export function socialStats(input: SocialStatsInput): SocialStats {
   const { domain, view, nowMs, members, homeserverOf, homeserverState, seed } = input;
   const memberGroups = new Set([domain.graphGroup, domain.activityGroup]);
+  const startMs = windowStartOf(nowMs, input.windowDays);
   const waitingByScope = new Map<string, Set<string>>();
+  const olderByScope = new Map<string, Set<string>>();
   for (const { scope, record } of input.unfilled) {
     const id = scopeId(scope);
-    const paths = waitingByScope.get(id) ?? new Set<string>();
+    const into = isHistory(domain, scope.group, record.path, startMs) ? olderByScope : waitingByScope;
+    const paths = into.get(id) ?? new Set<string>();
     paths.add(record.path);
-    waitingByScope.set(id, paths);
+    into.set(id, paths);
   }
   const visitedUsers = new Set(input.visits.flatMap(({ author, group }) => (group === null ? [author] : [])));
   const visitedLeaves = new Set(
@@ -294,10 +307,11 @@ export function socialStats(input: SocialStatsInput): SocialStats {
 
   for (const { scope, merged } of input.scopes) {
     const waiting = waitingByScope.get(scopeId(scope)) ?? new Set<string>();
+    const older = olderByScope.get(scopeId(scope)) ?? new Set<string>();
     const person = persons.get(scope.author);
     if (person !== undefined && memberGroups.has(scope.group) && person.homeserver === scope.homeserver) {
       const counts = emptyCounts();
-      countScope(domain, scope.author, merged, waiting, counts);
+      countScope(domain, scope.author, merged, waiting, older, counts);
       addCounts(person.records, counts);
       recordsOn.set(scope.homeserver, (recordsOn.get(scope.homeserver) ?? 0) + recordsIn(counts));
       for (const { cursor } of merged.entries.values()) {
@@ -310,9 +324,9 @@ export function socialStats(input: SocialStatsInput): SocialStats {
         ? visitedUsers.has(scope.author)
         : visitedLeaves.has(JSON.stringify([scope.author, scope.group]))
     ) {
-      countScope(domain, scope.author, merged, waiting, visitRecords);
+      countScope(domain, scope.author, merged, waiting, older, visitRecords);
     } else {
-      countScope(domain, scope.author, merged, waiting, leftover);
+      countScope(domain, scope.author, merged, waiting, older, leftover);
     }
   }
 

@@ -239,6 +239,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     domain,
     seed,
     now,
+    windowDays: params.windowDays,
     verifyMark: params.verifyMark,
     announce: params.onChange,
   });

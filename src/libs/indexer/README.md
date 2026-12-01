@@ -49,7 +49,7 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - **Record files**: the domain says when a record's file is fetched (`needsBody`): a `render` record before its run
   commits, a `later` one by a fill (`hydrate`) afterwards. The store lists every record stored without the file it needs
   (`readUnfilled`) until the file lands, a later event replaces the record, it is evicted or dropped, or the file proves
-  it can never be the record's. The fill fetches what the store lists of each scope on its author's current homeserver.
+  it can never be the record's. The fill fetches what it lists, history aside, of scopes on their author's homeserver.
 - **Served**: what the store holds (`visits.ts`): the scopes of the seed and its members, and the **visits**, users or
   leaves loaded on demand, which the store keeps for every tab, each ending past its kind's limit or a day unasked. A
   commit that ends a visit, and a scope sync's last, evicts every other stored scope, whatever brought it in. Every
@@ -62,8 +62,8 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - **Clock**: per homeserver, the dated writes read so far, the times most writers agree on (`timeTable.ts`). The
   window starts at the cursor the clock places `windowDays` ago.
 - **Lanes**: requests to one homeserver queue at its gate (`concurrency.ts`), at most `homeserverConcurrency` at once,
-  foreground (someone waits) ahead of background (scope sync), and idle (fill) last. Saved index work of one store runs
-  one at a time in its own lane (`inLane`).
+  foreground (someone waits) ahead of background (scope sync, a nearer hop first), idle (fill) only while neither runs.
+  Saved index work of one store runs one at a time in its own lane (`inLane`).
 
 ## Glossary
 
@@ -75,6 +75,7 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 | `refuted`     | another event sits there, or the author's newest event lies below the cursor: the log went back                                                                    |
 | `unanswered`  | the reads prove neither; the homeserver fails for the operation, nothing is dropped, and a saved file's runs under that mark stay out: the crawl reads it itself   |
 | `applied`     | a saved file's runs are in the store, but for those of a log they were not read from and of a full group joining nothing stored from the stream start              |
+| history       | a `window` record dated by its path before the window start (`history.ts`): only a backfill gets its file; posts serve above the newest lacking it, failed too     |
 | `refused`     | a saved file did not open or decode, contradicts the store, or every run was read from another log                                                                 |
 | `pending`     | a saved file could not be read, or its commit kept being overtaken; the next load tries it again                                                                   |
 | stale         | a commit read under an epoch that no longer names its log, so it changed nothing                                                                                   |
@@ -158,8 +159,8 @@ before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
 | ------------------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------- |
 | `crawler.hops`                                                | 2                 | link distance from the seed still in scope                                             |
 | `crawler.maxUsers`                                            | 2000              | users in a scope, nearer hops first                                                    |
-| `crawler.windowDays`                                          | 30                | age of the oldest events a windowed group indexes before a backfill                    |
-| `crawler.windowMaxEntries`                                    | 1000              | `render` records of one user a window read takes                                       |
+| `crawler.windowDays`                                          | 30                | age of the oldest records a windowed group indexes before a backfill                   |
+| `crawler.windowMaxEntries`                                    | 1000              | `render` records of one user a window read takes, history aside                        |
 | `crawler.windowMaxPaths`                                      | 10000             | paths of one user a window read takes                                                  |
 | `crawler.batchSize`, `crawler.pageLimit`                      | 50, 1000          | users and events per stream request (a homeserver takes no more)                       |
 | `crawler.sliceLimit`                                          | 100               | events per newest-first slice: a backfill step, a window commit                        |
@@ -247,4 +248,3 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
 - Answers can say complete before the deltas and packs apply; what only they carry, as backfilled history, lands after.
 - A follow only another device's saved file holds stays out of this device's loads and folds until a sync reads it.
 - A scope a crawl commits between an eviction's read of the store and its commit stays until the next eviction.
-- Databases of older store generations stay until the site's data is cleared: nothing tells that no tab uses them.

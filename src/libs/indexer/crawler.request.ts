@@ -3,6 +3,7 @@ import { type Counter, type OperationContext } from './crawler.context';
 import type { Facts } from './crawler.facts';
 import type { CrawlerOptions } from './crawler.types';
 import type { Domain } from './domain.types';
+import { isHistory, windowStartOf } from './history';
 import {
   HomeserverUnreachableError,
   IndexerAbortedError,
@@ -153,7 +154,7 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
       }
     };
     try {
-      return await gate.run(homeserver, ctx.priority, timed, ctx.signal, route);
+      return await gate.run(homeserver, ctx.priority, timed, ctx.signal, route, ctx.rank);
     } catch (error) {
       if (error instanceof RequestTimeoutError) throw new HomeserverUnreachableError(homeserver, { cause: error });
       throw error;
@@ -234,11 +235,14 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     return data === null ? UNUSABLE : { kind: 'data' as const, data };
   }
 
-  /** Sets `data` on the records of fresh runs that need their file to render. */
+  /** Sets `data` on the records of fresh runs that need their file to render, history left to a backfill. */
   async function attachBodies(ctx: OperationContext, runs: readonly Run<D>[]): Promise<void> {
+    const startMs = windowStartOf(now(), options.windowDays);
     const records = runs.flatMap((run) =>
       run.entries.flatMap((entry) =>
-        entry.kind === 'record' && domain.needsBody(entry.path) === 'render'
+        entry.kind === 'record' &&
+        domain.needsBody(entry.path) === 'render' &&
+        !isHistory(domain, run.group, entry.path, startMs)
           ? [{ homeserver: run.homeserver, author: run.author, record: entry }]
           : [],
       ),

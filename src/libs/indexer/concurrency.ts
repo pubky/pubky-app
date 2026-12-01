@@ -137,9 +137,17 @@ const PRIORITIES: readonly Priority[] = ['foreground', 'background', 'idle'];
 export interface RequestGate {
   /**
    * Runs `call` once its key has a free slot and its route is open, or rejects with `IndexerAbortedError` if `signal`
-   * fires while it waits. A call that started runs to its end: the gate never interrupts one for another.
+   * fires while it waits. Within a priority a lower `rank` goes first, as the nearer hop of a scope sync. A call that
+   * started runs to its end: the gate never interrupts one for another.
    */
-  run<T>(key: string, priority: Priority, call: () => Promise<T>, signal?: AbortSignal, route?: string): Promise<T>;
+  run<T>(
+    key: string,
+    priority: Priority,
+    call: () => Promise<T>,
+    signal?: AbortSignal,
+    route?: string,
+    rank?: number,
+  ): Promise<T>;
   /** Paces the key's route as a refusal of a call started at `startedAt` would. */
   slow(key: string, route: string, startedAt: number): void;
 }
@@ -164,10 +172,11 @@ const PACE_MAX_MS = 8 * 1000;
 const PACE_CALM_MS = 60 * 1000;
 
 /**
- * Admits at most `limit` calls per key at once, in arrival order within a priority and foreground first. A
- * background call starts only while no foreground call is ready to, and an idle call only while no call of either is;
- * both leave one slot free when there are two or more, so a foreground call arriving while the others run starts at
- * once.
+ * Admits at most `limit` calls per key at once, in arrival order within a rank of a priority, foreground first. A
+ * background call starts only while no foreground call is ready to, and an idle call only while no call of either
+ * runs or waits: a crawl's next request follows its last one, and a slot an idle call took in between would hold it
+ * up. Both leave one slot free when there are two or more, so a foreground call arriving while the others run starts
+ * at once.
  *
  * A call rejected with `RateLimitedError` closes its key's route for every call of it, until the wait the server
  * named or else the route's gap, and from then on its calls start one per gap: a server's token bucket refills one
@@ -178,10 +187,13 @@ const PACE_CALM_MS = 60 * 1000;
 export function createRequestGate(limit: number, clock: GateClock = { now: Date.now, sleep }): RequestGate {
   interface Waiting {
     route: string;
+    rank: number;
     start: () => void;
   }
   interface Lane {
     active: number;
+    /** Of those, the calls that are not idle. */
+    busy: number;
     waiting: Record<Priority, Waiting[]>;
     paces: Map<string, Pace>;
     /** When a drain is scheduled for a paced call, if one is. */
@@ -194,6 +206,7 @@ export function createRequestGate(limit: number, clock: GateClock = { now: Date.
     if (known !== undefined) return known;
     const lane: Lane = {
       active: 0,
+      busy: 0,
       waiting: { foreground: [], background: [], idle: [] },
       paces: new Map(),
       wakeAt: null,
@@ -225,7 +238,7 @@ export function createRequestGate(limit: number, clock: GateClock = { now: Date.
           i += 1;
           continue;
         }
-        if (lane.active >= cap) {
+        if (lane.active >= cap || (rank === 'idle' && lane.busy > 0)) {
           ready = true;
           break;
         }
@@ -259,7 +272,14 @@ export function createRequestGate(limit: number, clock: GateClock = { now: Date.
       refuse(lane, route, startedAt, undefined);
       drain(lane);
     },
-    run<T>(key: string, priority: Priority, call: () => Promise<T>, signal?: AbortSignal, route = ''): Promise<T> {
+    run<T>(
+      key: string,
+      priority: Priority,
+      call: () => Promise<T>,
+      signal?: AbortSignal,
+      route = '',
+      rank = 0,
+    ): Promise<T> {
       return new Promise<T>((resolve, reject) => {
         if (signal?.aborted) {
           reject(new IndexerAbortedError({ cause: signal.reason }));
@@ -271,10 +291,11 @@ export function createRequestGate(limit: number, clock: GateClock = { now: Date.
           waiting.splice(waiting.indexOf(entry), 1);
           reject(new IndexerAbortedError({ cause: signal?.reason }));
         };
-        const entry: Waiting = { route, start };
+        const entry: Waiting = { route, rank, start };
         function start() {
           signal?.removeEventListener('abort', onAbort);
           lane.active += 1;
+          if (priority !== 'idle') lane.busy += 1;
           const startedAt = clock.now();
           let pending: Promise<T>;
           try {
@@ -289,10 +310,12 @@ export function createRequestGate(limit: number, clock: GateClock = { now: Date.
             })
             .finally(() => {
               lane.active -= 1;
+              if (priority !== 'idle') lane.busy -= 1;
               drain(lane);
             });
         }
-        waiting.push(entry);
+        const after = waiting.findIndex((other) => other.rank > rank);
+        waiting.splice(after === -1 ? waiting.length : after, 0, entry);
         signal?.addEventListener('abort', onAbort, { once: true });
         drain(lane);
       });

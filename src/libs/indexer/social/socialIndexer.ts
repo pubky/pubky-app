@@ -2,6 +2,7 @@ import type { HomeserverFacts, MissingUser } from '../crawler.facts';
 import { DEFAULT_CRAWLER_OPTIONS, type LeafRequest } from '../crawler.types';
 import { atWindowCap, heldOf } from '../crawler.window';
 import { CURSOR_ZERO } from '../cursor';
+import { windowStartOf } from '../history';
 import { createIndexerRuntime, statusJson, USER_VISIT } from '../indexer';
 import { IndexerNotStartedError } from '../indexer.errors';
 import type { Cursor, Entry, MergedRuns, RecordEntry } from '../indexer.types';
@@ -108,6 +109,8 @@ export interface BackfillOutcome {
   complete: boolean;
   /** Stream events the step added. */
   events: number;
+  /** Files of older posts the step tried. */
+  files: number;
   /** Posts of the author the view holds now and did not when the call was made. */
   posts: number;
   /** The estimated time from which the history is loaded, `null` when complete or unknown. */
@@ -375,7 +378,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   const runtime = createIndexerRuntime({ ...params, domain, options: { ...params.options, visitLimits } });
   const crawlerOptions = { ...DEFAULT_CRAWLER_OPTIONS, ...params.options?.crawler };
   const verifyView = params.options?.verifyView ?? false;
-  const emptyState = buildSocialState([]);
+  const emptyState = buildSocialState([], undefined, undefined, crawlerOptions.windowDays);
   const empty = emptyState.view;
 
   let seed: string | null = null;
@@ -442,10 +445,6 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     markSynced = resolve;
   });
 
-  async function homeserverOf(user: string): Promise<string | null> {
-    return (await store.readUserHomeserver(user))?.homeserver ?? null;
-  }
-
   /**
    * Reads what a build serves of these users, all of it in a few reads whatever their number: their homeservers, the
    * stamps of their scopes with their homeservers' states, then the scopes whose stamp moved. Activity only for `full`.
@@ -506,9 +505,11 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const { trusted } = activity;
     const held = heldOf(
       domain,
+      activityGroup,
       [...activity.entries.values()].flatMap(({ cursor, path }) =>
         trusted !== null && cursor > trusted.tail ? [path] : [],
       ),
+      windowStartOf(now(), crawlerOptions.windowDays),
     );
     const capped = atWindowCap(held, crawlerOptions);
     loaded.set(author, { homeserver, membership, hop, graph, activity, leaves: [], failing, capped });
@@ -611,7 +612,11 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const nowMs = now();
     const next = updateSocialState(state, records, clocks, nowMs);
     if (verifyView) {
-      const difference = findViewMismatch(buildSocialView(records, clocks, nowMs), next.view, records);
+      const difference = findViewMismatch(
+        buildSocialView(records, clocks, nowMs, crawlerOptions.windowDays),
+        next.view,
+        records,
+      );
       if (difference !== null) throw new ViewMismatchError(difference);
     }
     return next;
@@ -757,13 +762,6 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   }
 
   /** The tail of the author's top contiguous coverage of the group in the store, `null` when none. */
-  async function storedTail(author: string, group: string): Promise<Cursor | null> {
-    const homeserver = await homeserverOf(author);
-    if (homeserver === null) return null;
-    const coverage = await store.readCoverage({ author, homeserver, group });
-    return coverage.length === 0 ? null : coverage[coverage.length - 1].tail;
-  }
-
   async function backfill(
     author: string,
     group: string,
@@ -775,14 +773,14 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const step = await runtime.backfill(author, stored, pages, options);
     // Changes reach the view debounced; a rebuild of its own makes the step visible before this resolves.
     if (step !== null && step.pages > 0) await requestRebuild([]);
-    const tail = step === null ? await storedTail(author, stored) : step.tail;
-    const complete = tail === CURSOR_ZERO;
+    const { complete, sinceMs } = current.historyOf(author);
     return {
       status: step === null ? 'skipped' : 'ran',
       complete,
       events: step === null ? 0 : step.events,
+      files: step === null ? 0 : step.files,
       posts: current.postsBy(author).filter(({ postId }) => !before.has(postId)).length,
-      sinceMs: complete || tail === null ? null : current.timeOf(author, tail),
+      sinceMs,
     };
   }
 
@@ -861,6 +859,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       domain,
       view,
       nowMs: now(),
+      windowDays: crawlerOptions.windowDays,
       members,
       homeserverOf: (user) => resolved.get(user)?.homeserver ?? null,
       homeserverState: (homeserver) => homeservers.get(homeserver) ?? EMPTY_HOMESERVER_STATE,

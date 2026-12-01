@@ -379,12 +379,12 @@ describe('backfill', () => {
     const scope = { author: 'alice', homeserver: 'hs1', group: ACTIVITY };
     const once = await crawler.backfill('alice', ACTIVITY, 1);
 
-    expect(once).toEqual({ tail: old[7] - BigInt(1), pages: 1, events: 5 });
+    expect(once).toEqual({ tail: old[7] - BigInt(1), pages: 1, events: 5, files: 5 });
     // Each page joins the top range, so the coverage stays one range.
     expect(await store.readCoverage(scope)).toHaveLength(1);
     expect(await served(store, 'alice', 'hs1', ACTIVITY)).toEqual(network.liveOf('alice', [POSTS], old[7] - BigInt(1)));
 
-    expect(await crawler.backfill('alice', ACTIVITY, 10)).toEqual({ tail: CURSOR_ZERO, pages: 2, events: 7 });
+    expect(await crawler.backfill('alice', ACTIVITY, 10)).toEqual({ tail: CURSOR_ZERO, pages: 2, events: 7, files: 7 });
     expect(await served(store, 'alice', 'hs1', ACTIVITY)).toEqual(network.liveOf('alice', [POSTS]));
     expect(await store.readCoverage(scope)).toEqual([{ tail: CURSOR_ZERO, head: network.headOf('hs1') }]);
   });
@@ -425,7 +425,7 @@ describe('backfill', () => {
     const scope = { author: 'alice', homeserver: 'hs1', group: ACTIVITY };
     expect(await store.readCoverage(scope)).toEqual([]);
 
-    expect(await crawler.backfill('alice', ACTIVITY, 1)).toEqual({ tail: CURSOR_ZERO, pages: 1, events: 3 });
+    expect(await crawler.backfill('alice', ACTIVITY, 1)).toEqual({ tail: CURSOR_ZERO, pages: 1, events: 3, files: 3 });
 
     expect(await store.readCoverage(scope)).toEqual([{ tail: CURSOR_ZERO, head: old[2] }]);
     expect(await served(store, 'alice', 'hs1', ACTIVITY)).toEqual(network.liveOf('alice', [POSTS]));
@@ -434,7 +434,7 @@ describe('backfill', () => {
   it('reads pages of its own size, fetching and committing each page before the next', async () => {
     const { network, store, crawler, crawlerOf } = harness({ sliceLimit: 4 });
     network.addHomeserver('hs1').addUser('alice', 'hs1');
-    Array.from({ length: 10 }, (_, i) => network.putJson('alice', postPath((60 - i) * DAY_MS), { i }));
+    Array.from({ length: 10 }, (_, i) => network.putJson('alice', postPath((60 - i) * DAY_MS), { text: `${i}` }));
     network.putJson('alice', postPath(2 * DAY_MS), { text: 'recent' });
     await crawler.syncScope('alice');
 
@@ -460,7 +460,8 @@ describe('backfill', () => {
 
     // The restore check reads the newest event of the high-water author first.
     expect(limits).toEqual([1, 4, 4]);
-    const step = ['read', 'get', 'get', 'get', 'get', 'commit'];
+    // The slice commits as events alone, then its history's files land.
+    const step = ['read', 'commit', 'get', 'get', 'get', 'get', 'commit'];
     expect(log).toEqual(['read', ...step, ...step]);
     expect(await store.readCoverage({ author: 'alice', homeserver: 'hs1', group: ACTIVITY })).toHaveLength(1);
   });
@@ -476,10 +477,15 @@ describe('backfill', () => {
     const scope = { author: 'alice', homeserver: 'hs1', group: ACTIVITY };
 
     // The window starts at the newest old post, which lies outside the range: the first page reads it too.
-    expect(await crawler.backfill('alice', ACTIVITY, 2)).toEqual({ tail: old[0] - BigInt(1), pages: 2, events: 10 });
+    expect(await crawler.backfill('alice', ACTIVITY, 2)).toEqual({
+      tail: old[0] - BigInt(1),
+      pages: 2,
+      events: 10,
+      files: 10,
+    });
     expect(await store.readCoverage(scope)).toHaveLength(1);
     const reads = network.reads.length;
-    expect(await crawler.backfill('alice', ACTIVITY, 5)).toEqual({ tail: CURSOR_ZERO, pages: 1, events: 0 });
+    expect(await crawler.backfill('alice', ACTIVITY, 5)).toEqual({ tail: CURSOR_ZERO, pages: 1, events: 0, files: 0 });
     // The empty page, then alice's first event from the stream start: the lowest one read.
     expect(network.reads.slice(reads).map(({ reverse, limit, events }) => [reverse, limit, events.length])).toEqual([
       [true, 5, 0],
@@ -515,13 +521,13 @@ describe('backfill', () => {
     const tail = before[before.length - 1].tail;
     expect(tail).toBeGreaterThan(CURSOR_ZERO);
 
-    expect(await crawler.backfill('alice', ACTIVITY, 1)).toEqual({ tail, pages: 1, events: 0 });
+    expect(await crawler.backfill('alice', ACTIVITY, 1)).toEqual({ tail, pages: 1, events: 0, files: 0 });
     expect(await store.readCoverage(scope)).toEqual(before);
 
     answer = 'short';
     const short = await crawler.backfill('alice', ACTIVITY, 1);
     // Down to the lowest of the two events it read, no further.
-    expect(short).toEqual({ tail: tail - BigInt(2), pages: 1, events: 2 });
+    expect(short).toEqual({ tail: tail - BigInt(2), pages: 1, events: 2, files: 2 });
 
     answer = 'whole';
     expect((await crawler.backfill('alice', ACTIVITY, 10)).tail).toBe(CURSOR_ZERO);

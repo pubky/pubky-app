@@ -44,6 +44,7 @@ import { readForward } from './paging';
 import { foldEvents } from './run';
 import { isLogName, isMarkEvent, isVerifiable, sameMembers, scopeId, scopeOf, visitKey } from './store.helpers';
 import type { Continuation, HighWater, MarkVerdict, ScopeKey, StoreBatch, Visit } from './store.types';
+import { buildTimeTable, estimateMs } from './timeTable';
 import type { IndexFiles } from './transport.types';
 import { endedVisits, unservedScopes } from './visits';
 
@@ -114,6 +115,14 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   const lookups = new Map<string, Promise<string | null>>();
   /** Per homeserver, the epoch and time of the last restore check a `backfill` made, which the next steps share. */
   const backfillChecks = new Map<string, { epoch: Epoch; at: number }>();
+  /**
+   * From when a backfill fetches the history of a scope whose read stream ends at `tail`: the time the operation's clock
+   * places there, any time from the stream start, without coverage or without a clock.
+   */
+  const historyFrom = (ctx: OperationContext, homeserver: string, tail: Cursor | null): number | null =>
+    tail === null || tail === CURSOR_ZERO
+      ? null
+      : estimateMs(buildTimeTable(ctx.clocks.get(homeserver) ?? [], now()), tail);
   const listeners = new Set<(stats: CrawlerStats) => void>();
   const commitListeners = new Set<(change: StoreChange, filesLeft: boolean) => void>();
 
@@ -606,9 +615,11 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           const unresolved = frontier.length - [...served.values()].reduce((sum, users) => sum + users.length, 0);
           progressed('users', unresolved);
           progressed('window', unresolved);
+          // A nearer hop's reads go first at each homeserver: the feed shows the hop after the seed.
+          const atHop = { ...ctx, rank: hop };
           // The window read needs no link, so a feed's newest posts do not wait for the hop's whole graph.
           const window = eachHomeserver(served, (homeserver, users) =>
-            syncWindow(ctx, homeserver, users).finally(() => progressed('window', users.length)),
+            syncWindow(atHop, homeserver, users).finally(() => progressed('window', users.length)),
           );
           windows.push(
             window
@@ -625,7 +636,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
               }),
           );
           await eachHomeserver(served, (homeserver, users) =>
-            syncFull(ctx, homeserver, users).then(
+            syncFull(atHop, homeserver, users).then(
               () => progressed('users', users.length),
               (error: unknown) => {
                 progressed('users', users.length);
@@ -731,7 +742,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     if (group === undefined) throw new InvalidIndexInputError(`no windowed group ${groupId}`);
     const ctx = contextOf(signal);
     const homeserver = (await store.readUserHomeserver(author))?.homeserver ?? null;
-    if (homeserver === null) return { tail: null, pages: 0, events: 0 };
+    if (homeserver === null) return { tail: null, pages: 0, events: 0, files: 0 };
     const scope = { author, homeserver, group: group.id };
     // Like every read, under the epoch the restore check confirms, so a page read before a restore is never kept. A
     // step right after another shares its check: a restore found meanwhile moved the epoch, refusing what it read.
@@ -744,7 +755,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       ctx.checked.set(homeserver, Promise.resolve(true));
     }
     const { value } = await operation(ctx, async (op) => {
-      const step = { pages: 0, events: 0 };
+      const step = { pages: 0, events: 0, files: 0 };
       if (!(await ready(op, homeserver))) return step;
       const epoch = op.epochs.get(homeserver);
       if ((!fresh || op !== ctx) && epoch !== undefined) backfillChecks.set(homeserver, { epoch, at: now() });
@@ -753,11 +764,19 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           // Read each time: the last run may have joined a lower stored range, and reading resumes below it. Without
           // a range, as after a window that held none of the author's events, it starts at their newest event.
           const tail = topTailOf(await store.readCoverage(scope));
-          if (tail === CURSOR_ZERO) break;
-          const read = await readSlice(op, scope, group, tail);
-          // An empty newest slice: the author has no event in the group.
-          if (tail === null && read === 0) break;
-          step.events += read;
+          // Older records come newest first by their own time: the history stored above where the read stream ends,
+          // else the slice below it and the history that brings above its own end.
+          let tried = await fill.fetchHistory(op, scope, options.sliceLimit, historyFrom(op, homeserver, tail));
+          if (tried === 0) {
+            if (tail === CURSOR_ZERO) break;
+            const read = await readSlice(op, scope, group, tail);
+            // An empty newest slice: the author has no event in the group.
+            if (tail === null && read === 0) break;
+            step.events += read;
+            const below = topTailOf(await store.readCoverage(scope));
+            tried = await fill.fetchHistory(op, scope, options.sliceLimit, historyFrom(op, homeserver, below));
+          }
+          step.files += tried;
         }
         return true;
       });

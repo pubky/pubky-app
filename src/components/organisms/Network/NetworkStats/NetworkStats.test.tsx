@@ -62,6 +62,7 @@ const counts = (overrides: Partial<RecordCounts> = {}): RecordCounts => ({
   profiles: 0,
   files: 0,
   waiting: 0,
+  older: 0,
   tombstones: 0,
   estimatedBytes: 0,
   ...overrides,
