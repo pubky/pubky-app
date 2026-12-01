@@ -10,6 +10,7 @@ import { MobileHeader } from '@/molecules/MobileHeader/MobileHeader';
 import { ProfilePageFilterBar } from '@/molecules/ProfilePageFilterBar/ProfilePageFilterBar';
 import { ProfilePageLayoutWrapper } from '@/molecules/ProfilePageLayoutWrapper/ProfilePageLayoutWrapper';
 import { ProfilePageMobileMenu } from '@/molecules/ProfilePageMobileMenu/ProfilePageMobileMenu';
+import { NetworkProfileNote } from '../Network/NetworkProfileNote/NetworkProfileNote';
 import { ProfilePageHeader } from '../ProfilePageHeader/ProfilePageHeader';
 import { ProfilePageSidebar } from '../ProfilePageSidebar/ProfilePageSidebar';
 import { ProfilePageLayoutProps } from './ProfilePageLayout.types';
@@ -145,13 +146,16 @@ export function ProfilePageLayout({
       <ProfilePageLayoutWrapper>
         <Container overrideDefaults={true} className={profileHeaderWrapperClassName}>
           {!headerLoading && (
-            <ProfilePageHeader
-              profile={profile}
-              actions={headerActions}
-              isOwnProfile={isOwnProfile}
-              userId={userId}
-              stats={stats}
-            />
+            <>
+              <ProfilePageHeader
+                profile={profile}
+                actions={headerActions}
+                isOwnProfile={isOwnProfile}
+                userId={userId}
+                stats={stats}
+              />
+              <NetworkProfileNote user={userId} className="mt-4 lg:px-4" />
+            </>
           )}
         </Container>
 

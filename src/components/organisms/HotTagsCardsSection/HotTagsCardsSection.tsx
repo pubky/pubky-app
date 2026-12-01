@@ -10,6 +10,7 @@ import { HOT_TAGS_FEATURED_COUNT } from '@/config/tags';
 import { useBulkUserAvatars } from '@/hooks/useBulkUserAvatars/useBulkUserAvatars';
 import { useHotTags } from '@/hooks/useHotTags/useHotTags';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
+import { useLocalScopeHint } from '@/hooks/useLocalScopeHint/useLocalScopeHint';
 import { useMutedUsers } from '@/hooks/useMutedUsers/useMutedUsers';
 import { cn } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
@@ -78,12 +79,14 @@ export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
   const handleTagClick = (tagName: string) => {
     router.push(`${APP_ROUTES.SEARCH}?tags=${encodeURIComponent(tagName)}`);
   };
+  // The local index ranks the tags of the user's network, not everyone's
+  const title = useLocalScopeHint() ? 'Hot in your network' : 'Hot tags';
 
   if (error) {
     return (
       <Container overrideDefaults className={cn('flex w-full flex-col gap-2', className)}>
         <Heading level={5} size="lg" className="sr-only font-light text-muted-foreground lg:not-sr-only">
-          {'Hot tags'}
+          {title}
         </Heading>
         <Typography className="text-destructive">{'Failed to load tags'}</Typography>
       </Container>
@@ -94,7 +97,7 @@ export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
     return (
       <Container overrideDefaults className={cn('flex w-full flex-col gap-2', className)}>
         <Heading level={5} size="lg" className="sr-only font-light text-muted-foreground lg:not-sr-only">
-          {'Hot tags'}
+          {title}
         </Heading>
         <HotTagsCardsSectionSkeleton maxAvatars={maxAvatars} />
       </Container>
@@ -108,7 +111,7 @@ export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
       data-testid="hot-tags-cards-section"
     >
       <Heading level={5} size="lg" className="sr-only font-light text-muted-foreground lg:not-sr-only">
-        {'Hot tags'}
+        {title}
       </Heading>
       {featuredTags.length === 0 ? (
         <Typography className="font-light text-muted-foreground">{'No tags to show'}</Typography>

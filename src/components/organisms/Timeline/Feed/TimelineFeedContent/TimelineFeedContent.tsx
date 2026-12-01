@@ -10,6 +10,11 @@ import { COLLECTION_ITEMS_MAX_COUNT } from '@/config/posts';
 import { useApplyPendingFeedInsert } from '@/hooks/useApplyPendingFeedInsert/useApplyPendingFeedInsert';
 import { useCollectionStreamMembership } from '@/hooks/useCollectionStreamMembership/useCollectionStreamMembership';
 import type { FeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFeedLayoutResolution';
+import {
+  useLocalFeedEnd,
+  useLocalIndexFirstRead,
+  useResumeWhileFirstRead,
+} from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
 import { selectFirstSyncPending, useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexStatus';
 import { useMutedUsers } from '@/hooks/useMutedUsers/useMutedUsers';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh/usePullToRefresh';
@@ -19,9 +24,12 @@ import type { PostStreamId } from '@/models/stream/post/postStream.types';
 import { LocalIndexFeedEmpty } from '@/molecules/LocalIndexFeedEmpty/LocalIndexFeedEmpty';
 import { PullToRefreshIndicator } from '@/molecules/PullToRefreshIndicator/PullToRefreshIndicator';
 import { TimelineLoading } from '@/molecules/Timeline/TimelineLoading';
+import { NetworkFeedEnd } from '@/organisms/Network/NetworkFeedEnd/NetworkFeedEnd';
+import { NetworkFirstRun } from '@/organisms/Network/NetworkFirstRun/NetworkFirstRun';
 import type { TagsLayout } from '@/organisms/PostMain/PostMain.types';
 import { PostMainLayoutProvider } from '@/organisms/PostMain/PostMainLayoutContext';
 import { useAuthStore } from '@/stores/auth/auth.store';
+import { StreamSource } from '@/services/nexus/stream/posts/postStream.types';
 import { buildFeedKey } from '@/stores/feedOptimistic/feedOptimistic.types';
 import { TimelineCardsPosts } from '../../Posts/CardsPosts/CardsPosts';
 import { TimelinePosts } from '../../Posts/Posts';
@@ -110,7 +118,7 @@ export function TimelineFeedWithStream({
   const isVisitor = useAuthStore((state) => state.currentUserPubky === null);
 
   if (isVisitor && NETWORK_FEED_VARIANTS.has(variant) && hasLocalIndexSource() && !hasNexusSource()) {
-    return <LocalIndexFeedEmpty reason="signed-out" />;
+    return <LocalIndexFeedEmpty />;
   }
 
   if (!streamId) {
@@ -245,8 +253,34 @@ function TimelineFeedContent({
     firstSyncPendingRef.current = firstSyncPending;
     if (isHomeFeed && wasPending && !firstSyncPending && rawPostIds.length === 0) void refresh();
   }, [isHomeFeed, firstSyncPending, rawPostIds.length, refresh]);
-  const resolvedEmptyState =
-    emptyState ?? (isHomeFeed && firstSyncPending ? <LocalIndexFeedEmpty reason="first-sync" /> : undefined);
+  const resolvedEmptyState = emptyState ?? (isHomeFeed && firstSyncPending ? <NetworkFirstRun /> : undefined);
+
+  // A feed the local index answers says where it stands below its last post: older posts arriving with a first read,
+  // not loaded yet, or all there is. While a first read runs it asks again below its last post as the read proves
+  // more, and once more when the read ends.
+  const viewerPubky = useAuthStore((state) => state.currentUserPubky);
+  const authorPrefix = `${StreamSource.AUTHOR}:`;
+  const localAuthor = streamId.startsWith(authorPrefix) ? streamId.slice(authorPrefix.length) : null;
+  const localEnd = useLocalFeedEnd({
+    enabled: isHomeFeed ? viewerPubky !== null : variant === TIMELINE_FEED_VARIANT.PROFILE && localAuthor !== null,
+    author: isHomeFeed ? null : localAuthor,
+    atEnd: !hasMore && !feedDisplayLoading && !loadingMore,
+  });
+  const arriving = localEnd?.kind === 'arriving';
+  // Newer posts than the first page arrive too during a first read: Home shows them as they do.
+  const firstRead = useLocalIndexFirstRead();
+  const { resume } = stream;
+  useResumeWhileFirstRead(arriving, resume);
+  const arrivingRef = useRef(arriving);
+  useEffect(() => {
+    const wasArriving = arrivingRef.current;
+    arrivingRef.current = arriving;
+    if (wasArriving && !arriving && rawPostIds.length > 0) void resume();
+  }, [arriving, rawPostIds.length, resume]);
+  const endMessage =
+    localEnd === undefined ? undefined : localEnd === null ? null : (
+      <NetworkFeedEnd kind={localEnd.kind} scope={localEnd.scope} onLoadOlder={resume} />
+    );
 
   const orderedPostIds = [...new Set(rawPostIds)];
   // Membership supplies the complete local list. Muting remains a display filter,
@@ -359,6 +393,7 @@ function TimelineFeedContent({
             mutedUsersLoading={mutedUsersLoading}
             loading={displayLoading}
             prependPosts={prependPosts}
+            autoShow={isHomeFeed && firstRead}
           />
           {isCardsActive ? (
             <TimelineCardsPosts
@@ -369,6 +404,7 @@ function TimelineFeedContent({
               hasMore={hasMore}
               loadMore={loadMore}
               showEndMessage={showEndMessage}
+              endMessage={endMessage}
               emptyState={resolvedEmptyState}
               trailingSlot={trailingSlot}
             />
@@ -384,6 +420,7 @@ function TimelineFeedContent({
               trailingSlot={trailingSlot}
               hiddenItemsNotice={visualHiddenItemsNotice}
               showEndMessage={showEndMessage}
+              endMessage={endMessage}
               showUnavailablePosts={variant === TIMELINE_FEED_VARIANT.COLLECTION}
             />
           ) : (
@@ -397,6 +434,7 @@ function TimelineFeedContent({
               emptyState={resolvedEmptyState}
               trailingSlot={trailingSlot}
               showEndMessage={showEndMessage}
+              endMessage={endMessage}
             />
           )}
         </Container>

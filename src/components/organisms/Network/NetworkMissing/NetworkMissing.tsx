@@ -11,22 +11,9 @@ import type { MissingUser } from '@/libs/indexer';
 import { formatPublicKey } from '@/libs/utils/utils';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
 import { formatCount, formatRelative, shortKey } from '../network.format';
+import { missingReason } from '../network.state';
 
 const PAGE = 10;
-
-/** Why nothing of a person was read, in the words of someone who does not know what a relay is, mostly. */
-function reasonOf(missing: MissingUser, packetsUnverifiable: boolean): string {
-  switch (missing.reason) {
-    case 'noPacket':
-      return 'No record of where their data lives';
-    case 'lookupFailed':
-      return packetsUnverifiable ? 'This browser cannot check their record' : 'Their record could not be looked up';
-    case 'lookupRefused':
-      return 'The lookup relays asked to wait, tried again soon';
-    case 'homeserverFailing':
-      return 'Their homeserver is not answering';
-  }
-}
 
 function MissingRow({
   missing,
@@ -58,7 +45,7 @@ function MissingRow({
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="truncate text-sm font-semibold text-foreground">{shown}</span>
           <span className="truncate text-xs font-medium text-secondary-foreground" data-testid="network-missing-reason">
-            {reasonOf(missing, packetsUnverifiable)}
+            {missingReason(missing, packetsUnverifiable)}
           </span>
           <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <span className="shrink-0">{`Tried ${formatRelative(missing.triedAt, nowMs)}`}</span>

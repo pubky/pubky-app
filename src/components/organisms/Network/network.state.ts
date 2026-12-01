@@ -1,5 +1,5 @@
-import { type IndexState, indexState } from '@/libs/indexer';
-import type { IndexerStatus } from '@/services/indexer/indexer.types';
+import { type IndexState, indexState, type MissingUser } from '@/libs/indexer';
+import type { IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
 import { formatCount, formatRelative, plural } from './network.format';
 
 /** What the work running is reading, in the words a person reads: people, then their posts, then the tags. */
@@ -84,4 +84,80 @@ export function summaryFacts(state: IndexState, status: IndexerStatus, nowMs: nu
   const savedAt = status.savedIndex?.lastSavedAt ?? null;
   if (savedAt !== null) facts.push(`Saved to your storage ${formatRelative(savedAt, nowMs)}`);
   return facts.slice(0, 3);
+}
+
+/** Why nothing of a person was read, in the words of someone who does not know what a relay is, mostly. */
+export function missingReason(missing: MissingUser, packetsUnverifiable: boolean): string {
+  switch (missing.reason) {
+    case 'noPacket':
+      return 'No record of where their data lives';
+    case 'lookupFailed':
+      return packetsUnverifiable ? 'This browser cannot check their record' : 'Their record could not be looked up';
+    case 'lookupRefused':
+      return 'The lookup relays asked to wait, tried again soon';
+    case 'homeserverFailing':
+      return 'Their homeserver is not answering';
+  }
+}
+
+/** One stage of a first read: its word, how far it got, and whether it runs now. */
+export interface FirstRunStage {
+  label: StageView['label'];
+  done: number;
+  total: number;
+  active: boolean;
+}
+
+/** The three stages of a first read with the counts the crawl reports, the one running marked. */
+export function firstRunStages(status: IndexerStatus): FirstRunStage[] {
+  const { stage, users, window, files } = status.progress;
+  return [
+    { label: 'People', ...users, active: stage === 'users' },
+    { label: 'Posts', ...window, active: stage === 'window' },
+    { label: 'Tags', ...files, active: stage === 'files' },
+  ];
+}
+
+/** How a stage's count reads: nothing measured yet, or done of total, people for the first two. */
+export function stageCount({ label, done, total }: FirstRunStage): string {
+  if (total === 0) return 'Waiting';
+  return label === 'Tags'
+    ? `${formatCount(done)} of ${formatCount(total)}`
+    : `${formatCount(done)} of ${plural(total, 'person', 'people')}`;
+}
+
+/**
+ * The line a profile shows when the index cannot show all of a person: who could not be read and why, or who is read
+ * on demand from outside the network. `null` for a member it read, for the account's own profile, and while a first
+ * read may still reach them.
+ */
+export function profileNote(
+  facts: LocalUserFacts,
+  {
+    signedIn,
+    own,
+    firstRead,
+    nowMs,
+    packetsUnverifiable,
+  }: {
+    signedIn: boolean;
+    own: boolean;
+    firstRead: boolean;
+    nowMs: number;
+    packetsUnverifiable: boolean;
+  },
+): string | null {
+  if (own) return null;
+  if (facts.missing !== null) {
+    const reason = missingReason(facts.missing, packetsUnverifiable);
+    return facts.missing.reason === 'homeserverFailing' && facts.lastReadAt !== null
+      ? `${reason}. Last read ${formatRelative(facts.lastReadAt, nowMs)}`
+      : reason;
+  }
+  // Nothing loaded yet, or a member read: nothing to say.
+  if (facts.membership === null || facts.membership === 'member') return null;
+  if (!signedIn) return 'Read directly from their homeserver';
+  // Someone a first read has not reached yet may still turn out to be in the network.
+  if (firstRead) return null;
+  return 'Not in your network. Read directly from their homeserver';
 }

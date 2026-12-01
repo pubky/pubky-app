@@ -96,6 +96,7 @@ vi.mock('@/organisms/Timeline/Posts/Posts', () => {
       emptyState,
       trailingSlot,
       showEndMessage,
+      endMessage,
     }: {
       postIds: string[];
       loading: boolean;
@@ -107,6 +108,7 @@ vi.mock('@/organisms/Timeline/Posts/Posts', () => {
       emptyState?: ReactNode;
       trailingSlot?: ReactNode;
       showEndMessage?: boolean;
+      endMessage?: ReactNode;
     }) => (
       <div
         data-testid="timeline-posts"
@@ -120,6 +122,7 @@ vi.mock('@/organisms/Timeline/Posts/Posts', () => {
         <span data-testid="has-more">{hasMore.toString()}</span>
         {postIds.length === 0 ? emptyState : null}
         {trailingSlot}
+        {postIds.length > 0 && !hasMore ? endMessage : null}
       </div>
     ),
   };
@@ -238,6 +241,7 @@ const defaultPaginationResult = {
   hasMore: true,
   loadMore: mockLoadMore,
   refresh: mockRefresh,
+  resume: vi.fn(async () => {}),
   prependPosts: mockPrependPosts,
   prependOptimisticPosts: mockPrependOptimisticPosts,
   removePosts: mockRemovePosts,
@@ -1393,22 +1397,39 @@ describe('Visual layout variants', () => {
       expect(screen.getByTestId('timeline-posts')).toBeInTheDocument();
     });
 
-    it('says the network is loading on an empty Home during the first sync, and loads it again once done', () => {
+    it('says the network is being read on an empty Home during the first sync, and loads it again once done', () => {
       setSources('local');
       useAuthStore.setState({ currentUserPubky: asOpaque<Pubky>('viewer-pubky') });
       mockUseStreamPagination.mockReturnValue({ ...defaultPaginationResult, postIds: [], hasMore: false });
       mockIndexStatus.current = pendingStatus(true);
 
       const { rerender } = render(home);
-      expect(screen.getByRole('heading', { name: 'Loading your network' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Reading your network' })).toBeInTheDocument();
       expect(mockRefresh).not.toHaveBeenCalled();
 
       mockIndexStatus.current = pendingStatus(false);
       // A new element, or React keeps the first render and never reads the changed status.
       rerender(cloneElement(home));
 
-      expect(screen.queryByRole('heading', { name: 'Loading your network' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Reading your network' })).not.toBeInTheDocument();
       expect(mockRefresh).toHaveBeenCalledOnce();
+    });
+
+    it('says more posts arrive under a Home the first read has not filled, and asks again once it ends', () => {
+      setSources('local');
+      useAuthStore.setState({ currentUserPubky: asOpaque<Pubky>('viewer-pubky') });
+      const resume = vi.fn(async () => {});
+      mockUseStreamPagination.mockReturnValue({ ...defaultPaginationResult, hasMore: false, resume });
+      mockIndexStatus.current = pendingStatus(true);
+
+      const { rerender } = render(home);
+      expect(screen.getByTestId('network-feed-end')).toHaveTextContent('More posts arrive as your network is read');
+      expect(screen.queryByText("You've reached the end! 🎉")).not.toBeInTheDocument();
+
+      mockIndexStatus.current = runtimeStatusOf({ state: 'idle', firstSyncPending: false, asOf: 1 });
+      rerender(cloneElement(home));
+
+      expect(resume).toHaveBeenCalledOnce();
     });
 
     it('keeps the place of a Home already showing posts when the first sync ends', () => {
