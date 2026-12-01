@@ -14,7 +14,7 @@ import { PopoverPublicKey } from '@/molecules/PopoverPublicKey/PopoverPublicKey'
 
 export const EditProfileHeader = () => {
   const { currentUserPubky } = useCurrentUserProfile();
-  const { copyToClipboard } = useCopyToClipboard();
+  const { copyToClipboard } = useCopyToClipboard({ kind: 'pubky' });
   const displayPublicKey = formatPublicKey({
     key: currentUserPubky ?? '',
   });

@@ -14,7 +14,7 @@ import { useAuthStore } from '@/stores/auth/auth.store';
 export const CreateProfileHeader = () => {
   const authStore = useAuthStore();
   const pubky = authStore.selectCurrentUserPubky();
-  const { copyToClipboard } = useCopyToClipboard();
+  const { copyToClipboard } = useCopyToClipboard({ kind: 'pubky' });
   const displayPublicKey = formatPublicKey({
     key: pubky,
   });
