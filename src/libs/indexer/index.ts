@@ -22,7 +22,7 @@ export {
 export type { Cursor } from './indexer.types';
 export { decodeIndexFile, INDEX_FILE_VERSION } from './indexFile';
 export { createIndexSealer } from './indexSealer';
-export { type IndexState, indexState, type IndexStateInput, isReading } from './indexState';
+export { type IndexState, indexState, type IndexStateInput, isFirstRead, isReading, tagsMayGrow } from './indexState';
 export { createMemoryStore } from './memoryStore';
 export { type IndexEvent, type IndexEventKind, LOG_CAPACITY, type LogEntry } from './runtime.log';
 export type {

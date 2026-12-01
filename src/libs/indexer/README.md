@@ -36,8 +36,7 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 
 ## Model
 
-- **Cursor**: a homeserver's event sequence number (`bigint`, a decimal string on the wire). Cursors of two
-  homeservers never compare.
+- **Cursor**: a homeserver's event sequence number (`bigint`, decimal on the wire); two homeservers' never compare.
 - **Scope**: one author's paths of one **group** on one homeserver. A domain (`Domain`) names its groups, each with
   path prefixes and a history: `full` groups (a profile, follows) are read whole, from the stream start or on from
   their head; `window` groups (posts, tags) from the window on, older history only through `backfill`.
@@ -132,7 +131,8 @@ has no packet. A tab keeps for the session what it learned of homeservers (`home
 - `createIndexerRuntime({ transport, store, domain, now, schedule?, coordination?, options? })`: `IndexerRuntime`
   with `start(seed | null)`, `stop`, `pause`, `resume`, `refresh(users?)`, `retry(users)`, `ensureUser`,
   `ensureLeaf(leaf, kind?, at?)`, `backfill(author, group, pages, { force? })`, `setExcluded`, `onChange`, `status`,
-  `onStatus`, `homeservers`, `missing`, `log`, `onLog`, `diagnostics`; `indexState(status, { online })`, `isReading`.
+  `onStatus`, `homeservers`, `missing`, `log`, `onLog`, `diagnostics`; `indexState(status, { online })`, `isReading`,
+  `isFirstRead` (a first sync with no earlier one nor saved copy runs), `tagsMayGrow` (one does, or a fill is due).
 - `createIdbStore(name, options?)`, `createMemoryStore(options?)`: stores, given the domain's `groups` and `needsFile`;
   `storeName(prefix, account)`: an account's store name; `createBrowserCoordination(apis, name)`, `browserApis()`: tabs;
   `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256, off unless passed.
@@ -148,7 +148,7 @@ has no packet. A tab keeps for the session what it learned of homeservers (`home
 `ensureFile`, `stats`, `diagnostics`), the query errors `InvalidQueryError` and `UnavailableQueryError`,
 `SOCIAL_ACTIVITY`, `createSocialDomain`, `buildSocialView`, and the types `SocialStats` (`social.stats.ts`),
 `SocialChange`, `BackfillOutcome`, `NexusRequest`, `NexusResponse`, `MoreHint`, `SocialData`, `UserData`, `History`,
-`SocialView`, `AuthorRecords`, `SocialIndexerParams`.
+`SocialView`, `AuthorRecords`, `Membership`, `SocialIndexerParams`.
 
 `@/libs/indexer/social/legacy`: `legacySocialTree` (pass as `legacyTree` to read the tree every account wrote
 before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.

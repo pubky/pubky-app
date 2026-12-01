@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { type IndexState, indexState, isReading } from './indexState';
+import { type IndexState, indexState, isFirstRead, isReading, tagsMayGrow } from './indexState';
 import type { RuntimeStatus } from './runtime.types';
 
 const idle: RuntimeStatus = {
@@ -112,5 +112,20 @@ describe('indexState', () => {
     });
     expect(isReading(filling(3))).toBe(true);
     expect(isReading(filling(4))).toBe(false);
+  });
+
+  it('calls only a store’s first sync, with no saved copy loaded, a first read', () => {
+    expect(isFirstRead({ ...idle, ...first })).toBe(true);
+    expect(isFirstRead({ ...idle, firstSyncPending: true, asOf: 5 })).toBe(false);
+    expect(isFirstRead(idle)).toBe(false);
+  });
+
+  it('lets tags grow during a first read or while a fill runs or is due, and not after', () => {
+    expect(tagsMayGrow({ ...idle, ...first })).toBe(true);
+    expect(tagsMayGrow({ ...idle, bodiesPending: true })).toBe(true);
+    expect(tagsMayGrow({ ...idle, firstSyncPending: true, asOf: 5 })).toBe(false);
+    // Files that keep failing are missing, not arriving: the partial state says so.
+    expect(tagsMayGrow({ ...idle, bodiesFailing: ['hs2'] })).toBe(false);
+    expect(tagsMayGrow(idle)).toBe(false);
   });
 });

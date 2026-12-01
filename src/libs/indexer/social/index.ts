@@ -17,7 +17,7 @@ export type {
   SocialStatsSummary,
   VisitKindStats,
 } from './social.stats';
-export type { AuthorRecords, SocialData, UserData } from './social.types';
+export type { AuthorRecords, Membership, SocialData, UserData } from './social.types';
 export { buildSocialView, type History, type SocialView } from './social.view';
 export {
   type BackfillOutcome,

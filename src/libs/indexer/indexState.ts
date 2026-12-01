@@ -21,11 +21,22 @@ export interface IndexStateInput {
   online: boolean;
 }
 
+/**
+ * Whether the first sync of a store that knows no earlier one, nor any saved copy, still runs: every list the index
+ * answers may still grow downwards, as people are read further back, and nothing it lacks is proven absent.
+ */
+export const isFirstRead = (status: RuntimeStatus): boolean => status.firstSyncPending && status.asOf === null;
+
+/**
+ * Whether what stored records add, such as the tags on a post, may still grow: a first read runs, or a fill runs or is
+ * due. No path of a tag names its target, so this holds for the whole index or for no post at all.
+ */
+export const tagsMayGrow = (status: RuntimeStatus): boolean => isFirstRead(status) || status.bodiesPending;
+
 /** Whether this tab runs work a person waits on. */
 export function isReading(status: RuntimeStatus): boolean {
   const { stage, asked, files } = status.progress;
-  const first = status.firstSyncPending && status.asOf === null;
-  return first || asked || (stage === 'files' && files.done < files.total);
+  return isFirstRead(status) || asked || (stage === 'files' && files.done < files.total);
 }
 
 export function indexState(status: RuntimeStatus, { online }: IndexStateInput): IndexState {
