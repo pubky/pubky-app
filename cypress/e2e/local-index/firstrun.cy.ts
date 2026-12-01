@@ -39,6 +39,13 @@ const shootBoth = (name: string, shoot: () => void) => {
   cy.viewport(DESKTOP.width, DESKTOP.height);
 };
 
+// The window is not always the element that scrolls: center the end line wherever it sits
+const centerFeedEnd = () =>
+  cy
+    .get('[data-testid="network-feed-end"]')
+    .filter(':visible')
+    .then(($end) => $end[0].scrollIntoView({ block: 'center' }));
+
 const feedEnd = (kind: RegExp, options: Partial<Cypress.Timeoutable> = {}) =>
   cy
     .get('[data-testid="network-feed-end"]', options)
@@ -123,7 +130,7 @@ describe('local index: the first run and the inline lines', () => {
       .find('[data-testid="post-tag-count-arriving"]')
       .should('exist');
     cy.wait(PLACEHOLDER_FADE_MS);
-    shootBoth('firstrun-arriving', () => cy.scrollTo('bottom', { ensureScrollable: false }));
+    shootBoth('firstrun-arriving', centerFeedEnd);
     setChromeHidden(true);
     cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.viewerRoot).screenshot('tags-arriving-desktop');
     setChromeHidden(false);
@@ -141,7 +148,7 @@ describe('local index: the first run and the inline lines', () => {
     cy.get('[data-testid="network-tags-arriving"]', FIRST_SYNC_TIMEOUT).should('not.exist');
     cy.get('[data-testid="post-tag-count-arriving"]').should('not.exist');
     cy.get('[data-testid="network-feed-end"]').filter(':visible').screenshot('feed-end-desktop');
-    shootBoth('firstrun-end', () => cy.scrollTo('bottom', { ensureScrollable: false }));
+    shootBoth('firstrun-end', centerFeedEnd);
     logPhase('up to date');
 
     // A returning visit reads from the store: no first run, no flash of the empty state
