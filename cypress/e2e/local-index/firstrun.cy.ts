@@ -123,19 +123,14 @@ describe('local index: the first run and the inline lines', () => {
       .find('[data-testid="post-tag-count-arriving"]')
       .should('exist');
     cy.wait(PLACEHOLDER_FADE_MS);
-    shootBoth('firstrun-arriving', () =>
-      cy
-        .get('[data-testid="network-feed-end"]')
-        .filter(':visible')
-        .scrollIntoView({ offset: { top: -300, left: 0 } }),
-    );
+    shootBoth('firstrun-arriving', () => cy.scrollTo('bottom', { ensureScrollable: false }));
     setChromeHidden(true);
     cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.viewerRoot).screenshot('tags-arriving-desktop');
     setChromeHidden(false);
 
     // Everything let through: the posts of the people followed arrive without a reload, newer ones at the top while
     // the reader is there
-    cy.scrollTo('top');
+    cy.scrollTo('top', { ensureScrollable: false });
     setGate('open');
     logPhase('every read let through');
     cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.bobNote, FIRST_SYNC_TIMEOUT).should('exist');
@@ -145,13 +140,8 @@ describe('local index: the first run and the inline lines', () => {
     feedEnd(/^(everything|older)$/, FIRST_SYNC_TIMEOUT);
     cy.get('[data-testid="network-tags-arriving"]', FIRST_SYNC_TIMEOUT).should('not.exist');
     cy.get('[data-testid="post-tag-count-arriving"]').should('not.exist');
-    cy.get('[data-testid="network-feed-end"]').filter(':visible').scrollIntoView();
-    shootBoth('firstrun-end', () =>
-      cy
-        .get('[data-testid="network-feed-end"]')
-        .filter(':visible')
-        .scrollIntoView({ offset: { top: -300, left: 0 } }),
-    );
+    cy.get('[data-testid="network-feed-end"]').filter(':visible').screenshot('feed-end-desktop');
+    shootBoth('firstrun-end', () => cy.scrollTo('bottom', { ensureScrollable: false }));
     logPhase('up to date');
 
     // A returning visit reads from the store: no first run, no flash of the empty state
@@ -176,7 +166,7 @@ describe('local index: the first run and the inline lines', () => {
     cy.get('[data-testid="network-profile-note"]', FIRST_SYNC_TIMEOUT)
       .filter(':visible')
       .should('have.text', 'Not in your network. Read directly from their homeserver');
-    shootBoth('profile-outside', () => cy.scrollTo('top'));
+    shootBoth('profile-outside', () => cy.scrollTo('top', { ensureScrollable: false }));
 
     // Search says what it searches
     goToHomePage();
