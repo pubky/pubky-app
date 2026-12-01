@@ -17,7 +17,8 @@ import {
 const SECTIONS = ['Depth', 'What is stored', 'People', 'Homeservers', 'Feeds', 'On demand', 'Saved copy', 'Activity'];
 
 const VIEWPORTS = [
-  { name: 'desktop', width: 1440, height: 900 },
+  // Cypress's Chrome window is 1280 wide; a wider viewport is cut off at its right edge in page screenshots
+  { name: 'desktop', width: 1280, height: 900 },
   { name: 'phone', width: 390, height: 844 },
 ] as const;
 
