@@ -266,15 +266,19 @@ const xPostRead = vi.hoisted(() => ({
   prefetched: [] as string[],
   post: null as import('@/pipes/x-post/x-post').TXPost | null,
   pending: false,
+  ids: [] as (string | null)[],
 }));
 vi.mock('@/hooks/useXPost/useXPost', () => ({
   prefetchXPost: (link: string) => xPostRead.prefetched.push(link),
-  useXPost: (id: string | null) =>
-    id ? { post: xPostRead.post, pending: xPostRead.pending } : { post: null, pending: false },
+  useXPost: (id: string | null) => {
+    xPostRead.ids.push(id);
+    return id ? { post: xPostRead.post, pending: xPostRead.pending } : { post: null, pending: false };
+  },
 }));
 beforeEach(() => {
   xPostRead.post = null;
   xPostRead.pending = false;
+  xPostRead.ids = [];
 });
 
 describe('ResourceDetails', () => {
@@ -754,33 +758,7 @@ describe('ResourceDetails', () => {
   describe('an X post', () => {
     beforeEach(() => mockGroup.mockReturnValue(settled(null)));
 
-    describe('read by the app’s server', () => {
-      const SERVER_POST = {
-        id: '1234567890',
-        text: 'Read by the app',
-        authorName: 'Some One',
-        handle: 'someone',
-        published: null,
-        image: null,
-        images: [],
-        hasVideo: false,
-        video: null as string | null,
-        videoAspect: null,
-      };
-
-      it('holds the skeleton for a card without its text while the post is read, then shows the post', () => {
-        read = settled({ ...X_POST, name: null, description: null, status: 'pending' });
-        xPostRead.pending = true;
-        const { rerender } = renderDetails(X_URL);
-        expect(screen.getByTestId('resource-card-skeleton')).toBeInTheDocument();
-        expect(screen.queryByTestId('show-embed')).toBeNull();
-
-        xPostRead.pending = false;
-        xPostRead.post = SERVER_POST;
-        rerender(<ResourceDetails uri={X_URL} read={read} onRetry={onRetry} replies={pageReplies()} />);
-        expect(screen.getByTestId('resource-card-post')).toHaveTextContent('Read by the app');
-      });
-
+    describe('one Pinakes cannot tell', () => {
       it('draws an X post neither Pinakes nor the app’s server could tell as the press inside its card, no pill', () => {
         // The card of the link's shape alone ("Post on x.com"): no text of the post, no author.
         read = settled({ ...X_POST, name: 'Post on x.com', description: null, facts: {} });
@@ -799,19 +777,14 @@ describe('ResourceDetails', () => {
         expect(screen.getByTestId('post-press')).toBeInTheDocument();
       });
 
-      it('shows an X link Pinakes has no card for as the post, its video playing in the app’s player from Play', () => {
+      it('shows an X link Pinakes has no card for as its own preview: the app’s server reads no post', () => {
         read = settled(null);
-        xPostRead.post = { ...SERVER_POST, hasVideo: true, video: 'https://video.twimg.com/a.mp4' };
         renderDetails(X_URL);
 
         const unknown = screen.getByTestId('resource-unknown');
-        expect(within(unknown).getByTestId('resource-card-post')).toHaveTextContent('Read by the app');
-        expect(document.querySelector('video')).toBeNull();
-        fireEvent.click(within(unknown).getByRole('button', { name: 'Play on x.com' }));
-        expect(within(unknown).getByTestId('x-post-video')).toHaveAttribute(
-          'data-src',
-          'https://video.twimg.com/a.mp4',
-        );
+        expect(within(unknown).queryByTestId('resource-card-post')).toBeNull();
+        expect(within(unknown).getByTestId('resource-link-card')).toBeInTheDocument();
+        expect(xPostRead.ids.every((id) => id === null)).toBe(true);
       });
     });
 
@@ -820,6 +793,8 @@ describe('ResourceDetails', () => {
       renderDetails(X_URL);
 
       const post = screen.getByTestId('resource-card-post');
+      // A card without `post`: the app's post look, as before.
+      expect(post).not.toHaveAttribute('data-network');
       expect(within(post).getByTestId('resource-card-post-author')).toHaveTextContent('Joe Nakamoto@joenakamoto');
       // The page's heading, not a link to the page itself.
       expect(within(post).getByRole('heading', { level: 2 })).toHaveTextContent(X_POST.description!);
@@ -828,6 +803,36 @@ describe('ResourceDetails', () => {
       // Who wrote it and when are not said again under Details.
       expect(screen.queryByTestId('resource-facts')?.textContent ?? '').not.toMatch(/joenakamoto|Nov 9, 2026/);
       expect(screen.queryByTestId('show-embed')).toBeNull();
+      expect(screen.queryByTestId('twitter-tweet')).toBeNull();
+      // While its link preview, which may name a video, is read, the pill's place is held, invisible.
+      expect(within(screen.getByTestId('resource-actions')).getByTestId('show-embed-placeholder')).toHaveClass(
+        'invisible',
+      );
+      expectNoThirdPartyLoads();
+    });
+
+    it('shows an X post from Pinakes’ `post` in X’s look at once, its links leading to X only', () => {
+      read = settled({
+        ...X_POST_WITH_ALSO_ON,
+        post: {
+          network: 'x',
+          url: X_URL,
+          author: { name: 'Joe Nakamoto', handle: 'joenakamoto' },
+          text: X_POST.description,
+          published: '2026-11-09T12:00:00.000Z',
+        },
+      });
+      renderDetails(X_URL);
+
+      const post = screen.getByTestId('resource-card-post');
+      expect(post).toHaveAttribute('data-network', 'x');
+      expect(within(post).getByTestId('resource-card-post-author')).toHaveTextContent('Joe Nakamoto@joenakamoto');
+      expect(within(post).getByRole('heading', { level: 2 })).toHaveTextContent(X_POST.description!);
+      for (const link of within(post).getAllByRole('link'))
+        expect(link.getAttribute('href')).toMatch(/^https:\/\/(help\.)?x\.com\//);
+      expect(screen.queryByTestId('show-embed')).toBeNull();
+      // A video in X's look plays from its still: no pill, and no place held for one.
+      expect(screen.queryByTestId('show-embed-placeholder')).toBeNull();
       expect(screen.queryByTestId('twitter-tweet')).toBeNull();
       expectNoThirdPartyLoads();
     });

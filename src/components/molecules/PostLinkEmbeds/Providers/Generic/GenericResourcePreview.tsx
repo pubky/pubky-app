@@ -143,9 +143,14 @@ function ResourcePreview({
   const isReading = isLoading || Boolean(isResolving);
   const isSlow = useSlowRead(lookupUrl, isReading, PINAKES_SLOW_READ_MS);
   // Embed or card, with the switch; in a post being written a player previews (`preview`).
-  const { embed, switcher, player } = useCardPlayer(card && !hasNothingToShow(card) ? card : null, url, actionSurface, {
-    preview: isPreview,
-  });
+  const { embed, switcher, player, renderPostEmbed } = useCardPlayer(
+    card && !hasNothingToShow(card) ? card : null,
+    url,
+    actionSurface,
+    {
+      preview: isPreview,
+    },
+  );
 
   // A URI that is not web (`isbn:…`) has no preview of its own to read.
   if (!lookupUrl) return getHttpUrl(url) ? <GenericPreview url={url} /> : null;
@@ -197,8 +202,9 @@ function ResourcePreview({
       isOnScreen={isOnScreen}
       headerControl={switcher}
       player={player}
-      // A social post shows as a post, from its card's data.
+      // A social post shows as a post, from its card's data; its own frame where its video cannot play here.
       asPost
+      renderPostEmbed={renderPostEmbed}
     />
   );
 }

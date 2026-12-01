@@ -15,10 +15,14 @@ import {
 import { ResourceCard } from '@/molecules/ResourceCard/ResourceCard';
 import { getResourceLinks } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceEmbedFrame } from '@/molecules/ResourceCard/ResourceEmbedFrame';
-import { hasPostVideo, showsPostFromCard } from '@/molecules/ResourceCard/ResourcePost';
+import {
+  getResourcePost,
+  hasNetworkLook,
+  hasPostVideo,
+  showsPostFromCard,
+} from '@/molecules/ResourceCard/ResourcePost';
 import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { usePostPreviewImage } from '@/molecules/ResourceCard/usePostPreviewImage';
-import { useXPostCard } from '@/molecules/ResourceCard/useXPostCard';
 import { XPostPlayer } from '@/molecules/ResourceCard/XPostVideo';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
 import { getCategoryPlayers, isPlayable, PlayerCategory } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
@@ -143,9 +147,8 @@ interface EmbedOnPressProps {
  * with no footer of its own (the link is the post's text, not its resource): a video's player drawn
  * by the app until a press loads it in place, or the post's embed loading inside the card on a
  * press. Without one (Pinakes unset, no card, a failed or slow read): the link's own preview as a
- * card (`NativeEmbedLinkCard`), the platform's embed loading inside it on its Play. An X post the
- * card cannot tell (none, or no text) is read by the app's own server (`useXPostCard`) and shows as
- * a post. Nothing loads from the platform before the press.
+ * card (`NativeEmbedLinkCard`), the platform's embed loading inside it on its Play. Nothing loads
+ * from the platform before the press.
  */
 function EmbedOnPress(props: EmbedOnPressProps) {
   // The default margin: the box counts as near 200px before it scrolls in.
@@ -169,29 +172,27 @@ function EmbedOnPress(props: EmbedOnPressProps) {
 
 function EmbedOnPressChoice({ isOnScreen, ...props }: EmbedOnPressProps & { isOnScreen: boolean }) {
   // The box is near the screen (it is only mounted then): a link Pinakes does not know is read now.
-  // With Pinakes unset nothing is asked of it; an X post is still read by the app's server.
+  // With Pinakes unset nothing is asked of it.
   const { data, isLoading, isResolving } = usePinakesCard(
     isPinakesConfigured() ? props.link : null,
     props.isComposing ? { resolve: true } : { recheck: isOnScreen, resolveOnView: true },
   );
-  // An X post Pinakes' card cannot tell (none, or no text) is read by the app's own server as soon as the
-  // card read has answered, without waiting for Pinakes to read the link (also with Pinakes unset).
-  const xPost = useXPostCard(getNativeEmbedCard(data), props.link, props.kind === 'post' && !isLoading);
-  const isReading = isLoading || xPost.pending || (Boolean(isResolving) && !xPost.card);
+  const card = getNativeEmbedCard(data);
+  const isReading = isLoading || (Boolean(isResolving) && !card);
   const isSlow = useSlowRead(props.link, isReading, PINAKES_SLOW_READ_MS);
   // The embed opened before a card was read: a card read later keeps the embed that plays.
   const [openedWithoutCard, setOpenedWithoutCard] = useState(false);
   if (isReading && !isSlow) return <ResourceCardSkeleton />;
-  const { card } = xPost;
   if (!card || openedWithoutCard) return <NativeEmbedLinkCard {...props} onOpen={setOpenedWithoutCard} />;
-  return <EmbedOnPressCard {...props} card={card} imageUrl={xPost.imageUrl} />;
+  return <EmbedOnPressCard {...props} card={card} />;
 }
 
 /**
  * A text link's card (`EmbedOnPress`): a video the card player plays (`isPlayable`) shows its player as
  * the app draws it (`useCardPlayer`'s `embed`) in the resource frame, its switch in the header, the
- * service's player loading in its place on a press; an X post the card
- * tells from its own data shows as a post at once (`ResourcePost`); one it cannot tell has the press
+ * service's player loading in its place on a press; a post the card
+ * tells from its own data shows as a post at once, in its network's look (`ResourcePost`), a video in it
+ * playing on the press on its still; one it cannot tell has the press
  * inside the card (`ResourcePostPress`), the post loading in its place, Close beside it; an X post with
  * a video, or a video it cannot play, has the pill (Play on <site>) there, the platform's embed loading
  * inside the card, which stays; the pill closes what it opened.
@@ -202,8 +203,7 @@ function EmbedOnPressCard({
   isComposing = false,
   renderEmbed,
   card,
-  imageUrl,
-}: EmbedOnPressProps & { card: TPinakesResourceDetail; imageUrl?: string | null }) {
+}: EmbedOnPressProps & { card: TPinakesResourceDetail }) {
   const [isOpen, setIsOpen] = useState(false);
   const navigable = useIsPostPreviewNavigable();
   const surface = useResourceSurface() === 'card' ? 'default' : undefined;
@@ -215,8 +215,8 @@ function EmbedOnPressCard({
     preview: isComposing || !navigable,
     previewImage: postPreview.image,
   });
-  // A post the card tells from its own data shows at once, as a post: nothing to press, nothing from
-  // its site. While its link preview, which may name a video, is read, the pill's place is held.
+  // A post the card tells from its own data shows at once, as a post: nothing from its site before a
+  // press (a video in it plays on the press on its still).
   const isPostFromCard = kind === 'post' && showsPostFromCard(card, postPreview.image);
   // A post the card cannot tell, without a video: no pill; the press inside the card loads the post in
   // its place (`ResourcePostPress`).
@@ -241,8 +241,9 @@ function EmbedOnPressCard({
       />
     );
   const placeholder =
-    // Only where the pill could come: not beside a card player's own controls.
-    isPostFromCard && postPreview.pending && !player.switcher ? (
+    // Only where the pill could come: not beside a card player's own controls, nor for a post in its
+    // network's look (a video in it plays from its still).
+    isPostFromCard && postPreview.pending && !player.switcher && !hasNetworkLook(getResourcePost(card)) ? (
       <PlayOnPillPlaceholder uri={link} surface={surface} />
     ) : undefined;
   if (player.embed) {
@@ -278,9 +279,9 @@ function EmbedOnPressCard({
           embed
         )
       }
-      // A post shows from the card's data, text and image at once; a video in it keeps its press.
+      // A post shows from the card's data in its network's look at once; a video in it plays on its press.
       asPost
-      imageUrl={imageUrl}
+      renderPostEmbed={renderEmbed}
     />
   );
 }

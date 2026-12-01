@@ -238,6 +238,86 @@ export interface TPinakesOccurrenceKey {
   status: string;
 }
 
+/** Who wrote a social post (`TPinakesPost.author`). */
+export interface TPinakesPostAuthor {
+  name?: string | null;
+  /** The handle, without `@` on most networks (`joenakamoto`, `bsky.app`, `Gargron@mastodon.social`). */
+  handle?: string | null;
+  /** The author's picture; an image the app shows only through its image route. */
+  avatar?: string | null;
+  /** Whether the network marks the author as verified; `null` when it does not say (Mastodon). */
+  verified?: boolean | null;
+  /** Which mark: X `blue`, `business` or `government`, Bluesky `verifier`; absent when unknown. */
+  verified_type?: string | null;
+  /** X draws an organisation's picture as a rounded square (`square`), others round (`circle`). */
+  avatar_shape?: string | null;
+  /** The author's profile page. */
+  url?: string | null;
+}
+
+/** A link, mention or hashtag in a post's text (`TPinakesPost.entities`): UTF-16 offsets into `text`. */
+export interface TPinakesPostEntity {
+  /** `url`, `mention` or `hashtag`, or a value added after this client was written. */
+  kind: string;
+  start: number;
+  end: number;
+  href?: string | null;
+}
+
+/** A photo, video or GIF of a post (`TPinakesPost.media`). */
+export interface TPinakesPostMedia {
+  /** `photo`, `video` or `gif`, or a value added after this client was written. */
+  kind: string;
+  /** The photo, or a video's still when it has no `poster`. */
+  url?: string | null;
+  width?: number | null;
+  height?: number | null;
+  alt?: string | null;
+  /** A video's still. */
+  poster?: string | null;
+  /** A video's file, played only after the viewer's press. */
+  video_url?: string | null;
+  /** `video/mp4`, or `application/x-mpegURL` (an HLS playlist: Bluesky's). */
+  video_type?: string | null;
+}
+
+/** A post's counts as Pinakes last read them (`TPinakesPost.counts`). */
+export interface TPinakesPostCounts {
+  likes?: number | null;
+  replies?: number | null;
+  reposts?: number | null;
+  /** When they were read. RFC 3339. */
+  read_at?: string | null;
+}
+
+/**
+ * A social post as its network shows it (`SocialMediaPosting` cards and their subtypes), for drawing
+ * it in its network's own look; `null` when the card has no post data (blocked, private, deleted),
+ * absent from an older Pinakes, which the app then draws from the card's own fields.
+ */
+export interface TPinakesPost {
+  /** `x`, `mastodon`, `bluesky`, `instagram`, `threads`, ... (lower case), or a value added later. */
+  network: string;
+  /** The post's canonical link. */
+  url?: string | null;
+  author?: TPinakesPostAuthor | null;
+  /** The text as plain text, line breaks kept. */
+  text?: string | null;
+  entities?: TPinakesPostEntity[] | null;
+  /** When it was posted. RFC 3339 with a time. */
+  published?: string | null;
+  media?: TPinakesPostMedia[] | null;
+  /** The post it quotes (itself without a quoted post). */
+  quoted?: TPinakesPost | null;
+  counts?: TPinakesPostCounts | null;
+  /** The text's language (BCP 47). */
+  language?: string | null;
+  /** A Mastodon content warning: shown, the text and media only after a press. */
+  content_warning?: string | null;
+  /** The media is marked sensitive: hidden until a press. Absent when not. */
+  sensitive?: boolean | null;
+}
+
 /** `Card`: the one card every route returns for a resource or a calendar occurrence. */
 export interface TPinakesCard {
   /** Pinakes's own resource ID (32 lowercase hex). Join with Nexus by URI, never by this ID. */
@@ -273,6 +353,11 @@ export interface TPinakesCard {
    * link (`resourcePlayer.utils`).
    */
   embed?: TPinakesEmbed | null;
+  /**
+   * A social post's own parts (author with picture, text, media, quoted post, counts) for drawing it
+   * in its network's look; `null` without post data, absent from an older Pinakes.
+   */
+  post?: TPinakesPost | null;
   open_in: TPinakesOpenIn[];
   /** On a calendar occurrence only: which feed instance the card is. */
   occurrence?: TPinakesOccurrenceKey | null;

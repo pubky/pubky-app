@@ -18,10 +18,14 @@ import {
   getResourceTarget,
 } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceEmbedFrame } from '@/molecules/ResourceCard/ResourceEmbedFrame';
-import { hasPostVideo, showsPostFromCard } from '@/molecules/ResourceCard/ResourcePost';
+import {
+  getResourcePost,
+  hasNetworkLook,
+  hasPostVideo,
+  showsPostFromCard,
+} from '@/molecules/ResourceCard/ResourcePost';
 import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { usePostPreviewImage } from '@/molecules/ResourceCard/usePostPreviewImage';
-import { useXPostCard } from '@/molecules/ResourceCard/useXPostCard';
 import { XPostPlayer } from '@/molecules/ResourceCard/XPostVideo';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
 import {
@@ -149,11 +153,8 @@ function NativeEmbedChoice({
   // In the composer a link Pinakes did not know is being read (`resolve`), and a post just published
   // waits for that read too, as does any link read on view: wait for it, so no platform embed loads only
   // to give way to the card.
-  // An X post Pinakes' card cannot tell (none, or no text) is read by the app's own server as soon as the
-  // card read has answered, without waiting for Pinakes to read the link.
   const pinakesCard = getNativeEmbedCard(data);
-  const xPost = useXPostCard(pinakesCard, url, kind === 'post' && !isLoading);
-  const isReading = isLoading || xPost.pending || (Boolean(isResolving) && !xPost.card);
+  const isReading = isLoading || (Boolean(isResolving) && !pinakesCard);
   const isSlow = useSlowRead(url, isReading, PINAKES_SLOW_READ_MS);
   const [failed, setFailed] = useState(false);
   const [isPostOpen, setIsPostOpen] = useState(false);
@@ -164,7 +165,7 @@ function NativeEmbedChoice({
   // A post being written (the composer, the Reply and Repost dialogs) previews the resource.
   const isPreview = isComposing || !navigable;
 
-  const card = xPost.card;
+  const card = pinakesCard;
   const alsoOn = pinakesCard ? getMenuAlsoOn(pinakesCard, url) : null;
   const videoProvider = kind === 'video' ? getPlayerTarget(url)?.provider : undefined;
   // The Players of its kind (`getPlayerCategory`: by the card's type, else Video for a video, else Music).
@@ -199,9 +200,8 @@ function NativeEmbedChoice({
   // Without a card, the player's name ("YouTube") as the card gives it, else the host ("x.com").
   const siteName = card ? getResourceLinks(card, url).siteName : (getPlayerTarget(url)?.name ?? getLinkHost(url));
 
-  // A post our card can tell from its own data (author, text, date) shows at once, as a post, with
-  // nothing asked from its site: no Show on. While its link preview, which may name a video, is read,
-  // the pill's place is held.
+  // A post our card can tell from its own data (author, text, date) shows at once, as a post in its
+  // network's look, with nothing asked from its site: no Show on (a video in it plays on its still's press).
   const isPostFromCard = kind === 'post' && showsCard && showsPostFromCard(card, postPreview.image);
   // An X post on our card: the card player's pill (`PlayOnPill`) shows the post's embed inside the
   // card when the post holds a video; without one, the press inside the card (`pressInCard`). The pill
@@ -218,8 +218,13 @@ function NativeEmbedChoice({
     card !== null &&
     !hasPostVideo(card, postPreview.image);
   const showPost =
-    // Only where the pill could come: never in the composer, nor once X could not show the post.
-    isPostFromCard && postPreview.pending && !isComposing && !failed ? (
+    // Only where the pill could come: never in the composer, nor once X could not show the post, nor for a
+    // post in its network's look (a video in it plays from its still).
+    isPostFromCard &&
+    postPreview.pending &&
+    !(card && hasNetworkLook(getResourcePost(card))) &&
+    !isComposing &&
+    !failed ? (
       <PlayOnPillPlaceholder uri={url} surface={actionSurface} />
     ) : showsCard && !hasCardPlayer && !isComposing && !failed && !isPostFromCard && !pressInCard ? (
       <PlayOnPill
@@ -254,7 +259,6 @@ function NativeEmbedChoice({
 
   // The link to act on (`getResourceTarget`: the link as written, folded), card or not; the card's link
   // and its other spellings read along.
-  // The footer is Pinakes' card's, also under a post the app's server read.
   const target = getResourceTarget(pinakesCard, url);
   const actions = (
     <ResourceActions
@@ -333,9 +337,9 @@ function NativeEmbedChoice({
           postEmbed
         )
       }
-      // A post shows from the card's data, text and image at once; a video in it keeps its press.
+      // A post shows from the card's data in its network's look at once; a video in it plays on its press.
       asPost
-      imageUrl={xPost.imageUrl}
+      renderPostEmbed={() => (loadsEmbed ? renderEmbed({ onError: onEmbedError, autoplay: true }) : null)}
     />
   );
 }

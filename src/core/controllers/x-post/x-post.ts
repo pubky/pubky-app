@@ -14,8 +14,8 @@ export type TXPostControllerResult =
     };
 
 /**
- * Controller for X posts read by the app's server (`/api/x-post`), so a viewer's browser shows an X post
- * a Pinakes card cannot tell without asking X.
+ * Controller for X posts' videos read by the app's server (`/api/x-post`), so the app's player plays an
+ * X post's video Pinakes' card names no file for without the viewer's browser asking X before the press.
  */
 export class XPostController {
   private constructor() {}

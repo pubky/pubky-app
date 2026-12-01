@@ -34,7 +34,8 @@ describe('XPostApplication', () => {
     await XPostApplication.fetchPost('20');
 
     expect(first).toEqual(second);
-    expect(first).toMatchObject({ id: '20', text: 'hello', images: [PHOTO] });
+    // Only the video's parts: the post's text, author and photos are Pinakes' card's.
+    expect(first).toEqual({ id: '20', hasVideo: false, video: null, videoAspect: null });
     expect(NextJsXPostService.fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -70,19 +71,5 @@ describe('XPostApplication', () => {
 
     await expect(XPostApplication.fetchPost('999')).resolves.toBe(X_POST_BUSY);
     expect(NextJsXPostService.fetch).toHaveBeenCalledTimes(X_POST_BURST);
-  });
-
-  it('tells whether the post carries an image, by its exact address', async () => {
-    vi.mocked(NextJsXPostService.fetch).mockResolvedValue(tweet());
-
-    await expect(XPostApplication.carriesImage('20', PHOTO)).resolves.toBe(true);
-    await expect(XPostApplication.carriesImage('20', 'https://pbs.twimg.com/media/other.jpg')).resolves.toBe(false);
-  });
-
-  it('carries no image for a post X has none of, and passes busy on', async () => {
-    vi.mocked(NextJsXPostService.fetch).mockResolvedValueOnce(null).mockResolvedValueOnce(X_POST_FAILED);
-
-    await expect(XPostApplication.carriesImage('30', PHOTO)).resolves.toBe(false);
-    await expect(XPostApplication.carriesImage('31', PHOTO)).resolves.toBe(X_POST_UNAVAILABLE);
   });
 });

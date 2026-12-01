@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { CircleAlert, Link2Off, RotateCw } from 'lucide-react';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -37,9 +37,13 @@ import {
 import { ResourceFileCard } from '@/molecules/ResourceCard/ResourceFileCard';
 import { FILE_TAGS_LABEL, FILE_TYPE_LABEL } from '@/molecules/ResourceCard/ResourceFileCard.utils';
 import { ResourceLinkCard } from '@/molecules/ResourceCard/ResourceLinkCard';
-import { hasPostVideo, showsPostFromCard } from '@/molecules/ResourceCard/ResourcePost';
+import {
+  getResourcePost,
+  hasNetworkLook,
+  hasPostVideo,
+  showsPostFromCard,
+} from '@/molecules/ResourceCard/ResourcePost';
 import { usePostPreviewImage } from '@/molecules/ResourceCard/usePostPreviewImage';
-import { useXPostCard } from '@/molecules/ResourceCard/useXPostCard';
 import { XPostPlayer } from '@/molecules/ResourceCard/XPostVideo';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
 import { PlayOnPill, PlayOnPillPlaceholder } from '@/molecules/ResourcePlayer/ResourcePlayerControls';
@@ -236,12 +240,8 @@ function ResourceKnown({
   const otherTags = mergeOtherLinkTags(otherLinkTags.reads);
   // A series date's feed (its group, read above): the footer's tags switch between this date and all dates
   const { feed } = useEventFeed(getResourceFamily(card) === ResourceFamily.EVENT ? card : null);
-  // An X post the card cannot tell (no text: unread, pending, failed) is read by the app's own server
-  // and shows as a post, as in a post (`useXPostCard`).
-  const xPost = useXPostCard(card, uri, true);
-  const shownCard = xPost.card ?? card;
   // An X post as a post from its card, X's own embed behind its press, as in a post (`usePostEmbed`).
-  const postEmbed = usePostEmbed(shownCard, uri);
+  const postEmbed = usePostEmbed(card, uri);
   // Embed or card, as in a post (`useCardPlayer`): the page's own link's player (drawn until a press)
   // in place of the card's image and text, a generic link's card; the switch in the large card's
   // header. An X post's press, or its Show on, is its only source; once X cannot show it, its card is
@@ -254,6 +254,7 @@ function ResourceKnown({
     switcher,
     showsPlayer,
     player: postPress,
+    renderPostEmbed: postFrame,
   } = useCardPlayer(showsPost ? null : card, uri, 'default', {
     previewImage: postEmbed?.postImage,
   });
@@ -275,25 +276,17 @@ function ResourceKnown({
       isOtherTagListLoading={(Boolean(card.group) && isGroupLoading) || otherLinkTags.isLoading}
       labels={card.labels}
       eventFeed={feed}
-      playOn={xPost.pending ? undefined : postEmbed?.showPost}
+      playOn={postEmbed?.showPost}
       size="large"
       replyCount={replies.replyCount}
       onReplySubmitted={replies.addReply}
       {...dialogs}
     />
   );
-  // An X post its card cannot tell is read by the app's server: the skeleton holds the place meanwhile.
-  if (xPost.pending) {
-    return (
-      <Container as="section" data-testid="resource-loading" aria-busy="true" aria-label="Loading post">
-        <ResourceCardSkeleton withActions size="large" link={uri} actions={actions} />
-      </Container>
-    );
-  }
   return (
     <Container overrideDefaults data-testid="resource-details" className="min-w-0">
       <ResourceCard
-        card={ownPlayerAside ? { ...card, stream: null, episodes: null } : shownCard}
+        card={ownPlayerAside ? { ...card, stream: null, episodes: null } : card}
         size="large"
         actions={actions}
         renderBody={
@@ -317,7 +310,7 @@ function ResourceKnown({
         // tell (its press).
         player={postEmbed?.inCard ? postEmbed.embedInCard : postPress}
         asPost
-        imageUrl={xPost.imageUrl}
+        renderPostEmbed={postEmbed?.renderPostEmbed ?? postFrame}
       />
     </Container>
   );
@@ -356,11 +349,12 @@ function usePostEmbed(card: TPinakesResourceDetail, uri: string) {
   const inCard = choice === 'card';
   // A post the card cannot tell, without a video: the press inside the card is its way to the post.
   const pressInCard = inCard && !failed && !isPostFromCard && !hasPostVideo(card, postImage);
-  // The card player's pill, as on a post's card, on the page's surface. While the link preview, which
-  // may name a video, is read, its place is held.
+  // The card player's pill, as on a post's card, on the page's surface.
   const showPost =
-    // Only where the pill could come: not once X could not show the post.
-    isPostFromCard && postPreview.pending && !failed ? (
+    // Only where the pill could come: not once X could not show the post, nor for a post in its network's
+    // look (a video in it plays from its still). While the link preview, which may name a video, is read,
+    // its place is held.
+    isPostFromCard && postPreview.pending && !failed && !hasNetworkLook(getResourcePost(card)) ? (
       <PlayOnPillPlaceholder uri={uri} surface="default" />
     ) : !failed && !isPostFromCard && !pressInCard ? (
       <PlayOnPill
@@ -415,64 +409,21 @@ function usePostEmbed(card: TPinakesResourceDetail, uri: string) {
   ) : inCard && isOpen ? (
     postInCard
   ) : undefined;
-  return { showPost, renderBody, isOpen, inCard, embedInCard, pressInCard, isPostFromCard, postImage };
+  // The post's own embed, in place of its video when the app's player cannot play it (`ResourcePost`).
+  const renderPostEmbed = () =>
+    provider.renderEmbed(embed, { isPostEmbed: true, onEmbedError: () => setFailed(true), fill: true });
+  return { showPost, renderBody, isOpen, inCard, embedInCard, pressInCard, isPostFromCard, postImage, renderPostEmbed };
 }
 
 /**
  * A link Pinakes has no card for (it would not read it, has not yet, or is not configured): the
- * link's own preview, as a post shows such a link (`ResourceLinkCard`), large (an X post: the post the
- * app's server read), closed by the same
+ * link's own preview, as a post shows such a link (`ResourceLinkCard`), large, closed by the same
  * footer as a card, on the link as written: tags and replies are Nexus', by link, and need no card.
  * A URI the app does not write (`javascript:`, junk, a link with credentials) gets no footer. The
  * page puts the posts replying to it under it.
  */
 function ResourceUnknown({ uri, replies, dialogs }: LinkActionsProps) {
-  // An X post Pinakes has no card for is read by the app's server and shows as a post (`useXPostCard`).
-  const xPost = useXPostCard(null, uri, true);
-  const [isVideoOpen, setIsVideoOpen] = useState(false);
   const actions = getLinkActions({ uri, replies, dialogs });
-  if (xPost.pending) {
-    return (
-      <Container as="section" data-testid="resource-loading" aria-busy="true" aria-label="Loading post">
-        <ResourceCardSkeleton withActions size="large" link={uri} actions={actions} />
-      </Container>
-    );
-  }
-  if (xPost.card) {
-    // A video in it plays in the app's player inside the card, from its Play.
-    const video = getXPostVideo(xPost.card);
-    const siteName = getResourceLinks(xPost.card, uri).siteName;
-    return (
-      <Container overrideDefaults data-testid="resource-unknown" className="min-w-0">
-        <ResourceCard
-          card={xPost.card}
-          href={uri}
-          size="large"
-          actions={actions}
-          asPost
-          imageUrl={xPost.imageUrl}
-          headerControl={
-            video ? (
-              <PlayOnPill
-                uri={uri}
-                isOpen={isVideoOpen}
-                label={getShowPostLabel(siteName, isVideoOpen, true)}
-                surface="default"
-                aria-expanded={isVideoOpen}
-                onClick={() => setIsVideoOpen((open) => !open)}
-                data-testid="show-embed"
-              />
-            ) : undefined
-          }
-          player={
-            video && isVideoOpen ? (
-              <XPostPlayer link={uri} src={video} fallback={() => renderXPostEmbed(uri)} />
-            ) : undefined
-          }
-        />
-      </Container>
-    );
-  }
   return (
     <Container overrideDefaults data-testid="resource-unknown" className="min-w-0">
       <ResourceLinkCard url={uri} size="large" actions={actions} />
@@ -606,10 +557,4 @@ function PlainLink({ uri }: { uri: string }) {
       {uri}
     </Link>
   );
-}
-
-/** X's own post for an X link (its embed), where the app's player cannot play the post's video. */
-function renderXPostEmbed(uri: string): ReactNode {
-  const { embed, provider } = parseUrlForLinkEmbed(uri, false);
-  return embed && provider ? provider.renderEmbed(embed, { isPostEmbed: true, fill: true }) : null;
 }

@@ -34,10 +34,10 @@ type TNotNow = typeof X_POST_BUSY | typeof X_POST_UNAVAILABLE;
 const isNotNow = (value: unknown): value is TNotNow => value === X_POST_BUSY || value === X_POST_UNAVAILABLE;
 
 /**
- * X post application service: one X post for the `/api/x-post` route and the image route's `?xpost=`,
- * so a viewer's browser shows an X post a Pinakes card cannot tell (none, or one without its text)
- * without asking X. The post is read on the server (`NextJsXPostService`) and only what the app shows is
- * kept (`toXPost`: text, author, date, the media's addresses on X's media host).
+ * X post application service: one X post's video for the `/api/x-post` route, so the app's own player
+ * plays an X post's video Pinakes' card names no file for without the viewer's browser asking X
+ * before the press. The post is read on the server (`NextJsXPostService`) and only what the player needs
+ * is kept (`toXPost`: whether it has a video, its MP4 and its shape).
  *
  * Posts are kept an hour (X having none, ten minutes) in a cache bounded by entries and bytes
  * (`BoundedReadCache`); concurrent requests for one post share one read, at most `X_POST_MAX_IN_FLIGHT`
@@ -79,17 +79,6 @@ export class XPostApplication {
     // Not read now: the post kept before, expired or not, answers.
     if (known !== undefined && known !== null && !isNotNow(known)) return known;
     return post === BOUNDED_READ_BUSY ? X_POST_BUSY : post;
-  }
-
-  /**
-   * Whether the post `id` carries the image `src` (as `normalizeImageSrc` spells it): one of its photos
-   * or its video's still on X's media host (`TXPost.images`). Busy or unavailable while the post cannot
-   * be read now.
-   */
-  static async carriesImage(id: string, src: string): Promise<boolean | TNotNow> {
-    const post = await XPostApplication.fetchPost(id);
-    if (isNotNow(post)) return post;
-    return post?.images.includes(src) ?? false;
   }
 
   /** Empties the cache, fills the budget and ends any pause (tests). */

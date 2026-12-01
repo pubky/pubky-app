@@ -21,8 +21,6 @@ interface CardImageOptions {
   canFillIn: boolean;
   /** A description it lacks is read from its group too (the card shows one; a player's drawing does not). */
   fillDescription?: boolean;
-  /** A route address the caller made for the card's own image (a post the app read), standing for it. */
-  ownImageUrl?: string | null;
 }
 
 /**
@@ -32,10 +30,7 @@ interface CardImageOptions {
  * once more, then the next image; with none left, `shownImageSrc` is `null` (the type's tile). Shared by
  * the card (`ResourceCard`) and its player's drawing (`ResourcePlayerFacade`), so both show the same.
  */
-export function useCardImage(
-  card: ResourceCardProps['card'],
-  { canFillIn, fillDescription = true, ownImageUrl }: CardImageOptions,
-) {
+export function useCardImage(card: ResourceCardProps['card'], { canFillIn, fillDescription = true }: CardImageOptions) {
   const [failedImages, setFailedImages] = useState<string[]>([]);
   // Images whose route answer failed once: asked once more before the card moves on.
   const [retriedImages, setRetriedImages] = useState<string[]>([]);
@@ -93,13 +88,9 @@ export function useCardImage(
   const youTubeSize = youTubeId ? (YOUTUBE_CARD_SIZES.find((size) => missesOf(size) < 2) ?? null) : null;
   const youTubeUrl = youTubeId && youTubeSize ? getYouTubeThumbnailUrl(youTubeId, youTubeSize) : null;
   const youTubeSrc = youTubeUrl && youTubeSize && missesOf(youTubeSize) > 0 ? getImageRetryUrl(youTubeUrl) : youTubeUrl;
-  // A route address the caller made for the card's own image stands for it (a post the app read); once
-  // it fails the card shows its type's tile, as no other route serves that image.
-  const givenImage = ownImageUrl && !failedImages.includes(ownImageUrl) ? ownImageUrl : null;
-  const shownImageSrc = ownImageUrl ? givenImage : (youTubeSrc ?? routeImageSrc);
+  const shownImageSrc = youTubeSrc ?? routeImageSrc;
   const onShownImageError = () => {
-    if (givenImage) onImageError(givenImage);
-    else if (youTubeSrc) setYouTubeMisses((misses) => [...misses, `${youTubeId}/${youTubeSize}`]);
+    if (youTubeSrc) setYouTubeMisses((misses) => [...misses, `${youTubeId}/${youTubeSize}`]);
     else onRouteImageError();
   };
   return { fallback, og, ownImageShown, usableCardImage, youTubeSrc, shownImageSrc, onShownImageError };

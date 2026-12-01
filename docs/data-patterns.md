@@ -518,8 +518,8 @@ member's `image` (`GET /v1/groups/{id}`, the image it may borrow), or, with `&ep
 episodes by that title (`GET /v1/resources/{id}/episodes`). With `&og=1` a settled card with no image of its own shows
 its own web link's preview image (`getCardPreviewLink`), so a card never names a page by itself. `?link=<link>&src=`
 is for a link with no card (`ResourceLinkCard`, `GenericPreview`): it serves only that page's `og:image`, the page
-`/api/og-metadata` reads anyway. `?xpost=<post ID>&src=` serves only a photo or video still on `pbs.twimg.com` that
-the X post the app's server read (`/api/x-post`) carries. `?youtube=<video id>&variant=hq720|mqdefault` reads only
+`/api/og-metadata` reads anyway. A social post card's `post` (the author's picture, its photos and video stills, its
+quoted post's) names images of that card too (`getCardImageUrls`). `?youtube=<video id>&variant=hq720|mqdefault` reads only
 `https://i.ytimg.com/vi/<id>/<variant>.jpg`. Anything else is a 404 with no image read; Pinakes unset or not knowing
 the card is a 404, a page or image host failing for now a 502. Images are JPEG, PNG, WebP or GIF by their bytes, at
 most 4 MB, read within 8 s over at most three redirects, each hop address-checked (`fetchGuardedImage`, shared with
@@ -545,8 +545,8 @@ as any card's; with no card it shows as a finished link card (its name and site)
 audio file shows a card from the app's origin (its kind, site and file name) with
 Play in its header; the press loads the file's player inside the card, started by it, and the same pill closes it.
 What remains, route by route: `/api/image` reads any public raster image that a real, settled card or a real page's
-preview names (anyone can have Pinakes read a page of theirs), within those caps; with `?xpost=` only a photo or video
-still on `pbs.twimg.com` of an X post the app's server read; with `?youtube=` only `i.ytimg.com` thumbnails.
+preview names (anyone can have Pinakes read a page of theirs), within those caps; with `?youtube=` only `i.ytimg.com`
+thumbnails.
 `/api/x-post` reads X's syndication answer for any well-formed post ID, and gives the browser that post's MP4 address
 on `video.twimg.com`, loaded only on the press of its Play, with no Referer (a frame of its own). `/api/map` reads only the allow-listed paths of
 `tiles.openfreemap.org`. A calendar occurrence's image other than its calendar's is not one the image route serves.
@@ -565,26 +565,37 @@ media started, the dock closed it) gives way to its drawing again. A generic lin
 and a card whose Card ranks first show the card as before. A map or document frame that is the link's own, and the
 post frame of a social post whose card has its text (`getResourcePost`), show the card first, the frame in the switch (a post with no text: see
 below). A settled social post shows as a post from the card's own data at once (`getResourcePost`,
-`ResourcePost`: author, handle, text, date, its image through `/api/image`), with nothing loaded from its site; when
-it carries no video (`showsPostFromCard`) there is nothing to press. One with a video (a video frame or stream, a
+`ResourcePost`), with nothing loaded from its site: from Pinakes' `post` when the card has it (author with picture,
+name, handle and verified mark, the text with its links, mentions and hashtags, photos, videos, the quoted post one
+level deep, counts, date), else from the card's own fields (author, handle, text, date). An X, Mastodon, Bluesky
+or Instagram post from Pinakes' `post` is drawn in that network's own embed look (`ResourcePostLooks`, `hasNetworkLook`:
+its colours for the app's theme, X's Dim in dark and Instagram's light in both as their embeds are, type sizes,
+corners, marks bundled from Simple Icons, never fetched); any other site's, and any card without `post`, in the app's
+post look as before, the card's image a small thumbnail beside the text. Every image goes through `/api/image`; links
+lead to the network in a new tab. A video in a post shows its still and the network's play glyph; the press plays
+Pinakes' `video_url` (an MP4; an HLS playlist is not one) in the app's player in the media's place (`XPostVideo`),
+else an X post's MP4 from `/api/x-post`, else the site's own post frame there (a quoted post's video: a link to its
+own post; a quoted post without a link of its own shows its still alone). A content warning holds the text and media
+until a press (Mastodon's look and the app's post look alike), and so does `sensitive` media; the app's post look
+has no press for media, so it shows no card image for a sensitive post. Each look is keyed by its post, so no press
+carries over to the next post drawn in its place. When it carries no video (`showsPostFromCard`) there is nothing to
+press; a card without `post` that carries one keeps its press, as before. One with a video (a video frame or stream, a
 `VideoObject` type, or an X video thumbnail as its card or link preview image: `hasPostVideo`) keeps a press: an X
 post "Play on <site>", another site's post its frame in the switch. The press opens the site's post inside the card
 and its video plays there, inside the post (a post's frame
 takes no autoplay parameter); a press inside that frame counts as its start, so what played stops, and the frame
 is loaded anew, stopped, when other media starts (`ResourcePlayerFrame`'s `holdsVideo`). A player the app's player
-host lays over its card is reached from the card by a skip link (`PlayerSlot`'s "Go to the player", shown while focused, acting only when pressed). An X post whose card does not tell it (no card, or one without its text: unread,
-pending, failed) is read by the app's own server (`/api/x-post?id=`, `XPostApplication`: X's
-syndication host at the one address `react-tweet` reads, only the post's ID sent, as `PubkyApp/<version>`, nothing
-of the viewer's, no redirect, 512 KB and 6 s; a 200 that is no JSON object is a failure, one that is no post none; posts kept an hour in a
-bounded cache, a per-instance budget, X paused 30 s after a 429, 5xx or no answer) as soon as the link's card read has
-answered (not waiting for a resolve, and also with Pinakes unset), and shows as a post the same way (`useXPostCard` →
-`withXPost`; on the resource page too, a link with no card included), its image through `?xpost=`. A video in it shows
-its still and Play: the press plays its MP4 (`video.twimg.com` only, at most 720p) in the app's own player inside the
-post (`XPostVideo`: a same-origin frame whose document sends no Referer, as X's video host refuses another site's;
-the page's own referrer policy is untouched; a page-wide Content-Security-Policy added later must allow
-`media-src https://video.twimg.com` and the frame's inline style), read from `/api/x-post` only then when the card told the post itself
-(`XPostPlayer`; the read starts as the viewer reaches for Play, pointer down or focus); one with no MP4 (a live
-broadcast), or a video that errs or has no data within 8 s, loads X's post there instead. A post whose card has no post text (`getResourcePost` is `null`:
+host lays over its card is reached from the card by a skip link (`PlayerSlot`'s "Go to the player", shown while focused, acting only when pressed). The app's server reads no X post's text or images: Pinakes'
+`post` tells them. It reads an X post only for its video, on the press, when Pinakes names no file (`/api/x-post?id=`,
+`XPostApplication`: X's syndication host at the one address `react-tweet` reads, only the post's ID sent, as
+`PubkyApp/<version>`, nothing of the viewer's, no redirect, 512 KB and 6 s; a 200 that is no JSON object is a failure,
+one that is no post none; posts kept an hour in a bounded cache, a per-instance budget, X paused 30 s after a 429, 5xx
+or no answer; `XPostPlayer`, the read starting as the viewer reaches for the still, pointer down or focus). A video
+plays in the app's own player inside the post (`XPostVideo`: an MP4, on X's `video.twimg.com` at most 720p, or any
+https file Pinakes names for another network, in a same-origin frame whose document sends no Referer, as X's video
+host refuses another site's; the page's own referrer policy is untouched; a page-wide Content-Security-Policy added
+later must allow those `media-src` hosts and the frame's inline style); one with no MP4 (a live broadcast), or a
+video that errs or has no data within 8 s, loads the site's post there instead. A post whose card has no post text (`getResourcePost` is `null`:
 Pinakes could not read it, its name is the link's shape alone such as "Post on instagram.com", the host of its link or
 its site, or the site refused the read, `facts.blocked`) but whose own link has a post frame (Pinakes' `embed` of kind `post`, any site: Instagram,
 Mastodon, an X post the server could not read either) shows its card, and in it, under its text, the press where the

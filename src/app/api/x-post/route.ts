@@ -3,9 +3,9 @@ import { type TXPostControllerResult, XPostController } from '@/controllers/x-po
 import { HttpStatusCode } from '@/libs/http/http.types';
 
 /**
- * One X post read by the app's server (`?id=<post ID>`, digits only), for a post a Pinakes card cannot
- * tell (none, or one without its text): its text, author, date and media addresses as JSON, the media
- * then served by `/api/image?xpost=<id>&src=` (only an image this post carries). The post is read from
+ * One X post's video read by the app's server (`?id=<post ID>`, digits only), for the app's player when
+ * Pinakes' card names no video file (`XPostPlayer`): whether it has a video, its MP4 and its shape as
+ * JSON, nothing else of the post (its text, author and media are Pinakes' card's). The post is read from
  * X's syndication host with nothing of the viewer's request (`XPostApplication`); the answer is the app's
  * own JSON, never X's answer passed on. A post is cached a day, X having none five minutes, an ID that
  * is not one a day; X failing (502) or the route busy (503) is never cached.

@@ -1081,18 +1081,14 @@ describe('NativeEmbedResource: an X post’s video and a link Pinakes is still r
   const POST_ID = '2118393153103470770';
   const MP4 = 'https://video.twimg.com/ext_tw_video/1/pu/vid/1280x720/a.mp4';
   const STILL = 'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/still.jpg';
-  const PHOTO = 'https://pbs.twimg.com/media/photo.jpg';
-  const SERVER_POST = {
-    id: POST_ID,
+  const SERVER_POST = { id: POST_ID, hasVideo: true, video: MP4 as string | null, videoAspect: null };
+  // Pinakes' `post` of an X video post that names no file: the app's server reads its MP4 on the press.
+  const VIDEO_POST = {
+    network: 'x',
+    url: POST_URL,
+    author: { name: 'Some One', handle: 'someone' },
     text: 'A video post',
-    authorName: 'Some One',
-    handle: 'someone',
-    published: null,
-    image: STILL,
-    images: [STILL, PHOTO],
-    hasVideo: true,
-    video: MP4 as string | null,
-    videoAspect: null,
+    media: [{ kind: 'video', url: STILL, width: 16, height: 9 }],
   };
 
   beforeEach(() => {
@@ -1101,31 +1097,35 @@ describe('NativeEmbedResource: an X post’s video and a link Pinakes is still r
     useSettingsStore.setState({ media: defaultMediaPreferences });
   });
 
-  it('shows the still and our Play; the press plays the MP4 in the app’s player inside the post, nothing from X before', () => {
-    mockCard(null);
-    xPostRead.post = SERVER_POST;
+  it('plays Pinakes’ own video file in the app’s player inside the post, asking the app’s server nothing', () => {
+    mockCard({
+      ...POST_CARD,
+      post: {
+        network: 'x',
+        url: POST_URL,
+        author: { name: 'Some One', handle: 'someone', avatar: 'https://pbs.twimg.com/profile_images/1/a.jpg' },
+        text: 'A video post',
+        media: [{ kind: 'video', url: STILL, width: 16, height: 9, video_url: MP4 }],
+      },
+    });
     render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
 
     expect(screen.getByTestId('resource-card-post')).toHaveTextContent('A video post');
-    expect(within(screen.getByTestId('resource-card-image')).getByRole('img')).toHaveAttribute(
-      'src',
-      `/api/image?xpost=${POST_ID}&src=${encodeURIComponent(STILL)}`,
-    );
-    expect(document.querySelector('video')).toBeNull();
+    expect(document.querySelector('video, iframe')).toBeNull();
     expectNoThirdPartyLoads();
+    fireEvent.click(screen.getByRole('button', { name: /^Play the video of the post/ }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Play on x.com' }));
-
-    const video = within(screen.getByTestId('resource-card-player')).getByTestId('x-post-video');
+    const video = within(screen.getByTestId('resource-card-post-video')).getByTestId('x-post-video');
     expect(video).toHaveAttribute('data-src', MP4);
     // In a frame of its own that sends no Referer (X's video host refuses another site's), started on load.
     const doc = video.querySelector('iframe')?.getAttribute('srcdoc') ?? '';
     expect(doc).toContain('<meta name="referrer" content="no-referrer">');
     expect(doc).toContain(`<video controls playsinline autoplay src="${MP4}">`);
+    expect(xPostRead.ids.every((id) => id === null)).toBe(true);
     expect(embed).not.toHaveBeenCalled();
   });
 
-  it('reads the MP4 of a video post its Pinakes card tells only on Play, and plays it in the app’s player', () => {
+  it('reads the MP4 of a video post without `post` only on its pill’s Play, and plays it in the app’s player', () => {
     mockCard({ ...POST_CARD, image: STILL });
     xPostRead.post = SERVER_POST;
     render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
@@ -1138,7 +1138,6 @@ describe('NativeEmbedResource: an X post’s video and a link Pinakes is still r
     expect(screen.getByTestId('x-post-video')).toHaveAttribute('data-src', MP4);
     expect(embed).not.toHaveBeenCalled();
   });
-
   it('starts reading the post as the viewer reaches for Play (pointer down, focus), nothing before', () => {
     mockCard({ ...POST_CARD, image: STILL });
     xPostRead.prefetched = [];
@@ -1151,112 +1150,60 @@ describe('NativeEmbedResource: an X post’s video and a link Pinakes is still r
     expect(xPostRead.prefetched).toEqual([POST_URL, POST_URL]);
   });
 
+  it('reads the MP4 of a video post with no file from the app’s server only on the press, and plays it', () => {
+    mockCard({ ...POST_CARD, image: STILL, post: VIDEO_POST });
+    xPostRead.post = SERVER_POST;
+    render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
+
+    // Before the press nothing is read, not even from the app's server.
+    expect(xPostRead.ids.every((id) => id === null)).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /^Play the video of the post/ }));
+
+    expect(xPostRead.ids).toContain(POST_ID);
+    expect(screen.getByTestId('x-post-video')).toHaveAttribute('data-src', MP4);
+    expect(embed).not.toHaveBeenCalled();
+  });
+
   it('holds the place while the MP4 is read, then shows X’s post for a video with no MP4', () => {
-    mockCard({ ...POST_CARD, image: STILL });
+    mockCard({ ...POST_CARD, image: STILL, post: VIDEO_POST });
     xPostRead.pending = true;
     const { rerender } = render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Play on x.com' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Play the video of the post/ }));
     expect(screen.getByTestId('x-post-video-loading')).toBeInTheDocument();
     expect(embed).not.toHaveBeenCalled();
 
     xPostRead.pending = false;
     xPostRead.post = { ...SERVER_POST, video: null };
     rerender(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
-    expect(within(screen.getByTestId('resource-card-player')).getByTestId('platform-embed')).toBeInTheDocument();
-  });
-
-  it('shows the post the server read while Pinakes still reads the link, without waiting for it', () => {
-    vi.mocked(usePinakesCard).mockReturnValue({ data: null, isLoading: false, isError: false, isResolving: true });
-    xPostRead.post = { ...SERVER_POST, hasVideo: false, video: null, image: PHOTO, images: [PHOTO] };
-    render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
-
-    expect(xPostRead.ids).toContain(POST_ID);
-    expect(screen.getByTestId('resource-card-post')).toHaveTextContent('A video post');
-    expect(screen.queryByTestId('resource-card-skeleton')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('show-embed')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('resource-card-post-video')).getByTestId('platform-embed')).toBeInTheDocument();
   });
 });
 
-describe('NativeEmbedResource: an X post the card cannot tell, read by the app’s server', () => {
-  const POST_ID = '2118393153103470770';
-  const SERVER_POST = {
-    id: POST_ID,
-    text: 'Read by the app',
-    authorName: 'Some One',
-    handle: 'someone',
-    published: '2026-11-20T10:00:00.000Z',
-    image: 'https://pbs.twimg.com/media/photo.jpg',
-    images: ['https://pbs.twimg.com/media/photo.jpg'],
-    hasVideo: false,
-    video: null as string | null,
-    videoAspect: null,
-  };
-
+describe('NativeEmbedResource: an X post Pinakes cannot tell', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     viewport.isVisible = true;
     useSettingsStore.setState({ media: defaultMediaPreferences });
   });
 
-  it('shows a post Pinakes has no card for as a post, its image from the app’s route only, nothing to press', () => {
+  it('shows a post Pinakes has no card for as the link’s own preview, the app’s server reading no post', () => {
     mockCard(null);
-    xPostRead.post = SERVER_POST;
     render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
 
-    expect(xPostRead.ids).toContain(POST_ID);
-    expect(screen.getByTestId('resource-card-post')).toHaveTextContent('Read by the app');
-    expect(screen.getByTestId('resource-card-post-author')).toHaveTextContent('Some One@someone');
-    expect(within(screen.getByTestId('resource-card-image')).getByRole('img')).toHaveAttribute(
-      'src',
-      `/api/image?xpost=${POST_ID}&src=${encodeURIComponent(SERVER_POST.image)}`,
-    );
-    expect(screen.queryByTestId('show-embed')).not.toBeInTheDocument();
-    expect(embed).not.toHaveBeenCalled();
-    expectNoThirdPartyLoads();
-  });
-
-  it('shows a post whose card has no text (still read) as the post the server read, the card’s footer kept', () => {
-    mockCard({ ...POST_CARD, id: 'pinakes-id', name: 'x.com', description: null, status: 'unreachable' });
-    xPostRead.post = SERVER_POST;
-    render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
-
-    expect(screen.getByTestId('resource-card-post')).toHaveTextContent('Read by the app');
-    expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-card-id', 'pinakes-id');
-    expect(screen.queryByTestId('show-embed')).not.toBeInTheDocument();
-  });
-
-  it('keeps a Play for a video in the post, loading X’s embed inside the card only on that press', () => {
-    mockCard(null);
-    const poster = 'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/still.jpg';
-    xPostRead.post = { ...SERVER_POST, image: poster, images: [poster], hasVideo: true };
-    render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
-
-    expect(screen.getByTestId('resource-card-post')).toHaveTextContent('Read by the app');
-    expect(embed).not.toHaveBeenCalled();
-    expectNoThirdPartyLoads();
-    fireEvent.click(screen.getByRole('button', { name: 'Play on x.com' }));
-    expect(within(screen.getByTestId('resource-card-player')).getByTestId('platform-embed')).toBeInTheDocument();
-  });
-
-  it('holds the skeleton while the post is read, then keeps the link card when it cannot be', () => {
-    mockCard(null);
-    xPostRead.pending = true;
-    const { rerender } = render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
-    expect(screen.getByTestId('resource-card-skeleton')).toBeInTheDocument();
-
-    xPostRead.pending = false;
-    rerender(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
     expect(screen.getByTestId('resource-link-card')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Show on x.com' })).toBeInTheDocument();
+    expect(screen.queryByTestId('resource-card-post')).not.toBeInTheDocument();
+    expect(xPostRead.ids.every((id) => id === null)).toBe(true);
+    expect(embed).not.toHaveBeenCalled();
+    expectNoThirdPartyLoads();
   });
 
-  it('reads nothing for a card that tells the post, or a post gone upstream', () => {
-    mockCard(POST_CARD);
-    const { unmount } = render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
-    unmount();
-    mockCard({ ...POST_CARD, status: 'missing' });
+  it('keeps the press inside the card of a post whose card has no text, the card’s footer kept', () => {
+    mockCard({ ...POST_CARD, id: 'pinakes-id', name: 'x.com', description: null, status: 'unreachable' });
     render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
 
+    expect(screen.queryByTestId('resource-card-post')).not.toBeInTheDocument();
+    expect(screen.getByTestId('post-press')).toBeInTheDocument();
+    expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-card-id', 'pinakes-id');
     expect(xPostRead.ids.every((id) => id === null)).toBe(true);
   });
 });

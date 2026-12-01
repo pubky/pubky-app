@@ -1,6 +1,19 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { getResourcePost, hasPostVideo, ResourcePost, showsPostFromCard } from './ResourcePost';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resetXPostReads } from '@/hooks/useXPost/useXPost';
+import type { TPinakesPost } from '@/services/pinakes/pinakes.types';
+import { getResourcePost, hasPostVideo, ResourcePost, showsPostFromCard, type TResourcePost } from './ResourcePost';
+
+// The prefetch on an X still (`prefetchXPost`) stays real: its one request is asserted below.
+vi.mock(import('@/hooks/useXPost/useXPost'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useXPost: () => ({ post: null, pending: false }),
+}));
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetXPostReads();
+});
 
 /** An X post as the candidate Pinakes answers it (`by-uri?uri=https://x.com/jack/status/20`). */
 const X_POST = {
@@ -22,19 +35,119 @@ const X_POST = {
 };
 
 describe('getResourcePost', () => {
-  it('tells a social post from its card: text, author, handle and date', () => {
-    expect(getResourcePost(X_POST)).toEqual({
+  it('tells a social post from its card alone: network, text, author, handle and date', () => {
+    expect(getResourcePost({ ...X_POST, uri: 'https://x.com/jack/status/20' })).toMatchObject({
+      network: 'x',
       text: 'just setting up my twttr',
       authorName: 'jack',
       handle: 'jack',
       date: 'Mar 21, 2006',
+      published: '2006-03-21',
+      url: 'https://x.com/jack/status/20',
+      authorUrl: 'https://x.com/jack',
+      media: [],
+      quoted: null,
+      fromPost: false,
     });
   });
 
   it('takes the longer text, a handle without its @, and the handle as the name when there is none', () => {
     expect(
       getResourcePost({ ...X_POST, name: 'Short', description: 'Short, and the rest', facts: { author: '@someone' } }),
-    ).toEqual({ text: 'Short, and the rest', authorName: 'someone', handle: 'someone', date: null });
+    ).toMatchObject({ text: 'Short, and the rest', authorName: 'someone', handle: 'someone', date: null });
+  });
+
+  it('reads counts from the facts of a card without `post`, and no picture: its image stays the card’s', () => {
+    const post = getResourcePost({
+      ...X_POST,
+      uri: 'https://mastodon.social/users/Gargron/statuses/1',
+      embed: { ...X_POST.embed, provider: 'mastodon' },
+      image: 'https://files.mastodon.social/accounts/avatars/000/000/001/original/a.png',
+      facts: { author: 'Gargron', author_name: 'Eugen Rochko', favourites: '1152', reblogs: '605', replies: '67' },
+    });
+    expect(post).toMatchObject({
+      network: 'mastodon',
+      counts: { likes: 1152, reposts: 605, replies: 67 },
+      avatar: null,
+      fromPost: false,
+    });
+  });
+
+  it('draws from Pinakes’ `post` when the card has it: its images on the app’s image route, one quoted level', () => {
+    const uri = 'https://x.com/jack/status/20';
+    const quoted: TPinakesPost = {
+      network: 'x',
+      url: 'https://x.com/biz/status/1',
+      author: { name: 'Biz', handle: 'biz', avatar: 'https://pbs.twimg.com/profile_images/2/b.jpg' },
+      text: 'quoted',
+      media: [{ kind: 'photo', url: 'https://pbs.twimg.com/media/q.jpg', width: 10, height: 10 }],
+      quoted: { network: 'x', text: 'deeper' },
+    };
+    const post = getResourcePost({
+      ...X_POST,
+      uri,
+      post: {
+        network: 'x',
+        url: uri,
+        author: {
+          name: 'jack',
+          handle: '@jack',
+          avatar: 'https://pbs.twimg.com/profile_images/1/a.jpg',
+          verified: true,
+        },
+        text: 'just setting up my twttr https://example.com',
+        entities: [{ kind: 'url', start: 25, end: 44, href: 'https://example.com' }],
+        published: '2006-03-21T20:50:14.000Z',
+        media: [
+          { kind: 'video', url: 'https://pbs.twimg.com/media/v.jpg', video_url: 'https://video.twimg.com/a.mp4' },
+          { kind: 'sticker', url: 'https://pbs.twimg.com/media/s.png' },
+        ],
+        quoted,
+        counts: { likes: 3600, replies: 22, read_at: '2026-12-01T00:00:00Z' },
+      },
+    });
+    const image = (src: string) => `/api/image?${new URLSearchParams({ uri, src })}`;
+    expect(post).toMatchObject({
+      fromPost: true,
+      handle: 'jack',
+      verified: true,
+      avatar: image('https://pbs.twimg.com/profile_images/1/a.jpg'),
+      entities: [{ start: 25, end: 44, href: 'https://example.com' }],
+      media: [
+        { kind: 'video', src: image('https://pbs.twimg.com/media/v.jpg'), videoUrl: 'https://video.twimg.com/a.mp4' },
+      ],
+      counts: { likes: 3600, replies: 22, reposts: null },
+    });
+    expect(post?.quoted).toMatchObject({ text: 'quoted', handle: 'biz', quoted: null });
+    expect(post?.quoted?.media[0].src).toBe(image('https://pbs.twimg.com/media/q.jpg'));
+    expect(post?.url).toBe(uri);
+    expect(hasPostVideo({ ...X_POST, post: { network: 'x', media: [{ kind: 'gif', url: 'https://a/b.jpg' }] } })).toBe(
+      true,
+    );
+  });
+
+  it('gives a quoted post without its own link none, never the outer post’s', () => {
+    const uri = 'https://x.com/jack/status/20';
+    const post = getResourcePost({
+      ...X_POST,
+      uri,
+      post: {
+        network: 'x',
+        url: uri,
+        text: 'outer',
+        quoted: { network: 'x', text: 'quoted', media: [{ kind: 'video', url: 'https://pbs.twimg.com/v.jpg' }] },
+      },
+    });
+    expect(post?.url).toBe(uri);
+    expect(post?.quoted?.url).toBe('');
+  });
+
+  it('falls back to the card’s own fields when `post` is null or says nothing', () => {
+    expect(getResourcePost({ ...X_POST, post: null })?.fromPost).toBe(false);
+    expect(getResourcePost({ ...X_POST, post: { network: 'x', text: ' ', media: [] } })).toMatchObject({
+      fromPost: false,
+      text: 'just setting up my twttr',
+    });
   });
 
   it('is null for any other card, a post with no text, or one Pinakes could not read', () => {
@@ -84,22 +197,31 @@ describe('showsPostFromCard', () => {
     ['a video frame', { embed: { ...X_POST.embed, kind: 'video' } }],
     ['a video stream', { stream: { url: 'https://video.example/a.mp4', type: 'video/mp4', preview: false } }],
     ['a video type in its path', { type_path: [...X_POST.type_path, 'VideoObject'] }],
-  ])('keeps the press for a post with %s', (_case, extra) => {
-    const card = { ...X_POST, ...extra };
+  ])('shows an X post with %s from its `post`, its video playing on the still’s press', (_case, extra) => {
+    const card = { ...X_POST, ...extra, post: { network: 'x', text: 'just setting up my twttr' } };
     expect(getResourcePost(card)).not.toBeNull();
     expect(hasPostVideo(card)).toBe(true);
-    expect(showsPostFromCard(card)).toBe(false);
+    expect(showsPostFromCard(card)).toBe(true);
+    // Without `post` it keeps its press, as before: the app's post look plays no video.
+    expect(showsPostFromCard({ ...card, post: null })).toBe(false);
+  });
+
+  it('keeps the press for a video post of a site with no look of its own', () => {
+    const other = { ...X_POST, uri: 'https://www.threads.net/@a/post/1', site: 'threads.net', embed: null };
+    expect(showsPostFromCard(other)).toBe(true);
+    expect(showsPostFromCard({ ...other, type_path: [...X_POST.type_path, 'VideoObject'] })).toBe(false);
   });
 
   it.each([
     'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/a.jpg',
     'https://pbs.twimg.com/amplify_video_thumb/2/img/b.jpg',
     'https://pbs.twimg.com/tweet_video_thumb/c.jpg',
-  ])('keeps the press for an X post whose card or link preview image is a video still (%s)', (still) => {
-    // The candidate's real X card: no video field, only its image (or its link's preview) says so.
+  ])('tells an X post whose card or link preview image is a video still (%s) has a video', (still) => {
+    // An older X card: no video field, only its image (or its link's preview) says so.
+    expect(hasPostVideo({ ...X_POST, image: still })).toBe(true);
+    expect(hasPostVideo({ ...X_POST, image: null }, still)).toBe(true);
+    expect(hasPostVideo({ ...X_POST, image: null }, 'https://pbs.twimg.com/media/photo.jpg')).toBe(false);
     expect(showsPostFromCard({ ...X_POST, image: still })).toBe(false);
-    expect(showsPostFromCard({ ...X_POST, image: null }, still)).toBe(false);
-    expect(showsPostFromCard({ ...X_POST, image: null }, 'https://pbs.twimg.com/media/photo.jpg')).toBe(true);
   });
 
   it('keeps the press for a post Pinakes could not read', () => {
@@ -107,23 +229,415 @@ describe('showsPostFromCard', () => {
   });
 });
 
-describe('ResourcePost', () => {
-  const POST = { text: 'line one\nline two', authorName: 'Some One', handle: 'someone', date: 'Nov 20, 2026' };
+/** A post as `getResourcePost` gives it, for the looks. */
+const post = (extra: Partial<TResourcePost> = {}): TResourcePost => ({
+  network: 'x',
+  text: 'line one\nline two https://example.com',
+  entities: [{ start: 18, end: 37, href: 'https://example.com' }],
+  authorName: 'Some One',
+  handle: 'someone',
+  avatar: '/api/image?uri=a&src=avatar',
+  verified: true,
+  verifiedType: null,
+  avatarSquare: false,
+  authorUrl: 'https://x.com/someone',
+  url: 'https://x.com/someone/status/1',
+  date: 'Nov 20, 2026',
+  published: '2026-11-20T16:33:00.000Z',
+  media: [],
+  quoted: null,
+  counts: { likes: 3600, replies: 22, reposts: 5 },
+  language: null,
+  contentWarning: null,
+  sensitive: false,
+  fromPost: true,
+  ...extra,
+});
 
-  it('shows the author, handle, text and date, the text opening the resource page', () => {
-    render(<ResourcePost post={POST} href="/resource?uri=x" />);
+describe('ResourcePost', () => {
+  it('draws an X post in X’s look: picture, name, verified mark, handle, X’s mark, text with its link, date, counts', () => {
+    render(<ResourcePost post={post()} href="/resource?uri=x" />);
+
+    const box = screen.getByTestId('resource-card-post');
+    expect(box).toHaveAttribute('data-network', 'x');
+    expect(screen.getByTestId('resource-card-post-avatar')).toHaveAttribute('src', '/api/image?uri=a&src=avatar');
+    expect(screen.getByTestId('resource-card-post-author')).toHaveTextContent('Some One@someone·Follow');
+    expect(screen.getByRole('img', { name: 'Verified account' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View on X' })).toHaveAttribute('href', 'https://x.com/someone/status/1');
+    // Shown as X shows a link, without its scheme; it leads to the link itself in a new tab.
+    const link = screen.getByRole('link', { name: 'example.com' });
+    expect(link).toHaveAttribute('href', 'https://example.com');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(screen.getByTestId('resource-card-title')).toHaveTextContent('line one line two');
+    expect(screen.getByTestId('resource-card-post-date').textContent).toMatch(/\d{1,2}:\d{2} [AP]M · Nov 20, 2026/);
+    expect(within(box).getByText('3.6K')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Read 22 replies' })).toHaveAttribute(
+      'href',
+      'https://x.com/someone/status/1',
+    );
+  });
+
+  it('is the resource page’s heading on the large card', () => {
+    render(<ResourcePost post={post()} href="/resource?uri=x" isLarge />);
+
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('line one');
+  });
+
+  it.each([
+    ['mastodon', 'View on Mastodon', '67 replies • 5 boosts • 3.6K likes'],
+    ['bluesky', 'View on Bluesky', null],
+    ['instagram', 'View on Instagram', '3,600 likes'],
+  ] as const)('draws a %s post in its network’s look', (network, mark, counts) => {
+    render(
+      <ResourcePost
+        post={post({ network, counts: { likes: 3600, replies: network === 'mastodon' ? 67 : null, reposts: 5 } })}
+        href="/resource?uri=x"
+      />,
+    );
+
+    expect(screen.getByTestId('resource-card-post')).toHaveAttribute('data-network', network);
+    expect(screen.getByRole('link', { name: mark })).toHaveAttribute('href', 'https://x.com/someone/status/1');
+    if (counts) expect(screen.getByTestId('resource-card-post-counts')).toHaveTextContent(counts);
+  });
+
+  it('lays out the photos full width with the lightbox, never the author’s picture as one', () => {
+    const photo = (name: string) => ({
+      kind: 'photo' as const,
+      src: `/api/image?src=${name}`,
+      width: 100,
+      height: 100,
+      alt: null,
+      videoUrl: null,
+    });
+    render(<ResourcePost post={post({ media: [photo('a'), photo('b'), photo('c')] })} href="/r" />);
+    expect(screen.getByTestId('resource-card-post-media')).toHaveAttribute('data-count', '3');
+    expect(screen.getAllByRole('button', { name: /Image of the post/ })).toHaveLength(3);
+    // The first of three is tall, on the grid's own item.
+    expect(screen.getByTestId('resource-card-post-media').children[0]).toHaveClass('row-span-2');
+  });
+
+  it('keeps an X video first of three tall on the grid’s item, the box holding its tile and Watch on X', () => {
+    const media = (kind: 'photo' | 'video', name: string) => ({
+      kind,
+      src: `/api/image?src=${name}`,
+      width: 100,
+      height: 100,
+      alt: null,
+      videoUrl: null,
+    });
+    render(
+      <ResourcePost
+        post={post({ media: [media('video', 'v'), media('photo', 'b'), media('photo', 'c')] })}
+        href="/r"
+      />,
+    );
+    const first = screen.getByTestId('resource-card-post-media').children[0];
+    expect(first).toHaveClass('row-span-2');
+    expect(within(first as HTMLElement).getByRole('link', { name: 'Watch on X' })).toBeInTheDocument();
+    expect(screen.getByTestId('resource-card-post-play')).not.toHaveClass('row-span-2');
+  });
+
+  it.each(['x', 'mastodon', 'bluesky'] as const)(
+    'draws a %s card without `post` in the app’s post look, never its network’s',
+    (network) => {
+      render(<ResourcePost post={post({ network, fromPost: false, avatar: null })} href="/resource?uri=x" />);
+
+      expect(screen.getByTestId('resource-card-post')).not.toHaveAttribute('data-network');
+      expect(screen.getByRole('link', { name: /line one/ })).toHaveAttribute('href', '/resource?uri=x');
+      expect(screen.queryByTestId('resource-card-post-media')).not.toBeInTheDocument();
+    },
+  );
+
+  it('shows a video’s still with the play glyph; the press plays its file in the app’s player, nothing before', () => {
+    const video = {
+      kind: 'video' as const,
+      src: '/api/image?src=still',
+      width: 16,
+      height: 9,
+      alt: null,
+      videoUrl: 'https://video.twimg.com/amplify_video/1/vid/a.mp4',
+    };
+    render(<ResourcePost post={post({ media: [video] })} href="/r" />);
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(document.querySelector('video')).toBeNull();
+    expect(screen.queryByTestId('x-post-video')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Play the video of the post/ }));
+
+    expect(screen.getByTestId('x-post-video')).toHaveAttribute('data-src', video.videoUrl);
+  });
+
+  it('starts the read of an X video with no file on the app’s own route as the viewer reaches for it, nothing on X', () => {
+    const fetchMock = vi.fn((_input: RequestInfo | URL) => Promise.resolve(new Response('null', { status: 404 })));
+    vi.stubGlobal('fetch', fetchMock);
+    const video = {
+      kind: 'video' as const,
+      src: '/api/image?src=still',
+      width: 16,
+      height: 9,
+      alt: null,
+      videoUrl: null,
+    };
+    render(<ResourcePost post={post({ url: 'https://x.com/someone/status/1', media: [video] })} href="/r" />);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const play = screen.getByRole('button', { name: /Play the video of the post/ });
+    fireEvent.pointerDown(play);
+    fireEvent.focus(play);
+
+    // Read once, from the app's own origin: `/api/x-post` with the post's ID alone.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const asked = new URL(String(fetchMock.mock.calls[0][0]), window.location.origin);
+    expect(asked.origin).toBe(window.location.origin);
+    expect(asked.pathname).toBe('/api/x-post');
+    expect(asked.searchParams.get('id')).toBe('1');
+    expect(fetchMock.mock.calls.flat().join(' ')).not.toMatch(/x\.com|twimg/);
+    expect(document.querySelector('iframe, video')).toBeNull();
+  });
+
+  it('shows the site’s own post for a video with no file of another network, else a link out', () => {
+    const video = {
+      kind: 'video' as const,
+      src: '/api/image?src=still',
+      width: null,
+      height: null,
+      alt: null,
+      videoUrl: null,
+    };
+    const { unmount } = render(
+      <ResourcePost
+        post={post({ network: 'bluesky', media: [video] })}
+        href="/r"
+        renderPostEmbed={() => <p>site post</p>}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Play the video/ }));
+    expect(screen.getByText('site post')).toBeInTheDocument();
+    unmount();
+
+    render(<ResourcePost post={post({ network: 'mastodon', media: [video] })} href="/r" />);
+    fireEvent.click(screen.getByRole('button', { name: /Play the video/ }));
+    expect(screen.getByTestId('resource-card-post-watch')).toHaveTextContent('Watch on Mastodon');
+  });
+
+  it('draws a quoted X post in its own box', () => {
+    render(
+      <ResourcePost
+        post={post({ quoted: post({ text: 'the quoted one', authorName: 'Quoted', quoted: null }) })}
+        href="/r"
+      />,
+    );
+
+    expect(screen.getByTestId('resource-card-post-quoted')).toHaveTextContent('Quoted');
+    expect(screen.getByTestId('resource-card-post-quoted')).toHaveTextContent('the quoted one');
+  });
+
+  it.each(['x', 'mastodon'] as const)(
+    'shows a %s quoted post’s video without a file or link of its own as its still alone, nothing to press',
+    (network) => {
+      const video = {
+        kind: 'video' as const,
+        src: '/api/image?src=quoted-still',
+        width: 16,
+        height: 9,
+        alt: null,
+        videoUrl: null,
+      };
+      const renderPostEmbed = vi.fn(() => <p>outer post</p>);
+      render(
+        <ResourcePost
+          post={post({ network, quoted: post({ network, url: '', media: [video], quoted: null }) })}
+          href="/r"
+          renderPostEmbed={renderPostEmbed}
+        />,
+      );
+
+      const quoted = screen.getByTestId('resource-card-post-quoted');
+      expect(within(quoted).getByTestId('resource-card-post-still')).toBeInTheDocument();
+      expect(within(quoted).queryByRole('button', { name: /Play the video/ })).not.toBeInTheDocument();
+      expect(within(quoted).queryByRole('link', { name: 'Watch on X' })).not.toBeInTheDocument();
+      expect(renderPostEmbed).not.toHaveBeenCalled();
+    },
+  );
+
+  it('plays a quoted post’s video without a file from its own link, never the outer post’s frame', () => {
+    const video = {
+      kind: 'video' as const,
+      src: '/api/image?src=quoted-still',
+      width: 16,
+      height: 9,
+      alt: null,
+      videoUrl: null,
+    };
+    const renderPostEmbed = vi.fn(() => <p>outer post</p>);
+    render(
+      <ResourcePost
+        post={post({
+          network: 'bluesky',
+          quoted: post({ network: 'bluesky', url: 'https://bsky.app/profile/b/post/2', media: [video], quoted: null }),
+        })}
+        href="/r"
+        renderPostEmbed={renderPostEmbed}
+      />,
+    );
+
+    fireEvent.click(
+      within(screen.getByTestId('resource-card-post-quoted')).getByRole('button', { name: /Play the video/ }),
+    );
+    expect(renderPostEmbed).not.toHaveBeenCalled();
+    expect(screen.getByTestId('resource-card-post-watch')).toHaveAttribute('href', 'https://bsky.app/profile/b/post/2');
+  });
+
+  it('keeps the app’s own post look for a site with no look of its own', () => {
+    render(<ResourcePost post={post({ network: 'other' })} href="/resource?uri=x" />);
 
     expect(screen.getByTestId('resource-card-post-author')).toHaveTextContent('Some One@someone');
     expect(screen.getByRole('link', { name: /line one/ })).toHaveAttribute('href', '/resource?uri=x');
     expect(screen.getByTestId('resource-card-title')).toHaveClass('whitespace-pre-line', 'line-clamp-8');
-    // As a post's header shows its time.
     expect(screen.getByTestId('resource-card-post-date')).toHaveTextContent('Nov 20, 2026');
   });
 
-  it('is the resource page’s heading on the large card, not a link to the page itself', () => {
-    render(<ResourcePost post={POST} href="/resource?uri=x" isLarge />);
+  it('keeps an app-look post behind its content warning until the press, as Mastodon’s look does', () => {
+    render(<ResourcePost post={post({ network: 'other', contentWarning: 'Spoilers' })} href="/resource?uri=x" />);
 
-    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('line one');
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByTestId('resource-card-post-warning')).toHaveTextContent('Spoilers');
+    expect(screen.queryByTestId('resource-card-title')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(screen.getByTestId('resource-card-title')).toHaveTextContent('line one');
+  });
+
+  it('draws no `media` at all in the app’s look, a sensitive post’s included', () => {
+    const photo = {
+      kind: 'photo' as const,
+      src: '/api/image?uri=a&src=p',
+      width: 4,
+      height: 3,
+      alt: 'A photo',
+      videoUrl: null,
+    };
+    render(<ResourcePost post={post({ network: 'other', sensitive: true, media: [photo] })} href="/r" />);
+
+    expect(document.querySelector('img')).toBeNull();
+    expect(screen.getByTestId('resource-card-title')).toHaveTextContent('line one');
+  });
+
+  it('keeps a Mastodon post behind its content warning until the press, then shows its text and media', () => {
+    const photo = {
+      kind: 'photo' as const,
+      src: '/api/image?uri=a&src=p',
+      width: 4,
+      height: 3,
+      alt: 'A photo',
+      videoUrl: null,
+    };
+    render(<ResourcePost post={post({ network: 'mastodon', contentWarning: 'Spoilers', media: [photo] })} href="/r" />);
+
+    expect(screen.getByText('Spoilers')).toBeInTheDocument();
+    expect(screen.queryByTestId('resource-card-title')).not.toBeInTheDocument();
+    expect(document.querySelector('img[src="/api/image?uri=a&src=p"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(screen.getByTestId('resource-card-title')).toHaveTextContent('line one');
+    expect(document.querySelector('img[src="/api/image?uri=a&src=p"]')).not.toBeNull();
+  });
+
+  it('hides sensitive media, asking for none of it, until the press', () => {
+    const photo = {
+      kind: 'photo' as const,
+      src: '/api/image?uri=a&src=p',
+      width: 4,
+      height: 3,
+      alt: 'A photo',
+      videoUrl: null,
+    };
+    render(<ResourcePost post={post({ sensitive: true, media: [photo] })} href="/r" />);
+
+    expect(document.querySelector('img[src="/api/image?uri=a&src=p"]')).toBeNull();
+    fireEvent.click(screen.getByTestId('resource-card-post-sensitive'));
+    expect(
+      within(screen.getByTestId('resource-card-post-media')).getByRole('img', { name: 'A photo' }),
+    ).toBeInTheDocument();
+  });
+
+  it('hides the next post’s sensitive media again after the last one’s was shown', () => {
+    const photo = (name: string) => ({
+      kind: 'photo' as const,
+      src: `/api/image?uri=a&src=${name}`,
+      width: 4,
+      height: 3,
+      alt: name,
+      videoUrl: null,
+    });
+    const { rerender } = render(
+      <ResourcePost post={post({ sensitive: true, media: [photo('a')] })} href="/resource?uri=a" />,
+    );
+    fireEvent.click(screen.getByTestId('resource-card-post-sensitive'));
+    expect(screen.getByRole('img', { name: 'a' })).toBeInTheDocument();
+
+    rerender(
+      <ResourcePost
+        post={post({ url: 'https://x.com/someone/status/2', sensitive: true, media: [photo('b')] })}
+        href="/resource?uri=b"
+      />,
+    );
+    expect(screen.getByTestId('resource-card-post-sensitive')).toBeInTheDocument();
+    expect(document.querySelector('img[src="/api/image?uri=a&src=b"]')).toBeNull();
+  });
+
+  it('closes the next post’s content warning again after the last one’s was opened', () => {
+    const mastodon = (url: string, text: string) =>
+      post({ network: 'mastodon', url, text, entities: [], contentWarning: 'Spoilers' });
+    const { rerender } = render(<ResourcePost post={mastodon('https://mastodon.social/@a/1', 'first')} href="/r" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(screen.getByTestId('resource-card-title')).toHaveTextContent('first');
+
+    rerender(<ResourcePost post={mastodon('https://mastodon.social/@a/2', 'second')} href="/r" />);
+    expect(screen.getByRole('button', { name: 'Show more' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('resource-card-title')).not.toBeInTheDocument();
+  });
+
+  it('names its counts to a screen reader: Bluesky’s as text, X’s like with its count', () => {
+    const { unmount } = render(
+      <ResourcePost post={post({ network: 'bluesky', counts: { likes: 12, replies: 3, reposts: null } })} href="/r" />,
+    );
+    const counts = screen.getByTestId('resource-card-post-counts');
+    expect(counts).toHaveTextContent('12 likes');
+    expect(counts).toHaveTextContent('3 replies');
+    expect(counts).not.toHaveTextContent('reposts');
+    expect(counts.querySelector('[aria-label]')).toBeNull();
+    // The mark is an image named by its title (hidden here inside its named link).
+    expect(screen.getByTestId('resource-card-post-mark').querySelector('svg[role="img"] > title')).toHaveTextContent(
+      'Bluesky',
+    );
+    unmount();
+
+    render(<ResourcePost post={post()} href="/r" />);
+    expect(screen.getByRole('link', { name: 'Like on X, 3.6K likes' })).toBeInTheDocument();
+  });
+
+  it('marks an X organisation gold with a square picture and a government grey', () => {
+    const { unmount } = render(
+      <ResourcePost post={post({ verifiedType: 'business', avatarSquare: true })} href="/r" />,
+    );
+    expect(screen.getByRole('img', { name: 'Verified account' })).toHaveClass('fill-(--post-verified-business)');
+    expect(screen.getByTestId('resource-card-post-avatar')).toHaveClass('rounded-[4px]');
+    unmount();
+    render(<ResourcePost post={post({ verifiedType: 'government' })} href="/r" />);
+    expect(screen.getByRole('img', { name: 'Verified account' })).toHaveClass('fill-(--post-verified-government)');
+    expect(screen.getByTestId('resource-card-post-avatar')).toHaveClass('rounded-full');
+  });
+
+  it('shows a Mastodon handle on the post’s own server as the user alone, as Mastodon’s embed does', () => {
+    render(
+      <ResourcePost
+        post={post({
+          network: 'mastodon',
+          handle: 'Gargron@mastodon.social',
+          url: 'https://mastodon.social/@Gargron/1',
+        })}
+        href="/r"
+      />,
+    );
+    expect(screen.getByTestId('resource-card-post-author')).toHaveTextContent('@Gargron');
+    expect(screen.getByTestId('resource-card-post-author')).not.toHaveTextContent('@Gargron@');
   });
 });
