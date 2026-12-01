@@ -1,9 +1,12 @@
+import type { LucideIcon } from 'lucide-react';
+
 export interface ButtonsNavigationProps {
   id: string;
   className?: React.HTMLAttributes<HTMLDivElement>['className'];
   onHandleBackButton?: () => void;
   onHandleContinueButton?: () => void;
   backText?: string;
+  backIcon?: LucideIcon;
   continueText?: string;
   backButtonDisabled?: boolean;
   continueButtonDisabled?: boolean;
