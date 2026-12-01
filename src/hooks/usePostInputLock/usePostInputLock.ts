@@ -143,9 +143,9 @@ export function usePostInputLock({
           await timelineFeed?.prependPosts(postId);
           return;
         }
-        // WoT feeds ('My network', 'Tagged as') never contain the viewer's own posts, so a prepend would
-        // flash the announcement and lose it on the next stream reset. Same gate as a normal publish
-        // in `usePostInput` (#2308, #2714).
+        // 'Tagged as' feeds do not carry the viewer's new post, so a prepend would flash the announcement
+        // and lose it on the next stream reset; 'My network' always includes it (#2733). Same gate as a
+        // normal publish in `usePostInput` (#2308, #2714).
         if (isViewerExcludedWotStream(streamId)) return;
         const details = await PostController.getDetails({ compositeId: postId });
         if (!details?.kind || postBelongsToStream(details, streamId)) {

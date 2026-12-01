@@ -574,12 +574,12 @@ export function usePostInput({
             }
 
             /*
-              WoT-sourced streams ('My network', 'Tagged as') never contain the
-              viewer's own posts (Nexus excludes them and the local create path
-              never writes into them), so prepending would flash the post and
-              lose it on the next stream reset (#2308). Unlike the kind gate
-              below, this check is NOT mirrored in `NewPostsSection`: unread ids
-              there come from polling the WoT stream itself, so they belong.
+              'Tagged as' streams do not carry the viewer's new post unless the
+              viewer's network tagged the viewer with a matching label, so
+              prepending would flash the post and lose it on the next stream
+              reset (#2308). 'My network' always includes it (#2733). Unlike the
+              kind gate below, this check is NOT mirrored in `NewPostsSection`:
+              unread ids there come from polling the stream itself, so they belong.
             */
             if (isViewerExcludedWotStream(streamId)) {
               return;

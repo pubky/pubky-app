@@ -408,12 +408,13 @@ describe('isWotStream', () => {
 });
 
 describe('isViewerExcludedWotStream', () => {
-  it('returns true for wot (My network) and wot_domain (Tagged as) streams', () => {
-    expect(isViewerExcludedWotStream('timeline:wot:all')).toBe(true);
+  it('returns true for wot_domain (Tagged as) streams', () => {
     expect(isViewerExcludedWotStream(buildWotDomainStreamId(StreamSorting.TIMELINE, 2, 'all', ['bitcoin']))).toBe(true);
   });
 
   it('returns false for streams that carry the viewer own posts', () => {
+    // My network always includes the viewer's own posts (#2733)
+    expect(isViewerExcludedWotStream('timeline:wot:all')).toBe(false);
     expect(isViewerExcludedWotStream('timeline:all:all')).toBe(false);
     expect(isViewerExcludedWotStream('timeline:following:all')).toBe(false);
     expect(isViewerExcludedWotStream('timeline:friends:short')).toBe(false);
