@@ -2,11 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { LogOut } from 'lucide-react';
 import { AUTH_ROUTES, ROOT_ROUTES } from '@/app/routes';
+import { Card } from '@/atoms/Card/Card';
 import { Container } from '@/atoms/Container/Container';
+import { Image } from '@/atoms/Image/Image';
 import { PageHeader } from '@/atoms/PageHeader/PageHeader';
 import { PageSubtitle } from '@/atoms/PageSubtitle/PageSubtitle';
 import { Spinner } from '@/atoms/Spinner/Spinner';
+import { Typography } from '@/atoms/Typography/Typography';
 import { CONTENT_GUTTER_CLASS } from '@/config/layoutClasses';
 import { AuthController } from '@/controllers/auth/auth';
 import { SocialMigrationController } from '@/controllers/social-migration/social-migration';
@@ -46,9 +50,9 @@ const UPDATE_TITLE = 'Your account needs an update';
 
 const SIGNED_OUT_COPY: Record<SocialMigrationSignedOutNotice['reason'], string> = {
   'pre-migration-grant':
-    'Pubky.app moved to a new data format. Sign in again to grant the new permissions; your data is upgraded right after.',
+    'Sign in again to give Pubky the permissions it needs. We’ll ask before starting a new update.',
   'missing-scopes':
-    'Pubky.app moved to a new data format and your previous session did not include the new permissions. Sign in again to grant them; your data is upgraded right after.',
+    'Your previous sign-in didn’t grant the permissions Pubky needs. Sign in again to approve them. We’ll ask before starting a new update.',
   'session-expired': 'Your session ended during the update. Sign in to continue where it stopped.',
 };
 
@@ -59,9 +63,9 @@ const RESTORE_SIGN_IN_COPY =
 /** While the forced sign-out runs; the same reasons as the explanation that follows it. */
 const SIGNING_OUT_COPY: Record<SocialMigrationReauthReason, string> = {
   'pre-migration-grant':
-    'Pubky.app moved to a new data format. We are signing you out so you can sign in again and grant the new permissions. Your data is upgraded right after.',
+    'Pubky.app moved to a new data format. We are signing you out so you can sign in again and grant the new permissions.',
   'missing-scopes':
-    'Pubky.app moved to a new data format and your previous session did not include the new permissions. We are signing you out so you can sign in again and grant them. Your data is upgraded right after.',
+    'Pubky.app moved to a new data format and your previous session did not include the new permissions. We are signing you out so you can sign in again and grant them.',
   'session-expired':
     'Your session ended during the update. We are signing you out so you can sign in again and continue where it stopped.',
 };
@@ -94,7 +98,15 @@ function describeNeedBytes(needBytes: number | undefined): string {
   return megabytes.format(Math.max(1, Math.ceil((needBytes ?? 0) / 100_000) / 10));
 }
 
-function Screen({ title, subtitle, children }: { title: string; subtitle?: string; children?: React.ReactNode }) {
+function Screen({
+  title,
+  subtitle,
+  children,
+}: {
+  title: React.ReactNode;
+  subtitle?: string;
+  children?: React.ReactNode;
+}) {
   return (
     <Container size="container">
       <PageHeader>
@@ -103,6 +115,15 @@ function Screen({ title, subtitle, children }: { title: string; subtitle?: strin
       </PageHeader>
       {children}
     </Container>
+  );
+}
+
+function UpdateCard({ src, children }: { src: string; children?: React.ReactNode }) {
+  return (
+    <Card className="items-center rounded-md p-6 text-center shadow-none lg:p-12">
+      <Image src={src} alt="" width={192} height={192} className="size-32 lg:size-48" />
+      {children}
+    </Card>
   );
 }
 
@@ -279,18 +300,28 @@ export function SocialMigration() {
     content = <Waiting title={UPDATE_TITLE} subtitle={SIGNING_OUT_COPY[signingOutReason]} />;
   } else if (!hasAccount || (failedRestore && restoreStatus === 'reauth-required')) {
     // The notice explains a forced sign-out; without one, a lost grant explains itself and a guest gets the default.
-    const subtitle = notice
-      ? SIGNED_OUT_COPY[notice.reason]
-      : hasAccount
-        ? RESTORE_SIGN_IN_COPY
-        : SIGNED_OUT_COPY['pre-migration-grant'];
+    const signInReason = notice?.reason ?? (hasAccount ? undefined : 'pre-migration-grant');
+    const needsPermissions = signInReason === 'pre-migration-grant' || signInReason === 'missing-scopes';
     content = (
       <>
-        <Screen title={UPDATE_TITLE} subtitle={subtitle} />
+        <Screen
+          title={
+            needsPermissions ? (
+              <>
+                Sign in again to update <span className="text-brand">your account</span>
+              </>
+            ) : (
+              UPDATE_TITLE
+            )
+          }
+          subtitle={signInReason ? SIGNED_OUT_COPY[signInReason] : RESTORE_SIGN_IN_COPY}
+        >
+          {needsPermissions && <UpdateCard src="/images/account-update-sign-in.webp" />}
+        </Screen>
         <Navigation
           id="social-migration-signed-out-navigation"
-          backText="Homepage"
-          continueText="Sign in"
+          backText={needsPermissions ? 'Back to home' : 'Homepage'}
+          continueText={needsPermissions ? 'Sign in again' : 'Sign in'}
           onHandleBackButton={onHome}
           onHandleContinueButton={onSignIn}
         />
@@ -316,13 +347,26 @@ export function SocialMigration() {
     content = (
       <>
         <Screen
-          title={UPDATE_TITLE}
-          subtitle="Pubky.app moved to a new data format. We will copy your posts, tags, follows and media to it. This can take a few minutes, longer if you have a lot of media. Keep this tab open and stay connected until it finishes."
-        />
+          title={
+            <>
+              Ready to update <span className="text-brand">your account?</span>
+            </>
+          }
+          subtitle="We’ll copy your posts, tags, follows, and media to the new format."
+        >
+          <UpdateCard src="/images/account-update-transfer.webp">
+            <Typography size="sm" className="text-muted-foreground">
+              This process may take a few minutes, or longer if you have lots of media.
+              <br />
+              Keep this tab open and stay connected until it’s done.
+            </Typography>
+          </UpdateCard>
+        </Screen>
         <Navigation
           id="social-migration-confirm-navigation"
           backText="Sign out"
-          continueText="Continue"
+          backIcon={LogOut}
+          continueText="Start update"
           onHandleBackButton={onSignOut}
           onHandleContinueButton={() => SocialMigrationController.confirm()}
         />

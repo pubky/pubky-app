@@ -144,26 +144,22 @@ describe('SocialMigration', () => {
     expect(screen.getByTestId('progress')).toHaveAttribute('data-phase', 'probe');
   });
 
-  it('asks before the update starts, with Continue and Sign out, and does not guard the tab', () => {
+  it('explains what will be copied and lets the account sign out without starting the update', () => {
     setStore({ stage: 'confirm' });
     render(<SocialMigration />);
-    expect(screen.getByRole('heading', { name: 'Your account needs an update' })).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'Pubky.app moved to a new data format. We will copy your posts, tags, follows and media to it. This can take a few minutes, longer if you have a lot of media. Keep this tab open and stay connected until it finishes.',
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ready to update your account?' })).toBeInTheDocument();
+    expect(screen.getByText('We’ll copy your posts, tags, follows, and media to the new format.')).toBeInTheDocument();
+    const instructions = screen.getByText(/This process may take a few minutes, or longer if you have lots of media/);
+    expect(instructions).toHaveTextContent('Keep this tab open and stay connected until it’s done.');
     expect(screen.queryByTestId('progress')).not.toBeInTheDocument();
     expect(unloadPrevented()).toBe(false);
-    expect(mocks.confirm).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(mocks.confirm).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(mocks.push).toHaveBeenCalledWith('/logout');
+    expect(mocks.confirm).not.toHaveBeenCalled();
     expect(mocks.logout).not.toHaveBeenCalled();
   });
 
-  it('never starts the update on its own, Strict Mode included', async () => {
+  it('waits for Start update before confirming, including in Strict Mode', async () => {
     setStore({ stage: 'confirm' });
     render(
       <React.StrictMode>
@@ -171,11 +167,12 @@ describe('SocialMigration', () => {
       </React.StrictMode>,
     );
     await act(async () => {});
-    expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
     expect(mocks.confirm).not.toHaveBeenCalled();
     expect(mocks.retry).not.toHaveBeenCalled();
     expect(mocks.acknowledge).not.toHaveBeenCalled();
     expect(mocks.logout).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Start update' }));
+    expect(mocks.confirm).toHaveBeenCalledOnce();
   });
 
   it('shows the waiting screen while another tab runs, still guarding the tab', () => {
@@ -185,7 +182,7 @@ describe('SocialMigration', () => {
     expect(unloadPrevented()).toBe(true);
   });
 
-  it('signs the account out once, Strict Mode included, and then offers sign-in with the reason', async () => {
+  it('signs out an old grant once and waits for separate update consent after sign-in', async () => {
     setStore({ stage: 'reauth-required', reason: 'pre-migration-grant' });
     writeSocialMigrationSignedOutNotice({ reason: 'pre-migration-grant' });
     const { rerender } = render(
@@ -207,12 +204,21 @@ describe('SocialMigration', () => {
       </React.StrictMode>,
     );
     expect(mocks.logout).toHaveBeenCalledOnce();
-    expect(screen.getByText(/Sign in again to grant the new permissions/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(mocks.push).toHaveBeenCalledWith('/sign-in');
+    expect(screen.getByRole('heading', { name: 'Sign in again to update your account' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Sign in again to give Pubky the permissions it needs. We’ll ask before starting a new update.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in again' }));
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/sign-in');
     expect(sessionStorage.getItem('social-migration:signed-out')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Homepage' }));
-    expect(mocks.push).toHaveBeenCalledWith('/');
+    expect(mocks.confirm).not.toHaveBeenCalled();
+
+    heldAccount();
+    act(() => setStore({ stage: 'confirm' }));
+    expect(screen.getByRole('heading', { name: 'Ready to update your account?' })).toBeInTheDocument();
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Start update' }));
+    expect(mocks.confirm).toHaveBeenCalledOnce();
   });
 
   it('signs out again when a session another tab signed in, restored in this mounted screen, needs reauthentication', async () => {
@@ -228,7 +234,7 @@ describe('SocialMigration', () => {
     signedOut();
     setStore({});
     rerender(tree());
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in again' })).toBeInTheDocument();
 
     // Another tab signs in: this tab adopts the new generation and restores it here, then runs the engine itself
     mocks.authState.generation = 'gate-2';
@@ -255,13 +261,13 @@ describe('SocialMigration', () => {
   // FIX-FINAL-7: the route guard brings a signed-out tab back here while the notice is pending, so every way out of the
   // explanation has to settle it, or the tab would bounce straight back
   it.each([
-    ['Homepage', '/'],
-    ['Sign in', '/sign-in'],
+    ['Back to home', '/'],
+    ['Sign in again', '/sign-in'],
   ])('clears the notice when the user leaves through %s', (button, destination) => {
     signedOut();
     writeSocialMigrationSignedOutNotice({ reason: 'missing-scopes' });
     render(<SocialMigration />);
-    expect(screen.getByText(/did not include the new permissions/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sign in again to update your account' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: button }));
     expect(sessionStorage.getItem('social-migration:signed-out')).toBeNull();
     expect(mocks.push).toHaveBeenCalledExactlyOnceWith(destination);
@@ -290,7 +296,10 @@ describe('SocialMigration', () => {
   });
 
   it.each([
-    ['missing-scopes', /did not include the new permissions/],
+    [
+      'missing-scopes',
+      /Your previous sign-in didn’t grant the permissions Pubky needs\. Sign in again to approve them\./,
+    ],
     ['session-expired', /Your session ended during the update/],
   ] as const)('explains a %s sign-out from the notice after the stores were reset', (reason, copy) => {
     signedOut();
@@ -356,7 +365,7 @@ describe('SocialMigration', () => {
     window.history.replaceState(null, '', `/migration?${new URLSearchParams({ returnTo, shopReauth: 'old' })}`);
     try {
       render(<SocialMigration />);
-      fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in again' }));
       expect(mocks.push).toHaveBeenCalledWith(destination);
     } finally {
       window.history.replaceState(null, '', '/');
@@ -498,8 +507,8 @@ describe('SocialMigration', () => {
     await waitFor(() => expect(mocks.logout).toHaveBeenCalledTimes(2));
     rerender(<SocialMigration />);
     expect(screen.queryByRole('heading', { name: "We couldn't sign you out yet" })).not.toBeInTheDocument();
-    expect(screen.getByText(/Sign in again to grant the new permissions/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sign in again to update your account' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in again' })).toBeInTheDocument();
   });
 
   it('lets a gate run that starts after the failed sign-out show its own screen', async () => {
