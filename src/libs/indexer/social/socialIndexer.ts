@@ -7,12 +7,19 @@ import type { Cursor, Entry, MergedRuns, RecordEntry } from '../indexer.types';
 import { readScopesOf } from '../readScopes';
 import type { Coordination, RuntimeOptions, RuntimeStatus, Schedule } from '../runtime.types';
 import { scopeId } from '../store.helpers';
-import type { HomeserverState, IndexStore, ScopeKey, Visit } from '../store.types';
+import {
+  EMPTY_HOMESERVER_STATE,
+  type HomeserverState,
+  type IndexStore,
+  type ScopeKey,
+  type Visit,
+} from '../store.types';
 import type { TimeSample } from '../timeTable';
 import type { IndexerTransport } from '../transport.types';
 import { createNexusRouter, type NexusRequest, type NexusResponse, type NexusRouter } from './nexusRouter';
 import { createSocialQueries } from './queries/socialQueries';
 import { createSocialDomain, SOCIAL_ACTIVITY, type SocialDomain } from './social.domain';
+import { type SocialStats, socialStats } from './social.stats';
 import type { AuthorRecords, GroupHistory, Membership, SocialData, SocialTree } from './social.types';
 import { findViewMismatch, ViewMismatchError } from './social.verify';
 import {
@@ -168,6 +175,11 @@ export interface SocialIndexer {
   onChange(listener: (change: SocialChange) => void): () => void;
   status(): RuntimeStatus;
   onStatus(listener: (status: RuntimeStatus) => void): () => void;
+  /**
+   * What the store holds, read on demand in one pass: per hop, person and homeserver, what is loaded on demand, and
+   * the feeds of the current view. Scopes the view already read at the same stamp are not read again.
+   */
+  stats(): Promise<SocialStats>;
 }
 
 /** Main thread time a rebuild spends deriving authors before it lets other tasks run. */
@@ -813,6 +825,42 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     }
   }
 
+  async function stats(): Promise<SocialStats> {
+    const forSeed = seed;
+    const view = current;
+    const members = forSeed === null ? new Map<string, number>() : await store.readScopeMembers(forSeed);
+    if (forSeed !== null && !members.has(forSeed)) members.set(forSeed, 0);
+    const visits = await store.readVisits();
+    const unfilled = await store.readUnfilled();
+    const scopes = await store.listScopes();
+    const resolved = await store.readUserHomeservers([...members.keys()]);
+    const exported = await store.exportScopes(scopes, { runs: false });
+    // Only what changed since the view read it is read again; the cache is left as the builds keep it.
+    const unread = scopes.filter((scope) => cache.get(scopeId(scope))?.stamp !== exported.stamps.get(scopeId(scope)));
+    const read = await readScopesOf(store, unread);
+    const fresh = new Map(unread.map((scope, i) => [scopeId(scope), read[i]]));
+    const homeservers = new Map(exported.homeservers);
+    for (const { homeserver } of resolved.values()) {
+      if (!homeservers.has(homeserver)) homeservers.set(homeserver, await store.readHomeserverState(homeserver));
+    }
+    return socialStats({
+      seed: forSeed,
+      domain,
+      view,
+      nowMs: now(),
+      members,
+      homeserverOf: (user) => resolved.get(user)?.homeserver ?? null,
+      homeserverState: (homeserver) => homeservers.get(homeserver) ?? EMPTY_HOMESERVER_STATE,
+      scopes: scopes.map((scope) => ({
+        scope,
+        merged: fresh.get(scopeId(scope)) ?? cache.get(scopeId(scope))?.merged ?? NOTHING,
+      })),
+      unfilled,
+      visits,
+      limits: visitLimits,
+    });
+  }
+
   const status = (): RuntimeStatus => {
     const base = runtime.status();
     const error = mismatch ?? (base.state === 'stopped' ? null : viewError);
@@ -895,5 +943,6 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     },
     status,
     onStatus: (listener) => runtime.onStatus(() => listener(status())),
+    stats,
   };
 }

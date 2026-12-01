@@ -141,9 +141,10 @@ failed read: it stays false for good while a homeserver never answers or a key h
 
 `@/libs/indexer/social`: `createSocialIndexer` (`SocialIndexer`: the runtime's calls except `ensureLeaf`, plus `view`,
 `request` for a nexus `/v1` request answered locally, `ready`, `whenSynced`, `ensurePost`, `ensureProfile`,
-`ensureFile`), the query errors `InvalidQueryError` and `UnavailableQueryError`, `SOCIAL_ACTIVITY`,
-`createSocialDomain`, `buildSocialView`, and the types `SocialChange`, `BackfillOutcome`, `NexusRequest`,
-`NexusResponse`, `MoreHint`, `SocialData`, `UserData`, `History`, `SocialView`, `AuthorRecords`, `SocialIndexerParams`.
+`ensureFile`, `stats`), the query errors `InvalidQueryError` and `UnavailableQueryError`, `SOCIAL_ACTIVITY`,
+`createSocialDomain`, `buildSocialView`, and the types `SocialStats` (`social.stats.ts`), `SocialChange`,
+`BackfillOutcome`, `NexusRequest`, `NexusResponse`, `MoreHint`, `SocialData`, `UserData`, `History`, `SocialView`,
+`AuthorRecords`, `SocialIndexerParams`.
 
 `@/libs/indexer/social/legacy`: `legacySocialTree` (pass as `legacyTree` to read the tree every account wrote
 before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
@@ -246,4 +247,3 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
 - A follow only another device's saved file holds stays out of this device's loads and folds until a sync reads it.
 - A scope a crawl commits between an eviction's read of the store and its commit stays until the next eviction.
 - Databases of older store generations stay until the site's data is cleared: nothing tells that no tab uses them.
-- Unsealed saved files are trusted as the user's own: the storage operator could plant runs.

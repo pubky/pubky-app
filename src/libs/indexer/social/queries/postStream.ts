@@ -166,6 +166,23 @@ function candidatesOf(
   }
 }
 
+/**
+ * How many posts a feed of the observer streams before filters and paging, `null` when the view cannot answer it,
+ * as for an observer it has not loaded.
+ */
+export function feedSize(
+  view: SocialView,
+  source: 'all' | 'following' | 'friends' | 'wot',
+  observer: string,
+): number | null {
+  try {
+    return candidatesOf(view, source, { observer_id: observer }).posts.length;
+  } catch (error) {
+    if (error instanceof UnavailableQueryError) return null;
+    throw error;
+  }
+}
+
 /** The keys of a collection in its curator's order: the one stream with no score. */
 function collectionKeys(
   view: SocialView,

@@ -4,6 +4,18 @@ export type { NexusRequest, NexusResponse } from './nexusRouter';
 export { InvalidQueryError, UnavailableQueryError } from './queries/queries.errors';
 export type { MoreHint } from './queries/queries.types';
 export { createSocialDomain, SOCIAL_ACTIVITY } from './social.domain';
+export type {
+  FeedName,
+  FeedStats,
+  HomeserverHealth,
+  HomeserverStats,
+  HopStats,
+  PersonState,
+  PersonStats,
+  RecordCounts,
+  SocialStats,
+  VisitKindStats,
+} from './social.stats';
 export type { AuthorRecords, SocialData, UserData } from './social.types';
 export { buildSocialView, type History, type SocialView } from './social.view';
 export {
