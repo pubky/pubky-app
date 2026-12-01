@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IndexerController } from '@/controllers/indexer/indexer';
-import type { HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
+import type { HomeserverFacts, IndexEvent, LogEntry, MissingUser } from '@/libs/indexer';
 import type { PersonStats, RecordCounts, SocialStats } from '@/libs/indexer/social';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { indexerStatusOf } from '@/test-utils/indexer';
@@ -142,8 +142,7 @@ const STATS: SocialStats = {
 const statusOf = (overrides: Partial<IndexerStatus> = {}): IndexerStatus =>
   indexerStatusOf({ seed: 'viewer', lastSyncAt: NOW, asOf: NOW, ...overrides });
 
-const entry = (at: number, event: Omit<LogEntry, 'seq' | 'at'>, seq = at): LogEntry =>
-  ({ ...event, at, seq }) as LogEntry;
+const entry = (at: number, event: IndexEvent, seq = at): LogEntry => ({ ...event, at, seq });
 
 const names = () => screen.getAllByTestId('network-person-name').map((name) => name.textContent);
 

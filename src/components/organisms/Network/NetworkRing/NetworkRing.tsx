@@ -67,7 +67,8 @@ const SVG_CLASS = 'pointer-events-none absolute -top-1 -left-1 size-[calc(100%+0
 function RingMarks({ state, percent }: Pick<RingView, 'state' | 'percent'>) {
   if (state === 'error') return null;
   if (state === 'starting' || state === 'reading') {
-    const moving = percent === null;
+    // Starting has a denominator of one, the seed: nothing worth a share yet.
+    const moving = state === 'starting' || percent === null;
     return (
       <>
         <svg aria-hidden="true" viewBox="0 0 56 56" className={SVG_CLASS}>
@@ -87,7 +88,7 @@ function RingMarks({ state, percent }: Pick<RingView, 'state' | 'percent'>) {
           <Circle
             strokeWidth={2}
             strokeLinecap="round"
-            strokeDasharray={`${percent === null ? MOVING_ARC : Math.max(percent, 1)} 100`}
+            strokeDasharray={`${moving || percent === null ? MOVING_ARC : Math.max(percent, 1)} 100`}
             className="stroke-brand transition-[stroke-dasharray] duration-500 ease-out motion-reduce:transition-none"
           />
         </svg>
