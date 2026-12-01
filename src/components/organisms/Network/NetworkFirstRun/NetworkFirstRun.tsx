@@ -6,8 +6,8 @@ import { useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexSt
 import { cn } from '@/libs/utils/utils';
 import { IllustratedEmptyState } from '@/molecules/IllustratedEmptyState/IllustratedEmptyState';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
-import { NetworkBar } from '../NetworkBar/NetworkBar';
 import { type FirstRunStage, firstRunStages, stageCount } from '../network.state';
+import { NetworkBar } from '../NetworkBar/NetworkBar';
 
 /** The stages as a string, so the status's other changes re-render nothing. */
 const stagesKey = (status: IndexerStatus | null): string =>

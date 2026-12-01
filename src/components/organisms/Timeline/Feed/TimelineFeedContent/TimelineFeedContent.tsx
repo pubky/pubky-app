@@ -28,8 +28,8 @@ import { NetworkFeedEnd } from '@/organisms/Network/NetworkFeedEnd/NetworkFeedEn
 import { NetworkFirstRun } from '@/organisms/Network/NetworkFirstRun/NetworkFirstRun';
 import type { TagsLayout } from '@/organisms/PostMain/PostMain.types';
 import { PostMainLayoutProvider } from '@/organisms/PostMain/PostMainLayoutContext';
-import { useAuthStore } from '@/stores/auth/auth.store';
 import { StreamSource } from '@/services/nexus/stream/posts/postStream.types';
+import { useAuthStore } from '@/stores/auth/auth.store';
 import { buildFeedKey } from '@/stores/feedOptimistic/feedOptimistic.types';
 import { TimelineCardsPosts } from '../../Posts/CardsPosts/CardsPosts';
 import { TimelinePosts } from '../../Posts/Posts';
