@@ -17,7 +17,7 @@ export function DialogConfirmDiscard({ open, onOpenChange, onConfirm }: DialogCo
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-xl" hiddenTitle="Do you want to close it?">
+      <DialogContent className="w-xl" hiddenTitle={ui('doYouWantToCloseIt')}>
         <DialogHeader>
           <DialogTitle>{ui('doYouWantToCloseIt')}</DialogTitle>
         </DialogHeader>

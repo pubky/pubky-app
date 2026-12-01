@@ -50,6 +50,7 @@ type UseCreateCollectionResult = {
  *   navigate to the collection, etc.)
  */
 export function useCreateCollection(active = true): UseCreateCollectionResult {
+  const imageMessage = useTranslations('ImageUpload');
   const ui = useTranslations('useCreateCollection');
   const { waitForAuth } = useRequireAuth(active);
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
@@ -111,7 +112,7 @@ export function useCreateCollection(active = true): UseCreateCollectionResult {
         toast({
           variant: 'error',
           description:
-            getImageUploadSizeLimitToastMessage(error) ??
+            getImageUploadSizeLimitToastMessage(error, imageMessage) ??
             (isAppError(error) ? error.message : ui('failedToCreateCollection')),
         });
       }

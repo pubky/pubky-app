@@ -16,6 +16,7 @@ import { SOCIAL_GRAPH_STATUS_META, SOCIAL_GRAPH_STATUS_ORDER } from '../SocialGr
  * icon-only button unreachable by keyboard.
  */
 export function PopoverSocialGraph({ className }: { className?: string }) {
+  const statusText = useTranslations('SocialGraphBadge');
   const ui = useTranslations('PopoverSocialGraph');
   return (
     <Popover>
@@ -42,9 +43,9 @@ export function PopoverSocialGraph({ className }: { className?: string }) {
             {SOCIAL_GRAPH_STATUS_ORDER.map((status) => (
               <li key={status}>
                 <Typography as="strong" size="sm" className="font-semibold text-secondary-foreground">
-                  {SOCIAL_GRAPH_STATUS_META[status].label}
+                  {statusText(SOCIAL_GRAPH_STATUS_META[status].label)}
                 </Typography>
-                {`: ${SOCIAL_GRAPH_STATUS_META[status].description}`}
+                {`: ${statusText(SOCIAL_GRAPH_STATUS_META[status].description)}`}
               </li>
             ))}
           </ul>

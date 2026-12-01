@@ -115,7 +115,7 @@ export const HumanPhoneInput = ({ onBack, onCodeSent, initialPhoneNumber }: Huma
         value={phoneNumberInput}
         onChange={handlePhoneNumberChange}
         isValid={isValidNumber}
-        error={showInvalidError ? 'Enter a valid mobile number including country code.' : undefined}
+        error={showInvalidError ? ui('invalidNumber') : undefined}
         onEnter={handleSendCode}
       />
       <Container className={cn('mt-6 flex-row justify-between gap-3 lg:gap-6')}>

@@ -58,7 +58,7 @@ export function DialogBackupPhrase({ children }: DialogBackupPhraseProps) {
       )}
       {/* `sentry-block` keeps this DOM out of Replay and `beforeBreadcrumb` drops its SDK click breadcrumbs, but Replay's
           click events still carry the target's id and classes: ids in here stay position-only, never a word. */}
-      <DialogContent className="sentry-block max-w-sm md:max-w-2xl" hiddenTitle={'Backup recovery phrase'}>
+      <DialogContent className="sentry-block max-w-sm md:max-w-2xl" hiddenTitle={ui('backupRecoveryPhrase')}>
         {step === 1 && (
           <RecoveryStep1
             recoveryWords={recoveryWords}

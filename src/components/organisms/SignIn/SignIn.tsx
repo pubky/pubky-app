@@ -79,6 +79,7 @@ const SignInProgress = () => {
   );
 };
 export const SignInContent = () => {
+  const authQrCopyButtonText = useTranslations('AuthQrCopyButton');
   const productText = useTranslations('ProductCopy');
   const ui = useTranslations('SignIn');
   const {
@@ -150,7 +151,7 @@ export const SignInContent = () => {
       isExpired={isExpired}
       onCopy={copyAuthUrl}
       onReload={fetchUrl}
-      reloadAriaLabel={'Reload sign-in QR code'}
+      reloadAriaLabel={authQrCopyButtonText('reloadSignIn')}
       disabled={isRingLocked}
     />
   );

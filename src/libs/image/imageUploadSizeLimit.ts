@@ -12,19 +12,6 @@ const IMAGE_UPLOAD_SIZE_LIMIT_MESSAGE_PREFIX = 'IMAGE_UPLOAD_SIZE_LIMIT:';
 
 const IMAGE_UPLOAD_SIZE_LIMIT_KIND_SET = new Set<string>(IMAGE_UPLOAD_SIZE_LIMIT_KINDS);
 
-/** Toast copy for each size-limit kind. */
-const IMAGE_UPLOAD_SIZE_LIMIT_MESSAGES = {
-  raw: (maxSize: string) => `Image is too large. Maximum size is ${maxSize}.`,
-  gif: (maxSize: string) =>
-    `This GIF exceeds the ${maxSize} upload limit and cannot be compressed. Please use a smaller GIF.`,
-  'animated-webp': (maxSize: string) =>
-    `This animated WebP exceeds the ${maxSize} upload limit and cannot be compressed. Please use a smaller file.`,
-  svg: (maxSize: string) =>
-    `This SVG exceeds the ${maxSize} upload limit after sanitization. Please use a smaller file.`,
-  raster: (maxSize: string) =>
-    `Image could not be compressed below ${maxSize}. Please use a smaller or lower-resolution image.`,
-} as const satisfies Record<ImageUploadSizeLimitKind, (maxSize: string) => string>;
-
 export function getImageUploadSizeLimitLabelMb(kind: ImageUploadSizeLimitKind): string {
   const bytes = kind === 'raw' ? IMAGE_MAX_RAW_SIZE : IMAGE_MAX_UPLOAD_SIZE;
   return `${Math.round(bytes / (1024 * 1024))}MB`;
@@ -87,9 +74,12 @@ export function getImageUploadSizeLimitKind(error: unknown): ImageUploadSizeLimi
 /**
  * Resolves an image size-limit toast message, or `null` when the error is unrelated.
  */
-export function getImageUploadSizeLimitToastMessage(error: unknown): string | null {
+export function getImageUploadSizeLimitToastMessage(
+  error: unknown,
+  translate: (kind: ImageUploadSizeLimitKind, values: { maxSize: string }) => string,
+): string | null {
   const kind = getImageUploadSizeLimitKind(error);
   if (!kind) return null;
 
-  return IMAGE_UPLOAD_SIZE_LIMIT_MESSAGES[kind](getImageUploadSizeLimitLabelMb(kind));
+  return translate(kind, { maxSize: getImageUploadSizeLimitLabelMb(kind) });
 }

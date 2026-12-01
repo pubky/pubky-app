@@ -37,20 +37,23 @@ import type {
 } from './usePost.types';
 
 /** User-facing copy for each publish-blocking article serialization error. */
-function serializeArticleErrorMessage(error: SerializeArticleBodyError): string {
+function serializeArticleErrorMessage(
+  error: SerializeArticleBodyError,
+  ui: ReturnType<typeof useTranslations<'usePost'>>,
+): string {
   switch (error.code) {
     case 'HAND_TYPED_ATTACHMENT_REF':
-      return 'Articles cannot link files as attachment references directly. Remove them or insert the file again.';
+      return ui('directFile');
     case 'BLOB_URI':
-      return 'Articles cannot reference blob URLs. Insert the file through the editor instead.';
+      return ui('blob');
     case 'TOO_MANY_INLINE_IMAGES':
-      return `Too many files. Articles support up to ${ARTICLE_ATTACHMENT_MAX_FILES} attachments including the cover.`;
+      return ui('tooMany', { count: ARTICLE_ATTACHMENT_MAX_FILES });
     case 'RAW_HTML_FILE_URI':
-      return 'Uploaded files cannot be used inside raw HTML. Use the editor to insert them instead.';
+      return ui('rawHtml');
     case 'REFERENCE_STYLE_FILE_URI':
-      return 'Uploaded files cannot use reference-style links. Use inline image syntax instead.';
+      return ui('referenceLink');
     case 'UNPROCESSABLE_IMAGE':
-      return 'A file in the article could not be processed. Remove it and insert it again.';
+      return ui('unprocessableFile');
   }
 }
 
@@ -87,6 +90,7 @@ function fileToLocalAttachment(file: File): InlineMediaLocalEntry {
 
 export function usePost({ keepInlineMedia = false, active = true }: UsePostOptions = {}): UsePostReturn {
   const productText = useTranslations('ProductCopy');
+  const imageMessage = useTranslations('ImageUpload');
   const ui = useTranslations('usePost');
   const [content, setContent] = useState('');
   const [tags, setTags] = useState<string[]>([]);
@@ -141,7 +145,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
 
     toast({
       variant: 'error',
-      description: getImageUploadSizeLimitToastMessage(error) ?? fallbackDescription,
+      description: getImageUploadSizeLimitToastMessage(error, imageMessage) ?? fallbackDescription,
     });
   };
 
@@ -164,7 +168,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
       maxInlineMedia: ARTICLE_ATTACHMENT_MAX_FILES - slotOffset,
     });
     if (serialized.errors.length > 0) {
-      toast({ variant: 'error', description: serializeArticleErrorMessage(serialized.errors[0]) });
+      toast({ variant: 'error', description: serializeArticleErrorMessage(serialized.errors[0], ui) });
       return null;
     }
     return { body: serialized.body, inlineUris: serialized.inlineUris };
@@ -294,7 +298,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
       onSuccess?.(createdPostId);
     } catch (err) {
       Logger.error('[usePost] Failed to submit reply:', err);
-      showCommitErrorToast(err, 'Could not post reply. Try again.');
+      showCommitErrorToast(err, ui('replyFailed'));
     } finally {
       inFlight.current = false;
       setIsSubmitting(false);
@@ -364,7 +368,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
       onSuccess?.(createdPostId);
     } catch (err) {
       Logger.error('[usePost] Failed to create post:', err);
-      showCommitErrorToast(err, 'Could not create post. Try again.');
+      showCommitErrorToast(err, ui('postFailed'));
     } finally {
       inlineMediaSession.setCommitting(false);
       inFlight.current = false;
@@ -400,7 +404,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
       onSuccess?.(createdPostId);
     } catch (err) {
       Logger.error('[usePost] Failed to repost:', err);
-      showCommitErrorToast(err, 'Could not repost. Try again.');
+      showCommitErrorToast(err, ui('repostFailed'));
     } finally {
       inFlight.current = false;
       setIsSubmitting(false);
@@ -570,7 +574,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
       onSuccess?.(editPostId);
     } catch (err) {
       Logger.error('[usePost] Failed to edit post:', err);
-      showCommitErrorToast(err, 'Could not update post. Try again.');
+      showCommitErrorToast(err, ui('editFailed'));
     } finally {
       inlineMediaSession.setCommitting(false);
       inFlight.current = false;

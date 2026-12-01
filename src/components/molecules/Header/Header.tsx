@@ -18,7 +18,7 @@ import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFal
 import { SearchInput } from '@/organisms/SearchInput/SearchInput';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { ProgressSteps } from '../ProgressSteps/ProgressSteps';
-import { GuestLanguageLink } from './GuestLanguageLink';
+import { GuestLanguageMenu } from './GuestLanguageMenu';
 
 export const HeaderTitle = ({ currentTitle }: { currentTitle: string }) => {
   return (
@@ -192,7 +192,7 @@ export function HeaderExploreNavigationButtons({
           dataCy={item.dataCy}
         />
       ))}
-      <GuestLanguageLink className="h-12 w-12 bg-glass backdrop-blur-md [&_svg]:size-6" />
+      <GuestLanguageMenu className="h-12 w-12 bg-glass backdrop-blur-md [&_svg]:size-6" />
 
       <Tooltip>
         <TooltipTrigger asChild>

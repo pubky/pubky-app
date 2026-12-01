@@ -24,6 +24,7 @@ import { useOnboardingStore } from '@/stores/onboarding/onboarding.store';
 import { SuggestedUsersGridSkeleton } from './FollowBestMatchesForm.skeleton';
 
 export const FollowBestMatchesForm = () => {
+  const interfaceText = useTranslations('InterfaceText');
   const ui = useTranslations('FollowBestMatchesForm');
   const router = useRouter();
   const pubky = useAuthStore((state) => state.currentUserPubky);
@@ -176,12 +177,12 @@ export const FollowBestMatchesForm = () => {
 
       <ProfileNavigation
         className="onboarding-nav mt-auto flex-col sm:flex-row lg:pt-0"
-        backText={'Back'}
+        backText={interfaceText('back')}
         onHandleBackButton={handleBack}
         backButtonDisabled={isNavigationLocked}
         continueButtonDisabled={isNavigationLocked}
         continueButtonLoading={isFinishing}
-        continueText={'Finish'}
+        continueText={interfaceText('finish')}
         onContinue={handleFinish}
       />
     </Container>

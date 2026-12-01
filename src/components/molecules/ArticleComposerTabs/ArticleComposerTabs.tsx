@@ -7,11 +7,11 @@ import { cn } from '@/libs/utils/utils';
 import { ARTICLE_COMPOSER_TAB, type ArticleComposerTab } from './ArticleComposerTabs.constants';
 import type { ArticleComposerTabsProps } from './ArticleComposerTabs.types';
 
-const TAB_UI: Record<ArticleComposerTab, { label: string; Icon: LucideIcon }> = {
-  [ARTICLE_COMPOSER_TAB.CONTENT]: { label: 'Content', Icon: TextAlignStart },
-  [ARTICLE_COMPOSER_TAB.TITLE]: { label: 'Title', Icon: Type },
-  [ARTICLE_COMPOSER_TAB.HEADER]: { label: 'Header', Icon: ImageIcon },
-  [ARTICLE_COMPOSER_TAB.PREVIEW]: { label: 'Preview', Icon: Eye },
+const TAB_UI: Record<ArticleComposerTab, { label: ArticleComposerTab; Icon: LucideIcon }> = {
+  [ARTICLE_COMPOSER_TAB.CONTENT]: { label: 'content', Icon: TextAlignStart },
+  [ARTICLE_COMPOSER_TAB.TITLE]: { label: 'title', Icon: Type },
+  [ARTICLE_COMPOSER_TAB.HEADER]: { label: 'header', Icon: ImageIcon },
+  [ARTICLE_COMPOSER_TAB.PREVIEW]: { label: 'preview', Icon: Eye },
 };
 
 const DESKTOP_TABS: readonly ArticleComposerTab[] = [
@@ -43,7 +43,7 @@ export function ArticleComposerTabs({ isMobile }: ArticleComposerTabsProps) {
           <TabsTrigger key={tab} value={tab} data-cy={`article-composer-tab-${tab}`}>
             <Icon aria-hidden="true" />
             {/* Phones show the icon alone; the label stays in the tree for assistive tech */}
-            <span className={cn(isMobile && 'sr-only')}>{label}</span>
+            <span className={cn(isMobile && 'sr-only')}>{ui(label)}</span>
           </TabsTrigger>
         );
       })}

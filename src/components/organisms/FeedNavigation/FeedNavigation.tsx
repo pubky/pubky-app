@@ -76,6 +76,7 @@ interface FeedNavigationProps {
 
 export const FeedNavigation = ({ className }: FeedNavigationProps) => {
   const ui = useTranslations('FeedNavigation');
+  const reachText = useTranslations('FilterReach');
   const pathname = usePathname();
   const { isAuthenticated, requireAuth } = useRequireAuth();
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
@@ -157,7 +158,8 @@ export const FeedNavigation = ({ className }: FeedNavigationProps) => {
   // fallback covers a persisted reach outside the known set (corrupted or
   // rolled-back storage) — better an All tab than a crashed feed page.
   const selectedReach = useSelectedReachFilter();
-  const { label: reachLabel, icon: ReachIcon } = REACH_FILTER_META[selectedReach] ?? REACH_FILTER_META[REACH.ALL];
+  const { labelKey: reachKey, icon: ReachIcon } = REACH_FILTER_META[selectedReach] ?? REACH_FILTER_META[REACH.ALL];
+  const reachLabel = reachText(reachKey);
   const isHomeActive = pathname === APP_ROUTES.HOME;
   const hasCustomFeeds = customFeeds.length > 0;
   // The active content-hug exists so custom-feed tabs can use the freed space.

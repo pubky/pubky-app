@@ -1,7 +1,7 @@
 'use client';
 import React, { useState } from 'react';
 import { ArrowLeft, Copy, RefreshCw, Wallet } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { QRCodeSVG } from 'qrcode.react';
 import { Button } from '@/atoms/Button/Button';
 import { Card } from '@/atoms/Card/Card';
@@ -21,6 +21,7 @@ import type { HumanLightningPaymentProps } from './HumanLightningPayment.types';
 import { VerificationHandler } from './HumanLightningPayment.utils';
 
 export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPaymentProps) => {
+  const locale = useLocale();
   const ui = useTranslations('HumanLightningPayment');
   const [verification, setVerification] = useState<VerificationHandler | null>(null);
   const verificationRef = React.useRef<VerificationHandler | null>(null);
@@ -118,11 +119,14 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
   // Format the payment description with optional USD conversion
   const getPaymentDescription = () => {
     if (!verification) return '';
-    const amountFormatted = verification.data.amountSat.toLocaleString('en-US');
+    const amountFormatted = verification.data.amountSat.toLocaleString(locale);
     const usdAmount = rate?.satUsd ? Math.round(rate.satUsd * verification.data.amountSat * 100) / 100 : null;
     return usdAmount
-      ? `Pay ₿ ${amountFormatted} ($${usdAmount.toString()}) to continue.`
-      : `Pay ₿ ${amountFormatted} to continue.`;
+      ? ui('payToContinueWithUsd', {
+          amount: amountFormatted,
+          usd: usdAmount.toLocaleString(locale, { useGrouping: false }),
+        })
+      : ui('payToContinue', { amount: amountFormatted });
   };
   const renderExpiredState = (containerClassName: string) => (
     <Container className={containerClassName}>
@@ -205,7 +209,7 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
           {isDataAvailable ? (
             <React.Fragment>
               <Typography as="p" className="text-5xl leading-none font-semibold text-brand lg:text-6xl">
-                ₿ {verification.data.amountSat.toLocaleString('en-US')}
+                ₿ {verification.data.amountSat.toLocaleString(locale)}
               </Typography>
               <Typography as="p" className="text-base leading-6 font-medium text-secondary-foreground/80">
                 {getPaymentDescription()}

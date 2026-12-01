@@ -16,7 +16,7 @@ export function FilterPostsEmpty() {
   return (
     <IllustratedEmptyState
       imageSrc="/images/tagged-empty-state.webp"
-      imageAlt={'Filter posts - Empty state'}
+      imageAlt=""
       icon={Search}
       dataCy="profile-filter-posts-empty"
       title={ui('noPostsMatchYourSearch')}

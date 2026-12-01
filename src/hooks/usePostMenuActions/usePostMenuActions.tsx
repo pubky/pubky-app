@@ -50,6 +50,7 @@ import type {
 
 export function usePostMenuActions(postId: string, options: UsePostMenuActionsOptions): UsePostMenuActionsResult {
   const ui = useTranslations('usePostMenuActions');
+  const clipboardText = useTranslations('useCopyToClipboard');
   const { onReportClick, onEditClick, onDeleteClick, isDeleting = false, active = true } = options;
   const parsedId = parseCompositeId(postId);
   // Normalize author ID to ensure consistent format (strip pubky: or pk: prefix)
@@ -67,10 +68,10 @@ export function usePostMenuActions(postId: string, options: UsePostMenuActionsOp
   // Touch devices (an installed PWA has no address bar) get the native share sheet;
   // everywhere else the link is copied, as the label promises.
   const { shareUrl: copyLink } = useShareUrl({
-    successTitle: 'Link copied to clipboard',
+    successTitle: clipboardText('linkCopied'),
   });
   const { copyToClipboard: copyText } = useCopyToClipboard({
-    successTitle: 'Text copied to clipboard',
+    successTitle: clipboardText('textCopied'),
   });
   const isOwnPost = currentUserPubky === postAuthorId;
   const isUserMuted = isMuted(postAuthorId);

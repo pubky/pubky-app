@@ -26,13 +26,13 @@ import { calculatePasswordStrength, PASSPHRASE_MIN_LENGTH } from '@/libs/passwor
 
 const PASSPHRASE_LINK_URL = 'https://www.useapassphrase.com';
 
-function getStrengthText(strength: number): string {
+function getStrengthText(strength: number, ui: ReturnType<typeof useTranslations<'DialogBackupEncrypted'>>): string {
   if (strength === 0) return '';
-  if (strength === 1) return 'Very weak';
-  if (strength === 2) return 'Weak';
-  if (strength === 3) return 'Moderate';
-  if (strength === 4) return 'Strong';
-  return 'Very strong';
+  if (strength === 1) return ui('veryWeak');
+  if (strength === 2) return ui('weak');
+  if (strength === 3) return ui('moderate');
+  if (strength === 4) return ui('strong');
+  return ui('veryStrong');
 }
 
 function getStrengthColor(strength: number): string {
@@ -120,7 +120,7 @@ function RecoveryStep1({ setStep }: { setStep: (step: number) => void }) {
                 role="status"
                 aria-live="polite"
               >
-                {getStrengthText(passphraseStrength.strength)}
+                {getStrengthText(passphraseStrength.strength, ui)}
               </span>
             </Container>
           )}
@@ -236,7 +236,7 @@ export function DialogBackupEncrypted({ children }: DialogBackupEncryptedProps) 
           <Button id="backup-encrypted-file-btn">{ui('continue')}</Button>
         </DialogTrigger>
       )}
-      <DialogContent className="max-w-md sm:max-w-lg" hiddenTitle="Backup as encrypted file">
+      <DialogContent className="max-w-md sm:max-w-lg" hiddenTitle={ui('backupAsEncryptedFile')}>
         {step === 1 && <RecoveryStep1 setStep={setStep} />}
         {step === 2 && <RecoveryStep2 handleClose={handleClose} />}
       </DialogContent>

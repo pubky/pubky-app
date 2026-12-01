@@ -27,14 +27,8 @@ export function LocksRegionNotice({
   className,
 }: LocksRegionNoticeProps) {
   const ui = useTranslations('LocksRegionNotice');
-  const message =
-    cause === 'unknown'
-      ? "We can't tell where you are, so paid unlocks are paused."
-      : "Paid unlocks aren't available in your region yet.";
-  const info =
-    cause === 'unknown'
-      ? "Paid unlocks depend on where you are, and we couldn't read your location. Free posts, content you already unlocked and everything else in Pubky work as usual."
-      : 'Free posts, content you already unlocked and everything else in Pubky work as usual.';
+  const message = cause === 'unknown' ? ui('unknown') : ui('region');
+  const info = cause === 'unknown' ? ui('unknownInfo') : ui('regionInfo');
   const isIcon = variant === 'icon';
 
   return (

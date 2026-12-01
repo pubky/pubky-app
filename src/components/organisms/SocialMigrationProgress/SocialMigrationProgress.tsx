@@ -2,48 +2,30 @@
 
 import { CheckCircle, Circle, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import type { Bucket, Phase } from 'pubky-social-migrator';
+import type { Phase } from 'pubky-social-migrator';
 import { Container } from '@/atoms/Container/Container';
 import { Progress } from '@/atoms/Progress/Progress';
 import { Typography } from '@/atoms/Typography/Typography';
 import { cn } from '@/libs/utils/utils';
 import type { SocialMigrationProgressProps } from './SocialMigrationProgress.types';
 
-const STEPS = [
-  { key: 'probe', label: 'Checking your account' },
-  { key: 'listing', label: 'Listing your data' },
-  { key: 'migrating', label: 'Copying your data' },
-  { key: 'flag', label: 'Finishing up' },
-] as const;
+const STEPS = ['probe', 'listing', 'migrating', 'flag'] as const;
 
-type StepKey = (typeof STEPS)[number]['key'];
+type StepKey = (typeof STEPS)[number];
 type StepStatus = 'completed' | 'running' | 'pending';
-
-/** The pass being copied, named for the user (the engine names it by its 0.x directory). */
-const PASS_LABELS: Record<Bucket, string> = {
-  files: 'Media details',
-  blobs: 'Media',
-  posts: 'Posts',
-  tags: 'Tags',
-  follows: 'Follows',
-  profile: 'Profile',
-  feeds: 'Feeds',
-  bookmarks: 'Bookmarks',
-  mutes: 'Muted users',
-};
 
 /**
  * The store never carries a terminal phase other than `done`, which counts as past `flag`; the screen only shows this
  * organism while a run is in flight.
  */
 const stepIndex = (phase: Phase | undefined): number => {
-  const index = STEPS.findIndex((step) => step.key === phase);
+  const index = STEPS.findIndex((step) => step === phase);
   return phase === undefined ? 0 : index === -1 ? STEPS.length : index;
 };
 
 const getStepStatus = (step: StepKey, phase: Phase | undefined): StepStatus => {
   const current = stepIndex(phase);
-  const own = STEPS.findIndex((candidate) => candidate.key === step);
+  const own = STEPS.findIndex((candidate) => candidate === step);
   return own < current ? 'completed' : own === current ? 'running' : 'pending';
 };
 
@@ -58,7 +40,7 @@ const StepIcon = ({ status }: { status: StepStatus }) => {
   }
 };
 
-const MIGRATING_STEP = STEPS.findIndex((step) => step.key === 'migrating');
+const MIGRATING_STEP = STEPS.findIndex((step) => step === 'migrating');
 
 /** The steps and the object count of a social v1 migration run (ADR-0026); presentational, the template feeds it. */
 export function SocialMigrationProgress({ phase, pass, done, total, resumedFrom }: SocialMigrationProgressProps) {
@@ -69,10 +51,10 @@ export function SocialMigrationProgress({ phase, pass, done, total, resumedFrom 
     <Container className="items-start justify-center gap-6" data-testid="social-migration-progress">
       <div className="flex w-full max-w-sm flex-col gap-4">
         {STEPS.map((step) => {
-          const status = getStepStatus(step.key, phase);
-          const detail = step.key === 'migrating' && status === 'running' && pass ? PASS_LABELS[pass] : null;
+          const status = getStepStatus(step, phase);
+          const detail = step === 'migrating' && status === 'running' && pass ? ui(pass) : null;
           return (
-            <div key={step.key} className="flex items-center gap-3">
+            <div key={step} className="flex items-center gap-3">
               <StepIcon status={status} />
               <Typography
                 as="span"
@@ -83,7 +65,7 @@ export function SocialMigrationProgress({ phase, pass, done, total, resumedFrom 
                   status === 'pending' && 'text-muted-foreground',
                 )}
               >
-                {step.label}
+                {ui(step)}
                 {detail && <span className="text-muted-foreground">{` · ${detail}`}</span>}
               </Typography>
             </div>

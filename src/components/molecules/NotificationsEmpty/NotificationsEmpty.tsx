@@ -9,7 +9,7 @@ export function NotificationsEmpty() {
   return (
     <IllustratedEmptyState
       imageSrc="/images/notifications-empty-state.webp"
-      imageAlt={'Notifications - Empty state'}
+      imageAlt=""
       icon={Bell}
       title={ui('noNotificationsYet')}
       subtitle={ui('tagsFollowsRepostsAndAccountInformationWillBe')}

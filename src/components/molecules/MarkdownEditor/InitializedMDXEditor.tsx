@@ -51,7 +51,7 @@ import { cn } from '@/libs/utils/utils';
 import { toast } from '@/molecules/Toaster/toast';
 import { FileVariant } from '@/services/nexus/file/file.types';
 import { EmojiPickerDialog } from '../EmojiPickerDialog/EmojiPickerDialog';
-import { CODE_BLOCK_LANGUAGES, INLINE_MEDIA_KIND_UI } from './InitializedMDXEditor.constants';
+import { CODE_BLOCK_LANGUAGES, INLINE_MEDIA_ICONS } from './InitializedMDXEditor.constants';
 import { sanitizeCodeBlockLanguages } from './InitializedMDXEditor.utils';
 import { inlineMediaPlugin } from './inlineMediaPlugin';
 import { InsertInlineMediaButton } from './InsertInlineMediaButton';
@@ -96,6 +96,8 @@ export default function InitializedMDXEditor({
   editorRef: ForwardedRef<MDXEditorMethods> | null;
   inlineMedia?: MarkdownEditorInlineMedia;
 } & MDXEditorProps) {
+  const controls = useTranslations('EditorControls');
+  const mediaText = useTranslations('EditorMedia');
   const ui = useTranslations('InitializedMDXEditor');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [maxLengthWarning, setMaxLengthWarning] = useState<null | 'approaching' | 'reached'>(null);
@@ -238,7 +240,7 @@ export default function InitializedMDXEditor({
     // button inserts its own kind, as the rich-text dialog does
     const files = chosen.filter((file) => getInlineMediaKindFromMime(file.type) === kind);
     if (files.length < chosen.length) {
-      toast({ variant: 'error', description: INLINE_MEDIA_KIND_UI[kind].wrongFile });
+      toast({ variant: 'error', description: mediaText(`${kind}_wrongFile`) });
     }
     void uploadAndInsertInMarkdownMode(files);
   };
@@ -304,13 +306,13 @@ export default function InitializedMDXEditor({
           {/* One insert button per media kind, each with its own hidden picker */}
           {inlineMedia &&
             INLINE_MEDIA_KINDS.map((kind) => {
-              const { label, Icon } = INLINE_MEDIA_KIND_UI[kind];
+              const Icon = INLINE_MEDIA_ICONS[kind];
               return (
                 <Fragment key={kind}>
                   <Button
                     variant="ghost"
                     size="icon"
-                    title={label}
+                    title={mediaText(`${kind}_label`)}
                     onClick={() => markdownMediaInputRefs.current[kind]?.click()}
                     disabled={readOnly}
                     className="size-7 cursor-default rounded disabled:pointer-events-auto disabled:opacity-100"
@@ -375,6 +377,10 @@ export default function InitializedMDXEditor({
         <MDXEditor
           readOnly={readOnly}
           overlayContainer={overlayContainer}
+          translation={(key, fallback, values) => {
+            const message = key.replaceAll('.', '_');
+            return controls.has(message) ? controls(message, values) : fallback;
+          }}
           placeholder={ui('startWritingYourMasterpiece')}
           className="dark-theme cursor-auto"
           // leading-6, font-medium and text-secondary-foreground mirror PostText's
@@ -425,7 +431,7 @@ export default function InitializedMDXEditor({
               defaultCodeBlockLanguage: 'plaintext',
             }),
             codeMirrorPlugin({
-              codeBlockLanguages: CODE_BLOCK_LANGUAGES,
+              codeBlockLanguages: { ...CODE_BLOCK_LANGUAGES, plaintext: controls('plainText') },
               codeMirrorExtensions: [oneDark],
             }),
             maxLengthPlugin(ARTICLE_MAX_CHARACTER_LENGTH),

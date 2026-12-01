@@ -195,7 +195,7 @@ function FeedInstructionCard({
               emphasis="muted"
               onClick={onOpenFeed}
               dataCy="add-content-feed-reply-pill"
-              ariaLabel={'Add from feed'}
+              ariaLabel={ui('addFromFeed')}
             />
             <ActionPill
               icon={Repeat}
@@ -203,14 +203,14 @@ function FeedInstructionCard({
               emphasis="muted"
               onClick={onOpenFeed}
               dataCy="add-content-feed-repost-pill"
-              ariaLabel={'Add from feed'}
+              ariaLabel={ui('addFromFeed')}
             />
             <ActionPill
               icon={Library}
               emphasis="highlighted"
               onClick={onOpenFeed}
               dataCy="add-content-feed-save-pill"
-              ariaLabel={'Add from feed'}
+              ariaLabel={ui('addFromFeed')}
             />
           </Container>
           <Container overrideDefaults className="flex items-center gap-2">
@@ -229,6 +229,7 @@ function FeedInstructionCard({
 }
 
 function UrlPasteCard({ addContentForm }: { addContentForm: ReturnType<typeof useAddContentForm> }) {
+  const commonText = useTranslations('InterfaceText');
   const ui = useTranslations('DialogAddContent');
   return (
     <Card className="min-w-0 gap-4 overflow-hidden rounded-md py-6 shadow-sm">
@@ -248,7 +249,7 @@ function UrlPasteCard({ addContentForm }: { addContentForm: ReturnType<typeof us
           onPaste={addContentForm.handlePaste}
           icon={<ClipboardPaste className="size-4" />}
           iconPosition="right"
-          iconAriaLabel="Paste"
+          iconAriaLabel={commonText('paste')}
           onClickIcon={() => void addContentForm.pasteFromClipboard()}
           iconClassName="mr-0 size-6 shrink-0 rounded-full text-foreground hover:bg-accent/50 hover:text-accent-foreground"
           className="mb-0 h-auto gap-3 border-input px-6 py-4 font-medium shadow-xs has-[input[aria-invalid=true]]:border-red-500"
@@ -343,6 +344,7 @@ export function DialogAddContent({
   target = { type: 'bookmarks' },
   triggerVariant = 'hero',
 }: DialogAddContentProps) {
+  const dialogAddContentText = useTranslations('DialogAddContent');
   const [open, setOpen] = useState(false);
   const { requireAuth } = useRequireAuth();
   const handleOpenChange = (nextOpen: boolean) => {
@@ -390,7 +392,7 @@ export function DialogAddContent({
         <DialogTrigger asChild>{trigger}</DialogTrigger>
         <DialogContent
           className="flex w-xl flex-col border-border bg-popover shadow-2xl outline-none focus:outline-none focus-visible:outline-none"
-          hiddenTitle={'Add Post'}
+          hiddenTitle={dialogAddContentText('addPost')}
         >
           <DialogAddContentBody
             target={target}

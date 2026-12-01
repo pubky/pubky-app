@@ -2,7 +2,6 @@
 
 import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { INTERESTS_FEED_NAME } from '@/config/feed';
 import { FeedController } from '@/controllers/feed/feed';
 import { toast } from '@/molecules/Toaster/toast';
 import type { UseCreateInterestsFeedResult } from './useCreateInterestsFeed.types';
@@ -37,8 +36,9 @@ export function useCreateInterestsFeed(): UseCreateInterestsFeedResult {
     inFlightRef.current = true;
     setIsCreating(true);
 
+    const name = ui('name');
     try {
-      const created = await FeedController.commitCreate(buildInterestsFeedParams(tags));
+      const created = await FeedController.commitCreate(buildInterestsFeedParams(tags, name));
       // null: the account changed while the write waited for the sync lock, so no feed was created.
       return created !== null;
     } catch {
@@ -46,7 +46,7 @@ export function useCreateInterestsFeed(): UseCreateInterestsFeedResult {
       // back when the homeserver PUT fails, so a retry creates the feed afresh.
       toast({
         variant: 'error',
-        description: ui('couldNotSaveYourInterestsFeedNameFeed', { INTERESTS_FEED_NAME: String(INTERESTS_FEED_NAME) }),
+        description: ui('saveFailed', { name }),
       });
       return false;
     } finally {

@@ -37,7 +37,7 @@ export function HotTags({ className }: HotTagsProps) {
     <SidebarSection
       title={ui('hotTags')}
       footerIcon={TagIcon}
-      footerText={'Explore all'}
+      footerText={ui('exploreAll')}
       onFooterClick={handleSeeAll}
       footerTestId="see-all-button"
       className={className}

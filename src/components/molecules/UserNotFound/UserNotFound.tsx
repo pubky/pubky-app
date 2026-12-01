@@ -20,7 +20,7 @@ export function UserNotFound() {
   return (
     <IllustratedEmptyState
       imageSrc="/images/connections-empty-state.webp"
-      imageAlt={'User Not Found'}
+      imageAlt={ui('userNotFound')}
       icon={UserX}
       title={ui('userNotFound')}
       subtitle={ui('theUserYouReLookingForDoesnT')}

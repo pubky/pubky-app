@@ -31,6 +31,7 @@ import type { SinglePostContentProps } from './SinglePostContent.types';
  * - Below: two columns with Replies timeline (larger) and Participants sidebar (smaller)
  */
 export function SinglePostContent({ postId, postDetails }: SinglePostContentProps) {
+  const postUnavailableText = useTranslations('PostUnavailable');
   const ui = useTranslations('SinglePostContent');
   const visibility = usePostHeaderVisibility(postId);
   // The thread (replies, quick reply) of a contentless repost is the original's, for every viewer.
@@ -66,7 +67,7 @@ export function SinglePostContent({ postId, postDetails }: SinglePostContentProp
         {/* Main post - FULL WIDTH - always visible */}
         {isDeleted ? (
           <Card className="rounded-md py-0">
-            <PostUnavailable message={'This post has been deleted by its author.'} />
+            <PostUnavailable message={postUnavailableText('deleted')} />
           </Card>
         ) : focusedLock && unlockedArticle ? (
           <>

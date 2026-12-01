@@ -30,7 +30,7 @@ export function DialogInstallIos({ open, onOpenChange, onConfirm }: DialogInstal
   const ui = useTranslations('DialogInstallIos');
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm" hiddenTitle="Install Pubky" centered>
+      <DialogContent className="max-w-sm" hiddenTitle={ui('installPubky')} centered>
         <DialogHeader>
           <DialogTitle id="install-ios-dialog-title">{ui('installPubky')}</DialogTitle>
           <DialogDescription id="install-ios-dialog-description">

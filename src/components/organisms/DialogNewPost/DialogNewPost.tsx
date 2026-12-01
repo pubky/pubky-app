@@ -27,9 +27,9 @@ export function DialogNewPost({ open, onOpenChangeAction, onPostCreated }: Dialo
   // A locked post is never an article, so the lock title wins.
   let title = ui('newPost');
   if (isLockEnabled) {
-    title = 'New Locked Post';
+    title = ui('newLocked');
   } else if (isArticle) {
-    title = 'New Article';
+    title = ui('newArticle');
   }
   const { showConfirmDialog, setShowConfirmDialog, resetKey, handleContentChange, handleOpenChange, handleDiscard } =
     useConfirmableDialog({

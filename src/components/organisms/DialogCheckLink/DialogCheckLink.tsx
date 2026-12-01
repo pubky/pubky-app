@@ -58,7 +58,7 @@ export function DialogCheckLink({ open, onOpenChangeAction, linkUrl }: DialogChe
   const displayUrl = useMemo(() => truncateMiddle(linkUrl, URL_TRUNCATE_LENGTH), [linkUrl]);
   return (
     <Dialog open={open} onOpenChange={onOpenChangeAction}>
-      <DialogContent className="w-2xl" hiddenTitle="Double-check this link" onClick={(e) => e.stopPropagation()}>
+      <DialogContent className="w-2xl" hiddenTitle={ui('doubleCheckThisLink')} onClick={(e) => e.stopPropagation()}>
         <DialogHeader>
           <DialogTitle>{ui('doubleCheckThisLink')}</DialogTitle>
           <DialogDescription>{ui('theLinkIsTakingYouToAnotherSite')}</DialogDescription>

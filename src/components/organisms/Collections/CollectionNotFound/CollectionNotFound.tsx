@@ -32,7 +32,7 @@ export function CollectionNotFound({ postId }: CollectionNotFoundProps) {
   return (
     <IllustratedEmptyState
       imageSrc="/images/post-not-found-empty-state.webp"
-      imageAlt={'Collection Not Found'}
+      imageAlt={ui('collectionNotFound')}
       icon={Library}
       title={ui('collectionNotFound')}
       subtitle={

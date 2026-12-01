@@ -54,7 +54,7 @@ export function DialogDownloadPubkyRing({ store = 'apple' }: DialogDownloadPubky
           <Image src="/images/badge-android.webp" alt={ui('googlePlay')} width={135} height={40} />
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[384px]" hiddenTitle="Download Pubky Ring">
+      <DialogContent className="sm:max-w-[384px]" hiddenTitle={ui('downloadPubkyRing')}>
         <DialogHeader className="pr-6">
           <DialogTitle>{ui('downloadPubkyRing')}</DialogTitle>
           <DialogDescription className="text-sm font-medium">{ui('scanTheQrWithYourMobileCameraTo')}</DialogDescription>

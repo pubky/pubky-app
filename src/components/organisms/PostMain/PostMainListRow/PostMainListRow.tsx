@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { getUserProfileUrl } from '@/app/routes';
 import { TagKind } from '@/application/tag/tag.types';
 import { CardContent } from '@/atoms/Card/Card';
@@ -103,6 +104,7 @@ export function PostMainListRow({
   onReplyClick,
   onRepostClick,
 }: PostMainListRowProps) {
+  const postUnavailableText = useTranslations('PostUnavailable');
   const { postDetails } = usePostDetails(postId);
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const { isRepost, isReply, originalPostId } = useRepostInfo(postId);
@@ -152,7 +154,7 @@ export function PostMainListRow({
   }
 
   if (isPostDeleted(displayPostDetails) || isPostDeleted(previewPostDetails)) {
-    return <PostUnavailable message={'This post has been deleted by its author.'} />;
+    return <PostUnavailable message={postUnavailableText('deleted')} />;
   }
 
   if (!userDetails) {

@@ -412,6 +412,7 @@ function VisualTimelineTile({ tile, size, onNavigate }: VisualTimelineTileProps)
  * stops propagation itself.
  */
 function VisualTimelinePlaceholderTile({ tile, size, onNavigate }: VisualTimelinePlaceholderTileProps) {
+  const postUnavailableText = useTranslations('PostUnavailable');
   const removal = useRemoveDeletedPost(tile.postId);
 
   const handleNavigate = () => {
@@ -438,7 +439,7 @@ function VisualTimelinePlaceholderTile({ tile, size, onNavigate }: VisualTimelin
       style={{ aspectRatio: VISUAL_TILE_ASPECT_RATIOS[size] }}
     >
       <PostUnavailable
-        message={tile.placeholderKind === 'deleted' ? 'This post has been deleted by its author.' : 'Post not found.'}
+        message={tile.placeholderKind === 'deleted' ? postUnavailableText('deleted') : postUnavailableText('notFound')}
         removeDataCy={tile.placeholderKind === 'deleted' ? 'post-deleted-remove-btn' : 'post-missing-remove-btn'}
         onRemove={removal.canRemove ? () => void removal.remove() : undefined}
         isRemoving={removal.isRemoving}

@@ -20,6 +20,7 @@ import { PostMenuActionsContent } from './PostMenuActionsContent/PostMenuActions
 
 export function PostMenuActions({ postId, trigger }: PostMenuActionsProps) {
   const ui = useTranslations('PostMenuActions');
+  const deleteText = useTranslations('useDeletePost');
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const [reportDialogOpen, setReportDialogOpen] = useState(false);
@@ -130,7 +131,7 @@ export function PostMenuActions({ postId, trigger }: PostMenuActionsProps) {
         onOpenChange={handleDeleteConfirmOpenChange}
         onConfirm={handleDeleteConfirm}
         description={postDetails?.lock ? ui('thisActionCannotBeUndoneThePostAnd') : undefined}
-        signInNotice={needsLocksSignIn ? 'Sign in to the Lock Server to delete this post.' : undefined}
+        signInNotice={needsLocksSignIn ? deleteText('locksSignIn') : undefined}
         onSignIn={needsLocksSignIn ? () => setLocksSignInOpen(true) : undefined}
       />
       <DialogLocksAuth

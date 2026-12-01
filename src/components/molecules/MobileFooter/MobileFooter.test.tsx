@@ -46,6 +46,7 @@ vi.mock('next/link', async (importOriginal) => {
 
 // Mock Next.js router
 vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
   usePathname: vi.fn(),
 }));
 
@@ -301,7 +302,7 @@ describe('MobileFooter', () => {
       '/search',
       '/hot',
       '/collections',
-      authenticated ? '/settings/account' : '/settings/language',
+      ...(authenticated ? ['/settings/account'] : []),
     ].filter((href) => href !== pathname && href !== '/search')) {
       expect(linkPrefetches).toContainEqual({ href, prefetch: undefined });
     }
@@ -589,7 +590,7 @@ describe('MobileFooter', () => {
     expect(screen.getByRole('link', { name: 'Home' })).toBeInTheDocument();
   });
 
-  it('links guests to Language from the public footer', () => {
+  it('offers the language menu to guests from the public footer', () => {
     mockCurrentUserPubky = null;
     mockIsCoreExploreRoute = true;
 
@@ -602,11 +603,10 @@ describe('MobileFooter', () => {
       '/hot',
       '/shop',
       '/collections',
-      '/settings/language',
     ]);
     expect(document.querySelector('.lucide-library')).toBeInTheDocument();
-    const language = screen.getByRole('link', { name: 'Language' });
-    fireEvent.click(language);
+    const language = screen.getByRole('button', { name: 'Language' });
+    expect(language).toHaveAttribute('aria-expanded', 'false');
     expect(collectionsDiscoveryMock.setShowSignInDialog).not.toHaveBeenCalled();
     expect(screen.queryByTestId('avatar-with-fallback')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Join Pubky' })).toBeInTheDocument();

@@ -262,7 +262,7 @@ export const PostAttachmentsImagesAndVideos = ({
 
       {/* Carousel dialog */}
       <DialogContent
-        hiddenTitle="Post Attachments Media Carousel"
+        hiddenTitle={ui('mediaCarousel')}
         aria-describedby={undefined}
         showCloseButton={false}
         overrideDefaults

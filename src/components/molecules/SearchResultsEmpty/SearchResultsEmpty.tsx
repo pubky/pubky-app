@@ -21,7 +21,7 @@ export function SearchResultsEmpty({ isCollections, onSearchAll }: SearchResults
   return (
     <IllustratedEmptyState
       imageSrc="/images/tagged-empty-state.webp"
-      imageAlt="Search results - Empty state"
+      imageAlt=""
       icon={Search}
       title={isCollections ? ui('noCollectionsMatchYourSearch') : ui('noPostsMatchYourSearch')}
       subtitle={onSearchAll ? ui('trySearchingInAll') : ui('tryDifferentSearchTermsOrFilters')}

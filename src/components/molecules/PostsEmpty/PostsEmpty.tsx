@@ -24,7 +24,7 @@ export function PostsEmpty() {
     <>
       <IllustratedEmptyState
         imageSrc="/images/posts-replies-empty-state.webp"
-        imageAlt={'Posts - Empty state'}
+        imageAlt=""
         icon={File}
         title={ui('noPostsYet')}
         subtitle={isOwnProfile ? ui('whatSOnYourMind') : ui('thisUserHasnTPostedYet')}

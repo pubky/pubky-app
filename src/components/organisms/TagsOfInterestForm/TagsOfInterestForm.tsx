@@ -21,7 +21,9 @@ import { useOnboardingStore } from '@/stores/onboarding/onboarding.store';
 import { PopularInterestTagsSkeleton } from './TagsOfInterestForm.skeleton';
 
 export const TagsOfInterestForm = () => {
+  const interfaceText = useTranslations('InterfaceText');
   const ui = useTranslations('TagsOfInterestForm');
+  const tagInputText = useTranslations('TagInput');
   const router = useRouter();
   const setInterestTags = useOnboardingStore((state) => state.setInterestTags);
   // Nothing prefetches the follow route (the Continue button is not a Link), so the push
@@ -133,7 +135,7 @@ export const TagsOfInterestForm = () => {
               viewerTags={selectedTags.map((label) => ({ label }))}
               maxTags={STARTER_PACK_MAX_TAGS}
               currentTagsCount={selectedTags.length}
-              limitReachedPlaceholder={`${STARTER_PACK_MAX_TAGS} tags max`}
+              limitReachedPlaceholder={tagInputText('maxTags', { count: STARTER_PACK_MAX_TAGS })}
               clearOnLimitReached
               showEmojiButton={!isAtLimit}
               enableApiSuggestions
@@ -162,12 +164,12 @@ export const TagsOfInterestForm = () => {
 
       <ProfileNavigation
         className="onboarding-nav mt-auto flex-col sm:flex-row lg:pt-0"
-        backText={'Back'}
+        backText={interfaceText('back')}
         onHandleBackButton={handleBack}
         backButtonDisabled={isNavigating}
         continueButtonDisabled={isNavigating}
         continueButtonLoading={isNavigating}
-        continueText={'Continue'}
+        continueText={interfaceText('continue')}
         onContinue={handleContinue}
       />
     </Container>

@@ -28,6 +28,7 @@ import { DialogCropImage } from '../DialogCropImage/DialogCropImage';
 
 export const CreateProfileForm = () => {
   const ui = useTranslations('CreateProfileForm');
+  const common = useTranslations('InterfaceText');
   const router = useRouter();
   const { setShowWelcomeDialog } = useOnboardingStore();
   const authStore = useAuthStore();
@@ -112,7 +113,7 @@ export const CreateProfileForm = () => {
               {state.links.map((link, index) => (
                 <Container className="gap-2" key={`${link.label}-${index}`}>
                   <Label className="text-xs font-medium tracking-wide wrap-anywhere text-muted-foreground uppercase">
-                    {link.label}
+                    {link.label === 'WEBSITE' ? common('website') : link.label}
                   </Label>
                   <InputField
                     id={`profile-links-input-${index}`}

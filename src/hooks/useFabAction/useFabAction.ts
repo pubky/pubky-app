@@ -1,6 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { COLLECTION_ROUTES, isCollectionsOverviewRoute, matchSingleCollectionRoute } from '@/app/routes';
 import { useSaveCreatedPostToTarget } from '@/hooks/useSaveCreatedPostToTarget/useSaveCreatedPostToTarget';
 import { buildCompositeId } from '@/models/models.utils';
@@ -28,6 +29,7 @@ import type { FabAction } from './useFabAction.types';
  * `feedOptimistic` store is the bridge).
  */
 export function useFabAction(): FabAction {
+  const ui = useTranslations('useFabAction');
   const pathname = usePathname();
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const enqueue = useFeedOptimisticStore((state) => state.enqueue);
@@ -43,14 +45,14 @@ export function useFabAction(): FabAction {
       });
 
   if (isCollectionsOverviewRoute(pathname)) {
-    return { kind: 'createCollection', ariaLabel: 'New collection' };
+    return { kind: 'createCollection', ariaLabel: ui('newCollection') };
   }
 
   if (pathname === COLLECTION_ROUTES.BOOKMARKS) {
     const target: FeedInsertTarget = { type: 'bookmarks' };
     return {
       kind: 'createPost',
-      ariaLabel: 'New bookmark',
+      ariaLabel: ui('newBookmark'),
       onPostCreated: makeOnPostCreated(target),
     };
   }
@@ -63,10 +65,10 @@ export function useFabAction(): FabAction {
     };
     return {
       kind: 'createPost',
-      ariaLabel: 'New post in collection',
+      ariaLabel: ui('newPostInCollection'),
       onPostCreated: makeOnPostCreated(target),
     };
   }
 
-  return { kind: 'createPost', ariaLabel: 'New post' };
+  return { kind: 'createPost', ariaLabel: ui('newPost') };
 }

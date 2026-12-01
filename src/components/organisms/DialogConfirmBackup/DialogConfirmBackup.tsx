@@ -48,7 +48,7 @@ export function DialogConfirmBackup({ onConfirm }: DialogConfirmBackupProps) {
             {ui('done')}
           </Button>
         </DialogTrigger>
-        <DialogContent className="max-w-sm sm:max-w-xl" hiddenTitle="All backed up?">
+        <DialogContent className="max-w-sm sm:max-w-xl" hiddenTitle={ui('allBackedUp')}>
           <DialogHeader>
             <DialogTitle id="backup-done-dialog-title">{ui('allBackedUp')}</DialogTitle>
             <DialogDescription id="backup-done-dialog-description">

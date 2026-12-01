@@ -46,7 +46,7 @@ export function FriendsEmpty() {
         </Typography>
 
         <Typography className="text-center text-base leading-6 font-medium text-secondary-foreground">
-          {"Follow someone, and if they follow you back, you'll become friends!\nStart following Pubky users, you never know who might follow you back!"
+          {ui('description')
             .split('\n')
             .map((line, i) => (
               <span key={i}>

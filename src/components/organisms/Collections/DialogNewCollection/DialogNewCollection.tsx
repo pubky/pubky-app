@@ -27,6 +27,7 @@ export function DialogNewCollection({
   open: openProp,
   onOpenChange: onOpenChangeProp,
 }: DialogNewCollectionProps) {
+  const filterLayoutText = useTranslations('FilterLayout');
   const ui = useTranslations('DialogNewCollection');
   const router = useRouter();
   const { requireAuth } = useRequireAuth();
@@ -94,8 +95,8 @@ export function DialogNewCollection({
         open={formOpen}
         onOpenChange={handleDismiss}
         title={ui('newCollection')}
-        submitLabel={'Save collection'}
-        layoutLabel={'Layout'}
+        submitLabel={ui('saveCollection')}
+        layoutLabel={filterLayoutText('layout')}
         form={form}
         cover={cover}
         onSubmit={handleSave}

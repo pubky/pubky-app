@@ -56,7 +56,11 @@
     "googlePlay": "Google Play"
   },
   "ArticleComposerTabs": {
-    "articleSections": "Makale bölümleri"
+    "articleSections": "Makale bölümleri",
+    "content": "İçerik",
+    "title": "Başlık",
+    "header": "Kapak görseli",
+    "preview": "Önizleme"
   },
   "ArticleInlineImage": {
     "imageUnavailable": "Görsel mevcut değil"
@@ -71,7 +75,9 @@
   "AuthQrCopyButton": {
     "authenticationLinkCopied": "Kimlik doğrulama bağlantısı kopyalandı",
     "couldNotCopyToClipboard": "Panoya kopyalanamadı",
-    "copyAuthenticationLink": "Kimlik doğrulama bağlantısını kopyala"
+    "copyAuthenticationLink": "Kimlik doğrulama bağlantısını kopyala",
+    "reloadSignIn": "Giriş QR kodunu yeniden yükle",
+    "generatingQr": "QR kodu oluşturuluyor..."
   },
   "CollectionDeleted": {
     "thisCollectionHasBeenDeletedByItsAuthor": "Bu koleksiyon yazarı tarafından silindi."
@@ -94,7 +100,20 @@
     "continueWith": "İle devam et",
     "waitingForPassport": "Passport bekleniyor…",
     "continueWithGoogleOrApple": "Google veya Apple ile devam et",
-    "continueWithGoogle": "Google ile devam et"
+    "continueWithGoogle": "Google ile devam et",
+    "genericHeadline": "Sohbete katılın",
+    "genericBody": "Sohbetleri keşfetmek, ilginizi çeken kişileri ve konuları takip etmek için Pubky'ye katılın.",
+    "profileHeadline": "{name} ile tanışın",
+    "profileBody": "{name} adlı kullanıcıyı takip etmek ve sohbete katılmak için Pubky'ye katılın.",
+    "collectionHeadline": "“{collectionName}” ilginizi çekti mi?",
+    "collectionBody": "Bu koleksiyonu takip etmek ve konu hakkında daha fazlasını keşfetmek için Pubky'ye katılın.",
+    "lockHeadline": "İçeriğini görmek ister misiniz?",
+    "lockBody": "{name} adlı kullanıcının gönderilerinin kilidini açmak ve yenilikleri takip etmek için Pubky'ye katılın.",
+    "articleHeadline": "“{title}” başlıklı yazıyı beğendiniz mi?",
+    "articleBody": "{name} adlı kullanıcıya yanıt vermek, bu yazıyı etiketlemek ve başka yazılar keşfetmek için Pubky'ye katılın.",
+    "videoHeadline": "Bu videoyu beğendiniz mi?",
+    "videoBody": "{name} adlı kullanıcıya yanıt vermek, bu videoyu etiketlemek ve başka gönderiler keşfetmek için Pubky'ye katılın.",
+    "postBody": "{name} adlı kullanıcıya yanıt vermek, bu gönderiyi etiketlemek ve görüşünüzü paylaşmak için Pubky'ye katılın."
   },
   "ContinueWithPassport": {
     "continueWithGoogleOrApple": "Google veya Apple ile devam et",
@@ -112,7 +131,9 @@
   "DialogConfirmDelete": {
     "signIn": "Oturum aç",
     "delete": "Sil",
-    "cancel": "İptal"
+    "cancel": "İptal",
+    "title": "Gönderi silinsin mi?",
+    "description": "Bu işlem geri alınamaz. Gönderi kalıcı olarak silinecek."
   },
   "DialogConfirmDiscard": {
     "doYouWantToCloseIt": "Kapatmak ister misin?",
@@ -163,10 +184,21 @@
     "keepWaiting": "Beklemeye devam et.",
     "closeAnyway": "Yine de kapat",
     "iCompletedTheSteps": "Adımları tamamladım",
-    "tryAgain": "Tekrar dene"
+    "tryAgain": "Tekrar dene",
+    "install": "Bitkit’i yükle",
+    "setup": "Profili ayarla",
+    "fund": "Cüzdana para ekle",
+    "creatorUnavailable": "Bu içerik üreticisi şu anda sizden ödeme alamıyor. Destek ekibiyle iletişime geçin.",
+    "setupWaiting": "Bitkit kurulumunu tamamlayın ve uygulamayı açık tutun.",
+    "restoreConnection": "Bu içerik üreticisiyle bağlantınızın yeniden kurulması gerekiyor. Bitkit’i açık tutun.",
+    "checkConnection": "Bitkit bağlantınız kontrol ediliyor…",
+    "connecting": "İçerik üreticisine bağlanılıyor. Bitkit’i açık tutun.",
+    "notReady": "Bu içerik üreticisiyle Bitkit bağlantınız henüz hazır değil. Bitkit’i açık tutun.",
+    "checkRequest": "Ödeme isteğini Bitkit’te kontrol edin. İstek göründüğünde inceleyip onaylayın."
   },
   "EmojiPickerDialog": {
-    "selectAnEmoji": "Bir emoji seç"
+    "selectAnEmoji": "Bir emoji seç",
+    "picker": "Emoji seçici"
   },
   "FilterPostsBar": {
     "filterPosts": "Gönderileri filtrele",
@@ -200,7 +232,13 @@
     "profileTag": "profil etiketi"
   },
   "FilterReach": {
-    "reach": "Erişim"
+    "reach": "Erişim",
+    "network": "Ağım",
+    "taggedAs": "Etikete göre",
+    "following": "Takip ettiklerim",
+    "friends": "Arkadaşlar",
+    "me": "Ben",
+    "all": "Tümü"
   },
   "FilterSort": {
     "recent": "Son",
@@ -217,24 +255,29 @@
   "FollowButton": {
     "unfollow": "Takibi bırak",
     "follow": "Takip et",
-    "following": "Takip ediliyor"
+    "following": "Takip ediliyor",
+    "followName": "{name} adlı kullanıcıyı takip et",
+    "unfollowName": "{name} adlı kullanıcıyı takipten çıkar"
   },
   "FollowersEmpty": {
     "followersEmptyState": "Takipçiler - Boş durum",
     "lookingForFollowers": "Takipçi arıyor musun?",
-    "createAPost": "Gönderi oluştur"
+    "createAPost": "Gönderi oluştur",
+    "description": "Bu hesabı takip edenlerin profilleri burada görünür.\nTakipçi kazanmak için paylaşım yapın ve başkalarıyla etkileşime geçin."
   },
   "FollowingEmpty": {
     "followingEmptyState": "Takip Edilenler - Boş durum",
     "youAreTheAlgorithm": "Algoritma sizsiniz",
     "whoToFollow": "Kimi takip etmeli?",
-    "popularUsers": "Popüler Kullanıcılar"
+    "popularUsers": "Popüler Kullanıcılar",
+    "description": "Akışınızı kişiselleştirmek için hesapları takip edin.\nİlginizi çeken konuları ve kişileri takipte kalın."
   },
   "FriendsEmpty": {
     "friendsEmptyState": "Arkadaşlar - Boş durum",
     "noFriendsYet": "Henüz arkadaş yok",
     "whoToFollow": "Kimi takip etmeli?",
-    "popularUsers": "Popüler Kullanıcılar"
+    "popularUsers": "Popüler Kullanıcılar",
+    "description": "Takip ettiğiniz biri sizi de takip ederse arkadaş olursunuz.\nPubky'de insanları takip etmeye başlayın. Belki onlar da sizi takip eder!"
   },
   "Header": {
     "profile": "Profil",
@@ -299,7 +342,11 @@
     "changePrice": "Fiyatı değiştir:"
   },
   "LocksRegionNotice": {
-    "aboutThisLimit": "Bu sınır hakkında"
+    "aboutThisLimit": "Bu sınır hakkında",
+    "unknown": "Konumunuz belirlenemediği için ücretli içeriklerin kilidini açma işlemi duraklatıldı.",
+    "region": "Ücretli içeriklerin kilidini açma özelliği bölgenizde henüz kullanılamıyor.",
+    "unknownInfo": "Ücretli içerik erişimi konumunuza bağlı ve konumunuz belirlenemedi. Ücretsiz gönderiler, kilidini açtığınız içerikler ve Pubky’nin diğer özellikleri her zamanki gibi çalışır.",
+    "regionInfo": "Ücretsiz gönderiler, kilidini açtığınız içerikler ve Pubky’nin diğer özellikleri her zamanki gibi çalışır."
   },
   "Logout": {
     "pubkyTag": "Pubky etiketi",
@@ -355,7 +402,12 @@
     "signInWithAppleOrGoogle": "Apple veya Google ile giriş yapın",
     "signInWithGoogle": "Google ile giriş yapın",
     "useAnExistingAccountToCreateOrAccess": "Pubky Passport ile pubky'nize erişmek veya yeni bir pubky oluşturmak için mevcut bir hesabı kullanın.",
-    "learnMore": "Daha fazla öğren"
+    "learnMore": "Daha fazla öğren",
+    "keys": "Anahtarlarınız:",
+    "recovery": "Kurtarma:",
+    "keysApple": "Anahtarlarınız tarayıcınızda oluşturulur. Şifreli yedeği iCloud veya Google Drive hesabınızda saklanır.",
+    "keysGoogle": "Anahtarlarınız tarayıcınızda oluşturulur. Şifreli yedeği Google Drive hesabınızda saklanır.",
+    "recoveryInfo": "Pubky'nizi geri yüklemek için şifreli yedeğiniz ve Passport'tan ayrı bir anahtar gerekir."
   },
   "PopoverInvite": {
     "donTHaveAnInviteYet": "Henüz davetiniz yok mu?",
@@ -382,7 +434,8 @@
   "PostAttachmentsImagesAndVideos": {
     "showLess": "Daha az göster",
     "showMore": "Daha fazla göster",
-    "openMediaCarouselWithRemainingmediacountMoreItems": "{remainingMediaCount} öğe daha içeren medya karuzelini aç"
+    "openMediaCarouselWithRemainingmediacountMoreItems": "{remainingMediaCount} öğe daha içeren medya karuzelini aç",
+    "mediaCarousel": "Gönderi ekleri galerisi"
   },
   "PostCodeBlock": {
     "copied": "Kopyalandı!",
@@ -418,7 +471,9 @@
     "addNewTag": "Yeni etiket ekle"
   },
   "PostUnavailable": {
-    "remove": "Kaldır"
+    "remove": "Kaldır",
+    "notFound": "Gönderi bulunamadı.",
+    "deleted": "Bu gönderi yazarı tarafından silindi."
   },
   "PostsEmpty": {
     "noPostsYet": "Henüz gönderi yok",
@@ -568,7 +623,8 @@
     "openEmojiPicker": "Emoji seçicisini aç",
     "closeTagInput": "Etiket girişini kapat",
     "addTag": "etiket ekle",
-    "limitReached": "sınıra ulaşıldı"
+    "limitReached": "sınıra ulaşıldı",
+    "maxTags": "En fazla {count, number} etiket"
   },
   "TaggedEmpty": {
     "discoverWhoTaggedYou": "Sizi kimin etiketlediğini keşfedin",
@@ -675,7 +731,12 @@
     "unfollow": "Takibi bırak",
     "follow": "Takip et",
     "deleteCollection": "Koleksiyonu silmek istiyor musunuz?",
-    "areYouSureYouWantToDeleteValue1": "''{value1}'' öğesini silmek istediğinizden emin misiniz? Bu koleksiyonu takip edenler artık buna erişemeyecek. Koleksiyon içindeki gönderiler silinmeyecek."
+    "areYouSureYouWantToDeleteValue1": "''{value1}'' öğesini silmek istediğinizden emin misiniz? Bu koleksiyonu takip edenler artık buna erişemeyecek. Koleksiyon içindeki gönderiler silinmeyecek.",
+    "followed": "Artık bu koleksiyonu takip ediyorsunuz.",
+    "unfollowed": "Bu koleksiyonu takipten çıkardınız",
+    "shared": "Bu koleksiyonu paylaştınız",
+    "deleted": "Koleksiyonunuz silindi",
+    "deleteFailed": "Koleksiyon silinemedi. Tekrar deneyin."
   },
   "CollectionHeroBlurred": {
     "collectionTitlePlaceholder": "Koleksiyon başlığı yer tutucusu",
@@ -736,10 +797,13 @@
     "cancel": "İptal"
   },
   "DialogEditCollection": {
-    "editCollection": "Koleksiyonu Düzenle"
+    "editCollection": "Koleksiyonu Düzenle",
+    "saveChanges": "Değişiklikleri kaydet",
+    "defaultLayout": "Varsayılan düzen"
   },
   "DialogNewCollection": {
-    "newCollection": "Yeni Koleksiyon"
+    "newCollection": "Yeni Koleksiyon",
+    "saveCollection": "Koleksiyonu kaydet"
   },
   "DiscoverCollections": {
     "failedToLoadCollectionsPleaseTryAgain": "Koleksiyonlar yüklenemedi. Lütfen tekrar deneyin.",
@@ -835,21 +899,6 @@
     "title": "<accent>Profilinizi</accent> oluşturun."
   },
   "CustomFeedDialog": {
-    "recent": "Son",
-    "popularity": "Popüler",
-    "columns": "Sütunlar",
-    "wide": "Geniş",
-    "visual": "Görsel",
-    "list": "Liste",
-    "cards": "Kartlar",
-    "all": "Hepsi",
-    "posts": "Gönderiler",
-    "articles": "Makaleler",
-    "collections": "Koleksiyonlar",
-    "images": "Resimler",
-    "videos": "Videolar",
-    "links": "Bağlantılar",
-    "files": "Dosyalar",
     "createFeed": "Akış Oluştur",
     "editFeed": "Akışı Düzenle",
     "feedTitle": "Akış Başlığı",
@@ -858,14 +907,10 @@
     "chooseACustomIconForYourNewFeed": "Yeni akışınız için özel bir simge seçin.",
     "chooseACustomIconForYourFeed": "Akışınız için özel bir simge seçin.",
     "selectIcon": "Simge seçin",
-    "reach": "Erişim",
     "selectAReach": "Erişim aralığı seçin",
-    "sort": "Sıralama",
     "selectASort": "Sıralama seçin",
-    "layout": "Düzen",
     "aboutLayoutSettings": "Düzen ayarları hakkında",
     "selectALayout": "Bir düzen seçin",
-    "content": "İçerik",
     "selectContent": "İçerik seçin",
     "postTags": "Gönderi Etiketleri",
     "filterByWhatPostsAreAbout": "Gönderilerin konusuna göre filtreleyin.",
@@ -898,7 +943,10 @@
     "pubkyAppNowSignsInWithPubkyRing": "Artık Pubky App’te Pubky Ring ile oturum açılıyor. Hesabınıza erişimi korumak için gizli tohumunuzu Pubky Ring’e aktarın veya daha sonra Pubky Ring’e aktarabileceğiniz bir kurtarma ifadesi ya da şifrelenmiş dosya kaydedin. Birden fazla seçenek belirleyebilirsiniz.",
     "recoveryPhrase": "Kurtarma ifadesi",
     "downloadEncryptedFile": "Şifrelenmiş dosyayı indir",
-    "exportToPubkyRing": "Pubky Ring’e aktar"
+    "exportToPubkyRing": "Pubky Ring’e aktar",
+    "note": "Not",
+    "folder": "Klasör",
+    "keys": "Anahtarlar"
   },
   "DialogBackupEncrypted": {
     "backupAsEncryptedFile": "Şifrelenmiş dosya olarak yedekle",
@@ -917,7 +965,12 @@
     "backupComplete2": "Yedekleme Tamamlandı",
     "finish": "Bitti",
     "continue": "Devam et",
-    "passphraseAdvice": "Daha güvenli olması için <length>16 karakterden uzun</length> bir <guide>parola ifadesi</guide> kullanmanızı öneririz."
+    "passphraseAdvice": "Daha güvenli olması için <length>16 karakterden uzun</length> bir <guide>parola ifadesi</guide> kullanmanızı öneririz.",
+    "veryWeak": "Çok zayıf",
+    "weak": "Zayıf",
+    "moderate": "Orta",
+    "strong": "Güçlü",
+    "veryStrong": "Çok güçlü"
   },
   "DialogBackupExport": {
     "continue": "Devam et",
@@ -1027,11 +1080,25 @@
     "connectBitkit": "Bitkit''e Bağlan",
     "tryAgain": "Tekrar deneyin",
     "lockContent": "İçeriği Kilitle",
-    "pubkyLocksAllowsYouToLockContentWith": "Pubky Locks ile içeriğinizi yalnızca ödeme yapanların erişimine açabilirsiniz."
+    "pubkyLocksAllowsYouToLockContentWith": "Pubky Locks ile içeriğinizi yalnızca ödeme yapanların erişimine açabilirsiniz.",
+    "enabled": "Locks etkin",
+    "authorized": "Locks sunucusuna Locks verilerinizi yönetme izni verdiniz.",
+    "enableFirst": "Locks’u etkinleştir (1/2)",
+    "enable": "Locks’u etkinleştir",
+    "enableSecond": "Locks’u etkinleştir (2/2)",
+    "payments": "Ödemeleri etkinleştir",
+    "checkWallet": "Bitkit cüzdanınızın bağlı olup olmadığı kontrol ediliyor.",
+    "existingSetup": "Hesabınız için Paykit'te zaten bir Bitkit kurulumu var. Yeniden bağlanmanız gerekiyor.",
+    "incompleteSetup": "Bitkit kurulumu tamamlanmadı. Yeniden başlamak için Bitkit’i bağlayın ve isteği 5 dakika içinde Bitkit’te onaylayın.",
+    "incompleteReconnect": "Bitkit cüzdanınız yeniden bağlanamadı. İsteği 5 dakika içinde Bitkit’te onaylayın.",
+    "connectionError": "Bitkit cüzdanınız bağlanırken bir hata oluştu.",
+    "checkError": "Bitkit cüzdanınız kontrol edilirken bir hata oluştu.",
+    "authorizeError": "Lock Server yetkilendirilirken bir hata oluştu."
   },
   "DialogReply": {
     "reply": "Yanıtla",
-    "replyDialog": "Yanıt penceresi"
+    "replyDialog": "Yanıt penceresi",
+    "replyToPost": "Gönderiyi yanıtla"
   },
   "DialogReportPostIssueStep": {
     "reportPost": "Gönderiyi Raporla",
@@ -1103,7 +1170,8 @@
   },
   "HotTags": {
     "hotTags": "Popüler etiketler",
-    "noTagsToShow": "Gösterilecek etiket yok"
+    "noTagsToShow": "Gösterilecek etiket yok",
+    "exploreAll": "Tümünü keşfet"
   },
   "HotTagsCardsSection": {
     "hotTags": "Popüler etiketler",
@@ -1148,7 +1216,9 @@
     "back": "Geri",
     "copyInvoice": "Faturayı kopyala",
     "tapToPay": "<accent>Ödemek için</accent> dokunun.",
-    "scanToPay": "<accent>Ödemek için</accent> kodu tarayın."
+    "scanToPay": "<accent>Ödemek için</accent> kodu tarayın.",
+    "payToContinue": "Devam etmek için ₿ {amount} ödeyin.",
+    "payToContinueWithUsd": "Devam etmek için ₿ {amount} ({usd} ABD doları) ödeyin."
   },
   "HumanPhoneCode": {
     "verificationCodeValid": "Doğrulama kodu geçerlidir",
@@ -1173,7 +1243,8 @@
     "back": "Geri",
     "sendCode": "Kod Gönder",
     "tooManyVerificationAttemptsRetryInRetryafterS": "Çok fazla doğrulama denemesi. {retryAfter}s sonra tekrar deneyin.",
-    "title": "<accent>Telefon numaranızı</accent> girin."
+    "title": "<accent>Telefon numaranızı</accent> girin.",
+    "invalidNumber": "Ülke koduyla birlikte geçerli bir cep telefonu numarası girin."
   },
   "HumanSelection": {
     "verifyToGet1gbOfStorageUsedFor": "Gönderileriniz, medyalarınız ve profiliniz için kullanılacak 1 GB depolama alanı kazanmak için doğrulama yapın.",
@@ -1209,13 +1280,19 @@
   "NotificationsContainer": {
     "tryAgain": "Tekrar dene",
     "notifications": "Bildirimler",
-    "loadMore": "Daha fazla yükle"
+    "loadMore": "Daha fazla yükle",
+    "loadFailed": "Bildirimler yüklenemedi",
+    "loadMoreFailed": "Diğer bildirimler yüklenemedi",
+    "refreshFailed": "Bildirimler yenilenemedi"
   },
   "PassportMethodCard": {
     "limeCloudRepresentingAnAccountBackedByAn": "Mevcut bir oturum açma sağlayıcısı tarafından desteklenen bir hesabı temsil eden Lime bulutu"
   },
   "PostActionsBar": {
-    "moreOptions": "Daha fazla seçenek"
+    "moreOptions": "Daha fazla seçenek",
+    "tag": "Gönderiyi etiketle ({count})",
+    "reply": "Gönderiyi yanıtla ({count})",
+    "repost": "Yeniden paylaş ({count})"
   },
   "PostAttachments": {
     "couldNotLoadAttachments": "Eklentiler yüklenemedi"
@@ -1436,7 +1513,12 @@
     "consentDescriptionTurnOffAnytimeToWithdrawConsent": "{CONSENT_DESCRIPTION} Bu tarayıcı için verdiğiniz izni istediğiniz zaman bu seçeneği kapatarak geri çekebilirsiniz."
   },
   "QuickReply": {
-    "dropFilesHere": "Dosyaları buraya bırak"
+    "dropFilesHere": "Dosyaları buraya bırak",
+    "thoughts": "Bu konuda ne düşünüyorsunuz?",
+    "opinion": "Siz ne düşünüyorsunuz?",
+    "agree": "Katılıyor musunuz?",
+    "insights": "Eklemek istediğiniz bir şey var mı?",
+    "response": "Nasıl yanıt verirdiniz?"
   },
   "QuickReplyComposerRow": {
     "reply": "Yanıtla"
@@ -1450,7 +1532,18 @@
     "scanQr": "QR kodu tara",
     "namePhoneScanningAQrCode": "{name} uygulamasıyla QR kodu tarayan telefon",
     "tapBelowToOpenKeychainnameAndAutomaticallyConfigure": "{keychainName} uygulamasını açmak ve pubky’nizi otomatik olarak yapılandırmak için aşağıya dokunun.",
-    "useKeychainnameAndFollowTheInstructionsBelow": "{keychainName} uygulamasını kullanarak aşağıdaki adımları izleyin."
+    "useKeychainnameAndFollowTheInstructionsBelow": "{keychainName} uygulamasını kullanarak aşağıdaki adımları izleyin.",
+    "reloadSignUp": "Kayıt QR kodunu yeniden yükle",
+    "openingRing": "Pubky Ring açılıyor...",
+    "openingBitkit": "Bitkit açılıyor...",
+    "openRing": "Pubky Ring’i açın",
+    "addPubky": "“Add pubky” seçeneğine dokunun",
+    "signupQr": "“Signup QR” seçeneğini seçin",
+    "scanCode": "Bu QR kodunu tarayın",
+    "authorizeApp": "Uygulamada onaylayın",
+    "openBitkit": "Bitkit’i açın",
+    "tapScan": "Tarama simgesine dokunun",
+    "authorizeBitkit": "Bitkit’te onaylayın"
   },
   "SearchContentTags": {
     "tags": "Etiketler"
@@ -1581,7 +1674,20 @@
     "finishingUp": "Tamamlanıyor…",
     "preparing": "Hazırlanıyor…",
     "continuingFromAnEarlierRun": "Önceki işlem kaldığı yerden sürdürülüyor",
-    "doneOfTotal": "{done} / {total}"
+    "doneOfTotal": "{done} / {total}",
+    "probe": "Hesabınız kontrol ediliyor",
+    "listing": "Verileriniz listeleniyor",
+    "migrating": "Verileriniz kopyalanıyor",
+    "files": "Medya ayrıntıları",
+    "follows": "Takip edilen hesaplar",
+    "mutes": "Sessize alınan kullanıcılar",
+    "blobs": "Medya",
+    "posts": "Gönderiler",
+    "tags": "Etiketler",
+    "profile": "Profil",
+    "feeds": "Akışlar",
+    "bookmarks": "Yer İşaretleri",
+    "flag": "Tamamlanıyor"
   },
   "TagsOfInterestForm": {
     "tagsOfInterest": "İlgi alanı etiketleri",
@@ -1843,7 +1949,29 @@
     "checkingYourAccount2": "Hesabınız kontrol ediliyor",
     "updatingYourAccount": "Hesabınız güncelleniyor",
     "copyingYourPostsTagsFollowsAndMediaTo": "Gönderileriniz, etiketleriniz, takip ettiğiniz hesaplar ve medya dosyalarınız yeni biçime kopyalanıyor. Bu sekmeyi kapatmayın.",
-    "aboutValue1MoreIsNeededForYourMedia": "Medya dosyalarınız için yaklaşık {value1} ek alan gerekiyor. Yer açın veya ana sunucunuzun yöneticisiyle iletişime geçin, ardından tekrar deneyin."
+    "aboutValue1MoreIsNeededForYourMedia": "Medya dosyalarınız için yaklaşık {value1} ek alan gerekiyor. Yer açın veya ana sunucunuzun yöneticisiyle iletişime geçin, ardından tekrar deneyin.",
+    "outGrant": "Pubky.app yeni bir veri biçimine geçti. Yeni izinleri vermek için tekrar giriş yapın. Hemen ardından verileriniz güncellenecek.",
+    "outScopes": "Pubky.app yeni bir veri biçimine geçti. Önceki oturumunuzda gerekli yeni izinler yoktu. İzinleri vermek için tekrar giriş yapın. Hemen ardından verileriniz güncellenecek.",
+    "outExpired": "Güncelleme sırasında oturumunuz sona erdi. Kaldığınız yerden devam etmek için giriş yapın.",
+    "restore": "Oturumunuz geri yüklenemedi. Güncellemeye kaldığı yerden devam etmek için tekrar giriş yapın.",
+    "endingGrant": "Pubky.app yeni bir veri biçimine geçti. Tekrar giriş yapıp yeni izinleri verebilmeniz için oturumunuz kapatılıyor. Hemen ardından verileriniz güncellenecek.",
+    "endingScopes": "Pubky.app yeni bir veri biçimine geçti. Önceki oturumunuzda gerekli yeni izinler yoktu. Tekrar giriş yapıp bu izinleri verebilmeniz için oturumunuz kapatılıyor. Hemen ardından verileriniz güncellenecek.",
+    "endingExpired": "Güncelleme sırasında oturumunuzun süresi doldu. Tekrar giriş yapıp kaldığınız yerden devam edebilmeniz için oturumunuz kapatılıyor.",
+    "unreachable": "Bazı verilerinizi almak için ana sunucunuza ulaşılamadı",
+    "retryData": "Hiçbir veri kaybolmadı. Kaldığınız yerden devam etmek için tekrar deneyin.",
+    "upgradeServer": "Ana sunucunuzun güncellenmesi gerekiyor",
+    "upgradeServerBody": "Sunucunuz bu güncelleme için gereken özel depolamayı henüz desteklemiyor. Sunucu yöneticisinden güncelleme isteyip tekrar deneyin.",
+    "retryLater": "Tekrar deneyin veya çıkış yapıp daha sonra yeniden deneyin.",
+    "skipped": "Bazı öğeler aktarılamadı. Atlanan öğe sayısı: {count}.",
+    "pictureLinks": "Ayarlardan profil fotoğrafınızı ve {count} profil bağlantınızı yeniden ekleyin.",
+    "picture": "Profil fotoğrafınızı ayarlardan yeniden ekleyin.",
+    "links": "Ayarlardan {count} profil bağlantınızı yeniden ekleyin.",
+    "homepage": "Ana sayfa",
+    "retry": "Yeniden dene",
+    "signIn": "Oturum aç",
+    "signOut": "Oturumu kapat",
+    "continue": "Devam et",
+    "unexpected": "Bir hata oluştu"
   },
   "Hot": {
     "trendingPosts": "Öne çıkan gönderiler"
@@ -1997,7 +2125,10 @@
   },
   "useDeletePost": {
     "invalidPostTryAgain": "Geçersiz gönderi. Tekrar deneyin.",
-    "postDeleted": "Gönderi silindi"
+    "postDeleted": "Gönderi silindi",
+    "locksSignIn": "Bu gönderiyi silmek için Lock Server’da oturum açın.",
+    "lockFailed": "Kilitli içerik silinemedi. Tekrar deneyin.",
+    "failed": "Gönderi silinemedi. Tekrar deneyin."
   },
   "useEditCollection": {
     "collectionUpdated": "Koleksiyon güncellendi",
@@ -2013,7 +2144,9 @@
   },
   "useFollowUser": {
     "userUnfollowed": "Kullanıcı takipten çıkarıldı",
-    "userFollowed": "Kullanıcı takip edilmeye başlandı"
+    "userFollowed": "Kullanıcı takip edilmeye başlandı",
+    "unfollowFailed": "Kullanıcı takipten çıkarılamadı. Tekrar deneyin.",
+    "followFailed": "Kullanıcı takip edilemedi. Tekrar deneyin."
   },
   "useFullscreen": {
     "couldNotExitFullscreen": "Tam ekrandan çıkılamadı.",
@@ -2021,7 +2154,11 @@
   },
   "useInlineMediaUpload": {
     "couldNotAddTheFileTryAgain": "Dosya eklenemedi. Tekrar deneyin.",
-    "articlesSupportUpToArticleAttachmentMaxFiles": "Bir makaleye kapak dahil en fazla {ARTICLE_ATTACHMENT_MAX_FILES} dosya ekleyebilirsiniz."
+    "articlesSupportUpToArticleAttachmentMaxFiles": "Bir makaleye kapak dahil en fazla {ARTICLE_ATTACHMENT_MAX_FILES} dosya ekleyebilirsiniz.",
+    "articleOnly": "Dosyalar yalnızca makale yazarken eklenebilir.",
+    "unsupported": "Bu dosya türü desteklenmiyor. Desteklenen türler: {types}.",
+    "imageSize": "Görsel, {limit} sınırını aşıyor.",
+    "fileSize": "Dosya, {limit} sınırını aşıyor."
   },
   "useNetworkStatusToasts": {
     "youReOffline": "Çevrimdışısınız",
@@ -2036,7 +2173,14 @@
     "authorizationFailedApproveEveryRequestedPermissionAndTry": "Yetkilendirme başarısız oldu. İstenen her izni onaylayın ve tekrar deneyin.",
     "approveWithTheAccountYouAreSignedIn": "Giriş yaptığınız hesapla onaylayın.",
     "signInFailedTryAgain": "Giriş yapılamadı. Tekrar deneyin.",
-    "signInWithGoogleIsNotAvailableRight": "Şu anda Google ile giriş yapılamıyor."
+    "signInWithGoogleIsNotAvailableRight": "Şu anda Google ile giriş yapılamıyor.",
+    "allowPopup": "{provider} ile devam etmek için bu sitenin açılır pencerelerine izin verin.",
+    "cancelled": "{provider} ile giriş iptal edildi.",
+    "flowError": "{provider} ile giriş başarısız oldu. Tekrar deneyin.",
+    "timeout": "{provider} ile giriş zaman aşımına uğradı. Tekrar deneyin.",
+    "failed": "Passport girişi tamamlayamadı. Tekrar deneyin.",
+    "closed": "Giriş tamamlanmadan Passport penceresi kapatıldı.",
+    "opening": "Passport açılıyor…"
   },
   "usePayToUnlock": {
     "thePaymentWasNotCompletedYouCanTry": "Ödeme tamamlanmadı. Tekrar denebilirsin.",
@@ -2050,7 +2194,17 @@
     "undo": "Geri Al",
     "postUpdated": "Gönderi güncellendi",
     "articlesSupportOneCoverImage": "Her makaleye bir kapak görseli ekleyebilirsiniz",
-    "articlesSupportUpToArticleAttachmentMaxFiles": "Bir makaleye önceki sürümlerden kalanlar dahil en fazla {ARTICLE_ATTACHMENT_MAX_FILES} dosya ekleyebilirsiniz. Kaydetmek için bazı görselleri kaldırın."
+    "articlesSupportUpToArticleAttachmentMaxFiles": "Bir makaleye önceki sürümlerden kalanlar dahil en fazla {ARTICLE_ATTACHMENT_MAX_FILES} dosya ekleyebilirsiniz. Kaydetmek için bazı görselleri kaldırın.",
+    "replyFailed": "Yanıt gönderilemedi. Tekrar deneyin.",
+    "postFailed": "Gönderi oluşturulamadı. Tekrar deneyin.",
+    "repostFailed": "Yeniden paylaşılamadı. Tekrar deneyin.",
+    "editFailed": "Gönderi güncellenemedi. Tekrar deneyin.",
+    "directFile": "Makalelerde ek referanslarına doğrudan bağlantı verilemez. Bağlantıları kaldırın veya dosyayı yeniden ekleyin.",
+    "blob": "Makaleler blob URL’leri içeremez. Dosyayı düzenleyici üzerinden ekleyin.",
+    "tooMany": "Çok fazla dosya var. Makalelere kapak dahil en fazla {count} ek eklenebilir.",
+    "rawHtml": "Yüklenen dosyalar ham HTML içinde kullanılamaz. Dosyaları düzenleyici üzerinden ekleyin.",
+    "referenceLink": "Yüklenen dosyalarda başvuru türü bağlantılar kullanılamaz. Satır içi görsel sözdizimini kullanın.",
+    "unprocessableFile": "Makaledeki bir dosya işlenemedi. Dosyayı kaldırıp yeniden ekleyin."
   },
   "usePostArticle": {
     "couldNotParseArticleContent": "Makale içeriği ayrıştırılamadı",
@@ -2059,7 +2213,15 @@
   "usePostInput": {
     "articlesSupportOneCoverImageRemoveItFirst": "Her makaleye yalnızca bir kapak görseli ekleyebilirsiniz. Önce mevcut kapağı kaldırın veya görseli metne eklemek için düzenleyiciye sürükleyin.",
     "couldNotInsertTheFileTryAgain": "Dosya eklenemedi. Tekrar deneyin.",
-    "maximumAttachmentMaxFilesFilesAllowed": "En fazla {ATTACHMENT_MAX_FILES} dosya ekleyebilirsiniz"
+    "maximumAttachmentMaxFilesFilesAllowed": "En fazla {ATTACHMENT_MAX_FILES} dosya ekleyebilirsiniz",
+    "replyPlaceholder": "Bir yanıt yazın...",
+    "postPlaceholder": "Aklınızda ne var?",
+    "repostPlaceholder": "Yorum (isteğe bağlı)",
+    "editPlaceholder": "Gönderiyi düzenle",
+    "rejectedMaxFiles": "En fazla {maxFiles} dosyaya izin verilir. Bazı dosyalar eklenmedi.",
+    "rejectedType": "{count} dosyanın türü desteklenmiyor. Desteklenen türler: {types}.",
+    "rejectedImageSize": "{count} görsel {limit} sınırını aşıyor.",
+    "rejectedFileSize": "{count} dosya {limit} sınırını aşıyor."
   },
   "usePostInputLock": {
     "somethingWentWrongTryAgain": "Bir sorun oluştu. Tekrar deneyin."
@@ -2238,7 +2400,6 @@
     "pubkyPubky": "pubky{pubky}"
   },
   "MobileHeader": {
-    "openRightPanel": "Sağ paneli aç",
     "joinPubky": "Pubky’ye katıl"
   },
   "NewPostsButton": {
@@ -2279,7 +2440,9 @@
   },
   "DialogNewPost": {
     "newPost": "Yeni gönderi",
-    "titleDialog": "{title} diyalogu"
+    "titleDialog": "{title} diyalogu",
+    "newLocked": "Yeni kilitli gönderi",
+    "newArticle": "Yeni makale"
   },
   "DialogRepost": {
     "repost": "Yeniden paylaş",
@@ -2297,10 +2460,14 @@
   "useCopyToClipboard": {
     "copiedToClipboard": "Panoya kopyalandı",
     "pubkyCopiedToClipboard": "Pubky anahtarı panoya kopyalandı",
-    "couldNotCopyToClipboard": "Panoya kopyalanamadı"
+    "couldNotCopyToClipboard": "Panoya kopyalanamadı",
+    "linkCopied": "Bağlantı panoya kopyalandı",
+    "profileCopied": "Profil bağlantısı panoya kopyalandı",
+    "textCopied": "Metin panoya kopyalandı"
   },
   "useCreateInterestsFeed": {
-    "couldNotSaveYourInterestsFeedNameFeed": "{INTERESTS_FEED_NAME} akışınız kaydedilemedi. Tekrar deneyin."
+    "name": "İlgi alanları",
+    "saveFailed": "{name} akışınız kaydedilemedi. Tekrar deneyin."
   },
   "useHotTags": {
     "failedToFetchHotTags": "Popüler etiketler alınamadı"
@@ -2410,7 +2577,15 @@
     "expectedTrueOrFalse": "\"true\" veya \"false\" bekleniyor",
     "expectedAPositiveInteger": "Pozitif bir tam sayı bekleniyor",
     "expectedANumberBetween0And1": "0 ile 1 arasında bir sayı bekleniyor",
-    "e2eLocksStubUrlMustNotBeSetIn": "E2E Locks test URL’si canlı ortamda ayarlanmamalıdır"
+    "e2eLocksStubUrlMustNotBeSetIn": "E2E Locks test URL’si canlı ortamda ayarlanmamalıdır",
+    "nameMin": "Ad en az {count} karakter olmalıdır",
+    "nameMax": "Ad en fazla {count} karakter olabilir",
+    "bioMax": "Biyografi en fazla {count} karakter olabilir",
+    "linkMax": "Bağlantılar en fazla {count} karakter olabilir",
+    "maxChars": "En fazla {count} karakter",
+    "invalidLabel": "Geçersiz etiket",
+    "invalidName": "Geçersiz ad",
+    "invalidBio": "Geçersiz biyografi"
   },
   "NotificationActions": {
     "follow": "sizi takip etmeye başladı",
@@ -2461,11 +2636,199 @@
     "ringButton": "Pubky Ring ile devam et",
     "bitkitButton": "Bitkit ile devam et",
     "ringDescription": "Pubky Ring, web hizmetlerine ve uygulamalara güvenle yetki vermenizi sağlayan bir mobil anahtarlıktır.",
-    "bitkitDescription": "Bitkit, anahtarlarını sizin yönettiğiniz, sade ve güçlü bir cüzdandır. Pubky ekosistemi için anahtarlık olarak da kullanılabilir."
+    "bitkitDescription": "Bitkit, anahtarlarını sizin yönettiğiniz, sade ve güçlü bir cüzdandır. Pubky ekosistemi için anahtarlık olarak da kullanılabilir.",
+    "paste": "Yapıştır",
+    "homepage": "Ana sayfa",
+    "retry": "Yeniden dene",
+    "signBackIn": "Tekrar giriş yap",
+    "loading": "Yükleniyor",
+    "more": "Daha fazla",
+    "breadcrumb": "Gezinti yolu",
+    "mediaVideo": "{provider} videosu {id}",
+    "back": "Geri",
+    "continue": "Devam et",
+    "finish": "Bitir",
+    "seeAll": "Tümünü gör",
+    "website": "WEB SİTESİ"
   },
   "AccountLegalCopy": {
     "creating": "Pubky hesabı oluşturarak <terms>Hizmet Koşulları</terms> ile <privacy>Gizlilik Politikası</privacy>’nı kabul ettiğinizi ve <age>18 yaşından büyük olduğunuzu</age> onaylarsınız.",
     "joining": "Katılarak, devam ederek veya Pubky hesabı oluşturarak <terms>Hizmet Koşulları</terms> ile <privacy>Gizlilik Politikası</privacy>’nı kabul ettiğinizi ve <age>18 yaşından büyük olduğunuzu</age> onaylarsınız.",
     "attribution": "Pubky, <protocol>Pubky Protocol</protocol> altyapısını kullanır ve {entity} tarafından geliştirilmiştir. ©2026. Tüm hakları saklıdır."
+  },
+  "HotMobileMenu": {
+    "tags": "Etiketler",
+    "users": "Kullanıcılar",
+    "posts": "Gönderiler"
+  },
+  "SidebarControls": {
+    "openFilters": "Filtreleri aç",
+    "openRightPanel": "Sağ paneli aç"
+  },
+  "PostComposer": {
+    "submitPost": "Paylaş",
+    "submitReply": "Yanıtla",
+    "submitRepost": "Yeniden paylaş",
+    "submitEdit": "Düzenle",
+    "submitArticle": "Makale yayımla"
+  },
+  "useFabAction": {
+    "newCollection": "Yeni koleksiyon",
+    "newBookmark": "Yeni yer imi",
+    "newPostInCollection": "Koleksiyonda yeni gönderi",
+    "newPost": "Yeni gönderi"
+  },
+  "SocialGraphBadge": {
+    "new": "Yeni",
+    "networked": "Bağlantılı",
+    "established": "Yerleşik",
+    "newDescription": "ağda çok az etkinliği var veya hiç yok",
+    "networkedDescription": "daha geniş bir ağın parçası",
+    "establishedDescription": "ağda merkezi bir konumda"
+  },
+  "HotTagCard": {
+    "today": "Bugün {count, number} gönderi",
+    "thisWeek": "Bu hafta {count, number} gönderi",
+    "thisMonth": "Bu ay {count, number} gönderi",
+    "allTime": "{count, number} gönderi"
+  },
+  "EditorMedia": {
+    "image_add": "Görsel ekle",
+    "image_edit": "Görseli düzenle",
+    "image_chooseLabel": "Cihazınızdan görsel yükleyin",
+    "image_choose": "Görsel seç",
+    "image_remove": "Görseli kaldır",
+    "image_urlWithUpload": "Veya URL ile görsel ekleyin",
+    "image_urlOnly": "URL ile görsel ekleyin",
+    "image_alt": "Alternatif metin",
+    "image_altPlaceholder": "Görseli açıklayın",
+    "image_label": "Görsel",
+    "image_insert": "Görsel ekle",
+    "image_wrongFile": "Bir görsel dosyası seçin.",
+    "video_add": "Video ekle",
+    "video_edit": "Videoyu düzenle",
+    "video_chooseLabel": "Cihazınızdan video yükleyin",
+    "video_choose": "Video seç",
+    "video_remove": "Videoyu kaldır",
+    "video_urlWithUpload": "Veya URL ile video ekleyin",
+    "video_urlOnly": "URL ile video ekleyin",
+    "video_alt": "Açıklama",
+    "video_altPlaceholder": "Videoyu açıklayın",
+    "video_wrongUrl": "Doğrudan bir video dosyası bağlantısı girin.",
+    "video_label": "Video",
+    "video_insert": "Video ekle",
+    "video_wrongFile": "Bir video dosyası seçin.",
+    "audio_add": "Ses dosyası ekle",
+    "audio_edit": "Ses kaydını düzenle",
+    "audio_chooseLabel": "Cihazınızdan ses dosyası yükleyin",
+    "audio_choose": "Ses dosyası seç",
+    "audio_remove": "Ses kaydını kaldır",
+    "audio_urlWithUpload": "Veya URL ile ses dosyası ekleyin",
+    "audio_urlOnly": "URL ile ses dosyası ekleyin",
+    "audio_alt": "Açıklama",
+    "audio_altPlaceholder": "Ses kaydını açıklayın",
+    "audio_wrongUrl": "Doğrudan bir ses dosyası bağlantısı girin.",
+    "audio_label": "Ses",
+    "audio_insert": "Ses dosyası ekle",
+    "audio_wrongFile": "Bir ses dosyası seçin.",
+    "pdf_add": "PDF ekle",
+    "pdf_edit": "Belgeyi düzenle",
+    "pdf_chooseLabel": "Cihazınızdan PDF yükleyin",
+    "pdf_choose": "PDF seç",
+    "pdf_remove": "Belgeyi kaldır",
+    "pdf_urlWithUpload": "Veya URL ile PDF ekleyin",
+    "pdf_urlOnly": "URL ile PDF ekleyin",
+    "pdf_alt": "Açıklama",
+    "pdf_altPlaceholder": "Belgeyi açıklayın",
+    "pdf_wrongUrl": "Doğrudan bir PDF dosyası bağlantısı girin.",
+    "pdf_label": "PDF",
+    "pdf_insert": "PDF ekle",
+    "pdf_wrongFile": "Bir PDF dosyası seçin."
+  },
+  "EditorControls": {
+    "contentArea_editableMarkdown": "Markdown düzenleyici",
+    "codeBlock_inlineLanguage": "Programlama dili",
+    "codeBlock_selectLanguage": "Kod bloğunun dilini seçin",
+    "codeblock_delete": "Kod bloğunu sil",
+    "toolbar_inlineCode": "Satır içi kod",
+    "toolbar_removeInlineCode": "Kod biçimini kaldır",
+    "toolbar_link": "Bağlantı oluştur",
+    "toolbar_image": "Görsel ekle",
+    "toolbar_bold": "Kalın",
+    "toolbar_italic": "İtalik",
+    "toolbar_removeBold": "Kalın biçimi kaldır",
+    "toolbar_removeItalic": "İtalik biçimi kaldır",
+    "toolbar_strikethrough": "Üstü çizili",
+    "toolbar_removeStrikethrough": "Üstü çizili biçimi kaldır",
+    "toolbar_codeBlock": "Kod bloğu ekle",
+    "toolbar_bulletedList": "Madde işaretli liste",
+    "toolbar_numberedList": "Numaralı liste",
+    "toolbar_blockTypeSelect_placeholder": "Blok türü",
+    "toolbar_blockTypeSelect_selectBlockTypeTooltip": "Blok türünü seçin",
+    "toolbar_blockTypes_heading": "Başlık {level}",
+    "toolbar_blockTypes_paragraph": "Paragraf",
+    "toolbar_blockTypes_quote": "Alıntı",
+    "toolbar_thematicBreak": "Ayırıcı çizgi ekle",
+    "toolbar_redo": "Yinele {shortcut}",
+    "toolbar_undo": "Geri al {shortcut}",
+    "createLink_cancelTooltip": "Değişikliği iptal et",
+    "createLink_saveTooltip": "URL’yi ayarla",
+    "createLink_text": "Bağlantı metni",
+    "createLink_textTooltip": "Bağlantıda gösterilecek metin",
+    "createLink_title": "Bağlantı başlığı",
+    "createLink_titleTooltip": "İmleç bağlantının üzerine geldiğinde gösterilecek başlık",
+    "createLink_url": "URL",
+    "createLink_urlPlaceholder": "Bir URL seçin veya yapıştırın",
+    "dialogControls_cancel": "İptal",
+    "dialogControls_save": "Kaydet",
+    "dialog_close": "Pencereyi kapat",
+    "linkPreview_copied": "Kopyalandı!",
+    "linkPreview_copyToClipboard": "Panoya kopyala",
+    "linkPreview_edit": "Bağlantı adresini düzenle",
+    "linkPreview_remove": "Bağlantıyı kaldır",
+    "linkPreview_open": "{url} adresini yeni pencerede aç",
+    "imageEditor_deleteImage": "Görseli sil",
+    "imageEditor_editImage": "Görseli düzenle",
+    "plainText": "Düz metin"
+  },
+  "PullToRefreshIndicator": {
+    "pull": "Yenilemek için çekin",
+    "release": "Yenilemek için bırakın",
+    "refreshing": "Yenileniyor..."
+  },
+  "useUndoRepost": {
+    "shareRemoved": "Koleksiyon paylaşımı kaldırıldı",
+    "shareFailed": "Koleksiyon paylaşımı kaldırılamadı. Tekrar deneyin.",
+    "repostRemoved": "Yeniden paylaşım kaldırıldı",
+    "repostFailed": "Yeniden paylaşım kaldırılamadı. Tekrar deneyin."
+  },
+  "useAddContentForm": {
+    "addFailed": "Bu gönderi eklenemedi.",
+    "notFound": "Bu gönderi bulunamadı.",
+    "collectionNested": "Bir koleksiyona başka bir koleksiyon eklenemez.",
+    "alreadyAdded": "Bu gönderi zaten eklenmiş.",
+    "clipboardBlocked": "Panoya erişim engellendi. Tarayıcınızın site ayarlarından izin verin veya elle yapıştırın.",
+    "clipboardFailed": "Pano okunamadı."
+  },
+  "TagActions": {
+    "addFailed": "Etiket eklenemedi",
+    "removeFailed": "Etiket kaldırılamadı",
+    "empty": "Etiket adı boş bırakılamaz",
+    "userRequired": "Kullanıcı kimliği gerekli",
+    "postRequired": "Gönderi kimliği gerekli",
+    "signIn": "Etiket eklemek için giriş yapın",
+    "duplicate": "Bu etiketi zaten eklediniz",
+    "failed": "Etiket eklenemedi"
+  },
+  "PostText": {
+    "expand": "Gönderinin tamamını göster",
+    "more": "daha fazla"
+  },
+  "ImageUpload": {
+    "raw": "Görsel çok büyük. En fazla {maxSize} olabilir.",
+    "gif": "Bu GIF, {maxSize} yükleme sınırını aşıyor ve sıkıştırılamıyor. Daha küçük bir GIF kullanın.",
+    "animated-webp": "Bu hareketli WebP dosyası {maxSize} yükleme sınırını aşıyor ve sıkıştırılamıyor. Daha küçük bir dosya kullanın.",
+    "svg": "Bu SVG, temizlendikten sonra {maxSize} yükleme sınırını aşıyor. Daha küçük bir dosya kullanın.",
+    "raster": "Görsel {maxSize} altına sıkıştırılamadı. Daha küçük veya daha düşük çözünürlüklü bir görsel kullanın."
   }
 }

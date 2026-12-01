@@ -25,6 +25,7 @@ const USERS_LIMIT = 3;
  * Note: This is an Organism because it interacts with data hooks (useUserStream, useFollowUser).
  */
 export function ActiveUsers() {
+  const common = useTranslations('InterfaceText');
   const ui = useTranslations('ActiveUsers');
   const router = useRouter();
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
@@ -45,7 +46,7 @@ export function ActiveUsers() {
     <SidebarSection
       title={ui('activeUsers')}
       footerIcon={UsersRound}
-      footerText={'See all'}
+      footerText={common('seeAll')}
       onFooterClick={handleSeeAll}
       data-testid="active-users"
     >

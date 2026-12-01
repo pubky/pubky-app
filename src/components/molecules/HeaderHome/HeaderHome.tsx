@@ -11,7 +11,7 @@ import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { useJoinRoute } from '@/hooks/useJoinRoute/useJoinRoute';
 import { LANDING_HERO_SECTION_ID, LANDING_NEXT_SECTION_ID } from '@/templates/Public/Landing/Landing.constants';
-import { GuestLanguageLink } from '../Header/GuestLanguageLink';
+import { GuestLanguageMenu } from '../Header/GuestLanguageMenu';
 import { HeaderSocialLinks } from '../Header/HeaderPublicContent';
 import { HeaderButtonSignIn } from '../HeaderButtonSignIn/HeaderButtonSignIn';
 
@@ -104,7 +104,7 @@ export const HeaderHome = ({ ...props }: React.HTMLAttributes<HTMLDivElement>) =
     return (
       <Container className="flex-1 flex-row items-center justify-end gap-3" {...props}>
         {learnExploreButtons}
-        <GuestLanguageLink />
+        <GuestLanguageMenu />
         <HeaderButtonSignIn />
       </Container>
     );
@@ -136,7 +136,7 @@ export const HeaderHome = ({ ...props }: React.HTMLAttributes<HTMLDivElement>) =
           </motion.div>
         )}
       </AnimatePresence>
-      <GuestLanguageLink />
+      <GuestLanguageMenu />
       <HeaderButtonSignIn />
     </Container>
   );

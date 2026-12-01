@@ -26,17 +26,17 @@ const getServerIsIos = () => false;
 const KEYCHAINS = {
   ring: {
     name: 'Pubky Ring',
-    openingLabel: 'Opening Pubky Ring...',
+    openingLabel: 'openingRing',
     logo: { src: '/images/logo-pubky-ring.svg', alt: 'Pubky Ring', width: 147, height: 32 },
     qrLogo: undefined,
-    steps: ['Open Pubky Ring', 'Tap ‘Add pubky’', 'Choose ‘Signup QR’', 'Scan this QR', 'Authorize in the app'],
+    steps: ['openRing', 'addPubky', 'signupQr', 'scanCode', 'authorizeApp'],
   },
   bitkit: {
     name: 'Bitkit',
-    openingLabel: 'Opening Bitkit...',
+    openingLabel: 'openingBitkit',
     logo: { src: '/images/bitkit-logo.svg', alt: 'Bitkit', width: 110, height: 32 },
     qrLogo: { src: '/images/bitkit-qr-logo.svg', alt: 'Bitkit' },
-    steps: ['Open Bitkit', 'Tap ‘Scan’ icon', 'Scan this QR', 'Authorize in Bitkit'],
+    steps: ['openBitkit', 'tapScan', 'scanCode', 'authorizeBitkit'],
   },
 } satisfies Record<OnboardingKeychain, unknown>;
 
@@ -92,7 +92,7 @@ export const ScanContent = () => {
     <>
       <Loader2 className="size-4 animate-spin" />
       <Typography as="span" overrideDefaults aria-live="polite">
-        {isOpening ? openingLabel : ui('generating')}
+        {isOpening ? ui(openingLabel) : ui('generating')}
       </Typography>
     </>
   ) : isExpired ? (
@@ -125,7 +125,7 @@ export const ScanContent = () => {
           aside={
             <ol className="list-decimal pl-6 text-base leading-6 font-medium text-secondary-foreground">
               {steps.map((step) => (
-                <li key={step}>{step}</li>
+                <li key={step}>{ui(step)}</li>
               ))}
             </ol>
           }
@@ -136,7 +136,7 @@ export const ScanContent = () => {
             isExpired={isExpired}
             onCopy={copyAuthUrl}
             onReload={fetchUrl}
-            reloadAriaLabel={'Reload sign-up QR code'}
+            reloadAriaLabel={ui('reloadSignUp')}
             logo={qrLogo}
           />
         </BalancedQrCard>

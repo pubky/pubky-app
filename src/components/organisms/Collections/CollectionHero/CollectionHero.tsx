@@ -150,8 +150,8 @@ function CollectionHeroContent({
     toggle,
   } = useBookmark(compositeId, {
     toastMessages: {
-      added: 'You are now following this collection.',
-      removed: "You've unfollowed this collection",
+      added: ui('followed'),
+      removed: ui('unfollowed'),
     },
   });
 
@@ -165,9 +165,9 @@ function CollectionHeroContent({
   // submit button matching the hero's Share button, success toast).
   const { openRepostDialog, dialogs } = usePostReplyRepostDialogs(compositeId, {
     title: ui('shareCollection'),
-    submitLabel: 'Share',
+    submitLabel: ui('share'),
     submitIcon: StickyNote,
-    successToastTitle: "You've shared this collection",
+    successToastTitle: ui('shared'),
     isCollectionShare: true,
   });
   const handleShare = () => {
@@ -202,8 +202,8 @@ function CollectionHeroContent({
   const { deletePost, isDeleting } = useDeletePost({
     active: deleteConfirmOpen,
     toastMessages: {
-      deleted: 'Your collection has been deleted',
-      deleteFailed: 'Failed to delete collection. Please try again.',
+      deleted: ui('deleted'),
+      deleteFailed: ui('deleteFailed'),
     },
   });
   const handleDelete = () => requireAuth(() => setDeleteConfirmOpen(true));

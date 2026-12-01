@@ -1,6 +1,6 @@
 'use client';
 import { Wallet } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Image } from '@/atoms/Image/Image';
@@ -15,6 +15,7 @@ import { HumanBitcoinCardSkeleton } from './HumanBitcoinCard.skeleton';
 import type { HumanBitcoinCardProps } from './HumanBitcoinCard.types';
 
 export const HumanBitcoinCard = ({ onClick }: HumanBitcoinCardProps) => {
+  const locale = useLocale();
   const ui = useTranslations('HumanBitcoinCard');
   const { rate, status: rateStatus } = useBtcRate();
   const satUsdRate = rate?.satUsd;
@@ -30,10 +31,14 @@ export const HumanBitcoinCard = ({ onClick }: HumanBitcoinCardProps) => {
   const isUnavailable = isGeoBlocked || isError;
   // Price when available
   const priceSat = lnInfo?.available ? lnInfo.amountSat : undefined;
-  const formattedPrice = priceSat?.toLocaleString('en-US');
+  const formattedPrice = priceSat?.toLocaleString(locale);
   let usdAmount: string | undefined;
   if (priceSat !== undefined && satUsdRate !== undefined) {
-    usdAmount = (Math.round(satUsdRate * priceSat * 100) / 100).toFixed(2);
+    usdAmount = (Math.round(satUsdRate * priceSat * 100) / 100).toLocaleString(locale, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+      useGrouping: false,
+    });
   } else {
     usdAmount = undefined;
   }

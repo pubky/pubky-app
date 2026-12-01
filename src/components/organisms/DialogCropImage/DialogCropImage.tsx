@@ -83,7 +83,7 @@ export function DialogCropImage({ open, imageSrc, fileName, fileType, onClose, o
       <DialogContent
         className="max-w-xl gap-6 rounded-2xl border-border bg-popover p-8 sm:p-6"
         showCloseButton={false}
-        hiddenTitle="Cropped Image"
+        hiddenTitle={ui('croppedImage')}
       >
         <DialogHeader className="gap-1">
           <DialogTitle className="text-2xl sm:text-xl">{ui('croppedImage')}</DialogTitle>

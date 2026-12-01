@@ -23,14 +23,12 @@ export function PopoverGoogleSignIn({ className }: { className?: string }) {
   const appleEnabled = isPassportAppleEnabled();
   const points = [
     {
-      term: 'Your keys:',
-      text: appleEnabled
-        ? 'Created in your browser, with an encrypted backup stored in your iCloud or Google Drive.'
-        : 'Created in your browser, with an encrypted backup stored in your Google Drive.',
+      term: ui('keys'),
+      text: appleEnabled ? ui('keysApple') : ui('keysGoogle'),
     },
     {
-      term: 'Recovery:',
-      text: 'Restoring your pubky requires your encrypted backup and a separate key from Passport.',
+      term: ui('recovery'),
+      text: ui('recoveryInfo'),
     },
   ];
 

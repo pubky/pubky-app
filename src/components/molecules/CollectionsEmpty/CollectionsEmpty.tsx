@@ -21,7 +21,7 @@ export function CollectionsEmpty() {
   return (
     <IllustratedEmptyState
       imageSrc="/images/notifications-empty-state.webp"
-      imageAlt={'Collections - Empty state'}
+      imageAlt=""
       icon={Library}
       title={ui('noCollectionsYet')}
       subtitle={

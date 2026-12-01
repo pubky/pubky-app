@@ -25,7 +25,7 @@ import type { DialogPayToUnlockProps } from './DialogPayToUnlock.types';
 
 const FIELD_LABEL_CLASS = 'text-xs font-medium tracking-widest text-muted-foreground uppercase';
 
-const INSTALL_STEPS = ['Install Bitkit', 'Set up profile', 'Fund wallet'];
+const INSTALL_STEPS = ['install', 'setup', 'fund'];
 const BITKIT_LOGO = { src: '/images/bitkit-logo.svg', alt: 'Bitkit', width: 110 };
 
 function CreatorAvatar({ authorId }: { authorId: string }) {
@@ -42,25 +42,26 @@ function WaitingMessage({
   walletSetupNeeded,
   isConnectionPending,
 }: Pick<DialogPayToUnlockProps, 'connectionState' | 'walletSetupNeeded' | 'isConnectionPending'>) {
+  const ui = useTranslations('DialogPayToUnlock');
   if (connectionState === 'blocked') {
-    return 'This creator cannot receive payments from you right now. Please contact support.';
+    return ui('creatorUnavailable');
   }
   if (walletSetupNeeded) {
-    return 'Finish setting up Bitkit, then keep it open.';
+    return ui('setupWaiting');
   }
   if (connectionState === 'recovery_required') {
-    return 'Your connection to this creator needs to be restored. Keep Bitkit open.';
+    return ui('restoreConnection');
   }
   if (isConnectionPending && connectionState === null) {
-    return 'Checking your Bitkit connection…';
+    return ui('checkConnection');
   }
   if (connectionState === 'handshake') {
-    return 'Connecting to this creator. Keep Bitkit open.';
+    return ui('connecting');
   }
   if (connectionState === 'none') {
-    return 'Your Bitkit connection to this creator is not ready yet. Keep Bitkit open.';
+    return ui('notReady');
   }
-  return 'Check Bitkit for a payment request. Review and confirm it there when it appears.';
+  return ui('checkRequest');
 }
 
 /**
@@ -183,7 +184,7 @@ export function DialogPayToUnlock({
                 {INSTALL_STEPS.map((step, index) => (
                   <Typography key={step} className="text-base text-secondary-foreground">
                     <span className="font-bold">{`${index + 1}) `}</span>
-                    {step}
+                    {ui(step)}
                   </Typography>
                 ))}
               </Container>

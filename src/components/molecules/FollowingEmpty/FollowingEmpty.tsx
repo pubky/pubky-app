@@ -46,7 +46,7 @@ export function FollowingEmpty() {
         </Typography>
 
         <Typography className="text-center text-base leading-6 font-medium text-secondary-foreground">
-          {'Following account is a simple way to curate your timeline.\nStay updated on the topics and people that interest you.'
+          {ui('description')
             .split('\n')
             .map((line, i) => (
               <span key={i}>

@@ -71,7 +71,7 @@ export function DialogBackup({ open, onOpenChange }: DialogBackupProps = {}) {
           </Button>
         </DialogTrigger>
       )}
-      <DialogContent className="max-w-sm p-6 md:max-w-xl md:p-8" hiddenTitle={'Back up your pubky'}>
+      <DialogContent className="max-w-sm p-6 md:max-w-xl md:p-8" hiddenTitle={ui('backUpYourPubky')}>
         <DialogHeader>
           <DialogTitle id="backup-dialog-title" className="text-xl md:text-2xl">
             {ui('backUpYourPubky')}
@@ -82,19 +82,19 @@ export function DialogBackup({ open, onOpenChange }: DialogBackupProps = {}) {
           <BackupMethodCard
             title={ui('recoveryPhrase')}
             imageSrc="/images/note.webp"
-            imageAlt={'Note'}
+            imageAlt={ui('note')}
             dialog={<DialogBackupPhrase />}
           />
           <BackupMethodCard
             title={ui('downloadEncryptedFile')}
             imageSrc="/images/folder.webp"
-            imageAlt={'Folder'}
+            imageAlt={ui('folder')}
             dialog={<DialogBackupEncrypted />}
           />
           <BackupMethodCard
             title={ui('exportToPubkyRing')}
             imageSrc="/images/keyring.webp"
-            imageAlt={'Keys'}
+            imageAlt={ui('keys')}
             dialog={<DialogBackupExport mnemonic={mnemonic} />}
           />
         </Container>

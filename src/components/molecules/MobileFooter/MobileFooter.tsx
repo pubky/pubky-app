@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { Flame, Globe, Home, Library, Search, Settings, Store, UserRoundPlus } from 'lucide-react';
+import { Flame, Home, Library, Search, Settings, Store, UserRoundPlus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { APP_ROUTES, isNavItemActive, SETTINGS_ROUTES } from '@/app/routes';
 import { Badge } from '@/atoms/Badge/Badge';
@@ -15,6 +15,7 @@ import { useKeyboardVisible } from '@/hooks/useKeyboardVisible/useKeyboardVisibl
 import { usePublicRoute } from '@/hooks/usePublicRoute/usePublicRoute';
 import { handleFeedNavClick } from '@/libs/utils/feedScrollTop';
 import { cn } from '@/libs/utils/utils';
+import { GuestLanguageMenu } from '@/molecules/Header/GuestLanguageMenu';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
 import { selectDisplayUserPubky } from '@/stores/auth/auth.selectors';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -33,7 +34,6 @@ export interface MobileFooterProps {
  */
 export function MobileFooter({ className }: MobileFooterProps) {
   const ui = useTranslations('MobileFooter');
-  const language = useTranslations('Language');
   const pathname = usePathname();
   const isAuthenticated = useAuthStore((state) => Boolean(selectDisplayUserPubky(state)));
   const setShowSignInDialog = useAuthStore((state) => state.setShowSignInDialog);
@@ -75,14 +75,16 @@ export function MobileFooter({ className }: MobileFooterProps) {
       icon: Library,
       label: ui('collections'),
     },
-    isAuthenticated
-      ? {
-          href: SETTINGS_ROUTES.ACCOUNT,
-          activePrefix: APP_ROUTES.SETTINGS,
-          icon: Settings,
-          label: ui('settings'),
-        }
-      : { href: SETTINGS_ROUTES.LANGUAGE, icon: Globe, label: language('title') },
+    ...(isAuthenticated
+      ? [
+          {
+            href: SETTINGS_ROUTES.ACCOUNT,
+            activePrefix: APP_ROUTES.SETTINGS,
+            icon: Settings,
+            label: ui('settings'),
+          },
+        ]
+      : []),
   ];
   // Hide footer for guests only on non-explore routes. Core explore and dynamic public
   // routes (/home, /post/..., /profile/...) use the public explore footer.
@@ -109,7 +111,7 @@ export function MobileFooter({ className }: MobileFooterProps) {
             <Link
               key={item.href}
               href={item.href}
-              data-cy={`footer-nav-${item.label.toLowerCase()}-btn`}
+              data-cy={`footer-nav-${(item.activePrefix ?? item.href).split('/')[1]}-btn`}
               // Search prefetch can loop even after leaving a query search (#2755).
               // Active feed links only scroll, so they also skip prefetch.
               prefetch={item.href === APP_ROUTES.SEARCH || (item.isFeedRoute && itemIsActive) ? false : undefined}
@@ -127,6 +129,12 @@ export function MobileFooter({ className }: MobileFooterProps) {
             </Link>
           );
         })}
+        {!isAuthenticated && (
+          <GuestLanguageMenu
+            footer
+            className="size-10 shrink-0 rounded-full bg-glass backdrop-blur-sm sm:size-12 [&_svg]:size-6"
+          />
+        )}
         {isAuthenticated ? (
           <Link
             data-cy="footer-nav-profile-btn"

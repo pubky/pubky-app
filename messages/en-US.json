@@ -56,7 +56,11 @@
     "googlePlay": "Google Play"
   },
   "ArticleComposerTabs": {
-    "articleSections": "Article sections"
+    "articleSections": "Article sections",
+    "content": "Content",
+    "title": "Title",
+    "header": "Header",
+    "preview": "Preview"
   },
   "ArticleInlineImage": {
     "imageUnavailable": "Image unavailable"
@@ -71,7 +75,9 @@
   "AuthQrCopyButton": {
     "authenticationLinkCopied": "Authentication link copied",
     "couldNotCopyToClipboard": "Could not copy to clipboard",
-    "copyAuthenticationLink": "Copy authentication link"
+    "copyAuthenticationLink": "Copy authentication link",
+    "reloadSignIn": "Reload sign-in QR code",
+    "generatingQr": "Generating QR Code..."
   },
   "CollectionDeleted": {
     "thisCollectionHasBeenDeletedByItsAuthor": "This collection has been deleted by its author."
@@ -94,7 +100,20 @@
     "continueWith": "Continue with",
     "waitingForPassport": "Waiting for Passport...",
     "continueWithGoogleOrApple": "Continue with Google or Apple",
-    "continueWithGoogle": "Continue with Google"
+    "continueWithGoogle": "Continue with Google",
+    "genericHeadline": "Join the conversation",
+    "genericBody": "Join Pubky to discover conversations and follow people and topics you care about.",
+    "profileHeadline": "Get to know {name}",
+    "profileBody": "Join Pubky to follow {name} and take part in the conversation.",
+    "collectionHeadline": "Interested in {collectionName}?",
+    "collectionBody": "Join Pubky to follow this collection and discover more about this topic.",
+    "lockHeadline": "Want to see what's inside?",
+    "lockBody": "Join Pubky to unlock posts from {name} and stay up to date.",
+    "articleHeadline": "Enjoying “{title}”?",
+    "articleBody": "Join Pubky to reply to {name}, tag this article, and discover more great writing.",
+    "videoHeadline": "Enjoying this video?",
+    "videoBody": "Join Pubky to reply to {name}, tag this video, and discover more posts.",
+    "postBody": "Join Pubky to reply to {name}, tag this post, and share your perspective."
   },
   "ContinueWithPassport": {
     "continueWithGoogleOrApple": "Continue with Google or Apple",
@@ -112,7 +131,9 @@
   "DialogConfirmDelete": {
     "signIn": "Sign in",
     "delete": "Delete",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "title": "Delete post?",
+    "description": "This action cannot be undone. The post will be permanently deleted."
   },
   "DialogConfirmDiscard": {
     "doYouWantToCloseIt": "Do you want to close it?",
@@ -163,10 +184,21 @@
     "keepWaiting": "Keep waiting",
     "closeAnyway": "Close anyway",
     "iCompletedTheSteps": "I completed the steps",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "install": "Install Bitkit",
+    "setup": "Set up profile",
+    "fund": "Fund wallet",
+    "creatorUnavailable": "This creator cannot receive payments from you right now. Please contact support.",
+    "setupWaiting": "Finish setting up Bitkit, then keep it open.",
+    "restoreConnection": "Your connection to this creator needs to be restored. Keep Bitkit open.",
+    "checkConnection": "Checking your Bitkit connection…",
+    "connecting": "Connecting to this creator. Keep Bitkit open.",
+    "notReady": "Your Bitkit connection to this creator is not ready yet. Keep Bitkit open.",
+    "checkRequest": "Check Bitkit for a payment request. Review and confirm it there when it appears."
   },
   "EmojiPickerDialog": {
-    "selectAnEmoji": "Select an emoji"
+    "selectAnEmoji": "Select an emoji",
+    "picker": "Emoji Picker"
   },
   "FilterPostsBar": {
     "filterPosts": "Filter posts",
@@ -200,7 +232,13 @@
     "profileTag": "profile tag"
   },
   "FilterReach": {
-    "reach": "Reach"
+    "reach": "Reach",
+    "network": "My network",
+    "taggedAs": "Tagged as",
+    "following": "Following",
+    "friends": "Friends",
+    "me": "Me",
+    "all": "All"
   },
   "FilterSort": {
     "recent": "Recent",
@@ -217,24 +255,29 @@
   "FollowButton": {
     "unfollow": "Unfollow",
     "follow": "Follow",
-    "following": "Following"
+    "following": "Following",
+    "followName": "Follow {name}",
+    "unfollowName": "Unfollow {name}"
   },
   "FollowersEmpty": {
     "followersEmptyState": "Followers - Empty state",
     "lookingForFollowers": "Looking for followers?",
-    "createAPost": "Create a Post"
+    "createAPost": "Create a Post",
+    "description": "When someone follows this account, their profile will appear here.\nStart posting and engaging with others to grow your followers!"
   },
   "FollowingEmpty": {
     "followingEmptyState": "Following - Empty state",
     "youAreTheAlgorithm": "You are the algorithm",
     "whoToFollow": "Who to Follow",
-    "popularUsers": "Popular Users"
+    "popularUsers": "Popular Users",
+    "description": "Following account is a simple way to curate your timeline.\nStay updated on the topics and people that interest you."
   },
   "FriendsEmpty": {
     "friendsEmptyState": "Friends - Empty state",
     "noFriendsYet": "No friends yet",
     "whoToFollow": "Who to Follow",
-    "popularUsers": "Popular Users"
+    "popularUsers": "Popular Users",
+    "description": "Follow someone, and if they follow you back, you'll become friends!\nStart following Pubky users, you never know who might follow you back!"
   },
   "Header": {
     "profile": "Profile",
@@ -299,7 +342,11 @@
     "changePrice": "Change price:"
   },
   "LocksRegionNotice": {
-    "aboutThisLimit": "About this limit"
+    "aboutThisLimit": "About this limit",
+    "unknown": "We can't tell where you are, so paid unlocks are paused.",
+    "region": "Paid unlocks aren't available in your region yet.",
+    "unknownInfo": "Paid unlocks depend on where you are, and we couldn't read your location. Free posts, content you already unlocked and everything else in Pubky work as usual.",
+    "regionInfo": "Free posts, content you already unlocked and everything else in Pubky work as usual."
   },
   "Logout": {
     "pubkyTag": "Pubky tag",
@@ -355,7 +402,12 @@
     "signInWithAppleOrGoogle": "Sign in with Apple or Google",
     "signInWithGoogle": "Sign in with Google",
     "useAnExistingAccountToCreateOrAccess": "Use an existing account to create or access your pubky with Pubky Passport.",
-    "learnMore": "Learn more"
+    "learnMore": "Learn more",
+    "keys": "Your keys:",
+    "recovery": "Recovery:",
+    "keysApple": "Created in your browser, with an encrypted backup stored in your iCloud or Google Drive.",
+    "keysGoogle": "Created in your browser, with an encrypted backup stored in your Google Drive.",
+    "recoveryInfo": "Restoring your pubky requires your encrypted backup and a separate key from Passport."
   },
   "PopoverInvite": {
     "donTHaveAnInviteYet": "Don't have an invite yet?",
@@ -382,7 +434,8 @@
   "PostAttachmentsImagesAndVideos": {
     "showLess": "Show less",
     "showMore": "Show more",
-    "openMediaCarouselWithRemainingmediacountMoreItems": "Open media carousel with {remainingMediaCount} more items"
+    "openMediaCarouselWithRemainingmediacountMoreItems": "Open media carousel with {remainingMediaCount} more items",
+    "mediaCarousel": "Post Attachments Media Carousel"
   },
   "PostCodeBlock": {
     "copied": "Copied!",
@@ -418,7 +471,9 @@
     "addNewTag": "Add new tag"
   },
   "PostUnavailable": {
-    "remove": "Remove"
+    "remove": "Remove",
+    "notFound": "Post not found.",
+    "deleted": "This post has been deleted by its author."
   },
   "PostsEmpty": {
     "noPostsYet": "No posts yet",
@@ -568,7 +623,8 @@
     "openEmojiPicker": "Open emoji picker",
     "closeTagInput": "Close tag input",
     "addTag": "add tag",
-    "limitReached": "limit reached"
+    "limitReached": "limit reached",
+    "maxTags": "{count, plural, one {# tag max} other {# tags max}}"
   },
   "TaggedEmpty": {
     "discoverWhoTaggedYou": "Discover who tagged you",
@@ -675,7 +731,12 @@
     "unfollow": "Unfollow",
     "follow": "Follow",
     "deleteCollection": "Delete collection?",
-    "areYouSureYouWantToDeleteValue1": "Are you sure you want to delete ''{value1}''? People following this collection will no longer have access to it. Posts inside the collection will not be deleted."
+    "areYouSureYouWantToDeleteValue1": "Are you sure you want to delete ''{value1}''? People following this collection will no longer have access to it. Posts inside the collection will not be deleted.",
+    "followed": "You are now following this collection.",
+    "unfollowed": "You've unfollowed this collection",
+    "shared": "You've shared this collection",
+    "deleted": "Your collection has been deleted",
+    "deleteFailed": "Failed to delete collection. Please try again."
   },
   "CollectionHeroBlurred": {
     "collectionTitlePlaceholder": "Collection title placeholder",
@@ -736,10 +797,13 @@
     "cancel": "Cancel"
   },
   "DialogEditCollection": {
-    "editCollection": "Edit Collection"
+    "editCollection": "Edit Collection",
+    "saveChanges": "Save changes",
+    "defaultLayout": "Default layout"
   },
   "DialogNewCollection": {
-    "newCollection": "New Collection"
+    "newCollection": "New Collection",
+    "saveCollection": "Save collection"
   },
   "DiscoverCollections": {
     "failedToLoadCollectionsPleaseTryAgain": "Failed to load collections. Please try again.",
@@ -835,21 +899,6 @@
     "title": "Create your <accent>profile.</accent>"
   },
   "CustomFeedDialog": {
-    "recent": "Recent",
-    "popularity": "Popularity",
-    "columns": "Columns",
-    "wide": "Wide",
-    "visual": "Visual",
-    "list": "List",
-    "cards": "Cards",
-    "all": "All",
-    "posts": "Posts",
-    "articles": "Articles",
-    "collections": "Collections",
-    "images": "Images",
-    "videos": "Videos",
-    "links": "Links",
-    "files": "Files",
     "createFeed": "Create Feed",
     "editFeed": "Edit Feed",
     "feedTitle": "Feed Title",
@@ -858,14 +907,10 @@
     "chooseACustomIconForYourNewFeed": "Choose a custom icon for your new feed.",
     "chooseACustomIconForYourFeed": "Choose a custom icon for your feed.",
     "selectIcon": "Select icon",
-    "reach": "Reach",
     "selectAReach": "Select a reach",
-    "sort": "Sort",
     "selectASort": "Select a sort",
-    "layout": "Layout",
     "aboutLayoutSettings": "About layout settings",
     "selectALayout": "Select a layout",
-    "content": "Content",
     "selectContent": "Select content",
     "postTags": "Post Tags",
     "filterByWhatPostsAreAbout": "Filter by what posts are about.",
@@ -898,7 +943,10 @@
     "pubkyAppNowSignsInWithPubkyRing": "Pubky App now signs in with Pubky Ring. Export your secret seed to Pubky Ring to keep your account, or save a recovery phrase or encrypted file you can import into Pubky Ring later. You can choose more than one.",
     "recoveryPhrase": "Recovery phrase",
     "downloadEncryptedFile": "Download encrypted file",
-    "exportToPubkyRing": "Export to Pubky Ring"
+    "exportToPubkyRing": "Export to Pubky Ring",
+    "note": "Note",
+    "folder": "Folder",
+    "keys": "Keys"
   },
   "DialogBackupEncrypted": {
     "backupAsEncryptedFile": "Backup as encrypted file",
@@ -917,7 +965,12 @@
     "backupComplete2": "Backup Complete",
     "finish": "Finish",
     "continue": "Continue",
-    "passphraseAdvice": "We recommend using a long <guide>passphrase</guide> <length>over 16 characters</length> for better security."
+    "passphraseAdvice": "We recommend using a long <guide>passphrase</guide> <length>over 16 characters</length> for better security.",
+    "veryWeak": "Very weak",
+    "weak": "Weak",
+    "moderate": "Moderate",
+    "strong": "Strong",
+    "veryStrong": "Very strong"
   },
   "DialogBackupExport": {
     "continue": "Continue",
@@ -1027,11 +1080,25 @@
     "connectBitkit": "Connect Bitkit",
     "tryAgain": "Try again",
     "lockContent": "Lock Content",
-    "pubkyLocksAllowsYouToLockContentWith": "Pubky Locks allows you to lock content with payments."
+    "pubkyLocksAllowsYouToLockContentWith": "Pubky Locks allows you to lock content with payments.",
+    "enabled": "Locks Enabled",
+    "authorized": "You authorized the Locks server to manage your Locks data.",
+    "enableFirst": "Enable Locks (1/2)",
+    "enable": "Enable Locks",
+    "enableSecond": "Enable Locks (2/2)",
+    "payments": "Enable Payments",
+    "checkWallet": "Checking whether your Bitkit wallet is connected.",
+    "existingSetup": "Paykit already has a Bitkit setup for your account, so it has to be reconnected instead of set up again.",
+    "incompleteSetup": "The Bitkit setup did not finish, so nothing was set up yet. Connect Bitkit to start again, and approve it in Bitkit within 5 minutes.",
+    "incompleteReconnect": "Reconnecting your Bitkit wallet did not finish. Approve it in Bitkit within 5 minutes.",
+    "connectionError": "Something went wrong while connecting your Bitkit wallet.",
+    "checkError": "Something went wrong while checking your Bitkit wallet.",
+    "authorizeError": "Something went wrong while authorizing the Lock Server."
   },
   "DialogReply": {
     "reply": "Reply",
-    "replyDialog": "Reply dialog"
+    "replyDialog": "Reply dialog",
+    "replyToPost": "Reply to post"
   },
   "DialogReportPostIssueStep": {
     "reportPost": "Report Post",
@@ -1103,7 +1170,8 @@
   },
   "HotTags": {
     "hotTags": "Hot tags",
-    "noTagsToShow": "No tags to show"
+    "noTagsToShow": "No tags to show",
+    "exploreAll": "Explore all"
   },
   "HotTagsCardsSection": {
     "hotTags": "Hot tags",
@@ -1148,7 +1216,9 @@
     "back": "Back",
     "copyInvoice": "Copy Invoice",
     "tapToPay": "Tap to <accent>Pay.</accent>",
-    "scanToPay": "Scan to <accent>Pay.</accent>"
+    "scanToPay": "Scan to <accent>Pay.</accent>",
+    "payToContinue": "Pay ₿ {amount} to continue.",
+    "payToContinueWithUsd": "Pay ₿ {amount} (${usd}) to continue."
   },
   "HumanPhoneCode": {
     "verificationCodeValid": "Verification code valid",
@@ -1173,7 +1243,8 @@
     "back": "Back",
     "sendCode": "Send Code",
     "tooManyVerificationAttemptsRetryInRetryafterS": "Too many verification attempts. Retry in {retryAfter}s.",
-    "title": "Enter <accent>Phone.</accent>"
+    "title": "Enter <accent>Phone.</accent>",
+    "invalidNumber": "Enter a valid mobile number including country code."
   },
   "HumanSelection": {
     "verifyToGet1gbOfStorageUsedFor": "Verify to get 1GB of storage, used for your posts, media, and your profile.",
@@ -1209,13 +1280,19 @@
   "NotificationsContainer": {
     "tryAgain": "Try again",
     "notifications": "Notifications",
-    "loadMore": "Load more"
+    "loadMore": "Load more",
+    "loadFailed": "Failed to load notifications",
+    "loadMoreFailed": "Failed to load more notifications",
+    "refreshFailed": "Failed to refresh notifications"
   },
   "PassportMethodCard": {
     "limeCloudRepresentingAnAccountBackedByAn": "Lime cloud representing an account backed by an existing sign-in provider"
   },
   "PostActionsBar": {
-    "moreOptions": "More options"
+    "moreOptions": "More options",
+    "tag": "Tag post ({count})",
+    "reply": "Reply to post ({count})",
+    "repost": "Repost ({count})"
   },
   "PostAttachments": {
     "couldNotLoadAttachments": "Could not load attachments"
@@ -1436,7 +1513,12 @@
     "consentDescriptionTurnOffAnytimeToWithdrawConsent": "{CONSENT_DESCRIPTION} Turn off anytime to withdraw consent on this browser."
   },
   "QuickReply": {
-    "dropFilesHere": "Drop files here"
+    "dropFilesHere": "Drop files here",
+    "thoughts": "What are your thoughts on this?",
+    "opinion": "What do you think?",
+    "agree": "Do you agree?",
+    "insights": "Any additional insights?",
+    "response": "How would you respond?"
   },
   "QuickReplyComposerRow": {
     "reply": "Reply"
@@ -1450,7 +1532,18 @@
     "scanQr": "Scan QR",
     "namePhoneScanningAQrCode": "{name} phone scanning a QR code",
     "tapBelowToOpenKeychainnameAndAutomaticallyConfigure": "Tap below to open {keychainName} and automatically configure your pubky.",
-    "useKeychainnameAndFollowTheInstructionsBelow": "Use {keychainName} and follow the instructions below."
+    "useKeychainnameAndFollowTheInstructionsBelow": "Use {keychainName} and follow the instructions below.",
+    "reloadSignUp": "Reload sign-up QR code",
+    "openingRing": "Opening Pubky Ring...",
+    "openingBitkit": "Opening Bitkit...",
+    "openRing": "Open Pubky Ring",
+    "addPubky": "Tap ‘Add pubky’",
+    "signupQr": "Choose ‘Signup QR’",
+    "scanCode": "Scan this QR",
+    "authorizeApp": "Authorize in the app",
+    "openBitkit": "Open Bitkit",
+    "tapScan": "Tap ‘Scan’ icon",
+    "authorizeBitkit": "Authorize in Bitkit"
   },
   "SearchContentTags": {
     "tags": "Tags"
@@ -1581,7 +1674,20 @@
     "finishingUp": "Finishing up...",
     "preparing": "Preparing...",
     "continuingFromAnEarlierRun": "Continuing from an earlier run",
-    "doneOfTotal": "{done} of {total}"
+    "doneOfTotal": "{done} of {total}",
+    "probe": "Checking your account",
+    "listing": "Listing your data",
+    "migrating": "Copying your data",
+    "files": "Media details",
+    "follows": "Follows",
+    "mutes": "Muted users",
+    "blobs": "Media",
+    "posts": "Posts",
+    "tags": "Tags",
+    "profile": "Profile",
+    "feeds": "Feeds",
+    "bookmarks": "Bookmarks",
+    "flag": "Finishing up"
   },
   "TagsOfInterestForm": {
     "tagsOfInterest": "Tags of interest",
@@ -1843,7 +1949,29 @@
     "checkingYourAccount2": "Checking your account",
     "updatingYourAccount": "Updating your account",
     "copyingYourPostsTagsFollowsAndMediaTo": "Copying your posts, tags, follows and media to the new format. Do not close this tab.",
-    "aboutValue1MoreIsNeededForYourMedia": "About {value1} more is needed for your media. Free up space or contact your homeserver operator, then retry."
+    "aboutValue1MoreIsNeededForYourMedia": "About {value1} more is needed for your media. Free up space or contact your homeserver operator, then retry.",
+    "outGrant": "Pubky.app moved to a new data format. Sign in again to grant the new permissions; your data is upgraded right after.",
+    "outScopes": "Pubky.app moved to a new data format and your previous session did not include the new permissions. Sign in again to grant them; your data is upgraded right after.",
+    "outExpired": "Your session ended during the update. Sign in to continue where it stopped.",
+    "restore": "Your session could not be restored. Sign in again to continue the update where it stopped.",
+    "endingGrant": "Pubky.app moved to a new data format. We are signing you out so you can sign in again and grant the new permissions. Your data is upgraded right after.",
+    "endingScopes": "Pubky.app moved to a new data format and your previous session did not include the new permissions. We are signing you out so you can sign in again and grant them. Your data is upgraded right after.",
+    "endingExpired": "Your session ended during the update. We are signing you out so you can sign in again and continue where it stopped.",
+    "unreachable": "We could not reach your homeserver for some of your data",
+    "retryData": "Nothing was lost. Retry to continue where it stopped.",
+    "upgradeServer": "Your homeserver needs an upgrade",
+    "upgradeServerBody": "It does not support private storage yet, which the update needs. Ask its operator to upgrade, then retry.",
+    "retryLater": "Retry, or sign out and try again later.",
+    "skipped": "Some items could not be carried over: {count} skipped.",
+    "pictureLinks": "Your profile picture and {count, plural, one {# profile link} other {# profile links}} need to be set again in Settings.",
+    "picture": "Your profile picture needs to be set again in Settings.",
+    "links": "{count, plural, one {# profile link needs} other {# profile links need}} to be set again in Settings.",
+    "homepage": "Homepage",
+    "retry": "Retry",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "continue": "Continue",
+    "unexpected": "Something went wrong"
   },
   "Hot": {
     "trendingPosts": "Trending posts"
@@ -1997,7 +2125,10 @@
   },
   "useDeletePost": {
     "invalidPostTryAgain": "Invalid post. Try again.",
-    "postDeleted": "Post deleted"
+    "postDeleted": "Post deleted",
+    "locksSignIn": "Sign in to the Lock Server to delete this post.",
+    "lockFailed": "Could not delete the locked content. Try again.",
+    "failed": "Could not delete post. Try again."
   },
   "useEditCollection": {
     "collectionUpdated": "Collection updated",
@@ -2013,7 +2144,9 @@
   },
   "useFollowUser": {
     "userUnfollowed": "User unfollowed",
-    "userFollowed": "User followed"
+    "userFollowed": "User followed",
+    "unfollowFailed": "Could not unfollow user. Try again.",
+    "followFailed": "Could not follow user. Try again."
   },
   "useFullscreen": {
     "couldNotExitFullscreen": "Could not exit fullscreen.",
@@ -2021,7 +2154,11 @@
   },
   "useInlineMediaUpload": {
     "couldNotAddTheFileTryAgain": "Could not add the file. Try again.",
-    "articlesSupportUpToArticleAttachmentMaxFiles": "Articles support up to {ARTICLE_ATTACHMENT_MAX_FILES} attachments including the cover."
+    "articlesSupportUpToArticleAttachmentMaxFiles": "Articles support up to {ARTICLE_ATTACHMENT_MAX_FILES} attachments including the cover.",
+    "articleOnly": "Files can only be added while composing an article.",
+    "unsupported": "Unsupported file type. Supported: {types}.",
+    "imageSize": "Image exceeds the {limit} limit.",
+    "fileSize": "File exceeds the {limit} limit."
   },
   "useNetworkStatusToasts": {
     "youReOffline": "You're offline",
@@ -2036,7 +2173,14 @@
     "authorizationFailedApproveEveryRequestedPermissionAndTry": "Authorization failed. Approve every requested permission and try again.",
     "approveWithTheAccountYouAreSignedIn": "Approve with the account you are signed in with.",
     "signInFailedTryAgain": "Sign in failed. Try again.",
-    "signInWithGoogleIsNotAvailableRight": "Sign in with Google is not available right now."
+    "signInWithGoogleIsNotAvailableRight": "Sign in with Google is not available right now.",
+    "allowPopup": "Allow pop-ups for this site to continue with {provider}.",
+    "cancelled": "{provider} sign-in was cancelled.",
+    "flowError": "Sign in with {provider} failed. Try again.",
+    "timeout": "{provider} sign-in timed out. Try again.",
+    "failed": "Passport could not complete the sign-in. Try again.",
+    "closed": "The Passport window was closed before sign-in finished.",
+    "opening": "Opening Passport…"
   },
   "usePayToUnlock": {
     "thePaymentWasNotCompletedYouCanTry": "The payment was not completed. You can try again.",
@@ -2050,7 +2194,17 @@
     "undo": "Undo",
     "postUpdated": "Post updated",
     "articlesSupportOneCoverImage": "Articles support one cover image",
-    "articlesSupportUpToArticleAttachmentMaxFiles": "Articles support up to {ARTICLE_ATTACHMENT_MAX_FILES} attachments, including attachments kept from previous versions. Remove some images to save."
+    "articlesSupportUpToArticleAttachmentMaxFiles": "Articles support up to {ARTICLE_ATTACHMENT_MAX_FILES} attachments, including attachments kept from previous versions. Remove some images to save.",
+    "replyFailed": "Could not post reply. Try again.",
+    "postFailed": "Could not create post. Try again.",
+    "repostFailed": "Could not repost. Try again.",
+    "editFailed": "Could not update post. Try again.",
+    "directFile": "Articles cannot link files as attachment references directly. Remove them or insert the file again.",
+    "blob": "Articles cannot reference blob URLs. Insert the file through the editor instead.",
+    "tooMany": "Too many files. Articles support up to {count} attachments including the cover.",
+    "rawHtml": "Uploaded files cannot be used inside raw HTML. Use the editor to insert them instead.",
+    "referenceLink": "Uploaded files cannot use reference-style links. Use inline image syntax instead.",
+    "unprocessableFile": "A file in the article could not be processed. Remove it and insert it again."
   },
   "usePostArticle": {
     "couldNotParseArticleContent": "Could not parse article content",
@@ -2059,7 +2213,15 @@
   "usePostInput": {
     "articlesSupportOneCoverImageRemoveItFirst": "Articles support one cover image. Remove it first, or drop the image in the editor to add it inline.",
     "couldNotInsertTheFileTryAgain": "Could not insert the file. Try again.",
-    "maximumAttachmentMaxFilesFilesAllowed": "Maximum {ATTACHMENT_MAX_FILES} files allowed"
+    "maximumAttachmentMaxFilesFilesAllowed": "Maximum {ATTACHMENT_MAX_FILES} files allowed",
+    "replyPlaceholder": "Write a reply...",
+    "postPlaceholder": "What's on your mind?",
+    "repostPlaceholder": "Optional comment",
+    "editPlaceholder": "Edit post",
+    "rejectedMaxFiles": "Maximum {maxFiles} files allowed. Some files were not added.",
+    "rejectedType": "{count, plural, one {Unsupported file type. Supported: {types}.} other {# files have an unsupported type. Supported: {types}.}}",
+    "rejectedImageSize": "{count, plural, one {Image exceeds the {limit} limit.} other {# images exceed the {limit} limit.}}",
+    "rejectedFileSize": "{count, plural, one {File exceeds the {limit} limit.} other {# files exceed the {limit} limit.}}"
   },
   "usePostInputLock": {
     "somethingWentWrongTryAgain": "Something went wrong. Try again."
@@ -2238,7 +2400,6 @@
     "pubkyPubky": "pubky{pubky}"
   },
   "MobileHeader": {
-    "openRightPanel": "Open right panel",
     "joinPubky": "Join Pubky"
   },
   "NewPostsButton": {
@@ -2279,7 +2440,9 @@
   },
   "DialogNewPost": {
     "newPost": "New Post",
-    "titleDialog": "{title} dialog"
+    "titleDialog": "{title} dialog",
+    "newLocked": "New Locked Post",
+    "newArticle": "New Article"
   },
   "DialogRepost": {
     "repost": "Repost",
@@ -2297,10 +2460,14 @@
   "useCopyToClipboard": {
     "copiedToClipboard": "Copied to clipboard",
     "pubkyCopiedToClipboard": "Pubky copied to clipboard",
-    "couldNotCopyToClipboard": "Could not copy to clipboard"
+    "couldNotCopyToClipboard": "Could not copy to clipboard",
+    "linkCopied": "Link copied to clipboard",
+    "profileCopied": "Profile link copied to clipboard",
+    "textCopied": "Text copied to clipboard"
   },
   "useCreateInterestsFeed": {
-    "couldNotSaveYourInterestsFeedNameFeed": "Could not save your {INTERESTS_FEED_NAME} feed. Try again."
+    "name": "Interests",
+    "saveFailed": "Could not save your {name} feed. Try again."
   },
   "useHotTags": {
     "failedToFetchHotTags": "Failed to fetch hot tags"
@@ -2410,7 +2577,15 @@
     "expectedTrueOrFalse": "Expected \"true\" or \"false\"",
     "expectedAPositiveInteger": "Expected a positive integer",
     "expectedANumberBetween0And1": "Expected a number between 0 and 1",
-    "e2eLocksStubUrlMustNotBeSetIn": "E2E Locks stub URL must not be set in production"
+    "e2eLocksStubUrlMustNotBeSetIn": "E2E Locks stub URL must not be set in production",
+    "nameMin": "Name must be at least {count} characters",
+    "nameMax": "Name must be no more than {count} characters",
+    "bioMax": "Bio must be no more than {count} characters",
+    "linkMax": "Links must be no more than {count} characters",
+    "maxChars": "Max {count} characters",
+    "invalidLabel": "Invalid label",
+    "invalidName": "Invalid name",
+    "invalidBio": "Invalid bio"
   },
   "NotificationActions": {
     "follow": "followed you",
@@ -2461,11 +2636,199 @@
     "ringButton": "Continue with Pubky Ring",
     "bitkitButton": "Continue with Bitkit",
     "ringDescription": "Pubky Ring is a mobile keychain that enables you to securely authorize web services and apps.",
-    "bitkitDescription": "Bitkit is a simple, yet powerful self‑custodial wallet, that also functions as keychain for the Pubky ecosystem."
+    "bitkitDescription": "Bitkit is a simple, yet powerful self‑custodial wallet, that also functions as keychain for the Pubky ecosystem.",
+    "paste": "Paste",
+    "homepage": "Homepage",
+    "retry": "Retry",
+    "signBackIn": "Sign back in",
+    "loading": "Loading",
+    "more": "More",
+    "breadcrumb": "breadcrumb",
+    "mediaVideo": "{provider} video {id}",
+    "back": "Back",
+    "continue": "Continue",
+    "finish": "Finish",
+    "seeAll": "See all",
+    "website": "WEBSITE"
   },
   "AccountLegalCopy": {
     "creating": "By creating a Pubky account, you agree to the <terms>Terms of Service</terms>, <privacy>Privacy Policy</privacy>, and confirm you are <age>over 18 years old.</age>",
     "joining": "By joining, continuing, or creating a Pubky account, you agree to the <terms>Terms of Service</terms>, <privacy>Privacy Policy</privacy>, and confirm you are <age>over 18 years old.</age>",
     "attribution": "Pubky is powered by <protocol>Pubky Protocol</protocol> and was built by {entity} ©2026. All rights reserved."
+  },
+  "HotMobileMenu": {
+    "tags": "Tags",
+    "users": "Users",
+    "posts": "Posts"
+  },
+  "SidebarControls": {
+    "openFilters": "Open filters",
+    "openRightPanel": "Open right panel"
+  },
+  "PostComposer": {
+    "submitPost": "Post",
+    "submitReply": "Reply",
+    "submitRepost": "Repost",
+    "submitEdit": "Edit",
+    "submitArticle": "Publish Article"
+  },
+  "useFabAction": {
+    "newCollection": "New collection",
+    "newBookmark": "New bookmark",
+    "newPostInCollection": "New post in collection",
+    "newPost": "New post"
+  },
+  "SocialGraphBadge": {
+    "new": "New",
+    "networked": "Networked",
+    "established": "Established",
+    "newDescription": "little or no network presence",
+    "networkedDescription": "part of the broader network",
+    "establishedDescription": "central to the network"
+  },
+  "HotTagCard": {
+    "today": "{count, plural, one {# post today} other {# posts today}}",
+    "thisWeek": "{count, plural, one {# post this week} other {# posts this week}}",
+    "thisMonth": "{count, plural, one {# post this month} other {# posts this month}}",
+    "allTime": "{count, plural, one {# post} other {# posts}}"
+  },
+  "EditorMedia": {
+    "image_add": "Add image",
+    "image_edit": "Edit image",
+    "image_chooseLabel": "Upload an image from your device",
+    "image_choose": "Choose image",
+    "image_remove": "Remove image",
+    "image_urlWithUpload": "Or add an image from a URL",
+    "image_urlOnly": "Add an image from a URL",
+    "image_alt": "Alt text",
+    "image_altPlaceholder": "Describe the image",
+    "image_label": "Image",
+    "image_insert": "Insert image",
+    "image_wrongFile": "Choose an image file.",
+    "video_add": "Add video",
+    "video_edit": "Edit video",
+    "video_chooseLabel": "Upload a video from your device",
+    "video_choose": "Choose video",
+    "video_remove": "Remove video",
+    "video_urlWithUpload": "Or add a video from a URL",
+    "video_urlOnly": "Add a video from a URL",
+    "video_alt": "Description",
+    "video_altPlaceholder": "Describe the video",
+    "video_wrongUrl": "Enter a direct link to a video file.",
+    "video_label": "Video",
+    "video_insert": "Insert video",
+    "video_wrongFile": "Choose a video file.",
+    "audio_add": "Add audio",
+    "audio_edit": "Edit audio",
+    "audio_chooseLabel": "Upload an audio file from your device",
+    "audio_choose": "Choose audio",
+    "audio_remove": "Remove audio",
+    "audio_urlWithUpload": "Or add audio from a URL",
+    "audio_urlOnly": "Add audio from a URL",
+    "audio_alt": "Description",
+    "audio_altPlaceholder": "Describe the audio",
+    "audio_wrongUrl": "Enter a direct link to an audio file.",
+    "audio_label": "Audio",
+    "audio_insert": "Insert audio",
+    "audio_wrongFile": "Choose an audio file.",
+    "pdf_add": "Add PDF",
+    "pdf_edit": "Edit PDF",
+    "pdf_chooseLabel": "Upload a PDF from your device",
+    "pdf_choose": "Choose PDF",
+    "pdf_remove": "Remove PDF",
+    "pdf_urlWithUpload": "Or add a PDF from a URL",
+    "pdf_urlOnly": "Add a PDF from a URL",
+    "pdf_alt": "Description",
+    "pdf_altPlaceholder": "Describe the document",
+    "pdf_wrongUrl": "Enter a direct link to a PDF file.",
+    "pdf_label": "PDF",
+    "pdf_insert": "Insert PDF",
+    "pdf_wrongFile": "Choose a PDF file."
+  },
+  "EditorControls": {
+    "contentArea_editableMarkdown": "editable markdown",
+    "codeBlock_inlineLanguage": "Language",
+    "codeBlock_selectLanguage": "Select code block language",
+    "codeblock_delete": "Delete code block",
+    "toolbar_inlineCode": "Inline code format",
+    "toolbar_removeInlineCode": "Remove code format",
+    "toolbar_link": "Create link",
+    "toolbar_image": "Insert image",
+    "toolbar_bold": "Bold",
+    "toolbar_italic": "Italic",
+    "toolbar_removeBold": "Remove bold",
+    "toolbar_removeItalic": "Remove italic",
+    "toolbar_strikethrough": "Strikethrough",
+    "toolbar_removeStrikethrough": "Remove strikethrough",
+    "toolbar_codeBlock": "Insert Code Block",
+    "toolbar_bulletedList": "Bulleted list",
+    "toolbar_numberedList": "Numbered list",
+    "toolbar_blockTypeSelect_placeholder": "Block type",
+    "toolbar_blockTypeSelect_selectBlockTypeTooltip": "Select block type",
+    "toolbar_blockTypes_heading": "Heading {level}",
+    "toolbar_blockTypes_paragraph": "Paragraph",
+    "toolbar_blockTypes_quote": "Quote",
+    "toolbar_thematicBreak": "Insert thematic break",
+    "toolbar_redo": "Redo {shortcut}",
+    "toolbar_undo": "Undo {shortcut}",
+    "createLink_cancelTooltip": "Cancel change",
+    "createLink_saveTooltip": "Set URL",
+    "createLink_text": "Anchor text",
+    "createLink_textTooltip": "The text to be displayed for the link",
+    "createLink_title": "Link title",
+    "createLink_titleTooltip": "The link's title attribute, shown on hover",
+    "createLink_url": "URL",
+    "createLink_urlPlaceholder": "Select or paste an URL",
+    "dialogControls_cancel": "Cancel",
+    "dialogControls_save": "Save",
+    "dialog_close": "Close dialog",
+    "linkPreview_copied": "Copied!",
+    "linkPreview_copyToClipboard": "Copy to clipboard",
+    "linkPreview_edit": "Edit link URL",
+    "linkPreview_remove": "Remove link",
+    "linkPreview_open": "Open {url} in new window",
+    "imageEditor_deleteImage": "Delete image",
+    "imageEditor_editImage": "Edit image",
+    "plainText": "Plain Text"
+  },
+  "PullToRefreshIndicator": {
+    "pull": "Pull to refresh",
+    "release": "Release to refresh",
+    "refreshing": "Refreshing..."
+  },
+  "useUndoRepost": {
+    "shareRemoved": "Share removed",
+    "shareFailed": "Could not remove share. Try again.",
+    "repostRemoved": "Repost removed",
+    "repostFailed": "Could not remove repost. Try again."
+  },
+  "useAddContentForm": {
+    "addFailed": "Could not add this post.",
+    "notFound": "We could not find that post.",
+    "collectionNested": "Collection can not be added to a collection.",
+    "alreadyAdded": "This post is already added.",
+    "clipboardBlocked": "Clipboard access is blocked. Allow it in your browser's site settings, or paste manually.",
+    "clipboardFailed": "Could not read clipboard."
+  },
+  "TagActions": {
+    "addFailed": "Could not add tag",
+    "removeFailed": "Could not remove tag",
+    "empty": "Tag label cannot be empty",
+    "userRequired": "User ID is required",
+    "postRequired": "Post ID is required",
+    "signIn": "You must be logged in to add tags",
+    "duplicate": "You have already added this tag",
+    "failed": "Failed to add tag"
+  },
+  "PostText": {
+    "expand": "Show full post content",
+    "more": "more"
+  },
+  "ImageUpload": {
+    "raw": "Image is too large. Maximum size is {maxSize}.",
+    "gif": "This GIF exceeds the {maxSize} upload limit and cannot be compressed. Please use a smaller GIF.",
+    "animated-webp": "This animated WebP exceeds the {maxSize} upload limit and cannot be compressed. Please use a smaller file.",
+    "svg": "This SVG exceeds the {maxSize} upload limit after sanitization. Please use a smaller file.",
+    "raster": "Image could not be compressed below {maxSize}. Please use a smaller or lower-resolution image."
   }
 }

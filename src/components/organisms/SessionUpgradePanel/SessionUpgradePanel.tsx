@@ -36,6 +36,7 @@ export function SessionUpgradeDescription() {
  * Starts the flow on mount, so mount it only while it is on screen.
  */
 export function SessionUpgradePanel({ requiredCapabilities }: { requiredCapabilities?: readonly string[] } = {}) {
+  const authQrCopyButtonText = useTranslations('AuthQrCopyButton');
   const ui = useTranslations('SessionUpgradePanel');
   const {
     url,
@@ -81,8 +82,8 @@ export function SessionUpgradePanel({ requiredCapabilities }: { requiredCapabili
           isLoading={isLoading}
           isExpired={isExpired}
           url={url}
-          generatingLabel={'Generating QR Code...'}
-          clickToReloadLabel={'Click to reload'}
+          generatingLabel={authQrCopyButtonText('generatingQr')}
+          clickToReloadLabel={ui('clickToReload')}
           activeQrHasHoverEffect
         />
       </button>

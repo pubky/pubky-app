@@ -85,6 +85,11 @@ const REACH_OPTION_VALUES: CustomFeedFormReach[] = ['wot', TAGGED_AS_FILTER_KEY,
 export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
   const productText = useTranslations('ProductCopy');
   const ui = useTranslations('CustomFeedDialog');
+  const reachText = useTranslations('FilterReach');
+  const sortText = useTranslations('FilterSort');
+  const layoutText = useTranslations('FilterLayout');
+  const contentText = useTranslations('FilterContent');
+  const tagInputText = useTranslations('TagInput');
   const { mode, children } = props;
   const { value: open, setValue: setOpen } = useControlledState<boolean>({
     value: props.open,
@@ -115,44 +120,46 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
     // option's identity, which would render two entries reading the same.
     const metaKey: ReachFilterValue | undefined =
       value === TAGGED_AS_FILTER_KEY ? TAGGED_AS_FILTER_KEY : pubkyReachToHomeReach(value);
-    return metaKey ? [{ value, ...REACH_FILTER_META[metaKey] }] : [];
+    if (!metaKey) return [];
+    const { labelKey, icon } = REACH_FILTER_META[metaKey];
+    return [{ value, label: reachText(labelKey), icon }];
   });
   const sortFilters = [
     {
       value: 'recent',
-      label: ui('recent'),
+      label: sortText('recent'),
       icon: SquareAsterisk,
     },
     {
       value: 'popularity',
-      label: ui('popularity'),
+      label: sortText('popularity'),
       icon: Flame,
     },
   ];
   const layoutFilters = [
     {
       value: 'columns',
-      label: ui('columns'),
+      label: layoutText('columns'),
       icon: Columns3,
     },
     {
       value: 'wide',
-      label: ui('wide'),
+      label: layoutText('wide'),
       icon: Rows2,
     },
     {
       value: 'visual',
-      label: ui('visual'),
+      label: layoutText('visual'),
       icon: Grid2X2,
     },
     {
       value: 'list',
-      label: ui('list'),
+      label: layoutText('list'),
       icon: Rows4,
     },
     {
       value: 'cards',
-      label: ui('cards'),
+      label: layoutText('cards'),
       icon: LayoutDashboard,
     },
   ];
@@ -163,42 +170,42 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
   }> = [
     {
       value: CUSTOM_FEED_CONTENT_ALL,
-      label: ui('all'),
+      label: contentText('all'),
       icon: Layers,
     },
     {
       value: 'note',
-      label: ui('posts'),
+      label: contentText('posts'),
       icon: StickyNote,
     },
     {
       value: 'article',
-      label: ui('articles'),
+      label: contentText('articles'),
       icon: Newspaper,
     },
     {
       value: 'collection',
-      label: ui('collections'),
+      label: contentText('collections'),
       icon: Library,
     },
     {
       value: 'image',
-      label: ui('images'),
+      label: contentText('images'),
       icon: Image,
     },
     {
       value: 'video',
-      label: ui('videos'),
+      label: contentText('videos'),
       icon: CirclePlay,
     },
     {
       value: 'link',
-      label: ui('links'),
+      label: contentText('links'),
       icon: Link,
     },
     {
       value: 'file',
-      label: ui('files'),
+      label: contentText('files'),
       icon: Download,
     },
   ];
@@ -357,7 +364,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
 
         <Container className="flex-wrap gap-x-8 gap-y-4 sm:flex-row">
           <Container overrideDefaults className="flex flex-col gap-y-2" data-testid="reach-filter-section">
-            <Label className="text-xs tracking-wide text-muted-foreground uppercase">{ui('reach')}</Label>
+            <Label className="text-xs tracking-wide text-muted-foreground uppercase">{reachText('reach')}</Label>
 
             <Controller
               name={CUSTOM_FEED_FORM_FIELDS.REACH}
@@ -391,7 +398,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
           </Container>
 
           <Container overrideDefaults className="flex flex-col gap-y-2" data-testid="sort-filter-section">
-            <Label className="text-xs tracking-wide text-muted-foreground uppercase">{ui('sort')}</Label>
+            <Label className="text-xs tracking-wide text-muted-foreground uppercase">{sortText('sort')}</Label>
 
             <Controller
               name={CUSTOM_FEED_FORM_FIELDS.SORT}
@@ -421,7 +428,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
 
           <Container overrideDefaults className="flex flex-col gap-y-2" data-testid="layout-filter-section">
             <Container overrideDefaults className="flex items-center gap-1">
-              <Label className="text-xs tracking-wide text-muted-foreground uppercase">{ui('layout')}</Label>
+              <Label className="text-xs tracking-wide text-muted-foreground uppercase">{layoutText('layout')}</Label>
 
               {/*
                 Radix opens a tooltip on hover and on focus. On touch the focus lands
@@ -484,7 +491,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
           </Container>
 
           <Container overrideDefaults className="flex flex-col gap-y-2" data-testid="content-filter-section">
-            <Label className="text-xs tracking-wide text-muted-foreground uppercase">{ui('content')}</Label>
+            <Label className="text-xs tracking-wide text-muted-foreground uppercase">{contentText('content')}</Label>
 
             <Controller
               name={CUSTOM_FEED_FORM_FIELDS.CONTENT}
@@ -580,7 +587,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
                 disabled={loading}
                 maxTags={HOME_PROFILE_TAGS_MAX_SELECTED}
                 currentTagsCount={domainTags.length}
-                limitReachedPlaceholder={`${HOME_PROFILE_TAGS_MAX_SELECTED} tags max`}
+                limitReachedPlaceholder={tagInputText('maxTags', { count: HOME_PROFILE_TAGS_MAX_SELECTED })}
                 showEmojiButton={!isAtProfileTagLimit}
                 enableApiSuggestions
                 excludeFromApiSuggestions={domainTags}

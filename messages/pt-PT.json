@@ -56,7 +56,11 @@
     "googlePlay": "Google Play"
   },
   "ArticleComposerTabs": {
-    "articleSections": "Secções do artigo"
+    "articleSections": "Secções do artigo",
+    "content": "Conteúdo",
+    "title": "Título",
+    "header": "Imagem de capa",
+    "preview": "Pré-visualização"
   },
   "ArticleInlineImage": {
     "imageUnavailable": "Imagem indisponível"
@@ -71,7 +75,9 @@
   "AuthQrCopyButton": {
     "authenticationLinkCopied": "Ligação de autenticação copiada",
     "couldNotCopyToClipboard": "Não foi possível copiar para a área de transferência",
-    "copyAuthenticationLink": "Copiar ligação de autenticação"
+    "copyAuthenticationLink": "Copiar ligação de autenticação",
+    "reloadSignIn": "Recarregar código QR de início de sessão",
+    "generatingQr": "A gerar código QR..."
   },
   "CollectionDeleted": {
     "thisCollectionHasBeenDeletedByItsAuthor": "Esta coleção foi eliminada pelo autor."
@@ -94,7 +100,20 @@
     "continueWith": "Continuar com",
     "waitingForPassport": "A aguardar o Passport…",
     "continueWithGoogleOrApple": "Continuar com o Google ou a Apple",
-    "continueWithGoogle": "Continuar com o Google"
+    "continueWithGoogle": "Continuar com o Google",
+    "genericHeadline": "Participe na conversa",
+    "genericBody": "Junte-se ao Pubky para descobrir conversas e acompanhar as pessoas e os assuntos que lhe interessam.",
+    "profileHeadline": "Conheça {name}",
+    "profileBody": "Junte-se ao Pubky para seguir {name} e participar na conversa.",
+    "collectionHeadline": "Tem interesse em «{collectionName}»?",
+    "collectionBody": "Junte-se ao Pubky para acompanhar esta coleção e saber mais sobre o assunto.",
+    "lockHeadline": "Quer ver o conteúdo?",
+    "lockBody": "Junte-se ao Pubky para desbloquear publicações de {name} e acompanhar as novidades.",
+    "articleHeadline": "Está a gostar de «{title}»?",
+    "articleBody": "Junte-se ao Pubky para responder a {name}, adicionar etiquetas a este artigo e descobrir outras boas leituras.",
+    "videoHeadline": "Está a gostar deste vídeo?",
+    "videoBody": "Junte-se ao Pubky para responder a {name}, adicionar etiquetas a este vídeo e descobrir outras publicações.",
+    "postBody": "Junte-se ao Pubky para responder a {name}, adicionar etiquetas a esta publicação e partilhar a sua opinião."
   },
   "ContinueWithPassport": {
     "continueWithGoogleOrApple": "Continuar com o Google ou a Apple",
@@ -112,7 +131,9 @@
   "DialogConfirmDelete": {
     "signIn": "Iniciar sessão",
     "delete": "Eliminar",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "title": "Eliminar publicação?",
+    "description": "Esta ação é irreversível. A publicação será eliminada permanentemente."
   },
   "DialogConfirmDiscard": {
     "doYouWantToCloseIt": "Deseja fechar?",
@@ -163,10 +184,21 @@
     "keepWaiting": "Continuar a aguardar",
     "closeAnyway": "Fechar de qualquer forma",
     "iCompletedTheSteps": "Completei os passos",
-    "tryAgain": "Tentar novamente"
+    "tryAgain": "Tentar novamente",
+    "install": "Instalar Bitkit",
+    "setup": "Configurar perfil",
+    "fund": "Adicionar saldo à carteira",
+    "creatorUnavailable": "Este criador não pode receber pagamentos seus de momento. Contacte o apoio.",
+    "setupWaiting": "Conclua a configuração do Bitkit e mantenha a aplicação aberta.",
+    "restoreConnection": "É necessário restabelecer a ligação a este criador. Mantenha o Bitkit aberto.",
+    "checkConnection": "A verificar a sua ligação ao Bitkit…",
+    "connecting": "A estabelecer ligação a este criador. Mantenha o Bitkit aberto.",
+    "notReady": "A sua ligação do Bitkit a este criador ainda não está pronta. Mantenha o Bitkit aberto.",
+    "checkRequest": "Veja se há um pedido de pagamento no Bitkit. Quando aparecer, reveja-o e confirme-o na aplicação."
   },
   "EmojiPickerDialog": {
-    "selectAnEmoji": "Selecione um emoji"
+    "selectAnEmoji": "Selecione um emoji",
+    "picker": "Seletor de emojis"
   },
   "FilterPostsBar": {
     "filterPosts": "Filtrar publicações",
@@ -200,7 +232,13 @@
     "profileTag": "etiqueta de perfil"
   },
   "FilterReach": {
-    "reach": "Alcance"
+    "reach": "Alcance",
+    "network": "A minha rede",
+    "taggedAs": "Com a etiqueta",
+    "following": "A seguir",
+    "friends": "Amigos",
+    "me": "Eu",
+    "all": "Todos"
   },
   "FilterSort": {
     "recent": "Mais recentes",
@@ -217,24 +255,29 @@
   "FollowButton": {
     "unfollow": "Deixar de seguir",
     "follow": "Seguir",
-    "following": "A seguir"
+    "following": "A seguir",
+    "followName": "Seguir {name}",
+    "unfollowName": "Deixar de seguir {name}"
   },
   "FollowersEmpty": {
     "followersEmptyState": "Sem seguidores",
     "lookingForFollowers": "Procura seguidores?",
-    "createAPost": "Criar publicação"
+    "createAPost": "Criar publicação",
+    "description": "Os perfis de quem seguir esta conta aparecem aqui.\nPublique e interaja com outras pessoas para ganhar seguidores."
   },
   "FollowingEmpty": {
     "followingEmptyState": "Ainda não segue ninguém",
     "youAreTheAlgorithm": "O algoritmo é seu",
     "whoToFollow": "Quem seguir",
-    "popularUsers": "Utilizadores Populares"
+    "popularUsers": "Utilizadores Populares",
+    "description": "Siga contas para personalizar a sua cronologia.\nAcompanhe as novidades sobre os assuntos e as pessoas que lhe interessam."
   },
   "FriendsEmpty": {
     "friendsEmptyState": "Sem amigos",
     "noFriendsYet": "Ainda não há amigos",
     "whoToFollow": "Quem seguir",
-    "popularUsers": "Utilizadores Populares"
+    "popularUsers": "Utilizadores Populares",
+    "description": "Quando segue alguém que também o segue, passam a ser amigos.\nComece a seguir pessoas no Pubky. Talvez também o sigam!"
   },
   "Header": {
     "profile": "Perfil",
@@ -299,7 +342,11 @@
     "changePrice": "Mudar o preço:"
   },
   "LocksRegionNotice": {
-    "aboutThisLimit": "Sobre este limite"
+    "aboutThisLimit": "Sobre este limite",
+    "unknown": "Não foi possível determinar a sua localização. Os desbloqueios pagos estão suspensos.",
+    "region": "Os desbloqueios pagos ainda não estão disponíveis na sua região.",
+    "unknownInfo": "Os desbloqueios pagos dependem da região e não foi possível determinar a sua localização. As publicações gratuitas, os conteúdos já desbloqueados e o resto do Pubky continuam a funcionar normalmente.",
+    "regionInfo": "As publicações gratuitas, os conteúdos já desbloqueados e o resto do Pubky continuam a funcionar normalmente."
   },
   "Logout": {
     "pubkyTag": "Etiqueta do Pubky",
@@ -355,7 +402,12 @@
     "signInWithAppleOrGoogle": "Iniciar sessão com Apple ou Google",
     "signInWithGoogle": "Iniciar sessão com Google",
     "useAnExistingAccountToCreateOrAccess": "Use uma conta existente para criar a sua pubky ou iniciar sessão com ela no Pubky Passport.",
-    "learnMore": "Saiba mais"
+    "learnMore": "Saiba mais",
+    "keys": "As suas chaves:",
+    "recovery": "Recuperação:",
+    "keysApple": "São criadas no seu navegador. É guardada uma cópia de segurança cifrada no iCloud ou no Google Drive.",
+    "keysGoogle": "São criadas no seu navegador. É guardada uma cópia de segurança cifrada no Google Drive.",
+    "recoveryInfo": "Para recuperar o seu pubky, precisa da cópia de segurança cifrada e de uma chave separada do Passport."
   },
   "PopoverInvite": {
     "donTHaveAnInviteYet": "Não tem ainda um convite?",
@@ -382,7 +434,8 @@
   "PostAttachmentsImagesAndVideos": {
     "showLess": "Mostrar menos",
     "showMore": "Mostrar mais",
-    "openMediaCarouselWithRemainingmediacountMoreItems": "Abrir carrossel com mais {remainingMediaCount} itens"
+    "openMediaCarouselWithRemainingmediacountMoreItems": "Abrir carrossel com mais {remainingMediaCount} itens",
+    "mediaCarousel": "Galeria de anexos da publicação"
   },
   "PostCodeBlock": {
     "copied": "Copiado!",
@@ -418,7 +471,9 @@
     "addNewTag": "Adicionar nova etiqueta"
   },
   "PostUnavailable": {
-    "remove": "Remover"
+    "remove": "Remover",
+    "notFound": "Publicação não encontrada.",
+    "deleted": "O autor eliminou esta publicação."
   },
   "PostsEmpty": {
     "noPostsYet": "Ainda não há publicações",
@@ -568,7 +623,8 @@
     "openEmojiPicker": "Abrir seletor de emojis",
     "closeTagInput": "Fechar campo de etiquetas",
     "addTag": "adicionar etiqueta",
-    "limitReached": "limite atingido"
+    "limitReached": "limite atingido",
+    "maxTags": "{count, plural, one {Até # etiqueta} other {Até # etiquetas}}"
   },
   "TaggedEmpty": {
     "discoverWhoTaggedYou": "Descubra quem o etiquetou",
@@ -675,7 +731,12 @@
     "unfollow": "Deixar de seguir",
     "follow": "Seguir",
     "deleteCollection": "Eliminar coleção?",
-    "areYouSureYouWantToDeleteValue1": "Tem a certeza de que quer eliminar ''{value1}''? As pessoas que seguem esta coleção deixarão de ter acesso a ela. As publicações na coleção não serão eliminadas."
+    "areYouSureYouWantToDeleteValue1": "Tem a certeza de que quer eliminar ''{value1}''? As pessoas que seguem esta coleção deixarão de ter acesso a ela. As publicações na coleção não serão eliminadas.",
+    "followed": "Está a seguir esta coleção.",
+    "unfollowed": "Deixou de seguir esta coleção",
+    "shared": "Partilhou esta coleção",
+    "deleted": "A sua coleção foi eliminada",
+    "deleteFailed": "Não foi possível eliminar a coleção. Tente novamente."
   },
   "CollectionHeroBlurred": {
     "collectionTitlePlaceholder": "Campo do título da coleção",
@@ -736,10 +797,13 @@
     "cancel": "Cancelar"
   },
   "DialogEditCollection": {
-    "editCollection": "Editar Coleção"
+    "editCollection": "Editar Coleção",
+    "saveChanges": "Guardar alterações",
+    "defaultLayout": "Disposição predefinida"
   },
   "DialogNewCollection": {
-    "newCollection": "Nova Coleção"
+    "newCollection": "Nova Coleção",
+    "saveCollection": "Guardar coleção"
   },
   "DiscoverCollections": {
     "failedToLoadCollectionsPleaseTryAgain": "Falha ao carregar as coleções. Tente novamente.",
@@ -835,21 +899,6 @@
     "title": "Crie o seu <accent>perfil.</accent>"
   },
   "CustomFeedDialog": {
-    "recent": "Mais recentes",
-    "popularity": "Popularidade",
-    "columns": "Colunas",
-    "wide": "Amplo",
-    "visual": "Visual",
-    "list": "Lista",
-    "cards": "Cartões",
-    "all": "Todos",
-    "posts": "Publicações",
-    "articles": "Artigos",
-    "collections": "Coleções",
-    "images": "Imagens",
-    "videos": "Vídeos",
-    "links": "Ligações",
-    "files": "Ficheiros",
     "createFeed": "Criar feed",
     "editFeed": "Editar feed",
     "feedTitle": "Título do feed",
@@ -858,14 +907,10 @@
     "chooseACustomIconForYourNewFeed": "Escolha um ícone personalizado para o seu novo feed.",
     "chooseACustomIconForYourFeed": "Escolha um ícone personalizado para o seu feed.",
     "selectIcon": "Selecionar ícone",
-    "reach": "Alcance",
     "selectAReach": "Selecionar alcance",
-    "sort": "Ordenar",
     "selectASort": "Selecionar ordenação",
-    "layout": "Layout",
     "aboutLayoutSettings": "Sobre as definições de layout",
     "selectALayout": "Selecione um layout",
-    "content": "Conteúdo",
     "selectContent": "Selecione o conteúdo",
     "postTags": "Etiquetas das publicações",
     "filterByWhatPostsAreAbout": "Filtrar pelo tema das publicações.",
@@ -898,7 +943,10 @@
     "pubkyAppNowSignsInWithPubkyRing": "O início de sessão na Pubky App passa a ser feito com o Pubky Ring. Para manter o acesso à sua conta, exporte a semente secreta para o Pubky Ring ou guarde uma frase de recuperação ou um ficheiro cifrado que possa importar mais tarde no Pubky Ring. Pode escolher mais de uma opção.",
     "recoveryPhrase": "Frase de recuperação",
     "downloadEncryptedFile": "Descarregar ficheiro cifrado",
-    "exportToPubkyRing": "Exportar para o Pubky Ring"
+    "exportToPubkyRing": "Exportar para o Pubky Ring",
+    "note": "Nota",
+    "folder": "Pasta",
+    "keys": "Chaves"
   },
   "DialogBackupEncrypted": {
     "backupAsEncryptedFile": "Fazer cópia de segurança como ficheiro cifrado",
@@ -917,7 +965,12 @@
     "backupComplete2": "Cópia de segurança concluída",
     "finish": "Concluir",
     "continue": "Continuar",
-    "passphraseAdvice": "Para maior segurança, recomendamos uma <guide>frase-passe</guide> com <length>mais de 16 caracteres</length>."
+    "passphraseAdvice": "Para maior segurança, recomendamos uma <guide>frase-passe</guide> com <length>mais de 16 caracteres</length>.",
+    "veryWeak": "Muito fraca",
+    "weak": "Fraca",
+    "moderate": "Razoável",
+    "strong": "Forte",
+    "veryStrong": "Muito forte"
   },
   "DialogBackupExport": {
     "continue": "Continuar",
@@ -1027,11 +1080,25 @@
     "connectBitkit": "Ligar Bitkit",
     "tryAgain": "Tentar novamente",
     "lockContent": "Bloquear Conteúdo",
-    "pubkyLocksAllowsYouToLockContentWith": "Com o Pubky Locks, pode definir um preço para desbloquear conteúdo."
+    "pubkyLocksAllowsYouToLockContentWith": "Com o Pubky Locks, pode definir um preço para desbloquear conteúdo.",
+    "enabled": "Locks ativado",
+    "authorized": "Autorizou o servidor do Locks a gerir os seus dados do Locks.",
+    "enableFirst": "Ativar Locks (1/2)",
+    "enable": "Ativar Locks",
+    "enableSecond": "Ativar Locks (2/2)",
+    "payments": "Ativar pagamentos",
+    "checkWallet": "A verificar se a sua carteira Bitkit está ligada.",
+    "existingSetup": "A sua conta já tem uma configuração do Bitkit no Paykit. Tem de voltar a ligá-la.",
+    "incompleteSetup": "A configuração do Bitkit ficou incompleta. Ligue o Bitkit para recomeçar e aprove o pedido no Bitkit no prazo de 5 minutos.",
+    "incompleteReconnect": "A sua carteira Bitkit não voltou a ligar-se. Aprove o pedido no Bitkit no prazo de 5 minutos.",
+    "connectionError": "Não foi possível ligar a sua carteira Bitkit.",
+    "checkError": "Não foi possível verificar a sua carteira Bitkit.",
+    "authorizeError": "Não foi possível autorizar o Lock Server."
   },
   "DialogReply": {
     "reply": "Responder",
-    "replyDialog": "Janela de resposta"
+    "replyDialog": "Janela de resposta",
+    "replyToPost": "Responder à publicação"
   },
   "DialogReportPostIssueStep": {
     "reportPost": "Denunciar publicação",
@@ -1103,7 +1170,8 @@
   },
   "HotTags": {
     "hotTags": "Etiquetas em destaque",
-    "noTagsToShow": "Nenhuma etiqueta para mostrar"
+    "noTagsToShow": "Nenhuma etiqueta para mostrar",
+    "exploreAll": "Explorar tudo"
   },
   "HotTagsCardsSection": {
     "hotTags": "Etiquetas em destaque",
@@ -1148,7 +1216,9 @@
     "back": "Voltar",
     "copyInvoice": "Copiar fatura",
     "tapToPay": "Toque para <accent>pagar.</accent>",
-    "scanToPay": "Leia o código para <accent>pagar.</accent>"
+    "scanToPay": "Leia o código para <accent>pagar.</accent>",
+    "payToContinue": "Pague ₿ {amount} para continuar.",
+    "payToContinueWithUsd": "Pague ₿ {amount} ({usd} USD) para continuar."
   },
   "HumanPhoneCode": {
     "verificationCodeValid": "Código de verificação válido",
@@ -1173,7 +1243,8 @@
     "back": "Voltar",
     "sendCode": "Enviar código",
     "tooManyVerificationAttemptsRetryInRetryafterS": "Tentativas de verificação excessivas. Tente novamente em {retryAfter}s.",
-    "title": "Introduza o seu <accent>número de telemóvel.</accent>"
+    "title": "Introduza o seu <accent>número de telemóvel.</accent>",
+    "invalidNumber": "Introduza um número de telemóvel válido com o indicativo do país."
   },
   "HumanSelection": {
     "verifyToGet1gbOfStorageUsedFor": "Conclua a verificação para obter 1 GB de espaço para publicações, conteúdos multimédia e perfil.",
@@ -1209,13 +1280,19 @@
   "NotificationsContainer": {
     "tryAgain": "Tentar novamente",
     "notifications": "Notificações",
-    "loadMore": "Carregar mais"
+    "loadMore": "Carregar mais",
+    "loadFailed": "Não foi possível carregar as notificações",
+    "loadMoreFailed": "Não foi possível carregar mais notificações",
+    "refreshFailed": "Não foi possível atualizar as notificações"
   },
   "PassportMethodCard": {
     "limeCloudRepresentingAnAccountBackedByAn": "Nuvem verde que representa uma conta associada a um serviço de autenticação existente"
   },
   "PostActionsBar": {
-    "moreOptions": "Mais opções"
+    "moreOptions": "Mais opções",
+    "tag": "Adicionar etiqueta à publicação ({count})",
+    "reply": "Responder à publicação ({count})",
+    "repost": "Republicar ({count})"
   },
   "PostAttachments": {
     "couldNotLoadAttachments": "Não foi possível carregar anexos"
@@ -1436,7 +1513,12 @@
     "consentDescriptionTurnOffAnytimeToWithdrawConsent": "{CONSENT_DESCRIPTION} Pode desativar esta opção a qualquer momento para retirar o seu consentimento neste navegador."
   },
   "QuickReply": {
-    "dropFilesHere": "Arraste os ficheiros aqui"
+    "dropFilesHere": "Arraste os ficheiros aqui",
+    "thoughts": "Qual é a sua opinião sobre isto?",
+    "opinion": "O que acha?",
+    "agree": "Concorda?",
+    "insights": "Quer acrescentar algo?",
+    "response": "Como responderia?"
   },
   "QuickReplyComposerRow": {
     "reply": "Responder"
@@ -1450,7 +1532,18 @@
     "scanQr": "Ler código QR",
     "namePhoneScanningAQrCode": "O telemóvel de {name} a digitalizar um código QR",
     "tapBelowToOpenKeychainnameAndAutomaticallyConfigure": "Toque abaixo para abrir {keychainName} e configurar a sua pubky automaticamente.",
-    "useKeychainnameAndFollowTheInstructionsBelow": "Use {keychainName} e siga as instruções abaixo."
+    "useKeychainnameAndFollowTheInstructionsBelow": "Use {keychainName} e siga as instruções abaixo.",
+    "reloadSignUp": "Recarregar código QR de registo",
+    "openingRing": "A abrir o Pubky Ring...",
+    "openingBitkit": "A abrir o Bitkit...",
+    "openRing": "Abra o Pubky Ring",
+    "addPubky": "Toque em «Add pubky»",
+    "signupQr": "Escolha «Signup QR»",
+    "scanCode": "Leia este código QR",
+    "authorizeApp": "Autorize na aplicação",
+    "openBitkit": "Abra o Bitkit",
+    "tapScan": "Toque no ícone de leitura",
+    "authorizeBitkit": "Autorize no Bitkit"
   },
   "SearchContentTags": {
     "tags": "Etiquetas"
@@ -1581,7 +1674,20 @@
     "finishingUp": "A terminar...",
     "preparing": "A preparar...",
     "continuingFromAnEarlierRun": "A retomar do ponto em que ficou",
-    "doneOfTotal": "{done} de {total}"
+    "doneOfTotal": "{done} de {total}",
+    "probe": "A verificar a sua conta",
+    "listing": "A listar os seus dados",
+    "migrating": "A copiar os seus dados",
+    "files": "Detalhes dos conteúdos multimédia",
+    "follows": "Contas que segue",
+    "mutes": "Utilizadores silenciados",
+    "blobs": "Multimédia",
+    "posts": "Publicações",
+    "tags": "Etiquetas",
+    "profile": "Perfil",
+    "feeds": "Feeds",
+    "bookmarks": "Marcadores",
+    "flag": "A terminar"
   },
   "TagsOfInterestForm": {
     "tagsOfInterest": "Etiquetas de interesse",
@@ -1843,7 +1949,29 @@
     "checkingYourAccount2": "A verificar a sua conta",
     "updatingYourAccount": "A atualizar a sua conta",
     "copyingYourPostsTagsFollowsAndMediaTo": "A copiar as suas publicações, etiquetas, contas que segue e ficheiros multimédia para o novo formato. Não feche este separador.",
-    "aboutValue1MoreIsNeededForYourMedia": "Faltam cerca de {value1} de espaço para os seus ficheiros multimédia. Liberte espaço ou contacte o operador do seu homeserver e volte a tentar."
+    "aboutValue1MoreIsNeededForYourMedia": "Faltam cerca de {value1} de espaço para os seus ficheiros multimédia. Liberte espaço ou contacte o operador do seu homeserver e volte a tentar.",
+    "outGrant": "O Pubky.app mudou o formato dos dados. Inicie sessão novamente para conceder as novas permissões. Os seus dados serão atualizados de seguida.",
+    "outScopes": "O Pubky.app mudou o formato dos dados e a sua sessão anterior não incluía as novas permissões. Inicie sessão novamente para as conceder. Os seus dados serão atualizados de seguida.",
+    "outExpired": "A sua sessão terminou durante a atualização. Inicie sessão para continuar de onde parou.",
+    "restore": "Não foi possível restaurar a sua sessão. Inicie sessão novamente para retomar a atualização.",
+    "endingGrant": "O Pubky.app mudou o formato dos dados. Estamos a terminar a sua sessão para que possa voltar a iniciá-la e conceder as novas permissões. Os seus dados serão atualizados de seguida.",
+    "endingScopes": "O Pubky.app mudou o formato dos dados e a sua sessão anterior não incluía as novas permissões. Estamos a terminar a sua sessão para que possa voltar a iniciá-la e conceder essas permissões. Os seus dados serão atualizados de seguida.",
+    "endingExpired": "A sua sessão expirou durante a atualização. Estamos a terminar a sessão para que possa voltar a iniciá-la e continuar de onde parou.",
+    "unreachable": "Não foi possível contactar o seu servidor para obter alguns dos seus dados",
+    "retryData": "Não se perderam dados. Tente novamente para continuar de onde parou.",
+    "upgradeServer": "O seu servidor precisa de uma atualização",
+    "upgradeServerBody": "Ainda não suporta o armazenamento privado necessário para a atualização. Peça ao administrador para atualizar o servidor e tente novamente.",
+    "retryLater": "Tente novamente ou termine sessão e tente mais tarde.",
+    "skipped": "Não foi possível transferir todos os itens. Itens ignorados: {count}.",
+    "pictureLinks": "Volte a adicionar a sua fotografia de perfil e {count, plural, one {# ligação do perfil} other {# ligações do perfil}} nas definições.",
+    "picture": "Volte a adicionar a sua fotografia de perfil nas definições.",
+    "links": "Volte a adicionar {count, plural, one {# ligação do perfil} other {# ligações do perfil}} nas definições.",
+    "homepage": "Página inicial",
+    "retry": "Tentar novamente",
+    "signIn": "Iniciar sessão",
+    "signOut": "Terminar sessão",
+    "continue": "Continuar",
+    "unexpected": "Ocorreu um erro"
   },
   "Hot": {
     "trendingPosts": "Publicações populares"
@@ -1997,7 +2125,10 @@
   },
   "useDeletePost": {
     "invalidPostTryAgain": "Publicação inválida. Volte a tentar.",
-    "postDeleted": "Publicação eliminada"
+    "postDeleted": "Publicação eliminada",
+    "locksSignIn": "Inicie sessão no Lock Server para eliminar esta publicação.",
+    "lockFailed": "Não foi possível eliminar o conteúdo bloqueado. Tente novamente.",
+    "failed": "Não foi possível eliminar a publicação. Tente novamente."
   },
   "useEditCollection": {
     "collectionUpdated": "Coleção atualizada",
@@ -2013,7 +2144,9 @@
   },
   "useFollowUser": {
     "userUnfollowed": "Deixou de seguir este utilizador",
-    "userFollowed": "Começou a seguir este utilizador"
+    "userFollowed": "Começou a seguir este utilizador",
+    "unfollowFailed": "Não foi possível deixar de seguir esta pessoa. Tente novamente.",
+    "followFailed": "Não foi possível seguir esta pessoa. Tente novamente."
   },
   "useFullscreen": {
     "couldNotExitFullscreen": "Não foi possível sair do ecrã inteiro.",
@@ -2021,7 +2154,11 @@
   },
   "useInlineMediaUpload": {
     "couldNotAddTheFileTryAgain": "Não foi possível adicionar o ficheiro. Volte a tentar.",
-    "articlesSupportUpToArticleAttachmentMaxFiles": "Os artigos suportam até {ARTICLE_ATTACHMENT_MAX_FILES} anexos incluindo a capa."
+    "articlesSupportUpToArticleAttachmentMaxFiles": "Os artigos suportam até {ARTICLE_ATTACHMENT_MAX_FILES} anexos incluindo a capa.",
+    "articleOnly": "Só é possível adicionar ficheiros ao escrever um artigo.",
+    "unsupported": "Tipo de ficheiro não suportado. Tipos suportados: {types}.",
+    "imageSize": "A imagem excede o limite de {limit}.",
+    "fileSize": "O ficheiro excede o limite de {limit}."
   },
   "useNetworkStatusToasts": {
     "youReOffline": "Está sem ligação à Internet",
@@ -2036,7 +2173,14 @@
     "authorizationFailedApproveEveryRequestedPermissionAndTry": "Autorização falhou. Aprove cada permissão solicitada e tente novamente.",
     "approveWithTheAccountYouAreSignedIn": "Autorize com a mesma conta que utilizou para iniciar sessão.",
     "signInFailedTryAgain": "Não foi possível iniciar sessão. Volte a tentar.",
-    "signInWithGoogleIsNotAvailableRight": "O acesso com o Google não está disponível no momento."
+    "signInWithGoogleIsNotAvailableRight": "O acesso com o Google não está disponível no momento.",
+    "allowPopup": "Permita janelas de pop-up neste site para continuar com {provider}.",
+    "cancelled": "O início de sessão com {provider} foi cancelado.",
+    "flowError": "Não foi possível iniciar sessão com {provider}. Tente novamente.",
+    "timeout": "O tempo para iniciar sessão com {provider} expirou. Tente novamente.",
+    "failed": "O Passport não conseguiu concluir o início de sessão. Tente novamente.",
+    "closed": "A janela do Passport foi fechada antes de o início de sessão terminar.",
+    "opening": "A abrir o Passport…"
   },
   "usePayToUnlock": {
     "thePaymentWasNotCompletedYouCanTry": "O pagamento não foi concluído. Pode tentar novamente.",
@@ -2050,7 +2194,17 @@
     "undo": "Desfazer",
     "postUpdated": "Publicação atualizada",
     "articlesSupportOneCoverImage": "Cada artigo pode ter uma imagem de capa",
-    "articlesSupportUpToArticleAttachmentMaxFiles": "Cada artigo pode ter até {ARTICLE_ATTACHMENT_MAX_FILES} anexos, incluindo os mantidos de versões anteriores. Remova algumas imagens para guardar."
+    "articlesSupportUpToArticleAttachmentMaxFiles": "Cada artigo pode ter até {ARTICLE_ATTACHMENT_MAX_FILES} anexos, incluindo os mantidos de versões anteriores. Remova algumas imagens para guardar.",
+    "replyFailed": "Não foi possível publicar a resposta. Tente novamente.",
+    "postFailed": "Não foi possível criar a publicação. Tente novamente.",
+    "repostFailed": "Não foi possível republicar. Tente novamente.",
+    "editFailed": "Não foi possível atualizar a publicação. Tente novamente.",
+    "directFile": "Os artigos não aceitam ligações diretas a referências de anexos. Remova as ligações ou volte a inserir o ficheiro.",
+    "blob": "Os artigos não aceitam URLs do tipo blob. Insira o ficheiro através do editor.",
+    "tooMany": "Há demasiados ficheiros. Os artigos aceitam até {count} anexos, incluindo a capa.",
+    "rawHtml": "Os ficheiros carregados não podem ser usados diretamente em HTML. Insira-os através do editor.",
+    "referenceLink": "Os ficheiros carregados não aceitam ligações por referência. Use a sintaxe de imagem em linha.",
+    "unprocessableFile": "Não foi possível processar um ficheiro do artigo. Remova-o e volte a inseri-lo."
   },
   "usePostArticle": {
     "couldNotParseArticleContent": "Não foi possível analisar o conteúdo do artigo",
@@ -2059,7 +2213,15 @@
   "usePostInput": {
     "articlesSupportOneCoverImageRemoveItFirst": "Cada artigo pode ter uma imagem de capa. Remova a capa atual ou arraste a imagem para o editor para a inserir no corpo do artigo.",
     "couldNotInsertTheFileTryAgain": "Não foi possível inserir o ficheiro. Tente novamente.",
-    "maximumAttachmentMaxFilesFilesAllowed": "Número máximo de {ATTACHMENT_MAX_FILES} ficheiros permitidos"
+    "maximumAttachmentMaxFilesFilesAllowed": "Número máximo de {ATTACHMENT_MAX_FILES} ficheiros permitidos",
+    "replyPlaceholder": "Escreva uma resposta...",
+    "postPlaceholder": "Em que está a pensar?",
+    "repostPlaceholder": "Comentário opcional",
+    "editPlaceholder": "Editar publicação",
+    "rejectedMaxFiles": "O limite é de {maxFiles} ficheiros. Alguns não foram adicionados.",
+    "rejectedType": "{count, plural, one {Tipo de ficheiro não suportado. Tipos aceites: {types}.} other {# ficheiros têm um tipo não suportado. Tipos aceites: {types}.}}",
+    "rejectedImageSize": "{count, plural, one {A imagem excede o limite de {limit}.} other {# imagens excedem o limite de {limit}.}}",
+    "rejectedFileSize": "{count, plural, one {O ficheiro excede o limite de {limit}.} other {# ficheiros excedem o limite de {limit}.}}"
   },
   "usePostInputLock": {
     "somethingWentWrongTryAgain": "Ocorreu um erro. Tente novamente."
@@ -2238,7 +2400,6 @@
     "pubkyPubky": "pubky{pubky}"
   },
   "MobileHeader": {
-    "openRightPanel": "Abrir painel direito",
     "joinPubky": "Aderir ao Pubky"
   },
   "NewPostsButton": {
@@ -2279,7 +2440,9 @@
   },
   "DialogNewPost": {
     "newPost": "Nova publicação",
-    "titleDialog": "Diálogo de {title}"
+    "titleDialog": "Diálogo de {title}",
+    "newLocked": "Nova publicação bloqueada",
+    "newArticle": "Novo artigo"
   },
   "DialogRepost": {
     "repost": "Republicar",
@@ -2297,10 +2460,14 @@
   "useCopyToClipboard": {
     "copiedToClipboard": "Copiado para a área de transferência",
     "pubkyCopiedToClipboard": "Pubky copiado para a área de transferência",
-    "couldNotCopyToClipboard": "Não foi possível copiar para a área de transferência"
+    "couldNotCopyToClipboard": "Não foi possível copiar para a área de transferência",
+    "linkCopied": "Ligação copiada para a área de transferência",
+    "profileCopied": "Ligação do perfil copiada para a área de transferência",
+    "textCopied": "Texto copiado para a área de transferência"
   },
   "useCreateInterestsFeed": {
-    "couldNotSaveYourInterestsFeedNameFeed": "Não foi possível guardar o feed {INTERESTS_FEED_NAME}. Volte a tentar."
+    "name": "Interesses",
+    "saveFailed": "Não foi possível guardar o feed {name}. Volte a tentar."
   },
   "useHotTags": {
     "failedToFetchHotTags": "Não foi possível carregar as etiquetas em destaque"
@@ -2410,7 +2577,15 @@
     "expectedTrueOrFalse": "O valor deve ser “true” ou “false”",
     "expectedAPositiveInteger": "É necessário um número inteiro positivo",
     "expectedANumberBetween0And1": "É necessário um número entre 0 e 1",
-    "e2eLocksStubUrlMustNotBeSetIn": "O URL do serviço simulado de Locks para testes E2E não pode ser definido em produção"
+    "e2eLocksStubUrlMustNotBeSetIn": "O URL do serviço simulado de Locks para testes E2E não pode ser definido em produção",
+    "nameMin": "O nome deve ter pelo menos {count} caracteres",
+    "nameMax": "O nome pode ter no máximo {count} caracteres",
+    "bioMax": "A biografia pode ter no máximo {count} caracteres",
+    "linkMax": "As ligações podem ter no máximo {count} caracteres",
+    "maxChars": "Máximo de {count} caracteres",
+    "invalidLabel": "Etiqueta inválida",
+    "invalidName": "Nome inválido",
+    "invalidBio": "Biografia inválida"
   },
   "NotificationActions": {
     "follow": "começou a seguir o seu perfil",
@@ -2461,11 +2636,199 @@
     "ringButton": "Continuar com o Pubky Ring",
     "bitkitButton": "Continuar com o Bitkit",
     "ringDescription": "O Pubky Ring é um porta-chaves digital para telemóvel que lhe permite autorizar serviços e aplicações web em segurança.",
-    "bitkitDescription": "O Bitkit é uma carteira simples e versátil em que mantém o controlo das suas chaves. Também funciona como porta-chaves digital no ecossistema Pubky."
+    "bitkitDescription": "O Bitkit é uma carteira simples e versátil em que mantém o controlo das suas chaves. Também funciona como porta-chaves digital no ecossistema Pubky.",
+    "paste": "Colar",
+    "homepage": "Página inicial",
+    "retry": "Tentar novamente",
+    "signBackIn": "Voltar a iniciar sessão",
+    "loading": "A carregar",
+    "more": "Mais",
+    "breadcrumb": "Caminho de navegação",
+    "mediaVideo": "Vídeo do {provider} {id}",
+    "back": "Voltar",
+    "continue": "Continuar",
+    "finish": "Concluir",
+    "seeAll": "Ver tudo",
+    "website": "SITE"
   },
   "AccountLegalCopy": {
     "creating": "Ao criar uma conta no Pubky, aceita os <terms>Termos de Serviço</terms> e a <privacy>Política de Privacidade</privacy> e confirma que <age>tem mais de 18 anos</age>.",
     "joining": "Ao aderir, continuar ou criar uma conta no Pubky, aceita os <terms>Termos de Serviço</terms> e a <privacy>Política de Privacidade</privacy> e confirma que <age>tem mais de 18 anos</age>.",
     "attribution": "O Pubky utiliza o <protocol>Pubky Protocol</protocol> e foi desenvolvido por {entity}. ©2026. Todos os direitos reservados."
+  },
+  "HotMobileMenu": {
+    "tags": "Etiquetas",
+    "users": "Utilizadores",
+    "posts": "Publicações"
+  },
+  "SidebarControls": {
+    "openFilters": "Abrir filtros",
+    "openRightPanel": "Abrir painel direito"
+  },
+  "PostComposer": {
+    "submitPost": "Publicar",
+    "submitReply": "Responder",
+    "submitRepost": "Republicar",
+    "submitEdit": "Editar",
+    "submitArticle": "Publicar artigo"
+  },
+  "useFabAction": {
+    "newCollection": "Nova coleção",
+    "newBookmark": "Novo marcador",
+    "newPostInCollection": "Nova publicação na coleção",
+    "newPost": "Nova publicação"
+  },
+  "SocialGraphBadge": {
+    "new": "Novo",
+    "networked": "Com ligações",
+    "established": "Consolidado",
+    "newDescription": "com pouca ou nenhuma presença na rede",
+    "networkedDescription": "faz parte de uma rede mais alargada",
+    "establishedDescription": "ocupa uma posição central na rede"
+  },
+  "HotTagCard": {
+    "today": "{count, plural, one {# publicação hoje} other {# publicações hoje}}",
+    "thisWeek": "{count, plural, one {# publicação esta semana} other {# publicações esta semana}}",
+    "thisMonth": "{count, plural, one {# publicação este mês} other {# publicações este mês}}",
+    "allTime": "{count, plural, one {# publicação} other {# publicações}}"
+  },
+  "EditorMedia": {
+    "image_add": "Adicionar imagem",
+    "image_edit": "Editar imagem",
+    "image_chooseLabel": "Carregue uma imagem a partir do seu dispositivo",
+    "image_choose": "Escolher imagem",
+    "image_remove": "Remover imagem",
+    "image_urlWithUpload": "Ou adicione uma imagem a partir de um URL",
+    "image_urlOnly": "Adicione uma imagem a partir de um URL",
+    "image_alt": "Texto alternativo",
+    "image_altPlaceholder": "Descreva a imagem",
+    "image_label": "Imagem",
+    "image_insert": "Inserir imagem",
+    "image_wrongFile": "Escolha um ficheiro de imagem.",
+    "video_add": "Adicionar vídeo",
+    "video_edit": "Editar vídeo",
+    "video_chooseLabel": "Carregue um vídeo a partir do seu dispositivo",
+    "video_choose": "Escolher vídeo",
+    "video_remove": "Remover vídeo",
+    "video_urlWithUpload": "Ou adicione um vídeo a partir de um URL",
+    "video_urlOnly": "Adicione um vídeo a partir de um URL",
+    "video_alt": "Descrição",
+    "video_altPlaceholder": "Descreva o vídeo",
+    "video_wrongUrl": "Introduza uma ligação direta para um ficheiro de vídeo.",
+    "video_label": "Vídeo",
+    "video_insert": "Inserir vídeo",
+    "video_wrongFile": "Escolha um ficheiro de vídeo.",
+    "audio_add": "Adicionar áudio",
+    "audio_edit": "Editar áudio",
+    "audio_chooseLabel": "Carregue um áudio a partir do seu dispositivo",
+    "audio_choose": "Escolher áudio",
+    "audio_remove": "Remover áudio",
+    "audio_urlWithUpload": "Ou adicione um áudio a partir de um URL",
+    "audio_urlOnly": "Adicione um áudio a partir de um URL",
+    "audio_alt": "Descrição",
+    "audio_altPlaceholder": "Descreva o áudio",
+    "audio_wrongUrl": "Introduza uma ligação direta para um ficheiro de áudio.",
+    "audio_label": "Áudio",
+    "audio_insert": "Inserir áudio",
+    "audio_wrongFile": "Escolha um ficheiro de áudio.",
+    "pdf_add": "Adicionar PDF",
+    "pdf_edit": "Editar PDF",
+    "pdf_chooseLabel": "Carregue um PDF a partir do seu dispositivo",
+    "pdf_choose": "Escolher PDF",
+    "pdf_remove": "Remover PDF",
+    "pdf_urlWithUpload": "Ou adicione um PDF a partir de um URL",
+    "pdf_urlOnly": "Adicione um PDF a partir de um URL",
+    "pdf_alt": "Descrição",
+    "pdf_altPlaceholder": "Descreva o documento",
+    "pdf_wrongUrl": "Introduza uma ligação direta para um ficheiro PDF.",
+    "pdf_label": "PDF",
+    "pdf_insert": "Inserir PDF",
+    "pdf_wrongFile": "Escolha um ficheiro PDF."
+  },
+  "EditorControls": {
+    "contentArea_editableMarkdown": "Editor de Markdown",
+    "codeBlock_inlineLanguage": "Linguagem",
+    "codeBlock_selectLanguage": "Escolher a linguagem do bloco de código",
+    "codeblock_delete": "Eliminar bloco de código",
+    "toolbar_inlineCode": "Código em linha",
+    "toolbar_removeInlineCode": "Remover formatação de código",
+    "toolbar_link": "Criar ligação",
+    "toolbar_image": "Inserir imagem",
+    "toolbar_bold": "Negrito",
+    "toolbar_italic": "Itálico",
+    "toolbar_removeBold": "Remover negrito",
+    "toolbar_removeItalic": "Remover itálico",
+    "toolbar_strikethrough": "Rasurado",
+    "toolbar_removeStrikethrough": "Remover rasurado",
+    "toolbar_codeBlock": "Inserir bloco de código",
+    "toolbar_bulletedList": "Lista com marcas",
+    "toolbar_numberedList": "Lista numerada",
+    "toolbar_blockTypeSelect_placeholder": "Tipo de bloco",
+    "toolbar_blockTypeSelect_selectBlockTypeTooltip": "Escolher tipo de bloco",
+    "toolbar_blockTypes_heading": "Título {level}",
+    "toolbar_blockTypes_paragraph": "Parágrafo",
+    "toolbar_blockTypes_quote": "Citação",
+    "toolbar_thematicBreak": "Inserir linha divisória",
+    "toolbar_redo": "Refazer {shortcut}",
+    "toolbar_undo": "Anular {shortcut}",
+    "createLink_cancelTooltip": "Cancelar alteração",
+    "createLink_saveTooltip": "Definir URL",
+    "createLink_text": "Texto da ligação",
+    "createLink_textTooltip": "Texto a apresentar na ligação",
+    "createLink_title": "Título da ligação",
+    "createLink_titleTooltip": "Título apresentado ao passar o cursor sobre a ligação",
+    "createLink_url": "URL",
+    "createLink_urlPlaceholder": "Selecione ou cole um URL",
+    "dialogControls_cancel": "Cancelar",
+    "dialogControls_save": "Guardar",
+    "dialog_close": "Fechar janela",
+    "linkPreview_copied": "Copiado!",
+    "linkPreview_copyToClipboard": "Copiar para a área de transferência",
+    "linkPreview_edit": "Editar URL da ligação",
+    "linkPreview_remove": "Remover ligação",
+    "linkPreview_open": "Abrir {url} numa nova janela",
+    "imageEditor_deleteImage": "Eliminar imagem",
+    "imageEditor_editImage": "Editar imagem",
+    "plainText": "Texto simples"
+  },
+  "PullToRefreshIndicator": {
+    "pull": "Puxe para atualizar",
+    "release": "Solte para atualizar",
+    "refreshing": "A atualizar..."
+  },
+  "useUndoRepost": {
+    "shareRemoved": "Partilha removida",
+    "shareFailed": "Não foi possível remover a partilha. Tente novamente.",
+    "repostRemoved": "Republicação removida",
+    "repostFailed": "Não foi possível remover a republicação. Tente novamente."
+  },
+  "useAddContentForm": {
+    "addFailed": "Não foi possível adicionar esta publicação.",
+    "notFound": "Não foi possível encontrar essa publicação.",
+    "collectionNested": "Não é possível adicionar uma coleção a outra.",
+    "alreadyAdded": "Esta publicação já foi adicionada.",
+    "clipboardBlocked": "O acesso à área de transferência está bloqueado. Permita-o nas definições do site no navegador ou cole manualmente.",
+    "clipboardFailed": "Não foi possível ler a área de transferência."
+  },
+  "TagActions": {
+    "addFailed": "Não foi possível adicionar a etiqueta",
+    "removeFailed": "Não foi possível remover a etiqueta",
+    "empty": "O nome da etiqueta é obrigatório",
+    "userRequired": "O ID de utilizador é obrigatório",
+    "postRequired": "O ID da publicação é obrigatório",
+    "signIn": "Inicie sessão para adicionar etiquetas",
+    "duplicate": "Já adicionou esta etiqueta",
+    "failed": "Não foi possível adicionar a etiqueta"
+  },
+  "PostText": {
+    "expand": "Mostrar publicação completa",
+    "more": "mais"
+  },
+  "ImageUpload": {
+    "raw": "A imagem é demasiado grande. O tamanho máximo é {maxSize}.",
+    "gif": "Este GIF excede o limite de carregamento de {maxSize} e não pode ser comprimido. Use um GIF mais pequeno.",
+    "animated-webp": "Este WebP animado excede o limite de carregamento de {maxSize} e não pode ser comprimido. Use um ficheiro mais pequeno.",
+    "svg": "Após a limpeza, este SVG excede o limite de carregamento de {maxSize}. Use um ficheiro mais pequeno.",
+    "raster": "Não foi possível comprimir a imagem para menos de {maxSize}. Use uma imagem mais pequena ou com uma resolução inferior."
   }
 }

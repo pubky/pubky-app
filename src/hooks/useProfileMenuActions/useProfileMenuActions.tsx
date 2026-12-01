@@ -28,6 +28,7 @@ import type { ProfileMenuActionItem, UseProfileMenuActionsResult } from './usePr
  */
 export function useProfileMenuActions(userId: string, active = true): UseProfileMenuActionsResult {
   const ui = useTranslations('useProfileMenuActions');
+  const clipboardText = useTranslations('useCopyToClipboard');
   const { profile, isLoading: isProfileLoading } = useUserProfile(userId);
   const { isFollowing, isLoading: isFollowingLoading } = useIsFollowing(userId);
   const { toggleFollow, isLoading: isFollowLoading, isUserLoading } = useFollowUser(active);
@@ -37,7 +38,7 @@ export function useProfileMenuActions(userId: string, active = true): UseProfile
   // Touch devices (an installed PWA has no address bar) get the native share sheet;
   // everywhere else the link is copied, as the label promises.
   const { shareUrl: copyLink } = useShareUrl({
-    successTitle: 'Profile link copied to clipboard',
+    successTitle: clipboardText('profileCopied'),
   });
   const isUserMuted = isMuted(userId);
   const rawUsername = profile?.name || userId;

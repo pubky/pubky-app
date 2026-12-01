@@ -54,6 +54,7 @@ export function useEditCollection({
   compositeCollectionId,
   active = true,
 }: UseEditCollectionParams): UseEditCollectionResult {
+  const imageMessage = useTranslations('ImageUpload');
   const ui = useTranslations('useEditCollection');
   const { waitForAuth } = useRequireAuth(active);
   const { postDetails } = usePostDetails(compositeCollectionId);
@@ -175,7 +176,7 @@ export function useEditCollection({
         toast({
           variant: 'error',
           description:
-            getImageUploadSizeLimitToastMessage(error) ??
+            getImageUploadSizeLimitToastMessage(error, imageMessage) ??
             (isAppError(error) ? error.message : ui('failedToUpdateCollection')),
         });
       }

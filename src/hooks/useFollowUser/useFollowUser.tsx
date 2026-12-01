@@ -83,9 +83,7 @@ export function useFollowUser(active = true): UseFollowUserResult {
         return true;
       } catch (err) {
         // Always a friendly, static message — raw transport/server text never reaches the user.
-        const message = isCurrentlyFollowing
-          ? 'Could not unfollow user. Try again.'
-          : 'Could not follow user. Try again.';
+        const message = isCurrentlyFollowing ? ui('unfollowFailed') : ui('followFailed');
         setError(message);
         toast({
           variant: 'error',

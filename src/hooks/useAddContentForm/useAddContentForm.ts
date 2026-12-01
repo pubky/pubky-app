@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { useForm, type UseFormReturn } from 'react-hook-form';
 import { BookmarkController } from '@/controllers/bookmark/bookmark';
 import { PostController } from '@/controllers/post/post';
@@ -38,6 +39,8 @@ interface UseAddContentFormResult {
 const MAX_POST_URL_LENGTH = 2048;
 
 export function useAddContentForm({ target, onSuccess }: UseAddContentFormOptions): UseAddContentFormResult {
+  const ui = useTranslations('useAddContentForm');
+  const validation = useTranslations('Validation');
   const { waitForAuth } = useRequireAuth();
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const [isPending, setIsPending] = useState(false);
@@ -78,7 +81,7 @@ export function useAddContentForm({ target, onSuccess }: UseAddContentFormOption
     try {
       if (value !== undefined) {
         if (value.length > MAX_POST_URL_LENGTH) {
-          setFieldError('Enter a valid post URL.');
+          setFieldError(validation('enterAValidPostUrl'));
           return false;
         }
 
@@ -93,12 +96,12 @@ export function useAddContentForm({ target, onSuccess }: UseAddContentFormOption
 
       const parsed = parsePostReference(form.getValues(ADD_CONTENT_FORM_FIELDS.POST_URL));
       if (!parsed) {
-        setFieldError('Enter a valid post URL.');
+        setFieldError(validation('enterAValidPostUrl'));
         return false;
       }
 
       if (!currentUserPubky) {
-        setFieldError('Could not add this post.');
+        setFieldError(ui('addFailed'));
         return false;
       }
 
@@ -111,18 +114,18 @@ export function useAddContentForm({ target, onSuccess }: UseAddContentFormOption
         });
 
         if (!post || isPostDeleted(post)) {
-          setFieldError('We could not find that post.');
+          setFieldError(ui('notFound'));
           return false;
         }
 
         if (post.kind === 'collection') {
-          setFieldError('Collection can not be added to a collection.');
+          setFieldError(ui('collectionNested'));
           return false;
         }
 
         const alreadyAdded = await isAlreadyAdded({ target, postId: parsed.compositeId });
         if (alreadyAdded) {
-          setFieldError('This post is already added.');
+          setFieldError(ui('alreadyAdded'));
           return false;
         }
 
@@ -153,7 +156,7 @@ export function useAddContentForm({ target, onSuccess }: UseAddContentFormOption
           target,
           postId: parsed.compositeId,
         });
-        setFieldError('Could not add this post.');
+        setFieldError(ui('addFailed'));
         return false;
       } finally {
         setIsPending(false);
@@ -179,7 +182,7 @@ export function useAddContentForm({ target, onSuccess }: UseAddContentFormOption
       text = await readFromClipboard();
     } catch (error) {
       Logger.error('[useAddContentForm] Failed to read clipboard', { error });
-      toast({ variant: 'error', description: await clipboardReadErrorDescription() });
+      toast({ variant: 'error', description: await clipboardReadErrorDescription(ui) });
       return;
     } finally {
       readingClipboardRef.current = false;
@@ -206,17 +209,19 @@ export function useAddContentForm({ target, onSuccess }: UseAddContentFormOption
  * A denied clipboard-read permission is sticky in Chromium — the browser never re-prompts, so the
  * user must reset it themselves. Detect that state to explain the way out instead of a dead-end error.
  */
-async function clipboardReadErrorDescription(): Promise<string> {
+async function clipboardReadErrorDescription(
+  ui: ReturnType<typeof useTranslations<'useAddContentForm'>>,
+): Promise<string> {
   try {
     const status = await navigator.permissions.query({ name: 'clipboard-read' as PermissionName });
     if (status.state === 'denied') {
-      return "Clipboard access is blocked. Allow it in your browser's site settings, or paste manually.";
+      return ui('clipboardBlocked');
     }
   } catch {
     // Permissions API absent or 'clipboard-read' unsupported (Firefox/Safari) — use the generic message.
   }
 
-  return 'Could not read clipboard.';
+  return ui('clipboardFailed');
 }
 
 async function isAlreadyAdded({ target, postId }: { target: AddContentTarget; postId: string }): Promise<boolean> {

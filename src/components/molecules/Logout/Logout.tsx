@@ -36,6 +36,7 @@ export const LogoutHeader = () => {
 };
 
 export const LogoutNavigation = ({ className }: { className?: string }) => {
+  const interfaceText = useTranslations('InterfaceText');
   const router = useRouter();
   const onHandleBackButton = () => {
     router.push(ROOT_ROUTES);
@@ -49,8 +50,8 @@ export const LogoutNavigation = ({ className }: { className?: string }) => {
     <ButtonsNavigation
       id="logout-navigation"
       className={className}
-      backText={'Homepage'}
-      continueText={'Sign back in'}
+      backText={interfaceText('homepage')}
+      continueText={interfaceText('signBackIn')}
       onHandleContinueButton={onHandleContinueButton}
       onHandleBackButton={onHandleBackButton}
     />

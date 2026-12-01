@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { LocksController } from '@/controllers/locks/locks';
 import { PostController } from '@/controllers/post/post';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
@@ -31,6 +32,7 @@ export function useCreateLockContent({
   announcement,
   lockConfig,
 }: TUseCreateLockContentParams): TUseCreateLockContentReturn {
+  const imageMessage = useTranslations('ImageUpload');
   const { waitForAuth } = useRequireAuth(active);
   const inFlight = useRef(false);
   const [isPublishing, setIsPublishing] = useState(false);
@@ -133,7 +135,7 @@ export function useCreateLockContent({
         return { status: 'auth-expired' };
       }
       // An image the clean-up cannot bring under the upload cap: retrying cannot help, so say why.
-      const description = getImageUploadSizeLimitToastMessage(appError);
+      const description = getImageUploadSizeLimitToastMessage(appError, imageMessage);
       return description ? { status: 'failed', description } : { status: 'failed' };
     } finally {
       inFlight.current = false;

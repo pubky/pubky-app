@@ -15,6 +15,7 @@ export function FilterProfileTags({
   maxTags = HOME_PROFILE_TAGS_MAX_SELECTED,
 }: FilterProfileTagsProps) {
   const ui = useTranslations('FilterProfileTags');
+  const tagInputText = useTranslations('TagInput');
   const isAtLimit = selectedTags.length >= maxTags;
   const isInputDisabled = disabled || isAtLimit;
   const existingTags = selectedTags.map((label) => ({ label }));
@@ -48,7 +49,7 @@ export function FilterProfileTags({
             disabled={isInputDisabled}
             maxTags={maxTags}
             currentTagsCount={selectedTags.length}
-            limitReachedPlaceholder={`${maxTags} tags max`}
+            limitReachedPlaceholder={tagInputText('maxTags', { count: maxTags })}
             showEmojiButton={!isAtLimit}
             enableApiSuggestions
             excludeFromApiSuggestions={selectedTags}

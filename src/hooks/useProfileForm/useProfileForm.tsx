@@ -12,6 +12,7 @@ import { ProfileController } from '@/controllers/profile/profile';
 import type { TCommitUpdateDetailsParams } from '@/controllers/profile/profile.types';
 import { SocialMigrationController } from '@/controllers/social-migration/social-migration';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { useValidationMessage } from '@/i18n/useValidationMessage';
 import { AppError } from '@/libs/error/error';
 import { isAuthError, isValidationError, requiresLogin } from '@/libs/error/error.utils';
 import { getImageUploadSizeLimitToastMessage } from '@/libs/image/imageUploadSizeLimit';
@@ -97,7 +98,9 @@ function getProfileChanges(
 }
 
 export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn {
+  const imageMessage = useTranslations('ImageUpload');
   const ui = useTranslations('useProfileForm');
+  const fieldMessage = useValidationMessage();
   const submitLabel = useTranslations('ProfileSubmit');
   const { mode, pubky } = props;
   // Extract userDetails for edit mode to avoid object reference issues in useEffect
@@ -454,7 +457,7 @@ export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn
         });
       }
     } catch (error) {
-      const sizeLimitMessage = getImageUploadSizeLimitToastMessage(error);
+      const sizeLimitMessage = getImageUploadSizeLimitToastMessage(error, imageMessage);
       if (sizeLimitMessage) {
         setSubmitText('tryAgain');
         toast({
@@ -519,6 +522,7 @@ export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn
     pubky,
     mode,
     validateUser,
+    imageMessage,
     links,
     avatarFile,
     avatarChanged,
@@ -566,10 +570,12 @@ export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn
       migrationNotice,
     },
     errors: {
-      nameError,
-      bioError,
-      linkUrlErrors,
-      avatarError,
+      nameError: fieldMessage(nameError),
+      bioError: fieldMessage(bioError),
+      linkUrlErrors: Object.fromEntries(
+        Object.entries(linkUrlErrors).map(([index, error]) => [index, fieldMessage(error)]),
+      ),
+      avatarError: fieldMessage(avatarError),
     },
     handlers: {
       setName: (value: string) => {

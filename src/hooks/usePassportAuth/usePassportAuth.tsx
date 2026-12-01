@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { getPassportUrl, isPassportAppleEnabled } from '@/config/network';
 import {
   PASSPORT_ATTEMPT_TIMEOUT_MS,
@@ -62,27 +62,14 @@ type PassportAttempt = {
   stopMessageListener: () => void;
 };
 
-const FAILURE_TOAST_COPY: Record<PassportFailureReason, string> = {
-  'popup-blocked': 'Allow pop-ups for this site to continue with Google.',
-  cancel: 'Google sign-in was cancelled.',
-  error: 'Passport could not complete the sign-in. Try again.',
-  'popup-closed': 'The Passport window was closed before sign-in finished.',
-  timeout: 'Google sign-in timed out. Try again.',
-  'flow-error': 'Sign in with Google failed. Try again.',
-};
-
-/** Same copy without a provider name when Passport also offers Apple (`isPassportAppleEnabled`). */
-const FAILURE_TOAST_COPY_WITH_APPLE: Record<PassportFailureReason, string> = {
-  'popup-blocked': 'Allow pop-ups for this site to continue with Passport.',
-  cancel: 'Passport sign-in was cancelled.',
-  error: 'Passport could not complete the sign-in. Try again.',
-  'popup-closed': 'The Passport window was closed before sign-in finished.',
-  timeout: 'Passport sign-in timed out. Try again.',
-  'flow-error': 'Sign in with Passport failed. Try again.',
-};
-
-const failureToastCopy = (reason: PassportFailureReason): string =>
-  (isPassportAppleEnabled() ? FAILURE_TOAST_COPY_WITH_APPLE : FAILURE_TOAST_COPY)[reason];
+const FAILURE_MESSAGES = {
+  'popup-blocked': 'allowPopup',
+  cancel: 'cancelled',
+  error: 'failed',
+  'popup-closed': 'closed',
+  timeout: 'timeout',
+  'flow-error': 'flowError',
+} as const satisfies Record<PassportFailureReason, string>;
 
 /**
  * Drive one Pubky Passport ("Continue with Google") attempt.
@@ -94,6 +81,9 @@ const failureToastCopy = (reason: PassportFailureReason): string =>
  */
 export function usePassportAuth(options: UsePassportAuthOptions = {}): UsePassportAuthReturn {
   const ui = useTranslations('usePassportAuth');
+  const locale = useLocale();
+  const failureToastCopy = (reason: PassportFailureReason) =>
+    ui(FAILURE_MESSAGES[reason], { provider: isPassportAppleEnabled() ? 'Passport' : 'Google' });
   const [isPending, setIsPending] = useState(false);
   const isMountedRef = useRef(true);
   const activeAttemptRef = useRef<PassportAttempt | null>(null);
@@ -317,8 +307,8 @@ export function usePassportAuth(options: UsePassportAuthOptions = {}): UsePasspo
 
     try {
       const doc = popup.document;
-      doc.documentElement.lang = 'en';
-      doc.title = 'Opening Passport…';
+      doc.documentElement.lang = locale;
+      doc.title = ui('opening');
       const status = doc.createElement('p');
       status.setAttribute('role', 'status');
       status.textContent = doc.title;

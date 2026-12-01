@@ -26,7 +26,7 @@ export function PostNotFound({ postId }: PostNotFoundProps) {
   return (
     <IllustratedEmptyState
       imageSrc="/images/post-not-found-empty-state.webp"
-      imageAlt={'Post Not Found'}
+      imageAlt={ui('postNotFound')}
       icon={FileQuestion}
       title={ui('postNotFound')}
       subtitle={

@@ -43,7 +43,7 @@ export function FollowersEmpty() {
           </Typography>
 
           <Typography className="text-center text-base leading-6 font-medium text-secondary-foreground">
-            {'When someone follows this account, their profile will appear here.\nStart posting and engaging with others to grow your followers!'
+            {ui('description')
               .split('\n')
               .map((line, i) => (
                 <span key={i}>

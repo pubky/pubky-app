@@ -34,7 +34,7 @@ export function FollowButton({
         onClick={onClick}
         disabled={isDisabled}
         className="group size-8 shrink-0 rounded-full p-1"
-        aria-label={isFollowing ? `${'Unfollow'} ${displayName}` : `${'Follow'} ${displayName}`}
+        aria-label={isFollowing ? ui('unfollowName', { name: displayName }) : ui('followName', { name: displayName })}
       >
         {showLoading ? (
           <Loader2 className="size-5 animate-spin" />

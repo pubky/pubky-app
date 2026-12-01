@@ -28,6 +28,7 @@ import { useAuthStore } from '@/stores/auth/auth.store';
  * Note: This is an Organism because it interacts with data hooks (useUserStream, useFollowUser).
  */
 export function WhoToFollowSidebar() {
+  const common = useTranslations('InterfaceText');
   const ui = useTranslations('WhoToFollowSidebar');
   const router = useRouter();
   const pathname = usePathname();
@@ -59,7 +60,7 @@ export function WhoToFollowSidebar() {
     <SidebarSection
       title={ui('whoToFollow')}
       footerIcon={UsersRound}
-      footerText={'See all'}
+      footerText={common('seeAll')}
       onFooterClick={handleSeeAll}
       dataCy="who-to-follow"
       footerDataCy="who-to-follow-see-all"

@@ -17,6 +17,7 @@ import {
 } from '@/atoms/Dialog/Dialog';
 import { Label } from '@/atoms/Label/Label';
 import { USER_LINK_LABEL_MAX_LENGTH, USER_LINK_URL_MAX_LENGTH } from '@/config/user';
+import { useValidationMessage } from '@/i18n/useValidationMessage';
 import { copyToClipboard } from '@/libs/utils/utils';
 import { InputField } from '@/molecules/InputField/InputField';
 import { profileLinkUrlSchema } from '@/pipes/user/user.validator';
@@ -33,6 +34,7 @@ interface DialogAddLinkProps {
 }
 export function DialogAddLink({ onSave, disabled = false }: DialogAddLinkProps) {
   const ui = useTranslations('DialogAddLink');
+  const fieldMessage = useValidationMessage();
   const [label, setLabel] = useState('');
   const [url, setUrl] = useState('');
   const [labelError, setLabelError] = useState<string | null>(null);
@@ -85,7 +87,7 @@ export function DialogAddLink({ onSave, disabled = false }: DialogAddLinkProps) 
           <span>{ui('addLink')}</span>
         </Button>
       </DialogTrigger>
-      <DialogContent avoidKeyboard className="w-xl max-w-xl" hiddenTitle={'Add link'}>
+      <DialogContent avoidKeyboard className="w-xl max-w-xl" hiddenTitle={ui('addLink')}>
         <DialogHeader className="pr-6">
           <DialogTitle>{ui('addLink')}</DialogTitle>
         </DialogHeader>
@@ -106,7 +108,7 @@ export function DialogAddLink({ onSave, disabled = false }: DialogAddLinkProps) 
               size="lg"
               maxLength={USER_LINK_LABEL_MAX_LENGTH}
               status={labelError ? 'error' : 'default'}
-              message={labelError ?? undefined}
+              message={fieldMessage(labelError) ?? undefined}
               messageType={labelError ? 'error' : 'default'}
             />
           </Container>
@@ -135,7 +137,7 @@ export function DialogAddLink({ onSave, disabled = false }: DialogAddLinkProps) 
                 } catch {}
               }}
               status={urlError ? 'error' : 'default'}
-              message={urlError ?? undefined}
+              message={fieldMessage(urlError) ?? undefined}
               messageType={urlError ? 'error' : 'default'}
             />
           </Container>

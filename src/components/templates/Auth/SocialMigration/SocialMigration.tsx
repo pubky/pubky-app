@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { AUTH_ROUTES, ROOT_ROUTES } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { PageHeader } from '@/atoms/PageHeader/PageHeader';
@@ -44,25 +44,16 @@ import type {
 const NAV_CLASSNAME = 'pb-0 lg:pb-6';
 
 const SIGNED_OUT_COPY: Record<SocialMigrationSignedOutNotice['reason'], string> = {
-  'pre-migration-grant':
-    'Pubky.app moved to a new data format. Sign in again to grant the new permissions; your data is upgraded right after.',
-  'missing-scopes':
-    'Pubky.app moved to a new data format and your previous session did not include the new permissions. Sign in again to grant them; your data is upgraded right after.',
-  'session-expired': 'Your session ended during the update. Sign in to continue where it stopped.',
+  'pre-migration-grant': 'outGrant',
+  'missing-scopes': 'outScopes',
+  'session-expired': 'outExpired',
 };
-
-/** A restore that failed with no gate behind it (the grant is gone): nothing about permissions is known here. */
-const RESTORE_SIGN_IN_COPY =
-  'Your session could not be restored. Sign in again to continue the update where it stopped.';
 
 /** While the forced sign-out runs; the same reasons as the explanation that follows it. */
 const SIGNING_OUT_COPY: Record<SocialMigrationReauthReason, string> = {
-  'pre-migration-grant':
-    'Pubky.app moved to a new data format. We are signing you out so you can sign in again and grant the new permissions. Your data is upgraded right after.',
-  'missing-scopes':
-    'Pubky.app moved to a new data format and your previous session did not include the new permissions. We are signing you out so you can sign in again and grant them. Your data is upgraded right after.',
-  'session-expired':
-    'Your session ended during the update. We are signing you out so you can sign in again and continue where it stopped.',
+  'pre-migration-grant': 'endingGrant',
+  'missing-scopes': 'endingScopes',
+  'session-expired': 'endingExpired',
 };
 
 const isReauthReason = (reason: SocialMigrationReason | undefined): reason is SocialMigrationReauthReason =>
@@ -76,20 +67,19 @@ const BLOCKED_COPY: Record<
   }
 > = {
   incomplete: {
-    title: 'We could not reach your homeserver for some of your data',
-    body: 'Nothing was lost. Retry to continue where it stopped.',
+    title: 'unreachable',
+    body: 'retryData',
   },
   'homeserver-unsupported': {
-    title: 'Your homeserver needs an upgrade',
-    body: 'It does not support private storage yet, which the update needs. Ask its operator to upgrade, then retry.',
+    title: 'upgradeServer',
+    body: 'upgradeServerBody',
   },
-  unexpected: { title: 'Something went wrong', body: 'Retry, or sign out and try again later.' },
+  unexpected: { title: 'unexpected', body: 'retryLater' },
 };
 
-const megabytes = new Intl.NumberFormat('en-US', { style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 });
-
 /** Bytes as "about N MB" for the quota screen; never under one megabyte, so the number stays readable. */
-function describeNeedBytes(needBytes: number | undefined): string {
+function describeNeedBytes(needBytes: number | undefined, locale: string): string {
+  const megabytes = new Intl.NumberFormat(locale, { style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 });
   return megabytes.format(Math.max(1, Math.ceil((needBytes ?? 0) / 100_000) / 10));
 }
 
@@ -133,6 +123,7 @@ function Waiting({ title, subtitle }: { title: string; subtitle?: string }) {
  * signed out here (D2), after the backup prompt when the browser key was never backed up.
  */
 export function SocialMigration() {
+  const locale = useLocale();
   const productText = useTranslations('ProductCopy');
   const ui = useTranslations('SocialMigration');
   const router = useRouter();
@@ -265,29 +256,31 @@ export function SocialMigration() {
         <Screen title={ui('weCouldnTSignYouOutYet')} subtitle={ui('pleaseTryAgainToFinishSigningOutSecurely')} />
         <Navigation
           id="social-migration-logout-error-navigation"
-          backText="Homepage"
-          continueText="Retry"
+          backText={ui('homepage')}
+          continueText={ui('retry')}
           onHandleBackButton={onHomeHeld}
           onHandleContinueButton={onRetryLogout}
         />
       </>
     );
   } else if ((isReauth && hasAccount) || isLoggingOut) {
-    content = <Waiting title={productText('yourAccountNeedsAnUpdate')} subtitle={SIGNING_OUT_COPY[signingOutReason]} />;
+    content = (
+      <Waiting title={productText('yourAccountNeedsAnUpdate')} subtitle={ui(SIGNING_OUT_COPY[signingOutReason])} />
+    );
   } else if (!hasAccount || (failedRestore && restoreStatus === 'reauth-required')) {
     // The notice explains a forced sign-out; without one, a lost grant explains itself and a guest gets the default.
     const subtitle = notice
       ? SIGNED_OUT_COPY[notice.reason]
       : hasAccount
-        ? RESTORE_SIGN_IN_COPY
+        ? 'restore'
         : SIGNED_OUT_COPY['pre-migration-grant'];
     content = (
       <>
-        <Screen title={productText('yourAccountNeedsAnUpdate')} subtitle={subtitle} />
+        <Screen title={productText('yourAccountNeedsAnUpdate')} subtitle={ui(subtitle)} />
         <Navigation
           id="social-migration-signed-out-navigation"
-          backText="Homepage"
-          continueText="Sign in"
+          backText={ui('homepage')}
+          continueText={ui('signIn')}
           onHandleBackButton={onHome}
           onHandleContinueButton={onSignIn}
         />
@@ -299,8 +292,8 @@ export function SocialMigration() {
         <Screen title={ui('weCouldnTReachYourHomeserver')} subtitle={ui('yourAccountStaysOnThisDeviceCheckYour')} />
         <Navigation
           id="social-migration-restore-error-navigation"
-          backText="Homepage"
-          continueText="Retry"
+          backText={ui('homepage')}
+          continueText={ui('retry')}
           onHandleBackButton={onHome}
           onHandleContinueButton={onRetryRestore}
         />
@@ -312,8 +305,8 @@ export function SocialMigration() {
         <Screen title={productText('yourAccountNeedsAnUpdate')} subtitle={ui('pubkyAppMovedToANewDataFormat2')} />
         <Navigation
           id="social-migration-confirm-navigation"
-          backText="Sign out"
-          continueText="Continue"
+          backText={ui('signOut')}
+          continueText={ui('continue')}
           onHandleBackButton={onSignOut}
           onHandleContinueButton={() => SocialMigrationController.confirm()}
         />
@@ -328,12 +321,12 @@ export function SocialMigration() {
       <>
         <Screen
           title={ui('yourHomeserverIsOutOfSpace')}
-          subtitle={ui('aboutValue1MoreIsNeededForYourMedia', { value1: String(describeNeedBytes(needBytes)) })}
+          subtitle={ui('aboutValue1MoreIsNeededForYourMedia', { value1: String(describeNeedBytes(needBytes, locale)) })}
         />
         <Navigation
           id="social-migration-blocked-navigation"
-          backText="Sign out"
-          continueText="Retry"
+          backText={ui('signOut')}
+          continueText={ui('retry')}
           onHandleBackButton={onSignOut}
           onHandleContinueButton={() => SocialMigrationController.retry()}
         />
@@ -343,11 +336,11 @@ export function SocialMigration() {
     const copy = BLOCKED_COPY[reason === 'incomplete' || reason === 'homeserver-unsupported' ? reason : 'unexpected'];
     content = (
       <>
-        <Screen title={copy.title} subtitle={copy.body} />
+        <Screen title={ui(copy.title)} subtitle={ui(copy.body)} />
         <Navigation
           id="social-migration-blocked-navigation"
-          backText="Sign out"
-          continueText="Retry"
+          backText={ui('signOut')}
+          continueText={ui('retry')}
           onHandleBackButton={onSignOut}
           onHandleContinueButton={() => SocialMigrationController.retry()}
         />
@@ -357,13 +350,12 @@ export function SocialMigration() {
     const skipped = socialMigrationSkippedTotal(summary);
     const { profileImage, profileLinks } = summary.dropped;
     const sentences = [
-      skipped > 0 && `Some items could not be carried over: ${skipped} skipped.`,
+      skipped > 0 && ui('skipped', { count: skipped }),
       profileImage > 0 && profileLinks > 0
-        ? `Your profile picture and ${profileLinks} profile ${profileLinks === 1 ? 'link' : 'links'} need to be set again in Settings.`
+        ? ui('pictureLinks', { count: profileLinks })
         : profileImage > 0
-          ? 'Your profile picture needs to be set again in Settings.'
-          : profileLinks > 0 &&
-            `${profileLinks} profile ${profileLinks === 1 ? 'link needs' : 'links need'} to be set again in Settings.`,
+          ? ui('picture')
+          : profileLinks > 0 && ui('links', { count: profileLinks }),
     ].filter((sentence): sentence is string => typeof sentence === 'string');
     content = (
       <>
@@ -371,7 +363,7 @@ export function SocialMigration() {
         <Navigation
           id="social-migration-summary-navigation"
           hiddenBackButton
-          continueText="Continue"
+          continueText={ui('continue')}
           onHandleContinueButton={() => SocialMigrationController.acknowledge()}
         />
       </>

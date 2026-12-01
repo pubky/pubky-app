@@ -1,7 +1,7 @@
 'use client';
 
 import { Loader2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Controller } from 'react-hook-form';
 import { Button } from '@/atoms/Button/Button';
 import { Card } from '@/atoms/Card/Card';
@@ -14,7 +14,6 @@ import { useCopyrightForm } from '@/hooks/useCopyrightForm/useCopyrightForm';
 import { COPYRIGHT_FORM_FIELDS, COPYRIGHT_ROLES } from '@/hooks/useCopyrightForm/useCopyrightForm.constants';
 import type { CopyrightFormData } from '@/hooks/useCopyrightForm/useCopyrightForm.types';
 import { useIsHydrated } from '@/hooks/useIsHydrated/useIsHydrated';
-import { formatUSDate } from '@/libs/utils/utils';
 import { cn } from '@/libs/utils/utils';
 import { ControlledInputField } from '@/molecules/ControlledInputField/ControlledInputField';
 import { ControlledTextareaField } from '@/molecules/ControlledTextareaField/ControlledTextareaField';
@@ -27,7 +26,10 @@ export function CopyrightForm() {
   // The page is server-rendered: the server's time zone is not the visitor's, so the date waits for hydration, and so
   // does submitting, because until then the browser would submit the form natively instead of through `onSubmit`.
   const isHydrated = useIsHydrated();
-  const currentDate = isHydrated ? formatUSDate() : '';
+  const locale = useLocale();
+  const currentDate = isHydrated
+    ? new Date().toLocaleDateString(locale, { month: '2-digit', day: '2-digit', year: 'numeric' })
+    : '';
   return (
     <Container size="container" className={cn('pb-12', CONTENT_GUTTER_CLASS)}>
       {/* POST keeps the personal details out of the URL should the browser ever submit natively. */}

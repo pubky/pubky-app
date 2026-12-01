@@ -36,12 +36,13 @@ export function MobileHeader({
   containerClassName,
 }: MobileHeaderProps) {
   const ui = useTranslations('MobileHeader');
+  const sidebar = useTranslations('SidebarControls');
   const isAuthenticated = useAuthStore((state) => Boolean(selectDisplayUserPubky(state)));
   const setShowSignInDialog = useAuthStore((state) => state.setShowSignInDialog);
   const { isPublicExploreRoute } = usePublicRoute();
   // Layout filters drawer: signed-in users and guests on explore/public routes (/home, /post/..., etc.)
   const showLeftIcon = showLeftButton && (isAuthenticated || isPublicExploreRoute);
-  const rightButtonLabel = isAuthenticated ? ui('openRightPanel') : ui('joinPubky');
+  const rightButtonLabel = isAuthenticated ? sidebar('openRightPanel') : ui('joinPubky');
   return (
     <Container
       overrideDefaults
@@ -63,7 +64,13 @@ export function MobileHeader({
       >
         <SideSlot>
           {showLeftIcon ? (
-            <Button variant="ghost" size="icon" onClick={onLeftIconClick} data-cy="mobile-header-left-btn">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onLeftIconClick}
+              aria-label={sidebar('openFilters')}
+              data-cy="mobile-header-left-btn"
+            >
               <SlidersHorizontal className="size-6" />
             </Button>
           ) : null}

@@ -22,11 +22,12 @@ function isLocksAuthFailure(error: unknown): boolean {
 }
 
 /** Null unless the Lock Server refused the lock deletion; a rejected Locks session needs a sign-in, not a retry. */
-function lockFailureDescription(error: unknown): string | null {
+function lockFailureDescription(
+  error: unknown,
+  ui: ReturnType<typeof useTranslations<'useDeletePost'>>,
+): string | null {
   if (!isAppError(error) || error.service !== ErrorService.Locks) return null;
-  return isLocksAuthFailure(error)
-    ? 'Sign in to the Lock Server to delete this post.'
-    : 'Could not delete the locked content. Try again.';
+  return isLocksAuthFailure(error) ? ui('locksSignIn') : ui('lockFailed');
 }
 
 /**
@@ -61,7 +62,7 @@ export function useDeletePost(options?: UseDeletePostOptions): UseDeletePostResu
   // CollectionHero can swap in collection-specific copy without forking the hook.
   // Missing fields fall back to the generic `toast.post.*` strings.
   const deletedTitle = options?.toastMessages?.deleted ?? ui('postDeleted');
-  const deleteFailedDesc = options?.toastMessages?.deleteFailed ?? 'Could not delete post. Try again.';
+  const deleteFailedDesc = options?.toastMessages?.deleteFailed ?? ui('failed');
 
   const deletePost = async (postId: string) => {
     if (inFlight.current) {
@@ -133,7 +134,7 @@ export function useDeletePost(options?: UseDeletePostOptions): UseDeletePostResu
       setNeedsLocksSignIn(isLocksAuthFailure(error));
       toast({
         variant: 'error',
-        description: lockFailureDescription(error) ?? deleteFailedDesc,
+        description: lockFailureDescription(error, ui) ?? deleteFailedDesc,
       });
       return false;
     } finally {

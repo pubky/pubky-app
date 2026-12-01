@@ -191,10 +191,10 @@ export function DialogLocksAuth({
   let title = ui('lockContent');
   let description: ReactNode = ui('pubkyLocksAllowsYouToLockContentWith');
   if (isSuccess) {
-    title = 'Locks Enabled';
-    description = 'You authorized the Locks server to manage your Locks data.';
+    title = ui('enabled');
+    description = ui('authorized');
   } else if (isEnableStep) {
-    title = isNumbered ? 'Enable Locks (1/2)' : 'Enable Locks';
+    title = isNumbered ? ui('enableFirst') : ui('enable');
     // Same `pointer-coarse` switch as the iframe box: the shell shows the QR, or the app buttons on touch.
     description = (
       <>
@@ -211,10 +211,10 @@ export function DialogLocksAuth({
       </>
     );
   } else if (isSessionStep) {
-    title = isNumbered ? 'Enable Locks (2/2)' : 'Enable Locks';
+    title = isNumbered ? ui('enableSecond') : ui('enable');
     description = <SessionUpgradeDescription />;
   } else if (isBitkitStep) {
-    title = isReconnecting && setupUrl ? 'Reconnect Bitkit' : 'Enable Payments';
+    title = isReconnecting && setupUrl ? ui('reconnectBitkit') : ui('payments');
     // No QR to scan until the /setup page reports ready: before that the setup-status check is
     // running, or the iframe is still hidden behind the spinner.
     description = isSetupVisible ? (
@@ -226,28 +226,26 @@ export function DialogLocksAuth({
         {isReconnecting ? ' ' + ui('walletToReconnectPayments') : ' ' + ui('walletToEnablePayments')}
       </>
     ) : (
-      'Checking whether your Bitkit wallet is connected.'
+      ui('checkWallet')
     );
   } else if (isReconnectRequired) {
-    title = 'Reconnect Bitkit';
-    description =
-      'Paykit already has a Bitkit setup for your account, so it has to be reconnected instead of set up again.';
+    title = ui('reconnectBitkit');
+    description = ui('existingSetup');
   } else if (isSetupIncomplete) {
-    title = 'Enable Payments';
-    description =
-      'The Bitkit setup did not finish, so nothing was set up yet. Connect Bitkit to start again, and approve it in Bitkit within 5 minutes.';
+    title = ui('payments');
+    description = ui('incompleteSetup');
   } else if (isReconnectFailed) {
-    title = 'Reconnect Bitkit';
-    description = 'Reconnecting your Bitkit wallet did not finish. Approve it in Bitkit within 5 minutes.';
+    title = ui('reconnectBitkit');
+    description = ui('incompleteReconnect');
   } else if (isPaykitError) {
-    title = 'Enable Payments';
-    description = 'Something went wrong while connecting your Bitkit wallet.';
+    title = ui('payments');
+    description = ui('connectionError');
   } else if (isPaykitUnavailable) {
-    title = 'Enable Payments';
-    description = 'Something went wrong while checking your Bitkit wallet.';
+    title = ui('payments');
+    description = ui('checkError');
   } else if (isLocksError) {
-    title = 'Enable Locks';
-    description = 'Something went wrong while authorizing the Lock Server.';
+    title = ui('enable');
+    description = ui('authorizeError');
   }
 
   return (

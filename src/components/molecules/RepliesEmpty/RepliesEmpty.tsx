@@ -24,7 +24,7 @@ export function RepliesEmpty() {
     <>
       <IllustratedEmptyState
         imageSrc="/images/posts-replies-empty-state.webp"
-        imageAlt={'Replies - Empty state'}
+        imageAlt=""
         icon={UsersRound}
         title={ui('noRepliesYet')}
         subtitle={isOwnProfile ? ui('findAPostInYourFeedToReply') : ui('thisUserHasnTRepliedYet')}

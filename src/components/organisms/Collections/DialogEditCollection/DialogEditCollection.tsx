@@ -45,8 +45,8 @@ export function DialogEditCollection({ open, onOpenChange, compositeCollectionId
       open={open}
       onOpenChange={handleOpenChange}
       title={ui('editCollection')}
-      submitLabel={'Save changes'}
-      layoutLabel={'Default layout'}
+      submitLabel={ui('saveChanges')}
+      layoutLabel={ui('defaultLayout')}
       form={form}
       cover={cover}
       onSubmit={handleSave}

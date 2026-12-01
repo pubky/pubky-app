@@ -29,12 +29,14 @@ export function DialogConfirmDelete({
   open,
   onOpenChange,
   onConfirm,
-  title = 'Delete post?',
-  description = 'This action cannot be undone. The post will be permanently deleted.',
+  title: providedTitle,
+  description: providedDescription,
   signInNotice,
   onSignIn,
 }: DialogConfirmDeleteProps) {
   const ui = useTranslations('DialogConfirmDelete');
+  const title = providedTitle ?? ui('title');
+  const description = providedDescription ?? ui('description');
   const [isDeleting, setIsDeleting] = useState(false);
   const inFlight = useRef(false);
   const handleDelete = async () => {

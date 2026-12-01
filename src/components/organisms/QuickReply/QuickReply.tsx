@@ -30,7 +30,7 @@ export function QuickReply({
 }: QuickReplyProps) {
   const ui = useTranslations('QuickReply');
   const [promptIndex] = React.useState(() => Math.floor(Math.random() * QUICK_REPLY_PROMPTS.length));
-  const prompt = QUICK_REPLY_PROMPTS[promptIndex] || QUICK_REPLY_PROMPTS[0];
+  const prompt = ui(QUICK_REPLY_PROMPTS[promptIndex] ?? QUICK_REPLY_PROMPTS[0]);
 
   const {
     textareaRef,

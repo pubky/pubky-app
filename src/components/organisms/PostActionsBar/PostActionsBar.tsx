@@ -50,21 +50,21 @@ export function PostActionsBar({
       icon: Tag,
       count: tagCount,
       onClick: () => onTagClick?.(),
-      ariaLabel: `Tag post (${tagCount})`,
+      ariaLabel: ui('tag', { count: tagCount }),
     },
     {
       id: 'reply',
       icon: MessageCircle,
       count: postCounts.replies,
       onClick: () => requireAuth(() => onReplyClick?.()),
-      ariaLabel: `Reply to post (${postCounts.replies})`,
+      ariaLabel: ui('reply', { count: postCounts.replies }),
     },
     {
       id: 'repost',
       icon: Repeat,
       count: postCounts.reposts,
       onClick: () => requireAuth(() => onRepostClick?.()),
-      ariaLabel: `Repost (${postCounts.reposts})`,
+      ariaLabel: ui('repost', { count: postCounts.reposts }),
     },
   ];
   const moreButton = (

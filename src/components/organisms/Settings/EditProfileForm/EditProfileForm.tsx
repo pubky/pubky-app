@@ -23,6 +23,7 @@ import { DialogCropImage } from '../../DialogCropImage/DialogCropImage';
 
 export const EditProfileForm = () => {
   const ui = useTranslations('EditProfileForm');
+  const common = useTranslations('InterfaceText');
   const { userDetails, currentUserPubky } = useCurrentUserProfile();
   const { state, errors, handlers, cropDialog, fileInputRef, isSubmitDisabled } = useProfileForm({
     mode: 'edit',
@@ -127,7 +128,7 @@ export const EditProfileForm = () => {
               {state.links.map((link, index) => (
                 <Container className="gap-2" key={`${link.label}-${index}`}>
                   <Label className="text-xs font-medium tracking-wide wrap-anywhere text-muted-foreground uppercase">
-                    {link.label}
+                    {link.label === 'WEBSITE' ? common('website') : link.label}
                   </Label>
                   <InputField
                     id={`profile-links-input-${index}`}

@@ -81,6 +81,7 @@ export function PostPreviewCard({
   flush = false,
   navigable = true,
 }: PostPreviewCardProps) {
+  const postUnavailableText = useTranslations('PostUnavailable');
   const ui = useTranslations('PostPreviewCard');
   const { navigateToPost } = usePostNavigation();
   const { postDetails, isLoading } = usePostDetails(postId);
@@ -146,9 +147,9 @@ export function PostPreviewCard({
         aria-label={navigable ? ui('viewOriginalPost') : undefined}
       >
         {isMissing ? (
-          <PostUnavailable message={'Post not found.'} />
+          <PostUnavailable message={postUnavailableText('notFound')} />
         ) : isDeleted ? (
-          <PostUnavailable message={'This post has been deleted by its author.'} />
+          <PostUnavailable message={postUnavailableText('deleted')} />
         ) : (
           <CardContent className="flex w-full max-w-full min-w-0 flex-col gap-4 p-6">
             <PostHeader postId={postId} showPopover={false} timeAgoPlacement="bottom-left" navigable={navigable} />

@@ -80,25 +80,20 @@ interface AttachmentLimits {
 
 /** One toast line per rejection reason; counts stand in for the file names toasts never show. */
 function formatAttachmentRejection(
+  ui: ReturnType<typeof useTranslations<'usePostInput'>>,
   reason: AttachmentRejectionReason,
   count: number,
   { maxFiles, supportedFileTypes }: AttachmentLimits,
 ): string {
   switch (reason) {
     case 'maxFiles':
-      return `Maximum ${maxFiles} files allowed. Some files were not added.`;
+      return ui('rejectedMaxFiles', { maxFiles });
     case 'unsupportedType':
-      return count === 1
-        ? `Unsupported file type. Supported: ${supportedFileTypes}.`
-        : `${count} files have an unsupported type. Supported: ${supportedFileTypes}.`;
+      return ui('rejectedType', { count, types: supportedFileTypes });
     case 'imageTooLarge':
-      return count === 1
-        ? `Image exceeds the ${MAX_IMAGE_SIZE_LABEL} limit.`
-        : `${count} images exceed the ${MAX_IMAGE_SIZE_LABEL} limit.`;
+      return ui('rejectedImageSize', { count, limit: MAX_IMAGE_SIZE_LABEL });
     case 'fileTooLarge':
-      return count === 1
-        ? `File exceeds the ${MAX_OTHER_SIZE_LABEL} limit.`
-        : `${count} files exceed the ${MAX_OTHER_SIZE_LABEL} limit.`;
+      return ui('rejectedFileSize', { count, limit: MAX_OTHER_SIZE_LABEL });
   }
 }
 
@@ -795,7 +790,7 @@ export function usePostInput({
           variant: 'error',
           description: [...rejections]
             .map(([reason, count]) =>
-              formatAttachmentRejection(reason, count, {
+              formatAttachmentRejection(ui, reason, count, {
                 maxFiles: ATTACHMENT_MAX_FILES,
                 supportedFileTypes: SUPPORTED_FILE_TYPES,
               }),
@@ -969,7 +964,7 @@ export function usePostInput({
 
   // Derived values
   const hasContent = content.trim().length > 0;
-  const displayPlaceholder = placeholder ?? POST_INPUT_PLACEHOLDER[variant];
+  const displayPlaceholder = placeholder ?? ui(POST_INPUT_PLACEHOLDER[variant]);
 
   return {
     // Refs

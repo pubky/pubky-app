@@ -23,7 +23,7 @@ export function DialogDeleteAccount({ isOpen, onOpenChangeAction }: DialogDelete
   };
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-md sm:max-w-lg" hiddenTitle={'Delete Account'}>
+      <DialogContent className="max-w-md sm:max-w-lg" hiddenTitle={ui('deleteAccount')}>
         <DialogHeader>
           <DialogTitle>{ui('deleteAccount')}</DialogTitle>
         </DialogHeader>

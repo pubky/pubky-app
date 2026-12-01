@@ -17,6 +17,7 @@ export function AuthQrCopyButton({
   disabled = false,
   logo,
 }: AuthQrCopyButtonProps) {
+  const scanText = useTranslations('Scan');
   const ui = useTranslations('AuthQrCopyButton');
   const handleCopy = async () => {
     if (!url) return;
@@ -47,8 +48,8 @@ export function AuthQrCopyButton({
         isLoading={isLoading}
         isExpired={isExpired}
         url={url}
-        generatingLabel={'Generating QR Code...'}
-        clickToReloadLabel={'Click to reload'}
+        generatingLabel={ui('generatingQr')}
+        clickToReloadLabel={scanText('clickToReload')}
         activeQrHasHoverEffect
         logo={logo}
       />

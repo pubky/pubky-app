@@ -47,6 +47,8 @@ async function handleRouteLogout(setViewState: Dispatch<SetStateAction<LogoutVie
 }
 
 export function Logout() {
+  const interfaceText = useTranslations('InterfaceText');
+  const profilePageHeaderText = useTranslations('ProfilePageHeader');
   const ui = useTranslations('Logout');
   const router = useRouter();
   const onboardingHasHydrated = useOnboardingStore((state) => state.hasHydrated);
@@ -124,8 +126,8 @@ export function Logout() {
         <ButtonsNavigation
           id="logout-error-navigation"
           className={LOGOUT_NAV_CLASSNAME}
-          backText={'Homepage'}
-          continueText={'Retry'}
+          backText={interfaceText('homepage')}
+          continueText={interfaceText('retry')}
           onHandleBackButton={onHandleHome}
           onHandleContinueButton={onHandleRetry}
         />
@@ -159,7 +161,7 @@ export function Logout() {
           <ButtonsNavigation
             id="logout-backup-navigation"
             className={LOGOUT_NAV_CLASSNAME}
-            backText="Homepage"
+            backText={interfaceText('homepage')}
             hiddenContinueButton
             onHandleBackButton={onHandleHome}
           />
@@ -177,8 +179,8 @@ export function Logout() {
           <ButtonsNavigation
             id="logout-canceled-navigation"
             className={LOGOUT_NAV_CLASSNAME}
-            backText="Homepage"
-            continueText="Sign out"
+            backText={interfaceText('homepage')}
+            continueText={profilePageHeaderText('signOut')}
             onHandleBackButton={onHandleHome}
             onHandleContinueButton={onHandleRetry}
           />

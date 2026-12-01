@@ -19,6 +19,7 @@ import {
 import type { LockFile, ReplicatedPost, TGuardedResource, TUnlockedContent } from '@/services/locks/locks.types';
 import { MOCK_LOCK_AUTHOR_PUBKY, mockLockFile, mockVerificationTask } from '@/test-utils/locks';
 import { asOpaque } from '@/test-utils/type-assertions';
+import messages from '../../../../messages/en-US.json';
 import { LocksApplication } from './locks';
 
 const mocks = vi.hoisted(() => ({
@@ -160,6 +161,9 @@ const deferUploads = () => {
     },
   };
 };
+
+const imageMessage = (kind: keyof typeof messages.ImageUpload, { maxSize }: { maxSize: string }) =>
+  messages.ImageUpload[kind].replace('{maxSize}', maxSize);
 
 describe('LocksApplication (content)', () => {
   beforeAll(() => {
@@ -670,7 +674,7 @@ describe('LocksApplication (content)', () => {
         context: { [IMAGE_UPLOAD_SIZE_LIMIT_KIND_CONTEXT_KEY]: 'gif' },
         cause,
       });
-      expect(getImageUploadSizeLimitToastMessage(error)).toContain('This GIF exceeds');
+      expect(getImageUploadSizeLimitToastMessage(error, imageMessage)).toContain('This GIF exceeds');
       expect(mocks.registerGuardedResource).not.toHaveBeenCalled();
       expect(mocks.creatorCreateContentLock).not.toHaveBeenCalled();
     });
@@ -685,7 +689,7 @@ describe('LocksApplication (content)', () => {
       }).catch((caught: unknown) => caught);
 
       expect(error).toMatchObject({ category: ErrorCategory.Validation, service: ErrorService.Local });
-      expect(getImageUploadSizeLimitToastMessage(error)).toBeNull();
+      expect(getImageUploadSizeLimitToastMessage(error, imageMessage)).toBeNull();
       expect(mocks.registerGuardedResource).not.toHaveBeenCalled();
     });
 

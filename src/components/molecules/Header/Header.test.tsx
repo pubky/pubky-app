@@ -554,18 +554,12 @@ describe('Header Components', () => {
         </TooltipProvider>,
       );
 
-    it('links guests to Language from the public navigation', () => {
+    it('offers the language menu to guests from the public navigation', () => {
       renderExploreButtons();
 
       // Home, Hot, and Collections are public explore routes → real navigation links.
       const links = screen.getAllByRole('link');
-      expect(links.map((link) => link.getAttribute('href'))).toEqual([
-        '/home',
-        '/hot',
-        '/shop',
-        '/collections',
-        '/settings/language',
-      ]);
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(['/home', '/hot', '/shop', '/collections']);
       expect(screen.getByTestId('search-input')).toBeInTheDocument();
 
       expect(screen.getByRole('button', { name: 'Shop' }).closest('a')).not.toHaveAttribute('target');
@@ -574,9 +568,9 @@ describe('Header Components', () => {
       expect(document.querySelector('.lucide-flame')).toBeInTheDocument();
       expect(document.querySelector('.lucide-store')).toBeInTheDocument();
       expect(document.querySelector('.lucide-library')).toBeInTheDocument();
-      const language = screen.getByRole('link', { name: 'Language' });
-      expect(language).toHaveAttribute('href', '/settings/language');
-      fireEvent.click(language);
+      const language = screen.getByRole('button', { name: 'Language' });
+      expect(language).toHaveAttribute('aria-haspopup', 'menu');
+      expect(language).toHaveAttribute('aria-expanded', 'false');
       expect(mockSetShowSignInDialog).not.toHaveBeenCalled();
       expect(document.querySelector('.lucide-library')?.closest('a')).toHaveAttribute('href', '/collections');
     });

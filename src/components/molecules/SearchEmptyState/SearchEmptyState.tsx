@@ -15,7 +15,7 @@ export function SearchEmptyState() {
   return (
     <IllustratedEmptyState
       imageSrc="/images/tagged-empty-state.webp"
-      imageAlt={'Search - Empty state'}
+      imageAlt=""
       icon={Search}
       title={ui('searchForPostsByTags')}
       subtitle={

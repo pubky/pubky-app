@@ -11,7 +11,7 @@ export function TaggedEmpty({ onTagAdd }: TaggedEmptyProps) {
   return (
     <IllustratedEmptyState
       imageSrc="/images/tagged-empty-state.webp"
-      imageAlt={'Tagged - Empty state'}
+      imageAlt=""
       icon={Tag}
       title={ui('discoverWhoTaggedYou')}
       // The Tip hint starts on its own line in the design; a plain string newline

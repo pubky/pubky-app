@@ -39,10 +39,11 @@ export interface UseProfileActionsProps {
  */
 export function useProfileActions({ publicKey, link }: UseProfileActionsProps): ProfileActions {
   const ui = useTranslations('useProfileActions');
+  const clipboardText = useTranslations('useCopyToClipboard');
   const router = useRouter();
   const { copyToClipboard } = useCopyToClipboard({ kind: 'pubky' });
   const { copyToClipboard: copyProfileLinkToClipboard } = useCopyToClipboard({
-    successTitle: 'Profile link copied to clipboard',
+    successTitle: clipboardText('profileCopied'),
   });
   const { waitForAuth } = useRequireAuth();
   const { handleSignOut: onSignOut, isLoading: isLoggingOut } = useSignOut();

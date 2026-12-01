@@ -56,7 +56,11 @@
     "googlePlay": "Google Play"
   },
   "ArticleComposerTabs": {
-    "articleSections": "Bagian artikel"
+    "articleSections": "Bagian artikel",
+    "content": "Konten",
+    "title": "Judul",
+    "header": "Gambar sampul",
+    "preview": "Pratinjau"
   },
   "ArticleInlineImage": {
     "imageUnavailable": "Gambar tidak tersedia"
@@ -71,7 +75,9 @@
   "AuthQrCopyButton": {
     "authenticationLinkCopied": "Tautan autentikasi disalin",
     "couldNotCopyToClipboard": "Tidak dapat menyalin ke papan klip",
-    "copyAuthenticationLink": "Salin tautan autentikasi"
+    "copyAuthenticationLink": "Salin tautan autentikasi",
+    "reloadSignIn": "Muat ulang kode QR untuk masuk",
+    "generatingQr": "Membuat kode QR..."
   },
   "CollectionDeleted": {
     "thisCollectionHasBeenDeletedByItsAuthor": "Koleksi ini telah dihapus oleh penulisnya."
@@ -94,7 +100,20 @@
     "continueWith": "Lanjutkan dengan",
     "waitingForPassport": "Menunggu Passport…",
     "continueWithGoogleOrApple": "Lanjutkan dengan Google atau Apple",
-    "continueWithGoogle": "Lanjutkan dengan Google"
+    "continueWithGoogle": "Lanjutkan dengan Google",
+    "genericHeadline": "Ikut berdiskusi",
+    "genericBody": "Gabung di Pubky untuk menemukan diskusi serta mengikuti orang dan topik yang Anda minati.",
+    "profileHeadline": "Kenali {name}",
+    "profileBody": "Gabung di Pubky untuk mengikuti {name} dan ikut berdiskusi.",
+    "collectionHeadline": "Tertarik dengan koleksi “{collectionName}”?",
+    "collectionBody": "Gabung di Pubky untuk mengikuti koleksi ini dan mencari tahu lebih lanjut tentang topiknya.",
+    "lockHeadline": "Ingin melihat isinya?",
+    "lockBody": "Gabung di Pubky untuk membuka postingan terkunci dari {name} dan mengikuti kabar terbarunya.",
+    "articleHeadline": "Suka dengan artikel “{title}”?",
+    "articleBody": "Gabung di Pubky untuk membalas {name}, menambahkan tag ke artikel ini, dan menemukan tulisan menarik lainnya.",
+    "videoHeadline": "Suka dengan video ini?",
+    "videoBody": "Gabung di Pubky untuk membalas {name}, menambahkan tag ke video ini, dan menemukan postingan lainnya.",
+    "postBody": "Gabung di Pubky untuk membalas {name}, menambahkan tag ke postingan ini, dan berbagi pendapat."
   },
   "ContinueWithPassport": {
     "continueWithGoogleOrApple": "Lanjutkan dengan Google atau Apple",
@@ -112,7 +131,9 @@
   "DialogConfirmDelete": {
     "signIn": "Masuk",
     "delete": "Hapus",
-    "cancel": "Batal"
+    "cancel": "Batal",
+    "title": "Hapus postingan?",
+    "description": "Tindakan ini tidak dapat dibatalkan. Postingan akan dihapus secara permanen."
   },
   "DialogConfirmDiscard": {
     "doYouWantToCloseIt": "Apakah Anda ingin menutupnya?",
@@ -163,10 +184,21 @@
     "keepWaiting": "Terus menunggu",
     "closeAnyway": "Tetap tutup",
     "iCompletedTheSteps": "Saya sudah menyelesaikan langkah-langkahnya",
-    "tryAgain": "Coba lagi"
+    "tryAgain": "Coba lagi",
+    "install": "Instal Bitkit",
+    "setup": "Siapkan profil",
+    "fund": "Isi saldo dompet",
+    "creatorUnavailable": "Kreator ini belum dapat menerima pembayaran dari Anda. Hubungi tim dukungan.",
+    "setupWaiting": "Selesaikan pengaturan Bitkit, lalu biarkan aplikasi tetap terbuka.",
+    "restoreConnection": "Koneksi Anda ke kreator ini perlu dipulihkan. Biarkan Bitkit tetap terbuka.",
+    "checkConnection": "Memeriksa koneksi Bitkit Anda…",
+    "connecting": "Menghubungkan Anda ke kreator ini. Biarkan Bitkit tetap terbuka.",
+    "notReady": "Koneksi Bitkit Anda ke kreator ini belum siap. Biarkan Bitkit tetap terbuka.",
+    "checkRequest": "Periksa permintaan pembayaran di Bitkit. Saat muncul, periksa detailnya dan konfirmasikan di sana."
   },
   "EmojiPickerDialog": {
-    "selectAnEmoji": "Pilih emoji"
+    "selectAnEmoji": "Pilih emoji",
+    "picker": "Pilih emoji"
   },
   "FilterPostsBar": {
     "filterPosts": "Filter postingan",
@@ -200,7 +232,13 @@
     "profileTag": "tag profil"
   },
   "FilterReach": {
-    "reach": "Jangkauan"
+    "reach": "Jangkauan",
+    "network": "Jaringan saya",
+    "taggedAs": "Dengan tag",
+    "following": "Mengikuti",
+    "friends": "Teman",
+    "me": "Saya",
+    "all": "Semua"
   },
   "FilterSort": {
     "recent": "Terkini",
@@ -217,24 +255,29 @@
   "FollowButton": {
     "unfollow": "Berhenti mengikuti",
     "follow": "Ikuti",
-    "following": "Mengikuti"
+    "following": "Mengikuti",
+    "followName": "Ikuti {name}",
+    "unfollowName": "Berhenti mengikuti {name}"
   },
   "FollowersEmpty": {
     "followersEmptyState": "Daftar pengikut kosong",
     "lookingForFollowers": "Mencari pengikut?",
-    "createAPost": "Buat postingan"
+    "createAPost": "Buat postingan",
+    "description": "Profil orang yang mengikuti akun ini akan muncul di sini.\nBagikan postingan dan berinteraksilah dengan pengguna lain untuk mendapatkan pengikut."
   },
   "FollowingEmpty": {
     "followingEmptyState": "Daftar akun yang diikuti kosong",
     "youAreTheAlgorithm": "Anda adalah algoritmanya",
     "whoToFollow": "Saran untuk diikuti",
-    "popularUsers": "Pengguna populer"
+    "popularUsers": "Pengguna populer",
+    "description": "Ikuti akun untuk mengatur apa yang muncul di linimasa Anda.\nDapatkan kabar terbaru tentang topik dan orang yang Anda minati."
   },
   "FriendsEmpty": {
     "friendsEmptyState": "Daftar teman kosong",
     "noFriendsYet": "Belum ada teman",
     "whoToFollow": "Saran untuk diikuti",
-    "popularUsers": "Pengguna populer"
+    "popularUsers": "Pengguna populer",
+    "description": "Jika Anda dan pengguna lain saling mengikuti, Anda menjadi teman.\nMulailah mengikuti orang lain di Pubky. Siapa tahu mereka juga akan mengikuti Anda!"
   },
   "Header": {
     "profile": "Profil",
@@ -299,7 +342,11 @@
     "changePrice": "Ubah harga:"
   },
   "LocksRegionNotice": {
-    "aboutThisLimit": "Tentang batasan ini"
+    "aboutThisLimit": "Tentang batasan ini",
+    "unknown": "Lokasi Anda tidak dapat ditentukan. Pembelian akses konten untuk sementara dijeda.",
+    "region": "Pembelian akses konten belum tersedia di wilayah Anda.",
+    "unknownInfo": "Pembelian akses konten bergantung pada wilayah Anda, tetapi lokasi Anda tidak dapat ditentukan. Postingan gratis, konten yang sudah Anda buka, dan fitur Pubky lainnya tetap dapat digunakan seperti biasa.",
+    "regionInfo": "Postingan gratis, konten yang sudah Anda buka, dan fitur Pubky lainnya tetap dapat digunakan seperti biasa."
   },
   "Logout": {
     "pubkyTag": "Tag Pubky",
@@ -355,7 +402,12 @@
     "signInWithAppleOrGoogle": "Masuk dengan Apple atau Google",
     "signInWithGoogle": "Masuk dengan Google",
     "useAnExistingAccountToCreateOrAccess": "Gunakan akun yang sudah ada untuk membuat atau mengakses pubky Anda melalui Pubky Passport.",
-    "learnMore": "Pelajari selengkapnya"
+    "learnMore": "Pelajari selengkapnya",
+    "keys": "Kunci Anda:",
+    "recovery": "Pemulihan:",
+    "keysApple": "Kunci dibuat di browser Anda. Cadangan terenkripsi disimpan di iCloud atau Google Drive Anda.",
+    "keysGoogle": "Kunci dibuat di browser Anda. Cadangan terenkripsi disimpan di Google Drive Anda.",
+    "recoveryInfo": "Untuk memulihkan pubky Anda, Anda memerlukan cadangan terenkripsi dan kunci terpisah dari Passport."
   },
   "PopoverInvite": {
     "donTHaveAnInviteYet": "Belum ada undangan?",
@@ -382,7 +434,8 @@
   "PostAttachmentsImagesAndVideos": {
     "showLess": "Tampilkan lebih sedikit",
     "showMore": "Tampilkan lebih banyak",
-    "openMediaCarouselWithRemainingmediacountMoreItems": "Buka karosel media dengan {remainingMediaCount} item lainnya"
+    "openMediaCarouselWithRemainingmediacountMoreItems": "Buka karosel media dengan {remainingMediaCount} item lainnya",
+    "mediaCarousel": "Galeri lampiran postingan"
   },
   "PostCodeBlock": {
     "copied": "Disalin!",
@@ -418,7 +471,9 @@
     "addNewTag": "Tambah tag baru"
   },
   "PostUnavailable": {
-    "remove": "Hapus"
+    "remove": "Hapus",
+    "notFound": "Postingan tidak ditemukan.",
+    "deleted": "Penulis telah menghapus postingan ini."
   },
   "PostsEmpty": {
     "noPostsYet": "Belum ada postingan",
@@ -568,7 +623,8 @@
     "openEmojiPicker": "Buka pemilih emoji",
     "closeTagInput": "Tutup kolom tag",
     "addTag": "tambah tag",
-    "limitReached": "batas tercapai"
+    "limitReached": "batas tercapai",
+    "maxTags": "Maksimal {count, number} tag"
   },
   "TaggedEmpty": {
     "discoverWhoTaggedYou": "Lihat siapa yang memberi tag pada profil Anda",
@@ -675,7 +731,12 @@
     "unfollow": "Berhenti mengikuti",
     "follow": "Ikuti",
     "deleteCollection": "Hapus koleksi?",
-    "areYouSureYouWantToDeleteValue1": "Hapus “{value1}”? Pengikut tidak akan dapat mengakses koleksi ini lagi. Postingan di dalamnya tetap tersedia."
+    "areYouSureYouWantToDeleteValue1": "Hapus “{value1}”? Pengikut tidak akan dapat mengakses koleksi ini lagi. Postingan di dalamnya tetap tersedia.",
+    "followed": "Anda kini mengikuti koleksi ini.",
+    "unfollowed": "Anda berhenti mengikuti koleksi ini",
+    "shared": "Anda telah membagikan koleksi ini",
+    "deleted": "Koleksi Anda telah dihapus",
+    "deleteFailed": "Koleksi gagal dihapus. Coba lagi."
   },
   "CollectionHeroBlurred": {
     "collectionTitlePlaceholder": "Contoh judul koleksi",
@@ -736,10 +797,13 @@
     "cancel": "Batal"
   },
   "DialogEditCollection": {
-    "editCollection": "Edit koleksi"
+    "editCollection": "Edit koleksi",
+    "saveChanges": "Simpan perubahan",
+    "defaultLayout": "Tata letak default"
   },
   "DialogNewCollection": {
-    "newCollection": "Koleksi baru"
+    "newCollection": "Koleksi baru",
+    "saveCollection": "Simpan koleksi"
   },
   "DiscoverCollections": {
     "failedToLoadCollectionsPleaseTryAgain": "Gagal memuat koleksi. Silakan coba lagi.",
@@ -835,21 +899,6 @@
     "title": "Buat <accent>profil Anda.</accent>"
   },
   "CustomFeedDialog": {
-    "recent": "Terkini",
-    "popularity": "Popularitas",
-    "columns": "Kolom",
-    "wide": "Lebar",
-    "visual": "Visual",
-    "list": "Daftar",
-    "cards": "Kartu",
-    "all": "Semua",
-    "posts": "Postingan",
-    "articles": "Artikel",
-    "collections": "Koleksi",
-    "images": "Gambar",
-    "videos": "Video",
-    "links": "Tautan",
-    "files": "File",
     "createFeed": "Buat linimasa",
     "editFeed": "Edit linimasa",
     "feedTitle": "Judul linimasa",
@@ -858,14 +907,10 @@
     "chooseACustomIconForYourNewFeed": "Pilih ikon khusus untuk linimasa baru Anda.",
     "chooseACustomIconForYourFeed": "Pilih ikon khusus untuk linimasa Anda.",
     "selectIcon": "Pilih ikon",
-    "reach": "Jangkauan",
     "selectAReach": "Pilih jangkauan",
-    "sort": "Urutkan",
     "selectASort": "Pilih urutan",
-    "layout": "Tata letak",
     "aboutLayoutSettings": "Tentang pengaturan tata letak",
     "selectALayout": "Pilih tata letak",
-    "content": "Konten",
     "selectContent": "Pilih konten",
     "postTags": "Tag postingan",
     "filterByWhatPostsAreAbout": "Saring berdasarkan topik postingan.",
@@ -898,7 +943,10 @@
     "pubkyAppNowSignsInWithPubkyRing": "Kini Anda masuk ke Pubky App melalui Pubky Ring. Agar tetap dapat mengakses akun, ekspor seed rahasia Anda ke Pubky Ring, atau simpan frasa pemulihan atau file terenkripsi untuk diimpor ke Pubky Ring nanti. Anda dapat memilih lebih dari satu opsi.",
     "recoveryPhrase": "Frasa pemulihan",
     "downloadEncryptedFile": "Unduh file terenkripsi",
-    "exportToPubkyRing": "Ekspor ke Pubky Ring"
+    "exportToPubkyRing": "Ekspor ke Pubky Ring",
+    "note": "Catatan",
+    "folder": "Folder",
+    "keys": "Kunci"
   },
   "DialogBackupEncrypted": {
     "backupAsEncryptedFile": "Cadangkan sebagai file terenkripsi",
@@ -917,7 +965,12 @@
     "backupComplete2": "Pencadangan selesai",
     "finish": "Selesai",
     "continue": "Lanjutkan",
-    "passphraseAdvice": "Untuk keamanan yang lebih baik, sebaiknya gunakan <guide>frasa sandi</guide> dengan panjang <length>lebih dari 16 karakter</length>."
+    "passphraseAdvice": "Untuk keamanan yang lebih baik, sebaiknya gunakan <guide>frasa sandi</guide> dengan panjang <length>lebih dari 16 karakter</length>.",
+    "veryWeak": "Sangat lemah",
+    "weak": "Lemah",
+    "moderate": "Sedang",
+    "strong": "Kuat",
+    "veryStrong": "Sangat kuat"
   },
   "DialogBackupExport": {
     "continue": "Lanjutkan",
@@ -1027,11 +1080,25 @@
     "connectBitkit": "Hubungkan Bitkit",
     "tryAgain": "Coba lagi",
     "lockContent": "Kunci konten",
-    "pubkyLocksAllowsYouToLockContentWith": "Dengan Pubky Locks, Anda dapat mengunci konten agar orang membayar untuk membukanya."
+    "pubkyLocksAllowsYouToLockContentWith": "Dengan Pubky Locks, Anda dapat mengunci konten agar orang membayar untuk membukanya.",
+    "enabled": "Locks aktif",
+    "authorized": "Anda telah mengizinkan server Locks mengelola data Locks Anda.",
+    "enableFirst": "Aktifkan Locks (1/2)",
+    "enable": "Aktifkan Locks",
+    "enableSecond": "Aktifkan Locks (2/2)",
+    "payments": "Aktifkan pembayaran",
+    "checkWallet": "Memeriksa apakah dompet Bitkit Anda terhubung.",
+    "existingSetup": "Bitkit sudah terdaftar di Paykit untuk akun Anda. Hubungkan kembali untuk melanjutkan.",
+    "incompleteSetup": "Pengaturan Bitkit belum selesai. Hubungkan Bitkit untuk memulai lagi, lalu setujui permintaan di Bitkit dalam 5 menit.",
+    "incompleteReconnect": "Dompet Bitkit Anda belum terhubung kembali. Setujui permintaan di Bitkit dalam 5 menit.",
+    "connectionError": "Dompet Bitkit Anda gagal dihubungkan.",
+    "checkError": "Dompet Bitkit Anda gagal diperiksa.",
+    "authorizeError": "Gagal memberikan izin kepada Lock Server."
   },
   "DialogReply": {
     "reply": "Balas",
-    "replyDialog": "Dialog balasan"
+    "replyDialog": "Dialog balasan",
+    "replyToPost": "Balas postingan"
   },
   "DialogReportPostIssueStep": {
     "reportPost": "Laporkan postingan",
@@ -1103,7 +1170,8 @@
   },
   "HotTags": {
     "hotTags": "Tag populer",
-    "noTagsToShow": "Tak ada tag untuk ditampilkan"
+    "noTagsToShow": "Tak ada tag untuk ditampilkan",
+    "exploreAll": "Jelajahi semua"
   },
   "HotTagsCardsSection": {
     "hotTags": "Tag populer",
@@ -1148,7 +1216,9 @@
     "back": "Kembali",
     "copyInvoice": "Salin tagihan",
     "tapToPay": "Ketuk untuk <accent>membayar.</accent>",
-    "scanToPay": "Pindai kode untuk <accent>membayar.</accent>"
+    "scanToPay": "Pindai kode untuk <accent>membayar.</accent>",
+    "payToContinue": "Bayar ₿ {amount} untuk melanjutkan.",
+    "payToContinueWithUsd": "Bayar ₿ {amount} (US$ {usd}) untuk melanjutkan."
   },
   "HumanPhoneCode": {
     "verificationCodeValid": "Kode verifikasi valid",
@@ -1173,7 +1243,8 @@
     "back": "Kembali",
     "sendCode": "Kirim kode",
     "tooManyVerificationAttemptsRetryInRetryafterS": "Terlalu banyak percobaan verifikasi. Coba lagi dalam {retryAfter} detik.",
-    "title": "Masukkan <accent>nomor telepon Anda.</accent>"
+    "title": "Masukkan <accent>nomor telepon Anda.</accent>",
+    "invalidNumber": "Masukkan nomor ponsel yang valid beserta kode negara."
   },
   "HumanSelection": {
     "verifyToGet1gbOfStorageUsedFor": "Selesaikan verifikasi untuk mendapatkan ruang penyimpanan 1 GB bagi postingan, media, dan profil Anda.",
@@ -1209,13 +1280,19 @@
   "NotificationsContainer": {
     "tryAgain": "Coba lagi",
     "notifications": "Notifikasi",
-    "loadMore": "Muat lebih banyak"
+    "loadMore": "Muat lebih banyak",
+    "loadFailed": "Notifikasi gagal dimuat",
+    "loadMoreFailed": "Notifikasi lainnya gagal dimuat",
+    "refreshFailed": "Notifikasi gagal diperbarui"
   },
   "PassportMethodCard": {
     "limeCloudRepresentingAnAccountBackedByAn": "Ilustrasi awan hijau limau untuk akun yang menggunakan penyedia layanan masuk yang sudah ada"
   },
   "PostActionsBar": {
-    "moreOptions": "Opsi lainnya"
+    "moreOptions": "Opsi lainnya",
+    "tag": "Beri tag pada postingan ({count})",
+    "reply": "Balas postingan ({count})",
+    "repost": "Posting ulang ({count})"
   },
   "PostAttachments": {
     "couldNotLoadAttachments": "Tak bisa memuat lampiran"
@@ -1436,7 +1513,12 @@
     "consentDescriptionTurnOffAnytimeToWithdrawConsent": "{CONSENT_DESCRIPTION} Anda dapat menonaktifkan opsi ini kapan saja untuk menarik persetujuan di browser ini."
   },
   "QuickReply": {
-    "dropFilesHere": "Seret berkas ke sini"
+    "dropFilesHere": "Seret berkas ke sini",
+    "thoughts": "Apa pendapat Anda tentang ini?",
+    "opinion": "Bagaimana menurut Anda?",
+    "agree": "Apakah Anda setuju?",
+    "insights": "Ada hal lain yang ingin Anda tambahkan?",
+    "response": "Bagaimana tanggapan Anda?"
   },
   "QuickReplyComposerRow": {
     "reply": "Balas"
@@ -1450,7 +1532,18 @@
     "scanQr": "Pindai kode QR",
     "namePhoneScanningAQrCode": "Ponsel yang memindai kode QR dengan {name}",
     "tapBelowToOpenKeychainnameAndAutomaticallyConfigure": "Ketuk tombol di bawah untuk membuka {keychainName} dan menyiapkan pubky Anda secara otomatis.",
-    "useKeychainnameAndFollowTheInstructionsBelow": "Gunakan {keychainName} dan ikuti petunjuk di bawah ini."
+    "useKeychainnameAndFollowTheInstructionsBelow": "Gunakan {keychainName} dan ikuti petunjuk di bawah ini.",
+    "reloadSignUp": "Muat ulang kode QR pendaftaran",
+    "openingRing": "Membuka Pubky Ring...",
+    "openingBitkit": "Membuka Bitkit...",
+    "openRing": "Buka Pubky Ring",
+    "addPubky": "Ketuk “Add pubky”",
+    "signupQr": "Pilih “Signup QR”",
+    "scanCode": "Pindai kode QR ini",
+    "authorizeApp": "Berikan izin di aplikasi",
+    "openBitkit": "Buka Bitkit",
+    "tapScan": "Ketuk ikon pemindai",
+    "authorizeBitkit": "Berikan izin di Bitkit"
   },
   "SearchContentTags": {
     "tags": "Tag"
@@ -1581,7 +1674,20 @@
     "finishingUp": "Menyelesaikan migrasi…",
     "preparing": "Menyiapkan migrasi…",
     "continuingFromAnEarlierRun": "Melanjutkan migrasi sebelumnya",
-    "doneOfTotal": "{done} dari {total}"
+    "doneOfTotal": "{done} dari {total}",
+    "probe": "Memeriksa akun Anda",
+    "listing": "Membuat daftar data Anda",
+    "migrating": "Menyalin data Anda",
+    "files": "Detail media",
+    "follows": "Akun yang diikuti",
+    "mutes": "Pengguna yang dibisukan",
+    "blobs": "Media",
+    "posts": "Postingan",
+    "tags": "Tag",
+    "profile": "Profil",
+    "feeds": "Feed",
+    "bookmarks": "Markah",
+    "flag": "Menyelesaikan migrasi"
   },
   "TagsOfInterestForm": {
     "tagsOfInterest": "Tag sesuai minat",
@@ -1843,7 +1949,29 @@
     "checkingYourAccount2": "Memeriksa akun Anda",
     "updatingYourAccount": "Memperbarui akun Anda",
     "copyingYourPostsTagsFollowsAndMediaTo": "Menyalin postingan, tag, daftar akun yang Anda ikuti, dan media Anda ke format baru. Jangan tutup tab ini.",
-    "aboutValue1MoreIsNeededForYourMedia": "Media Anda memerlukan sekitar {value1} ruang tambahan. Kosongkan ruang penyimpanan atau hubungi pengelola homeserver Anda, lalu coba lagi."
+    "aboutValue1MoreIsNeededForYourMedia": "Media Anda memerlukan sekitar {value1} ruang tambahan. Kosongkan ruang penyimpanan atau hubungi pengelola homeserver Anda, lalu coba lagi.",
+    "outGrant": "Pubky.app beralih ke format data baru. Masuk lagi untuk memberikan izin baru. Data Anda akan langsung diperbarui.",
+    "outScopes": "Pubky.app beralih ke format data baru. Sesi sebelumnya belum memiliki izin baru yang diperlukan. Masuk lagi untuk memberikan izin tersebut. Data Anda akan langsung diperbarui.",
+    "outExpired": "Sesi Anda berakhir saat pembaruan berlangsung. Masuk untuk melanjutkan dari titik terakhir.",
+    "restore": "Sesi Anda tidak dapat dipulihkan. Masuk lagi untuk melanjutkan pembaruan dari titik terakhir.",
+    "endingGrant": "Pubky.app beralih ke format data baru. Sesi Anda sedang diakhiri agar Anda bisa masuk lagi dan memberikan izin baru. Data Anda akan langsung diperbarui.",
+    "endingScopes": "Pubky.app beralih ke format data baru. Sesi sebelumnya belum memiliki izin baru yang diperlukan. Sesi Anda sedang diakhiri agar Anda bisa masuk lagi dan memberikan izin tersebut. Data Anda akan langsung diperbarui.",
+    "endingExpired": "Sesi Anda kedaluwarsa saat pembaruan berlangsung. Sesi sedang diakhiri agar Anda bisa masuk lagi dan melanjutkan dari titik terakhir.",
+    "unreachable": "Sebagian data Anda tidak dapat diambil karena server pribadi tidak dapat dijangkau",
+    "retryData": "Tidak ada data yang hilang. Coba lagi untuk melanjutkan dari titik terakhir.",
+    "upgradeServer": "Server pribadi Anda perlu diperbarui",
+    "upgradeServerBody": "Server belum mendukung penyimpanan privat yang diperlukan untuk pembaruan ini. Minta pengelola server untuk memperbaruinya, lalu coba lagi.",
+    "retryLater": "Coba lagi atau keluar dan coba lagi nanti.",
+    "skipped": "Beberapa item tidak dapat ditransfer. Jumlah yang dilewati: {count}.",
+    "pictureLinks": "Tambahkan kembali foto profil dan {count} tautan profil Anda di Pengaturan.",
+    "picture": "Tambahkan kembali foto profil Anda di Pengaturan.",
+    "links": "Tambahkan kembali {count} tautan profil Anda di Pengaturan.",
+    "homepage": "Beranda",
+    "retry": "Coba lagi",
+    "signIn": "Masuk",
+    "signOut": "Keluar",
+    "continue": "Lanjutkan",
+    "unexpected": "Terjadi kesalahan"
   },
   "Hot": {
     "trendingPosts": "Postingan populer"
@@ -1997,7 +2125,10 @@
   },
   "useDeletePost": {
     "invalidPostTryAgain": "Postingan tidak valid. Coba lagi.",
-    "postDeleted": "Postingan dihapus"
+    "postDeleted": "Postingan dihapus",
+    "locksSignIn": "Masuk ke Lock Server untuk menghapus postingan ini.",
+    "lockFailed": "Konten terkunci gagal dihapus. Coba lagi.",
+    "failed": "Postingan gagal dihapus. Coba lagi."
   },
   "useEditCollection": {
     "collectionUpdated": "Koleksi diperbarui",
@@ -2013,7 +2144,9 @@
   },
   "useFollowUser": {
     "userUnfollowed": "Anda berhenti mengikuti pengguna ini",
-    "userFollowed": "Anda kini mengikuti pengguna ini"
+    "userFollowed": "Anda kini mengikuti pengguna ini",
+    "unfollowFailed": "Gagal berhenti mengikuti pengguna ini. Coba lagi.",
+    "followFailed": "Gagal mengikuti pengguna ini. Coba lagi."
   },
   "useFullscreen": {
     "couldNotExitFullscreen": "Gagal keluar dari mode layar penuh.",
@@ -2021,7 +2154,11 @@
   },
   "useInlineMediaUpload": {
     "couldNotAddTheFileTryAgain": "File tidak dapat ditambahkan. Coba lagi.",
-    "articlesSupportUpToArticleAttachmentMaxFiles": "Artikel dapat memuat hingga {ARTICLE_ATTACHMENT_MAX_FILES} lampiran, termasuk sampul."
+    "articlesSupportUpToArticleAttachmentMaxFiles": "Artikel dapat memuat hingga {ARTICLE_ATTACHMENT_MAX_FILES} lampiran, termasuk sampul.",
+    "articleOnly": "File hanya bisa ditambahkan saat menulis artikel.",
+    "unsupported": "Jenis file tidak didukung. Jenis yang didukung: {types}.",
+    "imageSize": "Ukuran gambar melebihi batas {limit}.",
+    "fileSize": "Ukuran file melebihi batas {limit}."
   },
   "useNetworkStatusToasts": {
     "youReOffline": "Anda sedang offline",
@@ -2036,7 +2173,14 @@
     "authorizationFailedApproveEveryRequestedPermissionAndTry": "Otorisasi gagal. Setujui setiap izin yang diminta, lalu coba lagi.",
     "approveWithTheAccountYouAreSignedIn": "Berikan persetujuan dengan akun yang Anda gunakan untuk masuk.",
     "signInFailedTryAgain": "Gagal masuk. Coba lagi.",
-    "signInWithGoogleIsNotAvailableRight": "Opsi masuk dengan Google sedang tidak tersedia."
+    "signInWithGoogleIsNotAvailableRight": "Opsi masuk dengan Google sedang tidak tersedia.",
+    "allowPopup": "Izinkan pop-up di situs ini untuk melanjutkan dengan {provider}.",
+    "cancelled": "Proses masuk dengan {provider} dibatalkan.",
+    "flowError": "Gagal masuk dengan {provider}. Coba lagi.",
+    "timeout": "Waktu untuk masuk dengan {provider} habis. Coba lagi.",
+    "failed": "Passport gagal menyelesaikan proses masuk. Coba lagi.",
+    "closed": "Jendela Passport ditutup sebelum proses masuk selesai.",
+    "opening": "Membuka Passport…"
   },
   "usePayToUnlock": {
     "thePaymentWasNotCompletedYouCanTry": "Pembayaran tidak selesai. Anda dapat mencoba lagi.",
@@ -2050,7 +2194,17 @@
     "undo": "Urungkan",
     "postUpdated": "Postingan diperbarui",
     "articlesSupportOneCoverImage": "Artikel mendukung satu gambar sampul",
-    "articlesSupportUpToArticleAttachmentMaxFiles": "Artikel dapat memuat hingga {ARTICLE_ATTACHMENT_MAX_FILES} lampiran, termasuk lampiran dari versi sebelumnya. Hapus beberapa gambar agar artikel dapat disimpan."
+    "articlesSupportUpToArticleAttachmentMaxFiles": "Artikel dapat memuat hingga {ARTICLE_ATTACHMENT_MAX_FILES} lampiran, termasuk lampiran dari versi sebelumnya. Hapus beberapa gambar agar artikel dapat disimpan.",
+    "replyFailed": "Balasan gagal dikirim. Coba lagi.",
+    "postFailed": "Postingan gagal dibuat. Coba lagi.",
+    "repostFailed": "Gagal memposting ulang. Coba lagi.",
+    "editFailed": "Postingan gagal diperbarui. Coba lagi.",
+    "directFile": "Artikel tidak dapat menautkan file langsung melalui referensi lampiran. Hapus referensinya atau sisipkan kembali file tersebut.",
+    "blob": "URL blob tidak dapat digunakan dalam artikel. Sisipkan file melalui editor.",
+    "tooMany": "Terlalu banyak file. Artikel dapat memuat hingga {count} lampiran, termasuk sampul.",
+    "rawHtml": "File yang diunggah tidak dapat digunakan langsung dalam HTML. Sisipkan file melalui editor.",
+    "referenceLink": "File yang diunggah tidak dapat menggunakan tautan referensi. Gunakan sintaks gambar sebaris.",
+    "unprocessableFile": "Salah satu file dalam artikel gagal diproses. Hapus file tersebut lalu sisipkan kembali."
   },
   "usePostArticle": {
     "couldNotParseArticleContent": "Tidak dapat mengurai konten artikel",
@@ -2059,7 +2213,15 @@
   "usePostInput": {
     "articlesSupportOneCoverImageRemoveItFirst": "Setiap artikel hanya dapat memiliki satu gambar sampul. Hapus sampul terlebih dahulu, atau seret gambar ke dalam editor untuk menyisipkannya ke isi artikel.",
     "couldNotInsertTheFileTryAgain": "File tidak dapat disisipkan. Coba lagi.",
-    "maximumAttachmentMaxFilesFilesAllowed": "Maksimal {ATTACHMENT_MAX_FILES} file"
+    "maximumAttachmentMaxFilesFilesAllowed": "Maksimal {ATTACHMENT_MAX_FILES} file",
+    "replyPlaceholder": "Tulis balasan...",
+    "postPlaceholder": "Apa yang Anda pikirkan?",
+    "repostPlaceholder": "Komentar opsional",
+    "editPlaceholder": "Edit postingan",
+    "rejectedMaxFiles": "Maksimal {maxFiles} file. Beberapa file tidak ditambahkan.",
+    "rejectedType": "Jenis file tidak didukung ({count} file). Jenis yang didukung: {types}.",
+    "rejectedImageSize": "{count} gambar melebihi batas {limit}.",
+    "rejectedFileSize": "{count} file melebihi batas {limit}."
   },
   "usePostInputLock": {
     "somethingWentWrongTryAgain": "Terjadi kesalahan. Coba lagi."
@@ -2238,7 +2400,6 @@
     "pubkyPubky": "pubky{pubky}"
   },
   "MobileHeader": {
-    "openRightPanel": "Buka panel kanan",
     "joinPubky": "Bergabung dengan Pubky"
   },
   "NewPostsButton": {
@@ -2279,7 +2440,9 @@
   },
   "DialogNewPost": {
     "newPost": "Postingan baru",
-    "titleDialog": "Dialog {title}"
+    "titleDialog": "Dialog {title}",
+    "newLocked": "Postingan terkunci baru",
+    "newArticle": "Artikel baru"
   },
   "DialogRepost": {
     "repost": "Posting ulang",
@@ -2297,10 +2460,14 @@
   "useCopyToClipboard": {
     "copiedToClipboard": "Disalin ke papan klip",
     "pubkyCopiedToClipboard": "Pubky disalin ke papan klip",
-    "couldNotCopyToClipboard": "Tidak dapat menyalin ke papan klip"
+    "couldNotCopyToClipboard": "Tidak dapat menyalin ke papan klip",
+    "linkCopied": "Tautan disalin ke papan klip",
+    "profileCopied": "Tautan profil disalin ke papan klip",
+    "textCopied": "Teks disalin ke papan klip"
   },
   "useCreateInterestsFeed": {
-    "couldNotSaveYourInterestsFeedNameFeed": "Linimasa {INTERESTS_FEED_NAME} Anda gagal disimpan. Coba lagi."
+    "name": "Minat",
+    "saveFailed": "Linimasa {name} Anda gagal disimpan. Coba lagi."
   },
   "useHotTags": {
     "failedToFetchHotTags": "Gagal memuat tag populer"
@@ -2410,7 +2577,15 @@
     "expectedTrueOrFalse": "Nilai harus berupa “true” atau “false”",
     "expectedAPositiveInteger": "Nilai harus berupa bilangan bulat positif",
     "expectedANumberBetween0And1": "Masukkan angka antara 0 dan 1",
-    "e2eLocksStubUrlMustNotBeSetIn": "URL stub E2E Locks tidak boleh disetel di lingkungan produksi"
+    "e2eLocksStubUrlMustNotBeSetIn": "URL stub E2E Locks tidak boleh disetel di lingkungan produksi",
+    "nameMin": "Nama harus terdiri dari minimal {count} karakter",
+    "nameMax": "Nama tidak boleh melebihi {count} karakter",
+    "bioMax": "Bio tidak boleh melebihi {count} karakter",
+    "linkMax": "Tautan tidak boleh melebihi {count} karakter",
+    "maxChars": "Maksimal {count} karakter",
+    "invalidLabel": "Label tidak valid",
+    "invalidName": "Nama tidak valid",
+    "invalidBio": "Bio tidak valid"
   },
   "NotificationActions": {
     "follow": "mengikuti Anda",
@@ -2461,11 +2636,199 @@
     "ringButton": "Lanjutkan dengan Pubky Ring",
     "bitkitButton": "Lanjutkan dengan Bitkit",
     "ringDescription": "Pubky Ring adalah pengelola kunci di ponsel untuk memberikan otorisasi ke layanan web dan aplikasi secara aman.",
-    "bitkitDescription": "Bitkit adalah dompet sederhana dan andal yang kuncinya Anda pegang sendiri. Bitkit juga berfungsi sebagai pengelola kunci untuk ekosistem Pubky."
+    "bitkitDescription": "Bitkit adalah dompet sederhana dan andal yang kuncinya Anda pegang sendiri. Bitkit juga berfungsi sebagai pengelola kunci untuk ekosistem Pubky.",
+    "paste": "Tempel",
+    "homepage": "Beranda",
+    "retry": "Coba lagi",
+    "signBackIn": "Masuk kembali",
+    "loading": "Memuat",
+    "more": "Lainnya",
+    "breadcrumb": "Jalur navigasi",
+    "mediaVideo": "Video {provider} {id}",
+    "back": "Kembali",
+    "continue": "Lanjutkan",
+    "finish": "Selesai",
+    "seeAll": "Lihat semua",
+    "website": "SITUS WEB"
   },
   "AccountLegalCopy": {
     "creating": "Dengan membuat akun Pubky, Anda menyetujui <terms>Ketentuan Layanan</terms> dan <privacy>Kebijakan Privasi</privacy> serta menyatakan bahwa Anda <age>berusia di atas 18 tahun</age>.",
     "joining": "Dengan bergabung, melanjutkan, atau membuat akun Pubky, Anda menyetujui <terms>Ketentuan Layanan</terms> dan <privacy>Kebijakan Privasi</privacy> serta menyatakan bahwa Anda <age>berusia di atas 18 tahun</age>.",
     "attribution": "Pubky menggunakan <protocol>Pubky Protocol</protocol> dan dikembangkan oleh {entity}. ©2026. Hak cipta dilindungi."
+  },
+  "HotMobileMenu": {
+    "tags": "Tag",
+    "users": "Pengguna",
+    "posts": "Postingan"
+  },
+  "SidebarControls": {
+    "openFilters": "Buka filter",
+    "openRightPanel": "Buka panel kanan"
+  },
+  "PostComposer": {
+    "submitPost": "Posting",
+    "submitReply": "Balas",
+    "submitRepost": "Posting ulang",
+    "submitEdit": "Edit",
+    "submitArticle": "Terbitkan artikel"
+  },
+  "useFabAction": {
+    "newCollection": "Koleksi baru",
+    "newBookmark": "Markah baru",
+    "newPostInCollection": "Postingan baru dalam koleksi",
+    "newPost": "Postingan baru"
+  },
+  "SocialGraphBadge": {
+    "new": "Baru",
+    "networked": "Terhubung",
+    "established": "Mapan",
+    "newDescription": "belum memiliki atau baru memiliki sedikit koneksi di jaringan",
+    "networkedDescription": "bagian dari jaringan yang lebih luas",
+    "establishedDescription": "berperan penting dalam jaringan"
+  },
+  "HotTagCard": {
+    "today": "{count, number} postingan hari ini",
+    "thisWeek": "{count, number} postingan minggu ini",
+    "thisMonth": "{count, number} postingan bulan ini",
+    "allTime": "{count, number} postingan"
+  },
+  "EditorMedia": {
+    "image_add": "Tambah gambar",
+    "image_edit": "Edit gambar",
+    "image_chooseLabel": "Unggah gambar dari perangkat Anda",
+    "image_choose": "Pilih gambar",
+    "image_remove": "Hapus gambar",
+    "image_urlWithUpload": "Atau tambahkan gambar melalui URL",
+    "image_urlOnly": "Tambahkan gambar melalui URL",
+    "image_alt": "Teks alternatif",
+    "image_altPlaceholder": "Jelaskan gambar",
+    "image_label": "Gambar",
+    "image_insert": "Sisipkan gambar",
+    "image_wrongFile": "Pilih file gambar.",
+    "video_add": "Tambah video",
+    "video_edit": "Edit video",
+    "video_chooseLabel": "Unggah video dari perangkat Anda",
+    "video_choose": "Pilih video",
+    "video_remove": "Hapus video",
+    "video_urlWithUpload": "Atau tambahkan video melalui URL",
+    "video_urlOnly": "Tambahkan video melalui URL",
+    "video_alt": "Deskripsi",
+    "video_altPlaceholder": "Jelaskan video",
+    "video_wrongUrl": "Masukkan tautan langsung ke file video.",
+    "video_label": "Video",
+    "video_insert": "Sisipkan video",
+    "video_wrongFile": "Pilih file video.",
+    "audio_add": "Tambah audio",
+    "audio_edit": "Edit audio",
+    "audio_chooseLabel": "Unggah audio dari perangkat Anda",
+    "audio_choose": "Pilih audio",
+    "audio_remove": "Hapus audio",
+    "audio_urlWithUpload": "Atau tambahkan audio melalui URL",
+    "audio_urlOnly": "Tambahkan audio melalui URL",
+    "audio_alt": "Deskripsi",
+    "audio_altPlaceholder": "Jelaskan audio",
+    "audio_wrongUrl": "Masukkan tautan langsung ke file audio.",
+    "audio_label": "Audio",
+    "audio_insert": "Sisipkan audio",
+    "audio_wrongFile": "Pilih file audio.",
+    "pdf_add": "Tambah PDF",
+    "pdf_edit": "Edit PDF",
+    "pdf_chooseLabel": "Unggah PDF dari perangkat Anda",
+    "pdf_choose": "Pilih PDF",
+    "pdf_remove": "Hapus PDF",
+    "pdf_urlWithUpload": "Atau tambahkan PDF melalui URL",
+    "pdf_urlOnly": "Tambahkan PDF melalui URL",
+    "pdf_alt": "Deskripsi",
+    "pdf_altPlaceholder": "Jelaskan dokumen",
+    "pdf_wrongUrl": "Masukkan tautan langsung ke file PDF.",
+    "pdf_label": "PDF",
+    "pdf_insert": "Sisipkan PDF",
+    "pdf_wrongFile": "Pilih file PDF."
+  },
+  "EditorControls": {
+    "contentArea_editableMarkdown": "Editor Markdown",
+    "codeBlock_inlineLanguage": "Bahasa",
+    "codeBlock_selectLanguage": "Pilih bahasa blok kode",
+    "codeblock_delete": "Hapus blok kode",
+    "toolbar_inlineCode": "Kode sebaris",
+    "toolbar_removeInlineCode": "Hapus format kode",
+    "toolbar_link": "Buat tautan",
+    "toolbar_image": "Sisipkan gambar",
+    "toolbar_bold": "Tebal",
+    "toolbar_italic": "Miring",
+    "toolbar_removeBold": "Hapus format tebal",
+    "toolbar_removeItalic": "Hapus format miring",
+    "toolbar_strikethrough": "Coret",
+    "toolbar_removeStrikethrough": "Hapus format coret",
+    "toolbar_codeBlock": "Sisipkan blok kode",
+    "toolbar_bulletedList": "Daftar berpoin",
+    "toolbar_numberedList": "Daftar bernomor",
+    "toolbar_blockTypeSelect_placeholder": "Jenis blok",
+    "toolbar_blockTypeSelect_selectBlockTypeTooltip": "Pilih jenis blok",
+    "toolbar_blockTypes_heading": "Judul {level}",
+    "toolbar_blockTypes_paragraph": "Paragraf",
+    "toolbar_blockTypes_quote": "Kutipan",
+    "toolbar_thematicBreak": "Sisipkan garis pemisah",
+    "toolbar_redo": "Ulangi {shortcut}",
+    "toolbar_undo": "Urungkan {shortcut}",
+    "createLink_cancelTooltip": "Batalkan perubahan",
+    "createLink_saveTooltip": "Tetapkan URL",
+    "createLink_text": "Teks tautan",
+    "createLink_textTooltip": "Teks yang ditampilkan untuk tautan",
+    "createLink_title": "Judul tautan",
+    "createLink_titleTooltip": "Judul yang muncul saat kursor diarahkan ke tautan",
+    "createLink_url": "URL",
+    "createLink_urlPlaceholder": "Pilih atau tempel URL",
+    "dialogControls_cancel": "Batal",
+    "dialogControls_save": "Simpan",
+    "dialog_close": "Tutup dialog",
+    "linkPreview_copied": "Disalin!",
+    "linkPreview_copyToClipboard": "Salin ke papan klip",
+    "linkPreview_edit": "Edit URL tautan",
+    "linkPreview_remove": "Hapus tautan",
+    "linkPreview_open": "Buka {url} di jendela baru",
+    "imageEditor_deleteImage": "Hapus gambar",
+    "imageEditor_editImage": "Edit gambar",
+    "plainText": "Teks biasa"
+  },
+  "PullToRefreshIndicator": {
+    "pull": "Tarik untuk memuat ulang",
+    "release": "Lepaskan untuk memuat ulang",
+    "refreshing": "Memuat ulang..."
+  },
+  "useUndoRepost": {
+    "shareRemoved": "Pembagian koleksi dibatalkan",
+    "shareFailed": "Gagal membatalkan pembagian koleksi. Coba lagi.",
+    "repostRemoved": "Posting ulang dibatalkan",
+    "repostFailed": "Gagal membatalkan posting ulang. Coba lagi."
+  },
+  "useAddContentForm": {
+    "addFailed": "Postingan ini gagal ditambahkan.",
+    "notFound": "Postingan tersebut tidak ditemukan.",
+    "collectionNested": "Koleksi tidak dapat ditambahkan ke koleksi lain.",
+    "alreadyAdded": "Postingan ini sudah ditambahkan.",
+    "clipboardBlocked": "Akses ke papan klip diblokir. Izinkan akses melalui setelan situs di browser Anda atau tempel secara manual.",
+    "clipboardFailed": "Papan klip gagal dibaca."
+  },
+  "TagActions": {
+    "addFailed": "Tag gagal ditambahkan",
+    "removeFailed": "Tag gagal dihapus",
+    "empty": "Nama tag wajib diisi",
+    "userRequired": "ID pengguna wajib diisi",
+    "postRequired": "ID postingan wajib diisi",
+    "signIn": "Masuk untuk menambahkan tag",
+    "duplicate": "Anda sudah menambahkan tag ini",
+    "failed": "Tag gagal ditambahkan"
+  },
+  "PostText": {
+    "expand": "Tampilkan seluruh isi postingan",
+    "more": "selengkapnya"
+  },
+  "ImageUpload": {
+    "raw": "Gambar terlalu besar. Ukuran maksimal {maxSize}.",
+    "gif": "GIF ini melebihi batas unggahan {maxSize} dan tidak dapat dikompresi. Gunakan GIF yang lebih kecil.",
+    "animated-webp": "WebP animasi ini melebihi batas unggahan {maxSize} dan tidak dapat dikompresi. Gunakan file yang lebih kecil.",
+    "svg": "Setelah dibersihkan, SVG ini masih melebihi batas unggahan {maxSize}. Gunakan file yang lebih kecil.",
+    "raster": "Gambar tidak dapat dikompresi hingga di bawah {maxSize}. Gunakan gambar yang lebih kecil atau beresolusi lebih rendah."
   }
 }
