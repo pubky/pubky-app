@@ -26,6 +26,11 @@ function runNexus() {
 const mockUsePostCounts = vi.fn();
 const mockUsePostDetails = vi.fn();
 const mockUseBookmark = vi.fn();
+const tagsMayGrow = vi.hoisted(() => ({ current: false }));
+
+vi.mock('@/hooks/useLocalIndexFacts/useLocalIndexFacts', () => ({
+  useTagsMayGrow: () => tagsMayGrow.current,
+}));
 
 vi.mock('@/hooks/usePostCounts/usePostCounts', () => ({
   usePostCounts: (postId: string) => mockUsePostCounts(postId),
@@ -142,6 +147,7 @@ vi.mock('@/atoms/Typography/Typography', () => {
 describe('PostActionsBar', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    tagsMayGrow.current = false;
     // Default mock implementations
     mockUseBookmark.mockReturnValue({
       isBookmarked: false,
@@ -178,6 +184,20 @@ describe('PostActionsBar', () => {
     expect(screen.getByTestId('post-save-picker')).toHaveAttribute('data-post-id', 'viewer:repost');
     expect(screen.getByRole('button', { name: 'More options' })).toBeInTheDocument();
     expect(screen.getAllByRole('button')).toHaveLength(5);
+  });
+
+  it('holds back a tag count of zero while tags may still arrive, and shows a count it has', () => {
+    tagsMayGrow.current = true;
+    mockUsePostCounts.mockReturnValue({ postCounts: { unique_tags: 0, replies: 0, reposts: 0 }, isLoading: false });
+    const { rerender } = render(<PostActionsBar postId="post-1" />);
+
+    expect(screen.getByRole('button', { name: 'Tag post, tags still arriving' })).toBeInTheDocument();
+    expect(screen.getByTestId('post-tag-count-arriving')).toBeInTheDocument();
+
+    mockUsePostCounts.mockReturnValue({ postCounts: { unique_tags: 2, replies: 0, reposts: 0 }, isLoading: false });
+    rerender(<PostActionsBar postId="post-1" />);
+    expect(screen.getByRole('button', { name: 'Tag post (2)' })).toBeInTheDocument();
+    expect(screen.queryByTestId('post-tag-count-arriving')).not.toBeInTheDocument();
   });
 
   it('keeps saved membership on the repost while actions address the original', () => {

@@ -27,6 +27,7 @@ import { PostUnavailable } from '@/molecules/PostUnavailable/PostUnavailable';
 import { RepostHeader } from '@/molecules/RepostHeader/RepostHeader';
 import { PostSavePicker } from '@/organisms/PostSavePicker/PostSavePicker';
 import { useTimelineFeedContext } from '@/organisms/Timeline/Feed/TimelineFeed/TimelineFeedContext';
+import { NetworkPostMissing } from '../Network/NetworkPostMissing/NetworkPostMissing';
 import { PostActionsBar } from '../PostActionsBar/PostActionsBar';
 import { PostContent } from '../PostContent/PostContent';
 import { PostHeader } from '../PostHeader/PostHeader';
@@ -191,11 +192,13 @@ export function PostMain({
         )}
         <Card ref={cardRef} className={cn('min-w-0 flex-1 gap-0 rounded-md py-0', className)}>
           {isMissing ? (
-            <RemovablePostUnavailable
-              postId={postId}
-              message={'Post not found.'}
-              removeDataCy="post-missing-remove-btn"
-            />
+            <NetworkPostMissing postId={postId}>
+              <RemovablePostUnavailable
+                postId={postId}
+                message={'Post not found.'}
+                removeDataCy="post-missing-remove-btn"
+              />
+            </NetworkPostMissing>
           ) : isDeleted ? (
             <RemovablePostUnavailable
               postId={postId}
@@ -212,8 +215,10 @@ export function PostMain({
                   indexedAt={postDetails ? new Date(postDetails.indexed_at) : null}
                 />
               )}
-              {isOriginalMissing ? (
-                <PostUnavailable message={'Post not found.'} />
+              {isOriginalMissing && repostedPostId !== null ? (
+                <NetworkPostMissing postId={repostedPostId}>
+                  <PostUnavailable message={'Post not found.'} />
+                </NetworkPostMissing>
               ) : isOriginalDeleted ? (
                 <PostUnavailable message={'This post has been deleted by its author.'} />
               ) : isCollectionShare ? (

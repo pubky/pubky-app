@@ -8,6 +8,7 @@ import { PostLinkEmbeds } from '@/molecules/PostLinkEmbeds/PostLinkEmbeds';
 import { PostText } from '@/molecules/PostText/PostText';
 import { PostUnavailable } from '@/molecules/PostUnavailable/PostUnavailable';
 import { CollectionCard } from '@/organisms/Collections/CollectionCard/CollectionCard';
+import { NetworkPostMissing } from '@/organisms/Network/NetworkPostMissing/NetworkPostMissing';
 import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
 import { LockedPostContent } from '../LockedPostContent/LockedPostContent';
 import { PostArticle } from '../PostArticle/PostArticle';
@@ -34,7 +35,13 @@ export function PostContentBase({ postId, className, textClassName, mediaVariant
   if (!postDetails) {
     // `undefined`/in-flight → skeleton; a settled `null` means the post 404'd,
     // so show the terminal "not found" message instead of skeletoning forever.
-    return isLoading ? <PostContentBaseSkeleton /> : <PostUnavailable message={'Post not found.'} />;
+    return isLoading ? (
+      <PostContentBaseSkeleton />
+    ) : (
+      <NetworkPostMissing postId={postId}>
+        <PostUnavailable message={'Post not found.'} />
+      </NetworkPostMissing>
+    );
   }
 
   const isDeleted = isPostDeleted(postDetails);

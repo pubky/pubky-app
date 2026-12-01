@@ -24,7 +24,7 @@ function Arriving() {
   const line = useLocalIndexStatus(progressLine);
   return (
     <div
-      className="flex flex-col items-center gap-1 py-8 text-center"
+      className="flex flex-col items-center gap-1 py-8 text-center max-lg:pb-36"
       data-testid="network-feed-end"
       data-cy="timeline-end-message"
       data-kind="arriving"
@@ -38,14 +38,17 @@ function Arriving() {
   );
 }
 
-/** The line at the end of a feed the local index answers, in place of the plain end message. */
+/**
+ * The line at the end of a feed the local index answers, in place of the plain end message. On a phone it keeps room
+ * below it, so it scrolls clear of the floating create button and the footer.
+ */
 export function NetworkFeedEnd({ kind, scope, onLoadOlder }: NetworkFeedEndProps) {
   const [loading, setLoading] = useState(false);
   if (kind === 'arriving') return <Arriving />;
   if (kind === 'everything') {
     return (
       <div
-        className="flex items-center justify-center py-8 text-center"
+        className="flex items-center justify-center py-8 text-center max-lg:pb-36"
         data-testid="network-feed-end"
         data-cy="timeline-end-message"
         data-kind="everything"
@@ -62,7 +65,7 @@ export function NetworkFeedEnd({ kind, scope, onLoadOlder }: NetworkFeedEndProps
   };
   return (
     <div
-      className="flex flex-col items-center gap-3 py-8 text-center"
+      className="flex flex-col items-center gap-3 py-8 text-center max-lg:pb-36"
       data-testid="network-feed-end"
       data-cy="timeline-end-message"
       data-kind="older"

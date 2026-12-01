@@ -5,6 +5,7 @@ import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { HintTooltip } from '@/atoms/HintTooltip/HintTooltip';
 import { Typography } from '@/atoms/Typography/Typography';
+import { useTagsMayGrow } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
 import { useLocalScopeHint, withLocalScopeHint } from '@/hooks/useLocalScopeHint/useLocalScopeHint';
 import { usePostCounts } from '@/hooks/usePostCounts/usePostCounts';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
@@ -30,6 +31,8 @@ export function PostActionsBar({
   const { requireAuth } = useRequireAuth();
   // The local index counts the tags, replies and reposts the user's network reaches
   const scopeHint = useLocalScopeHint();
+  // While the local index may still add tags, no tag yet is not zero tags: the count waits, as the tag row does
+  const tagsMayGrow = useTagsMayGrow();
   const buttonClassName = postActionsButtonVariants({
     variant,
   });
@@ -45,6 +48,7 @@ export function PostActionsBar({
     className: buttonClassName,
   };
   const tagCount = postCounts.unique_tags ?? 0;
+  const tagsArriving = tagsMayGrow && tagCount === 0;
   const isCollection = postDetails?.kind === 'collection';
   const actionButtons: ActionButtonConfig[] = [
     {
@@ -52,7 +56,9 @@ export function PostActionsBar({
       icon: Tag,
       count: tagCount,
       onClick: () => onTagClick?.(),
-      ariaLabel: withLocalScopeHint(`Tag post (${tagCount})`, scopeHint),
+      ariaLabel: tagsArriving
+        ? 'Tag post, tags still arriving'
+        : withLocalScopeHint(`Tag post (${tagCount})`, scopeHint),
     },
     {
       id: 'reply',
@@ -88,12 +94,23 @@ export function PostActionsBar({
             aria-label={ariaLabel}
           >
             <Icon {...iconProps} />
-            {count !== undefined && (
-              <HintTooltip hint={scopeHint}>
-                <Typography as="span" overrideDefaults className={countClassName}>
-                  {count}
-                </Typography>
-              </HintTooltip>
+            {id === 'tag' && tagsArriving ? (
+              // A digit's width, so the button keeps its size when the count lands
+              <span
+                aria-hidden="true"
+                className={cn(countClassName, 'animate-pulse rounded-sm bg-muted text-transparent')}
+                data-testid="post-tag-count-arriving"
+              >
+                {'0'}
+              </span>
+            ) : (
+              count !== undefined && (
+                <HintTooltip hint={scopeHint}>
+                  <Typography as="span" overrideDefaults className={countClassName}>
+                    {count}
+                  </Typography>
+                </HintTooltip>
+              )
             )}
           </Button>
         ),
