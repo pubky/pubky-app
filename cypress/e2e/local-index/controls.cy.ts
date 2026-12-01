@@ -161,7 +161,7 @@ describe('local index: controls', () => {
     cy.get('[data-testid="network-control-saved-delete"]').filter(':visible').click();
     confirmDialog().should('contain.text', 'Delete the saved copy?');
     cy.get('[data-testid="network-control-confirm"]').filter(':visible').click();
-    confirmDialog().should('not.exist');
+    cy.get('[role="dialog"]').should('not.exist');
     cy.get('#network-control-saved-switch').filter(':visible').should('have.attr', 'data-state', 'unchecked');
 
     // Clear: asked first, then the store is read again from the start and holds the same network
@@ -170,7 +170,7 @@ describe('local index: controls', () => {
     shootDialog('clear-confirm');
     cy.viewport(DESKTOP.width, DESKTOP.height);
     cy.get('[data-testid="network-control-confirm"]').filter(':visible').click();
-    confirmDialog().should('not.exist');
+    cy.get('[role="dialog"]').should('not.exist');
     figure('people').should('have.text', '4');
     feedValue('Following').should('have.text', '5');
     shootControls('final');

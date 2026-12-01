@@ -297,7 +297,7 @@ export function NetworkControls({
           aria-labelledby="network-control-storage-title"
           value={settings.storageLimitMb === null ? 'none' : String(settings.storageLimitMb)}
           onValueChange={chooseLimit}
-          className="w-full grid-cols-3 gap-3 md:grid-cols-5"
+          className="w-full grid-cols-2 gap-3 md:grid-cols-5"
         >
           {INDEXER_STORAGE_CHOICES_MB.map((mb) => (
             <RadioGroupItem
