@@ -460,11 +460,13 @@ function CopyLink({
   label,
   className,
   children,
+  'data-testid': testId,
 }: {
   url: string;
   label: string;
   className: string;
   children: ReactNode;
+  'data-testid'?: string;
 }) {
   const { shareUrl: copyLink } = useShareUrl({ successTitle: 'Link copied to clipboard' });
   return (
@@ -473,6 +475,7 @@ function CopyLink({
       type="button"
       aria-label={label}
       data-resource-controls
+      data-testid={testId}
       // useShareUrl reports its own success/failure toasts and never throws.
       onClick={() => void copyLink(url)}
       className={className}
@@ -658,7 +661,7 @@ export function XPostLook({ post, isLarge, renderPostEmbed, siteName }: PostLook
       <Container
         overrideDefaults
         data-resource-controls
-        className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-6.5 border-t border-input pt-1 @max-[399px]:gap-x-5.5"
+        className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-6.5 border-t border-input pt-1 @max-[399px]:gap-x-5.5 @max-[219px]:gap-x-4"
       >
         <Link
           href={post.url}
@@ -678,11 +681,17 @@ export function XPostLook({ post, isLarge, renderPostEmbed, siteName }: PostLook
           <MessageCircle className="size-5 fill-(--post-brand) text-(--post-brand)" aria-hidden="true" />
           Reply
         </Link>
-        <CopyLink url={post.url} label="Copy link to post" className={cn(action, 'cursor-pointer')}>
-          <LinkIcon className="size-5" aria-hidden="true" />
-          {/* X says less where its embed is narrow. */}
-          <span className="@max-[399px]:hidden">Copy link to post</span>
-          <span className="hidden @max-[399px]:inline">Copy link</span>
+        <CopyLink
+          url={post.url}
+          label="Copy link to post"
+          className={cn(action, 'max-w-fit min-w-11 grow basis-0 cursor-pointer')}
+          data-testid="resource-card-post-copy-link"
+        >
+          <LinkIcon className="size-5 shrink-0" aria-hidden="true" />
+          {/* X says less where its embed is narrow and cuts this last label short rather than wrap the row; it takes the room
+              the likes and Reply leave, up to its own size, and wraps only where not even its icon and an ellipsis fit. */}
+          <span className="truncate @max-[399px]:hidden">Copy link to post</span>
+          <span className="hidden truncate @max-[399px]:inline">Copy link</span>
         </CopyLink>
       </Container>
       <Link

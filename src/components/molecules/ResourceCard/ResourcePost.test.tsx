@@ -453,6 +453,21 @@ describe('ResourcePost', () => {
     expect(handle).toHaveClass('min-w-0', 'truncate');
   });
 
+  it('keeps X’s counts row on one line, as X does: likes and Reply whole, the Copy link label cut short', () => {
+    render(<ResourcePost post={post()} href="/r" />);
+
+    const copy = screen.getByTestId('resource-card-post-copy-link');
+    const row = copy.parentElement as HTMLElement;
+    // Container queries don't run in jsdom: the widths are checked in a browser; here, the rule's parts.
+    expect(row).toHaveClass('flex-wrap', '@max-[399px]:gap-x-5.5', '@max-[219px]:gap-x-4');
+    expect(row.lastElementChild).toBe(copy);
+    expect(copy).toHaveAccessibleName('Copy link to post');
+    expect(copy).toHaveClass('min-w-11', 'grow', 'basis-0', 'max-w-fit');
+    expect(within(row).getByRole('link', { name: 'Reply' })).not.toHaveClass('grow');
+    expect(within(copy).getByText('Copy link to post')).toHaveClass('truncate');
+    expect(within(copy).getByText('Copy link')).toHaveClass('truncate');
+  });
+
   it('draws a quoted X post in its own box', () => {
     render(
       <ResourcePost
