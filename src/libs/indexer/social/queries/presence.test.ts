@@ -7,12 +7,16 @@ import { postKnownAbsent } from './presence';
 // A post id is its creation time in microseconds, in Crockford base32: 13 characters.
 const POST_2026 = '0035QZPT4QG00';
 
+/** The library's tests import nothing from the app, so its opaque cast is not at hand: the view reads only these. */
+const partialView = (view: Pick<SocialView, 'membershipOf' | 'historyOf' | 'postDeleted'>): SocialView =>
+  view as SocialView;
+
 function viewOf(membership: Membership | null, history: Partial<History> = {}, deleted = false): SocialView {
-  return {
+  return partialView({
     membershipOf: () => membership,
     historyOf: () => ({ complete: false, sinceMs: null, held: false, ...history }),
     postDeleted: () => deleted,
-  } as unknown as SocialView;
+  });
 }
 
 describe('postKnownAbsent', () => {
