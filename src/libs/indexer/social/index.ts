@@ -1,6 +1,7 @@
 // The social domain's entry point: the indexer an app holds, the answers it gives and the types an app reads of them.
 
 export type { NexusRequest, NexusResponse } from './nexusRouter';
+export { postKnownAbsent } from './queries/presence';
 export { InvalidQueryError, UnavailableQueryError } from './queries/queries.errors';
 export type { MoreHint } from './queries/queries.types';
 export { createSocialDomain, SOCIAL_ACTIVITY } from './social.domain';

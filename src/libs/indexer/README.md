@@ -146,9 +146,9 @@ has no packet. A tab keeps for the session what it learned of homeservers (`home
 `@/libs/indexer/social`: `createSocialIndexer` (`SocialIndexer`: the runtime's calls except `ensureLeaf`, plus `view`,
 `request` for a nexus `/v1` request answered locally, `ready`, `whenSynced`, `ensurePost`, `ensureProfile`,
 `ensureFile`, `stats`, `diagnostics`), the query errors `InvalidQueryError` and `UnavailableQueryError`,
-`SOCIAL_ACTIVITY`, `createSocialDomain`, `buildSocialView`, and the types `SocialStats` (`social.stats.ts`),
-`SocialChange`, `BackfillOutcome`, `NexusRequest`, `NexusResponse`, `MoreHint`, `SocialData`, `UserData`, `History`,
-`SocialView`, `AuthorRecords`, `Membership`, `SocialIndexerParams`.
+`SOCIAL_ACTIVITY`, `createSocialDomain`, `buildSocialView`, `postKnownAbsent` (a post proven gone, not unloaded), and
+the types `SocialStats` (`social.stats.ts`), `SocialChange`, `BackfillOutcome`, `NexusRequest`, `NexusResponse`,
+`MoreHint`, `SocialData`, `UserData`, `History`, `SocialView`, `AuthorRecords`, `Membership`, `SocialIndexerParams`.
 
 `@/libs/indexer/social/legacy`: `legacySocialTree` (pass as `legacyTree` to read the tree every account wrote
 before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
