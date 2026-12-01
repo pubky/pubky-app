@@ -100,6 +100,7 @@ export function NetworkActivity({
       <Button
         size="sm"
         variant="secondary"
+        className="self-start"
         id="local-index-sync-btn"
         disabled={!status.leading || status.paused || status.progress.asked}
         onClick={() => IndexerController.syncLocalIndexNow()}

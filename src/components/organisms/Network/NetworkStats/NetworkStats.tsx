@@ -21,7 +21,6 @@ import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { Typography } from '@/atoms/Typography/Typography';
-import { IndexerController } from '@/controllers/indexer/indexer';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
 import type { SocialStats } from '@/libs/indexer/social';
 import { cn } from '@/libs/utils/utils';
@@ -42,7 +41,7 @@ import { NetworkPeople } from '../NetworkPeople/NetworkPeople';
 import { NetworkSavedCopy } from '../NetworkSavedCopy/NetworkSavedCopy';
 import { type NetworkSection, NetworkSectionNav, SECTION_SCROLL_MARGIN } from '../NetworkSectionNav/NetworkSectionNav';
 import { NetworkStored } from '../NetworkStored/NetworkStored';
-import { useNetworkLog, usePageIndexStatus } from '../useNetworkIndex';
+import { useNetworkLog, usePageIndex } from '../useNetworkIndex';
 import { useNetworkStats } from '../useNetworkStats';
 import { useNow } from '../useNow';
 
@@ -192,7 +191,7 @@ const COUNTED = new Set(['depth', 'stored', 'people', 'homeservers', 'feeds', 'o
  * to the raw counters, each section reachable by its anchor. Shown only while the local index is a read source.
  */
 export function NetworkStats() {
-  const status = usePageIndexStatus();
+  const { status, missing, homeservers } = usePageIndex();
   const online = useNetworkStatus();
   const entries = useNetworkLog();
   const { stats, deviceBytes, countMs, counting, refresh } = useNetworkStats(status !== null);
@@ -217,9 +216,7 @@ export function NetworkStats() {
 
   const countNowMs = stats?.atMs ?? nowMs;
   const reached = stats?.homeservers.filter(({ people }) => people > 0).length ?? 0;
-  // Read at each render: the page renders at most twice a second, and these are this tab's lists in memory.
-  const missing = IndexerController.getLocalIndexMissing();
-  const facts = new Map(IndexerController.getLocalIndexHomeservers().map((fact) => [fact.homeserver, fact]));
+  const facts = new Map(homeservers.map((fact) => [fact.homeserver, fact]));
   const names = new Map(stats?.persons.map(({ user, name }) => [user, name]) ?? []);
   return (
     <Container overrideDefaults className="flex w-full flex-col gap-6" data-testid="network-stats">

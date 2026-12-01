@@ -154,7 +154,13 @@ function RingOn({ children, panel }: NetworkRingProps) {
           {panel === 'popover' ? (
             <Popover open={open} onOpenChange={setOpen}>
               <PopoverTrigger asChild>{button}</PopoverTrigger>
-              <PopoverContent align="end" sideOffset={10} className="flex" data-testid="network-summary-panel">
+              <PopoverContent
+                align="end"
+                sideOffset={10}
+                className="flex"
+                onOpenAutoFocus={(event) => event.preventDefault()}
+                data-testid="network-summary-panel"
+              >
                 {panelBody}
               </PopoverContent>
             </Popover>
@@ -164,6 +170,7 @@ function RingOn({ children, panel }: NetworkRingProps) {
               <SheetContent
                 side="bottom"
                 aria-describedby={undefined}
+                onOpenAutoFocus={(event) => event.preventDefault()}
                 className="rounded-t-lg px-6 pt-8 pb-10"
                 data-testid="network-summary-panel"
               >
