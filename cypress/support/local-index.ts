@@ -319,12 +319,12 @@ export const localIndexStat = (label: string, options: Partial<Cypress.Timeoutab
     .contains('span', new RegExp(`^${Cypress._.escapeRegExp(label)}$`), options)
     .next(options);
 
-/** Opens Settings > Privacy and Safety, where the "Your network" card shows the local index's status. */
+/** Opens Settings > Network, where the Activity card shows the local index's status. */
 export const openLocalIndexStatus = () => {
   goToSettingsPage();
-  openSettingsSection('privacySafety');
-  cy.location('pathname').should('eq', '/settings/privacy-safety');
-  cy.contains('h2', 'Your network').should('be.visible');
+  openSettingsSection('network');
+  cy.location('pathname').should('eq', '/settings/network');
+  cy.contains('h2', 'Activity').should('be.visible');
   cy.get('[data-testid="local-index-stats"]').filter(':visible').should('have.length', 1);
 };
 

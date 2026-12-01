@@ -1,0 +1,91 @@
+// registers the cy.slowDown and cy.slowDownEnd commands
+import 'cypress-slow-down/commands';
+import { slowCypressDown } from 'cypress-slow-down';
+import { waitForServiceWorker } from '../../support/common';
+import { goToSettingsPage, openSettingsSection } from '../../support/header';
+import {
+  expectAppWithoutNexus,
+  FIRST_SYNC_TIMEOUT,
+  forbidNexusRequests,
+  type LocalNetwork,
+  logPhase,
+  NETWORK_NAMES,
+  seedLocalNetwork,
+  signInToLocalIndex,
+} from '../../support/local-index';
+
+const SECTIONS = ['Depth', 'What is stored', 'People', 'Homeservers', 'Feeds', 'On demand', 'Saved copy', 'Activity'];
+
+const VIEWPORTS = [
+  { name: 'desktop', width: 1440, height: 900 },
+  { name: 'phone', width: 390, height: 844 },
+] as const;
+
+// The page counts again a few seconds after the index changes, so a figure can lag the fill by that much
+const figure = (id: string) => cy.get(`[data-testid="network-figure-${id}"]`, FIRST_SYNC_TIMEOUT).filter(':visible');
+
+const feedValue = (label: string) =>
+  cy
+    .get('[data-testid="network-feeds"]', FIRST_SYNC_TIMEOUT)
+    .filter(':visible')
+    .contains('dt', label)
+    .siblings('dd')
+    .first();
+
+describe('local index: indexer stats', () => {
+  forbidNexusRequests();
+
+  let network: LocalNetwork;
+
+  before(() => {
+    slowCypressDown();
+    cy.visit('/');
+    expectAppWithoutNexus();
+    seedLocalNetwork().then((seeded) => {
+      network = seeded;
+    });
+    logPhase('network seeded');
+    waitForServiceWorker();
+  });
+
+  it('counts the seeded network by hop, kind, person and feed, and saves how the page looks', () => {
+    signInToLocalIndex(network.viewer);
+    goToSettingsPage();
+    openSettingsSection('network');
+    cy.location('pathname').should('eq', '/settings/network');
+    cy.contains('h2', 'Indexer stats').should('be.visible');
+
+    // The viewer, the two they follow, and Carol whom Alice follows; Olga is followed by nobody
+    figure('people').should('have.text', '4');
+    cy.get('[data-testid="network-hop-0"]').filter(':visible').should('contain.text', '1 person');
+    cy.get('[data-testid="network-hop-1"]').filter(':visible').should('contain.text', '2 people');
+    cy.get('[data-testid="network-hop-2"]').filter(':visible').should('contain.text', '1 person');
+    // Six root posts (the deleted one gone, the edited one once), two replies and Bob's quote
+    figure('posts').should('have.text', '9');
+    // Tags land with the fill after the first sync; the page counts again once they do
+    figure('tags').should('have.text', '2');
+    // Alice's three root posts and Bob's note and quote
+    feedValue('Following').should('have.text', '5');
+    feedValue('Your posts').should('have.text', '1');
+    cy.get('[data-testid="network-person-name"]').filter(':visible').should('have.length', 4);
+    cy.contains('[data-testid="network-person-name"]', NETWORK_NAMES.carol).should('be.visible');
+    cy.get('body').should('not.contain.text', NETWORK_NAMES.olga);
+    cy.get('[data-testid="network-homeserver"]').filter(':visible').should('have.length.at.least', 1);
+    cy.get('#local-index-sync-btn').filter(':visible').should('not.be.disabled');
+    logPhase('stats counted');
+
+    VIEWPORTS.forEach(({ name, width, height }) => {
+      cy.viewport(width, height);
+      cy.contains('h2', 'Indexer stats', FIRST_SYNC_TIMEOUT).filter(':visible').should('have.length', 1);
+      cy.get('[data-testid="network-figures"]').filter(':visible').should('have.length', 1);
+      cy.scrollTo('top');
+      cy.screenshot(`stats-${name}-page`, { capture: 'fullPage' });
+      cy.contains('h2', 'Indexer stats').closest('.shadow-lg').screenshot(`stats-${name}-headline`);
+      SECTIONS.forEach((title) => {
+        cy.contains('h2', title)
+          .closest('.shadow-lg')
+          .screenshot(`stats-${name}-${title.toLowerCase().replace(/ /g, '-')}`);
+      });
+    });
+  });
+});
