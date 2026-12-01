@@ -73,6 +73,7 @@ export function Header() {
     return (
       <HeaderContainer>
         <Logo onClick={leaveMigration} />
+        <HeaderTitle currentTitle="Update" />
       </HeaderContainer>
     );
   }
