@@ -52,7 +52,12 @@ export function GlobalErrorHandlerProvider({ children }: GlobalErrorHandlerProvi
     };
 
     const onWindowError = (event: ErrorEvent) => {
-      notifyError(event.error ?? event.message, 'window.error', {
+      // A throw from the app's own bundle always carries its value in event.error. Without one, the
+      // error came from a script the browser does not attribute to the page (a browser's own autofill,
+      // as in Firefox iOS `_getPasswordFields`, or a cross-origin "Script error."): the user cannot act
+      // on it and its message is not ours, so it gets neither a toast nor an app log.
+      if (event.error === null || event.error === undefined) return;
+      notifyError(event.error, 'window.error', {
         filename: event.filename,
         line: event.lineno,
         column: event.colno,

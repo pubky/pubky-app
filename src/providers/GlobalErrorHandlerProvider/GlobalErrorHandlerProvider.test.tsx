@@ -148,6 +148,36 @@ describe('GlobalErrorHandlerProvider', () => {
     expect(toast).toHaveBeenCalledWith({ variant: 'error', description: 'SDK failed' });
   });
 
+  it.each([
+    // WebKit hides the details of a script it does not attribute to the page.
+    'Script error.',
+    // Firefox iOS password autofill (`_getPasswordFields`) on pages whose inputs sit outside a <form> (#1794).
+    "TypeError: null is not an object (evaluating 'e.elements')",
+  ])('does not toast or log a window error that carries no error object: %s', (message) => {
+    render(<GlobalErrorHandlerProvider>child</GlobalErrorHandlerProvider>);
+
+    act(() => {
+      window.dispatchEvent(new ErrorEvent('error', { message, filename: '' }));
+    });
+
+    expect(Logger.error).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('still toasts a window error that carries an error object with the same message', () => {
+    const message = "null is not an object (evaluating 'e.elements')";
+    render(<GlobalErrorHandlerProvider>child</GlobalErrorHandlerProvider>);
+
+    act(() => {
+      window.dispatchEvent(
+        new ErrorEvent('error', { error: new TypeError(message), message: `TypeError: ${message}` }),
+      );
+    });
+
+    expect(Logger.error).toHaveBeenCalledOnce();
+    expect(toast).toHaveBeenCalledWith({ variant: 'error', description: message });
+  });
+
   it('silences expected inline-image upload rejections (already toasted at the source)', () => {
     render(
       <GlobalErrorHandlerProvider>

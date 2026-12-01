@@ -56,6 +56,8 @@ Global-handler noise that is not an `AppError` (extension `inpage.js`, native we
 `GlobalErrorHandlerProvider`: known wallet/bridge injection errors produce neither an app toast nor an app log.
 The toast handler does not apply the broader telemetry ignore list, so app network, abort and chunk-loading
 failures retain their existing feedback. Empty filenames and third-party source URLs alone do not suppress a toast.
+A `window.error` event with no `event.error` gets neither a toast nor an app log: the app's own throws always carry
+one, so a message-only event is a browser-owned script (Firefox iOS password autofill, a cross-origin `Script error.`).
 
 The two route-segment error boundaries (`app/error.tsx`, `app/global-error.tsx`) guard their `Sentry.captureException` and `Pulse.captureException` calls with `if (!(error instanceof AppError))` so an `AppError` thrown during render isn't captured twice (once by the factory, once by the boundary).
 
