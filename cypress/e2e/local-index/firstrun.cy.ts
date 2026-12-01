@@ -14,12 +14,6 @@ import {
 const DESKTOP = { name: 'desktop', width: 1280, height: 900 } as const;
 const PHONE = { name: 'phone', width: 380, height: 844 } as const;
 
-/**
- * Stream reads the gate lets through before it holds the rest: the seed's own graph, profile and posts, so the feed
- * has the viewer's own post to show while the people they follow wait. Held reads are let go well inside the
- * crawler's 30 s deadline.
- */
-const LET_THROUGH = 4;
 // The tags placeholder fades in late, so a short fill never flashes it
 const PLACEHOLDER_FADE_MS = 1200;
 
@@ -56,16 +50,22 @@ describe('local index: the first run and the inline lines', () => {
   forbidNexusRequests();
 
   let network: LocalNetwork;
-  /** Holds stream reads past the first few while closed, so a first read lasts as long as the screenshots take. */
-  const gate = { open: true, passed: 0, held: [] as Array<() => void> };
-  const closeGate = (letThrough = LET_THROUGH) =>
+  /**
+   * Holds the reads of posts and tags while closed, so a first read lasts as long as the screenshots take: `graph`
+   * lets the follows and profiles through, `seed` also the viewer's own posts. Held reads are let go well inside the
+   * crawler's 30 s deadline.
+   */
+  const gate = {
+    mode: 'open' as 'open' | 'graph' | 'seed',
+    held: [] as Array<{ users: string[]; release: () => void }>,
+  };
+  const seedOnly = (users: string[]) => users.length === 1 && users[0] === network.viewer.id;
+  const setGate = (mode: typeof gate.mode) =>
     cy.then(() => {
-      Object.assign(gate, { open: false, passed: LET_THROUGH - letThrough });
-    });
-  const openGate = () =>
-    cy.then(() => {
-      gate.open = true;
-      gate.held.splice(0).forEach((release) => release());
+      gate.mode = mode;
+      const passing = gate.held.filter(({ users }) => mode === 'open' || (mode === 'seed' && seedOnly(users)));
+      gate.held = gate.held.filter((entry) => !passing.includes(entry));
+      passing.forEach(({ release }) => release());
     });
 
   before(() => {
@@ -80,22 +80,24 @@ describe('local index: the first run and the inline lines', () => {
 
   beforeEach(() => {
     cy.intercept({ url: /\/events-stream(\?|$)/ }, (req) => {
-      if (gate.open) return undefined;
-      gate.passed += 1;
-      if (gate.passed <= LET_THROUGH) return undefined;
+      if (gate.mode === 'open') return undefined;
+      const url = new URL(req.url);
+      if (!url.searchParams.getAll('path').some((path) => path.includes('/posts/'))) return undefined;
+      const users = url.searchParams.getAll('user').map((user) => user.split(':')[0]);
+      if (gate.mode === 'seed' && seedOnly(users)) return undefined;
       return new Promise<void>((release) => {
-        gate.held.push(release);
+        gate.held.push({ users, release });
       });
     });
   });
 
-  afterEach(() => openGate());
+  afterEach(() => setGate('open'));
 
   it('reads the network in stages, shows posts as they arrive, then says where the feed ends', () => {
     cy.viewport(DESKTOP.width, DESKTOP.height);
-    closeGate(0);
+    setGate('graph');
     cy.signInWithPubkyRing(network.viewer.name, '/home');
-    logPhase('signed in, on Home, every stream read held');
+    logPhase('signed in, on Home, reads of posts held');
 
     // Nothing read yet: the empty feed says what is happening and how far each stage got
     cy.get('[data-testid="network-first-run"]', FIRST_SYNC_TIMEOUT).filter(':visible').should('exist');
@@ -104,17 +106,13 @@ describe('local index: the first run and the inline lines', () => {
     shootBoth('firstrun-empty', () => cy.get('[data-testid="network-first-run"]').filter(':visible'));
 
     // The viewer's own reads go through: their post shows, with more arriving below it
-    cy.then(() => {
-      gate.passed = 0;
-      gate.held.splice(0, LET_THROUGH).forEach((release) => release());
-    });
-    logPhase('the seed’s reads let through');
+    setGate('seed');
+    logPhase('the viewer’s own posts let through');
     cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.viewerRoot, FIRST_SYNC_TIMEOUT).should('be.visible');
     feedEnd(/^arriving$/, FIRST_SYNC_TIMEOUT);
     cy.get('[data-testid="network-feed-end"]')
       .filter(':visible')
       .should('contain.text', 'More posts arrive as your network is read');
-    cy.contains('You’ve reached the end').should('not.exist');
     cy.contains("You've reached the end").should('not.exist');
     // Its tags may still arrive: a placeholder in the tag row, not an empty row
     cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.viewerRoot)
@@ -126,9 +124,11 @@ describe('local index: the first run and the inline lines', () => {
     cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.viewerRoot).screenshot('tags-arriving-desktop');
     setChromeHidden(false);
 
-    // Everything let through: the posts of the people followed arrive below without a reload
-    openGate();
-    logPhase('stream reads let through');
+    // Everything let through: the posts of the people followed arrive without a reload, newer ones at the top while
+    // the reader is there
+    cy.scrollTo('top');
+    setGate('open');
+    logPhase('every read let through');
     cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.bobNote, FIRST_SYNC_TIMEOUT).should('exist');
     cy.get('[data-testid="network-ring"]', FIRST_SYNC_TIMEOUT)
       .filter(':visible')
