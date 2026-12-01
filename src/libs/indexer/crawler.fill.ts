@@ -22,8 +22,6 @@ export interface FillDeps<D> {
   /** False when the batch was stale and changed nothing. */
   commit: (batch: StoreBatch<D>, change: StoreChange) => Promise<boolean>;
   facts: Facts;
-  /** Its progress moved. */
-  changed: () => void;
 }
 
 /** The fill: fetches the files the store lists as still to fetch (`IndexStore.readUnfilled`). */
@@ -40,7 +38,7 @@ const keyOf = <D>({ scope, record }: UnfilledRecord<D>) =>
   JSON.stringify([scopeId(scope), record.path, String(record.cursor)]);
 
 export function createFill<D>(deps: FillDeps<D>): Fill<D> {
-  const { store, domain, now, options, markFailed, commit, facts, changed } = deps;
+  const { store, domain, now, options, markFailed, commit, facts } = deps;
   const { tryHomeserver, bodyOf } = deps.requests;
 
   /**
@@ -75,9 +73,9 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
   async function hydrate(signal?: AbortSignal): Promise<HydrateResult> {
     // It keeps what is shown complete, as a scope sync keeps it current: both queue in the same place.
     const ctx = contextOf(signal, 'background');
+    // Told with the next request's stats, or the fill's end: never a status of its own.
     const settled = (files: number) => {
       progress.done += files;
-      changed();
     };
     /** Per homeserver, files that answered 404 and files whose bytes were not their event's. */
     const absences = new Map<string, { missing: number; mismatched: number }>();

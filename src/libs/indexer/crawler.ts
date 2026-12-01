@@ -168,7 +168,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     facts,
   });
   const { reader, tryHomeserver, attachBodies, send } = requests;
-  const fill = createFill<D>({ store, domain, now, options, requests, markFailed, commit, facts, changed });
+  const fill = createFill<D>({ store, domain, now, options, requests, markFailed, commit, facts });
   const { syncWindow, syncNewest, readSlice } = createWindowReads<D>({
     store,
     domain,
@@ -568,9 +568,9 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       const members = new Map([[seed, 0]]);
       let frontier = [seed];
       let resolving = resolveAll(ctx, frontier);
+      // Told with the next request's stats, or the stage's end: never a status of its own.
       const progressed = (stage: 'users' | 'window', users: number) => {
         scopeProgress[stage].done += users;
-        changed();
       };
       /** Each hop's activity, read beside its graph and the hops after it; failures wait for the end. */
       const windows: Promise<void>[] = [];
