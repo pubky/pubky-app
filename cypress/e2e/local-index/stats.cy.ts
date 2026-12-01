@@ -16,8 +16,14 @@ import {
 
 const SECTIONS = ['Depth', 'What is stored', 'People', 'Homeservers', 'Feeds', 'On demand', 'Saved copy', 'Activity'];
 
-// Above the tallest fixed chrome: the phone's header with its settings tab bar
-const CHROME_HEIGHT = 140;
+const setFixedChromeHidden = (hidden: boolean) =>
+  cy.document().then((doc) => {
+    doc.querySelectorAll<HTMLElement>('body *').forEach((element) => {
+      if (doc.defaultView?.getComputedStyle(element).position === 'fixed') {
+        element.style.visibility = hidden ? 'hidden' : '';
+      }
+    });
+  });
 
 const VIEWPORTS = [
   // Cypress's Chrome window is 1280 wide; a wider viewport is cut off at its right edge in page screenshots
@@ -84,14 +90,13 @@ describe('local index: indexer stats', () => {
       cy.get('[data-testid="network-figures"]').filter(':visible').should('have.length', 1);
       cy.scrollTo('top');
       cy.screenshot(`stats-${name}-page`, { capture: 'fullPage' });
+      // A section screenshot scrolls it to the top, under the fixed header and tab bar: hide them meanwhile
+      setFixedChromeHidden(true);
       ['Indexer stats', ...SECTIONS].forEach((title) => {
         const file = title === 'Indexer stats' ? 'headline' : title.toLowerCase().replace(/ /g, '-');
-        // Clear of the fixed header and tab bar, which would cover a section scrolled to the very top
-        cy.contains('h2', title)
-          .closest('.shadow-lg')
-          .scrollIntoView({ offset: { top: -CHROME_HEIGHT, left: 0 } })
-          .screenshot(`stats-${name}-${file}`, { scrollBehavior: false });
+        cy.contains('h2', title).closest('.shadow-lg').screenshot(`stats-${name}-${file}`);
       });
+      setFixedChromeHidden(false);
     });
   });
 });
