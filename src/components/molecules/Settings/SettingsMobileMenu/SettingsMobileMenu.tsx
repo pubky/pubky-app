@@ -1,6 +1,7 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
+import { hasLocalIndexSource } from '@/config/nexus';
 import { MobileTabBar } from '../../MobileTabBar/MobileTabBar';
 import type { MobileTabBarItem } from '../../MobileTabBar/MobileTabBar.types';
 import { SETTINGS_MOBILE_ITEMS } from './SettingsMobileMenu.constants';
@@ -24,7 +25,9 @@ export function SettingsMobileMenu() {
   const pathname = usePathname();
   const router = useRouter();
 
-  const items: MobileTabBarItem[] = SETTINGS_MOBILE_ITEMS.map((item) => ({
+  const items: MobileTabBarItem[] = SETTINGS_MOBILE_ITEMS.filter(
+    (item) => !item.localIndexOnly || hasLocalIndexSource(),
+  ).map((item) => ({
     key: item.path,
     icon: item.icon,
     label: item.label,

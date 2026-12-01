@@ -10,6 +10,7 @@ import {
   FilterList,
   FilterRoot,
 } from '@/atoms/Filter/Filter';
+import { hasLocalIndexSource } from '@/config/nexus';
 import { SETTINGS_MENU_ITEMS } from './SettingsMenu.constants';
 
 export function SettingsMenu() {
@@ -20,7 +21,7 @@ export function SettingsMenu() {
       <FilterHeader title={'Settings'} />
 
       <FilterList>
-        {SETTINGS_MENU_ITEMS.map((item) => {
+        {SETTINGS_MENU_ITEMS.filter((item) => !item.localIndexOnly || hasLocalIndexSource()).map((item) => {
           const Icon = item.icon;
           const isSelected = pathname === item.path;
           return (
