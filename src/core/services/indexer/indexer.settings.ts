@@ -77,14 +77,16 @@ function readStored(key: string): string | null {
 
 const listeners = new Set<(owner: Pubky) => void>();
 /** The parsed settings per stored text, so readers get the same object until the text changes. */
-const parsed = new Map<string, { text: string | null; settings: LocalIndexSettings }>();
+const parsed = new Map<string, { text: string | null; window: number; settings: LocalIndexSettings }>();
 
 export function readLocalIndexSettings(owner: Pubky): LocalIndexSettings {
   const text = readStored(settingsKey(owner));
+  // The defaults follow the deploy's window, so a cached value holds only under the same one.
+  const windowDays = defaultWindowDays();
   const known = parsed.get(owner);
-  if (known !== undefined && known.text === text) return known.settings;
+  if (known !== undefined && known.text === text && known.window === windowDays) return known.settings;
   const settings = parse(text);
-  parsed.set(owner, { text, settings });
+  parsed.set(owner, { text, window: windowDays, settings });
   return settings;
 }
 
