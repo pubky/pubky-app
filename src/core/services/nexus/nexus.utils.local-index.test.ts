@@ -18,6 +18,7 @@ import { shouldDropAppErrorFromSentry } from '@/libs/observability/sentry.utils'
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import { IndexerService } from '@/services/indexer/indexer';
 import { nexusRetryPolicy } from '@/services/nexus/nexus.query-client';
+import { runtimeStatusOf } from '@/test-utils/indexer';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { buildNexusUrl, fetchNexusNoContent, getNexusResponseStartedAt, queryNexus } from './nexus.utils';
 
@@ -42,10 +43,11 @@ const keysOf = (from: number, count: number) => Array.from({ length: count }, (_
 const STEP: BackfillOutcome = { status: 'ran', complete: false, events: 100, files: 0, posts: 1, sinceMs: 50 };
 const COMPLETE: BackfillOutcome = { ...STEP, complete: true, sinceMs: null };
 
-/** A view whose authors' loaded history starts at these times, unknown for anyone else. */
-const viewSince = (since: Record<string, number> = {}) =>
+/** A view whose authors' loaded history starts at these times, unknown for anyone else; `members` are in the scope. */
+const viewSince = (since: Record<string, number> = {}, members: readonly string[] = []) =>
   asOpaque<SocialView>({
     historyOf: (author: string): History => ({ complete: false, sinceMs: since[author] ?? null, held: false }),
+    membershipOf: (user: string) => (members.includes(user) ? 'member' : 'visited'),
   });
 
 function fakeIndexer(...responses: Array<NexusResponse | Error>) {
@@ -61,6 +63,7 @@ function fakeIndexer(...responses: Array<NexusResponse | Error>) {
     ensureFile: vi.fn<SocialIndexer['ensureFile']>().mockResolvedValue(undefined),
     backfill: vi.fn<SocialIndexer['backfill']>().mockResolvedValue(STEP),
     view: vi.fn<SocialIndexer['view']>().mockReturnValue(viewSince()),
+    status: vi.fn<SocialIndexer['status']>().mockReturnValue(runtimeStatusOf({ seed: 'me', asOf: 1 })),
   };
   vi.spyOn(IndexerService, 'current').mockReturnValue(asOpaque<SocialIndexer>(indexer));
   return indexer;
@@ -386,6 +389,17 @@ describe('queryNexus routing by indexer sources', () => {
 
         expect(indexer.backfill).toHaveBeenCalledTimes(20);
         expect(indexer.request).toHaveBeenCalledTimes(21);
+      });
+
+      it('leaves a member’s older posts to the first read while it runs, and steps back anyone else', async () => {
+        const both = [olderOf('ann'), olderOf('olga')];
+        const indexer = fakeIndexer(page(['ann:1'], both), page(['ann:1', 'olga:1'], both), page(['ann:1', 'olga:1']));
+        indexer.view.mockReturnValue(viewSince({}, ['ann']));
+        indexer.status.mockReturnValue(runtimeStatusOf({ seed: 'me', firstSyncPending: true, asOf: null }));
+
+        await queryNexus({ url: uniqueUrl('stream/posts/keys?source=following&observer_id=me&limit=3&start=900') });
+
+        expect(indexer.backfill.mock.calls.map(([author]) => author)).toEqual(['olga', 'olga']);
       });
 
       it('never extends a head poll, even when its answer names older history', async () => {

@@ -64,7 +64,10 @@ default, today's behavior), `local`, or `local,nexus`. Without `nexus` the Nexus
   differs, because the stream layer reads a page shorter than its `limit` as the end of the feed, as Nexus means
   it. The index names an author's older history on a page only when an older post of theirs could join it: the page
   is short, or it would continue past what is loaded for them. A page bounded by `end` (a head poll) is never
-  extended, whatever its answer names: it asks for posts newer than a score, and a timer must not force crawls. A page that comes back short while its answer names such authors gets one forced step of that history for at
+  extended, whatever its answer names: it asks for posts newer than a score, and a timer must not force crawls. While
+  a first read runs (a first sync of a store that knows none, nor a saved copy: `isFirstRead`), a member's older
+  posts arrive with it, so only authors outside the network are stepped back. A page that comes back short while its
+  answer names such authors gets one forced step of that history for at
   most `INDEXER_PAGE_BACKFILL_AUTHORS` of them per round, those whose loaded history starts latest, and is asked
   again, round after round, until it is full. Each step resolves once the index's answers hold it and says whether it
   ran, how many events it read and older posts' files it fetched, and whether the history now reaches the author's
@@ -108,9 +111,14 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   during that sync and for good while a homeserver of the network never answers or a followed key has no packet;
   with the `local` source the app reads nothing from it: the bootstrap neither tells Nexus to ingest nor schedules
   its retry, and the feeds fill in through the invalidation above. Whether work is still running is the status's
-  `state`, `firstSyncPending` and `bodiesPending`, each of which ends. An empty Home says the network is loading
-  (`LocalIndexFeedEmpty`) and loads again when the first sync ends; a Home already showing posts keeps its place and
-  the stream coordinator polls its head as soon as that sync ends, rather than an interval later.
+  `state`, `firstSyncPending` and `bodiesPending`, each of which ends. During a first read an empty Home shows the
+  read's stages with the crawl's own counts (`NetworkFirstRun`); posts show as the read proves them: the stream
+  coordinator polls the head after the index changes (at most every 3 s) and Home shows newer posts without the button
+  while the reader is at the top, and a feed that ended asks again below its last post (`resume`, a read with no
+  loading state) and says more posts arrive instead of the end. Once the read ends it asks once more, and the end
+  says whether every member's posts are loaded back to their first or offers to load older ones. A post's empty tag
+  row shows a placeholder while tags may still grow (`tagsMayGrow`: a first read, or a fill running or due); no
+  path of a tag names its post, so this holds for every post at once.
 - **Window.** A sync reads each member's events of the last 30 days by when they were written, which is what proves
   the index holds them, and fetches the files of the records their paths date inside that window, or that carry no
   date (tags, follows, profiles). A record dated earlier but written inside it, as each old post the move to social v1
@@ -181,7 +189,10 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   (`HintTooltip`) and the hint appended to the accessible name (`withLocalScopeHint`). They are a post's tag, reply
   and repost counts (`PostActionsBar`), a tag chip's tagger count (`PostTag`, through the `Tag` atom's `countHint`),
   and a profile's follower, friend and tagged counts (`ProfilePageFilterBar`, the own profile header). Following
-  counts are left unmarked: a user's follows are their own file, which the index reads whole.
+  counts are left unmarked: a user's follows are their own file, which the index reads whole. Search says "Searching
+  your network" under the field, and hot tags are titled "Hot in your network". A profile the index cannot show whole
+  says so in one line under its header: why the last sync could not read the person, or, once no first read can still
+  reach them, that they are outside the network and read from their homeserver (`NetworkProfileNote`).
 
 ## Consequences
 

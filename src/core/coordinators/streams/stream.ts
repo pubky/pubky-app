@@ -8,6 +8,7 @@ import { Coordinator } from '@/coordinators/base/coordinator';
 import { PollingInactiveReason } from '@/coordinators/base/coordinators.types';
 import { routeToRegex } from '@/coordinators/base/coordinators.utils';
 import type { StreamCoordinatorConfig, StreamCoordinatorState } from '@/coordinators/streams/stream.types';
+import { isFirstRead } from '@/libs/indexer';
 import { Logger } from '@/libs/logger/logger';
 import {
   getStreamFetchLimit,
@@ -23,6 +24,9 @@ import { breakDownStreamId } from '@/services/nexus/stream/posts/postStream.util
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useHomeStore } from '@/stores/home/home.store';
 import { getHomeStreamIdFromFilters } from '@/stores/home/home.utils';
+
+/** How often a first read of the local index may make the feed ask for newer posts. */
+const FIRST_READ_POLL_MS = 3000;
 
 /**
  * StreamCoordinator
@@ -75,8 +79,10 @@ export class StreamCoordinator extends Coordinator<StreamCoordinatorConfig, Stre
   private homeStoreUnsubscribe!: (() => void) | null;
   private authHydrationUnsubscribe!: (() => void) | null;
   private localIndexUnsubscribe!: (() => void) | null;
+  private localIndexChangesUnsubscribe!: (() => void) | null;
   /** Assigned in setupListeners too, for the reason above. */
   private localIndexFirstSyncPending!: boolean;
+  private firstReadPollTimer!: ReturnType<typeof setTimeout> | null;
 
   private constructor() {
     super({
@@ -436,6 +442,15 @@ export class StreamCoordinator extends Coordinator<StreamCoordinatorConfig, Stre
       this.localIndexFirstSyncPending = this.isLocalIndexFirstSyncPending();
       if (wasPending && !this.localIndexFirstSyncPending && this.getState().intervalId) void this.poll();
     });
+    // While a first read runs, newer posts than the feed shows keep arriving: ask for them as they land.
+    this.firstReadPollTimer = null;
+    this.localIndexChangesUnsubscribe = IndexerController.subscribeLocalIndexChanges(() => {
+      if (!this.isLocalIndexFirstRead() || !this.getState().intervalId) return;
+      this.firstReadPollTimer ??= setTimeout(() => {
+        this.firstReadPollTimer = null;
+        void this.poll();
+      }, FIRST_READ_POLL_MS);
+    });
     this.authHydrationUnsubscribe = useAuthStore.subscribe((state, prevState) => {
       if (this.getState().currentRoute === APP_ROUTES.HOME && state.hasHydrated !== prevState.hasHydrated) {
         this.evaluateAndStartPolling();
@@ -490,6 +505,19 @@ export class StreamCoordinator extends Coordinator<StreamCoordinatorConfig, Stre
       this.localIndexUnsubscribe();
       this.localIndexUnsubscribe = null;
     }
+    if (this.localIndexChangesUnsubscribe) {
+      this.localIndexChangesUnsubscribe();
+      this.localIndexChangesUnsubscribe = null;
+    }
+    if (this.firstReadPollTimer !== null) {
+      clearTimeout(this.firstReadPollTimer);
+      this.firstReadPollTimer = null;
+    }
+  }
+
+  private isLocalIndexFirstRead(): boolean {
+    const status = IndexerController.getLocalIndexStatus();
+    return status !== null && status.seed !== null && isFirstRead(status);
   }
 
   private isLocalIndexFirstSyncPending(): boolean {

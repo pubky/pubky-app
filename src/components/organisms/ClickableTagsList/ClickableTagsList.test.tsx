@@ -255,6 +255,17 @@ describe('ClickableTagsList', () => {
       expect(container.firstChild).toBeNull();
     });
 
+    it('shows the empty slot while the row has no tag, and drops it once one is there', () => {
+      const slot = <span data-testid="empty-slot" />;
+      const { rerender } = render(
+        <ClickableTagsList taggedId="post-123" taggedKind={TagKind.POST} tags={[]} emptySlot={slot} />,
+      );
+      expect(screen.getByTestId('empty-slot')).toBeInTheDocument();
+
+      rerender(<ClickableTagsList taggedId="post-123" taggedKind={TagKind.POST} tags={mockTags} emptySlot={slot} />);
+      expect(screen.queryByTestId('empty-slot')).not.toBeInTheDocument();
+    });
+
     it('shows tag count when showCount is true', () => {
       render(<ClickableTagsList taggedId="post-123" taggedKind={TagKind.POST} tags={mockTags} showCount={true} />);
 

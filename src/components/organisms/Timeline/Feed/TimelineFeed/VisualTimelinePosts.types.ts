@@ -15,6 +15,8 @@ export interface VisualTimelinePostsProps {
   /** Notice rendered above the mosaic when posts are hidden because they carry no visual media. */
   hiddenItemsNotice?: ReactNode;
   showEndMessage?: boolean;
+  /** In place of the plain end message once the feed is fully loaded; `null` shows none. */
+  endMessage?: ReactNode;
   /**
    * Render deleted / not-found posts as inert placeholder cards instead of
    * dropping them — enabled on single-collection feeds for Grid/List parity.

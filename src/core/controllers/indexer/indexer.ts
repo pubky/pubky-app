@@ -3,7 +3,7 @@ import type { HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
 import type { SocialStats } from '@/libs/indexer/social';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
-import type { IndexerDiagnostics, IndexerStatus } from '@/services/indexer/indexer.types';
+import type { IndexerDiagnostics, IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
 
 /** Entry point of the local index's lifecycle for `IndexerCoordinator`, and of its status for the UI. */
 export class IndexerController {
@@ -58,6 +58,16 @@ export class IndexerController {
   /** The people of the last sync nothing could be read of, with why. */
   static getLocalIndexMissing(): MissingUser[] {
     return IndexerApplication.getMissing();
+  }
+
+  /** What the local index says of one person now: in the network or not, how far back, readable or not. */
+  static getLocalIndexUserFacts(user: Pubky): LocalUserFacts | null {
+    return IndexerApplication.getUserFacts(user);
+  }
+
+  /** Whether every member's posts are loaded back to their first; `null` when this tab runs no index. */
+  static getLocalIndexNetworkHistoryComplete(): boolean | null {
+    return IndexerApplication.getNetworkHistoryComplete();
   }
 
   /** Status, homeservers, missing people, log and a stats summary, as JSON; `null` when this tab runs none. */

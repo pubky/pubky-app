@@ -2,7 +2,7 @@ import type { HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
 import type { SocialStats } from '@/libs/indexer/social';
 import type { Pubky } from '@/models/models.types';
 import { IndexerService } from '@/services/indexer/indexer';
-import type { IndexerDiagnostics, IndexerStatus } from '@/services/indexer/indexer.types';
+import type { IndexerDiagnostics, IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
 
 /** The local index's lifecycle: the account it crawls for or a visitor, page visibility and sign-out. */
 export class IndexerApplication {
@@ -51,6 +51,14 @@ export class IndexerApplication {
 
   static getMissing(): MissingUser[] {
     return IndexerService.missing();
+  }
+
+  static getUserFacts(user: string): LocalUserFacts | null {
+    return IndexerService.userFacts(user);
+  }
+
+  static getNetworkHistoryComplete(): boolean | null {
+    return IndexerService.networkHistoryComplete();
   }
 
   static async getDiagnostics(): Promise<IndexerDiagnostics | null> {

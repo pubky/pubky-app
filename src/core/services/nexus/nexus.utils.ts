@@ -19,6 +19,7 @@ import { ErrorService } from '@/libs/error/error.types';
 import { toAppError } from '@/libs/error/error.utils';
 import { HttpMethod, HttpStatusCode, JSON_HEADERS } from '@/libs/http/http.types';
 import { parseResponseOrThrow } from '@/libs/http/response.utils';
+import { isFirstRead } from '@/libs/indexer';
 import {
   type BackfillOutcome,
   InvalidQueryError,
@@ -305,13 +306,23 @@ const pageKeysOf = (response: NexusResponse): readonly unknown[] | null => {
 /**
  * The authors a short page loads older history for, at most `INDEXER_PAGE_BACKFILL_AUTHORS` and none in `done`:
  * those whose loaded history starts latest, whose gap the page reached first. An author with no known start goes
- * first.
+ * first. While the index's first read runs, a member's older posts arrive with it, so only others are stepped back:
+ * a step would read in the foreground what the read is about to read anyway.
  */
 function authorsToExtend(indexer: SocialIndexer, more: readonly MoreHint[], done: ReadonlySet<string>): string[] {
-  const authors = [
-    ...new Set(more.flatMap((hint) => (hint.kind === 'backfill' && !done.has(hint.author) ? [hint.author] : []))),
-  ];
   const view = indexer.view();
+  const firstRead = isFirstRead(indexer.status());
+  const authors = [
+    ...new Set(
+      more.flatMap((hint) =>
+        hint.kind === 'backfill' &&
+        !done.has(hint.author) &&
+        !(firstRead && view.membershipOf(hint.author) === 'member')
+          ? [hint.author]
+          : [],
+      ),
+    ),
+  ];
   const startOf = (author: string) => view.historyOf(author).sinceMs ?? Number.POSITIVE_INFINITY;
   return authors
     .map((author) => ({ author, since: startOf(author) }))

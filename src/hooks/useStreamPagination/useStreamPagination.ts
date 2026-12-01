@@ -126,12 +126,12 @@ export function useStreamPagination({
    * until a visible post arrives, the stream ends, or a round makes no progress at all.
    */
   const fetchStreamSlice = useCallback(
-    async (isInitialLoad: boolean) => {
+    async (isInitialLoad: boolean, quiet = false) => {
       // Inert hook (no `streamId`): nothing to paginate, so never load and never
       // touch the loading flags the derived return masks anyway.
       if (!streamId) return;
 
-      setLoadingState(isInitialLoad, true);
+      if (!quiet) setLoadingState(isInitialLoad, true);
       setError(null);
       const generationAtRequest = fetchGenerationRef.current;
       const isStale = () => fetchGenerationRef.current !== generationAtRequest;
@@ -257,7 +257,7 @@ export function useStreamPagination({
       } finally {
         // The fresh stream's fetch owns the loading flags now; `clearState` or the
         // initial-load effect already reset `loadingMore`, so a skipped write here cannot strand it.
-        if (!isStale()) {
+        if (!isStale() && !quiet) {
           setLoadingState(isInitialLoad, false);
         }
       }
@@ -315,6 +315,18 @@ export function useStreamPagination({
     if (loadingMore || !hasMore) return;
     await fetchStreamSlice(false);
   }, [loadingMore, hasMore, fetchStreamSlice]);
+
+  // One quiet read at a time: a second would ask from the same tail and append the same page.
+  const resumingRef = useRef(false);
+  const resume = useCallback(async () => {
+    if (loading || loadingMore || resumingRef.current) return;
+    resumingRef.current = true;
+    try {
+      await fetchStreamSlice(false, true);
+    } finally {
+      resumingRef.current = false;
+    }
+  }, [loading, loadingMore, fetchStreamSlice]);
 
   /**
    * Add post(s) to the timeline, sorted by timestamp
@@ -528,6 +540,7 @@ export function useStreamPagination({
       hasMore: false,
       loadMore: async () => {},
       refresh: async () => {},
+      resume: async () => {},
       prependPosts: async () => {},
       prependOptimisticPosts: () => {},
       removePosts: () => {},
@@ -543,6 +556,7 @@ export function useStreamPagination({
     hasMore,
     loadMore,
     refresh,
+    resume,
     prependPosts,
     prependOptimisticPosts,
     removePosts,

@@ -35,7 +35,7 @@ import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import { clearLocalMedia, serveLocalMedia } from './indexer.media';
 import { canVerifyPackets, relayStates } from './indexer.pkarr';
 import { createIndexerTransport, indexerRelays } from './indexer.transport';
-import type { IndexerDiagnostics, IndexerStatus } from './indexer.types';
+import type { IndexerDiagnostics, IndexerStatus, LocalUserFacts } from './indexer.types';
 
 const databaseName = (owner: Pubky) => storeName(INDEXER_DATABASE_PREFIX, owner);
 
@@ -272,6 +272,31 @@ export class IndexerService {
 
   static missing(): MissingUser[] {
     return this.running?.indexer.missing() ?? [];
+  }
+
+  /** What the running index says of `user` now; `null` when this tab runs none. */
+  static userFacts(user: string): LocalUserFacts | null {
+    const indexer = this.running?.indexer;
+    if (indexer === undefined) return null;
+    const view = indexer.view();
+    const missing = indexer.missing().find((entry) => entry.user === user) ?? null;
+    const homeserver = missing?.homeserver ?? null;
+    const lastReadAt =
+      homeserver === null
+        ? null
+        : (indexer.homeservers().find((facts) => facts.homeserver === homeserver)?.lastReadAt ?? null);
+    return { membership: view.membershipOf(user), history: view.historyOf(user), missing, lastReadAt };
+  }
+
+  /**
+   * Whether every member's posts are loaded back to their first, so a feed over the network that ends has shown all
+   * of it; `null` when this tab runs no index.
+   */
+  static networkHistoryComplete(): boolean | null {
+    const indexer = this.running?.indexer;
+    if (indexer === undefined) return null;
+    const view = indexer.view();
+    return view.authors.every((author) => view.historyOf(author).complete);
   }
 
   /** Everything a bug report needs, as JSON; `null` when this tab runs no index. */

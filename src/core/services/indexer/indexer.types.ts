@@ -1,5 +1,5 @@
-import type { RuntimeStatus } from '@/libs/indexer';
-import type { SocialDiagnostics } from '@/libs/indexer/social';
+import type { MissingUser, RuntimeStatus } from '@/libs/indexer';
+import type { History, Membership, SocialDiagnostics } from '@/libs/indexer/social';
 import type { RelayState } from './indexer.pkarr';
 
 export type { RelayState };
@@ -19,3 +19,15 @@ export type IndexerStatus = RuntimeStatus & {
 export type IndexerDiagnostics = SocialDiagnostics & {
   app: { version: string; packetsUnverifiable: boolean; userAgent: string | null };
 };
+
+/** What the local index can say of one person, for the lines their profile shows. */
+export interface LocalUserFacts {
+  /** `member` of the network, `visited` read on demand, `referenced` known through a post, `null` nothing loaded. */
+  membership: Membership | null;
+  /** How far back their posts are loaded. */
+  history: History;
+  /** Why the last sync could not read them, `null` when it could. */
+  missing: MissingUser | null;
+  /** When this tab last read their homeserver, `null` when it has not this session. */
+  lastReadAt: number | null;
+}

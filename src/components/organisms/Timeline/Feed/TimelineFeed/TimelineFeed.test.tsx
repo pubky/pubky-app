@@ -233,6 +233,7 @@ const defaultPaginationResult = {
   hasMore: true,
   loadMore: mockLoadMore,
   refresh: mockRefresh,
+  resume: vi.fn(async () => {}),
   prependPosts: mockPrependPosts,
   prependOptimisticPosts: mockPrependOptimisticPosts,
   removePosts: vi.fn(),

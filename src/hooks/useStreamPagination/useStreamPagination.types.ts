@@ -82,6 +82,11 @@ export interface UseStreamPaginationResult {
    */
   refresh: () => Promise<void>;
   /**
+   * Asks again below the last post after the stream said it ended, without a loading state: for a source whose end can
+   * move, such as a local index still reading the network. A no-op while a load runs.
+   */
+  resume: () => Promise<void>;
+  /**
    * Function to add post(s) to the timeline, sorted by timestamp
    * @param postIds - A single post ID or array of post IDs to add
    */

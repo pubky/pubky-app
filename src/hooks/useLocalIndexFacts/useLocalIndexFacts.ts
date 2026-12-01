@@ -1,0 +1,148 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { hasLocalIndexSource } from '@/config/nexus';
+import { IndexerController } from '@/controllers/indexer/indexer';
+import { isFirstRead, type RuntimeStatus, tagsMayGrow } from '@/libs/indexer';
+import type { LocalUserFacts } from '@/services/indexer/indexer.types';
+import { useLocalIndexStatus } from '../useLocalIndexStatus/useLocalIndexStatus';
+
+/** Facts read from the view follow its changes at most this often: each read walks the members. */
+const FACTS_THROTTLE_MS = 1000;
+/** A feed waiting on a first read asks again at most this often: each ask reads a page of the view. */
+const ARRIVAL_THROTTLE_MS = 1500;
+
+/**
+ * Calls `read` now, then after changes of the index or its status, at most once per `FACTS_THROTTLE_MS`; `null` while
+ * not enabled. Pass a `read` and `same` stable across renders.
+ */
+function useThrottledRead<T>(enabled: boolean, read: () => T, same: (a: T, b: T) => boolean): T | null {
+  const [value, setValue] = useState<T | null>(null);
+  useEffect(() => {
+    if (!enabled) {
+      setValue(null);
+      return undefined;
+    }
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const update = () => {
+      const next = read();
+      setValue((current) => (current !== null && next !== null && same(current, next) ? current : next));
+    };
+    const schedule = () => {
+      timer ??= setTimeout(() => {
+        timer = null;
+        update();
+      }, FACTS_THROTTLE_MS);
+    };
+    update();
+    const stopChanges = IndexerController.subscribeLocalIndexChanges(schedule);
+    const stopStatus = IndexerController.subscribeLocalIndexStatus(schedule);
+    return () => {
+      stopChanges();
+      stopStatus();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [enabled, read, same]);
+  return value;
+}
+
+const sameFacts = (a: LocalUserFacts | null, b: LocalUserFacts | null): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * What the local index says of `user` (in the network or not, how far back, readable or not), following its changes;
+ * `null` while the local index is not a source, runs no index here, or for no user.
+ */
+export function useLocalUserFacts(user: string | null): LocalUserFacts | null {
+  const read = useMemo(() => () => (user === null ? null : IndexerController.getLocalIndexUserFacts(user)), [user]);
+  return useThrottledRead(hasLocalIndexSource() && user !== null, read, sameFacts) ?? null;
+}
+
+const readNetworkComplete = () => IndexerController.getLocalIndexNetworkHistoryComplete();
+const sameValue = (a: boolean | null, b: boolean | null) => a === b;
+
+/** Whether every member's posts are loaded back to their first; `null` when unknown or not asked for. */
+export function useLocalNetworkHistoryComplete(enabled: boolean): boolean | null {
+  return useThrottledRead(enabled && hasLocalIndexSource(), readNetworkComplete, sameValue);
+}
+
+/** The signed-in account's index runs its first read: lists may still grow and nothing missing is proven absent. */
+export const selectFirstRead = (status: RuntimeStatus | null): boolean =>
+  status !== null && status.seed !== null && isFirstRead(status);
+
+/** The signed-in account's index may still add tags to any post. */
+export const selectTagsMayGrow = (status: RuntimeStatus | null): boolean =>
+  status !== null && status.seed !== null && tagsMayGrow(status);
+
+/** Whether a post's tags may still grow, for the signed-in account's local index; false with Nexus as the source. */
+export function useTagsMayGrow(): boolean {
+  return useLocalIndexStatus(selectTagsMayGrow);
+}
+
+/** Whether the signed-in account's index runs its first read; false with Nexus as the source. */
+export function useLocalIndexFirstRead(): boolean {
+  return useLocalIndexStatus(selectFirstRead);
+}
+
+/**
+ * While the signed-in account's local index reads for the first time, asks `resume` again after the index changes, at
+ * most once per `ARRIVAL_THROTTLE_MS`: a feed that ended there gets the posts the read proves since, below its last.
+ */
+export function useResumeWhileFirstRead(enabled: boolean, resume: () => Promise<void>): void {
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stop = IndexerController.subscribeLocalIndexChanges(() => {
+      timer ??= setTimeout(() => {
+        timer = null;
+        void resume();
+      }, ARRIVAL_THROTTLE_MS);
+    });
+    return () => {
+      stop();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [enabled, resume]);
+}
+
+/**
+ * Where a feed the local index answers stands below its last post:
+ * - `arriving`: a first read runs that brings older posts of its authors on its own;
+ * - `older`: older posts than these are not loaded yet;
+ * - `everything`: its authors' posts are loaded back to their first.
+ */
+export type FeedEndKind = 'arriving' | 'older' | 'everything';
+
+export interface LocalFeedEnd {
+  kind: FeedEndKind;
+  /** `network` for a feed over the network, `person` for one person's posts. */
+  scope: 'network' | 'person';
+}
+
+/**
+ * Where a feed stands at its end, for a feed over the network (`author` `null`) or one person's posts: `undefined`
+ * while the local index does not answer it or it has more to page through, `null` while that is not known yet.
+ */
+export function useLocalFeedEnd({
+  enabled,
+  author,
+  atEnd,
+}: {
+  enabled: boolean;
+  author: string | null;
+  atEnd: boolean;
+}): LocalFeedEnd | null | undefined {
+  const applies = enabled && atEnd && hasLocalIndexSource();
+  const firstRead = useLocalIndexFirstRead();
+  const networkComplete = useLocalNetworkHistoryComplete(applies && author === null && !firstRead);
+  const facts = useLocalUserFacts(applies && author !== null ? author : null);
+  if (!applies) return undefined;
+  if (author === null) {
+    if (firstRead) return { kind: 'arriving', scope: 'network' };
+    return networkComplete === null ? null : { kind: networkComplete ? 'everything' : 'older', scope: 'network' };
+  }
+  if (facts === null) return null;
+  // Only a member's posts come with the read; anyone else's wait for a step back.
+  if (firstRead && facts.membership === 'member') return { kind: 'arriving', scope: 'person' };
+  return { kind: facts.history.complete ? 'everything' : 'older', scope: 'person' };
+}
