@@ -65,9 +65,9 @@ function PersonRow({ person }: { person: PersonStats }) {
             <span className="truncate text-sm font-semibold text-foreground" data-testid="network-person-name">
               {name}
             </span>
-            <span className="flex min-w-0 items-center gap-2 truncate text-xs font-medium text-muted-foreground">
+            <span className="flex min-w-0 items-center gap-1.5 truncate text-xs font-medium text-muted-foreground">
               <span>{`Hop ${person.hop}`}</span>
-              <span className="tabular-nums md:hidden">{`${plural(posts, 'post', 'posts')}, ${plural(tags, 'tag', 'tags')}`}</span>
+              <span className="tabular-nums md:hidden">{`· ${plural(posts, 'post', 'posts')} · ${plural(tags, 'tag', 'tags')}`}</span>
               <StateMark state={person.state} />
             </span>
           </span>

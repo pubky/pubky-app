@@ -22,7 +22,7 @@ export function NetworkFigures({ figures }: { figures: readonly NetworkFigure[] 
           >
             {value}
           </dd>
-          <dd className="truncate text-xs font-medium text-muted-foreground">{detail}</dd>
+          <dd className="text-xs font-medium text-muted-foreground">{detail}</dd>
         </div>
       ))}
     </dl>

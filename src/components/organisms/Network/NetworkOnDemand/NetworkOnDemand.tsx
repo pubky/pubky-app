@@ -1,6 +1,6 @@
 import type { RecordCounts, VisitKindStats } from '@/libs/indexer/social';
 import { formatBytes, formatCount, plural, recordsOf } from '../network.format';
-import { NetworkRow } from '../NetworkRow/NetworkRow';
+import { NetworkRow, NetworkRows } from '../NetworkRow/NetworkRow';
 
 const KIND_LABELS: Record<string, string> = {
   user: 'People opened',
@@ -13,7 +13,7 @@ const KIND_LABELS: Record<string, string> = {
 export function NetworkOnDemand({ kinds, records }: { kinds: readonly VisitKindStats[]; records: RecordCounts }) {
   return (
     <div className="flex w-full flex-col gap-6" data-testid="network-on-demand">
-      <dl className="flex w-full flex-col gap-4">
+      <NetworkRows>
         {kinds.map(({ kind, held, limit }) => (
           <NetworkRow
             key={kind}
@@ -24,9 +24,11 @@ export function NetworkOnDemand({ kinds, records }: { kinds: readonly VisitKindS
             max={limit}
           />
         ))}
-      </dl>
+      </NetworkRows>
       <p className="border-t border-border pt-4 text-xs font-medium text-muted-foreground">
-        {`${plural(recordsOf(records), 'record', 'records')} held for them, about ${formatBytes(records.estimatedBytes)}. Each goes a day after it was last opened.`}
+        {recordsOf(records) === 0
+          ? 'Nothing from outside your network is held now. What you open goes a day after you last opened it.'
+          : `${plural(recordsOf(records), 'record', 'records')} held for them, about ${formatBytes(records.estimatedBytes)}. Each goes a day after you last opened it.`}
       </p>
     </div>
   );

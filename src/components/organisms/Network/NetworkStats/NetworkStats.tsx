@@ -101,7 +101,8 @@ function Headline({
   refresh: () => void;
 }) {
   const reading = isReading(status);
-  const nowMs = stats?.atMs ?? Date.now();
+  // Before the first count, the time of the data stands in for now.
+  const nowMs = stats?.atMs ?? status.asOf ?? 0;
   return (
     <Container overrideDefaults className="flex w-full flex-col gap-6">
       <p className="flex items-center gap-2.5 text-base font-semibold text-foreground" data-testid="network-state">
@@ -155,9 +156,7 @@ export function NetworkStats() {
       <SettingsSectionCard
         icon={Network}
         title={'Indexer stats'}
-        description={
-          'Your own view of the network, read from the homeservers of the people you follow and built on this device.'
-        }
+        description={'Your own view of the network, read straight from homeservers and built on this device.'}
         wrapChildren={false}
       >
         <Headline

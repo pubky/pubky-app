@@ -3,7 +3,7 @@ import { formatPublicKey } from '@/libs/utils/utils';
 
 const counts = new Intl.NumberFormat('en-US');
 const oneDecimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
-const relative = new Intl.RelativeTimeFormat('en-US', { numeric: 'auto', style: 'short' });
+const relative = new Intl.RelativeTimeFormat('en-US', { numeric: 'auto' });
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;

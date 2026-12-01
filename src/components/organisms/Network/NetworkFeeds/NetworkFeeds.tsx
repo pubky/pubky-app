@@ -1,6 +1,6 @@
 import type { FeedName, FeedStats } from '@/libs/indexer/social';
 import { formatCount } from '../network.format';
-import { NetworkRow } from '../NetworkRow/NetworkRow';
+import { NetworkRow, NetworkRows } from '../NetworkRow/NetworkRow';
 
 const FEED_LABELS: Record<FeedName, string> = {
   me: 'Your posts',
@@ -14,7 +14,7 @@ const FEED_LABELS: Record<FeedName, string> = {
 export function NetworkFeeds({ feeds }: { feeds: readonly FeedStats[] }) {
   const max = Math.max(0, ...feeds.map(({ posts }) => posts ?? 0));
   return (
-    <dl className="flex w-full flex-col gap-4" data-testid="network-feeds">
+    <NetworkRows data-testid="network-feeds">
       {feeds.map(({ feed, posts }) => (
         <NetworkRow
           key={feed}
@@ -24,6 +24,6 @@ export function NetworkFeeds({ feeds }: { feeds: readonly FeedStats[] }) {
           max={max}
         />
       ))}
-    </dl>
+    </NetworkRows>
   );
 }

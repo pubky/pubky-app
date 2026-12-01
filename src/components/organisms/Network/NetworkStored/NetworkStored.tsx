@@ -1,6 +1,6 @@
 import type { RecordCounts } from '@/libs/indexer/social';
 import { formatBytes, formatCount, plural, recordsOf } from '../network.format';
-import { NetworkRow } from '../NetworkRow/NetworkRow';
+import { NetworkRow, NetworkRows } from '../NetworkRow/NetworkRow';
 
 /** Records by kind as a quiet bar list, then what is kept besides them. */
 export function NetworkStored({ totals, leftover }: { totals: RecordCounts; leftover: RecordCounts }) {
@@ -32,13 +32,13 @@ export function NetworkStored({ totals, leftover }: { totals: RecordCounts; left
   ].filter((note): note is string => note !== null);
   return (
     <div className="flex w-full flex-col gap-6" data-testid="network-stored">
-      <dl className="flex w-full flex-col gap-4">
+      <NetworkRows>
         {rows
           .filter(([label, amount]) => amount > 0 || label !== 'Other tags')
           .map(([label, amount]) => (
             <NetworkRow key={label} label={label} value={formatCount(amount)} amount={amount} max={max} />
           ))}
-      </dl>
+      </NetworkRows>
       <ul className="flex w-full flex-col gap-1.5 border-t border-border pt-4">
         {notes.map((note) => (
           <li key={note} className="text-xs font-medium text-muted-foreground">
