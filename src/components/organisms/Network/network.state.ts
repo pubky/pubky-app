@@ -1,5 +1,6 @@
 import { type IndexState, indexState, type MissingUser } from '@/libs/indexer';
 import type { IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
+import { keptDays } from './network.controls';
 import { formatCount, formatRelative, plural } from './network.format';
 
 /** What the work running is reading, in the words a person reads: people, then their posts, then the tags. */
@@ -53,7 +54,7 @@ export function networkSentence(state: IndexState, status: IndexerStatus, nowMs:
     case 'offline':
       return 'Offline. Showing what this device has';
     case 'paused':
-      return 'Paused';
+      return status.held ? 'Paused on this device' : 'Paused';
     case 'error':
       return 'Something failed. Retrying';
   }
@@ -71,7 +72,8 @@ export function summaryFacts(state: IndexState, status: IndexerStatus, nowMs: nu
     facts.push('A lookup relay asks to slow down, so some people wait');
   if (savedRefused(status)) facts.push('Your storage refused this session, so the saved copy waits');
   if (state === 'paused') {
-    facts.push(status.paused ? 'Reading starts again when you resume' : 'Another tab is reading your network');
+    if (status.held) facts.push('Only what you open is read');
+    else facts.push(status.paused ? 'Reading starts again when you resume' : 'Another tab is reading your network');
   }
   // The partial sentence already names the people; another state still lists them.
   if (status.missingUsers > 0 && state !== 'partial') {
@@ -80,7 +82,9 @@ export function summaryFacts(state: IndexState, status: IndexerStatus, nowMs: nu
   if (status.bodiesFailing.length > 0 && !(state === 'partial' && status.missingUsers === 0)) {
     facts.push('Some tags could not load yet');
   }
-  if (state !== 'starting') facts.push(`Older than ${formatCount(status.windowDays)} days loads when you scroll`);
+  if (state !== 'starting') {
+    facts.push(`Older than ${formatCount(Math.floor(keptDays(status, nowMs)))} days loads when you scroll`);
+  }
   const savedAt = status.savedIndex?.lastSavedAt ?? null;
   if (savedAt !== null) facts.push(`Saved to your storage ${formatRelative(savedAt, nowMs)}`);
   return facts.slice(0, 3);

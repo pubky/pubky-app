@@ -7,7 +7,7 @@ export function NetworkSavedCopy({ saved, nowMs }: { saved: SavedIndexStatus | u
   if (saved === undefined) {
     return (
       <p className="text-sm font-medium text-muted-foreground" data-testid="network-saved-copy">
-        {'This account keeps no saved copy.'}
+        {'This device keeps no saved copy.'}
       </p>
     );
   }

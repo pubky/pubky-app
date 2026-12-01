@@ -12,6 +12,7 @@ import {
   RefreshCw,
   ScrollText,
   Server,
+  Settings2,
   SlidersHorizontal,
   UserRoundX,
   UsersRound,
@@ -30,6 +31,7 @@ import { formatBytes, formatCount, plural, postsOf, tagsOf } from '../network.fo
 import { isWorking, networkSentence, stateOf } from '../network.state';
 import { NetworkActivity } from '../NetworkActivity/NetworkActivity';
 import { NetworkAdvanced } from '../NetworkAdvanced/NetworkAdvanced';
+import { NetworkControls } from '../NetworkControls/NetworkControls';
 import { NetworkDepth } from '../NetworkDepth/NetworkDepth';
 import { NetworkFeeds } from '../NetworkFeeds/NetworkFeeds';
 import { type NetworkFigure, NetworkFigures } from '../NetworkFigures/NetworkFigures';
@@ -170,6 +172,7 @@ function Section({
 
 const SECTIONS: readonly NetworkSection[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'controls', label: 'Controls' },
   { id: 'activity', label: 'Activity' },
   { id: 'missing', label: 'Missing' },
   { id: 'depth', label: 'Depth' },
@@ -237,6 +240,14 @@ export function NetworkStats() {
           counting={counting}
           refresh={refresh}
         />
+      </Section>
+      <Section
+        id="controls"
+        icon={Settings2}
+        title={'Controls'}
+        description={'How this device reads your network. Changes apply in every tab of this device.'}
+      >
+        <NetworkControls status={status} stats={stats} deviceBytes={deviceBytes} nowMs={nowMs} />
       </Section>
       <Section
         id="activity"

@@ -1,5 +1,5 @@
 import type { LogEntry } from '@/libs/indexer';
-import { formatCount, formatDuration, plural } from './network.format';
+import { formatBytes, formatCount, formatDuration, plural } from './network.format';
 
 /** The log's filters: what a person looking for one kind of trouble narrows it to. */
 export type LogGroup = 'sync' | 'homeservers' | 'files' | 'saved' | 'tabs';
@@ -89,10 +89,20 @@ export function logLine(entry: LogEntry): LogLine {
       };
     case 'leader':
       return { group: 'tabs', text: entry.leading ? 'This tab started reading' : 'This tab stopped reading' };
+    case 'held':
+      return { group: 'tabs', text: entry.held ? 'Paused: only what you open is read' : 'Resumed' };
     case 'evicted':
       return {
         group: 'sync',
         text: `${plural(entry.scopes, 'stored part', 'stored parts')} no longer needed, removed`,
+      };
+    case 'trimmed':
+      return {
+        group: 'sync',
+        text:
+          entry.keptFromMs === null
+            ? `${formatBytes(entry.bytes)} over the storage limit removed`
+            : `${formatBytes(entry.bytes)} over the storage limit removed, keeping posts since ${new Date(entry.keptFromMs).toLocaleDateString('en-US')}`,
       };
   }
 }

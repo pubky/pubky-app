@@ -33,7 +33,7 @@ export function NetworkProfileNote({ user, className }: NetworkProfileNoteProps)
   if (note === null) return null;
   return (
     <p
-      className={cn('text-xs leading-4 font-medium text-muted-foreground', className)}
+      className={cn('text-base leading-6 font-medium text-secondary-foreground', className)}
       data-testid="network-profile-note"
     >
       {note}

@@ -68,7 +68,14 @@ describe('NetworkSummary', () => {
     summaryOf({
       unresolvedUsers: ['ghost'],
       missingUsers: 6,
-      savedIndex: { appliedFiles: 0, refusedFiles: 0, pendingFiles: 0, lastSavedAt: NOW - 5 * 60_000, error: null },
+      savedIndex: {
+        appliedFiles: 0,
+        refusedFiles: 0,
+        pendingFiles: 0,
+        lastSavedAt: NOW - 5 * 60_000,
+        error: null,
+        knownBytes: 0,
+      },
     });
 
     expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Up to date, 6 people unreachable');
@@ -89,7 +96,7 @@ describe('NetworkSummary', () => {
       packetsUnverifiable: true,
       missingUsers: 4,
       bodiesFailing: ['hs-two-key'],
-      savedIndex: { appliedFiles: 2, refusedFiles: 0, pendingFiles: 0, lastSavedAt: NOW, error: null },
+      savedIndex: { appliedFiles: 2, refusedFiles: 0, pendingFiles: 0, lastSavedAt: NOW, error: null, knownBytes: 0 },
     });
 
     expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Paused');
@@ -110,7 +117,14 @@ describe('NetworkSummary', () => {
         { relay: 'https://a.relay', refusing: false, nextAt: null },
         { relay: 'https://b.relay', refusing: true, nextAt: NOW + 2000 },
       ],
-      savedIndex: { appliedFiles: 0, refusedFiles: 0, pendingFiles: 1, lastSavedAt: null, error: refused },
+      savedIndex: {
+        appliedFiles: 0,
+        refusedFiles: 0,
+        pendingFiles: 1,
+        lastSavedAt: null,
+        error: refused,
+        knownBytes: 0,
+      },
     });
 
     expect(facts()).toEqual([

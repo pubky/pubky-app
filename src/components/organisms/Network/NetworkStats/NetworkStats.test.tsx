@@ -41,6 +41,8 @@ vi.mock('@/controllers/indexer/indexer', () => ({
     getDeviceStorageUsage: vi.fn(() => Promise.resolve(3 * 1024 * 1024)),
     syncLocalIndexNow: vi.fn(),
     retryLocalIndexUsers: vi.fn(),
+    // A visitor's page: no controls.
+    getLocalIndexSettings: vi.fn(() => null),
   },
 }));
 vi.mock('@/organisms/AvatarWithFallback/AvatarWithFallback', () => ({ AvatarWithFallback: () => null }));
@@ -65,6 +67,7 @@ const counts = (overrides: Partial<RecordCounts> = {}): RecordCounts => ({
   older: 0,
   tombstones: 0,
   estimatedBytes: 0,
+  windowedBytes: 0,
   ...overrides,
 });
 
@@ -110,6 +113,7 @@ const STATS: SocialStats = {
       records: counts({ posts: 4, replies: 2, reposts: 1, postTags: 4, userTags: 1, follows: 1, profiles: 2 }),
     },
   ],
+  next: { hop: 2, people: 40, unknown: 0, capped: false },
   persons: [
     person('viewer', 'Viewer', 0, { posts: 1, follows: 2, profiles: 1, estimatedBytes: 600 }),
     person('alice', 'Alice', 1, { posts: 3, replies: 2, postTags: 1, profiles: 1, estimatedBytes: 2500 }),
@@ -241,7 +245,7 @@ describe('NetworkStats', () => {
     render(<NetworkStats />);
     const anchors = () =>
       Array.from(screen.getByTestId('network-section-nav').querySelectorAll('a'), (a) => a.getAttribute('href'));
-    expect(anchors()).toEqual(['#overview', '#activity', '#missing', '#log', '#advanced']);
+    expect(anchors()).toEqual(['#overview', '#controls', '#activity', '#missing', '#log', '#advanced']);
 
     await screen.findByTestId('network-people');
     expect(anchors()).toContain('#homeservers');
@@ -340,7 +344,7 @@ describe('NetworkStats', () => {
   it('says the saved copy is refused for this session', async () => {
     const error = Object.assign(new Error('your storage refused this session (401)'), { name: 'StorageRefusedError' });
     fake.status = statusOf({
-      savedIndex: { appliedFiles: 0, refusedFiles: 0, pendingFiles: 1, lastSavedAt: null, error },
+      savedIndex: { appliedFiles: 0, refusedFiles: 0, pendingFiles: 1, lastSavedAt: null, error, knownBytes: 0 },
     });
     render(<NetworkStats />);
 
