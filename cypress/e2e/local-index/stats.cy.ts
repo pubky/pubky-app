@@ -16,6 +16,9 @@ import {
 
 const SECTIONS = ['Depth', 'What is stored', 'People', 'Homeservers', 'Feeds', 'On demand', 'Saved copy', 'Activity'];
 
+// Above the tallest fixed chrome: the phone's header with its settings tab bar
+const CHROME_HEIGHT = 140;
+
 const VIEWPORTS = [
   // Cypress's Chrome window is 1280 wide; a wider viewport is cut off at its right edge in page screenshots
   { name: 'desktop', width: 1280, height: 900 },
@@ -81,11 +84,13 @@ describe('local index: indexer stats', () => {
       cy.get('[data-testid="network-figures"]').filter(':visible').should('have.length', 1);
       cy.scrollTo('top');
       cy.screenshot(`stats-${name}-page`, { capture: 'fullPage' });
-      cy.contains('h2', 'Indexer stats').closest('.shadow-lg').screenshot(`stats-${name}-headline`);
-      SECTIONS.forEach((title) => {
+      ['Indexer stats', ...SECTIONS].forEach((title) => {
+        const file = title === 'Indexer stats' ? 'headline' : title.toLowerCase().replace(/ /g, '-');
+        // Clear of the fixed header and tab bar, which would cover a section scrolled to the very top
         cy.contains('h2', title)
           .closest('.shadow-lg')
-          .screenshot(`stats-${name}-${title.toLowerCase().replace(/ /g, '-')}`);
+          .scrollIntoView({ offset: { top: -CHROME_HEIGHT, left: 0 } })
+          .screenshot(`stats-${name}-${file}`, { scrollBehavior: false });
       });
     });
   });
