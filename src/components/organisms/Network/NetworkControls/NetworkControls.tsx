@@ -160,6 +160,8 @@ export function NetworkControls({
     IndexerController.updateLocalIndexSettings(patch);
   };
   const run = async (action: () => void | Promise<void>) => {
+    // A clear or a delete changes the settings or the store under the last change's line.
+    setChange(null);
     setBusy(true);
     try {
       await action();

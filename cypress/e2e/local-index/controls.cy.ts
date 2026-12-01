@@ -163,6 +163,7 @@ describe('local index: controls', () => {
     cy.get('[data-testid="network-control-confirm"]').filter(':visible').click();
     cy.get('[role="dialog"]').should('not.exist');
     cy.get('#network-control-saved-switch').filter(':visible').should('have.attr', 'data-state', 'unchecked');
+    cy.get('[data-testid="network-controls-status"]').should('not.exist');
 
     // Clear: asked first, then the store is read again from the start and holds the same network
     cy.get('[data-testid="network-control-clear-button"]').filter(':visible').click();
