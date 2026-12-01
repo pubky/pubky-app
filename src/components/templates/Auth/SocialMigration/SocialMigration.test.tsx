@@ -147,8 +147,8 @@ describe('SocialMigration', () => {
   it('explains what will be copied and lets the account sign out without starting the update', () => {
     setStore({ stage: 'confirm' });
     render(<SocialMigration />);
-    expect(screen.getByRole('heading', { name: 'Ready to update your account?' })).toBeInTheDocument();
-    expect(screen.getByText('We’ll copy your posts, tags, follows, and media to the new format.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ready to update your account.' })).toBeInTheDocument();
+    expect(screen.getByText('We’ll automatically transfer your posts, tags, follows, and media.')).toBeInTheDocument();
     const instructions = screen.getByText(/This process may take a few minutes, or longer if you have lots of media/);
     expect(instructions).toHaveTextContent('Keep this tab open and stay connected until it’s done.');
     expect(screen.queryByTestId('progress')).not.toBeInTheDocument();
@@ -204,9 +204,9 @@ describe('SocialMigration', () => {
       </React.StrictMode>,
     );
     expect(mocks.logout).toHaveBeenCalledOnce();
-    expect(screen.getByRole('heading', { name: 'Sign in again to update your account' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Update your account.' })).toBeInTheDocument();
     expect(
-      screen.getByText('Sign in again to give Pubky the permissions it needs. We’ll ask before starting a new update.'),
+      screen.getByText('Sign in again to approve updated permissions. Then start the automatic account update.'),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Sign in again' }));
     expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/sign-in');
@@ -215,7 +215,7 @@ describe('SocialMigration', () => {
 
     heldAccount();
     act(() => setStore({ stage: 'confirm' }));
-    expect(screen.getByRole('heading', { name: 'Ready to update your account?' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ready to update your account.' })).toBeInTheDocument();
     expect(mocks.confirm).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Start update' }));
     expect(mocks.confirm).toHaveBeenCalledOnce();
@@ -267,7 +267,7 @@ describe('SocialMigration', () => {
     signedOut();
     writeSocialMigrationSignedOutNotice({ reason: 'missing-scopes' });
     render(<SocialMigration />);
-    expect(screen.getByRole('heading', { name: 'Sign in again to update your account' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Update your account.' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: button }));
     expect(sessionStorage.getItem('social-migration:signed-out')).toBeNull();
     expect(mocks.push).toHaveBeenCalledExactlyOnceWith(destination);
@@ -296,10 +296,7 @@ describe('SocialMigration', () => {
   });
 
   it.each([
-    [
-      'missing-scopes',
-      /Your previous sign-in didn’t grant the permissions Pubky needs\. Sign in again to approve them\./,
-    ],
+    ['missing-scopes', 'Sign in again to approve updated permissions. Then start the automatic account update.'],
     ['session-expired', /Your session ended during the update/],
   ] as const)('explains a %s sign-out from the notice after the stores were reset', (reason, copy) => {
     signedOut();
@@ -507,7 +504,7 @@ describe('SocialMigration', () => {
     await waitFor(() => expect(mocks.logout).toHaveBeenCalledTimes(2));
     rerender(<SocialMigration />);
     expect(screen.queryByRole('heading', { name: "We couldn't sign you out yet" })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Sign in again to update your account' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Update your account.' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in again' })).toBeInTheDocument();
   });
 

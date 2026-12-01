@@ -47,12 +47,11 @@ import type {
 const NAV_CLASSNAME = 'pb-0 lg:pb-6';
 
 const UPDATE_TITLE = 'Your account needs an update';
+const SIGN_IN_TO_UPDATE_COPY = 'Sign in again to approve updated permissions. Then start the automatic account update.';
 
 const SIGNED_OUT_COPY: Record<SocialMigrationSignedOutNotice['reason'], string> = {
-  'pre-migration-grant':
-    'Sign in again to give Pubky the permissions it needs. We’ll ask before starting a new update.',
-  'missing-scopes':
-    'Your previous sign-in didn’t grant the permissions Pubky needs. Sign in again to approve them. We’ll ask before starting a new update.',
+  'pre-migration-grant': SIGN_IN_TO_UPDATE_COPY,
+  'missing-scopes': SIGN_IN_TO_UPDATE_COPY,
   'session-expired': 'Your session ended during the update. Sign in to continue where it stopped.',
 };
 
@@ -308,7 +307,7 @@ export function SocialMigration() {
           title={
             needsPermissions ? (
               <>
-                Sign in again to update <span className="text-brand">your account</span>
+                Update <span className="text-brand">your account.</span>
               </>
             ) : (
               UPDATE_TITLE
@@ -349,10 +348,10 @@ export function SocialMigration() {
         <Screen
           title={
             <>
-              Ready to update <span className="text-brand">your account?</span>
+              Ready to update <span className="text-brand">your account.</span>
             </>
           }
-          subtitle="We’ll copy your posts, tags, follows, and media to the new format."
+          subtitle="We’ll automatically transfer your posts, tags, follows, and media."
         >
           <UpdateCard src="/images/account-update-transfer.webp">
             <Typography size="sm" className="text-muted-foreground">

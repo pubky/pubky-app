@@ -107,7 +107,7 @@ const SCENARIOS: Record<string, Scenario> = {
     account: 'backup',
     heading: 'Back up your key before continuing',
   },
-  'reauth-signed-out': { stage: 'idle', account: 'signed-out', heading: 'Sign in again to update your account' },
+  'reauth-signed-out': { stage: 'idle', account: 'signed-out', heading: 'Update your account.' },
   'restore-reauth-required': {
     stage: 'idle',
     restoreStatus: 'reauth-required',
@@ -118,7 +118,7 @@ const SCENARIOS: Record<string, Scenario> = {
     restoreStatus: 'temporary-error',
     heading: "We couldn't reach your homeserver",
   },
-  confirm: { stage: 'confirm', heading: 'Ready to update your account?' },
+  confirm: { stage: 'confirm', heading: 'Ready to update your account.' },
   waiting: { stage: 'waiting-for-tab', heading: 'Another tab is updating your account' },
   checking: { stage: 'running', progress: { phase: 'probe', done: 0, total: 0 }, heading: 'Checking your account' },
   running: { stage: 'running', heading: 'Updating your account' },
