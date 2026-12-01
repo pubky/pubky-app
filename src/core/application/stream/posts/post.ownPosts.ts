@@ -3,13 +3,13 @@ import { getMaxStreamTags } from '@/libs/runtime-config/runtime-config';
 import { canonicalizeTagLabel, isPostDeleted } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
 import { PostDetailsModel } from '@/models/post/details/postDetails';
+import type { PostDetailsModelSchema } from '@/models/post/details/postDetails.schema';
 import { PostRelationshipsModel } from '@/models/post/relationships/postRelationships';
 import { PostTagsModel } from '@/models/post/tags/postTags';
 import type { PostStreamId } from '@/models/stream/post/postStream.types';
 import { PostStreamModel } from '@/models/stream/post/tables/postStream';
 import { StreamSorting } from '@/services/nexus/nexus.types';
 import { StreamSource } from '@/services/nexus/stream/posts/postStream.types';
-import { postBelongsToStream } from '@/stores/home/home.utils';
 
 /**
  * Reach feeds whose Nexus results leave out the viewer's own posts but that should show them
@@ -28,12 +28,14 @@ export function isOwnPostsMergeStream(streamId: string): boolean {
   return sorting === StreamSorting.TIMELINE && OWN_POSTS_REACH_SOURCES.has(source);
 }
 
-type TMergeOwnPostsParams = {
+export type TMergeOwnPostsParams = {
   streamId: PostStreamId;
   viewerId: Pubky;
   pageIds: string[];
   visiblePostIds?: string[];
   reachedEnd?: boolean;
+  /** The feed's kind gate, supplied by the caller (`postBelongsToStream`). */
+  belongsToStream: (details: PostDetailsModelSchema) => boolean;
 };
 
 /**
@@ -49,6 +51,7 @@ export async function mergeOwnPosts({
   pageIds,
   visiblePostIds = [],
   reachedEnd = false,
+  belongsToStream,
 }: TMergeOwnPostsParams): Promise<string[]> {
   try {
     const ownRow = await PostStreamModel.findById(`author:${viewerId}` as PostStreamId);
@@ -83,7 +86,7 @@ export async function mergeOwnPosts({
       .map((id, i) => ({ id, details: ownDetails[i], replied: ownRelationships[i]?.replied, tagRow: ownTags[i] }))
       .filter(({ details, replied, tagRow }) => {
         if (!details || isPostDeleted(details) || (replied !== null && replied !== undefined)) return false;
-        if (!postBelongsToStream(details, streamId)) return false;
+        if (!belongsToStream(details)) return false;
         if (tags.length > 0 && !tagRow?.tags.some((tag) => tags.includes(canonicalizeTagLabel(tag.label)))) {
           return false;
         }

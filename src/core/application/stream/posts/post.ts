@@ -59,6 +59,7 @@ import { breakDownStreamId, createPostStreamParams } from '@/services/nexus/stre
 import { NexusUserStreamService } from '@/services/nexus/stream/users/userStream';
 import { MuteFilter } from './muting/mute-filter';
 import { postStreamQueue } from './muting/post-stream-queue';
+import { mergeOwnPosts, type TMergeOwnPostsParams } from './post.ownPosts';
 
 export class PostStreamApplication {
   private constructor() {}
@@ -201,6 +202,11 @@ export class PostStreamApplication {
    * @param streamId - The ID of the stream
    * @returns The cached stream or null if not found
    */
+  /** Merge the viewer's locally known own posts into a reach feed page (#2733). */
+  static async mergeOwnPosts(params: TMergeOwnPostsParams): Promise<string[]> {
+    return mergeOwnPosts(params);
+  }
+
   static async getLocalStream({ streamId }: TStreamIdParams): Promise<TStreamResult | null> {
     return await LocalStreamPostsService.read({ streamId });
   }
