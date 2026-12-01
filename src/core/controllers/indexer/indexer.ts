@@ -1,8 +1,9 @@
 import { IndexerApplication } from '@/application/indexer/indexer';
+import type { HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
 import type { SocialStats } from '@/libs/indexer/social';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
-import type { IndexerStatus } from '@/services/indexer/indexer.types';
+import type { IndexerDiagnostics, IndexerStatus } from '@/services/indexer/indexer.types';
 
 /** Entry point of the local index's lifecycle for `IndexerCoordinator`, and of its status for the UI. */
 export class IndexerController {
@@ -37,6 +38,36 @@ export class IndexerController {
   /** Calls `listener` after each change of what the local index holds. */
   static subscribeLocalIndexChanges(listener: () => void): () => void {
     return IndexerApplication.subscribeChanges(listener);
+  }
+
+  /** Calls `listener` with each event the local index of this tab logs. */
+  static subscribeLocalIndexLog(listener: (entry: LogEntry) => void): () => void {
+    return IndexerApplication.subscribeLog(listener);
+  }
+
+  /** This tab's local index events, oldest first. */
+  static getLocalIndexLog(): LogEntry[] {
+    return IndexerApplication.getLog();
+  }
+
+  /** What this tab's crawls learned of each homeserver this session. */
+  static getLocalIndexHomeservers(): HomeserverFacts[] {
+    return IndexerApplication.getHomeservers();
+  }
+
+  /** The people of the last sync nothing could be read of, with why. */
+  static getLocalIndexMissing(): MissingUser[] {
+    return IndexerApplication.getMissing();
+  }
+
+  /** Status, homeservers, missing people, log and a stats summary, as JSON; `null` when this tab runs none. */
+  static async getLocalIndexDiagnostics(): Promise<IndexerDiagnostics | null> {
+    return IndexerApplication.getDiagnostics();
+  }
+
+  /** Reads these people again now, past any backoff; never waited on, never throws, the status shows how it went. */
+  static retryLocalIndexUsers(users: readonly string[]): void {
+    void IndexerApplication.retry(users).catch((error: unknown) => Logger.debug('Local index retry ended', { error }));
   }
 
   /** What the local index's store holds, counted now; `null` when this tab runs none. */

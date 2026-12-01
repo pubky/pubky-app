@@ -1,4 +1,5 @@
 import type { RuntimeStatus } from '@/libs/indexer';
+import type { SocialDiagnostics } from '@/libs/indexer/social';
 
 /** The local index's status, with what this browser lacks to run it. */
 export type IndexerStatus = RuntimeStatus & {
@@ -7,4 +8,9 @@ export type IndexerStatus = RuntimeStatus & {
    * fails: users are read only where a saved index placed them. No relay failing looks like this.
    */
   packetsUnverifiable: boolean;
+};
+
+/** What a bug report about the local index carries: the indexer's own diagnostics and this build's. */
+export type IndexerDiagnostics = SocialDiagnostics & {
+  app: { version: string; packetsUnverifiable: boolean; userAgent: string | null };
 };

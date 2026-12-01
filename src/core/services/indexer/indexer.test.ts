@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '@/database/franky/franky';
-import { type BrowserCoordination, createBrowserCoordination, createIdbStore, storeName } from '@/libs/indexer';
+import {
+  type BrowserCoordination,
+  createBrowserCoordination,
+  createIdbStore,
+  type LogEntry,
+  storeName,
+} from '@/libs/indexer';
 import { createSocialIndexer, type SocialChange } from '@/libs/indexer/social';
 import { legacySocialTree } from '@/libs/indexer/social/legacy';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
@@ -23,6 +29,7 @@ const fakes = vi.hoisted(() => ({
     stats: ReturnType<typeof vi.fn>;
     change: (change: SocialChange) => void;
     report: (status: { state: string }) => void;
+    logged: (entry: LogEntry) => void;
   }>,
   writeListeners: new Set<(path: string) => void>(),
   stores: [] as Array<{ name: string; close: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn> }>,
@@ -43,6 +50,7 @@ vi.mock('@/libs/indexer/social', async (importOriginal) => ({
   createSocialIndexer: vi.fn(() => {
     const listeners = new Set<(change: SocialChange) => void>();
     const statusListeners = new Set<(status: { state: string }) => void>();
+    const logListeners = new Set<(entry: LogEntry) => void>();
     const indexer = {
       start: vi.fn(),
       stop: vi.fn(),
@@ -68,6 +76,14 @@ vi.mock('@/libs/indexer/social', async (importOriginal) => ({
       report: (status: { state: string }) => {
         for (const listener of statusListeners) listener(status);
       },
+      onLog: (listener: (entry: LogEntry) => void) => {
+        logListeners.add(listener);
+        return () => logListeners.delete(listener);
+      },
+      logged: (entry: LogEntry) => {
+        for (const listener of logListeners) listener(entry);
+      },
+      diagnostics: vi.fn().mockResolvedValue({ log: [], stats: null }),
     };
     fakes.indexers.push(indexer);
     return indexer;
@@ -315,6 +331,31 @@ describe('IndexerService', () => {
 
     expect(close).toHaveBeenCalledOnce();
     expect(fakes.indexers[0].stop.mock.invocationCallOrder[0]).toBeLessThan(close.mock.invocationCallOrder[0]);
+  });
+
+  it('passes on the running index’s log entries, and none once it stops', () => {
+    const listener = vi.fn();
+    const unsubscribe = IndexerService.subscribeLog(listener);
+    IndexerService.start(ALICE);
+    const entry: LogEntry = { kind: 'leader', leading: true, seq: 0, at: 1 };
+
+    fakes.indexers[0].logged(entry);
+    IndexerService.stop();
+    fakes.indexers[0].logged(entry);
+    unsubscribe();
+
+    expect(listener).toHaveBeenCalledExactlyOnceWith(entry);
+  });
+
+  it('adds this build’s version and whether it verifies packets to the diagnostics', async () => {
+    expect(await IndexerService.diagnostics()).toBeNull();
+    IndexerService.start(ALICE);
+
+    expect(await IndexerService.diagnostics()).toMatchObject({
+      log: [],
+      stats: null,
+      app: { version: expect.any(String), packetsUnverifiable: false },
+    });
   });
 
   it('reports the running index’s status, the same object until it changes, and none once it stops', () => {

@@ -23,6 +23,7 @@ import { authInitialState } from '@/stores/auth/auth.types';
 import { useFeedOptimisticStore } from '@/stores/feedOptimistic/feedOptimistic.store';
 import { buildFeedKey } from '@/stores/feedOptimistic/feedOptimistic.types';
 import { LAYOUT } from '@/stores/home/home.types';
+import { runtimeStatusOf } from '@/test-utils/indexer';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { useTimelineFeedContext } from '../TimelineFeed/TimelineFeedContext';
 import { TimelineFeedWithStream } from './TimelineFeedContent';
@@ -1354,28 +1355,8 @@ describe('Visual layout variants', () => {
   });
 
   describe('under the local index', () => {
-    const pendingStatus = (firstSyncPending: boolean): RuntimeStatus => ({
-      state: firstSyncPending ? 'syncing' : 'idle',
-      seed: 'viewer-pubky',
-      lastSyncAt: null,
-      lastError: null,
-      stats: {
-        usersPerHop: [1],
-        homeserversSeen: 1,
-        homeserversFailed: 0,
-        lookups: 1,
-        streamRequests: 1,
-        bodyRequests: 0,
-        events: 0,
-      },
-      firstSyncPending,
-      bodiesPending: false,
-      bodiesFailing: [],
-      failedHomeservers: [],
-      unresolvedUsers: [],
-      syncFailed: false,
-      asOf: null,
-    });
+    const pendingStatus = (firstSyncPending: boolean): RuntimeStatus =>
+      runtimeStatusOf({ state: firstSyncPending ? 'syncing' : 'idle', firstSyncPending });
     const setSources = (sources: string) => {
       process.env.PUBKY_RUNTIME_INDEXER_SOURCES = sources;
       resetRuntimeConfigForTests();

@@ -4,7 +4,7 @@ import type { Pubky } from '@/models/models.types';
 import { IndexerController } from './indexer';
 
 vi.mock('@/application/indexer/indexer', () => ({
-  IndexerApplication: { clear: vi.fn(), refresh: vi.fn() },
+  IndexerApplication: { clear: vi.fn(), refresh: vi.fn(), retry: vi.fn() },
 }));
 
 const ALICE = 'alice-pubky' as Pubky;
@@ -34,5 +34,16 @@ describe('IndexerController.syncLocalIndexNow', () => {
     await Promise.resolve();
 
     expect(IndexerApplication.refresh).toHaveBeenCalledOnce();
+  });
+});
+
+describe('IndexerController.retryLocalIndexUsers', () => {
+  it('reads the people again without waiting, and swallows a failure', async () => {
+    vi.mocked(IndexerApplication.retry).mockRejectedValueOnce(new DOMException('aborted', 'AbortError'));
+
+    expect(IndexerController.retryLocalIndexUsers(['bob-pubky'])).toBeUndefined();
+    await Promise.resolve();
+
+    expect(IndexerApplication.retry).toHaveBeenCalledExactlyOnceWith(['bob-pubky']);
   });
 });

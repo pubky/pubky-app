@@ -1,13 +1,17 @@
 import { liveQuery } from 'dexie';
 import { INDEXER_DATABASE_PREFIX } from '@/config/indexer';
 import { LOCAL_MEDIA_MAX_BYTES, LOCAL_MEDIA_READ_TIMEOUT_MS } from '@/config/pwa';
+import { Env } from '@/libs/env/env';
 import {
   browserApis,
   type BrowserCoordination,
   createBrowserCoordination,
   createIdbStore,
   createMemoryStore,
+  type HomeserverFacts,
   type IndexStore,
+  type LogEntry,
+  type MissingUser,
   type RuntimeStatus,
   storeName,
 } from '@/libs/indexer';
@@ -31,7 +35,7 @@ import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import { clearLocalMedia, serveLocalMedia } from './indexer.media';
 import { canVerifyPackets } from './indexer.pkarr';
 import { createIndexerTransport } from './indexer.transport';
-import type { IndexerStatus } from './indexer.types';
+import type { IndexerDiagnostics, IndexerStatus } from './indexer.types';
 
 const databaseName = (owner: Pubky) => storeName(INDEXER_DATABASE_PREFIX, owner);
 
@@ -107,6 +111,8 @@ export class IndexerService {
 
   private static readonly changeListeners = new Set<() => void>();
 
+  private static readonly logListeners = new Set<(entry: LogEntry) => void>();
+
   private static publishStatus(status: RuntimeStatus | null): void {
     this.latestStatus =
       status === null ? null : { ...status, packetsUnverifiable: this.running?.packetsUnverifiable ?? false };
@@ -162,6 +168,9 @@ export class IndexerService {
     const stopAnnouncing = indexer.onChange(() => {
       for (const listener of this.changeListeners) listener();
     });
+    const stopLogging = indexer.onLog((entry) => {
+      for (const listener of this.logListeners) listener(entry);
+    });
     const startedAt = Date.now();
     if (owner !== null) markPhase('local index started');
     indexer.start(owner);
@@ -190,6 +199,7 @@ export class IndexerService {
         stopServingMedia();
         stopReporting();
         stopAnnouncing();
+        stopLogging();
       },
       packetsUnverifiable: false,
     };
@@ -234,6 +244,47 @@ export class IndexerService {
     return () => {
       this.changeListeners.delete(listener);
     };
+  }
+
+  /** Calls `listener` with each event the running index logs. */
+  static subscribeLog(listener: (entry: LogEntry) => void): () => void {
+    this.logListeners.add(listener);
+    return () => {
+      this.logListeners.delete(listener);
+    };
+  }
+
+  /** This tab's index events, oldest first; empty when it runs none. */
+  static log(): LogEntry[] {
+    return this.running?.indexer.log() ?? [];
+  }
+
+  static homeservers(): HomeserverFacts[] {
+    return this.running?.indexer.homeservers() ?? [];
+  }
+
+  static missing(): MissingUser[] {
+    return this.running?.indexer.missing() ?? [];
+  }
+
+  /** Everything a bug report needs, as JSON; `null` when this tab runs no index. */
+  static async diagnostics(): Promise<IndexerDiagnostics | null> {
+    const running = this.running;
+    if (running === null) return null;
+    const diagnostics = await running.indexer.diagnostics();
+    return {
+      ...diagnostics,
+      app: {
+        version: Env.NEXT_PUBLIC_APP_VERSION,
+        packetsUnverifiable: running.packetsUnverifiable,
+        userAgent: typeof navigator === 'undefined' ? null : navigator.userAgent,
+      },
+    };
+  }
+
+  /** Reads these users again now, past their homeservers' backoff; settles at once when none runs. */
+  static async retry(users: readonly string[]): Promise<void> {
+    await this.running?.indexer.retry(users);
   }
 
   /** What the running index's store holds, counted now; `null` when this tab runs none. */

@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import type { RuntimeStatus } from '@/libs/indexer';
+import { runtimeStatusOf } from '@/test-utils/indexer';
 import { selectFirstSyncPending, useLocalIndexStatus } from './useLocalIndexStatus';
 
 const fake = vi.hoisted(() => ({
@@ -19,29 +20,8 @@ vi.mock('@/controllers/indexer/indexer', () => ({
   },
 }));
 
-const statusOf = (overrides: Partial<RuntimeStatus> = {}): RuntimeStatus => ({
-  state: 'syncing',
-  seed: 'alice-pubky',
-  lastSyncAt: null,
-  lastError: null,
-  stats: {
-    usersPerHop: [1],
-    homeserversSeen: 1,
-    homeserversFailed: 0,
-    lookups: 1,
-    streamRequests: 1,
-    bodyRequests: 0,
-    events: 3,
-  },
-  firstSyncPending: true,
-  bodiesPending: false,
-  bodiesFailing: [],
-  failedHomeservers: [],
-  unresolvedUsers: [],
-  syncFailed: false,
-  asOf: null,
-  ...overrides,
-});
+const statusOf = (overrides: Partial<RuntimeStatus> = {}): RuntimeStatus =>
+  runtimeStatusOf({ state: 'syncing', seed: 'alice-pubky', firstSyncPending: true, ...overrides });
 
 function report(status: RuntimeStatus | null) {
   fake.status = status;
