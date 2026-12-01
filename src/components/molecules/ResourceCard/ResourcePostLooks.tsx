@@ -539,7 +539,8 @@ export function PostContentWarning({
  */
 export function XPostLook({ post, isLarge, renderPostEmbed, siteName }: PostLookProps) {
   const counts = post.counts;
-  const action = 'flex h-8 items-center gap-1 text-[14px] leading-4 font-bold text-muted-foreground hover:underline';
+  const action =
+    'flex h-8 items-center gap-2.5 text-[14px] leading-4 font-bold text-muted-foreground hover:underline @max-[399px]:gap-2';
   return (
     <Container
       overrideDefaults
@@ -609,9 +610,19 @@ export function XPostLook({ post, isLarge, renderPostEmbed, siteName }: PostLook
           <Container overrideDefaults className="flex min-w-0 flex-col p-3">
             <Container overrideDefaults className="flex min-w-0 items-center gap-1 text-[15px] leading-5">
               <PostAvatar post={post.quoted} className="size-5 text-[10px]" />
-              <span className="truncate font-bold">{post.quoted.authorName ?? post.quoted.handle}</span>
-              {post.quoted.verified && <XVerified type={post.quoted.verifiedType} />}
-              {post.quoted.handle && <span className="truncate text-muted-foreground">@{post.quoted.handle}</span>}
+              {/* As X: the handle gives way first; the name (its mark right after it) only when it alone is too long. */}
+              <span className="flex min-w-0 flex-1 items-center gap-1">
+                <span
+                  className="flex max-w-full min-w-0 shrink-0 items-center"
+                  data-testid="resource-card-post-quoted-name"
+                >
+                  <span className="truncate font-bold">{post.quoted.authorName ?? post.quoted.handle}</span>
+                  {post.quoted.verified && <XVerified type={post.quoted.verifiedType} />}
+                </span>
+                {post.quoted.handle && (
+                  <span className="min-w-0 truncate text-muted-foreground">@{post.quoted.handle}</span>
+                )}
+              </span>
             </Container>
             <PostText post={post.quoted} className="mt-1 text-[15px] leading-5" />
           </Container>
@@ -647,7 +658,7 @@ export function XPostLook({ post, isLarge, renderPostEmbed, siteName }: PostLook
       <Container
         overrideDefaults
         data-resource-controls
-        className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-6 border-t border-input pt-1"
+        className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-6.5 border-t border-input pt-1 @max-[399px]:gap-x-5.5"
       >
         <Link
           href={post.url}

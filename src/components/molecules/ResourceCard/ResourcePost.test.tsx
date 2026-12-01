@@ -420,6 +420,39 @@ describe('ResourcePost', () => {
     expect(screen.getByTestId('resource-card-post-watch')).toHaveTextContent('Watch on Mastodon');
   });
 
+  it.each([
+    [1080, 1200, 0.9],
+    [1080, 1350, 0.8],
+    [1080, 2400, 0.8],
+    [2000, 800, 1.91],
+    [1080, 1080, 1],
+    [null, null, 1],
+  ])(
+    'draws an Instagram photo of %s by %s in its own shape, between 4:5 and 1.91:1, square when its size is not known',
+    (width, height, ratio) => {
+      const photo = { kind: 'photo' as const, src: '/api/image?src=ig', alt: null, width, height, videoUrl: null };
+      render(<ResourcePost post={post({ network: 'instagram', media: [photo] })} href="/r" />);
+
+      expect(screen.getByTestId('resource-card-post-media')).toHaveStyle({ aspectRatio: String(ratio) });
+    },
+  );
+
+  it('keeps a quoted X post’s name and its mark whole and lets the handle give way first, as X does', () => {
+    render(
+      <ResourcePost
+        post={post({ quoted: post({ text: 'the quoted one', authorName: 'Sawyer Merritt', quoted: null }) })}
+        href="/r"
+      />,
+    );
+
+    const name = screen.getByTestId('resource-card-post-quoted-name');
+    const handle = within(screen.getByTestId('resource-card-post-quoted')).getByText('@someone');
+    expect(name).toHaveClass('shrink-0', 'max-w-full');
+    expect(name.lastElementChild).toHaveAttribute('aria-label', 'Verified account');
+    expect(name).not.toContainElement(handle);
+    expect(handle).toHaveClass('min-w-0', 'truncate');
+  });
+
   it('draws a quoted X post in its own box', () => {
     render(
       <ResourcePost
