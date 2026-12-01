@@ -114,7 +114,7 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   `state`, `firstSyncPending` and `bodiesPending`, each of which ends. During a first read an empty Home shows the
   read's stages with the crawl's own counts (`NetworkFirstRun`); posts show as the read proves them: the stream
   coordinator polls the head after the index changes (at most every 3 s) and Home shows newer posts without the button
-  while the reader is at the top, and a feed that ended asks again below its last post (`resume`, a read with no
+  while the reader is at the top, during a first read or while it holds less than a page, and a feed that ended asks again below its last post (`resume`, a read with no
   loading state) and says more posts arrive instead of the end. Once the read ends it asks once more, and the end
   says whether every member's posts are loaded back to their first or offers to load older ones. A post's empty tag
   row shows a placeholder while tags may still grow (`tagsMayGrow`: a first read, or a fill running or due); no

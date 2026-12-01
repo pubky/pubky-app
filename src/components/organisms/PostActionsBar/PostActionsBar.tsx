@@ -98,7 +98,7 @@ export function PostActionsBar({
               // A digit's width, so the button keeps its size when the count lands
               <span
                 aria-hidden="true"
-                className={cn(countClassName, 'animate-pulse rounded-sm bg-muted text-transparent')}
+                className={cn(countClassName, 'animate-pulse rounded-sm bg-foreground/20 text-transparent')}
                 data-testid="post-tag-count-arriving"
               >
                 {'0'}

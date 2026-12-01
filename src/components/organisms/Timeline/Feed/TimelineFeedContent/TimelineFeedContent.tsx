@@ -5,7 +5,7 @@ import { MuteFilter } from '@/application/stream/posts/muting/mute-filter';
 import { Container } from '@/atoms/Container/Container';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
 import { CONTENT_AREA_STACK_CLASS } from '@/config/layoutClasses';
-import { hasLocalIndexSource, hasNexusSource, NEXUS_STREAM_MAX_LIMIT } from '@/config/nexus';
+import { hasLocalIndexSource, hasNexusSource, NEXUS_POSTS_PER_PAGE, NEXUS_STREAM_MAX_LIMIT } from '@/config/nexus';
 import { COLLECTION_ITEMS_MAX_COUNT } from '@/config/posts';
 import { useApplyPendingFeedInsert } from '@/hooks/useApplyPendingFeedInsert/useApplyPendingFeedInsert';
 import { useCollectionStreamMembership } from '@/hooks/useCollectionStreamMembership/useCollectionStreamMembership';
@@ -58,9 +58,6 @@ const NETWORK_FEED_VARIANTS: ReadonlySet<TimelineFeedProps['variant']> = new Set
   TIMELINE_FEED_VARIANT.HOT,
   TIMELINE_FEED_VARIANT.SEARCH,
 ]);
-
-/** How long after a first read Home still shows new posts without the button: the poll its end starts lands in it. */
-const FIRST_READ_SHOW_MS = 15_000;
 
 // A spec-max collection needs ceil(100 / 50) = 2 eager pages after the
 // initial load; +1 round of headroom for a trailing empty/filtered page.
@@ -270,19 +267,11 @@ function TimelineFeedContent({
     atEnd: !hasMore && !feedDisplayLoading && !loadingMore,
   });
   const arriving = localEnd?.kind === 'arriving';
-  // Newer posts than the first page arrive too during a first read: Home shows them as they do, and those the poll at
-  // its end finds.
+  // Newer posts than the first page arrive too while the local index reads. Home shows them without the button while a
+  // first read runs, and while it holds less than a page: then a new post hides nothing the reader was looking at.
   const firstRead = useLocalIndexFirstRead();
-  const [afterFirstRead, setAfterFirstRead] = useState(false);
-  const firstReadRef = useRef(firstRead);
-  useEffect(() => {
-    const was = firstReadRef.current;
-    firstReadRef.current = firstRead;
-    if (!was || firstRead) return undefined;
-    setAfterFirstRead(true);
-    const timer = setTimeout(() => setAfterFirstRead(false), FIRST_READ_SHOW_MS);
-    return () => clearTimeout(timer);
-  }, [firstRead]);
+  const autoShowNewPosts =
+    isHomeFeed && hasLocalIndexSource() && (firstRead || rawPostIds.length < NEXUS_POSTS_PER_PAGE);
   const { resume } = stream;
   useResumeWhileFirstRead(arriving, resume);
   const arrivingRef = useRef(arriving);
@@ -407,7 +396,7 @@ function TimelineFeedContent({
             mutedUsersLoading={mutedUsersLoading}
             loading={displayLoading}
             prependPosts={prependPosts}
-            autoShow={isHomeFeed && (firstRead || afterFirstRead)}
+            autoShow={autoShowNewPosts}
           />
           {isCardsActive ? (
             <TimelineCardsPosts
