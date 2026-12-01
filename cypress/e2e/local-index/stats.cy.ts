@@ -88,10 +88,10 @@ describe('local index: indexer stats', () => {
       cy.viewport(width, height);
       cy.contains('h2', 'Indexer stats', FIRST_SYNC_TIMEOUT).filter(':visible').should('have.length', 1);
       cy.get('[data-testid="network-figures"]').filter(':visible').should('have.length', 1);
+      // A stitched page or a section scrolled to the top would show the fixed header and tab bar over it
+      setFixedChromeHidden(true);
       cy.scrollTo('top');
       cy.screenshot(`stats-${name}-page`, { capture: 'fullPage' });
-      // A section screenshot scrolls it to the top, under the fixed header and tab bar: hide them meanwhile
-      setFixedChromeHidden(true);
       ['Indexer stats', ...SECTIONS].forEach((title) => {
         const file = title === 'Indexer stats' ? 'headline' : title.toLowerCase().replace(/ /g, '-');
         cy.contains('h2', title).closest('.shadow-lg').screenshot(`stats-${name}-${file}`);
