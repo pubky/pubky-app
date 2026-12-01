@@ -1,3 +1,4 @@
+import type { SocialStats } from '@/libs/indexer/social';
 import type { Pubky } from '@/models/models.types';
 import { IndexerService } from '@/services/indexer/indexer';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
@@ -29,6 +30,18 @@ export class IndexerApplication {
 
   static subscribeStatus(listener: () => void): () => void {
     return IndexerService.subscribeStatus(listener);
+  }
+
+  static subscribeChanges(listener: () => void): () => void {
+    return IndexerService.subscribeChanges(listener);
+  }
+
+  static async getStats(): Promise<SocialStats | null> {
+    return IndexerService.stats();
+  }
+
+  static async getDeviceUsage(): Promise<number | null> {
+    return IndexerService.deviceUsage();
   }
 
   static async refresh(): Promise<void> {

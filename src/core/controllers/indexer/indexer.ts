@@ -1,4 +1,5 @@
 import { IndexerApplication } from '@/application/indexer/indexer';
+import type { SocialStats } from '@/libs/indexer/social';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
@@ -31,6 +32,21 @@ export class IndexerController {
 
   static subscribeLocalIndexStatus(listener: () => void): () => void {
     return IndexerApplication.subscribeStatus(listener);
+  }
+
+  /** Calls `listener` after each change of what the local index holds. */
+  static subscribeLocalIndexChanges(listener: () => void): () => void {
+    return IndexerApplication.subscribeChanges(listener);
+  }
+
+  /** What the local index's store holds, counted now; `null` when this tab runs none. */
+  static async getLocalIndexStats(): Promise<SocialStats | null> {
+    return IndexerApplication.getStats();
+  }
+
+  /** Bytes this site stores on the device, from the browser's estimate; `null` where it gives none. */
+  static async getDeviceStorageUsage(): Promise<number | null> {
+    return IndexerApplication.getDeviceUsage();
   }
 
   /** Syncs the local index now; never waited on, never throws, the status shows how it went. */

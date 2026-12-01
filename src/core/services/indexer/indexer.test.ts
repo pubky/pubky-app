@@ -20,6 +20,7 @@ const fakes = vi.hoisted(() => ({
     stop: ReturnType<typeof vi.fn>;
     refresh: ReturnType<typeof vi.fn>;
     setExcluded: ReturnType<typeof vi.fn>;
+    stats: ReturnType<typeof vi.fn>;
     change: (change: SocialChange) => void;
     report: (status: { state: string }) => void;
   }>,
@@ -49,6 +50,7 @@ vi.mock('@/libs/indexer/social', async (importOriginal) => ({
       resume: vi.fn(),
       refresh: vi.fn().mockResolvedValue(undefined),
       setExcluded: vi.fn(),
+      stats: vi.fn().mockResolvedValue({ people: 3 }),
       ready: () => Promise.resolve(),
       whenSynced: () => Promise.resolve(),
       onChange: (listener: (change: SocialChange) => void) => {
@@ -353,6 +355,22 @@ describe('IndexerService', () => {
     await IndexerService.refresh();
 
     expect(fakes.indexers[0].refresh).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it('counts what the running index holds, and tells each change of it until the index stops', async () => {
+    expect(await IndexerService.stats()).toBeNull();
+    const listener = vi.fn();
+    const unsubscribe = IndexerService.subscribeChanges(listener);
+    IndexerService.start(ALICE);
+
+    expect(await IndexerService.stats()).toEqual({ people: 3 });
+    fakes.indexers[0].change({ authors: [BOB], membersChanged: false, kinds: ['activity'] });
+    expect(listener).toHaveBeenCalledOnce();
+
+    IndexerService.stop();
+    fakes.indexers[0].change({ authors: [BOB], membersChanged: false, kinds: ['activity'] });
+    expect(listener).toHaveBeenCalledOnce();
+    unsubscribe();
   });
 
   it('keeps the database on stop and runs nothing afterwards', () => {

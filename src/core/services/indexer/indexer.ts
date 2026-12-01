@@ -17,6 +17,7 @@ import {
   type SocialChange,
   type SocialData,
   type SocialIndexer,
+  type SocialStats,
 } from '@/libs/indexer/social';
 import { legacySocialTree, readLegacyFile } from '@/libs/indexer/social/legacy';
 import { Logger } from '@/libs/logger/logger';
@@ -104,6 +105,8 @@ export class IndexerService {
 
   private static readonly statusListeners = new Set<() => void>();
 
+  private static readonly changeListeners = new Set<() => void>();
+
   private static publishStatus(status: RuntimeStatus | null): void {
     this.latestStatus =
       status === null ? null : { ...status, packetsUnverifiable: this.running?.packetsUnverifiable ?? false };
@@ -156,6 +159,9 @@ export class IndexerService {
       ...(legacy ? { readLegacyFile: (uri: string) => readLegacyFile(uri, readFile) } : {}),
     });
     const stopReporting = indexer.onStatus((status) => this.publishStatus(status));
+    const stopAnnouncing = indexer.onChange(() => {
+      for (const listener of this.changeListeners) listener();
+    });
     const startedAt = Date.now();
     if (owner !== null) markPhase('local index started');
     indexer.start(owner);
@@ -183,6 +189,7 @@ export class IndexerService {
         stopExcluding();
         stopServingMedia();
         stopReporting();
+        stopAnnouncing();
       },
       packetsUnverifiable: false,
     };
@@ -219,6 +226,28 @@ export class IndexerService {
     return () => {
       this.statusListeners.delete(listener);
     };
+  }
+
+  /** Calls `listener` after each change of what the running index holds. */
+  static subscribeChanges(listener: () => void): () => void {
+    this.changeListeners.add(listener);
+    return () => {
+      this.changeListeners.delete(listener);
+    };
+  }
+
+  /** What the running index's store holds, counted now; `null` when this tab runs none. */
+  static async stats(): Promise<SocialStats | null> {
+    return (await this.running?.indexer.stats()) ?? null;
+  }
+
+  /** What this site stores on the device, all databases and caches together; `null` where the browser does not say. */
+  static async deviceUsage(): Promise<number | null> {
+    if (typeof navigator === 'undefined' || navigator.storage?.estimate === undefined) return null;
+    return navigator.storage
+      .estimate()
+      .then(({ usage }) => usage ?? null)
+      .catch(() => null);
   }
 
   /** Syncs the running index's whole scope now; settles at once when none runs. */
