@@ -303,14 +303,14 @@ export function isWotStream(streamId: string): streamId is WotStreamId {
 }
 
 /**
- * Web-of-Trust-sourced streams ('My network' `wot`, 'Tagged as' `wot_domain`)
- * never contain the viewer's own posts: Nexus filters them out server-side
- * (`author.id <> observer_id`) and the local create path never writes into
- * these streams. Consumers must not optimistically insert the viewer's own
- * new posts into them (#2308).
+ * 'Tagged as' (`wot_domain`) is the one feed that may leave out the viewer's own
+ * posts: Nexus returns only posts matching its filter and the local create path
+ * never writes into it. Consumers must not optimistically insert the viewer's
+ * own new posts into it (#2308). 'My network' (`wot`) is a reach feed: the
+ * viewer's own posts show there like on Following and Friends (#2733).
  */
 export function isViewerExcludedWotStream(streamId: string): boolean {
-  return isWotStream(streamId) || isWotDomainStream(streamId);
+  return isWotDomainStream(streamId);
 }
 
 const POST_STREAM_KIND_SEGMENTS: ReadonlySet<string> = new Set(['all', 'locked', ...Object.values<string>(StreamKind)]);

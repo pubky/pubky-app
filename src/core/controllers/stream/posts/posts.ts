@@ -2,6 +2,7 @@ import { postStreamQueue } from '@/application/stream/posts/muting/post-stream-q
 import { PostStreamApplication } from '@/application/stream/posts/post';
 import { NEXUS_POSTS_PER_PAGE } from '@/config/nexus';
 import { NOT_FOUND_CACHED_STREAM, SKIP_FETCH_NEW_POSTS } from '@/controllers/stream/posts/post.constants';
+import { isOwnPostsMergeStream, mergeOwnPosts } from '@/controllers/stream/posts/posts.ownPosts';
 import type {
   TClearUnreadStreamParams,
   TMarkUnreadPostsAsReadParams,
@@ -129,6 +130,12 @@ export class StreamPostsController {
         postIds: nextPageIds,
         strictReplyClassification: true,
       });
+    }
+    // Reach feeds come from Nexus without the viewer's own posts: merge the locally known
+    // ones in by timestamp on page loads (not head polls). Cursors stay Nexus's (#2733).
+    if (viewerId && streamHead === SKIP_FETCH_NEW_POSTS && isOwnPostsMergeStream(streamId)) {
+      visibleIds = await mergeOwnPosts({ streamId, viewerId, pageIds: visibleIds, visiblePostIds, reachedEnd });
+      if (!isCurrent()) return { nextPageIds: [], nextCursor: undefined, reachedEnd: false };
     }
     return { nextPageIds: visibleIds, nextCursor, reachedEnd, lastRawPostId, rawScannedCount };
   }

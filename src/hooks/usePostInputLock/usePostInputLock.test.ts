@@ -732,28 +732,31 @@ describe('usePostInputLock', () => {
       expect(result.current.lockSwitch?.checked).toBe(false);
     });
 
-    // WoT feeds never hold the viewer's own posts, so a prepended announcement would flash and vanish
-    // on the next stream reset; the normal publish path skips them the same way (#2714, #2308).
+    // 'Tagged as' does not hold the viewer's own posts, so a prepended announcement would flash and
+    // vanish on the next stream reset; the normal publish path skips it the same way (#2714, #2308).
+    it.each([['Tagged as', 'timeline:wot_domain:2:all:bitcoin']])(
+      'does not prepend the announcement to a %s feed',
+      async (_label, streamId) => {
+        setUpLocks();
+        mocks.streamId = streamId;
+        mocks.getDetails.mockResolvedValue({ kind: 'short' });
+        mocks.publish.mockResolvedValue({ status: 'published', postId: 'alice:POST1' });
+        const { result, onPublished } = setup();
+
+        configureLock(result);
+        await act(async () => result.current.submitOrPublish());
+
+        expect(onPublished).toHaveBeenCalledWith('alice:POST1'); // published normally
+        expect(mocks.prependPosts).not.toHaveBeenCalled();
+      },
+    );
+
     it.each([
+      ['All', 'timeline:all:all'],
       ['My network', 'timeline:wot:all'],
-      ['Tagged as', 'timeline:wot_domain:2:all:bitcoin'],
-    ])('does not prepend the announcement to a %s feed', async (_label, streamId) => {
+    ])('still prepends the announcement to a %s feed whose kind matches', async (_label, streamId) => {
       setUpLocks();
       mocks.streamId = streamId;
-      mocks.getDetails.mockResolvedValue({ kind: 'short' });
-      mocks.publish.mockResolvedValue({ status: 'published', postId: 'alice:POST1' });
-      const { result, onPublished } = setup();
-
-      configureLock(result);
-      await act(async () => result.current.submitOrPublish());
-
-      expect(onPublished).toHaveBeenCalledWith('alice:POST1'); // published normally
-      expect(mocks.prependPosts).not.toHaveBeenCalled();
-    });
-
-    it('still prepends the announcement to a non-WoT feed whose kind matches', async () => {
-      setUpLocks();
-      mocks.streamId = 'timeline:all:all';
       mocks.getDetails.mockResolvedValue({ kind: 'short' });
       mocks.publish.mockResolvedValue({ status: 'published', postId: 'alice:POST1' });
       const { result } = setup();
