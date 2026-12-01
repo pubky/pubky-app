@@ -228,8 +228,8 @@ export async function renderForVRT(ui: ReactNode, options: RenderForVRTOptions) 
   );
   // Inter Tight is loaded in vrt.setup.ts before any test. This only covers a
   // face that starts loading with the render (font-display: block). An
-  // unbounded `document.fonts.ready` can sit for the whole test budget on the
-  // first capture in a file; later captures find the font resident.
+  // unbounded `document.fonts.ready` can sit for the whole 30s test budget
+  // on the first capture in a file; later captures find the font resident.
   await waitForFontsReady();
   // Images (mocked next/image → plain <img>, including SVGs like the header
   // logo) load asynchronously. `decode()` alone is not enough: it can reject
@@ -248,11 +248,9 @@ export async function renderForVRT(ui: ReactNode, options: RenderForVRTOptions) 
     await waitForDynamicIconsReady(root);
   }
   await screen;
-  // The first commit of a `next/dynamic` markdown editor is the skeleton.
-  // The chunk loads afterwards. Waiting here means the test's first click is
-  // not the operation that sits in Playwright's actionability retry for the
-  // whole test budget (run 46417358125: WebKit timed out on that click).
-  await waitForMarkdownEditorMount();
+  // Wait out any `next/dynamic` fallback marked with `data-vrt-dynamic-loading`
+  // before returning so the test's first interaction does not race chunk load.
+  await waitForDynamicChunksReady();
   return screen;
 }
 
@@ -442,41 +440,45 @@ async function waitForPreloadImage(image: HTMLImageElement, url: string) {
   }
 }
 
-/** `next/dynamic` can take several seconds on CI. In-test callers use this. */
+/** `next/dynamic` can take several seconds on CI. */
 const MARKDOWN_EDITOR_READY_TIMEOUT_MS = 15_000;
 
-/**
- * Cold WebKit on a busy macOS runner spends longer than 15s evaluating the
- * editor chunk (about 20s on a healthy runner, still pending at 30s on
- * run 46417358125). `renderForVRT` uses this longer cap; the test budget on
- * macOS is 60s, so the wait can finish and the click still has time.
- */
-const MARKDOWN_EDITOR_MOUNT_TIMEOUT_MS = 45_000;
-
 /** Wait until the article editor chunk has mounted (textarea is in the DOM). */
-export async function waitForMarkdownEditorReady(
-  root: ParentNode = document,
-  timeout = MARKDOWN_EDITOR_READY_TIMEOUT_MS,
-) {
+export async function waitForMarkdownEditorReady(root: ParentNode = document) {
   await vi.waitFor(
     () => {
       const editor = root.querySelector('[data-testid="markdown-textarea"]');
       if (!editor) {
-        throw new Error(`Markdown editor did not hydrate after ${timeout}ms`);
+        throw new Error('Markdown editor did not hydrate');
       }
     },
-    { timeout },
+    { timeout: MARKDOWN_EDITOR_READY_TIMEOUT_MS },
   );
 }
 
 /**
- * If this render is still on the editor skeleton, wait for the chunk. A render
- * with no editor returns immediately. Two frames after mount let the rich-text
- * body take its box before the test clicks it.
+ * Per-render budget for `next/dynamic` chunks marked with
+ * `data-vrt-dynamic-loading="true"`. Kept strictly below the 30s `testTimeout`
+ * so a stall fails with a named error on both Linux and macOS.
  */
-async function waitForMarkdownEditorMount() {
-  if (!document.querySelector('[data-testid="markdown-editor-loading"]')) return;
-  await waitForMarkdownEditorReady(document, MARKDOWN_EDITOR_MOUNT_TIMEOUT_MS);
+const DYNAMIC_CHUNK_READY_TIMEOUT_MS = 15_000;
+
+/**
+ * If this render is showing any `next/dynamic` loading fallback, wait until it
+ * unmounts. Renders with no pending dynamic chunk return immediately. Two
+ * animation frames afterwards let newly mounted editors settle before a test
+ * interacts or screenshots.
+ */
+async function waitForDynamicChunksReady() {
+  if (!document.querySelector('[data-vrt-dynamic-loading="true"]')) return;
+  await vi.waitFor(
+    () => {
+      if (document.querySelector('[data-vrt-dynamic-loading="true"]')) {
+        throw new Error(`VRT dynamic chunk did not finish loading after ${DYNAMIC_CHUNK_READY_TIMEOUT_MS}ms`);
+      }
+    },
+    { timeout: DYNAMIC_CHUNK_READY_TIMEOUT_MS },
+  );
   await new Promise<void>((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
   });

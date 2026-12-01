@@ -81,8 +81,12 @@ function preloadLanguages() {
   });
 }
 
-// Start preloading languages when this module is imported
-preloadLanguages();
+// Start preloading languages when this module is imported. Skip in VRT so Vite
+// does not fan out ~30 concurrent CodeMirror language fetches while the editor
+// hydrates (which can stall WebKit's first interaction).
+if (!(globalThis as { __VRT__?: boolean }).__VRT__) {
+  preloadLanguages();
+}
 type EditorMode = 'richtext' | 'markdown';
 
 // Only import this to MarkdownEditor.tsx
