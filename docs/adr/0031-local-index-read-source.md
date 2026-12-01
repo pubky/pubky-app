@@ -150,12 +150,18 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   sync, the previous session's kept in the store, or the write time of a loaded saved file. They still get no response start
   stamp: the tag guards read a stamp as proof that the snapshot holds every event before it, and `asOf` is not that,
   since a homeserver that failed or backed off during the sync, and anything loaded on demand, can be older.
-- **Visibility.** With `local` among the sources Settings lists a Network page (`/settings/network`). It shows the
-  indexer stats, counted from the store on demand (`SocialIndexer.stats`: people, records and estimated size per hop,
-  person and homeserver, posts per feed, what is loaded on demand), and an Activity card with the index's live status
-  (state, users per hop, homeservers found and failed, users not resolved, files missing from failing homeservers,
-  request counts, last sync, first sync, saved index files applied, pending and refused, and a row when the browser
-  cannot verify PKARR packets) and a sync button. Sidebar rankings and suggestions answered by the index (hot tags, active users, who to follow) carry an
+- **Visibility.** With `local` among the sources the signed-in avatar carries a ring (`NetworkRing`), in the desktop
+  header and the phone footer, drawn from one word the library derives from the status (`indexState`: starting,
+  reading, up to date, partial, offline, paused, error, with `navigator.onLine` passed in by the app). Lime shows only
+  while a person waits on work (a first sync of a store that knows none, a sync someone asked for, a fill with files
+  left); up to date shows nothing, and a sync the interval brings stays quiet. A dot on the ring opens a summary (a
+  popover on desktop, a bottom sheet on a phone: one sentence, one progress bar while reading, up to three facts, "Sync
+  now" and "Network settings"); the avatar keeps its link to the profile. Settings lists a Network page
+  (`/settings/network`) with section anchors: the indexer stats counted from the store on demand
+  (`SocialIndexer.stats`), what runs now and ran last, the people the last sync could not read with why and a way to
+  try them again past any backoff (`retry`), each homeserver's last answer, median time and last error, the event log
+  with copyable diagnostics (`diagnostics`, JSON), and the raw counters with build, store generation and saved format
+  version in a fold. Facts, missing people and the log are the tab's own and live in memory for the session. Sidebar rankings and suggestions answered by the index (hot tags, active users, who to follow) carry an
   "In your network" hint, decided by the sources and the session rather than per response (`useLocalScopeHint`).
   Counts that range over reverse edges carry the same hint without changing layout: a tooltip on the number
   (`HintTooltip`) and the hint appended to the accessible name (`withLocalScopeHint`). They are a post's tag, reply
