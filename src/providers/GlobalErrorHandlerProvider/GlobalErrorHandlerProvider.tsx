@@ -11,6 +11,10 @@ interface GlobalErrorHandlerProviderProps {
 }
 
 const TOAST_THROTTLE_MS = 3000;
+const SOURCELESS_BROWSER_ERROR_MESSAGES = new Set([
+  'Script error.',
+  "TypeError: null is not an object (evaluating 'e.elements')",
+]);
 
 export function GlobalErrorHandlerProvider({ children }: GlobalErrorHandlerProviderProps) {
   const toastTimestampsRef = useRef(new Map<string, number>());
@@ -52,12 +56,17 @@ export function GlobalErrorHandlerProvider({ children }: GlobalErrorHandlerProvi
     };
 
     const onWindowError = (event: ErrorEvent) => {
-      // A throw from the app's own bundle always carries its value in event.error. Without one, the
-      // error came from a script the browser does not attribute to the page (a browser's own autofill,
-      // as in Firefox iOS `_getPasswordFields`, or a cross-origin "Script error."): the user cannot act
-      // on it and its message is not ours, so it gets neither a toast nor an app log.
-      if (event.error === null || event.error === undefined) return;
-      notifyError(event.error, 'window.error', {
+      // Worker errors can reach the page with a message and location but no error object.
+      if (
+        event.error == null &&
+        !event.filename &&
+        event.lineno === 0 &&
+        event.colno === 0 &&
+        SOURCELESS_BROWSER_ERROR_MESSAGES.has(event.message)
+      ) {
+        return;
+      }
+      notifyError(event.error ?? event.message, 'window.error', {
         filename: event.filename,
         line: event.lineno,
         column: event.colno,

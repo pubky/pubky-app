@@ -153,7 +153,7 @@ describe('GlobalErrorHandlerProvider', () => {
     'Script error.',
     // Firefox iOS password autofill (`_getPasswordFields`) on pages whose inputs sit outside a <form> (#1794).
     "TypeError: null is not an object (evaluating 'e.elements')",
-  ])('does not toast or log a window error that carries no error object: %s', (message) => {
+  ])('silences a known browser error without an error object or source location: %s', (message) => {
     render(<GlobalErrorHandlerProvider>child</GlobalErrorHandlerProvider>);
 
     act(() => {
@@ -162,6 +162,28 @@ describe('GlobalErrorHandlerProvider', () => {
 
     expect(Logger.error).not.toHaveBeenCalled();
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { message: 'Uncaught Error: worker initialization failed', filename: '/worker.js', lineno: 12, colno: 7 },
+    { message: 'Script error.', filename: '/worker.js', lineno: 0, colno: 0 },
+    { message: 'Script error.', filename: '', lineno: 12, colno: 0 },
+    { message: 'Script error.', filename: '', lineno: 0, colno: 7 },
+    { message: 'Worker initialization failed', filename: '', lineno: 0, colno: 0 },
+  ])('reports a message-only window error: $message ($filename, line $lineno, column $colno)', (details) => {
+    render(<GlobalErrorHandlerProvider>child</GlobalErrorHandlerProvider>);
+
+    act(() => {
+      window.dispatchEvent(new ErrorEvent('error', { error: null, ...details }));
+    });
+
+    expect(Logger.error).toHaveBeenCalledWith('[GlobalErrorHandlerProvider] window.error', {
+      error: details.message,
+      filename: details.filename,
+      line: details.lineno,
+      column: details.colno,
+    });
+    expect(toast).toHaveBeenCalledWith({ variant: 'error', description: 'Unexpected error occurred.' });
   });
 
   it('still toasts a window error that carries an error object with the same message', () => {
