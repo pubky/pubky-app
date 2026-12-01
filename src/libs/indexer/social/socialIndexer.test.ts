@@ -311,6 +311,35 @@ describe('createSocialIndexer', () => {
     expect(await indexer.request({ url: FOLLOWING, method: 'GET' })).toMatchObject({ syncing: false });
   });
 
+  it('goes idle past a homeserver that never answers and a key with no packet, answers syncing and names both', async () => {
+    const { network, time, indexerOf } = socialWorld();
+    const ghost = `${'k'.repeat(51)}o`;
+    const follow = buildFollow(ALICE, ghost);
+    network.put(ALICE, follow.path, follow.body);
+    network.setDown('hs2', true);
+    const indexer = indexerOf();
+    indexer.start(ALICE);
+    await time.advance(30 * 1000);
+    await indexer.whenSynced();
+
+    for (let sync = 0; sync < 4; sync += 1) {
+      const lastSync = indexer.status().lastSyncAt;
+      await settle();
+      expect(indexer.status()).toMatchObject({
+        state: 'idle',
+        firstSyncPending: false,
+        bodiesPending: false,
+        failedHomeservers: ['hs2'],
+        unresolvedUsers: [ghost],
+        syncFailed: false,
+      });
+      expect(await indexer.request({ url: FOLLOWING, method: 'GET' })).toMatchObject({ syncing: true });
+      // The next interval sync, past every retry wait of hs2, then idle again.
+      await time.advance(MINUTE_MS + 30 * 1000);
+      expect(indexer.status().lastSyncAt).toBeGreaterThan(lastSync ?? 0);
+    }
+  });
+
   it('answers as syncing in every tab after a scope sync that throws, first run or not, until a sync succeeds', async () => {
     const { network, store, time } = socialWorld();
     let broken = true;

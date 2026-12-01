@@ -21,12 +21,12 @@ const formatTime = (ms: number | null): string => (ms === null ? 'Never' : new D
 
 type Row = [label: string, value: string];
 
-/** Files that wait on a failing homeserver are retried after the next sync, so they read apart from a fill running. */
+/** Files of a failing homeserver are tried again after each sync and can stay missing for good, unlike a fill running. */
 function bodiesLabel({ bodiesPending, bodiesFailing }: RuntimeStatus): string {
   if (bodiesFailing.length > 0) {
     return bodiesFailing.length === 1
-      ? 'Waiting for 1 failing homeserver'
-      : `Waiting for ${bodiesFailing.length} failing homeservers`;
+      ? 'Missing from 1 failing homeserver, tried each sync'
+      : `Missing from ${bodiesFailing.length} failing homeservers, tried each sync`;
   }
   return bodiesPending ? 'Loading' : 'Done';
 }

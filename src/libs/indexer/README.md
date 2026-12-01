@@ -114,11 +114,13 @@ crawl, one `absent` after a minute, doubling up to 30 min, and an `unusable` one
 and on pause; only the save right after a scope sync may fold. Pause and a lost lock let the running work end and start
 nothing; stop aborts everything of the run, and nothing a stopped run settles with changes the next one.
 
-The status has one meaning for what is missing: a homeserver the last scope sync could not read (`failedHomeservers`), a
-user it could not resolve (`unresolvedUsers`), a homeserver whose files the last fill could not get (`bodiesFailing`),
-or a last scope sync that ended in an error (`syncFailed`). `whenSynced` resolves once the first scope sync and its fill
-were tried, so a homeserver that never answers holds nothing up; answers say `syncing` until that and while anything is
-missing, so none says it is complete over a failed read.
+The status tells work from what is missing. Work: `state` is `syncing` while a crawl or fill runs or is due,
+`firstSyncPending` until the first scope sync settles, `bodiesPending` while a fill runs or is due; each ends, as failed
+files are tried once per crawl. Missing: a homeserver the last scope sync could not read (`failedHomeservers`), a user
+it could not resolve (`unresolvedUsers`), a homeserver whose files the last fill could not get (`bodiesFailing`), or a
+last scope sync that ended in an error (`syncFailed`). `whenSynced` resolves once the first scope sync and its fill were
+tried. An answer's `syncing` means not complete, work ahead or anything missing, so none says it is complete over a
+failed read: it stays true for good while a homeserver never answers or a key has no packet, as `state` goes `idle`.
 
 ## Public API
 
@@ -230,13 +232,11 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
 - A page cut short reads as the end of a stream: a graph read again from the start after a restore can drop members
   until the next scope sync reads on.
 - After a restore, or a move to a homeserver that fails, the members reached only through the users there leave until
-  a read of their graphs succeeds; answers say `syncing` meanwhile.
+  a read of their graphs succeeds.
 - A user with no stored homeserver whose lookup misses or fails links to no one and is asked again at the next
-  operation; answers say `syncing` meanwhile. One with a stored homeserver keeps it.
+  operation, for good when the key publishes no packet. One with a stored homeserver keeps it.
 - A packet is as fresh as the relays serve it: until a newer one reaches them, a user who moved is read where they
   left, and a first lookup that gets a stale packet takes it.
-- A key that publishes no packet, such as a follow of a key nobody uses, counts as unresolved for good: answers over a
-  scope that reaches one say `syncing`.
 - A pack's or `hot`'s runs under a mark no check proves stay out, and a fold writes the folder without them. A delta a
   fold left a run of out stays unfolded: its writer sends it again, a gone writer's for good.
 - A `render` file that can never be its record is fetched once more by the fill before it leaves the list.

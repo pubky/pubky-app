@@ -97,9 +97,11 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   on their own TTL as before.
 - **First answer.** The index answers once the seed's profile and follows are loaded, before its own posts and
   before its first full sync; nothing in
-  sign-in or bootstrap waits for that sync. During it the bootstrap says `indexed: false`, which with the `local`
-  source means the index is still syncing: the bootstrap neither tells Nexus to ingest nor schedules its retry, and
-  the feeds fill in through the invalidation above. An empty Home says the network is loading
+  sign-in or bootstrap waits for that sync. The bootstrap says `indexed: false` while the index is not complete,
+  during that sync and for good while a homeserver of the network never answers or a followed key has no packet;
+  with the `local` source the app reads nothing from it: the bootstrap neither tells Nexus to ingest nor schedules
+  its retry, and the feeds fill in through the invalidation above. Whether work is still running is the status's
+  `state`, `firstSyncPending` and `bodiesPending`, each of which ends. An empty Home says the network is loading
   (`LocalIndexFeedEmpty`) and loads again when the first sync ends; a Home already showing posts keeps its place and
   the stream coordinator polls its head as soon as that sync ends, rather than an interval later.
 - **Visitors.** Without a session the coordinator runs a visitor index (`start(null)`) in each tab's memory (behind
@@ -149,7 +151,7 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   stamp: the tag guards read a stamp as proof that the snapshot holds every event before it, and `asOf` is not that,
   since a homeserver that failed or backed off during the sync, and anything loaded on demand, can be older.
 - **Visibility.** With `local` among the sources the privacy settings page shows the index's live status (state,
-  users per hop, homeservers found and failed, users not resolved, files waiting on failing homeservers, request
+  users per hop, homeservers found and failed, users not resolved, files missing from failing homeservers, request
   counts, last sync, first sync, saved index files applied, pending and refused, and a row when the browser cannot
   verify PKARR packets) and a sync
   button. Sidebar rankings and suggestions answered by the index (hot tags, active users, who to follow) carry an

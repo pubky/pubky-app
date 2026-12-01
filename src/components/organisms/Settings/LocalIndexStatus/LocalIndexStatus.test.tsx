@@ -103,7 +103,7 @@ describe('LocalIndexStatus', () => {
 
     act(() => report(statusOf({ bodiesPending: true, bodiesFailing: ['hs-a', 'hs-b'] })));
     expect(valueOf('State')).toBe('Idle');
-    expect(valueOf('Tags and counts')).toBe('Waiting for 2 failing homeservers');
+    expect(valueOf('Tags and counts')).toBe('Missing from 2 failing homeservers, tried each sync');
   });
 
   it('shows the last sync time, the last error and the saved index files applied, pending and refused', () => {

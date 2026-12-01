@@ -14,7 +14,9 @@ export interface NexusRequest {
 export interface AnswerFreshness {
   /**
    * The index lacks something the answer may depend on: the first scope sync of this run has not settled, files of
-   * stored records, such as tags, are still to be fetched, or a homeserver failed the last scope sync or fill.
+   * stored records, such as tags, are still to be fetched, or a source is missing (`RuntimeStatus` names it). So it
+   * means not complete: while a homeserver never answers or a key has no packet it stays true after all work ended,
+   * and only `status().state` tells whether more is on its way.
    */
   syncing?: boolean;
   /** When the last scope sync behind the view completed (ms), `null` when unknown. */
