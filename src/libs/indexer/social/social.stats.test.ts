@@ -64,6 +64,18 @@ describe('SocialIndexer.stats', () => {
     expect(stats.totals.windowedBytes).toBeLessThan(stats.totals.estimatedBytes);
   });
 
+  it('streams the posts of every hop read in the All feed, and of no hop past it', async () => {
+    const all = async (hops: number) => {
+      const { indexer } = world({ hops });
+      indexer.start(ALICE);
+      await indexer.whenSynced();
+      return (await indexer.stats()).feeds.find(({ feed }) => feed === 'all')?.posts;
+    };
+    const [one, two] = [await all(1), await all(2)];
+    expect(two).toBeGreaterThan(one ?? 0);
+    expect(await all(3)).toBe(two);
+  });
+
   it('caps who one more hop would add at the users the scope may still take', async () => {
     const { indexer } = world({ hops: 1, maxUsers: 3 });
     indexer.start(ALICE);
