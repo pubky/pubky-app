@@ -98,7 +98,14 @@ describe('API Route: /api/copyright', () => {
   });
 
   describe('POST through the support desk', () => {
+    const contact = {
+      id: 456,
+      email: testData.email,
+      name: `${testData.firstName} ${testData.lastName}`,
+      contact_inboxes: [{ source_id: 'source-123' }],
+    };
     const fetchMock = vi.fn<typeof fetch>();
+    const requestedPaths = () => fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname);
 
     beforeEach(() => {
       vi.mocked(CopyrightController.submit).mockRestore();
@@ -110,6 +117,23 @@ describe('API Route: /api/copyright', () => {
       vi.unstubAllGlobals();
     });
 
+    it('files the copyright request when the desk answers normally', async () => {
+      fetchMock
+        .mockResolvedValueOnce(Response.json({ payload: [] }))
+        .mockResolvedValueOnce(Response.json({ payload: { contact } }))
+        .mockResolvedValueOnce(Response.json({ id: 1 }));
+
+      const response = await POST(createPostRequest(testData));
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ message: 'Success' });
+      expect(requestedPaths()).toEqual([
+        '/api/v1/accounts/123/contacts/search',
+        '/api/v1/accounts/123/contacts',
+        '/api/v1/accounts/123/conversations',
+      ]);
+    });
+
     it('answers 502 when contact search redirects, and creates nothing', async () => {
       fetchMock.mockResolvedValueOnce(
         new Response(null, { status: 302, headers: { location: 'https://login.example.com/' } }),
@@ -118,8 +142,7 @@ describe('API Route: /api/copyright', () => {
       const response = await POST(createPostRequest(testData));
 
       expect(response.status).toBe(502);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(new URL(String(fetchMock.mock.calls[0][0])).pathname).toBe('/api/v1/accounts/123/contacts/search');
+      expect(requestedPaths()).toEqual(['/api/v1/accounts/123/contacts/search']);
     });
   });
 
