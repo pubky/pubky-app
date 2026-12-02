@@ -397,7 +397,7 @@ describe('local index: the monitor and the Network page', () => {
       monitorIn(/^reading$/);
       if (name === 'phone') {
         // The phone's pill keeps its word and step; the rate and the graph are the sheet's
-        cy.get('[data-testid="network-monitor-rate"]').filter(':visible').should('not.exist');
+        monitor().find('[data-testid="network-monitor-rate"]').should('not.exist');
       } else {
         cy.get('[data-testid="network-monitor-rate"]')
           .filter(':visible')
