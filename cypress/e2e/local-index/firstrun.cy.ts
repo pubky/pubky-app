@@ -156,7 +156,20 @@ describe('local index: the first run and the inline lines', () => {
     cy.get('[data-testid="network-tags-arriving"]', FIRST_SYNC_TIMEOUT).should('not.exist');
     cy.get('[data-testid="post-tag-count-arriving"]').should('not.exist');
     cy.get('[data-testid="network-feed-end"]').filter(':visible').screenshot('feed-end-desktop');
-    shootBoth('firstrun-end', centerFeedEnd);
+    // A shot taken while an image decodes shows its empty frame: wait until every image in view has its pixels
+    shootBoth('firstrun-end', () => {
+      centerFeedEnd();
+      cy.get('body', FIRST_SYNC_TIMEOUT).should(($body) => {
+        const win = $body[0].ownerDocument.defaultView as Window;
+        const inView = [...$body[0].querySelectorAll<HTMLImageElement>('main img')].filter((image) => {
+          const box = image.getBoundingClientRect();
+          return box.width > 0 && box.bottom > 0 && box.top < win.innerHeight;
+        });
+        for (const image of inView) {
+          expect(image.complete && image.naturalWidth > 0, `image ${image.src} loaded`).to.equal(true);
+        }
+      });
+    });
     logPhase('up to date');
 
     // A returning visit reads from the store: no first run, no flash of the empty state
@@ -177,10 +190,11 @@ describe('local index: the first run and the inline lines', () => {
     cy.visit(`/profile/${network.alice.id}`);
     cy.get('[data-cy="profile-username-header"]').filter(':visible').should('exist');
     cy.get('[data-testid="network-profile-note"]').should('not.exist');
+    cy.get('[data-capability="outside.on_demand"]').should('not.exist');
     cy.visit(`/profile/${network.olga.id}`);
-    cy.get('[data-testid="network-profile-note"]', FIRST_SYNC_TIMEOUT)
+    cy.get('[data-testid="capability-note"][data-capability="outside.on_demand"]', FIRST_SYNC_TIMEOUT)
       .filter(':visible')
-      .should('have.text', 'Not in your network. Loaded from their homeserver.');
+      .should('contain.text', 'Not in your network. Loaded from their homeserver.');
     shootBoth('profile-outside', () => cy.scrollTo('top', { ensureScrollable: false }));
 
     // Search says what it searches

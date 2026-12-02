@@ -7,6 +7,7 @@ import {
   type LocalNetwork,
   logPhase,
   NETWORK_NAMES,
+  openDeveloperDetails,
   seedLocalNetwork,
   signInToLocalIndex,
 } from '../../support/local-index';
@@ -96,6 +97,7 @@ describe('local index: controls', () => {
     signInToLocalIndex(network.viewer);
     goToSettingsPage();
     openSettingsSection('network');
+    openDeveloperDetails();
     cy.get('[data-testid="network-section-nav"]').filter(':visible').contains('a', 'Controls').click();
     figure('people').should('have.text', '3');
     feedValue('All').invoke('text').as('allAtTwoHops', { type: 'static' });
@@ -179,9 +181,9 @@ describe('local index: controls', () => {
 
     // The line under a profile outside the network, in the app's secondary text
     cy.visit(`/profile/${network.olga.id}`);
-    cy.get('[data-testid="network-profile-note"]', FIRST_SYNC_TIMEOUT)
+    cy.get('[data-testid="capability-note"][data-capability="outside.on_demand"]', FIRST_SYNC_TIMEOUT)
       .filter(':visible')
-      .should('have.text', 'Not in your network. Loaded from their homeserver.');
+      .should('contain.text', 'Not in your network. Loaded from their homeserver.');
     VIEWPORTS.forEach(({ name, width, height }) => {
       cy.viewport(width, height);
       cy.scrollTo('top', { ensureScrollable: false });

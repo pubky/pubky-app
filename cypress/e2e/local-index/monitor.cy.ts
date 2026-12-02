@@ -7,6 +7,7 @@ import {
   type LocalNetwork,
   logPhase,
   NETWORK_TEXTS,
+  openDeveloperDetails,
   seedLocalNetwork,
 } from '../../support/local-index';
 import { followUnpublishedKeyViaApi } from '../../support/seed';
@@ -26,7 +27,7 @@ const LET_THROUGH = 4;
 const SECOND_CLOSED_MS = 1500;
 // The panel zooms in for 150 ms, a sheet slides for 300
 const PANEL_OPEN_MS = 500;
-const SECTIONS = ['overview', 'controls', 'activity', 'missing', 'log', 'advanced'];
+const SECTIONS = ['what-works', 'overview', 'controls', 'activity', 'missing', 'developer'];
 
 const monitorIn = (states: RegExp, options: Partial<Cypress.Timeoutable> = {}) =>
   cy
@@ -37,6 +38,14 @@ const monitorIn = (states: RegExp, options: Partial<Cypress.Timeoutable> = {}) =
     .and('match', states);
 
 const monitor = () => cy.get('[data-testid="network-monitor"]').filter(':visible');
+
+/** Nothing pending looks like loading while nothing reads: no placeholder is left after a moment. */
+const expectNothingLoading = (state: string) => {
+  cy.wait(2000);
+  cy.get('body').should(($body) => {
+    expect($body.find('[data-slot="skeleton"]:visible').length, `placeholders while ${state}`).to.equal(0);
+  });
+};
 
 /** Fixed and sticky chrome would sit over a section scrolled to the top, or repeat in a stitched page. */
 const setChromeHidden = (hidden: boolean) =>
@@ -452,6 +461,7 @@ describe('local index: the monitor and the Network page', () => {
       shootPanel(`panel-${name}-paused`);
       closePanel();
     });
+    expectNothingLoading('paused');
     // Resumed, the read goes on from whom it brought current: its bar shows again no lower than it stood
     cy.viewport(DESKTOP.width, DESKTOP.height);
     closeGate(0);
@@ -504,6 +514,7 @@ describe('local index: the monitor and the Network page', () => {
       shootPanel(`panel-${name}-offline`);
       closePanel();
     });
+    expectNothingLoading('offline');
     setOffline(false);
     expectHonestProbe(probe, 'first read');
 
@@ -538,6 +549,7 @@ describe('local index: the monitor and the Network page', () => {
     openPanel();
     cy.get('[data-testid="network-summary-settings"]').click();
     cy.location('pathname').should('eq', '/settings/network');
+    openDeveloperDetails();
     cy.get('[data-testid="network-summary"]').should('not.exist');
     cy.get('#activity [data-testid="network-activity-graph"]')
       .filter(':visible')
@@ -724,6 +736,7 @@ describe('local index: the monitor and the Network page', () => {
     cy.get('#second-tab').then(($frame) => {
       $frame[0].style.visibility = 'hidden';
     });
+    openDeveloperDetails();
     cy.get('[data-testid="network-advanced-toggle"]').filter(':visible').click();
     cy.contains('[data-testid="local-index-stats"]', 'Another tab', FIRST_SYNC_TIMEOUT).should('exist');
     monitorIn(/^(upToDate|partial|reading)$/);

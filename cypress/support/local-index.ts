@@ -319,11 +319,21 @@ export const localIndexStat = (label: string, options: Partial<Cypress.Timeoutab
     .contains('dt', new RegExp(`^${Cypress._.escapeRegExp(label)}$`), options)
     .next('dd', options);
 
+/** Opens the Network page's fold of developer sections, which then stays open on this device for the test. */
+export const openDeveloperDetails = () =>
+  cy
+    .get('[data-testid="network-developer-toggle"]')
+    .filter(':visible')
+    .then(($toggle) => {
+      if ($toggle.attr('aria-expanded') !== 'true') cy.wrap($toggle).click();
+    });
+
 /** Opens Settings > Network with its Advanced fold open, where the raw counters of the local index are. */
 export const openLocalIndexStatus = () => {
   goToSettingsPage();
   openSettingsSection('network');
   cy.location('pathname').should('eq', '/settings/network');
+  openDeveloperDetails();
   cy.contains('h2', 'Advanced').should('be.visible');
   cy.get('[data-testid="network-advanced-toggle"]').filter(':visible').click();
   cy.get('[data-testid="local-index-stats"]').filter(':visible').should('have.length', 1);

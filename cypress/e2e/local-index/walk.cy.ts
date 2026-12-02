@@ -46,6 +46,16 @@ const note = (capability: string) =>
 
 const showNote = (capability: string) => () => note(capability).scrollIntoView({ offset: { top: -300, left: 0 } });
 
+/** What a tap at the centre of the link reaches is the link, not a floating button or bar over it. */
+const expectLinkUncovered = (link: Cypress.Chainable<JQuery<HTMLElement>>) =>
+  link.should(($link) => {
+    const box = $link[0].getBoundingClientRect();
+    const hit = $link[0].ownerDocument.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    expect(hit !== null && $link[0].contains(hit), `the element at the link: ${hit?.outerHTML.slice(0, 80)}`).to.equal(
+      true,
+    );
+  });
+
 /** Opens `path` and waits until no skeleton or spinner is left, no failure text and no red text shows. */
 const walkTo = (path: string) => {
   logPhase('walking to', path);
@@ -141,6 +151,26 @@ describe('local index: every screen without Nexus', () => {
       '/settings/network',
     ].forEach(walkTo);
 
+    // A profile's header count is its list's own length, both read from the same view once the list is whole
+    ['followers', 'following', 'friends'].forEach((list) => {
+      walkTo(`/profile/${list}`);
+      cy.get('body', SETTLE_TIMEOUT).should(($body) => {
+        const count = $body.find(`[data-cy="profile-filter-item-${list}-count"]:visible`).text();
+        const items = $body.find('[data-cy="profile-connections-list"] [data-cy="user-list-item"]:visible').length;
+        expect(Number(count), `${list}: header count against the list`).to.equal(items);
+      });
+    });
+    // Someone outside the network: their own posts count, the followers this device never reads show no number
+    walkTo(`/profile/${olga.id}`);
+    cy.get('[data-cy="profile-filter-item-posts-count"]').filter(':visible').should('have.text', '1');
+    ['followers', 'friends', 'tagged'].forEach((item) =>
+      cy.get(`[data-cy="profile-filter-item-${item}-count"]`).should('not.exist'),
+    );
+    shootAll('profile-outside', () => cy.window().then((win) => win.scrollTo(0, 0)));
+    // The viewer follows two people: Who to follow never asks them to follow someone
+    walkTo('/home');
+    cy.get('[data-testid="who-to-follow"]').filter(':visible').should('not.contain.text', 'Follow someone');
+
     // Notifications say once who they cannot hold
     walkTo('/profile');
     note('notifications').should('have.length', 1).and('have.attr', 'data-class', 'network');
@@ -153,6 +183,11 @@ describe('local index: every screen without Nexus', () => {
     cy.contains(NETWORK_TEXTS.olgaReply).should('not.exist');
     note('replies').should('contain.text', 'Replies from your network only.');
     shootAll('replies', showNote('replies'));
+    // On a phone, nothing floats over a note's link: what a tap at its centre reaches is the link
+    cy.viewport(380, 844);
+    note('replies').scrollIntoView({ offset: { top: -300, left: 0 } });
+    expectLinkUncovered(note('replies').find('[data-testid="capability-note-link"]'));
+    cy.viewport(DESKTOP.width, DESKTOP.height);
 
     // Followers come from the network, and the list says so
     walkTo('/profile/followers');
@@ -185,10 +220,14 @@ describe('local index: every screen without Nexus', () => {
     cy.location('pathname').should('eq', '/settings/network');
     cy.location('hash').should('eq', '#what-works');
     cy.get('#what-works', SETTLE_TIMEOUT).should('be.visible');
+    // What a person cannot do first, each feature once
     cy.get('[data-testid="network-capability-group"]')
       .then(($groups) => [...$groups].map((group) => group.getAttribute('data-class')))
-      .should('deep.equal', ['works', 'network', 'slower', 'unavailable']);
-    cy.get('#what-works').should('contain.text', 'arrive once homeservers have an inbox');
+      .should('deep.equal', ['unavailable', 'network', 'slower', 'works']);
+    cy.get('#what-works').should('contain.text', 'until homeservers offer an inbox');
+    cy.get('[data-testid="network-capability-name"]')
+      .then(($names) => [...$names].map((name) => name.textContent))
+      .then((names) => expect(new Set(names).size, 'each feature once').to.equal(names.length));
     cy.get('#what-works').invoke('text').should('not.match', NOTE_MACHINERY_TEXT);
     cy.get('[data-testid="network-section-nav"] a').first().should('have.attr', 'href', '#what-works');
     shootAll('what-works', () => cy.get('#what-works').scrollIntoView({ offset: { top: -140, left: 0 } }));
@@ -206,7 +245,7 @@ describe('local index: every screen without Nexus', () => {
     );
   });
 
-  it('disables My network with its reason while Reach reads only the people followed', () => {
+  it('disables My network with its reason beside it while Reach reads only the people followed', () => {
     signInToLocalIndex(network.viewer);
     // My network chosen while the Reach covers it, then the Reach narrowed below it
     cy.get('[data-cy="network-reach-toggle"]').filter(':visible').click();
@@ -218,24 +257,61 @@ describe('local index: every screen without Nexus', () => {
       .should('have.attr', 'data-network-state')
       .and('match', /^(upToDate|partial)$/);
 
-    // The feed says why it has nothing, the option is disabled and explained
+    // The option is disabled and the feed shows All, the choice kept for a wider Reach; the reason sits right under
+    // the gated options, once on the page, with a working way to the control
     walkTo('/home');
-    note('feed.wot').should('have.attr', 'data-class', 'unavailable').and('contain.text', 'Reach');
+    cy.get('[data-cy="all-reach-toggle"]').filter(':visible').should('have.attr', 'aria-checked', 'true');
     cy.get('[data-cy="network-reach-toggle"]')
       .filter(':visible')
       .should('have.attr', 'aria-disabled', 'true')
+      .and('have.attr', 'aria-checked', 'false')
       .invoke('attr', 'aria-describedby')
       .then((id) => cy.get(`#${CSS.escape(String(id))}`).should('have.attr', 'data-capability', 'feed.wot'));
     cy.get('[data-cy="tagged-as-reach-toggle"]').filter(':visible').should('have.attr', 'aria-disabled', 'true');
+    note('feed.wot').should('have.length', 1).and('contain.text', 'My network needs a wider Reach.');
+    cy.get('[data-cy="filter-reach-radiogroup"]')
+      .filter(':visible')
+      .find('[data-capability="feed.wot"]')
+      .should('exist');
+    // Clicking a disabled option selects nothing
+    cy.get('[data-cy="network-reach-toggle"]').filter(':visible').click({ force: true });
+    cy.get('[data-cy="all-reach-toggle"]').filter(':visible').should('have.attr', 'aria-checked', 'true');
     // All stays, and says it ranges over the network
-    cy.get('[data-cy="all-reach-toggle"]').filter(':visible').should('not.have.attr', 'aria-disabled', 'true');
     cy.get('[data-cy="all-reach-toggle"]').filter(':visible').trigger('pointermove').trigger('pointerenter');
-    // A phone keeps the filters in a drawer: its feed says the reason
     shootAll('reach-gate', () => cy.window().then((win) => win.scrollTo(0, 0)));
-    cy.get('[data-cy="all-reach-toggle"]').filter(':visible').click();
+    note('feed.wot').find('[data-testid="capability-note-link"]').should('have.text', 'Change Reach').click();
+    cy.location('pathname').should('eq', '/settings/network');
+    cy.location('hash').should('eq', '#controls');
 
-    walkTo('/settings/network');
     cy.contains('[data-testid="network-controls"] label', 'And the people they follow').filter(':visible').click();
+    // A wider Reach gives the choice back
+    walkTo('/home');
+    cy.get('[data-cy="network-reach-toggle"]').filter(':visible').should('have.attr', 'aria-checked', 'true');
+  });
+
+  it('shows nothing as loading while reading is paused or the device offline', () => {
+    signInToLocalIndex(network.viewer);
+    const { alice } = network;
+    walkTo('/settings/network');
+    cy.get('#network-control-pause-switch').filter(':visible').click();
+    cy.get('[data-testid="network-monitor"]').filter(':visible').should('have.attr', 'data-network-state', 'paused');
+    const noSkeleton = (path: string) => {
+      cy.visit(path);
+      cy.wait(2000);
+      cy.get('body').should(($body) => {
+        expect($body.find('[data-slot="skeleton"]:visible').length, `skeletons on ${path}`).to.equal(0);
+      });
+    };
+    ['/home', `/profile/${alice.id}`].forEach(noSkeleton);
+    cy.window().then((win) => {
+      Object.defineProperty(win.navigator, 'onLine', { configurable: true, get: () => false });
+      win.dispatchEvent(new Event('offline'));
+    });
+    cy.get('[data-testid="network-monitor"]').filter(':visible').should('have.attr', 'data-network-state', 'offline');
+    cy.wait(2000);
+    cy.get('body').should(($body) => {
+      expect($body.find('[data-slot="skeleton"]:visible').length, 'skeletons offline').to.equal(0);
+    });
   });
 
   it('searches the text of the posts this device holds', () => {
@@ -283,9 +359,12 @@ describe('local index: every screen without Nexus', () => {
     cy.viewport(DESKTOP.width, DESKTOP.height);
     shootAll('visitor-hot', () => cy.window().then((win) => win.scrollTo(0, 0)));
 
-    // Search by reach needs a network: the filter is left out
+    // Search by reach needs a network: the filter is left out, and the page says once to sign in, with the way to
     walkTo(`/search?q=${encodeURIComponent(NETWORK_TEXTS.olgaNote.split(' ')[1])}`);
     cy.get('[data-cy="filter-reach-radiogroup"]').should('not.exist');
+    cy.get('[data-testid="capability-note"]').filter(':visible').should('not.exist');
+    cy.get('[data-cy="local-index-signed-out"]').filter(':visible').should('have.length', 1);
+    cy.get('[data-cy="local-index-signed-out"]').filter(':visible').contains('button', 'Sign in').should('exist');
     shootAll('visitor-search', () => cy.window().then((win) => win.scrollTo(0, 0)));
   });
 
@@ -298,7 +377,7 @@ describe('local index: every screen without Nexus', () => {
     });
     shootAll('empty-home', () => cy.get('[data-cy="network-empty"]').scrollIntoView());
     walkTo('/who-to-follow');
-    cy.get('[data-testid="who-to-follow-empty"]').should('contain.text', 'paste their pubky in search');
+    cy.get('[data-testid="who-to-follow-empty"]').should('contain.text', 'Paste their pubky in search');
     shootAll('who-to-follow-empty', () => cy.get('[data-testid="who-to-follow-empty"]').scrollIntoView());
   });
 });

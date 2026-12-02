@@ -112,7 +112,7 @@ describe('local index: signed-out visitor without Nexus', () => {
     cy.get('[data-cy="local-index-signed-out"]')
       .filter(':visible')
       .should('have.length', 1)
-      .and('contain.text', 'Sign in to see your feed');
+      .and('contain.text', 'Sign in to see posts from your network');
     cy.get('[data-cy="timeline-posts"]').should('not.exist');
   });
 });

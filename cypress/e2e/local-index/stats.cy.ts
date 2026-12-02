@@ -10,6 +10,7 @@ import {
   type LocalNetwork,
   logPhase,
   NETWORK_NAMES,
+  openDeveloperDetails,
   seedLocalNetwork,
   signInToLocalIndex,
 } from '../../support/local-index';
@@ -64,6 +65,7 @@ describe('local index: indexer stats', () => {
     openSettingsSection('network');
     cy.location('pathname').should('eq', '/settings/network');
     cy.contains('h2', 'Overview').should('be.visible');
+    openDeveloperDetails();
 
     // The two the viewer follows and Carol whom Alice follows, the viewer not counted; Olga is followed by nobody
     figure('people').should('have.text', '3');
