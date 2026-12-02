@@ -2110,6 +2110,8 @@ async function savedDevice(w: World, options: Partial<RuntimeOptions> = {}) {
   a.runtime.start('alice');
   await a.synced();
   await until(() => a.counts.writes === 1, 'the first save');
+  // Ended, its lock let go: a `hot` the save still holds is no file another device reads as saved.
+  await until(() => a.runtime.status().savedIndex?.lastSavedAt != null, 'the first save to end');
   return a;
 }
 
