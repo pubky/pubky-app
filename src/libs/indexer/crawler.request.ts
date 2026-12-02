@@ -223,8 +223,16 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
 
   /** Runs `work` for one homeserver, whether it succeeded: a failure marks it failed for this operation. */
   async function tryHomeserver(ctx: OperationContext, homeserver: string, work: () => Promise<void>): Promise<boolean> {
+    const startedAt = now();
     try {
       await work();
+      // It answered and nothing failed: it backs off no more, even when nothing new was there to commit with that news.
+      if (
+        facts.answeredSince(homeserver, startedAt - 1) &&
+        (await store.readHomeserverState(homeserver)).failure !== null
+      ) {
+        await store.commit({ homeserverStates: [{ homeserver, patch: { failure: null } }] });
+      }
       return true;
     } catch (error) {
       throwIfAborted(ctx.signal);

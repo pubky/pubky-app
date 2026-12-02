@@ -58,6 +58,19 @@ describe('syncScope failures', () => {
     expect(await served(store, 'bob', 'hs2', ACTIVITY)).toEqual(network.liveOf('bob', [POSTS]));
   });
 
+  it('backs off no more once a retry reads a homeserver that has nothing new, so its files are fetched', async () => {
+    const { network, store, crawler, clock } = threeHomeservers();
+    await crawler.syncScope('alice');
+    network.setDown('hs2', true);
+    clock.now += MINUTE_MS;
+    expect((await crawler.syncScope('alice')).failedHomeservers).toEqual(['hs2']);
+    expect((await store.readHomeserverState('hs2')).failure).not.toBeNull();
+
+    network.setDown('hs2', false);
+    expect((await crawler.syncUsers(['bob'], undefined, true)).failedHomeservers).toEqual([]);
+    expect((await store.readHomeserverState('hs2')).failure).toBeNull();
+  });
+
   it('fails a sync whose commit breaks the store’s full group rule, failing and backing off no homeserver', async () => {
     const { store, crawler } = threeHomeservers();
     const commit = store.commit.bind(store);
