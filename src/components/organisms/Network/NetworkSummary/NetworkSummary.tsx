@@ -120,6 +120,7 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
               className={cn(ACTION, (syncing || asked) && 'disabled:opacity-100')}
               disabled={!online || syncing || asked}
               onClick={() => sync(() => IndexerController.syncLocalIndexNow())}
+              title="Read everyone in your network again now"
               data-testid="network-summary-sync"
             >
               <RefreshCw className={cn((syncing || asked) && 'motion-safe:animate-spin')} />
@@ -130,6 +131,7 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
               variant="outline"
               className={ACTION}
               onClick={() => IndexerController.updateLocalIndexSettings({ paused: true })}
+              title="Stop reading in the background on this device. Pages still load what you open"
               data-testid="network-summary-pause"
               data-action="pause"
             >

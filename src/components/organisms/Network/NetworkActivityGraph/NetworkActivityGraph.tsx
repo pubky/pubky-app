@@ -34,8 +34,11 @@ export function NetworkActivityGraph({ seconds, working, className }: NetworkAct
   const now = currentRate(samples);
   const totals = activity?.totals ?? null;
   const items = samples.map(itemsOf);
+  const span = seconds >= 120 ? `${seconds / 60} min` : `${seconds} s`;
   const caption =
-    activity?.from === 'tab' ? `Last ${seconds} s, measured by the reading tab` : `Last ${seconds} s, this tab`;
+    activity?.from === 'tab'
+      ? `Events and files read per second, last ${span}, measured by the tab reading`
+      : `Events and files read per second, last ${span}`;
   return (
     <div
       className={cn('flex w-full flex-col gap-3 rounded-md border border-border bg-card/60 p-3', className)}

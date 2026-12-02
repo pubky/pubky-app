@@ -136,6 +136,7 @@ function MonitorOn({ placement }: NetworkMonitorProps) {
     <button
       type="button"
       aria-label={`${view.label}. Open the network summary`}
+      title={`Your network on this device: ${view.label}. Click for details`}
       data-testid="network-monitor"
       data-network-state={view.state}
       data-placement={placement}
