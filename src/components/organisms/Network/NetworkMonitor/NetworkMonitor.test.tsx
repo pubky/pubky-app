@@ -1,0 +1,162 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { hasLocalIndexSource } from '@/config/nexus';
+import type { Activity } from '@/libs/indexer';
+import type { IndexerStatus } from '@/services/indexer/indexer.types';
+import { indexerStatusOf } from '@/test-utils/indexer';
+import { NetworkMonitor } from './NetworkMonitor';
+
+const NOW = Date.UTC(2026, 11, 1, 12);
+const fake = vi.hoisted(() => ({ status: null as unknown, online: true, activity: null as unknown }));
+
+vi.mock('@/config/nexus', () => ({ hasLocalIndexSource: vi.fn(() => true) }));
+vi.mock('@/hooks/useNetworkStatus/useNetworkStatus', () => ({ useNetworkStatus: () => fake.online }));
+vi.mock('../useNow', () => ({ useNow: () => Date.UTC(2026, 11, 1, 12) }));
+vi.mock('../NetworkSummary/NetworkSummary', () => ({
+  NetworkSummary: () => <div data-testid="network-summary" />,
+}));
+vi.mock('@/controllers/indexer/indexer', () => ({
+  IndexerController: {
+    getLocalIndexStatus: vi.fn(() => fake.status),
+    subscribeLocalIndexStatus: vi.fn(() => () => undefined),
+    getLocalIndexActivity: vi.fn(() => fake.activity),
+  },
+}));
+
+const second = (at: number, items: number) => ({ at, requests: 2, events: items, files: 0, bytes: 1024 });
+
+function activityOf(items: number[]): Activity {
+  const last = Math.floor(NOW / 1000) * 1000 - 1000;
+  return {
+    from: 'this',
+    samples: items.map((value, i) => second(last - (items.length - 1 - i) * 1000, value)),
+    totals: { requests: 10, events: 100, files: 5, bytes: 4096 },
+  };
+}
+
+const reading: Partial<IndexerStatus> = {
+  state: 'syncing',
+  firstSyncPending: true,
+  asOf: null,
+  progress: {
+    stage: 'users',
+    asked: false,
+    users: { done: 212, total: 487 },
+    window: { done: 0, total: 487 },
+    files: { done: 0, total: 0 },
+  },
+};
+
+function renderMonitor(overrides: Partial<IndexerStatus> | null, placement: 'header' | 'mobile' = 'header') {
+  fake.status = overrides === null ? null : indexerStatusOf({ asOf: NOW - 2 * 60_000, ...overrides });
+  return render(<NetworkMonitor placement={placement} />);
+}
+
+const monitor = () => screen.getByTestId('network-monitor');
+
+describe('NetworkMonitor', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ['setInterval', 'clearInterval', 'Date'] });
+    fake.online = true;
+    fake.activity = activityOf([0, 4, 12, 30]);
+    vi.mocked(hasLocalIndexSource).mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('renders nothing when Nexus is the source', () => {
+    vi.mocked(hasLocalIndexSource).mockReturnValue(false);
+    const { container } = renderMonitor(reading);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('renders nothing for a visitor, whose index has no network to report', () => {
+    renderMonitor({ seed: null }, 'mobile');
+    expect(screen.queryByTestId('network-monitor')).toBeNull();
+  });
+
+  it('keeps its room in the header before the status arrives', () => {
+    const { container } = renderMonitor(null);
+    expect(screen.queryByTestId('network-monitor')).toBeNull();
+    expect(container.firstElementChild).toHaveClass('w-44');
+  });
+
+  it('says it starts before the seed’s graph is read, and opens the summary by name', () => {
+    renderMonitor({
+      ...reading,
+      progress: {
+        stage: 'users',
+        asked: false,
+        users: { done: 0, total: 1 },
+        window: { done: 0, total: 0 },
+        files: { done: 0, total: 0 },
+      },
+    });
+
+    expect(monitor()).toHaveAttribute('data-network-state', 'starting');
+    expect(screen.getByTestId('network-monitor-word')).toHaveTextContent('Starting');
+    expect(monitor()).toHaveAccessibleName(/Open the network summary/);
+  });
+
+  it('shows how far a read got, with real denominators', () => {
+    renderMonitor(reading);
+    expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('212 of 487 people');
+    expect(screen.getByTestId('network-monitor-progress')).toHaveAttribute('data-percent', '44');
+    expect(screen.getByTestId('network-monitor-rate')).toHaveTextContent('30/s');
+    expect(screen.getByTestId('network-graph-spark')).toHaveAttribute('data-peak', '30');
+  });
+
+  it('shrinks to a quiet up to date with the time of the last sync, still clickable', () => {
+    fake.activity = activityOf([0, 0, 0]);
+    renderMonitor({});
+
+    expect(monitor()).toHaveAttribute('data-network-state', 'upToDate');
+    expect(screen.getByTestId('network-monitor-word')).toHaveTextContent('Up to date');
+    expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('2 minutes ago');
+    expect(screen.queryByTestId('network-monitor-progress')).toBeNull();
+    expect(monitor()).toBeEnabled();
+  });
+
+  it('is never paused because another tab reads, and is paused when the person paused it', () => {
+    const { unmount } = renderMonitor({ reader: 'tab' });
+    expect(monitor()).toHaveAttribute('data-network-state', 'upToDate');
+    unmount();
+
+    renderMonitor({ held: true });
+    expect(screen.getByTestId('network-monitor-word')).toHaveTextContent('Paused');
+    expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('By you');
+  });
+
+  it('says partial with who is missing, offline, and an error', () => {
+    const partial = renderMonitor({ missingUsers: 6, unresolvedUsers: ['a'] });
+    expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('6 unreachable');
+    partial.unmount();
+
+    fake.online = false;
+    const offline = renderMonitor({});
+    expect(screen.getByTestId('network-monitor-word')).toHaveTextContent('Offline');
+    offline.unmount();
+
+    fake.online = true;
+    renderMonitor({ state: 'error', syncFailed: true });
+    expect(screen.getByTestId('network-monitor-word')).toHaveTextContent('Error');
+  });
+
+  it('moves its line every second while activity comes in', () => {
+    renderMonitor(reading);
+    fake.activity = activityOf([4, 12, 30, 80]);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(screen.getByTestId('network-graph-spark')).toHaveAttribute('data-peak', '80');
+  });
+
+  it('opens the summary on click', () => {
+    vi.useRealTimers();
+    renderMonitor({});
+    fireEvent.click(monitor());
+    expect(screen.getByTestId('network-summary')).toBeInTheDocument();
+  });
+});

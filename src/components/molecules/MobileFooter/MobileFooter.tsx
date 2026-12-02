@@ -16,7 +16,6 @@ import { HAS_APP_SERVER } from '@/libs/static-export/appServer';
 import { handleFeedNavClick } from '@/libs/utils/feedScrollTop';
 import { cn } from '@/libs/utils/utils';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
-import { NetworkRing } from '@/organisms/Network/NetworkRing/NetworkRing';
 import { selectDisplayUserPubky } from '@/stores/auth/auth.selectors';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
@@ -132,38 +131,36 @@ export function MobileFooter({ className }: MobileFooterProps) {
           );
         })}
         {isAuthenticated ? (
-          <NetworkRing panel="sheet">
-            <Link
-              data-cy="footer-nav-profile-btn"
-              href={APP_ROUTES.PROFILE}
-              aria-label={'Profile'}
-              className="relative shrink-0 rounded-full"
-            >
-              <AvatarWithFallback
-                avatarUrl={avatarUrl}
-                name={avatarName}
-                fallbackSeed={currentUserPubky || avatarName}
-                size="lg"
-                className="h-10 w-10 cursor-pointer sm:h-12 sm:w-12"
-                alt={'Profile'}
-              />
-              {unreadNotifications > 0 && (
-                <Badge
-                  data-testid="mobile-notification-counter"
-                  data-cy="mobile-notification-counter"
-                  className="absolute right-0 bottom-0 h-5 w-5 rounded-full bg-brand shadow-sm"
-                  variant="secondary"
+          <Link
+            data-cy="footer-nav-profile-btn"
+            href={APP_ROUTES.PROFILE}
+            aria-label={'Profile'}
+            className="relative shrink-0 rounded-full"
+          >
+            <AvatarWithFallback
+              avatarUrl={avatarUrl}
+              name={avatarName}
+              fallbackSeed={currentUserPubky || avatarName}
+              size="lg"
+              className="h-10 w-10 cursor-pointer sm:h-12 sm:w-12"
+              alt={'Profile'}
+            />
+            {unreadNotifications > 0 && (
+              <Badge
+                data-testid="mobile-notification-counter"
+                data-cy="mobile-notification-counter"
+                className="absolute right-0 bottom-0 h-5 w-5 rounded-full bg-brand shadow-sm"
+                variant="secondary"
+              >
+                <Typography
+                  className={cn('font-semibold text-brand-foreground', unreadNotifications > 21 && 'text-xs')}
+                  size="xs"
                 >
-                  <Typography
-                    className={cn('font-semibold text-brand-foreground', unreadNotifications > 21 && 'text-xs')}
-                    size="xs"
-                  >
-                    {unreadNotifications > 21 ? '21+' : unreadNotifications}
-                  </Typography>
-                </Badge>
-              )}
-            </Link>
-          </NetworkRing>
+                  {unreadNotifications > 21 ? '21+' : unreadNotifications}
+                </Typography>
+              </Badge>
+            )}
+          </Link>
         ) : (
           <Button
             variant="secondary"

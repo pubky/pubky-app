@@ -8,10 +8,11 @@ import { Button } from '@/atoms/Button/Button';
 import { FileController } from '@/controllers/file/file';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import type { MissingUser } from '@/libs/indexer';
-import { formatPublicKey } from '@/libs/utils/utils';
+import { cn, formatPublicKey } from '@/libs/utils/utils';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
 import { formatCount, formatRelative, shortKey } from '../network.format';
 import { missingReason } from '../network.state';
+import { usePending } from '../usePending';
 
 const PAGE = 10;
 
@@ -27,6 +28,7 @@ function MissingRow({
   packetsUnverifiable: boolean;
 }) {
   const shown = name ?? formatPublicKey({ key: missing.user });
+  const [trying, tryAgain] = usePending();
   return (
     <li
       className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-3"
@@ -69,10 +71,11 @@ function MissingRow({
         size="sm"
         variant="ghost"
         aria-label={`Try ${shown} again`}
-        onClick={() => IndexerController.retryLocalIndexUsers([missing.user])}
+        disabled={trying}
+        onClick={() => tryAgain(() => IndexerController.retryLocalIndexUsers([missing.user]))}
         data-testid="network-missing-retry"
       >
-        <RotateCw />
+        <RotateCw className={cn(trying && 'motion-safe:animate-spin')} />
         <span className="hidden sm:inline">{'Try again'}</span>
       </Button>
     </li>
@@ -87,20 +90,22 @@ export function NetworkMissing({
   missing,
   nameOf,
   nowMs,
-  leading,
+  reading,
   packetsUnverifiable,
 }: {
   missing: readonly MissingUser[];
   nameOf: (user: string) => string | null;
   nowMs: number;
-  leading: boolean;
+  /** This tab reads, so it knows who it could not read. */
+  reading: boolean;
   packetsUnverifiable: boolean;
 }) {
   const [shown, setShown] = useState(PAGE);
-  if (!leading) {
+  const [tryingAll, tryAll] = usePending();
+  if (!reading) {
     return (
       <p className="text-sm font-medium text-muted-foreground" data-testid="network-missing">
-        {'Another tab is reading your network. It lists who could not be read.'}
+        {'Another tab on this device is reading. That tab lists who could not be read.'}
       </p>
     );
   }
@@ -141,11 +146,12 @@ export function NetworkMissing({
             <Button
               size="sm"
               variant="secondary"
-              onClick={() => IndexerController.retryLocalIndexUsers(missing.map(({ user }) => user))}
+              disabled={tryingAll}
+              onClick={() => tryAll(() => IndexerController.retryLocalIndexUsers(missing.map(({ user }) => user)))}
               data-testid="network-missing-retry-all"
             >
-              <RotateCw />
-              {'Try all again'}
+              <RotateCw className={cn(tryingAll && 'motion-safe:animate-spin')} />
+              {tryingAll ? 'Trying again' : 'Try all again'}
             </Button>
           )}
         </div>

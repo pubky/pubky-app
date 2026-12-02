@@ -4,22 +4,18 @@ export interface NetworkSection {
 }
 
 /**
- * The page's sections as a row of anchors that stays under the header while the page scrolls; on a phone the row
- * scrolls sideways instead of wrapping.
+ * The page's sections as a row of anchors that wraps onto more lines rather than hiding any. It scrolls with the page:
+ * a bar stuck under a header of its own height pushed itself over the first card wherever that height differed.
  */
 export function NetworkSectionNav({ sections }: { sections: readonly NetworkSection[] }) {
   return (
-    <nav
-      aria-label={'Sections'}
-      className="sticky top-(--settings-mobile-chrome-height) z-10 w-full rounded-md bg-background/95 px-1 py-2 backdrop-blur-sm lg:top-(--header-offset-main)"
-      data-testid="network-section-nav"
-    >
-      <ul className="flex w-full [scrollbar-width:none] gap-1 overflow-x-auto">
+    <nav aria-label={'Sections'} className="w-full" data-testid="network-section-nav">
+      <ul className="flex w-full flex-wrap gap-1.5">
         {sections.map(({ id, label }) => (
-          <li key={id} className="shrink-0">
+          <li key={id}>
             <a
               href={`#${id}`}
-              className="block rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-glass hover:text-foreground focus-visible:bg-glass focus-visible:text-foreground focus-visible:outline-none"
+              className="block rounded-full border border-border px-3 py-1.5 text-xs font-medium whitespace-nowrap text-secondary-foreground transition-colors hover:bg-glass hover:text-foreground focus-visible:bg-glass focus-visible:text-foreground focus-visible:outline-none"
             >
               {label}
             </a>
@@ -30,6 +26,6 @@ export function NetworkSectionNav({ sections }: { sections: readonly NetworkSect
   );
 }
 
-/** Keeps a section's top clear of the fixed header and the sticky anchors when an anchor scrolls to it. */
+/** Keeps a section's top clear of the fixed header when an anchor scrolls to it. */
 export const SECTION_SCROLL_MARGIN =
-  'scroll-mt-[calc(var(--settings-mobile-chrome-height)+3.5rem)] lg:scroll-mt-[calc(var(--header-offset-main)+3.5rem)]';
+  'scroll-mt-[calc(var(--settings-mobile-chrome-height)+1rem)] lg:scroll-mt-[calc(var(--header-offset-main)+1rem)]';

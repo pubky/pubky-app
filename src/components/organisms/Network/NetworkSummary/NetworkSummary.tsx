@@ -1,52 +1,83 @@
 'use client';
 
 import Link from 'next/link';
-import { RefreshCw } from 'lucide-react';
+import { ChevronRight, Pause, Play, RefreshCw, RotateCw } from 'lucide-react';
 import { SETTINGS_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Progress } from '@/atoms/Progress/Progress';
 import { IndexerController } from '@/controllers/indexer/indexer';
-import { useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexStatus';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
+import { cn } from '@/libs/utils/utils';
 import { formatCount } from '../network.format';
-import { isWorking, networkSentence, shareOf, stageOf, stateOf, summaryFacts } from '../network.state';
+import {
+  isWorking,
+  networkSentence,
+  readerLine,
+  shareOf,
+  stageOf,
+  stateOf,
+  stateReason,
+  summaryFacts,
+} from '../network.state';
+import { NetworkActivityGraph } from '../NetworkActivityGraph/NetworkActivityGraph';
+import { usePageIndex } from '../useNetworkIndex';
 import { useNow } from '../useNow';
+import { usePending } from '../usePending';
 
 interface NetworkSummaryProps {
   /** The panel closes when the person leaves for the Network page. */
   onNavigate: () => void;
 }
 
+const ACTION = 'border-border text-foreground';
+
 /**
- * The summary the ring opens: the state in one sentence, one progress bar while reading, up to three facts and two
- * actions. It answers "is it done, and is anything missing"; counters and keys live on the Network page.
+ * The summary the monitor opens: the state as a title, why in a sentence, progress while reading, the live activity,
+ * the facts that apply, the actions, and the way to the Network page. Title, facts and actions each have their own
+ * type, so none reads as another.
  */
 export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
-  const status = useLocalIndexStatus((current) => current);
+  const { status, missing, homeservers } = usePageIndex();
   const online = useNetworkStatus();
   const nowMs = useNow(status?.asOf);
+  const [syncing, sync] = usePending();
+  const [retrying, retry] = usePending();
 
   if (status === null) {
     return <p className="text-sm text-secondary-foreground">{'The local index is not running in this tab.'}</p>;
   }
 
   const state = stateOf(status, online);
+  const working = isWorking(state);
   const stage = stageOf(status);
   const share = shareOf(status);
-  const facts = summaryFacts(state, status, nowMs);
-  // A sync asked for runs already, and another tab's reading is not this tab's to start.
-  const canSync = status.leading && !status.paused && !status.progress.asked;
+  const reader = readerLine(status);
+  const facts = summaryFacts(state, status, nowMs, homeservers);
+  const asked = status.progress.asked;
   return (
     <div className="flex w-full flex-col gap-4" data-testid="network-summary" data-state={state}>
-      <p className="text-sm leading-5 font-semibold text-foreground" data-testid="network-summary-sentence">
-        {networkSentence(state, status, nowMs)}
-      </p>
-      {isWorking(state) && (
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[11px] leading-4 font-medium tracking-[1.2px] text-muted-foreground uppercase">
+          {'Your network, on this device'}
+        </span>
+        <p className="text-base leading-6 font-semibold text-foreground" data-testid="network-summary-sentence">
+          {networkSentence(state, status, nowMs)}
+        </p>
+        <p className="text-sm leading-5 text-secondary-foreground" data-testid="network-summary-reason">
+          {stateReason(state, status, online)}
+        </p>
+        {reader !== null && (
+          <p className="text-sm leading-5 text-secondary-foreground" data-testid="network-summary-reader">
+            {reader}
+          </p>
+        )}
+      </div>
+      {working && (
         <div className="flex flex-col gap-2" data-testid="network-summary-progress">
           <div className="flex items-baseline justify-between gap-3 text-xs font-medium text-muted-foreground">
             <span>{stage?.label ?? 'Starting'}</span>
             {stage !== null && stage.total > 0 && (
-              <span className="tabular-nums">{`${formatCount(stage.done)} of ${formatCount(stage.total)}`}</span>
+              <span className="text-foreground tabular-nums">{`${formatCount(stage.done)} of ${formatCount(stage.total)}`}</span>
             )}
           </div>
           <Progress
@@ -56,30 +87,79 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
           />
         </div>
       )}
+      <NetworkActivityGraph seconds={60} working={working} />
       {facts.length > 0 && (
-        <ul className="flex flex-col gap-1.5 text-xs leading-4 font-medium text-muted-foreground">
+        <ul className="flex flex-col gap-1.5" data-testid="network-summary-facts">
           {facts.map((fact) => (
-            <li key={fact}>{fact}</li>
+            <li key={fact} className="flex gap-2 text-xs leading-4 text-muted-foreground">
+              <span aria-hidden="true" className="mt-1.5 size-1 shrink-0 rounded-full bg-muted-foreground" />
+              {fact}
+            </li>
           ))}
         </ul>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!canSync}
-          onClick={() => IndexerController.syncLocalIndexNow()}
-          data-testid="network-summary-sync"
-        >
-          <RefreshCw />
-          {'Sync now'}
-        </Button>
-        <Button size="sm" variant="ghost" asChild>
-          <Link href={SETTINGS_ROUTES.NETWORK} onClick={onNavigate} data-testid="network-summary-settings">
-            {'Network settings'}
-          </Link>
-        </Button>
+      <div className="flex flex-wrap items-center gap-2" data-testid="network-summary-actions">
+        {status.held ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className={ACTION}
+            onClick={() => IndexerController.updateLocalIndexSettings({ paused: false })}
+            data-testid="network-summary-pause"
+            data-action="resume"
+          >
+            <Play />
+            {'Resume'}
+          </Button>
+        ) : (
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              className={ACTION}
+              disabled={!online || syncing || asked}
+              onClick={() => sync(() => IndexerController.syncLocalIndexNow())}
+              data-testid="network-summary-sync"
+            >
+              <RefreshCw className={cn((syncing || asked) && 'motion-safe:animate-spin')} />
+              {syncing || asked ? 'Syncing' : 'Sync now'}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className={ACTION}
+              onClick={() => IndexerController.updateLocalIndexSettings({ paused: true })}
+              data-testid="network-summary-pause"
+              data-action="pause"
+            >
+              <Pause />
+              {'Pause'}
+            </Button>
+          </>
+        )}
+        {missing.length > 0 && !status.held && (
+          <Button
+            size="sm"
+            variant="outline"
+            className={ACTION}
+            disabled={!online || retrying}
+            onClick={() => retry(() => IndexerController.retryLocalIndexUsers(missing.map(({ user }) => user)))}
+            data-testid="network-summary-retry"
+          >
+            <RotateCw className={cn(retrying && 'motion-safe:animate-spin')} />
+            {retrying ? 'Trying again' : 'Try again'}
+          </Button>
+        )}
       </div>
+      <Link
+        href={SETTINGS_ROUTES.NETWORK}
+        onClick={onNavigate}
+        className="-mx-2 -mb-1 flex items-center justify-between rounded-md border-t border-border px-2 pt-3 pb-1 text-sm font-semibold text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+        data-testid="network-summary-settings"
+      >
+        {'Open the Network page'}
+        <ChevronRight className="size-4 text-muted-foreground" />
+      </Link>
     </div>
   );
 }

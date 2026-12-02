@@ -6,6 +6,7 @@ import { Container } from '@/atoms/Container/Container';
 import { CONTENT_GUTTER_CLASS } from '@/config/layoutClasses';
 import { usePublicRoute } from '@/hooks/usePublicRoute/usePublicRoute';
 import { cn } from '@/libs/utils/utils';
+import { NetworkMonitor } from '@/organisms/Network/NetworkMonitor/NetworkMonitor';
 import { selectDisplayUserPubky } from '@/stores/auth/auth.selectors';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { Logo } from '../Logo/Logo';
@@ -68,6 +69,11 @@ export function MobileHeader({
         </SideSlot>
 
         <Logo />
+
+        {/* In the header's bottom padding, so it changes no page's layout. */}
+        <Container overrideDefaults className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center">
+          <NetworkMonitor placement="mobile" />
+        </Container>
 
         {/* Right icon - always Lightbulb; action depends on auth */}
         {showRightButton ? (

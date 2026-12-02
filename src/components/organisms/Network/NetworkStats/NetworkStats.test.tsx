@@ -41,6 +41,7 @@ vi.mock('@/controllers/indexer/indexer', () => ({
     getDeviceStorageUsage: vi.fn(() => Promise.resolve(3 * 1024 * 1024)),
     syncLocalIndexNow: vi.fn(),
     retryLocalIndexUsers: vi.fn(),
+    getLocalIndexActivity: vi.fn(() => null),
     // A visitor's page: no controls.
     getLocalIndexSettings: vi.fn(() => null),
   },
@@ -282,9 +283,10 @@ describe('NetworkStats', () => {
     expect(screen.getByTestId('network-missing')).toHaveTextContent('Everyone in your network could be read');
     unmount();
 
-    fake.status = statusOf({ leading: false });
+    fake.status = statusOf({ reader: 'tab' });
     render(<NetworkStats />);
-    expect(screen.getByTestId('network-missing')).toHaveTextContent('Another tab is reading your network');
+    expect(screen.getByTestId('network-missing')).toHaveTextContent('Another tab on this device is reading');
+    expect(screen.getByTestId('network-activity-now')).toHaveTextContent('Another tab on this device is reading');
   });
 
   it('adds when each homeserver last answered, how fast, and an error still standing', async () => {

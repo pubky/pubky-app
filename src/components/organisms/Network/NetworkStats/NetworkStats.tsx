@@ -253,7 +253,7 @@ export function NetworkStats() {
         id="activity"
         icon={Activity}
         title={'Activity'}
-        description={'What this tab reads now, and what it read last.'}
+        description={'What is being read now, by this tab or the one reading for it, and what this tab read last.'}
       >
         <NetworkActivity status={status} entries={entries} nowMs={nowMs} />
       </Section>
@@ -267,7 +267,7 @@ export function NetworkStats() {
           missing={missing}
           nameOf={(user) => names.get(user) ?? null}
           nowMs={nowMs}
-          leading={status.leading}
+          reading={status.reader !== 'tab'}
           packetsUnverifiable={status.packetsUnverifiable}
         />
       </Section>

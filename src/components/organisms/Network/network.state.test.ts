@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { MissingUser } from '@/libs/indexer';
 import type { LocalUserFacts } from '@/services/indexer/indexer.types';
 import { indexerStatusOf } from '@/test-utils/indexer';
-import { firstRunStages, profileNote, stageCount } from './network.state';
+import {
+  firstRunStages,
+  monitorDetail,
+  profileNote,
+  readerLine,
+  stageCount,
+  STATE_WORDS,
+  stateReason,
+} from './network.state';
 
 const NOW = Date.UTC(2026, 11, 1, 12);
 const MINUTE = 60_000;
@@ -67,5 +75,24 @@ describe('firstRunStages', () => {
 
     expect(stages.map(stageCount)).toEqual(['487 of 487 people', '487 of 487 people', '2,400 of 9,600']);
     expect(stages.map(({ active }) => active)).toEqual([false, false, true]);
+  });
+});
+
+describe('the state in words', () => {
+  it('has a word, a detail and a reason for every state', () => {
+    const status = indexerStatusOf({ asOf: NOW - 2 * MINUTE });
+    expect(STATE_WORDS.upToDate).toBe('Up to date');
+    expect(monitorDetail('upToDate', status, NOW)).toBe('2 minutes ago');
+    expect(monitorDetail('partial', indexerStatusOf({ missingUsers: 6 }), NOW)).toBe('6 unreachable');
+    expect(monitorDetail('paused', indexerStatusOf({ held: true }), NOW)).toBe('By you');
+    expect(stateReason('offline', status, true)).toMatch(/^The last sync reached no homeserver/);
+    expect(stateReason('paused', indexerStatusOf({ paused: true }), true)).toMatch(/^This tab is in the background/);
+  });
+
+  it('says who reads only when it is not this tab', () => {
+    expect(readerLine(indexerStatusOf())).toBeNull();
+    expect(readerLine(indexerStatusOf({ reader: 'tab' }))).toMatch(/^Another tab on this device is reading/);
+    expect(readerLine(indexerStatusOf({ reader: 'none' }))).toBe('Reading is moving to this tab.');
+    expect(readerLine(indexerStatusOf({ reader: 'none', held: true }))).toBeNull();
   });
 });

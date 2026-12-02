@@ -26,7 +26,7 @@ function rowsOf(status: IndexerStatus): NetworkDetail[] {
     ['State', STATE_WORDS[status.state]],
     ['First sync', status.firstSyncPending ? 'Running' : 'Done'],
     ['Tags and counts', status.bodiesPending ? 'Loading' : 'Done'],
-    ['This tab reads', status.leading ? 'Yes' : 'No, another tab does'],
+    ['Who reads', status.reader === 'this' ? 'This tab' : status.reader === 'tab' ? 'Another tab' : 'Nobody right now'],
     ...stats.usersPerHop.map((users, hop): NetworkDetail => [`Users at hop ${hop}`, formatCount(users)]),
     ['Homeservers found', formatCount(stats.homeserversSeen)],
     ['Homeservers failed', formatCount(stats.homeserversFailed)],

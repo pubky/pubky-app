@@ -9,7 +9,9 @@ import { cn } from '@/libs/utils/utils';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { formatCount, formatDuration, formatRelative, plural } from '../network.format';
 import { stageOf } from '../network.state';
+import { NetworkActivityGraph } from '../NetworkActivityGraph/NetworkActivityGraph';
 import { type NetworkDetail, NetworkDetails } from '../NetworkDetails/NetworkDetails';
+import { usePending } from '../usePending';
 
 type Ended<K extends LogEntry['kind']> = Extract<LogEntry, { kind: K }>;
 
@@ -25,14 +27,21 @@ const STAGE_WORDS = { People: 'Reading people', Posts: 'Reading their posts', Ta
 
 /** What runs now, in one line that moves while it runs. */
 function nowLine(status: IndexerStatus, entries: readonly LogEntry[], nowMs: number): string {
-  if (status.paused) return 'Paused. Nothing is read until you resume.';
-  if (!status.leading) return 'Another tab is reading your network; this one shows what it stores.';
+  if (status.held) return 'Paused on this device. Only what you open is read.';
+  if (status.paused) return 'This tab is in the background. It reads again when you come back.';
   const stage = stageOf(status);
-  if (stage === null) return 'Nothing is running. The next sync starts within a minute.';
+  const other = status.reader === 'tab';
+  if (stage === null) {
+    return other
+      ? 'Another tab on this device is reading. Nothing is running there now.'
+      : 'Nothing is running. The next sync starts within a minute.';
+  }
+  const doing = `${STAGE_WORDS[stage.label]}, ${formatCount(stage.done)} of ${formatCount(stage.total)}`;
+  if (other) return `Another tab on this device is reading: ${doing}`;
   const started = lastOf(entries, 'sync.started');
   const { lookups, streamRequests, bodyRequests } = status.stats;
   const parts = [
-    `${STAGE_WORDS[stage.label]}, ${formatCount(stage.done)} of ${formatCount(stage.total)}`,
+    doing,
     plural(lookups + streamRequests + bodyRequests, 'request', 'requests'),
     ...(started === null ? [] : [`started ${formatRelative(started.at, nowMs)}`]),
   ];
@@ -77,11 +86,14 @@ export function NetworkActivity({
   entries: readonly LogEntry[];
   nowMs: number;
 }) {
-  const stage = status.leading ? stageOf(status) : null;
+  const [syncing, sync] = usePending();
+  const stage = stageOf(status);
   const share = stage === null || stage.total === 0 ? null : (stage.done / stage.total) * 100;
   const rows = lastRows(entries, nowMs);
+  const asked = status.progress.asked;
   return (
     <div className="flex w-full flex-col gap-6" data-testid="network-activity">
+      <NetworkActivityGraph seconds={300} working={stage !== null} />
       <div className="flex w-full flex-col gap-3">
         <span className="text-xs font-medium tracking-[1.2px] text-muted-foreground uppercase">{'Now'}</span>
         <p
@@ -99,14 +111,14 @@ export function NetworkActivity({
       {rows.length > 0 && <NetworkDetails rows={rows} data-testid="network-activity-last" />}
       <Button
         size="sm"
-        variant="secondary"
-        className="self-start"
+        variant="outline"
+        className="self-start border-border text-foreground"
         id="local-index-sync-btn"
-        disabled={!status.leading || status.paused || status.progress.asked}
-        onClick={() => IndexerController.syncLocalIndexNow()}
+        disabled={status.held || syncing || asked}
+        onClick={() => sync(() => IndexerController.syncLocalIndexNow())}
       >
-        <RefreshCw className={cn(status.progress.asked && 'motion-safe:animate-spin')} />
-        {status.progress.asked ? 'Syncing' : 'Sync now'}
+        <RefreshCw className={cn((syncing || asked) && 'motion-safe:animate-spin')} />
+        {syncing || asked ? 'Syncing' : 'Sync now'}
       </Button>
     </div>
   );
