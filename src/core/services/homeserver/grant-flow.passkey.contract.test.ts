@@ -475,4 +475,50 @@ describe('passkey signedApprovalV1 grant verification (real SDK 0.18.0)', () => 
       flow.cancelAuthFlow();
     }
   });
+
+  it('includes spk in passkey reauth URLs and refuses a mismatched signer before token exchange', async () => {
+    const relay = createRelayFixture();
+    vi.stubGlobal('fetch', relay.fetch);
+    const sdk = new Pubky();
+    const flow = await GrantFlowService.start(sdk, {
+      purpose: 'signin',
+      capabilities: APP_CAPABILITIES,
+      generation: '',
+      fresh: true,
+      passkey: true,
+      expectedSigner: USER,
+    });
+    try {
+      const url = new URL(flow.authorizationUrl);
+      expect(url.searchParams.get('af')).toBe('v1');
+      expect(url.searchParams.get('spk')).toBe(USER);
+
+      await vi.waitFor(() => expect(relay.requests.some(({ method }) => method === 'GET')).toBe(true));
+      const channelUrl = relay.requests.find(({ method }) => method === 'GET')!.url;
+
+      // Even if a signer ignores `spk` and delivers a validly signed approval for a different key,
+      // the SDK refuses it as an identity mismatch before exchanging the grant for a session.
+      const attackerKeypair = Keypair.fromSecret(ATTACKER_SEED);
+      let attackerPubky: string;
+      try {
+        attackerPubky = attackerKeypair.publicKey.z32();
+      } finally {
+        attackerKeypair.free();
+      }
+      const { approvalJws, epk } = buildSignedApprovalV1(flow.authorizationUrl, {
+        issuerPubky: attackerPubky,
+        grantSignerSeed: ATTACKER_SEED,
+        envelopeSignerSeed: ATTACKER_SEED,
+      });
+      relay.deliver(channelUrl, sealHpkeApproval(epk, approvalJws));
+
+      await expect(flow.awaitApproval).rejects.toMatchObject({
+        name: 'AuthApprovalMismatch',
+        reason: 'identity',
+      });
+      expect(relay.exchanges).toHaveLength(0);
+    } finally {
+      flow.cancelAuthFlow();
+    }
+  });
 });

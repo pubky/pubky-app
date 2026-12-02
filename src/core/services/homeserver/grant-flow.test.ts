@@ -132,6 +132,15 @@ describe('pending Ring grant flow', () => {
       expect.objectContaining({ approvalFormat: 'signedApprovalV1' }),
     );
     expect(sessionStorage.getItem(savedKey)).toBeNull();
+
+    await GrantFlowService.start(sdk, { ...request, fresh: true, passkey: true, expectedSigner: 'expected-pubky' });
+
+    expect(sdk.startGrantAuthFlow).toHaveBeenLastCalledWith(
+      request.capabilities,
+      expect.anything(),
+      expect.objectContaining({ approvalFormat: 'signedApprovalV1', expectedSigner: 'expected-pubky' }),
+    );
+    expect(sessionStorage.getItem(savedKey)).toBeNull();
   });
   it('does not duplicate a plaintext invite in binding metadata', async () => {
     const sdk = makeSdk();

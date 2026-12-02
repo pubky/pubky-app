@@ -4,7 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { Session } from '@synonymdev/pubky';
 import { getDefaultHttpRelay } from '@/config/network';
 import { AuthController } from '@/controllers/auth/auth';
-import { isAuthApprovalMismatchError, isAuthFlowCanceledError } from '@/libs/error/auth-flow-canceled';
+import {
+  createAuthApprovalMismatchError,
+  isAuthApprovalMismatchError,
+  isAuthFlowCanceledError,
+} from '@/libs/error/auth-flow-canceled';
 import { isAppError, isWrongEnvironmentHomeserverError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
 import {
@@ -17,6 +21,7 @@ import {
   readPasskeyClientCapabilities,
 } from '@/libs/passkey/passkey';
 import { isIosDevice } from '@/libs/pwa/platform';
+import { getShopReauthorizationIdentity } from '@/libs/shop-embed/sign-in';
 import { toast } from '@/molecules/Toaster/toast';
 import type { PasskeyAttemptResult, UsePasskeyAuthOptions, UsePasskeyAuthReturn } from './usePasskeyAuth.types';
 
@@ -30,6 +35,7 @@ type Attempt = {
   awaitApproval: Promise<Session>;
   cancelAuthFlow: () => void;
   signal: AbortSignal;
+  expectedPubky?: string;
 };
 
 const withTimeout = <T,>(promise: Promise<T>, ms: number, signal?: AbortSignal): Promise<T> =>
@@ -126,6 +132,9 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
     try {
       const assertion = await getPasskeyAssertion(attempt.request);
       if (!isCurrent(attempt)) return;
+      if (attempt.expectedPubky && assertion.pubky !== attempt.expectedPubky) {
+        throw createAuthApprovalMismatchError('identity');
+      }
       const session = await withTimeout(attempt.awaitApproval, PASSKEY_APPROVAL_GRACE_MS, attempt.signal);
       if (!isCurrent(attempt)) {
         void AuthController.retainUnusedSession({ session });
@@ -192,7 +201,8 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
     void (async () => {
       let flow: Awaited<ReturnType<typeof AuthController.getPasskeyAuthUrl>> | null = null;
       try {
-        flow = await AuthController.getPasskeyAuthUrl();
+        const { expectedPubky } = getShopReauthorizationIdentity();
+        flow = await AuthController.getPasskeyAuthUrl(expectedPubky);
         void flow.awaitApproval.catch(() => undefined);
         if (!isLatest()) {
           flow.cancelAuthFlow();
@@ -213,6 +223,7 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
           awaitApproval: flow.awaitApproval,
           cancelAuthFlow: flow.cancelAuthFlow,
           signal: controller.signal,
+          expectedPubky,
         };
         attemptRef.current = attempt;
         await runCeremony(attempt, true);
