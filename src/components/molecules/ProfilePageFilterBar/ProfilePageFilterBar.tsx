@@ -9,7 +9,7 @@ import { HintTooltip } from '@/atoms/HintTooltip/HintTooltip';
 import { Spinner } from '@/atoms/Spinner/Spinner';
 import { Typography } from '@/atoms/Typography/Typography';
 import { LAYOUT_DIMENSIONS } from '@/config/layoutDimensions';
-import { useCapabilityTag, withCapabilityTag } from '@/hooks/useCapability/useCapability';
+import { type Capability, withCapabilityTag } from '@/hooks/useCapability/useCapability';
 import type { ProfileStats } from '@/hooks/useProfileStats/useProfileStats.types';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useStickyWhenFits } from '@/hooks/useStickyWhenFits/useStickyWhenFits';
@@ -44,6 +44,11 @@ export interface ProfilePageFilterBarProps {
   onPageChangeAction: (page: FilterBarPageType) => void;
   /** Whether this is the logged-in user's own profile */
   isOwnProfile?: boolean;
+  /**
+   * How the counts over the network fare for this person while the local index answers: tagged for a member, left out
+   * for someone outside the network, whose count this device cannot know.
+   */
+  networkCounts?: Capability | null;
 }
 
 // Item configuration - single source of truth for filter items
@@ -173,9 +178,11 @@ export function ProfilePageFilterBar({
   activePage,
   onPageChangeAction,
   isOwnProfile = true,
+  networkCounts = null,
 }: ProfilePageFilterBarProps) {
   const { requireAuth } = useRequireAuth();
-  const scopeHint = useCapabilityTag('counts');
+  const scopeHint = networkCounts?.tag;
+  const countsUnknown = networkCounts?.class === 'unavailable';
 
   // Use provided items or generate default items with stats
   const filterItems = React.useMemo(() => {
@@ -215,7 +222,8 @@ export function ProfilePageFilterBar({
         {filterItems.map((item, index) => {
           const Icon = item.icon;
           const isActive = item.pageType === activePage;
-          const showCount = item.showCount !== false;
+          // A count this device cannot know shows no number rather than a zero
+          const showCount = item.showCount !== false && !(item.networkCount && countsUnknown);
           const isLoading = showCount && item.count === undefined;
           const countHint = item.networkCount ? scopeHint : undefined;
           return (

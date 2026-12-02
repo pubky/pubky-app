@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PROFILE_PAGE_TYPES } from '@/app/profile/types';
 import { TooltipProvider } from '@/atoms/Tooltip/Tooltip';
+import { resolveCapability } from '@/hooks/useCapability/useCapability';
 import type { ProfileStats } from '@/hooks/useProfileStats/useProfileStats.types';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import type { Pubky } from '@/models/models.types';
@@ -280,7 +281,12 @@ describe('ProfilePageFilterBar', () => {
       runLocalIndexForViewer();
       render(
         <TooltipProvider>
-          <ProfilePageFilterBar activePage={PROFILE_PAGE_TYPES.POSTS} onPageChangeAction={() => {}} stats={mockStats} />
+          <ProfilePageFilterBar
+            activePage={PROFILE_PAGE_TYPES.POSTS}
+            onPageChangeAction={() => {}}
+            stats={mockStats}
+            networkCounts={resolveCapability('counts', { signedIn: true, hops: 2 })}
+          />
         </TooltipProvider>,
       );
 
@@ -288,6 +294,27 @@ describe('ProfilePageFilterBar', () => {
       expect(screen.getByRole('button', { name: 'Friends 10, in your network' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Tagged 5, in your network' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /^Following/ })).not.toHaveAttribute('aria-label');
+    });
+
+    it('shows no number for the counts of someone outside the network, rather than a zero', () => {
+      runLocalIndexForViewer();
+      const { container } = render(
+        <TooltipProvider>
+          <ProfilePageFilterBar
+            activePage={PROFILE_PAGE_TYPES.POSTS}
+            onPageChangeAction={() => {}}
+            stats={mockStats}
+            isOwnProfile={false}
+            networkCounts={resolveCapability('outside.graph', { signedIn: true, hops: 2 })}
+          />
+        </TooltipProvider>,
+      );
+
+      for (const id of ['followers', 'friends', 'tagged']) {
+        expect(container.querySelector(`[data-cy="profile-filter-item-${id}-count"]`)).toBeNull();
+      }
+      // Their own posts and follows are their records, read whole
+      expect(screen.getByText('4')).toBeInTheDocument();
     });
   });
 
