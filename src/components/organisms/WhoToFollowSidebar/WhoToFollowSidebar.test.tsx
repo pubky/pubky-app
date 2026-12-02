@@ -16,6 +16,14 @@ vi.mock('next/navigation', () => ({
   usePathname: () => hooksMocks.pathname,
 }));
 
+vi.mock('@/hooks/useFollowingCount/useFollowingCount', () => ({
+  useFollowingCount: () => ({ followingCount: 0, isLoading: false }),
+}));
+
+vi.mock('@/hooks/useLocalIndexFacts/useLocalIndexFacts', () => ({
+  useLocalIndexFirstRead: () => false,
+}));
+
 vi.mock('@/hooks/useUserStream/useUserStream', () => ({
   useUserStream: hooksMocks.useUserStream,
 }));

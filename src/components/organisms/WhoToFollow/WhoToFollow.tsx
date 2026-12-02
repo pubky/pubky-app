@@ -4,12 +4,16 @@ import { Users } from 'lucide-react';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useCapabilityTag } from '@/hooks/useCapability/useCapability';
+import { useFollowingCount } from '@/hooks/useFollowingCount/useFollowingCount';
+import { useLocalIndexFirstRead } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
 import { useUserStream } from '@/hooks/useUserStream/useUserStream';
 import { WHO_TO_FOLLOW_PAGE_SIZE } from '@/hooks/useUserStream/useUserStream.constants';
 import { useWhoToFollowFollowPreservation } from '@/hooks/useWhoToFollowFollowPreservation/useWhoToFollowFollowPreservation';
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
+import { CapabilityNote } from '@/molecules/CapabilityNote/CapabilityNote';
 import { FullUserListItemSkeleton } from '@/organisms/FullUserListItemSkeleton/FullUserListItemSkeleton';
 import { UserListItem } from '@/organisms/UserListItem/UserListItem';
+import { suggestionsEmptyLine } from '@/services/indexer/capabilities.copy';
 import { useAuthStore } from '@/stores/auth/auth.store';
 
 const LOAD_MORE_SKELETON_COUNT = 2;
@@ -25,6 +29,8 @@ export function WhoToFollow() {
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   // The local index suggests from the follows it read: friends of friends, never everyone
   const localScope = useCapabilityTag('rankings') !== undefined;
+  const { followingCount } = useFollowingCount();
+  const firstRead = useLocalIndexFirstRead();
   const { preservedFollowedUserIds, handleFollowClick, isUserLoading } = useWhoToFollowFollowPreservation();
   const { users, isLoading, isLoadingMore } = useUserStream({
     streamId: UserStreamTypes.RECOMMENDED,
@@ -66,9 +72,13 @@ export function WhoToFollow() {
           </Typography>
           {localScope ? (
             <Typography className="text-center text-base leading-6 font-medium text-secondary-foreground">
-              Suggestions here are people that the people you follow follow.
-              <br />
-              Follow someone first: paste their pubky in search, or open a profile link they shared.
+              {suggestionsEmptyLine({ following: followingCount, firstRead })}
+              {followingCount === 0 && (
+                <>
+                  <br />
+                  {'Paste their pubky in search, or open a profile link they shared.'}
+                </>
+              )}
             </Typography>
           ) : (
             <Typography className="text-center text-base leading-6 font-medium text-secondary-foreground">
@@ -84,11 +94,7 @@ export function WhoToFollow() {
   return (
     <Container data-cy="who-to-follow-page" className="mt-6 gap-4 lg:mt-0">
       <Container className="gap-3.5 rounded-md bg-transparent p-0 lg:gap-3 lg:bg-card lg:p-6">
-        {localScope && (
-          <Typography size="sm" className="text-muted-foreground" data-testid="who-to-follow-scope">
-            {'Followed by people you follow, most followed first'}
-          </Typography>
-        )}
+        <CapabilityNote capability="suggestions" />
         {users.map((user) => (
           <UserListItem
             key={user.id}

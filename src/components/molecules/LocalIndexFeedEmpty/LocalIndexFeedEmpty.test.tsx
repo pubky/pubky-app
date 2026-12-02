@@ -12,8 +12,8 @@ describe('LocalIndexFeedEmpty', () => {
   it('offers a visitor to join, through the sign-in prompt', () => {
     render(<LocalIndexFeedEmpty />);
 
-    expect(screen.getByRole('heading', { name: 'Sign in to see your feed' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Join Pubky' }));
+    expect(screen.getByRole('heading', { name: 'Sign in to see posts from your network' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(requireAuth).toHaveBeenCalledOnce();
   });
 });

@@ -5,6 +5,7 @@ import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
 import { Typography } from '@/atoms/Typography/Typography';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
+import { useCapability } from '@/hooks/useCapability/useCapability';
 import { useFeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFeedLayoutResolution';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import { useSearchCriteria } from '@/hooks/useSearchCriteria/useSearchCriteria';
@@ -52,26 +53,31 @@ export function Search() {
     </Container>
   );
 
+  // A visitor's feed says once, in its place, to sign in: the note over it would say it twice
+  const visitor = useCapability('feed.all')?.class === 'unavailable';
+  // Under a list's title, as every note sits
+  const listNote = (capability: 'search.posts' | 'search.tags', underTitle: boolean) =>
+    visitor ? null : <CapabilityNote capability={capability} className={underTitle ? '-mt-2' : undefined} />;
+
   const renderResults = (): ReactNode => {
     switch (criteria.mode) {
       case 'tags':
-        return (
+        return showTagSections ? (
+          <Container overrideDefaults className="flex w-full flex-col gap-8">
+            <SearchPeople />
+            <SearchCollections />
+            <Container overrideDefaults className="flex w-full flex-col gap-4">
+              <Heading level={2} size="lg" className="font-light text-muted-foreground">
+                {'Posts'}
+              </Heading>
+              {listNote('search.tags', true)}
+              {feed}
+            </Container>
+          </Container>
+        ) : (
           <Container overrideDefaults className="flex w-full flex-col gap-4">
-            <CapabilityNote capability="search.tags" />
-            {showTagSections ? (
-              <Container overrideDefaults className="flex w-full flex-col gap-8">
-                <SearchPeople />
-                <SearchCollections />
-                <Container overrideDefaults className="flex w-full flex-col gap-4">
-                  <Heading level={2} size="lg" className="font-light text-muted-foreground">
-                    {'Posts'}
-                  </Heading>
-                  {feed}
-                </Container>
-              </Container>
-            ) : (
-              feed
-            )}
+            {listNote('search.tags', false)}
+            {feed}
           </Container>
         );
       case 'content':
@@ -82,7 +88,7 @@ export function Search() {
               <Heading level={2} size="lg" className="font-light text-muted-foreground">
                 {'Posts'}
               </Heading>
-              <CapabilityNote capability="search.posts" className="-mt-2" />
+              {listNote('search.posts', true)}
               {feed}
             </Container>
           </Container>

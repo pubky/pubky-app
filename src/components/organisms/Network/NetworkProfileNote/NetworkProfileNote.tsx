@@ -3,6 +3,7 @@
 import { useLocalIndexFirstRead, useLocalUserFacts } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
 import { useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexStatus';
 import { cn } from '@/libs/utils/utils';
+import { CapabilityNote } from '@/molecules/CapabilityNote/CapabilityNote';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { profileNote } from '../network.state';
 import { useNow } from '../useNow';
@@ -31,12 +32,13 @@ export function NetworkProfileNote({ user, className }: NetworkProfileNoteProps)
     packetsUnverifiable,
   });
   if (note === null) return null;
+  if ('capability' in note) return <CapabilityNote capability={note.capability} className={className} />;
   return (
     <p
       className={cn('text-sm leading-5 font-medium text-muted-foreground', className)}
       data-testid="network-profile-note"
     >
-      {note}
+      {note.text}
     </p>
   );
 }

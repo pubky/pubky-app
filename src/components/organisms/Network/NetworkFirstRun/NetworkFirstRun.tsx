@@ -58,6 +58,7 @@ export function NetworkFirstRun() {
       subtitle={'Your feed is built on this device from the people you follow. Posts appear as they arrive.'}
       dataCy="local-index-first-sync"
     >
+      <CapabilityNote capability="first_read" align="center" />
       {stages.length > 0 && (
         <ol
           className="flex w-72 max-w-full flex-col gap-3 rounded-md border border-border bg-background/80 p-4"
@@ -69,7 +70,6 @@ export function NetworkFirstRun() {
           ))}
         </ol>
       )}
-      <CapabilityNote capability="first_read" align="center" className="mt-2" />
     </IllustratedEmptyState>
   );
 }

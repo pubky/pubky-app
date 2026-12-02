@@ -14,6 +14,14 @@ vi.mock('@/stores/auth/auth.store', () => ({
     return selector ? selector(state) : state;
   }),
 }));
+vi.mock('@/hooks/useFollowingCount/useFollowingCount', () => ({
+  useFollowingCount: () => ({ followingCount: 0, isLoading: false }),
+}));
+
+vi.mock('@/hooks/useLocalIndexFacts/useLocalIndexFacts', () => ({
+  useLocalIndexFirstRead: () => false,
+}));
+
 vi.mock('@/models/stream/user/userStream.types', () => ({
   UserStreamTypes: {
     RECOMMENDED: 'recommended',

@@ -7,7 +7,6 @@ import {
   isFirstRead,
   type MissingUser,
 } from '@/libs/indexer';
-import { CAPABILITY_COPY } from '@/services/indexer/capabilities.copy';
 import type { IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
 import { keptDays } from './network.controls';
 import { formatAgo, formatBytes, formatCount, formatRelative, hopLabel, plural, shortKey } from './network.format';
@@ -129,8 +128,8 @@ export function monitorDetail(state: IndexState, status: IndexerStatus, nowMs: n
       return stage.kind === 'step'
         ? `${stage.again ? 'Again' : 'Step'} ${formatCount(stage.step ?? 1)} of ${formatCount(stage.steps ?? 1)}`
         : `Files ${formatCount(stage.done)}/${formatCount(stage.total)}`;
+    // A quiet check is no state of its own: Up to date stands until it finds something
     case 'upToDate':
-      if (isRunning(status)) return 'Checking';
       return status.asOf === null ? 'Your network' : formatAgo(status.asOf, nowMs);
     case 'partial':
       return status.missingUsers > 0 ? `${formatCount(status.missingUsers)} missing` : 'Files missing';
@@ -161,7 +160,6 @@ function sentenceDetail(state: IndexState, status: IndexerStatus, nowMs: number)
         : `tags, ${formatCount(stage.done)} of ${plural(stage.total, 'file', 'files')}`;
     }
     case 'upToDate':
-      if (isRunning(status)) return 'checking now';
       return status.asOf === null ? null : formatRelative(status.asOf, nowMs);
     case 'partial':
       return status.missingUsers > 0 ? `${plural(status.missingUsers, 'person', 'people')} missing` : 'files missing';
@@ -205,27 +203,15 @@ export function networkSentence(state: IndexState, status: IndexerStatus, nowMs:
   return `${STATE_WORDS[state]}${state === 'reading' || state === 'paused' ? ' ' : ', '}${detail}`;
 }
 
-/** The feed's last line once every post of its authors is loaded: what that is true of, in this state. */
+/**
+ * The feed's last line once every post of its authors is loaded, one pattern for every feed: everything there is
+ * while the index reads live, everything this device holds when a state holds reading back.
+ */
 export function feedEndLine(state: IndexState, scope: 'network' | 'person'): string {
-  if (scope === 'person') {
-    return state === 'offline' || state === 'paused' || state === 'error' || state === 'outdated'
-      ? 'That is everything this device holds of their posts'
-      : 'That is everything they posted';
-  }
-  switch (state) {
-    case 'partial':
-      return 'That is everything that could be read from your network';
-    case 'offline':
-      return 'That is everything this device holds from your network';
-    case 'paused':
-      return 'That is everything read before reading paused';
-    case 'error':
-      return 'That is everything read before the last sync failed';
-    case 'outdated':
-      return 'That is everything read before a newer version opened';
-    default:
-      return 'That is everything from your network';
-  }
+  const live = state === 'starting' || state === 'reading' || state === 'upToDate';
+  if (scope === 'person')
+    return live ? 'That is everything they posted' : 'That is everything this device holds of their posts';
+  return live ? 'That is everything from your network' : 'That is everything this device holds from your network';
 }
 
 /** The feed's line while it waits for posts a read still brings: what brings them, or what holds them. */
@@ -259,9 +245,7 @@ export function stateReason(state: IndexState, status: IndexerStatus, online: bo
       if (stageOf(status)?.kind === 'files') return 'Fetching the posts and tags that new events point to.';
       return 'Reading what changed since the last sync.';
     case 'upToDate':
-      return isRunning(status)
-        ? 'Checking the people you follow for anything new. This runs every minute.'
-        : 'This device holds everything your network published, as of the last check. The next one runs within a minute.';
+      return 'This device holds everything your network published, as of the last check. The next one runs within a minute.';
     case 'partial':
       return status.missingUsers > 0
         ? 'Some people could not be read: their homeserver did not answer, or there is no record of where their data lives. Retrying every minute.'
@@ -269,7 +253,7 @@ export function stateReason(state: IndexState, status: IndexerStatus, online: bo
     case 'offline':
       return online
         ? 'The last sync reached no homeserver and no lookup relay. Retrying every minute.'
-        : 'This device is offline. You see what is on it.';
+        : 'New posts load when this device is back online.';
     case 'paused':
       if (status.held) return 'You paused reading on this device. Pages still load what you open.';
       return 'The index stopped in this tab.';
@@ -398,6 +382,9 @@ export function stageCount({ label, done, total }: FirstRunStage): string {
     : `${formatCount(done)} of ${plural(total, 'person', 'people')}`;
 }
 
+/** What a profile says of a person the index cannot show whole: a line of its own, or the note of a capability. */
+export type ProfileNote = { text: string } | { capability: 'outside.on_demand' };
+
 /**
  * The line a profile shows when the index cannot show all of a person: who could not be read and why, or who is read
  * on demand from outside the network. `null` for a member it read, for the account's own profile, and while a first
@@ -418,18 +405,21 @@ export function profileNote(
     nowMs: number;
     packetsUnverifiable: boolean;
   },
-): string | null {
+): ProfileNote | null {
   if (own) return null;
   if (facts.missing !== null) {
     const reason = missingReason(facts.missing, packetsUnverifiable);
-    return facts.missing.reason === 'homeserverFailing' && facts.lastReadAt !== null
-      ? `${reason}. Last read ${formatRelative(facts.lastReadAt, nowMs)}`
-      : reason;
+    return {
+      text:
+        facts.missing.reason === 'homeserverFailing' && facts.lastReadAt !== null
+          ? `${reason}. Last read ${formatRelative(facts.lastReadAt, nowMs)}`
+          : reason,
+    };
   }
   // Nothing loaded yet, or a member read: nothing to say.
   if (facts.membership === null || facts.membership === 'member') return null;
-  if (!signedIn) return 'Loaded from their homeserver.';
+  if (!signedIn) return { text: 'Loaded from their homeserver.' };
   // Someone a first read has not reached yet may still turn out to be in the network.
   if (firstRead) return null;
-  return CAPABILITY_COPY['outside.on_demand'].line;
+  return { capability: 'outside.on_demand' };
 }

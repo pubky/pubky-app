@@ -44,23 +44,23 @@ describe('profileNote', () => {
   });
 
   it('names a homeserver that does not answer, with when it last did', () => {
-    expect(profileNote(facts({ missing: failing }), context)).toBe('Their homeserver is not answering');
-    expect(profileNote(facts({ missing: failing, lastReadAt: NOW - 5 * MINUTE }), context)).toBe(
-      'Their homeserver is not answering. Last read 5 minutes ago',
-    );
+    expect(profileNote(facts({ missing: failing }), context)).toEqual({ text: 'Their homeserver is not answering' });
+    expect(profileNote(facts({ missing: failing, lastReadAt: NOW - 5 * MINUTE }), context)).toEqual({
+      text: 'Their homeserver is not answering. Last read 5 minutes ago',
+    });
   });
 
   it('names a key with no record of where its data lives', () => {
-    expect(profileNote(facts({ missing: { ...failing, reason: 'noPacket', homeserver: null } }), context)).toBe(
-      'No record of where their data lives',
-    );
+    expect(profileNote(facts({ missing: { ...failing, reason: 'noPacket', homeserver: null } }), context)).toEqual({
+      text: 'No record of where their data lives',
+    });
   });
 
   it('says a person outside the network is read from their homeserver, once a first read cannot still reach them', () => {
     const visited = facts({ membership: 'visited' });
-    expect(profileNote(visited, context)).toBe('Not in your network. Loaded from their homeserver.');
+    expect(profileNote(visited, context)).toEqual({ capability: 'outside.on_demand' });
     expect(profileNote(visited, { ...context, firstRead: true })).toBeNull();
-    expect(profileNote(visited, { ...context, signedIn: false })).toBe('Loaded from their homeserver.');
+    expect(profileNote(visited, { ...context, signedIn: false })).toEqual({ text: 'Loaded from their homeserver.' });
     expect(profileNote(facts({ membership: null }), context)).toBeNull();
   });
 });
@@ -239,12 +239,15 @@ describe('the work a person waits on', () => {
     expect(feedEndLine('upToDate', 'network')).toBe('That is everything from your network');
     expect(feedEndLine('offline', 'network')).toBe('That is everything this device holds from your network');
     expect(feedEndLine('paused', 'person')).toBe('That is everything this device holds of their posts');
+    // One pattern: a partial or failed read holds back like offline, never a sentence of its own
+    expect(feedEndLine('partial', 'network')).toBe(feedEndLine('error', 'network'));
+    expect(feedEndLine('reading', 'person')).toBe('That is everything they posted');
   });
 
   it('names who is missing, the first two and how many more', () => {
     const missing = ['a', 'b', 'c'].map((user) => ({ ...failing, user }));
     expect(missingNames(missing.slice(0, 1), () => 'Ann')).toBe('Ann');
-    expect(missingNames(missing.slice(0, 2), (user) => (user === 'a' ? 'Ann' : null))).toBe('Ann and b');
-    expect(missingNames(missing, () => null)).toBe('a, b and 1 more');
+    expect(missingNames(missing.slice(0, 2), (user) => (user === 'a' ? 'Ann' : null))).toBe('Ann and B');
+    expect(missingNames(missing, () => null)).toBe('A, B and 1 more');
   });
 });
