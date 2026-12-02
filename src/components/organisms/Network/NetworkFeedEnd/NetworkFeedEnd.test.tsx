@@ -23,8 +23,12 @@ describe('NetworkFeedEnd', () => {
       progress: {
         stage: 'window',
         asked: false,
-        users: { done: 56, total: 56 },
-        window: { done: 12, total: 55 },
+        steps: [
+          { done: 1, total: 1 },
+          { done: 12, total: 55 },
+        ],
+        reach: 3,
+        share: 0.4,
         files: { done: 0, total: 0 },
       },
     });
@@ -32,8 +36,18 @@ describe('NetworkFeedEnd', () => {
     render(<NetworkFeedEnd kind="arriving" scope="network" onLoadOlder={noLoad} />);
 
     expect(screen.getByText('More posts arrive as your network is read')).toBeInTheDocument();
-    expect(screen.getByText('Reading posts, 12 of 55 people')).toBeInTheDocument();
+    expect(screen.getByText('Reading your network, step 2 of 3')).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('says what holds the posts while reading is paused, in the monitor’s words', () => {
+    fake.status = indexerStatusOf({ state: 'syncing', firstSyncPending: true, asOf: null, held: true });
+
+    render(<NetworkFeedEnd kind="arriving" scope="network" onLoadOlder={noLoad} />);
+
+    expect(screen.getByText('More posts arrive once reading resumes')).toBeInTheDocument();
+    expect(screen.getByText('Paused on this device')).toBeInTheDocument();
+    expect(screen.getByTestId('network-state-mark')).toHaveAttribute('data-mark', 'paused');
   });
 
   it('says a feed over the network, or one person’s posts, is all there is', () => {

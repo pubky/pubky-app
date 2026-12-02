@@ -4,8 +4,12 @@ import { useState } from 'react';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import type { FeedEndKind } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
 import { useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexStatus';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
+import type { IndexState } from '@/libs/indexer';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
-import { networkSentence, stateOf } from '../network.state';
+import { arrivingLine, networkSentence, stateOf } from '../network.state';
+import { NetworkStateMark } from '../NetworkStateMark/NetworkStateMark';
+import { useNow } from '../useNow';
 
 interface NetworkFeedEndProps {
   kind: FeedEndKind;
@@ -15,25 +19,35 @@ interface NetworkFeedEndProps {
   onLoadOlder: () => Promise<void>;
 }
 
-// What the arriving line says under it, as a string so the status's other changes re-render nothing. Reading is the
-// only state of a first read the ring tells apart, and the device is online while the feed asks.
-const progressLine = (status: IndexerStatus | null): string =>
-  status === null ? '' : networkSentence(stateOf(status, true), status, 0);
+/** The state and its sentence, as a string so the status's other changes re-render nothing. */
+const arrivingKey = (status: IndexerStatus | null, online: boolean, nowMs: number): string => {
+  if (status === null) return '';
+  const state = stateOf(status, online);
+  return JSON.stringify({ state, sentence: networkSentence(state, status, nowMs) });
+};
 
 function Arriving() {
-  const line = useLocalIndexStatus(progressLine);
+  const online = useNetworkStatus();
+  const nowMs = useNow(useLocalIndexStatus((status) => status?.asOf ?? null));
+  const key = useLocalIndexStatus((status) => arrivingKey(status, online, nowMs));
+  const view = key === '' ? null : (JSON.parse(key) as { state: IndexState; sentence: string });
   return (
     <div
       className="flex flex-col items-center gap-1 py-8 text-center max-lg:pb-[45dvh]"
       data-testid="network-feed-end"
       data-cy="timeline-end-message"
       data-kind="arriving"
+      data-network-state={view?.state}
     >
       <p className="flex items-center gap-2 text-base leading-6 font-medium text-muted-foreground">
-        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-brand motion-safe:animate-pulse" />
-        {'More posts arrive as your network is read'}
+        {view !== null && <NetworkStateMark state={view.state} className="size-1.5" />}
+        {arrivingLine(view?.state ?? 'reading')}
       </p>
-      {line !== '' && <p className="text-xs leading-4 font-medium text-muted-foreground/80">{line}</p>}
+      {view !== null && (
+        <p className="text-xs leading-4 font-medium text-muted-foreground/80" data-testid="network-feed-end-sentence">
+          {view.sentence}
+        </p>
+      )}
     </div>
   );
 }

@@ -14,7 +14,6 @@ import {
   type IndexStore,
   type LogEntry,
   type MissingUser,
-  type RuntimeStatus,
   storeName,
 } from '@/libs/indexer';
 import {
@@ -25,6 +24,7 @@ import {
   type SocialData,
   type SocialIndexer,
   type SocialStats,
+  type SocialStatus,
 } from '@/libs/indexer/social';
 import { legacySocialTree, readLegacyFile } from '@/libs/indexer/social/legacy';
 import { Logger } from '@/libs/logger/logger';
@@ -140,7 +140,7 @@ export class IndexerService {
   /** Whether the coordinator paused this tab, hidden: kept across a restart for new settings. */
   private static tabPaused = false;
 
-  private static publishStatus(status: RuntimeStatus | null): void {
+  private static publishStatus(status: SocialStatus | null): void {
     this.latestStatus =
       status === null
         ? null

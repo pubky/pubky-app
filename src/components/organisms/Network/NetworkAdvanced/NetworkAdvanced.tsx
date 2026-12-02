@@ -20,7 +20,8 @@ const STATE_WORDS: Record<IndexerStatus['state'], string> = {
 function rowsOf(status: IndexerStatus): NetworkDetail[] {
   const { stats, savedIndex } = status;
   return [
-    ['Build', Env.NEXT_PUBLIC_APP_VERSION],
+    // A commit hash fits a phone at 12 characters; the diagnostics carry it whole.
+    ['Build', Env.NEXT_PUBLIC_APP_VERSION.replace(/^([0-9a-f]{12})[0-9a-f]{28}$/, '$1')],
     ['Store generation', String(STORE_GENERATION)],
     ['Saved format version', String(INDEX_FILE_VERSION)],
     ['State', STATE_WORDS[status.state]],

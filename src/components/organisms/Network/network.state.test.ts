@@ -3,11 +3,14 @@ import type { MissingUser } from '@/libs/indexer';
 import type { LocalUserFacts } from '@/services/indexer/indexer.types';
 import { indexerStatusOf } from '@/test-utils/indexer';
 import {
+  arrivingLine,
   firstRunStages,
   monitorDetail,
+  networkSentence,
   profileNote,
   readerLine,
   stageCount,
+  stageOf,
   STATE_WORDS,
   stateReason,
 } from './network.state';
@@ -60,25 +63,112 @@ describe('profileNote', () => {
 });
 
 describe('firstRunStages', () => {
-  it('lists people, posts and tags with their counts, the running one marked', () => {
+  it('lists every step the sync reads, then the tags, with their counts, the running one marked', () => {
+    const stages = firstRunStages(
+      indexerStatusOf({
+        progress: {
+          stage: 'window',
+          asked: false,
+          steps: [
+            { done: 1, total: 1 },
+            { done: 120, total: 487 },
+          ],
+          reach: 3,
+          share: 0.4,
+          files: { done: 0, total: 0 },
+        },
+      }),
+    );
+
+    expect(stages.map(({ label }) => label)).toEqual(['You', 'People you follow', 'People they follow', 'Tags']);
+    expect(stages.map(stageCount)).toEqual(['1 of 1 person', '120 of 487 people', 'Waiting', 'Waiting']);
+    expect(stages.map(({ active }) => active)).toEqual([false, true, false, false]);
+  });
+
+  it('marks the tags once the sync is over and files are fetched', () => {
     const stages = firstRunStages(
       indexerStatusOf({
         progress: {
           stage: 'files',
           asked: false,
-          users: { done: 487, total: 487 },
-          window: { done: 487, total: 487 },
+          steps: [
+            { done: 1, total: 1 },
+            { done: 487, total: 487 },
+          ],
+          reach: 2,
+          share: null,
           files: { done: 2400, total: 9600 },
         },
       }),
     );
 
-    expect(stages.map(stageCount)).toEqual(['487 of 487 people', '487 of 487 people', '2,400 of 9,600']);
+    expect(stages.map(stageCount)).toEqual(['1 of 1 person', '487 of 487 people', '2,400 of 9,600 files']);
     expect(stages.map(({ active }) => active)).toEqual([false, false, true]);
   });
 });
 
+describe('stageOf', () => {
+  const reading = (steps: Array<{ done: number; total: number }>) =>
+    indexerStatusOf({
+      state: 'syncing',
+      progress: { stage: 'users', asked: true, steps, reach: 3, share: 0.5, files: { done: 0, total: 0 } },
+    });
+
+  it('is the first step with people left, numbered against the steps a sync reads', () => {
+    expect(
+      stageOf(
+        reading([
+          { done: 1, total: 1 },
+          { done: 1, total: 2 },
+        ]),
+      ),
+    ).toEqual({
+      kind: 'step',
+      label: 'People you follow',
+      done: 1,
+      total: 2,
+      step: 2,
+      steps: 3,
+    });
+    // A later hop that started while an earlier one still reads leaves the step where it is.
+    expect(
+      stageOf(
+        reading([
+          { done: 1, total: 1 },
+          { done: 1, total: 2 },
+          { done: 0, total: 1 },
+        ]),
+      )?.step,
+    ).toBe(2);
+    expect(
+      stageOf(
+        reading([
+          { done: 1, total: 1 },
+          { done: 2, total: 2 },
+          { done: 0, total: 1 },
+        ]),
+      )?.step,
+    ).toBe(3);
+  });
+});
+
 describe('the state in words', () => {
+  it('starts every sentence with the state’s word', () => {
+    const status = indexerStatusOf({ asOf: NOW - 2 * MINUTE, missingUsers: 1 });
+    expect(networkSentence('partial', status, NOW)).toBe('Partial, 1 person unreachable');
+    expect(networkSentence('upToDate', status, NOW)).toBe('Up to date, 2 minutes ago');
+    expect(networkSentence('paused', indexerStatusOf({ held: true }), NOW)).toBe('Paused on this device');
+    expect(networkSentence('offline', status, NOW)).toBe('Offline, showing what this device has');
+    for (const state of Object.keys(STATE_WORDS) as Array<keyof typeof STATE_WORDS>) {
+      expect(networkSentence(state, status, NOW).startsWith(STATE_WORDS[state])).toBe(true);
+    }
+  });
+
+  it('says what holds the posts that still arrive', () => {
+    expect(arrivingLine('reading')).toBe('More posts arrive as your network is read');
+    expect(arrivingLine('paused')).toBe('More posts arrive once reading resumes');
+  });
+
   it('has a word, a detail and a reason for every state', () => {
     const status = indexerStatusOf({ asOf: NOW - 2 * MINUTE });
     expect(STATE_WORDS.upToDate).toBe('Up to date');

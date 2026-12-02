@@ -39,7 +39,11 @@ export function reachFigure(stats: SocialStats | null, hops: number): ReachFigur
   const people = now + next.people;
   const more = next.capped ? ' or more' : next.unknown > 0 ? ' or more' : '';
   return {
-    people: `About ${formatCount(people)} people${more}`,
+    // The graphs read name nobody further: the step adds no one, which an estimate equal to now would hide.
+    people:
+      next.people === 0 && more === ''
+        ? `${plural(now, 'person', 'people')}, no one more`
+        : `About ${formatCount(people)} people${more}`,
     known: 'estimated',
     bytes: Math.round(perPerson * next.people),
     more: next.people,

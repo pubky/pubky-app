@@ -74,13 +74,7 @@ function HomeserverRow({
         </Button>
       </div>
       <span className="inline-flex items-center gap-2 text-xs font-medium text-secondary-foreground">
-        <span
-          aria-hidden="true"
-          className={cn(
-            'size-2 rounded-full',
-            answering ? 'bg-foreground/60' : 'border border-muted-foreground bg-transparent',
-          )}
-        />
+        <span aria-hidden="true" className={cn('size-2 rounded-full', answering ? 'bg-foreground' : 'bg-chart-6')} />
         {STATE_WORDS[homeserver.state]}
       </span>
       <span className="col-span-2 text-xs leading-5 font-medium text-muted-foreground tabular-nums">

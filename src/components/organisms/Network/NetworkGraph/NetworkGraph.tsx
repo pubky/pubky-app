@@ -86,9 +86,14 @@ export function NetworkGraph({ values, working, variant, stepKey, className, lab
         </g>
       </svg>
       {variant === 'full' && (
-        <span className="pointer-events-none absolute top-1 left-2 text-[10px] leading-none font-medium text-muted-foreground tabular-nums">
-          {max}
-        </span>
+        <>
+          <span className="pointer-events-none absolute top-1 left-2 text-[10px] leading-none font-medium text-muted-foreground tabular-nums">
+            {`${max}/s`}
+          </span>
+          <span className="pointer-events-none absolute bottom-1 left-2 text-[10px] leading-none font-medium text-muted-foreground tabular-nums">
+            {'0'}
+          </span>
+        </>
       )}
     </div>
   );

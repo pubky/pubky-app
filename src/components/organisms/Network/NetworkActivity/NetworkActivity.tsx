@@ -4,11 +4,12 @@ import { RefreshCw } from 'lucide-react';
 import { Button } from '@/atoms/Button/Button';
 import { Progress } from '@/atoms/Progress/Progress';
 import { IndexerController } from '@/controllers/indexer/indexer';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
 import type { LogEntry } from '@/libs/indexer';
 import { cn } from '@/libs/utils/utils';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
-import { formatCount, formatDuration, formatRelative, plural } from '../network.format';
-import { stageOf } from '../network.state';
+import { formatCount, formatDuration, formatRelative, networkPeople, plural } from '../network.format';
+import { isSyncReading, shareOf, stageOf, stateOf } from '../network.state';
 import { NetworkActivityGraph } from '../NetworkActivityGraph/NetworkActivityGraph';
 import { type NetworkDetail, NetworkDetails } from '../NetworkDetails/NetworkDetails';
 import { usePending } from '../usePending';
@@ -23,8 +24,6 @@ function lastOf<K extends LogEntry['kind']>(entries: readonly LogEntry[], kind: 
   return null;
 }
 
-const STAGE_WORDS = { People: 'Reading people', Posts: 'Reading their posts', Tags: 'Reading tags' } as const;
-
 /** What runs now, in one line that moves while it runs. */
 function nowLine(status: IndexerStatus, entries: readonly LogEntry[], nowMs: number): string {
   if (status.held) return 'Paused on this device. Only what you open is read.';
@@ -36,7 +35,10 @@ function nowLine(status: IndexerStatus, entries: readonly LogEntry[], nowMs: num
       ? 'Another tab on this device is reading. Nothing is running there now.'
       : 'Nothing is running. The next sync starts within a minute.';
   }
-  const doing = `${STAGE_WORDS[stage.label]}, ${formatCount(stage.done)} of ${formatCount(stage.total)}`;
+  const doing =
+    stage.kind === 'step'
+      ? `Step ${formatCount(stage.step ?? 1)} of ${formatCount(stage.steps ?? 1)}, ${stage.label.toLowerCase()}: ${formatCount(stage.done)} of ${plural(stage.total, 'person', 'people')} read`
+      : `Reading tags, ${formatCount(stage.done)} of ${plural(stage.total, 'file', 'files')}`;
   if (other) return `Another tab on this device is reading: ${doing}`;
   const started = lastOf(entries, 'sync.started');
   const { lookups, streamRequests, bodyRequests } = status.stats;
@@ -58,7 +60,7 @@ function lastRows(entries: readonly LogEntry[], nowMs: number): NetworkDetail[] 
     ]);
     rows.push([
       'People read',
-      `${formatCount(sync.users)} on ${plural(sync.homeservers, 'homeserver', 'homeservers')}`,
+      `${networkPeople(sync.users)} and you, on ${plural(sync.homeservers, 'homeserver', 'homeservers')}`,
     ]);
     rows.push(['Not answering', plural(sync.failedHomeservers, 'homeserver', 'homeservers')]);
     rows.push(['Requests', formatCount(sync.requests)]);
@@ -87,10 +89,11 @@ export function NetworkActivity({
   nowMs: number;
 }) {
   const [syncing, sync] = usePending();
+  const online = useNetworkStatus();
   const stage = stageOf(status);
-  const share = stage === null || stage.total === 0 ? null : (stage.done / stage.total) * 100;
+  const share = shareOf(status);
   const rows = lastRows(entries, nowMs);
-  const asked = status.progress.asked;
+  const busy = syncing || isSyncReading(stateOf(status, online), status);
   return (
     <div className="flex w-full flex-col gap-6" data-testid="network-activity">
       <NetworkActivityGraph seconds={300} working={stage !== null} />
@@ -106,19 +109,21 @@ export function NetworkActivity({
         >
           {nowLine(status, entries, nowMs)}
         </p>
-        {stage !== null && <Progress value={share} aria-label={stage.label} className="h-1.5" />}
+        {stage !== null && (
+          <Progress value={share === null ? null : share * 100} aria-label={stage.label} className="h-1.5" />
+        )}
       </div>
       {rows.length > 0 && <NetworkDetails rows={rows} data-testid="network-activity-last" />}
       <Button
         size="sm"
         variant="outline"
-        className={cn('self-start border-border text-foreground', (syncing || asked) && 'disabled:opacity-100')}
+        className={cn('self-start border-border text-foreground', busy && 'disabled:opacity-100')}
         id="local-index-sync-btn"
-        disabled={status.held || syncing || asked}
+        disabled={status.held || !online || busy}
         onClick={() => sync(() => IndexerController.syncLocalIndexNow())}
       >
-        <RefreshCw className={cn((syncing || asked) && 'motion-safe:animate-spin')} />
-        {syncing || asked ? 'Syncing' : 'Sync now'}
+        <RefreshCw className={cn(busy && 'motion-safe:animate-spin')} />
+        {busy ? 'Syncing' : 'Sync now'}
       </Button>
     </div>
   );

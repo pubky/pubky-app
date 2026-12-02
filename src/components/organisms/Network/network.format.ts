@@ -60,6 +60,15 @@ export const displayName = (person: PersonStats): string => person.name ?? forma
 export const plural = (count: number, one: string, many: string): string =>
   `${formatCount(count)} ${count === 1 ? one : many}`;
 
+/**
+ * People in your network, the one count every surface gives: everyone a sync reaches but you, from a count of members
+ * that has you in it.
+ */
+export const networkPeopleCount = (membersWithYou: number): number => Math.max(0, membersWithYou - 1);
+
+export const networkPeople = (membersWithYou: number): string =>
+  plural(networkPeopleCount(membersWithYou), 'person', 'people');
+
 /** "850 ms", "4.2 s", "3 min 12 s". */
 export function formatDuration(ms: number): string {
   if (ms < 1000) return `${counts.format(Math.round(ms))} ms`;

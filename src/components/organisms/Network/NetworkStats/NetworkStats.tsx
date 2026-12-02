@@ -27,8 +27,18 @@ import type { SocialStats } from '@/libs/indexer/social';
 import { cn } from '@/libs/utils/utils';
 import { SettingsSectionCard } from '@/molecules/Settings/SettingsSectionCard/SettingsSectionCard';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
-import { formatBytes, formatCount, plural, postsOf, tagsOf } from '../network.format';
-import { isWorking, networkSentence, stateOf } from '../network.state';
+import { limitLabel, usedBytes } from '../network.controls';
+import {
+  formatBytes,
+  formatClock,
+  formatCount,
+  formatDuration,
+  networkPeopleCount,
+  plural,
+  postsOf,
+  tagsOf,
+} from '../network.format';
+import { networkSentence, stateOf } from '../network.state';
 import { NetworkActivity } from '../NetworkActivity/NetworkActivity';
 import { NetworkAdvanced } from '../NetworkAdvanced/NetworkAdvanced';
 import { NetworkControls } from '../NetworkControls/NetworkControls';
@@ -44,18 +54,20 @@ import { NetworkSavedCopy } from '../NetworkSavedCopy/NetworkSavedCopy';
 import { type NetworkSection, NetworkSectionNav, SECTION_SCROLL_MARGIN } from '../NetworkSectionNav/NetworkSectionNav';
 import { NetworkStored } from '../NetworkStored/NetworkStored';
 import { useNetworkLog, usePageIndex } from '../useNetworkIndex';
+import { useIndexSettings } from '../useIndexSettings';
 import { useNetworkStats } from '../useNetworkStats';
 import { useNow } from '../useNow';
 
-function figuresOf(stats: SocialStats, deviceBytes: number | null): NetworkFigure[] {
+function figuresOf(stats: SocialStats, status: IndexerStatus, limitMb: number | null): NetworkFigure[] {
   const { totals } = stats;
   const reached = stats.homeservers.filter(({ people }) => people > 0).length;
+  const stored = usedBytes(status, stats) ?? totals.estimatedBytes;
   return [
     {
       id: 'people',
       label: 'People',
-      value: formatCount(stats.people),
-      detail: `on ${plural(reached, 'homeserver', 'homeservers')}`,
+      value: formatCount(networkPeopleCount(stats.people)),
+      detail: `and you, on ${plural(reached, 'homeserver', 'homeservers')}`,
     },
     {
       id: 'posts',
@@ -70,10 +82,10 @@ function figuresOf(stats: SocialStats, deviceBytes: number | null): NetworkFigur
       detail: `${formatCount(totals.postTags)} on posts, ${formatCount(totals.userTags)} on people`,
     },
     {
-      id: 'device',
-      label: 'On this device',
-      value: formatBytes(deviceBytes ?? totals.estimatedBytes),
-      detail: `all site data, ${formatBytes(totals.estimatedBytes)} of it records`,
+      id: 'stored',
+      label: 'Stored here',
+      value: formatBytes(stored),
+      detail: limitMb === null ? 'no storage limit' : `of the ${limitLabel(limitMb)} limit`,
     },
   ];
 }
@@ -100,7 +112,7 @@ function Headline({
   online,
   nowMs,
   stats,
-  deviceBytes,
+  limitMb,
   countMs,
   counting,
   refresh,
@@ -109,7 +121,7 @@ function Headline({
   online: boolean;
   nowMs: number;
   stats: SocialStats | null;
-  deviceBytes: number | null;
+  limitMb: number | null;
   countMs: number | null;
   counting: boolean;
   refresh: () => void;
@@ -122,21 +134,15 @@ function Headline({
         data-testid="network-state"
         data-network-state={state}
       >
-        <span
-          aria-hidden="true"
-          className={cn(
-            'size-2 shrink-0 rounded-full',
-            isWorking(state) ? 'bg-brand motion-safe:animate-pulse' : 'bg-muted-foreground',
-          )}
-        />
+        <NetworkStateMark state={state} />
         {networkSentence(state, status, nowMs)}
       </p>
-      {stats === null ? <StatsSkeleton /> : <NetworkFigures figures={figuresOf(stats, deviceBytes)} />}
+      {stats === null ? <StatsSkeleton /> : <NetworkFigures figures={figuresOf(stats, status, limitMb)} />}
       <div className="flex w-full flex-wrap items-center justify-between gap-3">
         <Typography as="span" size="xs" className="text-muted-foreground tabular-nums" data-testid="network-as-of">
           {stats === null
             ? 'Counting what this device holds'
-            : `As of ${new Date(stats.atMs).toLocaleTimeString('en-US')}${countMs === null ? '' : `, counted in ${formatCount(Math.round(countMs))} ms`}`}
+            : `As of ${formatClock(stats.atMs)}${countMs === null ? '' : `, counted in ${formatDuration(countMs)}`}`}
         </Typography>
         <Button size="sm" variant="secondary" onClick={refresh} disabled={counting} id="network-stats-refresh">
           <RefreshCw className={cn(counting && 'motion-safe:animate-spin')} />
@@ -198,6 +204,7 @@ export function NetworkStats() {
   const online = useNetworkStatus();
   const entries = useNetworkLog();
   const { stats, deviceBytes, countMs, counting, refresh } = useNetworkStats(status !== null);
+  const settings = useIndexSettings();
   const nowMs = useNow(status?.asOf);
   const counted = stats !== null;
 
@@ -209,7 +216,7 @@ export function NetworkStats() {
 
   if (status === null) {
     return (
-      <SettingsSectionCard icon={Network} title={'Indexer stats'}>
+      <SettingsSectionCard icon={Network} title={'Overview'}>
         <Typography as="p" size="md" className="text-secondary-foreground">
           {'The local index is not running in this tab.'}
         </Typography>
@@ -227,7 +234,7 @@ export function NetworkStats() {
       <Section
         id="overview"
         icon={Network}
-        title={'Indexer stats'}
+        title={'Overview'}
         description={'Your own view of the network, read straight from homeservers and built on this device.'}
       >
         <Headline
@@ -235,7 +242,7 @@ export function NetworkStats() {
           online={online}
           nowMs={nowMs}
           stats={stats}
-          deviceBytes={deviceBytes}
+          limitMb={settings?.storageLimitMb ?? null}
           countMs={countMs}
           counting={counting}
           refresh={refresh}
@@ -253,7 +260,9 @@ export function NetworkStats() {
         id="activity"
         icon={Activity}
         title={'Activity'}
-        description={'What is being read now, by this tab or the one reading for it, and what this tab read last.'}
+        description={
+          'What is being read now and what this tab read last. When another tab on this device is reading, this tab shows what it reads.'
+        }
       >
         <NetworkActivity status={status} entries={entries} nowMs={nowMs} />
       </Section>

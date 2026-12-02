@@ -70,32 +70,31 @@ export function MobileHeader({
 
         <Logo />
 
-        {/* In the header's top padding, the same on every page, so it changes no page's layout. */}
-        <Container overrideDefaults className="pointer-events-none absolute inset-x-0 top-0.5 flex justify-center">
+        {/* In the row beside the right button: a whole touch target with its figure, covering nothing below */}
+        <Container overrideDefaults className="flex min-w-0 shrink items-center gap-1">
           <NetworkMonitor placement="mobile" />
+          {/* Right icon - always Lightbulb; action depends on auth */}
+          {showRightButton ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-12 shrink-0"
+              onClick={() => {
+                if (!isAuthenticated) {
+                  setShowSignInDialog(true);
+                  return;
+                }
+                onRightIconClick?.();
+              }}
+              aria-label={rightButtonLabel}
+              data-cy="mobile-header-right-btn"
+            >
+              <Lightbulb className="size-6" />
+            </Button>
+          ) : (
+            <SideSlot />
+          )}
         </Container>
-
-        {/* Right icon - always Lightbulb; action depends on auth */}
-        {showRightButton ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-12 shrink-0"
-            onClick={() => {
-              if (!isAuthenticated) {
-                setShowSignInDialog(true);
-                return;
-              }
-              onRightIconClick?.();
-            }}
-            aria-label={rightButtonLabel}
-            data-cy="mobile-header-right-btn"
-          >
-            <Lightbulb className="size-6" />
-          </Button>
-        ) : (
-          <SideSlot />
-        )}
       </Container>
     </Container>
   );

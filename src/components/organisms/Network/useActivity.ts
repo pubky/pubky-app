@@ -22,7 +22,10 @@ export function useActivity(seconds: number): Activity | null {
         if (next === null) return null;
         const window = { ...next, samples: lastSeconds(next, seconds) };
         const idle = current !== null && !anyActivity(current.samples) && !anyActivity(window.samples);
-        return idle && current.from === window.from && current.totals.requests === window.totals.requests
+        return idle &&
+          current.from === window.from &&
+          current.totals.requests === window.totals.requests &&
+          current.open === window.open
           ? current
           : window;
       });

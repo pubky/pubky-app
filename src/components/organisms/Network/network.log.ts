@@ -1,5 +1,5 @@
 import type { LogEntry } from '@/libs/indexer';
-import { formatBytes, formatCount, formatDuration, plural } from './network.format';
+import { formatBytes, formatCount, formatDuration, networkPeople, plural } from './network.format';
 
 /** The log's filters: what a person looking for one kind of trouble narrows it to. */
 export type LogGroup = 'sync' | 'homeservers' | 'files' | 'saved' | 'tabs';
@@ -25,13 +25,13 @@ export interface LogLine {
 export function logLine(entry: LogEntry): LogLine {
   switch (entry.kind) {
     case 'sync.started':
-      return { group: 'sync', text: entry.asked ? 'Sync started, asked for' : 'Sync started' };
+      return { group: 'sync', text: entry.asked ? 'Sync started (asked for)' : 'Sync started' };
     case 'sync.ended': {
       if (!entry.ok) return { group: 'sync', text: `Sync failed: ${entry.error ?? 'unknown error'}`, failed: true };
       const failing = entry.failedHomeservers > 0 ? `, ${formatCount(entry.failedHomeservers)} not answering` : '';
       return {
         group: 'sync',
-        text: `Sync ended in ${formatDuration(entry.durationMs)}: ${plural(entry.users, 'person', 'people')} on ${plural(entry.homeservers, 'homeserver', 'homeservers')}${failing}, ${plural(entry.requests, 'request', 'requests')}`,
+        text: `Sync ended in ${formatDuration(entry.durationMs)}: ${networkPeople(entry.users)} and you on ${plural(entry.homeservers, 'homeserver', 'homeservers')}${failing}, ${plural(entry.requests, 'request', 'requests')}`,
       };
     }
     case 'fill.ended': {
@@ -77,7 +77,7 @@ export function logLine(entry: LogEntry): LogLine {
     case 'saved.loaded':
       return {
         group: 'saved',
-        text: `Saved copy read: ${formatCount(entry.applied)} applied, ${formatCount(entry.refused)} refused, ${formatCount(entry.pending)} for later`,
+        text: `Saved copy read: ${plural(entry.applied, 'file', 'files')} used, ${formatCount(entry.refused)} not usable, ${formatCount(entry.pending)} kept for after the next sync`,
       };
     case 'saved.written':
       return { group: 'saved', text: entry.folded ? 'Saved copy folded' : 'Saved copy updated' };

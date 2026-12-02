@@ -13,7 +13,7 @@ vi.mock('@/controllers/indexer/indexer', () => ({
 }));
 
 describe('NetworkFirstRun', () => {
-  it('names what is read and how far each stage got, from the crawl’s own counts', () => {
+  it('names each step of the network and how far it got, each against the people it holds', () => {
     fake.status = indexerStatusOf({
       state: 'syncing',
       firstSyncPending: true,
@@ -21,8 +21,12 @@ describe('NetworkFirstRun', () => {
       progress: {
         stage: 'window',
         asked: false,
-        users: { done: 56, total: 487 },
-        window: { done: 12, total: 55 },
+        steps: [
+          { done: 1, total: 1 },
+          { done: 12, total: 55 },
+        ],
+        reach: 3,
+        share: 0.4,
         files: { done: 0, total: 0 },
       },
     });
@@ -32,12 +36,13 @@ describe('NetworkFirstRun', () => {
     expect(screen.getByRole('heading', { name: 'Reading your network' })).toBeInTheDocument();
     const stages = screen.getAllByTestId('network-first-run-stage');
     expect(stages.map((stage) => stage.textContent)).toEqual([
-      'People56 of 487 people',
-      'Posts12 of 55 people',
+      'You1 of 1 person',
+      'People you follow12 of 55 people',
+      'People they followWaiting',
       'TagsWaiting',
     ]);
-    expect(stages.map((stage) => stage.dataset.active)).toEqual(['false', 'true', 'false']);
-    expect(within(stages[1]).getByRole('progressbar', { name: 'Posts' })).toBeInTheDocument();
+    expect(stages.map((stage) => stage.dataset.active)).toEqual(['false', 'true', 'false', 'false']);
+    expect(within(stages[1]).getByRole('progressbar', { name: 'People you follow' })).toBeInTheDocument();
   });
 
   it('shows no stage before this tab runs an index', () => {

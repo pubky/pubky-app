@@ -11,8 +11,13 @@ export const runtimeStatusOf = (overrides: Partial<RuntimeStatus> = {}): Runtime
   progress: {
     stage: null,
     asked: false,
-    users: { done: 4, total: 4 },
-    window: { done: 4, total: 4 },
+    steps: [
+      { done: 1, total: 1 },
+      { done: 2, total: 2 },
+      { done: 1, total: 1 },
+    ],
+    reach: 3,
+    share: null,
     files: { done: 0, total: 0 },
   },
   networkUnreachable: false,
@@ -42,6 +47,7 @@ export const runtimeStatusOf = (overrides: Partial<RuntimeStatus> = {}): Runtime
 
 export const indexerStatusOf = (overrides: Partial<IndexerStatus> = {}): IndexerStatus => ({
   ...runtimeStatusOf(overrides),
+  answering: true,
   packetsUnverifiable: false,
   relays: [],
   ...overrides,

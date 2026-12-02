@@ -10,7 +10,7 @@ import { IndexerController } from '@/controllers/indexer/indexer';
 import type { MissingUser } from '@/libs/indexer';
 import { cn, formatPublicKey } from '@/libs/utils/utils';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
-import { formatCount, formatRelative, shortKey } from '../network.format';
+import { formatCount, formatRelative, plural, shortKey } from '../network.format';
 import { missingReason } from '../network.state';
 import { usePending } from '../usePending';
 
@@ -69,14 +69,15 @@ function MissingRow({
       </Link>
       <Button
         size="sm"
-        variant="ghost"
-        aria-label={`Try ${shown} again`}
+        variant="outline"
+        className="border-border text-foreground"
+        aria-label={`Retry ${shown}`}
         disabled={trying}
         onClick={() => tryAgain(() => IndexerController.retryLocalIndexUsers([missing.user]))}
         data-testid="network-missing-retry"
       >
         <RotateCw className={cn(trying && 'motion-safe:animate-spin')} />
-        <span className="hidden sm:inline">{'Try again'}</span>
+        <span className="hidden sm:inline">{trying ? 'Retrying' : 'Retry'}</span>
       </Button>
     </li>
   );
@@ -145,13 +146,14 @@ export function NetworkMissing({
           {missing.length > 1 && (
             <Button
               size="sm"
-              variant="secondary"
+              variant="outline"
+              className="border-border text-foreground"
               disabled={tryingAll}
               onClick={() => tryAll(() => IndexerController.retryLocalIndexUsers(missing.map(({ user }) => user)))}
               data-testid="network-missing-retry-all"
             >
               <RotateCw className={cn(tryingAll && 'motion-safe:animate-spin')} />
-              {tryingAll ? 'Trying again' : 'Try all again'}
+              {tryingAll ? 'Retrying' : `Retry ${plural(missing.length, 'person', 'people')}`}
             </Button>
           )}
         </div>

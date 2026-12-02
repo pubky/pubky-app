@@ -8,8 +8,9 @@ import { Progress } from '@/atoms/Progress/Progress';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
 import { cn } from '@/libs/utils/utils';
-import { formatCount } from '../network.format';
+import { formatCount, plural } from '../network.format';
 import {
+  isSyncReading,
   isWorking,
   networkSentence,
   readerLine,
@@ -20,6 +21,7 @@ import {
   summaryFacts,
 } from '../network.state';
 import { NetworkActivityGraph } from '../NetworkActivityGraph/NetworkActivityGraph';
+import { NetworkStateMark } from '../NetworkStateMark/NetworkStateMark';
 import { usePageIndex } from '../useNetworkIndex';
 import { useNow } from '../useNow';
 import { usePending } from '../usePending';
@@ -53,15 +55,16 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
   const share = shareOf(status);
   const reader = readerLine(status);
   const facts = summaryFacts(state, status, nowMs, homeservers);
-  const asked = status.progress.asked;
+  const busy = syncing || isSyncReading(state, status);
   return (
     <div className="flex w-full flex-col gap-4" data-testid="network-summary" data-state={state}>
       <div className="flex flex-col gap-1.5">
         <span className="text-[11px] leading-4 font-medium tracking-[1.2px] text-muted-foreground uppercase">
           {'Your network, on this device'}
         </span>
-        <p className="text-base leading-6 font-semibold text-foreground" data-testid="network-summary-sentence">
-          {networkSentence(state, status, nowMs)}
+        <p className="flex items-center gap-2 text-base leading-6 font-semibold text-foreground">
+          <NetworkStateMark state={state} />
+          <span data-testid="network-summary-sentence">{networkSentence(state, status, nowMs)}</span>
         </p>
         <p className="text-sm leading-5 text-secondary-foreground" data-testid="network-summary-reason">
           {stateReason(state, status, online)}
@@ -75,7 +78,13 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
       {working && (
         <div className="flex flex-col gap-2" data-testid="network-summary-progress">
           <div className="flex items-baseline justify-between gap-3 text-xs font-medium text-muted-foreground">
-            <span>{stage?.label ?? 'Starting'}</span>
+            <span data-testid="network-summary-stage">
+              {stage === null
+                ? 'Finding your people'
+                : stage.kind === 'step'
+                  ? `Step ${formatCount(stage.step ?? 1)} of ${formatCount(stage.steps ?? 1)}: ${stage.label}`
+                  : stage.label}
+            </span>
             {stage !== null && stage.total > 0 && (
               <span className="text-foreground tabular-nums">{`${formatCount(stage.done)} of ${formatCount(stage.total)}`}</span>
             )}
@@ -117,14 +126,14 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
               size="sm"
               variant="outline"
               // Running, it stays bright: it says what it does, it is not out of use
-              className={cn(ACTION, (syncing || asked) && 'disabled:opacity-100')}
-              disabled={!online || syncing || asked}
+              className={cn(ACTION, busy && 'disabled:opacity-100')}
+              disabled={!online || busy}
               onClick={() => sync(() => IndexerController.syncLocalIndexNow())}
               title="Read everyone in your network again now"
               data-testid="network-summary-sync"
             >
-              <RefreshCw className={cn((syncing || asked) && 'motion-safe:animate-spin')} />
-              {syncing || asked ? 'Syncing' : 'Sync now'}
+              <RefreshCw className={cn(busy && 'motion-safe:animate-spin')} />
+              {busy ? 'Syncing' : 'Sync now'}
             </Button>
             <Button
               size="sm"
@@ -147,17 +156,18 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
             className={ACTION}
             disabled={!online || retrying}
             onClick={() => retry(() => IndexerController.retryLocalIndexUsers(missing.map(({ user }) => user)))}
+            title="Read only the people who could not be read, now"
             data-testid="network-summary-retry"
           >
             <RotateCw className={cn(retrying && 'motion-safe:animate-spin')} />
-            {retrying ? 'Trying again' : 'Try again'}
+            {retrying ? 'Retrying' : `Retry ${plural(missing.length, 'person', 'people')}`}
           </Button>
         )}
       </div>
       <Link
         href={SETTINGS_ROUTES.NETWORK}
         onClick={onNavigate}
-        className="-mx-2 -mb-1 flex items-center justify-between rounded-md border-t border-border px-2 pt-3 pb-1 text-sm font-semibold text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+        className="-mx-4 -mb-4 flex items-center justify-between rounded-b-md border-t border-border px-4 py-3 text-sm font-semibold text-foreground underline-offset-4 hover:bg-glass-hover hover:underline focus-visible:outline-2 focus-visible:outline-ring"
         data-testid="network-summary-settings"
       >
         {'Open the Network page'}

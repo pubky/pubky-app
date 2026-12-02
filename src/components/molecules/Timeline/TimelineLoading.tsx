@@ -11,7 +11,7 @@ const TIMELINE_SKELETON_COUNT = 3;
  */
 export function TimelineLoading() {
   return (
-    <Container data-cy="timeline-container" className="gap-4">
+    <Container data-cy="timeline-container" data-testid="timeline-loading" className="gap-4">
       {Array.from({ length: TIMELINE_SKELETON_COUNT }).map((_, i) => (
         <TimelinePostSkeleton key={`timeline-skeleton-${i}`} />
       ))}

@@ -1,0 +1,37 @@
+import { Pause } from 'lucide-react';
+import type { IndexState } from '@/libs/indexer';
+import { cn } from '@/libs/utils/utils';
+
+/**
+ * Each state's own mark, so two states never look alike: lime only while work runs, amber for something missing,
+ * red for a failure, a ring for offline, a pause sign for paused, and the plain foreground for up to date.
+ */
+const MARKS: Record<Exclude<IndexState, 'paused'>, string> = {
+  starting: 'bg-brand motion-safe:animate-pulse',
+  reading: 'bg-brand motion-safe:animate-pulse',
+  upToDate: 'bg-foreground',
+  partial: 'bg-chart-6',
+  offline: 'border-[1.5px] border-muted-foreground bg-transparent',
+  error: 'bg-destructive',
+};
+
+export function NetworkStateMark({ state, className }: { state: IndexState; className?: string }) {
+  if (state === 'paused') {
+    return (
+      <Pause
+        aria-hidden="true"
+        className={cn('size-3 shrink-0 fill-muted-foreground text-muted-foreground', className)}
+        data-testid="network-state-mark"
+        data-mark={state}
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className={cn('size-2 shrink-0 rounded-full', MARKS[state], className)}
+      data-testid="network-state-mark"
+      data-mark={state}
+    />
+  );
+}

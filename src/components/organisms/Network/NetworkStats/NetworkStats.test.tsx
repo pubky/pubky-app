@@ -176,11 +176,14 @@ describe('NetworkStats', () => {
     render(<NetworkStats />);
     expect(screen.getByTestId('network-stats-loading')).toBeInTheDocument();
 
-    expect(await screen.findByTestId('network-figure-people')).toHaveTextContent('3');
+    // People leave the account out, as every surface counts them; what is stored is what the limit governs.
+    expect(await screen.findByTestId('network-figure-people')).toHaveTextContent('2');
+    expect(screen.getByTestId('network-figure-people')).toHaveTextContent('and you');
     expect(screen.getByTestId('network-figure-posts')).toHaveTextContent('8');
     expect(screen.getByTestId('network-figure-tags')).toHaveTextContent('5');
-    expect(screen.getByTestId('network-figure-device')).toHaveTextContent('3 MB');
-    expect(screen.getByTestId('network-state')).toHaveTextContent('Up to date, 1 person unreachable');
+    expect(screen.getByTestId('network-figure-stored')).toHaveTextContent('4 KB');
+    expect(screen.getByTestId('network-figure-stored')).toHaveTextContent('no storage limit');
+    expect(screen.getByTestId('network-state')).toHaveTextContent('Partial, 1 person unreachable');
     expect(screen.getByTestId('network-hop-1')).toHaveTextContent('People you follow');
     expect(screen.getByTestId('network-hop-1')).toHaveTextContent('2 people');
     expect(
@@ -214,8 +217,12 @@ describe('NetworkStats', () => {
         progress: {
           stage: 'users',
           asked: false,
-          users: { done: 2, total: 3 },
-          window: { done: 1, total: 3 },
+          steps: [
+            { done: 1, total: 1 },
+            { done: 1, total: 2 },
+          ],
+          reach: 3,
+          share: 0.5,
           files: { done: 0, total: 0 },
         },
       });
@@ -224,14 +231,16 @@ describe('NetworkStats', () => {
         await vi.runOnlyPendingTimersAsync();
       });
       expect(IndexerController.getLocalIndexStats).toHaveBeenCalledOnce();
-      expect(screen.getByTestId('network-state')).toHaveTextContent('Reading your network, 2 of 3 people');
-      expect(screen.getByTestId('network-activity-now')).toHaveTextContent('Reading people, 2 of 3');
+      expect(screen.getByTestId('network-state')).toHaveTextContent('Reading your network, step 2 of 3');
+      expect(screen.getByTestId('network-activity-now')).toHaveTextContent(
+        'Step 2 of 3, people you follow: 1 of 2 people read',
+      );
 
       act(() => {
         for (const listener of fake.changeListeners) listener();
         for (const listener of fake.changeListeners) listener();
       });
-      expect(screen.getByTestId('network-figure-people')).toHaveTextContent('3');
+      expect(screen.getByTestId('network-figure-people')).toHaveTextContent('2');
       await act(async () => {
         await vi.advanceTimersByTimeAsync(3000);
       });
@@ -271,7 +280,7 @@ describe('NetworkStats', () => {
     expect(rows[1]).toHaveTextContent('No record of where their data lives');
     expect(rows[1]).toHaveTextContent('Tried 2 minutes ago');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Try Bob again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry Bob' }));
     expect(IndexerController.retryLocalIndexUsers).toHaveBeenCalledWith(['bob']);
     fireEvent.click(screen.getByTestId('network-missing-retry-all'));
     expect(IndexerController.retryLocalIndexUsers).toHaveBeenLastCalledWith(['bob', 'ghost']);
@@ -378,7 +387,7 @@ describe('NetworkStats', () => {
     const kinds = () => screen.getAllByTestId('network-log-entry').map((row) => row.getAttribute('data-kind'));
     expect(kinds()).toEqual(['sync.ended', 'homeserver.failed', 'sync.started']);
     expect(screen.getAllByTestId('network-log-entry')[0]).toHaveTextContent(
-      'Sync ended in 2 s: 3 people on 2 homeservers, 1 not answering, 12 requests',
+      'Sync ended in 2 s: 2 people and you on 2 homeservers, 1 not answering, 12 requests',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Homeservers' }));

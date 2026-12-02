@@ -2,7 +2,7 @@
 
 import { cn } from '@/libs/utils/utils';
 import { currentRate, formatByteRate, formatRate, itemsOf, recentRate } from '../network.activity';
-import { formatBytes, plural } from '../network.format';
+import { formatBytes, formatCount, plural } from '../network.format';
 import { NetworkGraph } from '../NetworkGraph/NetworkGraph';
 import { useActivity } from '../useActivity';
 
@@ -37,8 +37,8 @@ export function NetworkActivityGraph({ seconds, working, className }: NetworkAct
   const span = seconds >= 120 ? `${seconds / 60} min` : `${seconds} s`;
   const caption =
     activity?.from === 'tab'
-      ? `Events and files read per second, last ${span}, measured by the tab reading`
-      : `Events and files read per second, last ${span}`;
+      ? `Events and files read per second, last ${span}, measured by the tab reading. Rates are the mean of the last 5 s`
+      : `Events and files read per second, last ${span}. Rates are the mean of the last 5 s`;
   return (
     <div
       className={cn('flex w-full flex-col gap-3 rounded-md border border-border bg-card/60 p-3', className)}
@@ -59,15 +59,15 @@ export function NetworkActivityGraph({ seconds, working, className }: NetworkAct
         className="h-20 w-full"
         label={`Items read per second over the last ${seconds} seconds`}
       />
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[11px] leading-4 font-medium text-muted-foreground">
+      <div className="flex flex-col gap-1 text-xs leading-4 font-medium text-secondary-foreground">
         <span>{caption}</span>
-        <span className="text-secondary-foreground tabular-nums" data-testid="network-activity-totals">
+        <span className="tabular-nums" data-testid="network-activity-totals">
           {totals === null
             ? 'Nothing read yet'
             : `${plural(itemsOf(totals), 'item', 'items')}, ${formatBytes(totals.bytes)} this session`}
         </span>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Figure
           label="Requests"
           value={formatRate(recentRate(samples, ({ requests }) => requests))}
@@ -78,6 +78,7 @@ export function NetworkActivityGraph({ seconds, working, className }: NetworkAct
           value={formatByteRate(recentRate(samples, ({ bytes }) => bytes))}
           testId="network-activity-bytes"
         />
+        <Figure label="Pending now" value={formatCount(activity?.open ?? 0)} testId="network-activity-open" />
       </div>
     </div>
   );

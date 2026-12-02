@@ -7,11 +7,19 @@ import { indexerStatusOf } from '@/test-utils/indexer';
 import { NetworkMonitor } from './NetworkMonitor';
 
 const NOW = Date.UTC(2026, 11, 1, 12);
-const fake = vi.hoisted(() => ({ status: null as unknown, online: true, activity: null as unknown }));
+const fake = vi.hoisted(() => ({
+  status: null as unknown,
+  online: true,
+  activity: null as unknown,
+  auth: { session: {} as unknown, restoreStatus: 'ready' },
+}));
 
 vi.mock('@/config/nexus', () => ({ hasLocalIndexSource: vi.fn(() => true) }));
 vi.mock('@/hooks/useNetworkStatus/useNetworkStatus', () => ({ useNetworkStatus: () => fake.online }));
 vi.mock('../useNow', () => ({ useNow: () => Date.UTC(2026, 11, 1, 12) }));
+vi.mock('@/stores/auth/auth.store', () => ({
+  useAuthStore: (select: (state: typeof fake.auth) => unknown) => select(fake.auth),
+}));
 vi.mock('../NetworkSummary/NetworkSummary', () => ({
   NetworkSummary: () => <div data-testid="network-summary" />,
 }));
@@ -31,6 +39,7 @@ function activityOf(items: number[]): Activity {
     from: 'this',
     samples: items.map((value, i) => second(last - (items.length - 1 - i) * 1000, value)),
     totals: { requests: 10, events: 100, files: 5, bytes: 4096 },
+    open: 0,
   };
 }
 
@@ -41,8 +50,12 @@ const reading: Partial<IndexerStatus> = {
   progress: {
     stage: 'users',
     asked: false,
-    users: { done: 212, total: 487 },
-    window: { done: 0, total: 487 },
+    steps: [
+      { done: 1, total: 1 },
+      { done: 211, total: 486 },
+    ],
+    reach: 3,
+    share: 0.44,
     files: { done: 0, total: 0 },
   },
 };
@@ -58,6 +71,7 @@ describe('NetworkMonitor', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW, toFake: ['setInterval', 'clearInterval', 'Date'] });
     fake.online = true;
+    fake.auth = { session: {}, restoreStatus: 'ready' };
     fake.activity = activityOf([0, 4, 12, 30]);
     vi.mocked(hasLocalIndexSource).mockReturnValue(true);
   });
@@ -80,7 +94,13 @@ describe('NetworkMonitor', () => {
   it('keeps its room in the header before the status arrives', () => {
     const { container } = renderMonitor(null);
     expect(screen.queryByTestId('network-monitor')).toBeNull();
-    expect(container.firstElementChild).toHaveClass('w-48');
+    expect(container.firstElementChild).toHaveClass('w-52');
+  });
+
+  it('waits for the session to be ready, so sign-in shows no monitor', () => {
+    fake.auth = { session: {}, restoreStatus: 'restoring' };
+    renderMonitor(reading, 'mobile');
+    expect(screen.queryByTestId('network-monitor')).toBeNull();
   });
 
   it('says it starts before the seed’s graph is read, and opens the summary by name', () => {
@@ -89,8 +109,9 @@ describe('NetworkMonitor', () => {
       progress: {
         stage: 'users',
         asked: false,
-        users: { done: 0, total: 1 },
-        window: { done: 0, total: 0 },
+        steps: [{ done: 0, total: 1 }],
+        reach: 3,
+        share: 0,
         files: { done: 0, total: 0 },
       },
     });
@@ -100,13 +121,20 @@ describe('NetworkMonitor', () => {
     expect(monitor()).toHaveAccessibleName(/Open the network summary/);
   });
 
-  it('shows how far a read got, with real denominators', () => {
+  it('shows how far a read got by step, and the share of the sync from the library', () => {
     renderMonitor(reading);
-    expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('212 of 487 people');
+    expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('Step 2 of 3');
     expect(screen.getByTestId('network-monitor-progress')).toHaveAttribute('data-percent', '44');
     // The rate is the mean of the last five seconds: (0 + 4 + 12 + 30) / 4
     expect(screen.getByTestId('network-monitor-rate')).toHaveTextContent('12/s');
     expect(screen.getByTestId('network-graph-spark')).toHaveAttribute('data-peak', '30');
+  });
+
+  it('shows requests out as work while nothing answered yet', () => {
+    const quiet = activityOf([0, 0, 0, 0, 0]);
+    fake.activity = { ...quiet, samples: quiet.samples.map((sample) => ({ ...sample, requests: 0 })), open: 3 };
+    renderMonitor(reading);
+    expect(screen.getByTestId('network-monitor-rate')).toHaveTextContent('3 pending');
   });
 
   it('shrinks to a quiet up to date with the time of the last sync, still clickable', () => {
@@ -134,7 +162,10 @@ describe('NetworkMonitor', () => {
 
   it('says partial with who is missing, offline, and an error', () => {
     const partial = renderMonitor({ missingUsers: 6, unresolvedUsers: ['a'] });
+    expect(screen.getByTestId('network-monitor-word')).toHaveTextContent('Partial');
     expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('6 unreachable');
+    expect(monitor()).toHaveAccessibleName('Partial, 6 people unreachable. Open the network summary');
+    expect(screen.getByTestId('network-state-mark')).toHaveAttribute('data-mark', 'partial');
     partial.unmount();
 
     fake.online = false;

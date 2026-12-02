@@ -15,24 +15,40 @@ export function currentRate(samples: readonly ActivitySample[]): ActivitySample 
 /** Seconds the rates on screen average over: one second alone jumps between bursts and zero. */
 export const RATE_SECONDS = 5;
 
-/** The mean per second of `pick` over the last `RATE_SECONDS`, rounded. */
+/** The mean per second of `pick` over the last `RATE_SECONDS`, every rate on screen over the same seconds. */
 export function recentRate(samples: readonly ActivitySample[], pick: (sample: ActivitySample) => number): number {
   const recent = samples.slice(-RATE_SECONDS);
   if (recent.length === 0) return 0;
-  return Math.round(recent.reduce((sum, sample) => sum + pick(sample), 0) / recent.length);
+  return recent.reduce((sum, sample) => sum + pick(sample), 0) / recent.length;
 }
 
 /** Whether anything was counted in these seconds. */
 export const anyActivity = (samples: readonly ActivitySample[]): boolean =>
   samples.some(({ requests, events, files }) => requests + events + files > 0);
 
-/** "34/s", "1.2k/s": a rate short enough for a pill. */
+/**
+ * "0.4/s", "34/s", "1.2k/s": a rate short enough for a pill, one decimal below 10, so two requests in five seconds
+ * read as 0.4 rather than as nothing beside the bytes they brought.
+ */
 export function formatRate(perSecond: number): string {
-  if (perSecond < 1000) return `${formatCount(perSecond)}/s`;
+  if (perSecond < 10) return `${formatCount(Math.round(perSecond * 10) / 10)}/s`;
+  if (perSecond < 1000) return `${formatCount(Math.round(perSecond))}/s`;
   return `${(perSecond / 1000).toFixed(perSecond < 10_000 ? 1 : 0)}k/s`;
 }
 
-export const formatByteRate = (bytesPerSecond: number): string => `${formatBytes(bytesPerSecond)}/s`;
+export const formatByteRate = (bytesPerSecond: number): string => `${formatBytes(Math.round(bytesPerSecond))}/s`;
+
+/**
+ * The monitor's figure: items read per second, or the requests out while none answered in the last seconds, so work
+ * under way never reads as nothing; `null` for an idle monitor with nothing in its window.
+ */
+export function monitorRate(activity: Activity | null, working: boolean): string | null {
+  const samples = activity?.samples ?? [];
+  const rate = recentRate(samples, itemsOf);
+  const open = activity?.open ?? 0;
+  if (rate === 0 && open > 0) return `${formatCount(open)} pending`;
+  return working || anyActivity(samples) ? formatRate(rate) : null;
+}
 
 /** A scale's top above `peak` that reads well on an axis: 10, 20, 50, 100, 200, ... */
 export function niceMax(peak: number): number {

@@ -48,11 +48,16 @@ const facts = () =>
     .queryAllByRole('listitem')
     .map((item) => item.textContent);
 
+/** A sync on its second step: the seed read, `done` of the `total` people they follow. */
 const PEOPLE_STAGE = (done: number, total: number, asked = false): IndexerStatus['progress'] => ({
   stage: 'users',
   asked,
-  users: { done, total },
-  window: { done: 0, total },
+  steps: [
+    { done: 1, total: 1 },
+    { done, total },
+  ],
+  reach: 3,
+  share: 0.4,
   files: { done: 0, total: 0 },
 });
 
@@ -66,25 +71,26 @@ describe('NetworkSummary', () => {
     fake.homeservers = [];
   });
 
-  it('says the state, why, one bar for the stage named, and the live activity while reading', () => {
+  it('says the state, why, the step named with its own count, the library’s share, and the live activity', () => {
     summaryOf({ state: 'syncing', firstSyncPending: true, asOf: null, progress: PEOPLE_STAGE(212, 487) });
 
-    expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Reading your network, 212 of 487 people');
+    expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Reading your network, step 2 of 3');
     expect(reason()).toBe('First read of your network on this device. Posts show up as they arrive.');
     const progress = screen.getByTestId('network-summary-progress');
-    expect(progress).toHaveTextContent('People');
+    expect(progress).toHaveTextContent('Step 2 of 3: People you follow');
     expect(progress).toHaveTextContent('212 of 487');
-    expect(within(progress).getByRole('progressbar')).toHaveAttribute('aria-valuenow', String((212 / 487) * 100));
+    expect(within(progress).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '40');
+    expect(screen.getByTestId('network-summary-sync')).toHaveTextContent('Syncing');
     expect(screen.getByTestId('network-activity-graph')).toBeInTheDocument();
   });
 
   it('names the tags as the work moves on, and why', () => {
     summaryOf({
-      progress: { ...PEOPLE_STAGE(0, 0), stage: 'files', files: { done: 30, total: 120 } },
+      progress: { ...PEOPLE_STAGE(0, 0), stage: 'files', share: null, files: { done: 30, total: 120 } },
       state: 'syncing',
     });
 
-    expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Reading tags, 30 of 120');
+    expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Reading tags, 30 of 120 files');
     expect(reason()).toBe('Fetching the posts and tags that new events point to.');
   });
 
@@ -102,7 +108,7 @@ describe('NetworkSummary', () => {
       },
     });
 
-    expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Up to date, 6 people unreachable');
+    expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Partial, 6 people unreachable');
     expect(reason()).toMatch(/^Some people could not be read/);
     expect(screen.queryByTestId('network-summary-progress')).toBeNull();
     expect(facts()).toEqual(['Older than 30 days loads when you scroll', 'Saved to your storage 5 minutes ago']);
@@ -195,9 +201,10 @@ describe('NetworkSummary', () => {
     expect(sync).toBeEnabled();
   });
 
-  it('tries the people it could not read again', async () => {
+  it('tries the people it could not read again, named apart from a whole sync', async () => {
     fake.missing = [{ user: 'bob' } as MissingUser];
     summaryOf({ missingUsers: 1, unresolvedUsers: ['bob'] });
+    expect(screen.getByTestId('network-summary-retry')).toHaveTextContent('Retry 1 person');
     await act(async () => {
       fireEvent.click(screen.getByTestId('network-summary-retry'));
     });

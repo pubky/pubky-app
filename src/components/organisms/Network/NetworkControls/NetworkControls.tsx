@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Button } from '@/atoms/Button/Button';
 import {
   Dialog,
@@ -30,6 +30,7 @@ import {
   usedBytes,
 } from '../network.controls';
 import { formatBytes, formatCount } from '../network.format';
+import { useIndexSettings } from '../useIndexSettings';
 
 const REACH_LABELS: Record<number, string> = {
   1: 'People you follow',
@@ -38,13 +39,6 @@ const REACH_LABELS: Record<number, string> = {
 };
 
 const historyLabel = (days: number) => (days === 365 ? '1 year' : `${formatCount(days)} days`);
-
-const useSettings = (): LocalIndexSettings | null =>
-  useSyncExternalStore(
-    IndexerController.subscribeLocalIndexStatus,
-    IndexerController.getLocalIndexSettings,
-    () => null,
-  );
 
 interface Confirm {
   title: string;
@@ -149,7 +143,7 @@ export function NetworkControls({
   deviceBytes: number | null;
   nowMs: number;
 }) {
-  const settings = useSettings();
+  const settings = useIndexSettings();
   const [change, setChange] = useState<ControlChange | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [busy, setBusy] = useState(false);
