@@ -1,4 +1,5 @@
 import { ProfileApplication } from '@/application/profile/profile';
+import { LocksController } from '@/controllers/locks/locks';
 import type {
   TCommitSetDetailsParams,
   TCommitUpdateDetailsParams,
@@ -21,7 +22,7 @@ export class ProfileController {
    * @param pubky - The public key of the user
    */
   static async commitCreate({ profile, image, pubky }: TCommitSetDetailsParams) {
-    const { user, meta } = UserNormalizer.to(
+    const user = UserNormalizer.to(
       {
         name: profile.name,
         bio: profile.bio ?? '',
@@ -32,7 +33,7 @@ export class ProfileController {
       pubky,
     );
 
-    await ProfileApplication.commitCreate({ profile: user, url: meta.url, pubky });
+    await ProfileApplication.commitCreate({ profile: user, pubky });
   }
 
   /**
@@ -74,7 +75,13 @@ export class ProfileController {
    * @param setProgress - The function to set the progress
    */
   static async commitDelete({ pubky, setProgress }: TDeleteAccountInput) {
-    await ProfileApplication.commitDelete({ pubky, setProgress });
+    await LocksController.stopReaderFileCopy();
+    try {
+      await ProfileApplication.commitDelete({ pubky, setProgress });
+    } catch (error) {
+      LocksController.resumeReaderFileCopy();
+      throw error;
+    }
     useOnboardingStore.getState().clearExperienceCompleted(pubky);
   }
 

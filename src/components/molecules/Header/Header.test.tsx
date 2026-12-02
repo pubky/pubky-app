@@ -14,14 +14,8 @@ import { useNotificationStore } from '@/stores/notification/notification.store';
 import { HeaderButtonSignIn } from '../HeaderButtonSignIn/HeaderButtonSignIn';
 import { HeaderHome } from '../HeaderHome/HeaderHome';
 import { HeaderSignIn } from '../HeaderSignIn/HeaderSignIn';
-import {
-  HeaderContainer,
-  HeaderExploreNavigationButtons,
-  HeaderNavigationButtons,
-  HeaderOnboarding,
-  HeaderSocialLinks,
-  HeaderTitle,
-} from './Header';
+import { HeaderExploreNavigationButtons, HeaderNavigationButtons, HeaderOnboarding, HeaderTitle } from './Header';
+import { HeaderContainer, HeaderSocialLinks } from './HeaderPublicContent';
 
 // Mock Next.js router
 vi.mock('next/navigation', () => ({
@@ -536,7 +530,7 @@ describe('Header Components', () => {
 
       const collectionsButton = document.querySelector('.lucide-library')?.closest('button');
       expect(collectionsButton).toBeTruthy();
-      expect(collectionsButton).toHaveClass('bg-glass');
+      expect(collectionsButton).toHaveClass('bg-glass', 'border-border', 'light:shadow-none');
       expect(collectionsButton).not.toHaveClass('border-brand');
       expect(screen.getByRole('button', { name: 'Collections' })).toBeInTheDocument();
       expect(screen.queryByText('New')).not.toBeInTheDocument();

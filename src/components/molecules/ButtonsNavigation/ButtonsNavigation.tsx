@@ -10,6 +10,7 @@ export function ButtonsNavigation({
   onHandleBackButton,
   onHandleContinueButton,
   backText = 'Back',
+  backIcon: BackIcon = ArrowLeft,
   continueText = 'Continue',
   backButtonDisabled = false,
   continueButtonDisabled = false,
@@ -30,7 +31,7 @@ export function ButtonsNavigation({
           onClick={onHandleBackButton}
           disabled={backButtonDisabled}
         >
-          <ArrowLeft className="mr-1.5 h-4 w-4" />
+          <BackIcon className="mr-1.5 h-4 w-4" />
           {backText}
         </Button>
       )}

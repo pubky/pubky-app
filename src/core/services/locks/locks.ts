@@ -354,6 +354,7 @@ export class LocksService {
    * Whether the Paykit Server already holds this creator, read through the app's own
    * `/api/paykit-creator` (the Paykit Server sends no CORS headers, so a browser cannot ask it).
    * Throws when the answer is unavailable; that says nothing about the creator.
+   * Same-origin credentials keep the page's HTTP auth, e.g. staging's basic auth.
    */
   static async lookupPaykitCreatorHeld({ creator }: TLookupPaykitCreatorHeldParams): Promise<boolean> {
     const operation = 'LocksService.lookupPaykitCreatorHeld';
@@ -362,7 +363,7 @@ export class LocksService {
     try {
       const response = await safeFetch(
         endpoint.href,
-        { method: HttpMethod.GET, credentials: 'omit', cache: 'no-store' },
+        { method: HttpMethod.GET, credentials: 'same-origin', cache: 'no-store' },
         ErrorService.Locks,
         operation,
       );
@@ -529,7 +530,7 @@ export class LocksService {
     const session = getLockSession();
     try {
       await ensureLocksSdkReady();
-      // primaryResource is the JSON file holding the `PubkyAppPost` object (the lock's entry point).
+      // primaryResource is the locked post, a v1 `Post` (the lock's entry point).
       let builder = new CreateContentLockRequestBuilder().primaryResource(primaryResource);
       for (const resource of secondaryResources) {
         builder = builder.secondaryResource(resource);

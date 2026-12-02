@@ -86,8 +86,17 @@ picked them. The session keeps them while the lock draft exists (`keepInlineMedi
 the lock puts a working article back into the editor; releasing it only revokes the local previews.
 A locked article's images are therefore never public.
 
-_SVG files._ A locked SVG is stored without its image type, so it does not render after an unlock.
-Until that is fixed the switch refuses a draft that holds one, with a toast (`TODO:[Locks] #2683`).
+_SVG files._ A locked SVG is uploaded under a `.svg` path. The homeserver ignores the declared type
+and checks the first bytes before the path: a file that starts with an XML declaration is stored as
+`text/xml`, and one that starts with a comment as `text/html`. The SVG clean-up keeps only the
+`<svg>` element, so no check matches and the extension makes the stored type `image/svg+xml` (#2683). After
+an unlock the app shows a PNG drawing of the SVG, never the SVG itself: an unlocked file's object URL
+is on the app origin, so an SVG opened from it in a new tab would run its scripts there. The upload
+clean-up is not enough on its own, because a lock made by another client may skip it. An SVG that
+the browser cannot draw is not shown. Nor is a file whose type in the lock file is not one `type/subtype`:
+a list such as `image/png,image/svg+xml` would get an SVG past the check. Only an image, video, audio
+or PDF file gets an object URL, the kinds the app shows: the post spec also allows types such as
+`text/html`, which would open as a page on the app origin.
 
 _Lock limits._ The Lock Server takes 10 resources per lock, the locked post being one of them, and
 10,000,000 bytes per file. It refuses a lock only after its files were uploaded, so a draft over the
@@ -118,12 +127,73 @@ everything ever unlocked. The replica also survives the creator revoking the loc
 
 ## Where the data lives
 
-| Where                                                         | What                                                                                                                   | Who can read it                                              |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| creator's HS `/priv/app.locks/content/`                       | the locked post + attachments (originals)                                                                              | the creator; readers only via Lock Server proxy + credential |
-| creator's HS `/pub/app.locks/<lockId>.json`                   | the public lock contract (`LockFile`)                                                                                  | anyone                                                       |
-| reader's HS `/priv/social/unlocked/<lockId>/`                 | the reader's replica, written on unlock                                                                                | that reader only                                             |
-| reader's HS `/priv/social/purchases/<lockId>/<bundleId>.json` | one file per bundle id, written BEFORE the proof is submitted (#2297, #2827); the legacy `<lockId>.json` is still read | that reader only                                             |
+| Where                                                                     | What                                                                                            | Who can read it                                              |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| creator's HS `/priv/app.locks/content/`                                   | the locked post + attachments (originals)                                                       | the creator; readers only via Lock Server proxy + credential |
+| creator's HS `/pub/app.locks/<lockId>.json`                               | the public lock contract (`LockFile`)                                                           | anyone                                                       |
+| reader's HS `/priv/app.pubky/v1/locks/unlocked/<lockId>/`                 | the reader's replica, written on unlock                                                         | that reader only                                             |
+| reader's HS `/priv/app.pubky/v1/locks/purchases/<lockId>/<bundleId>.json` | one file per bundle id, written BEFORE the proof is submitted (#2297, #2827)                    | that reader only                                             |
+| reader's HS `/priv/social/unlocked/`, `/priv/social/purchases/`           | the same files from builds before #3206, read until copied ([below](#reader-files-before-3206)) | that reader only                                             |
+
+Account deletion and export (`ProfileApplication.commitDelete` / `downloadData`, `docs/data-patterns.md`) sweep the
+whole `/priv/social/` and `/priv/app.pubky/v1/` of the signed-in account, so a reader's replicas and purchase files
+go with the account, at either location. The creator's `/pub/app.locks/<lockId>.json` and `/priv/app.locks/content/` are Lock Server contracts
+under a read-only grant (`/priv/app.locks/content/:r`) and are left alone: deleting a lock is the Lock Server's job
+([Deleting an announcement](#deleting-an-announcement)).
+
+### Reader files before #3206
+
+Builds before #3206 kept the replicas and purchase files under `/priv/social/unlocked/` and
+`/priv/social/purchases/` (with the one-file-per-lock `<lockId>.json` of builds before #2827). `/priv/social/` is
+for objects the social spec defines, and only pubky.app reads these files, so they moved to the app's own namespace.
+
+The copy is permanent code; a reader who comes back at any time is copied the first time a locked post is read.
+
+1. **Copy.** `LocksController` starts `LocksApplication.copySocialReaderFiles` and never waits for it when a
+   replica is read: another account's locked post whose content the local cache does not hold, in a feed or on its
+   own page (`fetchReplicatedContent`), and the Unlocked screen (`fetchUnlockedList`). Only when the grant reads
+   `/priv/social/` and writes the app's namespace (a refused listing would be reported on every page load with a
+   lock). No sign-in or restore starts it, so an account that sees no locked post sends no request for it. Each
+   reader and session gets one run per page load, which every lock on screen joins, finished or not. It lists both
+   social roots and, when they hold anything, both new roots, and copies only what the new root lacks (an attachment
+   a stopped run already copied included, and a retry checks again first): purchase files
+   (a legacy `<lockId>.json` becomes `<lockId>/<bundleId>.json`), then each completed replica, attachments first and
+   the marker last, its attachment URLs pointing at the copies, and the cached row replaced with it. The copied
+   marker carries `unlocked_at`, the source marker's write time (0 when it has none), so the Unlocked screen keeps
+   its order. A file that fails (a full quota, say) is left for a later page load while the rest are copied; a run
+   whose account signs out is finished by the next read after a sign-in on the same page. A replica the new root
+   already has (another browser copied it) is not copied again, but a cached row that still points at the social
+   copies is replaced from the new marker, so it does not lose its attachments once #3207 deletes them. Account
+   deletion lists the files once, so it first stops the copy runs of the page before their next write, waits for
+   them, and starts none for that session until it changes. A legacy purchase file that cannot be parsed, or a name in neither layout, stays where it is,
+   and a replica whose marker cannot be parsed is skipped.
+2. **Record.** A run in which no file failed to copy (empty social roots included) while its session is still
+   current is recorded by `LocksController` in localStorage, per browser and account
+   (`src/libs/locks/reader-files-copied.ts`). Nothing is written to the homeserver, so reading the record costs no
+   request. With the record, no copy starts. Without it, a read starts one (step 1); a failed run records nothing. A
+   second browser of the same account has no record: it lists the social roots once, finds nothing left to copy
+   when the first browser already copied it, and records it. The record keeps a version: #3207 raises it, so that
+   every browser runs the copy once more. A newer version counts as copied too, so a tab of the previous build open
+   beside a newer one does not copy on every load. Logout does not clear it.
+3. **Reads.** Without the record, one replica is read from the new root, then from the social root only when the
+   new one has no marker, and the Unlocked screen reads both roots, the new one winning. With it, they read only
+   the new root. The controller reads the record before the read starts, so a copy that finishes during that read
+   leaves the replica in the answer of at least one root. A read of the social root that ends after the copy
+   replaced the cached row does not put the old URLs back. A replica that a build before #3206 completes under the
+   social root after the run listed it stays hidden in this browser until the version is raised; purchase recovery
+   finds its completed payment and downloads the content again, as for any listed purchase without a replica. Purchase
+   files are read from both roots, with or without the record: one lock's on every payment (`fetchResolvedPurchase`)
+   and all of them for `usePurchasedLocks`. A build before #3206 still open in another tab or device writes its ids
+   under the social root, and a lock with an unreadable file there is still refused instead of paid twice.
+4. **Writes.** A fresh bundle id is saved under the social root first, then under the new root, both before the
+   proof is submitted. A build before #3206 on another device reads only the social root: without that copy it would
+   mint a second id for a lock already paid here. If the second PUT fails, the retry finds the id under the social
+   root, which every purchase read covers, and reuses it.
+5. **Left for #3207.** Three parts exist only for builds before #3206 that are still open: the replica read from
+   the social root, the purchase read from the social root (the legacy `<lockId>.json` included), and the bundle id
+   write under the social root. #3207 removes them some weeks after #3206 reaches production, once those builds are
+   gone. That date comes from the calendar, not from a count of copied readers. `/priv/social/:rw` stays in the
+   Locks scopes: account deletion sweeps the social root with it, and #3207 deletes the social files that have a copy.
 
 ---
 
@@ -145,8 +215,9 @@ Lock announcements use the existing `DialogEditPost` composer. The dialog detect
 `lock`, parses the public envelope with the reader's parse, and exposes only the teaser
 description and editable lock title. Saving rebuilds the envelope with
 `buildLockTeaserContent`, writing back the stored `content_kind` unchanged, including one this build does not
-know (`DialogEditPost` → `EditLock.contentKind` → `usePostInput` → `usePost.edit`); `PostNormalizer.toEdit` reconstructs the original post with
-`PubkyAppPost.new_with_lock` so the stored lock URL survives content, kind, and attachment edits.
+know (`DialogEditPost` → `EditLock.contentKind` → `usePostInput` → `usePost.edit`); `PostNormalizer.toEdit`
+spreads the stored head version and changes only the content, so the stored lock URL survives content, kind,
+and attachment edits.
 The price is read-only from the existing `lock.json`; the edit composer cannot change lock criteria
 or guarded content.
 
@@ -188,26 +259,34 @@ the announcement undeletable. A URL that does carry an id the server rejects sti
 On the Lock Server the deletion is graceful and asynchronous (`DELETE /creator/content-locks/{lock_id}`,
 `202`): `lock.json` is replaced by a tombstone at once, new unlocks are refused, readers who already
 paid can still finish, then the guarded resources are removed. The app does not poll the job.
-Readers' replicas in their own `/priv/social/unlocked/` are never touched; only the creator's cached
+Readers' replicas in their own `/priv/app.pubky/v1/locks/unlocked/` are never touched; only the creator's cached
 original is dropped from IndexedDB. A reader who still has the announcement cached sees the usual
 deleted-post fallback once Nexus drops it.
 
 ## Data shape
 
-| Field                    | Owner           | Meaning                                                                                             |
-| ------------------------ | --------------- | --------------------------------------------------------------------------------------------------- |
-| top-level `kind`         | Nexus / specs   | teaser display type (`image` / `link` / `short` / …; never `long` / `collection`)                   |
-| top-level `lock`         | Lock server     | URL of the public `lock.json` — the detection seam                                                  |
-| `content` (string)       | **FE-owned**    | stringified teaser JSON, Zod-validated: `lock_title`, `teaser_description`, optional `content_kind` |
-| `lock.json` → `LockFile` | **Lock server** | the public content-lock contract (see below)                                                        |
+| Field                    | Owner           | Meaning                                                                                                                                                |
+| ------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| top-level `kind`         | Nexus / specs   | teaser display type (`image` / `link` / `short` / …; never `long` / `collection`; local names, stored and served by Nexus `/v1` as `note` / `article`) |
+| top-level `lock`         | Lock server     | URL of the public `lock.json` — the detection seam                                                                                                     |
+| `content` (string)       | **FE-owned**    | stringified teaser JSON, Zod-validated: `lock_title`, `teaser_description`, optional `content_kind`                                                    |
+| `lock.json` → `LockFile` | **Lock server** | the public content-lock contract (see below)                                                                                                           |
 
-- `content` is FE-owned (pubky-app-specs does not manage it) and validated at runtime
+- The announcement itself is an ordinary versioned v1 post (`/pub/social/v1/posts/<id>/<editId>.json`, ADR-0027):
+  `buildUri(authorId, 'post', id)` names it for the lock, a post edit spreads the stored head so the `lock` field
+  survives, and a delete removes every version. The **guarded primary** inside the lock is a v1 `Post` too, built by
+  `GuardedPostBuilder.toPrimary` (`core/pipes/locks/guardedPost.builder.ts`, `encodeObject` by kind, declared
+  `octet-stream` because the homeserver detects JSON as such); a locked article keeps the slot-0 cover convention
+  inside the lock, with `cover_image: null` in its envelope (ADR-0023). `GuardedContentParser.parsePost` reads a v1
+  primary first and falls back to the 0.x post shape a lock written before the port holds, so pre- and post-migration
+  locks both unlock.
+- `content` is FE-owned (pubky-social-specs does not manage it) and validated at runtime
   with Zod (`lockPostContentSchema`, `core/services/locks/locks.types.ts`). Bad / missing
   fields degrade to empty strings so the teaser still renders. The edit composer reads it with
   the same parse, so what the creator edits is what the reader sees (see
   [Editing an announcement](#editing-an-announcement)).
 - `content_kind` (#2433) is the locked post's kind, from `inferPostKindForCreate` at publish time, in its
-  pubky-app-specs v1.0.0-rc.1 name: `note | article | image | video | link | file` (`LOCK_CONTENT_KINDS`, mapped from
+  pubky-social-specs 1.x name: `note | article | image | video | link | file` (`LOCK_CONTENT_KINDS`, mapped from
   the internal post kind by `toLockContentKind`). The list is its own, not derived from the app's internal
   kinds, so renaming those never changes what a lock stores.
   The order is the normal post's: video over image over file, and audio is a file. Any string is kept raw, so
@@ -221,8 +300,8 @@ deleted-post fallback once Nexus drops it.
   `isLockTeaserWithinLimit`. The composer's teaser max (`getLockTeaserMaxLength`) is
   `LOCK_TEASER_MAX_CHARACTER_LENGTH` minus the length of the `content_kind` entry actually written, so a lock
   without one keeps the old limit.
-- The reader's replica marker (`/priv/social/unlocked/<lockId>/post.json`, `replicatedPostSchema`) is
-  not a `PubkyAppPost`: each attachment carries its `content_type` inline so the copy renders without
+- The reader's replica marker (`/priv/app.pubky/v1/locks/unlocked/<lockId>/post.json`, `replicatedPostSchema`) is
+  not a v1 post object: each attachment carries its `content_type` inline so the copy renders without
   the creator's lock file, and `announcement` holds the `pubky://…/posts/<id>` URI of the post the
   content was unlocked from. Nexus cannot look a post up by its lock URL, so without that URI the
   Unlocked screen has no way back to the announcement. The field is optional, and a value that is not
@@ -332,7 +411,7 @@ own-content reads rely on it.
 **Payment unlock** (#2368) is split into steps the modal drives because a real payment takes
 minutes and happens in Bitkit, not the browser. `usePayToUnlock` owns the state machine:
 
-1. On open: `fetchResolvedPurchase` — the reader's `/priv/social/purchases/<lockId>/` holds one file
+1. On open: `fetchResolvedPurchase` — the reader's `/priv/app.pubky/v1/locks/purchases/<lockId>/` holds one file
    per bundle id the reader ever started this lock's payment with (#2297, #2827). A bundle id is the
    ONLY handle to reach a purchase again (the reader is anonymous to the Lock Server), so it is
    written **before** the proof is submitted, kept after replication, and a failed read or a file
@@ -359,7 +438,8 @@ minutes and happens in Bitkit, not the browser. `usePayToUnlock` owns the state 
    and goes to the install screen when there is none. `pending`/`in_progress` → the task is already
    running, so nothing is submitted and the wait resumes. Only a saved id with **no task** is
    submitted again: that submission never reached the server.
-4. `startPayment` reuses the saved id or mints and saves a fresh one, then submits the proof (empty
+4. `startPayment` reuses the saved id or mints and saves a fresh one (under both roots until #3207, see
+   [Reader files before #3206](#reader-files-before-3206)), then submits the proof (empty
    payload, reader pubky at the bundle's top level). Only **Try again** (or **I completed the
    steps**, or **Check again** on the not-payable screen) may replace an ended id: an automatic
    start that waited behind another submission and finds every saved id ended returns that status
@@ -461,7 +541,8 @@ covered by the per-id files above (#2827).
 watching, so a reader who closes the tab mid-wait would come back to a post still offering Unlock
 over content they own. `usePurchaseResume` closes that gap: it finishes the purchase in the
 background, with no interaction. What tells it a lock is already paid for is
-`usePurchasedLocks` — **one listing** of `/priv/social/purchases/` per reader per page load,
+`usePurchasedLocks` — **one listing** of `/priv/app.pubky/v1/locks/purchases/` per reader per page load (plus the
+social root until the [copy](#reader-files-before-3206) is done),
 shared by every lock post on screen, so the feed never asks per post.
 
 Replication is what makes path 1 work on later views: no Lock Server call, and the content
@@ -470,11 +551,11 @@ survives the creator revoking access.
 **Three readers, three sources.** The names differ only by a word, so read them by where the
 bytes come from:
 
-| Method                   | Reads from                                                 | Needs                    |
-| ------------------------ | ---------------------------------------------------------- | ------------------------ |
-| `fetchUnlockedContent`   | creator's guarded storage, via the Lock Server proxy       | access credential        |
-| `fetchReplicatedContent` | the reader's own copy at `/priv/social/unlocked/<lockId>/` | pubky.app session        |
-| `fetchOwnContent`        | the creator's own `/priv/app.locks/content/`               | pubky.app session (a==b) |
+| Method                   | Reads from                                                             | Needs                    |
+| ------------------------ | ---------------------------------------------------------------------- | ------------------------ |
+| `fetchUnlockedContent`   | creator's guarded storage, via the Lock Server proxy                   | access credential        |
+| `fetchReplicatedContent` | the reader's own copy at `/priv/app.pubky/v1/locks/unlocked/<lockId>/` | pubky.app session        |
+| `fetchOwnContent`        | the creator's own `/priv/app.locks/content/`                           | pubky.app session (a==b) |
 
 Only the first one costs an unlock. `fetchReplicatedAttachments` loads the media for a
 replica whose marker the caller already has — the unlocked list uses it so listing the
@@ -531,7 +612,7 @@ profile only — the data lives in the reader's `/priv`, so another user's profi
 profile/(own)/layout.tsx → ProfilePageContainer
   ├─ useUnlockedList({ enabled: isOwnProfile })   → local list immediately, HS fetch once
   │    └─ LocksController.getUnlockedList / fetchUnlockedList
-  │         └─ listAll(/priv/social/unlocked/) → completedLockIds → read each post.json
+  │         └─ listAll(/priv/app.pubky/v1/locks/unlocked/) → completedLockIds → read each post.json
   ├─ unlockedCount → ProfilePageFilterBar (sidebar badge)
   └─ UnlockedListProvider → ProfileUnlocked (the page)
        └─ ProfileUnlockedItem
@@ -544,8 +625,9 @@ profile/(own)/layout.tsx → ProfilePageContainer
   sidebar and the screen would enumerate `/priv` twice.
 - **`completedLockIds` only counts an exact `<lockId>/post.json` entry.** Anything else under
   a lock folder is an interrupted replication, which must not appear as unlocked content.
-- **Sorted by unlock time.** Homeserver fetches use the marker's `Last-Modified`, so the
-  ordering key is server-authoritative rather than a number in the body. A just-completed unlock
+- **Sorted by unlock time.** Homeserver fetches use the marker's `unlocked_at` when it has one (a marker copied
+  from `/priv/social/`, [Reader files before #3206](#reader-files-before-3206)), otherwise its `Last-Modified`, so
+  a copied item keeps its original unlock time and a fresh one is server-authoritative. A just-completed unlock
   uses the device clock in IndexedDB until the next fetch supplies the server timestamp. It costs no
   extra request — the header rides along with the marker read. (Path order is no help: `list` sorts
   by path and a lock id is a hash.)
@@ -643,11 +725,14 @@ A grant carries the capability list approved at sign-in for its whole life, and 
 each page load. Legacy cookie users sign in again during the grant-only migration. Locks added two
 entries to that list (`HOMESERVER_CAPABILITIES` in `@/config/network`: `/priv/social/:rw` for the
 reader's replicas and purchases, `/priv/app.locks/content/:r` for a creator's own originals). A user
-with a valid saved Ring grant issued before those entries shipped keeps a session without them: `/pub/pubky.app/` keeps
+with a valid saved Ring grant issued before those entries shipped keeps a session without them: the social trees keep
 working, so the feed, posting and profiles are unaffected, but the homeserver answers every read
 or write under the missing private scopes with **403** (insufficient permission; 401 means authentication failed).
 Root grants saved by the former keypair sign-in are unaffected: the SDK minted them with the root capability, `/:rw` —
-confirmed against the local stack, and root covers every required entry with no special case.
+confirmed against the local stack, and root covers every required entry with no special case. The social v1 scopes
+(`SOCIAL_V1_APP_CAPABILITIES`, `src/config/auth.ts`) are different: a grant that lacks them cannot run the app at all,
+so the migration gate signs that session out (`missing-scopes`) and the user signs in again with the full list
+(ADR-0026); only the Locks entries are upgraded in place.
 
 The app does not sign out a user merely because a valid grant lacks Locks scopes. Instead (#2373):
 
@@ -700,8 +785,8 @@ Never commit either.
 - No integration test spans UI → application → SDK for the unlock flow; the local stack
   (testnet + Lock Server + nexus) is driven manually. How to run it, approve as Bitkit and pay from
   the terminal: [`locks/locks-local-stack/README.md`](locks/locks-local-stack/README.md).
-- `cypress/e2e/locks.cy.ts` covers publish, owner view and payment unlock against the real Nexus and
-  homeserver, with the Lock Server / Paykit / Bitkit boundary stubbed. `PUBKY_RUNTIME_E2E_LOCKS_STUB_URL`
+- `cypress/e2e/locks.cy.ts` covers publish, owner view, payment unlock and delete against the real Nexus
+  and homeserver, with the Lock Server / Paykit / Bitkit boundary stubbed. `PUBKY_RUNTIME_E2E_LOCKS_STUB_URL`
   (the Locks CI job only, never a deploy) makes `initLockClient()` and `getLocksReads()` return
   `locks.e2eStub.ts`: it sends each Lock Server call as `POST <stub>/e2e/<operation>`, which the spec
   answers with `cy.intercept`. The stub never writes to the homeserver: as the real Lock Server does,
@@ -709,10 +794,13 @@ Never commit either.
   `cypress/plugins/lock-server.ts` and the `seedLockServerWrite` task in Cypress's Node process, with a
   session the creator's key granted for `/priv/app.locks/:rw,/pub/app.locks/:rw`. A non-2xx answer rejects with the pinned SDK's own error (`InvalidInput`, with the viewer,
   creator or code-exchange `... failed with HTTP <status>` message), so a stubbed 401, 404 or 451
-  takes the same path as the real Lock Server's. The pubky-e2e project will replace it with real end-to-end coverage.
-  Every stubbed answer is a `[locks-stub]` entry in the Cypress command log, with the redacted
-  request and response in its console details, and the same lines are printed in the terminal after
-  each `[locks-step]` marker (`cypress/support/locks-log.ts`).
+  takes the same path as the real Lock Server's. A lock a 0.x client published before the social v1
+  migration is seeded instead (its guarded 0.x post, `lock.json` and announcement, by the `seedLegacyLock`
+  task); the account migrates on sign-in, then the owner view, an unlock, a teaser edit and the delete run
+  on it. The pubky-e2e project will replace the stub with real end-to-end coverage. Every stubbed answer
+  is a `[locks-stub]` entry in the Cypress command log, with the redacted request and response in its
+  console details, and the same lines are printed in the terminal after each `[locks-step]` marker
+  (`cypress/support/locks-log.ts`).
 
 ## References
 
