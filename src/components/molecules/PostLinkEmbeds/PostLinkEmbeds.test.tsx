@@ -15,6 +15,18 @@ import { withAutoplay } from './Providers/Provider.utils';
 
 beforeEach(() => useSettingsStore.setState({ media: defaultMediaPreferences }));
 
+// Moderation has its own tests (`useResourceModeration`, `*.moderation.test.tsx`): here every resource is clear.
+const linkModeration = vi.hoisted(() => ({
+  status: 'clear' as 'clear' | 'pending' | 'blurred',
+  calls: [] as [string | null, { isOnScreen?: boolean } | undefined][],
+  reveals: 0,
+}));
+vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
+  useResourceLinkModeration: (uri: string | null, options?: { isOnScreen?: boolean }) => {
+    linkModeration.calls.push([uri, options]);
+    return { status: linkModeration.status, reveal: () => linkModeration.reveals++ };
+  },
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/atoms/Container/Container', () => {
   return {
@@ -351,6 +363,69 @@ describe('PostLinkEmbeds', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Play on x.com' }));
       expect(within(screen.getByTestId('resource-card-player')).getByTestId('twitter-tweet')).toBeInTheDocument();
       expect(screen.getByTestId('resource-card-title')).toHaveTextContent('A post on X');
+    });
+
+    describe('moderated (`useResourceLinkModeration`)', () => {
+      beforeEach(() => {
+        linkModeration.calls = [];
+        linkModeration.reveals = 0;
+        xPostRead.prefetched = [];
+      });
+      afterEach(() => {
+        linkModeration.status = 'clear';
+      });
+      const VIDEO_POST = {
+        ...X_POST,
+        type: 'VideoObject',
+        type_path: ['Thing', 'CreativeWork', 'MediaObject', 'VideoObject'],
+      };
+
+      it('holds the Play’s place on a video post while its tags are read: nothing read from X', () => {
+        linkModeration.status = 'pending';
+        givenCard(VIDEO_POST);
+        render(<PostLinkEmbeds content={`See ${X_LINK}`} />);
+
+        expect(screen.queryByTestId('show-embed')).not.toBeInTheDocument();
+        expect(screen.getByTestId('show-embed-placeholder')).toHaveAttribute('aria-hidden', 'true');
+        expect(xPostRead.prefetched).toEqual([]);
+        expect(screen.getByTestId('resource-card-title')).toHaveTextContent('A post on X');
+      });
+
+      it('makes a moderated video post’s pill a reveal, nothing read from X; revealed, the same pill plays', () => {
+        linkModeration.status = 'blurred';
+        givenCard(VIDEO_POST);
+        const { rerender } = render(<PostLinkEmbeds content={`See ${X_LINK}`} />);
+
+        expect(screen.queryByRole('button', { name: 'Play on x.com' })).not.toBeInTheDocument();
+        const pill = screen.getByRole('button', { name: 'Show moderated content' });
+        expect(pill).toHaveAttribute('data-testid', 'reveal-embed');
+        fireEvent.pointerDown(pill);
+        pill.focus();
+        fireEvent.click(pill);
+
+        expect(linkModeration.reveals).toBe(1);
+        expect(xPostRead.prefetched).toEqual([]);
+        expect(document.querySelector('[data-testid^="twitter-tweet"]')).toBeNull();
+
+        linkModeration.status = 'clear';
+        rerender(<PostLinkEmbeds content={`See ${X_LINK}`} />);
+        // The same button, now the Play, the focus still on it for the press.
+        expect(screen.getByRole('button', { name: 'Play on x.com' })).toBe(pill);
+        expect(pill).toHaveFocus();
+      });
+
+      it('reads the link’s tags only once its card is read, so the card’s spellings join the one read', () => {
+        givenCard(VIDEO, true);
+        const { unmount } = render(<PostLinkEmbeds content={`Watch ${VIDEO.uri}`} />);
+        expect(linkModeration.calls.length).toBeGreaterThan(0);
+        expect(linkModeration.calls.every(([, options]) => options?.isOnScreen === false)).toBe(true);
+        unmount();
+
+        linkModeration.calls = [];
+        givenCard(VIDEO);
+        render(<PostLinkEmbeds content={`Watch ${VIDEO.uri}`} />);
+        expect(linkModeration.calls.at(-1)?.[1]?.isOnScreen).toBe(true);
+      });
     });
 
     it('shows a link Pinakes cannot read as its own preview card, the thumbnail from the app, the player inside it on Play', () => {

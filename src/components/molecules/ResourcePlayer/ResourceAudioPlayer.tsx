@@ -2,6 +2,8 @@
 
 import { useId, useRef } from 'react';
 import { Container } from '@/atoms/Container/Container';
+import { RESOURCE_REVEAL_LABEL } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
+import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import type { PostActionSurface } from '@/organisms/PostActionsBar/PostActionButton';
 import { usePlayerHost, usePlaysElsewhere } from './PlayerHost';
 import { getAudioPlayer } from './resourcePlayer.utils';
@@ -44,7 +46,8 @@ interface ResourceAudioPlayerProps {
  * player (`useResourcePlayer`): the app's player host keeps it (`PlayerDock`), so it plays on across
  * pages, docks while it plays and its card is away, and one media plays at a time. Paused in the
  * card it stays there, and Close in the dock unloads it. A card of the same on the next page shows
- * the playing one (`usePlaysElsewhere`).
+ * the playing one (`usePlaysElsewhere`). A moderated resource's Play reveals it first; nothing streams
+ * before (`useResourceMediaModeration`).
  */
 export function ResourceAudioPlayer({
   src,
@@ -69,6 +72,10 @@ export function ResourceAudioPlayer({
   const player = useResourcePlayer(owner, [target], { hosted });
   const isOpen = player.current !== null;
   const shown = usePlaysElsewhere(`${resource}|${target.provider}`, owner) || isOpen;
+  // A moderated resource's audio (`useResourceMediaModeration`) streams nothing before the reveal, so no
+  // player (nor its cover in the dock) loads: its Play reveals it, and plays once it is shown. While the
+  // resource's tags are read Play does nothing, and says so (`playDisabled`).
+  const { status, reveal } = useResourceMediaModeration();
 
   return (
     <Container overrideDefaults data-testid={dataTestId} className="flex min-w-0 flex-col gap-2">
@@ -99,11 +106,14 @@ export function ResourceAudioPlayer({
         </PlayerDock>
       ) : (
         <PlayStandIn
-          label={`Play ${title}`}
+          label={status === 'blurred' ? RESOURCE_REVEAL_LABEL : `Play ${title}`}
+          playDisabled={status === 'pending'}
           title={title}
           hideTitle={hideTitle}
           detail={[date, length].filter(Boolean).join(' · ')}
           onPlay={() => {
+            if (status === 'blurred') reveal();
+            if (status !== 'clear') return;
             pressed.current = true;
             player.play(target);
           }}

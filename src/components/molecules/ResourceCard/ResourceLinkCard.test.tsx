@@ -7,6 +7,10 @@ import { PostPreviewNavigableProvider } from '@/molecules/PostPreviewCard/PostPr
 import { ResourceLinkCard } from './ResourceLinkCard';
 
 const mockPush = vi.fn();
+// Moderation has its own tests (`useResourceModeration`, `*.moderation.test.tsx`): here every resource is clear.
+vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
+  useResourceLinkModeration: () => ({ status: 'clear', reveal: () => {} }),
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }));
 vi.mock('@/hooks/useOgMetadata/useOgMetadata', () => ({ useOgMetadata: vi.fn() }));
 

@@ -29,6 +29,10 @@ import { GenericResourcePreview } from './GenericResourcePreview';
 beforeEach(() => useSettingsStore.setState({ media: defaultMediaPreferences }));
 
 const mockPush = vi.fn();
+// Moderation has its own tests (`useResourceModeration`, `*.moderation.test.tsx`): here every resource is clear.
+vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
+  useResourceLinkModeration: () => ({ status: 'clear', reveal: () => {} }),
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }));
 vi.mock('@/config/pinakes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/config/pinakes')>()),

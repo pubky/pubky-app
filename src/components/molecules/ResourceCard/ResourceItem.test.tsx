@@ -19,6 +19,10 @@ const mocks = vi.hoisted(() => ({
   tweet: vi.fn<(id: string) => { data: unknown; error: unknown; isLoading: boolean }>(),
 }));
 
+// Moderation has its own tests (`useResourceModeration`, `*.moderation.test.tsx`): here every resource is clear.
+vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
+  useResourceLinkModeration: () => ({ status: 'clear', reveal: () => {} }),
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 // Without Pinakes unless a test configures it, as in the app with no Pinakes origin.
 vi.mock('@/config/pinakes', async (importOriginal) => ({

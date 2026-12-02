@@ -9,6 +9,10 @@ import { GenericResourcePreview } from './GenericResourcePreview';
 import { Generic } from './ProviderGeneric';
 
 // Mock the hooks module
+// Moderation has its own tests (`useResourceModeration`, `*.moderation.test.tsx`): here every resource is clear.
+vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
+  useResourceLinkModeration: () => ({ status: 'clear', reveal: () => {} }),
+}));
 vi.mock('@/hooks/useOgMetadata/useOgMetadata', () => ({
   useOgMetadata: vi.fn(),
 }));

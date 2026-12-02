@@ -5,6 +5,10 @@ import { defaultMediaPreferences } from '@/stores/settings/settings.types';
 import { GenericPreview } from './GenericPreview';
 
 const { mockUseOgMetadata } = vi.hoisted(() => ({ mockUseOgMetadata: vi.fn() }));
+// Moderation has its own tests (`useResourceModeration`, `*.moderation.test.tsx`): here every resource is clear.
+vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
+  useResourceLinkModeration: () => ({ status: 'clear', reveal: () => {} }),
+}));
 vi.mock('@/hooks/useOgMetadata/useOgMetadata', () => ({ useOgMetadata: mockUseOgMetadata }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 

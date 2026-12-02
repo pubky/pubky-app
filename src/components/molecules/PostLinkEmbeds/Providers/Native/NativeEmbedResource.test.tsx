@@ -21,6 +21,18 @@ beforeEach(() => {
 });
 
 const mockPush = vi.fn();
+// Moderation has its own tests (`useResourceModeration`, `*.moderation.test.tsx`): here every resource is clear.
+const linkModeration = vi.hoisted(() => ({
+  status: 'clear' as 'clear' | 'pending' | 'blurred',
+  calls: [] as [string | null, { isOnScreen?: boolean } | undefined][],
+  reveals: 0,
+}));
+vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
+  useResourceLinkModeration: (uri: string | null, options?: { isOnScreen?: boolean }) => {
+    linkModeration.calls.push([uri, options]);
+    return { status: linkModeration.status, reveal: () => linkModeration.reveals++ };
+  },
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }));
 const xPostRead = vi.hoisted(() => ({
   prefetched: [] as string[],
@@ -167,6 +179,21 @@ describe('NativeEmbedResource', () => {
     expect(screen.getByTestId('resource-link-card')).toBeInTheDocument();
     expect(usePinakesCard).toHaveBeenLastCalledWith(VIDEO_URL, { recheck: false, resolveOnView: true });
     expect(embed).not.toHaveBeenCalled();
+  });
+
+  it('reads the link’s tags only once on screen and once its card is read', () => {
+    viewport.isVisible = true;
+    linkModeration.calls = [];
+    vi.mocked(usePinakesCard).mockReturnValue({ data: null, isLoading: true, isError: false });
+    const { unmount } = render(<NativeEmbedResource url={VIDEO_URL} kind="video" renderEmbed={embed} />);
+    expect(linkModeration.calls.length).toBeGreaterThan(0);
+    expect(linkModeration.calls.every(([, options]) => options?.isOnScreen === false)).toBe(true);
+    unmount();
+
+    linkModeration.calls = [];
+    mockCard(VIDEO_ALONE);
+    render(<NativeEmbedResource url={VIDEO_URL} kind="video" renderEmbed={embed} />);
+    expect(linkModeration.calls.at(-1)?.[1]?.isOnScreen).toBe(true);
   });
 
   it('reads the composer’s link at once, wherever the box is', () => {
@@ -369,6 +396,52 @@ describe('NativeEmbedResource', () => {
       );
       expectNoThirdPartyLoads();
       expect(embed).not.toHaveBeenCalled();
+    });
+
+    describe('moderated (`useResourceLinkModeration`)', () => {
+      beforeEach(() => {
+        linkModeration.reveals = 0;
+        xPostRead.prefetched = [];
+      });
+      afterEach(() => {
+        linkModeration.status = 'clear';
+      });
+
+      it('holds Show on’s place while the post’s tags are read: nothing read from X', () => {
+        linkModeration.status = 'pending';
+        mockCard(POST_AS_VIDEO);
+        render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
+
+        expect(screen.queryByTestId('show-embed')).not.toBeInTheDocument();
+        expect(screen.getByTestId('show-embed-placeholder')).toHaveAttribute('aria-hidden', 'true');
+        expect(xPostRead.prefetched).toEqual([]);
+        expect(embed).not.toHaveBeenCalled();
+        expect(screen.getByTestId('resource-card-title')).toHaveTextContent('BREAKING: a post');
+      });
+
+      it('makes a moderated post’s Show on a reveal, nothing read from X; revealed, the same pill shows it', () => {
+        linkModeration.status = 'blurred';
+        mockCard(POST_AS_VIDEO);
+        const { rerender } = render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
+
+        expect(screen.queryByTestId('show-embed')).not.toBeInTheDocument();
+        const pill = screen.getByRole('button', { name: 'Show moderated content' });
+        fireEvent.pointerDown(pill);
+        pill.focus();
+        fireEvent.click(pill);
+
+        expect(linkModeration.reveals).toBe(1);
+        expect(xPostRead.prefetched).toEqual([]);
+        expect(embed).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('native-embed-body')).not.toBeInTheDocument();
+
+        linkModeration.status = 'clear';
+        rerender(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
+        // The same button, now Show on, the focus still on it for the press.
+        expect(screen.getByTestId('show-embed')).toBe(pill);
+        expect(pill).toHaveFocus();
+        expect(pill).toHaveAttribute('aria-expanded', 'false');
+      });
     });
 
     it('loads a post the card cannot tell (a video post) inside it from Show on, and the same pill closes it', () => {

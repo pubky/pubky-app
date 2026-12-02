@@ -13,6 +13,10 @@ const mocks = vi.hoisted(() => ({
   configured: true,
   og: null as null | { url: string; type: 'website'; title: string | null; image: string | null },
 }));
+// Moderation has its own tests (`useResourceModeration`, `*.moderation.test.tsx`): here every resource is clear.
+vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
+  useResourceLinkModeration: () => ({ status: 'clear', reveal: () => {} }),
+}));
 vi.mock('@/config/pinakes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/config/pinakes')>()),
   isPinakesConfigured: () => mocks.configured,

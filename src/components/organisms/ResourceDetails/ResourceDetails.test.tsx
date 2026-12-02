@@ -35,6 +35,15 @@ const mocks = vi.hoisted(() => ({
   feedAsked: [] as unknown[],
 }));
 
+// Moderation has its own tests (`useResourceModeration`, `*.moderation.test.tsx`): here every resource is clear,
+// unless a test says it is moderated; the link it was asked for is kept.
+const moderation = vi.hoisted(() => ({ status: 'clear' as 'clear' | 'blurred', asked: [] as (string | null)[] }));
+vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
+  useResourceLinkModeration: (uri: string | null) => {
+    moderation.asked.push(uri);
+    return { status: moderation.status, reveal: () => {} };
+  },
+}));
 vi.mock('@/hooks/useEventFeed/useEventFeed', () => ({
   useEventFeed: (card: unknown) => {
     mocks.feedAsked.push(card);
@@ -753,6 +762,35 @@ describe('ResourceDetails', () => {
     renderDetails(uri);
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('External resource');
+  });
+
+  describe('a moderated resource', () => {
+    afterEach(() => {
+      moderation.status = 'clear';
+      moderation.asked = [];
+    });
+
+    it('heads the page with its media blurred, title and footer staying, on the footer’s link', () => {
+      moderation.status = 'blurred';
+      read = settled(mbGroupEnrichedFixture);
+      renderDetails(mbGroupEnrichedFixture.uri);
+
+      const card = screen.getByTestId('resource-card');
+      expect(within(card).queryByTestId('resource-card-image')).not.toBeInTheDocument();
+      expect(card.querySelector('img:not([data-testid="resource-source-favicon"])')).toBeNull();
+      expect(within(card).getByRole('button', { name: 'Show moderated content' })).toBeInTheDocument();
+      expect(within(card).getByTestId('resource-card-title')).toHaveTextContent(mbGroupEnrichedFixture.name!);
+      expect(moderation.asked).toContain(screen.getByTestId('resource-actions').getAttribute('data-uri'));
+    });
+
+    it('draws a video’s player blurred, no player before the tap', () => {
+      moderation.status = 'blurred';
+      renderDetails(VIDEO.uri);
+
+      expect(screen.queryByTestId('player-facade')).not.toBeInTheDocument();
+      expect(document.querySelectorAll('iframe, video')).toHaveLength(0);
+      expect(screen.getByTestId('resource-media-blurred')).toBeInTheDocument();
+    });
   });
 
   describe('an X post', () => {

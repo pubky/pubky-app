@@ -5,6 +5,7 @@ import { Container } from '@/atoms/Container/Container';
 import { isPinakesConfigured, PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { usePauseMediaOutsideViewport } from '@/hooks/usePauseMediaOutsideViewport/usePauseMediaOutsideViewport';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
+import { useResourceLinkModeration } from '@/hooks/useResourceModeration/useResourceLinkModeration';
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
 import { prefetchXPost } from '@/hooks/useXPost/useXPost';
 import { getFirstLinkUrl } from '@/libs/post/postLinkUrl';
@@ -13,7 +14,7 @@ import {
   useIsPostPreviewNavigable,
 } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { ResourceCard } from '@/molecules/ResourceCard/ResourceCard';
-import { getResourceLinks } from '@/molecules/ResourceCard/ResourceCard.utils';
+import { getResourceLinks, getResourceTarget } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceEmbedFrame } from '@/molecules/ResourceCard/ResourceEmbedFrame';
 import {
   getResourcePost,
@@ -25,8 +26,13 @@ import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceCont
 import { usePostPreviewImage } from '@/molecules/ResourceCard/usePostPreviewImage';
 import { XPostPlayer } from '@/molecules/ResourceCard/XPostVideo';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import {
+  ResourceMediaGate,
+  ResourceModerationProvider,
+  useResourceMediaModeration,
+} from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { getCategoryPlayers, isPlayable, PlayerCategory } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
-import { PlayOnPill, PlayOnPillPlaceholder } from '@/molecules/ResourcePlayer/ResourcePlayerControls';
+import { ModeratedPlayOnPill, PlayOnPillPlaceholder } from '@/molecules/ResourcePlayer/ResourcePlayerControls';
 import { AnimatedHeight } from '@/molecules/ResourcePlayer/ResourcePlayerFrame';
 import { ResourcePostPress } from '@/molecules/ResourcePlayer/ResourcePostPress';
 import { useCardPlayer } from '@/molecules/ResourcePlayer/useCardPlayer';
@@ -148,7 +154,8 @@ interface EmbedOnPressProps {
  * by the app until a press loads it in place, or the post's embed loading inside the card on a
  * press. Without one (Pinakes unset, no card, a failed or slow read): the link's own preview as a
  * card (`NativeEmbedLinkCard`), the platform's embed loading inside it on its Play. Nothing loads
- * from the platform before the press.
+ * from the platform before the press. A link the moderator tagged shows its media blurred until a tap,
+ * no player loaded before (`useResourceLinkModeration`, `ResourceModerationProvider`).
  */
 function EmbedOnPress(props: EmbedOnPressProps) {
   // The default margin: the box counts as near 200px before it scrolls in.
@@ -182,9 +189,23 @@ function EmbedOnPressChoice({ isOnScreen, ...props }: EmbedOnPressProps & { isOn
   const isSlow = useSlowRead(props.link, isReading, PINAKES_SLOW_READ_MS);
   // The embed opened before a card was read: a card read later keeps the embed that plays.
   const [openedWithoutCard, setOpenedWithoutCard] = useState(false);
+  // Its media waits for the link's tags (`getResourceTarget`'s link, as a resource's footer reads them),
+  // read once on screen and once the card is read, so the card's spellings join the one read.
+  const target = getResourceTarget(card, props.link);
+  const moderation = useResourceLinkModeration(target.uri, {
+    spellings: target.spellings,
+    isOnScreen: isOnScreen && !isReading,
+  });
   if (isReading && !isSlow) return <ResourceCardSkeleton />;
-  if (!card || openedWithoutCard) return <NativeEmbedLinkCard {...props} onOpen={setOpenedWithoutCard} />;
-  return <EmbedOnPressCard {...props} card={card} />;
+  return (
+    <ResourceModerationProvider value={moderation}>
+      {!card || openedWithoutCard ? (
+        <NativeEmbedLinkCard {...props} onOpen={setOpenedWithoutCard} />
+      ) : (
+        <EmbedOnPressCard {...props} card={card} />
+      )}
+    </ResourceModerationProvider>
+  );
 }
 
 /**
@@ -205,6 +226,9 @@ function EmbedOnPressCard({
   card,
 }: EmbedOnPressProps & { card: TPinakesResourceDetail }) {
   const [isOpen, setIsOpen] = useState(false);
+  // Moderated, or its tags still read (`EmbedOnPressChoice`'s `ResourceModerationProvider`): nothing plays.
+  const moderation = useResourceMediaModeration();
+  const held = moderation.status !== 'clear';
   const navigable = useIsPostPreviewNavigable();
   const surface = useResourceSurface() === 'card' ? 'default' : undefined;
   const isVideo = kind === 'video';
@@ -214,6 +238,7 @@ function EmbedOnPressCard({
   const player = useCardPlayer(isVideo && isPlayable(card, link) ? card : null, link, surface, {
     preview: isComposing || !navigable,
     previewImage: postPreview.image,
+    held,
   });
   // A post the card tells from its own data shows at once, as a post: nothing from its site before a
   // press (a video in it plays on the press on its still).
@@ -221,9 +246,12 @@ function EmbedOnPressCard({
   // A post the card cannot tell, without a video: no pill; the press inside the card loads the post in
   // its place (`ResourcePostPress`).
   const pressInCard = kind === 'post' && !player.switcher && !isPostFromCard && !hasPostVideo(card, postPreview.image);
+  // Held (`ModeratedPlayOnPill`): its place while the tags are read, a pill that only reveals the media
+  // while moderated (a card with no image has nothing else to tap); nothing read from the site before.
   const pill =
     player.switcher || isPostFromCard || pressInCard ? undefined : (
-      <PlayOnPill
+      <ModeratedPlayOnPill
+        moderation={moderation}
         uri={link}
         isOpen={isOpen}
         label={getShowPostLabel(
@@ -256,8 +284,11 @@ function EmbedOnPressCard({
   const embed =
     (pill || pressInCard) && isOpen ? (
       <Container overrideDefaults className="min-w-0" data-testid="native-embed-body">
-        {/* An X post's video the app's server read plays in the app's player, else the site's post shows. */}
-        <XPostPlayer link={link} src={postVideo} fallback={renderEmbed} />
+        {/* An X post's video the app's server read plays in the app's player, else the site's post shows;
+            a moderated one waits for a tap. */}
+        <ResourceMediaGate className="aspect-video w-full">
+          <XPostPlayer link={link} src={postVideo} fallback={renderEmbed} />
+        </ResourceMediaGate>
       </Container>
     ) : undefined;
   return (

@@ -4,12 +4,15 @@ import { Container } from '@/atoms/Container/Container';
 import { isPinakesConfigured, PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { useOgMetadata } from '@/hooks/useOgMetadata/useOgMetadata';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
+import { useResourceLinkModeration } from '@/hooks/useResourceModeration/useResourceLinkModeration';
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
 import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { ResourceCard } from '@/molecules/ResourceCard/ResourceCard';
+import { getResourceTarget } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceEmbedFrame } from '@/molecules/ResourceCard/ResourceEmbedFrame';
 import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import { ResourceModerationProvider } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { useCardPlayer } from '@/molecules/ResourcePlayer/useCardPlayer';
 import { getNativeEmbedCard } from '../Native/nativeEmbed.utils';
 import { GenericPreview } from './GenericPreview';
@@ -24,7 +27,8 @@ import { useSlowRead } from './useSlowRead';
  * footer of its own; a service's player drawn by the app until a press, `useCardPlayer`), else the
  * preview stays. A preview with a title or an image is never sent. In the composer the composer's
  * own resolve asks instead (once the link has stayed as written, `PINAKES_RESOLVE_DEBOUNCE_MS`),
- * and a card's player previews.
+ * and a card's player previews. A link the moderator tagged shows its media blurred until a tap
+ * (`useResourceLinkModeration`, also for the preview, `GenericPreview`).
  */
 export function GenericLinkPreview({ url, isComposing = false }: { url: string; isComposing?: boolean }) {
   const { metadata, isLoading } = useOgMetadata(url);
@@ -60,25 +64,38 @@ function BarePreviewRead({ url, isComposing, isOnScreen }: BarePreviewProps & { 
   const card = getNativeEmbedCard(data);
   // A post being written (the composer, the Reply and Repost dialogs) previews its player.
   const navigable = useIsPostPreviewNavigable();
-  const player = useCardPlayer(card, url, surface, { preview: isComposing || !navigable });
+  const target = getResourceTarget(card, url);
+  const moderation = useResourceLinkModeration(card ? target.uri : null, {
+    spellings: target.spellings,
+    isOnScreen: isOnScreen && !isReading,
+  });
+  const player = useCardPlayer(card, url, surface, {
+    preview: isComposing || !navigable,
+    held: moderation.status !== 'clear',
+  });
   if (isReading && !isSlow) return <ResourceCardSkeleton />;
+  // No card: the preview checks its link itself.
   if (!card) return <GenericPreview url={url} />;
   // A service's player, drawn by the app until a press, in the resource frame, the switch in its header.
   if (player.embed) {
     return (
-      <ResourceEmbedFrame url={url} card={card} actions={null} headerControl={player.switcher}>
-        {player.embed}
-      </ResourceEmbedFrame>
+      <ResourceModerationProvider value={moderation}>
+        <ResourceEmbedFrame url={url} card={card} actions={null} headerControl={player.switcher}>
+          {player.embed}
+        </ResourceEmbedFrame>
+      </ResourceModerationProvider>
     );
   }
   return (
-    <ResourceCard
-      card={card}
-      href={url}
-      headerControl={player.switcher}
-      player={player.player}
-      asPost
-      renderPostEmbed={player.renderPostEmbed}
-    />
+    <ResourceModerationProvider value={moderation}>
+      <ResourceCard
+        card={card}
+        href={url}
+        headerControl={player.switcher}
+        player={player.player}
+        asPost
+        renderPostEmbed={player.renderPostEmbed}
+      />
+    </ResourceModerationProvider>
   );
 }

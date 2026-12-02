@@ -73,6 +73,12 @@ export interface CardPlayerOptions {
    * rules (`showsPostFromCard`, `hasPostVideo`) see an X video still too, as the card's surfaces do.
    */
   previewImage?: string | null;
+  /**
+   * The resource is moderated and not revealed, or its tags are still read (`useResourceModeration`): no
+   * player loads, not on a pick in the switch either (the pick only selects the service, whose drawing
+   * shows blurred, `ResourcePlayerFacade`); its press loads it once revealed.
+   */
+  held?: boolean;
 }
 
 /**
@@ -122,7 +128,7 @@ export function useCardPlayer(
   card: TPinakesResourceDetail | null,
   href?: string | null,
   surface?: PostActionSurface,
-  { preview = false, previewImage = null }: CardPlayerOptions = {},
+  { preview = false, previewImage = null, held = false }: CardPlayerOptions = {},
 ): CardPlayer {
   // The card's place on the page and the resource in it: another resource in the same place is
   // another player, so it never inherits the page's player (`useResourcePlayer` lets the old one go).
@@ -214,6 +220,7 @@ export function useCardPlayer(
   // Loads the service's player in the drawing's place: it starts as the page's player; a post, map or
   // document frame is shown, not played; a preview shows it paused.
   const open = (target: PlayerTarget) => {
+    if (held) return;
     // A press on the drawing moves the focus into the player that replaces it (`takeFocus`).
     pressed.current = true;
     setOptedIn(card.uri);

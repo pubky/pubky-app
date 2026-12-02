@@ -14,9 +14,11 @@ import {
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
 import { KEEP_PLAYING_ATTRIBUTE } from '@/hooks/usePauseMediaOutsideViewport/usePauseMediaOutsideViewport';
+import type { UseResourceModerationResult } from '@/hooks/useResourceModeration/useResourceModeration.types';
 import { cn } from '@/libs/utils/utils';
 import { MAYBE_ALSO_ON_NOTE } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceSourceIcon } from '@/molecules/ResourceCard/ResourceSourceIcon';
+import { RESOURCE_REVEAL_LABEL } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
 import type { PostActionSurface } from '@/organisms/PostActionsBar/PostActionButton';
 import { postActionsButtonVariants } from '@/organisms/PostActionsBar/PostActionsBar.variants';
 import { DOCK_CLASS, DOCK_SLOT_CLASS, DockBar, DockSlotBack, PlayerSlot, usePlayerHost } from './PlayerHost';
@@ -238,6 +240,33 @@ export function PlayOnPillPlaceholder({ uri, surface }: { uri: string; surface?:
 }
 
 /**
+ * A `PlayOnPill` held by its resource's moderation (`useResourceMediaModeration`): while the resource's
+ * tags are read, its placeholder (the header does not move when they settle); moderated, the same pill
+ * named "Show moderated content" that only reveals the media, nothing asked from the site, so a card
+ * with no image of its own still has something to tap. Once revealed it is the pill itself, the same
+ * button, so the focus stays on it for the press.
+ */
+export function ModeratedPlayOnPill({
+  moderation,
+  ...props
+}: ComponentProps<typeof PlayOnPill> & { moderation: UseResourceModerationResult }) {
+  if (moderation.status === 'pending') return <PlayOnPillPlaceholder uri={props.uri} surface={props.surface} />;
+  if (moderation.status === 'blurred') {
+    return (
+      <PlayOnPill
+        uri={props.uri}
+        isOpen={false}
+        label={RESOURCE_REVEAL_LABEL}
+        surface={props.surface}
+        onClick={moderation.reveal}
+        data-testid="reveal-embed"
+      />
+    );
+  }
+  return <PlayOnPill {...props} />;
+}
+
+/**
  * A player that is not loaded yet, as one row: the action row's Play button (`label` its name and
  * tooltip) beside the title and a line under it. Without `onPlay` (its player open under it) only
  * the title and line. `useCardPlayer`'s stand-in before a press, a show's episode
@@ -260,6 +289,7 @@ export function PlayStandIn({
   titleLines = 1,
   hideTitle = false,
   icon,
+  playDisabled = false,
   className,
   ...props
 }: {
@@ -276,6 +306,8 @@ export function PlayStandIn({
   hideTitle?: boolean;
   /** Decorative, in Play's place when there is no `onPlay` (a service's icon). */
   icon?: ReactNode;
+  /** Play does nothing yet (its resource's tags are read): `aria-disabled`, dimmed, still focusable. */
+  playDisabled?: boolean;
 } & Omit<ComponentProps<typeof Container>, 'title' | 'children'>) {
   const titleClass = cn(
     'font-bold text-foreground',
@@ -294,8 +326,13 @@ export function PlayStandIn({
           size="sm"
           aria-label={label}
           title={label}
+          aria-disabled={playDisabled || undefined}
           onClick={onPlay}
-          className={cn(postActionsButtonVariants({ surface }), href && 'relative z-10')}
+          className={cn(
+            postActionsButtonVariants({ surface }),
+            'aria-disabled:cursor-default aria-disabled:opacity-50',
+            href && 'relative z-10',
+          )}
         >
           <Play aria-hidden="true" className="fill-current" />
         </Button>
