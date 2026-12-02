@@ -3,8 +3,8 @@ import { Search } from 'lucide-react';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { SEARCH_EXPANDED_STYLE } from '@/config/search';
+import { useCapability } from '@/hooks/useCapability/useCapability';
 import type { HotTag } from '@/hooks/useHotTags/useHotTags.types';
-import { useLocalScopeHint } from '@/hooks/useLocalScopeHint/useLocalScopeHint';
 import type { AutocompleteTag } from '@/hooks/useSearchAutocomplete/useSearchAutocomplete.types';
 import type { AutocompleteUserData } from '@/hooks/useUserDetailsFromIds/useUserDetailsFromIds.types';
 import type { Pubky } from '@/models/models.types';
@@ -70,7 +70,7 @@ export function SearchSuggestions({
   onClearRecentSearches,
 }: SearchSuggestionsProps) {
   // The local index searches the people the user's network reaches, not everyone
-  const scopeHint = useLocalScopeHint();
+  const people = useCapability('search.people');
 
   // Limit recent items to display
   const displayRecentUsers = hasInput ? [] : recentUsers.slice(0, MAX_RECENT_SEARCHES);
@@ -144,9 +144,9 @@ export function SearchSuggestions({
       overrideDefaults
     >
       <Container className="flex flex-col space-y-6 px-6 pt-3 pb-6" overrideDefaults>
-        {scopeHint && (
+        {people?.tag && (
           <p className="text-xs leading-4 font-medium text-muted-foreground" data-testid="search-scope-note">
-            {'Searching your network'}
+            {people.line}
           </p>
         )}
         {renderAutocompleteContent()}

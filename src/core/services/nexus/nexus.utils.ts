@@ -16,13 +16,15 @@ import { ClientErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { httpResponseToError, httpStatusCodeToError, safeFetch } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
-import { toAppError } from '@/libs/error/error.utils';
+import { isAppError, toAppError } from '@/libs/error/error.utils';
 import { HttpMethod, HttpStatusCode, JSON_HEADERS } from '@/libs/http/http.types';
 import { parseResponseOrThrow } from '@/libs/http/response.utils';
 import { isFirstRead } from '@/libs/indexer';
 import {
   type BackfillOutcome,
+  type CapabilityId,
   InvalidQueryError,
+  isCapabilityId,
   type MoreHint,
   type NexusRequest,
   type NexusResponse,
@@ -241,7 +243,7 @@ type LocalIndexAnswer =
   | { kind: 'answer'; json: unknown }
   /** `known` when the index proves the absence: the history that would hold the post or user is loaded. */
   | { kind: 'not_found'; known: boolean }
-  | { kind: 'unavailable'; reason: string };
+  | { kind: 'unavailable'; capability: CapabilityId; reason: string };
 
 const LOCAL_INDEX_METHODS: Partial<Record<HttpMethod, NexusRequest['method']>> = {
   [HttpMethod.GET]: 'GET',
@@ -399,8 +401,8 @@ async function askLocalIndex({
 }: TQueryNexusParams): Promise<LocalIndexAnswer> {
   const indexer = IndexerService.current();
   const routedMethod = LOCAL_INDEX_METHODS[method];
-  if (!indexer) return { kind: 'unavailable', reason: 'no local index runs here' };
-  if (!routedMethod) return { kind: 'unavailable', reason: `${method} is not a read` };
+  if (!indexer) return { kind: 'unavailable', capability: 'visitor.network', reason: 'no local index runs here' };
+  if (!routedMethod) return { kind: 'unavailable', capability: 'unserved', reason: `${method} is not a read` };
   const request: NexusRequest = { url, method: routedMethod, body: body ?? undefined };
   try {
     let response = await indexer.request(request);
@@ -416,7 +418,9 @@ async function askLocalIndex({
     if (response.status === 200) return { kind: 'answer', json: response.json };
     return { kind: 'not_found', known: response.coverage.kind === 'exact' };
   } catch (error) {
-    if (error instanceof UnavailableQueryError) return { kind: 'unavailable', reason: error.message };
+    if (error instanceof UnavailableQueryError) {
+      return { kind: 'unavailable', capability: error.capability, reason: error.message };
+    }
     const context = { endpoint: url, statusCode: HttpStatusCode.BAD_REQUEST };
     if (error instanceof InvalidQueryError) {
       throw Err.client(ClientErrorCode.BAD_REQUEST, error.message, {
@@ -431,8 +435,8 @@ async function askLocalIndex({
 
 /**
  * The error a miss of the local index raises: a 404 is the one a Nexus 404 raises, so not-found handling applies
- * unchanged, and a read the index cannot serve is a 422, which no retry policy repeats. Both are expected outcomes
- * and stay out of Sentry (`local-index-misses`).
+ * unchanged, and a read the index cannot serve is a 422, which no retry policy repeats, naming the feature in its
+ * context (`unavailableCapability`). Both are expected outcomes and stay out of Sentry (`local-index-misses`).
  */
 function localIndexMissError(miss: Exclude<LocalIndexAnswer, { kind: 'answer' }>, url: string): AppError {
   if (miss.kind === 'not_found') {
@@ -447,8 +451,16 @@ function localIndexMissError(miss: Exclude<LocalIndexAnswer, { kind: 'answer' }>
   return Err.client(ClientErrorCode.UNPROCESSABLE, `The local index cannot answer this read: ${miss.reason}`, {
     service: ErrorService.Nexus,
     operation: NEXUS_LOCAL_INDEX_OPERATION,
-    context: { endpoint: url, statusCode: HttpStatusCode.UNPROCESSABLE_ENTITY },
+    context: { endpoint: url, statusCode: HttpStatusCode.UNPROCESSABLE_ENTITY, capability: miss.capability },
   });
+}
+
+/** The feature a read the local index cannot serve is about, `null` for any other error. */
+export function unavailableCapability(error: unknown): CapabilityId | null {
+  if (!isAppError(error) || error.operation !== NEXUS_LOCAL_INDEX_OPERATION) return null;
+  if (error.code !== ClientErrorCode.UNPROCESSABLE) return null;
+  const capability = error.context?.capability;
+  return isCapabilityId(capability) ? capability : null;
 }
 
 /**

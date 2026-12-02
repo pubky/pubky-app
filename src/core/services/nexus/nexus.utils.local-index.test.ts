@@ -20,16 +20,24 @@ import { IndexerService } from '@/services/indexer/indexer';
 import { nexusRetryPolicy } from '@/services/nexus/nexus.query-client';
 import { indexerStatusOf } from '@/test-utils/indexer';
 import { asOpaque } from '@/test-utils/type-assertions';
-import { buildNexusUrl, fetchNexusNoContent, getNexusResponseStartedAt, queryNexus } from './nexus.utils';
+import {
+  buildNexusUrl,
+  fetchNexusNoContent,
+  getNexusResponseStartedAt,
+  queryNexus,
+  unavailableCapability,
+} from './nexus.utils';
 
 const SOURCES_ENV = 'PUBKY_RUNTIME_INDEXER_SOURCES';
 
 const answer = (json: unknown, more?: MoreHint[]): NexusResponse =>
-  more ? { status: 200, json, coverage: { kind: 'scope' }, more } : { status: 200, json, coverage: { kind: 'scope' } };
+  more
+    ? { status: 200, json, coverage: { kind: 'scope', capability: 'feed.all' }, more }
+    : { status: 200, json, coverage: { kind: 'scope', capability: 'feed.all' } };
 const notFound = (known: boolean, more?: MoreHint[]): NexusResponse => ({
   status: 404,
   json: { error: 'missing' },
-  coverage: known ? { kind: 'exact' } : { kind: 'scope', note: 'not loaded yet' },
+  coverage: known ? { kind: 'exact' } : { kind: 'scope', capability: 'outside.on_demand', note: 'not loaded yet' },
   ...(more ? { more } : {}),
 });
 
@@ -148,11 +156,12 @@ describe('queryNexus routing by indexer sources', () => {
     });
 
     it('raises a non-retryable 422, kept out of Sentry, for a read the index cannot serve', async () => {
-      fakeIndexer(new UnavailableQueryError('search/posts/by_content', 'needs a global index'));
+      fakeIndexer(new UnavailableQueryError('stream/posts/keys', 'feed.wot', 'reaches past the crawled hops'));
 
-      const error = await rejection(queryNexus({ url: uniqueUrl('search/posts/by_content?query=x') }));
+      const error = await rejection(queryNexus({ url: uniqueUrl('stream/posts/keys?source=wot') }));
 
       expect(error).toMatchObject({ code: ClientErrorCode.UNPROCESSABLE, context: { statusCode: 422 } });
+      expect(unavailableCapability(error)).toBe('feed.wot');
       expect(nexusRetryPolicy(5).shouldRetry(0, error)).toBe(false);
       expect(shouldDropAppErrorFromSentry(asOpaque<AppError>(error))).toBe(true);
       expect(fetch).not.toHaveBeenCalled();
@@ -161,9 +170,10 @@ describe('queryNexus routing by indexer sources', () => {
     it('raises the same 422 while no index runs, signed out', async () => {
       vi.spyOn(IndexerService, 'current').mockReturnValue(null);
 
-      await expect(queryNexus({ url: uniqueUrl('user/alice/details') })).rejects.toMatchObject({
-        code: ClientErrorCode.UNPROCESSABLE,
-      });
+      const error = await rejection(queryNexus({ url: uniqueUrl('user/alice/details') }));
+
+      expect(error).toMatchObject({ code: ClientErrorCode.UNPROCESSABLE });
+      expect(unavailableCapability(error)).toBe('visitor.network');
       expect(fetch).not.toHaveBeenCalled();
     });
 
@@ -173,6 +183,7 @@ describe('queryNexus routing by indexer sources', () => {
       const error = await rejection(queryNexus({ url: uniqueUrl('stream/posts/keys?limit=-1') }));
 
       expect(error).toMatchObject({ code: ClientErrorCode.BAD_REQUEST, context: { statusCode: 400 } });
+      expect(unavailableCapability(error)).toBeNull();
       expect(shouldDropAppErrorFromSentry(asOpaque<AppError>(error))).toBe(false);
     });
 
@@ -430,7 +441,7 @@ describe('queryNexus routing by indexer sources', () => {
     });
 
     it('asks Nexus for a read the index cannot serve', async () => {
-      fakeIndexer(new UnavailableQueryError('tags/hot', 'needs the global ranking'));
+      fakeIndexer(new UnavailableQueryError('tags/hot', 'unserved', 'needs the global ranking'));
 
       await expect(queryNexus({ url: uniqueUrl('tags/hot?reach=all') })).resolves.toEqual({ from: 'nexus' });
       expect(fetch).toHaveBeenCalledOnce();

@@ -8,6 +8,7 @@ import {
   forbidNexusRequests,
   type LocalNetwork,
   logPhase,
+  NETWORK_TAG,
   NETWORK_TEXTS,
   seedLocalNetwork,
   signInToLocalIndex,
@@ -15,33 +16,37 @@ import {
 
 // Every screen settles within this: a skeleton or spinner still showing after it never ends
 const SETTLE_TIMEOUT = { timeout: 30_000 };
-// What a screen shows when a read failed rather than answered
-const FAILURE_TEXT = /Error:|cannot answer this read|Failed to load|Something went wrong/;
+// What a screen shows when a read failed rather than answered, or names the machinery behind it
+const FAILURE_TEXT = /Error:|cannot answer this read|Failed to load|Something went wrong|global index|Try again/;
+const MACHINERY_TEXT = /\b(indexer|nexus|global index|crawl\w*)\b/i;
+// The words of what works, a note or a gate never name the machinery, the Network page's own words included
+const NOTE_MACHINERY_TEXT = /\b(indexer|index|nexus|global|hops?|crawl\w*|scope|sync\w*)\b/i;
 
-// Cypress's Chrome window is 1280 wide; a wider viewport is cut off at its right edge in page screenshots
+const DESKTOP = { name: 'desktop', width: 1280, height: 900 } as const;
 const VIEWPORTS = [
-  { name: 'desktop', width: 1280, height: 900 },
+  DESKTOP,
+  { name: 'wide', width: 1920, height: 1080 },
   { name: 'phone', width: 380, height: 844 },
 ] as const;
 
-/** A screenshot of the viewport on a desktop and on a phone, after `show` brings the subject into view. */
-const shootBoth = (name: string, show: () => void) => {
+/** A screenshot of the viewport at each width, after `show` brings the subject into view. */
+const shootAll = (name: string, show: () => void) => {
   VIEWPORTS.forEach(({ name: viewport, width, height }) => {
     cy.viewport(width, height);
     cy.wait(300);
     show();
     cy.screenshot(`walk-${name}-${viewport}`, { capture: 'viewport' });
   });
-  cy.viewport(VIEWPORTS[0].width, VIEWPORTS[0].height);
+  cy.viewport(DESKTOP.width, DESKTOP.height);
 };
 
-const showNote = (scope: string) => () =>
-  cy
-    .get(`[data-testid="network-scope-note"][data-scope="${scope}"]`)
-    .filter(':visible')
-    .scrollIntoView({ offset: { top: -300, left: 0 } });
+/** The shared note of a feature, as shown now. */
+const note = (capability: string) =>
+  cy.get(`[data-testid="capability-note"][data-capability="${capability}"]`, SETTLE_TIMEOUT).filter(':visible');
 
-/** Opens `path` and waits until no skeleton or spinner is left and no failure text shows. */
+const showNote = (capability: string) => () => note(capability).scrollIntoView({ offset: { top: -300, left: 0 } });
+
+/** Opens `path` and waits until no skeleton or spinner is left, no failure text and no red text shows. */
 const walkTo = (path: string) => {
   logPhase('walking to', path);
   cy.visit(path);
@@ -51,9 +56,17 @@ const walkTo = (path: string) => {
   });
   cy.get('main, body')
     .first()
-    .invoke('text')
-    .then((text) => {
+    .then(($main) => {
+      const text = $main.text();
       expect(text, `failure text on ${path}`).not.to.match(FAILURE_TEXT);
+      // The Network page is the inspector: its log and figures name what they count
+      if (!path.startsWith('/settings/network'))
+        expect(text, `machinery named on ${path}`).not.to.match(MACHINERY_TEXT);
+      const red = $main.find('.text-destructive:visible').not('button, button *, [role="button"], [role="menuitem"] *');
+      expect(red.length, `red text on ${path}: ${red.text()}`).to.equal(0);
+      $main.find('[data-testid="capability-note"]').each((_, element) => {
+        expect(element.textContent ?? '', `note words on ${path}`).not.to.match(NOTE_MACHINERY_TEXT);
+      });
     });
 };
 
@@ -127,20 +140,97 @@ describe('local index: every screen without Nexus', () => {
       '/settings/network',
     ].forEach(walkTo);
 
-    // Notifications say who they cannot hold
+    // Notifications say once who they cannot hold
     walkTo('/profile');
-    cy.get('[data-testid="network-scope-note"][data-scope="notifications"]').filter(':visible').should('exist');
-    shootBoth('notifications', showNote('notifications'));
+    note('notifications').should('have.length', 1).and('have.attr', 'data-class', 'network');
+    shootAll('notifications', showNote('notifications'));
 
     // A post's replies come from the network, and the page says so
     walkTo(`/post/${viewer.id}/${posts.viewerRoot.id}`);
     cy.get('[data-cy="single-post-card"]').filter(':visible').should('contain.text', NETWORK_TEXTS.viewerRoot);
     cy.contains(NETWORK_TEXTS.aliceReply).should('be.visible');
     cy.contains(NETWORK_TEXTS.olgaReply).should('not.exist');
-    cy.get('[data-testid="network-scope-note"][data-scope="replies"]').filter(':visible').should('exist');
-    shootBoth('replies', showNote('replies'));
+    note('replies').should('contain.text', 'Replies from your network only.');
+    shootAll('replies', showNote('replies'));
+
+    // Followers come from the network, and the list says so
+    walkTo('/profile/followers');
+    note('followers').should('contain.text', 'Followers from your network only.');
+    shootAll('followers', showNote('followers'));
+
+    // Notification settings say which notifications can come
+    walkTo('/settings/notifications');
+    note('notifications').should('exist');
+    shootAll('notification-settings', showNote('notifications'));
+
+    // Rankings and titles say they range over the network
+    walkTo('/hot');
+    cy.contains('Trending in your network').should('exist');
+    cy.contains('Hot in your network').should('exist');
+    shootAll('hot', () => cy.window().then((win) => win.scrollTo(0, 0)));
+    walkTo('/collections');
+    shootAll('collections', () => cy.window().then((win) => win.scrollTo(0, 0)));
     walkTo('/who-to-follow');
-    shootBoth('who-to-follow', () => cy.get('[data-cy="who-to-follow-page"]').should('be.visible'));
+    shootAll('who-to-follow', () => cy.get('[data-cy="who-to-follow-page"]').should('be.visible'));
+  });
+
+  it('says what works in this version, from every note’s link', () => {
+    signInToLocalIndex(network.viewer);
+    const { viewer, posts } = network;
+
+    // Every note links to the section, which lists the four classes
+    walkTo(`/post/${viewer.id}/${posts.viewerRoot.id}`);
+    note('replies').find('[data-testid="capability-note-link"]').click();
+    cy.location('pathname').should('eq', '/settings/network');
+    cy.location('hash').should('eq', '#what-works');
+    cy.get('#what-works', SETTLE_TIMEOUT).should('be.visible');
+    cy.get('[data-testid="network-capability-group"]')
+      .then(($groups) => [...$groups].map((group) => group.getAttribute('data-class')))
+      .should('deep.equal', ['works', 'network', 'slower', 'unavailable']);
+    cy.get('#what-works').should('contain.text', 'arrive once homeservers have an inbox');
+    cy.get('#what-works').invoke('text').should('not.match', NOTE_MACHINERY_TEXT);
+    cy.get('[data-testid="network-section-nav"] a').first().should('have.attr', 'href', '#what-works');
+    shootAll('what-works', () => cy.get('#what-works').scrollIntoView());
+
+    // The monitor's summary leads there too
+    cy.get('[data-testid="network-monitor"]').filter(':visible').click();
+    cy.get('[data-testid="network-summary-what-works"]')
+      .should('be.visible')
+      .and('have.attr', 'href', '/settings/network#what-works');
+    shootAll('summary', () => cy.get('[data-testid="network-summary"]').should('be.visible'));
+  });
+
+  it('disables My network with its reason while Reach reads only the people followed', () => {
+    signInToLocalIndex(network.viewer);
+    // My network chosen while the Reach covers it, then the Reach narrowed below it
+    cy.get('[data-cy="network-reach-toggle"]').filter(':visible').click();
+    cy.get('[data-cy="network-reach-toggle"]').filter(':visible').should('have.attr', 'aria-checked', 'true');
+    walkTo('/settings/network');
+    cy.contains('[data-testid="network-controls"] label', 'People you follow').filter(':visible').click();
+    cy.get('[data-testid="network-state"]', FIRST_SYNC_TIMEOUT)
+      .filter(':visible')
+      .should('have.attr', 'data-network-state')
+      .and('match', /^(upToDate|partial)$/);
+
+    // The feed says why it has nothing, the option is disabled and explained
+    walkTo('/home');
+    note('feed.wot').should('have.attr', 'data-class', 'unavailable').and('contain.text', 'Reach');
+    cy.get('[data-cy="network-reach-toggle"]')
+      .filter(':visible')
+      .should('have.attr', 'aria-disabled', 'true')
+      .invoke('attr', 'aria-describedby')
+      .then((id) => cy.get(`#${CSS.escape(String(id))}`).should('have.attr', 'data-capability', 'feed.wot'));
+    cy.get('[data-cy="tagged-as-reach-toggle"]').filter(':visible').should('have.attr', 'aria-disabled', 'true');
+    // All stays, and says it ranges over the network
+    cy.get('[data-cy="all-reach-toggle"]').filter(':visible').should('not.have.attr', 'aria-disabled', 'true');
+    cy.get('[data-cy="all-reach-toggle"]').filter(':visible').trigger('pointermove').trigger('pointerenter');
+    shootAll('reach-gate', () =>
+      cy.get('[data-cy="filter-reach-radiogroup"]').filter(':visible').first().scrollIntoView(),
+    );
+    cy.get('[data-cy="all-reach-toggle"]').filter(':visible').click();
+
+    walkTo('/settings/network');
+    cy.contains('[data-testid="network-controls"] label', 'And the people they follow').filter(':visible').click();
   });
 
   it('searches the text of the posts this device holds', () => {
@@ -148,9 +238,12 @@ describe('local index: every screen without Nexus', () => {
     const runId = NETWORK_TEXTS.aliceAfterEdit.split(' ')[1];
     signInToLocalIndex(network.viewer);
     walkTo(`/search?q=${encodeURIComponent(`${runId} after`)}`);
-    cy.get('[data-testid="network-scope-note"][data-scope="search"]').filter(':visible').should('exist');
+    note('search.posts').should('contain.text', 'Posts from your network only, newest first.');
     cy.get('[data-cy="post-search-results"]', SETTLE_TIMEOUT).should('contain.text', NETWORK_TEXTS.aliceAfterEdit);
-    shootBoth('search', () => cy.window().then((win) => win.scrollTo(0, 0)));
+    shootAll('search', () => cy.window().then((win) => win.scrollTo(0, 0)));
+    walkTo(`/search?tags=${NETWORK_TAG}`);
+    note('search.tags').should('exist');
+    shootAll('search-tags', () => cy.window().then((win) => win.scrollTo(0, 0)));
     // Olga is outside the network, so her post is not on this device
     walkTo(`/search?q=${encodeURIComponent(`${runId} olga`)}`);
     cy.get('[data-cy="post-search-results"]').should('not.contain.text', NETWORK_TEXTS.olgaNote);
@@ -166,8 +259,31 @@ describe('local index: every screen without Nexus', () => {
       `/search?q=${encodeURIComponent(NETWORK_TEXTS.olgaNote)}`,
     ].forEach(walkTo);
     walkTo(`/post/${olga.id}/${posts.olgaNote.id}`);
-    cy.get('[data-testid="network-scope-note"][data-scope="replies"]').filter(':visible').should('exist');
-    shootBoth('visitor-post', showNote('replies'));
+    note('visitor.network').should('contain.text', 'Sign in to see this from your network.');
+    shootAll('visitor-post', showNote('visitor.network'));
+
+    // Rankings a visitor's device cannot hold are left out, not explained
+    VIEWPORTS.forEach(({ width, height }) => {
+      cy.viewport(width, height);
+      walkTo('/hot');
+      cy.get('[data-testid="hot-active-users"]').should('not.exist');
+      cy.get('[data-testid="hot-tags-cards-section"]').should('not.exist');
+      cy.get('[data-testid="active-users"]').should('not.exist');
+      cy.get('[data-testid="who-to-follow"]').should('not.exist');
+      cy.get('[data-testid="hot-mobile-menu"]').should('not.exist');
+    });
+    cy.viewport(DESKTOP.width, DESKTOP.height);
+    shootAll('visitor-hot', () => cy.window().then((win) => win.scrollTo(0, 0)));
+
+    // Search by reach needs a network: the filter is left out
+    walkTo(`/search?q=${encodeURIComponent(NETWORK_TEXTS.olgaNote.split(' ')[1])}`);
+    cy.get('[data-cy="filter-reach-radiogroup"]').should('not.exist');
+    shootAll('visitor-search', () => cy.window().then((win) => win.scrollTo(0, 0)));
+
+    // What works says what a visitor misses
+    walkTo('/settings/network');
+    cy.get('[data-testid="network-capabilities-visitor"]').should('contain.text', 'Sign in to read your own network.');
+    shootAll('visitor-what-works', () => cy.get('#what-works').scrollIntoView());
   });
 
   it('gives a new account an empty Home with a way forward', () => {
@@ -177,9 +293,9 @@ describe('local index: every screen without Nexus', () => {
       cy.contains('a', 'Find people').should('have.attr', 'href', '/search');
       cy.contains('a', 'Who to follow').should('have.attr', 'href', '/who-to-follow');
     });
-    shootBoth('empty-home', () => cy.get('[data-cy="network-empty"]').scrollIntoView());
+    shootAll('empty-home', () => cy.get('[data-cy="network-empty"]').scrollIntoView());
     walkTo('/who-to-follow');
     cy.get('[data-testid="who-to-follow-empty"]').should('contain.text', 'paste their pubky in search');
-    shootBoth('who-to-follow-empty', () => cy.get('[data-testid="who-to-follow-empty"]').scrollIntoView());
+    shootAll('who-to-follow-empty', () => cy.get('[data-testid="who-to-follow-empty"]').scrollIntoView());
   });
 });

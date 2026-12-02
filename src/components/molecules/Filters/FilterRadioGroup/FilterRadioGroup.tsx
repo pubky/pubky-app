@@ -11,6 +11,7 @@ import {
   FilterList,
   FilterRoot,
 } from '@/atoms/Filter/Filter';
+import { HintTooltip } from '@/atoms/HintTooltip/HintTooltip';
 import { useControlledState } from '@/hooks/useControlledState/useControlledState';
 import { useRadiogroupKeyboard } from '@/hooks/useRadiogroupKeyboard/useRadiogroupKeyboard';
 import { FilterListItem } from '../Filters.types';
@@ -25,6 +26,8 @@ export interface FilterRadioGroupProps<T = string> {
   onClose?: () => void;
   dataCy?: string;
   testId?: string;
+  /** Under the items, such as the reason some are disabled. */
+  footer?: React.ReactNode;
 }
 
 export function FilterRadioGroup<T extends string = string>({
@@ -37,6 +40,7 @@ export function FilterRadioGroup<T extends string = string>({
   onClose,
   dataCy,
   testId,
+  footer,
 }: FilterRadioGroupProps<T>) {
   const headerId = React.useId();
 
@@ -80,33 +84,37 @@ export function FilterRadioGroup<T extends string = string>({
         data-testid={testId || `filter-${title.toLowerCase()}-radiogroup`}
       >
         <FilterList>
-          {items.map(({ key, label, icon: Icon, disabled, dataCy: itemDataCy }, index) => {
+          {items.map(({ key, label, icon: Icon, disabled, disabledReasonId, hint, dataCy: itemDataCy }, index) => {
             const isSelected = selectedValue === key;
 
             return (
               <React.Fragment key={String(key)}>
-                <FilterItem
-                  isSelected={isSelected}
-                  onClick={() => handleItemClick(key, disabled)}
-                  onKeyDown={(e) => handleRadiogroupKeyDown(e, index)}
-                  role="radio"
-                  aria-checked={isSelected}
-                  aria-label={label}
-                  aria-disabled={disabled}
-                  tabIndex={isSelected ? 0 : -1}
-                  data-cy={itemDataCy}
-                  className={disabled ? 'cursor-default opacity-40' : undefined}
-                >
-                  <FilterItemIcon icon={Icon} />
-                  <FilterItemLabel>{label}</FilterItemLabel>
-                  {isSelected && <FilterItemCheck />}
-                </FilterItem>
+                <HintTooltip hint={hint}>
+                  <FilterItem
+                    isSelected={isSelected}
+                    onClick={() => handleItemClick(key, disabled)}
+                    onKeyDown={(e) => handleRadiogroupKeyDown(e, index)}
+                    role="radio"
+                    aria-checked={isSelected}
+                    aria-label={label}
+                    aria-disabled={disabled}
+                    aria-describedby={disabled ? disabledReasonId : undefined}
+                    tabIndex={isSelected ? 0 : -1}
+                    data-cy={itemDataCy}
+                    className={disabled ? 'cursor-default opacity-40' : undefined}
+                  >
+                    <FilterItemIcon icon={Icon} />
+                    <FilterItemLabel>{label}</FilterItemLabel>
+                    {isSelected && <FilterItemCheck />}
+                  </FilterItem>
+                </HintTooltip>
                 {itemExtras?.[key]}
               </React.Fragment>
             );
           })}
         </FilterList>
       </Container>
+      {footer}
     </FilterRoot>
   );
 }

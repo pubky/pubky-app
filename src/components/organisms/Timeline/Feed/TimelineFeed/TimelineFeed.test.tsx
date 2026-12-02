@@ -230,6 +230,7 @@ const defaultPaginationResult = {
   loading: false,
   loadingMore: false,
   error: null,
+  unavailable: null,
   hasMore: true,
   loadMore: mockLoadMore,
   refresh: mockRefresh,
@@ -990,6 +991,7 @@ describe('TimelineFeed', () => {
       mockUseStreamPagination.mockReturnValue({
         ...defaultPaginationResult,
         error: 'Network error',
+        unavailable: null,
       });
 
       render(<TimelineFeed variant={TIMELINE_FEED_VARIANT.HOME} />);

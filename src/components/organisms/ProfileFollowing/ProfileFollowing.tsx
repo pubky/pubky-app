@@ -8,6 +8,7 @@ import { useInfiniteScroll } from '@/hooks/useInfiniteScroll/useInfiniteScroll';
 import { useProfileConnections } from '@/hooks/useProfileConnections/useProfileConnections';
 import { CONNECTION_TYPE } from '@/hooks/useProfileConnections/useProfileConnections.types';
 import { getConnectionsHeadingCount } from '@/hooks/useProfileConnections/useProfileConnections.utils';
+import { CapabilityNote } from '@/molecules/CapabilityNote/CapabilityNote';
 import { FollowingEmpty } from '@/molecules/FollowingEmpty/FollowingEmpty';
 import { useProfileContext } from '@/providers/ProfileProvider/ProfileProvider';
 import { useProfileStatsContext } from '@/providers/ProfileStatsProvider/ProfileStatsProvider';
@@ -30,7 +31,7 @@ export function ProfileFollowing() {
   // Get the current logged-in user's pubky
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
 
-  const { connections, count, retainedCount, isLoading, isLoadingMore, error, hasMore, loadMore } =
+  const { connections, count, retainedCount, isLoading, isLoadingMore, error, unavailable, hasMore, loadMore } =
     useProfileConnections(CONNECTION_TYPE.FOLLOWING, pubky ?? undefined);
   const { toggleFollow, isUserLoading } = useFollowUser();
   // The list is paginated, so its length is only what has loaded so far. The total comes from the
@@ -65,6 +66,15 @@ export function ProfileFollowing() {
             <FullUserListItemSkeleton key={`profile-following-skeleton-${index}`} />
           ))}
         </Container>
+      </Container>
+    );
+  }
+
+  // A list the local index cannot offer here says why, in place of an empty list
+  if (unavailable) {
+    return (
+      <Container>
+        <CapabilityNote capability={unavailable} align="center" className="py-8" />
       </Container>
     );
   }

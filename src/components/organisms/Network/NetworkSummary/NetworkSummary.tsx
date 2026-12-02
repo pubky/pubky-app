@@ -1,13 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { ChevronRight, Pause, Play, RefreshCw, RotateCw } from 'lucide-react';
+import { ChevronRight, ListChecks, Pause, Play, RefreshCw, RotateCw } from 'lucide-react';
 import { SETTINGS_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Progress } from '@/atoms/Progress/Progress';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
 import { cn } from '@/libs/utils/utils';
+import { WHAT_WORKS_HREF } from '@/molecules/CapabilityNote/CapabilityNote';
+import { WHAT_WORKS } from '@/services/indexer/capabilities.copy';
 import { formatCount, plural } from '../network.format';
 import {
   isSyncReading,
@@ -47,7 +49,7 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
   const [retrying, retry] = usePending();
 
   if (status === null) {
-    return <p className="text-sm text-secondary-foreground">{'The local index is not running in this tab.'}</p>;
+    return <p className="text-sm text-secondary-foreground">{'This tab is not reading your network.'}</p>;
   }
 
   const { state, sentence } = networkView(status, online, nowMs);
@@ -178,6 +180,15 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
           />
         )}
       </div>
+      <Link
+        href={WHAT_WORKS_HREF}
+        onClick={onNavigate}
+        className="-mb-1 flex items-center gap-1.5 self-start text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:underline"
+        data-testid="network-summary-what-works"
+      >
+        <ListChecks aria-hidden="true" className="size-3.5" />
+        {WHAT_WORKS.title}
+      </Link>
       <Link
         href={SETTINGS_ROUTES.NETWORK}
         onClick={onNavigate}

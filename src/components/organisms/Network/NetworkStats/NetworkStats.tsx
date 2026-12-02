@@ -6,6 +6,7 @@ import {
   Activity,
   Database,
   HardDriveUpload,
+  ListChecks,
   MousePointerClick,
   Network,
   Newspaper,
@@ -26,12 +27,14 @@ import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
 import type { SocialStats } from '@/libs/indexer/social';
 import { cn } from '@/libs/utils/utils';
 import { SettingsSectionCard } from '@/molecules/Settings/SettingsSectionCard/SettingsSectionCard';
+import { WHAT_WORKS } from '@/services/indexer/capabilities.copy';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { limitLabel, networkPeopleOf, usedBytes } from '../network.controls';
 import { formatBytes, formatClock, formatCount, formatDuration, plural, postsOf, tagsOf } from '../network.format';
 import { networkView } from '../network.state';
 import { NetworkActivity } from '../NetworkActivity/NetworkActivity';
 import { NetworkAdvanced } from '../NetworkAdvanced/NetworkAdvanced';
+import { NetworkCapabilities } from '../NetworkCapabilities/NetworkCapabilities';
 import { NetworkControls } from '../NetworkControls/NetworkControls';
 import { NetworkDepth } from '../NetworkDepth/NetworkDepth';
 import { NetworkFeeds } from '../NetworkFeeds/NetworkFeeds';
@@ -169,6 +172,7 @@ function Section({
 }
 
 const SECTIONS: readonly NetworkSection[] = [
+  { id: WHAT_WORKS.anchor, label: WHAT_WORKS.navLabel },
   { id: 'overview', label: 'Overview' },
   { id: 'controls', label: 'Controls' },
   { id: 'activity', label: 'Activity' },
@@ -206,13 +210,22 @@ export function NetworkStats() {
     document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
   }, [counted]);
 
+  const whatWorks = (
+    <Section id={WHAT_WORKS.anchor} icon={ListChecks} title={WHAT_WORKS.title} description={WHAT_WORKS.description}>
+      <NetworkCapabilities />
+    </Section>
+  );
+
   if (status === null) {
     return (
-      <SettingsSectionCard icon={Network} title={'Overview'}>
-        <Typography as="p" size="md" className="text-secondary-foreground">
-          {'The local index is not running in this tab.'}
-        </Typography>
-      </SettingsSectionCard>
+      <Container overrideDefaults className="flex w-full flex-col gap-6" data-testid="network-stats">
+        {whatWorks}
+        <SettingsSectionCard icon={Network} title={'Overview'}>
+          <Typography as="p" size="md" className="text-secondary-foreground">
+            {'This tab is not reading your network.'}
+          </Typography>
+        </SettingsSectionCard>
+      </Container>
     );
   }
 
@@ -223,6 +236,7 @@ export function NetworkStats() {
   return (
     <Container overrideDefaults className="flex w-full flex-col gap-6" data-testid="network-stats">
       <NetworkSectionNav sections={SECTIONS.filter(({ id }) => counted || !COUNTED.has(id))} />
+      {whatWorks}
       <Section
         id="overview"
         icon={Network}
@@ -335,7 +349,7 @@ export function NetworkStats() {
         id="log"
         icon={ScrollText}
         title={'Log'}
-        description={'What the index in this tab did, newest first. Copy the diagnostics into a bug report.'}
+        description={'What this tab did, newest first. Copy the diagnostics into a bug report.'}
       >
         <NetworkLog entries={entries} />
       </Section>

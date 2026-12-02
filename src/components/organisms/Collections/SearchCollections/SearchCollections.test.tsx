@@ -53,6 +53,7 @@ const defaultPagination = {
   loading: false,
   loadingMore: false,
   error: null,
+  unavailable: null,
   hasMore: false,
   loadMore: vi.fn(),
   refresh: vi.fn(),

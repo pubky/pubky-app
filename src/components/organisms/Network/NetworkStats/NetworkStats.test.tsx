@@ -168,7 +168,7 @@ describe('NetworkStats', () => {
   it('says so while this tab runs no index, and counts nothing', () => {
     render(<NetworkStats />);
 
-    expect(screen.getByText('The local index is not running in this tab.')).toBeInTheDocument();
+    expect(screen.getByText('This tab is not reading your network.')).toBeInTheDocument();
     expect(IndexerController.getLocalIndexStats).not.toHaveBeenCalled();
   });
 
@@ -258,7 +258,7 @@ describe('NetworkStats', () => {
     render(<NetworkStats />);
     const anchors = () =>
       Array.from(screen.getByTestId('network-section-nav').querySelectorAll('a'), (a) => a.getAttribute('href'));
-    expect(anchors()).toEqual(['#overview', '#controls', '#activity', '#missing', '#log', '#advanced']);
+    expect(anchors()).toEqual(['#what-works', '#overview', '#controls', '#activity', '#missing', '#log', '#advanced']);
 
     await screen.findByTestId('network-people');
     expect(anchors()).toContain('#homeservers');

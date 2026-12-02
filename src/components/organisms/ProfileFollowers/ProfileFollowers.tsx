@@ -8,6 +8,7 @@ import { useInfiniteScroll } from '@/hooks/useInfiniteScroll/useInfiniteScroll';
 import { useProfileConnections } from '@/hooks/useProfileConnections/useProfileConnections';
 import { CONNECTION_TYPE } from '@/hooks/useProfileConnections/useProfileConnections.types';
 import { getConnectionsHeadingCount } from '@/hooks/useProfileConnections/useProfileConnections.utils';
+import { CapabilityNote } from '@/molecules/CapabilityNote/CapabilityNote';
 import { FollowersEmpty } from '@/molecules/FollowersEmpty/FollowersEmpty';
 import { useProfileContext } from '@/providers/ProfileProvider/ProfileProvider';
 import { useProfileStatsContext } from '@/providers/ProfileStatsProvider/ProfileStatsProvider';
@@ -30,7 +31,7 @@ export function ProfileFollowers() {
   // Get the current logged-in user's pubky
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
 
-  const { connections, count, retainedCount, isLoading, isLoadingMore, error, hasMore, loadMore } =
+  const { connections, count, retainedCount, isLoading, isLoadingMore, error, unavailable, hasMore, loadMore } =
     useProfileConnections(CONNECTION_TYPE.FOLLOWERS, pubky ?? undefined);
   const { toggleFollow, isUserLoading } = useFollowUser();
   // The list is paginated, so its length is only what has loaded so far. The total comes from the
@@ -69,10 +70,20 @@ export function ProfileFollowers() {
     );
   }
 
-  if (connections.length === 0) {
+  // A list the local index cannot offer here says why, in place of an empty list
+  if (unavailable) {
     return (
       <Container>
+        <CapabilityNote capability={unavailable} align="center" className="py-8" />
+      </Container>
+    );
+  }
+
+  if (connections.length === 0) {
+    return (
+      <Container className="gap-4">
         <FollowersEmpty />
+        <CapabilityNote capability="followers" align="center" />
       </Container>
     );
   }
@@ -82,6 +93,7 @@ export function ProfileFollowers() {
       <Heading level={5} size="lg" className="leading-normal font-light text-muted-foreground lg:hidden">
         Followers {totalCount > 0 && `(${totalCount})`}
       </Heading>
+      <CapabilityNote capability="followers" />
       <Container
         data-cy="profile-connections-list"
         className="gap-3.5 rounded-md bg-transparent p-0 lg:gap-3 lg:bg-card lg:p-6"

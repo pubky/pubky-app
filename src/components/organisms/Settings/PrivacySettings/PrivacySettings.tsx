@@ -6,6 +6,7 @@ import { useSettingsActions } from '@/hooks/useSettingsActions/useSettingsAction
 import { SettingsSwitchGroup } from '@/molecules/Settings/SettingsSwitchGroup/SettingsSwitchGroup';
 import { SettingsSwitchItem } from '@/molecules/Settings/SettingsSwitchItem/SettingsSwitchItem';
 import { PulseConsentSettings } from '@/organisms/PulseConsent/PulseConsent';
+import { CAPABILITY_COPY } from '@/services/indexer/capabilities.copy';
 import { useSettingsStore } from '@/stores/settings/settings.store';
 import { PRIVACY_SETTINGS } from './PrivacySettings.constants';
 import type { PrivacyType } from './PrivacySettings.types';
@@ -31,11 +32,7 @@ export function PrivacySettings() {
             key={type}
             id={`privacy-switch-${type}`}
             label={label}
-            description={
-              type === 'blurCensored' && moderationOutside
-                ? 'Moderation labels come from the moderation account. It is not in your network, so nothing is blurred. Follow it to read them.'
-                : undefined
-            }
+            description={type === 'blurCensored' && moderationOutside ? CAPABILITY_COPY.moderation.line : undefined}
             checked={privacy[type]}
             onChange={actions[action]}
             disabled={disabled}

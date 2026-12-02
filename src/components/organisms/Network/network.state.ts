@@ -7,6 +7,7 @@ import {
   isFirstRead,
   type MissingUser,
 } from '@/libs/indexer';
+import { CAPABILITY_COPY } from '@/services/indexer/capabilities.copy';
 import type { IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
 import { keptDays } from './network.controls';
 import { formatAgo, formatBytes, formatCount, formatRelative, hopLabel, plural, shortKey } from './network.format';
@@ -427,8 +428,8 @@ export function profileNote(
   }
   // Nothing loaded yet, or a member read: nothing to say.
   if (facts.membership === null || facts.membership === 'member') return null;
-  if (!signedIn) return 'Read directly from their homeserver';
+  if (!signedIn) return 'Loaded from their homeserver.';
   // Someone a first read has not reached yet may still turn out to be in the network.
   if (firstRead) return null;
-  return 'Not in your network. Read directly from their homeserver';
+  return CAPABILITY_COPY['outside.on_demand'].line;
 }

@@ -7,11 +7,14 @@ import { APP_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
+import { useCapabilityTag } from '@/hooks/useCapability/useCapability';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 
 export function FriendsEmpty() {
   const router = useRouter();
   const { requireAuth } = useRequireAuth();
+  // Hot ranks the network's active people when the local index answers
+  const activeTag = useCapabilityTag('rankings');
 
   const handleWhoToFollowClick = () => {
     requireAuth(() => router.push(APP_ROUTES.WHO_TO_FOLLOW));
@@ -80,7 +83,7 @@ export function FriendsEmpty() {
         >
           <UserRoundPlus className="size-4" />
           <Typography as="span" overrideDefaults={true}>
-            {'Popular Users'}
+            {activeTag ? 'Active users' : 'Popular Users'}
           </Typography>
         </Button>
       </Container>

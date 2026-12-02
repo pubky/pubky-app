@@ -35,6 +35,7 @@ const mockUseProfileConnections = vi.fn(() => ({
   loadMore: vi.fn(),
   refresh: vi.fn(),
   error: null,
+  unavailable: null,
 }));
 
 const mockUseInfiniteScroll = vi.fn(() => ({
@@ -152,6 +153,7 @@ const mockLoadingConnectionsResult = {
   loadMore: vi.fn(),
   refresh: vi.fn(),
   error: null,
+  unavailable: null,
 };
 
 const mockConnectionsResult = {
@@ -164,6 +166,7 @@ const mockConnectionsResult = {
   loadMore: vi.fn(),
   refresh: vi.fn(),
   error: null,
+  unavailable: null,
 };
 
 describe('ProfileFollowers', () => {

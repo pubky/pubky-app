@@ -118,6 +118,7 @@ describe('HotActiveUsers', () => {
       ],
       isLoading: false,
       error: null,
+      unavailable: null,
     });
 
     render(<HotActiveUsers />);
@@ -139,6 +140,7 @@ describe('HotActiveUsers', () => {
       users: [{ id: 'only-user', name: 'Only', image: null, avatarUrl: null, isFollowing: false }],
       isLoading: false,
       error: null,
+      unavailable: null,
     });
 
     render(<HotActiveUsers />);
@@ -153,6 +155,7 @@ describe('HotActiveUsers', () => {
       users: [{ id: 'visible-user', name: 'Visible Person', image: null, avatarUrl: null, isFollowing: false }],
       isLoading: false,
       error: null,
+      unavailable: null,
     });
 
     render(<HotActiveUsers />);
@@ -167,6 +170,7 @@ describe('HotActiveUsers', () => {
       users: [{ id: 'visible-user', name: 'Visible Person', image: null, avatarUrl: null, isFollowing: false }],
       isLoading: false,
       error: null,
+      unavailable: null,
     });
 
     render(<HotActiveUsers hideHeadingOnMobile />);

@@ -6,14 +6,14 @@ import { APP_ROUTES } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
 import { Typography } from '@/atoms/Typography/Typography';
-import { hasLocalIndexSource, hasNexusSource } from '@/config/nexus';
+import { useCapability } from '@/hooks/useCapability/useCapability';
 import { useFollowUser } from '@/hooks/useFollowUser/useFollowUser';
-import { useLocalScopeHint } from '@/hooks/useLocalScopeHint/useLocalScopeHint';
 import { useMutedUsers } from '@/hooks/useMutedUsers/useMutedUsers';
 import { useUserStream } from '@/hooks/useUserStream/useUserStream';
 import { cn } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
 import type { UserStreamId } from '@/models/stream/user/userStream.types';
+import { CapabilityNote } from '@/molecules/CapabilityNote/CapabilityNote';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useHotStore } from '@/stores/hot/hot.store';
 import { FullUserListItemSkeleton } from '../FullUserListItemSkeleton/FullUserListItemSkeleton';
@@ -57,7 +57,7 @@ export function HotActiveUsers({
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const streamId = useActiveUsersStreamId();
 
-  const { users, isLoading, error } = useUserStream({
+  const { users, isLoading, error, unavailable } = useUserStream({
     streamId,
     limit,
     includeCounts: true,
@@ -69,9 +69,9 @@ export function HotActiveUsers({
   const { isMuted } = useMutedUsers();
 
   const visibleUsers = users.filter((user) => !isMuted(user.id));
-  const scopeHint = useLocalScopeHint();
+  const rankings = useCapability('rankings');
   // A visitor's local index has no network to rank, and no Nexus answers for it
-  if (currentUserPubky === null && hasLocalIndexSource() && !hasNexusSource()) return null;
+  if (rankings?.class === 'unavailable') return null;
 
   const handleUserClick = (pubky: Pubky) => {
     router.push(`${APP_ROUTES.PROFILE}/${pubky}`);
@@ -84,9 +84,11 @@ export function HotActiveUsers({
         size="lg"
         className={cn('font-light text-muted-foreground', hideHeadingOnMobile && 'sr-only lg:not-sr-only')}
       >
-        {scopeHint ? 'Active in your network' : 'Active users'}
+        {rankings?.tag ? 'Active in your network' : 'Active users'}
       </Heading>
-      {error ? (
+      {unavailable ? (
+        <CapabilityNote capability={unavailable} />
+      ) : error ? (
         <Typography className="text-destructive">{'Failed to load users'}</Typography>
       ) : isLoading ? (
         <Container className="gap-3.5 rounded-md py-2 lg:gap-3">

@@ -238,6 +238,7 @@ const defaultPaginationResult = {
   loading: false,
   loadingMore: false,
   error: null,
+  unavailable: null,
   hasMore: true,
   loadMore: mockLoadMore,
   refresh: mockRefresh,
@@ -1395,6 +1396,24 @@ describe('Visual layout variants', () => {
       render(home);
 
       expect(screen.getByTestId('timeline-posts')).toBeInTheDocument();
+    });
+
+    it('says why a feed the local index cannot offer has nothing, in place of an error', () => {
+      setSources('local');
+      useAuthStore.setState({ currentUserPubky: asOpaque<Pubky>('viewer-pubky') });
+      mockUseStreamPagination.mockReturnValue({
+        ...defaultPaginationResult,
+        postIds: [],
+        hasMore: false,
+        unavailable: 'unserved',
+      });
+
+      render(home);
+
+      const note = screen.getByTestId('capability-note');
+      expect(note).toHaveAttribute('data-capability', 'unserved');
+      expect(note).toHaveAttribute('data-class', 'unavailable');
+      expect(note).toHaveTextContent('This view is not available in this version.');
     });
 
     it('says the network is being read on an empty Home during the first sync, and loads it again once done', () => {

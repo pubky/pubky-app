@@ -5,9 +5,10 @@ import { MuteFilter } from '@/application/stream/posts/muting/mute-filter';
 import { Container } from '@/atoms/Container/Container';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
 import { CONTENT_AREA_STACK_CLASS } from '@/config/layoutClasses';
-import { hasLocalIndexSource, hasNexusSource, NEXUS_POSTS_PER_PAGE, NEXUS_STREAM_MAX_LIMIT } from '@/config/nexus';
+import { hasLocalIndexSource, NEXUS_POSTS_PER_PAGE, NEXUS_STREAM_MAX_LIMIT } from '@/config/nexus';
 import { COLLECTION_ITEMS_MAX_COUNT } from '@/config/posts';
 import { useApplyPendingFeedInsert } from '@/hooks/useApplyPendingFeedInsert/useApplyPendingFeedInsert';
+import { useCapability } from '@/hooks/useCapability/useCapability';
 import { useCollectionStreamMembership } from '@/hooks/useCollectionStreamMembership/useCollectionStreamMembership';
 import type { FeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFeedLayoutResolution';
 import {
@@ -22,6 +23,7 @@ import { usePullToRefresh } from '@/hooks/usePullToRefresh/usePullToRefresh';
 import { useStreamPagination } from '@/hooks/useStreamPagination/useStreamPagination';
 import { cn } from '@/libs/utils/utils';
 import type { PostStreamId } from '@/models/stream/post/postStream.types';
+import { CapabilityNote } from '@/molecules/CapabilityNote/CapabilityNote';
 import { LocalIndexFeedEmpty } from '@/molecules/LocalIndexFeedEmpty/LocalIndexFeedEmpty';
 import { PullToRefreshIndicator } from '@/molecules/PullToRefreshIndicator/PullToRefreshIndicator';
 import { TimelineLoading } from '@/molecules/Timeline/TimelineLoading';
@@ -117,9 +119,10 @@ export function TimelineFeedWithStream({
   visualHiddenItemsNotice,
   membershipPostIds,
 }: TimelineFeedWithStreamProps) {
-  const isVisitor = useAuthStore((state) => state.currentUserPubky === null);
+  // A visitor's local index has no network to stream, and no Nexus answers for it
+  const networkFeed = useCapability('feed.all');
 
-  if (isVisitor && NETWORK_FEED_VARIANTS.has(variant) && hasLocalIndexSource() && !hasNexusSource()) {
+  if (NETWORK_FEED_VARIANTS.has(variant) && networkFeed?.class === 'unavailable') {
     return <LocalIndexFeedEmpty />;
   }
 
@@ -257,13 +260,17 @@ function TimelineFeedContent({
   }, [isHomeFeed, firstSyncPending, rawPostIds.length, refresh]);
   // Once read, a Home whose network holds no post at all says how to start one, rather than "No posts found"
   const networkHasPosts = useLocalNetworkHasPosts(isHomeFeed && !firstSyncPending && rawPostIds.length === 0);
-  const resolvedEmptyState =
-    emptyState ??
+  // A feature the local index cannot offer here leaves nothing to show, and the feed says why instead
+  const resolvedEmptyState = stream.unavailable ? (
+    <CapabilityNote capability={stream.unavailable} align="center" className="py-8" />
+  ) : (
+    (emptyState ??
     (isHomeFeed && firstSyncPending ? (
       <NetworkFirstRun />
     ) : isHomeFeed && networkHasPosts === false ? (
       <NetworkEmpty />
-    ) : undefined);
+    ) : undefined))
+  );
 
   // A feed the local index answers says where it stands below its last post: older posts arriving with a first read,
   // not loaded yet, or all there is. While a first read runs it asks again below its last post as the read proves

@@ -10,6 +10,7 @@ import { Card } from '@/atoms/Card/Card';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
 import { Typography } from '@/atoms/Typography/Typography';
+import { useCapabilityTag } from '@/hooks/useCapability/useCapability';
 import { useCreateInterestsFeed } from '@/hooks/useCreateInterestsFeed/useCreateInterestsFeed';
 import { useFollowAll } from '@/hooks/useFollowAll/useFollowAll';
 import { useFollowingCount } from '@/hooks/useFollowingCount/useFollowingCount';
@@ -43,6 +44,7 @@ export const FollowBestMatchesForm = () => {
   // screen: after Back → Continue or a refresh, preservation is empty and `excludeFollowing` hides
   // people already followed, so the visible grid would under-count and land the user on All.
   const { followingCount, isLoading: isFollowingCountLoading } = useFollowingCount();
+  const networkTag = useCapabilityTag('suggestions');
   const {
     followAll,
     isRunning: isFollowingAll,
@@ -121,7 +123,7 @@ export const FollowBestMatchesForm = () => {
         <Container className="w-full gap-6">
           <Container overrideDefaults className="flex flex-wrap items-center justify-between gap-3">
             <Heading level={3} size="xl" className="text-2xl">
-              {'Suggested people'}
+              {networkTag ? 'Suggested from your network' : 'Suggested people'}
             </Heading>
             {showFollowAll && (
               <Button

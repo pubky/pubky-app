@@ -787,6 +787,7 @@ vi.mock('@/hooks/useProfileConnections/useProfileConnections', async () => {
         isLoading: false,
         isLoadingMore: false,
         error: null as string | null,
+        unavailable: null,
         hasMore: false,
         loadMore: async () => {},
         refresh: async () => {},

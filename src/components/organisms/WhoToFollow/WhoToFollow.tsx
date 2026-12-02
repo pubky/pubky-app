@@ -3,7 +3,7 @@
 import { Users } from 'lucide-react';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
-import { useLocalScopeHint } from '@/hooks/useLocalScopeHint/useLocalScopeHint';
+import { useCapabilityTag } from '@/hooks/useCapability/useCapability';
 import { useUserStream } from '@/hooks/useUserStream/useUserStream';
 import { WHO_TO_FOLLOW_PAGE_SIZE } from '@/hooks/useUserStream/useUserStream.constants';
 import { useWhoToFollowFollowPreservation } from '@/hooks/useWhoToFollowFollowPreservation/useWhoToFollowFollowPreservation';
@@ -24,7 +24,7 @@ const LOAD_MORE_SKELETON_COUNT = 2;
 export function WhoToFollow() {
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   // The local index suggests from the follows it read: friends of friends, never everyone
-  const localScope = useLocalScopeHint() !== undefined;
+  const localScope = useCapabilityTag('rankings') !== undefined;
   const { preservedFollowedUserIds, handleFollowClick, isUserLoading } = useWhoToFollowFollowPreservation();
   const { users, isLoading, isLoadingMore } = useUserStream({
     streamId: UserStreamTypes.RECOMMENDED,

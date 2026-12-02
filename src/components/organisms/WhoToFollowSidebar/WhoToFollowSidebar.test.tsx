@@ -69,6 +69,7 @@ describe('WhoToFollowSidebar', () => {
       isLoading: true,
       isLoadingMore: false,
       error: null,
+      unavailable: null,
       refetch: vi.fn(),
     });
 
@@ -88,6 +89,7 @@ describe('WhoToFollowSidebar', () => {
       isLoading: false,
       isLoadingMore: false,
       error: null,
+      unavailable: null,
       refetch: vi.fn(),
     });
 
@@ -106,6 +108,7 @@ describe('WhoToFollowSidebar', () => {
       isLoading: false,
       isLoadingMore: false,
       error: null,
+      unavailable: null,
       refetch: vi.fn(),
     });
 
@@ -130,6 +133,7 @@ describe('WhoToFollowSidebar', () => {
       isLoading: false,
       isLoadingMore: false,
       error: null,
+      unavailable: null,
       refetch: vi.fn(),
     });
 
@@ -153,6 +157,7 @@ describe('WhoToFollowSidebar', () => {
       isLoading: false,
       isLoadingMore: false,
       error: null,
+      unavailable: null,
       refetch: vi.fn(),
     });
 
@@ -175,6 +180,7 @@ describe('WhoToFollowSidebar', () => {
       isLoading: false,
       isLoadingMore: false,
       error: null,
+      unavailable: null,
       refetch: vi.fn(),
     });
 
@@ -202,6 +208,7 @@ describe('WhoToFollowSidebar', () => {
       isLoading: false,
       isLoadingMore: false,
       error: null,
+      unavailable: null,
       refetch: vi.fn(),
     });
 

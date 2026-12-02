@@ -3,7 +3,7 @@
 import { X } from 'lucide-react';
 import { Tag } from '@/atoms/Tag/Tag';
 import { Toggle } from '@/atoms/Toggle/Toggle';
-import { useLocalScopeHint, withLocalScopeHint } from '@/hooks/useLocalScopeHint/useLocalScopeHint';
+import { useCapabilityTag, withCapabilityTag } from '@/hooks/useCapability/useCapability';
 import { useTagDayPalette } from '@/hooks/useTagDayPalette/useTagDayPalette';
 import { getTagPaletteStyle } from '@/libs/utils/tagPalette';
 import { cn, generateRandomColor } from '@/libs/utils/utils';
@@ -31,7 +31,7 @@ export function PostTag({
   const backgroundGradient = `linear-gradient(90deg, ${TAG_OVERLAY} 0%, ${TAG_OVERLAY} 100%), linear-gradient(90deg, ${tagColor} 0%, ${tagColor} 100%)`;
   const day = useTagDayPalette(tagColor);
   // The local index counts the taggers the user's network reaches
-  const scopeHint = useLocalScopeHint();
+  const scopeHint = useCapabilityTag('counts');
   const paletteStyle = getTagPaletteStyle({
     nightFill: backgroundGradient,
     nightEdge: tagColor,
@@ -73,7 +73,7 @@ export function PostTag({
         backgroundImage: 'var(--tag-fill)',
         boxShadow: selected ? 'inset 0 0 0 1px var(--tag-edge)' : undefined,
       }}
-      aria-label={count !== undefined ? withLocalScopeHint(`${label} tag (${count} posts)`, scopeHint) : `${label} tag`}
+      aria-label={count !== undefined ? withCapabilityTag(`${label} tag (${count} posts)`, scopeHint) : `${label} tag`}
     >
       <Tag
         name={label}

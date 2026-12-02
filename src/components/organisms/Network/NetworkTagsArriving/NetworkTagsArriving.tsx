@@ -2,8 +2,9 @@
 
 import { HintTooltip } from '@/atoms/HintTooltip/HintTooltip';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
+import { CAPABILITY_COPY } from '@/services/indexer/capabilities.copy';
 
-export const TAGS_ARRIVING = 'Tags still arriving';
+const TAGS_ARRIVING = CAPABILITY_COPY['tags.arriving'].line;
 
 /**
  * A tag chip's placeholder in a post's empty tag row while the local index may still add tags to it, in place of a row

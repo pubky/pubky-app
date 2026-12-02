@@ -3,7 +3,9 @@
 import * as React from 'react';
 import { HeartHandshake, Radio, Tags, UserRound, Waypoints } from 'lucide-react';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
+import { useCapability } from '@/hooks/useCapability/useCapability';
 import { UsersRound2 } from '@/icons';
+import { CapabilityNote } from '@/molecules/CapabilityNote/CapabilityNote';
 import { REACH, type ReachFilterValue, type ReachType } from '@/stores/home/home.types';
 import { FilterProfileTags } from '../FilterProfileTags/FilterProfileTags';
 import { FilterRadioGroup } from '../FilterRadioGroup/FilterRadioGroup';
@@ -71,12 +73,27 @@ export function FilterReach<T extends ReachType = ReachType>({
     ? [REACH.NETWORK, TAGGED_AS_FILTER_KEY, REACH.FOLLOWING, REACH.FRIENDS, REACH.ME, REACH.ALL]
     : (options ?? DEFAULT_REACH_OPTIONS);
 
+  // A reach past the Reach setting cannot be served: its option is disabled, and one line says why
+  const reasonId = React.useId();
+  const wot = useCapability('feed.wot');
+  const taggedAs = useCapability('feed.tagged_as');
+  const all = useCapability('feed.all');
+  const gates: Partial<Record<ReachFilterValue, typeof wot>> = {
+    [REACH.NETWORK]: wot,
+    [TAGGED_AS_FILTER_KEY]: taggedAs,
+  };
+  const gated = orderedReachKeys.filter((key) => gates[key]?.class === 'unavailable');
+  const hints: Partial<Record<ReachFilterValue, string | undefined>> = { [REACH.ALL]: all?.tag };
+
   const reachItems: FilterListItem<ReachFilterValue>[] = orderedReachKeys.map((key) => ({
     key,
     ...REACH_FILTER_META[key],
-    disabled,
+    disabled: disabled || gated.includes(key),
+    disabledReasonId: gated.includes(key) ? reasonId : undefined,
+    hint: hints[key],
     dataCy: REACH_FILTER_DATA_CY[key],
   }));
+  const gate = gated.length === 0 ? null : gates[gated[0]];
 
   const handleReachChange = (value: ReachFilterValue) => {
     if (showTaggedAs) {
@@ -110,6 +127,7 @@ export function FilterReach<T extends ReachType = ReachType>({
       onChange={handleReachChange}
       testId="filter-reach-radiogroup"
       dataCy="filter-reach-radiogroup"
+      footer={gate ? <CapabilityNote capability={gate.id} id={reasonId} /> : null}
     />
   );
 }

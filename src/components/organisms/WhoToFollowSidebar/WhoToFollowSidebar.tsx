@@ -3,8 +3,7 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { UsersRound } from 'lucide-react';
 import { APP_ROUTES, getUserProfileUrl } from '@/app/routes';
-import { hasLocalIndexSource, hasNexusSource } from '@/config/nexus';
-import { useLocalScopeHint } from '@/hooks/useLocalScopeHint/useLocalScopeHint';
+import { useCapability } from '@/hooks/useCapability/useCapability';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useUserStream } from '@/hooks/useUserStream/useUserStream';
 import {
@@ -47,9 +46,9 @@ export function WhoToFollowSidebar() {
     preserveFollowedUserIds: preservedFollowedUserIds,
   });
   const visibleUsers = isAuthenticated ? users : users.slice(0, WHO_TO_FOLLOW_USER_LIMIT);
-  const scopeHint = useLocalScopeHint();
+  const rankings = useCapability('rankings');
   // A visitor's local index has no network to rank, and no Nexus answers for it
-  if (!isAuthenticated && hasLocalIndexSource() && !hasNexusSource()) return null;
+  if (rankings?.class === 'unavailable') return null;
 
   const handleUserClick = (pubky: Pubky) => {
     router.push(getUserProfileUrl(pubky, currentUserPubky));
@@ -61,7 +60,7 @@ export function WhoToFollowSidebar() {
   return (
     <SidebarSection
       title={'Who to follow'}
-      hint={scopeHint}
+      hint={rankings?.tag}
       footerIcon={UsersRound}
       footerText={'See all'}
       onFooterClick={handleSeeAll}

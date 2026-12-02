@@ -9,7 +9,7 @@ import { HintTooltip } from '@/atoms/HintTooltip/HintTooltip';
 import { Spinner } from '@/atoms/Spinner/Spinner';
 import { Typography } from '@/atoms/Typography/Typography';
 import { LAYOUT_DIMENSIONS } from '@/config/layoutDimensions';
-import { useLocalScopeHint, withLocalScopeHint } from '@/hooks/useLocalScopeHint/useLocalScopeHint';
+import { useCapabilityTag, withCapabilityTag } from '@/hooks/useCapability/useCapability';
 import type { ProfileStats } from '@/hooks/useProfileStats/useProfileStats.types';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useStickyWhenFits } from '@/hooks/useStickyWhenFits/useStickyWhenFits';
@@ -175,7 +175,7 @@ export function ProfilePageFilterBar({
   isOwnProfile = true,
 }: ProfilePageFilterBarProps) {
   const { requireAuth } = useRequireAuth();
-  const scopeHint = useLocalScopeHint();
+  const scopeHint = useCapabilityTag('counts');
 
   // Use provided items or generate default items with stats
   const filterItems = React.useMemo(() => {
@@ -226,7 +226,7 @@ export function ProfilePageFilterBar({
               className="w-full items-start justify-between px-0 py-1"
               aria-label={
                 countHint && showCount && !isLoading
-                  ? withLocalScopeHint(`${item.label} ${item.count}`, countHint)
+                  ? withCapabilityTag(`${item.label} ${item.count}`, countHint)
                   : undefined
               }
             >

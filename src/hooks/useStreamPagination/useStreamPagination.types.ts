@@ -1,3 +1,4 @@
+import type { CapabilityId } from '@/libs/indexer/social';
 import type { PostStreamId } from '@/models/stream/post/postStream.types';
 
 export interface UseStreamPaginationOptions {
@@ -69,6 +70,10 @@ export interface UseStreamPaginationResult {
    * Error message if fetch failed
    */
   error: string | null;
+  /**
+   * The feature the local index cannot offer for this stream, when that is why it has nothing; never an error
+   */
+  unavailable: CapabilityId | null;
   /**
    * Whether there are more posts to load
    */

@@ -9,10 +9,10 @@ import { getInteractionPostId } from '@/hooks/usePostHeaderVisibility/usePostHea
 import { useUnlockedContent } from '@/hooks/useUnlockedContent/useUnlockedContent';
 import { isArticleContent } from '@/libs/post/articleContent';
 import { isPostDeleted } from '@/libs/utils/utils';
+import { CapabilityNote } from '@/molecules/CapabilityNote/CapabilityNote';
 import { PostUnavailable } from '@/molecules/PostUnavailable/PostUnavailable';
 import { FocusedLockProvider } from '@/organisms/LockedPostContent/FocusedLockContext';
 import { FocusedLockRecovery } from '@/organisms/LockedPostContent/FocusedLockRecovery';
-import { NetworkScopeNote } from '@/organisms/Network/NetworkScopeNote/NetworkScopeNote';
 import { PostArticleDetail } from '@/organisms/PostArticleDetail/PostArticleDetail';
 import { PostMain } from '@/organisms/PostMain/PostMain';
 import { PostMainLayoutProvider } from '@/organisms/PostMain/PostMainLayoutContext';
@@ -103,7 +103,7 @@ export function SinglePostContent({ postId, postDetails }: SinglePostContentProp
             <Container overrideDefaults className="ml-3">
               <ThreadTree key={displayedPostId} postId={displayedPostId} showQuickReply={canReply} />
             </Container>
-            <NetworkScopeNote scope="replies" className="mt-4 ml-3" />
+            <CapabilityNote capability="replies" className="mt-4 ml-3" />
           </Container>
         </Container>
       </PostMainLayoutProvider>

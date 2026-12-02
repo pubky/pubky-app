@@ -53,6 +53,7 @@ function settledPagination(overrides: Partial<UseStreamPaginationResult> = {}): 
     loading: false,
     loadingMore: false,
     error: null,
+    unavailable: null,
     hasMore: false,
     loadMore: vi.fn(async () => {}),
     refresh: vi.fn(async () => {}),

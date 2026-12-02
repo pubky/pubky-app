@@ -2,16 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { STREAM_LOAD_MAX_RAW_SCAN } from '@/config/feed';
-import { LOCAL_INDEX_UNAVAILABLE_TEXT, NEXUS_POSTS_PER_PAGE } from '@/config/nexus';
+import { NEXUS_POSTS_PER_PAGE } from '@/config/nexus';
 import { NOT_FOUND_CACHED_STREAM } from '@/controllers/stream/posts/post.constants';
 import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import type { TReadPostStreamChunkResponse } from '@/controllers/stream/posts/posts.types';
 import { resolveResumeAnchor } from '@/controllers/stream/posts/posts.utils';
-import { ClientErrorCode } from '@/libs/error/error.codes';
 import { isAppError } from '@/libs/error/error.utils';
+import type { CapabilityId } from '@/libs/indexer/social';
 import { Logger } from '@/libs/logger/logger';
-import { NEXUS_LOCAL_INDEX_OPERATION } from '@/libs/observability/sentry.constants';
 import { isCollectionItemsStream, isSkipPaginatedStream } from '@/models/stream/post/postStream.types';
+import { unavailableCapability } from '@/services/nexus/nexus.utils';
 import { sortPostIdsByTimestamp } from '@/utils/sorting';
 import type { UseStreamPaginationOptions, UseStreamPaginationResult } from './useStreamPagination.types';
 
@@ -81,6 +81,7 @@ export function useStreamPagination({
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState<CapabilityId | null>(null);
   const [hasMore, setHasMore] = useState(true);
 
   const postIdsRef = useRef<string[]>([]);
@@ -135,6 +136,7 @@ export function useStreamPagination({
 
       if (!quiet) setLoadingState(isInitialLoad, true);
       setError(null);
+      setUnavailable(null);
       const generationAtRequest = fetchGenerationRef.current;
       const isStale = () => fetchGenerationRef.current !== generationAtRequest;
 
@@ -252,16 +254,10 @@ export function useStreamPagination({
         // A stale failure belongs to a discarded request: surfacing it (error banner,
         // hasMore=false, onError) would poison the fresh stream's state.
         if (isStale()) return;
-        const localMiss =
-          isAppError(err) &&
-          err.operation === NEXUS_LOCAL_INDEX_OPERATION &&
-          err.code === ClientErrorCode.UNPROCESSABLE;
-        const errorMessage = localMiss
-          ? LOCAL_INDEX_UNAVAILABLE_TEXT
-          : isAppError(err)
-            ? err.message
-            : 'An unknown error occurred.';
-        setError(errorMessage);
+        // A feature the local index cannot offer here is no failure: the feed has nothing, and says why
+        const capability = unavailableCapability(err);
+        if (capability !== null) setUnavailable(capability);
+        else setError(isAppError(err) ? err.message : 'An unknown error occurred.');
         setHasMore(false);
         onError?.(err);
       } finally {
@@ -300,6 +296,7 @@ export function useStreamPagination({
     committedRemovalsRef.current = 0;
     setHasMore(true);
     setError(null);
+    setUnavailable(null);
     // An in-flight loadMore just became stale and will skip its own finally-clear;
     // without this reset the stuck flag would permanently block `loadMore`.
     setLoadingMore(false);
@@ -547,6 +544,7 @@ export function useStreamPagination({
       loading: false,
       loadingMore: false,
       error: null,
+      unavailable: null,
       hasMore: false,
       loadMore: async () => {},
       refresh: async () => {},
@@ -563,6 +561,7 @@ export function useStreamPagination({
     loading,
     loadingMore,
     error,
+    unavailable,
     hasMore,
     loadMore,
     refresh,

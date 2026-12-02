@@ -9,6 +9,7 @@ vi.mock('@/controllers/indexer/indexer', () => ({
   IndexerController: {
     getLocalIndexStatus: vi.fn(() => fake.status),
     subscribeLocalIndexStatus: vi.fn(() => () => undefined),
+    getLocalIndexSettings: vi.fn(() => null),
   },
 }));
 

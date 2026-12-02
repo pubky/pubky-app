@@ -58,9 +58,9 @@ describe('profileNote', () => {
 
   it('says a person outside the network is read from their homeserver, once a first read cannot still reach them', () => {
     const visited = facts({ membership: 'visited' });
-    expect(profileNote(visited, context)).toBe('Not in your network. Read directly from their homeserver');
+    expect(profileNote(visited, context)).toBe('Not in your network. Loaded from their homeserver.');
     expect(profileNote(visited, { ...context, firstRead: true })).toBeNull();
-    expect(profileNote(visited, { ...context, signedIn: false })).toBe('Read directly from their homeserver');
+    expect(profileNote(visited, { ...context, signedIn: false })).toBe('Loaded from their homeserver.');
     expect(profileNote(facts({ membership: null }), context)).toBeNull();
   });
 });

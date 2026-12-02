@@ -2,7 +2,11 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import type { TReadPostStreamChunkResponse } from '@/controllers/stream/posts/posts.types';
+import { ClientErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
+import { ErrorService } from '@/libs/error/error.types';
 import { Logger } from '@/libs/logger/logger';
+import { NEXUS_LOCAL_INDEX_OPERATION } from '@/libs/observability/sentry.constants';
 import { PostDetailsModel } from '@/models/post/details/postDetails';
 import type { PostStreamId } from '@/models/stream/post/postStream.types';
 import { sortPostIdsByTimestamp } from '@/utils/sorting';
@@ -591,8 +595,29 @@ describe('useStreamPagination', () => {
       });
 
       expect(result.current.error).toBe('An unknown error occurred.');
+      expect(result.current.unavailable).toBeNull();
       expect(result.current.hasMore).toBe(false);
       expect(result.current.postIds).toEqual([]);
+    });
+
+    it('names the feature the local index cannot offer, with no error', async () => {
+      vi.mocked(StreamPostsController.getOrFetchStreamSlice).mockRejectedValue(
+        Err.client(ClientErrorCode.UNPROCESSABLE, 'The local index cannot answer this read', {
+          service: ErrorService.Nexus,
+          operation: NEXUS_LOCAL_INDEX_OPERATION,
+          context: { statusCode: 422, capability: 'feed.wot' },
+        }),
+      );
+
+      const { result } = renderHook(() => useStreamPagination({ streamId: mockStreamId }));
+
+      await waitFor(() => {
+        expect(result.current.loading).toBe(false);
+      });
+
+      expect(result.current.unavailable).toBe('feed.wot');
+      expect(result.current.error).toBeNull();
+      expect(result.current.hasMore).toBe(false);
     });
   });
 

@@ -8,9 +8,9 @@ import { TIMELINE_FEED_VARIANT } from '@/config/feed';
 import { useFeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFeedLayoutResolution';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import { useSearchCriteria } from '@/hooks/useSearchCriteria/useSearchCriteria';
+import { CapabilityNote } from '@/molecules/CapabilityNote/CapabilityNote';
 import { SearchEmptyState } from '@/molecules/SearchEmptyState/SearchEmptyState';
 import { SearchCollections } from '@/organisms/Collections/SearchCollections/SearchCollections';
-import { NetworkScopeNote } from '@/organisms/Network/NetworkScopeNote/NetworkScopeNote';
 import { SearchContentTags } from '@/organisms/SearchContentTags/SearchContentTags';
 import { SearchInput } from '@/organisms/SearchInput/SearchInput';
 import { SearchPeople } from '@/organisms/SearchPeople/SearchPeople';
@@ -55,19 +55,24 @@ export function Search() {
   const renderResults = (): ReactNode => {
     switch (criteria.mode) {
       case 'tags':
-        return showTagSections ? (
-          <Container overrideDefaults className="flex w-full flex-col gap-8">
-            <SearchPeople />
-            <SearchCollections />
-            <Container overrideDefaults className="flex w-full flex-col gap-4">
-              <Heading level={2} size="lg" className="font-light text-muted-foreground">
-                {'Posts'}
-              </Heading>
-              {feed}
-            </Container>
+        return (
+          <Container overrideDefaults className="flex w-full flex-col gap-4">
+            <CapabilityNote capability="search.tags" />
+            {showTagSections ? (
+              <Container overrideDefaults className="flex w-full flex-col gap-8">
+                <SearchPeople />
+                <SearchCollections />
+                <Container overrideDefaults className="flex w-full flex-col gap-4">
+                  <Heading level={2} size="lg" className="font-light text-muted-foreground">
+                    {'Posts'}
+                  </Heading>
+                  {feed}
+                </Container>
+              </Container>
+            ) : (
+              feed
+            )}
           </Container>
-        ) : (
-          feed
         );
       case 'content':
         return (
@@ -77,7 +82,7 @@ export function Search() {
               <Heading level={2} size="lg" className="font-light text-muted-foreground">
                 {'Posts'}
               </Heading>
-              <NetworkScopeNote scope="search" className="-mt-2" />
+              <CapabilityNote capability="search.posts" className="-mt-2" />
               {feed}
             </Container>
           </Container>

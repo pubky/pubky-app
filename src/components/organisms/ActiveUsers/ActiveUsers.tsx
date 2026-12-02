@@ -4,8 +4,8 @@ import { useRouter } from 'next/navigation';
 import { UsersRound } from 'lucide-react';
 import { APP_ROUTES, getUserProfileUrl } from '@/app/routes';
 import { Typography } from '@/atoms/Typography/Typography';
+import { useCapability } from '@/hooks/useCapability/useCapability';
 import { useFollowUser } from '@/hooks/useFollowUser/useFollowUser';
-import { useLocalScopeHint } from '@/hooks/useLocalScopeHint/useLocalScopeHint';
 import { useUserStream } from '@/hooks/useUserStream/useUserStream';
 import type { Pubky } from '@/models/models.types';
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
@@ -34,7 +34,9 @@ export function ActiveUsers() {
     includeRelationships: true,
   });
   const { toggleFollow, isUserLoading } = useFollowUser();
-  const scopeHint = useLocalScopeHint();
+  const rankings = useCapability('rankings');
+  // A visitor's local index has no network to rank, and no Nexus answers for it
+  if (rankings?.class === 'unavailable') return null;
   const handleUserClick = (pubky: Pubky) => {
     router.push(getUserProfileUrl(pubky, currentUserPubky));
   };
@@ -44,7 +46,7 @@ export function ActiveUsers() {
   return (
     <SidebarSection
       title={'Active users'}
-      hint={scopeHint}
+      hint={rankings?.tag}
       footerIcon={UsersRound}
       footerText={'See all'}
       onFooterClick={handleSeeAll}

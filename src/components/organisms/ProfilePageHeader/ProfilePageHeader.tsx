@@ -18,8 +18,8 @@ import { Container } from '@/atoms/Container/Container';
 import { HintTooltip } from '@/atoms/HintTooltip/HintTooltip';
 import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from '@/atoms/Tooltip/Tooltip';
 import { Typography } from '@/atoms/Typography/Typography';
+import { capabilityTagSuffix, useCapabilityTag } from '@/hooks/useCapability/useCapability';
 import { FOLLOW_ACTIONS } from '@/hooks/useFollowUser/useFollowUser.types';
-import { localScopeHintSuffix, useLocalScopeHint } from '@/hooks/useLocalScopeHint/useLocalScopeHint';
 import { useTtlSubscription } from '@/hooks/useTtlSubscription/useTtlSubscription';
 import { parseStatus } from '@/libs/status/status';
 import { cn, formatPublicKey } from '@/libs/utils/utils';
@@ -84,7 +84,7 @@ export function ProfilePageHeader({
   const displayEmoji = parsedStatus.emoji;
   const followersLabel = stats ? `${compactNumber.format(stats.followers)} FOLLOWERS` : null;
   // The local index sees followers only from the user's network
-  const scopeHint = useLocalScopeHint();
+  const scopeHint = useCapabilityTag('counts');
   const getLoadingFollowText = () => {
     if (followLoadingAction === FOLLOW_ACTIONS.UNFOLLOW) {
       return 'Unfollowing...';
@@ -201,7 +201,7 @@ export function ProfilePageHeader({
                     className="truncate text-xs leading-4 font-medium tracking-widest text-muted-foreground uppercase"
                   >
                     {followersLabel}
-                    {scopeHint && <span className="sr-only">{localScopeHintSuffix(scopeHint)}</span>}
+                    {scopeHint && <span className="sr-only">{capabilityTagSuffix(scopeHint)}</span>}
                   </Typography>
                 </HintTooltip>
               </Container>

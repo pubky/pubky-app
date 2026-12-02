@@ -181,7 +181,7 @@ describe('local index: controls', () => {
     cy.visit(`/profile/${network.olga.id}`);
     cy.get('[data-testid="network-profile-note"]', FIRST_SYNC_TIMEOUT)
       .filter(':visible')
-      .should('have.text', 'Not in your network. Read directly from their homeserver');
+      .should('have.text', 'Not in your network. Loaded from their homeserver.');
     VIEWPORTS.forEach(({ name, width, height }) => {
       cy.viewport(width, height);
       cy.scrollTo('top', { ensureScrollable: false });

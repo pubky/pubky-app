@@ -4,6 +4,7 @@ import { Network } from 'lucide-react';
 import { Progress } from '@/atoms/Progress/Progress';
 import { useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexStatus';
 import { cn } from '@/libs/utils/utils';
+import { CapabilityNote } from '@/molecules/CapabilityNote/CapabilityNote';
 import { IllustratedEmptyState } from '@/molecules/IllustratedEmptyState/IllustratedEmptyState';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { type FirstRunStage, firstRunStages, stageCount } from '../network.state';
@@ -68,6 +69,7 @@ export function NetworkFirstRun() {
           ))}
         </ol>
       )}
+      <CapabilityNote capability="first_read" align="center" />
     </IllustratedEmptyState>
   );
 }

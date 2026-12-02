@@ -15,9 +15,6 @@ export const hasNexusSource = (): boolean => getIndexerSources().includes('nexus
 /** Whether the index this browser builds from homeservers answers reads, alone or before Nexus. */
 export const hasLocalIndexSource = (): boolean => getIndexerSources().includes('local');
 
-/** What a list says, in place of an error, for a read the local index cannot answer and no Nexus follows. */
-export const LOCAL_INDEX_UNAVAILABLE_TEXT = 'This view needs a global index. This app reads only your network.';
-
 /**
  * The path Nexus serves v1 files under, in place of the `/static` the CDN runtime value ends in:
  * `{nexus}/v1/static/files/{owner}/{hash}.{ext}/{variant}`. 0.x files and avatars stay on the CDN value itself.

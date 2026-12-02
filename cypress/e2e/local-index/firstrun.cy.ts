@@ -10,8 +10,8 @@ import {
   seedLocalNetwork,
 } from '../../support/local-index';
 
-// Cypress's Chrome window is 1280 wide; a wider viewport is cut off at its right edge in page screenshots
 const DESKTOP = { name: 'desktop', width: 1280, height: 900 } as const;
+const WIDE = { name: 'wide', width: 1920, height: 1080 } as const;
 const PHONE = { name: 'phone', width: 380, height: 844 } as const;
 
 // The tags placeholder fades in late, so a short fill never flashes it
@@ -30,7 +30,7 @@ const setChromeHidden = (hidden: boolean) =>
   });
 
 const shootBoth = (name: string, shoot: () => void) => {
-  [DESKTOP, PHONE].forEach(({ name: viewport, width, height }) => {
+  [DESKTOP, WIDE, PHONE].forEach(({ name: viewport, width, height }) => {
     cy.viewport(width, height);
     cy.wait(300);
     shoot();
@@ -111,6 +111,12 @@ describe('local index: the first run and the inline lines', () => {
     cy.contains('h3', 'Reading your network').should('be.visible');
     // You, the people you follow, the people they follow, then the tags
     cy.get('[data-testid="network-first-run-stage"]').should('have.length', 4);
+    // and says a first read takes a moment, with the way to what works
+    cy.get('[data-testid="capability-note"][data-capability="first_read"]')
+      .filter(':visible')
+      .should('have.attr', 'data-class', 'slower')
+      .find('[data-testid="capability-note-link"]')
+      .should('have.attr', 'href', '/settings/network#what-works');
     shootBoth('firstrun-empty', () => cy.get('[data-testid="network-first-run"]').filter(':visible'));
 
     // The viewer's own reads go through: their post shows, with more arriving below it
@@ -174,13 +180,15 @@ describe('local index: the first run and the inline lines', () => {
     cy.visit(`/profile/${network.olga.id}`);
     cy.get('[data-testid="network-profile-note"]', FIRST_SYNC_TIMEOUT)
       .filter(':visible')
-      .should('have.text', 'Not in your network. Read directly from their homeserver');
+      .should('have.text', 'Not in your network. Loaded from their homeserver.');
     shootBoth('profile-outside', () => cy.scrollTo('top', { ensureScrollable: false }));
 
     // Search says what it searches
     goToHomePage();
     cy.get('[data-cy="header-search-input"]').filter(':visible').click();
-    cy.get('[data-testid="search-scope-note"]').filter(':visible').should('have.text', 'Searching your network');
+    cy.get('[data-testid="search-scope-note"]')
+      .filter(':visible')
+      .should('have.text', 'People from your network only. Paste a pubky to find anyone.');
     cy.screenshot('search-desktop', { capture: 'viewport' });
     cy.get('body').type('{esc}');
 

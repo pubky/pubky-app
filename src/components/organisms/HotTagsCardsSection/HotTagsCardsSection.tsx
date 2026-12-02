@@ -8,9 +8,9 @@ import { Heading } from '@/atoms/Heading/Heading';
 import { Typography } from '@/atoms/Typography/Typography';
 import { HOT_TAGS_FEATURED_COUNT } from '@/config/tags';
 import { useBulkUserAvatars } from '@/hooks/useBulkUserAvatars/useBulkUserAvatars';
+import { useCapability } from '@/hooks/useCapability/useCapability';
 import { useHotTags } from '@/hooks/useHotTags/useHotTags';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
-import { useLocalScopeHint } from '@/hooks/useLocalScopeHint/useLocalScopeHint';
 import { useMutedUsers } from '@/hooks/useMutedUsers/useMutedUsers';
 import { cn } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
@@ -80,7 +80,11 @@ export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
     router.push(`${APP_ROUTES.SEARCH}?tags=${encodeURIComponent(tagName)}`);
   };
   // The local index ranks the tags of the user's network, not everyone's
-  const title = useLocalScopeHint() ? 'Hot in your network' : 'Hot tags';
+  const rankings = useCapability('rankings');
+  const title = rankings?.tag ? 'Hot in your network' : 'Hot tags';
+
+  // A visitor's local index has no network to rank, and no Nexus answers for it
+  if (rankings?.class === 'unavailable') return null;
 
   if (error) {
     return (

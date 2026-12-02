@@ -5,8 +5,8 @@ import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { HintTooltip } from '@/atoms/HintTooltip/HintTooltip';
 import { Typography } from '@/atoms/Typography/Typography';
+import { useCapabilityTag, withCapabilityTag } from '@/hooks/useCapability/useCapability';
 import { useTagsArriving } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
-import { useLocalScopeHint, withLocalScopeHint } from '@/hooks/useLocalScopeHint/useLocalScopeHint';
 import { usePostCounts } from '@/hooks/usePostCounts/usePostCounts';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
@@ -30,7 +30,7 @@ export function PostActionsBar({
   const { postDetails } = usePostDetails(postId);
   const { requireAuth } = useRequireAuth();
   // The local index counts the tags, replies and reposts the user's network reaches
-  const scopeHint = useLocalScopeHint();
+  const scopeHint = useCapabilityTag('counts');
   // While the local index may still add tags, no tag yet is not zero tags: the count waits, as the tag row does
   const arriving = useTagsArriving();
   const buttonClassName = postActionsButtonVariants({
@@ -58,21 +58,21 @@ export function PostActionsBar({
       onClick: () => onTagClick?.(),
       ariaLabel: tagsArriving
         ? 'Tag post, tags still arriving'
-        : withLocalScopeHint(`Tag post (${tagCount})`, scopeHint),
+        : withCapabilityTag(`Tag post (${tagCount})`, scopeHint),
     },
     {
       id: 'reply',
       icon: MessageCircle,
       count: postCounts.replies,
       onClick: () => requireAuth(() => onReplyClick?.()),
-      ariaLabel: withLocalScopeHint(`Reply to post (${postCounts.replies})`, scopeHint),
+      ariaLabel: withCapabilityTag(`Reply to post (${postCounts.replies})`, scopeHint),
     },
     {
       id: 'repost',
       icon: Repeat,
       count: postCounts.reposts,
       onClick: () => requireAuth(() => onRepostClick?.()),
-      ariaLabel: withLocalScopeHint(`Repost (${postCounts.reposts})`, scopeHint),
+      ariaLabel: withCapabilityTag(`Repost (${postCounts.reposts})`, scopeHint),
     },
   ];
   const moreButton = (
