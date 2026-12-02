@@ -25,21 +25,33 @@ describe('NetworkCapabilities', () => {
     settings.hops = 2;
   });
 
-  it('lists the four classes from the table, and says when what is missing arrives', () => {
+  it('lists the four classes from the table, what is not available first, each feature once on its own line', () => {
     setSources('local');
     useAuthStore.setState({ currentUserPubky: 'alice' as Pubky });
 
     render(<NetworkCapabilities />);
 
     expect(groups().map((element) => element.getAttribute('data-class'))).toEqual([
-      'works',
+      'unavailable',
       'network',
       'slower',
-      'unavailable',
+      'works',
     ]);
-    expect(within(group('network')!).getByText(/Replies · Notifications · Followers · Search/)).toBeInTheDocument();
-    expect(group('unavailable')).toHaveTextContent('arrive once homeservers have an inbox.');
+    const names = (kind: string) =>
+      within(group(kind)!)
+        .getAllByTestId('network-capability-name')
+        .map((element) => element.textContent);
+    expect(names('network').slice(0, 4)).toEqual(['Replies', 'Notifications', 'Followers', 'Search']);
+    expect(group('unavailable')).toHaveTextContent('until homeservers offer an inbox');
     expect(group('unavailable')).not.toHaveTextContent('My network feed');
+    // A moment of the first visit is no feature
+    expect(screen.queryByText('Your first read')).toBeNull();
+    const all = groups().flatMap((element) =>
+      within(element)
+        .getAllByTestId('network-capability-name')
+        .map((name) => name.textContent),
+    );
+    expect(new Set(all).size).toBe(all.length);
   });
 
   it('moves a feed past the Reach setting to not available', () => {

@@ -59,11 +59,15 @@ describe('network activity', () => {
     ).toBe('0.4/s');
   });
 
-  it('shows requests out as work while nothing answered, and no figure on an idle monitor', () => {
+  it('shows requests out as work while reading, and no figure in any other state', () => {
     const quiet = Array.from({ length: 40 }, () => ({ at: 0, requests: 0, events: 0, files: 0, bytes: 0 }));
     const activity = (open: number) => ({ from: 'this' as const, samples: quiet, totals: quiet[0], since: 0, open });
     expect(monitorRate(activity(3), true)).toBe('3 pending');
     expect(monitorRate(activity(0), true)).toBe('0 items/s');
     expect(monitorRate(activity(0), false)).toBeNull();
+    // A page's own reads while up to date or paused are no reading
+    expect(monitorRate(activity(3), false)).toBeNull();
+    const busy = quiet.map((sample) => ({ ...sample, events: 5 }));
+    expect(monitorRate({ ...activity(0), samples: busy }, false)).toBeNull();
   });
 });

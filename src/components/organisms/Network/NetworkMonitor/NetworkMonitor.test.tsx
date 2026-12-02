@@ -215,9 +215,21 @@ describe('NetworkMonitor', () => {
     expect(monitor()).toHaveAttribute('data-network-state', 'upToDate');
     unmount();
 
+    // Pages still load while paused: their reads show no rate or line beside the word
+    fake.activity = { ...activityOf([4, 12, 30]), open: 2 };
     renderMonitor({ held: true });
     expect(screen.getByTestId('network-monitor-word')).toHaveTextContent('Paused');
     expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('By you');
+    expect(screen.queryByTestId('network-monitor-rate')).toBeNull();
+    expect(screen.queryByTestId('network-graph-spark')).toBeNull();
+  });
+
+  it('says up to date alone while a quiet check and page loads run, with no second state beside it', () => {
+    fake.activity = { ...activityOf([4, 12, 30]), open: 2 };
+    renderMonitor({ state: 'syncing', firstSyncPending: false, syncedBefore: true });
+    expect(monitor()).toHaveAttribute('data-network-state', 'upToDate');
+    expect(screen.getByTestId('network-monitor-detail')).not.toHaveTextContent(/Checking/);
+    expect(screen.queryByTestId('network-monitor-rate')).toBeNull();
   });
 
   it('says partial with who is missing, offline, and an error', () => {

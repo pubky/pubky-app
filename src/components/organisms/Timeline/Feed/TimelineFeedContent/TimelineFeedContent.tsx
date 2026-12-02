@@ -63,10 +63,12 @@ const NETWORK_FEED_VARIANTS: ReadonlySet<TimelineFeedProps['variant']> = new Set
   TIMELINE_FEED_VARIANT.SEARCH,
 ]);
 
-/** Feeds over the network, whose end says where the network's history stands. */
+/** Feeds over the network, whose end says where the network's history stands, in one sentence pattern. */
 const NETWORK_END_VARIANTS: ReadonlySet<TimelineFeedProps['variant']> = new Set([
   TIMELINE_FEED_VARIANT.HOME,
   TIMELINE_FEED_VARIANT.CUSTOM,
+  TIMELINE_FEED_VARIANT.HOT,
+  TIMELINE_FEED_VARIANT.SEARCH,
 ]);
 
 // A spec-max collection needs ceil(100 / 50) = 2 eager pages after the

@@ -146,6 +146,8 @@ const STATS: SocialStats = {
   leftover: counts(),
 };
 
+const DEVELOPER_KEY = 'pubky-network-developer-details';
+
 const statusOf = (overrides: Partial<IndexerStatus> = {}): IndexerStatus =>
   indexerStatusOf({ seed: 'viewer', lastSyncAt: NOW, asOf: NOW, ...overrides });
 
@@ -163,6 +165,8 @@ describe('NetworkStats', () => {
     fake.homeservers = [];
     fake.statusListeners.clear();
     fake.changeListeners.clear();
+    // The developer's sections, as a person who opened their fold once finds them
+    window.localStorage.setItem(DEVELOPER_KEY, 'open');
   });
 
   it('says so while this tab runs no index, and counts nothing', () => {
@@ -253,16 +257,30 @@ describe('NetworkStats', () => {
     }
   });
 
-  it('links each section from a row of anchors, the counted ones once the count lands', async () => {
+  it('links the sections for people, then one fold for developers', async () => {
     fake.status = statusOf();
     render(<NetworkStats />);
     const anchors = () =>
       Array.from(screen.getByTestId('network-section-nav').querySelectorAll('a'), (a) => a.getAttribute('href'));
-    expect(anchors()).toEqual(['#what-works', '#overview', '#controls', '#activity', '#missing', '#log', '#advanced']);
+    expect(anchors()).toEqual(['#what-works', '#overview', '#controls', '#activity', '#missing', '#developer']);
 
     await screen.findByTestId('network-people');
-    expect(anchors()).toContain('#homeservers');
     for (const href of anchors()) expect(document.getElementById(href?.slice(1) ?? '')).not.toBeNull();
+  });
+
+  it('keeps the developer fold closed until opened, then as the person left it', async () => {
+    window.localStorage.removeItem(DEVELOPER_KEY);
+    fake.status = statusOf();
+    const { unmount } = render(<NetworkStats />);
+    expect(screen.queryByTestId('network-log')).toBeNull();
+    expect(screen.getByTestId('network-developer-toggle')).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(screen.getByTestId('network-developer-toggle'));
+    expect(await screen.findByTestId('network-log')).toBeInTheDocument();
+    unmount();
+
+    render(<NetworkStats />);
+    expect(await screen.findByTestId('network-log')).toBeInTheDocument();
   });
 
   it('lists who could not be read, with why, and tries one or all again', async () => {

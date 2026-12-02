@@ -45,15 +45,17 @@ export function formatItemRate(perSecond: number): string {
 }
 
 /**
- * The monitor's figure: items read per second, or the requests out while none answered in the last seconds, so work
- * under way never reads as nothing; `null` for an idle monitor with nothing in its window.
+ * The monitor's figure while it says reading: items read per second, or the requests out while none answered in the
+ * last seconds, so work under way never reads as nothing. `null` in every other state, whose word a page's own loads
+ * must not contradict.
  */
 export function monitorRate(activity: Activity | null, working: boolean): string | null {
+  if (!working) return null;
   const samples = activity?.samples ?? [];
   const rate = recentRate(samples, itemsOf);
   const open = activity?.open ?? 0;
   if (rate === 0 && open > 0) return `${formatCount(open)} pending`;
-  return working || anyActivity(samples) ? formatItemRate(rate) : null;
+  return formatItemRate(rate);
 }
 
 /** A scale's top at or above `peak` that reads well on an axis: 1, 2, 5, 10, 20, 50, ... */

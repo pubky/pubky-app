@@ -82,6 +82,8 @@ export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
   // The local index ranks the tags of the user's network, not everyone's
   const rankings = useCapability('rankings');
   const title = rankings?.tag ? 'Hot in your network' : 'Hot tags';
+  // A title that says whose tags these are shows on a phone too, where the tab bar alone would lose it
+  const headingClass = cn('font-light text-muted-foreground', !rankings?.tag && 'sr-only lg:not-sr-only');
 
   // A visitor's local index has no network to rank, and no Nexus answers for it
   if (rankings?.class === 'unavailable') return null;
@@ -89,7 +91,7 @@ export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
   if (error) {
     return (
       <Container overrideDefaults className={cn('flex w-full flex-col gap-2', className)}>
-        <Heading level={5} size="lg" className="sr-only font-light text-muted-foreground lg:not-sr-only">
+        <Heading level={5} size="lg" className={headingClass}>
           {title}
         </Heading>
         <Typography className="text-destructive">{'Failed to load tags'}</Typography>
@@ -100,7 +102,7 @@ export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
   if (isEffectivelyLoading) {
     return (
       <Container overrideDefaults className={cn('flex w-full flex-col gap-2', className)}>
-        <Heading level={5} size="lg" className="sr-only font-light text-muted-foreground lg:not-sr-only">
+        <Heading level={5} size="lg" className={headingClass}>
           {title}
         </Heading>
         <HotTagsCardsSectionSkeleton maxAvatars={maxAvatars} />
@@ -114,7 +116,7 @@ export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
       className={cn('flex w-full flex-col gap-2', className)}
       data-testid="hot-tags-cards-section"
     >
-      <Heading level={5} size="lg" className="sr-only font-light text-muted-foreground lg:not-sr-only">
+      <Heading level={5} size="lg" className={headingClass}>
         {title}
       </Heading>
       {featuredTags.length === 0 ? (

@@ -82,7 +82,10 @@ export function HotActiveUsers({
       <Heading
         level={5}
         size="lg"
-        className={cn('font-light text-muted-foreground', hideHeadingOnMobile && 'sr-only lg:not-sr-only')}
+        className={cn(
+          'font-light text-muted-foreground',
+          hideHeadingOnMobile && !rankings?.tag && 'sr-only lg:not-sr-only',
+        )}
       >
         {rankings?.tag ? 'Active in your network' : 'Active users'}
       </Heading>

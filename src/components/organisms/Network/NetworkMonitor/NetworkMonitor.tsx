@@ -143,24 +143,27 @@ function HeaderBody({ view }: { view: MonitorView }) {
         </span>
         <MonitorProgress view={view} />
       </span>
-      <span className="flex w-20 shrink-0 flex-col items-end gap-0.5 xl:w-24 2xl:w-32">
-        {rate !== null && (
-          <span
-            className="text-xs leading-4 font-semibold whitespace-nowrap text-foreground tabular-nums"
-            data-testid="network-monitor-rate"
-          >
-            {rate}
-          </span>
-        )}
-        <NetworkGraph
-          values={samples.map(itemsOf)}
-          working={working}
-          variant="spark"
-          stepKey={now?.at ?? 0}
-          className={cn('w-full', rate === null ? 'h-8' : 'h-4')}
-          label="Items read per second"
-        />
-      </span>
+      {/* The rate and its line belong to reading: beside any other word they would say a second state */}
+      {working && (
+        <span className="flex w-20 shrink-0 flex-col items-end gap-0.5 xl:w-24 2xl:w-32">
+          {rate !== null && (
+            <span
+              className="text-xs leading-4 font-semibold whitespace-nowrap text-foreground tabular-nums"
+              data-testid="network-monitor-rate"
+            >
+              {rate}
+            </span>
+          )}
+          <NetworkGraph
+            values={samples.map(itemsOf)}
+            working={working}
+            variant="spark"
+            stepKey={now?.at ?? 0}
+            className={cn('w-full', rate === null ? 'h-8' : 'h-4')}
+            label="Items read per second"
+          />
+        </span>
+      )}
     </>
   );
 }

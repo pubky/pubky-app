@@ -47,13 +47,16 @@ export function formatShare(part: number, whole: number): string {
   return share < 1 ? '<1%' : `${Math.round(share)}%`;
 }
 
-export const shortKey = (key: string): string => formatPublicKey({ key, length: 12 });
+/** A key as the app shows one everywhere else, as on a profile: its ends, upper case. */
+export const shortKey = (key: string): string => formatPublicKey({ key }).toUpperCase();
 
 export function hopLabel(hop: number): string {
   if (hop === 0) return 'You';
   if (hop === 1) return 'People you follow';
   if (hop === 2) return 'People they follow';
-  return `${hop} hops out`;
+  // The Reach control's own words for its widest level
+  if (hop === 3) return 'People one step further';
+  return `${hop} steps out`;
 }
 
 export const postsOf = (records: RecordCounts): number => records.posts + records.replies + records.reposts;

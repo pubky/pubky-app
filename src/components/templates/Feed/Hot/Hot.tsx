@@ -60,8 +60,12 @@ export function Hot() {
 
       {/* Trending Posts - hidden via CSS when another tab is active on mobile */}
       <Container overrideDefaults className={cn('flex flex-col gap-2', hidePosts && 'hidden')}>
-        {/* Visually hidden on mobile (kept for assistive tech): the tab menu already names the section */}
-        <Heading level={5} size="lg" className="sr-only font-light text-muted-foreground lg:not-sr-only">
+        {/* Visually hidden on mobile, where the tab menu names the section, unless it says whose posts these are */}
+        <Heading
+          level={5}
+          size="lg"
+          className={cn('font-light text-muted-foreground', !rankings?.tag && 'sr-only lg:not-sr-only')}
+        >
           {rankings?.tag ? 'Trending in your network' : 'Trending posts'}
         </Heading>
         <TimelineFeed variant={TIMELINE_FEED_VARIANT.HOT} />

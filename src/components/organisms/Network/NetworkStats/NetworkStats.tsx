@@ -37,6 +37,7 @@ import { NetworkAdvanced } from '../NetworkAdvanced/NetworkAdvanced';
 import { NetworkCapabilities } from '../NetworkCapabilities/NetworkCapabilities';
 import { NetworkControls } from '../NetworkControls/NetworkControls';
 import { NetworkDepth } from '../NetworkDepth/NetworkDepth';
+import { DEVELOPER_SECTION, NetworkDeveloper } from '../NetworkDeveloper/NetworkDeveloper';
 import { NetworkFeeds } from '../NetworkFeeds/NetworkFeeds';
 import { type NetworkFigure, NetworkFigures } from '../NetworkFigures/NetworkFigures';
 import { NetworkHomeservers } from '../NetworkHomeservers/NetworkHomeservers';
@@ -171,29 +172,32 @@ function Section({
   );
 }
 
+/** The sections for people, then the fold that holds the developer's, as the section row lists them. */
 const SECTIONS: readonly NetworkSection[] = [
   { id: WHAT_WORKS.anchor, label: WHAT_WORKS.navLabel },
   { id: 'overview', label: 'Overview' },
   { id: 'controls', label: 'Controls' },
   { id: 'activity', label: 'Activity' },
   { id: 'missing', label: 'Missing' },
-  { id: 'depth', label: 'Depth' },
-  { id: 'stored', label: 'Stored' },
-  { id: 'people', label: 'People' },
-  { id: 'homeservers', label: 'Homeservers' },
-  { id: 'feeds', label: 'Feeds' },
-  { id: 'on-demand', label: 'On demand' },
-  { id: 'saved-copy', label: 'Saved copy' },
-  { id: 'log', label: 'Log' },
-  { id: 'advanced', label: 'Advanced' },
+  DEVELOPER_SECTION,
 ];
 
-/** The sections only a count of the store can fill, absent from the anchors until it lands. */
-const COUNTED = new Set(['depth', 'stored', 'people', 'homeservers', 'feeds', 'on-demand', 'saved-copy']);
+/** The developer's sections, inside the fold: a link to one opens it. */
+const DEVELOPER_ANCHORS = [
+  'depth',
+  'stored',
+  'people',
+  'homeservers',
+  'feeds',
+  'on-demand',
+  'saved-copy',
+  'log',
+  'advanced',
+] as const;
 
 /**
- * The Network page, the inspector: what this device built of the network and how it is doing, from the headline down
- * to the raw counters, each section reachable by its anchor. Shown only while the local index is a read source.
+ * The Network page: what works, then what this device built of the network and how it is doing, then, in one fold for
+ * developers, the store's counts down to the raw counters, each section reachable by its anchor. Shown only while the local index is a read source.
  */
 export function NetworkStats() {
   const { status, missing, homeservers } = usePageIndex();
@@ -235,7 +239,7 @@ export function NetworkStats() {
   const names = new Map(stats?.persons.map(({ user, name }) => [user, name]) ?? []);
   return (
     <Container overrideDefaults className="flex w-full flex-col gap-6" data-testid="network-stats">
-      <NetworkSectionNav sections={SECTIONS.filter(({ id }) => counted || !COUNTED.has(id))} />
+      <NetworkSectionNav sections={SECTIONS} />
       {whatWorks}
       <Section
         id="overview"
@@ -285,77 +289,81 @@ export function NetworkStats() {
           packetsUnverifiable={status.packetsUnverifiable}
         />
       </Section>
-      {stats !== null && (
-        <>
-          <Section
-            id="depth"
-            icon={Waypoints}
-            title={'Depth'}
-            description={'You, the people you follow, and the people they follow, with their share of what is stored.'}
-          >
-            <NetworkDepth hops={stats.hops} />
-          </Section>
-          <Section id="stored" icon={Database} title={'What is stored'}>
-            <NetworkStored totals={stats.totals} leftover={stats.leftover} />
-          </Section>
-          <Section
-            id="people"
-            icon={UsersRound}
-            title={'People'}
-            description={'Tap a person to open their profile. Sizes are estimates of their stored records.'}
-          >
-            <NetworkPeople persons={stats.persons} />
-          </Section>
-          <Section
-            id="homeservers"
-            icon={Server}
-            title={'Homeservers'}
-            description={`${plural(reached, 'homeserver serves', 'homeservers serve')} your network. This device reads each one directly.`}
-          >
-            <NetworkHomeservers
-              homeservers={stats.homeservers}
-              facts={facts}
-              relays={status.relays}
-              nowMs={countNowMs}
-            />
-          </Section>
-          <Section
-            id="feeds"
-            icon={Newspaper}
-            title={'Feeds'}
-            description={'Posts each feed can show right now, before filters.'}
-          >
-            <NetworkFeeds feeds={stats.feeds} />
-          </Section>
-          <Section
-            id="on-demand"
-            icon={MousePointerClick}
-            title={'On demand'}
-            description={'People and posts outside your network, loaded because you opened them.'}
-          >
-            <NetworkOnDemand kinds={stats.visits.kinds} records={stats.visits.records} />
-          </Section>
-          <Section
-            id="saved-copy"
-            icon={HardDriveUpload}
-            title={'Saved copy'}
-            description={'Kept in your own storage, so your other devices start from it.'}
-          >
-            <NetworkSavedCopy saved={status.savedIndex} nowMs={countNowMs} />
-          </Section>
-        </>
-      )}
-      <Section
-        id="log"
-        icon={ScrollText}
-        title={'Log'}
-        description={'What this tab did, newest first. Copy the diagnostics into a bug report.'}
-      >
-        <NetworkLog entries={entries} />
-      </Section>
-      <Section id="advanced" icon={SlidersHorizontal} title={'Advanced'}>
-        <NetworkAdvanced status={status} />
-      </Section>
+      <NetworkDeveloper anchors={DEVELOPER_ANCHORS}>
+        {stats !== null && (
+          <>
+            <Section
+              id="depth"
+              icon={Waypoints}
+              title={'Depth'}
+              description={
+                'You, the people you follow, and the people they follow, with their share of what is stored.'
+              }
+            >
+              <NetworkDepth hops={stats.hops} />
+            </Section>
+            <Section id="stored" icon={Database} title={'What is stored'}>
+              <NetworkStored totals={stats.totals} leftover={stats.leftover} />
+            </Section>
+            <Section
+              id="people"
+              icon={UsersRound}
+              title={'People'}
+              description={'Tap a person to open their profile. Sizes are estimates of their stored records.'}
+            >
+              <NetworkPeople persons={stats.persons} />
+            </Section>
+            <Section
+              id="homeservers"
+              icon={Server}
+              title={'Homeservers'}
+              description={`${plural(reached, 'homeserver serves', 'homeservers serve')} your network. This device reads each one directly.`}
+            >
+              <NetworkHomeservers
+                homeservers={stats.homeservers}
+                facts={facts}
+                relays={status.relays}
+                nowMs={countNowMs}
+              />
+            </Section>
+            <Section
+              id="feeds"
+              icon={Newspaper}
+              title={'Feeds'}
+              description={'Posts each feed can show right now, before filters.'}
+            >
+              <NetworkFeeds feeds={stats.feeds} />
+            </Section>
+            <Section
+              id="on-demand"
+              icon={MousePointerClick}
+              title={'On demand'}
+              description={'People and posts outside your network, loaded because you opened them.'}
+            >
+              <NetworkOnDemand kinds={stats.visits.kinds} records={stats.visits.records} />
+            </Section>
+            <Section
+              id="saved-copy"
+              icon={HardDriveUpload}
+              title={'Saved copy'}
+              description={'Kept in your own storage, so your other devices start from it.'}
+            >
+              <NetworkSavedCopy saved={status.savedIndex} nowMs={countNowMs} />
+            </Section>
+          </>
+        )}
+        <Section
+          id="log"
+          icon={ScrollText}
+          title={'Log'}
+          description={'What this tab did, newest first. Copy the diagnostics into a bug report.'}
+        >
+          <NetworkLog entries={entries} />
+        </Section>
+        <Section id="advanced" icon={SlidersHorizontal} title={'Advanced'}>
+          <NetworkAdvanced status={status} />
+        </Section>
+      </NetworkDeveloper>
     </Container>
   );
 }

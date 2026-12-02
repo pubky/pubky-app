@@ -90,8 +90,9 @@ describe('NetworkSummary', () => {
     expect(screen.getByTestId('network-summary-stage')).toHaveTextContent(
       'Step 2 of 3: People you follow, 212 of 487 read',
     );
-    // The figure beside the bar is the bar's own: the whole sync's share.
-    expect(screen.getByTestId('network-summary-share')).toHaveTextContent('40%');
+    // The figure beside the bar is the bar's own, labelled as the whole sync's share, so the step's count never reads
+    // as its share
+    expect(screen.getByTestId('network-summary-share')).toHaveTextContent('40% of this sync');
     const bar = within(progress).getByRole('progressbar');
     expect(bar).toHaveAttribute('aria-valuenow', '40');
     expect(bar).toHaveAccessibleName('40% of this sync');
@@ -143,10 +144,11 @@ describe('NetworkSummary', () => {
     expect(screen.getByTestId('network-summary').textContent).not.toMatch(/synced|syncing/i);
   });
 
-  it('says a quiet check runs while up to date, from the reading tab’s work', () => {
+  it('stays up to date while a quiet check runs, with no second state in its sentence or reason', () => {
     summaryOf({ state: 'syncing', progress: PEOPLE_STAGE(1, 9) });
-    expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Up to date, checking now');
-    expect(reason()).toMatch(/^Checking the people you follow/);
+    expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent(/^Up to date/);
+    expect(screen.getByTestId('network-summary-sentence')).not.toHaveTextContent(/checking/i);
+    expect(reason()).toMatch(/^This device holds everything your network published/);
   });
 
   it('says another tab reads, never paused, and shows its sync running', () => {
@@ -187,7 +189,8 @@ describe('NetworkSummary', () => {
     fake.online = false;
     summaryOf({});
     expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Offline');
-    expect(reason()).toBe('This device is offline. You see what is on it.');
+    // The reason adds what comes next, never the sentence again
+    expect(reason()).toBe('New posts load when this device is back online.');
     expect(screen.getByTestId('network-summary-sync')).toBeDisabled();
   });
 
@@ -233,7 +236,8 @@ describe('NetworkSummary', () => {
     fake.missing = ['bob', 'carol', 'dan', 'erin'].map((user) => ({ user }) as MissingUser);
     fake.names = new Map([['bob', 'Bob']]);
     summaryOf({ missingUsers: 4, unresolvedUsers: ['bob', 'carol', 'dan', 'erin'] });
-    expect(screen.getByTestId('network-summary-missing')).toHaveTextContent('Could not read Bob, carol and 2 more.');
+    // A key with no profile on this device reads as the app shows keys everywhere else
+    expect(screen.getByTestId('network-summary-missing')).toHaveTextContent('Could not read Bob, CAROL and 2 more.');
     expect(screen.getByTestId('network-summary-actions')).toHaveClass('grid-cols-3');
   });
 
@@ -241,6 +245,9 @@ describe('NetworkSummary', () => {
     fake.missing = [{ user: 'bob' } as MissingUser];
     summaryOf({ missingUsers: 1, unresolvedUsers: ['bob'] });
     expect(screen.getByTestId('network-summary-retry')).toHaveAccessibleName('Retry 1 person');
+    expect(screen.getByTestId('network-summary-actions-line')).toHaveTextContent(
+      'Sync now reads everyone again. Retry reads only the 1 person who could not be read.',
+    );
     await act(async () => {
       fireEvent.click(screen.getByTestId('network-summary-retry'));
     });

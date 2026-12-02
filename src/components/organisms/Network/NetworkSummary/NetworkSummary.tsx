@@ -90,7 +90,7 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
             <span data-testid="network-summary-stage">{stage === null ? 'Finding your people' : stageLine(stage)}</span>
             {share !== null && (
               <span className="shrink-0 text-foreground tabular-nums" data-testid="network-summary-share">
-                {`${Math.floor(share * 100)}%`}
+                {shareLabel(status, share)}
               </span>
             )}
           </div>
@@ -180,6 +180,11 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
           />
         )}
       </div>
+      {retryable && !status.held && (
+        <p className="-mt-2 text-xs leading-4 text-muted-foreground" data-testid="network-summary-actions-line">
+          {`Sync now reads everyone again. Retry reads only the ${plural(missing.length, 'person', 'people')} who could not be read.`}
+        </p>
+      )}
       <Link
         href={whatWorksHref()}
         onClick={onNavigate}
