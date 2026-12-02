@@ -9,7 +9,7 @@ import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
 import type { IndexState } from '@/libs/indexer';
 import { cn } from '@/libs/utils/utils';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
-import { currentRate, formatRate, itemsOf, recentRate } from '../network.activity';
+import { anyActivity, currentRate, formatRate, itemsOf, recentRate } from '../network.activity';
 import { isWorking, monitorDetail, networkSentence, shareOf, STATE_WORDS, stateOf } from '../network.state';
 import { NetworkGraph } from '../NetworkGraph/NetworkGraph';
 import { NetworkSummary } from '../NetworkSummary/NetworkSummary';
@@ -95,7 +95,8 @@ function MonitorBody({ view, placement }: { view: MonitorView; placement: Networ
           className={cn('w-full', header ? 'h-5' : 'h-3.5')}
           label="Items read per second"
         />
-        {header && (
+        {/* Idle all along the line: no rate, so a quiet monitor says only its word and time */}
+        {header && (working || anyActivity(samples)) && (
           <span
             className="text-[10px] leading-3 font-medium text-muted-foreground tabular-nums"
             data-testid="network-monitor-rate"

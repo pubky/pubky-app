@@ -117,6 +117,7 @@ describe('NetworkMonitor', () => {
     expect(screen.getByTestId('network-monitor-word')).toHaveTextContent('Up to date');
     expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('2 minutes ago');
     expect(screen.queryByTestId('network-monitor-progress')).toBeNull();
+    expect(screen.queryByTestId('network-monitor-rate')).toBeNull();
     expect(monitor()).toBeEnabled();
   });
 
