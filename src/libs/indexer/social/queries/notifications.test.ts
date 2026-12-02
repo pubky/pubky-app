@@ -153,6 +153,7 @@ describe('notifications', () => {
 
     expect(notifications(partial, context, { user_id: ALICE }).coverage).toEqual({
       kind: 'scope',
+      capability: 'notifications',
       note: `events by authors in the scope; follow and tag times estimated from homeserver event order; activity of the scope loaded only partly, the latest start ${since}, estimated: an older item may still join between those served`,
     });
     expect(notifications(view, context, { user_id: ALICE }).coverage.note).toBe(

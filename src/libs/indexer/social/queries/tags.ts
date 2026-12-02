@@ -55,6 +55,7 @@ export function hotTags(view: SocialView, context: QueryContext, params: HotTags
     .sort((a, b) => b.tagged_count - a.tagged_count || compareText(a.label, b.label));
   return scoped(
     page(hot, skip, limit),
+    'rankings',
     noteOf('ranked inside the scope', frame === null ? null : 'tag times estimated from homeserver event order'),
   );
 }

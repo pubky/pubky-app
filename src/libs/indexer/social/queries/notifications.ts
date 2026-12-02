@@ -116,7 +116,8 @@ export function notifications(
 ): Answer<NotificationJson[]> {
   const query = 'user/notifications';
   if (context.seed === null || params.user_id !== context.seed) {
-    throw new UnavailableQueryError(query, "only the seed's notifications are local");
+    const capability = context.seed === null ? 'visitor.network' : 'unserved';
+    throw new UnavailableQueryError(query, capability, "only the seed's notifications are local");
   }
   const skip = skipOf(query, params.skip);
   const limit = limitOf(query, params.limit, { fallback: 20, max: 100 });
@@ -126,6 +127,7 @@ export function notifications(
   );
   return scoped(
     page(listed, skip, limit),
+    'notifications',
     noteOf(
       'events by authors in the scope; follow and tag times estimated from homeserver event order',
       scopeMergeNote(view),

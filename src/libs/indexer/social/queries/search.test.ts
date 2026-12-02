@@ -98,7 +98,11 @@ describe('post text search', () => {
     const answer = postsByContent(view, { q: 'welcome' });
 
     expect(answer.data).toEqual([{ post_key: keyOf(BRAN, b1), score: T0 + 2 * MINUTE_MS }]);
-    expect(answer.coverage).toEqual({ kind: 'scope', note: 'searches the posts this device holds' });
+    expect(answer.coverage).toEqual({
+      kind: 'scope',
+      capability: 'search.posts',
+      note: 'searches the posts this device holds',
+    });
   });
 
   it('reads an article’s title and its newest version', () => {

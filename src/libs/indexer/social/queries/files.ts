@@ -49,5 +49,5 @@ export function filesByIds(view: SocialView, { uris }: FilesByIdsParams): Answer
     more.push({ kind: 'file', author: at.author, path: at.path });
     return [];
   });
-  return more.length === 0 ? exact(files) : withMore(scoped(files, 'not loaded yet'), more);
+  return more.length === 0 ? exact(files) : withMore(scoped(files, 'files', 'not loaded yet'), more);
 }

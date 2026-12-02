@@ -178,7 +178,8 @@ started and the requests out now (`activity`); `diagnostics` is all of it as JSO
 `@/libs/indexer/social`: `createSocialIndexer` (`SocialIndexer`: the runtime's calls except `ensureLeaf`, plus `view`,
 `request` for a nexus `/v1` request answered locally, rankings and post text search over the network included
 (`search.ts`), `ready`, `whenSynced`, `ensurePost`, `ensureProfile`, `ensureFile`, `stats`, `diagnostics`), the query
-errors `InvalidQueryError` and `UnavailableQueryError`, `SOCIAL_ACTIVITY`, `createSocialDomain`, `buildSocialView`,
+errors `InvalidQueryError` and `UnavailableQueryError`, the feature table `CAPABILITIES` (`capabilityFor`; every
+unavailable error and every scoped answer names one of its ids), `SOCIAL_ACTIVITY`, `createSocialDomain`, `buildSocialView`,
 `postKnownAbsent` (a post proven gone), their types (`social/index.ts`), `SocialStats` with who one more hop adds.
 `@/libs/indexer/social/legacy`: `legacySocialTree` (pass as `legacyTree` to read the tree every account wrote
 before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.

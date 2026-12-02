@@ -1,11 +1,11 @@
+import type { CapabilityId } from '../capabilities';
+
 /**
  * How far an answer can be trusted. `exact`: a global index would say the same. `scope`: correct for what the
- * crawled scope saw, which is all a reverse edge, a count or a ranking can be from here.
+ * crawled scope saw, which is all a reverse edge, a count or a ranking can be from here; `capability` names the
+ * feature that is bounded so.
  */
-export interface Coverage {
-  kind: 'exact' | 'scope';
-  note?: string;
-}
+export type Coverage = { kind: 'exact'; note?: string } | { kind: 'scope'; capability: CapabilityId; note?: string };
 
 /**
  * What the caller can load to extend an answer and ask again: an author's older activity, one post, one user's
@@ -39,9 +39,9 @@ export const exact = <T>(data: T, note?: string): Answer<T> => ({
   coverage: note === undefined ? { kind: 'exact' } : { kind: 'exact', note },
 });
 
-export const scoped = <T>(data: T, note?: string): Answer<T> => ({
+export const scoped = <T>(data: T, capability: CapabilityId, note?: string): Answer<T> => ({
   data,
-  coverage: note === undefined ? { kind: 'scope' } : { kind: 'scope', note },
+  coverage: note === undefined ? { kind: 'scope', capability } : { kind: 'scope', capability, note },
 });
 
 /** The answer with the hints attached, unchanged when there are none. */

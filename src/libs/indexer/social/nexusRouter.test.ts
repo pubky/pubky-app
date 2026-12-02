@@ -374,7 +374,7 @@ describe('nexus router: file details', () => {
     expect(await files({ uris: [`pubky://${BRAN}${path}`, 'not a uri'] })).toEqual({
       status: 200,
       json: [],
-      coverage: { kind: 'scope', note: 'not loaded yet' },
+      coverage: { kind: 'scope', capability: 'files', note: 'not loaded yet' },
       more: [{ kind: 'file', author: BRAN, path }],
     });
     expect(await files({ uris: [] })).toEqual({ status: 200, json: [], coverage: { kind: 'exact' } });
@@ -415,7 +415,7 @@ describe('nexus router: not found', () => {
   it('answers 404 with what to load for a post or user that may only be unloaded', async () => {
     expect(await get('post/stranger/0000000000000')).toMatchObject({
       status: 404,
-      coverage: { kind: 'scope' },
+      coverage: { kind: 'scope', capability: 'outside.on_demand' },
       more: [{ kind: 'post', author: 'stranger', postId: '0000000000000' }],
     });
     expect(await get('user/stranger/details')).toMatchObject({

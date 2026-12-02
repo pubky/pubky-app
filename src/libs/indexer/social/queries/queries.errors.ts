@@ -1,15 +1,19 @@
 import { IndexerError } from '../../indexer.errors';
+import type { CapabilityId } from '../capabilities';
 import type { MoreHint } from './queries.types';
 
 /** What the local index cannot answer: a query that needs a global index or a user outside the scope. */
 export class UnavailableQueryError extends IndexerError {
   readonly code = 'indexer.query.unavailable';
   readonly query: string;
+  /** The feature the app cannot offer here. */
+  readonly capability: CapabilityId;
 
-  constructor(query: string, reason: string) {
+  constructor(query: string, capability: CapabilityId, reason: string) {
     super(`${query} is unavailable locally: ${reason}`);
     this.name = 'UnavailableQueryError';
     this.query = query;
+    this.capability = capability;
   }
 }
 

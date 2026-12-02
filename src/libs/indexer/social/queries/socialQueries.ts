@@ -109,7 +109,7 @@ export function createSocialQueries(view: SocialView, context: QueryContext): So
     <P, T>(query: string, answer: (params: P) => Answer<T>, applies: (params: P) => boolean = () => true) =>
     (params: P): Answer<T> => {
       if (context.seed === null && applies(params)) {
-        throw new UnavailableQueryError(query, 'no scope is crawled without a signed-in user');
+        throw new UnavailableQueryError(query, 'visitor.network', 'no scope is crawled without a signed-in user');
       }
       return answer(params);
     };

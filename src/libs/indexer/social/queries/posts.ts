@@ -67,7 +67,7 @@ export function postsByIds(view: SocialView, { post_ids, viewer_id }: PostsByIds
     more.push(...hintsOf([postHint(view, ref.author, ref.postId)]));
     return [];
   });
-  return withMore(scoped(posts, 'posts outside the scope are left out'), more);
+  return withMore(scoped(posts, 'outside.on_demand', 'posts outside the scope are left out'), more);
 }
 
 /** The hint that loads what a reply or repost points at, when the view lacks it. */
@@ -81,7 +81,7 @@ export function postView(view: SocialView, params: PostViewParams): Answer<PostV
   const post = postOrNotFound(view, query, params.author_id, params.post_id);
   const tagPage = tagPageOf(query, params);
   const more = hintsOf([threadHint(view, post.data.parent), threadHint(view, post.data.embed)]);
-  return withMore(scoped(postViewJson(view, post, params.viewer_id, tagPage)), more);
+  return withMore(scoped(postViewJson(view, post, params.viewer_id, tagPage), 'counts'), more);
 }
 
 /** The post's own fields, as its author wrote them. */
@@ -92,7 +92,10 @@ export function postDetails(view: SocialView, { author_id, post_id }: PostRef): 
 export function postTags(view: SocialView, params: PostTagsParams): Answer<TagDetailsJson[]> {
   const { author_id, post_id, viewer_id } = params;
   const groups = view.tagsOnPost(author_id, post_id);
-  return scoped(tagDetailsJson(groups, postUri(author_id, post_id), viewer_id, tagPageOf('post/tags', params)));
+  return scoped(
+    tagDetailsJson(groups, postUri(author_id, post_id), viewer_id, tagPageOf('post/tags', params)),
+    'counts',
+  );
 }
 
 export function postTaggers(view: SocialView, params: PostTaggersParams): Answer<TaggersJson> {
@@ -103,8 +106,11 @@ export function postTaggers(view: SocialView, params: PostTaggersParams): Answer
   const skip = skipOf(query, params.skip);
   const limit = limitOf(query, params.limit, { fallback: 40, max: 100 });
   const taggers = view.tagsOnPost(author_id, post_id).find((group) => group.label === label)?.taggers ?? [];
-  return scoped({
-    users: taggers.slice(skip, skip + limit),
-    tag_uri: viewerTagUri(viewer_id, taggers, postUri(author_id, post_id), label),
-  });
+  return scoped(
+    {
+      users: taggers.slice(skip, skip + limit),
+      tag_uri: viewerTagUri(viewer_id, taggers, postUri(author_id, post_id), label),
+    },
+    'counts',
+  );
 }

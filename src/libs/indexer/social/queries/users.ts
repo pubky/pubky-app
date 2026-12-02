@@ -93,7 +93,8 @@ export function userDetails(view: SocialView, { user_id }: UserRef): Answer<User
  * tags received are what the scope saw.
  */
 export function userCounts(view: SocialView, { user_id }: UserRef): Answer<UserCountsJson> {
-  if (!isCrawled(view, user_id)) throw new UnavailableQueryError('user/counts', `${user_id} is not loaded`);
+  if (!isCrawled(view, user_id))
+    throw new UnavailableQueryError('user/counts', 'outside.graph', `${user_id} is not loaded`);
   const activity = view.historyOf(user_id);
   const graph = view.historyOf(user_id, 'graph');
   const note = noteOf(
@@ -103,12 +104,15 @@ export function userCounts(view: SocialView, { user_id }: UserRef): Answer<UserC
     graph.complete ? null : `following counts follows since ${isoOf(graph.sinceMs)}, estimated`,
   );
   const more: MoreHint[] = activity.complete ? [] : [{ kind: 'backfill', author: user_id }];
-  return withMore(scoped(userCountsJson(view, user_id), note), more);
+  return withMore(scoped(userCountsJson(view, user_id), 'counts', note), more);
 }
 
 export function userTags(view: SocialView, params: UserTagsParams): Answer<TagDetailsJson[]> {
   const { user_id, viewer_id } = params;
-  return scoped(tagDetailsJson(view.tagsOnUser(user_id), userUri(user_id), viewer_id, tagPageOf('user/tags', params)));
+  return scoped(
+    tagDetailsJson(view.tagsOnUser(user_id), userUri(user_id), viewer_id, tagPageOf('user/tags', params)),
+    'counts',
+  );
 }
 
 export function userTaggers(view: SocialView, params: UserTaggersParams): Answer<TaggersJson> {
@@ -119,10 +123,10 @@ export function userTaggers(view: SocialView, params: UserTaggersParams): Answer
   const skip = skipOf(query, params.skip);
   const limit = limitOf(query, params.limit, { fallback: 40, max: 100 });
   const taggers = view.tagsOnUser(user_id).find((group) => group.label === label)?.taggers ?? [];
-  return scoped({
-    users: taggers.slice(skip, skip + limit),
-    tag_uri: viewerTagUri(viewer_id, taggers, userUri(user_id), label),
-  });
+  return scoped(
+    { users: taggers.slice(skip, skip + limit), tag_uri: viewerTagUri(viewer_id, taggers, userUri(user_id), label) },
+    'counts',
+  );
 }
 
 /** The listed users with a profile in the view, in the order asked; those that may only be unloaded are in `more`. */
@@ -130,7 +134,10 @@ export function usersByIds(view: SocialView, { user_ids, viewer_id }: UsersByIds
   if (user_ids.length > 100) throw new InvalidQueryError('stream/users/by_ids', 'user_ids', 'takes at most 100 ids');
   const users = user_ids.flatMap((user) => userViewJson(view, user, viewer_id) ?? []);
   const more = hintsOf(user_ids.filter((user) => view.profile(user) === null).map((user) => userHint(view, user)));
-  return withMore(scoped(users, `users without a profile in the scope are left out; ${INDEXED_AT_NOTE}`), more);
+  return withMore(
+    scoped(users, 'outside.on_demand', `users without a profile in the scope are left out; ${INDEXED_AT_NOTE}`),
+    more,
+  );
 }
 
 const USER_STREAM_SOURCES = [
@@ -250,7 +257,8 @@ export function userStreamIds(view: SocialView, context: QueryContext, params: U
   };
   const anchored = (): string => {
     const user = userOf();
-    if (!isCrawled(view, user)) throw new UnavailableQueryError(query, `source=${source} for a user not loaded`);
+    if (!isCrawled(view, user))
+      throw new UnavailableQueryError(query, 'outside.graph', `source=${source} for a user not loaded`);
     return user;
   };
 
@@ -258,29 +266,30 @@ export function userStreamIds(view: SocialView, context: QueryContext, params: U
     case 'following':
       return exact(pageOf(view.following(anchored())));
     case 'followers':
-      return scoped(pageOf(view.followers(userOf())));
+      return scoped(pageOf(view.followers(userOf())), 'followers');
     case 'friends':
-      return scoped(pageOf(view.friends(anchored())));
+      return scoped(pageOf(view.friends(anchored())), 'followers');
     case 'most_followed':
-      return scoped(pageOf(byFollowers(view, view.authors)));
+      return scoped(pageOf(byFollowers(view, view.authors)), 'rankings');
     case 'influencers': {
       const frame = windowOf(oneOf(query, 'timeframe', TIMEFRAMES, params.timeframe, 'all_time'), context.now());
       const reach = params.reach === undefined ? null : oneOf(query, 'reach', REACHES, params.reach, 'wot');
       const within = reach === null || params.user_id === undefined ? null : reachOf(view, params.user_id, reach);
       return scoped(
         pageOf(byInfluence(view, within ?? view.authors, frame, within !== null)),
+        'rankings',
         noteOf('ranked inside the scope', frame === null ? null : 'tag and follow times estimated'),
       );
     }
     case 'recommended':
-      return scoped(pageOf(recommendedFor(view, anchored())));
+      return scoped(pageOf(recommendedFor(view, anchored())), 'rankings');
     case 'starter_pack': {
       const labels = labelsOf(query, 'tags', params.tags);
       if (labels === null) throw new InvalidQueryError(query, 'tags', `source=${source} requires it`);
-      return scoped(pageOf(starterPackFor(view, labels, params.user_id)), 'ranked inside the scope');
+      return scoped(pageOf(starterPackFor(view, labels, params.user_id)), 'suggestions', 'ranked inside the scope');
     }
     case 'post_replies':
-      throw new UnavailableQueryError(query, `source=${source} needs a global index`);
+      throw new UnavailableQueryError(query, 'unserved', `source=${source} needs a global index`);
   }
 }
 

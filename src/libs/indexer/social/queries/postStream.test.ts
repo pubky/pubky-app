@@ -258,6 +258,7 @@ describe('postStreamKeys over a partly loaded history', () => {
     expect(answer.data.post_keys).toEqual([key(ALICE, article)]);
     expect(answer.coverage).toEqual({
       kind: 'scope',
+      capability: 'feed.older',
       note: `activity loaded only partly, estimated: ${ALICE} since ${iso(3)}; served only above ${iso(3)}`,
     });
     expect(answer.more).toEqual([{ kind: 'backfill', author: ALICE }]);
@@ -278,11 +279,13 @@ describe('postStreamKeys over a partly loaded history', () => {
     expect(answer.data.post_keys).toEqual([key(BRAN, b1)]);
     expect(answer.coverage).toEqual({
       kind: 'scope',
+      capability: 'replies',
       note: `activity of the scope loaded only partly, the latest start ${isoOf(partial.historyOf(CLEO).sinceMs)}, estimated: an older item may still join between those served`,
     });
     expect(answer.more).toBeUndefined();
     expect(postStreamKeys(view, { source: 'post_replies', author_id: ALICE, post_id: a1.id }).coverage).toEqual({
       kind: 'scope',
+      capability: 'replies',
     });
   });
 
@@ -329,6 +332,7 @@ describe('postStreamKeys over a partly loaded history', () => {
     expect(answer.data.post_keys).toContain(key(BRAN, repost));
     expect(answer.coverage).toEqual({
       kind: 'scope',
+      capability: 'feed.older',
       note: `activity loaded only partly, estimated: ${CLEO} since ${isoOf(held.historyOf(CLEO).sinceMs)}, not loading further`,
     });
     expect(answer.more).toEqual([{ kind: 'backfill', author: CLEO }]);

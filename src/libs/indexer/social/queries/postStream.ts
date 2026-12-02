@@ -1,5 +1,6 @@
 import { postKinds } from 'pubky-social-specs';
 import { DEFAULT_CRAWLER_OPTIONS } from '../../crawler.types';
+import type { CapabilityId } from '../capabilities';
 import type { SocialPost, SocialView } from '../social.view';
 import { isCrawled, webOfTrust } from './graph';
 import { latestStart, partlyLoaded, scopeMergeNote } from './loaded';
@@ -25,6 +26,21 @@ const POST_STREAM_SOURCES = [
   'wot_domain',
 ] as const;
 export type PostStreamSource = (typeof POST_STREAM_SOURCES)[number];
+
+/** The feature each source serves, which its scoped answers and its refusals name. */
+const SOURCE_CAPABILITY: Record<PostStreamSource, CapabilityId> = {
+  all: 'feed.all',
+  following: 'feed.following',
+  followers: 'followers',
+  friends: 'feed.friends',
+  author: 'counts',
+  author_replies: 'counts',
+  post_replies: 'replies',
+  post_collections: 'collections',
+  wot: 'feed.wot',
+  wot_domain: 'feed.tagged_as',
+  collection: 'collections',
+};
 
 const SORTINGS = ['timeline', 'total_engagement'] as const;
 const ORDERS = ['descending', 'ascending'] as const;
@@ -88,8 +104,10 @@ function required(value: string | undefined, name: string, source: string): stri
   return value;
 }
 
-function requireCrawled(view: SocialView, user: string, source: string): void {
-  if (!isCrawled(view, user)) throw new UnavailableQueryError(QUERY, `source=${source} for a user not loaded`);
+function requireCrawled(view: SocialView, user: string, source: PostStreamSource): void {
+  if (!isCrawled(view, user)) {
+    throw new UnavailableQueryError(QUERY, SOURCE_CAPABILITY[source], `source=${source} for a user not loaded`);
+  }
 }
 
 const isRoot = (post: SocialPost) => post.data.parent === null;
@@ -161,7 +179,11 @@ function candidatesOf(
       }
       // Only the crawled hops are read whole: a deeper reach would stream a part as if it were all of it.
       if (depth > hops)
-        throw new UnavailableQueryError(QUERY, `source=wot at depth ${depth} reaches past the crawled hops`);
+        throw new UnavailableQueryError(
+          QUERY,
+          'feed.wot',
+          `source=wot at depth ${depth} reaches past the crawled hops`,
+        );
       requireCrawled(view, observer, source);
       return { posts: rootPostsBy(view, webOfTrust(view, observer, depth), observer), exact: false, streamed: [] };
     }
@@ -174,7 +196,11 @@ function candidatesOf(
         throw new InvalidQueryError(QUERY, 'depth', 'must be 0 to 3');
       }
       if (depth > hops) {
-        throw new UnavailableQueryError(QUERY, `source=wot_domain at depth ${depth} reaches past the crawled hops`);
+        throw new UnavailableQueryError(
+          QUERY,
+          'feed.tagged_as',
+          `source=wot_domain at depth ${depth} reaches past the crawled hops`,
+        );
       }
       requireCrawled(view, observer, source);
       // Every tagger within the hops is read, so who they tagged is known; the posts are those the view holds.
@@ -265,9 +291,10 @@ export function postStreamKeys(
     const author = required(params.author_id, 'author_id', source);
     // A post loaded alone says nothing of the rest of its author's stream.
     if (!isCrawled(view, author)) {
-      return withMore(scoped({ post_keys: [], last_post_score: null }, `the posts of ${author} are not loaded`), [
-        { kind: 'user', user: author },
-      ]);
+      return withMore(
+        scoped({ post_keys: [], last_post_score: null }, 'outside.on_demand', `the posts of ${author} are not loaded`),
+        [{ kind: 'user', user: author }],
+      );
     }
   }
   const candidates = candidatesOf(view, source, params, hops);
@@ -312,7 +339,7 @@ export function postStreamKeys(
     if (candidates.exact && sorting === 'timeline' && tags === null) return exact(data);
     // A source over the scope's authors, rather than named ones, says how far its time order is complete.
     const merged = sorting === 'timeline' && candidates.streamed.length === 0 ? scopeMergeNote(view) : null;
-    return scoped(data, merged ?? undefined);
+    return scoped(data, SOURCE_CAPABILITY[source], merged ?? undefined);
   }
   // The oldest creation time a post may have and still land in this page: a full newest-first page ends at its last
   // post, which lies above every loaded start, any other page at `end`. Engagement scores say nothing of age, so any
@@ -330,5 +357,5 @@ export function postStreamKeys(
     .map(({ author, sinceMs, held }) => `${author} since ${isoOf(sinceMs)}${held ? ', not loading further' : ''}`)
     .join(', ');
   const served = boundMs === null ? '' : `; served only above ${isoOf(boundMs)}`;
-  return withMore(scoped(data, `activity loaded only partly, estimated: ${loaded}${served}`), more);
+  return withMore(scoped(data, 'feed.older', `activity loaded only partly, estimated: ${loaded}${served}`), more);
 }

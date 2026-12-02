@@ -44,7 +44,9 @@ function responseOf(answer: () => Answer<unknown>): NexusResponse {
     return more === undefined ? { status: 200, json: data, coverage } : { status: 200, json: data, coverage, more };
   } catch (error) {
     if (!(error instanceof NotFoundQueryError)) throw error;
-    const coverage: Coverage = error.known ? { kind: 'exact' } : { kind: 'scope', note: 'not loaded yet' };
+    const coverage: Coverage = error.known
+      ? { kind: 'exact' }
+      : { kind: 'scope', capability: 'outside.on_demand', note: 'not loaded yet' };
     const json = { error: error.message };
     return error.more.length === 0
       ? { status: 404, json, coverage }
@@ -370,7 +372,7 @@ function routesOf(queries: SocialQueries): Route[] {
 function routeSegments(url: string): { version: string; segments: string[] } {
   const all = new URL(url, 'http://local.invalid').pathname.split('/').filter((segment) => segment !== '');
   const at = all.findIndex((segment) => VERSION_SEGMENT.test(segment));
-  if (at === -1) throw new UnavailableQueryError(url, 'no API version in the path');
+  if (at === -1) throw new UnavailableQueryError(url, 'unserved', 'no API version in the path');
   const segments = all.slice(at + 1).map((segment) => {
     try {
       return decodeURIComponent(segment);
@@ -408,7 +410,11 @@ export function createNexusRouter(queries: SocialQueries): NexusRouter {
           route.answer({ path, query: queryReader(route.path, search), body: () => bodyReader(route.path, body) }),
         );
       }
-      throw new UnavailableQueryError(`${method} ${version}/${segments.join('/')}`, 'no such route is served locally');
+      throw new UnavailableQueryError(
+        `${method} ${version}/${segments.join('/')}`,
+        'unserved',
+        'no such route is served locally',
+      );
     },
   };
 }

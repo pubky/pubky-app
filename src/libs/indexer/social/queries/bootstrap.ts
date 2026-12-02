@@ -76,6 +76,7 @@ export function bootstrap(
   const indexed = known && context.complete !== false;
   return scoped(
     { users, posts, ids: { stream, influencers, recommended, hot_tags: hot }, indexed, notifications: notified },
+    'rankings',
     'notification and indexed_at times estimated from homeserver event order',
   );
 }

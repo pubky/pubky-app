@@ -38,7 +38,7 @@ export function usersByName(view: SocialView, params: PrefixSearchParams): Answe
     .filter(({ name }) => name.startsWith(prefix))
     .sort((a, b) => compareText(a.name, b.name) || compareText(a.user, b.user))
     .map(({ user }) => user);
-  return scoped(page(matches, skip, limit));
+  return scoped(page(matches, skip, limit), 'search.people');
 }
 
 /** Whether the text has the form of a whole public key, which names one user whatever the scope. */
@@ -59,9 +59,9 @@ export function usersById(view: SocialView, params: PrefixSearchParams): Answer<
   const matches = profiled(view)
     .filter((user) => user.startsWith(prefix))
     .sort(compareText);
-  if (!isWholeKey(prefix) || matches.includes(prefix)) return scoped(page(matches, skip, limit));
-  if (view.profile(prefix) !== null) return scoped(page([prefix], skip, limit));
-  return withMore(scoped([]), hintsOf([userHint(view, prefix)]));
+  if (!isWholeKey(prefix) || matches.includes(prefix)) return scoped(page(matches, skip, limit), 'search.people');
+  if (view.profile(prefix) !== null) return scoped(page([prefix], skip, limit), 'search.people');
+  return withMore(scoped([], 'outside.on_demand'), hintsOf([userHint(view, prefix)]));
 }
 
 /** Users tagged with any of the labels, scored by their taggers summed over the labels, highest first, then by id. */
@@ -95,7 +95,7 @@ export function usersByTags(view: SocialView, params: UsersByTagsParams): Answer
     }))
     .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score || compareText(a.user_id, b.user_id));
-  return scoped(page(scores, skip, limit));
+  return scoped(page(scores, skip, limit), 'search.people');
 }
 
 /** Labels on posts and users that start with the folded prefix, in lexicographic order. */
@@ -111,7 +111,7 @@ export function tagsByPrefix(view: SocialView, params: PrefixSearchParams): Answ
       if (tag.target.kind !== 'other' && tag.label.startsWith(prefix)) labels.add(tag.label);
     }
   }
-  return scoped(page([...labels].sort(compareText), skip, limit));
+  return scoped(page([...labels].sort(compareText), skip, limit), 'search.tags');
 }
 
 export interface ContentSearchParams {
@@ -194,5 +194,5 @@ export function postsByContent(view: SocialView, params: ContentSearchParams): A
   const sorted = hits
     .map((post) => ({ post_key: postKeyOf(post.author, post.postId), score: post.createdAtMs }))
     .sort((a, b) => b.score - a.score || compareText(a.post_key, b.post_key));
-  return scoped(page(sorted, skip, limit), 'searches the posts this device holds');
+  return scoped(page(sorted, skip, limit), 'search.posts', 'searches the posts this device holds');
 }
