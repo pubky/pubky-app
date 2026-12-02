@@ -1,8 +1,9 @@
+import { db } from '@/database/franky/franky';
 import { DatabaseErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { ModerationModel } from '@/models/moderation/moderation';
-import type { ModerationModelSchema, ModerationType } from '@/models/moderation/moderation.schema';
+import { type ModerationModelSchema, ModerationType } from '@/models/moderation/moderation.schema';
 
 export class LocalModerationService {
   private constructor() {}
@@ -21,6 +22,63 @@ export class LocalModerationService {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to unblur item', {
         service: ErrorService.Local,
         operation: 'setUnBlur',
+        context: { id },
+        cause: error,
+      });
+    }
+  }
+
+  /**
+   * Keeps a resource's record in step with its tags as last read: one is written (blurred) when the
+   * moderator's tag is on it and none exists, so a reveal the viewer made earlier (`is_blurred: false`)
+   * stays; the resource's record is removed once its tags no longer carry the tag. A record of another
+   * type under the same id is never touched.
+   */
+  static async syncResource(id: string, isModerated: boolean): Promise<void> {
+    try {
+      // Read and write in one transaction, so two cards of the same resource never both write.
+      await db.transaction('rw', [ModerationModel.table], async () => {
+        const record = await ModerationModel.findById(id);
+        if (isModerated && !record) {
+          await ModerationModel.create({ id, type: ModerationType.RESOURCE, is_blurred: true, created_at: Date.now() });
+        } else if (!isModerated && record?.type === ModerationType.RESOURCE) {
+          await ModerationModel.deleteById(id);
+        }
+      });
+    } catch (error) {
+      throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to sync resource moderation', {
+        service: ErrorService.Local,
+        operation: 'syncResource',
+        context: { id, isModerated },
+        cause: error,
+      });
+    }
+  }
+
+  /**
+   * The viewer's reveal of a resource: its record keeps `is_blurred: false`, written when there is none
+   * yet (a tap before the tags' answer was stored), so the next sync keeps it revealed. A record of
+   * another type under the same id is only un-blurred.
+   */
+  static async revealResource(id: string): Promise<void> {
+    try {
+      await db.transaction('rw', [ModerationModel.table], async () => {
+        const record = await ModerationModel.findById(id);
+        if (record) {
+          await ModerationModel.update(id, { is_blurred: false });
+        } else {
+          await ModerationModel.create({
+            id,
+            type: ModerationType.RESOURCE,
+            is_blurred: false,
+            created_at: Date.now(),
+          });
+        }
+      });
+    } catch (error) {
+      throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to reveal resource', {
+        service: ErrorService.Local,
+        operation: 'revealResource',
         context: { id },
         cause: error,
       });

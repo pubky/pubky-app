@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   card: vi.fn(),
   files: vi.fn(),
   push: vi.fn(),
+  tags: vi.fn(),
   userDetails: { name: 'Sandbox 01', image: null } as { name: string; image: null } | undefined,
 }));
 
@@ -21,6 +22,8 @@ vi.mock('@/hooks/useUserDetails/useUserDetails', () => ({
   useUserDetails: () => ({ userDetails: mocks.userDetails, isLoading: false }),
 }));
 vi.mock('@/hooks/useAvatarUrl/useAvatarUrl', () => ({ useAvatarUrl: () => undefined }));
+// The file's tags, as its footer reads them (`useResourceModeration`'s input): read, none moderated.
+vi.mock('@/hooks/useResourceTags/useResourceTags', () => ({ useResourceTags: mocks.tags }));
 // On screen (jsdom has no layout).
 vi.mock('@/hooks/useViewportObserver/useViewportObserver', () => ({
   useViewportObserver: () => ({ ref: () => {}, isVisible: true }),
@@ -92,6 +95,8 @@ describe('ResourceItem, a pubky.app object', () => {
     mocks.card.mockReturnValue({ data: null, isLoading: false, isError: false });
     mocks.files.mockReset();
     mocks.push.mockReset();
+    mocks.tags.mockReset();
+    mocks.tags.mockReturnValue({ tags: [], isLoading: false, isError: false });
     mocks.userDetails = { name: 'Sandbox 01', image: null };
     useAuthStore.setState({ currentUserPubky: null });
   });
@@ -278,6 +283,7 @@ describe('ResourceItem, a pubky.app object', () => {
 
 describe('ResourceFileCard, large', () => {
   beforeEach(() => {
+    mocks.tags.mockReturnValue({ tags: [], isLoading: false, isError: false });
     mocks.userDetails = { name: 'Sandbox 01', image: null };
   });
 

@@ -9,6 +9,8 @@ import { ModerationApplication } from './moderation';
 vi.mock('@/services/local/moderation/moderation', () => ({
   LocalModerationService: {
     setUnBlur: vi.fn(),
+    syncResource: vi.fn(),
+    revealResource: vi.fn(),
     getModerationRecords: vi.fn(),
     getModerationRecord: vi.fn(),
   },
@@ -27,6 +29,26 @@ describe('ModerationApplication', () => {
       await ModerationApplication.setUnBlur(id);
 
       expect(spy).toHaveBeenCalledWith(id);
+    });
+  });
+
+  describe('syncResource', () => {
+    it('should delegate to LocalModerationService', async () => {
+      const spy = vi.spyOn(LocalModerationService, 'syncResource').mockResolvedValue(undefined);
+
+      await ModerationApplication.syncResource('https://example.com/a.jpg', true);
+
+      expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg', true);
+    });
+  });
+
+  describe('revealResource', () => {
+    it('should delegate to LocalModerationService', async () => {
+      const spy = vi.spyOn(LocalModerationService, 'revealResource').mockResolvedValue(undefined);
+
+      await ModerationApplication.revealResource('https://example.com/a.jpg');
+
+      expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg');
     });
   });
 

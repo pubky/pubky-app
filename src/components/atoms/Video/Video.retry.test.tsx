@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Container } from '@/atoms/Container/Container';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { Video } from './Video';
 
@@ -60,6 +61,26 @@ describe('Video - initial load recovery', () => {
     expect(onError).not.toHaveBeenCalled();
     advance(10_000);
     expect(video.load).toHaveBeenCalledOnce();
+  });
+
+  it('lets only the final error reach the elements around the player', () => {
+    const onAround = vi.fn();
+    render(
+      <Container onError={onAround}>
+        <Video src="/video.mp4" />
+      </Container>,
+    );
+    const video = screen.getByTestId('video') as HTMLVideoElement;
+    failVideo(video);
+    expect(onAround).not.toHaveBeenCalled();
+    setVisible(true);
+    advance(1_000);
+    failVideo(video);
+    setVisible(true);
+    advance(2_000);
+    expect(onAround).not.toHaveBeenCalled();
+    failVideo(video);
+    expect(onAround).toHaveBeenCalledOnce();
   });
 
   it('bounds retries with backoff and forwards the final error to the caller', () => {

@@ -16,6 +16,21 @@ export class ModerationApplication {
   }
 
   /**
+   * Keeps a resource's moderation record in step with its tags as last read (`LocalModerationService.syncResource`).
+   */
+  static async syncResource(uri: string, isModerated: boolean): Promise<void> {
+    return LocalModerationService.syncResource(uri, isModerated);
+  }
+
+  /**
+   * The viewer's reveal of a resource, kept also before its record was first written
+   * (`LocalModerationService.revealResource`).
+   */
+  static async revealResource(uri: string): Promise<void> {
+    return LocalModerationService.revealResource(uri);
+  }
+
+  /**
    * Enriches items with moderation status.
    * Generic method that works for both posts and users.
    */

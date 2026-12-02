@@ -210,4 +210,77 @@ describe('LocalModerationService', () => {
       expect(results[0].id).toBe('author:post1');
     });
   });
+
+  describe('syncResource', () => {
+    const uri = 'pubky://owner/pub/social/v1/files/FILE1.png';
+
+    it('should write a blurred resource record when moderated and none exists', async () => {
+      await LocalModerationService.syncResource(uri, true);
+
+      const record = await ModerationModel.table.get(uri);
+      expect(record).toMatchObject({ id: uri, type: ModerationType.RESOURCE, is_blurred: true });
+    });
+
+    it('should keep the viewer reveal of an existing record', async () => {
+      await LocalModerationService.syncResource(uri, true);
+      await LocalModerationService.setUnBlur(uri);
+
+      await LocalModerationService.syncResource(uri, true);
+
+      const record = await ModerationModel.table.get(uri);
+      expect(record!.is_blurred).toBe(false);
+    });
+
+    it('should remove the resource record once its tags no longer carry the moderator tag', async () => {
+      await LocalModerationService.syncResource(uri, true);
+
+      await LocalModerationService.syncResource(uri, false);
+
+      expect(await ModerationModel.table.get(uri)).toBeUndefined();
+    });
+
+    it('should never remove a record of another type under the same id', async () => {
+      await ModerationModel.upsert({ id: 'author:post1', type: ModerationType.POST, is_blurred: true, created_at: 1 });
+
+      await LocalModerationService.syncResource('author:post1', false);
+
+      expect(await ModerationModel.table.get('author:post1')).toBeTruthy();
+    });
+
+    it('should write nothing for a resource that is not moderated', async () => {
+      await LocalModerationService.syncResource(uri, false);
+
+      expect(await ModerationModel.table.get(uri)).toBeUndefined();
+    });
+  });
+
+  describe('revealResource', () => {
+    const uri = 'https://example.com/a.jpg';
+
+    it('should write a revealed resource record when none exists yet', async () => {
+      await LocalModerationService.revealResource(uri);
+
+      expect(await ModerationModel.table.get(uri)).toMatchObject({
+        id: uri,
+        type: ModerationType.RESOURCE,
+        is_blurred: false,
+      });
+    });
+
+    it('should keep the reveal once the moderated tags are synced after it', async () => {
+      await LocalModerationService.revealResource(uri);
+
+      await LocalModerationService.syncResource(uri, true);
+
+      expect((await ModerationModel.table.get(uri))!.is_blurred).toBe(false);
+    });
+
+    it('should un-blur an existing record', async () => {
+      await LocalModerationService.syncResource(uri, true);
+
+      await LocalModerationService.revealResource(uri);
+
+      expect(await ModerationModel.table.get(uri)).toMatchObject({ type: ModerationType.RESOURCE, is_blurred: false });
+    });
+  });
 });

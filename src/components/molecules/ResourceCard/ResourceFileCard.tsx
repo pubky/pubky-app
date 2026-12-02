@@ -1,17 +1,23 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { type CSSProperties, type ReactNode, type SyntheticEvent, useState } from 'react';
 import { getResourceRoute, getUserProfileUrl } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useAvatarUrl } from '@/hooks/useAvatarUrl/useAvatarUrl';
+import {
+  isResourceModerationConfigured,
+  useResourceModeration,
+} from '@/hooks/useResourceModeration/useResourceModeration';
+import { useResourceTags } from '@/hooks/useResourceTags/useResourceTags';
 import { useUserDetails } from '@/hooks/useUserDetails/useUserDetails';
 import { cn, formatPublicKey, resolveUserDisplayName } from '@/libs/utils/utils';
 import { PostAttachmentsAudios } from '@/molecules/PostAttachmentsAudios/PostAttachmentsAudios';
 import { PostAttachmentsGenericFiles } from '@/molecules/PostAttachmentsGenericFiles/PostAttachmentsGenericFiles';
 import { PostAttachmentsImagesAndVideos } from '@/molecules/PostAttachmentsImagesAndVideos/PostAttachmentsImagesAndVideos';
 import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
+import { ResourceMediaBlurred, useResourceMediaReveal } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
 import { splitAttachmentsByMediaType } from '@/organisms/PostAttachments/PostAttachments.helpers';
 import type { NexusFileDetails } from '@/services/nexus/nexus.types';
@@ -33,6 +39,11 @@ interface ResourceFileCardProps {
    * the page's heading and no link, and the card is no click-through.
    */
   size?: 'default' | 'large';
+  /**
+   * On screen (a feed's item, `useViewportObserver`): its tags are read once it first is, as its footer's
+   * are (one shared read), and its media waits for them. Defaults to `true`.
+   */
+  isOnScreen?: boolean;
 }
 
 /**
@@ -44,8 +55,21 @@ interface ResourceFileCardProps {
  * know shows "File" as its title and nothing else. The footer (`actions`) is a resource's: its tags
  * are Nexus' resource tags on the file's URI. The title and a click on the card open the file's page;
  * a click on the file itself, as on a post, never does.
+ *
+ * A file the moderator tagged (`useResourceModeration` on the same tags as the footer's) shows its
+ * image, video or audio blurred in its place (`ResourceMediaBlurred`), nothing of it asked for until a
+ * tap; while its tags are read, the place is held at the media's size where the file's dimensions tell
+ * it, else left out. An image, video or audio that fails to load (its blob missing on this Nexus) shows
+ * as the file tile instead, never as a broken image or a dead player.
  */
-export function ResourceFileCard({ uri, ownerId, file, actions, size = 'default' }: ResourceFileCardProps) {
+export function ResourceFileCard({
+  uri,
+  ownerId,
+  file,
+  actions,
+  size = 'default',
+  isOnScreen = true,
+}: ResourceFileCardProps) {
   const isLarge = size === 'large';
   const navigable = useIsPostPreviewNavigable();
   // The large card heads the file's own page: no click-through to it.
@@ -57,6 +81,40 @@ export function ResourceFileCard({ uri, ownerId, file, actions, size = 'default'
     file ? [{ ...file, name: title, content_type: file.content_type || 'application/octet-stream' }] : [],
   );
   const hasMedia = imagesAndVideos.length + audios.length + genericFiles.length > 0;
+  const hasPlayableMedia = imagesAndVideos.length + audios.length > 0;
+  // Once read, the tags stay while the card scrolls out of view.
+  const [hasBeenOnScreen, setHasBeenOnScreen] = useState(isOnScreen);
+  if (isOnScreen && !hasBeenOnScreen) setHasBeenOnScreen(true);
+  const resourceTags = useResourceTags(hasPlayableMedia && isResourceModerationConfigured() ? uri : null, {
+    enabled: hasBeenOnScreen,
+  });
+  const moderation = useResourceMediaReveal(useResourceModeration(hasPlayableMedia ? uri : null, resourceTags));
+  // The one image or video: its shape where the file tells it (`metadata` width and height), as it draws
+  // (the full width, at most `max-h-96`).
+  const visual = imagesAndVideos[0];
+  const mediaStyle: CSSProperties | undefined =
+    visual?.width && visual.height ? { aspectRatio: String(visual.width / visual.height) } : undefined;
+  // The media failed to load: the file shows as its tile instead.
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const isFailed = failedUri === uri;
+  const tiles = isFailed ? [...genericFiles, ...imagesAndVideos, ...audios] : genericFiles;
+  const onMediaError = (event: SyntheticEvent<HTMLElement>) => {
+    const { target, currentTarget } = event;
+    // The card's own media, not the lightbox's (in its React tree, outside this element).
+    const isMedia =
+      target instanceof HTMLImageElement || target instanceof HTMLMediaElement || target instanceof HTMLSourceElement;
+    if (isMedia && currentTarget.contains(target)) setFailedUri(uri);
+  };
+  const held = hasPlayableMedia && moderation.status !== 'clear' ? moderation.status : null;
+  // Where the media's size is unknown, a pending card holds no place (a box that would jump); a blurred one
+  // holds a fixed one.
+  const heldPlace = !held
+    ? null
+    : audios.length > 0
+      ? held === 'blurred' && { className: 'h-14 w-full', compact: true }
+      : mediaStyle
+        ? { className: 'mx-auto max-h-96 w-full max-w-2xl', style: mediaStyle }
+        : held === 'blurred' && { className: 'mx-auto aspect-video w-full max-w-2xl' };
 
   return (
     <ResourceCardFrame
@@ -117,14 +175,29 @@ export function ResourceFileCard({ uri, ownerId, file, actions, size = 'default'
         {hasMedia && (
           // The file's own controls (the lightbox, the players, the tile's link): a press never opens its page.
           <Container overrideDefaults data-resource-controls className="flex min-w-0 flex-col gap-3">
-            {imagesAndVideos.length > 0 && (
-              // At most as wide as a post's media, in the middle of a wide card (a feed's Wide layout, the page).
-              <Container overrideDefaults className="mx-auto w-full max-w-2xl">
-                <PostAttachmentsImagesAndVideos imagesAndVideos={imagesAndVideos} />
-              </Container>
-            )}
-            {audios.length > 0 && <PostAttachmentsAudios audios={audios} />}
-            {genericFiles.length > 0 && <PostAttachmentsGenericFiles genericFiles={genericFiles} allTypes />}
+            {held
+              ? // In the media's place, nothing of it asked for.
+                heldPlace && <ResourceMediaBlurred status={held} onReveal={moderation.reveal} {...heldPlace} />
+              : hasPlayableMedia &&
+                !isFailed && (
+                  // An image's or a player's `error` does not bubble in the DOM, but React's does: the media reports
+                  // here. Revealed from its blurred place, the focus moves here.
+                  <Container
+                    overrideDefaults
+                    {...moderation.mediaProps}
+                    onError={onMediaError}
+                    className="flex min-w-0 flex-col gap-3 outline-none"
+                  >
+                    {imagesAndVideos.length > 0 && (
+                      // At most as wide as a post's media, in the middle of a wide card (a feed's Wide layout, the page).
+                      <Container overrideDefaults className="mx-auto w-full max-w-2xl">
+                        <PostAttachmentsImagesAndVideos imagesAndVideos={imagesAndVideos} />
+                      </Container>
+                    )}
+                    {audios.length > 0 && <PostAttachmentsAudios audios={audios} />}
+                  </Container>
+                )}
+            {tiles.length > 0 && <PostAttachmentsGenericFiles genericFiles={tiles} allTypes />}
           </Container>
         )}
       </Container>

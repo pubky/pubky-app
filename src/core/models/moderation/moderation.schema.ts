@@ -4,6 +4,8 @@
 export enum ModerationType {
   POST = 'post',
   PROFILE = 'profile',
+  /** An external resource or a pubky.app file, by its Nexus resource tags (`useResourceModeration`). */
+  RESOURCE = 'resource',
 }
 
 export interface ModerationModelSchema {
@@ -11,6 +13,7 @@ export interface ModerationModelSchema {
    * The unique ID of the moderated item.
    * For posts: composite ID (authorId:postId)
    * For profiles: user pubky
+   * For resources: the resource URI its tags are read on (`getResourceTarget`; a file's URI as tagged)
    */
   id: string;
 

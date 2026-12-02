@@ -432,7 +432,7 @@ file_details       — File attachment metadata, keyed `owner:hash` for v1 media
 bookmarks          — The owner's bookmarks (composite post id, `created_at` in ms): the source of truth for the private `/priv/social/v1/bookmarks/{base64url(target)}.json` objects Nexus never sees; hydrated by a LIST at bootstrap (one GET per new filename for its time), which also deletes rows the listing no longer names and rewrites the one local stream `timeline:bookmarks:all` (ADR-0028)
 hot_tags           — Trending tag snapshots
 feeds              — Custom feed definitions: the owner's private `/priv/social/v1/feeds/{id}.json` objects, id = hash of the filter (reach, layout, sort, content, tags, domain_tags), kinds as the data model spells them (`note`/`article`); hydrated by a LIST at bootstrap, which also deletes rows the listing no longer names
-moderation         — Content moderation state
+moderation         — Content moderation state: a post (`author:postId`), a profile (pubky) or a resource (`ModerationType.RESOURCE`, its URI as tagged); `is_blurred: false` keeps the viewer's reveal
 locks              — Cached lock descriptors and readable post metadata
 ```
 
@@ -486,6 +486,27 @@ every spelling holding it.
   with `parentPostId`. The footer's Reply button uses the same rule (`isExternalParentUri`,
   `src/libs/post/externalParent.ts`) and is disabled otherwise. Locally `replied` stays `null`; like Nexus, it is
   listed only in `author_replies` and counted as a reply (no timeline, author stream or post thread).
+
+**Moderated resources.** A resource is moderated as a post is: its Nexus resource tags (the rows its footer shows,
+the same shared read on the same link and spellings) carry a label of `getModeratedTags()` set by
+`getModerationId()` (`detectModerationFromTags`). `useResourceModeration` keeps the answer as a moderation record
+(`ModerationType.RESOURCE`, keyed by the URI the tags are read on; no new table, no `DB_VERSION` change): written
+blurred once the tags carry the label and no record exists (an earlier reveal, `is_blurred: false`, stays), removed
+once they are read without it (`ModerationController.syncResource`), and only where the stored record and the tags
+disagree, so a card whose record already agrees opens no write. Detection sees what Nexus returns: the first
+`RESOURCE_TAGS_LIMIT` labels and their listed taggers, as for posts; an answer at that limit (`isAtReadLimit`)
+without the label removes no record. Its media is `pending` while the tags are read (with a moderation id and
+moderated labels configured), then `clear` or `blurred`; with no moderation id, or the viewer's "blur censored" off
+(`shouldBlur`), it is `clear` at once, and a failed tag read is `clear` unless a record says otherwise.
+Pending or blurred, nothing of the media is asked for (no image, video or audio of it):
+`ResourceMediaBlurred` holds its place (a neutral fill; blurred, the shared `ModerationBlurOverlay` with "Content
+moderated.", named "Show moderated content"), and a tap reveals it on every card of the resource
+(`ModerationController.revealResource`, which writes the revealed record when none is stored yet) and moves the focus
+to the media (`useResourceMediaReveal`). Pending, the place keeps the media's own size where it is known and is left
+out where it is not, so nothing jumps; blurred, an unknown size takes a fixed one. The title, type, source and footer
+stay. A pubky.app file card (`ResourceFileCard`) reads its tags once on screen, as its footer does; its image, video
+or audio is held this way, and media that fails to load (a blob this Nexus does not have) shows as the file tile,
+never as a broken image or a dead player.
 
 **Places and events (maps, agenda, dates).** A place's or an event's card shows where it is with `ResourceLocation`
 (`src/components/molecules/ResourceMap/`): a map of its `point` when that is on the map (`getMapPoint`), else, with
