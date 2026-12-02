@@ -11,6 +11,10 @@ interface GlobalErrorHandlerProviderProps {
 }
 
 const TOAST_THROTTLE_MS = 3000;
+const SOURCELESS_BROWSER_ERROR_MESSAGES = new Set([
+  'Script error.',
+  "TypeError: null is not an object (evaluating 'e.elements')",
+]);
 
 export function GlobalErrorHandlerProvider({ children }: GlobalErrorHandlerProviderProps) {
   const toastTimestampsRef = useRef(new Map<string, number>());
@@ -52,6 +56,16 @@ export function GlobalErrorHandlerProvider({ children }: GlobalErrorHandlerProvi
     };
 
     const onWindowError = (event: ErrorEvent) => {
+      // Worker errors can reach the page with a message and location but no error object.
+      if (
+        event.error == null &&
+        !event.filename &&
+        event.lineno === 0 &&
+        event.colno === 0 &&
+        SOURCELESS_BROWSER_ERROR_MESSAGES.has(event.message)
+      ) {
+        return;
+      }
       notifyError(event.error ?? event.message, 'window.error', {
         filename: event.filename,
         line: event.lineno,

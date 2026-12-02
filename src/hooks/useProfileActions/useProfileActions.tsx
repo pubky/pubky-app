@@ -38,7 +38,7 @@ export interface UseProfileActionsProps {
  */
 export function useProfileActions({ publicKey, link }: UseProfileActionsProps): ProfileActions {
   const router = useRouter();
-  const { copyToClipboard } = useCopyToClipboard();
+  const { copyToClipboard } = useCopyToClipboard({ kind: 'pubky' });
   const { copyToClipboard: copyProfileLinkToClipboard } = useCopyToClipboard({
     successTitle: 'Profile link copied to clipboard',
   });

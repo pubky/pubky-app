@@ -1,4 +1,4 @@
-import { UserResult } from 'pubky-app-specs';
+import type { Built, User } from 'pubky-social-specs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Pubky } from '@/models/models.types';
 import { asOpaque } from '@/test-utils/type-assertions';
@@ -26,8 +26,15 @@ const mockOnboardingStore = {
   })),
 };
 
+const mockLocksController = {
+  stopReaderFileCopy: vi.fn(),
+  resumeReaderFileCopy: vi.fn(),
+};
 vi.mock('@/application/profile/profile', () => ({
   ProfileApplication: mockProfileApplication,
+}));
+vi.mock('@/controllers/locks/locks', () => ({
+  LocksController: mockLocksController,
 }));
 vi.mock('@/pipes/user/user.normalizer', () => ({
   UserNormalizer: mockUserNormalizer,
@@ -66,12 +73,9 @@ describe('ProfileController', () => {
         bio: 'Short bio',
         links: [{ label: 'Docs', url: 'https://example.com' }],
       };
-      const userResult = {
-        user: { toJson: vi.fn() },
-        meta: { url: 'user-url' },
-      };
+      const userResult = asOpaque<Built<User>>({ object: { name: 'Test User' }, url: 'user-url' });
 
-      mockUserNormalizer.to.mockReturnValue(asOpaque<UserResult>(userResult));
+      mockUserNormalizer.to.mockReturnValue(userResult);
       mockProfileApplication.commitCreate.mockResolvedValue(undefined);
 
       await ProfileController.commitCreate({
@@ -92,23 +96,16 @@ describe('ProfileController', () => {
         testPubky,
       );
 
-      expect(mockProfileApplication.commitCreate).toHaveBeenCalledWith({
-        profile: userResult.user,
-        url: userResult.meta.url,
-        pubky: testPubky,
-      });
+      expect(mockProfileApplication.commitCreate).toHaveBeenCalledWith({ profile: userResult, pubky: testPubky });
     });
 
     it('defaults optional fields when not provided', async () => {
       const profile = {
         name: 'Test User',
       };
-      const userResult = {
-        user: { toJson: vi.fn() },
-        meta: { url: 'user-url' },
-      };
+      const userResult = asOpaque<Built<User>>({ object: { name: 'Test User' }, url: 'user-url' });
 
-      mockUserNormalizer.to.mockReturnValue(asOpaque<UserResult>(userResult));
+      mockUserNormalizer.to.mockReturnValue(userResult);
       mockProfileApplication.commitCreate.mockResolvedValue(undefined);
 
       await ProfileController.commitCreate({
@@ -128,11 +125,7 @@ describe('ProfileController', () => {
         testPubky,
       );
 
-      expect(mockProfileApplication.commitCreate).toHaveBeenCalledWith({
-        profile: userResult.user,
-        url: userResult.meta.url,
-        pubky: testPubky,
-      });
+      expect(mockProfileApplication.commitCreate).toHaveBeenCalledWith({ profile: userResult, pubky: testPubky });
     });
 
     it('propagates errors from the user normalizer', async () => {
@@ -161,12 +154,9 @@ describe('ProfileController', () => {
         name: 'Test User',
         bio: 'Short bio',
       };
-      const userResult = {
-        user: { toJson: vi.fn() },
-        meta: { url: 'user-url' },
-      };
+      const userResult = asOpaque<Built<User>>({ object: { name: 'Test User' }, url: 'user-url' });
 
-      mockUserNormalizer.to.mockReturnValue(asOpaque<UserResult>(userResult));
+      mockUserNormalizer.to.mockReturnValue(userResult);
       mockProfileApplication.commitCreate.mockRejectedValue(new Error('create failed'));
 
       await expect(
@@ -192,6 +182,11 @@ describe('ProfileController', () => {
         setProgress,
       });
       expect(mockClearExperienceCompleted).toHaveBeenCalledWith(testPubky);
+      // The deletion lists the files once: no Locks copy write may land after that list.
+      expect(mockLocksController.stopReaderFileCopy.mock.invocationCallOrder[0]).toBeLessThan(
+        mockProfileApplication.commitDelete.mock.invocationCallOrder[0],
+      );
+      expect(mockLocksController.resumeReaderFileCopy).not.toHaveBeenCalled();
     });
 
     it('propagates errors from ProfileApplication.commitDelete', async () => {
@@ -202,6 +197,7 @@ describe('ProfileController', () => {
 
       await expect(ProfileController.commitDelete({ pubky: testPubky, setProgress })).rejects.toThrow('delete failed');
       expect(mockClearExperienceCompleted).not.toHaveBeenCalled();
+      expect(mockLocksController.resumeReaderFileCopy).toHaveBeenCalledOnce();
     });
   });
 

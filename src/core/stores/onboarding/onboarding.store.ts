@@ -1,8 +1,13 @@
 import { create } from 'zustand';
-import { devtools, persist } from 'zustand/middleware';
+import { createJSONStorage, devtools, persist } from 'zustand/middleware';
 import { ONBOARDING_PERSIST_KEY } from '../persistedKeys';
 import { createOnboardingActions } from './onboarding.actions';
-import { migrateOnboardingPersistedState, ONBOARDING_STORE_VERSION } from './onboarding.migrations';
+import {
+  createOnboardingStorage,
+  migrateOnboardingPersistedState,
+  ONBOARDING_STORE_VERSION,
+  scrubPersistedOnboardingEnvelope,
+} from './onboarding.migrations';
 import { onboardingInitialState, type OnboardingStore } from './onboarding.types';
 
 // Store creation
@@ -16,6 +21,7 @@ export const useOnboardingStore = create<OnboardingStore>()(
       {
         name: ONBOARDING_PERSIST_KEY,
         version: ONBOARDING_STORE_VERSION,
+        storage: createJSONStorage(() => createOnboardingStorage(() => localStorage)),
         migrate: migrateOnboardingPersistedState,
 
         partialize: (state) => ({
@@ -40,3 +46,48 @@ export const useOnboardingStore = create<OnboardingStore>()(
     },
   ),
 );
+
+/**
+ * Reconcile `onboarding-storage` across tabs without disturbing this tab's in-progress invite code or interest tags:
+ * - If an older open tab wrote back legacy v0 key fields (`secretKey`, `mnemonic`, `signupAttempt`), scrub and rewrite
+ *   storage immediately at version 1 while preserving completions from both tabs.
+ * - Adopt persisted `experienceCompletedByPubky` into memory without writing back, so a later sign-in or reset in this
+ *   tab never overwrites completions recorded by another tab.
+ */
+export function syncOnboardingFromStorage(): void {
+  if (typeof window === 'undefined') return;
+  let raw: string | null;
+  try {
+    raw = window.localStorage.getItem(ONBOARDING_PERSIST_KEY);
+  } catch {
+    return;
+  }
+  if (raw === null) return;
+
+  const current = useOnboardingStore.getState();
+  const result = scrubPersistedOnboardingEnvelope(raw, current.experienceCompletedByPubky);
+  if (!result) return;
+
+  if (result.needsScrub) {
+    try {
+      window.localStorage.setItem(ONBOARDING_PERSIST_KEY, result.sanitizedRaw);
+    } catch {
+      // Best-effort scrub when storage is blocked or full.
+    }
+  }
+
+  const nextCompletions = result.experienceCompletedByPubky;
+  if (!nextCompletions) return;
+
+  const { storage } = useOnboardingStore.persist.getOptions();
+  if (!storage) {
+    useOnboardingStore.setState({ experienceCompletedByPubky: nextCompletions });
+    return;
+  }
+  useOnboardingStore.persist.setOptions({ storage: { ...storage, setItem: () => {}, removeItem: () => {} } });
+  try {
+    useOnboardingStore.setState({ experienceCompletedByPubky: nextCompletions });
+  } finally {
+    useOnboardingStore.persist.setOptions({ storage });
+  }
+}

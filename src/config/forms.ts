@@ -24,3 +24,22 @@ export const VALIDATION_MESSAGES = {
  * Shared label classes for controlled form fields
  */
 export const FORM_LABEL_CLASSES = 'text-xs font-medium tracking-wide text-muted-foreground uppercase';
+
+// Browsers suppress box shadows in forced colors mode, so the wrapper also needs an outline.
+const FIELD_FOCUS_CLASSES =
+  'focus-within:ring-[3px] forced-colors:focus-within:outline-2 forced-colors:focus-within:outline-solid';
+
+/** The wrapper draws the focus indicator around the input and any attached icons. */
+export const FIELD_STATUS_CLASSES = {
+  default: `${FIELD_FOCUS_CLASSES} focus-within:border-ring focus-within:ring-ring/50`,
+  success: `${FIELD_FOCUS_CLASSES} border-brand text-brand focus-within:ring-ring`,
+  error: `${FIELD_FOCUS_CLASSES} border-destructive text-error-foreground focus-within:ring-ring`,
+} as const;
+
+export const FIELD_MESSAGE_CLASSES = {
+  default: 'text-muted-foreground',
+  info: 'text-blue-500',
+  alert: 'text-yellow-500',
+  error: 'text-error-foreground',
+  success: 'text-brand',
+} as const;

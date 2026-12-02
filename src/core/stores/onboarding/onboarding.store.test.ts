@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ONBOARDING_PERSIST_KEY } from '../persistedKeys';
 import { ONBOARDING_STORE_VERSION } from './onboarding.migrations';
-import { useOnboardingStore } from './onboarding.store';
+import { syncOnboardingFromStorage, useOnboardingStore } from './onboarding.store';
 import { onboardingInitialState } from './onboarding.types';
 
 describe('OnboardingStore', () => {
@@ -76,6 +76,67 @@ describe('OnboardingStore', () => {
       expect(stored).not.toContain('mnemonic');
       expect(JSON.parse(stored)).toMatchObject({ state: { inviteCode: 'ABCD-EFGH-IJKL' }, version: 1 });
       expect(useOnboardingStore.getState()).not.toHaveProperty('secretKey');
+      window.localStorage.removeItem(ONBOARDING_PERSIST_KEY);
+    });
+
+    it('re-scrubs storage immediately when an older open tab writes legacy browser keys back after the purge', () => {
+      useOnboardingStore.getState().markExperienceCompleted('v1-user');
+      useOnboardingStore.getState().setInviteCode('LOCAL-INVITE');
+      const secretKey = 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
+
+      // Simulate an already-open v0 tab persisting a state change (e.g. dismissing welcome dialog) after purge.
+      window.localStorage.setItem(
+        ONBOARDING_PERSIST_KEY,
+        JSON.stringify({
+          state: {
+            secretKey,
+            mnemonic: 'abandon about',
+            signupAttempt: { pubky: 'legacy-user', homeserver: 'hs', environment: 'staging', phase: 'created' },
+            showWelcomeDialog: false,
+            experienceCompletedByPubky: { 'v0-user': true },
+          },
+          version: 0,
+        }),
+      );
+
+      syncOnboardingFromStorage();
+
+      const stored = window.localStorage.getItem(ONBOARDING_PERSIST_KEY) ?? '';
+      expect(stored).not.toContain(secretKey);
+      expect(stored).not.toContain('mnemonic');
+      expect(stored).not.toContain('signupAttempt');
+      expect(JSON.parse(stored)).toMatchObject({
+        version: ONBOARDING_STORE_VERSION,
+        state: {
+          showWelcomeDialog: false,
+          experienceCompletedByPubky: { 'v0-user': true, 'v1-user': true },
+        },
+      });
+      // In-progress tab fields stay untouched while completions merge.
+      expect(useOnboardingStore.getState().inviteCode).toBe('LOCAL-INVITE');
+      expect(useOnboardingStore.getState().experienceCompletedByPubky).toEqual({ 'v0-user': true, 'v1-user': true });
+      window.localStorage.removeItem(ONBOARDING_PERSIST_KEY);
+    });
+
+    it('adopts peer v1 completions without overwriting in-progress invite state or rewriting storage', () => {
+      useOnboardingStore.getState().setInviteCode('IN-PROGRESS');
+      const peerPayload = JSON.stringify({
+        version: ONBOARDING_STORE_VERSION,
+        state: {
+          showWelcomeDialog: false,
+          inviteCode: '',
+          interestTags: [],
+          experienceCompletedByPubky: { 'peer-user': true },
+          hasHydrated: false,
+        },
+      });
+      window.localStorage.setItem(ONBOARDING_PERSIST_KEY, peerPayload);
+
+      syncOnboardingFromStorage();
+
+      expect(useOnboardingStore.getState().inviteCode).toBe('IN-PROGRESS');
+      expect(useOnboardingStore.getState().experienceCompletedByPubky).toEqual({ 'peer-user': true });
+      expect(window.localStorage.getItem(ONBOARDING_PERSIST_KEY)).toBe(peerPayload);
       window.localStorage.removeItem(ONBOARDING_PERSIST_KEY);
     });
   });

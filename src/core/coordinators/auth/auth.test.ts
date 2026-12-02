@@ -3,7 +3,9 @@ import { AuthController } from '@/controllers/auth/auth';
 import type { ActiveSessionFailure } from '@/libs/auth/session.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { authInitialState } from '@/stores/auth/auth.types';
-import { AUTH_PERSIST_KEY } from '@/stores/persistedKeys';
+import { useOnboardingStore } from '@/stores/onboarding/onboarding.store';
+import { onboardingInitialState } from '@/stores/onboarding/onboarding.types';
+import { AUTH_PERSIST_KEY, ONBOARDING_PERSIST_KEY } from '@/stores/persistedKeys';
 import { mockSession } from '@/test-utils/pubky';
 import { mockGrantReference } from '@/test-utils/pubky';
 import { AuthCoordinator } from './auth';
@@ -15,9 +17,11 @@ vi.mock('@/controllers/auth/auth', () => ({
     retryShopCleanup: vi.fn().mockResolvedValue(undefined),
     retrySessionRetirement: vi.fn().mockResolvedValue(undefined),
     syncSessionFromStorage: vi.fn().mockResolvedValue(undefined),
+    syncOnboardingFromStorage: vi.fn(),
     syncRemovedSession: vi.fn().mockResolvedValue(undefined),
     subscribeSessionFailures: vi.fn(() => vi.fn()),
     requireSessionReauthentication: vi.fn(() => true),
+    retrySocialMigration: vi.fn(),
   },
 }));
 const coordinator = AuthCoordinator.getInstance();
@@ -27,6 +31,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
   useAuthStore.setState({ ...authInitialState, hasHydrated: false });
+  useOnboardingStore.setState({ ...onboardingInitialState, hasHydrated: false });
 });
 afterEach(() => {
   coordinator.stop();
@@ -36,6 +41,27 @@ afterEach(() => {
 });
 
 describe('AuthCoordinator', () => {
+  it('runs only guest cleanup on startup and network return until the landing releases it', () => {
+    useAuthStore.setState({ hasHydrated: true });
+    const stop = coordinator.watchGuestCleanup();
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('online'));
+    for (const retry of [
+      AuthController.retireLegacyCookieSessions,
+      AuthController.retrySessionRetirement,
+      AuthController.retryShopCleanup,
+    ]) {
+      expect(retry).toHaveBeenCalledTimes(2);
+    }
+    expect(AuthController.syncSessionFromStorage).not.toHaveBeenCalled();
+    expect(AuthController.subscribeSessionFailures).not.toHaveBeenCalled();
+    expect(AuthController.restorePersistedSession).not.toHaveBeenCalled();
+    stop();
+    vi.advanceTimersByTime(10_000);
+    window.dispatchEvent(new Event('online'));
+    expect(AuthController.retryShopCleanup).toHaveBeenCalledTimes(2);
+  });
+
   it('shares only accepted failure generations, ignores malformed events and closes subscriptions', () => {
     const postMessage = vi.fn();
     const close = vi.fn();
@@ -85,9 +111,11 @@ describe('AuthCoordinator', () => {
     window.dispatchEvent(new Event('online'));
     document.dispatchEvent(new Event('visibilitychange'));
     window.dispatchEvent(new StorageEvent('storage', { key: AUTH_PERSIST_KEY }));
+    window.dispatchEvent(new StorageEvent('storage', { key: ONBOARDING_PERSIST_KEY }));
     window.dispatchEvent(new CustomEvent('pubky-session-changed', { detail: { action: 'cleared', id: null } }));
     expect(AuthController.restorePersistedSession).not.toHaveBeenCalled();
     expect(AuthController.syncSessionFromStorage).not.toHaveBeenCalled();
+    expect(AuthController.syncOnboardingFromStorage).not.toHaveBeenCalled();
     expect(AuthController.syncRemovedSession).not.toHaveBeenCalled();
     expect(AuthController.retrySessionRetirement).not.toHaveBeenCalled();
   });
@@ -133,9 +161,10 @@ describe('AuthCoordinator', () => {
     coordinator.start();
     expect(AuthController.syncSessionFromStorage).not.toHaveBeenCalled();
   });
-  it('synchronizes auth storage changes and SDK removals only', () => {
+  it('synchronizes auth storage changes, onboarding storage changes, and SDK removals only', () => {
     coordinator.start();
-    for (const key of [AUTH_PERSIST_KEY, null, 'unrelated']) window.dispatchEvent(new StorageEvent('storage', { key }));
+    for (const key of [AUTH_PERSIST_KEY, ONBOARDING_PERSIST_KEY, null, 'unrelated'])
+      window.dispatchEvent(new StorageEvent('storage', { key }));
     for (const detail of [
       { action: 'removed', id: 'grant' },
       { action: 'cleared', id: null },
@@ -146,9 +175,15 @@ describe('AuthCoordinator', () => {
       window.dispatchEvent(new CustomEvent('pubky-session-changed', { detail }));
     }
     expect(AuthController.syncSessionFromStorage).toHaveBeenCalledTimes(2);
+    expect(AuthController.syncOnboardingFromStorage).toHaveBeenCalledTimes(2);
     expect(AuthController.syncRemovedSession).toHaveBeenCalledTimes(2);
     expect(AuthController.syncRemovedSession).toHaveBeenCalledWith('grant');
     expect(AuthController.syncRemovedSession).toHaveBeenCalledWith(null);
+  });
+  it('syncs onboarding storage when starting on an already-hydrated onboarding store', () => {
+    useOnboardingStore.setState({ hasHydrated: true });
+    coordinator.start();
+    expect(AuthController.syncOnboardingFromStorage).toHaveBeenCalledOnce();
   });
   it('throttles foreground and online recovery after a failure without duplicating metadata cleanup', async () => {
     useAuthStore.setState({ hasHydrated: true, restoreStatus: 'temporary-error' });
@@ -164,6 +199,23 @@ describe('AuthCoordinator', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     expect(AuthController.restorePersistedSession).toHaveBeenCalledTimes(2);
   });
+  it('retries a blocked migration on foreground and network return under the same cooldown', () => {
+    useAuthStore.setState({ hasHydrated: true, restoreStatus: 'social-migration' });
+    coordinator.start();
+    vi.clearAllMocks();
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(AuthController.retrySocialMigration).toHaveBeenCalledOnce();
+    expect(AuthController.restorePersistedSession).not.toHaveBeenCalled();
+    // The network return gets its own retry even inside the focus cooldown
+    window.dispatchEvent(new Event('online'));
+    expect(AuthController.retrySocialMigration).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(10_000);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(AuthController.retrySocialMigration).toHaveBeenCalledTimes(3);
+    expect(AuthController.retireLegacyCookieSessions).not.toHaveBeenCalled();
+  });
+
   it('retries immediately when the network returns during the focus cooldown', () => {
     useAuthStore.setState({ hasHydrated: true, restoreStatus: 'temporary-error' });
     coordinator.start();

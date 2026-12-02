@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { migrateOnboardingPersistedState, ONBOARDING_STORE_VERSION } from './onboarding.migrations';
+import {
+  createOnboardingStorage,
+  migrateOnboardingPersistedState,
+  ONBOARDING_STORE_VERSION,
+  scrubPersistedOnboardingEnvelope,
+} from './onboarding.migrations';
 
 const VERSION_0_STATE = {
   signupAttempt: { pubky: 'alicepubky', homeserver: 'homeserver', environment: 'staging', phase: 'created' },
@@ -38,5 +43,74 @@ describe('migrateOnboardingPersistedState', () => {
   it('starts from an empty store when the stored value is not an object', () => {
     expect(migrateOnboardingPersistedState(null, 0)).toEqual({});
     expect(migrateOnboardingPersistedState('corrupted', 0)).toEqual({});
+  });
+
+  it('strips legacy key fields defensively even on a version 1 object', () => {
+    expect(
+      migrateOnboardingPersistedState(
+        { secretKey: 'leaked', mnemonic: 'words', signupAttempt: { pubky: 'a' }, inviteCode: 'KEEP' },
+        ONBOARDING_STORE_VERSION,
+      ),
+    ).toEqual({ inviteCode: 'KEEP' });
+  });
+});
+
+describe('scrubPersistedOnboardingEnvelope', () => {
+  it('flags and scrubs a version 0 payload written back by an older tab while merging completions', () => {
+    const raw = JSON.stringify({ state: VERSION_0_STATE, version: 0 });
+    const result = scrubPersistedOnboardingEnvelope(raw, { bobpubky: true });
+
+    expect(result?.needsScrub).toBe(true);
+    expect(result?.experienceCompletedByPubky).toEqual({ alicepubky: true, bobpubky: true });
+    expect(JSON.parse(result!.sanitizedRaw)).toEqual({
+      version: ONBOARDING_STORE_VERSION,
+      state: {
+        showWelcomeDialog: true,
+        inviteCode: 'ABCD-EFGH-IJKL',
+        interestTags: ['bitcoin'],
+        experienceCompletedByPubky: { alicepubky: true, bobpubky: true },
+        hasHydrated: false,
+      },
+    });
+  });
+
+  it('leaves a clean version 1 envelope untouched and extracts completions', () => {
+    const raw = JSON.stringify({
+      version: ONBOARDING_STORE_VERSION,
+      state: { inviteCode: 'CODE', experienceCompletedByPubky: { alicepubky: true }, hasHydrated: false },
+    });
+    const result = scrubPersistedOnboardingEnvelope(raw);
+
+    expect(result).toEqual({
+      needsScrub: false,
+      sanitizedRaw: raw,
+      experienceCompletedByPubky: { alicepubky: true },
+    });
+  });
+
+  it('returns null for malformed JSON', () => {
+    expect(scrubPersistedOnboardingEnvelope('{broken')).toBeNull();
+  });
+});
+
+describe('createOnboardingStorage', () => {
+  it('rewrites a legacy v0 entry without key material on read', () => {
+    const backing = new Map<string, string>();
+    const storage = createOnboardingStorage(() => ({
+      getItem: (key: string) => backing.get(key) ?? null,
+      setItem: (key: string, value: string) => backing.set(key, value),
+      removeItem: (key: string) => backing.delete(key),
+    }));
+
+    backing.set('onboarding-storage', JSON.stringify({ state: VERSION_0_STATE, version: 0 }));
+
+    const read = storage.getItem('onboarding-storage') as string;
+    expect(read).not.toContain(VERSION_0_STATE.secretKey);
+    expect(read).not.toContain('mnemonic');
+    expect(backing.get('onboarding-storage')).toBe(read);
+    expect(JSON.parse(read)).toMatchObject({
+      version: ONBOARDING_STORE_VERSION,
+      state: { inviteCode: 'ABCD-EFGH-IJKL' },
+    });
   });
 });

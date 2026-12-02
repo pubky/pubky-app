@@ -2,16 +2,21 @@
 
 ## Behavior
 
-PubkyApp uses `@synonymdev/pubky@0.16.2` and grant authentication for Ring and Passport (Continue with Google).
+PubkyApp uses `@synonymdev/pubky` (`0.15.0` when this migration landed, `0.16.2` from #2847; `package.json` has the current pin) and grant authentication for Ring and Passport (Continue with Google).
 Encrypted-file and recovery-phrase login and browser signup used root grants until they were removed (#3142, #3147).
 Existing cookie sessions require fresh authorization.
 Valid saved grants continue to restore. The update does not change accounts, published content or the Dexie version.
-Nexus reads and public mute SSE subscriptions retain their current behavior.
+Nexus reads and public mute SSE subscriptions retain their current behavior (superseded by the social v1 port: mutes
+are private and polled, ADR-0014).
 
 Ring/Bitkit and Passport request `/pub/pubky.app/:rw`, `/priv/social/:rw` and `/priv/app.locks/content/:r`.
 They also request the embedded Shop/Chat storage scopes in [ADR 0025](../adr/0025-same-origin-shop-session.md).
-Root grants saved by the former key recovery and browser signup still restore. Feature access depends on the active
-grant's actual capabilities.
+Since the social v1 port they also request `/pub/social/v1/:rw`, `/priv/social/v1/:rw` and `/priv/app.pubky/v1/:rw`
+(`SOCIAL_V1_APP_CAPABILITIES` in `src/config/auth.ts`), and a saved grant without them is signed out by the migration
+gate instead of being upgraded in place ([ADR 0026](../adr/0026-social-v1-migration-gate.md),
+[social v1 migration](social-v1.md)).
+Root grants saved by the former key recovery and browser signup still restore, through the migration gate like any
+saved grant. Feature access depends on the active grant's actual capabilities.
 A valid older grant without the Locks scopes can be upgraded for the same account from the Locks UI.
 
 ### SDK 0.16 upgrade
@@ -166,7 +171,7 @@ transient storage failures keep the pending material for retry.
 Locks keeps its merged UI, payment behavior and independent Lock Server authentication. `@synonymdev/locks-sdk`
 uses the merged BTC/USD build (`0.1.0-rc9+git.c692fb70522c`), pinned to the public
 [artifact commit `245253a6d7c9`](https://github.com/pubky/locks/commit/245253a6d7c9559fbcbdffc33250dacf28108d69).
-Reader copies/purchases use `/priv/social/:rw`; creator originals use `/priv/app.locks/content/:r`.
+Reader copies/purchases use `/priv/social/:rw` (since #3206 `/priv/app.pubky/v1/:rw`, with the old ones read until copied); creator originals use `/priv/app.locks/content/:r`.
 
 `useAuthUrl({ type: 'upgrade' })` calls the shared `AuthController.requestCapabilities()` flow. Approval combines current,
 app and requested capabilities and validates the same account/environment/client. Resume the feature after adoption;
@@ -205,9 +210,9 @@ Verify the following release matrix on staging with the intended deployed builds
 4. Passport: real Google signup/signin and recovery using the intended Passport and HS releases.
 5. Locks: reader purchase/copy writes, creator original reads, denied scopes, separate Lock Server approval/logout.
 
-QA follow-up: `cy.signOut` currently assumes immediate logout navigation. Browser-key signup scenarios must first
-confirm the account-matching backup (Done → Confirm/delete seed); otherwise the affected specs stop at the new backup
-gate. Cypress specs are QA-owned and must be adapted by QA. Ring users with an unrelated onboarding key skip that gate.
+QA follow-up: after the browser-key purge, `/logout` signs out directly once auth hydration completes and no longer
+holds the route on a backup confirmation gate. `cypress/support/logout.ts` still checks for the removed backup
+confirmation buttons and must be cleaned up by QA if any spec uses `HasBackedUp.No`. Cypress specs are QA-owned.
 
 Existing auth VRT baselines must follow the CI baseline workflow; never commit locally
 produced pixel baselines. Sign-in behaviour is covered by unit tests and appearance by VRT; neither replaces
@@ -219,4 +224,4 @@ live-browser/staging verification.
 - Check Follow, mute, bookmarks, posts/replies, collections, profile edits and deletion before local writes or uploads.
 - Repeated clicks execute once. A failed restore preserves the draft; temporary errors do not open sign-in.
 - Closing a dialog, leaving its route, signing out or switching accounts cancels its waiting action. Restoring later does not replay it.
-- On `/logout`, confirm backup for the original account. A cross-tab account or grant change cancels that sign-out until explicitly requested again.
+- On `/logout`, sign-out runs automatically once auth hydration completes. A cross-tab account or grant change cancels that sign-out until explicitly requested again.

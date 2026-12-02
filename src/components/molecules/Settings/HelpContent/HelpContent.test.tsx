@@ -79,4 +79,13 @@ describe('HelpContent', () => {
     expect(privacy).toHaveAttribute('id', 'privacy-btn');
     expect(privacy).toHaveAttribute('data-variant', 'secondary');
   });
+
+  it('states that browser keys are no longer stored and directs saved backups to Pubky Ring', () => {
+    render(<HelpContent />);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'I missed downloading the recovery file. Can I back up again?' }),
+    );
+
+    expect(screen.getByText(/Pubky App no longer keeps keys that were created in the browser/)).toBeInTheDocument();
+  });
 });
