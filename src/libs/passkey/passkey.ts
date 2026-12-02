@@ -1,4 +1,5 @@
 import {
+  arePasskeyDebugFlagsEnabled,
   getPasskeyRpId,
   isPasskeyClientIdUsable,
   PASSKEY_CEREMONY_TIMEOUT_MS,
@@ -79,7 +80,10 @@ export async function readPasskeyClientCapabilities(): Promise<PasskeyClientCapa
 
 export function defaultPasskeyRoute(): PasskeyRoute {
   if (!isIosDevice()) return 'challenge';
-  return readFlag(PASSKEY_ROUTE_QUERY) === 'allowCredentials' ? 'allowCredentials' : 'mailbox';
+  if (arePasskeyDebugFlagsEnabled() && readFlag(PASSKEY_ROUTE_QUERY) === 'allowCredentials') {
+    return 'allowCredentials';
+  }
+  return 'mailbox';
 }
 
 /**
@@ -126,7 +130,8 @@ export function shouldUsePasskeyImmediateMode(
 ): boolean {
   if (capabilities.immediateGet !== true) return false;
   if (route !== 'challenge' || isIosDevice()) return false;
-  return !isFlagOff(PASSKEY_IMMEDIATE_QUERY);
+  if (arePasskeyDebugFlagsEnabled() && isFlagOff(PASSKEY_IMMEDIATE_QUERY)) return false;
+  return true;
 }
 
 export interface PasskeyRequest {
