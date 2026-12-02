@@ -150,7 +150,7 @@ describe('local index: every screen without Nexus', () => {
     walkTo(`/search?q=${encodeURIComponent(`${runId} after`)}`);
     cy.get('[data-testid="network-scope-note"][data-scope="search"]').filter(':visible').should('exist');
     cy.get('[data-cy="post-search-results"]', SETTLE_TIMEOUT).should('contain.text', NETWORK_TEXTS.aliceAfterEdit);
-    shootBoth('search', () => cy.window().scrollTo('top'));
+    shootBoth('search', () => cy.window().then((win) => win.scrollTo(0, 0)));
     // Olga is outside the network, so her post is not on this device
     walkTo(`/search?q=${encodeURIComponent(`${runId} olga`)}`);
     cy.get('[data-cy="post-search-results"]').should('not.contain.text', NETWORK_TEXTS.olgaNote);
