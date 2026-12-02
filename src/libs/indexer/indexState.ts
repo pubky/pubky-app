@@ -45,13 +45,13 @@ export const isFirstRead = (status: RuntimeStatus): boolean => status.firstSyncP
 export const tagsMayGrow = (status: RuntimeStatus): boolean => isFirstRead(status) || status.bodiesPending;
 
 /**
- * Whether what stored records add may still grow and a read brings it now: not while reading is paused, the device is
- * offline or the last sync failed, when what is known is all there is to show until reading goes on.
+ * Whether what stored records add may still grow and a read brings it now: only while the state says reading, so a
+ * placeholder never stands beside Up to date, Paused or Offline, when what is known is all there is to show.
  */
 export function tagsArriving(status: ViewedStatus, input: IndexStateInput): boolean {
   if (!tagsMayGrow(status)) return false;
   const state = indexState(status, input);
-  return state !== 'paused' && state !== 'offline' && state !== 'error';
+  return state === 'starting' || state === 'reading';
 }
 
 /**

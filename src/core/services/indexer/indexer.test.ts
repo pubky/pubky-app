@@ -15,7 +15,9 @@ import type { Pubky } from '@/models/models.types';
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { postStreamDirtyRegistry } from '@/services/local/stream/posts/postStreamDirtyRegistry';
+import { LocalProfileService } from '@/services/local/profile/profile';
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
+import { LocalUserService } from '@/services/local/user/user';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { IndexerService } from './indexer';
 import { serveLocalMedia } from './indexer.media';
@@ -30,6 +32,7 @@ const fakes = vi.hoisted(() => ({
     refresh: ReturnType<typeof vi.fn>;
     setExcluded: ReturnType<typeof vi.fn>;
     stats: ReturnType<typeof vi.fn>;
+    request: ReturnType<typeof vi.fn>;
     change: (change: SocialChange) => void;
     report: (status: { state: string }) => void;
     logged: (entry: LogEntry) => void;
@@ -63,6 +66,7 @@ vi.mock('@/libs/indexer/social', async (importOriginal) => ({
       refresh: vi.fn().mockResolvedValue(undefined),
       setExcluded: vi.fn(),
       stats: vi.fn().mockResolvedValue({ people: 3 }),
+      request: vi.fn(),
       ready: () => Promise.resolve(),
       whenSynced: () => Promise.resolve(),
       onChange: (listener: (change: SocialChange) => void) => {
@@ -346,6 +350,7 @@ describe('IndexerService', () => {
       authors: [BOB],
       membersChanged: false,
       kinds,
+      counts: [],
     });
 
     beforeEach(() => {
@@ -383,6 +388,36 @@ describe('IndexerService', () => {
 
       expect(postStreamDirtyRegistry.isDirty(ALL)).toBe(false);
       expect(postStreamDirtyRegistry.isDirty(FOLLOWING)).toBe(false);
+    });
+  });
+
+  it('reads again from the index the counts it keeps of users a change counts for, and only those', async () => {
+    const DAN = 'dan-pubky-counts' as Pubky;
+    const ERIN = 'erin-pubky-counts' as Pubky;
+    const counts = {
+      tagged: 0,
+      tags: 0,
+      unique_tags: 0,
+      posts: 1,
+      replies: 0,
+      collections: 0,
+      following: 0,
+      followers: 0,
+      friends: 0,
+    };
+    await LocalProfileService.upsertCounts(DAN, counts);
+    IndexerService.start(ALICE);
+    fakes.indexers[0].request.mockResolvedValue({ status: 200, json: { ...counts, followers: 1, friends: 1 } });
+
+    fakes.indexers[0].change({ authors: [ERIN], membersChanged: false, kinds: ['graph'], counts: [DAN, ERIN] });
+
+    await vi.waitFor(async () => {
+      expect(await LocalUserService.readCounts({ userId: DAN })).toMatchObject({ followers: 1, friends: 1 });
+    });
+    // Erin's counts were never kept: nothing reads them
+    expect(fakes.indexers[0].request).toHaveBeenCalledExactlyOnceWith({
+      url: `/v1/user/${DAN}/counts`,
+      method: 'GET',
     });
   });
 
@@ -499,11 +534,11 @@ describe('IndexerService', () => {
     IndexerService.start(ALICE);
 
     expect(await IndexerService.stats()).toEqual({ people: 3 });
-    fakes.indexers[0].change({ authors: [BOB], membersChanged: false, kinds: ['activity'] });
+    fakes.indexers[0].change({ authors: [BOB], membersChanged: false, kinds: ['activity'], counts: [] });
     expect(listener).toHaveBeenCalledOnce();
 
     IndexerService.stop();
-    fakes.indexers[0].change({ authors: [BOB], membersChanged: false, kinds: ['activity'] });
+    fakes.indexers[0].change({ authors: [BOB], membersChanged: false, kinds: ['activity'], counts: [] });
     expect(listener).toHaveBeenCalledOnce();
     unsubscribe();
   });

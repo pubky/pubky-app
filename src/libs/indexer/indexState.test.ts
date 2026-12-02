@@ -203,12 +203,20 @@ describe('indexState', () => {
     expect(tagsMayGrow(idle)).toBe(false);
   });
 
-  it('shows tags arriving only while a read can bring them: not paused, offline or failed', () => {
-    const filling = { ...idle, bodiesPending: true };
+  it('shows tags arriving only while the state says reading: not up to date, paused, offline or failed', () => {
+    const filling = {
+      ...idle,
+      bodiesPending: true,
+      progress: { ...idle.progress, stage: 'files' as const, files: { done: 1, total: 4 } },
+    };
     expect(tagsArriving(filling, { online: true })).toBe(true);
+    // Every queued file tried: Up to date, and a post without tags has none
+    const tried = { ...filling, progress: { ...filling.progress, files: { done: 4, total: 4 } } };
+    expect(indexState(tried, { online: true })).toBe('upToDate');
+    expect(tagsArriving(tried, { online: true })).toBe(false);
     expect(tagsArriving({ ...filling, held: true }, { online: true })).toBe(false);
     expect(tagsArriving(filling, { online: false })).toBe(false);
-    expect(tagsArriving({ ...filling, syncFailed: true }, { online: true })).toBe(false);
+    expect(tagsArriving({ ...tried, syncFailed: true }, { online: true })).toBe(false);
     expect(tagsArriving(idle, { online: true })).toBe(false);
   });
 });

@@ -23,6 +23,7 @@ import type { TimeSample } from '../timeTable';
 import type { IndexerTransport } from '../transport.types';
 import { createNexusRouter, type NexusRequest, type NexusResponse, type NexusRouter } from './nexusRouter';
 import { createSocialQueries } from './queries/socialQueries';
+import { userCountsJson } from './queries/wire';
 import { createSocialDomain, SOCIAL_ACTIVITY, type SocialDomain } from './social.domain';
 import { type SocialStats, socialStats, type SocialStatsSummary, summaryOf } from './social.stats';
 import type { AuthorRecords, GroupHistory, Membership, SocialData, SocialTree } from './social.types';
@@ -98,6 +99,11 @@ export interface SocialChange {
    * of members brings `graph` and `activity`.
    */
   kinds: SocialChangeKind[];
+  /**
+   * Users whose counts differ: the authors, and whom they follow or tag before or after. An app keeping counts beside
+   * its lists reads these again, so a count never trails the list it heads.
+   */
+  counts: string[];
 }
 
 /** What one `backfill` call did, read from the view once it holds the step. */
@@ -363,6 +369,20 @@ function kindsOf(
     if (JSON.stringify(before.profile(author)) !== JSON.stringify(after.profile(author))) kinds.add('profile');
   }
   return KIND_ORDER.filter((kind) => kinds.has(kind));
+}
+
+/** The users whose counts these authors' records can change, as `userCounts` answers them, that differ now. */
+function countsChangedOf(before: SocialView, after: SocialView, authors: ReadonlySet<string>): string[] {
+  const candidates = new Set<string>();
+  for (const author of authors) {
+    candidates.add(author);
+    for (const view of [before, after]) {
+      for (const user of view.following(author)) candidates.add(user);
+      for (const { target } of view.tagsBy(author)) if (target.kind === 'user') candidates.add(target.author);
+    }
+  }
+  const countsOf = (view: SocialView, user: string) => JSON.stringify(userCountsJson(view, user));
+  return [...candidates].filter((user) => countsOf(before, user) !== countsOf(after, user));
 }
 
 /** Each user's membership, so that a change of it alone counts as a change of the user. */
@@ -708,6 +728,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
           membersChanged = membersChanged || membership === 'member';
         }
         const kinds = kindsOf(current, view, changed, activity || membersChanged, membersChanged);
+        const previous = current;
         state = next;
         current = view;
         currentMemberships = memberships;
@@ -722,7 +743,8 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
         } else if (recovered) emitStatus();
         if (viewSettled) markSynced();
         if (changed.size > 0) {
-          const change: SocialChange = { authors: [...changed], membersChanged, kinds };
+          const counts = countsChangedOf(previous, view, changed);
+          const change: SocialChange = { authors: [...changed], membersChanged, kinds, counts };
           for (const listener of listeners) listener(change);
         }
       } catch (error) {

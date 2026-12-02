@@ -1,5 +1,6 @@
 import { liveQuery } from 'dexie';
 import { INDEXER_DATABASE_PREFIX } from '@/config/indexer';
+import { NEXUS_API_VERSION } from '@/config/nexus';
 import { LOCAL_MEDIA_MAX_BYTES, LOCAL_MEDIA_READ_TIMEOUT_MS } from '@/config/pwa';
 import { Env } from '@/libs/env/env';
 import {
@@ -35,8 +36,11 @@ import type { Pubky } from '@/models/models.types';
 import { parseCompositeId } from '@/models/models.utils';
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
+import { LocalProfileService } from '@/services/local/profile/profile';
 import { postStreamDirtyRegistry } from '@/services/local/stream/posts/postStreamDirtyRegistry';
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
+import { LocalUserService } from '@/services/local/user/user';
+import type { NexusUserCounts } from '@/services/nexus/nexus.types';
 import { clearLocalMedia, serveLocalMedia } from './indexer.media';
 import { canVerifyPackets, relayStates } from './indexer.pkarr';
 import {
@@ -101,6 +105,24 @@ function invalidatePostStreams({ kinds }: SocialChange): void {
   } else if (kinds.includes('graph')) {
     postStreamDirtyRegistry.markDirty('follow_graph');
     postStreamDirtyRegistry.markDirty('friends');
+  }
+}
+
+/**
+ * Reads again from the index the counts the app keeps of users the change counts for, those it keeps at all: a
+ * profile's counts then come from the same view as its lists. A user the index cannot count keeps what it had.
+ */
+async function refreshKeptCounts(indexer: SocialIndexer, { counts }: SocialChange): Promise<void> {
+  if (counts.length === 0) return;
+  const kept = await LocalUserService.readBulkCounts({ userIds: counts });
+  for (const user of kept.keys()) {
+    try {
+      const url = `/${NEXUS_API_VERSION}/user/${encodeURIComponent(user)}/counts`;
+      const response = await indexer.request({ url, method: 'GET' });
+      if (response.status === 200) await LocalProfileService.upsertCounts(user, response.json as NexusUserCounts);
+    } catch (error) {
+      Logger.debug('Counts not read again from the local index', { user, error });
+    }
   }
 }
 
@@ -190,7 +212,10 @@ export class IndexerService {
               .refresh([owner])
               .catch((error: unknown) => Logger.debug('Local index refresh ended', { error }));
           });
-    const stopInvalidating = indexer.onChange(invalidatePostStreams);
+    const stopInvalidating = indexer.onChange((change) => {
+      invalidatePostStreams(change);
+      void refreshKeptCounts(indexer, change);
+    });
     const stopExcluding = owner === null ? () => {} : excludeMutedUsers(indexer);
     // Without Nexus, avatars and attachments are same-origin paths the service worker asks this page to fill.
     const readFile = (uri: string) =>

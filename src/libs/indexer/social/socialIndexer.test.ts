@@ -155,7 +155,8 @@ describe('createSocialIndexer', () => {
     await indexer.refresh();
     await time.advance(DEBOUNCE);
 
-    expect(changes).toEqual([{ authors: [BRAN], membersChanged: false, kinds: ['activity'] }]);
+    // Bran's post counts for Bran alone
+    expect(changes).toEqual([{ authors: [BRAN], membersChanged: false, kinds: ['activity'], counts: [BRAN] }]);
     const next = await indexer.request({ url: FOLLOWING, method: 'GET' });
     expect(next.json).toMatchObject({
       post_keys: [key(BRAN, fresh), key(BRAN, image), key(CLEO, quote), key(BRAN, repost)],
@@ -960,6 +961,7 @@ describe('createSocialIndexer', () => {
         authors: expect.arrayContaining([CLEO, DION]),
         membersChanged: true,
         kinds: expect.arrayContaining(['graph', 'activity']),
+        counts: expect.arrayContaining([CLEO, DION]),
       },
     ]);
     await indexer.refresh();
@@ -986,8 +988,9 @@ describe('createSocialIndexer', () => {
     await time.advance(DEBOUNCE);
 
     expect(changes).toEqual([
-      { authors: [BRAN], membersChanged: false, kinds: ['profile'] },
-      { authors: [BRAN], membersChanged: false, kinds: ['graph'] },
+      // A profile counts nothing; a follow counts for the follower and the followed
+      { authors: [BRAN], membersChanged: false, kinds: ['profile'], counts: [] },
+      { authors: [BRAN], membersChanged: false, kinds: ['graph'], counts: [BRAN, DION] },
     ]);
     const answer = await indexer.request({ url: FOLLOWING, method: 'GET' });
     expect(answer).toMatchObject({ complete: true, asOf: syncedAt });
