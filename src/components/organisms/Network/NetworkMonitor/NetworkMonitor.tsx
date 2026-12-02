@@ -9,7 +9,6 @@ import { useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexSt
 import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
 import { cn } from '@/libs/utils/utils';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
-import { selectDisplayUserPubky } from '@/stores/auth/auth.selectors';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { currentRate, itemsOf, monitorRate } from '../network.activity';
 import { isWorking, type NetworkView, networkView, shareOf } from '../network.state';
@@ -170,15 +169,12 @@ function HeaderBody({ view }: { view: MonitorView }) {
 }
 
 function MonitorOn({ placement }: NetworkMonitorProps) {
-  // The account the app reads as is known from this browser's store before the session request answers: the monitor
-  // shows that account's index at once, and nothing while no account is known, as on the sign-in page
-  const account = useAuthStore(selectDisplayUserPubky);
+  // The index starts as the session does, before sign-in ends; whose network it reads is known once the session is.
+  const signedIn = useAuthStore((state) => state.session !== null && state.restoreStatus === 'ready');
   const online = useNetworkStatus();
   const asOf = useLocalIndexStatus((status) => status?.asOf ?? null);
   const nowMs = useNow(asOf);
-  const key = useLocalIndexStatus((status) =>
-    account !== null && status?.seed === account ? viewKey(status, online, nowMs) : null,
-  );
+  const key = useLocalIndexStatus((status) => (signedIn ? viewKey(status, online, nowMs) : null));
   const [open, setOpen] = useState(false);
   const view: MonitorView | null = key === null ? null : (JSON.parse(key) as MonitorView);
   const header = placement === 'header';
