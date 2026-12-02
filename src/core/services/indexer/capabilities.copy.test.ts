@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { CAPABILITY_IDS } from '@/libs/indexer/social';
-import { CAPABILITY_CLASS_COPY, CAPABILITY_COPY, CAPABILITY_TAG, WHAT_WORKS } from './capabilities.copy';
+import {
+  CAPABILITY_CLASS_COPY,
+  CAPABILITY_COPY,
+  CAPABILITY_TAG,
+  suggestionsEmptyLine,
+  WHAT_WORKS,
+} from './capabilities.copy';
 
 /** Words that name the machinery rather than what a person sees. */
 const BANNED = /\b(indexer|index|nexus|global|hops?|crawl\w*|scope|sync\w*)\b/i;
@@ -8,13 +14,18 @@ const BANNED = /\b(indexer|index|nexus|global|hops?|crawl\w*|scope|sync\w*)\b/i;
 const DASHES = new RegExp('[\\u2012-\\u2015]');
 
 const everyText = (): string[] => [
-  ...Object.values(CAPABILITY_COPY).flatMap(({ name, line }) => (name === null ? [line] : [name, line])),
+  ...Object.values(CAPABILITY_COPY).flatMap(({ name, line, action }) => [
+    ...(name === null ? [] : [name]),
+    line,
+    ...(action === undefined ? [] : [action.label]),
+  ]),
   ...Object.values(CAPABILITY_CLASS_COPY).flatMap(({ title, line }) => (line === null ? [title] : [title, line])),
   CAPABILITY_TAG,
   WHAT_WORKS.title,
   WHAT_WORKS.navLabel,
   WHAT_WORKS.link,
   WHAT_WORKS.description,
+  ...[0, 2].flatMap((following) => [true, false].map((firstRead) => suggestionsEmptyLine({ following, firstRead }))),
 ];
 
 describe('capability copy', () => {
@@ -28,6 +39,18 @@ describe('capability copy', () => {
 
   it('uses no dash characters', () => {
     expect(everyText().filter((text) => DASHES.test(text))).toEqual([]);
+  });
+
+  it('lists each feature under one name, so no feature reads as in two classes', () => {
+    const names = Object.values(CAPABILITY_COPY).flatMap(({ name }) => (name === null ? [] : [name]));
+    const outside = names.filter((name) => /outside your network/.test(name));
+    expect(new Set(outside).size).toBe(outside.length);
+  });
+
+  it('says why Who to follow is empty in the words of the state', () => {
+    expect(suggestionsEmptyLine({ following: 0, firstRead: true })).toBe('Follow someone to see who they follow.');
+    expect(suggestionsEmptyLine({ following: 2, firstRead: true })).toMatch(/arrives/);
+    expect(suggestionsEmptyLine({ following: 2, firstRead: false })).toMatch(/^No suggestions yet/);
   });
 
   it('ends every note line as a sentence', () => {

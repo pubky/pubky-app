@@ -1,20 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import { CircleSlash, Clock3, type LucideIcon, Waypoints } from 'lucide-react';
+import { Check, Clock3, Info, type LucideIcon, Waypoints } from 'lucide-react';
 import { SETTINGS_ROUTES } from '@/app/routes';
 import { useCapability } from '@/hooks/useCapability/useCapability';
 import type { CapabilityClass, CapabilityId } from '@/libs/indexer/social';
 import { cn } from '@/libs/utils/utils';
-import { WHAT_WORKS } from '@/services/indexer/capabilities.copy';
+import { CAPABILITY_COPY, WHAT_WORKS } from '@/services/indexer/capabilities.copy';
 import { useAuthStore } from '@/stores/auth/auth.store';
 
-/** One icon per class; `Waypoints` is the My network reach's icon too. */
-export const CAPABILITY_ICONS: Record<CapabilityClass, LucideIcon | null> = {
-  works: null,
+/** One icon per class, each a different shape; `Waypoints` is the My network reach's icon too. */
+export const CAPABILITY_ICONS: Record<CapabilityClass, LucideIcon> = {
+  works: Check,
   network: Waypoints,
   slower: Clock3,
-  unavailable: CircleSlash,
+  unavailable: Info,
 };
 
 /** Where every note's link lands: the What works section of the Network page. */
@@ -29,14 +29,18 @@ interface CapabilityNoteProps {
 }
 
 /**
- * The one quiet line that says how a feature fares in this version, with the way to what works for a signed-in user.
- * Nothing renders while the feature is as with Nexus, or where it simply works.
+ * The one quiet line that says how a feature fares in this version, with the way to what works, or to the control that
+ * changes it, for a signed-in user. Nothing renders while the feature is as with Nexus, or where it simply works.
  */
 export function CapabilityNote({ capability, align = 'start', id, className }: CapabilityNoteProps) {
   const met = useCapability(capability);
   const signedIn = useAuthStore((state) => state.currentUserPubky !== null);
-  const Icon = met === null ? null : CAPABILITY_ICONS[met.class];
-  if (met === null || Icon === null) return null;
+  if (met === null || met.class === 'works') return null;
+  const Icon = CAPABILITY_ICONS[met.class];
+  const action = CAPABILITY_COPY[met.id].action;
+  const link = action
+    ? { label: action.label, href: `${SETTINGS_ROUTES.NETWORK}#${action.anchor}` }
+    : { label: WHAT_WORKS.link, href: whatWorksHref() };
   return (
     <p
       id={id}
@@ -55,12 +59,13 @@ export function CapabilityNote({ capability, align = 'start', id, className }: C
       {signedIn && (
         <>
           {' '}
+          {/* A phone's finger needs 44 px: the padding grows the target, the negative margin keeps the line */}
           <Link
-            href={whatWorksHref()}
-            className="whitespace-nowrap text-foreground underline-offset-4 hover:underline focus-visible:underline"
+            href={link.href}
+            className="whitespace-nowrap text-foreground underline-offset-4 hover:underline focus-visible:underline max-lg:-my-3 max-lg:inline-block max-lg:py-3"
             data-testid="capability-note-link"
           >
-            {WHAT_WORKS.link}
+            {link.label}
           </Link>
         </>
       )}

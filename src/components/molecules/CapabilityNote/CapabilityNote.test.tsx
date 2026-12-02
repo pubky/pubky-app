@@ -64,6 +64,8 @@ describe('CapabilityNote', () => {
 
     expect(screen.getByTestId('capability-note')).toHaveAttribute('data-class', 'unavailable');
     expect(screen.getByTestId('capability-note')).toHaveAttribute('id', 'reason');
-    expect(screen.getByTestId('capability-note')).toHaveTextContent('Needs a wider Reach');
+    expect(screen.getByTestId('capability-note')).toHaveTextContent('My network needs a wider Reach. Change Reach');
+    // The reason leads to the control that changes it, not to the list of what works
+    expect(screen.getByRole('link', { name: 'Change Reach' })).toHaveAttribute('href', '/settings/network#controls');
   });
 });

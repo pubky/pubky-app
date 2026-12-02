@@ -26,8 +26,6 @@ export interface FilterRadioGroupProps<T = string> {
   onClose?: () => void;
   dataCy?: string;
   testId?: string;
-  /** Under the items, such as the reason some are disabled. */
-  footer?: React.ReactNode;
 }
 
 export function FilterRadioGroup<T extends string = string>({
@@ -40,7 +38,6 @@ export function FilterRadioGroup<T extends string = string>({
   onClose,
   dataCy,
   testId,
-  footer,
 }: FilterRadioGroupProps<T>) {
   const headerId = React.useId();
 
@@ -114,7 +111,6 @@ export function FilterRadioGroup<T extends string = string>({
           })}
         </FilterList>
       </Container>
-      {footer}
     </FilterRoot>
   );
 }
