@@ -164,6 +164,30 @@ describe('runtime status: progress', () => {
     far.stop();
   });
 
+  it('starts an asked sync from nothing, never from the last sync’s whole, even when it reads the limit first', async () => {
+    const w = world();
+    const runtime = createIndexerRuntime({
+      transport: w.network,
+      store: w.store,
+      domain: taggedDomain,
+      now: () => w.time.clock.now,
+      schedule: w.time.schedule,
+      options: { crawler: { storageLimitBytes: 10_000_000 } },
+    });
+    runtime.start('alice');
+    await w.time.advance(10 * 1000);
+    const shares: number[] = [];
+    runtime.onStatus(({ progress }) => {
+      if (progress.share !== null) shares.push(progress.share);
+    });
+
+    await runtime.refresh();
+
+    expect(shares[0]).toBeLessThan(1);
+    expect(shares).toEqual([...shares].sort((a, b) => a - b));
+    runtime.stop();
+  });
+
   it('marks a sync someone asked for', async () => {
     const w = world();
     const runtime = runtimeOf(w);

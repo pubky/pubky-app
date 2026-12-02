@@ -659,11 +659,12 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     failed.clear();
     facts.sweepStarted();
     fill.restartProgress();
+    // Before the first await: a status told meanwhile shows this sync's progress, never the last one's whole.
+    Object.assign(scopeProgress, { traversing: true, hops: [] });
     // The window the last sync left, for this one to read down to; none without a limit.
     const limit = options.storageLimitBytes;
     const stored = limit === null ? null : await store.readMeta?.(storageKey(seed)).catch(() => null);
     storage = limit === null ? null : parseStorageUse(stored ?? null, limit);
-    Object.assign(scopeProgress, { traversing: true, hops: [] });
     changed();
     try {
       return await syncScopeOf(seed, signal);
