@@ -57,7 +57,8 @@ const walkTo = (path: string) => {
   cy.get('main, body')
     .first()
     .then(($main) => {
-      const text = $main.text();
+      // What a person reads: the inline config script is text of the body too
+      const text = $main[0].innerText;
       expect(text, `failure text on ${path}`).not.to.match(FAILURE_TEXT);
       // The Network page is the inspector: its log and figures name what they count
       if (!path.startsWith('/settings/network'))
@@ -269,6 +270,7 @@ describe('local index: every screen without Nexus', () => {
       cy.get('[data-testid="hot-active-users"]').should('not.exist');
       cy.get('[data-testid="hot-tags-cards-section"]').should('not.exist');
       cy.get('[data-testid="active-users"]').should('not.exist');
+      cy.get('[data-testid="hot-tags"]').should('not.exist');
       cy.get('[data-testid="who-to-follow"]').should('not.exist');
       cy.get('[data-testid="hot-mobile-menu"]').should('not.exist');
     });
