@@ -16,6 +16,7 @@ import {
   type HydrateResult,
   type StorageUse,
   type StoreChange,
+  type UsersOutcome,
 } from './crawler.types';
 import { IndexerAbortedError, IndexerError, IndexerNotStartedError } from './indexer.errors';
 import { INDEX_FILE_VERSION } from './indexFile';
@@ -106,11 +107,26 @@ interface Bodies {
 const NO_BODIES: Bodies = Object.freeze({ pending: false, failing: Object.freeze([]) });
 
 /** What a scope sync could not read: homeservers that failed, users that resolved to none, all of it, or anything. */
-interface SyncMissed {
+export interface SyncMissed {
   failedHomeservers: readonly string[];
   unresolvedUsers: readonly string[];
   syncFailed: boolean;
   networkUnreachable: boolean;
+}
+
+/**
+ * What the last scope sync missed, once a sync of some users read them: a homeserver one of them lives on that
+ * answered now, and a user resolved now, are missed no longer. The rest stands until the next scope sync.
+ */
+export function missedAfterUsers(missed: SyncMissed, { homeservers, failedHomeservers }: UsersOutcome): SyncMissed {
+  const answered = new Set([...homeservers.values()].filter((homeserver) => homeserver !== null));
+  for (const failed of failedHomeservers) answered.delete(failed);
+  const resolved = new Set([...homeservers].filter(([, homeserver]) => homeserver !== null).map(([user]) => user));
+  return {
+    ...missed,
+    failedHomeservers: missed.failedHomeservers.filter((homeserver) => !answered.has(homeserver)),
+    unresolvedUsers: missed.unresolvedUsers.filter((user) => !resolved.has(user)),
+  };
 }
 
 const NOTHING_MISSED: SyncMissed = Object.freeze({
@@ -509,9 +525,11 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
 
   async function crawl(request: QueuedRequest, signal: AbortSignal): Promise<Settled> {
     switch (request.kind) {
-      case 'users':
-        await crawler.syncUsers(request.users, signal, request.force === true);
+      case 'users': {
+        const outcome = await crawler.syncUsers(request.users, signal, request.force === true);
+        syncMissed = missedAfterUsers(syncMissed, outcome);
         return;
+      }
       case 'leaf':
         await crawler.syncLeaf(request.leaf, signal);
         return;

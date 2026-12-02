@@ -45,7 +45,7 @@ describe('syncUsers', () => {
 
     const result = await crawler.syncUsers(['carol']);
 
-    expect(result).toEqual({ failedHomeservers: [] });
+    expect(result).toEqual({ failedHomeservers: [], homeservers: new Map([['carol', 'hs1']]) });
     expect(await served(store, 'carol', 'hs1', GRAPH)).toEqual(network.liveOf('carol', [FOLLOWS]));
     expect(await servedData(store, 'carol', 'hs1', ACTIVITY)).toEqual(new Map([[postPath(DAY_MS), { text: 'carol' }]]));
     expect((await store.listScopes()).some((scope) => scope.author === 'dave')).toBe(false);
@@ -119,7 +119,10 @@ describe('syncUsers', () => {
     const { network, crawler } = twoCircles();
     network.setDown('hs1', true);
 
-    expect(await crawler.syncUsers(['carol'])).toEqual({ failedHomeservers: ['hs1'] });
+    expect(await crawler.syncUsers(['carol'])).toEqual({
+      failedHomeservers: ['hs1'],
+      homeservers: new Map([['carol', 'hs1']]),
+    });
   });
 });
 

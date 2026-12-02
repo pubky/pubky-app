@@ -127,6 +127,11 @@ export interface SyncOutcome {
   failedHomeservers: string[];
 }
 
+/** What a sync of some users found: each one's homeserver, `null` for one no lookup resolved. */
+export interface UsersOutcome extends SyncOutcome {
+  homeservers: ReadonlyMap<string, string | null>;
+}
+
 export interface LeavesOutcome extends SyncOutcome {
   /** Per leaf, in the order given: the error that kept it from syncing, `null` for one that was synced. */
   errors: (Error | null)[];
@@ -271,7 +276,7 @@ export interface Crawler {
    * Syncs the domain's groups of these users alone: the scope members stay and no link is followed. With `force` their
    * homeservers are asked even while backing off.
    */
-  syncUsers(users: readonly string[], signal?: AbortSignal, force?: boolean): Promise<SyncOutcome>;
+  syncUsers(users: readonly string[], signal?: AbortSignal, force?: boolean): Promise<UsersOutcome>;
   /** Syncs a leaf scope from its stored head, or from the stream start. */
   syncLeaf(leaf: LeafRequest, signal?: AbortSignal): Promise<SyncOutcome>;
   /**

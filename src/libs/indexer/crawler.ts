@@ -35,6 +35,7 @@ import {
   type StoreChange,
   type SyncOutcome,
   type SyncResult,
+  type UsersOutcome,
 } from './crawler.types';
 import { createWindowReads } from './crawler.window';
 import { CURSOR_ZERO, MAX_CURSOR } from './cursor';
@@ -977,7 +978,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     };
   }
 
-  async function syncUsers(users: readonly string[], signal?: AbortSignal, force = false): Promise<SyncOutcome> {
+  async function syncUsers(users: readonly string[], signal?: AbortSignal, force = false): Promise<UsersOutcome> {
     let resolved: ReadonlyMap<string, string | null> = new Map();
     const { ctx } = await operation({ ...contextOf(signal), force }, async (op) => {
       const homeserverOf = await resolveAll(op, [...new Set(users)]);
@@ -988,7 +989,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     });
     throwIfAborted(signal);
     facts.retried(resolved, ctx.failed);
-    return { failedHomeservers: [...ctx.failed] };
+    return { failedHomeservers: [...ctx.failed], homeservers: resolved };
   }
 
   function leafError({ group, paths }: LeafRequest): InvalidIndexInputError | null {
