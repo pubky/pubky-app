@@ -946,6 +946,7 @@ export class AuthController {
     const result = (async () => {
       const flow = await AuthApplication.startGrantFlow(request);
       if (epoch !== this.epoch) {
+        flow.reportDecryptKey?.fill(0);
         void flow.awaitApproval.then((session) => AuthApplication.retainUnusedSession(session)).catch(() => {});
         flow.cancelAuthFlow();
         throw createCanceledError();

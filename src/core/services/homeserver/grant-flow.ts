@@ -62,6 +62,22 @@ function canResume(record: PendingRecord | null, context: string): record is Pen
   );
 }
 
+function extractApprovalKeySecret(serialized: string): Uint8Array | undefined {
+  try {
+    const parsed = JSON.parse(serialized) as { approval_key_secret?: unknown };
+    if (
+      Array.isArray(parsed.approval_key_secret) &&
+      parsed.approval_key_secret.length === 32 &&
+      parsed.approval_key_secret.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 255)
+    ) {
+      return Uint8Array.from(parsed.approval_key_secret);
+    }
+  } catch {
+    // Best-effort UX hint key extraction; ignore malformed payloads.
+  }
+  return undefined;
+}
+
 export class GrantFlowService {
   private static version = 0;
   private static owner: FlowOwner | null = null;
@@ -365,6 +381,7 @@ export class GrantFlowService {
           this.discard(owned);
         },
         completeAuthFlow: () => this.discard(owned),
+        ...(request.passkey ? { reportDecryptKey: extractApprovalKeySecret(serialized) } : {}),
       };
     } catch (error) {
       flow?.free();

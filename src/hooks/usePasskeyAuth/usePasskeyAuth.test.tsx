@@ -16,12 +16,14 @@ const mockInitializeAuthenticatedSession = vi.fn();
 const mockRetainUnusedSession = vi.fn();
 const mockPrepare = vi.fn();
 const mockGetAssertion = vi.fn();
+const mockReadRefusalReport = vi.fn();
 const mockIsIos = vi.fn(() => false);
 const mockIsSupported = vi.fn((_capabilities?: PasskeyClientCapabilities) => true);
 const mockReadCapabilities = vi.fn(async (): Promise<PasskeyClientCapabilities> => ({}));
 
 vi.mock('@/molecules/Toaster/toast');
 vi.mock('@/config/network', () => ({ getDefaultHttpRelay: () => 'https://relay.example.com/inbox' }));
+vi.mock('@/config/passkey', () => ({ getPasskeyRpId: () => 'demo.example' }));
 vi.mock('@/libs/pwa/platform', () => ({ isIosDevice: () => mockIsIos(), isAndroidDevice: () => true }));
 vi.mock('@/controllers/auth/auth', () => ({
   AuthController: {
@@ -40,6 +42,9 @@ vi.mock('@/libs/passkey/passkey', async () => {
     getPasskeyAssertion: (...args: unknown[]) => mockGetAssertion(...args),
   };
 });
+vi.mock('@/libs/passkey/report', () => ({
+  readRefusalReport: (...args: unknown[]) => mockReadRefusalReport(...args),
+}));
 
 const PUBKY = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
 const OTHER_PUBKY = 'pxnu33x7jtpx9ar1ytsi4yxbp6a5o36gwhffs8zoxmbuptici1jy';
@@ -47,12 +52,14 @@ const OTHER_PUBKY = 'pxnu33x7jtpx9ar1ytsi4yxbp6a5o36gwhffs8zoxmbuptici1jy';
 const startFlow = (
   session = mockRingSession(['/pub/pubky.app/:rw'], PUBKY),
   awaitApproval: Promise<unknown> = Promise.resolve(session),
+  reportDecryptKey?: Uint8Array,
 ) => {
   const cancelAuthFlow = vi.fn();
   mockGetPasskeyAuthUrl.mockResolvedValue({
     authorizationUrl: 'pubkyauth://signin_grant?cid=demo.example',
     awaitApproval,
     cancelAuthFlow,
+    ...(reportDecryptKey ? { reportDecryptKey } : {}),
   });
   return { cancelAuthFlow, session };
 };
@@ -66,6 +73,7 @@ describe('usePasskeyAuth', () => {
     mockPrepare.mockResolvedValue({ options: {}, envelope: new Uint8Array() });
     mockInitializeAuthenticatedSession.mockResolvedValue(undefined);
     mockRetainUnusedSession.mockResolvedValue(undefined);
+    mockReadRefusalReport.mockResolvedValue(null);
   });
 
   afterEach(() => {
@@ -577,5 +585,57 @@ describe('usePasskeyAuth', () => {
     } finally {
       identity.mockRestore();
     }
+  });
+
+  it('surfaces a decrypted refusal report as a UX hint and settles failed without authenticating', async () => {
+    mockIsIos.mockReturnValue(true);
+    const decryptKey = new Uint8Array(32).fill(7);
+    const { cancelAuthFlow } = startFlow(undefined, undefined, decryptKey);
+    mockGetAssertion.mockRejectedValue(new PasskeyCeremonyError('cancelled', 'NotAllowedError'));
+    mockReadRefusalReport.mockResolvedValue('client_id_mismatch');
+    const onAttemptSettled = vi.fn();
+    const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+    act(() => result.current.startPasskeyAuth());
+
+    await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('failed'));
+    expect(mockReadRefusalReport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        relay: 'https://relay.example.com/inbox',
+        rpId: 'demo.example',
+        authorizationUrl: 'pubkyauth://signin_grant?cid=demo.example',
+        recipientSecret: decryptKey,
+        signal: expect.any(AbortSignal),
+      }),
+    );
+    expect(result.current.needsTap).toBe(false);
+    expect(mockInitializeAuthenticatedSession).not.toHaveBeenCalled();
+    expect(cancelAuthFlow).toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variant: 'error',
+        description: expect.stringContaining('does not match'),
+      }),
+    );
+    expect(decryptKey.every((b) => b === 0)).toBe(true);
+  });
+
+  it('zeroes reportDecryptKey on unmount and falls back to normal gesture retry when no report is found', async () => {
+    mockIsIos.mockReturnValue(true);
+    const decryptKey = new Uint8Array(32).fill(9);
+    startFlow(undefined, undefined, decryptKey);
+    mockGetAssertion.mockRejectedValueOnce(new PasskeyCeremonyError('cancelled', 'NotAllowedError'));
+    mockReadRefusalReport.mockResolvedValueOnce(null);
+    const onAttemptSettled = vi.fn();
+    const { result, unmount } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+    act(() => result.current.startPasskeyAuth());
+
+    await waitFor(() => expect(result.current.needsTap).toBe(true));
+    expect(onAttemptSettled).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
+
+    unmount();
+    expect(decryptKey.every((b) => b === 0)).toBe(true);
   });
 });
