@@ -141,10 +141,10 @@ describe('local index: controls', () => {
     control('storage').find('[data-testid="network-control-storage-figure"]').should('contain.text', 'of 10 MB');
     choose('50 MB');
 
-    // Pause: the ring and the page say so, in this tab and after a reload, and resume
+    // Pause: the monitor and the page say so, in this tab and after a reload, and resume
     choose('Pause');
     state('paused');
-    cy.get('[data-testid="network-ring"]').filter(':visible').should('have.attr', 'data-network-state', 'paused');
+    cy.get('[data-testid="network-monitor"]').filter(':visible').should('have.attr', 'data-network-state', 'paused');
     cy.get('[data-testid="network-state"]').filter(':visible').should('contain.text', 'Paused on this device');
     shootControls('paused');
     cy.reload();

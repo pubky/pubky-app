@@ -1,6 +1,5 @@
 import { defineConfig } from 'cypress';
 import { config } from 'dotenv';
-
 import { appendFileSync, readdirSync } from 'fs';
 import { startLockServerWrites } from './plugins/lock-server';
 import { createNexusTasks } from './plugins/nexus';
@@ -71,6 +70,8 @@ export default defineConfig({
           launchOptions.args.push('--enable-experimental-web-platform-features');
           launchOptions.args.push('--clipboard-read-write'); // Enable clipboard read/write
           launchOptions.args.push('--clipboard-sanitized-write'); // Enable sanitized write permissions
+          // The local-index specs shoot pages 1920 wide; the default window cuts them at 1280
+          if (localIndexRun && browser.isHeadless) launchOptions.args.push('--window-size=1920,1200');
         }
         return launchOptions;
       });

@@ -142,9 +142,9 @@ describe('local index: the first run and the inline lines', () => {
     setGate('open');
     logPhase('every read let through');
     cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.bobNote, FIRST_SYNC_TIMEOUT).should('exist');
-    cy.get('[data-testid="network-ring"]', FIRST_SYNC_TIMEOUT)
+    cy.get('[data-testid="network-monitor"]', FIRST_SYNC_TIMEOUT)
       .filter(':visible')
-      .should('have.attr', 'data-network-state', 'none');
+      .should('have.attr', 'data-network-state', 'upToDate');
     feedEnd(/^(everything|older)$/, FIRST_SYNC_TIMEOUT);
     cy.get('[data-testid="network-tags-arriving"]', FIRST_SYNC_TIMEOUT).should('not.exist');
     cy.get('[data-testid="post-tag-count-arriving"]').should('not.exist');
@@ -162,9 +162,9 @@ describe('local index: the first run and the inline lines', () => {
   it('says on a profile who is outside the network, and that search and hot tags range over it', () => {
     cy.viewport(DESKTOP.width, DESKTOP.height);
     cy.signInWithPubkyRing(network.viewer.name, '/home');
-    cy.get('[data-testid="network-ring"]', FIRST_SYNC_TIMEOUT)
+    cy.get('[data-testid="network-monitor"]', FIRST_SYNC_TIMEOUT)
       .filter(':visible')
-      .should('have.attr', 'data-network-state', 'none');
+      .should('have.attr', 'data-network-state', 'upToDate');
 
     // A member says nothing; someone outside the network is read from their homeserver, and says so
     cy.visit(`/profile/${network.alice.id}`);
