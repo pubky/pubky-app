@@ -70,7 +70,6 @@ export const WHAT_WORKS = {
   link: 'What works',
   description:
     'This version reads the people you follow, and the people they follow, straight from their homeservers. Nothing sees the whole network, so a few things work differently.',
-  visitor: 'Sign in to read your own network.',
   /** The section's anchor on the Network page. */
   anchor: 'what-works',
 } as const;

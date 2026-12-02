@@ -40,7 +40,6 @@ describe('NetworkCapabilities', () => {
     expect(within(group('network')!).getByText(/Replies · Notifications · Followers · Search/)).toBeInTheDocument();
     expect(group('unavailable')).toHaveTextContent('arrive once homeservers have an inbox.');
     expect(group('unavailable')).not.toHaveTextContent('My network feed');
-    expect(screen.queryByTestId('network-capabilities-visitor')).toBeNull();
   });
 
   it('moves a feed past the Reach setting to not available', () => {
@@ -52,14 +51,6 @@ describe('NetworkCapabilities', () => {
 
     expect(group('unavailable')).toHaveTextContent('My network feed');
     expect(group('network')).not.toHaveTextContent('My network feed');
-  });
-
-  it('tells a visitor to sign in for their own network', () => {
-    setSources('local');
-
-    render(<NetworkCapabilities />);
-
-    expect(screen.getByTestId('network-capabilities-visitor')).toHaveTextContent('Sign in to read your own network.');
   });
 
   it('leaves out what Nexus answers when it follows the local index', () => {

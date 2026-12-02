@@ -191,14 +191,19 @@ describe('local index: every screen without Nexus', () => {
     cy.get('#what-works').should('contain.text', 'arrive once homeservers have an inbox');
     cy.get('#what-works').invoke('text').should('not.match', NOTE_MACHINERY_TEXT);
     cy.get('[data-testid="network-section-nav"] a').first().should('have.attr', 'href', '#what-works');
-    shootAll('what-works', () => cy.get('#what-works').scrollIntoView());
+    shootAll('what-works', () => cy.get('#what-works').scrollIntoView({ offset: { top: -140, left: 0 } }));
 
-    // The monitor's summary leads there too
-    cy.get('[data-testid="network-monitor"]').filter(':visible').click();
-    cy.get('[data-testid="network-summary-what-works"]')
-      .should('be.visible')
-      .and('have.attr', 'href', '/settings/network#what-works');
-    shootAll('summary', () => cy.get('[data-testid="network-summary"]').should('be.visible'));
+    // The monitor's summary leads there too, on a desktop and on a phone, whose summary is a sheet
+    shootAll('summary', () =>
+      cy.get('body').then(($body) => {
+        if ($body.find('[data-testid="network-summary"]:visible').length === 0) {
+          cy.get('[data-testid="network-monitor"]').filter(':visible').click();
+        }
+        cy.get('[data-testid="network-summary-what-works"]')
+          .filter(':visible')
+          .should('have.attr', 'href', '/settings/network#what-works');
+      }),
+    );
   });
 
   it('disables My network with its reason while Reach reads only the people followed', () => {
@@ -225,9 +230,8 @@ describe('local index: every screen without Nexus', () => {
     // All stays, and says it ranges over the network
     cy.get('[data-cy="all-reach-toggle"]').filter(':visible').should('not.have.attr', 'aria-disabled', 'true');
     cy.get('[data-cy="all-reach-toggle"]').filter(':visible').trigger('pointermove').trigger('pointerenter');
-    shootAll('reach-gate', () =>
-      cy.get('[data-cy="filter-reach-radiogroup"]').filter(':visible').first().scrollIntoView(),
-    );
+    // A phone keeps the filters in a drawer: its feed says the reason
+    shootAll('reach-gate', () => cy.window().then((win) => win.scrollTo(0, 0)));
     cy.get('[data-cy="all-reach-toggle"]').filter(':visible').click();
 
     walkTo('/settings/network');
@@ -261,6 +265,8 @@ describe('local index: every screen without Nexus', () => {
     ].forEach(walkTo);
     walkTo(`/post/${olga.id}/${posts.olgaNote.id}`);
     note('visitor.network').should('contain.text', 'Sign in to see this from your network.');
+    // Settings are not open to a visitor, so the note links nowhere
+    note('visitor.network').find('a').should('not.exist');
     shootAll('visitor-post', showNote('visitor.network'));
 
     // Rankings a visitor's device cannot hold are left out, not explained
@@ -281,11 +287,6 @@ describe('local index: every screen without Nexus', () => {
     walkTo(`/search?q=${encodeURIComponent(NETWORK_TEXTS.olgaNote.split(' ')[1])}`);
     cy.get('[data-cy="filter-reach-radiogroup"]').should('not.exist');
     shootAll('visitor-search', () => cy.window().then((win) => win.scrollTo(0, 0)));
-
-    // What works says what a visitor misses
-    walkTo('/settings/network');
-    cy.get('[data-testid="network-capabilities-visitor"]').should('contain.text', 'Sign in to read your own network.');
-    shootAll('visitor-what-works', () => cy.get('#what-works').scrollIntoView());
   });
 
   it('gives a new account an empty Home with a way forward', () => {

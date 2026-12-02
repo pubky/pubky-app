@@ -69,7 +69,7 @@ export function NetworkFirstRun() {
           ))}
         </ol>
       )}
-      <CapabilityNote capability="first_read" align="center" />
+      <CapabilityNote capability="first_read" align="center" className="mt-2" />
     </IllustratedEmptyState>
   );
 }

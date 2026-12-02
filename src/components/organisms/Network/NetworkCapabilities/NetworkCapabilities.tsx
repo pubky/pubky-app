@@ -4,7 +4,7 @@ import { CircleCheck, type LucideIcon } from 'lucide-react';
 import { resolveCapability, useCapabilityContext } from '@/hooks/useCapability/useCapability';
 import { CAPABILITY_IDS, type CapabilityClass } from '@/libs/indexer/social';
 import { CAPABILITY_ICONS } from '@/molecules/CapabilityNote/CapabilityNote';
-import { CAPABILITY_CLASS_COPY, CAPABILITY_COPY, WHAT_WORKS } from '@/services/indexer/capabilities.copy';
+import { CAPABILITY_CLASS_COPY, CAPABILITY_COPY } from '@/services/indexer/capabilities.copy';
 
 const CLASSES: readonly CapabilityClass[] = ['works', 'network', 'slower', 'unavailable'];
 
@@ -25,16 +25,11 @@ function namesByClass(hops: number): Map<CapabilityClass, string[]> {
  * the network, what takes a moment to arrive and what is not available. A group with nothing in it, as Not available while Nexus answers it, is left out.
  */
 export function NetworkCapabilities() {
-  const { signedIn, hops } = useCapabilityContext();
+  const { hops } = useCapabilityContext();
   const names = namesByClass(hops);
   const groups = CLASSES.filter((kind) => (names.get(kind)?.length ?? 0) > 0);
   return (
     <div className="flex w-full flex-col gap-5" data-testid="network-capabilities">
-      {!signedIn && (
-        <p className="text-sm leading-5 font-medium text-foreground" data-testid="network-capabilities-visitor">
-          {WHAT_WORKS.visitor}
-        </p>
-      )}
       <ul className="flex w-full flex-col gap-5">
         {groups.map((kind) => {
           const Icon: LucideIcon = CAPABILITY_ICONS[kind] ?? CircleCheck;

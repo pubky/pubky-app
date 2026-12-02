@@ -35,6 +35,15 @@ describe('CapabilityNote', () => {
     expect(screen.getByRole('link', { name: 'What works' })).toHaveAttribute('href', '/settings/network#what-works');
   });
 
+  it('gives a visitor the sign-in line with no link, as Settings are not open to them', () => {
+    setSources('local');
+
+    render(<CapabilityNote capability="replies" />);
+
+    expect(screen.getByTestId('capability-note')).toHaveTextContent('Sign in to see this from your network.');
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
   it('renders nothing with Nexus as the source, nor for what simply works', () => {
     setSources('nexus');
     useAuthStore.setState({ currentUserPubky: 'alice' as Pubky });

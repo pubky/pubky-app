@@ -7,6 +7,7 @@ import { useCapability } from '@/hooks/useCapability/useCapability';
 import type { CapabilityClass, CapabilityId } from '@/libs/indexer/social';
 import { cn } from '@/libs/utils/utils';
 import { WHAT_WORKS } from '@/services/indexer/capabilities.copy';
+import { useAuthStore } from '@/stores/auth/auth.store';
 
 /** One icon per class; `Waypoints` is the My network reach's icon too. */
 export const CAPABILITY_ICONS: Record<CapabilityClass, LucideIcon | null> = {
@@ -28,11 +29,12 @@ interface CapabilityNoteProps {
 }
 
 /**
- * The one quiet line that says how a feature fares in this version, with the way to what works. Nothing renders
- * while the feature is as with Nexus, or where it simply works.
+ * The one quiet line that says how a feature fares in this version, with the way to what works for a signed-in user.
+ * Nothing renders while the feature is as with Nexus, or where it simply works.
  */
 export function CapabilityNote({ capability, align = 'start', id, className }: CapabilityNoteProps) {
   const met = useCapability(capability);
+  const signedIn = useAuthStore((state) => state.currentUserPubky !== null);
   const Icon = met === null ? null : CAPABILITY_ICONS[met.class];
   if (met === null || Icon === null) return null;
   return (
@@ -48,14 +50,20 @@ export function CapabilityNote({ capability, align = 'start', id, className }: C
       data-class={met.class}
     >
       <Icon aria-hidden="true" className="mr-1.5 inline size-3.5 shrink-0 align-[-2px]" />
-      {met.line}{' '}
-      <Link
-        href={whatWorksHref()}
-        className="whitespace-nowrap text-foreground underline-offset-4 hover:underline focus-visible:underline"
-        data-testid="capability-note-link"
-      >
-        {WHAT_WORKS.link}
-      </Link>
+      {met.line}
+      {/* What works lives in Settings, which a visitor cannot open */}
+      {signedIn && (
+        <>
+          {' '}
+          <Link
+            href={whatWorksHref()}
+            className="whitespace-nowrap text-foreground underline-offset-4 hover:underline focus-visible:underline"
+            data-testid="capability-note-link"
+          >
+            {WHAT_WORKS.link}
+          </Link>
+        </>
+      )}
     </p>
   );
 }

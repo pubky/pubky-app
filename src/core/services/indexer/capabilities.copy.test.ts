@@ -15,7 +15,6 @@ const everyText = (): string[] => [
   WHAT_WORKS.navLabel,
   WHAT_WORKS.link,
   WHAT_WORKS.description,
-  WHAT_WORKS.visitor,
 ];
 
 describe('capability copy', () => {
