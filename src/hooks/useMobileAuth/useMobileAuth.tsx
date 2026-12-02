@@ -10,7 +10,7 @@ type UseMobileAuthReturn = {
   url: string;
   isLoading: boolean;
   isExpired: boolean;
-  fetchUrl: () => Promise<void>;
+  fetchUrl: () => Promise<boolean>;
   copyAuthUrl: () => Promise<void>;
   isOpeningRing: boolean;
   onAuthorizeClick: () => void;

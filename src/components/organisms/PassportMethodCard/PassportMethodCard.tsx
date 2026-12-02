@@ -16,7 +16,7 @@ export const PASSPORT_METHOD_DESCRIPTION = 'Use your existing sign-in methods.';
  * "Continue with Google" button. Sits next to the sovereign (Pubky Ring / own keys) card on
  * `/sign-in` and `/onboarding/join`. The parent owns the Passport attempt.
  */
-export function PassportMethodCard({ onContinue, isPending, className }: PassportMethodCardProps) {
+export function PassportMethodCard({ onContinue, isPending, disabled, className }: PassportMethodCardProps) {
   return (
     <IllustratedCard
       data-testid="passport-method-card"
@@ -40,7 +40,7 @@ export function PassportMethodCard({ onContinue, isPending, className }: Passpor
           {PASSPORT_METHOD_DESCRIPTION}
         </Typography>
       </Container>
-      <ContinueWithPassport onContinue={onContinue} isPending={isPending} />
+      <ContinueWithPassport onContinue={onContinue} isPending={isPending} disabled={disabled} />
     </IllustratedCard>
   );
 }
@@ -48,13 +48,13 @@ export function PassportMethodCard({ onContinue, isPending, className }: Passpor
 /**
  * Compact mobile Passport card shared by Join and sign-in.
  */
-export function PassportMethodSection({ onContinue, isPending, className }: PassportMethodCardProps) {
+export function PassportMethodSection({ onContinue, isPending, disabled, className }: PassportMethodCardProps) {
   return (
     <Container data-testid="passport-method-section" className={cn('gap-4 rounded-md bg-card p-6', className)}>
       <Typography as="h3" className="text-xl leading-7 font-bold">
         {PASSPORT_METHOD_TITLE}
       </Typography>
-      <ContinueWithPassport onContinue={onContinue} isPending={isPending} />
+      <ContinueWithPassport onContinue={onContinue} isPending={isPending} disabled={disabled} />
     </Container>
   );
 }

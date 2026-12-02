@@ -171,6 +171,35 @@ describe('useAuthUrl', () => {
     await result.current.copyAuthUrl();
     expect(copyToClipboard).toHaveBeenCalledWith({ text: 'pubkyauth://grant' });
   });
+  it('resolves fetchUrl with true on success and false on failure, cancellation, or unmount', async () => {
+    vi.mocked(AuthController.getAuthUrl).mockResolvedValueOnce(flow().value);
+    const { result, unmount } = renderHook(() => useAuthUrl({ autoFetch: false }));
+    let ready = false;
+    await act(async () => {
+      ready = await result.current.fetchUrl();
+    });
+    expect(ready).toBe(true);
+
+    vi.mocked(AuthController.getAuthUrl).mockRejectedValueOnce(new Error('offline'));
+    await act(async () => {
+      ready = await result.current.fetchUrl();
+    });
+    expect(ready).toBe(false);
+
+    let resolvePending!: (value: TGenerateAuthUrlResult) => void;
+    vi.mocked(AuthController.getAuthUrl).mockReturnValueOnce(
+      new Promise<TGenerateAuthUrlResult>((resolve) => {
+        resolvePending = resolve;
+      }),
+    );
+    let pendingPromise!: Promise<boolean>;
+    act(() => {
+      pendingPromise = result.current.fetchUrl();
+    });
+    unmount();
+    resolvePending(flow().value);
+    await expect(pendingPromise).resolves.toBe(false);
+  });
 });
 
 it.each(['signin', 'upgrade'] as const)('expires an idle %s QR without a misleading error toast', async (type) => {

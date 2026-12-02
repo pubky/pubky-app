@@ -27,7 +27,7 @@ export function useAuthUrl(options: UseAuthUrlOptions = {}): UseAuthUrlReturn {
   const [isExpired, setIsExpired] = useState(false);
   const requestId = useRef(0);
 
-  async function load(fresh: boolean): Promise<void> {
+  async function load(fresh: boolean): Promise<boolean> {
     const id = ++requestId.current;
     const current = () => id === requestId.current;
     setIsLoading(true);
@@ -43,7 +43,7 @@ export function useAuthUrl(options: UseAuthUrlOptions = {}): UseAuthUrlReturn {
               ? await AuthController.requestCapabilities(requiredCapabilities, fresh)
               : await AuthController.getUpgradeAuthUrl(fresh)
             : await AuthController.getAuthUrl(fresh, expectedPubky);
-      if (!flow) return;
+      if (!flow) return false;
       void flow.awaitApproval.catch((error: unknown) => {
         if (current()) {
           setUrl('');
@@ -68,12 +68,15 @@ export function useAuthUrl(options: UseAuthUrlOptions = {}): UseAuthUrlReturn {
                 : 'Authorization failed. Try again.',
         });
       });
-      if (current()) setUrl(flow.authorizationUrl);
+      if (!current() || !flow.authorizationUrl) return false;
+      setUrl(flow.authorizationUrl);
+      return true;
     } catch (error) {
-      if (!current()) return;
+      if (!current()) return false;
       setIsExpired(true);
-      if (isAuthFlowCanceledError(error)) return;
+      if (isAuthFlowCanceledError(error)) return false;
       toast({ variant: 'error', description: 'Could not generate QR. Refresh and try again.' });
+      return false;
     } finally {
       if (current()) setIsLoading(false);
     }
