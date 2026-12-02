@@ -190,13 +190,18 @@ export class ChatwootService {
 
     // Search for existing contact
     const searchUrl = chatwootApi.searchContact(config.accountId, email);
-    const searchData = await this.requestJson<TChatwootContactSearchResponse>(
+    const searchData = await this.requestJson<Partial<TChatwootContactSearchResponse> | null>(
       searchUrl,
       { method: HttpMethod.GET, headers: config.headers },
       'searchContact',
     );
 
-    const existingContact = searchData.payload?.find(
+    // A missing payload is not "no contact": it is not the search answering, so stop before creating one.
+    if (!Array.isArray(searchData?.payload)) {
+      throw this.badGateway('Support desk answered without a contact list', 'searchContact', searchUrl);
+    }
+
+    const existingContact = searchData.payload.find(
       (c) => c.email?.toLowerCase().trim() === email.toLowerCase().trim(),
     );
 
@@ -206,7 +211,7 @@ export class ChatwootService {
 
     // Create new contact if not found
     const createUrl = chatwootApi.createContact(config.accountId);
-    const createData = await this.requestJson<TChatwootCreateContactResponse>(
+    const createData = await this.requestJson<Partial<TChatwootCreateContactResponse> | null>(
       createUrl,
       {
         method: HttpMethod.POST,
@@ -220,7 +225,12 @@ export class ChatwootService {
       'createContact',
     );
 
-    return createData.payload.contact;
+    const contact = createData?.payload?.contact;
+    if (contact == null) {
+      throw this.badGateway('Support desk answered without a contact', 'createContact', createUrl);
+    }
+
+    return contact;
   }
 
   /**
