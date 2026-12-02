@@ -69,6 +69,7 @@ describe('syncScope scope', () => {
       ['carol', 2],
     ]);
     expect(result).toEqual({
+      endedAt: NOW,
       members: expected,
       failedHomeservers: [],
       unresolvedUsers: [],
@@ -109,7 +110,7 @@ describe('syncScope scope', () => {
     const sync = crawler.syncScope('alice');
     // The seed's step, the graphs' half of the next and the step after it, which nobody reaches: five sixths.
     const graphsRead = 5 / 6;
-    for (let turn = 0; turn < 200 && crawler.progress().share <= graphsRead + 1e-9; turn += 1) await settle();
+    for (let turn = 0; turn < 200 && (crawler.progress().share ?? 0) <= graphsRead + 1e-9; turn += 1) await settle();
 
     // Part of the window is read too: the share moved past the graphs; no one is read whole yet.
     expect(crawler.progress().share).toBeGreaterThan(graphsRead + 1e-9);

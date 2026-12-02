@@ -40,11 +40,12 @@ export interface Fill<D> {
    */
   fetchHistory(ctx: OperationContext, scope: ScopeKey, limit: number, fromMs: number | null): Promise<number>;
   /**
-   * Files the fills listed and tried since the count last started, each file once however many fills list it: a fill
-   * stopped halfway leaves its files to the next, whose count goes on.
+   * Files tried since the count last started, each once, and of the total those a running fill queued from its read of
+   * the store and has not tried yet: a fill that stops takes its untried files out of the count, as the next one reads
+   * what the store still lists.
    */
   progress(): Count;
-  /** Starts the count afresh, unless files it listed are still untried: then the work they are goes on. */
+  /** Starts the count afresh; files a running fill queued count in the new one. */
   restartProgress(): void;
 }
 
@@ -70,9 +71,9 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
   };
   /** The fills running, each told when a commit left records without files. */
   const fills = new Set<() => void>();
-  /** The files counted, by key, and those of them tried. */
-  let counted = new Set<string>();
+  /** The files tried since the count started, by key, and per running fill the files it queued and has not tried. */
   let tried = new Set<string>();
+  const queued = new Set<Set<string>>();
 
   const startMs = deps.windowStart;
   const historyOf = ({ scope, record }: UnfilledRecord<D>) => isHistory(domain, scope.group, record.path, startMs());
@@ -101,7 +102,9 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     // Its files show after what a scope sync reads, which a page waits on: it takes the slots the crawls leave.
     const ctx = contextOf(signal, 'idle');
     // Told with the next request's stats, or the fill's end: never a status of its own.
+    const untried = new Set<string>();
     const settled = (item: UnfilledRecord<D>) => {
+      untried.delete(keyOf(item));
       tried.add(keyOf(item));
     };
     /** Per homeserver, files that answered 404 and files whose bytes were not their event's. */
@@ -133,8 +136,8 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
             const key = keyOf(item);
             if (listedKeys.has(key) || (absent.get(key)?.retryAt ?? 0) > now()) continue;
             listedKeys.add(key);
-            // Listed again by a later fill, as one a stop left untried or one due again after a 404: counted once.
-            counted.add(key);
+            // A file that answered 404 before was tried: asking again counts nothing a person waits on.
+            if (!absent.has(key)) untried.add(key);
             enqueue(item);
             queued = true;
           }
@@ -295,11 +298,13 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
 
     const wake = () => void read().catch((error: unknown) => errors.push(error));
     fills.add(wake);
+    queued.add(untried);
     try {
       // Until a read of the store finds nothing more to try and nothing is being fetched.
       while ((await read()) || drains.size > 0) await Promise.all([...drains.values()]);
     } finally {
       fills.delete(wake);
+      queued.delete(untried);
     }
     if (errors.length > 0) throw errors[0];
     // What the store still lists once nothing more could be tried: absent, or on a homeserver that failed.
@@ -367,10 +372,12 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     noteRuns,
     hydrate,
     fetchHistory,
-    progress: () => ({ total: counted.size, done: tried.size }),
+    progress() {
+      const total = new Set(tried);
+      for (const keys of queued) for (const key of keys) total.add(key);
+      return { total: total.size, done: tried.size };
+    },
     restartProgress() {
-      if (tried.size < counted.size) return;
-      counted = new Set();
       tried = new Set();
     },
   };

@@ -81,6 +81,48 @@ const NO_MEMBERS: ReadonlyMap<string, number> = new Map();
 /** The meta key of what the storage limit keeps (`StorageUse`), which every tab and the next session read. */
 export const storageKey = (seed: string) => `storage:${seed}`;
 
+/** The meta key of when the seed's last scope sync ended (ms), which every tab and the next session read. */
+export const syncedKey = (seed: string) => `syncedAt:${seed}`;
+
+/**
+ * The meta key of who the scope syncs since the seed's last one ended brought current, whichever tab ran them: a sync
+ * that continues one stopped, in this tab or another, counts them read and reads them no more.
+ */
+const currentKey = (seed: string) => `current:${seed}`;
+
+/**
+ * Under `currentKey`: the end of the last scope sync it follows, as `syncedKey` held it, and the users whose full
+ * groups, and whose windowed groups, a sync read since, each kind on its own.
+ */
+interface CurrentRecord {
+  after: string | null;
+  full: string[];
+  window: string[];
+}
+
+const isNames = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((user) => typeof user === 'string');
+
+function parseCurrent(value: string | null | undefined): CurrentRecord | null {
+  if (value === null || value === undefined) return null;
+  try {
+    const record = JSON.parse(value) as Partial<CurrentRecord>;
+    const valid =
+      (record.after === null || typeof record.after === 'string') && isNames(record.full) && isNames(record.window);
+    return valid ? (record as CurrentRecord) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Who a sync since the last one ended read, by kind of group. */
+interface Current {
+  seed: string;
+  after: string | null;
+  full: Set<string>;
+  window: Set<string>;
+}
+
 /** A stored `StorageUse` under this limit, `null` for any other value: one measured under another limit says nothing. */
 export function parseStorageUse(value: string | null, limitBytes: number): StorageUse | null {
   if (value === null) return null;
@@ -140,7 +182,11 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   const opened = params.onOpened ?? (() => undefined);
   const facts = createFacts(now, emit);
   /** The running scope sync's hops so far, the seed's first: each one's users, and those whose graph and window were read. */
-  const scopeProgress = { traversing: false, again: false, hops: [] as HopWork[] };
+  const scopeProgress = { traversing: false, again: false, measured: false, hops: [] as HopWork[] };
+  /** Who the scope syncs since the last one ended brought current (`currentKey`), and the write of it under way. */
+  let current: Current | null = null;
+  let writingCurrent: Promise<void> | null = null;
+  let currentDirty = false;
   let seedReach: CrawlerStats['seed'];
   let excluded: ReadonlySet<string> = new Set(options.excluded);
   const seen = new Set<string>();
@@ -184,6 +230,25 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     failed.add(homeserver);
     changed();
   };
+
+  /** Writes who is current, one write at a time, each with every user known by then: a lost write costs reads only. */
+  function writeCurrent() {
+    if (writingCurrent !== null) {
+      currentDirty = true;
+      return;
+    }
+    writingCurrent = (async () => {
+      do {
+        currentDirty = false;
+        const known = current;
+        if (known === null) return;
+        const record: CurrentRecord = { after: known.after, full: [...known.full], window: [...known.window] };
+        await store.writeMeta?.(currentKey(known.seed), JSON.stringify(record)).catch(() => undefined);
+      } while (currentDirty);
+    })().finally(() => {
+      writingCurrent = null;
+    });
+  }
 
   /**
    * Commits the batch and reports the change, with whether it stored records without the files they need, and every
@@ -660,14 +725,29 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   }
 
   async function syncScope(seed: string, signal?: AbortSignal): Promise<SyncResult> {
-    Object.assign(counters, { lookups: 0, streamRequests: 0, bodyRequests: 0, events: 0 });
     answeredLookups = 0;
     seen.clear();
     failed.clear();
     facts.sweepStarted();
     fill.restartProgress();
     // Before the first await: a status told meanwhile shows this sync's progress, never the last one's whole.
-    Object.assign(scopeProgress, { traversing: true, again: false, hops: [] });
+    Object.assign(scopeProgress, { traversing: true, again: false, measured: false, hops: [] });
+    current = null;
+    changed();
+    const after = (await store.readMeta?.(syncedKey(seed)).catch(() => null)) ?? null;
+    const record = parseCurrent(await store.readMeta?.(currentKey(seed)).catch(() => null));
+    const continues = record !== null && record.after === after && record.full.length + record.window.length > 0;
+    current = {
+      seed,
+      after,
+      full: new Set(continues ? record.full : []),
+      window: new Set(continues ? record.window : []),
+    };
+    // A sync that continues one stopped goes on counting its requests, as a tab taking over took them in.
+    if (!continues) {
+      Object.assign(counters, { lookups: 0, streamRequests: 0, bodyRequests: 0, events: 0 });
+      writeCurrent();
+    }
     // The window the last sync left, for this one to read down to; none without a limit.
     const limit = options.storageLimitBytes;
     const stored = limit === null ? null : await store.readMeta?.(storageKey(seed)).catch(() => null);
@@ -695,8 +775,20 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       seedReach = undefined;
       reached = new Map();
       passes += 1;
-      // A second run of the operation reads everything again: a pass of its own, its progress from zero.
-      Object.assign(scopeProgress, { traversing: true, again: passes > 1, hops: [] });
+      // A second run of the operation reads everything again: a pass of its own, its progress from zero, and nobody
+      // the first one read counts as current, as a log it read was renamed under it.
+      Object.assign(scopeProgress, { traversing: true, again: passes > 1, measured: false, hops: [] });
+      if (passes > 1 && current !== null) {
+        current.full.clear();
+        current.window.clear();
+        writeCurrent();
+      }
+      const known = { full: new Set(current?.full ?? []), window: new Set(current?.window ?? []) };
+      const readWhole = (read: 'full' | 'window', user: string) => {
+        if (current === null) return;
+        current[read].add(user);
+        writeCurrent();
+      };
       const members = new Map([[seed, 0]]);
       let frontier = [seed];
       let resolving = resolveAll(ctx, frontier);
@@ -736,7 +828,9 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
             for (const user of done) {
               const times = (told.get(user) ?? 0) + 1;
               told.set(user, times);
-              if (times >= groups) count(user);
+              if (times !== groups) continue;
+              count(user);
+              readWhole(read, user);
             }
             changed();
           },
@@ -751,22 +845,32 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       try {
         for (let hop = 0; frontier.length > 0; hop += 1) {
           counters.usersPerHop.push(frontier.length);
-          const work: HopWork = { users: frontier.length, full: 0, window: 0, partial: 0 };
+          // Who a sync since the last one ended brought current is read: counted at once, and not read again.
+          const fullRead = frontier.filter((user) => known.full.has(user)).length;
+          const windowRead = frontier.filter((user) => known.window.has(user)).length;
+          const work: HopWork = { users: frontier.length, full: fullRead, window: windowRead, partial: 0 };
           scopeProgress.hops.push(work);
+          // The share stands from the first step with anyone left to read: before it, the steps hold only whom the
+          // syncs before this one read, and a share of them alone would start below where those syncs stood.
+          if (Math.min(fullRead, windowRead) < frontier.length) scopeProgress.measured = true;
           changed();
           const homeserverOf = await resolving;
-          const served = grouped(homeserverOf);
           const seedHomeserver = homeserverOf.get(seed) ?? null;
           for (const [user, homeserver] of homeserverOf) reached.set(user, homeserver);
-          for (const [homeserver, users] of served) facts.resolvedTo(homeserver, users.length);
+          for (const [homeserver, users] of grouped(homeserverOf)) facts.resolvedTo(homeserver, users.length);
+          const toRead = (read: 'full' | 'window') =>
+            new Map([...homeserverOf].filter(([user]) => !known[read].has(user)));
+          const servedFull = grouped(toRead('full'));
+          const servedWindow = grouped(toRead('window'));
           // Nothing of an unresolved user is read: they count as read at once.
-          const unresolved = frontier.length - [...served.values()].reduce((sum, users) => sum + users.length, 0);
-          progressed(work, 'full', unresolved);
-          progressed(work, 'window', unresolved);
+          const unresolved = (read: 'full' | 'window') =>
+            [...toRead(read).values()].filter((homeserver) => homeserver === null).length;
+          progressed(work, 'full', unresolved('full'));
+          progressed(work, 'window', unresolved('window'));
           // A nearer hop's reads go first at each homeserver: the feed shows the hop after the seed.
           const atHop = { ...ctx, rank: hop };
           // The window read needs no link, so a feed's newest posts do not wait for the hop's whole graph.
-          const window = eachHomeserver(served, (homeserver, users) => {
+          const window = eachHomeserver(servedWindow, (homeserver, users) => {
             const each = perUser(work, 'window', users, windowGroups.length);
             return syncWindow(atHop, homeserver, users, each.onRead, each.onDepth).finally(each.rest);
           });
@@ -784,7 +888,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
                 errors.push(error);
               }),
           );
-          await eachHomeserver(served, (homeserver, users) => {
+          await eachHomeserver(servedFull, (homeserver, users) => {
             const each = perUser(work, 'full', users, fullGroups.length);
             return syncFull(atHop, homeserver, users, each.onRead)
               .then(() => undefined)
@@ -801,7 +905,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           await publish(members);
           frontier = next;
         }
-        scopeProgress.traversing = false;
+        Object.assign(scopeProgress, { traversing: false, measured: true });
         changed();
       } finally {
         await Promise.all(windows);
@@ -818,7 +922,16 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     await retain(seed);
     facts.sweepEnded(reached, ctx.failed);
     const reachedNone = seen.size === failed.size && answeredLookups === 0 && (seen.size > 0 || counters.lookups > 0);
+    // Before it settles, so a sync asked for right after starts afresh. Best effort: without it the next session knows
+    // no time until its own first sync, and who this one read counts as current until the next one ends.
+    const endedAt = now();
+    await store.writeMeta?.(syncedKey(seed), String(endedAt)).catch(() => undefined);
+    // Nobody is current after it until the next sync reads them, even one that ends in the same millisecond.
+    current = { seed, after: String(endedAt), full: new Set(), window: new Set() };
+    writeCurrent();
+    await writingCurrent;
     return {
+      endedAt,
       members,
       failedHomeservers: [...ctx.failed],
       unresolvedUsers: [...ctx.unresolved],
@@ -975,6 +1088,14 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     homeservers: facts.homeservers,
     missing: facts.missing,
     adoptMissing: facts.adoptMissing,
+    adoptHomeservers: facts.adoptHomeservers,
+    adoptStats(taken) {
+      const { usersPerHop, lookups, streamRequests, bodyRequests, events } = taken;
+      Object.assign(counters, { usersPerHop: [...usersPerHop], lookups, streamRequests, bodyRequests, events });
+      seedReach = taken.seed === undefined ? undefined : { ...taken.seed };
+      changed();
+    },
+    currentWrite: () => writingCurrent,
     setExcluded(users) {
       excluded = new Set(users);
     },

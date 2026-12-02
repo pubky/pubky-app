@@ -176,6 +176,31 @@ export function createFacts(now: () => number, emit: (event: IndexEvent) => void
     adoptMissing(users: readonly MissingUser[]): void {
       missing = new Map(users.map((entry) => [entry.user, { ...entry }]));
     },
+    adoptHomeservers(heard: readonly HomeserverFacts[]): void {
+      const newer = (a: number | null, b: number | null) => (a === null ? b : b === null || a >= b ? a : b);
+      for (const theirs of heard) {
+        const fact = factOf(theirs.homeserver);
+        const ownLast = newer(fact.lastReadAt, fact.lastErrorAt);
+        const theirLast = newer(theirs.lastReadAt, theirs.lastErrorAt);
+        // Whose word on the homeserver is the later one: theirs, unless this tab heard from it since.
+        if (theirLast !== null && (ownLast === null || theirLast > ownLast)) {
+          fact.backoffUntil = theirs.backoffUntil;
+          fact.answering = theirs.answering;
+        }
+        fact.lastReadAt = newer(fact.lastReadAt, theirs.lastReadAt);
+        if (theirs.lastErrorAt !== null && (fact.lastErrorAt === null || theirs.lastErrorAt > fact.lastErrorAt)) {
+          fact.lastError = theirs.lastError;
+          fact.lastErrorAt = theirs.lastErrorAt;
+        }
+        fact.lastRefusedAt = newer(fact.lastRefusedAt, theirs.lastRefusedAt);
+        // Their median stands for their answers until this tab's own come in.
+        if (fact.answered === 0 && theirs.medianMs !== null) {
+          fact.durations[0] = theirs.medianMs;
+          fact.answered = 1;
+        }
+        if (!swept.has(theirs.homeserver)) swept.set(theirs.homeserver, theirs.users);
+      }
+    },
     homeservers(): HomeserverFacts[] {
       const names = new Set([...facts.keys(), ...swept.keys(), ...(sweep?.keys() ?? [])]);
       return [...names]

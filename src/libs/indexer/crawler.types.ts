@@ -133,6 +133,8 @@ export interface LeavesOutcome extends SyncOutcome {
 }
 
 export interface SyncResult extends SyncOutcome {
+  /** When it ended (ms), as the store's meta keeps it for every tab and the next session. */
+  endedAt: number;
   /** Every user in scope, with its hop. */
   members: Map<string, number>;
   /** Users with no homeserver: none stored, and the lookup missed or failed. Nothing of theirs was read. */
@@ -171,11 +173,15 @@ export interface CrawlProgress {
   steps: Count[];
   /** The steps a sync reads at most: the seed's, then one per hop of reach. */
   reach: number;
-  /** Share of the scope sync done, 0 to 1: steps it did not reach count as done once it stops following links. */
-  share: number;
   /**
-   * Files the fills listed since the last scope sync started, and those they tried, whatever came of it; one on a
-   * homeserver given up on counts as tried.
+   * Share of the scope sync done, 0 to 1: steps it did not reach count as done once it stops following links; `null`
+   * until it reached a step with someone left to read, or ended.
+   */
+  share: number | null;
+  /**
+   * Files tried since the last scope sync started, whatever came of it, one on a homeserver given up on included, of
+   * those and the files a running fill queued from the store and has not tried yet. A file that answered 404 before
+   * counts nothing when asked again.
    */
   files: Count;
 }
@@ -237,7 +243,8 @@ export interface Crawler {
    * the graph is in. Its requests are background ones, ahead of `hydrate`'s: at each homeserver they wait while a
    * foreground request does, and never take its last free slot. Its last commit replaces the members, ends the visits
    * past their limit or age, and evicts every stored scope then served by nobody; with a storage limit, one more cuts
-   * what is over it (`retention.ts`).
+   * what is over it (`retention.ts`). It reads only who no sync since the last one ended brought current, in any tab,
+   * as the store's meta says: a sync that stops and starts again, in this tab or another, goes on from there.
    */
   syncScope(seed: string, signal?: AbortSignal): Promise<SyncResult>;
   /**
@@ -305,6 +312,15 @@ export interface Crawler {
    * until this crawler's next scope sync ends, or a read of one of them.
    */
   adoptMissing(users: readonly MissingUser[]): void;
+  /** Takes in what the tab that read before this one knew of each homeserver, where it is newer than this crawler's. */
+  adoptHomeservers(facts: readonly HomeserverFacts[]): void;
+  /**
+   * Takes these as its counters, as the tab that read before this one counted them: a scope sync that continues the
+   * one it stopped counts on from them.
+   */
+  adoptStats(stats: CrawlerStats): void;
+  /** The write of who is current under way, `null` when none: a tab handing over lets it land first. */
+  currentWrite(): Promise<void> | null;
   /** Calls `listener` with fresh stats after every change. Returns the unsubscribe function. */
   subscribe(listener: (stats: CrawlerStats) => void): () => void;
   /**

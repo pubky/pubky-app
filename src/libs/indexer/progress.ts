@@ -16,10 +16,16 @@ const share = (part: number, whole: number) => (whole === 0 ? 1 : Math.min(part,
 /**
  * The progress of a scope sync's pass that reached `hops` and reads `reach` steps at most. A hop's graph and window
  * weigh half its step each, so a step moves as either read lands; the steps it never reached are done once
- * `traversing` ends, as no hop holds anyone further.
+ * `traversing` ends, as no hop holds anyone further. The share is `null` until the pass is `measured`: it reached a
+ * step with someone left to read, or ended.
  */
 export function scopeProgressOf(
-  { traversing, again, hops }: { traversing: boolean; again: boolean; hops: readonly HopWork[] },
+  {
+    traversing,
+    again,
+    measured,
+    hops,
+  }: { traversing: boolean; again: boolean; measured: boolean; hops: readonly HopWork[] },
   reach: number,
   files: Count,
 ): CrawlProgress {
@@ -29,5 +35,12 @@ export function scopeProgressOf(
     0,
   );
   const unreached = traversing ? 0 : Math.max(0, reach - hops.length);
-  return { traversing, again, steps, reach, share: Math.min(1, (reached + unreached) / reach), files };
+  return {
+    traversing,
+    again,
+    steps,
+    reach,
+    share: measured ? Math.min(1, (reached + unreached) / reach) : null,
+    files,
+  };
 }

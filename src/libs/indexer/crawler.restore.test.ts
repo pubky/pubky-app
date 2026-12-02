@@ -295,7 +295,7 @@ describe('operations racing over one homeserver', () => {
     const seen: Array<{ again: boolean; share: number }> = [];
     held.subscribe(() => {
       const { again, share } = held.progress();
-      seen.push({ again, share });
+      if (share !== null) seen.push({ again, share });
     });
     const sync = held.syncScope('alice');
     await until(() => asked.length > 0, "carol's window read");
