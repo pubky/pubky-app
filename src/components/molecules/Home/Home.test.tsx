@@ -89,10 +89,14 @@ vi.mock('@/config/externalLinks', () => ({
 }));
 
 // Passport origin: configured by default, tests opt out.
-const networkMocks = vi.hoisted(() => ({ passportUrl: 'https://passport.example.com' as string | undefined }));
+const networkMocks = vi.hoisted(() => ({
+  passportUrl: 'https://passport.example.com' as string | undefined,
+  apple: false,
+}));
 vi.mock('@/config/network', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/config/network')>()),
   getPassportUrl: () => networkMocks.passportUrl,
+  isPassportAppleEnabled: () => networkMocks.apple,
 }));
 
 // Social links moved from the landing navbar into the hero footer (design 41492-354461).
@@ -286,6 +290,7 @@ describe('HomeActions', () => {
 describe('HomeFooter', () => {
   beforeEach(() => {
     networkMocks.passportUrl = 'https://passport.example.com';
+    networkMocks.apple = false;
   });
 
   it('renders copyright', () => {
@@ -310,7 +315,7 @@ describe('HomeFooter', () => {
     render(<HomeFooter />);
 
     expect(screen.getByTestId('footer-links')).toHaveTextContent(
-      'By using Google sign in, you agree to the Pubky Passport Terms of Service, Privacy Policy. Pubky is powered by',
+      'By using Google sign-in, you agree to the Pubky Passport Terms of Service and Privacy Policy. Pubky is powered by',
     );
     const terms = screen.getAllByRole('link', { name: 'Terms of Service' })[1];
     expect(terms).toHaveAttribute('href', 'https://passport.example.com/terms-of-service');
@@ -318,6 +323,14 @@ describe('HomeFooter', () => {
     const privacy = screen.getAllByRole('link', { name: 'Privacy Policy' })[1];
     expect(privacy).toHaveAttribute('href', 'https://passport.example.com/privacy-policy');
     expect(privacy).toHaveAttribute('target', '_blank');
+  });
+
+  it('leaves out the Pubky Passport sentence when Apple sign-in is on (Passport shows its own terms)', () => {
+    networkMocks.apple = true;
+    render(<HomeFooter />);
+
+    expect(screen.queryByText(/Pubky Passport/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Terms of Service' })).toHaveLength(1);
   });
 
   it('leaves out the Pubky Passport sentence when no Passport is configured', () => {

@@ -10,7 +10,7 @@ import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
 import { getPubkyProtocolLink } from '@/config/externalLinks';
 import { LEGAL_ENTITY_NAME } from '@/config/legal';
-import { getPassportUrl } from '@/config/network';
+import { getPassportUrl, isPassportAppleEnabled } from '@/config/network';
 import { useJoinRoute } from '@/hooks/useJoinRoute/useJoinRoute';
 import { usePassportAuth } from '@/hooks/usePassportAuth/usePassportAuth';
 import { usePassportEligibility } from '@/hooks/usePassportEligibility/usePassportEligibility';
@@ -69,21 +69,22 @@ function passportPageUrl(passportUrl: string, path: string): string | null {
 
 /**
  * The Pubky Passport terms sentence of the landing legal line, linking Passport's own Terms of Service and
- * Privacy Policy on the configured Passport origin. Renders nothing when no Passport is configured (then
- * there is no Google sign-in on this deploy) or when its URL is not an http(s) URL.
+ * Privacy Policy on the configured Passport origin. Shown only while the Passport button is Google-only: with
+ * Apple sign-in on (`PUBKY_RUNTIME_PASSPORT_APPLE`), Passport shows its own terms in its sign-in screen. Renders
+ * nothing either when no Passport is configured or when its URL is not an http(s) URL.
  */
 const PassportTermsNotice = () => {
-  const passportUrl = getPassportUrl();
+  const passportUrl = isPassportAppleEnabled() ? undefined : getPassportUrl();
   const termsUrl = passportUrl ? passportPageUrl(passportUrl, '/terms-of-service') : null;
   const privacyUrl = passportUrl ? passportPageUrl(passportUrl, '/privacy-policy') : null;
   if (!termsUrl || !privacyUrl) return null;
   return (
     <>
-      {'By using Google sign in, you agree to the Pubky Passport '}
+      {'By using Google sign-in, you agree to the Pubky Passport '}
       <Link href={termsUrl} target="_blank">
         {'Terms of Service'}
       </Link>
-      {', '}
+      {' and '}
       <Link href={privacyUrl} target="_blank">
         {'Privacy Policy'}
       </Link>
