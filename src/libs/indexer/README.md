@@ -113,7 +113,7 @@ tried again after the next crawl, one `absent` after a minute, doubling up to 30
 The scope sync repeats 60 s after the last one ends. A save writes this tab's delta after a scope sync (at most once per
 `saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold. Pause and a lost lock stop the scope
 sync and fill and hand the lock on once a request someone waits for ends, unless the tab reads again first; stop aborts
-all of the run and lets the lock go at once. `hold` runs only what someone waits for.
+all of the run and lets the lock go at once. `hold` stops the running scope sync and fill and then runs only what someone waits for; released, the sync it stopped runs again.
 
 The status tells work from what is missing. Work: `state` is `syncing` while a crawl or fill runs or is due,
 `firstSyncPending` until the first scope sync settles, `bodiesPending` while a fill runs or is due; each ends.
