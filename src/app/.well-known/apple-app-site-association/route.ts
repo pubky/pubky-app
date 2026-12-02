@@ -9,7 +9,7 @@ import { getAppleAppSiteAssociation } from '@/libs/passkey/association';
 export const dynamic = 'force-dynamic';
 
 export function GET() {
-  return NextResponse.json(getAppleAppSiteAssociation(process.env), {
+  return NextResponse.json(getAppleAppSiteAssociation(), {
     headers: { 'Cache-Control': 'public, max-age=300' },
   });
 }

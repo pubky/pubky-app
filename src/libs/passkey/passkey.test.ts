@@ -13,6 +13,7 @@ import {
 } from './mailbox';
 import {
   buildPasskeyRequest,
+  defaultPasskeyRoute,
   getPasskeyAssertion,
   isPasskeySignInSupported,
   PasskeyCeremonyError,
@@ -30,6 +31,12 @@ const authClientId = vi.hoisted(() => ({ value: 'localhost' }));
 vi.mock('@/config/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/config/auth')>()),
   getAuthClientId: () => authClientId.value,
+}));
+
+const deployEnv = vi.hoisted(() => ({ value: 'staging' as 'production' | 'staging' }));
+vi.mock('@/config/network', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/network')>()),
+  getDeployEnv: () => deployEnv.value,
 }));
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
@@ -250,9 +257,35 @@ describe('buildPasskeyRequest', () => {
   });
 });
 
+describe('defaultPasskeyRoute', () => {
+  afterEach(() => {
+    vi.mocked(isIosDevice).mockReturnValue(false);
+    deployEnv.value = 'staging';
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('uses challenge on Android and mailbox on iOS by default', () => {
+    expect(defaultPasskeyRoute()).toBe('challenge');
+    vi.mocked(isIosDevice).mockReturnValue(true);
+    expect(defaultPasskeyRoute()).toBe('mailbox');
+  });
+
+  it('honours ringTransport=allowCredentials only in non-production', () => {
+    vi.mocked(isIosDevice).mockReturnValue(true);
+    window.history.replaceState(null, '', '/?ringTransport=allowCredentials');
+
+    deployEnv.value = 'staging';
+    expect(defaultPasskeyRoute()).toBe('allowCredentials');
+
+    deployEnv.value = 'production';
+    expect(defaultPasskeyRoute()).toBe('mailbox');
+  });
+});
+
 describe('shouldUsePasskeyImmediateMode', () => {
   afterEach(() => {
     vi.mocked(isIosDevice).mockReturnValue(false);
+    deployEnv.value = 'staging';
     window.history.replaceState(null, '', '/');
   });
 
@@ -270,9 +303,14 @@ describe('shouldUsePasskeyImmediateMode', () => {
     expect(shouldUsePasskeyImmediateMode({ immediateGet: true })).toBe(false);
   });
 
-  it('can be turned off with a query parameter', () => {
+  it('honours ringImmediate=0 only in non-production', () => {
     window.history.replaceState(null, '', '/?ringImmediate=0');
+
+    deployEnv.value = 'staging';
     expect(shouldUsePasskeyImmediateMode({ immediateGet: true }, 'challenge')).toBe(false);
+
+    deployEnv.value = 'production';
+    expect(shouldUsePasskeyImmediateMode({ immediateGet: true }, 'challenge')).toBe(true);
   });
 });
 
@@ -387,12 +425,14 @@ describe('isPasskeySignInSupported', () => {
     expect(isPasskeySignInSupported()).toBe(false);
   });
 
-  it('can be turned off with a query parameter or localStorage', () => {
+  it('can be turned off with a query parameter or localStorage (including in production)', () => {
+    deployEnv.value = 'production';
     window.history.replaceState(null, '', '/?ringPasskey=0');
     expect(isPasskeySignInSupported()).toBe(false);
     window.history.replaceState(null, '', '/');
     window.localStorage.setItem('pubky-ring-passkey-disabled', 'true');
     expect(isPasskeySignInSupported()).toBe(false);
+    deployEnv.value = 'staging';
   });
 
   it('is off outside a secure context or without WebAuthn', () => {
@@ -485,24 +525,89 @@ describe('preparePasskeyRequest', () => {
 });
 
 describe('association files', () => {
+  const SHA256_A = 'AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99';
+  const SHA256_B = '11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00';
+
   it('serve nothing until configured', () => {
     expect(getPasskeyAssetLinks({})).toEqual([]);
+    expect(getPasskeyAssetLinks({ PASSKEY_ANDROID_CERT_SHA256: '   ' })).toEqual([]);
     expect(getAppleAppSiteAssociation({})).toEqual({ webcredentials: { apps: [] } });
+    expect(getAppleAppSiteAssociation({ PASSKEY_IOS_APP_IDS: '   ' })).toEqual({ webcredentials: { apps: [] } });
   });
 
-  it('list the configured apps', () => {
-    expect(getPasskeyAssetLinks({ PASSKEY_ANDROID_CERT_SHA256: 'aa:bb, cc:dd' })).toEqual([
+  it('list the configured apps with normalised uppercase fingerprints and deduplication', () => {
+    expect(
+      getPasskeyAssetLinks({
+        PASSKEY_ANDROID_CERT_SHA256: `${SHA256_A.toLowerCase()}, ${SHA256_B}, ${SHA256_A}`,
+      }),
+    ).toEqual([
       {
         relation: ['delegate_permission/common.get_login_creds'],
         target: {
           namespace: 'android_app',
           package_name: 'to.pubky.ring',
-          sha256_cert_fingerprints: ['AA:BB', 'CC:DD'],
+          sha256_cert_fingerprints: [SHA256_A, SHA256_B],
         },
       },
     ]);
-    expect(getAppleAppSiteAssociation({ PASSKEY_IOS_APP_IDS: 'TEAMID.app.example.ring' })).toEqual({
-      webcredentials: { apps: ['TEAMID.app.example.ring'] },
+    expect(
+      getPasskeyAssetLinks({
+        PASSKEY_ANDROID_PACKAGE: 'to.pubky.ring.staging',
+        PASSKEY_ANDROID_CERT_SHA256: SHA256_A,
+      }),
+    ).toEqual([
+      {
+        relation: ['delegate_permission/common.get_login_creds'],
+        target: {
+          namespace: 'android_app',
+          package_name: 'to.pubky.ring.staging',
+          sha256_cert_fingerprints: [SHA256_A],
+        },
+      },
+    ]);
+    expect(
+      getAppleAppSiteAssociation({
+        PASSKEY_IOS_APP_IDS: 'AB12CD34EF.app.example.ring, AB12CD34EF.app.example.ring, 9876543210.to.pubky.ring-dev',
+      }),
+    ).toEqual({
+      webcredentials: { apps: ['AB12CD34EF.app.example.ring', '9876543210.to.pubky.ring-dev'] },
+    });
+  });
+
+  it.each([
+    'aa:bb',
+    `${SHA256_A}:00`,
+    SHA256_A.replaceAll(':', ''),
+    `GG${SHA256_A.slice(2)}`,
+    `${SHA256_A}, invalid`,
+    `${SHA256_A},`,
+  ])('fails closed on malformed SHA-256 fingerprint %s', (fingerprint) => {
+    expect(getPasskeyAssetLinks({ PASSKEY_ANDROID_CERT_SHA256: fingerprint })).toEqual([]);
+  });
+
+  it.each(['ring', '123.pubky.ring', 'to.pubky..ring', 'to.pubky-ring', 'to.pubky.ring!'])(
+    'fails closed on malformed Android package name %s',
+    (pkg) => {
+      expect(
+        getPasskeyAssetLinks({
+          PASSKEY_ANDROID_PACKAGE: pkg,
+          PASSKEY_ANDROID_CERT_SHA256: SHA256_A,
+        }),
+      ).toEqual([]);
+    },
+  );
+
+  it.each([
+    'TEAMID.to.pubky.ring',
+    'ab12cd34ef.to.pubky.ring',
+    'AB12CD34EF.ring',
+    'AB12CD34EF.',
+    'AB12CD34EF.to..ring',
+    'AB12CD34EF.to.pubky.ring, bad',
+    'AB12CD34EF.to.pubky.ring,',
+  ])('fails closed on malformed iOS App ID %s', (appIds) => {
+    expect(getAppleAppSiteAssociation({ PASSKEY_IOS_APP_IDS: appIds })).toEqual({
+      webcredentials: { apps: [] },
     });
   });
 });

@@ -9,5 +9,5 @@ import { getPasskeyAssetLinks } from '@/libs/passkey/association';
 export const dynamic = 'force-dynamic';
 
 export function GET() {
-  return NextResponse.json(getPasskeyAssetLinks(process.env), { headers: { 'Cache-Control': 'public, max-age=300' } });
+  return NextResponse.json(getPasskeyAssetLinks(), { headers: { 'Cache-Control': 'public, max-age=300' } });
 }
