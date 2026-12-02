@@ -168,9 +168,6 @@ const atRest = (report: ReaderReport): ReaderReport => ({
   progress: { ...report.progress, stage: null, asked: false, again: false, share: null },
 });
 
-/** The later of two times, either unknown. */
-const later = (a: number | null, b: number | null): number | null => (a === null ? b : b === null || a >= b ? a : b);
-
 /** Stands in for the step of a crawling tab that settled a backfill without one. */
 const NO_STEP: BackfillResult = Object.freeze({ tail: null, pages: 0, events: 0, files: 0 });
 
@@ -385,7 +382,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   }
 
   const status = (): RuntimeStatus => {
-    const { missing, homeservers, ...known } = report();
+    const { missing, homeservers: _homeservers, ...known } = report();
     return {
       ...known,
       state: state.started ? known.state : 'stopped',
