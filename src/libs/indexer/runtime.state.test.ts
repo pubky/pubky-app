@@ -31,8 +31,14 @@ describe('runtime state', () => {
     ['nothing while stopped', { ...crawling({ syncDue: true }), started: false }, NONE, []],
     ['nothing while paused', crawling({ syncDue: true, paused: true }), NONE, []],
     [
-      'requests alone while paused and still leading, as its scope sync ends',
+      'requests and the fill of its sync, no other sync, while paused and still leading',
       crawling({ syncDue: true, fillDue: true, scope: true, paused: true }),
+      { requests: true, scope: true },
+      ['request', 'fill'],
+    ],
+    [
+      'requests alone while held',
+      crawling({ syncDue: true, fillDue: true, held: true }),
       { requests: true, scope: true },
       ['request'],
     ],

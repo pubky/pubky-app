@@ -110,6 +110,49 @@ describe('a sync that goes on from where another stopped', () => {
     after.runtime.stop();
   });
 
+  it('reads the saved copy again after a sync that ended, not after one a pause stopped', async () => {
+    const w = world();
+    let refuse = true;
+    const reads: string[] = [];
+    const { transport } = tracked(w.network);
+    const runtime = createIndexerRuntime({
+      transport: {
+        ...transport,
+        indexFiles: w.network.indexFiles.with({
+          list: async (prefix) => {
+            reads.push(`list ${prefix}`);
+            if (refuse) throw new Error('refused');
+            return w.network.indexFiles.list(prefix);
+          },
+        }),
+      },
+      store: w.store,
+      domain: testDomain,
+      now: () => w.time.clock.now,
+      schedule: w.time.schedule,
+      options: { savedIndex: true },
+    });
+    w.network.hold('dave');
+    runtime.start('alice');
+    await w.time.advance(5 * REPORT);
+    expect(w.network.holding).toBe(true);
+    const listed = reads.length;
+    expect(listed).toBeGreaterThan(0);
+
+    runtime.hold(true);
+    w.network.hold('dave');
+    runtime.hold(false);
+    await w.time.advance(REPORT);
+    expect(w.network.holding).toBe(true);
+    expect(reads.length).toBe(listed);
+    refuse = false;
+    w.network.letThrough();
+    await w.time.advance(5 * REPORT);
+    expect(runtime.status().lastSyncAt).not.toBeNull();
+    expect(reads.length).toBeGreaterThan(listed);
+    runtime.stop();
+  });
+
   it('reads everyone again once a sync ended, however soon the next one starts', async () => {
     const w = world();
     const tab = tabOf(w);

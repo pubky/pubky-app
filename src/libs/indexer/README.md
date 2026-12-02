@@ -32,6 +32,7 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   its runs out, so no load or fold waits on a homeserver that may never answer; one backing off is not asked.
 - Any set of saved files merges into a truthful index; a lost lock or a closed tab loses work, never truth.
 - A request someone waits for never waits for a scope sync and never aborts one.
+- A homeserver an operation read without a failure backs off no more, whether or not the read brought anything new.
 - An answer says it is complete only when the crawls know of no missing record or file behind it.
 
 ## Model
@@ -117,10 +118,10 @@ The scope sync repeats 60 s after the last one of the store ends, whichever tab 
 after a scope sync (at most once per `saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold.
 A scope sync reads only who no sync since the store's last one ended brought current, in any tab, as the store's meta
 records them, each user's full groups and windowed groups apart: a sync stopped by a hold, a pause, a reload or a tab
-that takes over goes on from there, counting them read from its start. Pause stops the fill and starts nothing of the
-tab's own; a running scope sync ends first, however long a first read takes, while the tab still answers every tab's
-requests, unless another tab says it waits for the lock: then the sync stops at once, its waiters wait for the next
-reader's, and that tab goes on from it. The lock goes once a request someone waits for ends, unless the tab reads again
+that takes over goes on from there, counting them read from its start. Pause starts no other sync of the tab's own;
+a running scope sync ends first with its fill, however long a first read takes, while the tab still answers every
+tab's requests, unless another tab says it waits for the lock: then the sync and the fill stop at once, its waiters
+wait for the next reader's, and that tab goes on from it. The lock goes once a request someone waits for ends, unless the tab reads again
 first. Stop aborts all of the run and lets the lock go at once: no commit of it starts after its owner closes the store,
 and one under way checks inside it what it was made on, as every commit does. `hold` stops the running scope sync and
 fill, settles every scope sync asked of the tab with `IndexerAbortedError`, and then runs only what someone waits for;
@@ -140,7 +141,7 @@ holds and never more, and a `share` of the sync that never goes down within a pa
 pass of its own (`again`) counted from zero, and a sync stopped before its end never counts the steps it did not reach.
 A step's people count as read once their graph and window are, a batch at a time, those a sync since the last one
 ended brought current from the step's start, and the share moves as their shared stream reads back toward the window
-start; it is `null` until the pass reaches a step with someone left to read, so a sync that goes on from another never
+start and as the files its records need before they show land, half each, which the step counts too (`files`); it is `null` until the pass reaches a step with someone left to read, so a sync that goes on from another never
 shows less than it brought. `files` counts the files tried since the scope sync started, and of the total the ones a
 running fill queued from the store and has not tried: a fill that stops takes those out, and a file that answered 404
 before counts nothing when asked again. `syncedBefore` marks a store some sync ended on before this run: until one did,

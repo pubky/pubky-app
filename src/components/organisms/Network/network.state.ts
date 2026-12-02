@@ -26,6 +26,8 @@ export interface StageView {
   steps: number | null;
   /** The sync reads everything a second time: its steps count again from the first. */
   again: boolean;
+  /** A step's files its people wait on before they show, tried of listed; absent for files and for a step with none. */
+  files?: Count;
 }
 
 /** The step a sync is on: the first whose people are not all read, which only moves forward during a sync. */
@@ -47,7 +49,17 @@ export function stageOf(status: IndexerStatus): StageView | null {
   if (!waitedOn && files.done < files.total) return filesView;
   if (steps.length === 0) return null;
   const at = currentStep(steps);
-  return { kind: 'step', label: hopLabel(at), ...steps[at], step: at + 1, steps: reach, again };
+  const { done, total, files: stepFiles } = steps[at];
+  return {
+    kind: 'step',
+    label: hopLabel(at),
+    done,
+    total,
+    step: at + 1,
+    steps: reach,
+    again,
+    ...(stepFiles === undefined ? {} : { files: stepFiles }),
+  };
 }
 
 /**
@@ -83,7 +95,11 @@ export const shareLabel = (status: IndexerStatus, share: number): string =>
 export function stageLine(stage: StageView): string {
   if (stage.kind === 'files') return `Tags, ${formatCount(stage.done)} of ${plural(stage.total, 'file', 'files')}`;
   const step = `${stage.again ? 'Again, step' : 'Step'} ${formatCount(stage.step ?? 1)} of ${formatCount(stage.steps ?? 1)}`;
-  return `${step}: ${stage.label}, ${formatCount(stage.done)} of ${formatCount(stage.total)} read`;
+  const read = `${step}: ${stage.label}, ${formatCount(stage.done)} of ${formatCount(stage.total)} read`;
+  // People of a step show together once their files are in: while they wait, the files are what moves.
+  const files = stage.files;
+  if (files === undefined || files.done >= files.total || stage.done >= stage.total) return read;
+  return `${read}, ${formatCount(files.done)} of ${plural(files.total, 'file', 'files')}`;
 }
 
 /** The state in one word: the seven words every surface uses, and the first word of every sentence. */
@@ -255,9 +271,7 @@ export function stateReason(state: IndexState, status: IndexerStatus, online: bo
         : 'This device is offline. You see what is on it.';
     case 'paused':
       if (status.held) return 'You paused reading on this device. Pages still load what you open.';
-      return status.paused
-        ? 'This tab is in the background. It reads again when you come back to it.'
-        : 'The index stopped in this tab.';
+      return 'The index stopped in this tab.';
     case 'error':
       return status.lastError === null
         ? 'The last sync failed. It tries again within a minute.'

@@ -12,6 +12,7 @@ import {
   profileNote,
   readerLine,
   stageCount,
+  stageLine,
   stageOf,
   STATE_WORDS,
   stateReason,
@@ -126,6 +127,19 @@ describe('stageOf', () => {
       },
     });
 
+  it('names the files a step’s people wait on while none of them is read yet', () => {
+    const stage = stageOf(
+      reading([
+        { done: 1, total: 1 },
+        { done: 0, total: 18, files: { done: 40, total: 85 } },
+      ]),
+    );
+    expect(stage).toMatchObject({ kind: 'step', step: 2, files: { done: 40, total: 85 } });
+    expect(stage === null ? null : stageLine(stage)).toBe(
+      'Step 2 of 3: People you follow, 0 of 18 read, 40 of 85 files',
+    );
+  });
+
   it('is the first step with people left, numbered against the steps a sync reads', () => {
     expect(
       stageOf(
@@ -189,7 +203,7 @@ describe('the state in words', () => {
     expect(monitorDetail('partial', indexerStatusOf({ missingUsers: 6 }), NOW)).toBe('6 missing');
     expect(monitorDetail('paused', indexerStatusOf({ held: true }), NOW)).toBe('By you');
     expect(stateReason('offline', status, true)).toMatch(/^The last sync reached no homeserver/);
-    expect(stateReason('paused', indexerStatusOf({ paused: true }), true)).toMatch(/^This tab is in the background/);
+    expect(stateReason('paused', indexerStatusOf({ state: 'stopped' }), true)).toBe('The index stopped in this tab.');
   });
 
   it('says who reads only when it is not this tab', () => {

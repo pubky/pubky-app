@@ -37,6 +37,7 @@ import {
   plan,
   type RunState,
   scopeSettled,
+  scopeStopped,
   startRun,
   steppedDown,
   STOPPED,
@@ -338,7 +339,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       stage,
       asked: state.scope && scopeAsked,
       again: state.scope && again,
-      steps: steps.map(clamped),
+      steps: steps.map((step) => ({ ...step, ...clamped(step) })),
       reach,
       share: state.scope ? share : null,
       files: clamped(files),
@@ -585,7 +586,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
         for (const task of waiters) task.reject(error);
         return;
       }
-      state = scopeSettled(state, null);
+      state = signal.aborted ? scopeStopped(state) : scopeSettled(state, null);
       if (!signal.aborted) {
         lastError = asError(error);
         firstSyncPending = false;
@@ -647,6 +648,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     // A view rebuilt on the status that says the fill ended then holds every file it brought.
     if (fetched > 0) flushNow();
     pump();
+    restIfPaused();
     logFills();
     emitStatus();
   }
@@ -738,9 +740,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   function ended(work: 'request' | 'scope', run: AbortController) {
     if (run !== controller) return;
     state = crawlEnded(state, work, fillFailing.length > 0);
-    // Paused while it ran: the sync ended, so the lock goes now.
-    if (work === 'scope' && state.paused) stepDown();
     pump();
+    restIfPaused();
     logFills();
     emitStatus();
   }
@@ -910,7 +911,13 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   function yieldLock() {
     if (!state.leading || !state.paused || waitingTabs.size === 0) return;
     stopScope?.abort();
+    stopFill?.abort();
     if (!state.scope) stepDown();
+  }
+
+  /** A reader in the background steps down once the sync it ran and that sync's fill are over. */
+  function restIfPaused() {
+    if (state.leading && state.paused && !state.scope && !state.fill) stepDown();
   }
 
   /** What the reading tab says: what it knows, and what it did since its last report; whether it still reads. */
@@ -1151,11 +1158,10 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       state = { ...state, paused: true };
       sayWaiting();
       if (state.leading && !state.held) saved.save(true, busy());
-      stopFill?.abort();
-      // A scope sync running ends first, however long a first read takes, serving every tab's requests meanwhile,
-      // unless another tab waits to read (`yieldLock`); its end steps down (`ended`). Nothing new of its own starts.
+      // A scope sync running ends first with its fill, however long a first read takes, serving every tab's requests
+      // meanwhile, unless another tab waits to read (`yieldLock`); then the tab steps down. No other sync starts.
       yieldLock();
-      if (!state.scope) stepDown();
+      restIfPaused();
       emitStatus();
     },
     resume() {

@@ -359,7 +359,7 @@ describe('a tab another tab reads for', () => {
     for (const tab of [first, second]) tab.runtime.stop();
   });
 
-  it('says nobody reads while paused alone', async () => {
+  it('says nobody reads in the background alone, and is not paused for it', async () => {
     const w = world();
     const tab = tabOf(w, createTabs().join());
     tab.runtime.start('alice');
@@ -367,7 +367,7 @@ describe('a tab another tab reads for', () => {
     tab.runtime.pause();
     await settle();
     expect(tab.runtime.status().reader).toBe('none');
-    expect(stateOf(tab)).toBe('paused');
+    expect(stateOf(tab)).not.toBe('paused');
     tab.runtime.stop();
   });
 });
@@ -637,7 +637,8 @@ describe('a tab hidden while it reads', () => {
     w.network.letThrough();
     await w.time.advance(5 * REPORT);
     expect(tab.runtime.status()).toMatchObject({ reader: 'none', firstSyncPending: false });
-    expect(stateOf(tab)).toBe('paused');
+    // Paused means a person paused: a tab in the background says what it last read.
+    expect(stateOf(tab)).toBe('upToDate');
     await w.time.advance(3 * INTERVAL);
     expect(scopeSyncs(tab.state.reads)).toBe(1);
     tab.runtime.resume();

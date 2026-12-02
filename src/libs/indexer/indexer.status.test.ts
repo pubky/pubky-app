@@ -82,7 +82,9 @@ describe('runtime status: progress', () => {
       });
     }
     const { progress } = runtime.status();
-    expect(progress).toEqual({
+    // The files the window reads waited on are counted with their step, every one tried.
+    for (const { files } of progress.steps) if (files !== undefined) expect(files.done).toBe(files.total);
+    expect({ ...progress, steps: progress.steps.map(({ done, total }) => ({ done, total })) }).toEqual({
       stage: null,
       asked: false,
       again: false,
@@ -144,12 +146,14 @@ describe('runtime status: progress', () => {
     await w.time.advance(0);
     far.pause();
     await w.time.advance(5 * 1000);
-    expect(indexState({ ...far.status(), answering: true }, { online: true })).toBe('paused');
+    // Hidden, the tab ended its sync and stepped down: it says what it read, never that a person paused.
+    expect(far.status().reader).toBe('none');
+    expect(indexState({ ...far.status(), answering: true }, { online: true })).not.toBe('paused');
     far.resume();
     await w.time.advance(10 * 1000);
 
     expect(far.status()).toMatchObject({ paused: false, firstSyncPending: false });
-    expect(far.status().progress.steps).toEqual([
+    expect(far.status().progress.steps.map(({ done, total }) => ({ done, total }))).toEqual([
       { done: 1, total: 1 },
       { done: 3, total: 3 },
       { done: 1, total: 1 },

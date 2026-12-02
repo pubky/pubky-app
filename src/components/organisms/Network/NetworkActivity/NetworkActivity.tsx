@@ -4,6 +4,7 @@ import { RefreshCw } from 'lucide-react';
 import { Progress } from '@/atoms/Progress/Progress';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
+import type { IndexState } from '@/libs/indexer';
 import { cn } from '@/libs/utils/utils';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { formatCount, formatDuration, formatRelative, plural } from '../network.format';
@@ -18,10 +19,13 @@ import { usePending } from '../usePending';
  * What runs now, in one line that moves while it runs: the reading tab's work, whichever tab reads. `open` is its
  * requests out, as the graph's Pending now counts them: with no sync or fill, they answer what pages asked for.
  */
-function nowLine(status: IndexerStatus, nowMs: number, open: number): string {
+function nowLine(status: IndexerStatus, nowMs: number, open: number, state: IndexState): string {
   if (status.held) return 'Paused on this device. Only what you open is read.';
-  if (status.paused) return 'This tab is in the background. It reads again when you come back.';
+  if (status.paused && status.reader !== 'this')
+    return 'This tab is in the background. It reads again when you come back.';
   const stage = stageOf(status);
+  if (state === 'offline' && stage === null)
+    return 'This device is offline. The next sync starts once it is back online.';
   const other = status.reader === 'tab';
   if (stage === null && open > 0) {
     const asked = `${plural(open, 'request', 'requests')} out for what a page opened`;
@@ -92,7 +96,7 @@ export function NetworkActivity({ status, nowMs }: { status: IndexerStatus; nowM
           data-testid="network-activity-now"
           aria-live="polite"
         >
-          {nowLine(status, nowMs, open)}
+          {nowLine(status, nowMs, open, state)}
         </p>
         {stage !== null && share !== null && (
           <div className="flex items-center gap-3">

@@ -697,6 +697,25 @@ describe('the files of a read in the status', () => {
     runtime.stop();
   });
 
+  it('ends the fill of its sync in the background when no tab waits, saying it reads, then steps down', async () => {
+    const tabs = createTabs();
+    const { tags, open, time, runtime } = world(tabs.join());
+    tags.hold = true;
+    runtime.start('alice');
+    await time.advance(REPORT_MS);
+    expect(tags.held.size).toBe(2);
+
+    runtime.pause();
+    await settle();
+    expect(tags.aborted).toBe(0);
+    expect(runtime.status().reader).toBe('this');
+    expect(indexState({ ...runtime.status(), answering: true }, { online: true })).toBe('reading');
+    open();
+    await time.advance(REPORT_MS);
+    expect(runtime.status()).toMatchObject({ reader: 'none', progress: { files: { done: 2, total: 2 } } });
+    runtime.stop();
+  });
+
   it('counts a file that answers 404 for good as tried, and says partial rather than reading again', async () => {
     const { network, time, runtime } = world();
     network.overrideFile('bob', `${TAGS}t1`, null);

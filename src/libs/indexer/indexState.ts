@@ -8,8 +8,8 @@ import type { RuntimeStatus } from './runtime.types';
  * - `upToDate`: none of that runs, and the last sync missed nothing;
  * - `partial`: none of that runs, and the last sync missed users, homeservers or files;
  * - `offline`: the app says the device is offline, or the last sync reached no homeserver and no resolver;
- * - `paused`: nothing reads on its own: the run is held, or this tab is paused or stopped. A tab another tab reads for
- *   is not paused: it shows what that tab reads;
+ * - `paused`: a person paused reading (the run is held), or this tab's index stopped. A tab in the background is not
+ *   paused: it says what it still reads, as a tab another tab reads for says what that tab reads;
  * - `error`: the last sync, or the view, failed; the next sync tries again. A view that fails before it answers says
  *   so rather than `starting`, as nothing else makes it answer;
  * - `outdated`: a tab of a newer build opened, so this one stopped reading until it is reloaded.
@@ -74,7 +74,7 @@ export function isReading(status: RuntimeStatus): boolean {
 export function indexState(status: ViewedStatus, { online }: IndexStateInput): IndexState {
   if (status.outdated) return 'outdated';
   if (!online) return 'offline';
-  if (status.state === 'stopped' || status.paused || status.held) return 'paused';
+  if (status.state === 'stopped' || status.held) return 'paused';
   // Nothing can show before the view answers, whatever the store says of its last sync.
   if (!status.answering) return status.state === 'error' ? 'error' : 'starting';
   if (isReading(status)) return 'reading';
