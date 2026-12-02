@@ -238,19 +238,11 @@ export async function renderForVRT(ui: ReactNode, options: RenderForVRTOptions) 
   // Wait until each <img> has successfully loaded pixels (`naturalWidth > 0`),
   // then decode + two animation frames so paint catches up. Broken assets fail
   // the test instead of becoming a blank baseline.
-  //
-  // These waits stay before `await screen`. `render()` resolves from
-  // `React.act`, and moving the image check after that commit made Collections
-  // "keeps failed media usable" see its intentionally broken `<img>` (#2790).
   const root = document.querySelector(`[data-testid="${VRT_ROOT_TESTID}"]`);
   if (root) {
     await waitForImagesReady(root);
     await waitForDynamicIconsReady(root);
   }
-  await screen;
-  // Wait out any `next/dynamic` fallback marked with `data-vrt-dynamic-loading`
-  // before returning so the test's first interaction does not race chunk load.
-  await waitForDynamicChunksReady();
   return screen;
 }
 
@@ -454,34 +446,6 @@ export async function waitForMarkdownEditorReady(root: ParentNode = document) {
     },
     { timeout: MARKDOWN_EDITOR_READY_TIMEOUT_MS },
   );
-}
-
-/**
- * Per-render budget for `next/dynamic` chunks marked with
- * `data-vrt-dynamic-loading="true"`. Kept strictly below the 30s `testTimeout`
- * so a stall fails with a named error on both Linux and macOS.
- */
-const DYNAMIC_CHUNK_READY_TIMEOUT_MS = 15_000;
-
-/**
- * If this render is showing any `next/dynamic` loading fallback, wait until it
- * unmounts. Renders with no pending dynamic chunk return immediately. Two
- * animation frames afterwards let newly mounted editors settle before a test
- * interacts or screenshots.
- */
-async function waitForDynamicChunksReady() {
-  if (!document.querySelector('[data-vrt-dynamic-loading="true"]')) return;
-  await vi.waitFor(
-    () => {
-      if (document.querySelector('[data-vrt-dynamic-loading="true"]')) {
-        throw new Error(`VRT dynamic chunk did not finish loading after ${DYNAMIC_CHUNK_READY_TIMEOUT_MS}ms`);
-      }
-    },
-    { timeout: DYNAMIC_CHUNK_READY_TIMEOUT_MS },
-  );
-  await new Promise<void>((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-  });
 }
 
 /** Opens one of the article composer's tabs; the panels stay mounted, so the switch is immediate. */

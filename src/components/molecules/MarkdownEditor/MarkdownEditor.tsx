@@ -7,10 +7,8 @@ import { Container } from '@/atoms/Container/Container';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import type { MarkdownEditorInlineMedia } from './MarkdownEditor.types';
 
-// Only the next/dynamic fallback sets data-vrt-dynamic-loading so renderForVRT
-// waits for the chunk without hanging explicit `isLoading` skeleton renders.
-const MarkdownEditorSkeleton = ({ isDynamicLoading }: { isDynamicLoading?: boolean }) => (
-  <Container className="flex flex-col" data-vrt-dynamic-loading={isDynamicLoading ? 'true' : undefined}>
+const MarkdownEditorSkeleton = () => (
+  <Container className="flex flex-col">
     <Skeleton className="h-11 w-full rounded-md" />
     {/* mt-7 aligns the skeleton with the editor placeholder */}
     <Skeleton className="mt-7 h-4 w-3/5 rounded-md" />
@@ -19,7 +17,7 @@ const MarkdownEditorSkeleton = ({ isDynamicLoading }: { isDynamicLoading?: boole
 
 const Editor = dynamic(() => import('./InitializedMDXEditor'), {
   ssr: false,
-  loading: () => <MarkdownEditorSkeleton isDynamicLoading />,
+  loading: MarkdownEditorSkeleton,
 });
 
 type MarkdownEditorProps = MDXEditorProps & {

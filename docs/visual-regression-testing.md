@@ -103,24 +103,17 @@ PNGs first so they are regenerated from scratch.
 - **Time** — `renderForVRT` calls `freezeNow()`; mock any relative-time hook to
   the stable formatter in `vrt.clock.ts`.
 - **Waits** — every wait in the harness is bounded (`fonts`, viewport ack,
-  image preload/decode, dynamic icons, cursor park, dynamic chunks) and
-  rejects with a message naming the wait, so a stall is never reported as a
-  generic `Test timed out in 30000ms`. An untimed `document.fonts.ready` or
+  image preload/decode, dynamic icons, cursor park) and rejects with a message
+  naming the wait, so a stall is never reported as a generic
+  `Test timed out in 30000ms`. An untimed `document.fonts.ready` or
   `image.decode()` has no limit at all, and a Playwright action without
   `timeout` is given whatever is left of the test budget by Vitest, so its
   `.catch` runs too late to help. Inter Tight is loaded in `vrt.setup.ts`
   before the file's tests, so the first capture does not pay that cold start.
-  `renderForVRT` also waits out any `next/dynamic` loading fallback marked with
-  `data-vrt-dynamic-loading="true"` (such as `MarkdownEditor`'s chunk fallback,
-  distinct from its explicit `isLoading` skeleton) before returning, so a
-  test's first interaction does not race the chunk load. `InitializedMDXEditor`
-  also skips its background CodeMirror language preloads under
-  `globalThis.__VRT__` so Vite does not fan out ~30 concurrent module fetches
-  while WebKit hydrates the editor. Do not add an unbounded `await` inside a
-  test. Bounded waits still add up: a surface whose first capture legitimately
-  runs long on a busy macOS runner (the `next/dynamic` markdown editor, the
-  Collections overview) gets its own `it`/`describe` timeout rather than a
-  change to the project `testTimeout`.
+  Do not add an unbounded `await` inside a test. Bounded waits still add up:
+  a surface whose first capture legitimately runs long on a busy macOS runner
+  (the `next/dynamic` markdown editor, the Collections overview) gets its own
+  `it`/`describe` timeout rather than a change to the project `testTimeout`.
 - **Randomness** — `Math.random` is seeded by the harness, so name generators
   and placeholders stay stable.
 - **Images** — `next/image` is mocked to a plain `<img>` in `vrt.setup.ts` (the
