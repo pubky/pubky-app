@@ -161,16 +161,16 @@ const resetPasskeyMocks = () => {
 };
 
 vi.mock('@/organisms/PassportMethodCard/PassportMethodCard', () => ({
-  PassportMethodCard: ({ onContinue, isPending }: PassportMethodCardProps) => (
+  PassportMethodCard: ({ onContinue, isPending, disabled }: PassportMethodCardProps) => (
     <div data-testid="passport-method-card">
-      <button data-testid="continue-with-google" onClick={onContinue} disabled={isPending}>
+      <button data-testid="continue-with-google" onClick={onContinue} disabled={isPending || disabled}>
         {'Continue with Google'}
       </button>
     </div>
   ),
-  PassportMethodSection: ({ onContinue, isPending }: PassportMethodCardProps) => (
+  PassportMethodSection: ({ onContinue, isPending, disabled }: PassportMethodCardProps) => (
     <div data-testid="passport-method-section">
-      <button data-testid="continue-with-google" onClick={onContinue} disabled={isPending}>
+      <button data-testid="continue-with-google" onClick={onContinue} disabled={isPending || disabled}>
         {'Continue with Google'}
       </button>
     </div>
@@ -666,7 +666,7 @@ describe('SignInContent - Pubky Ring passkey', () => {
     resetMobileAuthMock();
     resetPassportMocks();
     resetPasskeyMocks();
-    mockFetchUrl.mockResolvedValue(undefined);
+    mockFetchUrl.mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -751,6 +751,154 @@ describe('SignInContent - Pubky Ring passkey', () => {
     render(<SignInContent />);
     await settle(result);
     expect(mockFetchUrl).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { state: 'waiting', needsTap: false },
+    { state: 'awaiting the Safari second tap', needsTap: true },
+  ])('locks Bitkit, Passport and QR without showing Click to reload while passkey is $state', ({ needsTap }) => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isPending = true;
+    passkeyMocks.needsTap = needsTap;
+    passportMocks.eligibility = 'enabled';
+    // Starting passkey cancels useAuthUrl's active flow, which flips url="" and isExpired=true.
+    vi.mocked(useMobileAuth).mockReturnValue({
+      ...useMobileAuth(),
+      url: '',
+      isLoading: false,
+      isExpired: true,
+    });
+
+    render(<SignInContent />);
+
+    const bitkitButton = screen.getByRole('button', { name: 'Continue with Bitkit' });
+    expect(bitkitButton).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Click to reload' })).not.toBeInTheDocument();
+
+    fireEvent.click(bitkitButton);
+    expect(mockOnAuthorizeBitkitClick).not.toHaveBeenCalled();
+    expect(mockFetchUrl).not.toHaveBeenCalled();
+
+    const passportButtons = screen.getAllByTestId('continue-with-google');
+    expect(passportButtons).toHaveLength(2);
+    for (const button of passportButtons) {
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+    }
+    expect(passportMocks.startPassportAuth).not.toHaveBeenCalled();
+
+    expect(screen.getByRole('button', { name: 'Reload sign-in QR code' })).toBeDisabled();
+
+    const ringButton = screen.getByTestId('passkey-ring-button');
+    if (needsTap) {
+      expect(ringButton).toBeEnabled();
+      expect(ringButton).toHaveTextContent('Tap to open passkeys');
+    } else {
+      expect(ringButton).toBeDisabled();
+      expect(ringButton).toHaveTextContent('Waiting for Pubky Ring...');
+    }
+  });
+
+  it('does not show the hint toast when regenerating the Ring URL fails', async () => {
+    passkeyMocks.isSupported = true;
+    mockFetchUrl.mockResolvedValue(false);
+    render(<SignInContent />);
+
+    await settle('passkey-failed');
+
+    expect(mockFetchUrl).toHaveBeenCalledTimes(1);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('does not show the hint toast if the screen unmounts while regenerating the Ring URL', async () => {
+    passkeyMocks.isSupported = true;
+    let resolveFetch!: (ready: boolean) => void;
+    mockFetchUrl.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        resolveFetch = resolve;
+      }),
+    );
+
+    const { unmount } = render(<SignInContent />);
+    await settle('passkey-failed');
+    expect(mockFetchUrl).toHaveBeenCalledTimes(1);
+    expect(toast).not.toHaveBeenCalled();
+
+    unmount();
+    await act(async () => {
+      resolveFetch(true);
+    });
+
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('still regenerates and waits for a ready URL when passkey settles during initial loading', async () => {
+    passkeyMocks.isSupported = true;
+    let resolveFetch!: (ready: boolean) => void;
+    mockFetchUrl.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        resolveFetch = resolve;
+      }),
+    );
+    vi.mocked(useMobileAuth).mockReturnValue({
+      ...useMobileAuth(),
+      url: '',
+      isLoading: true,
+      isExpired: false,
+    });
+
+    render(<SignInContent />);
+    await settle('passkey-failed');
+
+    expect(mockFetchUrl).toHaveBeenCalledTimes(1);
+    expect(toast).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveFetch(true);
+    });
+
+    expect(toast).toHaveBeenCalledTimes(1);
+  });
+
+  it('dismisses any prior hint toast on new passkey attempt, replacement hint, and unmount', async () => {
+    passkeyMocks.isSupported = true;
+    const firstDismiss = vi.fn();
+    const secondDismiss = vi.fn();
+    vi.mocked(toast).mockReturnValueOnce({ dismiss: firstDismiss }).mockReturnValueOnce({ dismiss: secondDismiss });
+
+    const { unmount } = render(<SignInContent />);
+    await settle('passkey-failed');
+    expect(firstDismiss).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('passkey-ring-button'));
+    expect(firstDismiss).toHaveBeenCalledTimes(1);
+    expect(passkeyMocks.startPasskeyAuth).toHaveBeenCalledTimes(1);
+
+    await settle('passkey-failed');
+    expect(secondDismiss).not.toHaveBeenCalled();
+
+    unmount();
+    expect(secondDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels a pending hint toast if a new passkey attempt starts before regeneration resolves', async () => {
+    passkeyMocks.isSupported = true;
+    let resolveFetch!: (ready: boolean) => void;
+    mockFetchUrl.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        resolveFetch = resolve;
+      }),
+    );
+
+    render(<SignInContent />);
+    await settle('passkey-failed');
+
+    fireEvent.click(screen.getByTestId('passkey-ring-button'));
+    await act(async () => {
+      resolveFetch(true);
+    });
+
     expect(toast).not.toHaveBeenCalled();
   });
 });

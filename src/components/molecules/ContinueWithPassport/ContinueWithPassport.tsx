@@ -21,7 +21,12 @@ import type { ContinueWithPassportProps } from './ContinueWithPassport.types';
  * mirrors the icon, label and gaps (invisible, hidden from assistive tech, click-through) places
  * the real mark on that slot. The overlay follows the pending label so the two never drift.
  */
-export function ContinueWithPassport({ onContinue, isPending, className }: ContinueWithPassportProps) {
+export function ContinueWithPassport({
+  onContinue,
+  isPending,
+  disabled = false,
+  className,
+}: ContinueWithPassportProps) {
   const showProviderIcons = isPassportAppleEnabled() && !isPending;
   const label = isPending ? 'Waiting for Passport...' : showProviderIcons ? 'Continue with' : 'Continue with Google';
 
@@ -33,7 +38,7 @@ export function ContinueWithPassport({ onContinue, isPending, className }: Conti
         size="lg"
         className="h-15 w-full border-0 px-8 py-0 pr-6 leading-5"
         onClick={onContinue}
-        disabled={isPending}
+        disabled={isPending || disabled}
         aria-busy={isPending}
         aria-label={showProviderIcons ? 'Continue with Google or Apple' : undefined}
         data-testid="continue-with-google"
