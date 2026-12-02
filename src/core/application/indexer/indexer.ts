@@ -82,6 +82,10 @@ export class IndexerApplication {
     return IndexerService.networkHistoryComplete();
   }
 
+  static getNetworkHasPosts(): boolean | null {
+    return IndexerService.networkHasPosts();
+  }
+
   static async getDiagnostics(): Promise<IndexerDiagnostics | null> {
     return IndexerService.diagnostics();
   }

@@ -11,6 +11,7 @@ import { resolveUserDisplayName } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
 import type { UserRelationshipsModelSchema } from '@/models/user/relationships/userRelationships.schema';
 import type { NexusTag, NexusUserCounts, NexusUserDetails } from '@/services/nexus/nexus.types';
+import { useAuthStore } from '@/stores/auth/auth.store';
 import {
   DEFAULT_USER_STREAM_BUFFER_SIZE,
   DEFAULT_USER_STREAM_LIMIT,
@@ -166,6 +167,7 @@ export function useUserStream({
   // ============================================================================
 
   const eligible: UserStreamUser[] = [];
+  const viewerPubky = useAuthStore((state) => state.currentUserPubky);
   const preservedFollowedUsers = new Set(preserveFollowedUserIds);
   // With `excludeFollowing`, an id counts only once the relationships live query covers it, so a
   // user the viewer follows never shows for the tick between the details and relationships
@@ -181,6 +183,8 @@ export function useUserStream({
     const counts = userCountsMap.get(id);
     const relationship = userRelationshipsMap.get(id);
     if (excludeFollowing && relationship?.following && !preservedFollowedUsers.has(id)) continue;
+    // A suggestion is never the viewer, whatever ranked them
+    if (excludeFollowing && id === viewerPubky) continue;
 
     const userTags = userTagsMap.get(id);
 

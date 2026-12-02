@@ -96,6 +96,11 @@ export class IndexerController {
     return IndexerApplication.getNetworkHistoryComplete();
   }
 
+  /** Whether any member of the network has a post the index holds; `null` when this tab runs no index. */
+  static getLocalIndexNetworkHasPosts(): boolean | null {
+    return IndexerApplication.getNetworkHasPosts();
+  }
+
   /** Status, homeservers, missing people, log and a stats summary, as JSON; `null` when this tab runs none. */
   static async getLocalIndexDiagnostics(): Promise<IndexerDiagnostics | null> {
     return IndexerApplication.getDiagnostics();

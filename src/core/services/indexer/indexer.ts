@@ -363,6 +363,14 @@ export class IndexerService {
     return view.authors.every((author) => view.historyOf(author).complete);
   }
 
+  /** Whether any member of the network has a post the view holds; `null` when this tab runs no index. */
+  static networkHasPosts(): boolean | null {
+    const indexer = this.running?.indexer;
+    if (indexer === undefined) return null;
+    const view = indexer.view();
+    return view.authors.some((author) => view.postsBy(author).length > 0);
+  }
+
   /** Everything a bug report needs, as JSON; `null` when this tab runs no index. */
   static async diagnostics(): Promise<IndexerDiagnostics | null> {
     const running = this.running;

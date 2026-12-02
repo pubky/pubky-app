@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { STREAM_LOAD_MAX_RAW_SCAN } from '@/config/feed';
-import { NEXUS_POSTS_PER_PAGE } from '@/config/nexus';
+import { LOCAL_INDEX_UNAVAILABLE_TEXT, NEXUS_POSTS_PER_PAGE } from '@/config/nexus';
 import { NOT_FOUND_CACHED_STREAM } from '@/controllers/stream/posts/post.constants';
 import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import type { TReadPostStreamChunkResponse } from '@/controllers/stream/posts/posts.types';
 import { resolveResumeAnchor } from '@/controllers/stream/posts/posts.utils';
+import { ClientErrorCode } from '@/libs/error/error.codes';
 import { isAppError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
+import { NEXUS_LOCAL_INDEX_OPERATION } from '@/libs/observability/sentry.constants';
 import { isCollectionItemsStream, isSkipPaginatedStream } from '@/models/stream/post/postStream.types';
 import { sortPostIdsByTimestamp } from '@/utils/sorting';
 import type { UseStreamPaginationOptions, UseStreamPaginationResult } from './useStreamPagination.types';
@@ -250,7 +252,15 @@ export function useStreamPagination({
         // A stale failure belongs to a discarded request: surfacing it (error banner,
         // hasMore=false, onError) would poison the fresh stream's state.
         if (isStale()) return;
-        const errorMessage = isAppError(err) ? err.message : 'An unknown error occurred.';
+        const localMiss =
+          isAppError(err) &&
+          err.operation === NEXUS_LOCAL_INDEX_OPERATION &&
+          err.code === ClientErrorCode.UNPROCESSABLE;
+        const errorMessage = localMiss
+          ? LOCAL_INDEX_UNAVAILABLE_TEXT
+          : isAppError(err)
+            ? err.message
+            : 'An unknown error occurred.';
         setError(errorMessage);
         setHasMore(false);
         onError?.(err);

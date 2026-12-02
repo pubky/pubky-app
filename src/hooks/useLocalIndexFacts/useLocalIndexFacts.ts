@@ -80,6 +80,13 @@ export function useLocalNetworkHistoryComplete(enabled: boolean): boolean | null
 }
 
 /** The signed-in account's index runs its first read: lists may still grow and nothing missing is proven absent. */
+const readNetworkHasPosts = () => IndexerController.getLocalIndexNetworkHasPosts();
+
+/** Whether anyone in the network has a post this device holds; `null` when unknown or not asked for. */
+export function useLocalNetworkHasPosts(enabled: boolean): boolean | null {
+  return useThrottledRead(enabled && hasLocalIndexSource(), readNetworkHasPosts, sameValue);
+}
+
 export const selectFirstRead = (status: RuntimeStatus | null): boolean =>
   status !== null && status.seed !== null && isFirstRead(status);
 
