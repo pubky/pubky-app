@@ -29,7 +29,7 @@ export type PostStreamSource = (typeof POST_STREAM_SOURCES)[number];
 const SORTINGS = ['timeline', 'total_engagement'] as const;
 const ORDERS = ['descending', 'ascending'] as const;
 /** The `/v1` kind names; `unknown` names posts of a kind the writer's version did not know. */
-const KIND_NAMES: readonly string[] = [...postKinds, 'unknown'];
+export const KIND_NAMES: readonly string[] = [...postKinds, 'unknown'];
 
 /** The query of `GET /v1/stream/posts/keys`, as the app writes it. */
 export interface PostStreamParams {
@@ -165,8 +165,28 @@ function candidatesOf(
       requireCrawled(view, observer, source);
       return { posts: rootPostsBy(view, webOfTrust(view, observer, depth), observer), exact: false, streamed: [] };
     }
-    case 'wot_domain':
-      throw new UnavailableQueryError(QUERY, 'source=wot_domain needs tags given across the whole network');
+    case 'wot_domain': {
+      const observer = required(params.observer_id, 'observer_id', source);
+      const labels = labelsOf(QUERY, 'domain_tags', params.domain_tags);
+      if (labels === null) throw new InvalidQueryError(QUERY, 'domain_tags', `source=${source} requires it`);
+      const depth = params.depth ?? 2;
+      if (!Number.isInteger(depth) || depth < 0 || depth > 3) {
+        throw new InvalidQueryError(QUERY, 'depth', 'must be 0 to 3');
+      }
+      if (depth > hops) {
+        throw new UnavailableQueryError(QUERY, `source=wot_domain at depth ${depth} reaches past the crawled hops`);
+      }
+      requireCrawled(view, observer, source);
+      // Every tagger within the hops is read, so who they tagged is known; the posts are those the view holds.
+      const taggers = depth === 0 ? [observer] : webOfTrust(view, observer, depth);
+      const tagged = new Set<string>();
+      for (const tagger of taggers) {
+        for (const tag of view.tagsBy(tagger)) {
+          if (tag.target.kind === 'user' && labels.includes(tag.label)) tagged.add(tag.target.author);
+        }
+      }
+      return { posts: rootPostsBy(view, tagged), exact: false, streamed: [] };
+    }
   }
 }
 

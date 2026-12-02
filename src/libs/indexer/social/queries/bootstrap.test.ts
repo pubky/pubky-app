@@ -41,8 +41,8 @@ describe('bootstrap', () => {
     const { ids } = bootstrap(view, { ...context, now: () => T0 + 2 * DAY_MS }, { user_id: ALICE }).data;
 
     expect(ids.hot_tags).toEqual([]);
-    // Nothing happened in the last day: every score is 0, so the order falls back to the ids.
-    expect(ids.influencers).toEqual([CLEO, ALICE, BRAN]);
+    // Nothing happened in the last day, and nobody with a score of 0 is ranked active.
+    expect(ids.influencers).toEqual([]);
   });
 
   it('serves a user the scope has no profile of, with no viewer and no notifications', () => {

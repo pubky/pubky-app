@@ -299,6 +299,7 @@ function routesOf(queries: SocialQueries): Route[] {
           reach: matched.query.text('reach'),
           timeframe: matched.query.text('timeframe'),
           preview: matched.query.bool('preview'),
+          tags: matched.query.list('tags'),
         }),
     },
     {
@@ -327,7 +328,20 @@ function routesOf(queries: SocialQueries): Route[] {
       path: 'search/tags/by_prefix/:prefix',
       answer: (matched) => queries.tagsByPrefix({ ...paging(matched), prefix: matched.path.prefix }),
     },
-    { method: 'GET', path: 'search/posts/by_content', answer: () => queries.postsByContent() },
+    {
+      method: 'GET',
+      path: 'search/posts/by_content',
+      answer: ({ query }) =>
+        queries.postsByContent({
+          q: query.text('q') ?? '',
+          author: query.text('author'),
+          kind: query.text('kind'),
+          user_id: query.text('user_id'),
+          reach: query.text('reach'),
+          skip: query.int('skip'),
+          limit: query.int('limit'),
+        }),
+    },
     {
       method: 'GET',
       path: 'tags/hot',

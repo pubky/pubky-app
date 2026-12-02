@@ -330,6 +330,11 @@ describe('nexus router: search, tags, bootstrap and ingest', () => {
     expect(byTags.json).toEqual([{ user_id: BRAN, score: 3 }]);
     expectSameShape(byTags.json, LIVE.userTagSearch);
     expect((await get('search/tags/by_prefix/ru?skip=0&limit=10')).json).toEqual(['rust']);
+    const byContent = await get('search/posts/by_content?q=hel&skip=0&limit=10');
+    expect(byContent.json).toEqual([{ post_key: key(ALICE, a1), score: minute(1) }]);
+    expect(byContent.coverage.kind).toBe('scope');
+    const pack = await get(`stream/users/ids?source=starter_pack&skip=0&limit=10&tags=rust%2Cfriend&user_id=${CLEO}`);
+    expect(pack.json).toEqual([ALICE, BRAN]);
   });
 
   it('serves hot tags in the live shape', async () => {
@@ -429,19 +434,14 @@ describe('nexus router: not found', () => {
 
 describe('nexus router: refusals', () => {
   const unavailable: [string, NexusRequest][] = [
-    ['full-text search', { url: `${NEXUS}/search/posts/by_content?q=hello&skip=0&limit=10`, method: 'GET' }],
     [
-      'the domain web of trust',
+      'the domain web of trust past the hops',
       {
-        url: `${NEXUS}/stream/posts/keys?source=wot_domain&viewer_id=${ALICE}&sorting=timeline&depth=2&domain_tags=dev&limit=10&observer_id=${ALICE}`,
+        url: `${NEXUS}/stream/posts/keys?source=wot_domain&viewer_id=${ALICE}&sorting=timeline&depth=3&domain_tags=dev&limit=10&observer_id=${ALICE}`,
         method: 'GET',
       },
     ],
     ['depth 3', { url: `${NEXUS}/stream/posts/keys?source=wot&depth=3&observer_id=${ALICE}`, method: 'GET' }],
-    [
-      'the starter pack',
-      { url: `${NEXUS}/stream/users/ids?source=starter_pack&skip=0&limit=10&tags=bitcoin`, method: 'GET' },
-    ],
     ['someone else’s notifications', { url: `${NEXUS}/user/${BRAN}/notifications?skip=0&limit=30`, method: 'GET' }],
     ['an unknown route', { url: `${NEXUS}/user/${ALICE}/relationship/${BRAN}`, method: 'GET' }],
     ['a known route with another method', { url: `${NEXUS}/user/${ALICE}/details`, method: 'POST' }],

@@ -1,8 +1,11 @@
-import type { SocialView } from '../social.view';
+import type { SocialPost, SocialView } from '../social.view';
 import { REACHES, reachOf } from './graph';
 import { compareText, foldLabel, labelsOf, limitOf, oneOf, page, skipOf } from './params';
-import { InvalidQueryError, UnavailableQueryError } from './queries.errors';
-import { type Answer, scoped, type UserTagSearchJson } from './queries.types';
+import { KIND_NAMES } from './postStream';
+import { hintsOf, userHint } from './presence';
+import { InvalidQueryError } from './queries.errors';
+import { type Answer, type ContentSearchJson, scoped, type UserTagSearchJson, withMore } from './queries.types';
+import { postKeyOf } from './wire';
 
 export interface PrefixSearchParams {
   prefix: string;
@@ -38,6 +41,13 @@ export function usersByName(view: SocialView, params: PrefixSearchParams): Answe
   return scoped(page(matches, skip, limit));
 }
 
+/** Whether the text has the form of a whole public key, which names one user whatever the scope. */
+export const isWholeKey = (text: string): boolean => /^[ybndrfg8ejkmcpqxot1uwisza345h769]{52}$/.test(text);
+
+/**
+ * Members with a profile whose key starts with the prefix. A whole key also finds a user outside the scope once their
+ * profile is loaded, and names them to load until it is.
+ */
 export function usersById(view: SocialView, params: PrefixSearchParams): Answer<string[]> {
   const query = 'search/users/by_id';
   const prefix = params.prefix.trim().toLowerCase();
@@ -49,7 +59,9 @@ export function usersById(view: SocialView, params: PrefixSearchParams): Answer<
   const matches = profiled(view)
     .filter((user) => user.startsWith(prefix))
     .sort(compareText);
-  return scoped(page(matches, skip, limit));
+  if (!isWholeKey(prefix) || matches.includes(prefix)) return scoped(page(matches, skip, limit));
+  if (view.profile(prefix) !== null) return scoped(page([prefix], skip, limit));
+  return withMore(scoped([]), hintsOf([userHint(view, prefix)]));
 }
 
 /** Users tagged with any of the labels, scored by their taggers summed over the labels, highest first, then by id. */
@@ -102,6 +114,85 @@ export function tagsByPrefix(view: SocialView, params: PrefixSearchParams): Answ
   return scoped(page([...labels].sort(compareText), skip, limit));
 }
 
-export function postsByContent(): never {
-  throw new UnavailableQueryError('search/posts/by_content', 'full-text search needs a global index');
+export interface ContentSearchParams {
+  q: string;
+  /** One author's posts, loaded as a member or on demand. */
+  author?: string;
+  kind?: string;
+  user_id?: string;
+  reach?: string;
+  skip?: number;
+  limit?: number;
+}
+
+// The central indexer's bounds on a query
+const QUERY_MIN_CHARS = 2;
+const QUERY_MAX_CHARS = 30;
+const QUERY_MAX_TERMS = 4;
+
+/** Lowercased words of letters and digits, accents dropped, so "Café-Bar" reads as `cafe` and `bar`. */
+export function wordsOf(text: string): string[] {
+  return (
+    text
+      .normalize('NFKD')
+      .replace(/\p{M}+/gu, '')
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+// Posts keep their object while their author's records stay the same, so a post's words are split once
+const wordsByPost = new WeakMap<SocialPost, readonly string[]>();
+
+function postWords(post: SocialPost): readonly string[] {
+  let words = wordsByPost.get(post);
+  if (words === undefined) {
+    words = [...new Set(wordsOf(`${post.data.title ?? ''} ${post.data.content}`))];
+    wordsByPost.set(post, words);
+  }
+  return words;
+}
+
+/**
+ * `GET /v1/search/posts/by_content` over the posts the view holds: those of the scope's members, or of `author`.
+ * A post matches when each word of the query starts one of its words, in its text or title. Newest first, scored by
+ * creation time; the central indexer ranks by relevance and matches loosely, so the two orders differ.
+ */
+export function postsByContent(view: SocialView, params: ContentSearchParams): Answer<ContentSearchJson[]> {
+  const query = 'search/posts/by_content';
+  const length = [...params.q].length;
+  if (length < QUERY_MIN_CHARS || length > QUERY_MAX_CHARS) {
+    throw new InvalidQueryError(query, 'q', `must be ${QUERY_MIN_CHARS} to ${QUERY_MAX_CHARS} characters`);
+  }
+  if (params.q.trim().split(/\s+/).length > QUERY_MAX_TERMS) {
+    throw new InvalidQueryError(query, 'q', `takes at most ${QUERY_MAX_TERMS} terms`);
+  }
+  if ((params.reach === undefined) !== (params.user_id === undefined)) {
+    throw new InvalidQueryError(
+      query,
+      params.reach === undefined ? 'reach' : 'user_id',
+      'needs `user_id` and `reach` together',
+    );
+  }
+  const skip = skipOf(query, params.skip, 1000);
+  const limit = limitOf(query, params.limit, { fallback: 20, max: 100 });
+  const kind = params.kind === undefined ? null : oneOf(query, 'kind', KIND_NAMES, params.kind, 'note');
+  const terms = wordsOf(params.q);
+
+  let authors: readonly string[] = params.author === undefined ? view.authors : [params.author];
+  if (params.reach !== undefined && params.user_id !== undefined) {
+    const within = new Set(reachOf(view, params.user_id, oneOf(query, 'reach', REACHES, params.reach, 'wot')));
+    within.delete(params.user_id);
+    authors = authors.filter((author) => within.has(author));
+  }
+  const matches = (post: SocialPost) => {
+    if (kind !== null && post.data.kind !== kind) return false;
+    const words = postWords(post);
+    return terms.every((term) => words.some((word) => word.startsWith(term)));
+  };
+  const hits = terms.length === 0 ? [] : authors.flatMap((author) => view.postsBy(author).filter(matches));
+  const sorted = hits
+    .map((post) => ({ post_key: postKeyOf(post.author, post.postId), score: post.createdAtMs }))
+    .sort((a, b) => b.score - a.score || compareText(a.post_key, b.post_key));
+  return scoped(page(sorted, skip, limit), 'searches the posts this device holds');
 }

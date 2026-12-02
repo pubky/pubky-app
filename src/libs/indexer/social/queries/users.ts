@@ -4,6 +4,7 @@ import {
   compareText,
   foldLabel,
   inWindow,
+  labelsOf,
   limitOf,
   oneOf,
   page,
@@ -75,6 +76,8 @@ export interface UserStreamParams {
   timeframe?: string;
   /** The central indexer draws 3 at random; the local index serves the top 3, so a page is stable. */
   preview?: boolean;
+  /** The interests of a starter pack. */
+  tags?: readonly string[];
 }
 
 const INDEXED_AT_NOTE = 'indexed_at estimated from homeserver event order';
@@ -169,8 +172,48 @@ function byInfluence(view: SocialView, users: Iterable<string>, frame: TimeWindo
   return [...new Set(users)]
     .filter((user) => inScope(view, user) && view.profile(user) !== null)
     .map((user) => ({ user, score: scoreOf(user) }))
+    .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score || compareText(a.user, b.user))
     .map(({ user }) => user);
+}
+
+/**
+ * People to follow for interests, as the central indexer builds a starter pack: per label, the members tagged with it
+ * or whose posts are, by distinct taggers in the scope, then by id; the lists interleaved in the labels' order. Only
+ * members who posted, never the user nor whom they follow. The central indexer weighs taggers by trust; here each
+ * counts one.
+ */
+function starterPackFor(view: SocialView, labels: readonly string[], user: string | undefined): string[] {
+  const followed = new Set(user === undefined ? [] : view.following(user));
+  const ranked = labels.map((label) => {
+    const taggers = new Map<string, Set<string>>();
+    for (const tagger of view.authors) {
+      for (const { target, label: given } of view.tagsBy(tagger)) {
+        if (given !== label || target.kind === 'other') continue;
+        const candidate = target.author;
+        if (target.kind === 'post' && view.post(candidate, target.postId) === null) continue;
+        let set = taggers.get(candidate);
+        if (set === undefined) taggers.set(candidate, (set = new Set()));
+        set.add(tagger);
+      }
+    }
+    return [...taggers]
+      .filter(
+        ([candidate]) =>
+          candidate !== user &&
+          !followed.has(candidate) &&
+          inScope(view, candidate) &&
+          view.profile(candidate) !== null &&
+          view.postsBy(candidate).length > 0,
+      )
+      .sort(([a, x], [b, y]) => y.size - x.size || compareText(a, b))
+      .map(([candidate]) => candidate);
+  });
+  const picked = new Set<string>();
+  for (let rank = 0; ranked.some((list) => rank < list.length); rank += 1) {
+    for (const list of ranked) if (rank < list.length) picked.add(list[rank]);
+  }
+  return [...picked];
 }
 
 /** Members with a profile whom the user's followees follow and the user does not, most such followees first, then by id. */
@@ -231,7 +274,11 @@ export function userStreamIds(view: SocialView, context: QueryContext, params: U
     }
     case 'recommended':
       return scoped(pageOf(recommendedFor(view, anchored())));
-    case 'starter_pack':
+    case 'starter_pack': {
+      const labels = labelsOf(query, 'tags', params.tags);
+      if (labels === null) throw new InvalidQueryError(query, 'tags', `source=${source} requires it`);
+      return scoped(pageOf(starterPackFor(view, labels, params.user_id)), 'ranked inside the scope');
+    }
     case 'post_replies':
       throw new UnavailableQueryError(query, `source=${source} needs a global index`);
   }

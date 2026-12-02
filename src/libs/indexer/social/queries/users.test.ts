@@ -200,7 +200,7 @@ describe('userStreamIds', () => {
     const later = { ...context, now: () => T0 + 2 * DAY_MS };
     const today = userStreamIds(view, later, { source: 'influencers', timeframe: 'today' });
 
-    expect(today.data).toEqual([CLEO, ALICE, BRAN]);
+    expect(today.data).toEqual([]);
     expect(today.coverage.note).toBe('ranked inside the scope; tag and follow times estimated');
     expect(ids({ source: 'influencers', timeframe: 'this_week' }, view, later)).toEqual([CLEO, BRAN, ALICE]);
     expect(userStreamIds(view, later, { source: 'influencers' }).coverage.note).toBe('ranked inside the scope');
@@ -216,6 +216,13 @@ describe('userStreamIds', () => {
     expect(ingest(visited, { user_id: DION }).data).toEqual({ in_scope: false });
   });
 
+  it('builds a starter pack from the taggers of users and their posts, label by label', () => {
+    expect(ids({ source: 'starter_pack', tags: ['rust', 'friend'], limit: 10 })).toEqual([ALICE, BRAN]);
+    expect(ids({ source: 'starter_pack', tags: ['friend', 'rust'], limit: 10 })).toEqual([BRAN, ALICE]);
+    expect(ids({ source: 'starter_pack', tags: ['rust', 'friend'], user_id: ALICE, limit: 10 })).toEqual([]);
+    expect(ids({ source: 'starter_pack', tags: ['web'], limit: 10 })).toEqual([]);
+  });
+
   it('recommends the users the user’s followees follow', () => {
     expect(ids({ source: 'recommended', user_id: ALICE })).toEqual([]);
     expect(ids({ source: 'recommended', user_id: ALICE }, profiled)).toEqual([DION]);
@@ -229,7 +236,7 @@ describe('userStreamIds', () => {
     expect(() => ids({ source: 'most_followed', limit: 21 })).toThrow(InvalidQueryError);
     expect(() => ids({ source: 'influencers', timeframe: 'forever' })).toThrow(InvalidQueryError);
     expect(() => ids({ source: 'influencers', user_id: ALICE, reach: 'everyone' })).toThrow(InvalidQueryError);
-    expect(() => ids({ source: 'starter_pack' })).toThrow(UnavailableQueryError);
+    expect(() => ids({ source: 'starter_pack' })).toThrow(InvalidQueryError);
     expect(() => ids({ source: 'post_replies' })).toThrow(UnavailableQueryError);
     expect(() => ids({ source: 'recommended', user_id: 'stranger' })).toThrow(UnavailableQueryError);
     expect(() => ids({ source: 'following', user_id: 'stranger' })).toThrow(UnavailableQueryError);

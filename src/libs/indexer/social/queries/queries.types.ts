@@ -157,6 +157,12 @@ export interface UserViewJson {
   social_graph_status: null;
 }
 
+/** One hit of `GET /v1/search/posts/by_content`. */
+export interface ContentSearchJson {
+  post_key: string;
+  score: number;
+}
+
 export interface HotTagJson {
   label: string;
   taggers_id: string[];

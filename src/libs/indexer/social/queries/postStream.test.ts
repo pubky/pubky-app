@@ -189,6 +189,21 @@ describe('postStreamKeys parameters', () => {
     );
   });
 
+  it('streams the posts of users that taggers within the depth tagged with a domain label', () => {
+    const keys = (domain: string[], depth: number) =>
+      postStreamKeys(view, { source: 'wot_domain', observer_id: ALICE, domain_tags: domain, depth, limit: 50 }).data
+        .post_keys;
+    const bran = postStreamKeys(view, { source: 'author', author_id: BRAN, limit: 50 }).data.post_keys;
+
+    expect(bran.length).toBeGreaterThan(0);
+    expect(keys(['friend'], 0)).toEqual(bran);
+    expect(keys(['Friend'], 1)).toEqual(bran);
+    expect(keys(['dev'], 1)).toEqual([]);
+    expect(keys(['dev'], 2)).toEqual(bran);
+    expect(() => keys([], 1)).toThrow(InvalidQueryError);
+    expect(() => postStreamKeys(view, { source: 'wot_domain', observer_id: ALICE })).toThrow(InvalidQueryError);
+  });
+
   it('refuses what needs more than the scope', () => {
     const unavailable = (params: PostStreamParams) => () => postStreamKeys(view, params);
 
@@ -197,7 +212,7 @@ describe('postStreamKeys parameters', () => {
     expect(() => postStreamKeys(view, { source: 'wot', observer_id: ALICE, depth: 2 }, 1)).toThrow(
       UnavailableQueryError,
     );
-    expect(unavailable({ source: 'wot_domain', observer_id: ALICE, domain_tags: ['dev'] })).toThrow(
+    expect(unavailable({ source: 'wot_domain', observer_id: ALICE, domain_tags: ['dev'], depth: 3 })).toThrow(
       UnavailableQueryError,
     );
     expect(unavailable({ source: 'following', observer_id: 'stranger' })).toThrow(UnavailableQueryError);

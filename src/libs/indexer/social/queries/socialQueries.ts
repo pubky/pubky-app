@@ -19,6 +19,7 @@ import { UnavailableQueryError } from './queries.errors';
 import type {
   Answer,
   BootstrapJson,
+  ContentSearchJson,
   FileDetailsJson,
   HotTagJson,
   IngestJson,
@@ -35,6 +36,8 @@ import type {
   UserViewJson,
 } from './queries.types';
 import {
+  type ContentSearchParams,
+  isWholeKey,
   postsByContent,
   type PrefixSearchParams,
   tagsByPrefix,
@@ -77,7 +80,7 @@ export interface SocialQueries {
   usersById(params: PrefixSearchParams): Answer<string[]>;
   usersByTags(params: UsersByTagsParams): Answer<UserTagSearchJson[]>;
   tagsByPrefix(params: PrefixSearchParams): Answer<string[]>;
-  postsByContent(): never;
+  postsByContent(params: ContentSearchParams): Answer<ContentSearchJson[]>;
   hotTags(params: HotTagsParams): Answer<HotTagJson[]>;
   notifications(params: NotificationsParams): Answer<NotificationJson[]>;
   /** Never throws: a part it cannot answer is empty. */
@@ -94,6 +97,7 @@ const SCOPE_USER_SOURCES: ReadonlySet<string> = new Set([
   'most_followed',
   'influencers',
   'recommended',
+  'starter_pack',
 ]);
 
 /**
@@ -131,10 +135,18 @@ export function createSocialQueries(view: SocialView, context: QueryContext): So
       ({ source }) => source !== undefined && SCOPE_USER_SOURCES.has(source),
     ),
     usersByName: scopeWide('search/users/by_name', (params: PrefixSearchParams) => usersByName(view, params)),
-    usersById: scopeWide('search/users/by_id', (params: PrefixSearchParams) => usersById(view, params)),
+    usersById: scopeWide(
+      'search/users/by_id',
+      (params: PrefixSearchParams) => usersById(view, params),
+      ({ prefix }) => !isWholeKey(prefix.trim().toLowerCase()),
+    ),
     usersByTags: scopeWide('search/users/by_tags', (params: UsersByTagsParams) => usersByTags(view, params)),
     tagsByPrefix: scopeWide('search/tags/by_prefix', (params: PrefixSearchParams) => tagsByPrefix(view, params)),
-    postsByContent,
+    postsByContent: scopeWide(
+      'search/posts/by_content',
+      (params: ContentSearchParams) => postsByContent(view, params),
+      ({ author }) => author === undefined,
+    ),
     hotTags: scopeWide('tags/hot', (params: HotTagsParams) => hotTags(view, context, params)),
     notifications: (params) => notifications(view, context, params),
     bootstrap: (params) => bootstrap(view, context, params),
