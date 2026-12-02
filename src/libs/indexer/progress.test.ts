@@ -1,0 +1,40 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { scopeProgressOf } from './progress';
+
+const FILES = { done: 0, total: 0 };
+
+describe('scope progress', () => {
+  it('weighs every step alike and counts a step against its own users, whatever the next hop holds', () => {
+    const seedRead = scopeProgressOf({ traversing: true, hops: [{ users: 1, full: 1, window: 1 }] }, 3, FILES);
+    expect(seedRead.share).toBeCloseTo(1 / 3);
+    // The next hop starts with 400 people: the share stays where it was, as nothing of them is read yet.
+    const next = scopeProgressOf(
+      {
+        traversing: true,
+        hops: [
+          { users: 1, full: 1, window: 1 },
+          { users: 400, full: 0, window: 0 },
+        ],
+      },
+      3,
+      FILES,
+    );
+    expect(next.share).toBeCloseTo(1 / 3);
+    expect(next.steps).toEqual([
+      { done: 1, total: 1 },
+      { done: 0, total: 400 },
+    ]);
+  });
+
+  it('counts a person read once both their graph and window are, and moves the share as either lands', () => {
+    const half = scopeProgressOf({ traversing: true, hops: [{ users: 2, full: 2, window: 0 }] }, 2, FILES);
+    expect(half.steps).toEqual([{ done: 0, total: 2 }]);
+    expect(half.share).toBeCloseTo(0.25);
+  });
+
+  it('counts the steps a sync never reached as done once it stops following links', () => {
+    const ended = scopeProgressOf({ traversing: false, hops: [{ users: 1, full: 1, window: 1 }] }, 3, FILES);
+    expect(ended.share).toBe(1);
+  });
+});

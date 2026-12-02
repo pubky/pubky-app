@@ -413,6 +413,21 @@ describe('createSocialIndexer', () => {
     expect(indexer.status().bodiesFailing).toEqual([]);
   });
 
+  it('says it answers only once ready, and tells its status listeners when it starts to', async () => {
+    const { indexerOf } = socialWorld({ hops: 1 });
+    const indexer = indexerOf();
+    const answering: boolean[] = [];
+    indexer.onStatus((status) => answering.push(status.answering));
+    indexer.start(ALICE);
+    expect(indexer.status().answering).toBe(false);
+
+    await indexer.ready();
+
+    expect(indexer.status().answering).toBe(true);
+    expect(answering[answering.length - 1]).toBe(true);
+    expect(answering.indexOf(true)).toBeGreaterThan(answering.indexOf(false));
+  });
+
   it('serves an author outside the scope once ensured, still outside the scope', async () => {
     const { fixture, indexerOf } = socialWorld({ hops: 1 });
     const indexer = indexerOf();

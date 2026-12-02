@@ -86,6 +86,8 @@ export interface CrawlerParams<D> {
   onEvent?: (event: IndexEvent) => void;
   /** Told each request, the events and files it brought and the bytes received (`activity.ts`). */
   onActivity?: (kind: keyof ActivityCounts, by: number) => void;
+  /** Hears each request sent (`1`) and each settled (`-1`), whatever came of it. */
+  onOpened?: (by: 1 | -1) => void;
 }
 
 /** Counters since the last `syncScope` started, the operations after it included. */
@@ -146,16 +148,23 @@ export interface Count {
 }
 
 /**
- * How far the work runs. The scope sync's counts are of the users it reached so far: `total` grows as each hop's
- * graph names the next, and starts again at the seed with each sync. `files` counts the running fill, or the last.
+ * How far the work runs. A scope sync reads hop by hop, the seed's first, and `reach` is known when it starts, while how
+ * many users the later hops hold is known only as each hop starts: so each step counts against its own users, which
+ * never grow, and `share` weighs every step alike. Neither goes down during a sync; both start again with the next.
+ * `files` counts the running fill, or the last.
  */
 export interface CrawlProgress {
-  /** The scope sync still follows links: reads graphs, so its `users` total may grow. */
+  /** The scope sync still follows links: reads graphs, so more steps may start. */
   traversing: boolean;
-  /** Users whose full groups were read, or tried, failed and unresolved ones included. */
-  users: Count;
-  /** Users whose windowed groups were read, or tried. */
-  window: Count;
+  /**
+   * The steps the scope sync reached, the seed's first: users read, whose graph and window were both read or tried,
+   * failed and unresolved ones included, of the users the step holds.
+   */
+  steps: Count[];
+  /** The steps a sync reads at most: the seed's, then one per hop of reach. */
+  reach: number;
+  /** Share of the scope sync done, 0 to 1: steps it did not reach count as done once it stops following links. */
+  share: number;
   /**
    * Files the fills listed since the last scope sync started, and those they tried, whatever came of it; one on a
    * homeserver given up on counts as tried.

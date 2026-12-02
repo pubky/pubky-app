@@ -28,4 +28,5 @@ export {
   type SocialDiagnostics,
   type SocialIndexer,
   type SocialIndexerParams,
+  type SocialStatus,
 } from './socialIndexer';

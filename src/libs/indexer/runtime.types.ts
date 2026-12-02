@@ -106,6 +106,7 @@ export type CoordinationMessage =
       firstSyncPending: boolean;
       samples: ActivitySample[];
       totals: ActivityCounts;
+      open: number;
     };
 
 /** How runtimes in several tabs share one store: one crawls, the others listen. */
@@ -141,14 +142,18 @@ export interface SavedIndexStatus {
 /**
  * What this tab's work is doing: `users` while the scope sync follows links, `window` while it reads the activity of
  * those it reached, `files` while a fill runs beside neither, `null` when none runs. The counts are the crawler's
- * (`CrawlProgress`): `users` and `window` totals grow during a sync.
+ * (`CrawlProgress`): a sync's steps and share never go down until the next sync starts.
  */
 export interface Progress {
   stage: 'users' | 'window' | 'files' | null;
   /** The scope sync running was asked for, by `refresh()`, rather than due. */
   asked: boolean;
-  users: Count;
-  window: Count;
+  /** The steps the scope sync reached, the seed's first, each its users read of those it holds; the last sync's after. */
+  steps: Count[];
+  /** The steps a sync reads at most: the seed's, then one per hop of reach. */
+  reach: number;
+  /** Share of the running scope sync done, 0 to 1, `null` while none runs. */
+  share: number | null;
   files: Count;
 }
 

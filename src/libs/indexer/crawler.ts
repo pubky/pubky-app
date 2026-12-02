@@ -1,3 +1,4 @@
+import { whileOpen } from './activity';
 import {
   chunks,
   createRequestGate,
@@ -43,6 +44,7 @@ import { windowStartOf } from './history';
 import { HomeserverUnreachableError, IndexerError, InvalidIndexInputError, RateLimitedError } from './indexer.errors';
 import type { Coverage, Cursor, Run } from './indexer.types';
 import { readForward } from './paging';
+import { type HopWork, scopeProgressOf } from './progress';
 import { entryBytes, retention, type SizedScope } from './retention';
 import { foldEvents } from './run';
 import { isLogName, isMarkEvent, isVerifiable, sameMembers, scopeId, scopeOf, visitKey } from './store.helpers';
@@ -135,9 +137,10 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   let answeredLookups = 0;
   const emit = params.onEvent ?? (() => undefined);
   const activity = params.onActivity ?? (() => undefined);
+  const opened = params.onOpened ?? (() => undefined);
   const facts = createFacts(now, emit);
-  /** The running scope sync's progress: users whose graph, then whose window, was read, of those it reached. */
-  const scopeProgress = { traversing: false, users: { done: 0, total: 0 }, window: { done: 0, total: 0 } };
+  /** The running scope sync's hops so far, the seed's first: each one's users, and those whose graph and window were read. */
+  const scopeProgress = { traversing: false, hops: [] as HopWork[] };
   let seedReach: CrawlerStats['seed'];
   let excluded: ReadonlySet<string> = new Set(options.excluded);
   const seen = new Set<string>();
@@ -210,6 +213,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     gate,
     count,
     activity,
+    opened,
     markFailed,
     facts,
   });
@@ -473,7 +477,9 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   async function askResolvers(user: string) {
     for (let retry = 0; ; retry += 1) {
       try {
-        return await withDeadline(() => transport.resolveHomeserver(user), LOOKUP_TIMEOUT_MS, schedule);
+        return await whileOpen(opened, () =>
+          withDeadline(() => transport.resolveHomeserver(user), LOOKUP_TIMEOUT_MS, schedule),
+        );
       } catch (error) {
         if (!(error instanceof RateLimitedError) || retry >= LOOKUP_RETRIES) throw error;
         await wait(Math.min(error.retryAfterMs ?? LOOKUP_RETRY_MAX_WAIT_MS, LOOKUP_RETRY_MAX_WAIT_MS));
@@ -657,7 +663,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     const limit = options.storageLimitBytes;
     const stored = limit === null ? null : await store.readMeta?.(storageKey(seed)).catch(() => null);
     storage = limit === null ? null : parseStorageUse(stored ?? null, limit);
-    Object.assign(scopeProgress, { traversing: true, users: { done: 0, total: 1 }, window: { done: 0, total: 1 } });
+    Object.assign(scopeProgress, { traversing: true, hops: [] });
     changed();
     try {
       return await syncScopeOf(seed, signal);
@@ -684,13 +690,13 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       seedReach = undefined;
       reached = new Map();
       // A second run of the operation reads everything again, so its progress starts again too.
-      Object.assign(scopeProgress, { traversing: true, users: { done: 0, total: 1 }, window: { done: 0, total: 1 } });
+      Object.assign(scopeProgress, { traversing: true, hops: [] });
       const members = new Map([[seed, 0]]);
       let frontier = [seed];
       let resolving = resolveAll(ctx, frontier);
       // Told with the next request's stats, or the stage's end: never a status of its own.
-      const progressed = (stage: 'users' | 'window', users: number) => {
-        scopeProgress[stage].done += users;
+      const progressed = (work: HopWork, read: 'full' | 'window', users: number) => {
+        work[read] += users;
       };
       /** Each hop's activity, read beside its graph and the hops after it; failures wait for the end. */
       const windows: Promise<void>[] = [];
@@ -698,6 +704,8 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       try {
         for (let hop = 0; frontier.length > 0; hop += 1) {
           counters.usersPerHop.push(frontier.length);
+          const work: HopWork = { users: frontier.length, full: 0, window: 0 };
+          scopeProgress.hops.push(work);
           changed();
           const homeserverOf = await resolving;
           const served = grouped(homeserverOf);
@@ -706,13 +714,13 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           for (const [homeserver, users] of served) facts.resolvedTo(homeserver, users.length);
           // Nothing of an unresolved user is read: they count as read at once.
           const unresolved = frontier.length - [...served.values()].reduce((sum, users) => sum + users.length, 0);
-          progressed('users', unresolved);
-          progressed('window', unresolved);
+          progressed(work, 'full', unresolved);
+          progressed(work, 'window', unresolved);
           // A nearer hop's reads go first at each homeserver: the feed shows the hop after the seed.
           const atHop = { ...ctx, rank: hop };
           // The window read needs no link, so a feed's newest posts do not wait for the hop's whole graph.
           const window = eachHomeserver(served, (homeserver, users) =>
-            syncWindow(atHop, homeserver, users).finally(() => progressed('window', users.length)),
+            syncWindow(atHop, homeserver, users).finally(() => progressed(work, 'window', users.length)),
           );
           windows.push(
             window
@@ -730,16 +738,14 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           );
           await eachHomeserver(served, (homeserver, users) =>
             syncFull(atHop, homeserver, users).then(
-              () => progressed('users', users.length),
+              () => progressed(work, 'full', users.length),
               (error: unknown) => {
-                progressed('users', users.length);
+                progressed(work, 'full', users.length);
                 throw error;
               },
             ),
           );
           const next = hop < options.hops ? await nextHop(frontier, homeserverOf, members, hop + 1, skipped) : [];
-          scopeProgress.users.total = members.size;
-          scopeProgress.window.total = members.size;
           // Lookups go to the resolvers, not the homeservers: the next hop's run while this hop's activity is read.
           resolving = resolveAll(ctx, next);
           // Awaited at the next hop; when this one throws first, its rejection is dropped here.
@@ -920,12 +926,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     syncLeaf,
     syncLeaves,
     hydrate: fill.hydrate,
-    progress: (): CrawlProgress => ({
-      traversing: scopeProgress.traversing,
-      users: { ...scopeProgress.users },
-      window: { ...scopeProgress.window },
-      files: fill.progress(),
-    }),
+    progress: (): CrawlProgress => scopeProgressOf(scopeProgress, options.hops + 1, fill.progress()),
     homeservers: facts.homeservers,
     missing: facts.missing,
     missingCount: facts.missingCount,

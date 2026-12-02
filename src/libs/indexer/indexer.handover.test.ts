@@ -307,6 +307,9 @@ describe('a tab another tab reads for', () => {
     const told = second.runtime.activity();
     expect(told.from).toBe('tab');
     expect(told.totals).toEqual(first.runtime.activity().totals);
+    // The held read is work under way, in the reading tab and in the one it tells.
+    expect(first.runtime.activity().open).toBeGreaterThan(0);
+    expect(told.open).toBe(first.runtime.activity().open);
     // Every read but the held one answered, and the files read count too.
     expect(told.totals.bytes).toBeGreaterThan(100 * (first.state.reads.length - 1));
 

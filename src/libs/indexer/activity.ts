@@ -22,12 +22,14 @@ export interface ActivitySample extends ActivityCounts {
 /**
  * The reading tab's activity: this tab's when it reads (`this`), else what the tab reading for it last told it
  * (`tab`), `null` while it heard of none. `samples` has one per second of the last `ACTIVITY_SECONDS`, oldest first,
- * zero for a second with nothing, the last one the last whole second; `totals` counts since that runtime started.
+ * zero for a second with nothing, the last one the last whole second; `totals` counts since that runtime started;
+ * `open` is the requests sent and not answered yet, now: work under way that no second has counted the answer of.
  */
 export interface Activity {
   from: 'this' | 'tab' | null;
   samples: ActivitySample[];
   totals: ActivityCounts;
+  open: number;
 }
 
 export const NO_COUNTS: Readonly<ActivityCounts> = Object.freeze({ requests: 0, events: 0, files: 0, bytes: 0 });
@@ -70,14 +72,15 @@ export function mergeSamples(kept: readonly ActivitySample[], incoming: readonly
 export function createActivityMeter(now: () => number, onCount: () => void = () => undefined) {
   /** Closed seconds with any count, oldest first. */
   let closed: ActivitySample[] = [];
-  let open: ActivitySample | null = null;
+  let current: ActivitySample | null = null;
   const totals: ActivityCounts = { ...NO_COUNTS };
+  let unanswered = 0;
 
-  /** Closes the open second once it is over, and forgets the seconds past the window. */
+  /** Closes the current second once it is over, and forgets the seconds past the window. */
   function roll(at: number) {
-    if (open !== null && open.at < at) {
-      closed.push(open);
-      open = null;
+    if (current !== null && current.at < at) {
+      closed.push(current);
+      current = null;
     }
     const oldest = at - ACTIVITY_SECONDS * SECOND_MS;
     if (closed.length > 0 && closed[0].at < oldest) closed = closed.filter((sample) => sample.at >= oldest);
@@ -88,11 +91,17 @@ export function createActivityMeter(now: () => number, onCount: () => void = () 
       if (by <= 0) return;
       const at = secondOf(now());
       roll(at);
-      open ??= { at, ...NO_COUNTS };
-      open[kind] += by;
+      current ??= { at, ...NO_COUNTS };
+      current[kind] += by;
       totals[kind] += by;
       onCount();
     },
+    /** A request sent (`1`) or settled (`-1`), answered or not. */
+    opened(by: 1 | -1): void {
+      unanswered = Math.max(0, unanswered + by);
+      onCount();
+    },
+    open: (): number => unanswered,
     /** The whole seconds with any count after `after` (ms), oldest first. */
     since(after = Number.NEGATIVE_INFINITY): ActivitySample[] {
       roll(secondOf(now()));
@@ -103,3 +112,13 @@ export function createActivityMeter(now: () => number, onCount: () => void = () 
 }
 
 export type ActivityMeter = ReturnType<typeof createActivityMeter>;
+
+/** Runs `request`, telling `opened` it is out until it settles, answered or not. */
+export async function whileOpen<T>(opened: (by: 1 | -1) => void, request: () => Promise<T>): Promise<T> {
+  opened(1);
+  try {
+    return await request();
+  } finally {
+    opened(-1);
+  }
+}

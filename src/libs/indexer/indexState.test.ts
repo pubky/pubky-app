@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { type IndexState, indexState, isFirstRead, isReading, tagsMayGrow } from './indexState';
+import { type IndexState, indexState, isFirstRead, isReading, tagsMayGrow, type ViewedStatus } from './indexState';
 import type { RuntimeStatus } from './runtime.types';
 
 const idle: RuntimeStatus = {
@@ -12,8 +12,12 @@ const idle: RuntimeStatus = {
   progress: {
     stage: null,
     asked: false,
-    users: { done: 5, total: 5 },
-    window: { done: 5, total: 5 },
+    steps: [
+      { done: 1, total: 1 },
+      { done: 4, total: 4 },
+    ],
+    reach: 3,
+    share: null,
     files: { done: 3, total: 3 },
   },
   networkUnreachable: false,
@@ -41,15 +45,25 @@ const idle: RuntimeStatus = {
 };
 
 const first = { firstSyncPending: true, asOf: null, state: 'syncing' as const };
+/** A scope sync that reached `users` in all: the seed alone, or the seed and one hop more. */
 const scope = (users: { done: number; total: number }, asked = false) => ({
   ...idle.progress,
   stage: 'users' as const,
   asked,
-  users,
+  steps:
+    users.total <= 1
+      ? [users]
+      : [
+          { done: Math.min(users.done, 1), total: 1 },
+          { done: Math.max(users.done - 1, 0), total: users.total - 1 },
+        ],
+  share: users.done / users.total,
 });
 
-const CASES: Array<[name: string, patch: Partial<RuntimeStatus>, online: boolean, expected: IndexState]> = [
+const CASES: Array<[name: string, patch: Partial<ViewedStatus>, online: boolean, expected: IndexState]> = [
   ['up to date', {}, true, 'upToDate'],
+  ['a store that says up to date, before the view answers', { answering: false }, true, 'starting'],
+  ['paused before the view answers', { answering: false, held: true }, true, 'paused'],
   ['the app says the device is offline, whatever runs', { ...first }, false, 'offline'],
   ['the last sync reached no homeserver and no resolver', { networkUnreachable: true }, true, 'offline'],
   ['paused by the user', { paused: true }, true, 'paused'],
@@ -71,7 +85,7 @@ const CASES: Array<[name: string, patch: Partial<RuntimeStatus>, online: boolean
   ],
   [
     'a first sync waiting for the saved index',
-    { ...first, progress: { ...idle.progress, users: { done: 0, total: 0 } } },
+    { ...first, progress: { ...idle.progress, steps: [] } },
     true,
     'starting',
   ],

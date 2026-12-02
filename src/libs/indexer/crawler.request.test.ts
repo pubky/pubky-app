@@ -61,6 +61,7 @@ function setup(failures: number, othersAnswer: boolean) {
     gate,
     count: () => undefined,
     activity: () => undefined,
+    opened: () => undefined,
     markFailed: () => undefined,
     facts,
   });

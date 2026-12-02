@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { ACTIVITY_SECONDS, createActivityMeter, denseSamples, mergeSamples, NO_COUNTS } from './activity';
+import { ACTIVITY_SECONDS, createActivityMeter, denseSamples, mergeSamples, NO_COUNTS, whileOpen } from './activity';
 
 const START = 1_700_000_000_000;
 
@@ -28,6 +28,28 @@ describe('activity meter', () => {
 
     clock.now = START + 2000;
     expect(meter.since(START)).toEqual([{ at: START + 1000, ...NO_COUNTS, files: 1 }]);
+  });
+
+  it('counts the requests out now, answered or failed, apart from the seconds', async () => {
+    const clock = { now: START };
+    let heard = 0;
+    const meter = createActivityMeter(
+      () => clock.now,
+      () => {
+        heard += 1;
+      },
+    );
+    let answer: (value: string) => void = () => undefined;
+    const answered = whileOpen(meter.opened, () => new Promise<string>((resolve) => (answer = resolve)));
+    const failed = whileOpen(meter.opened, () => Promise.reject(new Error('down')));
+    expect(meter.open()).toBe(2);
+    await expect(failed).rejects.toThrow('down');
+    expect(meter.open()).toBe(1);
+    answer('ok');
+    await expect(answered).resolves.toBe('ok');
+    expect(meter.open()).toBe(0);
+    expect(meter.since()).toEqual([]);
+    expect(heard).toBe(4);
   });
 
   it('ignores nothing counted and forgets the seconds past the window', () => {

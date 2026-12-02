@@ -122,6 +122,11 @@ export interface BackfillOutcome {
 export type SocialDiagnostics = RuntimeDiagnostics & { stats: SocialStatsSummary | null };
 
 /** The social runtime with its view kept current, answering the central indexer's requests locally. */
+/** The runtime's status, and whether the view answers yet (`ready` resolved), which `indexState` reads. */
+export interface SocialStatus extends RuntimeStatus {
+  answering: boolean;
+}
+
 export interface SocialIndexer {
   /**
    * Starts for the signed-in user, or with `null` as a visitor: then nothing is synced as a scope and no saved index is
@@ -186,8 +191,8 @@ export interface SocialIndexer {
   request(request: NexusRequest): Promise<NexusResponse>;
   /** Called after each view rebuild that changed something. */
   onChange(listener: (change: SocialChange) => void): () => void;
-  status(): RuntimeStatus;
-  onStatus(listener: (status: RuntimeStatus) => void): () => void;
+  status(): SocialStatus;
+  onStatus(listener: (status: SocialStatus) => void): () => void;
   /**
    * What the store holds, read on demand in one pass: per hop, person and homeserver, what is loaded on demand, and
    * the feeds of the current view. Scopes the view already read at the same stamp are not read again.
@@ -448,6 +453,9 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   let readyPromise = new Promise<void>((resolve) => {
     markReady = resolve;
   });
+  /** Whether `ready` resolved for this run: answers can come from the view. */
+  let answering = false;
+  const statusListeners = new Set<(status: SocialStatus) => void>();
   let markSynced: () => void = () => undefined;
   let syncedPromise = new Promise<void>((resolve) => {
     markSynced = resolve;
@@ -710,7 +718,11 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
         viewError = null;
         // Settled only when nothing arrived since the build began: what did is in the view built next.
         viewSettled = runtimeSettled && completion === completions;
-        if (hasScope || settled) markReady();
+        if ((hasScope || settled) && !answering) {
+          answering = true;
+          markReady();
+          emitStatus();
+        }
         if (viewSettled) markSynced();
         if (changed.size > 0) {
           const change: SocialChange = { authors: [...changed], membersChanged, kinds };
@@ -885,11 +897,18 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     });
   }
 
-  const status = (): RuntimeStatus => {
-    const base = runtime.status();
+  const status = (): SocialStatus => {
+    const base = { ...runtime.status(), answering };
     const error = mismatch ?? (base.state === 'stopped' ? null : viewError);
     return error === null ? base : { ...base, state: 'error', lastError: error };
   };
+
+  function emitStatus() {
+    if (statusListeners.size === 0) return;
+    const snapshot = status();
+    for (const listener of statusListeners) listener(snapshot);
+  }
+  runtime.onStatus(emitStatus);
 
   return {
     start(next) {
@@ -905,6 +924,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
         readyPromise = new Promise<void>((resolve) => {
           markReady = resolve;
         });
+        answering = false;
       }
       // A visitor has no scope to sync.
       firstSyncSettled = next === null;
@@ -968,7 +988,12 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       };
     },
     status,
-    onStatus: (listener) => runtime.onStatus(() => listener(status())),
+    onStatus(listener) {
+      statusListeners.add(listener);
+      return () => {
+        statusListeners.delete(listener);
+      };
+    },
     stats,
     homeservers: () => runtime.homeservers(),
     missing: () => runtime.missing(),

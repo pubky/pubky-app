@@ -1,4 +1,4 @@
-import type { ActivityCounts } from './activity';
+import { type ActivityCounts, whileOpen } from './activity';
 import { mapLimit, type RequestGate, type Schedule, throwIfAborted, withDeadline } from './concurrency';
 import { type Counter, type OperationContext } from './crawler.context';
 import type { Facts } from './crawler.facts';
@@ -50,6 +50,8 @@ export interface RequestDeps<D> {
   gate: RequestGate;
   count: (counter: Counter, by?: number) => void;
   activity: (kind: keyof ActivityCounts, by: number) => void;
+  /** Hears each request sent (`1`) and settled (`-1`). */
+  opened: (by: 1 | -1) => void;
   markFailed: (ctx: OperationContext, homeserver: string) => void;
   facts: Facts;
 }
@@ -104,6 +106,7 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     gate,
     count,
     activity,
+    opened,
     markFailed,
     facts,
   } = deps;
@@ -160,7 +163,7 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     const timed = async () => {
       const startedAt = now();
       try {
-        const value = await withDeadline(request, timeoutMs, schedule, ctx.signal);
+        const value = await whileOpen(opened, () => withDeadline(request, timeoutMs, schedule, ctx.signal));
         if (noted) facts.answered(homeserver, now() - startedAt);
         return value;
       } catch (error) {

@@ -117,7 +117,9 @@ all of the run and lets the lock go at once. `hold` runs only what someone waits
 
 The status tells work from what is missing. Work: `state` is `syncing` while a crawl or fill runs or is due,
 `firstSyncPending` until the first scope sync settles, `bodiesPending` while a fill runs or is due; each ends.
-`progress` says how far, the reading tab's in the others, told once a second at most, `reader` who reads (`this` tab,
+`progress` says how far, the reading tab's in the others, told once a second at most: a scope sync by step, the seed's
+then one per hop, each counted against the users it holds and never more, and a `share` of the sync that never goes
+down until the next sync starts, the steps a sync reads at most (`reach`) weighing alike; `reader` who reads (`this` tab,
 another `tab`, `none` while the lock passes), `storage` what a limit keeps. Missing: a homeserver the last scope sync
 could not read (`failedHomeservers`), a user it could not resolve (`unresolvedUsers`), a homeserver whose files the last
 fill could not get (`bodiesFailing`), a last scope sync that threw (`syncFailed`) or reached no homeserver and no
@@ -125,7 +127,7 @@ resolver (`networkUnreachable`). `whenSynced` resolves once the first scope sync
 `complete` is true only with no work ahead and nothing missing, staying false for good while a homeserver never answers
 or a key has no packet. A tab keeps what it learned this session of homeservers (`homeservers`), whom it could not read
 and why (`missing`; `retry` reads them again), its last 500 events (`log`) and the reading tab's requests, events, files
-and bytes per second over 5 min (`activity`); `diagnostics` is all of it as JSON.
+and bytes per second over 5 min with the requests out now (`activity`); `diagnostics` is all of it as JSON.
 
 ## Public API
 

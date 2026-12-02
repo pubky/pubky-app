@@ -2,7 +2,7 @@ import type { RuntimeStatus } from './runtime.types';
 
 /**
  * The index in one word, for a person:
- * - `starting`: the first sync runs and has nothing to measure yet, as the seed's graph is not read;
+ * - `starting`: nothing can show yet: the tab's view does not answer, or the first sync has not read the seed's graph;
  * - `reading`: a first sync of a store that knows no earlier one, a sync someone asked for, or a fill with files left,
  *   runs, in this tab or in the tab reading for it;
  * - `upToDate`: none of that runs, and the last sync missed nothing;
@@ -16,6 +16,12 @@ import type { RuntimeStatus } from './runtime.types';
  * stands until it ends.
  */
 export type IndexState = 'starting' | 'reading' | 'upToDate' | 'partial' | 'offline' | 'paused' | 'error';
+
+/**
+ * A status a view over the runtime adds to: `answering` false while the tab's view holds nothing to answer from, as
+ * before a store is read; a runtime alone has no view and leaves it out.
+ */
+export type ViewedStatus = RuntimeStatus & { answering?: boolean };
 
 export interface IndexStateInput {
   /** What the app knows of the device's connection, as `navigator.onLine`; the library reads no browser state. */
@@ -40,11 +46,13 @@ export function isReading(status: RuntimeStatus): boolean {
   return isFirstRead(status) || asked || (stage === 'files' && files.done < files.total);
 }
 
-export function indexState(status: RuntimeStatus, { online }: IndexStateInput): IndexState {
+export function indexState(status: ViewedStatus, { online }: IndexStateInput): IndexState {
   if (!online) return 'offline';
   if (status.state === 'stopped' || status.paused || status.held) return 'paused';
+  // Nothing can show before the view answers, whatever the store says of its last sync.
+  if (status.answering === false) return 'starting';
   if (isReading(status)) {
-    return status.firstSyncPending && status.progress.users.total <= 1 ? 'starting' : 'reading';
+    return status.firstSyncPending && status.progress.steps.length <= 1 ? 'starting' : 'reading';
   }
   if (status.networkUnreachable) return 'offline';
   if (status.state === 'error' || status.syncFailed) return 'error';

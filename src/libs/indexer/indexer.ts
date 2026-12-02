@@ -11,6 +11,7 @@ import { timerSchedule } from './concurrency';
 import { createCrawler, parseStorageUse, storageKey } from './crawler';
 import {
   type BackfillResult,
+  type Count,
   DEFAULT_CRAWLER_OPTIONS,
   type HydrateResult,
   type StorageUse,
@@ -129,7 +130,9 @@ export function statusJson({ lastError, savedIndex, ...rest }: RuntimeStatus): R
   };
 }
 
-const clamped = ({ done, total }: { done: number; total: number }) => ({ done: Math.min(done, total), total });
+const clamped = ({ done, total }: Count): Count => ({ done: Math.min(done, total), total });
+
+const usersReached = (steps: readonly Count[]) => steps.reduce((sum, { total }) => sum + total, 0);
 
 const sameBodies = (a: Bodies, b: Bodies) =>
   a.pending === b.pending && a.failing.length === b.failing.length && a.failing.every((hs, i) => b.failing[i] === hs);
@@ -139,16 +142,23 @@ const NO_STEP: BackfillResult = Object.freeze({ tail: null, pages: 0, events: 0,
 
 const done = (settled: Promise<Settled>): Promise<void> => settled.then(() => undefined);
 
+const sameCount = (a: Count, b: Count) => a.done === b.done && a.total === b.total;
+
 const sameProgress = (a: Progress, b: Progress) =>
   a.stage === b.stage &&
   a.asked === b.asked &&
-  (['users', 'window', 'files'] as const).every((key) => a[key].done === b[key].done && a[key].total === b[key].total);
+  a.reach === b.reach &&
+  a.share === b.share &&
+  sameCount(a.files, b.files) &&
+  a.steps.length === b.steps.length &&
+  a.steps.every((step, i) => sameCount(step, b.steps[i]));
 
 /** What the reading tab last told this one: its progress, and its activity since it started. */
 interface Heard {
   progress: Progress;
   samples: ActivitySample[];
   totals: ActivityCounts;
+  open: number;
 }
 
 /** The later measured of two: a tab that crawled once keeps its own, which another tab's sync may have outdated. */
@@ -169,6 +179,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   const crawler = createCrawler({
     onEvent: log.add,
     onActivity: meter.add,
+    onOpened: meter.opened,
     // Until this tab's first scope sync measures the store, the window starts where the store's meta says.
     storedUse: () => storedUse,
     transport: params.transport,
@@ -285,13 +296,14 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
 
   function progress(): Progress {
     if (!state.leading && heard !== null) return heard.progress;
-    const { traversing, users, window, files } = crawler.progress();
+    const { traversing, steps, reach, share, files } = crawler.progress();
     const stage = state.scope ? (traversing ? 'users' : 'window') : state.fill ? 'files' : null;
     return {
       stage,
       asked: state.scope && scopeAsked,
-      users: clamped(users),
-      window: clamped(window),
+      steps: steps.map(clamped),
+      reach,
+      share: state.scope ? share : null,
       files: clamped(files),
     };
   }
@@ -359,6 +371,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       firstSyncPending,
       samples,
       totals: meter.totals(),
+      open: meter.open(),
     });
   }
 
@@ -508,7 +521,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
         firstSyncPending = false;
         syncMissed = { ...syncMissed, syncFailed: true };
         postSynced(seed, null);
-        logEnd(false, crawler.progress().users.total, error);
+        logEnd(false, usersReached(crawler.progress().steps), error);
       }
       for (const task of waiters) task.reject(error);
       // A failed sync keeps the interval too.
@@ -814,7 +827,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       heard = null;
     } else {
       const samples = mergeSamples(before?.samples ?? [], message.samples, now());
-      heard = { progress: message.progress, samples, totals: message.totals };
+      heard = { progress: message.progress, samples, totals: message.totals, open: message.open };
     }
     const wasPending = firstSyncPending;
     if (message.reading) firstSyncPending = message.firstSyncPending;
@@ -950,10 +963,10 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   function activity(): Activity {
     const at = now();
     if (state.leading || shared === null) {
-      return { from: 'this', samples: denseSamples(meter.since(), at), totals: meter.totals() };
+      return { from: 'this', samples: denseSamples(meter.since(), at), totals: meter.totals(), open: meter.open() };
     }
-    if (heard === null) return { from: null, samples: denseSamples([], at), totals: { ...NO_COUNTS } };
-    return { from: 'tab', samples: denseSamples(heard.samples, at), totals: { ...heard.totals } };
+    if (heard === null) return { from: null, samples: denseSamples([], at), totals: { ...NO_COUNTS }, open: 0 };
+    return { from: 'tab', samples: denseSamples(heard.samples, at), totals: { ...heard.totals }, open: heard.open };
   }
 
   function stop() {

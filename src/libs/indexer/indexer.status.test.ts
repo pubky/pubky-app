@@ -52,7 +52,7 @@ const failingLookups = (network: FakeNetwork, failing: string): IndexerTransport
 });
 
 describe('runtime status: progress', () => {
-  it('counts users read of users reached, then files fetched of files listed, never done past total', async () => {
+  it('counts each step against its own users and a share that never goes down, then files, never done past total', async () => {
     const w = world();
     const runtime = runtimeOf(w);
     const seen: RuntimeStatus[] = [];
@@ -62,26 +62,61 @@ describe('runtime status: progress', () => {
     await w.time.advance(10 * 1000);
 
     for (const { progress } of seen) {
-      for (const count of [progress.users, progress.window, progress.files]) {
+      for (const count of [...progress.steps, progress.files]) {
         expect(count.done).toBeLessThanOrEqual(count.total);
       }
     }
     const stages = seen.map(({ progress }) => progress.stage).filter((stage, i, all) => stage !== all[i - 1]);
     expect(stages[0]).toBe('users');
     expect(stages[stages.length - 1]).toBe(null);
-    // The total grew hop by hop: the seed alone first, everyone reached at the end.
-    const totals = seen.map(({ progress }) => progress.users.total).filter((total) => total > 0);
-    expect(totals[0]).toBe(1);
-    expect(Math.max(...totals)).toBe(5);
-    expect(totals).toEqual([...totals].sort((a, b) => a - b));
+    // Every step keeps the users it started with, and the share of the sync only grows until it ends.
+    const shares = seen.flatMap(({ progress }) => (progress.share === null ? [] : [progress.share]));
+    expect(shares.length).toBeGreaterThan(2);
+    expect(shares).toEqual([...shares].sort((a, b) => a - b));
+    expect(shares[shares.length - 1]).toBe(1);
+    for (const [before, after] of seen.slice(1).map((status, i) => [seen[i].progress, status.progress] as const)) {
+      before.steps.forEach((step, i) => {
+        expect(after.steps[i]?.total).toBe(step.total);
+        expect(after.steps[i]?.done).toBeGreaterThanOrEqual(step.done);
+      });
+    }
     const { progress } = runtime.status();
     expect(progress).toEqual({
       stage: null,
       asked: false,
-      users: { done: 5, total: 5 },
-      window: { done: 5, total: 5 },
+      steps: [
+        { done: 1, total: 1 },
+        { done: 3, total: 3 },
+        { done: 1, total: 1 },
+      ],
+      reach: 3,
+      share: null,
       files: { done: 4, total: 4 },
     });
+  });
+
+  it('counts the steps a sync never reached as done once it stops following links', async () => {
+    const w = world();
+    const runtime = createIndexerRuntime({
+      transport: w.network,
+      store: w.store,
+      domain: taggedDomain,
+      now: () => w.time.clock.now,
+      schedule: w.time.schedule,
+      options: { crawler: { hops: 3 } },
+    });
+    const shares: number[] = [];
+    runtime.onStatus(({ progress }) => {
+      if (progress.share !== null) shares.push(progress.share);
+    });
+
+    runtime.start('alice');
+    await w.time.advance(10 * 1000);
+
+    expect(runtime.status().progress.reach).toBe(4);
+    expect(runtime.status().progress.steps).toHaveLength(3);
+    expect(shares).toEqual([...shares].sort((a, b) => a - b));
+    expect(shares[shares.length - 1]).toBe(1);
   });
 
   it('marks a sync someone asked for', async () => {
