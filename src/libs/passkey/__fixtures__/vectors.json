@@ -24,5 +24,21 @@
     "rpId": "pubky-ring-demo.vercel.app",
     "pubky": "o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo",
     "hex": "5d5fba5f8ad0329fdda63a943418742a"
+  },
+  "report": {
+    "version": 2,
+    "nonceHex": "101112131415161718191a1b1c1d1e1f",
+    "rpId": "pubky-ring-demo.vercel.app",
+    "relay": "https://httprelay.staging.pubky.app/inbox/",
+    "channel": "8kMrGDYMkV1h8W9dNXGWnIVCBLwySVFXqbhKp7WEzXo",
+    "url": "https://httprelay.staging.pubky.app/inbox/8kMrGDYMkV1h8W9dNXGWnIVCBLwySVFXqbhKp7WEzXo",
+    "reason": "client_id_mismatch",
+    "recipientSecretHex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+    "epk": "NYBy1jZYgNGu6jKa35EhODhR7SGijjt16WXQ0s0WYlQ",
+    "ephemeralSecretHex": "303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+    "info": "pubky-ring-webauthn-report-v1/hpke",
+    "aadHex": "7075626b792d72696e672d776562617574686e2d7265706f72742d76312f61616400101112131415161718191a1b1c1d1e1f007075626b792d72696e672d64656d6f2e76657263656c2e617070",
+    "plaintext": "{\"v\":2,\"reason\":\"client_id_mismatch\",\"nonce\":\"EBESExQVFhcYGRobHB0eHw\"}",
+    "bodyHex": "0234e42d4af5ef94a07a3a84201b889d4cd1a743cb27b11b6a10438a8feb8e5847c41bfaf7349d0bec3b1dbcd922e73f1de924963efed1abd6f5c6e7f5abe44d789933dfdee9bc8af4c6f14cfa7db1e2400e42be6726f3ab736cecdf13ef27504f9c4f79d8711cac89381f3a217da433b2987b09b79e68"
   }
 }

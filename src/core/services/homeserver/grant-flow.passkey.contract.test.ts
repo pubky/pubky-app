@@ -521,4 +521,47 @@ describe('passkey signedApprovalV1 grant verification (real SDK 0.18.0)', () => 
       flow.cancelAuthFlow();
     }
   });
+
+  it('exposes the 32-byte reportDecryptKey matching epk only on passkey flows', async () => {
+    const relay = createRelayFixture();
+    vi.stubGlobal('fetch', relay.fetch);
+    const sdk = new Pubky();
+    const passkeyFlow = await GrantFlowService.start(sdk, {
+      purpose: 'signin',
+      capabilities: APP_CAPABILITIES,
+      generation: '',
+      fresh: true,
+      passkey: true,
+    });
+    try {
+      expect(passkeyFlow.reportDecryptKey).toBeInstanceOf(Uint8Array);
+      expect(passkeyFlow.reportDecryptKey).toHaveLength(32);
+      const urlEpk = new URL(passkeyFlow.authorizationUrl).searchParams.get('epk');
+      expect(urlEpk).toBeTruthy();
+      const privateKey = createPrivateKey({
+        key: Buffer.concat([
+          Buffer.from('302e020100300506032b656e04220420', 'hex'),
+          Buffer.from(passkeyFlow.reportDecryptKey!),
+        ]),
+        format: 'der',
+        type: 'pkcs8',
+      });
+      const derivedEpk = createPublicKey(privateKey).export({ format: 'der', type: 'spki' }).subarray(-32);
+      expect(derivedEpk.toString('base64url')).toBe(urlEpk);
+    } finally {
+      passkeyFlow.cancelAuthFlow();
+    }
+
+    const normalFlow = await GrantFlowService.start(sdk, {
+      purpose: 'signin',
+      capabilities: APP_CAPABILITIES,
+      generation: '',
+      fresh: true,
+    });
+    try {
+      expect(normalFlow.reportDecryptKey).toBeUndefined();
+    } finally {
+      normalFlow.cancelAuthFlow();
+    }
+  });
 });

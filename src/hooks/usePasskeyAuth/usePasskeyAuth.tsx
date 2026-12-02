@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Session } from '@synonymdev/pubky';
 import { getDefaultHttpRelay } from '@/config/network';
+import { getPasskeyRpId } from '@/config/passkey';
 import { AuthController } from '@/controllers/auth/auth';
 import {
   createAuthApprovalMismatchError,
@@ -20,6 +21,7 @@ import {
   preparePasskeyRequest,
   readPasskeyClientCapabilities,
 } from '@/libs/passkey/passkey';
+import { type PasskeyRefusalReason, readRefusalReport } from '@/libs/passkey/report';
 import { isIosDevice } from '@/libs/pwa/platform';
 import { getShopReauthorizationIdentity } from '@/libs/shop-embed/sign-in';
 import { toast } from '@/molecules/Toaster/toast';
@@ -32,10 +34,41 @@ const IOS_GESTURE_REFUSAL_MS = 1_500;
 
 type Attempt = {
   request: PasskeyRequest;
+  authorizationUrl: string;
+  relay: string;
+  rpId: string;
+  reportDecryptKey?: Uint8Array;
   awaitApproval: Promise<Session>;
   cancelAuthFlow: () => void;
   signal: AbortSignal;
   expectedPubky?: string;
+};
+
+/**
+ * Maps an encrypted refusal report to a user-facing toast message.
+ * Refusal reports are treated strictly as untrusted UX hints (never as an auth signal).
+ */
+const refusalHintMessage = (reason: PasskeyRefusalReason): string => {
+  switch (reason) {
+    case 'browser_not_allowed':
+      return 'This browser is not supported for Pubky Ring passkey sign-in. Use the deep link instead.';
+    case 'client_id_mismatch':
+    case 'origin_mismatch':
+      return 'Pubky Ring refused because this site does not match the sign-in request.';
+    case 'expired':
+    case 'lifetime':
+    case 'replayed':
+      return 'The sign-in request expired. Try again.';
+    case 'unknown_pubky':
+    case 'expected_signer_mismatch':
+    case 'no_pubkys':
+      return 'The requested identity is not available in Pubky Ring.';
+    case 'secret_unavailable':
+    case 'approval_failed':
+      return 'Open Pubky Ring to unlock your key and try again.';
+    default:
+      return 'Pubky Ring refused the sign-in request. Try again.';
+  }
 };
 
 const withTimeout = <T,>(promise: Promise<T>, ms: number, signal?: AbortSignal): Promise<T> =>
@@ -115,6 +148,7 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
       nextIdRef.current += 1;
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
+      attemptRef.current?.reportDecryptKey?.fill(0);
       attemptRef.current?.cancelAuthFlow();
       attemptRef.current = null;
       isPendingRef.current = false;
@@ -126,6 +160,7 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
 
   const settle = (attempt: Attempt, result: PasskeyAttemptResult) => {
     if (!isCurrent(attempt)) return;
+    attempt.reportDecryptKey?.fill(0);
     attemptRef.current = null;
     abortControllerRef.current = null;
     isPendingRef.current = false;
@@ -161,6 +196,27 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
       settle(attempt, 'session');
     } catch (error) {
       if (!isCurrent(attempt)) return;
+      if (
+        error instanceof PasskeyCeremonyError &&
+        (error.reason === 'cancelled' || error.reason === 'failed') &&
+        attempt.reportDecryptKey
+      ) {
+        // Best-effort encrypted UX hint; must run before the iOS quick-NotAllowedError heuristic.
+        const hint = await readRefusalReport({
+          envelope: attempt.request.envelope,
+          relay: attempt.relay,
+          rpId: attempt.rpId,
+          authorizationUrl: attempt.authorizationUrl,
+          recipientSecret: attempt.reportDecryptKey,
+          signal: attempt.signal,
+        });
+        if (!isCurrent(attempt)) return;
+        if (hint) {
+          toast({ variant: 'error', description: refusalHintMessage(hint) });
+          settle(attempt, 'failed');
+          return;
+        }
+      }
       if (
         allowTapRetry &&
         error instanceof PasskeyCeremonyError &&
@@ -224,21 +280,29 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
         flow = await AuthController.getPasskeyAuthUrl(expectedPubky);
         void flow.awaitApproval.catch(() => undefined);
         if (!isLatest()) {
+          flow.reportDecryptKey?.fill(0);
           flow.cancelAuthFlow();
           return;
         }
+        const relay = getDefaultHttpRelay();
+        const rpId = getPasskeyRpId();
         const request = await preparePasskeyRequest({
           authorizationUrl: flow.authorizationUrl,
-          relay: getDefaultHttpRelay(),
+          relay,
           capabilities,
           signal: controller.signal,
         });
         if (!isLatest()) {
+          flow.reportDecryptKey?.fill(0);
           flow.cancelAuthFlow();
           return;
         }
         const attempt: Attempt = {
           request,
+          authorizationUrl: flow.authorizationUrl,
+          relay,
+          rpId,
+          reportDecryptKey: flow.reportDecryptKey,
           awaitApproval: flow.awaitApproval,
           cancelAuthFlow: flow.cancelAuthFlow,
           signal: controller.signal,
@@ -247,6 +311,7 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
         attemptRef.current = attempt;
         await runCeremony(attempt, true);
       } catch (error) {
+        flow?.reportDecryptKey?.fill(0);
         flow?.cancelAuthFlow();
         if (!isLatest()) return;
         isPendingRef.current = false;
