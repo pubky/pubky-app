@@ -109,25 +109,30 @@ export function useLocalIndexFirstRead(): boolean {
   return useLocalIndexStatus(selectFirstRead);
 }
 
-/**
- * While the signed-in account's local index reads for the first time, asks `resume` again after the index changes, at
- * most once per `ARRIVAL_THROTTLE_MS`: a feed that ended there gets the posts the read proves since, below its last.
- */
-export function useResumeWhileFirstRead(enabled: boolean, resume: () => Promise<void>): void {
+/** Calls `run` after the local index changes, at most once per `ARRIVAL_THROTTLE_MS`, while `enabled`. */
+export function useAfterLocalIndexChanges(enabled: boolean, run: () => unknown): void {
   useEffect(() => {
     if (!enabled) return undefined;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const stop = IndexerController.subscribeLocalIndexChanges(() => {
       timer ??= setTimeout(() => {
         timer = null;
-        void resume();
+        void run();
       }, ARRIVAL_THROTTLE_MS);
     });
     return () => {
       stop();
       if (timer !== null) clearTimeout(timer);
     };
-  }, [enabled, resume]);
+  }, [enabled, run]);
+}
+
+/**
+ * While the signed-in account's local index reads for the first time, asks `resume` again after the index changes: a
+ * feed that ended there gets the posts the read proves since, below its last.
+ */
+export function useResumeWhileFirstRead(enabled: boolean, resume: () => Promise<void>): void {
+  useAfterLocalIndexChanges(enabled, resume);
 }
 
 /**
