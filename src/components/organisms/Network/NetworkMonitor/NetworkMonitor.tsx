@@ -42,6 +42,8 @@ const SPARK_SECONDS = 40;
 const STEP_PERCENT = 2;
 
 interface MonitorView extends NetworkView {
+  /** Work a person waits on runs. */
+  working: boolean;
   /** Share of the running pass done, in percent, `null` while not reading or with nothing to measure. */
   percent: number | null;
   /** The sync reads a second pass, whose bar starts again from zero. */
@@ -53,9 +55,11 @@ function viewKey(status: IndexerStatus | null, online: boolean, nowMs: number): 
   // A visitor's index reads only what is opened: there is no network of theirs to report on.
   if (status === null || status.seed === null) return null;
   const shown = networkView(status, online, nowMs);
-  const share = isWorking(shown.state) ? shareOf(status) : null;
+  const working = isWorking(shown.state);
+  const share = working ? shareOf(status) : null;
   const view: MonitorView = {
     ...shown,
+    working,
     percent: share === null ? null : Math.round((share * 100) / STEP_PERCENT) * STEP_PERCENT,
     again: status.progress.again,
   };
@@ -69,7 +73,18 @@ interface NetworkMonitorProps {
 
 /** The progress line, under the text so it never runs into the line graph. */
 function MonitorProgress({ view }: { view: MonitorView }) {
-  if (view.percent === null) return null;
+  if (!view.working) return null;
+  // Work with nothing to measure yet, as a fill of tags whose total grows, still shows as work
+  if (view.percent === null) {
+    return (
+      <span aria-hidden="true" className="mt-1 block h-0.5 w-full overflow-hidden rounded-full bg-border">
+        <span
+          className="block h-full w-full rounded-full bg-brand/60 motion-safe:animate-pulse"
+          data-testid="network-monitor-progress-pending"
+        />
+      </span>
+    );
+  }
   return (
     <span aria-hidden="true" className="mt-1 block h-0.5 w-full overflow-hidden rounded-full bg-border">
       <span

@@ -138,6 +138,25 @@ describe('NetworkMonitor', () => {
     expect(screen.getByTestId('network-graph-spark')).toHaveAttribute('data-peak', '30');
   });
 
+  it('keeps a pending line through a fill of tags, which has no share to show', () => {
+    renderMonitor({
+      ...reading,
+      bodiesPending: true,
+      progress: {
+        stage: 'files',
+        asked: false,
+        again: false,
+        steps: [],
+        reach: 3,
+        share: null,
+        files: { done: 12, total: 161 },
+      },
+    });
+
+    expect(screen.queryByTestId('network-monitor-progress')).toBeNull();
+    expect(screen.getByTestId('network-monitor-progress-pending')).toBeInTheDocument();
+  });
+
   it('mounts one placement per viewport: the header’s wide, the phone’s narrow', () => {
     fake.status = indexerStatusOf({ asOf: NOW - 2 * 60_000 });
     const both = () => (
