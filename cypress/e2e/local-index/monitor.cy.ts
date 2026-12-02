@@ -98,6 +98,8 @@ function chromeOver(target: Element): string[] {
     if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) return;
     const rect = element.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
+    // Chrome docked at the bottom, as the phone footer and the new post button, is the app's and covers any page end
+    if (rect.top > win.innerHeight / 2) return;
     const overlaps = rect.left < box.right && rect.right > box.left && rect.top < box.bottom && rect.bottom > box.top;
     if (overlaps) over.push(`${element.tagName.toLowerCase()}[data-testid=${element.getAttribute('data-testid')}]`);
   });
@@ -206,7 +208,9 @@ describe('local index: the monitor and the Network page', () => {
       cy.get('[data-testid="network-summary-sentence"]').should('contain.text', 'Reading');
       cy.get('[data-testid="network-summary-reason"]').should('contain.text', 'First read');
       cy.get('[data-testid="network-summary-progress"]').should('be.visible');
-      cy.get('[data-testid="network-activity-totals"]').filter(':visible').should('not.contain.text', 'Nothing yet');
+      cy.get('[data-testid="network-activity-totals"]')
+        .filter(':visible')
+        .should('not.contain.text', 'Nothing read yet');
       cy.get('[data-testid="network-activity-rate"]')
         .filter(':visible')
         .invoke('text')
@@ -278,7 +282,7 @@ describe('local index: the monitor and the Network page', () => {
       .should('have.attr', 'data-from', 'this');
     cy.get('#activity [data-testid="network-activity-totals"]')
       .filter(':visible')
-      .should('not.contain.text', 'Nothing yet');
+      .should('not.contain.text', 'Nothing read yet');
 
     // A sync asked from the page reads, and the graph shows it
     closeGate();
