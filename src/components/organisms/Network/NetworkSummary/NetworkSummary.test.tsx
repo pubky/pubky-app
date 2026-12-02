@@ -121,6 +121,8 @@ describe('NetworkSummary', () => {
 
     expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Reading tags, 30 of 120 files');
     expect(reason()).toBe('Fetching the posts and tags that new events point to.');
+    // The bar measures the files the line counts
+    expect(screen.getByTestId('network-summary-share')).toHaveTextContent('25% of the tags');
   });
 
   it('shows no bar and never says synced or syncing once nothing runs', () => {

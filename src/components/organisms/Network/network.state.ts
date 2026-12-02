@@ -81,15 +81,21 @@ export const isSyncReading = (state: IndexState, status: IndexerStatus): boolean
   isWorking(state) && status.progress.stage !== 'files';
 
 /**
- * Share of the running pass of the sync done, from the library, which never lets it go down within a pass; `null` for
- * files, whose total grows as new events point to more, and with nothing running. Every bar shows it, labelled as the
- * whole sync's share (`shareLabel`), never beside a step's own count.
+ * Share of the work the line beside the bar counts: while tags are fetched, the files tried of those listed, so the bar
+ * stays until they all are; otherwise the running pass of the sync, from the library, which never lets it go down
+ * within a pass. `null` with nothing to measure yet.
  */
-export const shareOf = (status: IndexerStatus): number | null => status.progress.share;
+export function shareOf(status: IndexerStatus): number | null {
+  const stage = stageOf(status);
+  if (stage?.kind === 'files') return stage.total === 0 ? null : Math.min(stage.done / stage.total, 1);
+  return status.progress.share;
+}
 
-/** What the bar measures, in its own words: the whole sync, or its second pass. */
-export const shareLabel = (status: IndexerStatus, share: number): string =>
-  `${Math.floor(share * 100)}% of ${status.progress.again ? 'the second pass' : 'this sync'}`;
+/** What the bar measures, in its own words: the tags, the whole sync, or its second pass. */
+export function shareLabel(status: IndexerStatus, share: number): string {
+  const what = stageOf(status)?.kind === 'files' ? 'the tags' : status.progress.again ? 'the second pass' : 'this sync';
+  return `${Math.floor(share * 100)}% of ${what}`;
+}
 
 /** The step a sync is on, its people counted, in one line: what the step's numbers mean, apart from the bar. */
 export function stageLine(stage: StageView): string {

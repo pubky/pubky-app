@@ -11,6 +11,8 @@ import {
   networkSentence,
   profileNote,
   readerLine,
+  shareLabel,
+  shareOf,
   stageCount,
   stageLine,
   stageOf,
@@ -233,6 +235,13 @@ describe('the work a person waits on', () => {
     expect(stageOf(quiet({ done: 19, total: 161 }))).toMatchObject({ kind: 'files', done: 19, total: 161 });
     expect(monitorDetail('reading', quiet({ done: 19, total: 161 }), NOW)).toBe('Files 19/161');
     expect(stageOf(quiet({ done: 161, total: 161 }))).toMatchObject({ kind: 'step' });
+  });
+
+  it('measures the tags stage with the bar by the files the line counts, never by the sync share', () => {
+    const fill = quiet({ done: 10, total: 147 });
+    expect(shareOf(fill)).toBeCloseTo(10 / 147);
+    expect(shareLabel(fill, shareOf(fill) ?? 0)).toBe('6% of the tags');
+    expect(shareOf(quiet({ done: 0, total: 0 }))).toBe(0.2);
   });
 
   it('says what the end of a feed is true of in each state', () => {

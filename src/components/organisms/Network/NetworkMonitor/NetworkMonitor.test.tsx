@@ -11,7 +11,12 @@ const fake = vi.hoisted(() => ({
   status: null as unknown,
   online: true,
   activity: null as unknown,
-  auth: { session: {} as unknown, restoreStatus: 'ready' },
+  auth: {
+    session: {} as unknown,
+    sessionReference: null as unknown,
+    restoreStatus: 'ready',
+    currentUserPubky: 'viewer-pubky' as string | null,
+  },
 }));
 
 vi.mock('@/config/nexus', () => ({ hasLocalIndexSource: vi.fn(() => true) }));
@@ -74,7 +79,7 @@ describe('NetworkMonitor', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW, toFake: ['setInterval', 'clearInterval', 'Date'] });
     fake.online = true;
-    fake.auth = { session: {}, restoreStatus: 'ready' };
+    fake.auth = { session: {}, sessionReference: null, restoreStatus: 'ready', currentUserPubky: 'viewer-pubky' };
     fake.activity = activityOf([0, 4, 12, 30]);
     vi.mocked(hasLocalIndexSource).mockReturnValue(true);
   });
@@ -101,8 +106,14 @@ describe('NetworkMonitor', () => {
     expect(container.firstElementChild).toHaveClass('w-56');
   });
 
-  it('waits for the session to be ready, so sign-in shows no monitor', () => {
-    fake.auth = { session: {}, restoreStatus: 'restoring' };
+  it('shows the stored account’s index while the session request still runs, and nothing without an account', () => {
+    fake.auth = { session: null, sessionReference: {}, restoreStatus: 'restoring', currentUserPubky: 'viewer-pubky' };
+    const restoring = renderMonitor(reading, 'mobile');
+    expect(screen.getByTestId('network-monitor')).toBeInTheDocument();
+    restoring.unmount();
+
+    // The sign-in page: no account known yet
+    fake.auth = { session: null, sessionReference: null, restoreStatus: 'idle', currentUserPubky: null };
     renderMonitor(reading, 'mobile');
     expect(screen.queryByTestId('network-monitor')).toBeNull();
   });
@@ -138,7 +149,7 @@ describe('NetworkMonitor', () => {
     expect(screen.getByTestId('network-graph-spark')).toHaveAttribute('data-peak', '30');
   });
 
-  it('keeps a pending line through a fill of tags, which has no share to show', () => {
+  it('measures a fill of tags by its files, the bar staying until they are tried', () => {
     renderMonitor({
       ...reading,
       bodiesPending: true,
@@ -153,8 +164,9 @@ describe('NetworkMonitor', () => {
       },
     });
 
-    expect(screen.queryByTestId('network-monitor-progress')).toBeNull();
-    expect(screen.getByTestId('network-monitor-progress-pending')).toBeInTheDocument();
+    // 12 of 161 files, in steps of 2 percent
+    expect(screen.getByTestId('network-monitor-progress')).toHaveAttribute('data-percent', '8');
+    expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('Files 12/161');
   });
 
   it('mounts one placement per viewport: the header’s wide, the phone’s narrow', () => {
