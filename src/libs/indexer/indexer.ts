@@ -139,14 +139,6 @@ const NO_STEP: BackfillResult = Object.freeze({ tail: null, pages: 0, events: 0,
 
 const done = (settled: Promise<Settled>): Promise<void> => settled.then(() => undefined);
 
-const IDLE_PROGRESS: Progress = Object.freeze({
-  stage: null,
-  asked: false,
-  users: Object.freeze({ done: 0, total: 0 }),
-  window: Object.freeze({ done: 0, total: 0 }),
-  files: Object.freeze({ done: 0, total: 0 }),
-});
-
 const sameProgress = (a: Progress, b: Progress) =>
   a.stage === b.stage &&
   a.asked === b.asked &&
