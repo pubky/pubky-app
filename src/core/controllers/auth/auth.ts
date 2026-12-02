@@ -1153,11 +1153,13 @@ export class AuthController {
    * Adoption is deferred like Passport's: the caller first checks that the passkey's userHandle
    * names the pubky that approved, then calls `initializeAuthenticatedSession`.
    */
-  static async getPasskeyAuthUrl(): Promise<TGenerateAuthUrlResult> {
+  static async getPasskeyAuthUrl(expectedPubky?: string): Promise<TGenerateAuthUrlResult> {
     const state = useAuthStore.getState();
     return this.wrapAuthFlow(
       {
         purpose: 'signin',
+        expectedPubky,
+        expectedSigner: expectedPubky,
         capabilities: getHomeserverCapabilities(),
         generation: state.generation,
         fresh: true,

@@ -6,6 +6,7 @@ import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { Logger } from '@/libs/logger/logger';
 import { PasskeyCeremonyError, type PasskeyClientCapabilities } from '@/libs/passkey/passkey';
+import * as shopSignIn from '@/libs/shop-embed/sign-in';
 import { toast } from '@/molecules/Toaster/toast';
 import { mockRingSession } from '@/test-utils/pubky';
 import { PASSKEY_APPROVAL_GRACE_MS, usePasskeyAuth } from './usePasskeyAuth';
@@ -41,6 +42,7 @@ vi.mock('@/libs/passkey/passkey', async () => {
 });
 
 const PUBKY = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
+const OTHER_PUBKY = 'pxnu33x7jtpx9ar1ytsi4yxbp6a5o36gwhffs8zoxmbuptici1jy';
 
 const startFlow = (
   session = mockRingSession(['/pub/pubky.app/:rw'], PUBKY),
@@ -467,4 +469,47 @@ describe('usePasskeyAuth', () => {
       expect(onAttemptSettled).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('passes expectedPubky during Shop reauthorization and refuses a mismatched passkey identity', async () => {
+    const identity = vi.spyOn(shopSignIn, 'getShopReauthorizationIdentity').mockReturnValue({ expectedPubky: PUBKY });
+    try {
+      const { cancelAuthFlow } = startFlow(mockRingSession(['/pub/pubky.app/:rw'], OTHER_PUBKY));
+      mockGetAssertion.mockResolvedValueOnce({ pubky: OTHER_PUBKY, credentialId: 'abc' });
+      const onAttemptSettled = vi.fn();
+      const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+      act(() => result.current.startPasskeyAuth());
+
+      await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('failed'));
+      expect(mockGetPasskeyAuthUrl).toHaveBeenCalledExactlyOnceWith(PUBKY);
+      expect(cancelAuthFlow).toHaveBeenCalledOnce();
+      expect(mockInitializeAuthenticatedSession).not.toHaveBeenCalled();
+      expect(toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: 'error',
+          description: 'Approve with the account you are signed in with.',
+        }),
+      );
+    } finally {
+      identity.mockRestore();
+    }
+  });
+
+  it('completes Shop reauthorization when passkey and session match expectedPubky', async () => {
+    const identity = vi.spyOn(shopSignIn, 'getShopReauthorizationIdentity').mockReturnValue({ expectedPubky: PUBKY });
+    try {
+      const { session } = startFlow(mockRingSession(['/pub/pubky.app/:rw'], PUBKY));
+      mockGetAssertion.mockResolvedValueOnce({ pubky: PUBKY, credentialId: 'abc' });
+      const onAttemptSettled = vi.fn();
+      const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+      act(() => result.current.startPasskeyAuth());
+
+      await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('session'));
+      expect(mockGetPasskeyAuthUrl).toHaveBeenCalledExactlyOnceWith(PUBKY);
+      expect(mockInitializeAuthenticatedSession).toHaveBeenCalledWith({ session });
+    } finally {
+      identity.mockRestore();
+    }
+  });
 });
