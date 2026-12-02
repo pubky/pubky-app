@@ -25,7 +25,6 @@ describe('NetworkFeedEnd', () => {
         stage: 'window',
         asked: false,
         again: false,
-        resumed: false,
         steps: [
           { done: 1, total: 1 },
           { done: 12, total: 55 },

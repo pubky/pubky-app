@@ -15,6 +15,7 @@ import {
   type LogEntry,
   type MissingUser,
   storeName,
+  storeNames,
   type ViewedStatus,
 } from '@/libs/indexer';
 import {
@@ -51,6 +52,10 @@ import { createIndexerTransport, indexerRelays } from './indexer.transport';
 import type { IndexerDiagnostics, IndexerStatus, LocalUserFacts } from './indexer.types';
 
 const databaseName = (owner: Pubky) => storeName(INDEXER_DATABASE_PREFIX, owner);
+
+/** Deletes every generation's database of `owner` on the device, this build's and any an older one left. */
+const deleteDatabases = (owner: Pubky) =>
+  Promise.all(storeNames(INDEXER_DATABASE_PREFIX, owner).map((name) => createIdbStore<SocialData>(name).destroy()));
 
 const PUBLIC_PATH_PREFIX = '/pub/';
 
@@ -161,7 +166,8 @@ export class IndexerService {
     // A visitor's tabs each load on their own, so each keeps its own store and evicts only from it.
     const database = owner === null ? null : createIdbStore<SocialData>(databaseName(owner), { needsFile, groups });
     const store: IndexStore<SocialData> = database ?? createMemoryStore<SocialData>({ needsFile, groups });
-    // Named as the database: tabs of two accounts, or of builds of two store generations, never hear each other.
+    // Named as the database: tabs of two accounts, or of builds of two store generations, never hear each other; a tab
+    // of an older protocol on the same database stops once a newer one opens.
     const coordination = owner === null ? null : createBrowserCoordination(browserApis(), databaseName(owner));
     // Authors who have not moved to social v1 yet are read from their older tree too; the app still writes v1 only.
     const legacy = getIndexerLegacyTree();
@@ -474,7 +480,7 @@ export class IndexerService {
     if (owner === null) return;
     this.stop();
     try {
-      await Promise.all([createIdbStore<SocialData>(databaseName(owner)).destroy(), clearLocalMedia()]);
+      await Promise.all([deleteDatabases(owner), clearLocalMedia()]);
     } finally {
       announceLocalIndexCleared(owner);
       this.start(owner);
@@ -500,15 +506,12 @@ export class IndexerService {
   }
 
   /**
-   * Deletes `owner`'s index database, and the media the service worker kept, stopping the index first when it runs; a
-   * visitor's index, for `null`, keeps nothing past its tab.
+   * Deletes `owner`'s index databases, every generation's, and the media the service worker kept, stopping the index
+   * first when it runs; a visitor's index, for `null`, keeps nothing past its tab.
    */
   static async clear(owner: Pubky | null): Promise<void> {
     if (this.running?.owner === owner) this.stop();
-    await Promise.all([
-      ...(owner === null ? [] : [createIdbStore<SocialData>(databaseName(owner)).destroy()]),
-      clearLocalMedia(),
-    ]);
+    await Promise.all([...(owner === null ? [] : [deleteDatabases(owner)]), clearLocalMedia()]);
   }
 
   /** The running index, a visitor's included, `null` when this tab runs none. */

@@ -72,7 +72,6 @@ describe('firstRunStages', () => {
           stage: 'window',
           asked: false,
           again: false,
-          resumed: false,
           steps: [
             { done: 1, total: 1 },
             { done: 120, total: 487 },
@@ -96,7 +95,6 @@ describe('firstRunStages', () => {
           stage: 'files',
           asked: false,
           again: false,
-          resumed: false,
           steps: [
             { done: 1, total: 1 },
             { done: 487, total: 487 },
@@ -121,7 +119,6 @@ describe('stageOf', () => {
         stage: 'users',
         asked: true,
         again: false,
-        resumed: false,
         steps,
         reach: 3,
         share: 0.5,
@@ -211,7 +208,6 @@ describe('the work a person waits on', () => {
         stage: 'users',
         asked: false,
         again: false,
-        resumed: false,
         steps: [{ done: 1, total: 1 }],
         reach: 3,
         share: 0.2,

@@ -53,7 +53,6 @@ const reading: Partial<IndexerStatus> = {
     stage: 'users',
     asked: false,
     again: false,
-    resumed: false,
     steps: [
       { done: 1, total: 1 },
       { done: 211, total: 486 },
@@ -117,7 +116,6 @@ describe('NetworkMonitor', () => {
         stage: 'users',
         asked: false,
         again: false,
-        resumed: false,
         steps: [{ done: 0, total: 1 }],
         reach: 3,
         share: 0,

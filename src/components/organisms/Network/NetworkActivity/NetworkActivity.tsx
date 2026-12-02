@@ -11,14 +11,22 @@ import { isSyncReading, isWorking, shareLabel, shareOf, stageLine, stageOf, stat
 import { NetworkAction } from '../NetworkAction/NetworkAction';
 import { NetworkActivityGraph } from '../NetworkActivityGraph/NetworkActivityGraph';
 import { type NetworkDetail, NetworkDetails } from '../NetworkDetails/NetworkDetails';
+import { useActivity } from '../useActivity';
 import { usePending } from '../usePending';
 
-/** What runs now, in one line that moves while it runs: the reading tab's work, whichever tab reads. */
-function nowLine(status: IndexerStatus, nowMs: number): string {
+/**
+ * What runs now, in one line that moves while it runs: the reading tab's work, whichever tab reads. `open` is its
+ * requests out, as the graph's Pending now counts them: with no sync or fill, they answer what pages asked for.
+ */
+function nowLine(status: IndexerStatus, nowMs: number, open: number): string {
   if (status.held) return 'Paused on this device. Only what you open is read.';
   if (status.paused) return 'This tab is in the background. It reads again when you come back.';
   const stage = stageOf(status);
   const other = status.reader === 'tab';
+  if (stage === null && open > 0) {
+    const asked = `${plural(open, 'request', 'requests')} out for what a page opened`;
+    return other ? `Another tab on this device does the reading: ${asked}.` : `No sync runs. ${asked}.`;
+  }
   if (stage === null) {
     return other
       ? 'Another tab on this device does the reading. Nothing is running there now.'
@@ -69,6 +77,7 @@ export function NetworkActivity({ status, nowMs }: { status: IndexerStatus; nowM
   const stage = stageOf(status);
   const share = shareOf(status);
   const rows = lastRows(status, nowMs);
+  const open = useActivity(300)?.open ?? 0;
   const busy = syncing || isSyncReading(state, status);
   return (
     <div className="flex w-full flex-col gap-6" data-testid="network-activity">
@@ -83,7 +92,7 @@ export function NetworkActivity({ status, nowMs }: { status: IndexerStatus; nowM
           data-testid="network-activity-now"
           aria-live="polite"
         >
-          {nowLine(status, nowMs)}
+          {nowLine(status, nowMs, open)}
         </p>
         {stage !== null && share !== null && (
           <div className="flex items-center gap-3">

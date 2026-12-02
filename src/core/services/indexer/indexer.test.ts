@@ -6,6 +6,7 @@ import {
   createIdbStore,
   type LogEntry,
   storeName,
+  storeNames,
 } from '@/libs/indexer';
 import { createSocialIndexer, type SocialChange } from '@/libs/indexer/social';
 import { legacySocialTree } from '@/libs/indexer/social/legacy';
@@ -516,7 +517,7 @@ describe('IndexerService', () => {
     expect(IndexerService.current()).toBeNull();
   });
 
-  it('stops the running index and deletes its database on clear', async () => {
+  it('stops the running index and deletes its database on clear, every generation’s', async () => {
     IndexerService.start(ALICE);
 
     await IndexerService.clear(ALICE);
@@ -524,6 +525,9 @@ describe('IndexerService', () => {
     expect(fakes.indexers[0].stop).toHaveBeenCalledOnce();
     expect(fakes.stores.at(-1)).toMatchObject({ name: storeName('pubky-index-', ALICE) });
     expect(fakes.stores.at(-1)?.destroy).toHaveBeenCalledOnce();
+    const destroyed = fakes.stores.filter((store) => store.destroy.mock.calls.length > 0).map(({ name }) => name);
+    expect(destroyed).toEqual(storeNames('pubky-index-', ALICE));
+    expect(destroyed).toContain(storeName('pubky-index-', ALICE, 11));
     expect(IndexerService.current()).toBeNull();
   });
 

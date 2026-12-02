@@ -39,11 +39,11 @@ const currentStep = (steps: readonly Count[]): number => {
  * fill still fetches, which a quiet sync beside it never hides.
  */
 export function stageOf(status: IndexerStatus): StageView | null {
-  const { stage, steps, reach, files, again, asked, resumed } = status.progress;
+  const { stage, steps, reach, files, again, asked } = status.progress;
   const filesView: StageView = { kind: 'files', label: 'Tags', ...files, step: null, steps: null, again: false };
   if (stage === 'files') return filesView;
   if (stage === null) return null;
-  const waitedOn = asked || again || resumed || isFirstOnDevice(status);
+  const waitedOn = asked || again || isFirstOnDevice(status);
   if (!waitedOn && files.done < files.total) return filesView;
   if (steps.length === 0) return null;
   const at = currentStep(steps);
@@ -95,6 +95,7 @@ export const STATE_WORDS: Record<IndexState, string> = {
   offline: 'Offline',
   paused: 'Paused',
   error: 'Error',
+  outdated: 'Reload',
 };
 
 /**
@@ -122,6 +123,8 @@ export function monitorDetail(state: IndexState, status: IndexerStatus, nowMs: n
       return status.held ? 'By you' : 'This tab';
     case 'error':
       return 'Retrying';
+    case 'outdated':
+      return 'Newer version';
   }
 }
 
@@ -151,6 +154,8 @@ function sentenceDetail(state: IndexState, status: IndexerStatus, nowMs: number)
       return status.held ? 'on this device' : 'in this tab';
     case 'error':
       return 'retrying';
+    case 'outdated':
+      return 'a newer version is open in another tab';
   }
 }
 
@@ -186,7 +191,7 @@ export function networkSentence(state: IndexState, status: IndexerStatus, nowMs:
 /** The feed's last line once every post of its authors is loaded: what that is true of, in this state. */
 export function feedEndLine(state: IndexState, scope: 'network' | 'person'): string {
   if (scope === 'person') {
-    return state === 'offline' || state === 'paused' || state === 'error'
+    return state === 'offline' || state === 'paused' || state === 'error' || state === 'outdated'
       ? 'That is everything this device holds of their posts'
       : 'That is everything they posted';
   }
@@ -199,6 +204,8 @@ export function feedEndLine(state: IndexState, scope: 'network' | 'person'): str
       return 'That is everything read before reading paused';
     case 'error':
       return 'That is everything read before the last sync failed';
+    case 'outdated':
+      return 'That is everything read before a newer version opened';
     default:
       return 'That is everything from your network';
   }
@@ -213,6 +220,8 @@ export function arrivingLine(state: IndexState): string {
       return 'More posts arrive when this device is back online';
     case 'error':
       return 'More posts arrive once the next sync succeeds';
+    case 'outdated':
+      return 'More posts arrive once this tab is reloaded';
     default:
       return 'More posts arrive as your network is read';
   }
@@ -229,8 +238,6 @@ export function stateReason(state: IndexState, status: IndexerStatus, online: bo
       if (isFirstOnDevice(status))
         return 'First read of your network on this device. Your saved copy shows meanwhile, and more arrives as it is read.';
       if (status.progress.again) return 'A homeserver changed while it was read, so the sync reads it all once more.';
-      if (status.progress.resumed)
-        return 'Reading on after the pause. What was read before it stays, so this goes faster.';
       if (status.progress.asked) return 'Reading because a sync was asked for.';
       if (stageOf(status)?.kind === 'files') return 'Fetching the posts and tags that new events point to.';
       return 'Reading what changed since the last sync.';
@@ -255,6 +262,8 @@ export function stateReason(state: IndexState, status: IndexerStatus, online: bo
       return status.lastError === null
         ? 'The last sync failed. It tries again within a minute.'
         : `The last sync failed: ${status.lastError.message}. It tries again within a minute.`;
+    case 'outdated':
+      return 'A newer version of the app opened in another tab, so this tab stopped reading. Reload it to keep reading.';
   }
 }
 

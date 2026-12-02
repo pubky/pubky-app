@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/atoms/Collapsible/Collapsible';
 import { Env } from '@/libs/env/env';
-import { INDEX_FILE_VERSION, STORE_GENERATION } from '@/libs/indexer';
+import { INDEX_FILE_VERSION, STORE_GENERATION, TAB_PROTOCOL } from '@/libs/indexer';
 import { cn } from '@/libs/utils/utils';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 import { formatCount } from '../network.format';
@@ -23,6 +23,7 @@ function rowsOf(status: IndexerStatus): NetworkDetail[] {
     // A commit hash fits a phone at 12 characters; the diagnostics carry it whole.
     ['Build', Env.NEXT_PUBLIC_APP_VERSION.replace(/^([0-9a-f]{12})[0-9a-f]{28}$/, '$1')],
     ['Store generation', String(STORE_GENERATION)],
+    ['Tab protocol', String(TAB_PROTOCOL)],
     ['Saved format version', String(INDEX_FILE_VERSION)],
     ['State', STATE_WORDS[status.state]],
     ['First sync', status.firstSyncPending ? 'Running' : 'Done'],

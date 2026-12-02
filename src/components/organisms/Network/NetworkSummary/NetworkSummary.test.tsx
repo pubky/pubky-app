@@ -55,7 +55,6 @@ const PEOPLE_STAGE = (done: number, total: number, asked = false): IndexerStatus
   stage: 'users',
   asked,
   again: false,
-  resumed: false,
   steps: [
     { done: 1, total: 1 },
     { done, total },
@@ -116,6 +115,7 @@ describe('NetworkSummary', () => {
     summaryOf({
       progress: { ...PEOPLE_STAGE(0, 0), stage: 'files', share: null, files: { done: 30, total: 120 } },
       state: 'syncing',
+      bodiesPending: true,
     });
 
     expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Reading tags, 30 of 120 files');

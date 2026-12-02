@@ -4,7 +4,8 @@ import { cn } from '@/libs/utils/utils';
 
 /**
  * Each state's own mark, so two states never look alike: lime only while work runs, amber for something missing,
- * red for a failure, a ring for offline, a pause sign for paused, and the plain foreground for up to date.
+ * red for a failure, a ring for offline, a pause sign for paused, a hollow red ring for a tab a newer version stopped,
+ * and the plain foreground for up to date.
  */
 const MARKS: Record<Exclude<IndexState, 'paused'>, string> = {
   starting: 'bg-brand motion-safe:animate-pulse',
@@ -13,6 +14,7 @@ const MARKS: Record<Exclude<IndexState, 'paused'>, string> = {
   partial: 'bg-chart-6',
   offline: 'border-[1.5px] border-muted-foreground bg-transparent',
   error: 'bg-destructive',
+  outdated: 'border-[1.5px] border-destructive bg-transparent',
 };
 
 export function NetworkStateMark({ state, className }: { state: IndexState; className?: string }) {
