@@ -6,7 +6,9 @@ import { APP_ROUTES } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
 import { Typography } from '@/atoms/Typography/Typography';
+import { hasLocalIndexSource, hasNexusSource } from '@/config/nexus';
 import { useFollowUser } from '@/hooks/useFollowUser/useFollowUser';
+import { useLocalScopeHint } from '@/hooks/useLocalScopeHint/useLocalScopeHint';
 import { useMutedUsers } from '@/hooks/useMutedUsers/useMutedUsers';
 import { useUserStream } from '@/hooks/useUserStream/useUserStream';
 import { cn } from '@/libs/utils/utils';
@@ -67,6 +69,9 @@ export function HotActiveUsers({
   const { isMuted } = useMutedUsers();
 
   const visibleUsers = users.filter((user) => !isMuted(user.id));
+  const scopeHint = useLocalScopeHint();
+  // A visitor's local index has no network to rank, and no Nexus answers for it
+  if (currentUserPubky === null && hasLocalIndexSource() && !hasNexusSource()) return null;
 
   const handleUserClick = (pubky: Pubky) => {
     router.push(`${APP_ROUTES.PROFILE}/${pubky}`);
@@ -79,7 +84,7 @@ export function HotActiveUsers({
         size="lg"
         className={cn('font-light text-muted-foreground', hideHeadingOnMobile && 'sr-only lg:not-sr-only')}
       >
-        {'Active users'}
+        {scopeHint ? 'Active in your network' : 'Active users'}
       </Heading>
       {error ? (
         <Typography className="text-destructive">{'Failed to load users'}</Typography>

@@ -7,6 +7,7 @@ import { Heading } from '@/atoms/Heading/Heading';
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll/useInfiniteScroll';
 import { useNotifications } from '@/hooks/useNotifications/useNotifications';
 import { NotificationsEmpty } from '@/molecules/NotificationsEmpty/NotificationsEmpty';
+import { NetworkScopeNote } from '@/organisms/Network/NetworkScopeNote/NetworkScopeNote';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { NotificationsList } from '../NotificationsList/NotificationsList';
 import { groupNotifications } from '../NotificationsList/NotificationsList.utils';
@@ -79,7 +80,12 @@ export function NotificationsContainer() {
 
   // Empty state
   if (notifications.length === 0) {
-    return <NotificationsEmpty />;
+    return (
+      <>
+        <NotificationsEmpty />
+        <NetworkScopeNote scope="notifications" className="text-center" />
+      </>
+    );
   }
 
   return (
@@ -87,6 +93,7 @@ export function NotificationsContainer() {
       <Heading level={5} size="lg" className="leading-normal font-light text-muted-foreground lg:hidden">
         Notifications {unreadNotifications.length > 0 && `(${unreadNotifications.length})`}
       </Heading>
+      <NetworkScopeNote scope="notifications" />
       <NotificationsList entries={entries} unreadNotifications={unreadNotifications} />
 
       {/* Infinite scroll sentinel - triggers loadMore when visible. Unmounted while an

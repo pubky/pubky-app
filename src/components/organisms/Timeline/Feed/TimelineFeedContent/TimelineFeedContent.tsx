@@ -13,6 +13,7 @@ import type { FeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFe
 import {
   useLocalFeedEnd,
   useLocalIndexFirstRead,
+  useLocalNetworkHasPosts,
   useResumeWhileFirstRead,
 } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
 import { selectFirstSyncPending, useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexStatus';
@@ -24,6 +25,7 @@ import type { PostStreamId } from '@/models/stream/post/postStream.types';
 import { LocalIndexFeedEmpty } from '@/molecules/LocalIndexFeedEmpty/LocalIndexFeedEmpty';
 import { PullToRefreshIndicator } from '@/molecules/PullToRefreshIndicator/PullToRefreshIndicator';
 import { TimelineLoading } from '@/molecules/Timeline/TimelineLoading';
+import { NetworkEmpty } from '@/organisms/Network/NetworkEmpty/NetworkEmpty';
 import { NetworkFeedEnd } from '@/organisms/Network/NetworkFeedEnd/NetworkFeedEnd';
 import { NetworkFirstRun } from '@/organisms/Network/NetworkFirstRun/NetworkFirstRun';
 import type { TagsLayout } from '@/organisms/PostMain/PostMain.types';
@@ -253,7 +255,15 @@ function TimelineFeedContent({
     firstSyncPendingRef.current = firstSyncPending;
     if (isHomeFeed && wasPending && !firstSyncPending && rawPostIds.length === 0) void refresh();
   }, [isHomeFeed, firstSyncPending, rawPostIds.length, refresh]);
-  const resolvedEmptyState = emptyState ?? (isHomeFeed && firstSyncPending ? <NetworkFirstRun /> : undefined);
+  // Once read, a Home whose network holds no post at all says how to start one, rather than "No posts found"
+  const networkHasPosts = useLocalNetworkHasPosts(isHomeFeed && !firstSyncPending && rawPostIds.length === 0);
+  const resolvedEmptyState =
+    emptyState ??
+    (isHomeFeed && firstSyncPending ? (
+      <NetworkFirstRun />
+    ) : isHomeFeed && networkHasPosts === false ? (
+      <NetworkEmpty />
+    ) : undefined);
 
   // A feed the local index answers says where it stands below its last post: older posts arriving with a first read,
   // not loaded yet, or all there is. While a first read runs it asks again below its last post as the read proves

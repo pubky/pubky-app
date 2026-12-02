@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { UsersRound } from 'lucide-react';
 import { APP_ROUTES, getUserProfileUrl } from '@/app/routes';
+import { hasLocalIndexSource, hasNexusSource } from '@/config/nexus';
 import { useLocalScopeHint } from '@/hooks/useLocalScopeHint/useLocalScopeHint';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useUserStream } from '@/hooks/useUserStream/useUserStream';
@@ -47,6 +48,8 @@ export function WhoToFollowSidebar() {
   });
   const visibleUsers = isAuthenticated ? users : users.slice(0, WHO_TO_FOLLOW_USER_LIMIT);
   const scopeHint = useLocalScopeHint();
+  // A visitor's local index has no network to rank, and no Nexus answers for it
+  if (!isAuthenticated && hasLocalIndexSource() && !hasNexusSource()) return null;
 
   const handleUserClick = (pubky: Pubky) => {
     router.push(getUserProfileUrl(pubky, currentUserPubky));
@@ -66,21 +69,27 @@ export function WhoToFollowSidebar() {
       footerDataCy="who-to-follow-see-all"
       data-testid="who-to-follow"
     >
-      {isStreamLoading
-        ? Array.from({
-            length: WHO_TO_FOLLOW_USER_LIMIT,
-          }).map((_, index) => <CompactUserListItemSkeleton key={`who-to-follow-skeleton-${index}`} />)
-        : visibleUsers.map((user) => (
-            <UserListItem
-              key={user.id}
-              user={user}
-              variant="compact"
-              isLoading={isUserLoading(user.id)}
-              isStatusLoading={isStreamLoading}
-              onUserClick={handleUserClick}
-              onFollowClick={handleFollowClick}
-            />
-          ))}
+      {isStreamLoading ? (
+        Array.from({
+          length: WHO_TO_FOLLOW_USER_LIMIT,
+        }).map((_, index) => <CompactUserListItemSkeleton key={`who-to-follow-skeleton-${index}`} />)
+      ) : visibleUsers.length === 0 && scopeHint ? (
+        <p className="text-sm text-muted-foreground" data-testid="who-to-follow-empty-local">
+          {'Follow someone to see who they follow'}
+        </p>
+      ) : (
+        visibleUsers.map((user) => (
+          <UserListItem
+            key={user.id}
+            user={user}
+            variant="compact"
+            isLoading={isUserLoading(user.id)}
+            isStatusLoading={isStreamLoading}
+            onUserClick={handleUserClick}
+            onFollowClick={handleFollowClick}
+          />
+        ))
+      )}
     </SidebarSection>
   );
 }

@@ -13,7 +13,7 @@ hops out, with a window of recent activity) and answer most of the app's reads f
 
 `src/libs/indexer/` is that crawler and query layer. It imports nothing from the app and never touches the SDK: it
 takes an injected transport, keeps its own IndexedDB database, and answers a Nexus `/v1` request in Nexus's response
-shape. What it cannot answer (global search, global rankings) it rejects as unavailable, and an answer over partly
+shape. What needs the whole network rather than the user's own (a stranger's reply, a global ranking) it rejects as unavailable, and an answer over partly
 loaded history names what could be loaded to extend it.
 
 The app's Nexus reads funnel through one function, `queryNexus`, and every Nexus URL is built by `buildNexusUrl`, so
@@ -209,6 +209,18 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   one hop out, an estimate from the follows already held; three hops ask first. A web of trust feed deeper than the
   hops read is unavailable. A clear deletes the database and the media, tells the other tabs through local storage, and
   starts again, from the saved copy when kept. Deleting the saved copy takes the lock on `hot`, as a fold does.
+- **Network views.** What a central index ranks over everyone, the local index answers over the network, and the app
+  says so where it shows. Post text search reads the posts the view holds (`postsByContent`: every word of the query
+  starts a word of the post, accents and case ignored, newest first; each post's words are split once and kept in
+  memory beside the post, so eviction, limits, deletes and edits apply at once and nothing is stored), under "Searching
+  your network: the posts this device holds". A whole key in the people search finds anyone, loading the profile on
+  demand. The "Tagged as" feed (`wot_domain`) and onboarding's people for interests (`starter_pack`) read the tags of
+  the taggers within the hops read; nobody with a score of 0 is ranked active. The post page says replies come from
+  the network and notifications that people outside it are not shown: a reply or a mention lives on its author's
+  homeserver, so a stranger's is not found at all. A list the index cannot answer says "This view needs a global
+  index" in muted text instead of an error; a Home whose network holds no post says how to follow someone; rankings a
+  visitor's index has no network for are hidden. Moderation labels are the moderation account's tags, read while it is
+  a member (the app follows it at sign-in); Privacy says when it is not and nothing is blurred.
 
 ## Consequences
 
@@ -221,7 +233,8 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
 ### Negative ❌
 
 - A signed-out visitor's index has no network: with `local` alone the explore feeds prompt to join.
-- Global search, rankings and hot tags need Nexus.
+- Search, rankings and hot tags range over the network; replies, mentions and follows by people outside it are not
+  seen, and the post page and notifications say so.
 - Without Nexus a shared link previews with the generic title, description and image.
 - Until the first sync of a new device ends, feeds show a partial network; a device with a saved index from another
   one starts from it.

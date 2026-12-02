@@ -10,6 +10,7 @@ import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import { useSearchCriteria } from '@/hooks/useSearchCriteria/useSearchCriteria';
 import { SearchEmptyState } from '@/molecules/SearchEmptyState/SearchEmptyState';
 import { SearchCollections } from '@/organisms/Collections/SearchCollections/SearchCollections';
+import { NetworkScopeNote } from '@/organisms/Network/NetworkScopeNote/NetworkScopeNote';
 import { SearchContentTags } from '@/organisms/SearchContentTags/SearchContentTags';
 import { SearchInput } from '@/organisms/SearchInput/SearchInput';
 import { SearchPeople } from '@/organisms/SearchPeople/SearchPeople';
@@ -76,6 +77,7 @@ export function Search() {
               <Heading level={2} size="lg" className="font-light text-muted-foreground">
                 {'Posts'}
               </Heading>
+              <NetworkScopeNote scope="search" className="-mt-2" />
               {feed}
             </Container>
           </Container>

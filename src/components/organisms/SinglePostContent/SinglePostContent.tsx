@@ -11,6 +11,7 @@ import { isArticleContent } from '@/libs/post/articleContent';
 import { isPostDeleted } from '@/libs/utils/utils';
 import { PostUnavailable } from '@/molecules/PostUnavailable/PostUnavailable';
 import { FocusedLockProvider } from '@/organisms/LockedPostContent/FocusedLockContext';
+import { NetworkScopeNote } from '@/organisms/Network/NetworkScopeNote/NetworkScopeNote';
 import { FocusedLockRecovery } from '@/organisms/LockedPostContent/FocusedLockRecovery';
 import { PostArticleDetail } from '@/organisms/PostArticleDetail/PostArticleDetail';
 import { PostMain } from '@/organisms/PostMain/PostMain';
@@ -102,6 +103,7 @@ export function SinglePostContent({ postId, postDetails }: SinglePostContentProp
             <Container overrideDefaults className="ml-3">
               <ThreadTree key={displayedPostId} postId={displayedPostId} showQuickReply={canReply} />
             </Container>
+            <NetworkScopeNote scope="replies" className="mt-4 ml-3" />
           </Container>
         </Container>
       </PostMainLayoutProvider>
