@@ -67,6 +67,8 @@ function MonitorBody({ view, placement }: { view: MonitorView; placement: Networ
   const now = currentRate(samples);
   const working = isWorking(view.state);
   const header = placement === 'header';
+  // Reading with nothing coming in for five seconds: the crawl waits on answers
+  const rate = recentRate(samples, itemsOf);
   return (
     <>
       <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', DOT[view.state])} />
@@ -98,7 +100,7 @@ function MonitorBody({ view, placement }: { view: MonitorView; placement: Networ
             className="text-[10px] leading-3 font-medium text-muted-foreground tabular-nums"
             data-testid="network-monitor-rate"
           >
-            {formatRate(recentRate(samples, itemsOf))}
+            {rate === 0 && working ? 'waiting' : formatRate(rate)}
           </span>
         )}
       </span>

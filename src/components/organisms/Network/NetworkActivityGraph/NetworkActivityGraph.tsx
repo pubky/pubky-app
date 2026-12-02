@@ -56,8 +56,15 @@ export function NetworkActivityGraph({ seconds, working, className }: NetworkAct
         className="h-20 w-full"
         label={`Items read per second over the last ${seconds} seconds`}
       />
-      <span className="text-[11px] leading-4 font-medium text-muted-foreground">{caption}</span>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[11px] leading-4 font-medium text-muted-foreground">
+        <span>{caption}</span>
+        <span className="text-secondary-foreground tabular-nums" data-testid="network-activity-totals">
+          {totals === null
+            ? 'Nothing read yet'
+            : `${plural(itemsOf(totals), 'item', 'items')}, ${formatBytes(totals.bytes)} this session`}
+        </span>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
         <Figure
           label="Requests"
           value={formatRate(recentRate(samples, ({ requests }) => requests))}
@@ -67,15 +74,6 @@ export function NetworkActivityGraph({ seconds, working, className }: NetworkAct
           label="Received"
           value={formatByteRate(recentRate(samples, ({ bytes }) => bytes))}
           testId="network-activity-bytes"
-        />
-        <Figure
-          label="This session"
-          value={
-            totals === null
-              ? 'Nothing yet'
-              : `${plural(itemsOf(totals), 'item', 'items')}, ${formatBytes(totals.bytes)}`
-          }
-          testId="network-activity-totals"
         />
       </div>
     </div>
