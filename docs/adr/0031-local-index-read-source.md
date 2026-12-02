@@ -54,8 +54,9 @@ default, today's behavior), `local`, or `local,nexus`. Without `nexus` the Nexus
   prepared) starts it when a session enters the auth store, which is after the migration gate and before the profile
   bootstrap, or as soon as a saved session starts restoring, so a reload reads what the account's index stored; it
   stops it when the session leaves, behind the gate or after a failed restore, and pauses it with the tab. Only the
-  saved index needs the session: a file of its folder that could not be read at start, or whose mark could not be
-  checked, is read again after the next sync. Sign-out deletes its database
+  saved index needs the session: its file calls wait until the auth store holds the account's session, so a restore
+  that starts the index first never reads the folder anonymously; a file of its folder that could not be read at start,
+  or whose mark could not be checked, is read again after the next sync that ends, not after one a pause stopped. Sign-out deletes its database
   next to the app's own. Without `local` among the sources, the coordinator only deletes, best effort, the database an
   earlier `local` deploy left for an account that signs in.
 - **Routing.** `queryNexus` asks the local index first when `local` is a source. A 200 returns its JSON; a 404 raises
@@ -184,12 +185,12 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   with real denominators, or since when, or who is missing), a live line of the items read per second and, while
   reading, a progress line. Lime shows only while a person waits on work (a first sync of a store that knows none, a
   sync someone asked for, a fill with files it has not tried yet); a sync the interval brings stays quiet. Paused means
-  the person paused reading (`hold`), or this tab is in the background; a reader that stopped makes no other tab say so.
+  the person paused reading (`hold`); a tab in the background, or a reader that stopped, makes no tab say so.
   Progress is what is proved: a sync reads only who no sync since the last one ended brought current, in any tab, so a
   sync stopped by a pause, a reload or a handover goes on from there and its bar starts from them. A tab sent to the
   background while another tab waits to read stops its scope sync and hands the lock on at once, so a hidden or frozen
-  tab never serves a visible one, and the visible tab goes on with the sync; with no tab waiting it ends that sync, still
-  answering requests, and starts none until it is back. A tab another tab reads for is never paused: every surface of
+  tab never serves a visible one, and the visible tab goes on with the sync; with no tab waiting it ends that sync and its
+  fill, still answering requests and saying what it reads, and starts no other until it is back. A tab another tab reads for is never paused: every surface of
   every tab reads one record, the reading tab's report (state, sentence, progress, who is missing, its homeservers, the
   saved copy's time, counters, activity and its totals), which that tab sends whole to a tab that opens, as it starts to
   read and as it lets the lock go, then at most once a second (`reader`, `activity`); a tab that starts to read takes

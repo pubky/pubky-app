@@ -329,14 +329,43 @@ describe('local index: the monitor and the Network page', () => {
       gate.open = true;
       gate.held.splice(0).forEach((release) => release());
     });
-  /**
-   * Lets every held read answer, as a slow homeserver would, and waits until the sync reads on and holds again: no read
-   * stays held past one step of the test.
-   */
-  const step = () => {
-    releaseHeld();
+  /** Lets the newest held read answer, as a slow homeserver would, once one is held: the sync reads on and stays held. */
+  const pulse = () => {
     cy.wrap(gate, FIRST_SYNC_TIMEOUT).its('held.length').should('be.greaterThan', 0);
+    cy.then(() => gate.held[gate.held.length - 1]?.());
     cy.wait(SECOND_CLOSED_MS);
+  };
+  /** The monitor and its summary while a sync reads, held at the gate; `why` is the reason the summary gives. */
+  const shootReading = (name: string, why: string) => {
+    monitorIn(/^reading$/);
+    if (name === 'phone') {
+      // The phone's pill keeps its word and step; the rate and the graph are the sheet's
+      monitor().find('[data-testid="network-monitor-rate"]').should('not.exist');
+      expectPhoneTarget();
+    } else {
+      cy.get('[data-testid="network-monitor-rate"]')
+        .filter(':visible')
+        .invoke('text')
+        .should('match', /^(\d+(\.\d)?|\d[\d.]*k) items?\/s$/)
+        .and('not.eq', '0 items/s');
+    }
+    noToast();
+    shootMonitor(name, 'reading');
+    openPanel();
+    cy.get('[data-testid="network-summary-sentence"]').should('contain.text', 'Reading your network, step');
+    cy.get('[data-testid="network-summary-reason"]').should('contain.text', why);
+    cy.get('[data-testid="network-summary-stage"]').should('match', ':visible');
+    cy.get('[data-testid="network-summary-sync"]')
+      .should('contain.text', 'Syncing')
+      .and('be.disabled')
+      .and('have.attr', 'aria-busy', 'true');
+    cy.get('[data-testid="network-activity-totals"]').filter(':visible').should('not.contain.text', 'Nothing read yet');
+    cy.get('[data-testid="network-activity-rate"]')
+      .filter(':visible')
+      .invoke('text')
+      .should('match', /^\d[\d,.k]* items?\/s$/);
+    shootPanel(`panel-${name}-reading`);
+    closePanel();
   };
   /** The bar the monitor shows now, in percent. */
   const barNow = () =>
@@ -393,42 +422,10 @@ describe('local index: the monitor and the Network page', () => {
       .filter(':visible')
       .invoke('text')
       .should('match', /^\d+ pending$/);
-    VIEWPORTS.forEach(({ name, width, height }) => {
-      cy.viewport(width, height);
-      // The held reads answer, as from a slow homeserver: the rate counts what they brought
-      step();
-      monitorIn(/^reading$/);
-      if (name === 'phone') {
-        // The phone's pill keeps its word and step; the rate and the graph are the sheet's
-        monitor().find('[data-testid="network-monitor-rate"]').should('not.exist');
-      } else {
-        cy.get('[data-testid="network-monitor-rate"]')
-          .filter(':visible')
-          .invoke('text')
-          .should('match', /^(\d+(\.\d)?|\d[\d.]*k) items?\/s$/)
-          .and('not.eq', '0 items/s');
-      }
-      if (name === 'phone') expectPhoneTarget();
-      noToast();
-      shootMonitor(name, 'reading');
-      openPanel();
-      cy.get('[data-testid="network-summary-sentence"]').should('contain.text', 'Reading your network, step');
-      cy.get('[data-testid="network-summary-reason"]').should('contain.text', 'First read');
-      cy.get('[data-testid="network-summary-stage"]').should('match', ':visible');
-      cy.get('[data-testid="network-summary-sync"]')
-        .should('contain.text', 'Syncing')
-        .and('be.disabled')
-        .and('have.attr', 'aria-busy', 'true');
-      cy.get('[data-testid="network-activity-totals"]')
-        .filter(':visible')
-        .should('not.contain.text', 'Nothing read yet');
-      cy.get('[data-testid="network-activity-rate"]')
-        .filter(':visible')
-        .invoke('text')
-        .should('match', /^\d[\d,.k]* items?\/s$/);
-      shootPanel(`panel-${name}-reading`);
-      closePanel();
-    });
+    // One read answers, as from a slow homeserver: the rate counts what it brought. The first read is shot on the
+    // desktop; the other widths shoot a sync asked for below, each held only as long as its own shots take
+    pulse();
+    shootReading(DESKTOP.name, 'First read');
 
     // Pause answers at once, on every width, and the feed says what holds its posts
     cy.viewport(DESKTOP.width, DESKTOP.height);
@@ -469,8 +466,21 @@ describe('local index: the monitor and the Network page', () => {
 
     openGate();
     logPhase('stream reads let through');
-    // Up to date: its own mark and the time of the last sync, still there, still a button
     monitorIn(/^upToDate$/, FIRST_SYNC_TIMEOUT);
+    [WIDE, PHONE].forEach(({ name, width, height }) => {
+      cy.viewport(width, height);
+      closeGate();
+      openPanel();
+      cy.get('[data-testid="network-summary-sync"]').click();
+      closePanel();
+      pulse();
+      shootReading(name, 'a sync was asked for');
+      openGate();
+      monitorIn(/^upToDate$/, FIRST_SYNC_TIMEOUT);
+    });
+
+    // Up to date: its own mark and the time of the last sync, still there, still a button
+    cy.viewport(DESKTOP.width, DESKTOP.height);
     cy.get('[data-testid="network-monitor-detail"]').filter(':visible').should('not.be.empty');
     cy.get('[data-testid="network-monitor-progress"]').should('not.exist');
     VIEWPORTS.forEach(({ name, width, height }) => {
@@ -558,7 +568,7 @@ describe('local index: the monitor and the Network page', () => {
       .should(($bar) => {
         expect(Number($bar.attr('aria-valuenow')), 'a sync held on its way').to.be.lessThan(100);
       });
-    step();
+    pulse();
     setChromeHidden(true);
     cy.get('#activity').screenshot('page-desktop-activity-reading');
     setChromeHidden(false);
