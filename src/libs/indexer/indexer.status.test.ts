@@ -86,7 +86,6 @@ describe('runtime status: progress', () => {
       stage: null,
       asked: false,
       again: false,
-      resumed: false,
       steps: [
         { done: 1, total: 1 },
         { done: 3, total: 3 },
@@ -393,7 +392,11 @@ describe('runtime diagnostics', () => {
     const diagnostics = runtime.diagnostics();
     expect(JSON.parse(JSON.stringify(diagnostics))).toEqual(diagnostics);
     expect(diagnostics.status).toMatchObject({ seed: 'alice', reader: 'this', lastError: null });
-    expect(diagnostics.formats).toEqual({ storeGeneration: expect.any(Number), savedFormat: expect.any(Number) });
+    expect(diagnostics.formats).toEqual({
+      storeGeneration: expect.any(Number),
+      tabProtocol: expect.any(Number),
+      savedFormat: expect.any(Number),
+    });
     expect(diagnostics.homeservers.map(({ homeserver }) => homeserver)).toEqual(['hs1', 'hs2']);
     expect(diagnostics.missing.map(({ user }) => user).sort()).toEqual(['carol', 'ghost']);
     expect(diagnostics.log).toEqual(runtime.log());

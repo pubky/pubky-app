@@ -8,11 +8,11 @@ export const runtimeStatusOf = (overrides: Partial<RuntimeStatus> = {}): Runtime
   reader: 'this',
   paused: false,
   held: false,
+  outdated: false,
   progress: {
     stage: null,
     asked: false,
     again: false,
-    resumed: false,
     steps: [
       { done: 1, total: 1 },
       { done: 2, total: 2 },

@@ -88,7 +88,7 @@ describe('runtime state', () => {
   });
 
   it.each<[string, RunState, boolean, ReturnType<typeof phaseOf>]>([
-    ['stopped', STOPPED, false, 'stopped'],
+    ['idle once stopped, nothing running', STOPPED, false, 'idle'],
     ['idle', crawling(), false, 'idle'],
     ['error after a failed crawl', crawling(), true, 'error'],
     ['syncing while a request runs', crawling({ request: true }), true, 'syncing'],

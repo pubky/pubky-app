@@ -4,7 +4,7 @@
 //
 // A run is stopped or started for a seed (`null` in visitor mode). A started run crawls only while it leads. Held, or
 // paused while its scope sync ends, it runs the requests someone waits for and starts nothing of its own; paused, it
-// steps down once that sync ends. While crawling, a start reads the saved index's `hot` first (`load`), and the crawls wait
+// steps down once that sync ends, or at once when another tab waits to read. While crawling, a start reads the saved index's `hot` first (`load`), and the crawls wait
 // for it (`awaitLoad`) until it lands or `loadWaitMs` passes; after that the next request and a scope sync run side by
 // side, and a fill runs beside both once nothing waits for the load. Deltas, packs and saves run in the saved index
 // driver, beside all of it.
@@ -79,9 +79,8 @@ export const canCrawl = (state: RunState): boolean => state.started && !state.pa
 /** A fill runs or is due. */
 export const fillAhead = (state: RunState): boolean => state.fill || state.fillDue;
 
-/** What a status says the run is doing; `failed` when the last crawl failed. */
-export function phaseOf(state: RunState, failed: boolean): 'stopped' | 'syncing' | 'error' | 'idle' {
-  if (!state.started) return 'stopped';
+/** What the run's report says it is doing; `failed` when the last crawl failed. A stopped run does nothing. */
+export function phaseOf(state: RunState, failed: boolean): 'syncing' | 'error' | 'idle' {
   // A load the crawls no longer wait for runs beside them as the packs do, and changes nothing until it lands.
   const busy = state.request || state.scope || state.fill || state.awaitLoad;
   if (busy || (canCrawl(state) && !state.held && fillAhead(state))) return 'syncing';

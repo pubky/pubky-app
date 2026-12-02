@@ -38,6 +38,8 @@ export type IndexEvent =
   | { kind: 'leader'; leading: boolean }
   /** This tab was held, reading only what someone waits for, or released. */
   | { kind: 'held'; held: boolean }
+  /** A tab of a newer build opened: this one stopped reading until it is reloaded. */
+  | { kind: 'outdated' }
   /** Stored scopes nothing serves any more were removed. */
   | { kind: 'evicted'; scopes: number }
   /** What was over the storage limit was removed, about `bytes`; the window starts at `keptFromMs` for it, if set. */

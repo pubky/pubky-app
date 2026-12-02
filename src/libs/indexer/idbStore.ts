@@ -140,6 +140,15 @@ const unpackEntry = <D>(path: string, stored: StoredEntry<D>): Entry<D> => unpac
 export const storeName = (prefix: string, account: string, generation = STORE_GENERATION): string =>
   `${prefix}${generation}-${account}`;
 
+/**
+ * Every name `account`'s store has had under `prefix`, this generation's among them: the one before generations were
+ * named, and each generation's. What deletes an account's index on the device deletes them all.
+ */
+export const storeNames = (prefix: string, account: string): string[] => [
+  `${prefix}${account}`,
+  ...Array.from({ length: STORE_GENERATION }, (_, i) => storeName(prefix, account, i + 1)),
+];
+
 export type IdbIndexStore<D> = IndexStore<D> &
   Required<Pick<IndexStore<D>, 'readMeta' | 'writeMeta'>> &
   BulkScopeReader<D> & {

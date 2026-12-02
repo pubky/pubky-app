@@ -238,6 +238,11 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
         })
         .catch(() => undefined);
     },
+    /** When the device last saved as the tab that read before this one knew it: the later of it and this tab's. */
+    adoptSavedAt(at: number | null): void {
+      if (at === null || (status.lastSavedAt !== null && status.lastSavedAt >= at)) return;
+      status = { ...status, lastSavedAt: at };
+    },
     status: (): SavedIndexStatus => ({ ...status, knownBytes: [...sizes.values()].reduce((sum, n) => sum + n, 0) }),
     /** This tab committed something since its last save. */
     touch(): void {

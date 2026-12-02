@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { type BrowserApis, createBrowserCoordination } from './browserCoordination';
 import { storeName } from './idbStore';
-import type { Coordination, CoordinationMessage } from './runtime.types';
+import { type Coordination, type CoordinationMessage, TAB_PROTOCOL } from './runtime.types';
 
 /** One browser's locks and channels, shared by the tabs that call `apis`. */
 function fakeBrowser() {
@@ -86,12 +86,14 @@ describe('createBrowserCoordination', () => {
     await coordination.runExclusive('lock', async () => {
       ran.push('task');
     });
-    const message: CoordinationMessage = { type: 'leader', seed: 'alice' };
+    const message: CoordinationMessage = { type: 'leader', seed: 'alice', protocol: TAB_PROTOCOL };
     coordination.post(message);
     const heard: CoordinationMessage[] = [];
     const unsubscribe = coordination.subscribe((received) => heard.push(received));
     deliver(message);
-    deliver({ type: 'other' });
+    deliver({ type: 'other', protocol: TAB_PROTOCOL });
+    // A tab of a build before the protocol, on the channel all the same.
+    deliver({ type: 'leader', seed: 'alice' });
     deliver('noise');
     deliver(null);
     unsubscribe();
@@ -99,7 +101,7 @@ describe('createBrowserCoordination', () => {
 
     expect(locked).toEqual(['pubky-indexer/lock']);
     expect(ran).toEqual(['task']);
-    expect(opened).toEqual(['pubky-indexer']);
+    expect(opened).toEqual(['pubky-indexer/tabs']);
     expect(posted).toEqual([message]);
     expect(heard).toEqual([message]);
   });
@@ -140,7 +142,7 @@ describe('createBrowserCoordination', () => {
     alice.subscribe((message) => heard.get('alice')?.push(message));
     aliceTab.subscribe((message) => heard.get('alice tab')?.push(message));
     bob.subscribe((message) => heard.get('bob')?.push(message));
-    const message: CoordinationMessage = { type: 'leader', seed: 'alice' };
+    const message: CoordinationMessage = { type: 'leader', seed: 'alice', protocol: TAB_PROTOCOL };
     alice.post(message);
 
     expect(heard).toEqual(
@@ -166,7 +168,7 @@ describe('createBrowserCoordination', () => {
           release = resolve;
         }),
     );
-    older.post({ type: 'leader', seed: 'alice' });
+    older.post({ type: 'leader', seed: 'alice', protocol: TAB_PROTOCOL });
 
     // The older build's tab holds its lock, and this one leads all the same; it heard nothing the older one said.
     let led = false;
@@ -198,7 +200,7 @@ describe('createBrowserCoordination', () => {
     if (coordination === null) throw new Error('expected coordination');
     const heard: CoordinationMessage[] = [];
     coordination.subscribe((message) => heard.push(message));
-    const synced: CoordinationMessage = { type: 'hello', seed: 'alice' };
+    const synced: CoordinationMessage = { type: 'hello', seed: 'alice', protocol: TAB_PROTOCOL };
 
     deliver(synced);
     coordination.close();

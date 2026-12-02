@@ -638,22 +638,79 @@ describe('the files of a read in the status', () => {
     runtime.stop();
   });
 
-  it('names a sync that a resume brings back after a pause stopped it', async () => {
-    const { time, runtime, network } = world();
+  /** Ten tags of bob's, more than a homeserver fetches at once: a fill that stops leaves some never asked. */
+  const moreTags = (network: FakeNetwork) => {
+    for (let i = 3; i <= 10; i += 1) network.putJson('bob', `${TAGS}t${i}`, { text: `t${i}` });
+  };
+
+  it('lets the count go once another tab fetched the files a stopped fill had listed', async () => {
+    const tabs = createTabs();
+    const { network, tags, open, time, runtime, runtimeOn } = world(tabs.join());
+    moreTags(network);
+    const second = runtimeOn(tabs.join());
+    tags.hold = true;
+    runtime.start('alice');
+    second.start('alice');
+    await time.advance(REPORT_MS);
+    expect(runtime.status().progress.files).toEqual({ done: 0, total: 10 });
+
+    // The first tab goes to the background with the files untried; the second fetches them all.
+    runtime.pause();
+    await settle();
+    expect(second.status().reader).toBe('this');
+    open();
+    await time.advance(REPORT_MS);
+    second.pause();
+    runtime.resume();
+    await time.advance(REPORT_MS);
+    expect(runtime.status().reader).toBe('this');
+    const { files } = runtime.status().progress;
+    expect(files.done).toBe(files.total);
+    await time.advance(MINUTE_MS + REPORT_MS);
+    expect(indexState({ ...runtime.status(), answering: true }, { online: true })).toBe('upToDate');
+    for (const tab of [runtime, second]) tab.stop();
+  });
+
+  it('takes the files a stopped fill never asked out of the count, and counts what the store lists after', async () => {
+    const { tags, open, network, time, runtime } = world();
+    moreTags(network);
+    tags.hold = true;
     runtime.start('alice');
     await time.advance(REPORT_MS);
-    const resumed: boolean[] = [];
-    runtime.onStatus(({ progress }) => {
-      if (progress.stage === 'users') resumed.push(progress.resumed);
-    });
-    network.putJson('bob', postPath(DAY_MS / 2), { text: 'new' });
-    const asked = runtime.refresh().catch(() => undefined);
+    expect(runtime.status().progress.files).toEqual({ done: 0, total: 10 });
+
+    // Held, the fill stops: what it was fetching counts as tried, what it never asked leaves the count.
     runtime.hold(true);
-    await asked;
+    await settle();
+    const stopped = runtime.status().progress.files;
+    expect(stopped.done).toBe(stopped.total);
+
+    // alice unfollows bob; the sync after the hold forgets his tags, and no count waits for them.
+    network.del('alice', `${FOLLOWS}bob`);
+    open();
     runtime.hold(false);
+    await runtime.refresh();
     await time.advance(REPORT_MS);
-    expect(resumed).toContain(true);
+    const { files } = runtime.status().progress;
+    expect(files.done).toBe(files.total);
     expect(indexState({ ...runtime.status(), answering: true }, { online: true })).toBe('upToDate');
+    runtime.stop();
+  });
+
+  it('counts a file that answers 404 for good as tried, and says partial rather than reading again', async () => {
+    const { network, time, runtime } = world();
+    network.overrideFile('bob', `${TAGS}t1`, null);
+    const states: string[] = [];
+    runtime.onStatus((status) => states.push(indexState({ ...status, answering: true }, { online: true })));
+    runtime.start('alice');
+    await time.advance(REPORT_MS);
+    expect(indexState({ ...runtime.status(), answering: true }, { online: true })).toBe('partial');
+
+    // Syncs and the file's retries come and go: none of them reads as work a person waits on.
+    states.length = 0;
+    await time.advance(10 * MINUTE_MS);
+    expect(runtime.log().filter(({ kind }) => kind === 'sync.ended').length).toBeGreaterThan(5);
+    expect(states).not.toContain('reading');
     runtime.stop();
   });
 });

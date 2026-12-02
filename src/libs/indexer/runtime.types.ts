@@ -69,8 +69,17 @@ export type CrawlRequest =
   | { kind: 'leaf'; leaf: LeafRequest }
   | { kind: 'backfill'; author: string; group: string; pages: number };
 
-/** What runtimes of one store tell each other. */
-export type CoordinationMessage =
+/**
+ * The version of what tabs tell each other and of the lock they share, apart from the store's rows: a change of a message
+ * bumps it and costs no device a read of its network. A tab that hears a newer one stops reading and asks for a reload.
+ */
+export const TAB_PROTOCOL = 1;
+
+/** What runtimes of one store tell each other, each with the `TAB_PROTOCOL` of its sender. */
+export type CoordinationMessage = CoordinationBody & { protocol: number };
+
+/** A message between tabs, before the sender's protocol is put on it. */
+export type CoordinationBody =
   /** The sender committed this to the shared store. */
   | { type: 'changed'; change: StoreChange }
   /** The sender now crawls for the seed; requests still unanswered go to it. */
@@ -81,13 +90,20 @@ export type CoordinationMessage =
   /** Asks the crawling tab of the seed for a whole `reading`, sent by a tab that starts without the lock. */
   | { type: 'hello'; seed: string }
   /**
+   * Whether the sending tab waits for the lock to read: sent as it starts or stops waiting, and again to a tab that
+   * joins or starts to read. A reading tab in the background hands the lock on at once while one waits.
+   */
+  | { type: 'waiting'; seed: string; tab: string; waiting: boolean }
+  /**
    * What the crawling tab knows (`report`) and the seconds of activity since its last report, the second under way
    * included, with its totals since `since`: whole in answer to `hello` and as it starts to read, then at most once a
-   * second while anything changes; `reading` false once it stepped down.
+   * second while anything changes; `reading` false once it stepped down, and again as it lets the lock go. `epoch` rises
+   * with each tab that starts to read, so a report of a reader before it never overwrites a later one.
    */
   | {
       type: 'reading';
       seed: string;
+      epoch: number;
       reading: boolean;
       report: ReaderReportJson;
       samples: ActivitySample[];
@@ -140,16 +156,14 @@ export interface Progress {
   asked: boolean;
   /** The scope sync running reads everything a second time, as a homeserver changed under its first pass. */
   again: boolean;
-  /**
-   * The scope sync running starts again one a hold stopped: it reads on from what is stored, where what the stopped
-   * one committed costs a request per batch.
-   */
-  resumed: boolean;
   /** The steps the scope sync reached, the seed's first, each its users read of those it holds; the last sync's after. */
   steps: Count[];
   /** The steps a sync reads at most: the seed's, then one per hop of reach. */
   reach: number;
-  /** Share of the running pass of the scope sync done, 0 to 1, `null` while none runs. */
+  /**
+   * Share of the running pass of the scope sync done, 0 to 1, `null` while none runs and until it reached someone left
+   * to read: who a sync since the last one ended brought current, in any tab, counts read from the start.
+   */
   share: number | null;
   files: Count;
 }
@@ -171,6 +185,8 @@ export interface RuntimeStatus {
   paused: boolean;
   /** `hold(true)` was called and `hold(false)` not since: this tab reads only what someone waits for. */
   held: boolean;
+  /** A tab of a newer `TAB_PROTOCOL` opened: this one stopped and reads nothing until it is reloaded. */
+  outdated: boolean;
   progress: Progress;
   /** The last scope sync reached no homeserver and no resolver. */
   networkUnreachable: boolean;
@@ -230,13 +246,19 @@ export interface RuntimeStatus {
 }
 
 /** The fields of the status that are this tab's own, whoever reads. */
-type OwnStatusField = 'seed' | 'reader' | 'paused' | 'held' | 'windowDays' | 'missingUsers';
+type OwnStatusField = 'state' | 'seed' | 'reader' | 'paused' | 'held' | 'outdated' | 'windowDays' | 'missingUsers';
 
 /**
  * What the reading tab knows, the one record every tab of the store shows: the status less each tab's own fields, with
- * the users nothing could be read of. The reading tab builds it from its run; the others take it whole.
+ * the users nothing could be read of and what it knows of each homeserver. Its state is never `stopped`: a reader that
+ * stops is one nobody reads after. The reading tab builds it from its run; the others take it whole, and a tab that
+ * starts to read takes it in.
  */
-export type ReaderReport = Omit<RuntimeStatus, OwnStatusField> & { missing: MissingUser[] };
+export type ReaderReport = Omit<RuntimeStatus, OwnStatusField> & {
+  state: Exclude<RuntimeState, 'stopped'>;
+  missing: MissingUser[];
+  homeservers: HomeserverFacts[];
+};
 
 /** An error as a message between tabs carries it: its name decides how it reads, as a refused storage does. */
 export interface ErrorJson {
@@ -259,8 +281,8 @@ export type RuntimeStatusJson = Omit<RuntimeStatus, 'lastError' | 'savedIndex'> 
 /** Everything a bug report needs from this tab, JSON-serializable: no key, sealer or token is in it. */
 export interface RuntimeDiagnostics {
   at: number;
-  /** The store generation and the saved index's format version this build reads and writes. */
-  formats: { storeGeneration: number; savedFormat: number };
+  /** The store generation, the tabs' protocol and the saved index's format version this build reads and writes. */
+  formats: { storeGeneration: number; tabProtocol: number; savedFormat: number };
   status: RuntimeStatusJson;
   activity: Activity;
   homeservers: HomeserverFacts[];
@@ -339,7 +361,7 @@ export interface IndexerRuntime {
   onChange(listener: (change: StoreChange) => void): () => void;
   status(): RuntimeStatus;
   onStatus(listener: (status: RuntimeStatus) => void): () => void;
-  /** What this tab's crawls learned of each homeserver this session. */
+  /** What the reading tab knows of each homeserver, as `missing`: this tab's own while it reads. */
   homeservers(): HomeserverFacts[];
   /** The users of the last scope sync nothing could be read of, with why, as the status reports them. */
   missing(): MissingUser[];

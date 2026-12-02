@@ -711,6 +711,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
         state = next;
         current = view;
         currentMemberships = memberships;
+        const recovered = viewError !== null;
         viewError = null;
         // Settled only when nothing arrived since the build began: what did is in the view built next.
         viewSettled = runtimeSettled && completion === completions;
@@ -718,7 +719,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
           answering = true;
           markReady();
           emitStatus();
-        }
+        } else if (recovered) emitStatus();
         if (viewSettled) markSynced();
         if (changed.size > 0) {
           const change: SocialChange = { authors: [...changed], membersChanged, kinds };
@@ -728,6 +729,8 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
         pendingActivity = pendingActivity || activity;
         viewError = asError(error);
         if (error instanceof ViewMismatchError) mismatch = error;
+        // The view's state is its own: a tab learns it failed now, not at the runtime's next change.
+        emitStatus();
       } finally {
         endBuild(number);
       }

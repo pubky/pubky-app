@@ -11,6 +11,7 @@ const MESSAGE_TYPES = new Set<string>(
     request: true,
     settled: true,
     hello: true,
+    waiting: true,
     reading: true,
   } satisfies Record<CoordinationMessage['type'], true>),
 );
@@ -57,19 +58,22 @@ const isMessage = (data: unknown): data is CoordinationMessage =>
   data !== null &&
   'type' in data &&
   typeof data.type === 'string' &&
-  MESSAGE_TYPES.has(data.type);
+  MESSAGE_TYPES.has(data.type) &&
+  'protocol' in data &&
+  typeof data.protocol === 'number';
 
 /**
  * Coordination between the tabs of one origin that share `name`, `null` where the browser cannot provide it. The
  * name scopes both the locks and the channel, so pass one per store, such as its database name: tabs of two
- * accounts under one name would hear each other's changes.
+ * accounts under one name would hear each other's changes. Tabs of every protocol share them, so a tab hears one of a
+ * newer build (`TAB_PROTOCOL`); the channel is not the bare name, which builds without a protocol use.
  */
 export function createBrowserCoordination(
   apis: BrowserApis | null = browserApis(),
   name = DEFAULT_NAME,
 ): BrowserCoordination | null {
   if (apis === null) return null;
-  const channel = apis.openChannel(name);
+  const channel = apis.openChannel(`${name}/tabs`);
   const listeners = new Set<(message: CoordinationMessage) => void>();
   channel.listen((data) => {
     if (!isMessage(data)) return;

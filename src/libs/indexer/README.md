@@ -87,9 +87,12 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 ## Pieces
 
 - `merge.ts`, `run.ts`, `coverage.ts`, `cursor.ts`: the merge. `store*.ts`, `memoryStore.ts`, `idbStore.ts`: stores.
-  An IndexedDB store's rows and the tabs' messages have a generation, part of every name `storeName` gives: builds of
-  two generations share no database, lock or channel, and a change of either, or of what a row means, is a new
-  generation. A database deleted or upgraded under a tab fails every later call of its store, never reopened empty.
+  An IndexedDB store's rows have a generation, part of every name `storeName` gives: builds of two generations share
+  no database, lock or channel, and a change of the rows, or of what a row means, is a new generation; `storeNames`
+  gives every name an account's store has had, for what deletes it. The tabs' messages and lock have a protocol of
+  their own (`TAB_PROTOCOL`): a change of a message bumps it and reads nothing again, and a tab that hears a newer one
+  stops for good (`outdated`) rather than read beside it. A database deleted or upgraded under a tab fails every later
+  call of its store, never reopened empty.
   Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable files, homeserver
   states, members, each condition it was made on checked inside it. Each commit that changes a scope stamps it, and each
   entry it writes, higher than any before. An IndexedDB store keeps the files to fetch as an index of its own.
@@ -112,36 +115,46 @@ files', stores records without their files, beside the crawls, and fetches what 
 tried again after the next crawl, one `absent` after a minute, doubling up to 30 min, and an `unusable` one never again.
 The scope sync repeats 60 s after the last one of the store ends, whichever tab ran it. A save writes this tab's delta
 after a scope sync (at most once per `saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold.
-Pause stops the fill, lets a running scope sync end, however long a first read takes, while the tab still answers every
-tab's requests, and starts nothing else of its own; then it hands the lock on once a request someone waits for ends,
-unless the tab reads again first. Stop aborts all of the run and lets the lock go at once: no commit of it starts after
-its owner closes the store, and one under way checks inside it what it was made on, as every commit does. `hold` stops
-the running scope sync and fill, settles every scope sync asked of the tab with `IndexerAbortedError`, and then runs only
-what someone waits for; released, the sync it stopped runs again.
+A scope sync reads only who no sync since the store's last one ended brought current, in any tab, as the store's meta
+records them, each user's full groups and windowed groups apart: a sync stopped by a hold, a pause, a reload or a tab
+that takes over goes on from there, counting them read from its start. Pause stops the fill and starts nothing of the
+tab's own; a running scope sync ends first, however long a first read takes, while the tab still answers every tab's
+requests, unless another tab says it waits for the lock: then the sync stops at once, its waiters wait for the next
+reader's, and that tab goes on from it. The lock goes once a request someone waits for ends, unless the tab reads again
+first. Stop aborts all of the run and lets the lock go at once: no commit of it starts after its owner closes the store,
+and one under way checks inside it what it was made on, as every commit does. `hold` stops the running scope sync and
+fill, settles every scope sync asked of the tab with `IndexerAbortedError`, and then runs only what someone waits for;
+released, the sync it stopped goes on.
 
 The status tells work from what is missing, and every tab shows the same: the reading tab's report (`ReaderReport`),
-which it sends whole to a tab that joins and as it starts to read, then within 1 s of each change. A tab that starts to
-read takes on what the reader before it knew of a newer scope sync than its own, until its own next one ends; with
-nobody reading, a tab shows what it last knew with no work running. Work: `state` is `syncing` while a crawl or fill
+which it sends whole to a tab that joins and as it starts to read, then within 1 s of each change, and once more as it
+lets the lock go. Each reading has an epoch higher than any its tab heard of, so a late report of an earlier reader never
+overwrites a later one, and the activity of two readers is never added together. A tab that starts to read takes in the
+report of the reader before it whole: what it knew of its last scope sync, who it missed, its counters and its
+homeservers stand until this tab's own next scope sync ends, and the saved copy's time stays the later one. A report's
+state is never `stopped`; with nobody reading, a tab shows what it last knew with no work running. Work: `state` is `syncing` while a crawl or fill
 runs or is due, `firstSyncPending` until the first scope sync settles, `bodiesPending` while a fill runs or is due; each
 ends. `progress` says how far: a scope sync by step, the seed's then one per hop, each counted against the users it
 holds and never more, and a `share` of the sync that never goes down within a pass, the steps a sync reads at most
 (`reach`) weighing alike; a sync whose homeserver was restored or renamed under it reads everything again, a second
 pass of its own (`again`) counted from zero, and a sync stopped before its end never counts the steps it did not reach.
-A step's people count as read once their graph and window are, a batch at a time, and the share moves as their shared
-stream reads back toward the window start. `files` counts each file the fills listed and tried, and goes on across
-syncs until every one was tried. `resumed` marks a sync that starts again one a hold stopped, and `syncedBefore` a store
-some sync ended on before this run: until one did, the first sync reads the network for the device, saved copy or not.
+A step's people count as read once their graph and window are, a batch at a time, those a sync since the last one
+ended brought current from the step's start, and the share moves as their shared stream reads back toward the window
+start; it is `null` until the pass reaches a step with someone left to read, so a sync that goes on from another never
+shows less than it brought. `files` counts the files tried since the scope sync started, and of the total the ones a
+running fill queued from the store and has not tried: a fill that stops takes those out, and a file that answered 404
+before counts nothing when asked again. `syncedBefore` marks a store some sync ended on before this run: until one did,
+the first sync reads the network for the device, saved copy or not.
 `reader` says who reads (`this` tab, another `tab`, `none` while the lock passes), `storage` what a limit keeps.
 Missing: a homeserver the last scope sync could not read (`failedHomeservers`), a user it could not resolve
 (`unresolvedUsers`, with `missing` naming each and why; `retry` reads them again), a homeserver whose files the last fill
 could not get (`bodiesFailing`), a last scope sync that threw (`syncFailed`) or reached no homeserver and no resolver
 (`networkUnreachable`). `whenSynced` resolves once the first scope sync and its fill were tried. An answer's `complete` is
 true only with no work ahead and nothing missing, staying false for good while a homeserver never answers or a key has
-no packet. The saved copy's `lastSavedAt` is the device's, kept in the store. A tab keeps what it learned this session
-of homeservers (`homeservers`), its last 500 events (`log`), and the reading tab's requests, events, files and bytes per
-second over 5 min, the second under way included, with totals since that tab started and the requests out now
-(`activity`); `diagnostics` is all of it as JSON.
+no packet. The saved copy's `lastSavedAt` is the device's, kept in the store. The reading tab's report carries what it
+learned of each homeserver (`homeservers`); a tab keeps its own last 500 events (`log`), and shows the reading tab's
+requests, events, files and bytes per second over 5 min, the second under way included, with totals since that tab
+started and the requests out now (`activity`); `diagnostics` is all of it as JSON.
 
 ## Public API
 
@@ -151,15 +164,15 @@ second over 5 min, the second under way included, with totals since that tab sta
   with `start(seed | null)`, `stop`, `pause`, `resume`, `hold`, `refresh(users?)`, `retry(users)`, `ensureUser`,
   `ensureLeaf(leaf, kind?, at?)`, `backfill(author, group, pages, { force? })`, `setExcluded`, `onChange`, `status`,
   `onStatus`, `homeservers`, `missing`, `activity`, `log`, `onLog`, `diagnostics`; `indexState(status, { online })`
-  over a `ViewedStatus`, `isReading`, `isFirstRead` (a first sync with no earlier one nor saved copy runs), `tagsMayGrow`
+  over a `ViewedStatus` (`outdated` once a tab of a newer protocol opened), `isReading`, `isFirstRead` (a first sync with no earlier one nor saved copy runs), `tagsMayGrow`
   (or a fill is due).
 - `createIdbStore(name, options?)`, `createMemoryStore(options?)`: stores, given the domain's `groups` and `needsFile`;
-  `storeName(prefix, account)`: an account's store name; `createBrowserCoordination(apis, name)`, `browserApis()`: tabs;
+  `storeName(prefix, account)`: an account's store name, `storeNames(prefix, account)` every one it has had; `createBrowserCoordination(apis, name)`, `browserApis()`: tabs;
   `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256, off unless passed.
 - Errors: `IndexerError` and `InvalidIndexInputError`, `HomeserverUnreachableError` and its `StorageRefusedError`,
   `RateLimitedError`, `IndexerAbortedError`, `IndexerNotStartedError`, `IndexFileLockedError`, `IndexFileLockLostError`.
 - `deleteSavedIndex`: deletes the saved folder under the lock on `hot`. Types in `index.ts`. For tools: `createCrawler`,
-  `createSavedIndex`, `decodeIndexFile`, `folderOf`, `hotPath`, `STORE_GENERATION`, `INDEX_FILE_VERSION`.
+  `createSavedIndex`, `decodeIndexFile`, `folderOf`, `hotPath`, `STORE_GENERATION`, `TAB_PROTOCOL`, `INDEX_FILE_VERSION`.
 
 `@/libs/indexer/social`: `createSocialIndexer` (`SocialIndexer`: the runtime's calls except `ensureLeaf`, plus `view`,
 `request` for a nexus `/v1` request answered locally, rankings and post text search over the network included
@@ -265,3 +278,9 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
 - A follow only another device's saved file holds stays out of this device's loads and folds until a sync reads it.
 - A scope a crawl commits between an eviction's read of the store and its commit stays until the next eviction.
 - Between scope syncs, saved files a load or fold takes in can bring back what the limit cut; the next sync cuts it.
+- A sync that goes on after a long break, as a tab closed halfway and opened the next day, counts as current whom it read
+  before the break; the sync after it reads them again.
+- A read under way moves the share as it goes back; a sync that goes on from it counts that user from zero until its own
+  read gets as far, so its bar can start a sliver below the stopped one's.
+- A tab says it waits for the lock in a message: one closed without a word still counts as waiting, and a reader that
+  goes to the background then stops its sync for nobody, as it would for a tab that waits.

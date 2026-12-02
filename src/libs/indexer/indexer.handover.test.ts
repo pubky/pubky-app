@@ -1,15 +1,15 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { DAY_MS, FOLLOWS, NOW, type Post, postPath, testDomain } from './crawler.fixtures';
-import { FakeNetwork, isMarkCheck } from './fakeNetwork';
+import { isMarkCheck } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
 import { IndexerAbortedError } from './indexer.errors';
 import { indexState } from './indexState';
 import { createMemoryStore } from './memoryStore';
-import { createTabs, fakeTime, settle, tracked, type TrackedRead } from './runtime.fixtures';
+import { createTabs, fakeTime, GatedNetwork, settle, tracked, type TrackedRead } from './runtime.fixtures';
 import type { Coordination, RuntimeOptions } from './runtime.types';
 import type { IndexStore } from './store.types';
-import type { IndexerTransport, ReadEventsRequest } from './transport.types';
+import type { IndexerTransport } from './transport.types';
 
 const REPORT = 1000;
 const INTERVAL = 60 * 1000;
@@ -26,44 +26,6 @@ function outcome(promise: Promise<unknown>): { value: unknown } {
     },
   );
   return seen;
-}
-
-/** Holds the next stream read naming a user until it is let through, or until its signal fires, as a fetch does. */
-class GatedNetwork extends FakeNetwork {
-  private held: string | null = null;
-  private release: (() => void) | null = null;
-
-  hold(user: string): void {
-    this.held = user;
-  }
-
-  get holding(): boolean {
-    return this.release !== null;
-  }
-
-  letThrough(): void {
-    const release = this.release;
-    this.release = null;
-    release?.();
-  }
-
-  override async readEvents(request: ReadEventsRequest) {
-    if (this.held !== null && request.users.some(({ user }) => user === this.held)) {
-      this.held = null;
-      await new Promise<void>((resolve, reject) => {
-        this.release = resolve;
-        request.signal?.addEventListener(
-          'abort',
-          () => {
-            this.release = null;
-            reject(new Error('read aborted'));
-          },
-          { once: true },
-        );
-      });
-    }
-    return super.readEvents(request);
-  }
 }
 
 /** alice follows bob; carol is outside her scope. Everyone but alice posted once. */
@@ -174,7 +136,7 @@ describe('handing the lock on', () => {
     after.runtime.stop();
   });
 
-  it('ends its scope sync before handing over when the reading tab is hidden, answering the other tab meanwhile', async () => {
+  it('hands the lock on at once when hidden while another tab waits, the next tab going on from the stopped sync', async () => {
     const w = world();
     const tabs = createTabs();
     const first = tabOf(w, tabs.join());
@@ -186,46 +148,46 @@ describe('handing the lock on', () => {
     expect(w.network.holding).toBe(true);
     expect(second.runtime.status().reader).toBe('tab');
 
+    // The visible tab reads now: the hidden one stops its sync rather than keeping the lock through it.
     first.runtime.pause();
     await settle();
-    // The held read is waited for, never aborted: the first tab still reads, for both.
-    expect(w.network.holding).toBe(true);
-    expect(second.runtime.status().reader).toBe('tab');
-    await second.runtime.ensureUser('carol');
-    expect(first.state.reads.some(({ users }) => users.includes('carol'))).toBe(true);
-    expect(second.state.reads).toEqual([]);
-
-    w.network.letThrough();
-    await w.time.advance(REPORT);
+    expect(w.network.holding).toBe(false);
     expect(second.runtime.status().reader).toBe('this');
     expect(first.runtime.status().reader).toBe('tab');
-    // The sync it ended is the store's last: the second tab does not read it all again.
+    await second.runtime.ensureUser('carol');
+    expect(second.state.reads.some(({ users }) => users.includes('carol'))).toBe(true);
+
+    await w.time.advance(REPORT);
+    // alice was read by the first tab's sync: the second reads bob alone, and that sync ends the first read.
     expect(scopeSyncs(first.state.reads)).toBe(1);
     expect(scopeSyncs(second.state.reads)).toBe(0);
-    expect(second.runtime.status()).toMatchObject({ firstSyncPending: false });
+    expect(second.state.reads.some(({ users }) => users.includes('bob'))).toBe(true);
+    expect(second.runtime.status().firstSyncPending).toBe(false);
+    expect(second.runtime.status().lastSyncAt).not.toBeNull();
     for (const tab of [first, second]) tab.runtime.stop();
   });
 
-  it('settles a sync asked of a reading tab hidden meanwhile once that sync ends, there', async () => {
+  it('passes a sync asked of a reading tab hidden meanwhile on to the tab that reads next', async () => {
     const w = world();
     const tabs = createTabs();
     const first = tabOf(w, tabs.join());
     const second = tabOf(w, tabs.join());
     first.runtime.start('alice');
     second.runtime.start('alice');
-    await settle();
+    await w.time.advance(REPORT);
+    expect(scopeSyncs(first.state.reads)).toBe(1);
     w.network.hold('bob');
-    const asked = first.runtime.refresh();
+    const asked = outcome(first.runtime.refresh());
     await settle();
     expect(w.network.holding).toBe(true);
 
     first.runtime.pause();
-    await settle();
-    w.network.letThrough();
-    await asked;
-    expect(scopeSyncs(first.state.reads)).toBe(2);
     await w.time.advance(REPORT);
     expect(second.runtime.status().reader).toBe('this');
+    expect(asked.value).toBe('resolved');
+    // Held at its restore check, the first tab's sync read nothing of alice: the second read her.
+    expect(scopeSyncs(first.state.reads)).toBe(1);
+    expect(scopeSyncs(second.state.reads)).toBe(1);
     for (const tab of [first, second]) tab.runtime.stop();
   });
 });
@@ -656,8 +618,9 @@ describe('a tab hidden while it reads', () => {
     await w.time.advance(5 * REPORT);
 
     expect(scopeSyncs(tab.state.reads)).toBe(1);
-    const running = shares.slice(0, shares.lastIndexOf(null) === -1 ? shares.length : shares.indexOf(null, 1));
-    const read = running.filter((share): share is number => share !== null);
+    const from = shares.findIndex((share) => share !== null);
+    const to = shares.indexOf(null, from);
+    const read = shares.slice(from, to === -1 ? shares.length : to).filter((share): share is number => share !== null);
     expect(read).toEqual([...read].sort((a, b) => a - b));
     expect(read[read.length - 1]).toBe(1);
     expect(tab.runtime.status()).toMatchObject({ reader: 'this', firstSyncPending: false });

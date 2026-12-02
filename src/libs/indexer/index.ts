@@ -7,7 +7,7 @@ export { createCrawler } from './crawler';
 export type { HomeserverFacts, MissingReason, MissingUser } from './crawler.facts';
 export type { Count, Crawler, CrawlerOptions, StorageUse, StoreChange } from './crawler.types';
 export type { Domain } from './domain.types';
-export { createIdbStore, type IdbIndexStore, storeName } from './idbStore';
+export { createIdbStore, type IdbIndexStore, storeName, storeNames } from './idbStore';
 export { createIndexerRuntime } from './indexer';
 export {
   HomeserverUnreachableError,
@@ -50,6 +50,7 @@ export type {
   RuntimeStatusJson,
   SavedIndexStatus,
 } from './runtime.types';
+export { TAB_PROTOCOL } from './runtime.types';
 export { createSavedIndex } from './savedIndex';
 export { deleteSavedIndex, folderOf, hotPath } from './savedIndex.layout';
 export { STORE_GENERATION } from './store.helpers';

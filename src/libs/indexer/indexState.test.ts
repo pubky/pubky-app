@@ -16,11 +16,11 @@ const idle: ViewedStatus = {
   reader: 'this',
   paused: false,
   held: false,
+  outdated: false,
   progress: {
     stage: null,
     asked: false,
     again: false,
-    resumed: false,
     steps: [
       { done: 1, total: 1 },
       { done: 4, total: 4 },
@@ -96,6 +96,7 @@ const CASES: Array<[name: string, patch: Partial<ViewedStatus>, online: boolean,
   ['the lock passes between tabs', { reader: 'none' }, true, 'upToDate'],
   ['held by the user, in a tab another reads for', { reader: 'tab', held: true }, true, 'paused'],
   ['stopped', { state: 'stopped' }, true, 'paused'],
+  ['a newer build opened in another tab, offline too', { state: 'stopped', outdated: true }, false, 'outdated'],
   [
     'a first sync before its view answers',
     { ...first, answering: false, progress: scope({ done: 0, total: 1 }) },
@@ -112,26 +113,34 @@ const CASES: Array<[name: string, patch: Partial<ViewedStatus>, online: boolean,
   ['a sync someone asked for', { state: 'syncing', progress: scope({ done: 1, total: 40 }, true) }, true, 'reading'],
   [
     'a fill with files left',
-    { state: 'syncing', progress: { ...idle.progress, stage: 'files', files: { done: 2, total: 9 } } },
+    {
+      state: 'syncing',
+      bodiesPending: true,
+      progress: { ...idle.progress, stage: 'files', files: { done: 2, total: 9 } },
+    },
     true,
     'reading',
   ],
   ['a sync the interval brought', { state: 'syncing', progress: scope({ done: 1, total: 40 }) }, true, 'upToDate'],
   [
     'a sync the interval brought while a fill still has files to fetch',
-    { state: 'syncing', progress: { ...scope({ done: 1, total: 40 }), files: { done: 19, total: 161 } } },
+    {
+      state: 'syncing',
+      bodiesPending: true,
+      progress: { ...scope({ done: 1, total: 40 }), files: { done: 19, total: 161 } },
+    },
     true,
     'reading',
+  ],
+  [
+    'a sync the interval brought after a fill stopped short of its files',
+    { state: 'syncing', progress: { ...scope({ done: 1, total: 40 }), files: { done: 10, total: 100 } } },
+    true,
+    'upToDate',
   ],
   [
     'a first sync on this device over a saved copy it loaded',
     { state: 'syncing', firstSyncPending: true, syncedBefore: false, asOf: 5, progress: scope({ done: 1, total: 40 }) },
-    true,
-    'reading',
-  ],
-  [
-    'a sync a resume brought back',
-    { state: 'syncing', progress: { ...scope({ done: 1, total: 40 }), resumed: true } },
     true,
     'reading',
   ],
@@ -170,6 +179,7 @@ describe('indexState', () => {
     const filling = (done: number) => ({
       ...idle,
       state: 'syncing' as const,
+      bodiesPending: true,
       progress: { ...idle.progress, stage: 'files' as const, files: { done, total: 4 } },
     });
     expect(isReading(filling(3))).toBe(true);
