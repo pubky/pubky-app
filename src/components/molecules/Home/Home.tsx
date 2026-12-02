@@ -10,6 +10,7 @@ import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
 import { getPubkyProtocolLink } from '@/config/externalLinks';
 import { LEGAL_ENTITY_NAME } from '@/config/legal';
+import { getPassportUrl } from '@/config/network';
 import { useJoinRoute } from '@/hooks/useJoinRoute/useJoinRoute';
 import { usePassportAuth } from '@/hooks/usePassportAuth/usePassportAuth';
 import { usePassportEligibility } from '@/hooks/usePassportEligibility/usePassportEligibility';
@@ -56,6 +57,29 @@ export const HomeActions = () => {
   );
 };
 
+/**
+ * The Pubky Passport terms sentence of the landing legal line, linking Passport's own Terms of Service and
+ * Privacy Policy on the configured Passport origin. Renders nothing when no Passport is configured, because
+ * then there is no Google sign-in on this deploy.
+ */
+export const PassportTermsNotice = () => {
+  const passportUrl = getPassportUrl();
+  if (!passportUrl) return null;
+  return (
+    <>
+      {'By using Google sign in, you agree to the Pubky Passport '}
+      <Link href={new URL('/terms-of-service', passportUrl).toString()} target="_blank">
+        {'Terms of Service'}
+      </Link>
+      {', '}
+      <Link href={new URL('/privacy-policy', passportUrl).toString()} target="_blank">
+        {'Privacy Policy'}
+      </Link>
+      {'. '}
+    </>
+  );
+};
+
 export const HomeFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => {
   return (
     <Container className={cn('flex-1 flex-col items-start justify-end gap-1', className)} {...props}>
@@ -64,7 +88,8 @@ export const HomeFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDiv
         {'Pubky'}
         {' account, you agree to the'} <Link href={LEGAL_ROUTES.TERMS_OF_USE}>{'Terms of Service'}</Link>,{' '}
         <Link href={LEGAL_ROUTES.PRIVACY_POLICY}>{'Privacy Policy'}</Link>
-        {', and confirm you are'} <DialogAge /> {'Pubky is powered by '}
+        {', and confirm you are'} <DialogAge /> <PassportTermsNotice />
+        {'Pubky is powered by '}
         <Link href={getPubkyProtocolLink()} target="_blank" className="font-semibold">
           {'Pubky Protocol'}
         </Link>
