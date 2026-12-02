@@ -1416,6 +1416,23 @@ describe('Visual layout variants', () => {
       expect(note).toHaveTextContent('This view is not available in this version.');
     });
 
+    it('says where a custom feed ends, as Home does', () => {
+      setSources('local');
+      useAuthStore.setState({ currentUserPubky: asOpaque<Pubky>('viewer-pubky') });
+      mockUseStreamPagination.mockReturnValue({ ...defaultPaginationResult, hasMore: false });
+      mockIndexStatus.current = pendingStatus(true);
+
+      render(
+        <TimelineFeedWithStream
+          streamId={PostStreamTypes.TIMELINE_ALL_ALL}
+          variant={TIMELINE_FEED_VARIANT.CUSTOM}
+          tagsLayout="inline"
+        />,
+      );
+
+      expect(screen.getByTestId('network-feed-end')).toHaveTextContent('More posts arrive as your network is read');
+    });
+
     it('says the network is being read on an empty Home during the first sync, and loads it again once done', () => {
       setSources('local');
       useAuthStore.setState({ currentUserPubky: asOpaque<Pubky>('viewer-pubky') });

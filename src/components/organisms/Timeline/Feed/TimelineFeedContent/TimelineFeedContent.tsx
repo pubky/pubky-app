@@ -63,6 +63,12 @@ const NETWORK_FEED_VARIANTS: ReadonlySet<TimelineFeedProps['variant']> = new Set
   TIMELINE_FEED_VARIANT.SEARCH,
 ]);
 
+/** Feeds over the network, whose end says where the network's history stands. */
+const NETWORK_END_VARIANTS: ReadonlySet<TimelineFeedProps['variant']> = new Set([
+  TIMELINE_FEED_VARIANT.HOME,
+  TIMELINE_FEED_VARIANT.CUSTOM,
+]);
+
 // A spec-max collection needs ceil(100 / 50) = 2 eager pages after the
 // initial load; +1 round of headroom for a trailing empty/filtered page.
 const COLLECTION_EAGER_LOAD_MAX_ROUNDS = Math.ceil(COLLECTION_ITEMS_MAX_COUNT / NEXUS_STREAM_MAX_LIMIT) + 1;
@@ -278,9 +284,10 @@ function TimelineFeedContent({
   const viewerPubky = useAuthStore((state) => state.currentUserPubky);
   const authorPrefix = `${StreamSource.AUTHOR}:`;
   const localAuthor = streamId.startsWith(authorPrefix) ? streamId.slice(authorPrefix.length) : null;
+  const networkEnd = NETWORK_END_VARIANTS.has(variant);
   const localEnd = useLocalFeedEnd({
-    enabled: isHomeFeed ? viewerPubky !== null : variant === TIMELINE_FEED_VARIANT.PROFILE && localAuthor !== null,
-    author: isHomeFeed ? null : localAuthor,
+    enabled: networkEnd ? viewerPubky !== null : variant === TIMELINE_FEED_VARIANT.PROFILE && localAuthor !== null,
+    author: networkEnd ? null : localAuthor,
     atEnd: !hasMore && !feedDisplayLoading && !loadingMore,
   });
   const arriving = localEnd?.kind === 'arriving';
