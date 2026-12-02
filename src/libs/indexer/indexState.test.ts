@@ -86,7 +86,7 @@ const CASES: Array<[name: string, patch: Partial<ViewedStatus>, online: boolean,
   ['the app says the device is offline, whatever runs', { ...first }, false, 'offline'],
   ['the last sync reached no homeserver and no resolver', { networkUnreachable: true }, true, 'offline'],
   ['paused by the user', { held: true }, true, 'paused'],
-  ['a tab in the background, still reading', { paused: true, state: 'syncing', ...first }, true, 'reading'],
+  ['a tab in the background, still reading', { ...first, paused: true }, true, 'reading'],
   ['a tab in the background, its reading over', { paused: true, reader: 'none' }, true, 'upToDate'],
   ['another tab crawls, idle: what it last read', { reader: 'tab', failedHomeservers: ['hs2'] }, true, 'partial'],
   [

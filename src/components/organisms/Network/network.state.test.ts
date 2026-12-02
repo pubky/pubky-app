@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MissingUser } from '@/libs/indexer';
+import type { MissingUser, StepCount } from '@/libs/indexer';
 import type { LocalUserFacts } from '@/services/indexer/indexer.types';
 import { indexerStatusOf } from '@/test-utils/indexer';
 import {
@@ -113,7 +113,7 @@ describe('firstRunStages', () => {
 });
 
 describe('stageOf', () => {
-  const reading = (steps: Array<{ done: number; total: number }>) =>
+  const reading = (steps: StepCount[]) =>
     indexerStatusOf({
       state: 'syncing',
       progress: {
