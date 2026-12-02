@@ -91,6 +91,8 @@ function chromeOver(target: Element): string[] {
   const over: string[] = [];
   doc.querySelectorAll('body *').forEach((element) => {
     if (element === target || element.contains(target) || target.contains(element)) return;
+    // The toast list stays fixed over the page between toasts; a toast is not chrome
+    if (element.closest('[role="region"][aria-label^="Notifications"]') !== null) return;
     const style = win.getComputedStyle(element);
     if (style.position !== 'fixed' && style.position !== 'sticky') return;
     if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) return;
@@ -208,7 +210,7 @@ describe('local index: the monitor and the Network page', () => {
       cy.get('[data-testid="network-activity-rate"]')
         .filter(':visible')
         .invoke('text')
-        .should('match', /^\d[\d,.k]*\/s items$/);
+        .should('match', /^\d[\d,.k]* items\/s$/);
       shootPanel(`panel-${name}-reading`);
       closePanel();
     });
@@ -337,7 +339,8 @@ describe('local index: the monitor and the Network page', () => {
 
   it('shows another tab’s reading in a second tab, asks it to sync, and takes over when it goes', () => {
     cy.viewport(DESKTOP.width, DESKTOP.height);
-    cy.signInWithPubkyRing(network.viewer.name, '/settings/network');
+    cy.signInWithPubkyRing(network.viewer.name, '/home');
+    cy.visit('/settings/network');
     monitorIn(/^(upToDate|partial)$/, FIRST_SYNC_TIMEOUT);
 
     // A second tab of the app, as a same-origin frame: same locks, same channel, same store
