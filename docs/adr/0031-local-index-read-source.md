@@ -174,15 +174,22 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   sync, the previous session's kept in the store, or the write time of a loaded saved file. They still get no response start
   stamp: the tag guards read a stamp as proof that the snapshot holds every event before it, and `asOf` is not that,
   since a homeserver that failed or backed off during the sync, and anything loaded on demand, can be older.
-- **Visibility.** With `local` among the sources the signed-in avatar carries a ring (`NetworkRing`), in the desktop
-  header and the phone footer, drawn from one word the library derives from the status (`indexState`: starting,
-  reading, up to date, partial, offline, paused, error, with `navigator.onLine` passed in by the app). Lime shows only
-  while a person waits on work (a first sync of a store that knows none, a sync someone asked for, a fill with files
-  left); up to date shows nothing, and a sync the interval brings stays quiet. A dot on the ring opens a summary (a
-  popover on desktop, a bottom sheet on a phone: one sentence, one progress bar while reading, up to three facts, "Sync
-  now" and "Network settings"); the avatar keeps its link to the profile. Settings lists a Network page
-  (`/settings/network`) with section anchors: the indexer stats counted from the store on demand
-  (`SocialIndexer.stats`), what runs now and ran last, the people the last sync could not read with why and a way to
+- **Visibility.** With `local` among the sources a monitor (`NetworkMonitor`) sits on every page of a signed-in
+  account: in the desktop header beside the navigation, and centered in the phone header's bottom padding, so it moves
+  nothing on the page. It shows one word the library derives from the status (`indexState`: starting, reading, up to
+  date, partial, offline, paused, error, with `navigator.onLine` passed in by the app), a short line under it (how far,
+  with real denominators, or since when, or who is missing), a live line of the items read per second and, while
+  reading, a progress line. Lime shows only while a person waits on work (a first sync of a store that knows none, a
+  sync someone asked for, a fill with files left); a sync the interval brings stays quiet. Paused means the person
+  paused reading (`hold`), or this tab is in the background: a tab another tab reads for is never paused, and shows the
+  reading tab's progress and activity, which that tab sends at most once a second (`reader`, `activity`). The numbers
+  are counted, never estimated: requests, events, files and the bytes of each response (`activity.ts`). A click opens a
+  summary (a popover on desktop, a bottom sheet on a phone): the state as a title, why in a sentence, who reads when it
+  is another tab, progress, the activity graph, the facts that apply, Sync now (in the reading tab, whichever it is),
+  Pause or Resume, Try again when people are missing, and a link to the Network page. Settings lists a Network page
+  (`/settings/network`) with a row of section anchors that wraps and scrolls with the page: the indexer stats counted
+  from the store on demand (`SocialIndexer.stats`), the same activity graph over five minutes, what runs now and ran
+  last, the people the last sync could not read with why and a way to
   try them again past any backoff (`retry`), each homeserver's last answer, median time and last error, the event log
   with copyable diagnostics (`diagnostics`, JSON), and the raw counters with build, store generation and saved format
   version in a fold. Facts, missing people and the log are the tab's own and live in memory for the session. Sidebar rankings and suggestions answered by the index (hot tags, active users, who to follow) carry an
