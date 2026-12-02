@@ -27,18 +27,9 @@ import type { SocialStats } from '@/libs/indexer/social';
 import { cn } from '@/libs/utils/utils';
 import { SettingsSectionCard } from '@/molecules/Settings/SettingsSectionCard/SettingsSectionCard';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
-import { limitLabel, usedBytes } from '../network.controls';
-import {
-  formatBytes,
-  formatClock,
-  formatCount,
-  formatDuration,
-  networkPeopleCount,
-  plural,
-  postsOf,
-  tagsOf,
-} from '../network.format';
-import { networkSentence, stateOf } from '../network.state';
+import { limitLabel, networkPeopleOf, usedBytes } from '../network.controls';
+import { formatBytes, formatClock, formatCount, formatDuration, plural, postsOf, tagsOf } from '../network.format';
+import { networkView } from '../network.state';
 import { NetworkActivity } from '../NetworkActivity/NetworkActivity';
 import { NetworkAdvanced } from '../NetworkAdvanced/NetworkAdvanced';
 import { NetworkControls } from '../NetworkControls/NetworkControls';
@@ -67,7 +58,7 @@ function figuresOf(stats: SocialStats, status: IndexerStatus, limitMb: number | 
     {
       id: 'people',
       label: 'People',
-      value: formatCount(networkPeopleCount(stats.people)),
+      value: formatCount(networkPeopleOf(stats)),
       detail: `and you, on ${plural(reached, 'homeserver', 'homeservers')}`,
     },
     {
@@ -127,7 +118,7 @@ function Headline({
   counting: boolean;
   refresh: () => void;
 }) {
-  const state = stateOf(status, online);
+  const { state, sentence } = networkView(status, online, nowMs);
   return (
     <Container overrideDefaults className="flex w-full flex-col gap-6">
       <p
@@ -136,7 +127,7 @@ function Headline({
         data-network-state={state}
       >
         <NetworkStateMark state={state} />
-        {networkSentence(state, status, nowMs)}
+        {sentence}
       </p>
       {stats === null ? <StatsSkeleton /> : <NetworkFigures figures={figuresOf(stats, status, limitMb)} />}
       <div className="flex w-full flex-wrap items-center justify-between gap-3">
@@ -262,10 +253,10 @@ export function NetworkStats() {
         icon={Activity}
         title={'Activity'}
         description={
-          'What is being read now and what this tab read last. When another tab on this device is reading, this tab shows what it reads.'
+          'What is being read now and what was read last. When another tab on this device does the reading, this tab shows what it reads.'
         }
       >
-        <NetworkActivity status={status} entries={entries} nowMs={nowMs} />
+        <NetworkActivity status={status} nowMs={nowMs} />
       </Section>
       <Section
         id="missing"
@@ -277,7 +268,6 @@ export function NetworkStats() {
           missing={missing}
           nameOf={(user) => names.get(user) ?? null}
           nowMs={nowMs}
-          reading={status.reader !== 'tab'}
           packetsUnverifiable={status.packetsUnverifiable}
         />
       </Section>

@@ -4,7 +4,9 @@ import type { LocalUserFacts } from '@/services/indexer/indexer.types';
 import { indexerStatusOf } from '@/test-utils/indexer';
 import {
   arrivingLine,
+  feedEndLine,
   firstRunStages,
+  missingNames,
   monitorDetail,
   networkSentence,
   profileNote,
@@ -69,6 +71,8 @@ describe('firstRunStages', () => {
         progress: {
           stage: 'window',
           asked: false,
+          again: false,
+          resumed: false,
           steps: [
             { done: 1, total: 1 },
             { done: 120, total: 487 },
@@ -91,6 +95,8 @@ describe('firstRunStages', () => {
         progress: {
           stage: 'files',
           asked: false,
+          again: false,
+          resumed: false,
           steps: [
             { done: 1, total: 1 },
             { done: 487, total: 487 },
@@ -111,7 +117,16 @@ describe('stageOf', () => {
   const reading = (steps: Array<{ done: number; total: number }>) =>
     indexerStatusOf({
       state: 'syncing',
-      progress: { stage: 'users', asked: true, steps, reach: 3, share: 0.5, files: { done: 0, total: 0 } },
+      progress: {
+        stage: 'users',
+        asked: true,
+        again: false,
+        resumed: false,
+        steps,
+        reach: 3,
+        share: 0.5,
+        files: { done: 0, total: 0 },
+      },
     });
 
   it('is the first step with people left, numbered against the steps a sync reads', () => {
@@ -129,6 +144,7 @@ describe('stageOf', () => {
       total: 2,
       step: 2,
       steps: 3,
+      again: false,
     });
     // A later hop that started while an earlier one still reads leaves the step where it is.
     expect(
@@ -155,10 +171,10 @@ describe('stageOf', () => {
 describe('the state in words', () => {
   it('starts every sentence with the state’s word', () => {
     const status = indexerStatusOf({ asOf: NOW - 2 * MINUTE, missingUsers: 1 });
-    expect(networkSentence('partial', status, NOW)).toBe('Partial, 1 person unreachable');
+    expect(networkSentence('partial', status, NOW)).toBe('Partial, 1 person missing');
     expect(networkSentence('upToDate', status, NOW)).toBe('Up to date, 2 minutes ago');
     expect(networkSentence('paused', indexerStatusOf({ held: true }), NOW)).toBe('Paused on this device');
-    expect(networkSentence('offline', status, NOW)).toBe('Offline, showing what this device has');
+    expect(networkSentence('offline', status, NOW)).toBe('Offline, showing what is on this device');
     for (const state of Object.keys(STATE_WORDS) as Array<keyof typeof STATE_WORDS>) {
       expect(networkSentence(state, status, NOW).startsWith(STATE_WORDS[state])).toBe(true);
     }
@@ -172,8 +188,8 @@ describe('the state in words', () => {
   it('has a word, a detail and a reason for every state', () => {
     const status = indexerStatusOf({ asOf: NOW - 2 * MINUTE });
     expect(STATE_WORDS.upToDate).toBe('Up to date');
-    expect(monitorDetail('upToDate', status, NOW)).toBe('2 minutes ago');
-    expect(monitorDetail('partial', indexerStatusOf({ missingUsers: 6 }), NOW)).toBe('6 unreachable');
+    expect(monitorDetail('upToDate', status, NOW)).toBe('2 min ago');
+    expect(monitorDetail('partial', indexerStatusOf({ missingUsers: 6 }), NOW)).toBe('6 missing');
     expect(monitorDetail('paused', indexerStatusOf({ held: true }), NOW)).toBe('By you');
     expect(stateReason('offline', status, true)).toMatch(/^The last sync reached no homeserver/);
     expect(stateReason('paused', indexerStatusOf({ paused: true }), true)).toMatch(/^This tab is in the background/);
@@ -181,8 +197,44 @@ describe('the state in words', () => {
 
   it('says who reads only when it is not this tab', () => {
     expect(readerLine(indexerStatusOf())).toBeNull();
-    expect(readerLine(indexerStatusOf({ reader: 'tab' }))).toMatch(/^Another tab on this device is reading/);
-    expect(readerLine(indexerStatusOf({ reader: 'none' }))).toBe('Reading is moving to this tab.');
+    expect(readerLine(indexerStatusOf({ reader: 'tab' }))).toMatch(/^Another tab on this device does the reading/);
+    expect(readerLine(indexerStatusOf({ reader: 'none' }))).toBe('Reading is moving between tabs.');
     expect(readerLine(indexerStatusOf({ reader: 'none', held: true }))).toBeNull();
+  });
+});
+
+describe('the work a person waits on', () => {
+  const quiet = (files: { done: number; total: number }) =>
+    indexerStatusOf({
+      state: 'syncing',
+      progress: {
+        stage: 'users',
+        asked: false,
+        again: false,
+        resumed: false,
+        steps: [{ done: 1, total: 1 }],
+        reach: 3,
+        share: 0.2,
+        files,
+      },
+    });
+
+  it('names the files a fill still fetches beside a quiet sync, never hiding them behind it', () => {
+    expect(stageOf(quiet({ done: 19, total: 161 }))).toMatchObject({ kind: 'files', done: 19, total: 161 });
+    expect(monitorDetail('reading', quiet({ done: 19, total: 161 }), NOW)).toBe('Files 19/161');
+    expect(stageOf(quiet({ done: 161, total: 161 }))).toMatchObject({ kind: 'step' });
+  });
+
+  it('says what the end of a feed is true of in each state', () => {
+    expect(feedEndLine('upToDate', 'network')).toBe('That is everything from your network');
+    expect(feedEndLine('offline', 'network')).toBe('That is everything this device holds from your network');
+    expect(feedEndLine('paused', 'person')).toBe('That is everything this device holds of their posts');
+  });
+
+  it('names who is missing, the first two and how many more', () => {
+    const missing = ['a', 'b', 'c'].map((user) => ({ ...failing, user }));
+    expect(missingNames(missing.slice(0, 1), () => 'Ann')).toBe('Ann');
+    expect(missingNames(missing.slice(0, 2), (user) => (user === 'a' ? 'Ann' : null))).toBe('Ann and b');
+    expect(missingNames(missing, () => null)).toBe('a, b and 1 more');
   });
 });

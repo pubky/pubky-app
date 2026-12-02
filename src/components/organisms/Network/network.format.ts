@@ -32,6 +32,15 @@ export function formatRelative(atMs: number | null, nowMs: number): string {
   return relative.format(sign * Math.round(size / DAY_MS), 'day');
 }
 
+/** "just now", "3 min ago", "5 h ago", "2 d ago": short enough for the monitor's line on a phone. */
+export function formatAgo(atMs: number, nowMs: number): string {
+  const size = Math.max(0, nowMs - atMs);
+  if (size < MINUTE_MS) return 'just now';
+  if (size < HOUR_MS) return `${counts.format(Math.round(size / MINUTE_MS))} min ago`;
+  if (size < DAY_MS) return `${counts.format(Math.round(size / HOUR_MS))} h ago`;
+  return `${counts.format(Math.round(size / DAY_MS))} d ago`;
+}
+
 export function formatShare(part: number, whole: number): string {
   if (whole <= 0 || part <= 0) return '0%';
   const share = (part / whole) * 100;
@@ -60,21 +69,15 @@ export const displayName = (person: PersonStats): string => person.name ?? forma
 export const plural = (count: number, one: string, many: string): string =>
   `${formatCount(count)} ${count === 1 ? one : many}`;
 
-/**
- * People in your network, the one count every surface gives: everyone a sync reaches but you, from a count of members
- * that has you in it.
- */
-export const networkPeopleCount = (membersWithYou: number): number => Math.max(0, membersWithYou - 1);
+/** Between a number and its unit, so a narrow column never breaks one from the other. */
+const NBSP = '\u00a0';
 
-export const networkPeople = (membersWithYou: number): string =>
-  plural(networkPeopleCount(membersWithYou), 'person', 'people');
-
-/** "850 ms", "4.2 s", "3 min 12 s". */
+/** "850 ms", "4.2 s", "3 min 12 s", each number kept with its unit. */
 export function formatDuration(ms: number): string {
-  if (ms < 1000) return `${counts.format(Math.round(ms))} ms`;
-  if (ms < MINUTE_MS) return `${oneDecimal.format(ms / 1000)} s`;
+  if (ms < 1000) return `${counts.format(Math.round(ms))}${NBSP}ms`;
+  if (ms < MINUTE_MS) return `${oneDecimal.format(ms / 1000)}${NBSP}s`;
   const minutes = Math.floor(ms / MINUTE_MS);
-  return `${counts.format(minutes)} min ${Math.round((ms - minutes * MINUTE_MS) / 1000)} s`;
+  return `${counts.format(minutes)}${NBSP}min ${Math.round((ms - minutes * MINUTE_MS) / 1000)}${NBSP}s`;
 }
 
 /** A time of day to the second, 24 h, as log lines show it. */

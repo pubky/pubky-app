@@ -12,7 +12,7 @@ export function NetworkSavedCopy({ saved, nowMs }: { saved: SavedIndexStatus | u
     );
   }
   const rows: NetworkDetail[] = [
-    ['Last written by this device', formatRelative(saved.lastSavedAt, nowMs)],
+    ['Updated by this device', formatRelative(saved.lastSavedAt, nowMs)],
     ['Files read at start', formatCount(saved.appliedFiles)],
     ['Files still to read', formatCount(saved.pendingFiles)],
     ['Files refused', formatCount(saved.refusedFiles)],

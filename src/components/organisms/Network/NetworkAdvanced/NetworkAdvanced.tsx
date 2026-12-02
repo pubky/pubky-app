@@ -54,7 +54,7 @@ export function NetworkAdvanced({ status }: { status: IndexerStatus }) {
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="flex w-full flex-col gap-6">
       <CollapsibleTrigger
-        className="flex w-full cursor-pointer items-center justify-between gap-4 rounded-md text-left text-sm font-medium text-secondary-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] cursor-pointer items-center justify-between gap-4 rounded-md px-2 text-left text-sm font-medium text-secondary-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         data-testid="network-advanced-toggle"
       >
         {open ? 'Hide counters and build' : 'Show counters and build'}

@@ -70,6 +70,10 @@ export class IndexerApplication {
     return IndexerService.missing();
   }
 
+  static getName(user: string): string | null {
+    return IndexerService.nameOf(user);
+  }
+
   static getActivity(): Activity | null {
     return IndexerService.activity();
   }

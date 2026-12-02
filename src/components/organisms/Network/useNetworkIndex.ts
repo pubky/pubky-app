@@ -26,28 +26,39 @@ function subscribeThrottled(listener: () => void, source: (notify: () => void) =
 const subscribePageStatus = (listener: () => void) =>
   subscribeThrottled(listener, (notify) => IndexerController.subscribeLocalIndexStatus(notify));
 
-/** The status with this tab's lists in memory beside it, read again only when the status changes. */
+/** The status with the lists beside it, read again only when the status changes. */
 export interface PageIndex {
   status: IndexerStatus | null;
+  /** Who the last sync could not read, as the reading tab reports them. */
   missing: MissingUser[];
+  /** The names their stored profiles give, for those this device holds one of. */
+  names: ReadonlyMap<string, string>;
+  /** What this tab's own crawls learned of each homeserver. */
   homeservers: HomeserverFacts[];
 }
 
-const NO_INDEX: PageIndex = { status: null, missing: [], homeservers: [] };
+const NO_INDEX: PageIndex = { status: null, missing: [], names: new Map(), homeservers: [] };
+
+function namesOf(missing: readonly MissingUser[]): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const { user } of missing) {
+    const name = IndexerController.getLocalIndexName(user);
+    if (name !== null) names.set(user, name);
+  }
+  return names;
+}
 let lastPage: PageIndex = NO_INDEX;
 
 // The lists change only with a status: one snapshot object per status keeps the store's snapshot stable.
 function pageSnapshot(): PageIndex {
   const status = IndexerController.getLocalIndexStatus();
   if (status === lastPage.status) return lastPage;
-  lastPage =
-    status === null
-      ? NO_INDEX
-      : {
-          status,
-          missing: IndexerController.getLocalIndexMissing(),
-          homeservers: IndexerController.getLocalIndexHomeservers(),
-        };
+  if (status === null) {
+    lastPage = NO_INDEX;
+    return lastPage;
+  }
+  const missing = IndexerController.getLocalIndexMissing();
+  lastPage = { status, missing, names: namesOf(missing), homeservers: IndexerController.getLocalIndexHomeservers() };
   return lastPage;
 }
 

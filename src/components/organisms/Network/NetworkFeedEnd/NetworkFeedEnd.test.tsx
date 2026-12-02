@@ -23,6 +23,8 @@ describe('NetworkFeedEnd', () => {
       progress: {
         stage: 'window',
         asked: false,
+        again: false,
+        resumed: false,
         steps: [
           { done: 1, total: 1 },
           { done: 12, total: 55 },
@@ -51,11 +53,23 @@ describe('NetworkFeedEnd', () => {
   });
 
   it('says a feed over the network, or one person’s posts, is all there is', () => {
+    fake.status = indexerStatusOf();
     const { rerender } = render(<NetworkFeedEnd kind="everything" scope="network" onLoadOlder={noLoad} />);
     expect(screen.getByText('That is everything from your network')).toBeInTheDocument();
 
     rerender(<NetworkFeedEnd kind="everything" scope="person" onLoadOlder={noLoad} />);
     expect(screen.getByText('That is everything they posted')).toBeInTheDocument();
+  });
+
+  it('claims only what is true while reading is paused or someone is missing', () => {
+    fake.status = indexerStatusOf({ held: true });
+    const paused = render(<NetworkFeedEnd kind="everything" scope="network" onLoadOlder={noLoad} />);
+    expect(screen.getByText('That is everything read before reading paused')).toBeInTheDocument();
+    paused.unmount();
+
+    fake.status = indexerStatusOf({ unresolvedUsers: ['ghost'], missingUsers: 1 });
+    render(<NetworkFeedEnd kind="everything" scope="network" onLoadOlder={noLoad} />);
+    expect(screen.getByText('That is everything that could be read from your network')).toBeInTheDocument();
   });
 
   it('offers to load older posts, and waits for the load before offering it again', async () => {

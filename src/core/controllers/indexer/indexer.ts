@@ -81,6 +81,11 @@ export class IndexerController {
     return IndexerApplication.getMissing();
   }
 
+  /** The name a person's stored profile gives, `null` without one. */
+  static getLocalIndexName(user: string): string | null {
+    return IndexerApplication.getName(user);
+  }
+
   /** What the local index says of one person now: in the network or not, how far back, readable or not. */
   static getLocalIndexUserFacts(user: Pubky): LocalUserFacts | null {
     return IndexerApplication.getUserFacts(user);

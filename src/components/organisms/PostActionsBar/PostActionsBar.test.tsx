@@ -29,7 +29,7 @@ const mockUseBookmark = vi.fn();
 const tagsMayGrow = vi.hoisted(() => ({ current: false }));
 
 vi.mock('@/hooks/useLocalIndexFacts/useLocalIndexFacts', () => ({
-  useTagsMayGrow: () => tagsMayGrow.current,
+  useTagsArriving: () => tagsMayGrow.current,
 }));
 
 vi.mock('@/hooks/usePostCounts/usePostCounts', () => ({

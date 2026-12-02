@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { cn } from '@/libs/utils/utils';
-import { chartPaths, niceMax } from '../network.activity';
+import { chartMax, chartPaths } from '../network.activity';
 
 /** The box the paths are drawn in; the SVG stretches it to its element. */
 const WIDTH = 300;
@@ -25,25 +25,26 @@ const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
 /**
- * A filled line of activity per second, the newest at the right edge. Each new second slides the line one step to the
- * left, so it scrolls the way a task manager's graph does; with reduced motion it only redraws.
+ * A filled line of activity per second, the newest at the right edge, on a scale fitted to the window with headroom
+ * over its peak. Each new second slides the line one step to the left, so it scrolls the way a task manager's graph
+ * does; with reduced motion it only redraws. The full graph keeps its scale in a column of its own, beside the plot,
+ * so no line is drawn over a label.
  */
 export function NetworkGraph({ values, working, variant, stepKey, className, label }: NetworkGraphProps) {
   const [still] = useState(reducedMotion);
   const clip = useId();
   const height = variant === 'spark' ? 40 : 100;
   const peak = values.reduce((high, value) => Math.max(high, value), 0);
-  const max = niceMax(peak);
-  // A spark keeps a little room above its peak, so a busy second does not touch the edge.
-  const { line, area, step } = chartPaths(values, WIDTH, height, variant === 'spark' ? max * 1.15 : max);
-  return (
-    <div className={cn('relative', className)} data-testid={`network-graph-${variant}`} data-peak={peak}>
+  const max = chartMax(peak);
+  const { line, area, step } = chartPaths(values, WIDTH, height, max);
+  const plot = (
+    <div className="relative min-w-0 flex-1">
       <svg
         role="img"
         aria-label={label}
         viewBox={`0 0 ${WIDTH} ${height}`}
         preserveAspectRatio="none"
-        className="block size-full overflow-hidden"
+        className="absolute inset-0 block size-full overflow-hidden"
       >
         <clipPath id={clip}>
           <rect width={WIDTH} height={height} />
@@ -85,16 +86,25 @@ export function NetworkGraph({ values, working, variant, stepKey, className, lab
           </g>
         </g>
       </svg>
+    </div>
+  );
+  return (
+    <div
+      className={cn('flex gap-1.5', className)}
+      data-testid={`network-graph-${variant}`}
+      data-peak={peak}
+      data-max={max}
+    >
       {variant === 'full' && (
-        <>
-          <span className="pointer-events-none absolute top-1 left-2 text-[10px] leading-none font-medium text-muted-foreground tabular-nums">
-            {`${max}/s`}
-          </span>
-          <span className="pointer-events-none absolute bottom-1 left-2 text-[10px] leading-none font-medium text-muted-foreground tabular-nums">
-            {'0'}
-          </span>
-        </>
+        <div
+          aria-hidden="true"
+          className="flex w-8 shrink-0 flex-col items-end justify-between text-[10px] leading-none font-medium text-muted-foreground tabular-nums"
+        >
+          <span>{`${max}/s`}</span>
+          <span>{'0'}</span>
+        </div>
       )}
+      {plot}
     </div>
   );
 }

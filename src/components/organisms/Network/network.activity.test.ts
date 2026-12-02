@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { chartPaths, formatByteRate, formatRate, itemsOf, monitorRate, niceMax, recentRate } from './network.activity';
+import {
+  chartMax,
+  chartPaths,
+  formatByteRate,
+  formatItemRate,
+  formatRate,
+  itemsOf,
+  monitorRate,
+  niceMax,
+  recentRate,
+} from './network.activity';
 
 describe('network activity', () => {
   it('counts events and files as items', () => {
@@ -15,8 +25,16 @@ describe('network activity', () => {
     expect(formatByteRate(2048)).toBe('2 KB/s');
   });
 
-  it('puts the scale’s top at a round number above the peak, ten at least', () => {
-    expect([0, 7, 11, 34, 120, 999].map(niceMax)).toEqual([10, 10, 20, 50, 200, 1000]);
+  it('writes the items rate with its unit everywhere', () => {
+    expect(formatItemRate(0.4)).toBe('0.4 items/s');
+    expect(formatItemRate(1)).toBe('1 item/s');
+    expect(formatItemRate(1250)).toBe('1.3k items/s');
+  });
+
+  it('puts the scale’s top at a round number above the peak, scaled to the data, with headroom', () => {
+    expect([0, 1, 3, 7, 11, 34, 120, 999].map(niceMax)).toEqual([1, 1, 5, 10, 20, 50, 200, 1000]);
+    // The peak takes at most four fifths of the height.
+    expect([1, 4, 8, 10, 40].map(chartMax)).toEqual([2, 5, 10, 20, 50]);
   });
 
   it('draws the newest value at the right edge and fills under the line', () => {
@@ -43,9 +61,9 @@ describe('network activity', () => {
 
   it('shows requests out as work while nothing answered, and no figure on an idle monitor', () => {
     const quiet = Array.from({ length: 40 }, () => ({ at: 0, requests: 0, events: 0, files: 0, bytes: 0 }));
-    const activity = (open: number) => ({ from: 'this' as const, samples: quiet, totals: quiet[0], open });
+    const activity = (open: number) => ({ from: 'this' as const, samples: quiet, totals: quiet[0], since: 0, open });
     expect(monitorRate(activity(3), true)).toBe('3 pending');
-    expect(monitorRate(activity(0), true)).toBe('0/s');
+    expect(monitorRate(activity(0), true)).toBe('0 items/s');
     expect(monitorRate(activity(0), false)).toBeNull();
   });
 });

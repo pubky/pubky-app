@@ -12,7 +12,8 @@ const fake = vi.hoisted(() => ({
   online: true,
   missing: [] as unknown[],
   homeservers: [] as unknown[],
-  sync: null as null | (() => void),
+  sync: null as null | { resolve: () => void },
+  names: new Map<string, string>(),
 }));
 
 vi.mock('@/hooks/useNetworkStatus/useNetworkStatus', () => ({ useNetworkStatus: () => fake.online }));
@@ -26,10 +27,11 @@ vi.mock('@/controllers/indexer/indexer', () => ({
     subscribeLocalIndexStatus: vi.fn(() => () => undefined),
     getLocalIndexMissing: vi.fn(() => fake.missing),
     getLocalIndexHomeservers: vi.fn(() => fake.homeservers),
+    getLocalIndexName: vi.fn((user: string) => fake.names.get(user) ?? null),
     syncLocalIndexNow: vi.fn(
       () =>
         new Promise<void>((resolve) => {
-          fake.sync = resolve;
+          fake.sync = { resolve };
         }),
     ),
     retryLocalIndexUsers: vi.fn(() => Promise.resolve()),
@@ -52,6 +54,8 @@ const facts = () =>
 const PEOPLE_STAGE = (done: number, total: number, asked = false): IndexerStatus['progress'] => ({
   stage: 'users',
   asked,
+  again: false,
+  resumed: false,
   steps: [
     { done: 1, total: 1 },
     { done, total },
@@ -69,19 +73,37 @@ describe('NetworkSummary', () => {
     fake.online = true;
     fake.missing = [];
     fake.homeservers = [];
+    fake.names = new Map();
   });
 
-  it('says the state, why, the step named with its own count, the library’s share, and the live activity', () => {
+  it('says the state, why, the step with its own count apart from the bar, the bar’s share, and the activity', () => {
     summaryOf({ state: 'syncing', firstSyncPending: true, asOf: null, progress: PEOPLE_STAGE(212, 487) });
 
     expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Reading your network, step 2 of 3');
     expect(reason()).toBe('First read of your network on this device. Posts show up as they arrive.');
     const progress = screen.getByTestId('network-summary-progress');
-    expect(progress).toHaveTextContent('Step 2 of 3: People you follow');
-    expect(progress).toHaveTextContent('212 of 487');
-    expect(within(progress).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '40');
-    expect(screen.getByTestId('network-summary-sync')).toHaveTextContent('Syncing');
+    expect(screen.getByTestId('network-summary-stage')).toHaveTextContent(
+      'Step 2 of 3: People you follow, 212 of 487 read',
+    );
+    // The figure beside the bar is the bar's own: the whole sync's share.
+    expect(screen.getByTestId('network-summary-share')).toHaveTextContent('40%');
+    const bar = within(progress).getByRole('progressbar');
+    expect(bar).toHaveAttribute('aria-valuenow', '40');
+    expect(bar).toHaveAccessibleName('40% of this sync');
+    const sync = screen.getByTestId('network-summary-sync');
+    expect(sync).toHaveTextContent('Syncing');
+    expect(sync).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByTestId('network-activity-graph')).toBeInTheDocument();
+  });
+
+  it('names a second pass of the sync, its bar counted again from zero', () => {
+    summaryOf({ state: 'syncing', progress: { ...PEOPLE_STAGE(0, 2, true), again: true, share: 0.1 } });
+    expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Reading your network again, step 2 of 3');
+    expect(reason()).toMatch(/reads it all once more/);
+    expect(screen.getByTestId('network-summary-stage')).toHaveTextContent('Again, step 2 of 3');
+    expect(within(screen.getByTestId('network-summary-progress')).getByRole('progressbar')).toHaveAccessibleName(
+      '10% of the second pass',
+    );
   });
 
   it('names the tags as the work moves on, and why', () => {
@@ -108,15 +130,15 @@ describe('NetworkSummary', () => {
       },
     });
 
-    expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Partial, 6 people unreachable');
+    expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Partial, 6 people missing');
     expect(reason()).toMatch(/^Some people could not be read/);
     expect(screen.queryByTestId('network-summary-progress')).toBeNull();
-    expect(facts()).toEqual(['Older than 30 days loads when you scroll', 'Saved to your storage 5 minutes ago']);
+    expect(facts()).toEqual(['Posts older than 30 days load when you scroll', 'Saved copy updated 5 minutes ago']);
     expect(screen.getByTestId('network-summary').textContent).not.toMatch(/synced|syncing/i);
   });
 
-  it('says a quiet check runs while up to date', () => {
-    summaryOf({ state: 'syncing' });
+  it('says a quiet check runs while up to date, from the reading tab’s work', () => {
+    summaryOf({ state: 'syncing', progress: PEOPLE_STAGE(1, 9) });
     expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Up to date, checking now');
     expect(reason()).toMatch(/^Checking the people you follow/);
   });
@@ -126,7 +148,7 @@ describe('NetworkSummary', () => {
 
     expect(screen.getByTestId('network-summary').dataset.state).toBe('reading');
     expect(screen.getByTestId('network-summary-reader')).toHaveTextContent(
-      'Another tab on this device is reading. This tab shows what it reads.',
+      'Another tab on this device does the reading. This tab shows what it reads.',
     );
     expect(screen.getByTestId('network-summary').textContent).not.toMatch(/paused/i);
     expect(screen.getByTestId('network-summary-sync')).toHaveTextContent('Syncing');
@@ -159,7 +181,7 @@ describe('NetworkSummary', () => {
     fake.online = false;
     summaryOf({});
     expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Offline');
-    expect(reason()).toBe('This device is offline. You see what it already holds.');
+    expect(reason()).toBe('This device is offline. You see what is on it.');
     expect(screen.getByTestId('network-summary-sync')).toBeDisabled();
   });
 
@@ -182,7 +204,7 @@ describe('NetworkSummary', () => {
       'A lookup relay asks to slow down, so some people wait',
       'Another device is updating the saved copy. This one saves next time',
       'A homeserver asked to slow down, so reading it takes longer',
-      'Older than 30 days loads when you scroll',
+      'Posts older than 30 days load when you scroll',
     ]);
   });
 
@@ -195,16 +217,24 @@ describe('NetworkSummary', () => {
     expect(sync).toHaveTextContent('Syncing');
     expect(sync).toBeDisabled();
     await act(async () => {
-      fake.sync?.();
+      fake.sync?.resolve();
     });
     expect(sync).toHaveTextContent('Sync now');
     expect(sync).toBeEnabled();
   });
 
+  it('names who it could not read, the first two and how many more, with the actions in one row', () => {
+    fake.missing = ['bob', 'carol', 'dan', 'erin'].map((user) => ({ user }) as MissingUser);
+    fake.names = new Map([['bob', 'Bob']]);
+    summaryOf({ missingUsers: 4, unresolvedUsers: ['bob', 'carol', 'dan', 'erin'] });
+    expect(screen.getByTestId('network-summary-missing')).toHaveTextContent('Could not read Bob, carol and 2 more.');
+    expect(screen.getByTestId('network-summary-actions')).toHaveClass('grid-cols-3');
+  });
+
   it('tries the people it could not read again, named apart from a whole sync', async () => {
     fake.missing = [{ user: 'bob' } as MissingUser];
     summaryOf({ missingUsers: 1, unresolvedUsers: ['bob'] });
-    expect(screen.getByTestId('network-summary-retry')).toHaveTextContent('Retry 1 person');
+    expect(screen.getByTestId('network-summary-retry')).toHaveAccessibleName('Retry 1 person');
     await act(async () => {
       fireEvent.click(screen.getByTestId('network-summary-retry'));
     });

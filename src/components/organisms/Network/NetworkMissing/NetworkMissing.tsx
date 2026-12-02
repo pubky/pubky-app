@@ -8,10 +8,11 @@ import { Button } from '@/atoms/Button/Button';
 import { FileController } from '@/controllers/file/file';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import type { MissingUser } from '@/libs/indexer';
-import { cn, formatPublicKey } from '@/libs/utils/utils';
+import { formatPublicKey } from '@/libs/utils/utils';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
 import { formatCount, formatRelative, plural, shortKey } from '../network.format';
 import { missingReason } from '../network.state';
+import { NetworkAction } from '../NetworkAction/NetworkAction';
 import { usePending } from '../usePending';
 
 const PAGE = 10;
@@ -67,49 +68,37 @@ function MissingRow({
           )}
         </span>
       </Link>
-      <Button
-        size="sm"
-        variant="outline"
-        className="border-border text-foreground"
+      <NetworkAction
+        busy={trying}
+        icon={<RotateCw />}
+        label="Retry"
+        busyLabel="Retrying"
         aria-label={`Retry ${shown}`}
-        disabled={trying}
         onClick={() => tryAgain(() => IndexerController.retryLocalIndexUsers([missing.user]))}
         data-testid="network-missing-retry"
-      >
-        <RotateCw className={cn(trying && 'motion-safe:animate-spin')} />
-        <span className="hidden sm:inline">{trying ? 'Retrying' : 'Retry'}</span>
-      </Button>
+      />
     </li>
   );
 }
 
 /**
- * The people of the last sync nothing could be read of, each with why, when it was last tried and a way to try again
- * now, past any backoff. Names come from the stored profiles, when this device holds one.
+ * The people of the last sync nothing could be read of, as the reading tab reports them, each with why, when it was
+ * last tried and a way to try again now, past any backoff. Names come from the stored profiles, when this device holds
+ * one.
  */
 export function NetworkMissing({
   missing,
   nameOf,
   nowMs,
-  reading,
   packetsUnverifiable,
 }: {
   missing: readonly MissingUser[];
   nameOf: (user: string) => string | null;
   nowMs: number;
-  /** This tab reads, so it knows who it could not read. */
-  reading: boolean;
   packetsUnverifiable: boolean;
 }) {
   const [shown, setShown] = useState(PAGE);
   const [tryingAll, tryAll] = usePending();
-  if (!reading) {
-    return (
-      <p className="text-sm font-medium text-muted-foreground" data-testid="network-missing">
-        {'Another tab on this device is reading. That tab lists who could not be read.'}
-      </p>
-    );
-  }
   if (missing.length === 0) {
     return (
       <p className="text-sm font-medium text-muted-foreground" data-testid="network-missing">
@@ -144,17 +133,14 @@ export function NetworkMissing({
             </Button>
           )}
           {missing.length > 1 && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="border-border text-foreground"
-              disabled={tryingAll}
+            <NetworkAction
+              busy={tryingAll}
+              icon={<RotateCw />}
+              label={`Retry ${plural(missing.length, 'person', 'people')}`}
+              busyLabel="Retrying"
               onClick={() => tryAll(() => IndexerController.retryLocalIndexUsers(missing.map(({ user }) => user)))}
               data-testid="network-missing-retry-all"
-            >
-              <RotateCw className={cn(tryingAll && 'motion-safe:animate-spin')} />
-              {tryingAll ? 'Retrying' : `Retry ${plural(missing.length, 'person', 'people')}`}
-            </Button>
+            />
           )}
         </div>
       </div>

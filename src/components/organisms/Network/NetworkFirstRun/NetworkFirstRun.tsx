@@ -43,7 +43,7 @@ function StageRow({ stage }: { stage: FirstRunStage }) {
 }
 
 /**
- * What an empty feed shows while the index reads the network for the first time: what is happening, in the ring's
+ * What an empty feed shows while the index reads the network for the first time: what is happening, in the monitor's
  * words, and how far each stage got, from the crawl's own counts. It goes once the first posts arrive.
  */
 export function NetworkFirstRun() {

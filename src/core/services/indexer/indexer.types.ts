@@ -1,11 +1,11 @@
-import type { MissingUser } from '@/libs/indexer';
-import type { History, Membership, SocialDiagnostics, SocialStatus } from '@/libs/indexer/social';
+import type { MissingUser, ViewedStatus } from '@/libs/indexer';
+import type { History, Membership, SocialDiagnostics } from '@/libs/indexer/social';
 import type { RelayState } from './indexer.pkarr';
 
 export type { RelayState };
 
 /** The local index's status, with what this browser lacks to run it. */
-export type IndexerStatus = SocialStatus & {
+export type IndexerStatus = ViewedStatus & {
   /**
    * This browser cannot verify Ed25519, so no signed packet naming a user's homeserver can be checked and every lookup
    * fails: users are read only where a saved index placed them. No relay failing looks like this.

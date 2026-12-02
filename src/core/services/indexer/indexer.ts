@@ -15,6 +15,7 @@ import {
   type LogEntry,
   type MissingUser,
   storeName,
+  type ViewedStatus,
 } from '@/libs/indexer';
 import {
   createSocialDomain,
@@ -24,7 +25,6 @@ import {
   type SocialData,
   type SocialIndexer,
   type SocialStats,
-  type SocialStatus,
 } from '@/libs/indexer/social';
 import { legacySocialTree, readLegacyFile } from '@/libs/indexer/social/legacy';
 import { Logger } from '@/libs/logger/logger';
@@ -140,7 +140,7 @@ export class IndexerService {
   /** Whether the coordinator paused this tab, hidden: kept across a restart for new settings. */
   private static tabPaused = false;
 
-  private static publishStatus(status: SocialStatus | null): void {
+  private static publishStatus(status: ViewedStatus | null): void {
     this.latestStatus =
       status === null
         ? null
@@ -321,6 +321,11 @@ export class IndexerService {
 
   static missing(): MissingUser[] {
     return this.running?.indexer.missing() ?? [];
+  }
+
+  /** The name a person's profile in the local index gives, `null` without one or when this tab runs no index. */
+  static nameOf(user: string): string | null {
+    return this.running?.indexer.view().profile(user)?.name ?? null;
   }
 
   /** The reading tab's activity, this one's or the tab reading for it; `null` when this tab runs none. */

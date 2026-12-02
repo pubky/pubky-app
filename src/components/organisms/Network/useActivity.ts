@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import type { Activity } from '@/libs/indexer';
 import { anyActivity, lastSeconds } from './network.activity';
@@ -8,31 +8,51 @@ import { anyActivity, lastSeconds } from './network.activity';
 /** The graph moves one step per second, the same as the samples. */
 const TICK_MS = 1000;
 
+// One reader for every graph on screen: one timer and one read of the index per second, however many are mounted.
+let current: Activity | null = null;
+let timer: ReturnType<typeof setInterval> | null = null;
+const listeners = new Set<() => void>();
+
+/** A window that was idle and stays idle keeps its object, so an idle graph renders nothing new. */
+const stillIdle = (before: Activity, next: Activity) =>
+  !anyActivity(before.samples) &&
+  !anyActivity(next.samples) &&
+  before.from === next.from &&
+  before.totals.requests === next.totals.requests &&
+  before.open === next.open;
+
+function read() {
+  if (document.visibilityState === 'hidden') return;
+  const next = IndexerController.getLocalIndexActivity();
+  if (next === current || (next !== null && current !== null && stillIdle(current, next))) return;
+  current = next;
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  if (timer === null) {
+    read();
+    timer = setInterval(read, TICK_MS);
+  }
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size > 0 || timer === null) return;
+    clearInterval(timer);
+    timer = null;
+  };
+}
+
+const snapshot = () => current;
+
 /**
  * The reading tab's activity over the last `seconds`, read again every second while the page is visible; `null` while
- * this tab runs no index. A window with nothing in it is kept as it was, so an idle monitor renders nothing new.
+ * this tab runs no index.
  */
 export function useActivity(seconds: number): Activity | null {
-  const [activity, setActivity] = useState<Activity | null>(null);
-  useEffect(() => {
-    const read = () => {
-      if (document.visibilityState === 'hidden') return;
-      const next = IndexerController.getLocalIndexActivity();
-      setActivity((current) => {
-        if (next === null) return null;
-        const window = { ...next, samples: lastSeconds(next, seconds) };
-        const idle = current !== null && !anyActivity(current.samples) && !anyActivity(window.samples);
-        return idle &&
-          current.from === window.from &&
-          current.totals.requests === window.totals.requests &&
-          current.open === window.open
-          ? current
-          : window;
-      });
-    };
-    read();
-    const timer = setInterval(read, TICK_MS);
-    return () => clearInterval(timer);
-  }, [seconds]);
-  return activity;
+  const activity = useSyncExternalStore(subscribe, snapshot, () => null);
+  return useMemo(
+    () => (activity === null ? null : { ...activity, samples: lastSeconds(activity, seconds) }),
+    [activity, seconds],
+  );
 }

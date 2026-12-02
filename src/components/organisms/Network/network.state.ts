@@ -3,12 +3,13 @@ import {
   type HomeserverFacts,
   type IndexState,
   indexState,
+  isFirstOnDevice,
   isFirstRead,
   type MissingUser,
 } from '@/libs/indexer';
 import type { IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
 import { keptDays } from './network.controls';
-import { formatBytes, formatCount, formatRelative, hopLabel, plural } from './network.format';
+import { formatAgo, formatBytes, formatCount, formatRelative, hopLabel, plural, shortKey } from './network.format';
 
 /**
  * What the work running reads, in the words a person reads: a step of the network, the seed's own first, counted
@@ -23,6 +24,8 @@ export interface StageView {
   /** A step's number from 1, of the steps a sync reads at most; `null` for files. */
   step: number | null;
   steps: number | null;
+  /** The sync reads everything a second time: its steps count again from the first. */
+  again: boolean;
 }
 
 /** The step a sync is on: the first whose people are not all read, which only moves forward during a sync. */
@@ -31,13 +34,27 @@ const currentStep = (steps: readonly Count[]): number => {
   return open === -1 ? steps.length - 1 : open;
 };
 
+/**
+ * The work a person waits on now, as one stage: the sync's step when the sync is what they wait for, else the files a
+ * fill still fetches, which a quiet sync beside it never hides.
+ */
 export function stageOf(status: IndexerStatus): StageView | null {
-  const { stage, steps, reach, files } = status.progress;
-  if (stage === 'files') return { kind: 'files', label: 'Tags', ...files, step: null, steps: null };
-  if (stage === null || steps.length === 0) return null;
+  const { stage, steps, reach, files, again, asked, resumed } = status.progress;
+  const filesView: StageView = { kind: 'files', label: 'Tags', ...files, step: null, steps: null, again: false };
+  if (stage === 'files') return filesView;
+  if (stage === null) return null;
+  const waitedOn = asked || again || resumed || isFirstOnDevice(status);
+  if (!waitedOn && files.done < files.total) return filesView;
+  if (steps.length === 0) return null;
   const at = currentStep(steps);
-  return { kind: 'step', label: hopLabel(at), ...steps[at], step: at + 1, steps: reach };
+  return { kind: 'step', label: hopLabel(at), ...steps[at], step: at + 1, steps: reach, again };
 }
+
+/**
+ * Whether the reading tab runs any work now, a quiet interval sync included: what "checking" and "Nothing is running"
+ * both read, so no two surfaces disagree on it.
+ */
+export const isRunning = (status: IndexerStatus): boolean => status.progress.stage !== null;
 
 export const stateOf = (status: IndexerStatus, online: boolean): IndexState => indexState(status, { online });
 
@@ -52,10 +69,22 @@ export const isSyncReading = (state: IndexState, status: IndexerStatus): boolean
   isWorking(state) && status.progress.stage !== 'files';
 
 /**
- * Share of the running sync done, from the library, which never lets it go down during a sync; `null` for files,
- * whose total grows as new events point to more, and with nothing running.
+ * Share of the running pass of the sync done, from the library, which never lets it go down within a pass; `null` for
+ * files, whose total grows as new events point to more, and with nothing running. Every bar shows it, labelled as the
+ * whole sync's share (`shareLabel`), never beside a step's own count.
  */
 export const shareOf = (status: IndexerStatus): number | null => status.progress.share;
+
+/** What the bar measures, in its own words: the whole sync, or its second pass. */
+export const shareLabel = (status: IndexerStatus, share: number): string =>
+  `${Math.floor(share * 100)}% of ${status.progress.again ? 'the second pass' : 'this sync'}`;
+
+/** The step a sync is on, its people counted, in one line: what the step's numbers mean, apart from the bar. */
+export function stageLine(stage: StageView): string {
+  if (stage.kind === 'files') return `Tags, ${formatCount(stage.done)} of ${plural(stage.total, 'file', 'files')}`;
+  const step = `${stage.again ? 'Again, step' : 'Step'} ${formatCount(stage.step ?? 1)} of ${formatCount(stage.steps ?? 1)}`;
+  return `${step}: ${stage.label}, ${formatCount(stage.done)} of ${formatCount(stage.total)} read`;
+}
 
 /** The state in one word: the seven words every surface uses, and the first word of every sentence. */
 export const STATE_WORDS: Record<IndexState, string> = {
@@ -68,24 +97,27 @@ export const STATE_WORDS: Record<IndexState, string> = {
   error: 'Error',
 };
 
-/** The short line under the word in the monitor: how far, since when, or what is missing. */
+/**
+ * The short line under the word in the monitor: how far, since when, or what is missing, in words that fit the phone's
+ * pill in every state.
+ */
 export function monitorDetail(state: IndexState, status: IndexerStatus, nowMs: number): string {
   const stage = stageOf(status);
   switch (state) {
     case 'starting':
-      return opening(status) ? 'Opening saved posts' : 'Finding your people';
+      return opening(status) ? 'Opening' : 'First read';
     case 'reading':
       if (stage === null) return 'Your network';
       return stage.kind === 'step'
-        ? `Step ${formatCount(stage.step ?? 1)} of ${formatCount(stage.steps ?? 1)}`
-        : `${formatCount(stage.done)} of ${plural(stage.total, 'file', 'files')}`;
+        ? `${stage.again ? 'Again' : 'Step'} ${formatCount(stage.step ?? 1)} of ${formatCount(stage.steps ?? 1)}`
+        : `Files ${formatCount(stage.done)}/${formatCount(stage.total)}`;
     case 'upToDate':
-      if (status.state === 'syncing') return 'Checking now';
-      return status.asOf === null ? 'Your network' : formatRelative(status.asOf, nowMs);
+      if (isRunning(status)) return 'Checking';
+      return status.asOf === null ? 'Your network' : formatAgo(status.asOf, nowMs);
     case 'partial':
-      return status.missingUsers > 0 ? `${formatCount(status.missingUsers)} unreachable` : 'Some files missing';
+      return status.missingUsers > 0 ? `${formatCount(status.missingUsers)} missing` : 'Files missing';
     case 'offline':
-      return 'Showing saved';
+      return 'This device';
     case 'paused':
       return status.held ? 'By you' : 'This tab';
     case 'error':
@@ -94,34 +126,51 @@ export function monitorDetail(state: IndexState, status: IndexerStatus, nowMs: n
 }
 
 /** Starting as the tab opens what this device read before, rather than as a first read finds the seed's people. */
-const opening = (status: IndexerStatus): boolean => status.answering === false && !isFirstRead(status);
+const opening = (status: IndexerStatus): boolean => !status.answering && !isFirstRead(status);
 
 /** What follows the word in the sentence: the monitor's line, in full. */
 function sentenceDetail(state: IndexState, status: IndexerStatus, nowMs: number): string | null {
   switch (state) {
     case 'starting':
-      return opening(status) ? 'opening what this device saved' : 'finding your people';
+      return opening(status) ? 'opening what is on this device' : 'finding your people';
     case 'reading': {
       const stage = stageOf(status);
       if (stage === null) return 'your network';
       return stage.kind === 'step'
-        ? `your network, step ${formatCount(stage.step ?? 1)} of ${formatCount(stage.steps ?? 1)}`
+        ? `your network${stage.again ? ' again' : ''}, step ${formatCount(stage.step ?? 1)} of ${formatCount(stage.steps ?? 1)}`
         : `tags, ${formatCount(stage.done)} of ${plural(stage.total, 'file', 'files')}`;
     }
     case 'upToDate':
-      if (status.state === 'syncing') return 'checking now';
+      if (isRunning(status)) return 'checking now';
       return status.asOf === null ? null : formatRelative(status.asOf, nowMs);
     case 'partial':
-      return status.missingUsers > 0
-        ? `${plural(status.missingUsers, 'person', 'people')} unreachable`
-        : 'some tags could not load';
+      return status.missingUsers > 0 ? `${plural(status.missingUsers, 'person', 'people')} missing` : 'files missing';
     case 'offline':
-      return 'showing what this device has';
+      return 'showing what is on this device';
     case 'paused':
       return status.held ? 'on this device' : 'in this tab';
     case 'error':
       return 'retrying';
   }
+}
+
+/** The state as every surface says it: the word, the monitor's short line and the sentence, from one status. */
+export interface NetworkView {
+  state: IndexState;
+  word: string;
+  detail: string;
+  sentence: string;
+}
+
+/** What the monitor, the summary, the Network page and the feed show of the state, all through this one call. */
+export function networkView(status: IndexerStatus, online: boolean, nowMs: number): NetworkView {
+  const state = stateOf(status, online);
+  return {
+    state,
+    word: STATE_WORDS[state],
+    detail: monitorDetail(state, status, nowMs),
+    sentence: networkSentence(state, status, nowMs),
+  };
 }
 
 /**
@@ -132,6 +181,27 @@ export function networkSentence(state: IndexState, status: IndexerStatus, nowMs:
   const detail = sentenceDetail(state, status, nowMs);
   if (detail === null) return STATE_WORDS[state];
   return `${STATE_WORDS[state]}${state === 'reading' || state === 'paused' ? ' ' : ', '}${detail}`;
+}
+
+/** The feed's last line once every post of its authors is loaded: what that is true of, in this state. */
+export function feedEndLine(state: IndexState, scope: 'network' | 'person'): string {
+  if (scope === 'person') {
+    return state === 'offline' || state === 'paused' || state === 'error'
+      ? 'That is everything this device holds of their posts'
+      : 'That is everything they posted';
+  }
+  switch (state) {
+    case 'partial':
+      return 'That is everything that could be read from your network';
+    case 'offline':
+      return 'That is everything this device holds from your network';
+    case 'paused':
+      return 'That is everything read before reading paused';
+    case 'error':
+      return 'That is everything read before the last sync failed';
+    default:
+      return 'That is everything from your network';
+  }
 }
 
 /** The feed's line while it waits for posts a read still brings: what brings them, or what holds them. */
@@ -156,21 +226,26 @@ export function stateReason(state: IndexState, status: IndexerStatus, online: bo
       if (state === 'starting' && opening(status))
         return 'Opening what this device read before. Posts show in a moment.';
       if (isFirstRead(status)) return 'First read of your network on this device. Posts show up as they arrive.';
+      if (isFirstOnDevice(status))
+        return 'First read of your network on this device. Your saved copy shows meanwhile, and more arrives as it is read.';
+      if (status.progress.again) return 'A homeserver changed while it was read, so the sync reads it all once more.';
+      if (status.progress.resumed)
+        return 'Reading on after the pause. What was read before it stays, so this goes faster.';
       if (status.progress.asked) return 'Reading because a sync was asked for.';
-      if (status.progress.stage === 'files') return 'Fetching the posts and tags that new events point to.';
+      if (stageOf(status)?.kind === 'files') return 'Fetching the posts and tags that new events point to.';
       return 'Reading what changed since the last sync.';
     case 'upToDate':
-      return status.state === 'syncing'
+      return isRunning(status)
         ? 'Checking the people you follow for anything new. This runs every minute.'
         : 'This device holds everything your network published, as of the last check. The next one runs within a minute.';
     case 'partial':
       return status.missingUsers > 0
         ? 'Some people could not be read: their homeserver did not answer, or there is no record of where their data lives. Retrying every minute.'
-        : 'Some posts or tags could not be fetched yet. Retrying after the next sync.';
+        : 'Some files of posts or tags could not be fetched yet. Retrying after the next sync.';
     case 'offline':
       return online
         ? 'The last sync reached no homeserver and no lookup relay. Retrying every minute.'
-        : 'This device is offline. You see what it already holds.';
+        : 'This device is offline. You see what is on it.';
     case 'paused':
       if (status.held) return 'You paused reading on this device. Pages still load what you open.';
       return status.paused
@@ -185,12 +260,23 @@ export function stateReason(state: IndexState, status: IndexerStatus, online: bo
 
 /** Who reads, when it is not this tab: another tab whose numbers this one shows, or a handover under way. */
 export function readerLine(status: IndexerStatus): string | null {
-  if (status.reader === 'tab') return 'Another tab on this device is reading. This tab shows what it reads.';
+  if (status.reader === 'tab') return 'Another tab on this device does the reading. This tab shows what it reads.';
   if (status.reader === 'none' && !status.paused && !status.held && status.state !== 'stopped') {
-    return 'Reading is moving to this tab.';
+    return 'Reading is moving between tabs.';
   }
   return null;
 }
+
+/** Who the last sync could not read, by name where this device holds one: the first two, then how many more. */
+export function missingNames(missing: readonly MissingUser[], nameOf: (user: string) => string | null): string {
+  const named = missing.slice(0, 2).map(({ user }) => nameOf(user) ?? shortKey(user));
+  const more = missing.length - named.length;
+  if (more > 0) return `${named.join(', ')} and ${formatCount(more)} more`;
+  return named.join(' and ');
+}
+
+/** When this device last updated the saved copy in your storage, in any tab or session; `null` when unknown. */
+export const savedCopyAt = (status: IndexerStatus): number | null => status.savedIndex?.lastSavedAt ?? null;
 
 /** A homeserver asked to slow down within this long: the crawl still paces it. */
 const REFUSED_RECENTLY_MS = 2 * 60 * 1000;
@@ -232,16 +318,16 @@ export function summaryFacts(
   }
   // The partial sentence already names the people; another state still lists them.
   if (status.missingUsers > 0 && state !== 'partial') {
-    facts.push(`${plural(status.missingUsers, 'person', 'people')} unreachable`);
+    facts.push(`${plural(status.missingUsers, 'person', 'people')} missing`);
   }
   if (status.bodiesFailing.length > 0 && !(state === 'partial' && status.missingUsers === 0)) {
-    facts.push('Some tags could not load yet');
+    facts.push('Some files could not load yet');
   }
   if (state !== 'starting') {
-    facts.push(`Older than ${formatCount(Math.floor(keptDays(status, nowMs)))} days loads when you scroll`);
+    facts.push(`Posts older than ${formatCount(Math.floor(keptDays(status, nowMs)))} days load when you scroll`);
   }
-  const savedAt = status.savedIndex?.lastSavedAt ?? null;
-  if (savedAt !== null) facts.push(`Saved to your storage ${formatRelative(savedAt, nowMs)}`);
+  const savedAt = savedCopyAt(status);
+  if (savedAt !== null) facts.push(`Saved copy updated ${formatRelative(savedAt, nowMs)}`);
   return facts.slice(0, 4);
 }
 

@@ -1,5 +1,5 @@
 import type { LogEntry } from '@/libs/indexer';
-import { formatBytes, formatCount, formatDuration, networkPeople, plural } from './network.format';
+import { formatBytes, formatCount, formatDuration, plural } from './network.format';
 
 /** The log's filters: what a person looking for one kind of trouble narrows it to. */
 export type LogGroup = 'sync' | 'homeservers' | 'files' | 'saved' | 'tabs';
@@ -31,7 +31,7 @@ export function logLine(entry: LogEntry): LogLine {
       const failing = entry.failedHomeservers > 0 ? `, ${formatCount(entry.failedHomeservers)} not answering` : '';
       return {
         group: 'sync',
-        text: `Sync ended in ${formatDuration(entry.durationMs)}: ${networkPeople(entry.users)} and you on ${plural(entry.homeservers, 'homeserver', 'homeservers')}${failing}, ${plural(entry.requests, 'request', 'requests')}`,
+        text: `Sync ended in ${formatDuration(entry.durationMs)}: ${plural(entry.people, 'person', 'people')} and you on ${plural(entry.homeservers, 'homeserver', 'homeservers')}${failing}, ${plural(entry.requests, 'request', 'requests')}`,
       };
     }
     case 'fill.ended': {

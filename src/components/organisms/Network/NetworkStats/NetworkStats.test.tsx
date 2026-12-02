@@ -35,6 +35,7 @@ vi.mock('@/controllers/indexer/indexer', () => ({
     }),
     getLocalIndexLog: vi.fn(() => fake.log),
     getLocalIndexMissing: vi.fn(() => fake.missing),
+    getLocalIndexName: vi.fn(() => null),
     getLocalIndexHomeservers: vi.fn(() => fake.homeservers),
     getLocalIndexDiagnostics: vi.fn(() => Promise.resolve({ log: fake.log })),
     getLocalIndexStats: vi.fn(() => Promise.resolve(fake.stats)),
@@ -183,7 +184,7 @@ describe('NetworkStats', () => {
     expect(screen.getByTestId('network-figure-tags')).toHaveTextContent('5');
     expect(screen.getByTestId('network-figure-stored')).toHaveTextContent('4 KB');
     expect(screen.getByTestId('network-figures')).toHaveTextContent('no storage limit');
-    expect(screen.getByTestId('network-state')).toHaveTextContent('Partial, 1 person unreachable');
+    expect(screen.getByTestId('network-state')).toHaveTextContent('Partial, 1 person missing');
     expect(screen.getByTestId('network-hop-1')).toHaveTextContent('People you follow');
     expect(screen.getByTestId('network-hop-1')).toHaveTextContent('2 people');
     expect(
@@ -217,6 +218,8 @@ describe('NetworkStats', () => {
         progress: {
           stage: 'users',
           asked: false,
+          again: false,
+          resumed: false,
           steps: [
             { done: 1, total: 1 },
             { done: 1, total: 2 },
@@ -233,7 +236,7 @@ describe('NetworkStats', () => {
       expect(IndexerController.getLocalIndexStats).toHaveBeenCalledOnce();
       expect(screen.getByTestId('network-state')).toHaveTextContent('Reading your network, step 2 of 3');
       expect(screen.getByTestId('network-activity-now')).toHaveTextContent(
-        'Step 2 of 3, people you follow: 1 of 2 people read',
+        'Step 2 of 3: People you follow, 1 of 2 read',
       );
 
       act(() => {
@@ -286,7 +289,7 @@ describe('NetworkStats', () => {
     expect(IndexerController.retryLocalIndexUsers).toHaveBeenLastCalledWith(['bob', 'ghost']);
   });
 
-  it('says so when everyone could be read, and leaves the list to the tab that reads', () => {
+  it('says so when everyone could be read, in the tab that reads and in the others alike', () => {
     fake.status = statusOf();
     const { unmount } = render(<NetworkStats />);
     expect(screen.getByTestId('network-missing')).toHaveTextContent('Everyone in your network could be read');
@@ -294,8 +297,8 @@ describe('NetworkStats', () => {
 
     fake.status = statusOf({ reader: 'tab' });
     render(<NetworkStats />);
-    expect(screen.getByTestId('network-missing')).toHaveTextContent('Another tab on this device is reading');
-    expect(screen.getByTestId('network-activity-now')).toHaveTextContent('Another tab on this device is reading');
+    expect(screen.getByTestId('network-missing')).toHaveTextContent('Everyone in your network could be read');
+    expect(screen.getByTestId('network-activity-now')).toHaveTextContent('Another tab on this device does the reading');
   });
 
   it('adds when each homeserver last answered, how fast, and an error still standing', async () => {
@@ -371,7 +374,7 @@ describe('NetworkStats', () => {
         {
           kind: 'sync.ended',
           ok: true,
-          users: 3,
+          people: 2,
           homeservers: 2,
           failedHomeservers: 1,
           unresolvedUsers: 0,
@@ -381,7 +384,8 @@ describe('NetworkStats', () => {
         3,
       ),
     ];
-    fake.status = statusOf();
+    // The last sync rows are the reading tab's report, which carries the entry its log closed.
+    fake.status = statusOf({ lastSync: fake.log[2] as IndexerStatus['lastSync'] });
     render(<NetworkStats />);
 
     const kinds = () => screen.getAllByTestId('network-log-entry').map((row) => row.getAttribute('data-kind'));
@@ -399,7 +403,7 @@ describe('NetworkStats', () => {
     });
     expect(copied).toHaveBeenCalledOnce();
     expect(JSON.parse(String(copied.mock.lastCall?.[0]))).toEqual({ log: JSON.parse(JSON.stringify(fake.log)) });
-    expect(screen.getByTestId('network-activity-last')).toHaveTextContent('Requests12');
+    expect(screen.getByTestId('network-activity-last')).toHaveTextContent('Requests in last sync12');
   });
 
   it('keeps the raw counters folded until asked', () => {

@@ -5,7 +5,7 @@ import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { HintTooltip } from '@/atoms/HintTooltip/HintTooltip';
 import { Typography } from '@/atoms/Typography/Typography';
-import { useTagsMayGrow } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
+import { useTagsArriving } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
 import { useLocalScopeHint, withLocalScopeHint } from '@/hooks/useLocalScopeHint/useLocalScopeHint';
 import { usePostCounts } from '@/hooks/usePostCounts/usePostCounts';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
@@ -32,7 +32,7 @@ export function PostActionsBar({
   // The local index counts the tags, replies and reposts the user's network reaches
   const scopeHint = useLocalScopeHint();
   // While the local index may still add tags, no tag yet is not zero tags: the count waits, as the tag row does
-  const tagsMayGrow = useTagsMayGrow();
+  const arriving = useTagsArriving();
   const buttonClassName = postActionsButtonVariants({
     variant,
   });
@@ -48,7 +48,7 @@ export function PostActionsBar({
     className: buttonClassName,
   };
   const tagCount = postCounts.unique_tags ?? 0;
-  const tagsArriving = tagsMayGrow && tagCount === 0;
+  const tagsArriving = arriving && tagCount === 0;
   const isCollection = postDetails?.kind === 'collection';
   const actionButtons: ActionButtonConfig[] = [
     {

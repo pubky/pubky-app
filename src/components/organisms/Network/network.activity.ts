@@ -38,6 +38,12 @@ export function formatRate(perSecond: number): string {
 
 export const formatByteRate = (bytesPerSecond: number): string => `${formatBytes(Math.round(bytesPerSecond))}/s`;
 
+/** Items per second with their unit, as every surface writes the rate: "0.4 items/s", "1 item/s". */
+export function formatItemRate(perSecond: number): string {
+  const number = formatRate(perSecond).replace('/s', '');
+  return `${number} ${number === '1' ? 'item' : 'items'}/s`;
+}
+
 /**
  * The monitor's figure: items read per second, or the requests out while none answered in the last seconds, so work
  * under way never reads as nothing; `null` for an idle monitor with nothing in its window.
@@ -47,19 +53,24 @@ export function monitorRate(activity: Activity | null, working: boolean): string
   const rate = recentRate(samples, itemsOf);
   const open = activity?.open ?? 0;
   if (rate === 0 && open > 0) return `${formatCount(open)} pending`;
-  return working || anyActivity(samples) ? formatRate(rate) : null;
+  return working || anyActivity(samples) ? formatItemRate(rate) : null;
 }
 
-/** A scale's top above `peak` that reads well on an axis: 10, 20, 50, 100, 200, ... */
+/** A scale's top at or above `peak` that reads well on an axis: 1, 2, 5, 10, 20, 50, ... */
 export function niceMax(peak: number): number {
-  const floor = 10;
-  if (peak <= floor) return floor;
+  if (peak <= 1) return 1;
   const magnitude = 10 ** Math.floor(Math.log10(peak));
   for (const step of [1, 2, 5, 10]) {
     if (peak <= step * magnitude) return step * magnitude;
   }
   return 10 * magnitude;
 }
+
+/** The share of a chart's height its tallest second may take: the rest is headroom, so a peak never meets the top. */
+const PEAK_ROOM = 0.8;
+
+/** A chart's top for its data: a round number with headroom over the peak, scaled to what the window holds. */
+export const chartMax = (peak: number): number => niceMax(peak / PEAK_ROOM);
 
 /**
  * The line and the filled area under it of `values` over a `width` by `height` box, the last value at the right edge,

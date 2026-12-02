@@ -1,8 +1,8 @@
 'use client';
 
 import { cn } from '@/libs/utils/utils';
-import { currentRate, formatByteRate, formatRate, itemsOf, recentRate } from '../network.activity';
-import { formatBytes, formatCount, plural } from '../network.format';
+import { currentRate, formatByteRate, formatItemRate, formatRate, itemsOf, recentRate } from '../network.activity';
+import { formatBytes, formatClock, formatCount, plural } from '../network.format';
 import { NetworkGraph } from '../NetworkGraph/NetworkGraph';
 import { useActivity } from '../useActivity';
 
@@ -15,8 +15,8 @@ interface NetworkActivityGraphProps {
 
 function Figure({ label, value, testId }: { label: string; value: string; testId: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
-      <span className="text-[11px] leading-4 font-medium text-muted-foreground">{label}</span>
+    <div className="flex min-w-0 flex-col justify-end gap-0.5">
+      <span className="truncate text-[11px] leading-4 font-medium text-muted-foreground">{label}</span>
       <span className="truncate text-sm leading-5 font-semibold text-foreground tabular-nums" data-testid={testId}>
         {value}
       </span>
@@ -26,19 +26,20 @@ function Figure({ label, value, testId }: { label: string; value: string; testId
 
 /**
  * The live activity of the tab that reads: items per second as a scrolling filled line, with the rate now, requests
- * and bytes per second, and what this session read in all. Every number is counted, none estimated.
+ * and bytes per second, and what that tab read since it started. Every number is counted, none estimated.
  */
 export function NetworkActivityGraph({ seconds, working, className }: NetworkActivityGraphProps) {
   const activity = useActivity(seconds);
   const samples = activity?.samples ?? [];
   const now = currentRate(samples);
   const totals = activity?.totals ?? null;
+  const since = activity?.since ?? null;
   const items = samples.map(itemsOf);
   const span = seconds >= 120 ? `${seconds / 60} min` : `${seconds} s`;
   const caption =
     activity?.from === 'tab'
-      ? `Events and files read per second, last ${span}, measured by the tab reading. Rates are the mean of the last 5 s`
-      : `Events and files read per second, last ${span}. Rates are the mean of the last 5 s`;
+      ? `Items are events and files. Per second, last ${span}, 5 s average, measured by the tab reading.`
+      : `Items are events and files. Per second, last ${span}, 5 s average.`;
   return (
     <div
       className={cn('flex w-full flex-col gap-3 rounded-md border border-border bg-card/60 p-3', className)}
@@ -48,7 +49,7 @@ export function NetworkActivityGraph({ seconds, working, className }: NetworkAct
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-xs font-medium tracking-[1.2px] text-muted-foreground uppercase">{'Activity'}</span>
         <span className="text-sm font-semibold text-foreground tabular-nums" data-testid="network-activity-rate">
-          {`${formatRate(recentRate(samples, itemsOf)).replace('/s', '')} items/s`}
+          {formatItemRate(recentRate(samples, itemsOf))}
         </span>
       </div>
       <NetworkGraph
@@ -62,9 +63,9 @@ export function NetworkActivityGraph({ seconds, working, className }: NetworkAct
       <div className="flex flex-col gap-1 text-xs leading-4 font-medium text-secondary-foreground">
         <span>{caption}</span>
         <span className="tabular-nums" data-testid="network-activity-totals">
-          {totals === null
+          {totals === null || since === null
             ? 'Nothing read yet'
-            : `${plural(itemsOf(totals), 'item', 'items')}, ${formatBytes(totals.bytes)} this session`}
+            : `${plural(itemsOf(totals), 'item', 'items')}, ${formatBytes(totals.bytes)} read since ${formatClock(since)}`}
         </span>
       </div>
       <div className="grid grid-cols-3 gap-3">
@@ -74,7 +75,7 @@ export function NetworkActivityGraph({ seconds, working, className }: NetworkAct
           testId="network-activity-requests"
         />
         <Figure
-          label="Content received"
+          label="Received"
           value={formatByteRate(recentRate(samples, ({ bytes }) => bytes))}
           testId="network-activity-bytes"
         />

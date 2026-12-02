@@ -307,7 +307,7 @@ export function NetworkControls({
         </RadioGroup>
         {deviceBytes !== null && (
           <span className="text-xs leading-4 font-medium text-muted-foreground" data-testid="network-control-site-data">
-            {`All of this site's data on this device, media and the app included: ${formatBytes(deviceBytes)}.`}
+            {`The limit counts your network alone. All of this site's data on this device, media and the app included, is outside it: ${formatBytes(deviceBytes)}.`}
           </span>
         )}
       </Control>

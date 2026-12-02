@@ -9,11 +9,11 @@ export function NetworkDetails({
   'data-testid'?: string;
 }) {
   return (
-    <dl className="grid w-full grid-cols-[minmax(9rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-3" data-testid={testId}>
+    <dl className="grid w-full grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-3" data-testid={testId}>
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
           <dt className="text-sm font-medium text-secondary-foreground">{label}</dt>
-          <dd className="text-right text-sm font-semibold break-all text-foreground tabular-nums">{value}</dd>
+          <dd className="text-right text-sm font-semibold break-words text-foreground tabular-nums">{value}</dd>
         </div>
       ))}
     </dl>

@@ -25,7 +25,7 @@ export function NetworkSectionNav({ sections }: { sections: readonly NetworkSect
       </ul>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 right-0 w-12 bg-linear-to-l from-background to-transparent lg:hidden"
+        className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-linear-to-l from-background from-25% to-transparent lg:hidden"
         data-testid="network-section-nav-fade"
       />
     </nav>

@@ -39,6 +39,7 @@ function activityOf(items: number[]): Activity {
     from: 'this',
     samples: items.map((value, i) => second(last - (items.length - 1 - i) * 1000, value)),
     totals: { requests: 10, events: 100, files: 5, bytes: 4096 },
+    since: NOW - 60_000,
     open: 0,
   };
 }
@@ -50,6 +51,8 @@ const reading: Partial<IndexerStatus> = {
   progress: {
     stage: 'users',
     asked: false,
+    again: false,
+    resumed: false,
     steps: [
       { done: 1, total: 1 },
       { done: 211, total: 486 },
@@ -78,6 +81,7 @@ describe('NetworkMonitor', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    window.innerWidth = 1024;
   });
 
   it('renders nothing when Nexus is the source', () => {
@@ -94,7 +98,7 @@ describe('NetworkMonitor', () => {
   it('keeps its room in the header before the status arrives', () => {
     const { container } = renderMonitor(null);
     expect(screen.queryByTestId('network-monitor')).toBeNull();
-    expect(container.firstElementChild).toHaveClass('w-52');
+    expect(container.firstElementChild).toHaveClass('w-56');
   });
 
   it('waits for the session to be ready, so sign-in shows no monitor', () => {
@@ -111,6 +115,8 @@ describe('NetworkMonitor', () => {
       progress: {
         stage: 'users',
         asked: false,
+        again: false,
+        resumed: false,
         steps: [{ done: 0, total: 1 }],
         reach: 3,
         share: 0,
@@ -120,7 +126,7 @@ describe('NetworkMonitor', () => {
 
     expect(monitor()).toHaveAttribute('data-network-state', 'starting');
     expect(screen.getByTestId('network-monitor-word')).toHaveTextContent('Starting');
-    expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('Finding your people');
+    expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('First read');
     expect(monitor()).toHaveAccessibleName(/Open the network summary/);
   });
 
@@ -128,15 +134,37 @@ describe('NetworkMonitor', () => {
     renderMonitor(reading);
     expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('Step 2 of 3');
     expect(screen.getByTestId('network-monitor-progress')).toHaveAttribute('data-percent', '44');
-    // The rate is the mean of the last five seconds: (0 + 4 + 12 + 30) / 4
-    expect(screen.getByTestId('network-monitor-rate')).toHaveTextContent('12/s');
+    // The rate is the mean of the last five seconds, (0 + 4 + 12 + 30) / 4, with its unit
+    expect(screen.getByTestId('network-monitor-rate')).toHaveTextContent('12 items/s');
     expect(screen.getByTestId('network-graph-spark')).toHaveAttribute('data-peak', '30');
   });
 
-  it('shows the rate on a phone while reading, in place of the line the sheet repeats', () => {
+  it('mounts one placement per viewport: the header’s wide, the phone’s narrow', () => {
+    fake.status = indexerStatusOf({ asOf: NOW - 2 * 60_000 });
+    const both = () => (
+      <>
+        <NetworkMonitor placement="header" />
+        <NetworkMonitor placement="mobile" />
+      </>
+    );
+    const wide = render(both());
+    expect(screen.getAllByTestId('network-monitor')).toHaveLength(1);
+    expect(monitor()).toHaveAttribute('data-placement', 'header');
+    wide.unmount();
+
+    window.innerWidth = 380;
+    render(both());
+    expect(screen.getAllByTestId('network-monitor')).toHaveLength(1);
+    expect(monitor()).toHaveAttribute('data-placement', 'mobile');
+  });
+
+  it('says the same word and line on a phone, leaving the rate and the graph to the sheet', () => {
+    window.innerWidth = 380;
     const { unmount } = renderMonitor(reading, 'mobile');
-    expect(screen.getByTestId('network-monitor-rate')).toHaveTextContent('12/s');
-    expect(screen.queryByTestId('network-monitor-detail')).toBeNull();
+    expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('Step 2 of 3');
+    expect(screen.getByTestId('network-monitor-progress')).toHaveAttribute('data-percent', '44');
+    expect(screen.queryByTestId('network-monitor-rate')).toBeNull();
+    expect(screen.queryByTestId('network-graph-spark')).toBeNull();
     expect(monitor()).toHaveClass('h-11');
     unmount();
 
@@ -158,7 +186,7 @@ describe('NetworkMonitor', () => {
 
     expect(monitor()).toHaveAttribute('data-network-state', 'upToDate');
     expect(screen.getByTestId('network-monitor-word')).toHaveTextContent('Up to date');
-    expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('2 minutes ago');
+    expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('2 min ago');
     expect(screen.queryByTestId('network-monitor-progress')).toBeNull();
     expect(screen.queryByTestId('network-monitor-rate')).toBeNull();
     expect(monitor()).toBeEnabled();
@@ -177,8 +205,8 @@ describe('NetworkMonitor', () => {
   it('says partial with who is missing, offline, and an error', () => {
     const partial = renderMonitor({ missingUsers: 6, unresolvedUsers: ['a'] });
     expect(screen.getByTestId('network-monitor-word')).toHaveTextContent('Partial');
-    expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('6 unreachable');
-    expect(monitor()).toHaveAccessibleName('Partial, 6 people unreachable. Open the network summary');
+    expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('6 missing');
+    expect(monitor()).toHaveAccessibleName('Partial, 6 people missing. Open the network summary');
     expect(screen.getByTestId('network-state-mark')).toHaveAttribute('data-mark', 'partial');
     partial.unmount();
 

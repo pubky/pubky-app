@@ -10,6 +10,9 @@ const MB = 1024 * 1024;
 const within = (stats: SocialStats, hops: number) =>
   stats.hops.filter(({ hop }) => hop > 0 && hop <= hops).reduce((sum, { people }) => sum + people, 0);
 
+/** Everyone the store holds in the network, the account left out: the one people count every surface gives. */
+export const networkPeopleOf = (stats: SocialStats): number => within(stats, Number.POSITIVE_INFINITY);
+
 /** What a reach of `hops` holds, as far as this device can tell: counted where read, estimated one hop past it. */
 export interface ReachFigure {
   people: string;
@@ -42,7 +45,7 @@ export function reachFigure(stats: SocialStats | null, hops: number): ReachFigur
     // The graphs read name nobody further: the step adds no one, which an estimate equal to now would hide.
     people:
       next.people === 0 && more === ''
-        ? `${plural(now, 'person', 'people')}, no one more`
+        ? `${plural(now, 'person', 'people')}, same as now`
         : `About ${formatCount(people)} people${more}`,
     known: 'estimated',
     bytes: Math.round(perPerson * next.people),

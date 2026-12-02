@@ -7,7 +7,7 @@ import { useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexSt
 import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
 import type { IndexState } from '@/libs/indexer';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
-import { arrivingLine, networkSentence, stateOf } from '../network.state';
+import { arrivingLine, feedEndLine, networkView, stateOf } from '../network.state';
 import { NetworkStateMark } from '../NetworkStateMark/NetworkStateMark';
 import { useNow } from '../useNow';
 
@@ -22,9 +22,26 @@ interface NetworkFeedEndProps {
 /** The state and its sentence, as a string so the status's other changes re-render nothing. */
 const arrivingKey = (status: IndexerStatus | null, online: boolean, nowMs: number): string => {
   if (status === null) return '';
-  const state = stateOf(status, online);
-  return JSON.stringify({ state, sentence: networkSentence(state, status, nowMs) });
+  const { state, sentence } = networkView(status, online, nowMs);
+  return JSON.stringify({ state, sentence });
 };
+
+/** Every post of the feed's authors is loaded: what that is true of, in the state the index is in. */
+function Everything({ scope }: { scope: NetworkFeedEndProps['scope'] }) {
+  const online = useNetworkStatus();
+  const state = useLocalIndexStatus((status) => (status === null ? 'upToDate' : stateOf(status, online)));
+  return (
+    <div
+      className="flex items-center justify-center py-8 text-center max-lg:pb-[45dvh]"
+      data-testid="network-feed-end"
+      data-cy="timeline-end-message"
+      data-kind="everything"
+      data-network-state={state}
+    >
+      <p className="text-base leading-6 font-medium text-muted-foreground">{feedEndLine(state, scope)}</p>
+    </div>
+  );
+}
 
 function Arriving() {
   const online = useNetworkStatus();
@@ -59,20 +76,7 @@ function Arriving() {
 export function NetworkFeedEnd({ kind, scope, onLoadOlder }: NetworkFeedEndProps) {
   const [loading, setLoading] = useState(false);
   if (kind === 'arriving') return <Arriving />;
-  if (kind === 'everything') {
-    return (
-      <div
-        className="flex items-center justify-center py-8 text-center max-lg:pb-[45dvh]"
-        data-testid="network-feed-end"
-        data-cy="timeline-end-message"
-        data-kind="everything"
-      >
-        <p className="text-base leading-6 font-medium text-muted-foreground">
-          {scope === 'network' ? 'That is everything from your network' : 'That is everything they posted'}
-        </p>
-      </div>
-    );
-  }
+  if (kind === 'everything') return <Everything scope={scope} />;
   const loadOlder = () => {
     setLoading(true);
     void onLoadOlder().finally(() => setLoading(false));

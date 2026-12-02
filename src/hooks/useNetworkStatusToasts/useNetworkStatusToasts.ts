@@ -25,7 +25,7 @@ export function useNetworkStatusToasts() {
       offlineToastRef.current = toast({
         variant: 'warning',
         title: "You're offline",
-        description: "Showing what's saved on this device.",
+        description: 'Showing what is on this device.',
       });
       return;
     }

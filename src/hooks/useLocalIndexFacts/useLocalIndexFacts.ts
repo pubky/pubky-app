@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { hasLocalIndexSource } from '@/config/nexus';
 import { IndexerController } from '@/controllers/indexer/indexer';
-import { isFirstRead, type RuntimeStatus, tagsMayGrow } from '@/libs/indexer';
-import type { LocalUserFacts } from '@/services/indexer/indexer.types';
+import { isFirstRead, type RuntimeStatus, tagsArriving } from '@/libs/indexer';
+import type { IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
 import { useLocalIndexStatus } from '../useLocalIndexStatus/useLocalIndexStatus';
+import { useNetworkStatus } from '../useNetworkStatus/useNetworkStatus';
 
 /** Facts read from the view follow its changes at most this often: each read walks the members. */
 const FACTS_THROTTLE_MS = 1000;
@@ -90,13 +91,17 @@ export function useLocalNetworkHasPosts(enabled: boolean): boolean | null {
 export const selectFirstRead = (status: RuntimeStatus | null): boolean =>
   status !== null && status.seed !== null && isFirstRead(status);
 
-/** The signed-in account's index may still add tags to any post. */
-export const selectTagsMayGrow = (status: RuntimeStatus | null): boolean =>
-  status !== null && status.seed !== null && tagsMayGrow(status);
+/** The signed-in account's index may still add tags to any post, and a read brings them now. */
+export const selectTagsArriving = (status: IndexerStatus | null, online: boolean): boolean =>
+  status !== null && status.seed !== null && tagsArriving(status, { online });
 
-/** Whether a post's tags may still grow, for the signed-in account's local index; false with Nexus as the source. */
-export function useTagsMayGrow(): boolean {
-  return useLocalIndexStatus(selectTagsMayGrow);
+/**
+ * Whether a post's tags are still arriving, for the signed-in account's local index: never while reading is paused or
+ * the device offline, when what is known is all there is to show; false with Nexus as the source.
+ */
+export function useTagsArriving(): boolean {
+  const online = useNetworkStatus();
+  return useLocalIndexStatus((status) => selectTagsArriving(status, online));
 }
 
 /** Whether the signed-in account's index runs its first read; false with Nexus as the source. */
