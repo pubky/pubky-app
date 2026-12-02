@@ -21,12 +21,13 @@ import {
 export type LocalMediaRequest = { kind: 'avatar'; user: string } | { kind: 'file'; owner: string; name: string };
 
 /**
- * A page's answer: the bytes, `none` when there is nothing to serve, `failed` when the read failed, `tooLarge` when the
- * file is over the size the worker serves and was not read.
+ * A page's answer: the bytes, `none` when there is nothing to serve, `absent` when the user's profile is read and names
+ * no avatar, `failed` when the read failed, `tooLarge` when the file is over the size the worker serves and was not read.
  */
 export type LocalMediaAnswer =
   | { status: 'found'; bytes: ArrayBuffer; contentType: string }
   | { status: 'none' }
+  | { status: 'absent' }
   | { status: 'failed' }
   | { status: 'tooLarge' };
 
@@ -104,6 +105,7 @@ export const isLocalMediaMessage = (data: unknown): data is LocalMediaMessage =>
 export const isLocalMediaAnswer = (data: unknown): data is LocalMediaAnswer =>
   isRecord(data) &&
   (data.status === 'none' ||
+    data.status === 'absent' ||
     data.status === 'failed' ||
     data.status === 'tooLarge' ||
     (data.status === 'found' && data.bytes instanceof ArrayBuffer && typeof data.contentType === 'string'));
@@ -142,10 +144,14 @@ async function putBounded(cache: Cache, key: string, response: Response, maxEntr
   await Promise.all(keys.slice(0, Math.max(0, keys.length - maxEntries)).map((stale) => cache.delete(stale)));
 }
 
-async function readCached(cache: Cache | null, key: string): Promise<LocalMediaBody | null> {
+/** A cached 404: an avatar the profile of that version proves absent. */
+const ABSENT = 404;
+
+async function readCached(cache: Cache | null, key: string): Promise<LocalMediaBody | typeof ABSENT | null> {
   try {
     const cached = await cache?.match(key);
     if (!cached) return null;
+    if (cached.status === ABSENT) return ABSENT;
     const blob = await cached.blob();
     return { blob, contentType: cached.headers.get('Content-Type') ?? blob.type };
   } catch {
@@ -181,14 +187,22 @@ async function loadLocalMedia(
 ): Promise<LocalMediaBody | number> {
   const served = await readCached(cache, target.key);
   if (served) return served;
-  let original =
+  const cachedOriginal =
     target.originalKey === null || target.originalKey === target.key
       ? null
       : await readCached(cache, target.originalKey);
+  let original = cachedOriginal === ABSENT ? null : cachedOriginal;
   if (original === null) {
     const answer = await within(ask(target.media), timeoutMs);
     if (answer === null) return 504;
     if (answer.status === 'none') return 404;
+    if (answer.status === 'absent') {
+      // The path names the profile's version, so this answer stands until a new profile gives a new path
+      if (cache !== null && new URL(target.key).searchParams.has('v')) {
+        await putBounded(cache, target.key, new Response(null, { status: ABSENT }), maxEntries).catch(() => undefined);
+      }
+      return 404;
+    }
     if (answer.status === 'failed') return 502;
     if (answer.status === 'tooLarge' || answer.bytes.byteLength > maxBytes) return 507;
     // Through a Response, so the Blob comes from the same realm as the Response that later carries it

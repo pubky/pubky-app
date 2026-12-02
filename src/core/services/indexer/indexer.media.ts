@@ -26,13 +26,15 @@ export interface LocalMediaSources {
   readLegacyFile?(uri: string): Promise<LegacyFile | null>;
 }
 
-async function avatarUri(user: string, sources: LocalMediaSources): Promise<string | null> {
+/** The avatar a user's profile names; `absent` when the profile is read and names none, `null` when it is not read. */
+async function avatarUri(user: string, sources: LocalMediaSources): Promise<string | 'absent' | null> {
   let profile = sources.profile(user);
   if (profile === null) {
     await sources.ensureProfile(user);
     profile = sources.profile(user);
   }
-  return profile?.image ?? null;
+  if (profile === null) return null;
+  return profile.image ?? 'absent';
 }
 
 function fileUri(owner: string, name: string): string | null {
@@ -59,10 +61,12 @@ export async function answerLocalMedia(
   sources: LocalMediaSources,
 ): Promise<LocalMediaAnswer> {
   try {
-    const uri =
+    const named =
       media.kind === 'avatar'
         ? await avatarUri(media.user, sources)
         : (fileUri(media.owner, media.name) ?? legacyFileUri(media.owner, media.name));
+    if (named === 'absent') return { status: 'absent' };
+    const uri = named;
     const details = uri === null ? null : FileNormalizer.toV1FileDetails(uri);
     if (uri === null) return { status: 'none' };
     if (details === null) {

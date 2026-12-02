@@ -59,8 +59,13 @@ describe('answerLocalMedia', () => {
     expect(bytesOf(answer)).toEqual([...BYTES]);
   });
 
+  it('answers absent for a profile read without an image, so the worker stops asking', async () => {
+    const sources = fakeSources({ profiles: { [ALICE]: { image: null } } });
+
+    expect(await answerLocalMedia({ kind: 'avatar', user: ALICE }, sources)).toEqual({ status: 'absent' });
+  });
+
   it.each([
-    ['a profile without an image', { profiles: { [ALICE]: { image: null } } }],
     ['a user the view still does not hold after loading', {}],
     ['an image that is not v1 media', { profiles: { [ALICE]: { image: 'https://example.com/a.png' } } }],
     ['an image the homeserver no longer has', { profiles: { [ALICE]: { image: AVATAR.url } } }],

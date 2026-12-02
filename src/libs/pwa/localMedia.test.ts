@@ -166,6 +166,7 @@ describe('local media paths', () => {
     expect(isLocalMediaMessage({ type: 'CLIENT_ANNOUNCE' })).toBe(false);
     expect(isLocalMediaAnswer(found('x'))).toBe(true);
     expect(isLocalMediaAnswer({ status: 'none' })).toBe(true);
+    expect(isLocalMediaAnswer({ status: 'absent' })).toBe(true);
     expect(isLocalMediaAnswer({ status: 'tooLarge' })).toBe(true);
     expect(isLocalMediaAnswer({ status: 'found', bytes: 'x', contentType: 'image/png' })).toBe(false);
     expect(isLocalMediaAnswer(null)).toBe(false);
@@ -243,6 +244,25 @@ describe('respondLocalMedia', () => {
     const { response, cache } = respond(`/_pubky/avatar/${ALICE}`, { answer: Promise.resolve(answer) });
 
     expect((await response).status).toBe(status);
+    expect(cache.put).not.toHaveBeenCalled();
+  });
+
+  it('keeps an avatar the profile of that version proves absent, and asks no page again for it', async () => {
+    const cache = memoryCache();
+    const first = respond(`/_pubky/avatar/${ALICE}?v=3`, { cache, answer: Promise.resolve({ status: 'absent' }) });
+    expect((await first.response).status).toBe(404);
+
+    const again = respond(`/_pubky/avatar/${ALICE}?v=3`, { cache, answer: Promise.resolve(found('a')) });
+    expect((await again.response).status).toBe(404);
+    expect(again.ask).not.toHaveBeenCalled();
+    // A new profile is a new path, asked again
+    const newer = respond(`/_pubky/avatar/${ALICE}?v=4`, { cache, answer: Promise.resolve(found('a')) });
+    expect((await newer.response).status).toBe(200);
+  });
+
+  it('asks again for an avatar with no version, which no answer proves for good', async () => {
+    const { response, cache } = respond(`/_pubky/avatar/${ALICE}`, { answer: Promise.resolve({ status: 'absent' }) });
+    expect((await response).status).toBe(404);
     expect(cache.put).not.toHaveBeenCalled();
   });
 
