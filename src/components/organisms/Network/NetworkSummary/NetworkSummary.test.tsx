@@ -146,8 +146,8 @@ describe('NetworkSummary', () => {
 
   it('stays up to date while a quiet check runs, with no second state in its sentence or reason', () => {
     summaryOf({ state: 'syncing', progress: PEOPLE_STAGE(1, 9) });
-    expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent(/^Up to date/);
-    expect(screen.getByTestId('network-summary-sentence')).not.toHaveTextContent(/checking/i);
+    expect(screen.getByTestId('network-summary-sentence').textContent).toMatch(/^Up to date/);
+    expect(screen.getByTestId('network-summary-sentence').textContent).not.toMatch(/checking/i);
     expect(reason()).toMatch(/^This device holds everything your network published/);
   });
 

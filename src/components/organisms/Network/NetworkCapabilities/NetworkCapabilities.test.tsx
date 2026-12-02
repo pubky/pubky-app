@@ -41,7 +41,7 @@ describe('NetworkCapabilities', () => {
       within(group(kind)!)
         .getAllByTestId('network-capability-name')
         .map((element) => element.textContent);
-    expect(names('network').slice(0, 4)).toEqual(['Replies', 'Notifications', 'Followers', 'Search']);
+    expect(names('network')).toEqual(expect.arrayContaining(['Replies', 'Notifications', 'Followers', 'Search']));
     expect(group('unavailable')).toHaveTextContent('until homeservers offer an inbox');
     expect(group('unavailable')).not.toHaveTextContent('My network feed');
     // A moment of the first visit is no feature

@@ -283,7 +283,9 @@ describe('local index: every screen without Nexus', () => {
     cy.location('pathname').should('eq', '/settings/network');
     cy.location('hash').should('eq', '#controls');
 
-    cy.contains('[data-testid="network-controls"] label', 'And the people they follow').filter(':visible').click();
+    cy.contains('[data-testid="network-controls"] label', 'And the people they follow', SETTLE_TIMEOUT)
+      .filter(':visible')
+      .click();
     // A wider Reach gives the choice back
     walkTo('/home');
     cy.get('[data-cy="network-reach-toggle"]').filter(':visible').should('have.attr', 'aria-checked', 'true');

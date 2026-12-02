@@ -228,7 +228,7 @@ describe('NetworkMonitor', () => {
     fake.activity = { ...activityOf([4, 12, 30]), open: 2 };
     renderMonitor({ state: 'syncing', firstSyncPending: false, syncedBefore: true });
     expect(monitor()).toHaveAttribute('data-network-state', 'upToDate');
-    expect(screen.getByTestId('network-monitor-detail')).not.toHaveTextContent(/Checking/);
+    expect(screen.getByTestId('network-monitor-detail')).not.toHaveTextContent('Checking');
     expect(screen.queryByTestId('network-monitor-rate')).toBeNull();
   });
 

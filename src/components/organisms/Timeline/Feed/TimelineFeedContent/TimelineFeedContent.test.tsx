@@ -1386,7 +1386,7 @@ describe('Visual layout variants', () => {
 
       render(home);
 
-      expect(screen.getByRole('heading', { name: 'Sign in to see your feed' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Sign in to see posts from your network' })).toBeInTheDocument();
       expect(mockUseStreamPagination).not.toHaveBeenCalled();
     });
 
