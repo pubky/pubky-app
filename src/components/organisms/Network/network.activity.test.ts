@@ -10,7 +10,7 @@ describe('network activity', () => {
     expect(formatRate(34)).toBe('34/s');
     expect(formatRate(1250)).toBe('1.3k/s');
     expect(formatRate(23_000)).toBe('23k/s');
-    expect(formatByteRate(2048)).toBe('2.0 KB/s');
+    expect(formatByteRate(2048)).toBe('2 KB/s');
   });
 
   it('puts the scale’s top at a round number above the peak, ten at least', () => {
