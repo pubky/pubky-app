@@ -104,8 +104,10 @@ describe('NetworkMonitor', () => {
   });
 
   it('says it starts before the seed’s graph is read, and opens the summary by name', () => {
+    // Nothing stored yet: the view has nothing to answer from until the seed's graph lands.
     renderMonitor({
       ...reading,
+      answering: false,
       progress: {
         stage: 'users',
         asked: false,
@@ -118,6 +120,7 @@ describe('NetworkMonitor', () => {
 
     expect(monitor()).toHaveAttribute('data-network-state', 'starting');
     expect(screen.getByTestId('network-monitor-word')).toHaveTextContent('Starting');
+    expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('Finding your people');
     expect(monitor()).toHaveAccessibleName(/Open the network summary/);
   });
 

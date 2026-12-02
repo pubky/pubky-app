@@ -178,11 +178,11 @@ describe('NetworkStats', () => {
 
     // People leave the account out, as every surface counts them; what is stored is what the limit governs.
     expect(await screen.findByTestId('network-figure-people')).toHaveTextContent('2');
-    expect(screen.getByTestId('network-figure-people')).toHaveTextContent('and you');
+    expect(screen.getByTestId('network-figures')).toHaveTextContent('and you, on 1 homeserver');
     expect(screen.getByTestId('network-figure-posts')).toHaveTextContent('8');
     expect(screen.getByTestId('network-figure-tags')).toHaveTextContent('5');
     expect(screen.getByTestId('network-figure-stored')).toHaveTextContent('4 KB');
-    expect(screen.getByTestId('network-figure-stored')).toHaveTextContent('no storage limit');
+    expect(screen.getByTestId('network-figures')).toHaveTextContent('no storage limit');
     expect(screen.getByTestId('network-state')).toHaveTextContent('Partial, 1 person unreachable');
     expect(screen.getByTestId('network-hop-1')).toHaveTextContent('People you follow');
     expect(screen.getByTestId('network-hop-1')).toHaveTextContent('2 people');
