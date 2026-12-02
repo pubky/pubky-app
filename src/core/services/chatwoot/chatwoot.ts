@@ -123,7 +123,18 @@ export class ChatwootService {
    */
   private static async requestJson<T>(url: string, init: Omit<RequestInit, 'redirect'>, operation: string): Promise<T> {
     const response = await this.request(url, init, operation);
-    const text = await response.text();
+    let text: string;
+    try {
+      text = await response.text();
+    } catch (error) {
+      throw this.badGateway(
+        'Support desk answer could not be read',
+        operation,
+        url,
+        { upstreamStatus: response.status },
+        error,
+      );
+    }
 
     if (text.trim() === '') {
       throw this.badGateway('Support desk answered with an empty body', operation, url, {

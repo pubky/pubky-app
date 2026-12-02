@@ -394,5 +394,27 @@ describe('ChatwootService', () => {
       });
       expect(global.fetch).toHaveBeenCalledTimes(before.length + 1);
     });
+
+    it('fails with a 502 when the answer body cannot be read', async () => {
+      const readError = new TypeError('terminated');
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+        mockResponse({
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          text: vi.fn().mockRejectedValue(readError),
+        }),
+      );
+
+      await expect(
+        ChatwootService.createOrFindContact(testData.email, testData.userName, testData.inboxId),
+      ).rejects.toMatchObject({
+        code: ServerErrorCode.BAD_GATEWAY,
+        operation: 'searchContact',
+        context: expect.objectContaining({ statusCode: 502, upstreamStatus: 200 }),
+        cause: readError,
+      });
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
   });
 });
