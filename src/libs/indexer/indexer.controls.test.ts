@@ -54,7 +54,7 @@ describe('hold', () => {
 
     expect(graphReads(state, 'alice')).toBe(0);
     expect(runtime.status()).toMatchObject({ held: true, state: 'idle', firstSyncPending: true });
-    expect(indexState(runtime.status(), { online: true })).toBe('paused');
+    expect(indexState({ ...runtime.status(), answering: true }, { online: true })).toBe('paused');
 
     // A page still loads what it shows.
     await runtime.ensureUser('carol');
@@ -103,7 +103,7 @@ describe('hold', () => {
     await w.time.advance(5 * INTERVAL);
 
     expect(gets).toBe(held);
-    expect(indexState(runtime.status(), { online: true })).toBe('paused');
+    expect(indexState({ ...runtime.status(), answering: true }, { online: true })).toBe('paused');
 
     runtime.hold(false);
     await w.time.advance(INTERVAL);

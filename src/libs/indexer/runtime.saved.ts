@@ -22,6 +22,9 @@ const failed = (error: unknown): IndexEvent => ({
   lockLost: error instanceof IndexFileLockLostError,
 });
 
+/** The meta key of when this device last saved the seed's index, in any tab or session. */
+const savedAtKey = (seed: string) => `savedAt:${seed}`;
+
 /** Whether a stage's commit dropped scopes, as a restore its marks found does. */
 const dropsScopes = (outcome: LoadOutcome): boolean => (outcome.change.forgotten?.length ?? 0) > 0;
 
@@ -80,7 +83,7 @@ export interface SavedIndexDriverParams<D> {
   log: (event: IndexEvent) => void;
   /** The deltas or the packs a load left landed, or failed. */
   onFiles: (found: FilesFound) => void;
-  /** A save settled. */
+  /** A save settled, or the status learned when this device last saved. */
   onSaved: () => void;
 }
 
@@ -222,6 +225,18 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       dirty = false;
       lastSaveAt = null;
       loading = null;
+      if (!options.savedIndex || owner === null) return;
+      // Best effort: the time stays unknown on a store without meta, or one that cannot read it.
+      void store
+        .readMeta?.(savedAtKey(owner))
+        .then((value) => {
+          if (run !== controller || value === null || !/^\d+$/.test(value)) return;
+          const at = Number(value);
+          if (status.lastSavedAt !== null && status.lastSavedAt >= at) return;
+          status = { ...status, lastSavedAt: at };
+          params.onSaved();
+        })
+        .catch(() => undefined);
     },
     status: (): SavedIndexStatus => ({ ...status, knownBytes: [...sizes.values()].reduce((sum, n) => sum + n, 0) }),
     /** This tab committed something since its last save. */
@@ -245,6 +260,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       const mine = run;
       if (!options.savedIndex || seed === null || saving !== null) return;
       if (!force && lastSaveAt !== null && now() - lastSaveAt < options.saveMinIntervalMs) return;
+      const owner = seed;
       saving = (after ?? Promise.resolve())
         // After the files landing, so a delta never carries what they hold; the saved index runs one at a time anyway.
         .then(() => loading)
@@ -258,8 +274,12 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
             if (outcome !== undefined && outcome !== 'unchanged') {
               params.log({ kind: 'saved.written', folded: outcome === 'folded' });
             }
-            lastSaveAt = now();
-            status = { ...status, lastSavedAt: lastSaveAt, error: null };
+            const at = now();
+            lastSaveAt = at;
+            // Without a writer id nothing was saved: the device's time stays the one it last saved at.
+            if (outcome === undefined) return;
+            status = { ...status, lastSavedAt: at, error: null };
+            void store.writeMeta?.(savedAtKey(owner), String(at)).catch(() => undefined);
           } catch (error) {
             if (run !== mine) return;
             dirty = true;

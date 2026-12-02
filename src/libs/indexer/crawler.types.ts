@@ -110,7 +110,7 @@ export interface CrawlerStats {
 }
 
 /**
- * What a storage limit keeps, as the leading tab's last scope sync left the store: where the window starts for it,
+ * What a storage limit keeps, as the reading tab's last scope sync left the store: where the window starts for it,
  * `null` while it does not shorten the window, the bytes held and those past the limit that nothing it may cut takes.
  */
 export interface StorageUse {
@@ -150,12 +150,20 @@ export interface Count {
 /**
  * How far the work runs. A scope sync reads hop by hop, the seed's first, and `reach` is known when it starts, while how
  * many users the later hops hold is known only as each hop starts: so each step counts against its own users, which
- * never grow, and `share` weighs every step alike. Neither goes down during a sync; both start again with the next.
- * `files` counts the running fill, or the last.
+ * never grow, and `share` weighs every step alike. Neither goes down during a pass; both start again with the next
+ * sync, and with a second pass of the same sync (`again`). `files` counts the running fill, or the last.
  */
 export interface CrawlProgress {
-  /** The scope sync still follows links: reads graphs, so more steps may start. */
+  /**
+   * Following links has not ended: more steps may start. It stays true after a sync stopped or failed before the end,
+   * so steps it never reached are never counted done.
+   */
   traversing: boolean;
+  /**
+   * The sync reads everything a second time: a homeserver it read was restored, renamed or refused a commit meanwhile,
+   * so the first pass did not do what it says. Steps and share count the second pass from zero.
+   */
+  again: boolean;
   /**
    * The steps the scope sync reached, the seed's first: users read, whose graph and window were both read or tried,
    * failed and unresolved ones included, of the users the step holds.
@@ -292,7 +300,11 @@ export interface Crawler {
   homeservers(): HomeserverFacts[];
   /** The users of the last scope sync nothing could be read of, with why; a user read again since leaves. */
   missing(): MissingUser[];
-  missingCount(): number;
+  /**
+   * Takes these as the users nothing could be read of, as the tab that read before this one found them: they stand
+   * until this crawler's next scope sync ends, or a read of one of them.
+   */
+  adoptMissing(users: readonly MissingUser[]): void;
   /** Calls `listener` with fresh stats after every change. Returns the unsubscribe function. */
   subscribe(listener: (stats: CrawlerStats) => void): () => void;
   /**

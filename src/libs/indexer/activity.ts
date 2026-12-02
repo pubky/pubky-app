@@ -22,13 +22,15 @@ export interface ActivitySample extends ActivityCounts {
 /**
  * The reading tab's activity: this tab's when it reads (`this`), else what the tab reading for it last told it
  * (`tab`), `null` while it heard of none. `samples` has one per second of the last `ACTIVITY_SECONDS`, oldest first,
- * zero for a second with nothing, the last one the last whole second; `totals` counts since that runtime started;
- * `open` is the requests sent and not answered yet, now: work under way that no second has counted the answer of.
+ * zero for a second with nothing, the last one the last whole second; `totals` counts from `since` (ms, when that
+ * runtime started counting, `null` with nothing heard); `open` is the requests sent and not answered yet, now: work
+ * under way that no second has counted the answer of.
  */
 export interface Activity {
   from: 'this' | 'tab' | null;
   samples: ActivitySample[];
   totals: ActivityCounts;
+  since: number | null;
   open: number;
 }
 
@@ -70,6 +72,7 @@ export function mergeSamples(kept: readonly ActivitySample[], incoming: readonly
  * is a few additions per request and nothing while idle, as no timer runs. `onCount` hears each count.
  */
 export function createActivityMeter(now: () => number, onCount: () => void = () => undefined) {
+  const startedAt = now();
   /** Closed seconds with any count, oldest first. */
   let closed: ActivitySample[] = [];
   let current: ActivitySample | null = null;
@@ -96,17 +99,24 @@ export function createActivityMeter(now: () => number, onCount: () => void = () 
       totals[kind] += by;
       onCount();
     },
-    /** A request sent (`1`) or settled (`-1`), answered or not. */
+    /** A request sent (`1`) or settled (`-1`), answered or not: `whileOpen` pairs them, so it never goes below 0. */
     opened(by: 1 | -1): void {
-      unanswered = Math.max(0, unanswered + by);
+      unanswered += by;
       onCount();
     },
     open: (): number => unanswered,
-    /** The whole seconds with any count after `after` (ms), oldest first. */
+    /**
+     * The seconds with any count after `after` (ms), oldest first, the second under way last when it has any: a copy
+     * told now is replaced by a later one of the same second (`mergeSamples`).
+     */
     since(after = Number.NEGATIVE_INFINITY): ActivitySample[] {
       roll(secondOf(now()));
-      return closed.filter(({ at }) => at > after).map((sample) => ({ ...sample }));
+      const seconds = current === null ? closed : [...closed, current];
+      return seconds.filter(({ at }) => at > after).map((sample) => ({ ...sample }));
     },
+    /** The newest second that is over: what `since` tells of it and of every earlier one stays as it is. */
+    closedUpTo: (): number => secondOf(now()) - SECOND_MS,
+    startedAt,
     totals: (): ActivityCounts => ({ ...totals }),
   };
 }

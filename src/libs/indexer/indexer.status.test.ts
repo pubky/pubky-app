@@ -85,6 +85,8 @@ describe('runtime status: progress', () => {
     expect(progress).toEqual({
       stage: null,
       asked: false,
+      again: false,
+      resumed: false,
       steps: [
         { done: 1, total: 1 },
         { done: 3, total: 3 },
@@ -143,7 +145,7 @@ describe('runtime status: progress', () => {
     await w.time.advance(0);
     far.pause();
     await w.time.advance(5 * 1000);
-    expect(indexState(far.status(), { online: true })).toBe('paused');
+    expect(indexState({ ...far.status(), answering: true }, { online: true })).toBe('paused');
     far.resume();
     await w.time.advance(10 * 1000);
 
@@ -160,7 +162,7 @@ describe('runtime status: progress', () => {
       else runs[runs.length - 1].push(share);
     }
     for (const run of runs) expect(run).toEqual([...run].sort((a, b) => a - b));
-    expect(indexState(far.status(), { online: true })).toBe('partial');
+    expect(indexState({ ...far.status(), answering: true }, { online: true })).toBe('partial');
     far.stop();
   });
 
@@ -330,7 +332,7 @@ describe('runtime log', () => {
     expect(kinds.indexOf('sync.started')).toBeLessThan(kinds.indexOf('sync.ended'));
     expect(runtime.log().find(({ kind }) => kind === 'sync.ended')).toMatchObject({
       ok: true,
-      users: 5,
+      people: 4,
       homeservers: 2,
       failedHomeservers: 0,
       unresolvedUsers: 1,

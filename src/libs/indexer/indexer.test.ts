@@ -13,6 +13,8 @@ import type { ScopeKey } from './store.types';
 import type { IndexerTransport, ReadEventsRequest } from './transport.types';
 
 const INTERVAL = 60 * 1000;
+/** The reading tab tells the others what it knows at most this often. */
+const REPORT = 1000;
 const DEBOUNCE = 250;
 const TTL = 5 * 60 * 1000;
 const OUTSIDERS = ['carol', 'dave'];
@@ -634,32 +636,34 @@ describe('createIndexerRuntime changes', () => {
 });
 
 describe('createIndexerRuntime visibility', () => {
-  it('stops its scope sync and starts nothing while paused, and catches up on resume', async () => {
+  it('ends the scope sync it runs when paused, starts nothing else while paused, and catches up on resume', async () => {
     const w = world();
     const { runtime, state } = runtimeOf(w);
 
     runtime.start('alice');
     runtime.pause();
     await settle();
-    expect(scopeSyncs(state.reads)).toBe(0);
+    // The sync under way ends, however long it takes; nothing starts after it.
+    expect(scopeSyncs(state.reads)).toBe(1);
+    const before = state.reads.length;
 
     const carol = runtime.ensureUser('carol');
     await w.time.advance(2 * INTERVAL);
-    expect(crawlOrder(state.reads)).toEqual([]);
+    expect(state.reads).toHaveLength(before);
 
     runtime.resume();
     await settle();
     await carol;
-    expect(new Set(crawlOrder(state.reads))).toEqual(new Set(['carol', 'scope']));
-    expect(scopeSyncs(state.reads)).toBe(1);
+    expect(new Set(crawlOrder(state.reads.slice(before)))).toEqual(new Set(['carol', 'scope']));
+    expect(scopeSyncs(state.reads)).toBe(2);
 
     // Synced just now: a resume waits out the rest of the interval.
     runtime.pause();
     runtime.resume();
     await settle();
-    expect(scopeSyncs(state.reads)).toBe(1);
-    await w.time.advance(INTERVAL);
     expect(scopeSyncs(state.reads)).toBe(2);
+    await w.time.advance(INTERVAL);
+    expect(scopeSyncs(state.reads)).toBe(3);
   });
 });
 
@@ -677,12 +681,10 @@ describe('createIndexerRuntime coordination', () => {
     await settle();
     expect(scopeSyncs(first.state.reads)).toBe(1);
     expect(second.state.reads).toEqual([]);
-    expect(second.runtime.status()).toMatchObject({
-      state: 'idle',
-      firstSyncPending: false,
-      lastSyncAt: null,
-      asOf: NOW,
-    });
+    // The reading tab's report, within a report period: what it knows is what the other shows.
+    await w.time.advance(REPORT);
+    expect(second.runtime.status()).toMatchObject({ firstSyncPending: false, lastSyncAt: NOW, asOf: NOW });
+    expect(second.runtime.status().state).toBe(first.runtime.status().state);
 
     await w.time.advance(DEBOUNCE);
     expect(heard).toHaveLength(1);
@@ -694,6 +696,10 @@ describe('createIndexerRuntime coordination', () => {
 
     first.runtime.stop();
     await settle();
+    expect(second.runtime.status().reader).toBe('this');
+    // The first tab's sync is the store's last: the next is due an interval after it.
+    expect(scopeSyncs(second.state.reads)).toBe(0);
+    await w.time.advance(INTERVAL);
     expect(scopeSyncs(second.state.reads)).toBe(1);
   });
 
@@ -708,9 +714,13 @@ describe('createIndexerRuntime coordination', () => {
 
     first.runtime.pause();
     await settle();
-    expect(scopeSyncs(second.state.reads)).toBe(1);
+    expect(second.runtime.status().reader).toBe('this');
+    // The sync the first tab just ran counts here too: the next one is due an interval after it.
+    expect(scopeSyncs(second.state.reads)).toBe(0);
     await first.runtime.ensureUser('dave');
-    expect(crawlOrder(second.state.reads)).toEqual(['scope', 'dave']);
+    expect(crawlOrder(second.state.reads)).toEqual(['dave']);
+    await w.time.advance(INTERVAL);
+    expect(scopeSyncs(second.state.reads)).toBe(1);
     expect(scopeSyncs(first.state.reads)).toBe(1);
   });
 });

@@ -1,9 +1,16 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { type IndexState, indexState, isFirstRead, isReading, tagsMayGrow, type ViewedStatus } from './indexState';
-import type { RuntimeStatus } from './runtime.types';
+import {
+  type IndexState,
+  indexState,
+  isFirstRead,
+  isReading,
+  tagsArriving,
+  tagsMayGrow,
+  type ViewedStatus,
+} from './indexState';
 
-const idle: RuntimeStatus = {
+const idle: ViewedStatus = {
   state: 'idle',
   seed: 'alice',
   reader: 'this',
@@ -12,6 +19,8 @@ const idle: RuntimeStatus = {
   progress: {
     stage: null,
     asked: false,
+    again: false,
+    resumed: false,
     steps: [
       { done: 1, total: 1 },
       { done: 4, total: 4 },
@@ -24,6 +33,8 @@ const idle: RuntimeStatus = {
   missingUsers: 0,
   windowDays: 30,
   lastSyncAt: 1,
+  lastSync: null,
+  lastFill: null,
   lastError: null,
   stats: {
     usersPerHop: [1, 4],
@@ -35,6 +46,7 @@ const idle: RuntimeStatus = {
     events: 20,
   },
   firstSyncPending: false,
+  syncedBefore: true,
   bodiesPending: false,
   bodiesFailing: [],
   failedHomeservers: [],
@@ -42,9 +54,10 @@ const idle: RuntimeStatus = {
   syncFailed: false,
   asOf: 1,
   storage: null,
+  answering: true,
 };
 
-const first = { firstSyncPending: true, asOf: null, state: 'syncing' as const };
+const first = { firstSyncPending: true, syncedBefore: false, asOf: null, state: 'syncing' as const };
 /** A scope sync that reached `users` in all: the seed alone, or the seed and one hop more. */
 const scope = (users: { done: number; total: number }, asked = false) => ({
   ...idle.progress,
@@ -64,6 +77,12 @@ const CASES: Array<[name: string, patch: Partial<ViewedStatus>, online: boolean,
   ['up to date', {}, true, 'upToDate'],
   ['a store that says up to date, before the view answers', { answering: false }, true, 'starting'],
   ['paused before the view answers', { answering: false, held: true }, true, 'paused'],
+  [
+    'a view that failed for good before it answered',
+    { answering: false, state: 'error', lastError: new Error('mismatch') },
+    true,
+    'error',
+  ],
   ['the app says the device is offline, whatever runs', { ...first }, false, 'offline'],
   ['the last sync reached no homeserver and no resolver', { networkUnreachable: true }, true, 'offline'],
   ['paused by the user', { paused: true }, true, 'paused'],
@@ -78,16 +97,16 @@ const CASES: Array<[name: string, patch: Partial<ViewedStatus>, online: boolean,
   ['held by the user, in a tab another reads for', { reader: 'tab', held: true }, true, 'paused'],
   ['stopped', { state: 'stopped' }, true, 'paused'],
   [
-    'a first sync before the seed’s graph is read',
-    { ...first, progress: scope({ done: 0, total: 1 }) },
+    'a first sync before its view answers',
+    { ...first, answering: false, progress: scope({ done: 0, total: 1 }) },
     true,
     'starting',
   ],
   [
-    'a first sync waiting for the saved index',
-    { ...first, progress: { ...idle.progress, steps: [] } },
+    'a first sync whose view answers, the seed’s graph still unread',
+    { ...first, progress: scope({ done: 0, total: 1 }) },
     true,
-    'starting',
+    'reading',
   ],
   ['a first sync with people to read', { ...first, progress: scope({ done: 12, total: 40 }) }, true, 'reading'],
   ['a sync someone asked for', { state: 'syncing', progress: scope({ done: 1, total: 40 }, true) }, true, 'reading'],
@@ -98,6 +117,24 @@ const CASES: Array<[name: string, patch: Partial<ViewedStatus>, online: boolean,
     'reading',
   ],
   ['a sync the interval brought', { state: 'syncing', progress: scope({ done: 1, total: 40 }) }, true, 'upToDate'],
+  [
+    'a sync the interval brought while a fill still has files to fetch',
+    { state: 'syncing', progress: { ...scope({ done: 1, total: 40 }), files: { done: 19, total: 161 } } },
+    true,
+    'reading',
+  ],
+  [
+    'a first sync on this device over a saved copy it loaded',
+    { state: 'syncing', firstSyncPending: true, syncedBefore: false, asOf: 5, progress: scope({ done: 1, total: 40 }) },
+    true,
+    'reading',
+  ],
+  [
+    'a sync a resume brought back',
+    { state: 'syncing', progress: { ...scope({ done: 1, total: 40 }), resumed: true } },
+    true,
+    'reading',
+  ],
   [
     'a session’s first sync over a store already synced',
     { state: 'syncing', firstSyncPending: true, asOf: 5, progress: scope({ done: 1, total: 40 }) },
@@ -132,6 +169,7 @@ describe('indexState', () => {
   it('calls a running fill reading only while it has files left', () => {
     const filling = (done: number) => ({
       ...idle,
+      state: 'syncing' as const,
       progress: { ...idle.progress, stage: 'files' as const, files: { done, total: 4 } },
     });
     expect(isReading(filling(3))).toBe(true);
@@ -151,5 +189,14 @@ describe('indexState', () => {
     // Files that keep failing are missing, not arriving: the partial state says so.
     expect(tagsMayGrow({ ...idle, bodiesFailing: ['hs2'] })).toBe(false);
     expect(tagsMayGrow(idle)).toBe(false);
+  });
+
+  it('shows tags arriving only while a read can bring them: not paused, offline or failed', () => {
+    const filling = { ...idle, bodiesPending: true };
+    expect(tagsArriving(filling, { online: true })).toBe(true);
+    expect(tagsArriving({ ...filling, held: true }, { online: true })).toBe(false);
+    expect(tagsArriving(filling, { online: false })).toBe(false);
+    expect(tagsArriving({ ...filling, syncFailed: true }, { online: true })).toBe(false);
+    expect(tagsArriving(idle, { online: true })).toBe(false);
   });
 });

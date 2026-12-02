@@ -30,6 +30,12 @@ describe('runtime state', () => {
   it.each<[string, RunState, { requests: boolean; scope: boolean }, Work[]]>([
     ['nothing while stopped', { ...crawling({ syncDue: true }), started: false }, NONE, []],
     ['nothing while paused', crawling({ syncDue: true, paused: true }), NONE, []],
+    [
+      'requests alone while paused and still leading, as its scope sync ends',
+      crawling({ syncDue: true, fillDue: true, scope: true, paused: true }),
+      { requests: true, scope: true },
+      ['request'],
+    ],
     ['nothing while another tab leads', crawling({ syncDue: true, leading: false }), NONE, []],
     [
       'the load alone at a start, the crawls waiting for it',
@@ -121,6 +127,12 @@ describe('runtime state', () => {
 
     expect(led(idle, 100, 60)).toMatchObject({ state: { leading: true, syncDue: true, fillDue: true }, waitMs: null });
     expect(led({ ...idle, lastSyncAt: 70 }, 100, 60)).toMatchObject({ state: { syncDue: false }, waitMs: 30 });
+    // The reading tab before it synced later: the interval runs from that sync.
+    expect(led({ ...idle, lastSyncAt: 20 }, 100, 60, 80)).toMatchObject({
+      state: { syncDue: false, lastSyncAt: 80 },
+      waitMs: 40,
+    });
+    expect(led({ ...idle, lastSyncAt: 90 }, 100, 60, 80)).toMatchObject({ state: { lastSyncAt: 90 }, waitMs: 50 });
     expect(led({ ...idle, seed: null, syncDue: true }, 100, 60)).toMatchObject({
       state: { syncDue: false },
       waitMs: null,

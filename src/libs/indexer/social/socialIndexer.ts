@@ -7,6 +7,7 @@ import { windowStartOf } from '../history';
 import { createIndexerRuntime, statusJson, USER_VISIT } from '../indexer';
 import { IndexerNotStartedError } from '../indexer.errors';
 import type { Cursor, Entry, MergedRuns, RecordEntry } from '../indexer.types';
+import type { ViewedStatus } from '../indexState';
 import { readScopesOf } from '../readScopes';
 import type { LogEntry } from '../runtime.log';
 import type { Coordination, RuntimeDiagnostics, RuntimeOptions, RuntimeStatus, Schedule } from '../runtime.types';
@@ -122,11 +123,6 @@ export interface BackfillOutcome {
 export type SocialDiagnostics = RuntimeDiagnostics & { stats: SocialStatsSummary | null };
 
 /** The social runtime with its view kept current, answering the central indexer's requests locally. */
-/** The runtime's status, and whether the view answers yet (`ready` resolved), which `indexState` reads. */
-export interface SocialStatus extends RuntimeStatus {
-  answering: boolean;
-}
-
 export interface SocialIndexer {
   /**
    * Starts for the signed-in user, or with `null` as a visitor: then nothing is synced as a scope and no saved index is
@@ -191,8 +187,8 @@ export interface SocialIndexer {
   request(request: NexusRequest): Promise<NexusResponse>;
   /** Called after each view rebuild that changed something. */
   onChange(listener: (change: SocialChange) => void): () => void;
-  status(): SocialStatus;
-  onStatus(listener: (status: SocialStatus) => void): () => void;
+  status(): ViewedStatus;
+  onStatus(listener: (status: ViewedStatus) => void): () => void;
   /**
    * What the store holds, read on demand in one pass: per hop, person and homeserver, what is loaded on demand, and
    * the feeds of the current view. Scopes the view already read at the same stamp are not read again.
@@ -455,7 +451,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   });
   /** Whether `ready` resolved for this run: answers can come from the view. */
   let answering = false;
-  const statusListeners = new Set<(status: SocialStatus) => void>();
+  const statusListeners = new Set<(status: ViewedStatus) => void>();
   let markSynced: () => void = () => undefined;
   let syncedPromise = new Promise<void>((resolve) => {
     markSynced = resolve;
@@ -897,7 +893,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     });
   }
 
-  const status = (): SocialStatus => {
+  const status = (): ViewedStatus => {
     const base = { ...runtime.status(), answering };
     const error = mismatch ?? (base.state === 'stopped' ? null : viewError);
     return error === null ? base : { ...base, state: 'error', lastError: error };

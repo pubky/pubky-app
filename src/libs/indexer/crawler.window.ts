@@ -62,6 +62,13 @@ interface NewestFirstPlan {
   pages: number;
   cutoff: () => Cursor | null;
   cap: Held;
+  /** Told the users whose read stopped and whose range is committed, as each round lands. */
+  onRead?: (users: readonly string[]) => void;
+  /**
+   * Told, as each page lands, the users still reading and how far back their shared stream reached, 0 to 1 of the
+   * way from now to the window start: one batch's people read as one stream, so they move together.
+   */
+  onDepth?: (users: readonly string[], depth: number) => void;
 }
 
 /**
@@ -95,7 +102,17 @@ export interface WindowDeps<D> {
 
 /** The windowed groups' reads: newest first off the homeserver's clock, or a slice at a time. */
 export interface WindowReads {
-  syncWindow(ctx: OperationContext, homeserver: string, users: readonly string[]): Promise<void>;
+  /**
+   * `onRead` hears, per window group, the users whose read of it is over, as each one's is; `onDepth` how far back the
+   * read of those still reading reached (`NewestFirstPlan`).
+   */
+  syncWindow(
+    ctx: OperationContext,
+    homeserver: string,
+    users: readonly string[],
+    onRead?: (users: readonly string[]) => void,
+    onDepth?: (users: readonly string[], depth: number) => void,
+  ): Promise<void>;
   syncNewest(ctx: OperationContext, homeserver: string, users: readonly string[]): Promise<void>;
   readSlice(ctx: OperationContext, scope: ScopeKey, group: PathGroup, below: Cursor | null): Promise<number>;
 }
@@ -130,7 +147,13 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
    * The read events are the window's proof; of their records, those dated before the window start are history, whose
    * files wait for a backfill.
    */
-  async function syncWindow(ctx: OperationContext, homeserver: string, users: readonly string[]) {
+  async function syncWindow(
+    ctx: OperationContext,
+    homeserver: string,
+    users: readonly string[],
+    onRead?: (users: readonly string[]) => void,
+    onDepth?: (users: readonly string[], depth: number) => void,
+  ) {
     if (windowGroups.length === 0) return;
     await onHomeserver(ctx, homeserver, async () => {
       for (const group of windowGroups) {
@@ -158,11 +181,15 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
           );
           if (!atWindowCap(held, options)) below.set(user, { top: tail, floor: null, held });
         }
+        // Caught up from their head with nothing older to read: their window is read.
+        onRead?.(forward.filter((user) => !below.has(user)));
         await readNewestFirst(ctx, homeserver, group, below, {
           limit: options.pageLimit,
           pages: Infinity,
           cutoff: () => cutoffOf(ctx, homeserver),
           cap: { rendered: options.windowMaxEntries, paths: options.windowMaxPaths },
+          onRead,
+          onDepth,
         });
       }
     });
@@ -260,6 +287,11 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       const lowest = lowestOf(page);
       if (lowest !== null) batch.low = lowest - ONE;
       settle(batch);
+      const reachedMs = lowest === null ? null : estimateMs(tableOf(ctx, homeserver), lowest);
+      const spanMs = now() - startMs;
+      if (plan.onDepth !== undefined && reachedMs !== null && spanMs > 0 && batch.reading.size > 0) {
+        plan.onDepth([...batch.reading], Math.min(1, Math.max(0, (now() - reachedMs) / spanMs)));
+      }
       const short = page.length < limit;
       // The stream start read, or the plan's last full page: whoever is still reading stops at what was read.
       if (batch.low === CURSOR_ZERO || (!short && batch.pages >= plan.pages)) {
@@ -333,13 +365,22 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       if (take(batch, page)) await prove(batch);
     };
     const batches = await Promise.all(chunks([...bounds], options.batchSize).map(readFirst));
+    const told = new Set<string>();
+    const tell = (users: readonly string[]) => {
+      const fresh = users.filter((user) => !told.has(user));
+      for (const user of fresh) told.add(user);
+      if (fresh.length > 0) plan.onRead?.(fresh);
+    };
     for (;;) {
       // Another batch's page may have placed the cutoff.
       for (const batch of batches) settle(batch);
       const reading = batches.filter((batch) => batch.reading.size > 0);
       const cut = reading.reduce<Cursor | null>((high, { low }) => (high === null || low > high ? low : high), null);
       const parts: Below[] = [];
+      /** Users this round commits down to where their read stopped, or with nothing left to commit. */
+      const finished: string[] = [];
       for (const batch of batches) {
+        for (const user of batch.ends.keys()) if (!batch.tops.has(user)) finished.push(user);
         const ranges = new Map<string, { top: Cursor; tail: Cursor; joins: boolean }>();
         for (const [user, top] of batch.tops) {
           const ended = batch.ends.get(user);
@@ -349,8 +390,10 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
             ranges.set(user, { top, tail, joins: !batch.newest.has(user) });
             batch.newest.delete(user);
           }
-          if (tail === ended) batch.tops.delete(user);
-          else if (top > tail) batch.tops.set(user, tail);
+          if (tail === ended) {
+            batch.tops.delete(user);
+            finished.push(user);
+          } else if (top > tail) batch.tops.set(user, tail);
         }
         const inRange = (event: AuthoredStreamEvent) => {
           const range = ranges.get(event.author);
@@ -369,8 +412,10 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
         next === undefined ? Promise.resolve() : readMore(next),
       ]);
       for (const outcome of settled) if (outcome.status === 'rejected') throw outcome.reason;
+      tell(finished);
       if (next === undefined) break;
     }
+    tell([...bounds.keys()]);
     return taken;
   }
 

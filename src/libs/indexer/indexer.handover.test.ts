@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DAY_MS, FOLLOWS, NOW, type Post, postPath, testDomain } from './crawler.fixtures';
 import { FakeNetwork, isMarkCheck } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
+import { IndexerAbortedError } from './indexer.errors';
 import { indexState } from './indexState';
 import { createMemoryStore } from './memoryStore';
 import { createTabs, fakeTime, settle, tracked, type TrackedRead } from './runtime.fixtures';
@@ -11,6 +12,21 @@ import type { IndexStore } from './store.types';
 import type { IndexerTransport, ReadEventsRequest } from './transport.types';
 
 const REPORT = 1000;
+const INTERVAL = 60 * 1000;
+
+/** What a promise settled with so far: `pending`, `resolved`, or the error. */
+function outcome(promise: Promise<unknown>): { value: unknown } {
+  const seen: { value: unknown } = { value: 'pending' };
+  promise.then(
+    () => {
+      seen.value = 'resolved';
+    },
+    (error: unknown) => {
+      seen.value = error;
+    },
+  );
+  return seen;
+}
 
 /** Holds the next stream read naming a user until it is let through, or until its signal fires, as a fetch does. */
 class GatedNetwork extends FakeNetwork {
@@ -109,7 +125,8 @@ function slowCommits<D>(store: IndexStore<D>) {
   return { store: slow, gate, release };
 }
 
-const stateOf = (tab: ReturnType<typeof tabOf>) => indexState(tab.runtime.status(), { online: true });
+const stateOf = (tab: ReturnType<typeof tabOf>) =>
+  indexState({ ...tab.runtime.status(), answering: true }, { online: true });
 
 describe('handing the lock on', () => {
   it('reads again at once in a tab that resumes before its step down ended, never waiting for itself', async () => {
@@ -157,7 +174,7 @@ describe('handing the lock on', () => {
     after.runtime.stop();
   });
 
-  it('hands over without finishing its scope sync when the reading tab pauses', async () => {
+  it('ends its scope sync before handing over when the reading tab is hidden, answering the other tab meanwhile', async () => {
     const w = world();
     const tabs = createTabs();
     const first = tabOf(w, tabs.join());
@@ -171,17 +188,25 @@ describe('handing the lock on', () => {
 
     first.runtime.pause();
     await settle();
-    // The held read was aborted rather than waited for: the other tab reads now.
-    expect(w.network.holding).toBe(false);
-    expect(second.runtime.status().reader).toBe('this');
-    expect(scopeSyncs(second.state.reads)).toBe(1);
+    // The held read is waited for, never aborted: the first tab still reads, for both.
+    expect(w.network.holding).toBe(true);
+    expect(second.runtime.status().reader).toBe('tab');
+    await second.runtime.ensureUser('carol');
+    expect(first.state.reads.some(({ users }) => users.includes('carol'))).toBe(true);
+    expect(second.state.reads).toEqual([]);
+
+    w.network.letThrough();
     await w.time.advance(REPORT);
+    expect(second.runtime.status().reader).toBe('this');
     expect(first.runtime.status().reader).toBe('tab');
+    // The sync it ended is the store's last: the second tab does not read it all again.
+    expect(scopeSyncs(first.state.reads)).toBe(1);
+    expect(scopeSyncs(second.state.reads)).toBe(0);
     expect(second.runtime.status()).toMatchObject({ firstSyncPending: false });
     for (const tab of [first, second]) tab.runtime.stop();
   });
 
-  it('syncs for a sync asked in a tab whose reading tab stepped down meanwhile', async () => {
+  it('settles a sync asked of a reading tab hidden meanwhile once that sync ends, there', async () => {
     const w = world();
     const tabs = createTabs();
     const first = tabOf(w, tabs.join());
@@ -195,8 +220,12 @@ describe('handing the lock on', () => {
     expect(w.network.holding).toBe(true);
 
     first.runtime.pause();
+    await settle();
+    w.network.letThrough();
     await asked;
-    expect(scopeSyncs(second.state.reads)).toBeGreaterThanOrEqual(1);
+    expect(scopeSyncs(first.state.reads)).toBe(2);
+    await w.time.advance(REPORT);
+    expect(second.runtime.status().reader).toBe('this');
     for (const tab of [first, second]) tab.runtime.stop();
   });
 });
@@ -239,7 +268,7 @@ describe('one tab alone', () => {
       after.start('alice');
       await settle();
       expect(after.status().reader).toBe('this');
-      expect(indexState(after.status(), { online: true })).not.toBe('paused');
+      expect(indexState({ ...after.status(), answering: true }, { online: true })).not.toBe('paused');
 
       slow.release();
       await w.time.advance(REPORT);
@@ -267,7 +296,7 @@ describe('one tab alone', () => {
     runtime.resume();
     await settle();
     expect(runtime.status().reader).toBe('this');
-    expect(indexState(runtime.status(), { online: true })).not.toBe('paused');
+    expect(indexState({ ...runtime.status(), answering: true }, { online: true })).not.toBe('paused');
     slow.release();
     await w.time.advance(REPORT);
     expect(runtime.status()).toMatchObject({ reader: 'this', firstSyncPending: false });
@@ -378,6 +407,307 @@ describe('a tab another tab reads for', () => {
     expect(tab.runtime.status().reader).toBe('none');
     expect(stateOf(tab)).toBe('paused');
     tab.runtime.stop();
+  });
+});
+
+describe('one record of what the reading tab knows', () => {
+  /** alice also follows ghost, a key with no packet: every sync misses them. */
+  const partialWorld = () => {
+    const w = world();
+    w.network.put('alice', `${FOLLOWS}ghost`);
+    return w;
+  };
+
+  const sameAsReader = (tab: ReturnType<typeof tabOf>, reader: ReturnType<typeof tabOf>) => {
+    expect(stateOf(tab)).toBe(stateOf(reader));
+    const { reader: _who, ...shown } = tab.runtime.status();
+    const { reader: _them, ...known } = reader.runtime.status();
+    expect(shown).toEqual(known);
+    expect(tab.runtime.missing()).toEqual(reader.runtime.missing());
+    expect(tab.runtime.activity().totals).toEqual(reader.runtime.activity().totals);
+  };
+
+  it('pairs every sample of the other tab with what the reading tab showed within a report period', async () => {
+    const w = partialWorld();
+    const tabs = createTabs();
+    const first = tabOf(w, tabs.join());
+    const second = tabOf(w, tabs.join());
+    const shown = (status: ReturnType<typeof first.runtime.status>) => {
+      const { reader: _who, ...rest } = status;
+      const sorted = (value: unknown): unknown =>
+        value === null || typeof value !== 'object'
+          ? value
+          : Array.isArray(value)
+            ? value.map(sorted)
+            : Object.fromEntries(
+                Object.entries(value)
+                  .sort(([a], [b]) => (a < b ? -1 : 1))
+                  .map(([key, item]) => [key, sorted(item)]),
+              );
+      return JSON.stringify(sorted({ ...rest, state: indexState({ ...status, answering: true }, { online: true }) }));
+    };
+    const seen: Array<{ at: number; key: string }> = [];
+    first.runtime.onStatus((status) => seen.push({ at: w.time.clock.now, key: shown(status) }));
+    w.network.hold('bob');
+    first.runtime.start('alice');
+    second.runtime.start('alice');
+    for (let tick = 0; tick < 12; tick += 1) {
+      if (tick === 6) w.network.letThrough();
+      await w.time.advance(REPORT / 2);
+      const now = w.time.clock.now;
+      const recent = new Set([
+        shown(first.runtime.status()),
+        ...seen.filter(({ at }) => at >= now - REPORT).map(({ key }) => key),
+      ]);
+      expect(recent.has(shown(second.runtime.status())), `sample ${tick}`).toBe(true);
+    }
+    for (const tab of [first, second]) tab.runtime.stop();
+  });
+
+  it('shows a partial reading tab’s state, missing people and totals in a tab opened after its sync', async () => {
+    const w = partialWorld();
+    const tabs = createTabs();
+    const first = tabOf(w, tabs.join(), 10);
+    first.runtime.start('alice');
+    await w.time.advance(10 * REPORT);
+    expect(stateOf(first)).toBe('partial');
+
+    const second = tabOf(w, tabs.join());
+    second.runtime.start('alice');
+    await settle();
+    expect(second.runtime.status()).toMatchObject({ reader: 'tab', missingUsers: 1, unresolvedUsers: ['ghost'] });
+    sameAsReader(second, first);
+    for (const tab of [first, second]) tab.runtime.stop();
+  });
+
+  it('names the reading tab’s missing people, not its own, in a tab open when that sync ends', async () => {
+    const w = partialWorld();
+    const tabs = createTabs();
+    const first = tabOf(w, tabs.join());
+    const second = tabOf(w, tabs.join());
+    first.runtime.start('alice');
+    second.runtime.start('alice');
+    await w.time.advance(10 * REPORT);
+    expect(stateOf(first)).toBe('partial');
+    sameAsReader(second, first);
+    expect(second.runtime.missing().map(({ user }) => user)).toEqual(['ghost']);
+    for (const tab of [first, second]) tab.runtime.stop();
+  });
+
+  it('shows offline in a tab opened while the reading tab’s last sync reached nothing', async () => {
+    const w = world();
+    const tabs = createTabs();
+    let offline = false;
+    const transport: IndexerTransport = {
+      resolveHomeserver: (user) =>
+        offline ? Promise.reject(new Error('relays did not answer')) : w.network.resolveHomeserver(user),
+      readEvents: (request) => w.network.readEvents(request),
+      getPublic: (request) => w.network.getPublic(request),
+      indexFiles: w.network.indexFiles,
+    };
+    const first = createIndexerRuntime({
+      transport,
+      store: w.store,
+      domain: testDomain,
+      now: () => w.time.clock.now,
+      schedule: w.time.schedule,
+      coordination: tabs.join(),
+    });
+    first.start('alice');
+    await w.time.advance(10 * REPORT);
+    offline = true;
+    w.network.setDown('hs1', true);
+    await w.time.advance(2 * INTERVAL);
+    expect(indexState({ ...first.status(), answering: true }, { online: true })).toBe('offline');
+
+    const second = tabOf(w, tabs.join());
+    second.runtime.start('alice');
+    await settle();
+    expect(stateOf(second)).toBe('offline');
+    expect(second.runtime.status().networkUnreachable).toBe(true);
+    first.stop();
+    second.runtime.stop();
+  });
+
+  it('says a sync runs while the reading tab’s interval sync runs, however quiet', async () => {
+    const w = world();
+    const tabs = createTabs();
+    const first = tabOf(w, tabs.join());
+    const second = tabOf(w, tabs.join());
+    first.runtime.start('alice');
+    second.runtime.start('alice');
+    await w.time.advance(5 * REPORT);
+    expect(second.runtime.status().state).toBe('idle');
+
+    w.network.hold('bob');
+    await w.time.advance(INTERVAL);
+    expect(w.network.holding).toBe(true);
+    expect(first.runtime.status()).toMatchObject({ state: 'syncing', progress: { asked: false } });
+    expect(second.runtime.status().state).toBe('syncing');
+    expect(second.runtime.status().progress.stage).toBe(first.runtime.status().progress.stage);
+    expect(stateOf(second)).toBe('upToDate');
+    w.network.letThrough();
+    for (const tab of [first, second]) tab.runtime.stop();
+  });
+
+  it('keeps what the reader before it knew when a tab starts to read, and tells it to the tab that comes back', async () => {
+    const w = partialWorld();
+    const tabs = createTabs();
+    const first = tabOf(w, tabs.join());
+    const second = tabOf(w, tabs.join());
+    first.runtime.start('alice');
+    second.runtime.start('alice');
+    await w.time.advance(10 * REPORT);
+    expect(first.runtime.missing().map(({ user }) => user)).toEqual(['ghost']);
+
+    // The first tab goes to the background: the second reads, and knows who the last sync missed without a sync.
+    first.runtime.pause();
+    await w.time.advance(REPORT);
+    expect(second.runtime.status().reader).toBe('this');
+    expect(scopeSyncs(second.state.reads)).toBe(0);
+    expect(second.runtime.missing().map(({ user }) => user)).toEqual(['ghost']);
+    expect(stateOf(second)).toBe('partial');
+
+    // ghost publishes; the second tab's next sync reads them, and the first, back, shows that rather than its own.
+    w.network.addUser('ghost', 'hs1');
+    await w.time.advance(INTERVAL + 5 * REPORT);
+    expect(scopeSyncs(second.state.reads)).toBe(1);
+    first.runtime.resume();
+    await w.time.advance(REPORT);
+    expect(first.runtime.status().reader).toBe('tab');
+    expect(first.runtime.missing()).toEqual([]);
+    expect(stateOf(first)).toBe('upToDate');
+    sameAsReader(first, second);
+    for (const tab of [first, second]) tab.runtime.stop();
+  });
+});
+
+describe('a sync someone asked for', () => {
+  it('settles with the abort when reading is paused, in the reading tab and in the tab that asked it', async () => {
+    const w = world();
+    const tabs = createTabs();
+    const first = tabOf(w, tabs.join());
+    const second = tabOf(w, tabs.join());
+    first.runtime.start('alice');
+    second.runtime.start('alice');
+    await w.time.advance(5 * REPORT);
+
+    w.network.hold('bob');
+    const here = outcome(first.runtime.refresh());
+    const there = outcome(second.runtime.refresh());
+    await w.time.advance(REPORT);
+    expect(w.network.holding).toBe(true);
+
+    // Pause holds every tab of the device.
+    for (const tab of [first, second]) tab.runtime.hold(true);
+    await settle();
+    expect(here.value).toBeInstanceOf(IndexerAbortedError);
+    expect(there.value).toBeInstanceOf(IndexerAbortedError);
+    expect(first.runtime.status().progress.stage).toBe(null);
+
+    // Released, the sync it stopped runs again on its own.
+    for (const tab of [first, second]) tab.runtime.hold(false);
+    await w.time.advance(5 * REPORT);
+    const started = first.runtime.log().filter(({ kind }) => kind === 'sync.started');
+    expect(started).toHaveLength(3);
+    expect(first.runtime.log().filter(({ kind }) => kind === 'sync.ended')).toHaveLength(2);
+    for (const tab of [first, second]) tab.runtime.stop();
+  });
+
+  it('settles a retry asked of a reading tab that closes while it runs, in the tab that reads next', async () => {
+    const w = world();
+    const tabs = createTabs();
+    const first = tabOf(w, tabs.join());
+    const second = tabOf(w, tabs.join());
+    first.runtime.start('alice');
+    second.runtime.start('alice');
+    await w.time.advance(5 * REPORT);
+
+    w.network.hold('carol');
+    const retried = outcome(second.runtime.retry(['carol']));
+    await settle();
+    expect(w.network.holding).toBe(true);
+    first.runtime.stop();
+    await w.time.advance(REPORT);
+    expect(second.runtime.status().reader).toBe('this');
+    expect(retried.value).toBe('resolved');
+    expect(second.state.reads.some(({ users }) => users.includes('carol'))).toBe(true);
+    second.runtime.stop();
+  });
+});
+
+describe('a tab hidden while it reads', () => {
+  it('ends the sync it runs rather than starting it again, so a long first read never goes back', async () => {
+    const w = world();
+    const tab = tabOf(w, createTabs().join());
+    const shares: Array<number | null> = [];
+    tab.runtime.onStatus(({ progress }) => shares.push(progress.share));
+    w.network.hold('bob');
+    tab.runtime.start('alice');
+    await settle();
+    expect(w.network.holding).toBe(true);
+
+    tab.runtime.pause();
+    await w.time.advance(5 * REPORT);
+    tab.runtime.resume();
+    await settle();
+    expect(w.network.holding).toBe(true);
+    w.network.letThrough();
+    await w.time.advance(5 * REPORT);
+
+    expect(scopeSyncs(tab.state.reads)).toBe(1);
+    const running = shares.slice(0, shares.lastIndexOf(null) === -1 ? shares.length : shares.indexOf(null, 1));
+    const read = running.filter((share): share is number => share !== null);
+    expect(read).toEqual([...read].sort((a, b) => a - b));
+    expect(read[read.length - 1]).toBe(1);
+    expect(tab.runtime.status()).toMatchObject({ reader: 'this', firstSyncPending: false });
+    tab.runtime.stop();
+  });
+
+  it('ends the sync it runs when hidden alone, then reads nothing more until shown', async () => {
+    const w = world();
+    const tab = tabOf(w, createTabs().join());
+    w.network.hold('bob');
+    tab.runtime.start('alice');
+    await settle();
+    tab.runtime.pause();
+    w.network.letThrough();
+    await w.time.advance(5 * REPORT);
+    expect(tab.runtime.status()).toMatchObject({ reader: 'none', firstSyncPending: false });
+    expect(stateOf(tab)).toBe('paused');
+    await w.time.advance(3 * INTERVAL);
+    expect(scopeSyncs(tab.state.reads)).toBe(1);
+    tab.runtime.resume();
+    await w.time.advance(REPORT);
+    expect(scopeSyncs(tab.state.reads)).toBe(2);
+    tab.runtime.stop();
+  });
+});
+
+describe('the saved copy', () => {
+  it('says when this device last saved it, in a runtime started after the one that saved', async () => {
+    const w = world();
+    const session = () =>
+      createIndexerRuntime({
+        transport: w.network,
+        store: w.store,
+        domain: testDomain,
+        now: () => w.time.clock.now,
+        schedule: w.time.schedule,
+        options: { savedIndex: true, saveMinIntervalMs: 0 },
+      });
+    const before = session();
+    before.start('alice');
+    for (let i = 0; i < 100 && before.status().savedIndex?.lastSavedAt == null; i += 1) await w.time.advance(100);
+    const savedAt = before.status().savedIndex?.lastSavedAt ?? null;
+    expect(savedAt).not.toBe(null);
+    before.stop();
+
+    const after = session();
+    after.start('alice');
+    await settle();
+    expect(after.status().savedIndex?.lastSavedAt).toBe(savedAt);
+    after.stop();
   });
 });
 

@@ -9,7 +9,8 @@ export type IndexEvent =
       kind: 'sync.ended';
       /** `false` when the sync threw; `error` then says why. */
       ok: boolean;
-      users: number;
+      /** The people the sync reached, the seed not among them. */
+      people: number;
       homeservers: number;
       failedHomeservers: number;
       unresolvedUsers: number;
@@ -46,6 +47,9 @@ export type IndexEventKind = IndexEvent['kind'];
 
 /** An event as the log keeps it: `seq` grows by one per event of the runtime, `at` is the wall clock (ms). */
 export type LogEntry = IndexEvent & { seq: number; at: number };
+
+/** A log entry of one kind. */
+export type LogEntryOf<K extends IndexEventKind> = Extract<IndexEvent, { kind: K }> & { seq: number; at: number };
 
 /** Events the log keeps; past it the oldest go. */
 export const LOG_CAPACITY = 500;

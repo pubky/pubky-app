@@ -5,7 +5,7 @@ import { ACTIVITY_SECONDS, createActivityMeter, denseSamples, mergeSamples, NO_C
 const START = 1_700_000_000_000;
 
 describe('activity meter', () => {
-  it('counts per whole second and keeps a second only once it is over', () => {
+  it('counts per whole second, telling the second under way as it stands', () => {
     const clock = { now: START + 200 };
     let heard = 0;
     const meter = createActivityMeter(
@@ -18,11 +18,17 @@ describe('activity meter', () => {
     meter.add('bytes', 500);
     clock.now += 700;
     meter.add('events', 3);
-    expect(meter.since()).toEqual([]);
+    // The second under way is told as it stands, and again once it is over.
+    expect(meter.since()).toEqual([{ at: START, requests: 1, events: 3, files: 0, bytes: 500 }]);
+    expect(meter.closedUpTo()).toBe(START - 1000);
 
     clock.now = START + 1500;
     meter.add('files');
-    expect(meter.since()).toEqual([{ at: START, requests: 1, events: 3, files: 0, bytes: 500 }]);
+    expect(meter.since()).toEqual([
+      { at: START, requests: 1, events: 3, files: 0, bytes: 500 },
+      { at: START + 1000, ...NO_COUNTS, files: 1 },
+    ]);
+    expect(meter.closedUpTo()).toBe(START);
     expect(meter.totals()).toEqual({ requests: 1, events: 3, files: 1, bytes: 500 });
     expect(heard).toBe(4);
 

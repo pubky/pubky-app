@@ -11,7 +11,7 @@ import type {
   StoreChange,
 } from './crawler.types';
 import type { Domain } from './domain.types';
-import type { LogEntry } from './runtime.log';
+import type { LogEntry, LogEntryOf } from './runtime.log';
 import type { IndexStore } from './store.types';
 import type { IndexerTransport } from './transport.types';
 
@@ -78,34 +78,21 @@ export type CoordinationMessage =
   /** Asks the crawling tab of the seed to run a crawl and answer with `settled`. */
   | { type: 'request'; seed: string; id: string; request: CrawlRequest }
   | { type: 'settled'; id: string; error: string | null; backfill?: BackfillResult }
-  /**
-   * The sender finished a scope sync of the seed at `at` (ms), its fill still to come when `bodiesPending`, without
-   * reading `failedHomeservers` nor the users of `unresolvedUsers`. `at` is `null` when the sync ended in an error.
-   */
-  | {
-      type: 'synced';
-      seed: string;
-      at: number | null;
-      bodiesPending: boolean;
-      failedHomeservers: string[];
-      unresolvedUsers: string[];
-    }
-  /** What the crawling tab's stored records lack changed: files pending, and the homeservers failing with some. */
-  | { type: 'bodies'; seed: string; pending: boolean; failing: string[] }
   /** Asks the crawling tab of the seed for a whole `reading`, sent by a tab that starts without the lock. */
   | { type: 'hello'; seed: string }
   /**
-   * The crawling tab's progress and the seconds of activity since its last report, at most once a second while
-   * anything changes, every second kept in answer to `hello`; `reading` false once it stepped down.
+   * What the crawling tab knows (`report`) and the seconds of activity since its last report, the second under way
+   * included, with its totals since `since`: whole in answer to `hello` and as it starts to read, then at most once a
+   * second while anything changes; `reading` false once it stepped down.
    */
   | {
       type: 'reading';
       seed: string;
       reading: boolean;
-      progress: Progress;
-      firstSyncPending: boolean;
+      report: ReaderReportJson;
       samples: ActivitySample[];
       totals: ActivityCounts;
+      since: number;
       open: number;
     };
 
@@ -131,7 +118,10 @@ export interface SavedIndexStatus {
   appliedFiles: number;
   refusedFiles: number;
   pendingFiles: number;
-  /** When this tab last saved (ms): wrote its delta, or folded, or found nothing to write. */
+  /**
+   * When this device last saved (ms), in any tab or session: wrote its delta, or folded, or found nothing to write;
+   * `null` when the store holds no such time.
+   */
   lastSavedAt: number | null;
   /** The last failed load or save, cleared by the next save that succeeds. */
   error: Error | null;
@@ -140,25 +130,40 @@ export interface SavedIndexStatus {
 }
 
 /**
- * What this tab's work is doing: `users` while the scope sync follows links, `window` while it reads the activity of
- * those it reached, `files` while a fill runs beside neither, `null` when none runs. The counts are the crawler's
- * (`CrawlProgress`): a sync's steps and share never go down until the next sync starts.
+ * What the reading tab's work is doing: `users` while the scope sync follows links, `window` while it reads the activity
+ * of those it reached, `files` while a fill runs beside neither, `null` when none runs. The counts are the crawler's
+ * (`CrawlProgress`): steps and share never go down during a pass; a second pass (`again`) counts from zero.
  */
 export interface Progress {
   stage: 'users' | 'window' | 'files' | null;
   /** The scope sync running was asked for, by `refresh()`, rather than due. */
   asked: boolean;
+  /** The scope sync running reads everything a second time, as a homeserver changed under its first pass. */
+  again: boolean;
+  /**
+   * The scope sync running starts again one a hold stopped: it reads on from what is stored, where what the stopped
+   * one committed costs a request per batch.
+   */
+  resumed: boolean;
   /** The steps the scope sync reached, the seed's first, each its users read of those it holds; the last sync's after. */
   steps: Count[];
   /** The steps a sync reads at most: the seed's, then one per hop of reach. */
   reach: number;
-  /** Share of the running scope sync done, 0 to 1, `null` while none runs. */
+  /** Share of the running pass of the scope sync done, 0 to 1, `null` while none runs. */
   share: number | null;
   files: Count;
 }
 
+/**
+ * The status of the store as this tab shows it: who reads and this tab's own controls, and what the reading tab knows
+ * (`ReaderReport`), so every tab shows the same. This tab is the reading one while it leads or runs alone; else it shows
+ * what the tab reading for it last reported, and with none, what it last knew, its own or heard, with no work running.
+ */
 export interface RuntimeStatus {
-  /** `syncing` while this tab runs a crawl or a fill, or has one due, or its crawls wait for the saved index. */
+  /**
+   * `syncing` while the reading tab runs a crawl or a fill, or has one due, or its crawls wait for the saved index;
+   * `error` when its last crawl failed; `stopped` once this tab's run stopped.
+   */
   state: RuntimeState;
   seed: string | null;
   reader: Reader;
@@ -166,28 +171,34 @@ export interface RuntimeStatus {
   paused: boolean;
   /** `hold(true)` was called and `hold(false)` not since: this tab reads only what someone waits for. */
   held: boolean;
-  /** This tab's progress, or the crawling tab's as it last told this one, once a second at most. */
   progress: Progress;
-  /** This tab's last scope sync reached no homeserver and no resolver. */
+  /** The last scope sync reached no homeserver and no resolver. */
   networkUnreachable: boolean;
-  /** Users of this tab's last scope sync nothing could be read of (`IndexerRuntime.missing`). */
+  /** Users of the last scope sync nothing could be read of (`IndexerRuntime.missing`). */
   missingUsers: number;
   /** Age of the history windowed groups hold before a backfill. */
   windowDays: number;
-  /** When the last scope sync of this tab finished without error (ms). */
+  /** When the last scope sync finished without error (ms). */
   lastSyncAt: number | null;
-  /** The last failed crawl's error, cleared by a successful scope sync. */
+  /** The reading tab's last scope sync and burst of fills as its log closed them, `null` before the first. */
+  lastSync: LogEntryOf<'sync.ended'> | null;
+  lastFill: LogEntryOf<'fill.ended'> | null;
+  /** The reading tab's last failed crawl's error, cleared by a successful scope sync. */
   lastError: Error | null;
   stats: CrawlerStats;
   /**
    * True from `start` until the first scope sync of this run settles, failed included, in this tab or in the
-   * crawling one: answers until then come from a partial scope. A tab that never crawls learns it from the crawling
-   * tab's next sync.
+   * crawling one: answers until then come from a partial scope.
    */
   firstSyncPending: boolean;
   /**
+   * A scope sync of this store ended before this run started, as the store's meta says: false on a device that never
+   * read the network, whatever saved copy it loaded.
+   */
+  syncedBefore: boolean;
+  /**
    * True while the crawling tab's fill runs or is due: answers that count or list what stored records add, such as
-   * tags, may still grow. A tab that does not crawl hears it from the crawling one.
+   * tags, may still grow.
    */
   bodiesPending: boolean;
   /**
@@ -195,20 +206,14 @@ export interface RuntimeStatus {
    * newest event is a PUT, while files of theirs are missing. The fill after the next scope sync tries them again.
    */
   bodiesFailing: string[];
-  /**
-   * The homeservers the last scope sync could not read, in this tab or the crawling one: records of members on them may
-   * be missing until a sync reads them.
-   */
+  /** The homeservers the last scope sync could not read: records of members on them may be missing until one does. */
   failedHomeservers: string[];
   /**
-   * The users of the last scope sync with no homeserver, in this tab or the crawling one: none was stored and the
-   * lookup missed or failed, so nothing of theirs was read and their links are unknown. Asked again next sync.
+   * The users of the last scope sync with no homeserver: none was stored and the lookup missed or failed, so nothing
+   * of theirs was read and their links are unknown. Asked again next sync.
    */
   unresolvedUsers: string[];
-  /**
-   * The last scope sync, in this tab or the crawling one, ended in an error: the scope may be missing anything until a
-   * sync succeeds.
-   */
+  /** The last scope sync ended in an error: the scope may be missing anything until a sync succeeds. */
   syncFailed: boolean;
   /**
    * When the data behind the answers was last synced (ms): the newest of this run's scope syncs, in any tab, the
@@ -216,13 +221,34 @@ export interface RuntimeStatus {
    */
   asOf: number | null;
   /**
-   * With a storage limit, what it keeps as the crawling tab's last scope sync measured it, in this tab or from the
-   * store; `null` without a limit, or until a sync of this store measured it under this one.
+   * With a storage limit, what it keeps as the last scope sync measured it, or as the store's meta says; `null`
+   * without a limit, or until a sync of this store measured it under this one.
    */
   storage: StorageUse | null;
   /** Present while `savedIndex` is on. */
   savedIndex?: SavedIndexStatus;
 }
+
+/** The fields of the status that are this tab's own, whoever reads. */
+type OwnStatusField = 'seed' | 'reader' | 'paused' | 'held' | 'windowDays' | 'missingUsers';
+
+/**
+ * What the reading tab knows, the one record every tab of the store shows: the status less each tab's own fields, with
+ * the users nothing could be read of. The reading tab builds it from its run; the others take it whole.
+ */
+export type ReaderReport = Omit<RuntimeStatus, OwnStatusField> & { missing: MissingUser[] };
+
+/** An error as a message between tabs carries it: its name decides how it reads, as a refused storage does. */
+export interface ErrorJson {
+  name: string;
+  message: string;
+}
+
+/** `ReaderReport` as a message between tabs carries it. */
+export type ReaderReportJson = Omit<ReaderReport, 'lastError' | 'savedIndex'> & {
+  lastError: ErrorJson | null;
+  savedIndex?: Omit<SavedIndexStatus, 'error'> & { error: ErrorJson | null };
+};
 
 /** `RuntimeStatus` as JSON can carry it: each error as its message. */
 export type RuntimeStatusJson = Omit<RuntimeStatus, 'lastError' | 'savedIndex'> & {
@@ -271,15 +297,17 @@ export interface IndexerRuntime {
   /** Aborts the running crawl, rejects queued requests and clears timers. Safe to call twice. */
   stop(): void;
   /**
-   * Lets the running crawl finish and starts nothing else; with coordination it hands crawling to another tab. The
-   * crawling tab writes its delta first when anything changed.
+   * Lets the running scope sync finish and starts nothing else of its own, still running the requests someone waits
+   * for until it ends; then, with coordination, it hands crawling to another tab. The crawling tab writes its delta
+   * first when anything changed.
    */
   pause(): void;
   resume(): void;
   /**
    * Held, the run reads nothing on its own, in whichever tab crawls: no saved index load or save, scope sync or fill,
-   * only the requests someone waits for, so a page still loads what it shows. What is due runs once released. Each tab
-   * sets its own; the crawling tab's apply.
+   * only the requests someone waits for, so a page still loads what it shows. A scope sync running stops, and every
+   * scope sync asked of this tab settles with `IndexerAbortedError`; what is due runs once released. Each tab sets its
+   * own; the crawling tab's apply.
    */
   hold(held: boolean): void;
   /** Syncs the whole scope, or only these users. Resolves once committed. */
@@ -313,7 +341,7 @@ export interface IndexerRuntime {
   onStatus(listener: (status: RuntimeStatus) => void): () => void;
   /** What this tab's crawls learned of each homeserver this session. */
   homeservers(): HomeserverFacts[];
-  /** The users of this tab's last scope sync nothing could be read of, with why. */
+  /** The users of the last scope sync nothing could be read of, with why, as the status reports them. */
   missing(): MissingUser[];
   /** The reading tab's requests, events, files and bytes per second, and since it started (`activity.ts`). */
   activity(): Activity;

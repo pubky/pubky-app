@@ -19,6 +19,8 @@ import { createSocialIndexer, type SocialChange, type SocialIndexer, type Social
 
 const DAY_MS = 24 * 60 * MINUTE_MS;
 const DEBOUNCE = 250;
+/** The reading tab tells the others what it knows at most this often. */
+const REPORT_MS = 1000;
 const FOLLOWING = `/v1/stream/posts/keys?source=following&viewer_id=${ALICE}&sorting=timeline&limit=10&observer_id=${ALICE}`;
 const authorStream = (author: string) =>
   `/v1/stream/posts/keys?source=author&viewer_id=${ALICE}&sorting=timeline&limit=10&author_id=${author}`;
@@ -371,6 +373,8 @@ describe('createSocialIndexer', () => {
     crawling.start(ALICE);
     other.start(ALICE);
     await crawling.whenSynced();
+    // The other tab hears the reading tab's report within a report period.
+    await time.advance(REPORT_MS);
     await other.whenSynced();
     expect(crawling.status()).toMatchObject({ syncFailed: true, failedHomeservers: [] });
     expect(await complete()).toEqual([false, false]);
@@ -378,13 +382,13 @@ describe('createSocialIndexer', () => {
     broken = false;
     await time.advance(2 * MINUTE_MS);
     await crawling.refresh();
-    await settle();
+    await time.advance(REPORT_MS);
     expect(await complete()).toEqual([true, true]);
 
     broken = true;
     await time.advance(2 * MINUTE_MS);
     await expect(crawling.refresh()).rejects.toThrow('quota exceeded');
-    await settle();
+    await time.advance(REPORT_MS);
     expect(other.status()).toMatchObject({ syncFailed: true });
     expect(await complete()).toEqual([false, false]);
   });

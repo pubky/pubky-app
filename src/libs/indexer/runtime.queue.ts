@@ -50,6 +50,14 @@ export function createRequestQueue(tab: string) {
       scopeWaiters = [];
       return waiters;
     },
+    /** Takes out every scope sync asked of this tab that no sync runs for yet: queued here, or sent to the crawling tab. */
+    takeScopeAsked(): Task[] {
+      const sent = [...forwarded].filter(([, task]) => task.request.kind === 'scope');
+      for (const [id] of sent) forwarded.delete(id);
+      const queued = scopeWaiters;
+      scopeWaiters = [];
+      return [...queued, ...sent.map(([, task]) => task)];
+    },
     /** Drops the tasks other tabs asked, which ask the next crawling tab, and takes out this tab's own. */
     takeOwn(): Task[] {
       const own = [...queue, ...scopeWaiters].filter((task) => !task.remote);

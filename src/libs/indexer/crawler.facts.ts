@@ -172,8 +172,10 @@ export function createFacts(now: () => number, emit: (event: IndexEvent) => void
       for (const [user] of entries) missing.delete(user);
       for (const entry of missingOf(entries, failed)) missing.set(entry.user, entry);
     },
-    missingCount: (): number => missing.size,
     missing: (): MissingUser[] => [...missing.values()],
+    adoptMissing(users: readonly MissingUser[]): void {
+      missing = new Map(users.map((entry) => [entry.user, { ...entry }]));
+    },
     homeservers(): HomeserverFacts[] {
       const names = new Set([...facts.keys(), ...swept.keys(), ...(sweep?.keys() ?? [])]);
       return [...names]

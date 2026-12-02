@@ -110,24 +110,38 @@ deltas, then the packs, apply beside them. Then the next queued request and a sc
 asked together run as one crawl. A fill runs when a tab starts to lead and as soon as any commit, a crawl's or the saved
 files', stores records without their files, beside the crawls, and fetches what the store lists. A file that failed is
 tried again after the next crawl, one `absent` after a minute, doubling up to 30 min, and an `unusable` one never again.
-The scope sync repeats 60 s after the last one ends. A save writes this tab's delta after a scope sync (at most once per
-`saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold. Pause and a lost lock stop the scope
-sync and fill and hand the lock on once a request someone waits for ends, unless the tab reads again first; stop aborts
-all of the run and lets the lock go at once. `hold` stops the running scope sync and fill and then runs only what someone waits for; released, the sync it stopped runs again.
+The scope sync repeats 60 s after the last one of the store ends, whichever tab ran it. A save writes this tab's delta
+after a scope sync (at most once per `saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold.
+Pause stops the fill, lets a running scope sync end, however long a first read takes, while the tab still answers every
+tab's requests, and starts nothing else of its own; then it hands the lock on once a request someone waits for ends,
+unless the tab reads again first. Stop aborts all of the run and lets the lock go at once: no commit of it starts after
+its owner closes the store, and one under way checks inside it what it was made on, as every commit does. `hold` stops
+the running scope sync and fill, settles every scope sync asked of the tab with `IndexerAbortedError`, and then runs only
+what someone waits for; released, the sync it stopped runs again.
 
-The status tells work from what is missing. Work: `state` is `syncing` while a crawl or fill runs or is due,
-`firstSyncPending` until the first scope sync settles, `bodiesPending` while a fill runs or is due; each ends.
-`progress` says how far, the reading tab's in the others, told once a second at most: a scope sync by step, the seed's
-then one per hop, each counted against the users it holds and never more, and a `share` of the sync that never goes
-down until the next sync starts, the steps a sync reads at most (`reach`) weighing alike; `reader` who reads (`this` tab,
-another `tab`, `none` while the lock passes), `storage` what a limit keeps. Missing: a homeserver the last scope sync
-could not read (`failedHomeservers`), a user it could not resolve (`unresolvedUsers`), a homeserver whose files the last
-fill could not get (`bodiesFailing`), a last scope sync that threw (`syncFailed`) or reached no homeserver and no
-resolver (`networkUnreachable`). `whenSynced` resolves once the first scope sync and its fill were tried. An answer's
-`complete` is true only with no work ahead and nothing missing, staying false for good while a homeserver never answers
-or a key has no packet. A tab keeps what it learned this session of homeservers (`homeservers`), whom it could not read
-and why (`missing`; `retry` reads them again), its last 500 events (`log`) and the reading tab's requests, events, files
-and bytes per second over 5 min with the requests out now (`activity`); `diagnostics` is all of it as JSON.
+The status tells work from what is missing, and every tab shows the same: the reading tab's report (`ReaderReport`),
+which it sends whole to a tab that joins and as it starts to read, then within 1 s of each change. A tab that starts to
+read takes on what the reader before it knew of a newer scope sync than its own, until its own next one ends; with
+nobody reading, a tab shows what it last knew with no work running. Work: `state` is `syncing` while a crawl or fill
+runs or is due, `firstSyncPending` until the first scope sync settles, `bodiesPending` while a fill runs or is due; each
+ends. `progress` says how far: a scope sync by step, the seed's then one per hop, each counted against the users it
+holds and never more, and a `share` of the sync that never goes down within a pass, the steps a sync reads at most
+(`reach`) weighing alike; a sync whose homeserver was restored or renamed under it reads everything again, a second
+pass of its own (`again`) counted from zero, and a sync stopped before its end never counts the steps it did not reach.
+A step's people count as read once their graph and window are, a batch at a time, and the share moves as their shared
+stream reads back toward the window start. `files` counts each file the fills listed and tried, and goes on across
+syncs until every one was tried. `resumed` marks a sync that starts again one a hold stopped, and `syncedBefore` a store
+some sync ended on before this run: until one did, the first sync reads the network for the device, saved copy or not.
+`reader` says who reads (`this` tab, another `tab`, `none` while the lock passes), `storage` what a limit keeps.
+Missing: a homeserver the last scope sync could not read (`failedHomeservers`), a user it could not resolve
+(`unresolvedUsers`, with `missing` naming each and why; `retry` reads them again), a homeserver whose files the last fill
+could not get (`bodiesFailing`), a last scope sync that threw (`syncFailed`) or reached no homeserver and no resolver
+(`networkUnreachable`). `whenSynced` resolves once the first scope sync and its fill were tried. An answer's `complete` is
+true only with no work ahead and nothing missing, staying false for good while a homeserver never answers or a key has
+no packet. The saved copy's `lastSavedAt` is the device's, kept in the store. A tab keeps what it learned this session
+of homeservers (`homeservers`), its last 500 events (`log`), and the reading tab's requests, events, files and bytes per
+second over 5 min, the second under way included, with totals since that tab started and the requests out now
+(`activity`); `diagnostics` is all of it as JSON.
 
 ## Public API
 
@@ -136,8 +150,9 @@ and bytes per second over 5 min with the requests out now (`activity`); `diagnos
 - `createIndexerRuntime({ transport, store, domain, now, schedule?, coordination?, options? })`: `IndexerRuntime`
   with `start(seed | null)`, `stop`, `pause`, `resume`, `hold`, `refresh(users?)`, `retry(users)`, `ensureUser`,
   `ensureLeaf(leaf, kind?, at?)`, `backfill(author, group, pages, { force? })`, `setExcluded`, `onChange`, `status`,
-  `onStatus`, `homeservers`, `missing`, `activity`, `log`, `onLog`, `diagnostics`; `indexState(status, { online })`,
-  `isReading`, `isFirstRead` (a first sync with no earlier one nor saved copy runs), `tagsMayGrow` (or a fill is due).
+  `onStatus`, `homeservers`, `missing`, `activity`, `log`, `onLog`, `diagnostics`; `indexState(status, { online })`
+  over a `ViewedStatus`, `isReading`, `isFirstRead` (a first sync with no earlier one nor saved copy runs), `tagsMayGrow`
+  (or a fill is due).
 - `createIdbStore(name, options?)`, `createMemoryStore(options?)`: stores, given the domain's `groups` and `needsFile`;
   `storeName(prefix, account)`: an account's store name; `createBrowserCoordination(apis, name)`, `browserApis()`: tabs;
   `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256, off unless passed.
@@ -178,7 +193,7 @@ sync, members past fewer hops leave at its end, and fewer days keep what is stor
 
 Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a user looked up again after 6 h, 8 lookups at once, a
 refused one retried 3 times (8 s apart at most), a finished `ensure*` reused for 5 min, a visit unasked for a day ended,
-changes reported at most every 250 ms (a fill's once it ends, a `hot` load's at once where loaded), progress to other
+changes reported at most every 250 ms (a fill's once it ends, a `hot` load's at once where loaded), the report to other
 tabs every 1 s, a backfill at most every 30 s unless forced, its restore check reused for 30 s.
 
 ## Saved index

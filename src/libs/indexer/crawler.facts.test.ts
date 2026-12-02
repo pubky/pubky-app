@@ -107,6 +107,16 @@ describe('crawler facts', () => {
       ['carol', 'homeserverFailing', 'refused'],
     ]);
     f.retried([['carol', 'hs2']], new Set());
-    expect(f.missingCount()).toBe(2);
+    expect(f.missing()).toHaveLength(2);
+  });
+
+  it('takes the missing users another reader found, until its own sweep ends', () => {
+    const { facts: f } = facts();
+    const found = { user: 'ghost', reason: 'noPacket' as const, homeserver: null, error: null, triedAt: 5 };
+    f.adoptMissing([found]);
+    expect(f.missing()).toEqual([found]);
+    f.sweepStarted();
+    f.sweepEnded([['ghost', 'hs1']], new Set());
+    expect(f.missing()).toEqual([]);
   });
 });

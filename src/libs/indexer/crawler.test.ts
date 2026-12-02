@@ -80,6 +80,85 @@ describe('syncScope scope', () => {
     expect(listener).toHaveBeenLastCalledWith(crawler.stats());
   });
 
+  it('moves the share as a step’s stream reads back, counting people only once each is read', async () => {
+    const { network, crawlerOf } = harness({ pageLimit: 2 });
+    network.addHomeserver('hs1');
+    for (const user of ['alice', 'bob', 'carol']) network.addUser(user, 'hs1');
+    network.put('alice', `${FOLLOWS}bob`);
+    network.put('alice', `${FOLLOWS}carol`);
+    for (let i = 0; i < 8; i += 1) network.putJson(i % 2 === 0 ? 'bob' : 'carol', postPath(i * DAY_MS), { i });
+    // Their window is one stream, newest first: its third page waits until let through.
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let pages = 0;
+    const transport: IndexerTransport = {
+      resolveHomeserver: (user) => network.resolveHomeserver(user),
+      getPublic: (request) => network.getPublic(request),
+      indexFiles: network.indexFiles,
+      readEvents: async (request) => {
+        if (request.reverse && request.users.some(({ user }) => user === 'carol')) {
+          pages += 1;
+          if (pages >= 3) await gate;
+        }
+        return network.readEvents(request);
+      },
+    };
+    const crawler = crawlerOf(transport);
+    const sync = crawler.syncScope('alice');
+    // The seed's step, the graphs' half of the next and the step after it, which nobody reaches: five sixths.
+    const graphsRead = 5 / 6;
+    for (let turn = 0; turn < 200 && crawler.progress().share <= graphsRead + 1e-9; turn += 1) await settle();
+
+    // Part of the window is read too: the share moved past the graphs; no one is read whole yet.
+    expect(crawler.progress().share).toBeGreaterThan(graphsRead + 1e-9);
+    expect(crawler.progress().steps[1]).toEqual({ done: 0, total: 2 });
+    release();
+    await sync;
+    expect(crawler.progress()).toMatchObject({
+      share: 1,
+      steps: [
+        { done: 1, total: 1 },
+        { done: 2, total: 2 },
+      ],
+    });
+  });
+
+  it('never counts the steps a stopped sync did not reach as done', async () => {
+    const { network, crawlerOf } = harness();
+    network.addHomeserver('hs1');
+    chain(network, ['alice', 'bob', 'carol'], 'hs1');
+    // Bob's graph read hangs until the sync stops, as a slow homeserver's does.
+    let asked = false;
+    const transport: IndexerTransport = {
+      ...network,
+      resolveHomeserver: (user) => network.resolveHomeserver(user),
+      getPublic: (request) => network.getPublic(request),
+      indexFiles: network.indexFiles,
+      readEvents: (request) => {
+        if (!request.users.some(({ user }) => user === 'bob') || !request.paths.includes(FOLLOWS)) {
+          return network.readEvents(request);
+        }
+        asked = true;
+        return new Promise((_, reject) => {
+          request.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+        });
+      },
+    };
+    const crawler = crawlerOf(transport);
+    const stop = new AbortController();
+    const sync = crawler.syncScope('alice', stop.signal).catch((error: unknown) => error);
+    for (let turn = 0; turn < 200 && !asked; turn += 1) await settle();
+    expect(crawler.progress().steps).toHaveLength(2);
+
+    stop.abort();
+    await sync;
+    // The hop it never reached is not done: at most the two steps it reached count.
+    expect(crawler.progress()).toMatchObject({ traversing: true, reach: 3 });
+    expect(crawler.progress().share).toBeLessThanOrEqual(2 / 3);
+  });
+
   it("looks up the next hop's users while the current hop's activity is read", async () => {
     const { network, crawlerOf } = harness();
     network.addHomeserver('hs1');

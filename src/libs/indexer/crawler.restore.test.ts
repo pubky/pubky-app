@@ -280,6 +280,42 @@ describe('operations racing over one homeserver', () => {
     }
   });
 
+  it('names the second pass of a sync whose homeserver was restored meanwhile, counting it from zero', async () => {
+    const { network, crawlerOf, kept } = shrinking();
+    network.addUser('carol', 'hs1');
+    network.putJson('carol', postPath(DAY_MS), { text: 'carol' });
+    const crawler = crawlerOf(network);
+    await crawler.syncScope('alice');
+    network.put('alice', `${FOLLOWS}carol`);
+    const { transport, asked, release } = holding(
+      network,
+      ({ users, reverse }) => reverse && users.some(({ user }) => user === 'carol'),
+    );
+    const held = crawlerOf(transport);
+    const seen: Array<{ again: boolean; share: number }> = [];
+    held.subscribe(() => {
+      const { again, share } = held.progress();
+      seen.push({ again, share });
+    });
+    const sync = held.syncScope('alice');
+    await until(() => asked.length > 0, "carol's window read");
+
+    network.restore('hs1');
+    network.del('u1', kept);
+    await crawler.syncUsers(['u1']);
+    release();
+    await sync;
+
+    // Two passes, each its own: the share never goes back within one, and the second is named.
+    const passes = [seen.filter(({ again }) => !again), seen.filter(({ again }) => again)];
+    expect(passes[1].length).toBeGreaterThan(0);
+    for (const pass of passes) {
+      const shares = pass.map(({ share }) => share);
+      expect(shares).toEqual([...shares].sort((a, b) => a - b));
+    }
+    expect(held.progress()).toMatchObject({ again: true, share: 1 });
+  });
+
   it('fails a homeserver for the operation when another restore renames it during the second run too', async () => {
     const { network, store, crawlerOf } = shrinking();
     const crawler = crawlerOf(network);

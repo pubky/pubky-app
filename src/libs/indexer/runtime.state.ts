@@ -2,8 +2,9 @@
 // runs what `plan` says to start, and feeds each event back through these functions; requests, store writes and timers
 // stay there, at the edge.
 //
-// A run is stopped or started for a seed (`null` in visitor mode). A started run crawls only while
-// it leads and is not paused; held, it runs the requests someone waits for and nothing of its own. While crawling, a start reads the saved index's `hot` first (`load`), and the crawls wait
+// A run is stopped or started for a seed (`null` in visitor mode). A started run crawls only while it leads. Held, or
+// paused while its scope sync ends, it runs the requests someone waits for and starts nothing of its own; paused, it
+// steps down once that sync ends. While crawling, a start reads the saved index's `hot` first (`load`), and the crawls wait
 // for it (`awaitLoad`) until it lands or `loadWaitMs` passes; after that the next request and a scope sync run side by
 // side, and a fill runs beside both once nothing waits for the load. Deltas, packs and saves run in the saved index
 // driver, beside all of it.
@@ -20,7 +21,10 @@ export interface RunState {
   held: boolean;
   /** Holds the lock, or runs alone: may crawl. */
   leading: boolean;
-  /** When this run's last scope sync ended without error (ms). */
+  /**
+   * When the last scope sync this run knows of ended without error (ms): its own, or the reading tab's it heard before
+   * it led.
+   */
   lastSyncAt: number | null;
   /** Running now. */
   load: boolean;
@@ -100,12 +104,12 @@ const ALL_WORK: readonly Work[] = ['load', 'request', 'scope', 'fill'];
 /**
  * What starts now, in this order, each start seen by the next: the saved index load first, then the next request and
  * the scope sync beside it once the crawls no longer wait for the load, then a fill. `only` limits it to some work. A
- * held run starts requests alone: what is due stays due until it is released.
+ * held run, or a paused one still leading while its scope sync ends, starts requests alone: what is due stays due.
  */
 export function plan(state: RunState, waiting: Waiting, only: readonly Work[] = ALL_WORK): Plan {
   const starts: Work[] = [];
-  if (!canCrawl(state)) return { state, starts };
-  if (state.held) {
+  if (!state.started || !state.leading) return { state, starts };
+  if (state.held || state.paused) {
     if (!only.includes('request') || state.request || state.awaitLoad || !waiting.requests) return { state, starts };
     return { state: { ...state, request: true }, starts: ['request'] };
   }
@@ -194,17 +198,27 @@ export const fillEnded = (state: RunState, aborted: boolean): RunState => ({
 
 /**
  * This tab may crawl, and fills what the store lists, whoever left it. A scope sync is due once the interval since the
- * last one passed; `waitMs` is how long until then, `null` when it is due now or never, as in visitor mode.
+ * last one passed, this run's or `heardSyncAt`, the reading tab's before it; `waitMs` is how long until then, `null`
+ * when it is due now or never, as in visitor mode.
  */
-export function led(state: RunState, now: number, intervalMs: number): { state: RunState; waitMs: number | null } {
-  const next = { ...state, leading: true, fillDue: true };
+export function led(
+  state: RunState,
+  now: number,
+  intervalMs: number,
+  heardSyncAt: number | null = null,
+): { state: RunState; waitMs: number | null } {
+  const lastSyncAt =
+    heardSyncAt === null || (state.lastSyncAt !== null && state.lastSyncAt >= heardSyncAt)
+      ? state.lastSyncAt
+      : heardSyncAt;
+  const next = { ...state, leading: true, fillDue: true, lastSyncAt };
   if (state.seed === null) return { state: { ...next, syncDue: false }, waitMs: null };
-  const since = state.lastSyncAt === null ? Infinity : now - state.lastSyncAt;
+  const since = lastSyncAt === null ? Infinity : now - lastSyncAt;
   if (since >= intervalMs) return { state: { ...next, syncDue: true }, waitMs: null };
   return { state: next, waitMs: intervalMs - since };
 }
 
-/** This tab stops crawling: the running work ends on its own, and nothing new starts. */
+/** This tab stops crawling: the running work ends on its own, and nothing new starts here. */
 export const steppedDown = (state: RunState): RunState => ({ ...state, leading: false, syncDue: false });
 
 /** The interval since the last scope sync passed. */

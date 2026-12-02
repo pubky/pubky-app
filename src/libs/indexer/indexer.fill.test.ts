@@ -15,6 +15,7 @@ import type { StoreChange } from './crawler.types';
 import { FakeNetwork } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
 import { HomeserverUnreachableError } from './indexer.errors';
+import { indexState } from './indexState';
 import { createMemoryStore } from './memoryStore';
 import { createTabs, fakeTime, settle } from './runtime.fixtures';
 import type { Coordination, RuntimeOptions, RuntimeStatus, Schedule } from './runtime.types';
@@ -23,6 +24,8 @@ import type { IndexStore } from './store.types';
 import type { IndexerTransport } from './transport.types';
 
 const DEBOUNCE = 250;
+/** The reading tab tells the others what it knows at most this often. */
+const REPORT_MS = 1000;
 const COMMIT_MS = 50;
 const READ_MS = 5;
 const MINUTE_MS = 60 * 1000;
@@ -194,6 +197,8 @@ describe('createIndexerRuntime fill', () => {
     second.start('alice');
     await settle();
     expect(first.tags.held.size).toBe(2);
+    // The reading tab's report reaches the other within a report period.
+    await first.time.advance(REPORT_MS);
     expect(second.status()).toMatchObject({ firstSyncPending: false, bodiesPending: true });
 
     first.runtime.pause();
@@ -201,7 +206,7 @@ describe('createIndexerRuntime fill', () => {
     expect(first.tags.aborted).toBe(2);
 
     first.open();
-    await settle();
+    await first.time.advance(REPORT_MS);
     expect((await first.bob()).get(`${TAGS}t1`)).toEqual({ text: 't1' });
     expect(second.status()).toMatchObject({ state: 'idle', bodiesPending: false });
     expect(first.runtime.status()).toMatchObject({ bodiesPending: false });
@@ -434,7 +439,7 @@ describe('createIndexerRuntime fill', () => {
     await settle();
 
     await second.ensureUser('carol');
-    await settle();
+    await time.advance(REPORT_MS);
     expect(runtime.status()).toMatchObject({ bodiesPending: false, bodiesFailing: ['hs1'] });
     expect(second.status()).toMatchObject({ bodiesPending: false, bodiesFailing: ['hs1'] });
 
@@ -606,6 +611,49 @@ describe('createIndexerRuntime fill', () => {
     const files = [...(await servedData(inner, 'author', 'hs1', ACTIVITY)).values()];
     expect(files.length).toBe(55);
     expect(files.every((data) => data !== undefined)).toBe(true);
+    runtime.stop();
+  });
+});
+
+describe('the files of a read in the status', () => {
+  it('stays reading, files counted, while a fill has files left, even as the next sync runs beside it', async () => {
+    const { tags, open, time, runtime } = world();
+    tags.hold = true;
+    runtime.start('alice');
+    await time.advance(REPORT_MS);
+    expect(tags.held.size).toBe(2);
+    expect(runtime.status()).toMatchObject({ firstSyncPending: false, progress: { files: { done: 0, total: 2 } } });
+
+    // The interval brings a sync while the two files still wait: the count goes on, and up to date waits for them.
+    await time.advance(MINUTE_MS);
+    expect(runtime.log().filter(({ kind }) => kind === 'sync.ended')).toHaveLength(2);
+    expect(runtime.status().progress.files).toEqual({ done: 0, total: 2 });
+    expect(indexState({ ...runtime.status(), answering: true }, { online: true })).toBe('reading');
+
+    // Past the request deadline the held reads are asked again, after a backoff.
+    open();
+    await time.advance(10 * REPORT_MS);
+    expect(runtime.status().progress.files).toEqual({ done: 2, total: 2 });
+    expect(indexState({ ...runtime.status(), answering: true }, { online: true })).toBe('upToDate');
+    runtime.stop();
+  });
+
+  it('names a sync that a resume brings back after a pause stopped it', async () => {
+    const { time, runtime, network } = world();
+    runtime.start('alice');
+    await time.advance(REPORT_MS);
+    const resumed: boolean[] = [];
+    runtime.onStatus(({ progress }) => {
+      if (progress.stage === 'users') resumed.push(progress.resumed);
+    });
+    network.putJson('bob', postPath(DAY_MS / 2), { text: 'new' });
+    const asked = runtime.refresh().catch(() => undefined);
+    runtime.hold(true);
+    await asked;
+    runtime.hold(false);
+    await time.advance(REPORT_MS);
+    expect(resumed).toContain(true);
+    expect(indexState({ ...runtime.status(), answering: true }, { online: true })).toBe('upToDate');
     runtime.stop();
   });
 });

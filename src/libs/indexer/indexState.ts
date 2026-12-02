@@ -3,14 +3,15 @@ import type { RuntimeStatus } from './runtime.types';
 /**
  * The index in one word, for a person:
  * - `starting`: nothing can show yet: the tab's view does not answer, or the first sync has not read the seed's graph;
- * - `reading`: a first sync of a store that knows no earlier one, a sync someone asked for, or a fill with files left,
- *   runs, in this tab or in the tab reading for it;
+ * - `reading`: the first sync of a store none ended on (a saved copy loaded or not), a sync someone asked for or a
+ *   resume brought back, or a fill with files left runs, in this tab or in the tab reading for it;
  * - `upToDate`: none of that runs, and the last sync missed nothing;
  * - `partial`: none of that runs, and the last sync missed users, homeservers or files;
  * - `offline`: the app says the device is offline, or the last sync reached no homeserver and no resolver;
  * - `paused`: nothing reads on its own: the run is held, or this tab is paused or stopped. A tab another tab reads for
  *   is not paused: it shows what that tab reads;
- * - `error`: the last sync, or the view, failed; the next sync tries again.
+ * - `error`: the last sync, or the view, failed; the next sync tries again. A view that fails before it answers says
+ *   so rather than `starting`, as nothing else makes it answer.
  *
  * A sync the interval brings around, or a session's first over a store already synced, runs quietly: what is shown
  * stands until it ends.
@@ -18,10 +19,12 @@ import type { RuntimeStatus } from './runtime.types';
 export type IndexState = 'starting' | 'reading' | 'upToDate' | 'partial' | 'offline' | 'paused' | 'error';
 
 /**
- * A status a view over the runtime adds to: `answering` false while the tab's view holds nothing to answer from, as
- * before a store is read; a runtime alone has no view and leaves it out.
+ * The runtime's status with whether the tab's view answers yet: false while it holds nothing to answer from, as
+ * before a store is read. A view that fails says `error` as its state.
  */
-export type ViewedStatus = RuntimeStatus & { answering?: boolean };
+export interface ViewedStatus extends RuntimeStatus {
+  answering: boolean;
+}
 
 export interface IndexStateInput {
   /** What the app knows of the device's connection, as `navigator.onLine`; the library reads no browser state. */
@@ -40,23 +43,39 @@ export const isFirstRead = (status: RuntimeStatus): boolean => status.firstSyncP
  */
 export const tagsMayGrow = (status: RuntimeStatus): boolean => isFirstRead(status) || status.bodiesPending;
 
-/** Whether this tab runs work a person waits on. */
+/**
+ * Whether what stored records add may still grow and a read brings it now: not while reading is paused, the device is
+ * offline or the last sync failed, when what is known is all there is to show until reading goes on.
+ */
+export function tagsArriving(status: ViewedStatus, input: IndexStateInput): boolean {
+  if (!tagsMayGrow(status)) return false;
+  const state = indexState(status, input);
+  return state !== 'paused' && state !== 'offline' && state !== 'error';
+}
+
+/**
+ * Whether the network is read for this device the first time: the first sync of a store none ended on, from nothing or
+ * from a saved copy, which shows meanwhile.
+ */
+export const isFirstOnDevice = (status: RuntimeStatus): boolean => status.firstSyncPending && !status.syncedBefore;
+
+/**
+ * Whether the reading tab runs work a person waits on: the network read for this device the first time, a sync
+ * someone asked for or a person's resume brought back, or files a fill still has to fetch, whatever sync runs beside.
+ * Up to date promises the window is read and its files are in.
+ */
 export function isReading(status: RuntimeStatus): boolean {
-  const { stage, asked, files } = status.progress;
-  return isFirstRead(status) || asked || (stage === 'files' && files.done < files.total);
+  const { asked, resumed, files } = status.progress;
+  const filesLeft = status.state === 'syncing' && files.done < files.total;
+  return isFirstOnDevice(status) || asked || resumed || filesLeft;
 }
 
 export function indexState(status: ViewedStatus, { online }: IndexStateInput): IndexState {
   if (!online) return 'offline';
   if (status.state === 'stopped' || status.paused || status.held) return 'paused';
   // Nothing can show before the view answers, whatever the store says of its last sync.
-  if (status.answering === false) return 'starting';
-  if (isReading(status)) {
-    // A view that answers already shows people, as after a read stopped and started again: that is reading.
-    return status.firstSyncPending && status.progress.steps.length <= 1 && status.answering !== true
-      ? 'starting'
-      : 'reading';
-  }
+  if (!status.answering) return status.state === 'error' ? 'error' : 'starting';
+  if (isReading(status)) return 'reading';
   if (status.networkUnreachable) return 'offline';
   if (status.state === 'error' || status.syncFailed) return 'error';
   const missing =

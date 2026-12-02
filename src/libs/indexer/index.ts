@@ -27,13 +27,15 @@ export {
   type IndexState,
   indexState,
   type IndexStateInput,
+  isFirstOnDevice,
   isFirstRead,
   isReading,
+  tagsArriving,
   tagsMayGrow,
   type ViewedStatus,
 } from './indexState';
 export { createMemoryStore } from './memoryStore';
-export { type IndexEvent, type IndexEventKind, LOG_CAPACITY, type LogEntry } from './runtime.log';
+export { type IndexEvent, type IndexEventKind, LOG_CAPACITY, type LogEntry, type LogEntryOf } from './runtime.log';
 export type {
   Coordination,
   CoordinationMessage,

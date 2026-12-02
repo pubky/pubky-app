@@ -198,14 +198,7 @@ describe('createBrowserCoordination', () => {
     if (coordination === null) throw new Error('expected coordination');
     const heard: CoordinationMessage[] = [];
     coordination.subscribe((message) => heard.push(message));
-    const synced: CoordinationMessage = {
-      type: 'synced',
-      seed: 'alice',
-      at: 1,
-      bodiesPending: false,
-      failedHomeservers: [],
-      unresolvedUsers: [],
-    };
+    const synced: CoordinationMessage = { type: 'hello', seed: 'alice' };
 
     deliver(synced);
     coordination.close();
