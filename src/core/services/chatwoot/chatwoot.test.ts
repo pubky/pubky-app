@@ -196,7 +196,7 @@ describe('ChatwootService', () => {
       const content =
         'Report Post - Personal Info Leak\n\nPost URL: https://example.com/post/123\n\nReason: Contains my personal data';
 
-      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(createMockResponse(true));
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(createMockResponse(true, { id: 1 }));
 
       await ChatwootService.createConversation(testData.sourceId, testData.contactId, testData.inboxId, content);
 
@@ -266,7 +266,7 @@ describe('ChatwootService', () => {
       (global.fetch as ReturnType<typeof vi.fn>)
         .mockResolvedValueOnce(createMockResponse(true, searchResponse))
         .mockResolvedValueOnce(createMockResponse(true, createResponse))
-        .mockResolvedValueOnce(createMockResponse(true));
+        .mockResolvedValueOnce(createMockResponse(true, { id: 1 }));
 
       await ChatwootService.createOrFindContact(testData.email, testData.userName, testData.inboxId);
       await ChatwootService.createConversation(testData.sourceId, testData.contactId, testData.inboxId, 'Test content');

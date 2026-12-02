@@ -100,7 +100,8 @@ export class ChatwootService {
 
     if (response.status < HttpStatusCode.BAD_REQUEST) {
       void response.body?.cancel().catch(() => {});
-      throw this.badGateway('Support desk answered with an unexpected status', operation, url, response, {
+      throw this.badGateway('Support desk answered with an unexpected status', operation, url, {
+        upstreamStatus: response.status,
         responseType: response.type,
       });
     }
@@ -125,13 +126,21 @@ export class ChatwootService {
     const text = await response.text();
 
     if (text.trim() === '') {
-      throw this.badGateway('Support desk answered with an empty body', operation, url, response);
+      throw this.badGateway('Support desk answered with an empty body', operation, url, {
+        upstreamStatus: response.status,
+      });
     }
 
     try {
       return JSON.parse(text) as T;
     } catch (error) {
-      throw this.badGateway('Support desk answered with a body that is not JSON', operation, url, response, {}, error);
+      throw this.badGateway(
+        'Support desk answered with a body that is not JSON',
+        operation,
+        url,
+        { upstreamStatus: response.status },
+        error,
+      );
     }
   }
 
@@ -141,8 +150,7 @@ export class ChatwootService {
    * @param message - Error message
    * @param operation - Operation name for error context
    * @param url - Chatwoot API URL
-   * @param response - The upstream answer, whose status is kept as `upstreamStatus`
-   * @param context - Extra error context
+   * @param context - Extra error context, such as the upstream status
    * @param cause - Underlying error, if any
    * @returns AppError with `statusCode` 502
    */
@@ -150,7 +158,6 @@ export class ChatwootService {
     message: string,
     operation: string,
     url: string,
-    response: Response,
     context: Record<string, unknown> = {},
     cause?: unknown,
   ) {
@@ -160,7 +167,6 @@ export class ChatwootService {
       context: {
         endpoint: url,
         statusCode: HttpStatusCode.BAD_GATEWAY,
-        upstreamStatus: response.status,
         ...context,
       },
       cause,
@@ -237,7 +243,7 @@ export class ChatwootService {
     const config = this.getBaseConfig();
 
     const url = chatwootApi.createConversation(config.accountId);
-    await this.request(
+    const conversation = await this.requestJson<unknown>(
       url,
       {
         method: HttpMethod.POST,
@@ -251,5 +257,14 @@ export class ChatwootService {
       },
       'createConversation',
     );
+
+    if (!isConversation(conversation)) {
+      throw this.badGateway('Support desk answered without a conversation', 'createConversation', url);
+    }
   }
+}
+
+/** Whether a create-conversation answer carries the conversation Chatwoot created. */
+function isConversation(value: unknown): value is { id: number } {
+  return typeof value === 'object' && value !== null && typeof (value as { id?: unknown }).id === 'number';
 }
