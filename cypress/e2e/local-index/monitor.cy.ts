@@ -131,7 +131,7 @@ function installProbe(win: Window, probe: Probe) {
     if (loading && (state === 'upToDate' || state === 'partial')) probe.overPlaceholder.push(line);
   };
   win.document.addEventListener('DOMContentLoaded', () => {
-    new win.MutationObserver(check).observe(win.document.documentElement, {
+    new (win as Window & typeof globalThis).MutationObserver(check).observe(win.document.documentElement, {
       subtree: true,
       childList: true,
       attributes: true,

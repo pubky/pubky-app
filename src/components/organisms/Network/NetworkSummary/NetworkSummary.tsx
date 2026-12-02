@@ -94,6 +94,18 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
             aria-label={stage?.label ?? 'Starting'}
             className="h-1.5"
           />
+          {/* Files fetched beside the sync are work too, so a step waiting on them never looks stuck */}
+          {stage?.kind === 'step' && status.progress.files.done < status.progress.files.total && (
+            <div
+              className="flex items-baseline justify-between gap-3 text-xs font-medium text-muted-foreground"
+              data-testid="network-summary-files"
+            >
+              <span>{'Tags and posts their events point to'}</span>
+              <span className="text-foreground tabular-nums">
+                {`${formatCount(status.progress.files.done)} of ${plural(status.progress.files.total, 'file', 'files')}`}
+              </span>
+            </div>
+          )}
         </div>
       )}
       <NetworkActivityGraph seconds={60} working={working} />

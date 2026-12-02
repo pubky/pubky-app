@@ -117,7 +117,7 @@ describe('NetworkSummary', () => {
 
   it('says a quiet check runs while up to date', () => {
     summaryOf({ state: 'syncing' });
-    expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Up to date, 2 minutes ago');
+    expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Up to date, checking now');
     expect(reason()).toMatch(/^Checking the people you follow/);
   });
 

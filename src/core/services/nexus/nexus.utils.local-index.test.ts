@@ -18,7 +18,7 @@ import { shouldDropAppErrorFromSentry } from '@/libs/observability/sentry.utils'
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import { IndexerService } from '@/services/indexer/indexer';
 import { nexusRetryPolicy } from '@/services/nexus/nexus.query-client';
-import { runtimeStatusOf } from '@/test-utils/indexer';
+import { indexerStatusOf } from '@/test-utils/indexer';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { buildNexusUrl, fetchNexusNoContent, getNexusResponseStartedAt, queryNexus } from './nexus.utils';
 
@@ -63,7 +63,7 @@ function fakeIndexer(...responses: Array<NexusResponse | Error>) {
     ensureFile: vi.fn<SocialIndexer['ensureFile']>().mockResolvedValue(undefined),
     backfill: vi.fn<SocialIndexer['backfill']>().mockResolvedValue(STEP),
     view: vi.fn<SocialIndexer['view']>().mockReturnValue(viewSince()),
-    status: vi.fn<SocialIndexer['status']>().mockReturnValue(runtimeStatusOf({ seed: 'me', asOf: 1 })),
+    status: vi.fn<SocialIndexer['status']>().mockReturnValue(indexerStatusOf({ seed: 'me', asOf: 1 })),
   };
   vi.spyOn(IndexerService, 'current').mockReturnValue(asOpaque<SocialIndexer>(indexer));
   return indexer;
@@ -395,7 +395,7 @@ describe('queryNexus routing by indexer sources', () => {
         const both = [olderOf('ann'), olderOf('olga')];
         const indexer = fakeIndexer(page(['ann:1'], both), page(['ann:1', 'olga:1'], both), page(['ann:1', 'olga:1']));
         indexer.view.mockReturnValue(viewSince({}, ['ann']));
-        indexer.status.mockReturnValue(runtimeStatusOf({ seed: 'me', firstSyncPending: true, asOf: null }));
+        indexer.status.mockReturnValue(indexerStatusOf({ seed: 'me', firstSyncPending: true, asOf: null }));
 
         await queryNexus({ url: uniqueUrl('stream/posts/keys?source=following&observer_id=me&limit=3&start=900') });
 

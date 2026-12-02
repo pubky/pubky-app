@@ -74,7 +74,7 @@ export function NetworkActivityGraph({ seconds, working, className }: NetworkAct
           testId="network-activity-requests"
         />
         <Figure
-          label="Received"
+          label="Content received"
           value={formatByteRate(recentRate(samples, ({ bytes }) => bytes))}
           testId="network-activity-bytes"
         />
