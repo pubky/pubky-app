@@ -110,7 +110,8 @@ describe('NetworkMonitor', () => {
   });
 
   it('shrinks to a quiet up to date with the time of the last sync, still clickable', () => {
-    fake.activity = activityOf([0, 0, 0]);
+    const idle = activityOf([0, 0, 0]);
+    fake.activity = { ...idle, samples: idle.samples.map((sample) => ({ ...sample, requests: 0, bytes: 0 })) };
     renderMonitor({});
 
     expect(monitor()).toHaveAttribute('data-network-state', 'upToDate');
