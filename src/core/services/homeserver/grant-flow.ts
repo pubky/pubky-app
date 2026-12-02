@@ -180,7 +180,7 @@ export class GrantFlowService {
       // attempts retain their existing tab-scoped lifetime and binding.
       // A passkey request is bound to one WebAuthn ceremony, so it is never resumed after a reload.
       const durable = request.purpose === 'signin' && !request.xCallback && !request.passkey;
-      let saved = !request.fresh && canResume(tabRecord, context) ? tabRecord : null;
+      let saved = !request.fresh && !request.passkey && canResume(tabRecord, context) ? tabRecord : null;
       if (durable) {
         const candidates = await PendingGrantStore.getCandidates(context, previous?.id ?? tabRecord?.id);
         assertCurrent();
@@ -313,7 +313,11 @@ export class GrantFlowService {
           owner.lease = undefined;
         }
         assertCurrent();
-        sessionStorage.setItem(PENDING_KEY, JSON.stringify(record));
+        // Passkey flows are one-shot and never resume across reloads; keep ephemeral key material
+        // out of sessionStorage (in-memory `serialized` still handles iOS hide/network resume).
+        if (!request.passkey) {
+          sessionStorage.setItem(PENDING_KEY, JSON.stringify(record));
+        }
       } else {
         assertCurrent();
         // Preserve original age across process recovery; sessionStorage is only the tab's preferred record.

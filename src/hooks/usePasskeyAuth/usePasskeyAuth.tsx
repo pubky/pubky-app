@@ -29,21 +29,33 @@ type Attempt = {
   request: PasskeyRequest;
   awaitApproval: Promise<Session>;
   cancelAuthFlow: () => void;
+  signal: AbortSignal;
 };
 
-const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T> =>
+const withTimeout = <T,>(promise: Promise<T>, ms: number, signal?: AbortSignal): Promise<T> =>
   new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new PasskeyCeremonyError('timeout', 'Timed out waiting for the Pubky Ring approval')),
-      ms,
-    );
+    if (signal?.aborted) {
+      reject(signal.reason ?? new DOMException('Passkey approval wait aborted', 'AbortError'));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new DOMException('Passkey approval wait aborted', 'AbortError'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      reject(new PasskeyCeremonyError('timeout', 'Timed out waiting for the Pubky Ring approval'));
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
     promise.then(
       (value) => {
         clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
         resolve(value);
       },
       (error: unknown) => {
         clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
         reject(error);
       },
     );
@@ -63,6 +75,9 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
   const [isPending, setIsPending] = useState(false);
   const [needsTap, setNeedsTap] = useState(false);
   const attemptRef = useRef<Attempt | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const isPendingRef = useRef(false);
+  const needsTapRef = useRef(false);
   const nextIdRef = useRef(0);
   const capabilitiesRef = useRef<PasskeyClientCapabilities>({});
   const onAttemptSettledRef = useRef(options.onAttemptSettled);
@@ -82,8 +97,13 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
     });
     return () => {
       active = false;
+      nextIdRef.current += 1;
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
       attemptRef.current?.cancelAuthFlow();
       attemptRef.current = null;
+      isPendingRef.current = false;
+      needsTapRef.current = false;
     };
   }, []);
 
@@ -92,22 +112,30 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
   const settle = (attempt: Attempt, result: PasskeyAttemptResult) => {
     if (!isCurrent(attempt)) return;
     attemptRef.current = null;
+    abortControllerRef.current = null;
+    isPendingRef.current = false;
+    needsTapRef.current = false;
     setNeedsTap(false);
     setIsPending(false);
     if (result === 'failed' || result === 'passkey-failed') attempt.cancelAuthFlow();
     onAttemptSettledRef.current?.(result);
   };
 
-  const runCeremony = async (attempt: Attempt) => {
+  const runCeremony = async (attempt: Attempt, allowTapRetry: boolean) => {
     const startedAt = Date.now();
     try {
       const assertion = await getPasskeyAssertion(attempt.request);
       if (!isCurrent(attempt)) return;
-      const session = await withTimeout(attempt.awaitApproval, PASSKEY_APPROVAL_GRACE_MS);
-      if (!isCurrent(attempt)) return;
+      const session = await withTimeout(attempt.awaitApproval, PASSKEY_APPROVAL_GRACE_MS, attempt.signal);
+      if (!isCurrent(attempt)) {
+        void AuthController.retainUnusedSession({ session });
+        return;
+      }
       // A provider that saw the request could race a forged approval for its own key onto the relay.
       // Only accept the session if the pubky that approved is the one the user picked in the OS sheet.
       if (session.info.publicKey.z32() !== assertion.pubky) {
+        Logger.warn('Passkey sign-in refused: approving pubky did not match the passkey userHandle.');
+        await AuthController.retainUnusedSession({ session });
         settle(attempt, 'passkey-failed');
         return;
       }
@@ -116,11 +144,13 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
     } catch (error) {
       if (!isCurrent(attempt)) return;
       if (
+        allowTapRetry &&
         error instanceof PasskeyCeremonyError &&
         error.reason === 'cancelled' &&
         isIosDevice() &&
         Date.now() - startedAt < IOS_GESTURE_REFUSAL_MS
       ) {
+        needsTapRef.current = true;
         setNeedsTap(true);
         return;
       }
@@ -132,7 +162,7 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
         settle(attempt, 'passkey-failed');
         return;
       }
-      if (!(error instanceof PasskeyCeremonyError) && !isAppError(error)) {
+      if (!isAppError(error) && !isAuthApprovalMismatchError(error) && !isWrongEnvironmentHomeserverError(error)) {
         Logger.error('Passkey sign-in failed:', error);
       }
       toast({
@@ -150,9 +180,13 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
   };
 
   const startPasskeyAuth = () => {
-    if (attemptRef.current || isPending) return;
+    if (isPendingRef.current || attemptRef.current) return;
+    isPendingRef.current = true;
+    needsTapRef.current = false;
     const id = ++nextIdRef.current;
     const isLatest = () => nextIdRef.current === id;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     setIsPending(true);
     setNeedsTap(false);
     void (async () => {
@@ -160,21 +194,34 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
       try {
         flow = await AuthController.getPasskeyAuthUrl();
         void flow.awaitApproval.catch(() => undefined);
+        if (!isLatest()) {
+          flow.cancelAuthFlow();
+          return;
+        }
         const request = await preparePasskeyRequest({
           authorizationUrl: flow.authorizationUrl,
           relay: getDefaultHttpRelay(),
           capabilities: capabilitiesRef.current,
+          signal: controller.signal,
         });
         if (!isLatest()) {
           flow.cancelAuthFlow();
           return;
         }
-        const attempt: Attempt = { request, awaitApproval: flow.awaitApproval, cancelAuthFlow: flow.cancelAuthFlow };
+        const attempt: Attempt = {
+          request,
+          awaitApproval: flow.awaitApproval,
+          cancelAuthFlow: flow.cancelAuthFlow,
+          signal: controller.signal,
+        };
         attemptRef.current = attempt;
-        await runCeremony(attempt);
+        await runCeremony(attempt, true);
       } catch (error) {
-        if (!isLatest()) return;
         flow?.cancelAuthFlow();
+        if (!isLatest()) return;
+        isPendingRef.current = false;
+        needsTapRef.current = false;
+        abortControllerRef.current = null;
         setIsPending(false);
         if (isAuthFlowCanceledError(error)) {
           onAttemptSettledRef.current?.('superseded');
@@ -183,6 +230,9 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
         if (isPasskeyStepFailure(error)) {
           onAttemptSettledRef.current?.('passkey-failed');
           return;
+        }
+        if (!isAppError(error) && !isAuthApprovalMismatchError(error)) {
+          Logger.error('Passkey sign-in failed to start:', error);
         }
         toast({
           variant: 'error',
@@ -198,9 +248,10 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
 
   const continuePasskeyAuth = () => {
     const attempt = attemptRef.current;
-    if (!attempt || !needsTap) return;
+    if (!attempt || !needsTapRef.current) return;
+    needsTapRef.current = false;
     setNeedsTap(false);
-    void runCeremony(attempt);
+    void runCeremony(attempt, false);
   };
 
   return { isSupported, startPasskeyAuth, continuePasskeyAuth, needsTap, isPending };

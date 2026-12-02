@@ -1175,6 +1175,12 @@ export class AuthController {
     await adopt();
   }
 
+  /** Retains an unadopted deferred approval in SDK storage and drops its pending adoption. */
+  static async retainUnusedSession({ session }: THomeserverSessionResult): Promise<void> {
+    this.pendingSessionAdoptions.delete(session);
+    await AuthApplication.retainUnusedSession(session);
+  }
+
   /** Uses the grant upgrade while keeping the merged Locks UI's entry point. */
   static async getUpgradeAuthUrl(fresh = false): Promise<TGenerateAuthUrlResult | null> {
     return this.requestCapabilities(LOCKS_CAPABILITIES, fresh);
