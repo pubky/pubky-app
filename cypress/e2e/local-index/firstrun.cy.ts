@@ -200,9 +200,11 @@ describe('local index: the first run and the inline lines', () => {
     // Search says what it searches
     goToHomePage();
     cy.get('[data-cy="header-search-input"]').filter(':visible').click();
-    cy.get('[data-testid="search-scope-note"]')
+    cy.get('[data-testid="capability-note"][data-capability="search.people"]')
       .filter(':visible')
-      .should('have.text', 'People from your network only. Paste a pubky to find anyone.');
+      .should('contain.text', 'People from your network only. Paste a pubky to find anyone.')
+      .find('[data-testid="capability-note-link"]')
+      .should('have.attr', 'href', '/settings/network#what-works');
     cy.screenshot('search-desktop', { capture: 'viewport' });
     cy.get('body').type('{esc}');
 

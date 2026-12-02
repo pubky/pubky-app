@@ -279,6 +279,17 @@ describe('local index: every screen without Nexus', () => {
     // All stays, and says it ranges over the network
     cy.get('[data-cy="all-reach-toggle"]').filter(':visible').trigger('pointermove').trigger('pointerenter');
     shootAll('reach-gate', () => cy.window().then((win) => win.scrollTo(0, 0)));
+    // On a phone the filters sit in a drawer: the same disabled option, its reason under it
+    cy.viewport(380, 844);
+    cy.get('[data-cy="mobile-header-left-btn"]').filter(':visible').click();
+    cy.get('[data-cy="network-reach-toggle"]').filter(':visible').should('have.attr', 'aria-disabled', 'true');
+    cy.get('[data-cy="filter-reach-radiogroup"]')
+      .filter(':visible')
+      .find('[data-capability="feed.wot"]')
+      .should('be.visible');
+    cy.screenshot('walk-reach-gate-drawer-phone', { capture: 'viewport' });
+    cy.get('body').type('{esc}');
+    cy.viewport(DESKTOP.width, DESKTOP.height);
     note('feed.wot').find('[data-testid="capability-note-link"]').should('have.text', 'Change Reach').click();
     cy.location('pathname').should('eq', '/settings/network');
     cy.location('hash').should('eq', '#controls');
