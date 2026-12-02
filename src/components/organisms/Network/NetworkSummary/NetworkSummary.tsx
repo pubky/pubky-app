@@ -8,7 +8,7 @@ import { Progress } from '@/atoms/Progress/Progress';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
 import { cn } from '@/libs/utils/utils';
-import { WHAT_WORKS_HREF } from '@/molecules/CapabilityNote/CapabilityNote';
+import { whatWorksHref } from '@/molecules/CapabilityNote/CapabilityNote';
 import { WHAT_WORKS } from '@/services/indexer/capabilities.copy';
 import { formatCount, plural } from '../network.format';
 import {
@@ -181,7 +181,7 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
         )}
       </div>
       <Link
-        href={WHAT_WORKS_HREF}
+        href={whatWorksHref()}
         onClick={onNavigate}
         className="-mb-1 flex items-center gap-1.5 self-start text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:underline"
         data-testid="network-summary-what-works"

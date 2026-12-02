@@ -618,6 +618,7 @@ describe('RepliesWithParent', () => {
         loading: false,
         loadingMore: true,
         error: null,
+        unavailable: null,
         hasMore: true,
         loadMore: vi.fn(),
         refresh: vi.fn(),

@@ -72,7 +72,7 @@ export function WhoToFollowSidebar() {
         Array.from({
           length: WHO_TO_FOLLOW_USER_LIMIT,
         }).map((_, index) => <CompactUserListItemSkeleton key={`who-to-follow-skeleton-${index}`} />)
-      ) : visibleUsers.length === 0 && scopeHint ? (
+      ) : visibleUsers.length === 0 && rankings?.tag ? (
         <p className="text-sm text-muted-foreground" data-testid="who-to-follow-empty-local">
           {'Follow someone to see who they follow'}
         </p>

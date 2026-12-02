@@ -27,6 +27,7 @@ const mockUseUserStream = vi.fn(() => ({
   isLoading: false,
   isLoadingMore: false,
   error: null,
+  unavailable: null,
   refetch: vi.fn(),
 }));
 
@@ -147,6 +148,7 @@ const mockLoadingResult = {
   isLoading: true,
   isLoadingMore: false,
   error: null,
+  unavailable: null,
   refetch: vi.fn(),
 };
 
@@ -156,6 +158,7 @@ const mockUsersResult = {
   isLoading: false,
   isLoadingMore: false,
   error: null,
+  unavailable: null,
   refetch: vi.fn(),
 };
 

@@ -16,7 +16,8 @@ export const CAPABILITY_ICONS: Record<CapabilityClass, LucideIcon | null> = {
   unavailable: CircleSlash,
 };
 
-export const WHAT_WORKS_HREF = `${SETTINGS_ROUTES.NETWORK}#${WHAT_WORKS.anchor}`;
+/** Where every note's link lands: the What works section of the Network page. */
+export const whatWorksHref = (): string => `${SETTINGS_ROUTES.NETWORK}#${WHAT_WORKS.anchor}`;
 
 interface CapabilityNoteProps {
   capability: CapabilityId;
@@ -49,7 +50,7 @@ export function CapabilityNote({ capability, align = 'start', id, className }: C
       <Icon aria-hidden="true" className="mr-1.5 inline size-3.5 shrink-0 align-[-2px]" />
       {met.line}{' '}
       <Link
-        href={WHAT_WORKS_HREF}
+        href={whatWorksHref()}
         className="whitespace-nowrap text-foreground underline-offset-4 hover:underline focus-visible:underline"
         data-testid="capability-note-link"
       >

@@ -3,7 +3,7 @@ import { Search } from 'lucide-react';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { SEARCH_EXPANDED_STYLE } from '@/config/search';
-import { useCapability } from '@/hooks/useCapability/useCapability';
+import { useCapability, useCapabilityTag } from '@/hooks/useCapability/useCapability';
 import type { HotTag } from '@/hooks/useHotTags/useHotTags.types';
 import type { AutocompleteTag } from '@/hooks/useSearchAutocomplete/useSearchAutocomplete.types';
 import type { AutocompleteUserData } from '@/hooks/useUserDetailsFromIds/useUserDetailsFromIds.types';
@@ -71,6 +71,7 @@ export function SearchSuggestions({
 }: SearchSuggestionsProps) {
   // The local index searches the people the user's network reaches, not everyone
   const people = useCapability('search.people');
+  const rankingsTag = useCapabilityTag('rankings');
 
   // Limit recent items to display
   const displayRecentUsers = hasInput ? [] : recentUsers.slice(0, MAX_RECENT_SEARCHES);
@@ -123,7 +124,7 @@ export function SearchSuggestions({
         )}
         {hasHotTags && (
           <SearchTagSection
-            title={scopeHint ? 'Hot in your network' : 'Hot tags'}
+            title={rankingsTag ? 'Hot in your network' : 'Hot tags'}
             tags={hotTags}
             onTagClick={onTagClick}
           />
