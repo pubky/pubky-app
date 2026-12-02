@@ -62,7 +62,7 @@ export const HomeActions = () => {
  * Privacy Policy on the configured Passport origin. Renders nothing when no Passport is configured, because
  * then there is no Google sign-in on this deploy.
  */
-export const PassportTermsNotice = () => {
+const PassportTermsNotice = () => {
   const passportUrl = getPassportUrl();
   if (!passportUrl) return null;
   return (
