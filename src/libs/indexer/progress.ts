@@ -2,13 +2,17 @@ import type { Count, CrawlProgress } from './crawler.types';
 
 /**
  * One hop of a scope sync: its users, fixed when it starts, and those whose graph, and whose window, was read; `partial`
- * is how far back the window reads of those still reading reached, in people, which moves the share alone.
+ * is how far the window reads of those still reading got, back through their stream and through the files its records
+ * need, in people, which moves the share alone.
  */
 export interface HopWork {
   users: number;
   full: number;
   window: number;
   partial: number;
+  /** The files the step's window reads listed for their records to show, and those tried. */
+  files: number;
+  filesTried: number;
 }
 
 const share = (part: number, whole: number) => (whole === 0 ? 1 : Math.min(part, whole) / whole);
@@ -29,7 +33,11 @@ export function scopeProgressOf(
   reach: number,
   files: Count,
 ): CrawlProgress {
-  const steps = hops.map(({ users, full, window }) => ({ done: Math.min(full, window, users), total: users }));
+  const steps = hops.map(({ users, full, window, files, filesTried }) => ({
+    done: Math.min(full, window, users),
+    total: users,
+    ...(files > 0 ? { files: { done: Math.min(filesTried, files), total: files } } : {}),
+  }));
   const reached = hops.reduce(
     (sum, { users, full, window, partial }) => sum + (share(full, users) + share(window + partial, users)) / 2,
     0,

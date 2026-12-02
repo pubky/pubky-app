@@ -150,6 +150,14 @@ export interface Count {
 }
 
 /**
+ * A step of a scope sync: its people read of those it holds, and the files its window reads listed for their records to
+ * show, tried of listed: a step's people commit together once their files are in, so the files are what moves first.
+ */
+export interface StepCount extends Count {
+  files?: Count;
+}
+
+/**
  * How far the work runs. A scope sync reads hop by hop, the seed's first, and `reach` is known when it starts, while how
  * many users the later hops hold is known only as each hop starts: so each step counts against its own users, which
  * never grow, and `share` weighs every step alike. Neither goes down during a pass; both start again with the next
@@ -170,7 +178,7 @@ export interface CrawlProgress {
    * The steps the scope sync reached, the seed's first: users read, whose graph and window were both read or tried,
    * failed and unresolved ones included, of the users the step holds.
    */
-  steps: Count[];
+  steps: StepCount[];
   /** The steps a sync reads at most: the seed's, then one per hop of reach. */
   reach: number;
   /**

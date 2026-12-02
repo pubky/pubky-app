@@ -7,6 +7,7 @@ import type {
   CrawlerOptions,
   CrawlerStats,
   LeafRequest,
+  StepCount,
   StorageUse,
   StoreChange,
 } from './crawler.types';
@@ -157,7 +158,7 @@ export interface Progress {
   /** The scope sync running reads everything a second time, as a homeserver changed under its first pass. */
   again: boolean;
   /** The steps the scope sync reached, the seed's first, each its users read of those it holds; the last sync's after. */
-  steps: Count[];
+  steps: StepCount[];
   /** The steps a sync reads at most: the seed's, then one per hop of reach. */
   reach: number;
   /**

@@ -7,7 +7,12 @@ const FILES = { done: 0, total: 0 };
 describe('scope progress', () => {
   it('weighs every step alike and counts a step against its own users, whatever the next hop holds', () => {
     const seedRead = scopeProgressOf(
-      { traversing: true, again: false, measured: true, hops: [{ users: 1, full: 1, window: 1, partial: 0 }] },
+      {
+        traversing: true,
+        again: false,
+        measured: true,
+        hops: [{ users: 1, full: 1, window: 1, partial: 0, files: 0, filesTried: 0 }],
+      },
       3,
       FILES,
     );
@@ -19,8 +24,8 @@ describe('scope progress', () => {
         again: false,
         measured: true,
         hops: [
-          { users: 1, full: 1, window: 1, partial: 0 },
-          { users: 400, full: 0, window: 0, partial: 0 },
+          { users: 1, full: 1, window: 1, partial: 0, files: 0, filesTried: 0 },
+          { users: 400, full: 0, window: 0, partial: 0, files: 0, filesTried: 0 },
         ],
       },
       3,
@@ -35,7 +40,12 @@ describe('scope progress', () => {
 
   it('counts a person read once both their graph and window are, and moves the share as either lands', () => {
     const half = scopeProgressOf(
-      { traversing: true, again: false, measured: true, hops: [{ users: 2, full: 2, window: 0, partial: 0 }] },
+      {
+        traversing: true,
+        again: false,
+        measured: true,
+        hops: [{ users: 2, full: 2, window: 0, partial: 0, files: 0, filesTried: 0 }],
+      },
       2,
       FILES,
     );
@@ -45,7 +55,12 @@ describe('scope progress', () => {
 
   it('counts the steps a sync never reached as done once it stops following links', () => {
     const ended = scopeProgressOf(
-      { traversing: false, again: false, measured: true, hops: [{ users: 1, full: 1, window: 1, partial: 0 }] },
+      {
+        traversing: false,
+        again: false,
+        measured: true,
+        hops: [{ users: 1, full: 1, window: 1, partial: 0, files: 0, filesTried: 0 }],
+      },
       3,
       FILES,
     );
@@ -54,12 +69,17 @@ describe('scope progress', () => {
 
   it('says no share until the pass reaches a step with someone left to read', () => {
     const hops = [
-      { users: 1, full: 1, window: 1, partial: 0 },
-      { users: 4, full: 4, window: 4, partial: 0 },
+      { users: 1, full: 1, window: 1, partial: 0, files: 0, filesTried: 0 },
+      { users: 4, full: 4, window: 4, partial: 0, files: 0, filesTried: 0 },
     ];
     expect(scopeProgressOf({ traversing: true, again: false, measured: false, hops }, 3, FILES).share).toBeNull();
     const located = scopeProgressOf(
-      { traversing: true, again: false, measured: true, hops: [...hops, { users: 2, full: 1, window: 1, partial: 0 }] },
+      {
+        traversing: true,
+        again: false,
+        measured: true,
+        hops: [...hops, { users: 2, full: 1, window: 1, partial: 0, files: 0, filesTried: 0 }],
+      },
       3,
       FILES,
     );

@@ -69,6 +69,11 @@ interface NewestFirstPlan {
    * way from now to the window start: one batch's people read as one stream, so they move together.
    */
   onDepth?: (users: readonly string[], depth: number) => void;
+  /**
+   * Told, for the users a round commits, the files their records need before they show as the round lists them
+   * (`added`), and each one as it is tried (`tried`): a round's people commit only once its files are in.
+   */
+  onFiles?: (users: readonly string[], added: number, tried: number) => void;
 }
 
 /**
@@ -112,6 +117,7 @@ export interface WindowReads {
     users: readonly string[],
     onRead?: (users: readonly string[]) => void,
     onDepth?: (users: readonly string[], depth: number) => void,
+    onFiles?: (users: readonly string[], added: number, tried: number) => void,
   ): Promise<void>;
   syncNewest(ctx: OperationContext, homeserver: string, users: readonly string[]): Promise<void>;
   readSlice(ctx: OperationContext, scope: ScopeKey, group: PathGroup, below: Cursor | null): Promise<number>;
@@ -153,6 +159,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     users: readonly string[],
     onRead?: (users: readonly string[]) => void,
     onDepth?: (users: readonly string[], depth: number) => void,
+    onFiles?: (users: readonly string[], added: number, tried: number) => void,
   ) {
     if (windowGroups.length === 0) return;
     await onHomeserver(ctx, homeserver, async () => {
@@ -190,6 +197,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
           cap: { rendered: options.windowMaxEntries, paths: options.windowMaxPaths },
           onRead,
           onDepth,
+          onFiles,
         });
       }
     });
@@ -408,7 +416,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       }
       const next = reading.find(({ low }) => low === cut);
       const settled = await Promise.allSettled([
-        commitBelow(ctx, homeserver, group, parts),
+        commitBelow(ctx, homeserver, group, parts, plan.onFiles),
         next === undefined ? Promise.resolve() : readMore(next),
       ]);
       for (const outcome of settled) if (outcome.status === 'rejected') throw outcome.reason;
@@ -425,7 +433,13 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
    * downwards and a failure keeps every slice above it; the files of all slices are fetched together. A run below a
    * stored range or a newer slice continues it at its head, so one committed after that range went is refused.
    */
-  async function commitBelow(ctx: OperationContext, homeserver: string, group: PathGroup, parts: readonly Below[]) {
+  async function commitBelow(
+    ctx: OperationContext,
+    homeserver: string,
+    group: PathGroup,
+    parts: readonly Below[],
+    onFiles?: (users: readonly string[], added: number, tried: number) => void,
+  ) {
     const newestFirst = parts.flatMap(({ events }) => events).sort((a, b) => (a.cursor > b.cursor ? -1 : 1));
     const slices: Array<{ runs: Run<D>[]; continues: Continuation[] }> = [];
     let high: Cursor | null = null;
@@ -462,6 +476,8 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       ),
     );
     const pending = slices.map((_, index) => records.filter((item) => item.index === index).length);
+    const users = [...new Set(parts.flatMap(({ ranges }) => [...ranges.keys()]))];
+    if (records.length > 0) onFiles?.(users, records.length, 0);
     let next = 0;
     let stopped = false;
     const errors: unknown[] = [];
@@ -492,6 +508,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
         const body = await bodyOf(ctx, homeserver, run.author, record);
         if (body.kind === 'data') record.data = body.data;
         pending[index] -= 1;
+        onFiles?.(users, 0, 1);
         flush();
       });
     } finally {

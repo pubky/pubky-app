@@ -114,7 +114,7 @@ describe('syncScope scope', () => {
 
     // Part of the window is read too: the share moved past the graphs; no one is read whole yet.
     expect(crawler.progress().share).toBeGreaterThan(graphsRead + 1e-9);
-    expect(crawler.progress().steps[1]).toEqual({ done: 0, total: 2 });
+    expect(crawler.progress().steps[1]).toMatchObject({ done: 0, total: 2 });
     release();
     await sync;
     expect(crawler.progress()).toMatchObject({
@@ -124,6 +124,42 @@ describe('syncScope scope', () => {
         { done: 2, total: 2 },
       ],
     });
+  });
+
+  it('moves the share and the step’s files as the files its people wait on land, before any of them is read', async () => {
+    const { network, crawlerOf } = harness();
+    network.addHomeserver('hs1');
+    for (const user of ['alice', 'bob', 'carol']) network.addUser(user, 'hs1');
+    network.put('alice', `${FOLLOWS}bob`);
+    network.put('alice', `${FOLLOWS}carol`);
+    for (let i = 0; i < 4; i += 1) network.putJson(i % 2 === 0 ? 'bob' : 'carol', postPath((i + 1) * DAY_MS), { i });
+    // Every post file of bob and carol waits until let through, one at a time.
+    const held: Array<() => void> = [];
+    const transport: IndexerTransport = {
+      resolveHomeserver: (user) => network.resolveHomeserver(user),
+      readEvents: (request) => network.readEvents(request),
+      indexFiles: network.indexFiles,
+      getPublic: async (request) => {
+        if (request.author !== 'alice') await new Promise<void>((resolve) => held.push(resolve));
+        return network.getPublic(request);
+      },
+    };
+    const crawler = crawlerOf(transport);
+    const sync = crawler.syncScope('alice');
+    for (let turn = 0; turn < 200 && held.length < 4; turn += 1) await settle();
+    expect(held.length).toBe(4);
+    const shares: number[] = [crawler.progress().share ?? 0];
+    for (let landed = 1; landed <= 3; landed += 1) {
+      held.shift()?.();
+      for (let turn = 0; turn < 5; turn += 1) await settle();
+      const { share, steps } = crawler.progress();
+      expect(steps[1]).toMatchObject({ done: 0, total: 2, files: { done: landed, total: 4 } });
+      shares.push(share ?? 0);
+    }
+    for (let i = 1; i < shares.length; i += 1) expect(shares[i]).toBeGreaterThan(shares[i - 1]);
+    held.shift()?.();
+    await sync;
+    expect(crawler.progress().steps[1]).toMatchObject({ done: 2, total: 2 });
   });
 
   it('never counts the steps a stopped sync did not reach as done', async () => {

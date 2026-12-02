@@ -805,6 +805,9 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
         const counted = new Set<string>();
         /** Per user not counted yet, the share of their window read credited to the hop's `partial`, below 1. */
         const credited = new Map<string, number>();
+        /** Per user, in the group read now: how far back their stream reached, and the files its records need. */
+        const depths = new Map<string, number>();
+        const files = new Map<string, { added: number; tried: number }>();
         const count = (user: string) => {
           if (counted.has(user)) return;
           counted.add(user);
@@ -812,15 +815,38 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           credited.delete(user);
           progressed(work, read, 1);
         };
+        /**
+         * A group read is reading the stream back and fetching the files its records need before they show, half each;
+         * a user's credit is the groups told read and that share of the one under way, and never goes back.
+         */
+        const credit = (user: string) => {
+          if (counted.has(user)) return;
+          const depth = depths.get(user) ?? 0;
+          const own = files.get(user);
+          const fetched = own === undefined || own.added === 0 ? depth : own.tried / own.added;
+          const share = Math.min(1, ((told.get(user) ?? 0) + (depth + fetched) / 2) / groups);
+          const before = credited.get(user) ?? 0;
+          if (share <= before) return;
+          credited.set(user, share);
+          work.partial += share - before;
+        };
         return {
           // How far a stream read back moves the share, never the count of people read.
           onDepth: (reading: readonly string[], depth: number) => {
-            const share = depth / groups;
             for (const user of reading) {
-              const before = credited.get(user) ?? 0;
-              if (counted.has(user) || share <= before) continue;
-              credited.set(user, share);
-              work.partial += share - before;
+              depths.set(user, Math.max(depths.get(user) ?? 0, depth));
+              credit(user);
+            }
+            changed();
+          },
+          // The files a round's people wait on move the share too, and the step's count of files.
+          onFiles: (waiting: readonly string[], added: number, tried: number) => {
+            work.files += added;
+            work.filesTried += tried;
+            for (const user of waiting) {
+              const own = files.get(user) ?? { added: 0, tried: 0 };
+              files.set(user, { added: own.added + added, tried: Math.min(own.added + added, own.tried + tried) });
+              credit(user);
             }
             changed();
           },
@@ -828,7 +854,12 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
             for (const user of done) {
               const times = (told.get(user) ?? 0) + 1;
               told.set(user, times);
-              if (times !== groups) continue;
+              depths.delete(user);
+              files.delete(user);
+              if (times !== groups) {
+                credit(user);
+                continue;
+              }
               count(user);
               readWhole(read, user);
             }
@@ -848,7 +879,14 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           // Who a sync since the last one ended brought current is read: counted at once, and not read again.
           const fullRead = frontier.filter((user) => known.full.has(user)).length;
           const windowRead = frontier.filter((user) => known.window.has(user)).length;
-          const work: HopWork = { users: frontier.length, full: fullRead, window: windowRead, partial: 0 };
+          const work: HopWork = {
+            users: frontier.length,
+            full: fullRead,
+            window: windowRead,
+            partial: 0,
+            files: 0,
+            filesTried: 0,
+          };
           scopeProgress.hops.push(work);
           // The share stands from the first step with anyone left to read: before it, the steps hold only whom the
           // syncs before this one read, and a share of them alone would start below where those syncs stood.
@@ -872,7 +910,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           // The window read needs no link, so a feed's newest posts do not wait for the hop's whole graph.
           const window = eachHomeserver(servedWindow, (homeserver, users) => {
             const each = perUser(work, 'window', users, windowGroups.length);
-            return syncWindow(atHop, homeserver, users, each.onRead, each.onDepth).finally(each.rest);
+            return syncWindow(atHop, homeserver, users, each.onRead, each.onDepth, each.onFiles).finally(each.rest);
           });
           windows.push(
             window

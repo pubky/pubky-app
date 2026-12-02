@@ -5,7 +5,7 @@ export { type Activity, ACTIVITY_SECONDS, type ActivityCounts, type ActivitySamp
 export { browserApis, type BrowserCoordination, createBrowserCoordination } from './browserCoordination';
 export { createCrawler } from './crawler';
 export type { HomeserverFacts, MissingReason, MissingUser } from './crawler.facts';
-export type { Count, Crawler, CrawlerOptions, StorageUse, StoreChange } from './crawler.types';
+export type { Count, Crawler, CrawlerOptions, StepCount, StorageUse, StoreChange } from './crawler.types';
 export type { Domain } from './domain.types';
 export { createIdbStore, type IdbIndexStore, storeName, storeNames } from './idbStore';
 export { createIndexerRuntime } from './indexer';
