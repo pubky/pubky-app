@@ -361,6 +361,28 @@ describe('API Route: /api/report', () => {
       expect(requestedPaths()).toEqual(['/api/v1/accounts/123/contacts/search', '/api/v1/accounts/123/contacts']);
     });
 
+    it.each([
+      { step: 'contact search', before: [] as unknown[], paths: ['/api/v1/accounts/123/contacts/search'] },
+      {
+        step: 'contact creation',
+        before: [{ payload: [] }],
+        paths: ['/api/v1/accounts/123/contacts/search', '/api/v1/accounts/123/contacts'],
+      },
+      {
+        step: 'conversation creation',
+        before: [{ payload: [contact] }],
+        paths: ['/api/v1/accounts/123/contacts/search', '/api/v1/accounts/123/conversations'],
+      },
+    ])('answers 502 when $step answers a 200 HTML page, and stops there', async ({ before, paths }) => {
+      for (const data of before) fetchMock.mockResolvedValueOnce(Response.json(data));
+      fetchMock.mockResolvedValueOnce(new Response('<!doctype html><title>Sign in</title>', { status: 200 }));
+
+      const response = await submit();
+
+      expect(response.status).toBe(502);
+      expect(requestedPaths()).toEqual(paths);
+    });
+
     it('answers 502 when conversation creation redirects', async () => {
       fetchMock.mockResolvedValueOnce(Response.json({ payload: [contact] })).mockResolvedValueOnce(redirect());
 

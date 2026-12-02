@@ -328,4 +328,67 @@ describe('ChatwootService', () => {
       ).rejects.toMatchObject({ context: expect.objectContaining({ statusCode: 401 }) });
     });
   });
+
+  describe('answers that are not the API', () => {
+    const htmlPage = () => new Response('<!doctype html><title>Sign in</title>', { status: 200 });
+    const emptyBody = () => new Response(null, { status: 204 });
+    const steps = [
+      {
+        operation: 'searchContact',
+        before: [] as unknown[],
+        run: () => ChatwootService.createOrFindContact(testData.email, testData.userName, testData.inboxId),
+      },
+      {
+        operation: 'createContact',
+        before: [{ payload: [] }],
+        run: () => ChatwootService.createOrFindContact(testData.email, testData.userName, testData.inboxId),
+      },
+      {
+        operation: 'createConversation',
+        before: [] as unknown[],
+        run: () =>
+          ChatwootService.createConversation(testData.sourceId, testData.contactId, testData.inboxId, 'Test content'),
+      },
+    ];
+    const answerWith = (before: unknown[], last: Response) => {
+      const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
+      for (const data of before) fetchMock.mockResolvedValueOnce(createMockResponse(true, data));
+      fetchMock.mockResolvedValueOnce(last);
+    };
+
+    it.each(
+      steps.flatMap((step) => [
+        { ...step, kind: 'a 200 HTML page', answer: htmlPage, upstreamStatus: 200 },
+        { ...step, kind: 'a 204 empty body', answer: emptyBody, upstreamStatus: 204 },
+      ]),
+    )(
+      'fails with a 502 when $operation answers $kind, and stops there',
+      async ({ before, run, answer, operation, upstreamStatus }) => {
+        answerWith(before, answer());
+
+        await expect(run()).rejects.toMatchObject({
+          code: ServerErrorCode.BAD_GATEWAY,
+          operation,
+          context: expect.objectContaining({ statusCode: 502, upstreamStatus }),
+        });
+        expect(global.fetch).toHaveBeenCalledTimes(before.length + 1);
+      },
+    );
+
+    it.each([
+      { ...steps[0], kind: 'JSON without a payload list', data: { error: 'nope' } },
+      { ...steps[1], kind: 'JSON without a contact', data: { payload: {} } },
+      { ...steps[2], kind: 'JSON without a conversation id', data: { error: 'nope' } },
+      { ...steps[2], kind: 'JSON null', data: null },
+    ])('fails with a 502 when $operation answers $kind, and stops there', async ({ before, run, data, operation }) => {
+      answerWith(before, Response.json(data));
+
+      await expect(run()).rejects.toMatchObject({
+        code: ServerErrorCode.BAD_GATEWAY,
+        operation,
+        context: expect.objectContaining({ statusCode: 502 }),
+      });
+      expect(global.fetch).toHaveBeenCalledTimes(before.length + 1);
+    });
+  });
 });

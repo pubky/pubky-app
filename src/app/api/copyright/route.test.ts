@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CopyrightController } from '@/controllers/copyright/copyright';
 import { ServerErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
@@ -94,6 +94,32 @@ describe('API Route: /api/copyright', () => {
 
       expect(response.status).toBe(HttpStatusCode.INTERNAL_SERVER_ERROR);
       expect(data.error).toBe('Internal Server Error');
+    });
+  });
+
+  describe('POST through the support desk', () => {
+    const fetchMock = vi.fn<typeof fetch>();
+
+    beforeEach(() => {
+      vi.mocked(CopyrightController.submit).mockRestore();
+      fetchMock.mockReset();
+      vi.stubGlobal('fetch', fetchMock);
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('answers 502 when contact search redirects, and creates nothing', async () => {
+      fetchMock.mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { location: 'https://login.example.com/' } }),
+      );
+
+      const response = await POST(createPostRequest(testData));
+
+      expect(response.status).toBe(502);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(new URL(String(fetchMock.mock.calls[0][0])).pathname).toBe('/api/v1/accounts/123/contacts/search');
     });
   });
 
