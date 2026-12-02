@@ -21,6 +21,11 @@ const VIEWPORTS = [DESKTOP, WIDE, PHONE] as const;
  * people it reads and stops on its second step. A held read must be let go within Cypress's 60 s for a request.
  */
 const LET_THROUGH = 4;
+/**
+ * A held read the app gave up on (its deadline is 30 s) answers nobody: it is let go after this, before Cypress's 60 s
+ * for an intercepted request, while the app's next try of it is held anew.
+ */
+const GIVEN_UP_MS = 40_000;
 /** A released read lands in the second it answers: the monitor counts it once that second is over. */
 const SECOND_CLOSED_MS = 1500;
 // The panel zooms in for 150 ms, a sheet slides for 300
@@ -327,10 +332,13 @@ describe('local index: the monitor and the Network page', () => {
       gate.open = true;
       gate.held.splice(0).forEach((release) => release());
     });
-  /** Lets one held read answer, as a slow homeserver would, once one is held; the sync reads on and stays held. */
+  /**
+   * Lets the newest held read answer, as a slow homeserver would, once one is held: the newest is the one the app still
+   * waits for. The sync reads on and stays held.
+   */
   const pulse = () => {
     cy.wrap(gate, FIRST_SYNC_TIMEOUT).its('held.length').should('be.greaterThan', 0);
-    cy.then(() => gate.held.shift()?.());
+    cy.then(() => gate.held[gate.held.length - 1]?.());
     cy.wait(SECOND_CLOSED_MS);
   };
   let probe: Probe = { events: [], runs: [], overPlaceholder: [] };
@@ -353,7 +361,12 @@ describe('local index: the monitor and the Network page', () => {
       gate.passed += 1;
       if (gate.passed <= LET_THROUGH) return undefined;
       return new Promise<void>((release) => {
-        gate.held.push(release);
+        const letGo = () => {
+          gate.held = gate.held.filter((held) => held !== letGo);
+          release();
+        };
+        gate.held.push(letGo);
+        setTimeout(letGo, GIVEN_UP_MS);
       });
     });
   });
