@@ -44,10 +44,12 @@ default, today's behavior), `local`, or `local,nexus`. Without `nexus` the Nexus
   the account's key (`storeName`), with cross-tab coordination scoped by that name so one tab per account crawls. The
   database holds the account's scope and what tabs loaded on demand, as visits every tab shares, each ending past its
   kind's limit or a day unasked; each scope sync evicts anything else, so the fill and the answers cover the same set. A
-  build that changes the store's rows or the tabs' messages takes a new generation, so tabs of two deploys never share
-  a database, a lock or a channel. Nothing deletes an older generation's database, since no check tells that no tab of
-  an older build still uses it; a tab whose database is deleted or upgraded under it fails instead of reopening it
-  empty. `IndexerCoordinator` (started by
+  build that changes the store's rows takes a new generation, so tabs of two such deploys never share a database, a lock
+  or a channel. What tabs tell each other has a protocol version of its own (`TAB_PROTOCOL`), so changing a message costs
+  no device a read of its network: tabs of every protocol share the lock and the channel, and a tab that hears a newer
+  one stops reading and asks for a reload (`outdated`) rather than read beside it. Only sign-out and a clear delete an
+  older generation's database, with the current one (`storeNames`), since no check tells that no tab of an older build
+  still uses it; a tab whose database is deleted or upgraded under it fails instead of reopening it empty. `IndexerCoordinator` (started by
   `LocalIndexManager`, outside the route guard, whose spinner unmounts `CoordinatorsManager` while the account is
   prepared) starts it when a session enters the auth store, which is after the migration gate and before the profile
   bootstrap, or as soon as a saved session starts restoring, so a reload reads what the account's index stored; it
@@ -177,16 +179,22 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
 - **Visibility.** With `local` among the sources a monitor (`NetworkMonitor`) sits on every page of a signed-in
   account, mounted once for the viewport: in the desktop header beside the navigation, and in the phone header's row
   between the logo and the right button, so it moves nothing on the page. It shows one word the library derives from the status (`indexState`: starting, reading, up to
-  date, partial, offline, paused, error, with `navigator.onLine` passed in by the app), a short line under it (how far,
+  date, partial, offline, paused, error, and reload for a tab a newer version stopped, with `navigator.onLine` passed in
+  by the app), a short line under it (how far,
   with real denominators, or since when, or who is missing), a live line of the items read per second and, while
   reading, a progress line. Lime shows only while a person waits on work (a first sync of a store that knows none, a
-  sync someone asked for, a fill with files left); a sync the interval brings stays quiet. Paused means the person
-  paused reading (`hold`), or this tab is in the background. A tab sent to the background ends the scope sync it runs,
-  still answering the other tabs' requests, and starts none until it is back, so a first read of several minutes never
-  starts over because the person looked at another tab; a visible tab takes over once that sync ends. A tab another tab
-  reads for is never paused: every surface of every tab reads one record, the reading tab's report (state, sentence,
-  progress, who is missing, the saved copy's time, activity and its totals), which that tab sends whole to a tab that
-  opens and as it starts to read, then at most once a second (`reader`, `activity`). The numbers
+  sync someone asked for, a fill with files it has not tried yet); a sync the interval brings stays quiet. Paused means
+  the person paused reading (`hold`), or this tab is in the background; a reader that stopped makes no other tab say so.
+  Progress is what is proved: a sync reads only who no sync since the last one ended brought current, in any tab, so a
+  sync stopped by a pause, a reload or a handover goes on from there and its bar starts from them. A tab sent to the
+  background while another tab waits to read stops its scope sync and hands the lock on at once, so a hidden or frozen
+  tab never serves a visible one, and the visible tab goes on with the sync; with no tab waiting it ends that sync, still
+  answering requests, and starts none until it is back. A tab another tab reads for is never paused: every surface of
+  every tab reads one record, the reading tab's report (state, sentence, progress, who is missing, its homeservers, the
+  saved copy's time, counters, activity and its totals), which that tab sends whole to a tab that opens, as it starts to
+  read and as it lets the lock go, then at most once a second (`reader`, `activity`); a tab that starts to read takes
+  that record in whole, and an epoch per reading keeps a late report of an earlier reader from overwriting a later one.
+  The numbers
   are counted, never estimated: requests, events, files and the bytes of each response (`activity.ts`). A click opens a
   summary (a popover on desktop, a bottom sheet on a phone): the state as a title, why in a sentence, who reads when it
   is another tab, progress, the activity graph, the facts that apply, Sync now (in the reading tab, whichever it is),
@@ -196,7 +204,7 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   last, the people the last sync could not read with why and a way to
   try them again past any backoff (`retry`), each homeserver's last answer, median time and last error, the event log
   with copyable diagnostics (`diagnostics`, JSON), and the raw counters with build, store generation and saved format
-  version in a fold. Homeserver facts and the log are the tab's own and live in memory for the session; who is missing is the reading tab's. Sidebar rankings and suggestions answered by the index (hot tags, active users, who to follow) carry an
+  version in a fold. The log is the tab's own and lives in memory for the session; homeserver facts and who is missing are the reading tab's. Sidebar rankings and suggestions answered by the index (hot tags, active users, who to follow) carry an
   "In your network" hint, decided by the sources and the session rather than per response (`useLocalScopeHint`).
   Counts that range over reverse edges carry the same hint without changing layout: a tooltip on the number
   (`HintTooltip`) and the hint appended to the accessible name (`withLocalScopeHint`). They are a post's tag, reply
@@ -259,7 +267,7 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   main post and profile counts say so; the follower counts in user lists and popovers, and post and reply totals
   limited by the activity window, carry no hint yet.
 - One more IndexedDB database per account, deleted on sign-out. A deploy that takes a new store generation leaves the
-  older database behind until the site's data is cleared.
+  older database behind until the account signs out or clears its index on the device.
 
 ## Alternatives Considered
 
