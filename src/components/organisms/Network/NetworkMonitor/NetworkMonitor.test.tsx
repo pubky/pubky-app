@@ -108,13 +108,13 @@ describe('NetworkMonitor', () => {
 
   it('shows the stored account’s index while the session request still runs, and nothing without an account', () => {
     fake.auth = { session: null, sessionReference: {}, restoreStatus: 'restoring', currentUserPubky: 'viewer-pubky' };
-    const restoring = renderMonitor(reading, 'mobile');
+    const restoring = renderMonitor(reading);
     expect(screen.getByTestId('network-monitor')).toBeInTheDocument();
     restoring.unmount();
 
     // The sign-in page: no account known yet
     fake.auth = { session: null, sessionReference: null, restoreStatus: 'idle', currentUserPubky: null };
-    renderMonitor(reading, 'mobile');
+    renderMonitor(reading);
     expect(screen.queryByTestId('network-monitor')).toBeNull();
   });
 

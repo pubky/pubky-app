@@ -375,7 +375,7 @@ describe('local index: every screen without Nexus', () => {
     // Search by reach needs a network: the filter is left out, and the page says once to sign in, with the way to
     walkTo(`/search?q=${encodeURIComponent(NETWORK_TEXTS.olgaNote.split(' ')[1])}`);
     cy.get('[data-cy="filter-reach-radiogroup"]').should('not.exist');
-    cy.get('[data-testid="capability-note"]').filter(':visible').should('not.exist');
+    cy.get('[data-testid="capability-note"]:visible').should('not.exist');
     cy.get('[data-cy="local-index-signed-out"]').filter(':visible').should('have.length', 1);
     cy.get('[data-cy="local-index-signed-out"]').filter(':visible').contains('button', 'Sign in').should('exist');
     shootAll('visitor-search', () => cy.window().then((win) => win.scrollTo(0, 0)));
