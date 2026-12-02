@@ -18,14 +18,10 @@ const VIEWPORTS = [DESKTOP, WIDE, PHONE] as const;
 
 /**
  * Stream reads the gate lets through before it holds the rest: the seed's own graph and activity, so the sync knows the
- * people it reads and stops on its second step. A held read must be let go within Cypress's 60 s for a request.
+ * people it reads and stops on its second step. The gate holds until the test lets go, and no step of the test keeps a
+ * read held longer than its own shots take: well inside the app's 30 s for a read and Cypress's 60 s for a request.
  */
 const LET_THROUGH = 4;
-/**
- * A held read the app gave up on (its deadline is 30 s) answers nobody: it is let go after this, before Cypress's 60 s
- * for an intercepted request, while the app's next try of it is held anew.
- */
-const GIVEN_UP_MS = 40_000;
 /** A released read lands in the second it answers: the monitor counts it once that second is over. */
 const SECOND_CLOSED_MS = 1500;
 // The panel zooms in for 150 ms, a sheet slides for 300
@@ -322,25 +318,33 @@ describe('local index: the monitor and the Network page', () => {
 
   let network: LocalNetwork;
   /** Holds stream reads past the first few while closed, so a sync lasts as long as the screenshots take. */
-  const gate = { open: true, passed: 0, held: [] as Array<() => void> };
-  const closeGate = () =>
+  const gate = { open: true, passed: 0, letThrough: LET_THROUGH, held: [] as Array<() => void> };
+  const closeGate = (letThrough = LET_THROUGH) =>
     cy.then(() => {
-      Object.assign(gate, { open: false, passed: 0 });
+      Object.assign(gate, { open: false, passed: 0, letThrough });
     });
+  const releaseHeld = () => cy.then(() => gate.held.splice(0).forEach((release) => release()));
   const openGate = () =>
     cy.then(() => {
       gate.open = true;
       gate.held.splice(0).forEach((release) => release());
     });
   /**
-   * Lets the newest held read answer, as a slow homeserver would, once one is held: the newest is the one the app still
-   * waits for. The sync reads on and stays held.
+   * Lets every held read answer, as a slow homeserver would, and waits until the sync reads on and holds again: no read
+   * stays held past one step of the test.
    */
-  const pulse = () => {
+  const step = () => {
+    releaseHeld();
     cy.wrap(gate, FIRST_SYNC_TIMEOUT).its('held.length').should('be.greaterThan', 0);
-    cy.then(() => gate.held[gate.held.length - 1]?.());
     cy.wait(SECOND_CLOSED_MS);
   };
+  /** The bar the monitor shows now, in percent. */
+  const barNow = () =>
+    cy
+      .get('[data-testid="network-monitor-progress"]')
+      .filter(':visible')
+      .invoke('attr', 'data-percent')
+      .then((percent) => Number(percent));
   let probe: Probe = { events: [], runs: [], overPlaceholder: [] };
 
   before(() => {
@@ -359,14 +363,13 @@ describe('local index: the monitor and the Network page', () => {
     cy.intercept({ url: /\/events-stream(\?|$)/ }, (req) => {
       if (gate.open) return undefined;
       gate.passed += 1;
-      if (gate.passed <= LET_THROUGH) return undefined;
+      if (gate.passed <= gate.letThrough) return undefined;
       return new Promise<void>((release) => {
         const letGo = () => {
           gate.held = gate.held.filter((held) => held !== letGo);
           release();
         };
         gate.held.push(letGo);
-        setTimeout(letGo, GIVEN_UP_MS);
       });
     });
   });
@@ -392,8 +395,8 @@ describe('local index: the monitor and the Network page', () => {
       .should('match', /^\d+ pending$/);
     VIEWPORTS.forEach(({ name, width, height }) => {
       cy.viewport(width, height);
-      // One read answers, as from a slow homeserver: the rate counts what it brought
-      pulse();
+      // The held reads answer, as from a slow homeserver: the rate counts what they brought
+      step();
       monitorIn(/^reading$/);
       if (name === 'phone') {
         // The phone's pill keeps its word and step; the rate and the graph are the sheet's
@@ -429,12 +432,16 @@ describe('local index: the monitor and the Network page', () => {
 
     // Pause answers at once, on every width, and the feed says what holds its posts
     cy.viewport(DESKTOP.width, DESKTOP.height);
+    let barBeforePause = 0;
+    barNow().then((percent) => {
+      barBeforePause = percent;
+    });
     openPanel();
     cy.get('[data-testid="network-summary-pause"]').should('have.attr', 'data-action', 'pause').click();
     cy.get('[data-testid="network-summary"]').should('have.attr', 'data-state', 'paused');
     cy.get('[data-testid="network-summary-reason"]').should('contain.text', 'You paused reading on this device');
-    // The pause aborted the reads still held; they answer nobody, and must not outlive Cypress's wait for them
-    cy.then(() => gate.held.splice(0).forEach((release) => release()));
+    // Paused, nothing reads on its own: the reads the pause aborted go, and what a page opens meanwhile is not held
+    openGate();
     closePanel();
     cy.get('[data-testid="network-feed-end"][data-kind="arriving"]')
       .filter(':visible')
@@ -448,11 +455,17 @@ describe('local index: the monitor and the Network page', () => {
       shootPanel(`panel-${name}-paused`);
       closePanel();
     });
+    // Resumed, the read goes on from whom it brought current: its bar shows again no lower than it stood
     cy.viewport(DESKTOP.width, DESKTOP.height);
+    closeGate(0);
     openPanel();
     cy.get('[data-testid="network-summary-pause"]').should('have.attr', 'data-action', 'resume').click();
     cy.get('[data-testid="network-summary"]').should('not.have.attr', 'data-state', 'paused');
     closePanel();
+    monitorIn(/^reading$/, FIRST_SYNC_TIMEOUT);
+    barNow().then((percent) => {
+      expect(percent, 'the bar after Resume').to.be.at.least(barBeforePause);
+    });
 
     openGate();
     logPhase('stream reads let through');
@@ -545,7 +558,7 @@ describe('local index: the monitor and the Network page', () => {
       .should(($bar) => {
         expect(Number($bar.attr('aria-valuenow')), 'a sync held on its way').to.be.lessThan(100);
       });
-    pulse();
+    step();
     setChromeHidden(true);
     cy.get('#activity').screenshot('page-desktop-activity-reading');
     setChromeHidden(false);
@@ -555,7 +568,7 @@ describe('local index: the monitor and the Network page', () => {
     openPanel();
     cy.get('[data-testid="network-summary-pause"]').should('have.attr', 'data-action', 'pause').click();
     cy.get('[data-testid="network-summary"]').should('have.attr', 'data-state', 'paused');
-    cy.then(() => gate.held.splice(0).forEach((release) => release()));
+    releaseHeld();
     closePanel();
     cy.get('#local-index-sync-btn').filter(':visible').should('contain.text', 'Sync now');
     expectNothingBusy();
@@ -672,14 +685,30 @@ describe('local index: the monitor and the Network page', () => {
     });
     second().find('[data-testid="network-summary"]', FIRST_SYNC_TIMEOUT).should('have.attr', 'data-state', 'reading');
     cy.screenshot('tabs-second-reading', { capture: 'viewport' });
-    openGate();
 
-    // The first tab goes to the background: the second reads at once
+    // The first tab goes to the background while the second waits: the second takes the sync over at once and goes on
+    // from whom the first brought current, its bar no lower than the first's
+    const secondBar = () =>
+      second()
+        .find('[data-testid="network-monitor-progress"]', FIRST_SYNC_TIMEOUT)
+        .filter(':visible')
+        .invoke('attr', 'data-percent')
+        .then((percent) => Number(percent));
+    let barBeforeHandover = 0;
+    secondBar().then((percent) => {
+      barBeforeHandover = percent;
+    });
+    setHidden(true);
+    second().find('[data-testid="network-summary-reader"]', FIRST_SYNC_TIMEOUT).should('not.exist');
+    second().find('[data-testid="network-summary"]').should('have.attr', 'data-state', 'reading');
+    secondBar().then((percent) => {
+      expect(percent, 'the bar after the handover').to.be.at.least(barBeforeHandover);
+    });
+    cy.screenshot('tabs-second-took-over', { capture: 'viewport' });
+    openGate();
     second()
       .find('[data-testid="network-summary"]', FIRST_SYNC_TIMEOUT)
       .should('not.have.attr', 'data-state', 'reading');
-    setHidden(true);
-    second().find('[data-testid="network-summary-reader"]', FIRST_SYNC_TIMEOUT).should('not.exist');
     // Back in front while the second reads: the first shows its reading, never paused
     setHidden(false);
     cy.get('#second-tab').then(($frame) => {
