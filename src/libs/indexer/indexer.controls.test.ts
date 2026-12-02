@@ -7,6 +7,7 @@ import { indexState } from './indexState';
 import { createMemoryStore } from './memoryStore';
 import { createTabs, fakeTime, tracked } from './runtime.fixtures';
 import type { Coordination, RuntimeOptions } from './runtime.types';
+import type { IndexerTransport } from './transport.types';
 
 const INTERVAL = 60 * 1000;
 
@@ -66,6 +67,48 @@ describe('hold', () => {
     expect(graphReads(state, 'alice')).toBe(1);
     expect(runtime.status()).toMatchObject({ held: false, firstSyncPending: false });
     expect(runtime.log().map(({ kind }) => kind)).toEqual(expect.arrayContaining(['held']));
+    runtime.stop();
+  });
+
+  it('stops a running sync and fill when held, fetching nothing more, and reads on once released', async () => {
+    const w = world();
+    let gets = 0;
+    let slow = true;
+    const waiting: Array<() => void> = [];
+    const transport: IndexerTransport = {
+      resolveHomeserver: (user) => w.network.resolveHomeserver(user),
+      readEvents: (request) => w.network.readEvents(request),
+      indexFiles: w.network.indexFiles,
+      getPublic: async (request) => {
+        gets += 1;
+        if (slow) await new Promise<void>((resolve) => waiting.push(resolve));
+        return w.network.getPublic(request);
+      },
+    };
+    const runtime = createIndexerRuntime({
+      transport,
+      store: w.store,
+      domain: testDomain,
+      now: () => w.time.clock.now,
+      schedule: w.time.schedule,
+    });
+    runtime.start('alice');
+    for (let i = 0; i < 50 && gets === 0; i += 1) await w.time.advance(100);
+    expect(gets).toBeGreaterThan(0);
+
+    runtime.hold(true);
+    slow = false;
+    waiting.splice(0).forEach((release) => release());
+    const held = gets;
+    await w.time.advance(5 * INTERVAL);
+
+    expect(gets).toBe(held);
+    expect(indexState(runtime.status(), { online: true })).toBe('paused');
+
+    runtime.hold(false);
+    await w.time.advance(INTERVAL);
+    expect(gets).toBeGreaterThan(held);
+    expect(runtime.status()).toMatchObject({ held: false, firstSyncPending: false, bodiesPending: false });
     runtime.stop();
   });
 

@@ -4,6 +4,7 @@ import { DAY_MS, FOLLOWS, NOW, type Post, postPath, taggedDomain, TAGS } from '.
 import { FakeNetwork } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
 import { IndexerError } from './indexer.errors';
+import { indexState } from './indexState';
 import { createMemoryStore } from './memoryStore';
 import { fakeTime } from './runtime.fixtures';
 import { createEventLog } from './runtime.log';
@@ -117,6 +118,50 @@ describe('runtime status: progress', () => {
     expect(runtime.status().progress.steps).toHaveLength(3);
     expect(shares).toEqual([...shares].sort((a, b) => a - b));
     expect(shares[shares.length - 1]).toBe(1);
+  });
+
+  it('reads the new reach after a change and a hide in the middle of it, from where the store left off', async () => {
+    const w = world();
+    const near = createIndexerRuntime({
+      transport: w.network,
+      store: w.store,
+      domain: taggedDomain,
+      now: () => w.time.clock.now,
+      schedule: w.time.schedule,
+      options: { crawler: { hops: 1 } },
+    });
+    near.start('alice');
+    await w.time.advance(10 * 1000);
+    expect(near.status().progress.steps).toHaveLength(2);
+    near.stop();
+
+    // A reach change starts a runtime on the same store; the tab hides while it reads, and comes back.
+    const far = runtimeOf(w);
+    const shares: Array<number | null> = [];
+    far.onStatus(({ progress }) => shares.push(progress.share));
+    far.start('alice');
+    await w.time.advance(0);
+    far.pause();
+    await w.time.advance(5 * 1000);
+    expect(indexState(far.status(), { online: true })).toBe('paused');
+    far.resume();
+    await w.time.advance(10 * 1000);
+
+    expect(far.status()).toMatchObject({ paused: false, firstSyncPending: false });
+    expect(far.status().progress.steps).toEqual([
+      { done: 1, total: 1 },
+      { done: 3, total: 3 },
+      { done: 1, total: 1 },
+    ]);
+    // Each sync's share only grows; a sync stopped by the hide is followed by a new one from its start.
+    const runs: number[][] = [[]];
+    for (const share of shares) {
+      if (share === null) runs.push([]);
+      else runs[runs.length - 1].push(share);
+    }
+    for (const run of runs) expect(run).toEqual([...run].sort((a, b) => a - b));
+    expect(indexState(far.status(), { online: true })).toBe('partial');
+    far.stop();
   });
 
   it('marks a sync someone asked for', async () => {

@@ -1031,8 +1031,13 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     },
     hold(held) {
       if (state.held === held) return;
-      state = { ...state, held };
+      // Held, nothing reads but what someone waits for: a running sync and fill stop, and run again once released.
+      state = { ...state, held, syncDue: state.syncDue || (held && state.scope) };
       log.add({ kind: 'held', held });
+      if (held) {
+        stopFill?.abort();
+        stopScope?.abort();
+      }
       pump();
       emitStatus();
     },

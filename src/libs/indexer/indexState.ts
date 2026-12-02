@@ -52,7 +52,10 @@ export function indexState(status: ViewedStatus, { online }: IndexStateInput): I
   // Nothing can show before the view answers, whatever the store says of its last sync.
   if (status.answering === false) return 'starting';
   if (isReading(status)) {
-    return status.firstSyncPending && status.progress.steps.length <= 1 ? 'starting' : 'reading';
+    // A view that answers already shows people, as after a read stopped and started again: that is reading.
+    return status.firstSyncPending && status.progress.steps.length <= 1 && status.answering !== true
+      ? 'starting'
+      : 'reading';
   }
   if (status.networkUnreachable) return 'offline';
   if (status.state === 'error' || status.syncFailed) return 'error';
