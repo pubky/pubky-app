@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { isIosDevice } from '@/libs/pwa/platform';
 import vectors from './__fixtures__/vectors.json';
 import { getAppleAppSiteAssociation, getPasskeyAssetLinks } from './association';
 import { base64UrlDecode, base64UrlEncode, encodeEnvelope } from './envelope';
@@ -15,6 +14,7 @@ import {
   buildPasskeyRequest,
   defaultPasskeyRoute,
   getPasskeyAssertion,
+  isPasskeyCapableBrowser,
   isPasskeySignInSupported,
   PasskeyCeremonyError,
   preparePasskeyRequest,
@@ -22,10 +22,15 @@ import {
   shouldUsePasskeyImmediateMode,
 } from './passkey';
 
-vi.mock('@/libs/pwa/platform', () => ({
-  isIosDevice: vi.fn(() => false),
-  isAndroidIntentDevice: vi.fn(() => true),
-}));
+const platformMocks = vi.hoisted(() => ({ useReal: false, ios: false, android: true }));
+vi.mock('@/libs/pwa/platform', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/libs/pwa/platform')>();
+  return {
+    ...actual,
+    isIosDevice: vi.fn(() => (platformMocks.useReal ? actual.isIosDevice() : platformMocks.ios)),
+    isAndroidDevice: vi.fn(() => (platformMocks.useReal ? actual.isAndroidDevice() : platformMocks.android)),
+  };
+});
 
 const authClientId = vi.hoisted(() => ({ value: 'localhost' }));
 vi.mock('@/config/auth', async (importOriginal) => ({
@@ -213,22 +218,25 @@ describe('buildPasskeyRequest', () => {
     expect(new TextDecoder().decode(envelope.subarray(0, 6))).toBe('PKYWA1');
     expect(new DataView(envelope.buffer).getUint32(8)).toBe(1120);
     expect(mailbox).toBeUndefined();
+    expect(publicKey.extensions).toBeUndefined();
   });
 
-  it('adds a mailbox on the iOS route', async () => {
+  it('adds a mailbox and PRF extension only on the iOS mailbox route', async () => {
     const { mailbox, options } = await buildPasskeyRequest({ authorizationUrl, rpId: RP_ID, route: 'mailbox' });
     expect(mailbox?.channel).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const prf = (options.publicKey!.extensions as { prf: { eval: { first: Uint8Array } } }).prf;
     expect(prf.eval.first).toHaveLength(32);
   });
 
-  it('sends the envelope as a credential ID on the allowCredentials route', async () => {
-    const { options, envelope } = await buildPasskeyRequest({
+  it('sends the envelope as a credential ID without PRF on the allowCredentials route', async () => {
+    const { options, envelope, mailbox } = await buildPasskeyRequest({
       authorizationUrl,
       rpId: RP_ID,
       route: 'allowCredentials',
     });
     expect(options.publicKey!.allowCredentials).toEqual([{ type: 'public-key', id: envelope }]);
+    expect(options.publicKey!.extensions).toBeUndefined();
+    expect(mailbox).toBeUndefined();
   });
 
   it('asks for immediate UI mode on the challenge route when told to', async () => {
@@ -259,19 +267,19 @@ describe('buildPasskeyRequest', () => {
 
 describe('defaultPasskeyRoute', () => {
   afterEach(() => {
-    vi.mocked(isIosDevice).mockReturnValue(false);
+    platformMocks.ios = false;
     deployEnv.value = 'staging';
     window.history.replaceState(null, '', '/');
   });
 
   it('uses challenge on Android and mailbox on iOS by default', () => {
     expect(defaultPasskeyRoute()).toBe('challenge');
-    vi.mocked(isIosDevice).mockReturnValue(true);
+    platformMocks.ios = true;
     expect(defaultPasskeyRoute()).toBe('mailbox');
   });
 
   it('honours ringTransport=allowCredentials only in non-production', () => {
-    vi.mocked(isIosDevice).mockReturnValue(true);
+    platformMocks.ios = true;
     window.history.replaceState(null, '', '/?ringTransport=allowCredentials');
 
     deployEnv.value = 'staging';
@@ -284,7 +292,7 @@ describe('defaultPasskeyRoute', () => {
 
 describe('shouldUsePasskeyImmediateMode', () => {
   afterEach(() => {
-    vi.mocked(isIosDevice).mockReturnValue(false);
+    platformMocks.ios = false;
     deployEnv.value = 'staging';
     window.history.replaceState(null, '', '/');
   });
@@ -298,7 +306,7 @@ describe('shouldUsePasskeyImmediateMode', () => {
   it('keeps the iOS routes on the normal sheet', () => {
     expect(shouldUsePasskeyImmediateMode({ immediateGet: true }, 'mailbox')).toBe(false);
     expect(shouldUsePasskeyImmediateMode({ immediateGet: true }, 'allowCredentials')).toBe(false);
-    vi.mocked(isIosDevice).mockReturnValue(true);
+    platformMocks.ios = true;
     expect(shouldUsePasskeyImmediateMode({ immediateGet: true }, 'challenge')).toBe(false);
     expect(shouldUsePasskeyImmediateMode({ immediateGet: true })).toBe(false);
   });
@@ -456,13 +464,142 @@ describe('isPasskeySignInSupported', () => {
   });
 
   it('is off on the iOS mailbox route without the PRF extension', () => {
-    vi.mocked(isIosDevice).mockReturnValue(true);
+    platformMocks.ios = true;
     try {
       expect(isPasskeySignInSupported({ 'extension:prf': true })).toBe(true);
       expect(isPasskeySignInSupported({ 'extension:prf': false })).toBe(false);
     } finally {
-      vi.mocked(isIosDevice).mockReturnValue(false);
+      platformMocks.ios = false;
     }
+  });
+});
+
+describe('isPasskeyCapableBrowser (per user agent)', () => {
+  const definedNavigatorKeys = new Set<string>();
+
+  const setNavigator = (overrides: Record<string, unknown>) => {
+    for (const [key, value] of Object.entries(overrides)) {
+      Object.defineProperty(window.navigator, key, { configurable: true, value });
+      definedNavigatorKeys.add(key);
+    }
+  };
+
+  beforeEach(() => {
+    platformMocks.useReal = true;
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
+    Object.defineProperty(window, 'PublicKeyCredential', {
+      value: function PublicKeyCredential() {},
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'credentials', { value: { get: vi.fn() }, configurable: true });
+  });
+
+  afterEach(() => {
+    platformMocks.useReal = false;
+    for (const key of definedNavigatorKeys) Reflect.deleteProperty(window.navigator, key);
+    definedNavigatorKeys.clear();
+  });
+
+  it.each([
+    [
+      'Chrome on Android',
+      {
+        userAgent:
+          'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',
+        platform: 'Linux armv8l',
+        maxTouchPoints: 5,
+      },
+    ],
+    [
+      'Brave on Android',
+      {
+        userAgent:
+          'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36 Brave',
+        platform: 'Linux armv8l',
+        maxTouchPoints: 5,
+      },
+    ],
+    [
+      'Firefox on Android',
+      {
+        userAgent: 'Mozilla/5.0 (Android 15; Mobile; rv:136.0) Gecko/136.0 Firefox/136.0',
+        platform: 'Linux armv8l',
+        maxTouchPoints: 5,
+      },
+    ],
+    [
+      'Opera on Android',
+      {
+        userAgent:
+          'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36 OPR/85.0.0.0',
+        platform: 'Linux armv8l',
+        maxTouchPoints: 5,
+      },
+    ],
+    [
+      'Samsung Internet on Android',
+      {
+        userAgent:
+          'Mozilla/5.0 (Linux; Android 15; SM-S928B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36',
+        platform: 'Linux armv8l',
+        maxTouchPoints: 5,
+      },
+    ],
+    [
+      'Safari on iOS (iPhone)',
+      {
+        userAgent:
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1',
+        platform: 'iPhone',
+        maxTouchPoints: 5,
+      },
+    ],
+    [
+      'Safari on iPadOS',
+      {
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15',
+        platform: 'MacIntel',
+        maxTouchPoints: 5,
+      },
+    ],
+  ])('supports %s', (_label, nav) => {
+    setNavigator(nav);
+    expect(isPasskeyCapableBrowser()).toBe(true);
+    expect(isPasskeySignInSupported()).toBe(true);
+  });
+
+  it.each([
+    [
+      'Chrome on desktop Linux',
+      {
+        userAgent:
+          'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
+        platform: 'Linux x86_64',
+        maxTouchPoints: 0,
+      },
+    ],
+    [
+      'Safari on desktop macOS',
+      {
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15',
+        platform: 'MacIntel',
+        maxTouchPoints: 0,
+      },
+    ],
+    [
+      'Firefox on desktop macOS',
+      {
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:136.0) Gecko/20100101 Firefox/136.0',
+        platform: 'MacIntel',
+        maxTouchPoints: 0,
+      },
+    ],
+  ])('excludes %s', (_label, nav) => {
+    setNavigator(nav);
+    expect(isPasskeyCapableBrowser()).toBe(false);
+    expect(isPasskeySignInSupported()).toBe(false);
   });
 });
 

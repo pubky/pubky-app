@@ -1,3 +1,4 @@
+import { NextResponse } from 'next/server';
 import { getDefaultHttpRelay } from '@/config/network';
 
 /**
@@ -7,7 +8,7 @@ import { getDefaultHttpRelay } from '@/config/network';
 export const dynamic = 'force-dynamic';
 
 export function GET() {
-  return Response.json(
+  return NextResponse.json(
     { mailboxRelay: getDefaultHttpRelay() },
     { headers: { 'Cache-Control': 'public, max-age=300', 'Access-Control-Allow-Origin': '*' } },
   );

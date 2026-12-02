@@ -22,8 +22,10 @@ const concat = (...parts: Uint8Array[]): Uint8Array<ArrayBuffer> => {
 const sha256 = async (...parts: Uint8Array[]): Promise<Uint8Array<ArrayBuffer>> =>
   new Uint8Array(await crypto.subtle.digest('SHA-256', concat(...parts)));
 
+/** Exported for protocol vector tests. */
 export const prfSalt = (prfInput: Uint8Array) => sha256(encoder.encode('WebAuthn PRF'), new Uint8Array([0]), prfInput);
 
+/** Exported for protocol vector tests. */
 export async function mailboxKeyBytes(salt: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
   const ikm = await crypto.subtle.importKey('raw', concat(salt), 'HKDF', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits(
@@ -34,6 +36,7 @@ export async function mailboxKeyBytes(salt: Uint8Array): Promise<Uint8Array<Arra
   return new Uint8Array(bits);
 }
 
+/** Exported for protocol vector tests. */
 export const mailboxChannel = async (salt: Uint8Array): Promise<string> =>
   base64UrlEncode(await sha256(encoder.encode(`${DOMAIN}/channel`), salt));
 

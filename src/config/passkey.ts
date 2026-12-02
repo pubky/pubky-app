@@ -38,11 +38,8 @@ export const arePasskeyDebugFlagsEnabled = (): boolean => {
 /** WebAuthn rpId for the passkey path: the page's own host. */
 export const getPasskeyRpId = (): string => window.location.hostname;
 
-/** The app's grant client ID, which saved sessions must carry (`PUBKY_RUNTIME_AUTH_CLIENT_ID`). */
-export const getPasskeyClientId = (): string => getAuthClientId();
-
 /**
  * Ring refuses a `cid` that differs from the rpId (decision 4), so the passkey path is offered only
  * where the client ID is this host: pubky.app itself, or a deploy that sets the client ID to its host.
  */
-export const isPasskeyClientIdUsable = (): boolean => getPasskeyClientId() === getPasskeyRpId();
+export const isPasskeyClientIdUsable = (): boolean => getAuthClientId() === getPasskeyRpId();

@@ -40,7 +40,7 @@ function parseValidatedList(
 }
 
 /** Pubky Ring's Android application ID. */
-export const DEFAULT_ANDROID_PACKAGE = 'to.pubky.ring';
+const DEFAULT_ANDROID_PACKAGE = 'to.pubky.ring';
 
 export function getPasskeyAssetLinks(env: PasskeyAssociationEnv = process.env) {
   const fingerprints = parseValidatedList(env.PASSKEY_ANDROID_CERT_SHA256, SHA256_FINGERPRINT_RE, (fp) =>

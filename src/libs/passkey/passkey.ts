@@ -9,7 +9,7 @@ import {
   PASSKEY_IMMEDIATE_QUERY,
   PASSKEY_ROUTE_QUERY,
 } from '@/config/passkey';
-import { isAndroidIntentDevice, isIosDevice } from '@/libs/pwa/platform';
+import { isAndroidDevice, isIosDevice } from '@/libs/pwa/platform';
 import { base64UrlEncode, encodeEnvelope, ENVELOPE_NONCE_LENGTH, randomBytes } from './envelope';
 import { postMailbox, sealMailbox } from './mailbox';
 
@@ -87,6 +87,18 @@ export function defaultPasskeyRoute(): PasskeyRoute {
 }
 
 /**
+ * Whether the current mobile browser can invoke Pubky Ring as an OS passkey provider:
+ * - Android: Credential Manager works across Chrome, Brave, Firefox, Opera, and Samsung Internet
+ *   (decoupled from `isAndroidIntentDevice`, which excludes Firefox for `intent://` deep links).
+ * - iOS / iPadOS: WebAuthn invokes ASAuthorizationController (Safari and iOS WebKit browsers).
+ *
+ * Desktop browsers return false so they keep the QR code sign-in flow.
+ */
+export function isPasskeyCapableBrowser(): boolean {
+  return isIosDevice() || isAndroidDevice();
+}
+
+/**
  * Mobile browsers with WebAuthn in a secure context, on a host whose client ID Ring accepts,
  * unless turned off with `?ringPasskey=0` or the localStorage switch. Client capabilities, where
  * the browser reports them, can only rule the passkey out:
@@ -109,7 +121,7 @@ export function isPasskeySignInSupported(capabilities: PasskeyClientCapabilities
   ) {
     return false;
   }
-  if (!isIosDevice() && !isAndroidIntentDevice()) return false;
+  if (!isPasskeyCapableBrowser()) return false;
   if (defaultPasskeyRoute() === 'mailbox' && capabilities['extension:prf'] === false) return false;
   return true;
 }
@@ -161,8 +173,8 @@ export async function buildPasskeyRequest({
     nonce: randomBytes(ENVELOPE_NONCE_LENGTH),
     url: authorizationUrl,
   }) as Uint8Array<ArrayBuffer>;
-  const prfInput = randomBytes(32);
-  const mailbox = route === 'mailbox' ? await sealMailbox({ prfInput, envelope, rpId }) : undefined;
+  const prfInput = route === 'mailbox' ? randomBytes(32) : undefined;
+  const mailbox = prfInput ? await sealMailbox({ prfInput, envelope, rpId }) : undefined;
   const publicKey: PublicKeyCredentialRequestOptions & { hints?: string[] } = {
     challenge: envelope,
     rpId,
@@ -171,7 +183,7 @@ export async function buildPasskeyRequest({
     timeout: PASSKEY_CEREMONY_TIMEOUT_MS,
     // Keep the request on this phone: a cross-device (hybrid QR) passkey cannot be Ring here.
     hints: ['client-device'],
-    extensions: { prf: { eval: { first: prfInput } } } as AuthenticationExtensionsClientInputs,
+    ...(prfInput ? { extensions: { prf: { eval: { first: prfInput } } } as AuthenticationExtensionsClientInputs } : {}),
   };
   return {
     options: {

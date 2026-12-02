@@ -7,7 +7,7 @@
  */
 
 const MAGIC = new TextEncoder().encode('PKYWA1');
-export const ENVELOPE_VERSION = 1;
+const ENVELOPE_VERSION = 1;
 export const ENVELOPE_NONCE_LENGTH = 16;
 const HEADER_LENGTH = MAGIC.length + 1 + 1 + 4 + ENVELOPE_NONCE_LENGTH + 2;
 const MAX_URL_LENGTH = 4096;
