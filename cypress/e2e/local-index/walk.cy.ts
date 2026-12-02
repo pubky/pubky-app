@@ -144,13 +144,15 @@ describe('local index: every screen without Nexus', () => {
   });
 
   it('searches the text of the posts this device holds', () => {
+    // A query takes at most 30 characters: the run's id and one word name one seeded post
+    const runId = NETWORK_TEXTS.aliceAfterEdit.split(' ')[1];
     signInToLocalIndex(network.viewer);
-    walkTo(`/search?q=${encodeURIComponent(NETWORK_TEXTS.aliceAfterEdit)}`);
+    walkTo(`/search?q=${encodeURIComponent(`${runId} after`)}`);
     cy.get('[data-testid="network-scope-note"][data-scope="search"]').filter(':visible').should('exist');
     cy.get('[data-cy="post-search-results"]', SETTLE_TIMEOUT).should('contain.text', NETWORK_TEXTS.aliceAfterEdit);
     shootBoth('search', () => cy.window().scrollTo('top'));
     // Olga is outside the network, so her post is not on this device
-    walkTo(`/search?q=${encodeURIComponent(NETWORK_TEXTS.olgaNote)}`);
+    walkTo(`/search?q=${encodeURIComponent(`${runId} olga`)}`);
     cy.get('[data-cy="post-search-results"]').should('not.contain.text', NETWORK_TEXTS.olgaNote);
   });
 
