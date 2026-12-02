@@ -175,24 +175,28 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   stamp: the tag guards read a stamp as proof that the snapshot holds every event before it, and `asOf` is not that,
   since a homeserver that failed or backed off during the sync, and anything loaded on demand, can be older.
 - **Visibility.** With `local` among the sources a monitor (`NetworkMonitor`) sits on every page of a signed-in
-  account: in the desktop header beside the navigation, and centered in the phone header's bottom padding, so it moves
-  nothing on the page. It shows one word the library derives from the status (`indexState`: starting, reading, up to
+  account, mounted once for the viewport: in the desktop header beside the navigation, and in the phone header's row
+  between the logo and the right button, so it moves nothing on the page. It shows one word the library derives from the status (`indexState`: starting, reading, up to
   date, partial, offline, paused, error, with `navigator.onLine` passed in by the app), a short line under it (how far,
   with real denominators, or since when, or who is missing), a live line of the items read per second and, while
   reading, a progress line. Lime shows only while a person waits on work (a first sync of a store that knows none, a
   sync someone asked for, a fill with files left); a sync the interval brings stays quiet. Paused means the person
-  paused reading (`hold`), or this tab is in the background: a tab another tab reads for is never paused, and shows the
-  reading tab's progress and activity, which that tab sends at most once a second (`reader`, `activity`). The numbers
+  paused reading (`hold`), or this tab is in the background. A tab sent to the background ends the scope sync it runs,
+  still answering the other tabs' requests, and starts none until it is back, so a first read of several minutes never
+  starts over because the person looked at another tab; a visible tab takes over once that sync ends. A tab another tab
+  reads for is never paused: every surface of every tab reads one record, the reading tab's report (state, sentence,
+  progress, who is missing, the saved copy's time, activity and its totals), which that tab sends whole to a tab that
+  opens and as it starts to read, then at most once a second (`reader`, `activity`). The numbers
   are counted, never estimated: requests, events, files and the bytes of each response (`activity.ts`). A click opens a
   summary (a popover on desktop, a bottom sheet on a phone): the state as a title, why in a sentence, who reads when it
   is another tab, progress, the activity graph, the facts that apply, Sync now (in the reading tab, whichever it is),
-  Pause or Resume, Try again when people are missing, and a link to the Network page. Settings lists a Network page
+  Pause or Resume, Retry with who is unreachable when people are missing, and a link to the Network page. Settings lists a Network page
   (`/settings/network`) with a row of section anchors that wraps and scrolls with the page: the indexer stats counted
   from the store on demand (`SocialIndexer.stats`), the same activity graph over five minutes, what runs now and ran
   last, the people the last sync could not read with why and a way to
   try them again past any backoff (`retry`), each homeserver's last answer, median time and last error, the event log
   with copyable diagnostics (`diagnostics`, JSON), and the raw counters with build, store generation and saved format
-  version in a fold. Facts, missing people and the log are the tab's own and live in memory for the session. Sidebar rankings and suggestions answered by the index (hot tags, active users, who to follow) carry an
+  version in a fold. Homeserver facts and the log are the tab's own and live in memory for the session; who is missing is the reading tab's. Sidebar rankings and suggestions answered by the index (hot tags, active users, who to follow) carry an
   "In your network" hint, decided by the sources and the session rather than per response (`useLocalScopeHint`).
   Counts that range over reverse edges carry the same hint without changing layout: a tooltip on the number
   (`HintTooltip`) and the hint appended to the accessible name (`withLocalScopeHint`). They are a post's tag, reply
