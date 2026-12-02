@@ -22,7 +22,7 @@ const mockReadCapabilities = vi.fn(async (): Promise<PasskeyClientCapabilities> 
 
 vi.mock('@/molecules/Toaster/toast');
 vi.mock('@/config/network', () => ({ getDefaultHttpRelay: () => 'https://relay.example.com/inbox' }));
-vi.mock('@/libs/pwa/platform', () => ({ isIosDevice: () => mockIsIos(), isAndroidIntentDevice: () => true }));
+vi.mock('@/libs/pwa/platform', () => ({ isIosDevice: () => mockIsIos(), isAndroidDevice: () => true }));
 vi.mock('@/controllers/auth/auth', () => ({
   AuthController: {
     getPasskeyAuthUrl: (...args: unknown[]) => mockGetPasskeyAuthUrl(...args),
@@ -115,6 +115,70 @@ describe('usePasskeyAuth', () => {
 
     await waitFor(() => expect(mockReadCapabilities).toHaveBeenCalled());
     await waitFor(() => expect(result.current.isSupported).toBe(false));
+  });
+
+  it('waits for pending client capabilities on an early tap so immediateGet is not missed', async () => {
+    let resolveCapabilities!: (value: PasskeyClientCapabilities) => void;
+    mockReadCapabilities.mockReturnValueOnce(
+      new Promise<PasskeyClientCapabilities>((resolve) => {
+        resolveCapabilities = resolve;
+      }),
+    );
+    const { session } = startFlow();
+    mockGetAssertion.mockResolvedValueOnce({ pubky: PUBKY, credentialId: 'abc' });
+    const onAttemptSettled = vi.fn();
+    const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+    act(() => result.current.startPasskeyAuth());
+    expect(mockGetPasskeyAuthUrl).not.toHaveBeenCalled();
+
+    resolveCapabilities({ immediateGet: true });
+
+    await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('session'));
+    expect(mockPrepare).toHaveBeenCalledWith(expect.objectContaining({ capabilities: { immediateGet: true } }));
+    expect(mockInitializeAuthenticatedSession).toHaveBeenCalledWith({ session });
+  });
+
+  it('settles as passkey-failed without starting a flow if an early tap resolves to unsupported capabilities', async () => {
+    let resolveCapabilities!: (value: PasskeyClientCapabilities) => void;
+    mockReadCapabilities.mockReturnValueOnce(
+      new Promise<PasskeyClientCapabilities>((resolve) => {
+        resolveCapabilities = resolve;
+      }),
+    );
+    mockIsSupported.mockImplementation((capabilities) => capabilities?.['extension:prf'] !== false);
+    const onAttemptSettled = vi.fn();
+    const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+    act(() => result.current.startPasskeyAuth());
+    resolveCapabilities({ 'extension:prf': false });
+
+    await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('passkey-failed'));
+    expect(result.current.isSupported).toBe(false);
+    expect(mockGetPasskeyAuthUrl).not.toHaveBeenCalled();
+    expect(mockPrepare).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('aborts cleanly if unmounted while an early tap is awaiting client capabilities', async () => {
+    let resolveCapabilities!: (value: PasskeyClientCapabilities) => void;
+    mockReadCapabilities.mockReturnValueOnce(
+      new Promise<PasskeyClientCapabilities>((resolve) => {
+        resolveCapabilities = resolve;
+      }),
+    );
+    const onAttemptSettled = vi.fn();
+    const { result, unmount } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+    act(() => result.current.startPasskeyAuth());
+    unmount();
+    resolveCapabilities({ immediateGet: true });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mockGetPasskeyAuthUrl).not.toHaveBeenCalled();
+    expect(onAttemptSettled).not.toHaveBeenCalled();
   });
 
   it('refuses a session approved by a different pubky, retains it, logs without personal data, and offers the deep link', async () => {
@@ -277,6 +341,7 @@ describe('usePasskeyAuth', () => {
     mockGetAssertion.mockResolvedValue({ pubky: PUBKY, credentialId: 'abc' });
     const onAttemptSettled = vi.fn();
     const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+    await waitFor(() => expect(mockIsSupported).toHaveBeenCalledWith({}));
 
     act(() => {
       result.current.startPasskeyAuth();
@@ -336,6 +401,7 @@ describe('usePasskeyAuth', () => {
     );
     const onAttemptSettled = vi.fn();
     const { result, unmount } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+    await waitFor(() => expect(mockIsSupported).toHaveBeenCalledWith({}));
 
     act(() => result.current.startPasskeyAuth());
     unmount();

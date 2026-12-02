@@ -86,6 +86,8 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
   const needsTapRef = useRef(false);
   const nextIdRef = useRef(0);
   const capabilitiesRef = useRef<PasskeyClientCapabilities>({});
+  const capabilitiesResolvedRef = useRef(false);
+  const capabilitiesPromiseRef = useRef<Promise<PasskeyClientCapabilities> | null>(null);
   const onAttemptSettledRef = useRef(options.onAttemptSettled);
 
   useEffect(() => {
@@ -94,13 +96,20 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
 
   useEffect(() => {
     let active = true;
+    capabilitiesResolvedRef.current = false;
     setIsSupported(isPasskeySignInSupported());
     // Resolved before the tap, so the button can pick the deep link synchronously inside the gesture.
-    void readPasskeyClientCapabilities().then((capabilities) => {
-      if (!active) return;
-      capabilitiesRef.current = capabilities;
-      setIsSupported(isPasskeySignInSupported(capabilities));
+    // If a tap lands before resolution finishes, startPasskeyAuth awaits this promise so immediateGet
+    // and capability exclusions (e.g. extension:prf === false on iOS) are never missed.
+    const capabilitiesPromise = readPasskeyClientCapabilities().then((capabilities) => {
+      if (active) {
+        capabilitiesRef.current = capabilities;
+        capabilitiesResolvedRef.current = true;
+        setIsSupported(isPasskeySignInSupported(capabilities));
+      }
+      return capabilities;
     });
+    capabilitiesPromiseRef.current = capabilitiesPromise;
     return () => {
       active = false;
       nextIdRef.current += 1;
@@ -201,6 +210,16 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
     void (async () => {
       let flow: Awaited<ReturnType<typeof AuthController.getPasskeyAuthUrl>> | null = null;
       try {
+        const capabilities = capabilitiesResolvedRef.current
+          ? capabilitiesRef.current
+          : capabilitiesPromiseRef.current
+            ? await capabilitiesPromiseRef.current
+            : capabilitiesRef.current;
+        if (!isLatest()) return;
+        if (!isPasskeySignInSupported(capabilities)) {
+          setIsSupported(false);
+          throw new PasskeyCeremonyError('unsupported', 'Passkey sign-in is not supported');
+        }
         const { expectedPubky } = getShopReauthorizationIdentity();
         flow = await AuthController.getPasskeyAuthUrl(expectedPubky);
         void flow.awaitApproval.catch(() => undefined);
@@ -211,7 +230,7 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
         const request = await preparePasskeyRequest({
           authorizationUrl: flow.authorizationUrl,
           relay: getDefaultHttpRelay(),
-          capabilities: capabilitiesRef.current,
+          capabilities,
           signal: controller.signal,
         });
         if (!isLatest()) {
