@@ -19,6 +19,7 @@ describe('NetworkFeedEnd', () => {
     fake.status = indexerStatusOf({
       state: 'syncing',
       firstSyncPending: true,
+      syncedBefore: false,
       asOf: null,
       progress: {
         stage: 'window',
@@ -43,7 +44,13 @@ describe('NetworkFeedEnd', () => {
   });
 
   it('says what holds the posts while reading is paused, in the monitor’s words', () => {
-    fake.status = indexerStatusOf({ state: 'syncing', firstSyncPending: true, asOf: null, held: true });
+    fake.status = indexerStatusOf({
+      state: 'syncing',
+      firstSyncPending: true,
+      syncedBefore: false,
+      asOf: null,
+      held: true,
+    });
 
     render(<NetworkFeedEnd kind="arriving" scope="network" onLoadOlder={noLoad} />);
 

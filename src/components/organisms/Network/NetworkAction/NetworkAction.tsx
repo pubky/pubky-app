@@ -1,7 +1,7 @@
 'use client';
 
-import type { ComponentProps, ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Button } from '@/atoms/Button/Button';
 import { cn } from '@/libs/utils/utils';
 

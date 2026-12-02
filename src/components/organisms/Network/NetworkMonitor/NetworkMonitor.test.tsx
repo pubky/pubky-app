@@ -47,6 +47,7 @@ function activityOf(items: number[]): Activity {
 const reading: Partial<IndexerStatus> = {
   state: 'syncing',
   firstSyncPending: true,
+  syncedBefore: false,
   asOf: null,
   progress: {
     stage: 'users',

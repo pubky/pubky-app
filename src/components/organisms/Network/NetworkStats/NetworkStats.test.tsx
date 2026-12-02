@@ -214,6 +214,7 @@ describe('NetworkStats', () => {
       fake.status = statusOf({
         state: 'syncing',
         firstSyncPending: true,
+        syncedBefore: false,
         asOf: null,
         progress: {
           stage: 'users',

@@ -77,7 +77,13 @@ describe('NetworkSummary', () => {
   });
 
   it('says the state, why, the step with its own count apart from the bar, the bar’s share, and the activity', () => {
-    summaryOf({ state: 'syncing', firstSyncPending: true, asOf: null, progress: PEOPLE_STAGE(212, 487) });
+    summaryOf({
+      state: 'syncing',
+      firstSyncPending: true,
+      syncedBefore: false,
+      asOf: null,
+      progress: PEOPLE_STAGE(212, 487),
+    });
 
     expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent('Reading your network, step 2 of 3');
     expect(reason()).toBe('First read of your network on this device. Posts show up as they arrive.');

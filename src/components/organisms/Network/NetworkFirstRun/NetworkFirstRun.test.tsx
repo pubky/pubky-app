@@ -17,6 +17,7 @@ describe('NetworkFirstRun', () => {
     fake.status = indexerStatusOf({
       state: 'syncing',
       firstSyncPending: true,
+      syncedBefore: false,
       asOf: null,
       progress: {
         stage: 'window',
