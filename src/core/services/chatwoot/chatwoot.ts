@@ -4,7 +4,6 @@ import { Err } from '@/libs/error/error.factories';
 import { httpResponseToError, safeFetch } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
 import { HttpMethod, HttpStatusCode, JSON_HEADERS } from '@/libs/http/http.types';
-import { parseResponseOrThrow } from '@/libs/http/response.utils';
 import { chatwootApi } from './chatwoot.api';
 import type {
   TChatwootContact,
@@ -101,19 +100,71 @@ export class ChatwootService {
 
     if (response.status < HttpStatusCode.BAD_REQUEST) {
       void response.body?.cancel().catch(() => {});
-      throw Err.server(ServerErrorCode.BAD_GATEWAY, 'Support desk answered with an unexpected status', {
-        service: ErrorService.Chatwoot,
-        operation,
-        context: {
-          endpoint: url,
-          statusCode: HttpStatusCode.BAD_GATEWAY,
-          upstreamStatus: response.status,
-          responseType: response.type,
-        },
+      throw this.badGateway('Support desk answered with an unexpected status', operation, url, response, {
+        responseType: response.type,
       });
     }
 
     throw httpResponseToError(response, ErrorService.Chatwoot, operation, url);
+  }
+
+  /**
+   * Send one Chatwoot request and parse its JSON answer.
+   *
+   * A success answer whose body is empty or is not JSON (a login or error page served with a
+   * 2xx) is not the API answering, so it becomes a 502 like a redirect.
+   *
+   * @param url - Chatwoot API URL
+   * @param init - Request options; `redirect` is always `manual`
+   * @param operation - Operation name for error context
+   * @returns The parsed JSON body
+   * @throws AppError if the request fails or the body is empty or not JSON
+   */
+  private static async requestJson<T>(url: string, init: Omit<RequestInit, 'redirect'>, operation: string): Promise<T> {
+    const response = await this.request(url, init, operation);
+    const text = await response.text();
+
+    if (text.trim() === '') {
+      throw this.badGateway('Support desk answered with an empty body', operation, url, response);
+    }
+
+    try {
+      return JSON.parse(text) as T;
+    } catch (error) {
+      throw this.badGateway('Support desk answered with a body that is not JSON', operation, url, response, {}, error);
+    }
+  }
+
+  /**
+   * A 502 for a Chatwoot answer that is not the API answering, so the API route answers 5xx.
+   *
+   * @param message - Error message
+   * @param operation - Operation name for error context
+   * @param url - Chatwoot API URL
+   * @param response - The upstream answer, whose status is kept as `upstreamStatus`
+   * @param context - Extra error context
+   * @param cause - Underlying error, if any
+   * @returns AppError with `statusCode` 502
+   */
+  private static badGateway(
+    message: string,
+    operation: string,
+    url: string,
+    response: Response,
+    context: Record<string, unknown> = {},
+    cause?: unknown,
+  ) {
+    return Err.server(ServerErrorCode.BAD_GATEWAY, message, {
+      service: ErrorService.Chatwoot,
+      operation,
+      context: {
+        endpoint: url,
+        statusCode: HttpStatusCode.BAD_GATEWAY,
+        upstreamStatus: response.status,
+        ...context,
+      },
+      cause,
+    });
   }
 
   /**
@@ -133,17 +184,10 @@ export class ChatwootService {
 
     // Search for existing contact
     const searchUrl = chatwootApi.searchContact(config.accountId, email);
-    const searchResponse = await this.request(
+    const searchData = await this.requestJson<TChatwootContactSearchResponse>(
       searchUrl,
       { method: HttpMethod.GET, headers: config.headers },
       'searchContact',
-    );
-
-    const searchData = await parseResponseOrThrow<TChatwootContactSearchResponse>(
-      searchResponse,
-      ErrorService.Chatwoot,
-      'searchContact',
-      searchUrl,
     );
 
     const existingContact = searchData.payload?.find(
@@ -156,7 +200,7 @@ export class ChatwootService {
 
     // Create new contact if not found
     const createUrl = chatwootApi.createContact(config.accountId);
-    const createResponse = await this.request(
+    const createData = await this.requestJson<TChatwootCreateContactResponse>(
       createUrl,
       {
         method: HttpMethod.POST,
@@ -168,13 +212,6 @@ export class ChatwootService {
         }),
       },
       'createContact',
-    );
-
-    const createData = await parseResponseOrThrow<TChatwootCreateContactResponse>(
-      createResponse,
-      ErrorService.Chatwoot,
-      'createContact',
-      createUrl,
     );
 
     return createData.payload.contact;
