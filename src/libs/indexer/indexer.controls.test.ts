@@ -85,7 +85,7 @@ describe('hold', () => {
 
     expect(graphReads(first.state, 'carol')).toBe(1);
     expect(graphReads(first.state, 'alice')).toBe(synced);
-    expect(second.runtime.status()).toMatchObject({ held: true, leading: false });
+    expect(second.runtime.status()).toMatchObject({ held: true, reader: 'tab' });
     for (const { runtime } of [first, second]) runtime.stop();
   });
 });

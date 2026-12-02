@@ -134,6 +134,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   /** Lookups the resolvers answered, a miss included, since the last scope sync started. */
   let answeredLookups = 0;
   const emit = params.onEvent ?? (() => undefined);
+  const activity = params.onActivity ?? (() => undefined);
   const facts = createFacts(now, emit);
   /** The running scope sync's progress: users whose graph, then whose window, was read, of those it reached. */
   const scopeProgress = { traversing: false, users: { done: 0, total: 0 }, window: { done: 0, total: 0 } };
@@ -172,6 +173,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   };
   const count = (counter: Counter, by = 1) => {
     counters[counter] += by;
+    activity(counter === 'events' ? 'events' : 'requests', by);
     changed();
   };
   const markFailed = (ctx: OperationContext, homeserver: string) => {
@@ -207,6 +209,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     windowStart,
     gate,
     count,
+    activity,
     markFailed,
     facts,
   });
@@ -883,14 +886,22 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
         // Queued with the crawl's requests to the homeserver stored for the owner; before one is, as on a new device
         // whose first requests these are, apart, since nothing else asks it yet.
         const homeserver = (await store.readUserHomeserver(user))?.homeserver ?? user;
-        return send(contextOf(signal, priority), homeserver, 'index', timeoutMs, request);
+        return send(contextOf(signal, priority), homeserver, 'index', timeoutMs, () => {
+          activity('requests', 1);
+          return request();
+        });
       };
     // A lock lives 30 s: refreshing and releasing it never waits behind a crawl.
     const behind = via('background');
     const ahead = via('foreground');
     return {
       list: (prefix) => behind(() => files.list(prefix)),
-      read: (path) => behind(() => files.read(path)),
+      read: (path) =>
+        behind(async () => {
+          const bytes = await files.read(path);
+          activity('bytes', bytes?.byteLength ?? 0);
+          return bytes;
+        }),
       write: (path, bytes, lock) => behind(() => files.write(path, bytes, lock)),
       delete: (path, lock) => behind(() => files.delete(path, lock)),
       lock: (path, seconds) => ahead(() => files.lock(path, seconds)),

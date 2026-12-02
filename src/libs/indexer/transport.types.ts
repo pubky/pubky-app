@@ -12,6 +12,8 @@ export interface ReadEventsRequest {
   limit: number;
   reverse: boolean;
   signal?: AbortSignal;
+  /** Called with the size of the response body once read, by a transport that knows it. */
+  onReceived?: (bytes: number) => void;
 }
 
 /**

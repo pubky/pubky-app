@@ -30,7 +30,7 @@ import type { AuthoredStreamEvent } from './transport.types';
  * generations never share a database, a lock or a channel: a tab of an older build never writes rows a newer one
  * misreads. Nothing deletes an older generation's database: no check tells that no tab of an older build still uses it.
  */
-export const STORE_GENERATION = 9;
+export const STORE_GENERATION = 10;
 
 // Rules every `IndexStore` applies the same way, so the stores differ only in where they keep the data.
 

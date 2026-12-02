@@ -1,3 +1,4 @@
+import type { ActivityCounts } from './activity';
 import { mapLimit, type RequestGate, type Schedule, throwIfAborted, withDeadline } from './concurrency';
 import { type Counter, type OperationContext } from './crawler.context';
 import type { Facts } from './crawler.facts';
@@ -48,6 +49,7 @@ export interface RequestDeps<D> {
   windowStart: () => number;
   gate: RequestGate;
   count: (counter: Counter, by?: number) => void;
+  activity: (kind: keyof ActivityCounts, by: number) => void;
   markFailed: (ctx: OperationContext, homeserver: string) => void;
   facts: Facts;
 }
@@ -90,7 +92,21 @@ export interface Requests<D> {
 }
 
 export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
-  const { transport, store, domain, now, wait, schedule, options, windowStart, gate, count, markFailed, facts } = deps;
+  const {
+    transport,
+    store,
+    domain,
+    now,
+    wait,
+    schedule,
+    options,
+    windowStart,
+    gate,
+    count,
+    activity,
+    markFailed,
+    facts,
+  } = deps;
 
   /**
    * Runs a request to the homeserver, retrying a 429 or a failure: a 429 once the gate opens its route again, a failure
@@ -168,7 +184,15 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
       const events = await attempt(ctx, homeserver, 'stream', () => {
         count('streamRequests');
         return call(ctx, homeserver, 'stream', (signal) =>
-          transport.readEvents({ homeserver, users, paths, limit, reverse, signal }),
+          transport.readEvents({
+            homeserver,
+            users,
+            paths,
+            limit,
+            reverse,
+            signal,
+            onReceived: (bytes) => activity('bytes', bytes),
+          }),
         );
       });
       count('events', events.length);
@@ -228,6 +252,8 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     });
     if (bytes === null) return MISSING;
     if (bytes === 'too-large') return UNUSABLE;
+    activity('files', 1);
+    activity('bytes', bytes.byteLength);
     // Other bytes than the event wrote are never this record's data: a later write the next read brings, or a
     // homeserver serving what it did not log. Asked again, as a 404 is.
     if (record.hash !== undefined && domain.matchesHash !== undefined && !domain.matchesHash(bytes, record.hash)) {

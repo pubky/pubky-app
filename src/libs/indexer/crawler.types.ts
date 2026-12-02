@@ -1,3 +1,4 @@
+import type { ActivityCounts } from './activity';
 import type { Schedule } from './concurrency';
 import type { HomeserverFacts, MissingUser } from './crawler.facts';
 import type { Domain } from './domain.types';
@@ -83,6 +84,8 @@ export interface CrawlerParams<D> {
   storedUse?: () => StorageUse | null;
   /** Told what the crawl did worth a line in a log: never once per request (`runtime.log.ts`). */
   onEvent?: (event: IndexEvent) => void;
+  /** Told each request, the events and files it brought and the bytes received (`activity.ts`). */
+  onActivity?: (kind: keyof ActivityCounts, by: number) => void;
 }
 
 /** Counters since the last `syncScope` started, the operations after it included. */

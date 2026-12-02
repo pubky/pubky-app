@@ -1,3 +1,12 @@
+import {
+  type Activity,
+  type ActivityCounts,
+  type ActivitySample,
+  createActivityMeter,
+  denseSamples,
+  mergeSamples,
+  NO_COUNTS,
+} from './activity';
 import { timerSchedule } from './concurrency';
 import { createCrawler, parseStorageUse, storageKey } from './crawler';
 import {
@@ -40,6 +49,7 @@ import {
   DEFAULT_RUNTIME_OPTIONS,
   type IndexerRuntime,
   type Progress,
+  type Reader,
   type RuntimeDiagnostics,
   type RuntimeParams,
   type RuntimeStatus,
@@ -56,6 +66,8 @@ const ENSURE_TTL_MS = 5 * 60 * 1000;
 const CHANGE_DEBOUNCE_MS = 250;
 /** Least time between two backfills of one author's group, unless forced. */
 const BACKFILL_MIN_INTERVAL_MS = 30 * 1000;
+/** The reading tab tells the others its progress and activity at most once per this period, the last change always. */
+const REPORT_MS = 1000;
 
 const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
 
@@ -127,6 +139,26 @@ const NO_STEP: BackfillResult = Object.freeze({ tail: null, pages: 0, events: 0,
 
 const done = (settled: Promise<Settled>): Promise<void> => settled.then(() => undefined);
 
+const IDLE_PROGRESS: Progress = Object.freeze({
+  stage: null,
+  asked: false,
+  users: Object.freeze({ done: 0, total: 0 }),
+  window: Object.freeze({ done: 0, total: 0 }),
+  files: Object.freeze({ done: 0, total: 0 }),
+});
+
+const sameProgress = (a: Progress, b: Progress) =>
+  a.stage === b.stage &&
+  a.asked === b.asked &&
+  (['users', 'window', 'files'] as const).every((key) => a[key].done === b[key].done && a[key].total === b[key].total);
+
+/** What the reading tab last told this one: its progress, and its activity since it started. */
+interface Heard {
+  progress: Progress;
+  samples: ActivitySample[];
+  totals: ActivityCounts;
+}
+
 /** The later measured of two: a tab that crawled once keeps its own, which another tab's sync may have outdated. */
 const newerUse = (a: StorageUse | null, b: StorageUse | null): StorageUse | null =>
   a === null ? b : b === null || a.at >= b.at ? a : b;
@@ -141,8 +173,10 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   const coordination = params.coordination ?? null;
   const options = { ...DEFAULT_RUNTIME_OPTIONS, ...params.options };
   const log = createEventLog(now);
+  const meter = createActivityMeter(now, () => scheduleReport());
   const crawler = createCrawler({
     onEvent: log.add,
+    onActivity: meter.add,
     // Until this tab's first scope sync measures the store, the window starts where the store's meta says.
     storedUse: () => storedUse,
     transport: params.transport,
@@ -168,6 +202,15 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   let stopFill: AbortController | null = null;
   let cancelTimer: (() => void) | null = null;
   let releaseLock: (() => void) | null = null;
+  /** The lock a step down still holds while what runs ends: a tab that reads again before then keeps it. */
+  let handingOver: { release: () => void } | null = null;
+  /** Aborts the running scope sync alone, as a step down does: a request someone waits for runs on. */
+  let stopScope: AbortController | null = null;
+  /** What the reading tab last told this one, `null` while no tab reads for it that it heard of. */
+  let heard: Heard | null = null;
+  let cancelReport: (() => void) | null = null;
+  /** The newest second of activity this tab told the others of. */
+  let reportedUpTo = Number.NEGATIVE_INFINITY;
   let unsubscribe: (() => void) | null = null;
   let pendingChange: StoreChange | null = null;
   let cancelFlush: (() => void) | null = null;
@@ -245,7 +288,11 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   const bodies = (): Bodies =>
     !state.started ? NO_BODIES : shared === null || state.leading ? ownBodies() : heardBodies;
 
+  /** Who reads: this tab, another tab that told this one so, or none, while the lock passes or nobody may read. */
+  const reader = (): Reader => (state.leading ? 'this' : shared !== null && heard !== null ? 'tab' : 'none');
+
   function progress(): Progress {
+    if (!state.leading && heard !== null) return heard.progress;
     const { traversing, users, window, files } = crawler.progress();
     const stage = state.scope ? (traversing ? 'users' : 'window') : state.fill ? 'files' : null;
     return {
@@ -262,7 +309,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     return {
       state: phaseOf(state, lastError !== null),
       seed: state.seed,
-      leading: state.leading,
+      reader: reader(),
       paused: state.paused,
       held: state.held,
       progress: progress(),
@@ -293,8 +340,35 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       shared.post({ type: 'bodies', seed, pending: told.pending, failing: [...told.failing] });
     }
     for (const listener of statusListeners) listener(snapshot);
+    scheduleReport();
   }
   crawler.subscribe(emitStatus);
+
+  /** Tells the other tabs, within `REPORT_MS`, how far this tab's reading got and its activity since the last report. */
+  function scheduleReport() {
+    if (cancelReport !== null || shared === null || !state.leading) return;
+    cancelReport = schedule(() => {
+      cancelReport = null;
+      report(false);
+    }, REPORT_MS);
+  }
+
+  /** `whole` sends every second kept, for a tab that just joined; a step down says this tab no longer reads. */
+  function report(whole: boolean) {
+    const { seed } = state;
+    if (shared === null || seed === null) return;
+    const samples = meter.since(whole ? Number.NEGATIVE_INFINITY : reportedUpTo);
+    if (samples.length > 0) reportedUpTo = Math.max(reportedUpTo, samples[samples.length - 1].at);
+    shared.post({
+      type: 'reading',
+      seed,
+      reading: state.leading,
+      progress: progress(),
+      firstSyncPending,
+      samples,
+      totals: meter.totals(),
+    });
+  }
 
   function flushChange() {
     cancelFlush = null;
@@ -395,7 +469,11 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   async function syncScope(seed: string): Promise<void> {
     const waiters = requests.takeScopeWaiters();
     const run = controller;
-    const { signal } = run;
+    const stopper = new AbortController();
+    stopScope = stopper;
+    const stopWithRun = () => stopper.abort(run.signal.reason);
+    run.signal.addEventListener('abort', stopWithRun, { once: true });
+    const { signal } = stopper;
     const startedAt = now();
     scopeAsked = waiters.length > 0;
     log.add({ kind: 'sync.started', asked: scopeAsked });
@@ -421,11 +499,18 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       users = result.members.size;
       missed = { failedHomeservers, unresolvedUsers, syncFailed: false, networkUnreachable };
     } catch (error) {
+      run.signal.removeEventListener('abort', stopWithRun);
+      if (stopScope === stopper) stopScope = null;
       if (run !== controller) {
         for (const task of waiters) task.reject(error);
         return;
       }
       state = scopeSettled(state, null);
+      if (signal.aborted && !run.signal.aborted) {
+        // A step down stopped it: whichever tab reads next syncs for its waiters.
+        for (const task of waiters) handOn(task);
+        return;
+      }
       if (!signal.aborted) {
         lastError = asError(error);
         firstSyncPending = false;
@@ -443,6 +528,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       return;
     }
     const at = now();
+    run.signal.removeEventListener('abort', stopWithRun);
+    if (stopScope === stopper) stopScope = null;
     state = scopeSettled(state, at);
     lastError = null;
     firstSyncPending = false;
@@ -455,6 +542,20 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     for (const task of waiters) task.resolve();
     scheduleSync(SYNC_INTERVAL_MS);
     saved.save(false, null, true);
+  }
+
+  /** A task of a crawl a step down stopped, for whichever tab reads now; one another tab asked, it asks again. */
+  function handOn(task: Task) {
+    if (state.leading || shared === null) {
+      requests.enqueue(task);
+      pump();
+    } else if (task.remote) {
+      task.reject(new IndexerAbortedError());
+    } else if (state.started) {
+      forward(task);
+    } else {
+      task.reject(new IndexerAbortedError());
+    }
   }
 
   /** Tells the other tabs the scope sync settled: at `at`, or in an error when `null`. */
@@ -621,6 +722,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   function lead() {
     const next = led(state, now(), SYNC_INTERVAL_MS);
     state = next.state;
+    heard = null;
     if (state.seed !== null) log.add({ kind: 'leader', leading: true });
     toldBodies = null;
     const { seed } = state;
@@ -637,6 +739,13 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     const { seed } = state;
     if (!state.started || state.paused || state.leading) return;
     if (shared === null || seed === null) {
+      lead();
+      return;
+    }
+    // Still held from a step down whose work runs on: this tab reads again at once, never waiting for itself.
+    if (handingOver !== null) {
+      releaseLock = handingOver.release;
+      handingOver = null;
       lead();
       return;
     }
@@ -663,24 +772,66 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       });
   }
 
-  /** Stops crawling here; the lock goes once the running crawl settles. */
-  function stepDown() {
+  /**
+   * Stops crawling here: the scope sync and the fill stop, a request someone waits for runs on, and the lock goes once
+   * it and the saved index's work end, so another tab takes over within a request's time. A stop lets it go at once:
+   * nothing of a stopped run commits under the next one, so the next runtime of this tab never waits for it.
+   */
+  function stepDown(stopping = false) {
+    if (stopping && handingOver !== null) {
+      const { release } = handingOver;
+      handingOver = null;
+      release();
+    }
     if (!state.leading) return;
     state = steppedDown(state);
     if (state.seed !== null) log.add({ kind: 'leader', leading: false });
     cancelTimer?.();
     cancelTimer = null;
+    cancelReport?.();
+    cancelReport = null;
+    report(false);
     requests.dropRemote();
     if (shared !== null && state.started) for (const task of requests.takeOwn()) forward(task);
     // Only the crawling tab fetches; the next one fills what this one left, and says so.
     heardBodies = ownBodies();
     stopFill?.abort();
+    stopScope?.abort();
     const release = releaseLock;
     releaseLock = null;
     if (release === null) return;
-    const settled = busy();
-    if (settled === null) release();
-    else void settled.then(release);
+    const settled = stopping ? null : busy();
+    if (settled === null) {
+      release();
+      return;
+    }
+    const handOff = { release };
+    handingOver = handOff;
+    void settled.then(() => {
+      if (handingOver !== handOff) return;
+      handingOver = null;
+      release();
+    });
+  }
+
+  /** What the reading tab says of itself: it reads, how far, and what it did since its last report. */
+  function hear(message: Extract<CoordinationMessage, { type: 'reading' }>) {
+    if (state.leading) return;
+    const before = heard;
+    if (!message.reading) {
+      heard = null;
+    } else {
+      const samples = mergeSamples(before?.samples ?? [], message.samples, now());
+      heard = { progress: message.progress, samples, totals: message.totals };
+    }
+    const wasPending = firstSyncPending;
+    if (message.reading) firstSyncPending = message.firstSyncPending;
+    // Activity alone changes no status: the status changes only with who reads or how far.
+    const same =
+      (before === null) === (heard === null) &&
+      (before === null || heard === null || sameProgress(before.progress, heard.progress)) &&
+      wasPending === firstSyncPending;
+    if (!same) emitStatus();
   }
 
   function onMessage(message: CoordinationMessage) {
@@ -689,6 +840,12 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     switch (message.type) {
       case 'changed':
         noteChange(message.change);
+        return;
+      case 'hello':
+        if (state.leading && message.seed === seed) report(true);
+        return;
+      case 'reading':
+        if (message.seed === seed) hear(message);
         return;
       case 'leader':
         if (message.seed !== seed) return;
@@ -798,12 +955,23 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     return ensured.ensure(key, ENSURE_TTL_MS, () => Promise.all([visited, load()]).then(() => undefined));
   }
 
+  function activity(): Activity {
+    const at = now();
+    if (state.leading || shared === null) {
+      return { from: 'this', samples: denseSamples(meter.since(), at), totals: meter.totals() };
+    }
+    if (heard === null) return { from: null, samples: denseSamples([], at), totals: { ...NO_COUNTS } };
+    return { from: 'tab', samples: denseSamples(heard.samples, at), totals: { ...heard.totals } };
+  }
+
   function stop() {
     if (!state.started) return;
     state = stopRun(state);
     controller.abort();
     stopFill?.abort();
-    stepDown();
+    stepDown(true);
+    cancelReport?.();
+    cancelReport = null;
     unsubscribe?.();
     unsubscribe = null;
     shared = null;
@@ -831,12 +999,15 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       fillFailing = [];
       syncMissed = NOTHING_MISSED;
       shared = seed === null ? null : coordination;
+      heard = null;
       if (shared !== null) unsubscribe = shared.subscribe(onMessage);
       if (seed !== null) {
         readStoredAsOf(seed);
         readStoredUse(seed);
       }
       seekLead();
+      // The tab reading for this store, if any, answers with how far it got.
+      if (shared !== null && seed !== null && !state.leading) shared.post({ type: 'hello', seed });
       emitStatus();
     },
     stop,
@@ -906,12 +1077,14 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     },
     homeservers: () => crawler.homeservers(),
     missing: () => crawler.missing(),
+    activity,
     log: () => log.entries(),
     onLog: (listener) => log.subscribe(listener),
     diagnostics: (): RuntimeDiagnostics => ({
       at: now(),
       formats: { storeGeneration: STORE_GENERATION, savedFormat: INDEX_FILE_VERSION },
       status: statusJson(status()),
+      activity: activity(),
       homeservers: crawler.homeservers(),
       missing: crawler.missing(),
       log: log.entries(),

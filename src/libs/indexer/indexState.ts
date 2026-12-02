@@ -4,11 +4,12 @@ import type { RuntimeStatus } from './runtime.types';
  * The index in one word, for a person:
  * - `starting`: the first sync runs and has nothing to measure yet, as the seed's graph is not read;
  * - `reading`: a first sync of a store that knows no earlier one, a sync someone asked for, or a fill with files left,
- *   runs in this tab;
+ *   runs, in this tab or in the tab reading for it;
  * - `upToDate`: none of that runs, and the last sync missed nothing;
  * - `partial`: none of that runs, and the last sync missed users, homeservers or files;
  * - `offline`: the app says the device is offline, or the last sync reached no homeserver and no resolver;
- * - `paused`: this tab does not crawl, paused or with another tab crawling, or it is held;
+ * - `paused`: nothing reads on its own: the run is held, or this tab is paused or stopped. A tab another tab reads for
+ *   is not paused: it shows what that tab reads;
  * - `error`: the last sync, or the view, failed; the next sync tries again.
  *
  * A sync the interval brings around, or a session's first over a store already synced, runs quietly: what is shown
@@ -41,7 +42,7 @@ export function isReading(status: RuntimeStatus): boolean {
 
 export function indexState(status: RuntimeStatus, { online }: IndexStateInput): IndexState {
   if (!online) return 'offline';
-  if (status.state === 'stopped' || status.paused || status.held || !status.leading) return 'paused';
+  if (status.state === 'stopped' || status.paused || status.held) return 'paused';
   if (isReading(status)) {
     return status.firstSyncPending && status.progress.users.total <= 1 ? 'starting' : 'reading';
   }

@@ -634,33 +634,32 @@ describe('createIndexerRuntime changes', () => {
 });
 
 describe('createIndexerRuntime visibility', () => {
-  it('starts nothing while paused and catches up on resume', async () => {
+  it('stops its scope sync and starts nothing while paused, and catches up on resume', async () => {
     const w = world();
     const { runtime, state } = runtimeOf(w);
 
     runtime.start('alice');
     runtime.pause();
     await settle();
-    expect(scopeSyncs(state.reads)).toBe(1);
+    expect(scopeSyncs(state.reads)).toBe(0);
 
     const carol = runtime.ensureUser('carol');
     await w.time.advance(2 * INTERVAL);
-    expect(crawlOrder(state.reads)).toEqual(['scope']);
+    expect(crawlOrder(state.reads)).toEqual([]);
 
-    const mark = state.reads.length;
     runtime.resume();
     await settle();
     await carol;
-    expect(new Set(crawlOrder(state.reads.slice(mark)))).toEqual(new Set(['carol', 'scope']));
-    expect(scopeSyncs(state.reads)).toBe(2);
+    expect(new Set(crawlOrder(state.reads))).toEqual(new Set(['carol', 'scope']));
+    expect(scopeSyncs(state.reads)).toBe(1);
 
     // Synced just now: a resume waits out the rest of the interval.
     runtime.pause();
     runtime.resume();
     await settle();
-    expect(scopeSyncs(state.reads)).toBe(2);
+    expect(scopeSyncs(state.reads)).toBe(1);
     await w.time.advance(INTERVAL);
-    expect(scopeSyncs(state.reads)).toBe(3);
+    expect(scopeSyncs(state.reads)).toBe(2);
   });
 });
 

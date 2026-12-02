@@ -1,6 +1,7 @@
 // The library's entry point: what an app holds to run an index of any domain, and what a runner needs beside it. The
 // social domain is `./social`, and the older social tree `./social/legacy`.
 
+export { type Activity, ACTIVITY_SECONDS, type ActivityCounts, type ActivitySample } from './activity';
 export { browserApis, type BrowserCoordination, createBrowserCoordination } from './browserCoordination';
 export { createCrawler } from './crawler';
 export type { HomeserverFacts, MissingReason, MissingUser } from './crawler.facts';
@@ -31,6 +32,7 @@ export type {
   IndexerRuntime,
   IndexSealer,
   Progress,
+  Reader,
   RuntimeDiagnostics,
   RuntimeOptions,
   RuntimeState,

@@ -111,18 +111,21 @@ asked together run as one crawl. A fill runs when a tab starts to lead and as so
 files', stores records without their files, beside the crawls, and fetches what the store lists. A file that failed is
 tried again after the next crawl, one `absent` after a minute, doubling up to 30 min, and an `unusable` one never again.
 The scope sync repeats 60 s after the last one ends. A save writes this tab's delta after a scope sync (at most once per
-`saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold. Pause and a lost lock let the
-running work end and start nothing; `hold` runs only what someone waits for; stop aborts everything of the run.
+`saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold. Pause and a lost lock stop the scope
+sync and fill and hand the lock on once a request someone waits for ends, unless the tab reads again first; stop aborts
+all of the run and lets the lock go at once. `hold` runs only what someone waits for.
 
 The status tells work from what is missing. Work: `state` is `syncing` while a crawl or fill runs or is due,
 `firstSyncPending` until the first scope sync settles, `bodiesPending` while a fill runs or is due; each ends.
-`progress` says how far, `storage` what a limit keeps. Missing: a homeserver the last scope sync could not read
-(`failedHomeservers`), a user it could not resolve (`unresolvedUsers`), a homeserver whose files the last fill could not
-get (`bodiesFailing`), a last scope sync that threw (`syncFailed`) or reached no homeserver and no resolver
-(`networkUnreachable`). `whenSynced` resolves once the first scope sync and its fill were tried. An answer's `complete`
-is true only with no work ahead and nothing missing, staying false for good while a homeserver never answers or a key
-has no packet. A tab keeps what it learned this session of homeservers (`homeservers`), who it could not read and why
-(`missing`; `retry` reads them again) and its last 500 events (`log`); `diagnostics` is all of it as JSON.
+`progress` says how far, the reading tab's in the others, told once a second at most, `reader` who reads (`this` tab,
+another `tab`, `none` while the lock passes), `storage` what a limit keeps. Missing: a homeserver the last scope sync
+could not read (`failedHomeservers`), a user it could not resolve (`unresolvedUsers`), a homeserver whose files the last
+fill could not get (`bodiesFailing`), a last scope sync that threw (`syncFailed`) or reached no homeserver and no
+resolver (`networkUnreachable`). `whenSynced` resolves once the first scope sync and its fill were tried. An answer's
+`complete` is true only with no work ahead and nothing missing, staying false for good while a homeserver never answers
+or a key has no packet. A tab keeps what it learned this session of homeservers (`homeservers`), whom it could not read
+and why (`missing`; `retry` reads them again), its last 500 events (`log`) and the reading tab's requests, events, files
+and bytes per second over 5 min (`activity`); `diagnostics` is all of it as JSON.
 
 ## Public API
 
@@ -131,23 +134,21 @@ has no packet. A tab keeps what it learned this session of homeservers (`homeser
 - `createIndexerRuntime({ transport, store, domain, now, schedule?, coordination?, options? })`: `IndexerRuntime`
   with `start(seed | null)`, `stop`, `pause`, `resume`, `hold`, `refresh(users?)`, `retry(users)`, `ensureUser`,
   `ensureLeaf(leaf, kind?, at?)`, `backfill(author, group, pages, { force? })`, `setExcluded`, `onChange`, `status`,
-  `onStatus`, `homeservers`, `missing`, `log`, `onLog`, `diagnostics`; `indexState(status, { online })`, `isReading`,
-  `isFirstRead` (a first sync with no earlier one nor saved copy runs), `tagsMayGrow` (one does, or a fill is due).
+  `onStatus`, `homeservers`, `missing`, `activity`, `log`, `onLog`, `diagnostics`; `indexState(status, { online })`,
+  `isReading`, `isFirstRead` (a first sync with no earlier one nor saved copy runs), `tagsMayGrow` (or a fill is due).
 - `createIdbStore(name, options?)`, `createMemoryStore(options?)`: stores, given the domain's `groups` and `needsFile`;
   `storeName(prefix, account)`: an account's store name; `createBrowserCoordination(apis, name)`, `browserApis()`: tabs;
   `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256, off unless passed.
 - Errors: `IndexerError` and `InvalidIndexInputError`, `HomeserverUnreachableError` and its `StorageRefusedError`,
   `RateLimitedError`, `IndexerAbortedError`, `IndexerNotStartedError`, `IndexFileLockedError`, `IndexFileLockLostError`.
-- `deleteSavedIndex`: deletes the saved folder under the lock on `hot`. The types of all of these (`index.ts`). For
-  tools: `createCrawler`, `createSavedIndex`, `decodeIndexFile`, `folderOf`, `hotPath`, `STORE_GENERATION`,
-  `INDEX_FILE_VERSION`.
+- `deleteSavedIndex`: deletes the saved folder under the lock on `hot`. Types in `index.ts`. For tools: `createCrawler`,
+  `createSavedIndex`, `decodeIndexFile`, `folderOf`, `hotPath`, `STORE_GENERATION`, `INDEX_FILE_VERSION`.
 
 `@/libs/indexer/social`: `createSocialIndexer` (`SocialIndexer`: the runtime's calls except `ensureLeaf`, plus `view`,
 `request` for a nexus `/v1` request answered locally, rankings and post text search over the network included
 (`search.ts`), `ready`, `whenSynced`, `ensurePost`, `ensureProfile`, `ensureFile`, `stats`, `diagnostics`), the query
 errors `InvalidQueryError` and `UnavailableQueryError`, `SOCIAL_ACTIVITY`, `createSocialDomain`, `buildSocialView`,
 `postKnownAbsent` (a post proven gone), their types (`social/index.ts`), `SocialStats` with who one more hop adds.
-
 `@/libs/indexer/social/legacy`: `legacySocialTree` (pass as `legacyTree` to read the tree every account wrote
 before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
 
@@ -173,10 +174,10 @@ before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
 Options are fixed for a runtime; a change is a new runtime on the same store: more hops or days are read at its first
 sync, members past fewer hops leave at its end, and fewer days keep what is stored until the limit needs room.
 
-Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a resolved user looked up again after 6 h, 8 lookups
-at once, a refused one retried 3 times (8 s apart at most), a finished `ensure*` reused for 5 min, a visit unasked for a
-day ended, changes reported at most every 250 ms (a fill's once it ends, a load of `hot`'s at once in the tab that
-loaded it), a backfill at most every 30 s unless forced, its restore check reused for 30 s.
+Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a user looked up again after 6 h, 8 lookups at once, a
+refused one retried 3 times (8 s apart at most), a finished `ensure*` reused for 5 min, a visit unasked for a day ended,
+changes reported at most every 250 ms (a fill's once it ends, a `hot` load's at once where loaded), progress to other
+tabs every 1 s, a backfill at most every 30 s unless forced, its restore check reused for 30 s.
 
 ## Saved index
 
@@ -227,14 +228,13 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
 ## Known limits
 
 - A rebuild that writes the same author, kind, path and content at the mark's cursor passes the restore check.
-- A restore during an operation that passed its check commits under that check until the next one.
-- A restore that leaves the mark's author no event reads as unanswered until that author writes again.
+- A restore during an operation that passed its check commits under that check until the next one; one that leaves the
+  mark's author no event reads as unanswered until that author writes again.
 - An answer with no event cannot tell a complete stream from one cut short, so it proves nothing: a batch of users with
   no event in a group commits nothing, and each scope sync reads it again.
 - A page cut short reads as the end of a stream: a graph read again from the start after a restore can drop members
   until the next scope sync reads on.
-- After a restore, or a move to a homeserver that fails, the members reached only through the users there leave until
-  a read of their graphs succeeds.
+- After a restore, or a move to a failing homeserver, members reached only through its users leave until it is read.
 - A user with no stored homeserver whose lookup misses or fails links to no one and is asked again at the next
   operation, for good when the key publishes no packet. One with a stored homeserver keeps it.
 - A packet is as fresh as the relays serve it: until a newer one reaches them, a user who moved is read where they

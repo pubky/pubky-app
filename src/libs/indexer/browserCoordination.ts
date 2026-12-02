@@ -12,6 +12,8 @@ const MESSAGE_TYPES = new Set<string>(
     settled: true,
     synced: true,
     bodies: true,
+    hello: true,
+    reading: true,
   } satisfies Record<CoordinationMessage['type'], true>),
 );
 

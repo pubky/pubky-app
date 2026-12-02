@@ -6,7 +6,7 @@ import type { RuntimeStatus } from './runtime.types';
 const idle: RuntimeStatus = {
   state: 'idle',
   seed: 'alice',
-  leading: true,
+  reader: 'this',
   paused: false,
   held: false,
   progress: {
@@ -53,7 +53,15 @@ const CASES: Array<[name: string, patch: Partial<RuntimeStatus>, online: boolean
   ['the app says the device is offline, whatever runs', { ...first }, false, 'offline'],
   ['the last sync reached no homeserver and no resolver', { networkUnreachable: true }, true, 'offline'],
   ['paused by the user', { paused: true }, true, 'paused'],
-  ['another tab crawls', { leading: false, failedHomeservers: ['hs2'] }, true, 'paused'],
+  ['another tab crawls, idle: what it last read', { reader: 'tab', failedHomeservers: ['hs2'] }, true, 'partial'],
+  [
+    'another tab crawls, reading what someone asked for',
+    { reader: 'tab', progress: scope({ done: 2, total: 5 }, true) },
+    true,
+    'reading',
+  ],
+  ['the lock passes between tabs', { reader: 'none' }, true, 'upToDate'],
+  ['held by the user, in a tab another reads for', { reader: 'tab', held: true }, true, 'paused'],
   ['stopped', { state: 'stopped' }, true, 'paused'],
   [
     'a first sync before the seed’s graph is read',

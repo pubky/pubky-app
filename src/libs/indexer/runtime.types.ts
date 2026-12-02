@@ -1,3 +1,4 @@
+import type { Activity, ActivityCounts, ActivitySample } from './activity';
 import type { Schedule } from './concurrency';
 import type { HomeserverFacts, MissingUser } from './crawler.facts';
 import type {
@@ -90,7 +91,22 @@ export type CoordinationMessage =
       unresolvedUsers: string[];
     }
   /** What the crawling tab's stored records lack changed: files pending, and the homeservers failing with some. */
-  | { type: 'bodies'; seed: string; pending: boolean; failing: string[] };
+  | { type: 'bodies'; seed: string; pending: boolean; failing: string[] }
+  /** Asks the crawling tab of the seed for a whole `reading`, sent by a tab that starts without the lock. */
+  | { type: 'hello'; seed: string }
+  /**
+   * The crawling tab's progress and the seconds of activity since its last report, at most once a second while
+   * anything changes, every second kept in answer to `hello`; `reading` false once it stepped down.
+   */
+  | {
+      type: 'reading';
+      seed: string;
+      reading: boolean;
+      progress: Progress;
+      firstSyncPending: boolean;
+      samples: ActivitySample[];
+      totals: ActivityCounts;
+    };
 
 /** How runtimes in several tabs share one store: one crawls, the others listen. */
 export interface Coordination {
@@ -102,6 +118,12 @@ export interface Coordination {
 }
 
 export type RuntimeState = 'idle' | 'syncing' | 'stopped' | 'error';
+
+/**
+ * Who reads the store: `this` tab, holding the lock or running alone; another `tab` of this device, which told this one
+ * so; or `none`, while stopped or paused, or while the lock passes from one tab to another.
+ */
+export type Reader = 'this' | 'tab' | 'none';
 
 export interface SavedIndexStatus {
   /** Saved files by outcome (`FileOutcome`) since start; pending ones are read again after the next scope sync. */
@@ -134,12 +156,12 @@ export interface RuntimeStatus {
   /** `syncing` while this tab runs a crawl or a fill, or has one due, or its crawls wait for the saved index. */
   state: RuntimeState;
   seed: string | null;
-  /** This tab crawls: it holds the lock, or runs alone. */
-  leading: boolean;
+  reader: Reader;
   /** `pause()` was called and `resume()` not since. */
   paused: boolean;
   /** `hold(true)` was called and `hold(false)` not since: this tab reads only what someone waits for. */
   held: boolean;
+  /** This tab's progress, or the crawling tab's as it last told this one, once a second at most. */
   progress: Progress;
   /** This tab's last scope sync reached no homeserver and no resolver. */
   networkUnreachable: boolean;
@@ -209,6 +231,7 @@ export interface RuntimeDiagnostics {
   /** The store generation and the saved index's format version this build reads and writes. */
   formats: { storeGeneration: number; savedFormat: number };
   status: RuntimeStatusJson;
+  activity: Activity;
   homeservers: HomeserverFacts[];
   missing: MissingUser[];
   /** This tab's log, oldest first. */
@@ -287,6 +310,8 @@ export interface IndexerRuntime {
   homeservers(): HomeserverFacts[];
   /** The users of this tab's last scope sync nothing could be read of, with why. */
   missing(): MissingUser[];
+  /** The reading tab's requests, events, files and bytes per second, and since it started (`activity.ts`). */
+  activity(): Activity;
   /** This tab's events, oldest first, the last `LOG_CAPACITY` of them. */
   log(): LogEntry[];
   onLog(listener: (entry: LogEntry) => void): () => void;

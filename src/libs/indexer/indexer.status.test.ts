@@ -286,7 +286,7 @@ describe('runtime diagnostics', () => {
 
     const diagnostics = runtime.diagnostics();
     expect(JSON.parse(JSON.stringify(diagnostics))).toEqual(diagnostics);
-    expect(diagnostics.status).toMatchObject({ seed: 'alice', leading: true, lastError: null });
+    expect(diagnostics.status).toMatchObject({ seed: 'alice', reader: 'this', lastError: null });
     expect(diagnostics.formats).toEqual({ storeGeneration: expect.any(Number), savedFormat: expect.any(Number) });
     expect(diagnostics.homeservers.map(({ homeserver }) => homeserver)).toEqual(['hs1', 'hs2']);
     expect(diagnostics.missing.map(({ user }) => user).sort()).toEqual(['carol', 'ghost']);

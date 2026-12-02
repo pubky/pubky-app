@@ -1,3 +1,4 @@
+import type { Activity } from '../activity';
 import type { HomeserverFacts, MissingUser } from '../crawler.facts';
 import { DEFAULT_CRAWLER_OPTIONS, type LeafRequest } from '../crawler.types';
 import { atWindowCap, heldOf } from '../crawler.window';
@@ -194,6 +195,7 @@ export interface SocialIndexer {
   stats(): Promise<SocialStats>;
   homeservers(): HomeserverFacts[];
   missing(): MissingUser[];
+  activity(): Activity;
   log(): LogEntry[];
   onLog(listener: (entry: LogEntry) => void): () => void;
   /** Status, homeservers, missing users and log of this tab, with a summary of the stats; `stats` is `null` when they fail. */
@@ -970,6 +972,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     stats,
     homeservers: () => runtime.homeservers(),
     missing: () => runtime.missing(),
+    activity: () => runtime.activity(),
     log: () => runtime.log(),
     onLog: (listener) => runtime.onLog(listener),
     async diagnostics() {
