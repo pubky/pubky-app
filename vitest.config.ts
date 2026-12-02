@@ -54,6 +54,11 @@ export default defineConfig({
             'react/jsx-dev-runtime',
             'next/font/google',
           ],
+          // `lucide-react/dynamic` dynamically imports every icon; when Vite
+          // pre-bundles it alongside `lucide-react`, Rolldown splits all ~1,900
+          // icons into separate chunks and `deps/lucide-react.js` statically
+          // imports every one of them (~1,900 HTTP requests per test file).
+          exclude: ['lucide-react/dynamic', 'lucide-react/dynamic.js', 'lucide-react/dynamicIconImports'],
         },
         test: {
           name: 'vrt',
