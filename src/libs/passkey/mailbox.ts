@@ -59,23 +59,49 @@ export async function sealMailbox({
   return { channel: await mailboxChannel(salt), body: concat(gcmNonce, new Uint8Array(ciphertext)) };
 }
 
+/** Request timeout for posting the sealed iOS envelope to the HTTP relay. */
+export const PASSKEY_MAILBOX_TIMEOUT_MS = 10_000;
+
 /** Leaves the sealed envelope on the relay inbox, where Ring's extension fetches it. */
 export async function postMailbox({
   relay,
   channel,
   body,
   signal,
+  timeoutMs = PASSKEY_MAILBOX_TIMEOUT_MS,
 }: {
   relay: string;
   channel: string;
   body: Uint8Array<ArrayBuffer>;
   signal?: AbortSignal;
+  timeoutMs?: number;
 }): Promise<void> {
-  const response = await fetch(`${relay.replace(/\/+$/, '')}/${channel}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/octet-stream' },
-    body,
-    signal,
-  });
-  if (!response.ok) throw new Error(`Mailbox relay responded ${response.status}`);
+  if (signal?.aborted) {
+    throw signal.reason ?? new DOMException('Mailbox relay request was aborted', 'AbortError');
+  }
+  const controller = new AbortController();
+  let timedOut = false;
+  const onCallerAbort = () => controller.abort(signal?.reason);
+  signal?.addEventListener('abort', onCallerAbort, { once: true });
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  try {
+    const response = await fetch(`${relay.replace(/\/+$/, '')}/${channel}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body,
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error(`Mailbox relay responded ${response.status}`);
+  } catch (error) {
+    if (timedOut) {
+      throw new Error(`Mailbox relay request timed out after ${timeoutMs}ms`, { cause: error });
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onCallerAbort);
+  }
 }

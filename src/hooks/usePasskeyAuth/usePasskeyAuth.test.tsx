@@ -1,5 +1,10 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAuthApprovalMismatchError, createCanceledError } from '@/libs/error/auth-flow-canceled';
+import { NetworkErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
+import { ErrorService } from '@/libs/error/error.types';
+import { Logger } from '@/libs/logger/logger';
 import { PasskeyCeremonyError, type PasskeyClientCapabilities } from '@/libs/passkey/passkey';
 import { toast } from '@/molecules/Toaster/toast';
 import { mockRingSession } from '@/test-utils/pubky';
@@ -7,6 +12,7 @@ import { PASSKEY_APPROVAL_GRACE_MS, usePasskeyAuth } from './usePasskeyAuth';
 
 const mockGetPasskeyAuthUrl = vi.fn();
 const mockInitializeAuthenticatedSession = vi.fn();
+const mockRetainUnusedSession = vi.fn();
 const mockPrepare = vi.fn();
 const mockGetAssertion = vi.fn();
 const mockIsIos = vi.fn(() => false);
@@ -20,6 +26,7 @@ vi.mock('@/controllers/auth/auth', () => ({
   AuthController: {
     getPasskeyAuthUrl: (...args: unknown[]) => mockGetPasskeyAuthUrl(...args),
     initializeAuthenticatedSession: (...args: unknown[]) => mockInitializeAuthenticatedSession(...args),
+    retainUnusedSession: (...args: unknown[]) => mockRetainUnusedSession(...args),
   },
 }));
 vi.mock('@/libs/passkey/passkey', async () => {
@@ -51,13 +58,16 @@ const startFlow = (
 describe('usePasskeyAuth', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockIsIos.mockReturnValue(false);
     mockIsSupported.mockReturnValue(true);
     mockReadCapabilities.mockResolvedValue({});
     mockPrepare.mockResolvedValue({ options: {}, envelope: new Uint8Array() });
     mockInitializeAuthenticatedSession.mockResolvedValue(undefined);
+    mockRetainUnusedSession.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -75,6 +85,7 @@ describe('usePasskeyAuth', () => {
       authorizationUrl: 'pubkyauth://signin_grant?cid=demo.example',
       relay: 'https://relay.example.com/inbox',
       capabilities: {},
+      signal: expect.any(AbortSignal),
     });
     expect(mockInitializeAuthenticatedSession).toHaveBeenCalledWith({ session });
     expect(result.current.isPending).toBe(false);
@@ -104,9 +115,11 @@ describe('usePasskeyAuth', () => {
     await waitFor(() => expect(result.current.isSupported).toBe(false));
   });
 
-  it('refuses a session approved by a different pubky and offers the deep link', async () => {
-    const { cancelAuthFlow } = startFlow(mockRingSession(['/pub/pubky.app/:rw'], 'attacker-pubky'));
-    mockGetAssertion.mockResolvedValue({ pubky: PUBKY, credentialId: 'abc' });
+  it('refuses a session approved by a different pubky, retains it, logs without personal data, and offers the deep link', async () => {
+    const attackerPubky = 'attacker-pubky';
+    const { cancelAuthFlow, session } = startFlow(mockRingSession(['/pub/pubky.app/:rw'], attackerPubky));
+    mockGetAssertion.mockResolvedValue({ pubky: PUBKY, credentialId: 'cred-id-123' });
+    const warnSpy = vi.spyOn(Logger, 'warn').mockImplementation(() => undefined);
     const onAttemptSettled = vi.fn();
     const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
 
@@ -114,8 +127,14 @@ describe('usePasskeyAuth', () => {
 
     await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('passkey-failed'));
     expect(mockInitializeAuthenticatedSession).not.toHaveBeenCalled();
+    expect(mockRetainUnusedSession).toHaveBeenCalledExactlyOnceWith({ session });
     expect(cancelAuthFlow).toHaveBeenCalled();
     expect(toast).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledOnce();
+    const logged = JSON.stringify(warnSpy.mock.calls);
+    expect(logged).not.toContain(PUBKY);
+    expect(logged).not.toContain(attackerPubky);
+    expect(logged).not.toContain('cred-id-123');
   });
 
   it.each([
@@ -219,4 +238,233 @@ describe('usePasskeyAuth', () => {
     expect(mockInitializeAuthenticatedSession).toHaveBeenCalledWith({ session });
     mockIsIos.mockReturnValue(false);
   });
+
+  it('settles as passkey-failed on fast iOS cancellation during the second tap instead of looping', async () => {
+    mockIsIos.mockReturnValue(true);
+    const { cancelAuthFlow } = startFlow();
+    mockGetAssertion
+      .mockRejectedValueOnce(new PasskeyCeremonyError('cancelled', 'NotAllowedError'))
+      .mockRejectedValueOnce(new PasskeyCeremonyError('cancelled', 'NotAllowedError'));
+    const onAttemptSettled = vi.fn();
+    const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+    act(() => result.current.startPasskeyAuth());
+    await waitFor(() => expect(result.current.needsTap).toBe(true));
+
+    act(() => result.current.continuePasskeyAuth());
+
+    await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('passkey-failed'));
+    expect(result.current.needsTap).toBe(false);
+    expect(result.current.isPending).toBe(false);
+    expect(cancelAuthFlow).toHaveBeenCalledOnce();
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('ignores rapid double-taps on startPasskeyAuth before re-render', async () => {
+    let resolveFlow!: (value: {
+      authorizationUrl: string;
+      awaitApproval: Promise<unknown>;
+      cancelAuthFlow: () => void;
+    }) => void;
+    mockGetPasskeyAuthUrl.mockReturnValue(
+      new Promise((resolve) => {
+        resolveFlow = resolve;
+      }),
+    );
+    const session = mockRingSession(['/pub/pubky.app/:rw'], PUBKY);
+    mockGetAssertion.mockResolvedValue({ pubky: PUBKY, credentialId: 'abc' });
+    const onAttemptSettled = vi.fn();
+    const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+    act(() => {
+      result.current.startPasskeyAuth();
+      result.current.startPasskeyAuth();
+    });
+
+    expect(mockGetPasskeyAuthUrl).toHaveBeenCalledTimes(1);
+    resolveFlow({
+      authorizationUrl: 'pubkyauth://signin_grant?cid=demo.example',
+      awaitApproval: Promise.resolve(session),
+      cancelAuthFlow: vi.fn(),
+    });
+    await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('session'));
+    expect(mockPrepare).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores rapid double-taps on continuePasskeyAuth before re-render', async () => {
+    mockIsIos.mockReturnValue(true);
+    const { session } = startFlow();
+    let resolveSecond!: (value: { pubky: string; credentialId: string }) => void;
+    mockGetAssertion
+      .mockRejectedValueOnce(new PasskeyCeremonyError('cancelled', 'NotAllowedError'))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+    const onAttemptSettled = vi.fn();
+    const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+    act(() => result.current.startPasskeyAuth());
+    await waitFor(() => expect(result.current.needsTap).toBe(true));
+
+    act(() => {
+      result.current.continuePasskeyAuth();
+      result.current.continuePasskeyAuth();
+    });
+
+    expect(mockGetAssertion).toHaveBeenCalledTimes(2);
+    resolveSecond({ pubky: PUBKY, credentialId: 'abc' });
+    await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('session'));
+    expect(mockInitializeAuthenticatedSession).toHaveBeenCalledWith({ session });
+  });
+
+  it('cancels the flow and skips prepare and credentials.get on unmount during getPasskeyAuthUrl', async () => {
+    const cancelAuthFlow = vi.fn();
+    let resolveFlow!: (value: {
+      authorizationUrl: string;
+      awaitApproval: Promise<unknown>;
+      cancelAuthFlow: () => void;
+    }) => void;
+    mockGetPasskeyAuthUrl.mockReturnValue(
+      new Promise((resolve) => {
+        resolveFlow = resolve;
+      }),
+    );
+    const onAttemptSettled = vi.fn();
+    const { result, unmount } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+    act(() => result.current.startPasskeyAuth());
+    unmount();
+
+    resolveFlow({
+      authorizationUrl: 'pubkyauth://signin_grant?cid=demo.example',
+      awaitApproval: new Promise(() => undefined),
+      cancelAuthFlow,
+    });
+    await waitFor(() => expect(cancelAuthFlow).toHaveBeenCalledOnce());
+    expect(mockPrepare).not.toHaveBeenCalled();
+    expect(mockGetAssertion).not.toHaveBeenCalled();
+    expect(onAttemptSettled).not.toHaveBeenCalled();
+  });
+
+  it('aborts preparePasskeyRequest, cancels the flow, and skips credentials.get on unmount', async () => {
+    const { cancelAuthFlow } = startFlow();
+    let passedSignal: AbortSignal | undefined;
+    let rejectPrepare!: (error: unknown) => void;
+    mockPrepare.mockImplementation(
+      ({ signal }: { signal?: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          passedSignal = signal;
+          rejectPrepare = reject;
+        }),
+    );
+    const errorSpy = vi.spyOn(Logger, 'error').mockImplementation(() => undefined);
+    const onAttemptSettled = vi.fn();
+    const { result, unmount } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+    act(() => result.current.startPasskeyAuth());
+    await waitFor(() => expect(mockPrepare).toHaveBeenCalledOnce());
+    expect(passedSignal?.aborted).toBe(false);
+
+    unmount();
+
+    expect(passedSignal?.aborted).toBe(true);
+    rejectPrepare(new PasskeyCeremonyError('mailbox', 'aborted'));
+    await waitFor(() => expect(cancelAuthFlow).toHaveBeenCalledOnce());
+    expect(mockGetAssertion).not.toHaveBeenCalled();
+    expect(onAttemptSettled).not.toHaveBeenCalled();
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('logs unexpected start failures without double-logging AppError', async () => {
+    const errorSpy = vi.spyOn(Logger, 'error').mockImplementation(() => undefined);
+    const onAttemptSettled = vi.fn();
+    const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+    mockGetPasskeyAuthUrl.mockRejectedValueOnce(new Error('unexpected failure'));
+    act(() => result.current.startPasskeyAuth());
+    await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('failed'));
+    expect(errorSpy).toHaveBeenCalledOnce();
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({ variant: 'error', description: 'Could not start passkey sign-in. Try again.' }),
+    );
+
+    errorSpy.mockClear();
+    onAttemptSettled.mockClear();
+    mockGetPasskeyAuthUrl.mockRejectedValueOnce(
+      Err.network(NetworkErrorCode.CONNECTION_FAILED, 'offline', {
+        service: ErrorService.Homeserver,
+        operation: 'startGrantFlow',
+      }),
+    );
+    // Err.* logs on construction; clear that before running the hook's catch path.
+    errorSpy.mockClear();
+    act(() => result.current.startPasskeyAuth());
+    await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('failed'));
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it('settles quietly as superseded on AuthFlowCanceled', async () => {
+    startFlow(undefined, Promise.reject(createCanceledError()));
+    mockGetAssertion.mockResolvedValue({ pubky: PUBKY, credentialId: 'abc' });
+    const onAttemptSettled = vi.fn();
+    const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+    act(() => result.current.startPasskeyAuth());
+
+    await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('superseded'));
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('shows the approval mismatch toast without logging an error', async () => {
+    startFlow(undefined, Promise.reject(createAuthApprovalMismatchError('identity')));
+    mockGetAssertion.mockResolvedValue({ pubky: PUBKY, credentialId: 'abc' });
+    const errorSpy = vi.spyOn(Logger, 'error').mockImplementation(() => undefined);
+    const onAttemptSettled = vi.fn();
+    const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+    act(() => result.current.startPasskeyAuth());
+
+    await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('failed'));
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variant: 'error',
+        description: 'Approve with the account you are signed in with.',
+      }),
+    );
+  });
+
+  it.each(['cancelled', 'failed'] as const)(
+    'never adopts a session if a grant arrives after a %s passkey ceremony',
+    async (reason) => {
+      let resolveApproval!: (session: ReturnType<typeof mockRingSession>) => void;
+      const awaitApproval = new Promise<ReturnType<typeof mockRingSession>>((resolve) => {
+        resolveApproval = resolve;
+      });
+      const { cancelAuthFlow } = startFlow(undefined, awaitApproval);
+      mockGetAssertion.mockRejectedValueOnce(new PasskeyCeremonyError(reason, `Passkey ${reason}`));
+      const onAttemptSettled = vi.fn();
+      const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+      act(() => result.current.startPasskeyAuth());
+
+      await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('passkey-failed'));
+      expect(cancelAuthFlow).toHaveBeenCalledOnce();
+      expect(result.current.isPending).toBe(false);
+      expect(mockInitializeAuthenticatedSession).not.toHaveBeenCalled();
+
+      // Simulate a grant still arriving on the relay after Ring cancelled or refused.
+      resolveApproval(mockRingSession(['/pub/pubky.app/:rw'], PUBKY));
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(mockInitializeAuthenticatedSession).not.toHaveBeenCalled();
+      expect(onAttemptSettled).toHaveBeenCalledTimes(1);
+    },
+  );
 });

@@ -454,6 +454,43 @@ describe('grant-only session lifecycle', () => {
       name: 'AuthFlowCanceled',
     });
   });
+  it('defers passkey adoption and retains an unadopted session when refused by the hook', async () => {
+    const flow = startFlow();
+    const result = await AuthController.getPasskeyAuthUrl();
+    expect(AuthApplication.startGrantFlow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        purpose: 'signin',
+        capabilities: getHomeserverCapabilities(),
+        fresh: true,
+        passkey: true,
+      }),
+    );
+    const session = grantSession();
+    flow.approval.resolve(session);
+    await expect(result.awaitApproval).resolves.toBe(session);
+    expect(AuthApplication.saveSession).not.toHaveBeenCalled();
+
+    await AuthController.retainUnusedSession({ session });
+
+    expect(AuthApplication.retainUnusedSession).toHaveBeenCalledExactlyOnceWith(session);
+    await expect(AuthController.initializeAuthenticatedSession({ session })).rejects.toMatchObject({
+      name: 'AuthFlowCanceled',
+    });
+  });
+  it('never adopts a passkey grant that arrives after the flow is canceled', async () => {
+    const flow = startFlow();
+    const result = await AuthController.getPasskeyAuthUrl();
+    result.cancelAuthFlow();
+    const lateSession = grantSession(undefined, OTHER_PUBKY);
+    flow.approval.resolve(lateSession);
+    await expect(result.awaitApproval).rejects.toMatchObject({ name: 'AuthFlowCanceled' });
+    expect(AuthApplication.saveSession).not.toHaveBeenCalled();
+    expect(AuthApplication.retainUnusedSession).toHaveBeenCalledExactlyOnceWith(lateSession);
+    expect(useAuthStore.getState().session).toBe(narrowGrant);
+    await expect(AuthController.initializeAuthenticatedSession({ session: lateSession })).rejects.toMatchObject({
+      name: 'AuthFlowCanceled',
+    });
+  });
   it('does not adopt an approved Passport session superseded by a newer Ring request', async () => {
     const flow = startFlow();
     const result = await AuthController.getPassportAuthUrl({ xCallback: { xSource: 'Pubky' } });

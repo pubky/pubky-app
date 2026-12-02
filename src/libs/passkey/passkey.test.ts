@@ -3,7 +3,14 @@ import { isIosDevice } from '@/libs/pwa/platform';
 import vectors from './__fixtures__/vectors.json';
 import { getAppleAppSiteAssociation, getPasskeyAssetLinks } from './association';
 import { base64UrlDecode, base64UrlEncode, encodeEnvelope } from './envelope';
-import { mailboxChannel, mailboxKeyBytes, prfSalt, sealMailbox } from './mailbox';
+import {
+  mailboxChannel,
+  mailboxKeyBytes,
+  PASSKEY_MAILBOX_TIMEOUT_MS,
+  postMailbox,
+  prfSalt,
+  sealMailbox,
+} from './mailbox';
 import {
   buildPasskeyRequest,
   getPasskeyAssertion,
@@ -60,6 +67,125 @@ describe('passkey mailbox', () => {
     });
     expect(sealed.channel).toBe(vectors.mailbox.channel);
     expect(hex(sealed.body)).toBe(vectors.mailbox.bodyHex);
+  });
+
+  it('posts the sealed body to the relay and strips trailing slashes', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const body = new Uint8Array([1, 2, 3]);
+
+    try {
+      await postMailbox({ relay: 'https://relay.example.com/inbox///', channel: 'chan-1', body });
+      expect(fetchMock).toHaveBeenCalledWith(
+        'https://relay.example.com/inbox/chan-1',
+        expect.objectContaining({
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body,
+          signal: expect.any(AbortSignal),
+        }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('throws on non-ok relay responses', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
+    try {
+      await expect(
+        postMailbox({ relay: 'https://relay.example.com/inbox', channel: 'chan-1', body: new Uint8Array([1]) }),
+      ).rejects.toThrow('Mailbox relay responded 503');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('aborts without calling fetch when the caller signal is already aborted', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const controller = new AbortController();
+    controller.abort();
+
+    try {
+      await expect(
+        postMailbox({
+          relay: 'https://relay.example.com/inbox',
+          channel: 'chan-1',
+          body: new Uint8Array([1]),
+          signal: controller.signal,
+        }),
+      ).rejects.toThrow();
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('aborts an in-flight relay fetch when the caller signal aborts', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener(
+              'abort',
+              () => reject(new DOMException('The operation was aborted.', 'AbortError')),
+              { once: true },
+            );
+          }),
+      ),
+    );
+    const controller = new AbortController();
+
+    try {
+      const promise = postMailbox({
+        relay: 'https://relay.example.com/inbox',
+        channel: 'chan-1',
+        body: new Uint8Array([1]),
+        signal: controller.signal,
+      });
+      controller.abort();
+      await expect(promise).rejects.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('times out a stalled relay fetch', async () => {
+    vi.useFakeTimers();
+    let passedSignal: AbortSignal | undefined;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            passedSignal = init?.signal ?? undefined;
+            init?.signal?.addEventListener(
+              'abort',
+              () => reject(new DOMException('The operation was aborted.', 'AbortError')),
+              { once: true },
+            );
+          }),
+      ),
+    );
+
+    try {
+      const promise = postMailbox({
+        relay: 'https://relay.example.com/inbox',
+        channel: 'chan-1',
+        body: new Uint8Array([1]),
+      });
+      const expectation = expect(promise).rejects.toThrow(
+        `Mailbox relay request timed out after ${PASSKEY_MAILBOX_TIMEOUT_MS}ms`,
+      );
+      await vi.advanceTimersByTimeAsync(PASSKEY_MAILBOX_TIMEOUT_MS);
+      await expectation;
+      expect(passedSignal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 });
 
@@ -214,6 +340,21 @@ describe('getPasskeyAssertion', () => {
     await expect(getPasskeyAssertion(request)).rejects.toMatchObject({ reason: 'cancelled' });
   });
 
+  it.each([
+    ['cross-realm NotAllowedError', { name: 'NotAllowedError', message: 'User cancelled' }, 'cancelled'],
+    ['cross-realm AbortError', { name: 'AbortError', message: 'Aborted' }, 'cancelled'],
+    ['cross-realm SecurityError', { name: 'SecurityError', message: 'Invalid domain' }, 'failed'],
+  ])('classifies %s without relying on same-realm DOMException instanceof', async (_label, thrown, expectedReason) => {
+    mockGet(async () => {
+      throw thrown;
+    });
+    const request = await buildPasskeyRequest({ authorizationUrl: 'pubkyauth://x', rpId: RP_ID, route: 'challenge' });
+    await expect(getPasskeyAssertion(request)).rejects.toMatchObject({
+      reason: expectedReason,
+      message: thrown.message,
+    });
+  });
+
   it('refuses an assertion without a userHandle', async () => {
     mockGet(async () => ({ rawId: new ArrayBuffer(1), response: { userHandle: null } }));
     const request = await buildPasskeyRequest({ authorizationUrl: 'pubkyauth://x', rpId: RP_ID, route: 'challenge' });
@@ -320,6 +461,26 @@ describe('preparePasskeyRequest', () => {
         capabilities: { passkeyPlatformAuthenticator: false, userVerifyingPlatformAuthenticator: false },
       }),
     ).rejects.toMatchObject({ reason: 'unsupported' });
+  });
+
+  it('wraps relay failures as a mailbox PasskeyCeremonyError and forwards signal', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 502 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const controller = new AbortController();
+
+    try {
+      await expect(
+        preparePasskeyRequest({
+          authorizationUrl: 'pubkyauth://x',
+          relay: 'https://relay.example.com/inbox',
+          route: 'mailbox',
+          signal: controller.signal,
+        }),
+      ).rejects.toMatchObject({ reason: 'mailbox' });
+      expect(fetchMock).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

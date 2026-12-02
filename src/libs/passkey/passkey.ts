@@ -211,23 +211,39 @@ export async function preparePasskeyRequest({
   return request;
 }
 
+const getErrorName = (error: unknown): string => {
+  if (typeof error === 'object' && error !== null && 'name' in error && typeof error.name === 'string') {
+    return error.name;
+  }
+  return '';
+};
+
+const getErrorMessage = (error: unknown): string => {
+  if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
+    return error.message;
+  }
+  return 'Passkey request failed';
+};
+
 /**
  * Runs the WebAuthn ceremony that hands the Pubky grant request to Ring. Ring posts the signed
  * approval to the relay before it returns, so the caller's `awaitApproval` delivers the session.
  * The assertion itself is not a credential: callers only use its userHandle to check that the
  * approving pubky is the one the user picked in the OS sheet.
  *
- * `navigator.credentials.get` is called synchronously, so a click handler keeps its user activation.
+ * `navigator.credentials.get` is called before this function's first `await`, so a click handler
+ * that already holds a prepared `PasskeyRequest` (such as an iOS second-tap retry) keeps its user
+ * activation; callers that perform async setup beforehand may lose transient activation on Safari.
  */
 export async function getPasskeyAssertion(request: PasskeyRequest): Promise<PasskeyAssertion> {
   let credential: Credential | null;
   try {
     credential = await navigator.credentials.get(request.options);
   } catch (error) {
-    const name = error instanceof DOMException ? error.name : '';
+    const name = getErrorName(error);
     throw new PasskeyCeremonyError(
       name === 'NotAllowedError' || name === 'AbortError' ? 'cancelled' : 'failed',
-      error instanceof Error ? error.message : 'Passkey request failed',
+      getErrorMessage(error),
       error,
     );
   }
