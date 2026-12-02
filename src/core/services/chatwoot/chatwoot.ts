@@ -1,9 +1,9 @@
 import { Env } from '@/libs/env/env';
-import { ValidationErrorCode } from '@/libs/error/error.codes';
+import { ServerErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { httpResponseToError, safeFetch } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
-import { HttpMethod, JSON_HEADERS } from '@/libs/http/http.types';
+import { HttpMethod, HttpStatusCode, JSON_HEADERS } from '@/libs/http/http.types';
 import { parseResponseOrThrow } from '@/libs/http/response.utils';
 import { chatwootApi } from './chatwoot.api';
 import type {
@@ -78,6 +78,45 @@ export class ChatwootService {
   }
 
   /**
+   * Send one Chatwoot request without following redirects.
+   *
+   * Chatwoot answers its API with JSON, never a redirect. Following one would send the
+   * `api_access_token` header to the redirect target and could end on a 2xx page that is not
+   * the API, so a redirect is a failure. Any answer below 400 that is not a success (a 3xx, or
+   * the opaque answer fetch gives for a redirect) becomes a 502, so the API route answers 5xx;
+   * a 4xx or 5xx keeps its own mapping.
+   *
+   * @param url - Chatwoot API URL
+   * @param init - Request options; `redirect` is always `manual`
+   * @param operation - Operation name for error context
+   * @returns The successful response
+   * @throws AppError if the request fails or Chatwoot does not answer with a success
+   */
+  private static async request(url: string, init: Omit<RequestInit, 'redirect'>, operation: string): Promise<Response> {
+    const response = await safeFetch(url, { ...init, redirect: 'manual' }, ErrorService.Chatwoot, operation);
+
+    if (response.ok) {
+      return response;
+    }
+
+    if (response.status < HttpStatusCode.BAD_REQUEST) {
+      void response.body?.cancel().catch(() => {});
+      throw Err.server(ServerErrorCode.BAD_GATEWAY, 'Support desk answered with an unexpected status', {
+        service: ErrorService.Chatwoot,
+        operation,
+        context: {
+          endpoint: url,
+          statusCode: HttpStatusCode.BAD_GATEWAY,
+          upstreamStatus: response.status,
+          responseType: response.type,
+        },
+      });
+    }
+
+    throw httpResponseToError(response, ErrorService.Chatwoot, operation, url);
+  }
+
+  /**
    * Create or find existing contact in Chatwoot
    *
    * Searches for an existing contact by email. If found, returns it.
@@ -94,16 +133,11 @@ export class ChatwootService {
 
     // Search for existing contact
     const searchUrl = chatwootApi.searchContact(config.accountId, email);
-    const searchResponse = await safeFetch(
+    const searchResponse = await this.request(
       searchUrl,
       { method: HttpMethod.GET, headers: config.headers },
-      ErrorService.Chatwoot,
       'searchContact',
     );
-
-    if (!searchResponse.ok) {
-      throw httpResponseToError(searchResponse, ErrorService.Chatwoot, 'searchContact', searchUrl);
-    }
 
     const searchData = await parseResponseOrThrow<TChatwootContactSearchResponse>(
       searchResponse,
@@ -122,7 +156,7 @@ export class ChatwootService {
 
     // Create new contact if not found
     const createUrl = chatwootApi.createContact(config.accountId);
-    const createResponse = await safeFetch(
+    const createResponse = await this.request(
       createUrl,
       {
         method: HttpMethod.POST,
@@ -133,13 +167,8 @@ export class ChatwootService {
           email,
         }),
       },
-      ErrorService.Chatwoot,
       'createContact',
     );
-
-    if (!createResponse.ok) {
-      throw httpResponseToError(createResponse, ErrorService.Chatwoot, 'createContact', createUrl);
-    }
 
     const createData = await parseResponseOrThrow<TChatwootCreateContactResponse>(
       createResponse,
@@ -171,7 +200,7 @@ export class ChatwootService {
     const config = this.getBaseConfig();
 
     const url = chatwootApi.createConversation(config.accountId);
-    const response = await safeFetch(
+    await this.request(
       url,
       {
         method: HttpMethod.POST,
@@ -183,12 +212,7 @@ export class ChatwootService {
           message: { content, message_type: 'incoming' },
         }),
       },
-      ErrorService.Chatwoot,
       'createConversation',
     );
-
-    if (!response.ok) {
-      throw httpResponseToError(response, ErrorService.Chatwoot, 'createConversation', url);
-    }
   }
 }

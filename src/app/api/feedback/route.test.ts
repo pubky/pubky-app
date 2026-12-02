@@ -1,11 +1,12 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FEEDBACK_MAX_CHARACTER_LENGTH } from '@/config/posts';
 import { FeedbackController } from '@/controllers/feedback/feedback';
 import { ServerErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import type { Pubky } from '@/models/models.types';
+import { buildChatwootEmail } from '@/services/chatwoot/chatwoot.utils';
 import { GET, OPTIONS, POST } from './route';
 
 const testData = {
@@ -219,6 +220,37 @@ describe('API Route: /api/feedback', () => {
 
       expect(response.status).toBe(400);
       expect(data.error).toBe(`Comment must be no more than ${FEEDBACK_MAX_CHARACTER_LENGTH} characters`);
+    });
+  });
+
+  describe('POST through the support desk', () => {
+    const fetchMock = vi.fn<typeof fetch>();
+
+    beforeEach(() => {
+      vi.mocked(FeedbackController.submit).mockRestore();
+      fetchMock.mockReset();
+      vi.stubGlobal('fetch', fetchMock);
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('answers 502 when the desk redirects, and opens no conversation', async () => {
+      const email = buildChatwootEmail(testData.userPubky);
+      const contact = { id: 456, email, name: testData.userName, contact_inboxes: [{ source_id: 'source-123' }] };
+      fetchMock
+        .mockResolvedValueOnce(Response.json({ payload: [contact] }))
+        .mockResolvedValueOnce(
+          new Response(null, { status: 302, headers: { location: 'https://login.example.com/' } }),
+        );
+
+      const response = await POST(
+        createPostRequest({ pubky: testData.userPubky, comment: testData.comment, name: testData.userName }),
+      );
+
+      expect(response.status).toBe(502);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
     });
   });
 

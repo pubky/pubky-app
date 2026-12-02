@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ServerErrorCode } from '@/libs/error/error.codes';
 import { mockResponse } from '@/test-utils/dom';
 import { asOpaque } from '@/test-utils/type-assertions';
 import type {
@@ -246,6 +247,85 @@ describe('ChatwootService', () => {
       asOpaque<{ SUPPORT_API_ACCESS_TOKEN: string }>(mockEnv.Env).SUPPORT_API_ACCESS_TOKEN =
         originalValues.SUPPORT_API_ACCESS_TOKEN!;
       asOpaque<{ SUPPORT_ACCOUNT_ID: string }>(mockEnv.Env).SUPPORT_ACCOUNT_ID = originalValues.SUPPORT_ACCOUNT_ID!;
+    });
+  });
+
+  describe('redirects', () => {
+    const redirectResponse = () =>
+      new Response(null, { status: 302, headers: { location: 'https://login.example.com/sign-in' } });
+    const badGateway = (operation: string, upstreamStatus: number) => ({
+      code: ServerErrorCode.BAD_GATEWAY,
+      operation,
+      context: expect.objectContaining({ statusCode: 502, upstreamStatus }),
+    });
+
+    it('never follows a redirect', async () => {
+      const searchResponse: TChatwootContactSearchResponse = { payload: [] };
+      const createResponse: TChatwootCreateContactResponse = { payload: { contact: createMockContact() } };
+
+      (global.fetch as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce(createMockResponse(true, searchResponse))
+        .mockResolvedValueOnce(createMockResponse(true, createResponse))
+        .mockResolvedValueOnce(createMockResponse(true));
+
+      await ChatwootService.createOrFindContact(testData.email, testData.userName, testData.inboxId);
+      await ChatwootService.createConversation(testData.sourceId, testData.contactId, testData.inboxId, 'Test content');
+
+      expect(global.fetch).toHaveBeenCalledTimes(3);
+      for (const [, init] of (global.fetch as ReturnType<typeof vi.fn>).mock.calls) {
+        expect(init).toMatchObject({ redirect: 'manual' });
+      }
+    });
+
+    it('fails with a 502 when contact search redirects, without creating a contact', async () => {
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(redirectResponse());
+
+      await expect(
+        ChatwootService.createOrFindContact(testData.email, testData.userName, testData.inboxId),
+      ).rejects.toMatchObject(badGateway('searchContact', 302));
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails with a 502 when contact creation redirects', async () => {
+      const searchResponse: TChatwootContactSearchResponse = { payload: [] };
+
+      (global.fetch as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce(createMockResponse(true, searchResponse))
+        .mockResolvedValueOnce(redirectResponse());
+
+      await expect(
+        ChatwootService.createOrFindContact(testData.email, testData.userName, testData.inboxId),
+      ).rejects.toMatchObject(badGateway('createContact', 302));
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('fails with a 502 when conversation creation redirects', async () => {
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(redirectResponse());
+
+      await expect(
+        ChatwootService.createConversation(testData.sourceId, testData.contactId, testData.inboxId, 'Test content'),
+      ).rejects.toMatchObject(badGateway('createConversation', 302));
+    });
+
+    it('fails with a 502 on the opaque answer a browser fetch gives for a redirect', async () => {
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+        mockResponse({ ok: false, status: 0, statusText: '', type: 'opaqueredirect', body: null }),
+      );
+
+      await expect(
+        ChatwootService.createOrFindContact(testData.email, testData.userName, testData.inboxId),
+      ).rejects.toMatchObject(badGateway('searchContact', 0));
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the upstream status for a 4xx answer', async () => {
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+        createMockResponse(false, null, 401, 'Unauthorized'),
+      );
+
+      await expect(
+        ChatwootService.createOrFindContact(testData.email, testData.userName, testData.inboxId),
+      ).rejects.toMatchObject({ context: expect.objectContaining({ statusCode: 401 }) });
     });
   });
 });
