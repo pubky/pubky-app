@@ -63,10 +63,10 @@ describe('local index: indexer stats', () => {
     goToSettingsPage();
     openSettingsSection('network');
     cy.location('pathname').should('eq', '/settings/network');
-    cy.contains('h2', 'Indexer stats').should('be.visible');
+    cy.contains('h2', 'Overview').should('be.visible');
 
-    // The viewer, the two they follow, and Carol whom Alice follows; Olga is followed by nobody
-    figure('people').should('have.text', '4');
+    // The two the viewer follows and Carol whom Alice follows, the viewer not counted; Olga is followed by nobody
+    figure('people').should('have.text', '3');
     cy.get('[data-testid="network-hop-0"]').filter(':visible').should('contain.text', '1 person');
     cy.get('[data-testid="network-hop-1"]').filter(':visible').should('contain.text', '2 people');
     cy.get('[data-testid="network-hop-2"]').filter(':visible').should('contain.text', '1 person');
@@ -86,14 +86,14 @@ describe('local index: indexer stats', () => {
 
     VIEWPORTS.forEach(({ name, width, height }) => {
       cy.viewport(width, height);
-      cy.contains('h2', 'Indexer stats', FIRST_SYNC_TIMEOUT).filter(':visible').should('have.length', 1);
+      cy.contains('h2', 'Overview', FIRST_SYNC_TIMEOUT).filter(':visible').should('have.length', 1);
       cy.get('[data-testid="network-figures"]').filter(':visible').should('have.length', 1);
       // A stitched page or a section scrolled to the top would show the fixed header and tab bar over it
       setFixedChromeHidden(true);
       cy.scrollTo('top');
       cy.screenshot(`stats-${name}-page`, { capture: 'fullPage' });
-      ['Indexer stats', ...SECTIONS].forEach((title) => {
-        const file = title === 'Indexer stats' ? 'headline' : title.toLowerCase().replace(/ /g, '-');
+      ['Overview', ...SECTIONS].forEach((title) => {
+        const file = title === 'Overview' ? 'headline' : title.toLowerCase().replace(/ /g, '-');
         cy.contains('h2', title).closest('.shadow-lg').screenshot(`stats-${name}-${file}`);
       });
       setFixedChromeHidden(false);

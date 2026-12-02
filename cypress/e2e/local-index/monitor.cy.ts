@@ -17,10 +17,12 @@ const PHONE = { name: 'phone', width: 380, height: 844 } as const;
 const VIEWPORTS = [DESKTOP, WIDE, PHONE] as const;
 
 /**
- * Stream reads the gate lets through before it holds the rest: the seed's own graph and profile, so the sync knows the
- * people it reads. Held reads must be let go well inside the crawler's 30 s deadline.
+ * Stream reads the gate lets through before it holds the rest: the seed's own graph and activity, so the sync knows the
+ * people it reads and stops on its second step. Held reads must be let go well inside the crawler's 30 s deadline.
  */
-const LET_THROUGH = 4;
+const LET_THROUGH = 2;
+/** A released read lands in the second it answers: the monitor counts it once that second is over. */
+const SECOND_CLOSED_MS = 1500;
 // The panel zooms in for 150 ms, a sheet slides for 300
 const PANEL_OPEN_MS = 500;
 const SECTIONS = ['overview', 'controls', 'activity', 'missing', 'log', 'advanced'];
@@ -78,10 +80,104 @@ const openPanel = () => {
   cy.get('[data-testid="network-summary"]').should('be.visible');
 };
 
+/** Closed as a mouse closes it, so no keyboard focus ring is left on the monitor for the next shot. */
 const closePanel = () => {
-  cy.get('body').type('{esc}');
+  cy.get('[data-testid="network-summary-panel"]').then(($panel) => {
+    const close = $panel[0].querySelector<HTMLElement>('button:has(> .sr-only)');
+    if (close !== null) cy.wrap(close).click();
+    else monitor().click();
+  });
   cy.get('[data-testid="network-summary"]').should('not.exist');
 };
+
+/** A toast left from signing in is not the monitor's: shots wait for it to go. */
+const noToast = () => cy.get('[data-cy="toast"]', { timeout: 15_000 }).should('not.exist');
+
+/**
+ * What the page showed over time, recorded from before the app loads on every full load: each continuous run of the
+ * monitor's progress line, the state while the feed still shows its loading placeholder, and every change of both.
+ */
+interface Probe {
+  events: string[];
+  runs: number[][];
+  overPlaceholder: string[];
+}
+
+function installProbe(win: Window, probe: Probe) {
+  const start = Date.now();
+  let run: number[] | null = null;
+  let last = '';
+  const check = () => {
+    const doc = win.document;
+    const state = doc.querySelector('[data-testid="network-monitor"]')?.getAttribute('data-network-state') ?? 'none';
+    const loading = doc.querySelector('[data-testid="timeline-loading"]') !== null;
+    const progress = doc.querySelector('[data-testid="network-monitor-progress"]');
+    if (progress === null) {
+      run = null;
+    } else {
+      const percent = Number(progress.getAttribute('data-percent'));
+      if (run === null) {
+        run = [];
+        probe.runs.push(run);
+      }
+      if (run[run.length - 1] !== percent) run.push(percent);
+    }
+    const posts = doc.querySelectorAll('[data-cy="post-card"]').length;
+    const key = `${win.location.pathname} ${state} placeholder=${loading} posts=${posts}`;
+    if (key === last) return;
+    last = key;
+    const line = `+${Date.now() - start} ms ${key}`;
+    probe.events.push(line);
+    if (loading && (state === 'upToDate' || state === 'partial')) probe.overPlaceholder.push(line);
+  };
+  win.document.addEventListener('DOMContentLoaded', () => {
+    new win.MutationObserver(check).observe(win.document.documentElement, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+    });
+    check();
+  });
+}
+
+/** Every run of the progress line went only forward, and no state said all is here over a feed still loading. */
+const expectHonestProbe = (probe: Probe, label: string) =>
+  cy.then(() => {
+    logPhase(`probe ${label}`, probe.events.slice(-40).join(' | '));
+    probe.runs.forEach((run) => {
+      expect(run, `${label}: one sync's progress never goes back`).to.deep.equal([...run].sort((a, b) => a - b));
+    });
+    expect(probe.overPlaceholder, `${label}: up to date or partial over the feed's placeholder`).to.deep.equal([]);
+  });
+
+/** The phone monitor: a whole touch target in the header row, over nothing, beside the logo and the buttons. */
+const expectPhoneTarget = () =>
+  cy.get('[data-testid="network-monitor"][data-placement="mobile"]').then(($monitor) => {
+    const box = $monitor[0].getBoundingClientRect();
+    expect(box.height, 'phone monitor height').to.be.at.least(44);
+    expect(box.width, 'phone monitor width').to.be.at.least(44);
+    const doc = $monitor[0].ownerDocument;
+    const others = [
+      doc.querySelector('[data-testid="logo"]'),
+      doc.querySelector('[data-cy="mobile-header-right-btn"]'),
+    ];
+    others.forEach((other) => {
+      if (other === null) return;
+      const rect = other.getBoundingClientRect();
+      const overlaps = rect.left < box.right && rect.right > box.left && rect.top < box.bottom && rect.bottom > box.top;
+      expect(
+        overlaps,
+        `phone monitor clear of ${other.getAttribute('data-testid') ?? other.getAttribute('data-cy')}`,
+      ).to.equal(false);
+    });
+  });
+
+/** Tells the app the device went offline or came back, as the browser does. */
+const setOffline = (offline: boolean) =>
+  cy.window().then((win) => {
+    Object.defineProperty(win.navigator, 'onLine', { configurable: true, get: () => !offline });
+    win.dispatchEvent(new Event(offline ? 'offline' : 'online'));
+  });
 
 /** The fixed and sticky elements over `target`: none may hide a section's heading or its first line. */
 function chromeOver(target: Element): string[] {
@@ -128,19 +224,50 @@ const setHidden = (hidden: boolean) =>
     doc.dispatchEvent(new Event('visibilitychange'));
   });
 
-/** Every anchor of the section row whole on screen: none cut in half at an edge. */
-const expectAnchorsWhole = () =>
+/**
+ * The section row: no label cut; wide, every anchor on screen; on a phone one line under a fade that says more follow,
+ * so the first card starts right below it.
+ */
+const expectAnchorsWhole = (phone: boolean) =>
   cy
     .get('[data-testid="network-section-nav"]')
     .filter(':visible')
     .then(($nav) => {
       const width = $nav[0].ownerDocument.documentElement.clientWidth;
-      $nav[0].querySelectorAll('a').forEach((anchor) => {
+      const anchors = Array.from($nav[0].querySelectorAll('a'));
+      anchors.forEach((anchor) => {
+        expect(anchor.scrollWidth, `${anchor.textContent} is not cut`).to.be.at.most(anchor.clientWidth + 1);
+        if (phone) return;
         const rect = anchor.getBoundingClientRect();
         expect(rect.left, `${anchor.textContent} starts on screen`).to.be.at.least(0);
         expect(rect.right, `${anchor.textContent} ends on screen`).to.be.at.most(width);
-        expect(anchor.scrollWidth, `${anchor.textContent} is not cut`).to.be.at.most(anchor.clientWidth + 1);
       });
+      if (!phone) return;
+      const tops = new Set(anchors.map((anchor) => Math.round(anchor.getBoundingClientRect().top)));
+      expect(tops.size, 'section row lines on a phone').to.equal(1);
+      expect($nav[0].querySelector('[data-testid="network-section-nav-fade"]'), 'fade over the row').not.to.equal(null);
+    });
+
+/** The people count, the same wherever the page gives it: the figure, the chosen reach and the last sync. */
+const expectOnePeopleCount = () =>
+  cy
+    .get('[data-testid="network-figure-people"]', FIRST_SYNC_TIMEOUT)
+    .filter(':visible')
+    .invoke('text')
+    .then((figure) => {
+      const people = Number(figure);
+      cy.get('[data-testid="network-control-reach"] button[role="radio"][data-state="checked"]')
+        .filter(':visible')
+        .then(($radio) => {
+          const description = $radio[0].ownerDocument.getElementById($radio.attr('aria-describedby') ?? '');
+          expect(description?.textContent, 'the chosen reach').to.match(new RegExp(`^${people} (person|people)$`));
+        });
+      cy.get('[data-testid="network-activity-last"]')
+        .filter(':visible')
+        .contains('dt', 'People read')
+        .next('dd')
+        .invoke('text')
+        .should('match', new RegExp(`^${people} (person|people) and you`));
     });
 
 describe('local index: the monitor and the Network page', () => {
@@ -158,6 +285,13 @@ describe('local index: the monitor and the Network page', () => {
       gate.open = true;
       gate.held.splice(0).forEach((release) => release());
     });
+  /** Lets one held read answer, as a slow homeserver would, once one is held; the sync reads on and stays held. */
+  const pulse = () => {
+    cy.wrap(gate, FIRST_SYNC_TIMEOUT).its('held.length').should('be.greaterThan', 0);
+    cy.then(() => gate.held.shift()?.());
+    cy.wait(SECOND_CLOSED_MS);
+  };
+  let probe: Probe = { events: [], runs: [], overPlaceholder: [] };
 
   before(() => {
     cy.visit('/');
@@ -170,6 +304,8 @@ describe('local index: the monitor and the Network page', () => {
   });
 
   beforeEach(() => {
+    probe = { events: [], runs: [], overPlaceholder: [] };
+    cy.on('window:before:load', (win) => installProbe(win, probe));
     cy.intercept({ url: /\/events-stream(\?|$)/ }, (req) => {
       if (gate.open) return undefined;
       gate.passed += 1;
@@ -188,26 +324,32 @@ describe('local index: the monitor and the Network page', () => {
     cy.signInWithPubkyRing(network.viewer.name, '/home');
     logPhase('signed in, on Home');
 
-    // A first read held at the gate: the monitor says how far with real denominators, and its line has moved
+    // A first read held at the gate on its second step: the step it is on, and its requests out shown as work
     monitorIn(/^reading$/, FIRST_SYNC_TIMEOUT);
-    cy.get('[data-testid="network-monitor-detail"]')
+    cy.get('[data-testid="network-monitor-detail"]').filter(':visible').should('have.text', 'Step 2 of 3');
+    cy.get('[data-testid="network-monitor-progress"]').filter(':visible').should('have.attr', 'data-percent');
+    cy.get('[data-testid="network-monitor-rate"]')
       .filter(':visible')
       .invoke('text')
-      .should('match', /^\d+ of \d+ (person|people)$/);
-    cy.get('[data-testid="network-monitor-progress"]').filter(':visible').should('have.attr', 'data-percent');
-    cy.get('[data-testid="network-graph-spark"]')
-      .filter(':visible')
-      .should(($graph) => {
-        expect(Number($graph.attr('data-peak')), 'items per second counted').to.be.greaterThan(0);
-      });
+      .should('match', /^\d+ pending$/);
     VIEWPORTS.forEach(({ name, width, height }) => {
       cy.viewport(width, height);
+      // One read answers, as from a slow homeserver: the rate counts what it brought
+      pulse();
       monitorIn(/^reading$/);
+      cy.get('[data-testid="network-monitor-rate"]')
+        .filter(':visible')
+        .invoke('text')
+        .should('match', /^(\d+(\.\d)?|\d[\d.]*k)\/s$/)
+        .and('not.eq', '0/s');
+      if (name === 'phone') expectPhoneTarget();
+      noToast();
       shootMonitor(name, 'reading');
       openPanel();
-      cy.get('[data-testid="network-summary-sentence"]').should('contain.text', 'Reading');
+      cy.get('[data-testid="network-summary-sentence"]').should('contain.text', 'Reading your network, step');
       cy.get('[data-testid="network-summary-reason"]').should('contain.text', 'First read');
-      cy.get('[data-testid="network-summary-progress"]').should('be.visible');
+      cy.get('[data-testid="network-summary-stage"]').should('match', ':visible');
+      cy.get('[data-testid="network-summary-sync"]').should('contain.text', 'Syncing').and('be.disabled');
       cy.get('[data-testid="network-activity-totals"]')
         .filter(':visible')
         .should('not.contain.text', 'Nothing read yet');
@@ -219,23 +361,34 @@ describe('local index: the monitor and the Network page', () => {
       closePanel();
     });
 
-    // Every action answers within a moment
+    // Pause answers at once, on every width, and the feed says what holds its posts
     cy.viewport(DESKTOP.width, DESKTOP.height);
     openPanel();
     cy.get('[data-testid="network-summary-pause"]').should('have.attr', 'data-action', 'pause').click();
     cy.get('[data-testid="network-summary"]').should('have.attr', 'data-state', 'paused');
     cy.get('[data-testid="network-summary-reason"]').should('contain.text', 'You paused reading on this device');
-    monitorIn(/^paused$/);
-    shootPanel('panel-desktop-paused');
+    closePanel();
+    cy.get('[data-testid="network-feed-end"][data-kind="arriving"]')
+      .filter(':visible')
+      .should('contain.text', 'More posts arrive once reading resumes')
+      .and('contain.text', 'Paused on this device');
+    VIEWPORTS.forEach(({ name, width, height }) => {
+      cy.viewport(width, height);
+      monitorIn(/^paused$/);
+      shootMonitor(name, 'paused');
+      openPanel();
+      shootPanel(`panel-${name}-paused`);
+      closePanel();
+    });
+    cy.viewport(DESKTOP.width, DESKTOP.height);
+    openPanel();
     cy.get('[data-testid="network-summary-pause"]').should('have.attr', 'data-action', 'resume').click();
     cy.get('[data-testid="network-summary"]').should('not.have.attr', 'data-state', 'paused');
-    cy.get('[data-testid="network-summary-sync"]').click();
-    cy.get('[data-testid="network-summary-sync"]').should('contain.text', 'Syncing').and('be.disabled');
     closePanel();
 
     openGate();
     logPhase('stream reads let through');
-    // Up to date: a quiet word and the time of the last sync, still there, still a button
+    // Up to date: its own mark and the time of the last sync, still there, still a button
     monitorIn(/^upToDate$/, FIRST_SYNC_TIMEOUT);
     cy.get('[data-testid="network-monitor-detail"]').filter(':visible').should('not.be.empty');
     cy.get('[data-testid="network-monitor-progress"]').should('not.exist');
@@ -244,12 +397,26 @@ describe('local index: the monitor and the Network page', () => {
       monitorIn(/^upToDate$/);
       shootMonitor(name, 'up-to-date');
       openPanel();
-      cy.get('[data-testid="network-summary-sync"]').should('be.enabled');
+      cy.get('[data-testid="network-summary-sync"]').should('be.enabled').and('contain.text', 'Sync now');
       shootPanel(`panel-${name}-up-to-date`);
       closePanel();
     });
 
-    // On every page, at both widths
+    // Offline: a ring, what this device has, and no sync offered
+    setOffline(true);
+    VIEWPORTS.forEach(({ name, width, height }) => {
+      cy.viewport(width, height);
+      monitorIn(/^offline$/);
+      shootMonitor(name, 'offline');
+      openPanel();
+      cy.get('[data-testid="network-summary-sync"]').should('be.disabled');
+      shootPanel(`panel-${name}-offline`);
+      closePanel();
+    });
+    setOffline(false);
+    expectHonestProbe(probe, 'first read');
+
+    // On every page, at both widths; a page the feed opens never says all is here over its loading placeholder
     const pages = [
       '/home',
       `/profile/${network.alice.id}`,
@@ -261,15 +428,18 @@ describe('local index: the monitor and the Network page', () => {
       cy.visit(path);
       [DESKTOP, PHONE].forEach(({ width, height }) => {
         cy.viewport(width, height);
-        monitorIn(/^(upToDate|partial|reading)$/, FIRST_SYNC_TIMEOUT);
+        monitorIn(/^(upToDate|partial|reading|starting)$/, FIRST_SYNC_TIMEOUT);
       });
     });
     cy.viewport(PHONE.width, PHONE.height);
     cy.visit('/home');
     monitorIn(/^(upToDate|partial)$/, FIRST_SYNC_TIMEOUT);
+    cy.contains('[data-cy="post-card"]', NETWORK_TEXTS.bobNote, FIRST_SYNC_TIMEOUT).should('exist');
+    expectPhoneTarget();
     cy.screenshot('page-phone-home', { capture: 'viewport' });
     cy.viewport(WIDE.width, WIDE.height);
     cy.screenshot('page-wide-home', { capture: 'viewport' });
+    expectHonestProbe(probe, 'pages');
 
     // The summary's link leads to the Network page, whose Activity opens with the same live graph
     cy.viewport(DESKTOP.width, DESKTOP.height);
@@ -283,18 +453,26 @@ describe('local index: the monitor and the Network page', () => {
     cy.get('#activity [data-testid="network-activity-totals"]')
       .filter(':visible')
       .should('not.contain.text', 'Nothing read yet');
+    expectOnePeopleCount();
 
-    // A sync asked from the page reads, and the graph shows it
+    // A sync asked from the page reads, by step, with its bar never full before the sync ends
     closeGate();
     cy.get('#local-index-sync-btn').filter(':visible').click();
     cy.get('#local-index-sync-btn').filter(':visible').should('contain.text', 'Syncing');
     monitorIn(/^reading$/);
-    cy.get('[data-testid="network-activity-now"]').filter(':visible').should('contain.text', 'Reading');
+    cy.get('[data-testid="network-activity-now"]').filter(':visible').should('contain.text', 'Step');
+    cy.get('#activity [role="progressbar"]')
+      .filter(':visible')
+      .should(($bar) => {
+        expect(Number($bar.attr('aria-valuenow')), 'a sync held on its way').to.be.lessThan(100);
+      });
+    pulse();
     setChromeHidden(true);
     cy.get('#activity').screenshot('page-desktop-activity-reading');
     setChromeHidden(false);
     openGate();
     monitorIn(/^upToDate$/, FIRST_SYNC_TIMEOUT);
+    expectHonestProbe(probe, 'asked sync');
 
     // Copy diagnostics: status, activity and log as JSON, read back from the clipboard
     cy.get('#network-copy-diagnostics').filter(':visible').click();
@@ -317,16 +495,20 @@ describe('local index: the monitor and the Network page', () => {
         expect(diagnostics.activity.totals.bytes, 'bytes received').to.be.greaterThan(0);
         expect(diagnostics.log.map(({ kind }) => kind)).to.include('sync.ended');
       });
+    noToast();
 
-    // The section row covers nothing and cuts no label, on load and after each anchor
+    // The section row covers nothing and cuts no label, on load and after each anchor; a scrolled page has no bar
     cy.get('[data-testid="network-advanced-toggle"]').filter(':visible').click();
     VIEWPORTS.forEach(({ name, width, height }) => {
       cy.viewport(width, height);
       cy.scrollTo('top');
       cy.wait(200);
-      expectAnchorsWhole();
+      expectAnchorsWhole(name === 'phone');
       expectSectionClear('overview');
       cy.screenshot(`page-${name}-top`, { capture: 'viewport' });
+      cy.get('#log').scrollIntoView();
+      cy.wait(200);
+      cy.screenshot(`page-${name}-scrolled`, { capture: 'viewport' });
       SECTIONS.forEach((id) => {
         cy.get('[data-testid="network-section-nav"]').filter(':visible').find(`a[href="#${id}"]`).click();
         cy.location('hash').should('eq', `#${id}`);
@@ -422,13 +604,14 @@ describe('local index: the monitor and the Network page', () => {
     cy.signInWithPubkyRing(network.viewer.name, '/home');
     monitorIn(/^partial$/, FIRST_SYNC_TIMEOUT);
     cy.get('[data-testid="network-monitor-detail"]').filter(':visible').should('have.text', '1 unreachable');
-    monitor().should('have.attr', 'aria-label', 'Up to date, 1 person unreachable. Open the network summary');
+    monitor().should('have.attr', 'aria-label', 'Partial, 1 person unreachable. Open the network summary');
+    noToast();
     VIEWPORTS.forEach(({ name, width, height }) => {
       cy.viewport(width, height);
       monitorIn(/^partial$/);
       shootMonitor(name, 'partial');
       openPanel();
-      cy.get('[data-testid="network-summary-sentence"]').should('have.text', 'Up to date, 1 person unreachable');
+      cy.get('[data-testid="network-summary-sentence"]').should('have.text', 'Partial, 1 person unreachable');
       cy.get('[data-testid="network-summary-reason"]').should('contain.text', 'Some people could not be read');
       shootPanel(`panel-${name}-partial`);
       closePanel();
@@ -436,9 +619,8 @@ describe('local index: the monitor and the Network page', () => {
 
     cy.viewport(DESKTOP.width, DESKTOP.height);
     openPanel();
-    cy.get('[data-testid="network-summary-retry"]').click();
-    cy.get('[data-testid="network-summary-retry"]').should('contain.text', 'Trying again');
-    cy.get('[data-testid="network-summary-retry"]', FIRST_SYNC_TIMEOUT).should('contain.text', 'Try again');
+    cy.get('[data-testid="network-summary-retry"]').should('have.text', 'Retry 1 person').click();
+    cy.get('[data-testid="network-summary-retry"]', FIRST_SYNC_TIMEOUT).should('have.text', 'Retry 1 person');
     closePanel();
 
     goToSettingsPage();

@@ -97,7 +97,7 @@ describe('local index: controls', () => {
     goToSettingsPage();
     openSettingsSection('network');
     cy.get('[data-testid="network-section-nav"]').filter(':visible').contains('a', 'Controls').click();
-    figure('people').should('have.text', '4');
+    figure('people').should('have.text', '3');
     feedValue('All').invoke('text').as('allAtTwoHops', { type: 'static' });
 
     // Reach: counted where read, Dan estimated from Carol's follows, which the index already holds
@@ -114,7 +114,7 @@ describe('local index: controls', () => {
     shootDialog('reach-confirm');
     cy.viewport(DESKTOP.width, DESKTOP.height);
     cy.get('[data-testid="network-control-confirm"]').filter(':visible').click();
-    figure('people').should('have.text', '5');
+    figure('people').should('have.text', '4');
     cy.get('[data-testid="network-hop-3"]').filter(':visible').should('contain.text', '1 person');
     cy.contains('[data-testid="network-person-name"]', DAN).should('exist');
     cy.get<string>('@allAtTwoHops').then((before) => feedValue('All').should('have.text', String(Number(before) + 1)));
@@ -122,13 +122,13 @@ describe('local index: controls', () => {
 
     // One hop: Carol and Dan leave, and their posts leave the All feed
     choose('People you follow');
-    figure('people').should('have.text', '3');
+    figure('people').should('have.text', '2');
     cy.get('[data-testid="network-hop-2"]').should('not.exist');
     cy.contains('[data-testid="network-person-name"]', NETWORK_NAMES.carol).should('not.exist');
     cy.get<string>('@allAtTwoHops').then((before) => feedValue('All').should('have.text', String(Number(before) - 1)));
     logPhase('one hop');
     choose('And the people they follow');
-    figure('people').should('have.text', '4');
+    figure('people').should('have.text', '3');
 
     // History: fewer days keeps every post of this network, all minutes old
     choose('7 days');
@@ -172,7 +172,7 @@ describe('local index: controls', () => {
     cy.viewport(DESKTOP.width, DESKTOP.height);
     cy.get('[data-testid="network-control-confirm"]').filter(':visible').click();
     cy.get('[role="dialog"]').should('not.exist');
-    figure('people').should('have.text', '4');
+    figure('people').should('have.text', '3');
     feedValue('Following').should('have.text', '5');
     shootControls('final');
     logPhase('cleared and read again');

@@ -109,7 +109,8 @@ describe('local index: the first run and the inline lines', () => {
     // Nothing read yet: the empty feed says what is happening and how far each stage got
     cy.get('[data-testid="network-first-run"]', FIRST_SYNC_TIMEOUT).filter(':visible').should('exist');
     cy.contains('h3', 'Reading your network').should('be.visible');
-    cy.get('[data-testid="network-first-run-stage"]').should('have.length', 3);
+    // You, the people you follow, the people they follow, then the tags
+    cy.get('[data-testid="network-first-run-stage"]').should('have.length', 4);
     shootBoth('firstrun-empty', () => cy.get('[data-testid="network-first-run"]').filter(':visible'));
 
     // The viewer's own reads go through: their post shows, with more arriving below it
