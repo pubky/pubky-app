@@ -75,34 +75,43 @@ function MonitorBody({ view, placement }: { view: MonitorView; placement: Networ
         >
           {view.word}
         </span>
-        <span
-          className="truncate text-xs leading-4 font-medium text-muted-foreground tabular-nums"
-          data-testid="network-monitor-detail"
-        >
-          {view.detail}
-        </span>
-      </span>
-      <span className={cn('flex shrink-0 flex-col items-end gap-0.5', header ? 'w-16 xl:w-24 2xl:w-32' : 'w-14')}>
-        {rate !== null && (
+        {header || rate === null || !working ? (
           <span
-            className={cn(
-              'leading-4 font-semibold whitespace-nowrap text-foreground tabular-nums',
-              header ? 'text-[13px]' : 'text-xs',
-            )}
+            className="truncate text-xs leading-4 font-medium text-muted-foreground tabular-nums"
+            data-testid="network-monitor-detail"
+          >
+            {view.detail}
+          </span>
+        ) : (
+          // A phone's row has room for one figure: while reading, the rate, which moves; the sheet has the rest
+          <span
+            className="truncate text-xs leading-4 font-semibold text-foreground tabular-nums"
             data-testid="network-monitor-rate"
           >
             {rate}
           </span>
         )}
-        <NetworkGraph
-          values={samples.map(itemsOf)}
-          working={working}
-          variant="spark"
-          stepKey={now?.at ?? 0}
-          className={cn('w-full', header ? 'h-4' : 'h-3', rate === null && (header ? 'h-8' : 'h-6'))}
-          label="Items read per second"
-        />
       </span>
+      {header && (
+        <span className="flex w-16 shrink-0 flex-col items-end gap-0.5 xl:w-24 2xl:w-32">
+          {rate !== null && (
+            <span
+              className="text-[13px] leading-4 font-semibold whitespace-nowrap text-foreground tabular-nums"
+              data-testid="network-monitor-rate"
+            >
+              {rate}
+            </span>
+          )}
+          <NetworkGraph
+            values={samples.map(itemsOf)}
+            working={working}
+            variant="spark"
+            stepKey={now?.at ?? 0}
+            className={cn('w-full', rate === null ? 'h-8' : 'h-4')}
+            label="Items read per second"
+          />
+        </span>
+      )}
       {view.percent !== null && (
         <span aria-hidden="true" className="absolute inset-x-4 bottom-1 h-0.5 overflow-hidden rounded-full bg-border">
           <span
@@ -143,7 +152,7 @@ function MonitorOn({ placement }: NetworkMonitorProps) {
       data-placement={placement}
       className={cn(
         'relative flex cursor-pointer items-center overflow-hidden rounded-full border border-border bg-glass backdrop-blur-md transition-colors outline-none hover:border-ring hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-        header ? cn('hidden shrink-0 gap-2.5 px-4 lg:flex', HEADER_SIZE) : 'h-11 w-36 min-w-0 gap-2 px-3',
+        header ? cn('hidden shrink-0 gap-2.5 px-4 lg:flex', HEADER_SIZE) : 'h-11 w-28 shrink-0 gap-2 px-3',
         open && 'border-ring bg-glass-hover',
       )}
     >

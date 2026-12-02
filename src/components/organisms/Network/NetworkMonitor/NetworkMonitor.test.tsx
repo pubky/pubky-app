@@ -133,6 +133,17 @@ describe('NetworkMonitor', () => {
     expect(screen.getByTestId('network-graph-spark')).toHaveAttribute('data-peak', '30');
   });
 
+  it('shows the rate on a phone while reading, in place of the line the sheet repeats', () => {
+    const { unmount } = renderMonitor(reading, 'mobile');
+    expect(screen.getByTestId('network-monitor-rate')).toHaveTextContent('12/s');
+    expect(screen.queryByTestId('network-monitor-detail')).toBeNull();
+    expect(monitor()).toHaveClass('h-11');
+    unmount();
+
+    renderMonitor({ held: true }, 'mobile');
+    expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('By you');
+  });
+
   it('shows requests out as work while nothing answered yet', () => {
     const quiet = activityOf([0, 0, 0, 0, 0]);
     fake.activity = { ...quiet, samples: quiet.samples.map((sample) => ({ ...sample, requests: 0 })), open: 3 };
