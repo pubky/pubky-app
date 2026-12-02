@@ -284,6 +284,10 @@ describe('HomeActions', () => {
 });
 
 describe('HomeFooter', () => {
+  beforeEach(() => {
+    networkMocks.passportUrl = 'https://passport.example.com';
+  });
+
   it('renders copyright', () => {
     render(<HomeFooter />);
 
@@ -322,7 +326,17 @@ describe('HomeFooter', () => {
 
     expect(screen.queryByText(/Pubky Passport/)).not.toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Terms of Service' })).toHaveLength(1);
-    networkMocks.passportUrl = 'https://passport.example.com';
+  });
+
+  it.each([
+    ['a non-http(s) scheme', 'ftp://passport.example.com'],
+    ['an opaque URL the page paths cannot resolve against', 'mailto:passport@example.com'],
+  ])('leaves out the Pubky Passport sentence for %s', (_case, passportUrl) => {
+    networkMocks.passportUrl = passportUrl;
+    render(<HomeFooter />);
+
+    expect(screen.queryByText(/Pubky Passport/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Synonym Software, S\.A\. de C\.V\./)).toBeInTheDocument();
   });
 
   it('renders the Pubky Protocol link inside the legal line', () => {

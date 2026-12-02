@@ -57,22 +57,34 @@ export const HomeActions = () => {
   );
 };
 
+/** `path` on the Passport origin, or `null` when the configured Passport URL is not an http(s) URL. */
+function passportPageUrl(passportUrl: string, path: string): string | null {
+  try {
+    const url = new URL(path, passportUrl);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The Pubky Passport terms sentence of the landing legal line, linking Passport's own Terms of Service and
- * Privacy Policy on the configured Passport origin. Renders nothing when no Passport is configured, because
- * then there is no Google sign-in on this deploy.
+ * Privacy Policy on the configured Passport origin. Renders nothing when no Passport is configured (then
+ * there is no Google sign-in on this deploy) or when its URL is not an http(s) URL.
  */
 const PassportTermsNotice = () => {
   const passportUrl = getPassportUrl();
-  if (!passportUrl) return null;
+  const termsUrl = passportUrl ? passportPageUrl(passportUrl, '/terms-of-service') : null;
+  const privacyUrl = passportUrl ? passportPageUrl(passportUrl, '/privacy-policy') : null;
+  if (!termsUrl || !privacyUrl) return null;
   return (
     <>
       {'By using Google sign in, you agree to the Pubky Passport '}
-      <Link href={new URL('/terms-of-service', passportUrl).toString()} target="_blank">
+      <Link href={termsUrl} target="_blank">
         {'Terms of Service'}
       </Link>
       {', '}
-      <Link href={new URL('/privacy-policy', passportUrl).toString()} target="_blank">
+      <Link href={privacyUrl} target="_blank">
         {'Privacy Policy'}
       </Link>
       {'. '}
