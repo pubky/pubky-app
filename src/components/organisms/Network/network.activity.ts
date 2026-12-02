@@ -12,6 +12,16 @@ export function currentRate(samples: readonly ActivitySample[]): ActivitySample 
   return samples.length === 0 ? null : samples[samples.length - 1];
 }
 
+/** Seconds the rates on screen average over: one second alone jumps between bursts and zero. */
+export const RATE_SECONDS = 5;
+
+/** The mean per second of `pick` over the last `RATE_SECONDS`, rounded. */
+export function recentRate(samples: readonly ActivitySample[], pick: (sample: ActivitySample) => number): number {
+  const recent = samples.slice(-RATE_SECONDS);
+  if (recent.length === 0) return 0;
+  return Math.round(recent.reduce((sum, sample) => sum + pick(sample), 0) / recent.length);
+}
+
 /** Whether anything was counted in these seconds. */
 export const anyActivity = (samples: readonly ActivitySample[]): boolean =>
   samples.some(({ requests, events, files }) => requests + events + files > 0);

@@ -9,7 +9,7 @@ import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
 import type { IndexState } from '@/libs/indexer';
 import { cn } from '@/libs/utils/utils';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
-import { currentRate, formatRate, itemsOf } from '../network.activity';
+import { currentRate, formatRate, itemsOf, recentRate } from '../network.activity';
 import { isWorking, monitorDetail, networkSentence, shareOf, STATE_WORDS, stateOf } from '../network.state';
 import { NetworkGraph } from '../NetworkGraph/NetworkGraph';
 import { NetworkSummary } from '../NetworkSummary/NetworkSummary';
@@ -70,7 +70,7 @@ function MonitorBody({ view, placement }: { view: MonitorView; placement: Networ
   return (
     <>
       <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', DOT[view.state])} />
-      <span className={cn('flex min-w-0 flex-1', header ? 'flex-col' : 'items-baseline gap-1.5')}>
+      <span className={cn('flex min-w-0 flex-1 text-left', header ? 'flex-col' : 'items-baseline gap-1.5')}>
         <span
           className={cn('truncate font-semibold text-foreground', header ? 'text-sm leading-4' : 'text-xs leading-4')}
           data-testid="network-monitor-word"
@@ -84,22 +84,24 @@ function MonitorBody({ view, placement }: { view: MonitorView; placement: Networ
           {view.detail}
         </span>
       </span>
-      <NetworkGraph
-        values={samples.map(itemsOf)}
-        working={working}
-        variant="spark"
-        stepKey={now?.at ?? 0}
-        className={cn('shrink-0', header ? 'h-6 w-12 xl:w-16' : 'h-4 w-10')}
-        label="Items read per second"
-      />
-      {header && (
-        <span
-          className="hidden w-11 shrink-0 text-right text-[11px] leading-4 font-medium text-muted-foreground tabular-nums xl:inline"
-          data-testid="network-monitor-rate"
-        >
-          {formatRate(now === null ? 0 : itemsOf(now))}
-        </span>
-      )}
+      <span className={cn('flex shrink-0 flex-col items-end', header ? 'w-12 gap-0.5 xl:w-16' : 'w-10')}>
+        <NetworkGraph
+          values={samples.map(itemsOf)}
+          working={working}
+          variant="spark"
+          stepKey={now?.at ?? 0}
+          className={cn('w-full', header ? 'h-5' : 'h-3.5')}
+          label="Items read per second"
+        />
+        {header && (
+          <span
+            className="text-[10px] leading-3 font-medium text-muted-foreground tabular-nums"
+            data-testid="network-monitor-rate"
+          >
+            {formatRate(recentRate(samples, itemsOf))}
+          </span>
+        )}
+      </span>
       {view.percent !== null && (
         <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-border">
           <span
@@ -125,7 +127,7 @@ function MonitorOn({ placement }: NetworkMonitorProps) {
 
   // The header keeps the monitor's room before the status arrives, so nothing beside it moves.
   if (view === null) {
-    return header ? <span aria-hidden="true" className="hidden h-12 w-44 shrink-0 lg:block xl:w-58" /> : null;
+    return header ? <span aria-hidden="true" className="hidden h-12 w-48 shrink-0 lg:block xl:w-64" /> : null;
   }
 
   const trigger = (
@@ -137,7 +139,7 @@ function MonitorOn({ placement }: NetworkMonitorProps) {
       data-placement={placement}
       className={cn(
         'pointer-events-auto relative flex shrink-0 cursor-pointer items-center overflow-hidden rounded-full border border-border bg-glass backdrop-blur-md transition-colors hover:border-ring hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-        header ? 'hidden h-12 w-44 gap-2.5 px-4 lg:flex xl:w-58' : 'h-7 w-56 gap-2 bg-background/80 px-3',
+        header ? 'hidden h-12 w-48 gap-2.5 px-4 lg:flex xl:w-64' : 'h-[22px] w-60 gap-2 bg-background/80 px-3',
         open && 'border-ring bg-glass-hover',
       )}
     >

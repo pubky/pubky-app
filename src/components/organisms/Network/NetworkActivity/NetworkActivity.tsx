@@ -112,7 +112,7 @@ export function NetworkActivity({
       <Button
         size="sm"
         variant="outline"
-        className="self-start border-border text-foreground"
+        className={cn('self-start border-border text-foreground', (syncing || asked) && 'disabled:opacity-100')}
         id="local-index-sync-btn"
         disabled={status.held || syncing || asked}
         onClick={() => sync(() => IndexerController.syncLocalIndexNow())}

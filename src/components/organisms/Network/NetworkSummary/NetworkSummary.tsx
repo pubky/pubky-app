@@ -116,7 +116,8 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
             <Button
               size="sm"
               variant="outline"
-              className={ACTION}
+              // Running, it stays bright: it says what it does, it is not out of use
+              className={cn(ACTION, (syncing || asked) && 'disabled:opacity-100')}
               disabled={!online || syncing || asked}
               onClick={() => sync(() => IndexerController.syncLocalIndexNow())}
               data-testid="network-summary-sync"

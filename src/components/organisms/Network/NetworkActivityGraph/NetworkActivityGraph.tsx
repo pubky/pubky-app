@@ -1,8 +1,8 @@
 'use client';
 
 import { cn } from '@/libs/utils/utils';
-import { currentRate, formatByteRate, formatRate, itemsOf } from '../network.activity';
-import { formatBytes, formatCount } from '../network.format';
+import { currentRate, formatByteRate, formatRate, itemsOf, recentRate } from '../network.activity';
+import { formatBytes, plural } from '../network.format';
 import { NetworkGraph } from '../NetworkGraph/NetworkGraph';
 import { useActivity } from '../useActivity';
 
@@ -45,7 +45,7 @@ export function NetworkActivityGraph({ seconds, working, className }: NetworkAct
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-xs font-medium tracking-[1.2px] text-muted-foreground uppercase">{'Activity'}</span>
         <span className="text-sm font-semibold text-foreground tabular-nums" data-testid="network-activity-rate">
-          {`${formatRate(now === null ? 0 : itemsOf(now))} items`}
+          {`${formatRate(recentRate(samples, itemsOf)).replace('/s', '')} items/s`}
         </span>
       </div>
       <NetworkGraph
@@ -58,11 +58,23 @@ export function NetworkActivityGraph({ seconds, working, className }: NetworkAct
       />
       <span className="text-[11px] leading-4 font-medium text-muted-foreground">{caption}</span>
       <div className="grid grid-cols-3 gap-3">
-        <Figure label="Requests" value={formatRate(now?.requests ?? 0)} testId="network-activity-requests" />
-        <Figure label="Received" value={formatByteRate(now?.bytes ?? 0)} testId="network-activity-bytes" />
+        <Figure
+          label="Requests"
+          value={formatRate(recentRate(samples, ({ requests }) => requests))}
+          testId="network-activity-requests"
+        />
+        <Figure
+          label="Received"
+          value={formatByteRate(recentRate(samples, ({ bytes }) => bytes))}
+          testId="network-activity-bytes"
+        />
         <Figure
           label="This session"
-          value={totals === null ? 'Nothing yet' : `${formatCount(itemsOf(totals))} · ${formatBytes(totals.bytes)}`}
+          value={
+            totals === null
+              ? 'Nothing yet'
+              : `${plural(itemsOf(totals), 'item', 'items')}, ${formatBytes(totals.bytes)}`
+          }
           testId="network-activity-totals"
         />
       </div>

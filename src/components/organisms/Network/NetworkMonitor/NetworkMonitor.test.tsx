@@ -80,7 +80,7 @@ describe('NetworkMonitor', () => {
   it('keeps its room in the header before the status arrives', () => {
     const { container } = renderMonitor(null);
     expect(screen.queryByTestId('network-monitor')).toBeNull();
-    expect(container.firstElementChild).toHaveClass('w-44');
+    expect(container.firstElementChild).toHaveClass('w-48');
   });
 
   it('says it starts before the seed’s graph is read, and opens the summary by name', () => {
@@ -104,7 +104,8 @@ describe('NetworkMonitor', () => {
     renderMonitor(reading);
     expect(screen.getByTestId('network-monitor-detail')).toHaveTextContent('212 of 487 people');
     expect(screen.getByTestId('network-monitor-progress')).toHaveAttribute('data-percent', '44');
-    expect(screen.getByTestId('network-monitor-rate')).toHaveTextContent('30/s');
+    // The rate is the mean of the last five seconds: (0 + 4 + 12 + 30) / 4
+    expect(screen.getByTestId('network-monitor-rate')).toHaveTextContent('12/s');
     expect(screen.getByTestId('network-graph-spark')).toHaveAttribute('data-peak', '30');
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartPaths, formatByteRate, formatRate, itemsOf, niceMax } from './network.activity';
+import { chartPaths, formatByteRate, formatRate, itemsOf, niceMax, recentRate } from './network.activity';
 
 describe('network activity', () => {
   it('counts events and files as items', () => {
@@ -22,5 +22,11 @@ describe('network activity', () => {
     expect(line).toBe('M0.0,50.0L50.0,25.0L100.0,0.0');
     expect(area).toBe('M0.0,50.0L50.0,25.0L100.0,0.0L100,50L0,50Z');
     expect(chartPaths([], 100, 50, 10).line).toBe('M0.0,50.0L100.0,50.0');
+  });
+
+  it('averages a rate over the last five seconds, so a burst and a pause read as one pace', () => {
+    const second = (events: number) => ({ at: 0, requests: 0, events, files: 0, bytes: 0 });
+    expect(recentRate([0, 0, 50, 0, 10, 0].map(second), itemsOf)).toBe(12);
+    expect(recentRate([], itemsOf)).toBe(0);
   });
 });

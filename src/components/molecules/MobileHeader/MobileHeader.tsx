@@ -70,8 +70,8 @@ export function MobileHeader({
 
         <Logo />
 
-        {/* In the header's bottom padding, so it changes no page's layout. */}
-        <Container overrideDefaults className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center">
+        {/* In the header's top padding, the same on every page, so it changes no page's layout. */}
+        <Container overrideDefaults className="pointer-events-none absolute inset-x-0 top-0.5 flex justify-center">
           <NetworkMonitor placement="mobile" />
         </Container>
 
