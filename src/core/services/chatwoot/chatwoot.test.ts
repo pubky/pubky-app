@@ -377,7 +377,11 @@ describe('ChatwootService', () => {
 
     it.each([
       { ...steps[0], kind: 'JSON without a payload list', data: { error: 'nope' } },
+      { ...steps[0], kind: 'JSON with a null entry in payload', data: { payload: [null] } },
       { ...steps[1], kind: 'JSON without a contact', data: { payload: {} } },
+      { ...steps[1], kind: 'JSON with a string contact', data: { payload: { contact: 'x' } } },
+      { ...steps[1], kind: 'JSON with a number contact', data: { payload: { contact: 1 } } },
+      { ...steps[1], kind: 'JSON with an array contact', data: { payload: { contact: [] } } },
       { ...steps[2], kind: 'JSON without a conversation id', data: { error: 'nope' } },
       { ...steps[2], kind: 'JSON null', data: null },
     ])('fails with a 502 when $operation answers $kind, and stops there', async ({ before, run, data, operation }) => {

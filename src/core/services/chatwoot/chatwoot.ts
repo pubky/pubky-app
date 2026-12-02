@@ -197,12 +197,12 @@ export class ChatwootService {
     );
 
     // A missing payload is not "no contact": it is not the search answering, so stop before creating one.
-    if (!Array.isArray(searchData?.payload)) {
+    if (!Array.isArray(searchData?.payload) || !searchData.payload.every(isObject)) {
       throw this.badGateway('Support desk answered without a contact list', 'searchContact', searchUrl);
     }
 
     const existingContact = searchData.payload.find(
-      (c) => c.email?.toLowerCase().trim() === email.toLowerCase().trim(),
+      (c) => typeof c.email === 'string' && c.email.toLowerCase().trim() === email.toLowerCase().trim(),
     );
 
     if (existingContact) {
@@ -226,7 +226,7 @@ export class ChatwootService {
     );
 
     const contact = createData?.payload?.contact;
-    if (contact == null) {
+    if (!isObject(contact)) {
       throw this.badGateway('Support desk answered without a contact', 'createContact', createUrl);
     }
 
@@ -274,7 +274,12 @@ export class ChatwootService {
   }
 }
 
+/** Whether a value is a non-null, non-array object. */
+function isObject(value: unknown): value is object {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 /** Whether a create-conversation answer carries the conversation Chatwoot created. */
 function isConversation(value: unknown): value is { id: number } {
-  return typeof value === 'object' && value !== null && typeof (value as { id?: unknown }).id === 'number';
+  return isObject(value) && typeof (value as { id?: unknown }).id === 'number';
 }
