@@ -268,7 +268,7 @@ export function userStreamIds(view: SocialView, context: QueryContext, params: U
     case 'followers':
       return scoped(pageOf(view.followers(userOf())), 'followers');
     case 'friends':
-      return scoped(pageOf(view.friends(anchored())), 'followers');
+      return scoped(pageOf(view.friends(anchored())), 'friends');
     case 'most_followed':
       return scoped(pageOf(byFollowers(view, view.authors)), 'rankings');
     case 'influencers': {

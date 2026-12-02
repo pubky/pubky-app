@@ -31,6 +31,7 @@ export const CAPABILITIES = {
   replies: { class: 'network' },
   notifications: { class: 'network' },
   followers: { class: 'network' },
+  friends: { class: 'network' },
   'search.posts': { class: 'network' },
   'search.people': { class: 'network' },
   'search.tags': { class: 'network' },

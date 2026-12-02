@@ -48,7 +48,9 @@ describe('capability copy', () => {
   });
 
   it('says why Who to follow is empty in the words of the state', () => {
-    expect(suggestionsEmptyLine({ following: 0, firstRead: true })).toBe('Follow someone to see who they follow.');
+    expect(suggestionsEmptyLine({ following: 0, firstRead: false })).toBe('Follow someone to see who they follow.');
+    // During a first read even the follows are still arriving
+    expect(suggestionsEmptyLine({ following: 0, firstRead: true })).toMatch(/arrives/);
     expect(suggestionsEmptyLine({ following: 2, firstRead: true })).toMatch(/arrives/);
     expect(suggestionsEmptyLine({ following: 2, firstRead: false })).toMatch(/^No suggestions yet/);
   });

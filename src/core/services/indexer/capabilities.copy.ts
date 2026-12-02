@@ -22,6 +22,7 @@ export const CAPABILITY_COPY: Record<CapabilityId, CapabilityCopy> = {
   replies: { name: 'Replies', line: 'Replies from your network only.' },
   notifications: { name: 'Notifications', line: 'Notifications from your network only.' },
   followers: { name: 'Followers', line: 'Followers from your network only.' },
+  friends: { name: 'Friends', line: 'Friends from your network only.' },
   'search.posts': { name: 'Search', line: 'Posts from your network only, newest first.' },
   'search.people': { name: 'Search', line: 'People from your network only. Paste a pubky to find anyone.' },
   'search.tags': { name: 'Search', line: 'Tagged by people in your network only.' },
@@ -63,12 +64,12 @@ export const CAPABILITY_CLASS_COPY: Record<CapabilityClass, { title: string; lin
 };
 
 /**
- * Who to follow with nothing to suggest, true for the state: the reader follows nobody yet, their network is still
- * arriving, or the people they follow follow nobody new.
+ * Who to follow with nothing to suggest, true for the state: the network is still arriving (whom the reader follows
+ * too, during a first read), the reader follows nobody, or the people they follow follow nobody new.
  */
 export function suggestionsEmptyLine({ following, firstRead }: { following: number; firstRead: boolean }): string {
-  if (following === 0) return 'Follow someone to see who they follow.';
   if (firstRead) return 'Suggestions show up as your network arrives.';
+  if (following === 0) return 'Follow someone to see who they follow.';
   return 'No suggestions yet. They come from who the people you follow follow.';
 }
 

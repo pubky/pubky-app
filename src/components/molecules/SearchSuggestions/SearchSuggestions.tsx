@@ -9,6 +9,7 @@ import type { AutocompleteTag } from '@/hooks/useSearchAutocomplete/useSearchAut
 import type { AutocompleteUserData } from '@/hooks/useUserDetailsFromIds/useUserDetailsFromIds.types';
 import type { Pubky } from '@/models/models.types';
 import { MAX_RECENT_SEARCHES } from '@/stores/search/search.constants';
+import { CapabilityNote } from '../CapabilityNote/CapabilityNote';
 import { SearchRecentSection } from '../SearchRecentSection/SearchRecentSection';
 import type {
   RecentQuerySearchItem,
@@ -145,11 +146,7 @@ export function SearchSuggestions({
       overrideDefaults
     >
       <Container className="flex flex-col space-y-6 px-6 pt-3 pb-6" overrideDefaults>
-        {people?.tag && (
-          <p className="text-xs leading-4 font-medium text-muted-foreground" data-testid="search-scope-note">
-            {people.line}
-          </p>
-        )}
+        {people?.tag && <CapabilityNote capability="search.people" />}
         {renderAutocompleteContent()}
         {renderRecentContent()}
         {hasInput && (

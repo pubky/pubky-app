@@ -85,7 +85,7 @@ export function ProfileFriends() {
     return (
       <Container className="gap-4">
         <FriendsEmpty />
-        <CapabilityNote capability="followers" align="center" />
+        <CapabilityNote capability="friends" align="center" />
       </Container>
     );
   }
@@ -95,7 +95,7 @@ export function ProfileFriends() {
       <Heading level={5} size="lg" className="leading-normal font-light text-muted-foreground lg:hidden">
         Friends {totalCount > 0 && `(${totalCount})`}
       </Heading>
-      <CapabilityNote capability="followers" />
+      <CapabilityNote capability="friends" />
       <Container
         data-cy="profile-connections-list"
         className="gap-3.5 rounded-md bg-transparent p-0 lg:gap-3 lg:bg-card lg:p-6"
