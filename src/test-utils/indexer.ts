@@ -1,11 +1,11 @@
 import type { RuntimeStatus } from '@/libs/indexer';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 
-/** A whole local index status for tests: a leading tab, idle, its last sync complete; `overrides` on top. */
+/** A whole local index status for tests: the reading tab, idle, its last sync complete; `overrides` on top. */
 export const runtimeStatusOf = (overrides: Partial<RuntimeStatus> = {}): RuntimeStatus => ({
   state: 'idle',
   seed: 'viewer-pubky',
-  leading: true,
+  reader: 'this',
   paused: false,
   held: false,
   progress: {

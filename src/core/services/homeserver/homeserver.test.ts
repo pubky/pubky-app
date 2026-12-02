@@ -2914,16 +2914,13 @@ describe('HomeserverService', () => {
 
       it('reads one anonymous, non-live page for several users with their own cursors', async () => {
         mockState.currentSession = createMockSession();
-        mockState.clientFetch.mockResolvedValue(
-          new Response(
-            encoder.encode(
-              `event: PUT\ndata: pubky://alice${POSTS}0033\ndata: cursor: 12\ndata: content_hash: aGFzaA==\n\n` +
-                `event: DEL\ndata: pubky://bob${POSTS}0034\ndata: cursor: 13\n\n` +
-                `event: PUT\ndata: pubky://bob${POSTS}0035\ndata: cursor: 14\n`,
-            ),
-            { status: 200 },
-          ),
+        const body = encoder.encode(
+          `event: PUT\ndata: pubky://alice${POSTS}0033\ndata: cursor: 12\ndata: content_hash: aGFzaA==\n\n` +
+            `event: DEL\ndata: pubky://bob${POSTS}0034\ndata: cursor: 13\n\n` +
+            `event: PUT\ndata: pubky://bob${POSTS}0035\ndata: cursor: 14\n`,
         );
+        mockState.clientFetch.mockResolvedValue(new Response(body, { status: 200 }));
+        const onReceived = vi.fn();
 
         const events = await HomeserverService.readPublicEventPage({
           homeserverZ32: HOMESERVER_Z32,
@@ -2934,7 +2931,10 @@ describe('HomeserverService', () => {
           paths: [POSTS, '/pub/social/v1/profile.json'],
           limit: 500,
           reverse: true,
+          onReceived,
         });
+
+        expect(onReceived).toHaveBeenCalledWith(body.byteLength);
 
         const [url, init] = mockState.clientFetch.mock.calls[0] as [string, RequestInit];
         const sent = new URL(url);

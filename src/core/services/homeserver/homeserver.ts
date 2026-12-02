@@ -1369,7 +1369,11 @@ export class HomeserverService {
    * `subscribe()` takes no `AbortSignal` and has no timeout. The page is not live, so the body ends; a homeserver
    * that holds it past `INDEXER_READ_TIMEOUT_MS` is aborted. A 429 rejects with its `retry-after`.
    */
-  static async readPublicEventPage({ signal, ...page }: THomeserverEventPageParams): Promise<THomeserverStreamEvent[]> {
+  static async readPublicEventPage({
+    signal,
+    onReceived,
+    ...page
+  }: THomeserverEventPageParams): Promise<THomeserverStreamEvent[]> {
     const operation = HOMESERVER_INDEX_READ_OPERATIONS.readEvents;
     const url = buildEventStreamPageUrl(page);
     return await this.withReadDeadline(signal, INDEXER_READ_TIMEOUT_MS, async (deadline) => {
@@ -1382,8 +1386,10 @@ export class HomeserverService {
         if (!response.ok) {
           throw httpResponseToError(response, ErrorService.Homeserver, operation, USER_EVENT_STREAM_ENDPOINT);
         }
+        const body = new Uint8Array(await response.arrayBuffer());
+        onReceived?.(body.byteLength);
         // An event cut off before its closing blank line is dropped, as SSE specifies.
-        return createStreamEventDecoder().push(new Uint8Array(await response.arrayBuffer()));
+        return createStreamEventDecoder().push(body);
       } catch (error) {
         return handleError({ error, additionalContext: { operation, url: USER_EVENT_STREAM_ENDPOINT } });
       }

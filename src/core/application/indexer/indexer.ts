@@ -1,4 +1,4 @@
-import type { HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
+import type { Activity, HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
 import type { SocialStats } from '@/libs/indexer/social';
 import type { Pubky } from '@/models/models.types';
 import { IndexerService } from '@/services/indexer/indexer';
@@ -68,6 +68,10 @@ export class IndexerApplication {
 
   static getMissing(): MissingUser[] {
     return IndexerService.missing();
+  }
+
+  static getActivity(): Activity | null {
+    return IndexerService.activity();
   }
 
   static getUserFacts(user: string): LocalUserFacts | null {

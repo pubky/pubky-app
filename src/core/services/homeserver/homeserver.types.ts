@@ -146,9 +146,11 @@ export type THomeserverEventPageParams = {
   /** Newest first. */
   reverse: boolean;
   signal?: AbortSignal;
+  /** Told the size of the response body once it is read. */
+  onReceived?: (bytes: number) => void;
 };
 
-export type TBuildEventStreamPageUrlParams = Omit<THomeserverEventPageParams, 'signal'>;
+export type TBuildEventStreamPageUrlParams = Omit<THomeserverEventPageParams, 'signal' | 'onReceived'>;
 
 export type TBuildUserEventStreamUrlParams = {
   homeserverZ32: string;

@@ -1,5 +1,5 @@
 import { IndexerApplication } from '@/application/indexer/indexer';
-import type { HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
+import type { Activity, HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
 import type { SocialStats } from '@/libs/indexer/social';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
@@ -106,9 +106,11 @@ export class IndexerController {
     return IndexerApplication.getDiagnostics();
   }
 
-  /** Reads these people again now, past any backoff; never waited on, never throws, the status shows how it went. */
-  static retryLocalIndexUsers(users: readonly string[]): void {
-    void IndexerApplication.retry(users).catch((error: unknown) => Logger.debug('Local index retry ended', { error }));
+  /** Reads these people again now, past any backoff; settles once read or failed, never rejects. */
+  static retryLocalIndexUsers(users: readonly string[]): Promise<void> {
+    return IndexerApplication.retry(users).catch((error: unknown) =>
+      Logger.debug('Local index retry ended', { error }),
+    );
   }
 
   /** What the local index's store holds, counted now; `null` when this tab runs none. */
@@ -121,9 +123,17 @@ export class IndexerController {
     return IndexerApplication.getDeviceUsage();
   }
 
-  /** Syncs the local index now; never waited on, never throws, the status shows how it went. */
-  static syncLocalIndexNow(): void {
-    void IndexerApplication.refresh().catch((error: unknown) => Logger.debug('Local index sync ended', { error }));
+  /**
+   * Syncs the local index now, in the tab that reads for this one when another does; settles once the sync ended or
+   * failed, never rejects: the status shows how it went.
+   */
+  static syncLocalIndexNow(): Promise<void> {
+    return IndexerApplication.refresh().catch((error: unknown) => Logger.debug('Local index sync ended', { error }));
+  }
+
+  /** The reading tab's requests, events, files and bytes per second and in total; `null` when this tab runs none. */
+  static getLocalIndexActivity(): Activity | null {
+    return IndexerApplication.getActivity();
   }
 
   /**

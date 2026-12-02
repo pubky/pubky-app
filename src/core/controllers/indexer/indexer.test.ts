@@ -27,22 +27,20 @@ describe('IndexerController.discardLocalIndex', () => {
 });
 
 describe('IndexerController.syncLocalIndexNow', () => {
-  it('syncs without waiting, and swallows a failure', async () => {
+  it('settles once the sync ended, a failure included, and never rejects', async () => {
     vi.mocked(IndexerApplication.refresh).mockRejectedValueOnce(new DOMException('aborted', 'AbortError'));
 
-    expect(IndexerController.syncLocalIndexNow()).toBeUndefined();
-    await Promise.resolve();
+    await expect(IndexerController.syncLocalIndexNow()).resolves.toBeUndefined();
 
     expect(IndexerApplication.refresh).toHaveBeenCalledOnce();
   });
 });
 
 describe('IndexerController.retryLocalIndexUsers', () => {
-  it('reads the people again without waiting, and swallows a failure', async () => {
+  it('settles once the people were read again, a failure included, and never rejects', async () => {
     vi.mocked(IndexerApplication.retry).mockRejectedValueOnce(new DOMException('aborted', 'AbortError'));
 
-    expect(IndexerController.retryLocalIndexUsers(['bob-pubky'])).toBeUndefined();
-    await Promise.resolve();
+    await expect(IndexerController.retryLocalIndexUsers(['bob-pubky'])).resolves.toBeUndefined();
 
     expect(IndexerApplication.retry).toHaveBeenCalledExactlyOnceWith(['bob-pubky']);
   });

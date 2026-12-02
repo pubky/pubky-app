@@ -3,6 +3,7 @@ import { INDEXER_DATABASE_PREFIX } from '@/config/indexer';
 import { LOCAL_MEDIA_MAX_BYTES, LOCAL_MEDIA_READ_TIMEOUT_MS } from '@/config/pwa';
 import { Env } from '@/libs/env/env';
 import {
+  type Activity,
   browserApis,
   type BrowserCoordination,
   createBrowserCoordination,
@@ -320,6 +321,11 @@ export class IndexerService {
 
   static missing(): MissingUser[] {
     return this.running?.indexer.missing() ?? [];
+  }
+
+  /** The reading tab's activity, this one's or the tab reading for it; `null` when this tab runs none. */
+  static activity(): Activity | null {
+    return this.running?.indexer.activity() ?? null;
   }
 
   /** What the running index says of `user` now; `null` when this tab runs none. */

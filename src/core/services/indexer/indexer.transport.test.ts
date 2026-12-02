@@ -61,6 +61,7 @@ describe('createIndexerTransport', () => {
         { owner: 'bob', cursor: '3', eventType: 'DEL', path: '/pub/b' },
       ]);
       const signal = new AbortController().signal;
+      const onReceived = vi.fn();
 
       const events = await transport.readEvents({
         homeserver: 'hs',
@@ -72,6 +73,7 @@ describe('createIndexerTransport', () => {
         limit: 1000,
         reverse: false,
         signal,
+        onReceived,
       });
 
       expect(HomeserverService.readPublicEventPage).toHaveBeenCalledWith({
@@ -84,6 +86,7 @@ describe('createIndexerTransport', () => {
         limit: 1000,
         reverse: false,
         signal,
+        onReceived,
       });
       expect(events).toEqual([
         { type: 'PUT', author: 'alice', path: '/pub/a', cursor: BigInt('18446744073709551615'), hash: 'aA==' },

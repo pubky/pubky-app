@@ -185,7 +185,7 @@ export function createIndexerTransport(owner: Pubky | null): IndexerTransport {
   return {
     indexFiles: owner === null ? VISITOR_INDEX_FILES : accountIndexFiles(owner),
     resolveHomeserver: (user) => resolveSignedHomeserver(user, indexerRelays()),
-    async readEvents({ homeserver, users, paths, limit, reverse, signal }) {
+    async readEvents({ homeserver, users, paths, limit, reverse, signal, onReceived }) {
       try {
         const events = await HomeserverService.readPublicEventPage({
           homeserverZ32: homeserver,
@@ -194,6 +194,7 @@ export function createIndexerTransport(owner: Pubky | null): IndexerTransport {
           limit,
           reverse,
           signal,
+          onReceived,
         });
         return events.map(({ owner: author, eventType, path, cursor, contentHash }) => ({
           type: eventType,
