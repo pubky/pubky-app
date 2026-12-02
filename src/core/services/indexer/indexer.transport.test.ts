@@ -20,6 +20,22 @@ import { createIndexerTransport } from './indexer.transport';
 
 vi.mock('./indexer.pkarr', () => ({ resolveSignedHomeserver: vi.fn() }));
 
+/** The auth store's session: the owner's, or none while a saved one is restoring. */
+const auth = vi.hoisted(() => {
+  const ownerSession = { info: { publicKey: { z32: () => 'owner-pubky' } } };
+  return { ownerSession, session: ownerSession as unknown, listeners: new Set<() => void>() };
+});
+
+vi.mock('@/stores/auth/auth.store', () => ({
+  useAuthStore: {
+    getState: () => ({ selectSession: () => auth.session }),
+    subscribe: (listener: () => void) => {
+      auth.listeners.add(listener);
+      return () => auth.listeners.delete(listener);
+    },
+  },
+}));
+
 vi.mock('@/services/homeserver/homeserver', () => ({
   HomeserverService: {
     readPublicEventPage: vi.fn(),
@@ -45,6 +61,7 @@ describe('createIndexerTransport', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    auth.session = auth.ownerSession;
   });
 
   describe('public reads', () => {
@@ -158,10 +175,36 @@ describe('createIndexerTransport', () => {
       await transport.indexFiles.write('old.idx', new Uint8Array([2]));
       await transport.indexFiles.delete('old.idx');
 
-      expect(HomeserverService.listAll).toHaveBeenCalledWith({ baseDirectory: FILES });
-      expect(HomeserverService.getBytesIfExists).toHaveBeenCalledWith(`${FILES}${HOT}`);
+      expect(HomeserverService.listAll).toHaveBeenCalledWith({ baseDirectory: FILES, session: auth.ownerSession });
+      expect(HomeserverService.getBytesIfExists).toHaveBeenCalledWith(`${FILES}${HOT}`, auth.ownerSession);
       expect(HomeserverService.putBlob).toHaveBeenCalledWith({ url: `${FILES}old.idx`, blob: new Uint8Array([2]) });
       expect(HomeserverService.deleteIdempotent).toHaveBeenCalledWith(`${FILES}old.idx`);
+    });
+
+    it('waits for the session a cold start restores, and reads the saved copy with it, never without', async () => {
+      auth.session = null;
+      vi.mocked(HomeserverService.listAll).mockResolvedValue([`${FILES}${HOT}`]);
+      vi.mocked(HomeserverService.getBytesIfExists).mockResolvedValue({ bytes: new Uint8Array([7]), modifiedAt: null });
+
+      const listed = transport.indexFiles.list('');
+      const read = transport.indexFiles.read(HOT);
+      await Promise.resolve();
+      expect(HomeserverService.listAll).not.toHaveBeenCalled();
+      expect(HomeserverService.getBytesIfExists).not.toHaveBeenCalled();
+
+      // Another account's session is not the owner's: still waiting.
+      auth.session = { info: { publicKey: { z32: () => 'someone-else' } } };
+      auth.listeners.forEach((listener) => listener());
+      await Promise.resolve();
+      expect(HomeserverService.listAll).not.toHaveBeenCalled();
+
+      auth.session = auth.ownerSession;
+      auth.listeners.forEach((listener) => listener());
+      await expect(listed).resolves.toEqual([HOT]);
+      await expect(read).resolves.toEqual(new Uint8Array([7]));
+      expect(HomeserverService.listAll).toHaveBeenCalledWith({ baseDirectory: FILES, session: auth.ownerSession });
+      expect(HomeserverService.getBytesIfExists).toHaveBeenCalledWith(`${FILES}${HOT}`, auth.ownerSession);
+      expect(auth.listeners.size).toBe(0);
     });
 
     it('writes and deletes under the homeserver’s lock, and maps a held or lost lock to the library’s errors', async () => {

@@ -1,4 +1,4 @@
-import type { StorageLock } from '@synonymdev/pubky';
+import type { Session, StorageLock } from '@synonymdev/pubky';
 import {
   INDEXER_FILE_SEGMENT_PATTERN,
   INDEXER_FILES_PATH,
@@ -24,6 +24,7 @@ import {
 } from '@/libs/indexer';
 import type { Pubky } from '@/models/models.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
+import { useAuthStore } from '@/stores/auth/auth.store';
 import { resolveSignedHomeserver } from './indexer.pkarr';
 
 /** The relay the SDK's testnet client asks, on the testnet's host. */
@@ -113,11 +114,34 @@ function accountIndexFiles(owner: Pubky): IndexFiles {
   };
 }
 
+/**
+ * `owner`'s session, once the auth store holds it. The index starts as a saved session starts restoring, before the
+ * session is back: its files wait for it, since a read without it is an anonymous one the storage refuses. A call left
+ * waiting by a restore that never ends ends at the library's deadline for index file calls.
+ */
+function sessionOf(owner: Pubky): Promise<Session> {
+  const owned = (): Session | null => {
+    const session = useAuthStore.getState().selectSession();
+    return session?.info?.publicKey?.z32?.() === owner ? session : null;
+  };
+  const now = owned();
+  if (now !== null) return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const stop = useAuthStore.subscribe(() => {
+      const session = owned();
+      if (session === null) return;
+      stop();
+      resolve(session);
+    });
+  });
+}
+
 function sessionIndexFiles(owner: Pubky): IndexFiles {
   const root = `pubky://${owner}${INDEXER_FILES_PATH}`;
   return {
     async list(prefix) {
-      const urls = await HomeserverService.listAll({ baseDirectory: indexFileUrl(owner, prefix, true) });
+      const session = await sessionOf(owner);
+      const urls = await HomeserverService.listAll({ baseDirectory: indexFileUrl(owner, prefix, true), session });
       // Every file at any depth; a folder entry ends in `/` and names no file.
       return urls
         .filter((url) => url.startsWith(root) && !url.endsWith('/'))
@@ -125,22 +149,25 @@ function sessionIndexFiles(owner: Pubky): IndexFiles {
         .filter((path) => isIndexFilePath(path, false));
     },
     async read(path) {
-      const file = await HomeserverService.getBytesIfExists(indexFileUrl(owner, path));
+      const file = await HomeserverService.getBytesIfExists(indexFileUrl(owner, path), await sessionOf(owner));
       return file?.bytes ?? null;
     },
     async write(path, bytes, lock) {
+      await sessionOf(owner);
       const url = indexFileUrl(owner, path);
       const held = lock === undefined ? null : accountLock(lock).storage;
       if (held === null) await HomeserverService.putBlob({ url, blob: bytes });
       else if (!(await HomeserverService.putBytesLocked(url, held, bytes))) throw new IndexFileLockLostError(path);
     },
     async delete(path, lock) {
+      await sessionOf(owner);
       const url = indexFileUrl(owner, path);
       const held = lock === undefined ? null : accountLock(lock).storage;
       if (held === null) await HomeserverService.deleteIdempotent(url);
       else if (!(await HomeserverService.deleteLocked(url, held))) throw new IndexFileLockLostError(path);
     },
     async lock(path, seconds) {
+      await sessionOf(owner);
       const url = indexFileUrl(owner, path);
       const granted = await HomeserverService.lockOwned(url, seconds);
       if (granted === 'locked') throw new IndexFileLockedError(path);

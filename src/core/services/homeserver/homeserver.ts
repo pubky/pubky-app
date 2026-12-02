@@ -950,12 +950,12 @@ export class HomeserverService {
    * @param {string} baseDirectory - Base directory path to list all files from.
    * @returns {Promise<string[]>} Array of every file URL under the directory.
    */
-  static async listAll({ baseDirectory }: THomeserverListAllParams): Promise<string[]> {
+  static async listAll({ baseDirectory, session }: THomeserverListAllParams): Promise<string[]> {
     const files: string[] = [];
     let cursor: string | undefined;
 
     for (;;) {
-      const batch = await this.list({ baseDirectory, cursor, limit: LIST_DEFAULT_LIMIT });
+      const batch = await this.list({ baseDirectory, cursor, limit: LIST_DEFAULT_LIMIT, session });
       files.push(...batch);
 
       if (batch.length < LIST_DEFAULT_LIMIT) {

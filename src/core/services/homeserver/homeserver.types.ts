@@ -106,7 +106,7 @@ export type THomeserverListParams = {
   session?: Session;
 };
 
-export type THomeserverListAllParams = Pick<THomeserverListParams, 'baseDirectory'>;
+export type THomeserverListAllParams = Pick<THomeserverListParams, 'baseDirectory' | 'session'>;
 
 export type THomeserverUserEvent = {
   cursor: string;
