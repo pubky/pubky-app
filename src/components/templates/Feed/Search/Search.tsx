@@ -6,6 +6,7 @@ import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
 import { Typography } from '@/atoms/Typography/Typography';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
+import { isPinakesConfigured } from '@/config/pinakes';
 import { useFeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFeedLayoutResolution';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import { useResourceFiltersTab } from '@/hooks/useResourceFiltersTab/useResourceFiltersTab';
@@ -56,7 +57,8 @@ const SearchResourceResults = dynamic(
  * The External resources tab's filters live in the URL: a search shared with them opens that tab,
  * and leaving the tab for another Content drops them, so a reload stays where the viewer went.
  * Filters alone, with no text or tags (`/search?by=<pubky>`: the links one user shared; `?in=`: a
- * collection's), are an External resources search of their own.
+ * collection's), are an External resources search of their own; not without Pinakes, where such a URL
+ * shows the empty state, as the page without a search.
  *
  * An invalid shared `?q=` URL renders an explanation instead of silently
  * showing nothing; with no criteria at all, the empty state renders.
@@ -70,7 +72,10 @@ export function Search() {
   const isMobile = useIsMobile();
   const content = useHomeStore((state) => state.content);
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
-  const { isFiltersSearch } = useResourceSearchFilters();
+  const { isFiltersSearch: hasFiltersSearch } = useResourceSearchFilters();
+  // Only Pinakes searches by filters alone: without it they search nothing and open no tab
+  // (`useResourceFiltersTab`), so the page is the one without a search
+  const isFiltersSearch = isPinakesConfigured() && hasFiltersSearch;
   // Same layout resolution the search TimelineFeed uses internally, so the
   // section gating here can never disagree with what the feed actually renders.
   const { isVisualActive } = useFeedLayoutResolution(TIMELINE_FEED_VARIANT.SEARCH);

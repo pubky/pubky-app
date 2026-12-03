@@ -860,7 +860,9 @@ a profile's menu, "Links shared by <name>" (`useProfileMenuActions` → `getReso
 only source, so the search is what it carries (`useSearchResourceQuery`): Home's External resources and a tag search
 list the latest tagged from everyone, the filter panel is not shown (`SearchResourceFilters`), Reach lists All alone,
 a filter a URL still carries is neither applied nor opens the tab, and neither entry point is offered; a text, a link,
-an identifier or a `?by=`/`?in=` URL has no source there, and the list says search is not available. A card's tag bar
+an identifier, or `?by=`/`?in=` with a text or tags has no source there, and the list says search is not available; a
+`?by=`/`?in=` URL alone is no search there, and `/search` shows its empty state, as without them (`Search`,
+`SearchFeedFilters`). A card's tag bar
 offers its catalogue's `labels` as suggested tags (`getSuggestedTags`, `PostTag`'s `suggested` variant, the `Tag`
 atom's "+"): a press adds the viewer's tag.
 

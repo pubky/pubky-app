@@ -39,7 +39,9 @@ type SearchFeedFiltersProps = {
 
 export function SearchFeedFilters({ variant }: SearchFeedFiltersProps) {
   const criteria = useSearchCriteria();
-  const { isFiltersSearch } = useResourceSearchFilters();
+  const { isFiltersSearch: hasFiltersSearch } = useResourceSearchFilters();
+  // Only Pinakes searches by filters alone: without it the page has no search (`Search`)
+  const isFiltersSearch = isPinakesConfigured() && hasFiltersSearch;
   const { reach, setReach } = useSearchReach();
   // External resources are searched in the Search reach too (signed out, it is All, like posts). The
   // tab has its own sort.
