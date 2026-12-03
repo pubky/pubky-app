@@ -694,7 +694,9 @@ lead to the network in a new tab. A look draws a post's first four media as tile
 a tile too. A video in a post shows its still and the network's play glyph; the press plays
 Pinakes' `video_url` (an MP4; an HLS playlist is not one) in the app's player in the media's place (`XPostVideo`),
 else an X post's MP4 from `/api/x-post`, else the site's own post frame there (a quoted post's video: a link to its
-own post; a quoted post without a link of its own shows its still alone). A content warning holds the text and media
+own post; a quoted post without a link of its own shows its still alone). The player stands in the whole grid's
+place: in a post of several media, Close above it shows the grid again, the focus back on the video's still. A
+content warning holds the text and media
 until a press (Mastodon's look and the app's post look alike), and so does `sensitive` media; the app's post look
 has no press for media, so it shows no card image for a sensitive post or one behind a content warning (`hidesPostMedia`,
 read from Pinakes' `post` itself). A `post` with no text of its own keeps both flags: the card's own text stands in
