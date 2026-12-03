@@ -663,7 +663,9 @@ corners, marks bundled from Simple Icons, never fetched; the networks' colours a
 `globals.css` as `.post-look` classes, the one documented exception to the design tokens, `docs/components.md`); any
 other site's, and any card without `post`, in the app's
 post look as before, the card's image a small thumbnail beside the text. Every image goes through `/api/image`; links
-lead to the network in a new tab. A video in a post shows its still and the network's play glyph; the press plays
+lead to the network in a new tab. A look draws a post's first four media as tiles, Instagram's its first alone
+(`getShownPostMedia`); a photo opens the post's lightbox on itself, with every photo of the post in it, those without
+a tile too. A video in a post shows its still and the network's play glyph; the press plays
 Pinakes' `video_url` (an MP4; an HLS playlist is not one) in the app's player in the media's place (`XPostVideo`),
 else an X post's MP4 from `/api/x-post`, else the site's own post frame there (a quoted post's video: a link to its
 own post; a quoted post without a link of its own shows its still alone). A content warning holds the text and media

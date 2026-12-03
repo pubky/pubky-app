@@ -9,6 +9,27 @@ vi.mock(import('@/hooks/useXPost/useXPost'), async (importOriginal) => ({
   useXPost: () => ({ post: null, pending: false }),
 }));
 
+// jsdom lacks the `matchMedia` Embla needs: a stub that stays on the slide the lightbox opened at.
+const embla = vi.hoisted(() => {
+  const state = { startIndex: 0 };
+  const api = {
+    selectedScrollSnap: () => state.startIndex,
+    canScrollPrev: () => true,
+    canScrollNext: () => true,
+    scrollPrev: () => {},
+    scrollNext: () => {},
+    on: () => {},
+    off: () => {},
+  };
+  return { state, api };
+});
+vi.mock('embla-carousel-react', () => ({
+  default: (options: { startIndex?: number }) => {
+    embla.state.startIndex = options.startIndex ?? 0;
+    return [() => {}, embla.api];
+  },
+}));
+
 const LOOKS = {
   x: XPostLook,
   mastodon: MastodonPostLook,
@@ -51,6 +72,21 @@ const VIDEO = {
   alt: null,
   videoUrl: 'https://files.example.social/media/a.mp4',
 };
+
+const photo = (name: string) => ({
+  kind: 'photo' as const,
+  src: `/api/image?src=${name}`,
+  width: 100,
+  height: 100,
+  alt: `Photo ${name}`,
+  videoUrl: null,
+});
+
+/** The lightbox's slides, each by its photo's name. */
+const slidesOf = (lightbox: HTMLElement) =>
+  within(lightbox)
+    .getAllByTestId('carousel-image-zoom-frame')
+    .map((slide) => slide.querySelector('img')?.getAttribute('alt'));
 
 function renderLook(network: TNetwork, extra: Partial<TResourcePost> = {}) {
   const Look = LOOKS[network];
@@ -139,6 +175,30 @@ describe('ResourcePostLooks', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
 
     expect(screen.getByTestId('resource-card-title')).toHaveTextContent('line one');
+  });
+
+  it('opens the lightbox of an Instagram post on every photo of it, though the look draws the first alone', () => {
+    renderLook('instagram', { media: [photo('a'), photo('b'), photo('c')] });
+    expect(screen.getByTestId('resource-card-post-media')).toHaveAttribute('data-count', '1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Photo a' }));
+
+    const lightbox = screen.getByRole('dialog');
+    expect(slidesOf(lightbox)).toEqual(['Photo a', 'Photo b', 'Photo c']);
+    expect(within(lightbox).getByText('1/3')).toBeInTheDocument();
+  });
+
+  it('opens the lightbox on the pressed photo, the photos past the fourth tile in it too', () => {
+    renderLook('mastodon', { media: [VIDEO, photo('a'), photo('b'), photo('c'), photo('d'), photo('e')] });
+    // Four tiles: the video and three photos.
+    expect(screen.getByTestId('resource-card-post-media')).toHaveAttribute('data-count', '4');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Photo c' }));
+
+    const lightbox = screen.getByRole('dialog');
+    expect(slidesOf(lightbox)).toEqual(['Photo a', 'Photo b', 'Photo c', 'Photo d', 'Photo e']);
+    // The third of the post's five photos; the video is no slide.
+    expect(within(lightbox).getByText('3/5')).toBeInTheDocument();
   });
 
   it.each(NETWORKS)('shows a %s video’s still and plays its file in the app’s player on the press', (network) => {

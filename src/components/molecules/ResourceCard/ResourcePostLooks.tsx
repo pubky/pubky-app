@@ -201,10 +201,12 @@ interface PostMediaProps {
 
 /**
  * A post's photos and videos as its network lays them out: one in its own shape (within the network's
- * bounds), two side by side, three with the first tall, four in a square grid. A photo opens the
- * post's lightbox (pinch and double-tap zoom); a video shows its still with the network's play glyph,
- * and the press plays it in the app's player in the media's place (`PostVideoPlayer`). Nothing is
- * asked from the network before that press: the stills are the app's image route.
+ * bounds), two side by side, three with the first tall, four in a square grid (`getShownPostMedia`). A
+ * photo opens the post's lightbox (pinch and double-tap zoom) on itself, every photo of the post in it,
+ * also those with no tile (an Instagram post's after its first); a video shows its still with the
+ * network's play glyph, and the press plays it in the app's player in the media's place
+ * (`PostVideoPlayer`). Nothing is asked from the network before that press: the stills are the app's
+ * image route.
  */
 function PostMedia({ post, network, className, renderPostEmbed, siteName }: PostMediaProps) {
   const [playing, setPlaying] = useState<TResourcePostMedia | null>(null);
@@ -241,7 +243,8 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
       </Container>
     );
   }
-  const photos = shown.filter((media) => media.kind === 'photo' && media.src);
+  // The lightbox holds every photo of the post, also those the look draws no tile for.
+  const photos = post.media.filter((media) => media.kind === 'photo' && media.src);
   const alt = (media: TResourcePostMedia) =>
     media.alt ?? `Image of the post by ${post.authorName ?? post.handle ?? siteName}`;
   const single = shown.length === 1 ? getSingleAspect(shown[0], network) : null;
@@ -348,7 +351,7 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
       {shown.map((media, index) => tile(media, index, openPreview))}
     </Container>
   );
-  if (photos.length === 0) return grid(() => {});
+  if (!shown.some((media) => photos.includes(media))) return grid(() => {});
   return (
     <PostAttachmentsImagesAndVideos
       imagesAndVideos={photos.map((media) => ({
