@@ -375,8 +375,11 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   const cache = new Map<string, { merged: MergedRuns<SocialData>; stamp: number }>();
   /** By scope id, the writes heard of since the scope was read into the cache (`ScopeWrite`). */
   const heard = new Map<string, ScopeWrite[]>();
-  /** Per merged scope the cache made from another by its writes, that one and the paths that changed. */
-  const deltas = new WeakMap<MergedRuns<SocialData>, { from: MergedRuns<SocialData>; changed: ReadonlySet<string> }>();
+  /**
+   * Per merged scope the current build's read made from another by its writes, that one and the paths that changed.
+   * Only the current build's: each holds the scope before, so keeping them longer would keep every scope ever read.
+   */
+  const deltas = new Map<MergedRuns<SocialData>, { from: MergedRuns<SocialData>; changed: ReadonlySet<string> }>();
 
   /**
    * The paths the heard writes of the scope wrote from stamp `from` on, one after another as far as they go, and the
@@ -479,6 +482,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const stale = [...asked].filter(
       ([id]) => exported.stamps.has(id) && cache.get(id)?.stamp !== exported.stamps.get(id),
     );
+    deltas.clear();
     // A scope whose every write since the cached read was heard is read by those writes' paths; any other whole.
     const whole: Array<[string, ScopeKey]> = [];
     const followed: Array<{ id: string; scope: ScopeKey; to: number; paths: string[] }> = [];
@@ -711,6 +715,8 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
    */
   async function derivePart(made: AuthorRecords): Promise<void> {
     const before = partsBefore.get(made);
+    // Taken once: it holds the part before, which holds the records before, and so on back.
+    partsBefore.delete(made);
     if (before !== undefined || made.membership === 'referenced' || made.activity.size <= DERIVE_PATHS) {
       partOf(made, before);
       return;
