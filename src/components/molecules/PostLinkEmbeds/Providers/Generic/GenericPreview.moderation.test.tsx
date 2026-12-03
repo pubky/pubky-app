@@ -68,8 +68,10 @@ describe('GenericPreview, a moderated link', () => {
     mocks.tags.mockReturnValue(read([NUDITY]));
     render(<GenericPreview url={FILE} />);
 
+    // Nothing while the record is read, nor once it is blurred.
     noImageRoute();
-    const blurred = screen.getByTestId('image-file-blurred');
+    const blurred = await screen.findByTestId('image-file-blurred');
+    noImageRoute();
     expect(blurred).toHaveTextContent('Content moderated.');
     expect(blurred).toHaveClass('aspect-video', 'w-full');
     // Read on the link the footer acts on.
@@ -181,7 +183,7 @@ describe('GenericPreview, a moderated link', () => {
   it('moves the focus to the image revealed from its blurred place', async () => {
     mocks.tags.mockReturnValue(read([NUDITY]));
     render(<GenericPreview url={FILE} />);
-    const blurred = screen.getByTestId('image-file-blurred');
+    const blurred = await screen.findByTestId('image-file-blurred');
     blurred.focus();
 
     await act(async () => {
@@ -200,7 +202,7 @@ describe('GenericPreview, a moderated link', () => {
     mocks.tags.mockReturnValue(read([NUDITY]));
     render(<GenericPreview url="https://example.com/a" />);
 
-    const button = screen.getByRole('button', { name: 'Show moderated content' });
+    const button = await screen.findByRole('button', { name: 'Show moderated content' });
     expect(button.closest('a')).toBeNull();
     expect(screen.getByRole('link', { name: /A page/ })).toBeInTheDocument();
     noImageRoute();
@@ -262,7 +264,7 @@ describe('GenericPreview, a moderated link', () => {
       rerender(<GenericPreview url={PAGE} />);
 
       expect(mocks.tags).toHaveBeenCalledWith(PAGE, expect.objectContaining({ enabled: true }));
-      expect(screen.getByRole('button', { name: 'Show moderated content' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Show moderated content' })).toBeInTheDocument();
       noImageRoute();
       await act(async () => {});
     });

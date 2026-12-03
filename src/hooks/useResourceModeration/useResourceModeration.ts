@@ -56,7 +56,9 @@ export function isResourceModerationConfigured(): boolean {
  * `pending` while the tags are not read yet and no record says more, so a card asks for none of its
  * media before it knows; with no moderation id or no moderated labels configured, or the viewer's
  * "blur censored" off (`shouldBlur`), it is `clear` at once. A failed tag read is `clear` unless a
- * record says otherwise.
+ * record says otherwise. `pending` too while the record, or the reveal under `own`, is not read yet,
+ * whatever the tags say: `blurred` is a settled answer, so a resource the viewer revealed is never
+ * `blurred` for a moment when a card of it mounts (what is loaded for it is unloaded on `blurred`).
  *
  * @param uri - The URI the tags are read on (`getResourceTarget`'s `uri`; a file's URI as tagged); `null` is `clear`
  * @param tags - Its tags (`useResourceTags`); `isLoading` while they are read
@@ -98,6 +100,8 @@ export function useResourceModeration(
   // `undefined` until the record of this `uri` was read.
   const record = stored?.uri === uri ? stored.record : undefined;
   const isRevealedOnOwn = stored?.uri === uri && stored.own === ownLink && stored.isRevealedOnOwn;
+  // The record and the reveal under the own link are both read: only then is a blur known.
+  const isStored = stored?.uri === uri && stored.own === ownLink;
   // This read covers the one that found the label: without the label here, it is gone.
   const isCovered = Boolean(record && scope && coversModerationResourceScope(scope, record.scope));
 
@@ -149,12 +153,14 @@ export function useResourceModeration(
 
   const status = ((): TResourceModerationStatus => {
     if (!isOn || !blurCensored || revealedUri === uri || isRevealedOnOwn) return 'clear';
-    if (detected) return record && !record.is_blurred ? 'clear' : 'blurred';
+    // Blurred once the stored answers are read: until then a reveal may still be found.
+    const blurred = isStored ? 'blurred' : 'pending';
+    if (detected) return record && !record.is_blurred ? 'clear' : blurred;
     // Read without the label on at least the links it was found on: gone, whatever the record still says.
     if (isCleared && isCovered) return 'clear';
     // The tags are not read (yet, or the read failed), cut without the label, or read on fewer links than
     // the label was found on: the record says what is known.
-    if (record) return record.is_blurred ? 'blurred' : 'clear';
+    if (record) return record.is_blurred ? blurred : 'clear';
     if (record === undefined) return 'pending';
     return isRead || tags.isError ? 'clear' : 'pending';
   })();

@@ -75,8 +75,10 @@ describe('GenericResourcePreview, a post’s moderated link (the post itself not
     expect(screen.getByTestId('resource-card-title')).toHaveTextContent(ARTICLE.name!);
     expect(screen.getByTestId('resource-actions')).toBeInTheDocument();
 
+    const reveal = await screen.findByRole('button', { name: 'Show moderated content' });
+    expect(document.body.innerHTML).not.toContain('/api/image');
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Show moderated content' }));
+      fireEvent.click(reveal);
     });
 
     expect(screen.getByTestId('resource-card-image').querySelector('img')).not.toBeNull();
@@ -89,8 +91,10 @@ describe('GenericResourcePreview, a post’s moderated link (the post itself not
     expect(screen.queryByTestId('player-facade')).not.toBeInTheDocument();
     expect(document.querySelectorAll('iframe, video, audio')).toHaveLength(0);
 
+    const blurred = await screen.findByTestId('resource-media-blurred');
+    expect(document.querySelectorAll('iframe, video, audio')).toHaveLength(0);
     await act(async () => {
-      fireEvent.click(screen.getByTestId('resource-media-blurred'));
+      fireEvent.click(blurred);
     });
 
     expect(screen.getByTestId('player-facade')).toBeInTheDocument();
@@ -111,7 +115,8 @@ describe('GenericResourcePreview, a post’s moderated link (the post itself not
     render(<GenericResourcePreview url={FILE} />);
 
     expect(document.querySelector('img')).toBeNull();
-    expect(screen.getByTestId('image-file-blurred')).toHaveTextContent('Content moderated.');
+    expect(await screen.findByTestId('image-file-blurred')).toHaveTextContent('Content moderated.');
+    expect(document.querySelector('img')).toBeNull();
     // One read of the link's tags: `GenericPreview`'s own (no `ResourcePreview` is around a file link).
     expect(new Set(mocks.tags.mock.calls.map(([uri]) => uri))).toEqual(new Set([FILE]));
     await act(async () => {});
