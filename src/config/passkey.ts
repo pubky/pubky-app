@@ -15,9 +15,30 @@ export const PASSKEY_CEREMONY_TIMEOUT_MS = 120_000;
 /** Query parameter that forces the iOS 17 `allowCredentials` request route (non-production debug only). */
 export const PASSKEY_ROUTE_QUERY = 'ringTransport';
 
-/** Query parameter or localStorage key that turns passkey sign-in off and restores the deep link. */
+/** Query parameter that turns passkey sign-in off and restores the deep link. */
 export const PASSKEY_DISABLE_QUERY = 'ringPasskey';
-export const PASSKEY_DISABLE_STORAGE_KEY = 'pubky-ring-passkey-disabled';
+
+/**
+ * Per-browser localStorage key tracking Pubky Ring passkey readiness on this device:
+ * - unset (key absent): show the Ring deep link directly and send `pkh=1` on capable devices so
+ *   Ring can report passkey readiness after a same-device sign-in.
+ * - `'ready'`: Ring confirmed it is enabled as a passkey provider; try passkey first, resetting to
+ *   unset if the passkey step fails or misses so the next sign-in falls back to the deep link and
+ *   asks Ring again.
+ * - `'disabled'`: explicit developer/user override (also migrated from the legacy
+ *   `pubky-ring-passkey-disabled` key); turns off both passkey sign-in and `pkh=1`.
+ */
+export const PASSKEY_STATE_STORAGE_KEY = 'pubky-ring-passkey-state';
+
+/** Legacy localStorage key (`'true'`) replaced by `PASSKEY_STATE_STORAGE_KEY = 'disabled'`. */
+export const PASSKEY_LEGACY_DISABLE_STORAGE_KEY = 'pubky-ring-passkey-disabled';
+
+/** Capability flag appended to same-device Ring sign-in deep links while readiness is unset. */
+export const PASSKEY_HINT_QUERY_PARAM = 'pkh';
+export const PASSKEY_HINT_QUERY_VALUE = '1';
+
+/** Bounded timeout for the detached post-sign-in passkey-ready hint GET and DELETE requests. */
+export const PASSKEY_HINT_READ_TIMEOUT_MS = 2_000;
 
 /** Query parameter that turns off immediate UI mode (`uiMode: 'immediate'`) for non-production device testing. */
 export const PASSKEY_IMMEDIATE_QUERY = 'ringImmediate';

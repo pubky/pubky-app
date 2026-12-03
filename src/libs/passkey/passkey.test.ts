@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PASSKEY_LEGACY_DISABLE_STORAGE_KEY, PASSKEY_STATE_STORAGE_KEY } from '@/config/passkey';
 import vectors from './__fixtures__/vectors.json';
 import { getAppleAppSiteAssociation, getPasskeyAssetLinks } from './association';
 import { base64UrlDecode, base64UrlEncode, encodeEnvelope } from './envelope';
@@ -19,7 +20,12 @@ import {
   PasskeyCeremonyError,
   preparePasskeyRequest,
   readPasskeyClientCapabilities,
+  readPasskeyState,
+  resetPasskeyReadyState,
+  shouldRequestPasskeyHint,
   shouldUsePasskeyImmediateMode,
+  shouldUsePasskeySignIn,
+  writePasskeyState,
 } from './passkey';
 
 const platformMocks = vi.hoisted(() => ({ useReal: false, ios: false, android: true }));
@@ -438,8 +444,14 @@ describe('isPasskeySignInSupported', () => {
     window.history.replaceState(null, '', '/?ringPasskey=0');
     expect(isPasskeySignInSupported()).toBe(false);
     window.history.replaceState(null, '', '/');
-    window.localStorage.setItem('pubky-ring-passkey-disabled', 'true');
+    window.localStorage.setItem(PASSKEY_STATE_STORAGE_KEY, 'disabled');
     expect(isPasskeySignInSupported()).toBe(false);
+    window.localStorage.clear();
+    // Legacy disable key still disables and migrates to the unified state key.
+    window.localStorage.setItem(PASSKEY_LEGACY_DISABLE_STORAGE_KEY, 'true');
+    expect(isPasskeySignInSupported()).toBe(false);
+    expect(window.localStorage.getItem(PASSKEY_STATE_STORAGE_KEY)).toBe('disabled');
+    expect(window.localStorage.getItem(PASSKEY_LEGACY_DISABLE_STORAGE_KEY)).toBeNull();
     deployEnv.value = 'staging';
   });
 
@@ -471,6 +483,80 @@ describe('isPasskeySignInSupported', () => {
     } finally {
       platformMocks.ios = false;
     }
+  });
+});
+
+describe('passkey readiness state machine', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
+    Object.defineProperty(window, 'PublicKeyCredential', {
+      value: function PublicKeyCredential() {},
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'credentials', { value: { get: vi.fn() }, configurable: true });
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+    window.history.replaceState(null, '', '/');
+    vi.restoreAllMocks();
+  });
+
+  it('defaults to unset, requests hints when supported, and does not try passkey first', () => {
+    expect(readPasskeyState()).toBe('unset');
+    expect(shouldUsePasskeySignIn()).toBe(false);
+    expect(shouldRequestPasskeyHint()).toBe(true);
+  });
+
+  it('tries passkey first and omits hints when ready', () => {
+    writePasskeyState('ready');
+    expect(window.localStorage.getItem(PASSKEY_STATE_STORAGE_KEY)).toBe('ready');
+    expect(readPasskeyState()).toBe('ready');
+    expect(shouldUsePasskeySignIn()).toBe(true);
+    expect(shouldRequestPasskeyHint()).toBe(false);
+  });
+
+  it('disables both passkey and hints when disabled or overridden by query', () => {
+    writePasskeyState('disabled');
+    expect(readPasskeyState()).toBe('disabled');
+    expect(shouldUsePasskeySignIn()).toBe(false);
+    expect(shouldRequestPasskeyHint()).toBe(false);
+
+    writePasskeyState('ready');
+    window.history.replaceState(null, '', '/?ringPasskey=0');
+    expect(shouldUsePasskeySignIn()).toBe(false);
+    expect(shouldRequestPasskeyHint()).toBe(false);
+  });
+
+  it('migrates legacy pubky-ring-passkey-disabled=true even if ready was previously stored', () => {
+    window.localStorage.setItem(PASSKEY_STATE_STORAGE_KEY, 'ready');
+    window.localStorage.setItem(PASSKEY_LEGACY_DISABLE_STORAGE_KEY, 'true');
+    expect(readPasskeyState()).toBe('disabled');
+    expect(window.localStorage.getItem(PASSKEY_STATE_STORAGE_KEY)).toBe('disabled');
+    expect(window.localStorage.getItem(PASSKEY_LEGACY_DISABLE_STORAGE_KEY)).toBeNull();
+  });
+
+  it('resets ready back to unset without overwriting disabled', () => {
+    writePasskeyState('ready');
+    resetPasskeyReadyState();
+    expect(readPasskeyState()).toBe('unset');
+    expect(window.localStorage.getItem(PASSKEY_STATE_STORAGE_KEY)).toBeNull();
+
+    writePasskeyState('disabled');
+    resetPasskeyReadyState();
+    expect(readPasskeyState()).toBe('disabled');
+  });
+
+  it('treats unknown stored values and storage errors safely as unset', () => {
+    window.localStorage.setItem(PASSKEY_STATE_STORAGE_KEY, 'corrupt');
+    expect(readPasskeyState()).toBe('unset');
+
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    expect(readPasskeyState()).toBe('unset');
+    expect(() => writePasskeyState('ready')).not.toThrow();
   });
 });
 

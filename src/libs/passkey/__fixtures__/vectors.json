@@ -40,5 +40,32 @@
     "aadHex": "7075626b792d72696e672d776562617574686e2d7265706f72742d76312f61616400101112131415161718191a1b1c1d1e1f007075626b792d72696e672d64656d6f2e76657263656c2e617070",
     "plaintext": "{\"v\":2,\"reason\":\"client_id_mismatch\",\"nonce\":\"EBESExQVFhcYGRobHB0eHw\"}",
     "bodyHex": "0234e42d4af5ef94a07a3a84201b889d4cd1a743cb27b11b6a10438a8feb8e5847c41bfaf7349d0bec3b1dbcd922e73f1de924963efed1abd6f5c6e7f5abe44d789933dfdee9bc8af4c6f14cfa7db1e2400e42be6726f3ab736cecdf13ef27504f9c4f79d8711cac89381f3a217da433b2987b09b79e68"
+  },
+  "readyHint": {
+    "version": 1,
+    "flagParam": "pkh",
+    "flagValue": "1",
+    "relay": "https://httprelay.staging.pubky.app/inbox/",
+    "secretHex": "505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+    "secretBase64Url": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm8",
+    "channel": "xyxcp9fgEBH7ugcBItBaEb63sldJIn2QxdxadJ9ptnk",
+    "url": "https://httprelay.staging.pubky.app/inbox/xyxcp9fgEBH7ugcBItBaEb63sldJIn2QxdxadJ9ptnk",
+    "keyInfo": "pubky-ring-passkey-hint-v1/key",
+    "keyHex": "d359a77975c826292e89a2948512b22304608d5d0f23dcf223e4f073a76ae82b",
+    "aad": "pubky-ring-passkey-hint-v1/aad",
+    "aadHex": "7075626b792d72696e672d706173736b65792d68696e742d76312f616164",
+    "bodyLength": 31,
+    "ready": {
+      "passkeyReady": true,
+      "gcmNonceHex": "606162636465666768696a6b",
+      "plaintextHex": "0101",
+      "bodyHex": "01606162636465666768696a6bfe68ae7127c1382bc7ca9770c843eabb060b"
+    },
+    "notReady": {
+      "passkeyReady": false,
+      "gcmNonceHex": "707172737475767778797a7b",
+      "plaintextHex": "0100",
+      "bodyHex": "01707172737475767778797a7b2400440d1ea36668e8d7d5fb870772393243"
+    }
   }
 }

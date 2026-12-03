@@ -4,10 +4,11 @@ import {
   isPasskeyClientIdUsable,
   PASSKEY_CEREMONY_TIMEOUT_MS,
   PASSKEY_DISABLE_QUERY,
-  PASSKEY_DISABLE_STORAGE_KEY,
   PASSKEY_ENVELOPE_LIFETIME_S,
   PASSKEY_IMMEDIATE_QUERY,
+  PASSKEY_LEGACY_DISABLE_STORAGE_KEY,
   PASSKEY_ROUTE_QUERY,
+  PASSKEY_STATE_STORAGE_KEY,
 } from '@/config/passkey';
 import { isAndroidDevice, isIosDevice } from '@/libs/pwa/platform';
 import { base64UrlEncode, encodeEnvelope, ENVELOPE_NONCE_LENGTH, randomBytes } from './envelope';
@@ -99,9 +100,67 @@ export function isPasskeyCapableBrowser(): boolean {
 }
 
 /**
+ * Per-device passkey readiness state persisted under `PASSKEY_STATE_STORAGE_KEY`:
+ * - `'unset'` (key absent): show the direct Ring deep link (identical to pre-passkey UX) and
+ *   attach `pkh=1` on capable devices so Ring can report readiness after sign-in.
+ * - `'ready'`: Ring confirmed it is enabled as a passkey provider; try passkey first.
+ * - `'disabled'`: explicit developer/user override; disables both passkey sign-in and `pkh=1`.
+ */
+export type PasskeyReadinessState = 'unset' | 'ready' | 'disabled';
+
+/**
+ * Reads the per-browser passkey readiness state without throwing. Migrates the legacy
+ * `pubky-ring-passkey-disabled=true` override into `pubky-ring-passkey-state=disabled`.
+ */
+export function readPasskeyState(): PasskeyReadinessState {
+  if (typeof window === 'undefined') return 'unset';
+  try {
+    if (window.localStorage.getItem(PASSKEY_LEGACY_DISABLE_STORAGE_KEY) === 'true') {
+      try {
+        window.localStorage.setItem(PASSKEY_STATE_STORAGE_KEY, 'disabled');
+        window.localStorage.removeItem(PASSKEY_LEGACY_DISABLE_STORAGE_KEY);
+      } catch {
+        // Storage may be read-only; still honour the legacy override.
+      }
+      return 'disabled';
+    }
+    const value = window.localStorage.getItem(PASSKEY_STATE_STORAGE_KEY);
+    if (value === 'ready' || value === 'disabled') return value;
+    return 'unset';
+  } catch {
+    return 'unset';
+  }
+}
+
+/** Writes the per-browser passkey readiness state without throwing and cleans up the legacy key. */
+export function writePasskeyState(state: PasskeyReadinessState): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (state === 'unset') {
+      window.localStorage.removeItem(PASSKEY_STATE_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(PASSKEY_STATE_STORAGE_KEY, state);
+    }
+    window.localStorage.removeItem(PASSKEY_LEGACY_DISABLE_STORAGE_KEY);
+  } catch {
+    // Storage can be unavailable in private modes; leave state unchanged.
+  }
+}
+
+/**
+ * Resets a previously `ready` state back to `unset` after a passkey miss or failure so the next
+ * sign-in uses the deep link and asks Ring again. Never overwrites an explicit `disabled` override.
+ */
+export function resetPasskeyReadyState(): void {
+  if (readPasskeyState() === 'ready') {
+    writePasskeyState('unset');
+  }
+}
+
+/**
  * Mobile browsers with WebAuthn in a secure context, on a host whose client ID Ring accepts,
- * unless turned off with `?ringPasskey=0` or the localStorage switch. Client capabilities, where
- * the browser reports them, can only rule the passkey out:
+ * unless turned off with `?ringPasskey=0` or the `disabled` localStorage override. Client
+ * capabilities, where the browser reports them, can only rule the passkey out:
  * - no platform passkey support at all (both platform authenticator capabilities `false`);
  * - on the iOS mailbox route, no PRF extension, which that route needs to reach Ring.
  */
@@ -110,11 +169,7 @@ export function isPasskeySignInSupported(capabilities: PasskeyClientCapabilities
   if (!isPasskeyClientIdUsable()) return false;
   if (typeof window.PublicKeyCredential === 'undefined' || !navigator.credentials?.get) return false;
   if (isFlagOff(PASSKEY_DISABLE_QUERY)) return false;
-  try {
-    if (window.localStorage.getItem(PASSKEY_DISABLE_STORAGE_KEY) === 'true') return false;
-  } catch {
-    // Storage can be unavailable in private modes; the passkey path stays on.
-  }
+  if (readPasskeyState() === 'disabled') return false;
   if (
     capabilities.passkeyPlatformAuthenticator === false &&
     capabilities.userVerifyingPlatformAuthenticator === false
@@ -124,6 +179,19 @@ export function isPasskeySignInSupported(capabilities: PasskeyClientCapabilities
   if (!isPasskeyCapableBrowser()) return false;
   if (defaultPasskeyRoute() === 'mailbox' && capabilities['extension:prf'] === false) return false;
   return true;
+}
+
+/** True when this browser supports passkeys and Ring is confirmed ready on this device. */
+export function shouldUsePasskeySignIn(capabilities: PasskeyClientCapabilities = {}): boolean {
+  return isPasskeySignInSupported(capabilities) && readPasskeyState() === 'ready';
+}
+
+/**
+ * True when this browser supports passkeys and readiness is still `unset`, so the same-device
+ * Ring sign-in deep link should carry `pkh=1` to ask Ring whether it is passkey-ready.
+ */
+export function shouldRequestPasskeyHint(capabilities: PasskeyClientCapabilities = {}): boolean {
+  return isPasskeySignInSupported(capabilities) && readPasskeyState() === 'unset';
 }
 
 /**
