@@ -1,4 +1,5 @@
 import { idMicros } from 'pubky-social-specs';
+import { compareCursors } from '../cursor';
 import type { Cursor, RecordEntry } from '../indexer.types';
 import type { TimeSample } from '../timeTable';
 import { socialV1Tree } from './social.domain';
@@ -53,7 +54,7 @@ export interface AuthorPart {
   readonly records: AuthorRecords;
   readonly profile: UserData | null;
   readonly profileCursor: Cursor | null;
-  /** Sorted; empty for a referenced author. */
+  /** Newest follow first, by the cursor of its write; empty for a referenced author. */
   readonly following: readonly string[];
   readonly followCursors: ReadonlyMap<string, Cursor>;
   /** The author's stream, newest first; empty for a referenced author. */
@@ -156,14 +157,14 @@ export function authorPartOf(records: AuthorRecords): AuthorPart {
   samplesOf(tree, author, records.activity, samples);
   samplesOf(tree, author, loose, samples);
   filesInto(tree, author, records.activity, files);
-  const following: string[] = [];
-  const followCursors = new Map<string, Cursor>();
+  const follows: Array<[string, Cursor]> = [];
   for (const [path, record] of records.graph) {
     const followee = tree.followeeOf(path);
-    if (followee === null) continue;
-    following.push(followee);
-    followCursors.set(followee, record.cursor);
+    if (followee !== null) follows.push([followee, record.cursor]);
   }
+  follows.sort(([a, x], [b, y]) => compareCursors(y, x) || compareText(a, b));
+  const following = follows.map(([followee]) => followee);
+  const followCursors = new Map(follows);
   const { posts, unfilled } = postsOf(tree, author, records.activity);
   for (const post of posts) byId.set(post.postId, post);
   const tags: AuthoredTag[] = [];
@@ -171,5 +172,5 @@ export function authorPartOf(records: AuthorRecords): AuthorPart {
     if (record.data?.type === 'tag') tags.push({ data: record.data, cursor: record.cursor });
   }
   tags.sort((a, b) => compareText(a.data.label, b.data.label) || compareText(a.data.uri, b.data.uri));
-  return { ...base, following: following.sort(compareText), followCursors, posts, unfilled, tags };
+  return { ...base, following, followCursors, posts, unfilled, tags };
 }

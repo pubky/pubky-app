@@ -1,15 +1,18 @@
 // @vitest-environment node
-import { buildTag, buildUri } from 'pubky-social-specs';
+import { buildFollow, buildPost, buildTag, buildUri, buildUser } from 'pubky-social-specs';
 import { describe, expect, it } from 'vitest';
 import {
   ALICE,
+  at,
   BRAN,
   CLEO,
   DAY_MS,
   DION,
   HOUR_MS,
   MINUTE_MS,
+  recordsFrom,
   recordsOf,
+  type SocialFile,
   socialNetwork,
   T0,
   withAuthor,
@@ -180,6 +183,40 @@ describe('userStreamIds', () => {
     expect(ids({ source: 'followers', user_id: CLEO })).toEqual([ALICE, BRAN]);
     expect(ids({ source: 'friends', user_id: ALICE })).toEqual([BRAN]);
     expect(ids({ source: 'following', user_id: ALICE, skip: 1, limit: 1 })).toEqual([BRAN]);
+  });
+
+  it('lists follows, followers and friends newest first, as the central index does', () => {
+    const files: SocialFile[] = [];
+    const put = (author: string, built: { path: string; body: Uint8Array }) =>
+      files.push({ author, path: built.path, body: built.body });
+    // Each follow lands after a post of its writer, which dates it.
+    const write = (minute: number, author: string, followee: string) => {
+      at(minute, () => put(author, buildPost(author, { content: `at ${minute}` })));
+      put(author, buildFollow(author, followee));
+    };
+    for (const user of [ALICE, BRAN, CLEO, DION]) put(user, buildUser(user, { name: user.slice(0, 4) }));
+    write(1, ALICE, CLEO);
+    write(2, CLEO, ALICE);
+    write(3, ALICE, BRAN);
+    write(4, ALICE, DION);
+    write(5, BRAN, ALICE);
+    write(6, BRAN, CLEO);
+    const ordered = buildSocialView(
+      recordsFrom(
+        files,
+        new Map([
+          [ALICE, 0],
+          [BRAN, 1],
+          [CLEO, 1],
+          [DION, 1],
+        ]),
+      ),
+    );
+
+    expect(ids({ source: 'following', user_id: ALICE }, ordered)).toEqual([DION, BRAN, CLEO]);
+    expect(ids({ source: 'followers', user_id: ALICE }, ordered)).toEqual([BRAN, CLEO]);
+    expect(ids({ source: 'followers', user_id: CLEO }, ordered)).toEqual([BRAN, ALICE]);
+    expect(ids({ source: 'friends', user_id: ALICE }, ordered)).toEqual([BRAN, CLEO]);
   });
 
   it('ranks users with a profile by followers in the scope, then by id', () => {
