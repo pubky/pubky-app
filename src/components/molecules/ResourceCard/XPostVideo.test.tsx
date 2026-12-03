@@ -92,6 +92,24 @@ describe('XPostVideo', () => {
     expect(pause).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a video in its picture-in-picture window playing once its box is off screen', () => {
+    const screenWatch = watchScreen();
+    render(<XPostVideo src={MP4} fallback={fallback} />);
+    const video = loadFrame(screen.getByTestId('x-post-video').querySelector('iframe')!);
+    const pause = vi.spyOn(video, 'pause').mockImplementation(() => {});
+    // The frame's own document names the video in its window, not the page's.
+    let inWindow: Element | null = video;
+    Object.defineProperty(video.ownerDocument, 'pictureInPictureElement', { get: () => inWindow, configurable: true });
+
+    screenWatch.leave();
+    expect(pause).not.toHaveBeenCalled();
+
+    // Back from its window, it pauses off screen as before.
+    inWindow = null;
+    screenWatch.leave();
+    expect(pause).toHaveBeenCalledTimes(1);
+  });
+
   it('does not start a video whose frame loads once its box is off screen', () => {
     const screenWatch = watchScreen();
     render(
