@@ -24,6 +24,7 @@ import {
   parseResourceIdentifier,
   RESOURCE_SEARCH_MAX_MATCH_ALL_TAGS,
   RESOURCE_SEARCH_MAX_TAGS,
+  toResourceFeedTypesValue,
   toResourceSearchReach,
   toResourceSearchSort,
   type TResourceQuery,
@@ -41,6 +42,17 @@ export type TResourceFeedSearch = {
   tags: readonly string[];
   reach: string;
   sort: string;
+  /** Types the feed lists that no Kind stands for (a custom feed's, of several kinds), while none is picked. */
+  types?: readonly string[];
+  /** The sub-kinds a custom feed saved (types within one kind): searched as they are while the Type picks them. */
+  subKinds?: readonly string[];
+  /** The types a custom feed of More kinds leaves out, as saved: searched while More kinds lists All types. */
+  excludeTypes?: readonly string[];
+  /**
+   * A custom feed saved types or filters of its own. They are what the feed lists, not a panel pick: without
+   * Pinakes no source applies them, so the feed is not available rather than a list of every resource.
+   */
+  needsIndex?: boolean;
 };
 
 export interface UseSearchResourceQueryOptions {
@@ -57,11 +69,14 @@ export interface UseSearchResourceQueryResult {
   query: TResourceQuery | null;
   /** There is a search, and it waits for the index's types to apply the picked sub-kinds. */
   isPending: boolean;
-  /** Sub-kinds are picked and the index's types could not be read: nothing to search until a retry. */
+  /**
+   * Sub-kinds are picked and the index's types could not be read: nothing to search until a retry. Also a
+   * custom feed's own types and filters without Pinakes (`needsIndex`), with `kindsUnavailable`.
+   */
   kindsFailed: boolean;
   /** Reads the index's types again, after `kindsFailed`. */
   retryKinds: () => void;
-  /** No source can read the index's types (Pinakes not configured): no retry helps. */
+  /** No source can read the index's types, or apply a custom feed's own (Pinakes not configured): no retry helps. */
   kindsUnavailable: boolean;
   /** A searched link: its card goes on top and the results are what is related to it. */
   url: string | null;
@@ -147,7 +162,7 @@ function getKindFilters(
       ? { near: filters.near, ...(filters.radius ? { radiusKm: filters.radius } : {}) }
       : {}),
     ...(has('category') && filters.category ? { category: filters.category } : {}),
-    // Sorted: one set of services is one search
+    // Sorted, as a saved feed keeps them: one set of services is one search
     ...(has('service') && filters.hosts.length > 0 ? { hosts: [...filters.hosts].sort() } : {}),
     ...(has('identifier') && filters.key && parseResourceIdentifier(filters.key, namespaces) === filters.key
       ? { key: filters.key }
@@ -175,25 +190,25 @@ const isExcludedTypes = (types: unknown): types is TExcludedTypes =>
 /**
  * The `type=` of the filters: the picked sub-kinds the index has (an unknown type would be refused),
  * else the kind's types; `[]` for every kind. More kinds' All types is every type but the kinds' own
- * (as `{ exclude }`). `'pending'` while the index's types are read for picked sub-kinds.
+ * (`excluded`, as `{ exclude }`). `'pending'` while the index's types are read for picked sub-kinds.
  * When they cannot be read (Pinakes failed), picked sub-kinds have nothing to search (`'failed'`): a
- * type is never sent as spelled, nor widened.
+ * type is never sent as spelled, nor widened. On a custom feed of sub-kinds (`keepsSubKinds`), picked
+ * ones the index has none of list nothing (`'none'`), not the whole kind.
  */
 function resolveTypes(
   filters: Pick<TResourceSearchFilters, 'kind' | 'types'>,
   facets: TPinakesTypeFacet[] | null,
   isSettled: boolean,
-): string[] | TExcludedTypes | 'pending' | 'failed' {
+  keepsSubKinds: boolean,
+  excluded: readonly string[],
+): string[] | TExcludedTypes | 'pending' | 'none' | 'failed' {
   const kind = getResourceKind(filters.kind);
-  const whole = kind
-    ? [...kind.types]
-    : filters.kind === RESOURCE_MORE_KINDS
-      ? { exclude: getResourceKindsTypes() }
-      : [];
+  const whole = kind ? [...kind.types] : filters.kind === RESOURCE_MORE_KINDS ? { exclude: [...excluded] } : [];
   if (filters.types.length === 0) return whole;
   if (!facets) return isSettled ? 'failed' : 'pending';
   const known = filters.types.filter((type) => facets.some((facet) => facet.type === type));
-  return known.length > 0 ? known : whole;
+  if (known.length > 0) return known;
+  return kind && keepsSubKinds ? 'none' : whole;
 }
 
 /** What a search of a feed's resources (`TResourceFeedSearch`) is, as the box would ask it. */
@@ -249,7 +264,7 @@ export function useSearchResourceQuery({
         : null;
   // Pinakes takes 5 tags: the stream standing in for it searches the same ones
   const searchedTags = criteria.mode === 'tags' ? criteria.tags.slice(0, RESOURCE_SEARCH_MAX_TAGS) : [];
-  // A feed's tags are any of them
+  // A feed's tags are any of them, as the feed saved them
   const canMatchAll = !feed && searchedTags.length > 1 && searchedTags.length <= RESOURCE_SEARCH_MAX_MATCH_ALL_TAGS;
   const narrowTags = filters.narrowTags
     .filter((tag) => !searchedTags.includes(tag))
@@ -327,24 +342,41 @@ export function useSearchResourceQuery({
   // counts do not depend on the order, the rows or the kind picked, so neither changes its key (the
   // panel and the tab share it, and the Kind list stays put while they change). In no date range
   // either: every kind stays offered whatever the order (Upcoming's counts include past events).
-  const needsFacets = filters.types.length > 0;
+  // A custom feed's saved sub-kinds, while the Type picks them, are searched as they are: the feed lists
+  // what it saved, without waiting for the index's types
+  const isSavedSubKinds =
+    feed?.subKinds !== undefined &&
+    filters.types.length > 0 &&
+    toResourceFeedTypesValue(filters.types) === toResourceFeedTypesValue(feed.subKinds);
+  const needsFacets = !isSavedSubKinds && filters.types.length > 0;
   const kindsQuery: TResourceQuery | null =
     base && (withKinds || needsFacets) ? { ...base, sort: 'recent', window: undefined, collapse: false } : null;
   // (the stream counts no types: nothing is read for them without Pinakes)
   const kinds = useResourceSearch(isStreamOnly ? null : kindsQuery, { limit: 1, facets: true });
-  const types = resolveTypes(filters, kinds.typeFacets, !kinds.loading);
+  // More kinds leaves out the kinds' types; a custom feed of More kinds, the ones it saved
+  const excluded = feed?.excludeTypes ?? getResourceKindsTypes();
+  const types = isSavedSubKinds
+    ? [...filters.types]
+    : resolveTypes(filters, kinds.typeFacets, !kinds.loading, feed?.subKinds !== undefined, excluded);
 
+  // A feed's own types where no Kind stands for them, while the panel picks none
+  const feedTypes = feed?.types && filters.kind === null ? feed.types : [];
+  const queryTypes = Array.isArray(types) && types.length > 0 ? types : feedTypes;
+  // A custom feed's saved types and filters cannot be dropped as a panel pick is: without Pinakes the
+  // stream would list more than the feed asks for, so the feed has no source (`kindsUnavailable`)
+  const isFeedUnanswerable = isStreamOnly && feed?.needsIndex === true;
   return {
-    query:
-      base && isExcludedTypes(types)
+    query: isFeedUnanswerable
+      ? null
+      : base && isExcludedTypes(types)
         ? { ...base, excludeTypes: types.exclude, ...kindFilters }
         : base && Array.isArray(types)
-          ? { ...base, ...(types.length > 0 ? { types } : {}), ...kindFilters }
+          ? { ...base, ...(queryTypes.length > 0 ? { types: [...queryTypes] } : {}), ...kindFilters }
           : null,
-    isPending: base !== null && types === 'pending',
-    kindsFailed: base !== null && types === 'failed',
+    isPending: !isFeedUnanswerable && base !== null && types === 'pending',
+    kindsFailed: isFeedUnanswerable || (base !== null && types === 'failed'),
     retryKinds: kinds.retry,
-    kindsUnavailable: kinds.unavailable,
+    kindsUnavailable: isFeedUnanswerable || kinds.unavailable,
     url,
     filters,
     sort,

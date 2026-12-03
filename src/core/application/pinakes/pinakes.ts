@@ -180,6 +180,11 @@ export class PinakesApplication {
     return page ? { ...page, items: page.items.map(withNormalizedCredits) } : null;
   }
 
+  /** The facets of a search's first page already read with `facets`, without a request; `undefined` when none was read. */
+  static getCachedSearchFacets(query: TResourceQuery, limit: number): TPinakesSearchResponse['facets'] | undefined {
+    return PinakesService.getCachedSearch(buildResourceSearchParams(query, { limit, facets: true }))?.facets;
+  }
+
   /**
    * One page of a calendar's dates from `from` on (RFC 3339), by start: one card per instance and
    * the next page's cursor (`null` at the end). No dates for a resource that is no calendar, one

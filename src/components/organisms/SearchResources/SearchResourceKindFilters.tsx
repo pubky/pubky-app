@@ -66,7 +66,7 @@ import type { TPinakesCategoryFacet, TPinakesHostFacet } from '@/services/pinake
 /** The row that clears a one-of-many filter (any category). */
 const ANY = 'any';
 
-const WHEN_ITEMS: FilterListItem<TResourceEventWhen>[] = [
+export const WHEN_ITEMS: FilterListItem<TResourceEventWhen>[] = [
   { key: 'upcoming', label: 'Upcoming', icon: CalendarClock },
   { key: 'today', label: 'Today', icon: Sun },
   { key: 'weekend', label: 'This weekend', icon: CalendarDays },
@@ -76,19 +76,19 @@ const WHEN_ITEMS: FilterListItem<TResourceEventWhen>[] = [
   { key: 'dates', label: 'Dates', icon: CalendarDays },
 ];
 
-const REMOTE_ITEMS: FilterListItem<'any' | 'yes' | 'no'>[] = [
+export const REMOTE_ITEMS: FilterListItem<'any' | 'yes' | 'no'>[] = [
   { key: 'any', label: 'Any', icon: Briefcase },
   { key: 'yes', label: 'Remote', icon: House },
   { key: 'no', label: 'On site', icon: Building2 },
 ];
 
-const POSTINGS_ITEMS: FilterListItem<'open' | 'closed'>[] = [
+export const POSTINGS_ITEMS: FilterListItem<'open' | 'closed'>[] = [
   { key: 'open', label: 'Open only', icon: CircleCheck },
   { key: 'closed', label: 'Include closed', icon: Archive },
 ];
 
 /** How a distance around a point reads. */
-const getRadiusLabel = (km: number | string) => `Within ${km} km`;
+export const getRadiusLabel = (km: number | string) => `Within ${km} km`;
 
 const IDENTIFIER_NAMES: Record<TResourceIdentifier, string> = {
   isrc: 'ISRC',
@@ -119,14 +119,17 @@ const isOwnLocation = (point: { lat: number; lon: number } | null) =>
   point !== null && ownLocation !== null && point.lat === ownLocation.lat && point.lon === ownLocation.lon;
 
 /** A value a section holds, as the panel's own row: pressing it removes the value. */
-function RemovableRow({
+export function RemovableRow({
   icon,
   label,
+  isLoading = false,
   onRemove,
   testId,
 }: {
   icon: FilterListItem['icon'];
   label: string;
+  /** Its value is being read: a skeleton follows the label (after a comma when the label holds a value). */
+  isLoading?: boolean;
   onRemove: () => void;
   testId?: string;
 }) {
@@ -135,14 +138,18 @@ function RemovableRow({
       isSelected
       // An action, not a toggle
       aria-pressed={undefined}
-      aria-label={`Remove ${label}`}
+      aria-label={isLoading ? `Remove ${label} (loading)` : `Remove ${label}`}
+      aria-busy={isLoading || undefined}
       onClick={onRemove}
       data-testid={testId}
     >
       <FilterItemIcon icon={icon} />
       <FilterItemLabel className="truncate" title={label}>
         {label}
+        {/* More of the list follows: shown, not read (the row is named loading) */}
+        {isLoading && !label.endsWith(':') && <span aria-hidden>{','}</span>}
       </FilterItemLabel>
+      {isLoading && <Skeleton className="h-4 w-24" data-testid="removable-row-skeleton" />}
       <FilterItemIcon icon={X} className="ml-auto shrink-0" />
     </FilterItem>
   );
