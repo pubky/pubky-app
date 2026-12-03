@@ -65,7 +65,9 @@ describe('ResourceFileCard, moderation', () => {
     mocks.tags.mockReturnValue(read([NUDITY]));
     render(<ResourceFileCard uri={URI} ownerId={KEY} file={FILE} />);
 
-    const blurred = screen.getByTestId('resource-media-blurred');
+    // Nothing while the record is read, nor once it is blurred.
+    expect(document.querySelector('img')).toBeNull();
+    const blurred = await screen.findByTestId('resource-media-blurred');
     expect(blurred).toHaveTextContent('Content moderated.');
     expect(blurred).toHaveAttribute('data-resource-controls');
     expect(document.querySelector('img')).toBeNull();
@@ -108,7 +110,8 @@ describe('ResourceFileCard, moderation', () => {
     mocks.tags.mockReturnValue(read([NUDITY]));
     render(<ResourceFileCard uri={URI} ownerId={KEY} file={AUDIO} />);
 
-    expect(screen.getByTestId('resource-media-blurred')).toHaveClass('h-14');
+    expect(document.querySelector('audio')).toBeNull();
+    expect(await screen.findByTestId('resource-media-blurred')).toHaveClass('h-14');
     expect(document.querySelector('audio')).toBeNull();
     await act(async () => {});
   });
@@ -173,7 +176,7 @@ describe('ResourceFileCard, moderation', () => {
     render(<ResourceFileCard uri={URI} ownerId={KEY} file={FILE} />);
     expect(document.querySelector('img')).toBeNull();
 
-    fireEvent.click(screen.getByTestId('resource-media-blurred'));
+    fireEvent.click(await screen.findByTestId('resource-media-blurred'));
     fireEvent.error(await screen.findByAltText(NAME));
 
     expect(screen.queryByAltText(NAME)).not.toBeInTheDocument();

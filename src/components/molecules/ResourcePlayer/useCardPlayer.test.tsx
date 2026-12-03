@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { TResourceModerationStatus } from '@/hooks/useResourceModeration/useResourceModeration.types';
 import { ResourceLocationProvider } from '@/molecules/ResourceMap/ResourceLocationContext';
+import { ResourceModerationProvider } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import eventFixture from '@/services/pinakes/fixtures/by-uri.event.json';
 import musicFixture from '@/services/pinakes/fixtures/by-uri.music-recording.json';
 import podcastFixture from '@/services/pinakes/fixtures/by-uri.podcast.json';
@@ -2074,5 +2076,95 @@ describe('useCardPlayer, a frame Pinakes names (`embed`)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close the mastodon.social post' }));
     expect(document.querySelector('iframe')).toBeNull();
     expect(screen.getByTestId('post-press')).toHaveFocus();
+  });
+});
+
+describe('useCardPlayer, a resource the moderator tags while its player is loaded', () => {
+  const SONG: TPinakesResourceDetail = { ...musicFixture, also_on: [] };
+  // A post its card cannot tell, whose own link has a post frame: the press inside the card.
+  const POST: TPinakesResourceDetail = {
+    ...musicFixture,
+    uri: 'https://mastodon.social/@Mastodon/117466985005297414',
+    name: null,
+    description: null,
+    site: 'mastodon.social',
+    type: 'SocialMediaPosting',
+    type_path: ['Thing', 'CreativeWork', 'SocialMediaPosting'],
+    aliases: [],
+    also_on: [],
+    embed: {
+      provider: 'mastodon',
+      kind: 'post',
+      src: 'https://mastodon.social/@Mastodon/117466985005297414/embed',
+      height: null,
+      aspect: null,
+      allow: [],
+      autoplay_param: null,
+    },
+  };
+
+  /** A card under its resource's moderation, as every card surface draws it (`held` and the provider). */
+  function Moderated({ card, status }: { card: TPinakesResourceDetail; status: TResourceModerationStatus }) {
+    const { embed, switcher, player } = useCardPlayer(card, card.uri, undefined, { held: status !== 'clear' });
+    return (
+      <ResourceModerationProvider value={{ status, reveal: () => {} }}>
+        <section data-testid="card">
+          {switcher}
+          {embed}
+          {player}
+        </section>
+      </ResourceModerationProvider>
+    );
+  }
+
+  it('unloads the player, back to its drawing blurred, and loads nothing again once revealed', () => {
+    const { rerender } = render(<Moderated card={SONG} status="clear" />);
+    fireEvent.click(screen.getByTestId('player-facade'));
+    expect(document.querySelectorAll('iframe')).toHaveLength(1);
+    expect(getPagePlayer()).not.toBeNull();
+
+    // Another card's wider read found the moderator's tag: the record says blurred.
+    rerender(<Moderated card={SONG} status="blurred" />);
+
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(screen.queryByTestId('embed-player')).not.toBeInTheDocument();
+    expect(getPagePlayer()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show moderated content' })).toBeInTheDocument();
+
+    // Revealed: the drawing, whose press loads the player as before.
+    rerender(<Moderated card={SONG} status="clear" />);
+    expect(document.querySelector('iframe')).toBeNull();
+    fireEvent.click(screen.getByTestId('player-facade'));
+    expect(document.querySelectorAll('iframe')).toHaveLength(1);
+  });
+
+  it('keeps the player while the tags are only read again', () => {
+    const { rerender } = render(<Moderated card={SONG} status="clear" />);
+    fireEvent.click(screen.getByTestId('player-facade'));
+    const frame = screen.getByTestId('resource-player-frame');
+
+    // The card's other links arrived: its tags are read on them too, the answer not known yet.
+    rerender(<Moderated card={SONG} status="pending" />);
+    expect(screen.getByTestId('resource-player-frame')).toBe(frame);
+    expect(getPagePlayer()).not.toBeNull();
+
+    rerender(<Moderated card={SONG} status="clear" />);
+    expect(screen.getByTestId('resource-player-frame')).toBe(frame);
+  });
+
+  it('closes a post frame shown by its press, back to the blurred place of the press', () => {
+    const { rerender } = render(<Moderated card={POST} status="clear" />);
+    fireEvent.click(screen.getByTestId('post-press'));
+    expect(screen.getByTestId('resource-player-frame')).toHaveAttribute('src', POST.embed?.src);
+
+    rerender(<Moderated card={POST} status="blurred" />);
+
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(screen.queryByTestId('post-press-open')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show moderated content' })).toBeInTheDocument();
+
+    rerender(<Moderated card={POST} status="clear" />);
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(screen.getByTestId('post-press')).toBeInTheDocument();
   });
 });
