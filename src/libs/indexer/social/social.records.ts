@@ -1,5 +1,6 @@
 import { CURSOR_ZERO } from '../cursor';
 import type { Cursor, Entry, MergedRuns, RecordEntry } from '../indexer.types';
+import type { TimeSample } from '../timeTable';
 import type { SocialDomain } from './social.domain';
 import type { AuthorRecords, GroupHistory, Membership, SocialData, SocialTree } from './social.types';
 
@@ -50,6 +51,61 @@ function ownRecords(
   records: ReadonlyMap<string, RecordEntry<SocialData>>,
 ): ReadonlyMap<string, RecordEntry<SocialData>> {
   return domain.trees.length === 1 ? records : new Map([...records].filter(([path]) => tree.owns(path)));
+}
+
+/**
+ * Sets what the author's other trees say on records read through `tree`: since when each follow stands (a move copies
+ * follows, so a follow stands since its first write in any tree) and their dated writes, real events of the log.
+ */
+function withOtherTrees(
+  domain: SocialDomain,
+  tree: SocialTree,
+  records: AuthorRecords,
+  graph: ReadonlyMap<string, RecordEntry<SocialData>>,
+  activity: ReadonlyMap<string, RecordEntry<SocialData>>,
+): void {
+  const since = followedSince(domain, tree, graph);
+  if (since.size > 0) records.followedSince = since;
+  const samples = olderSamples(domain, tree, activity);
+  if (samples.length > 0) records.olderSamples = samples;
+}
+
+function olderSamples(
+  domain: SocialDomain,
+  tree: SocialTree,
+  activity: ReadonlyMap<string, RecordEntry<SocialData>>,
+): TimeSample[] {
+  const samples: TimeSample[] = [];
+  for (const [path, record] of activity) {
+    if (tree.owns(path)) continue;
+    const micros = domain.timeOfPath(path);
+    if (micros !== null) samples.push({ cursor: record.cursor, ms: Math.floor(Number(micros) / 1000) });
+  }
+  return samples;
+}
+
+/** The earliest write of each follow of `tree` that another tree of the author holds as well, when it is earlier. */
+function followedSince(
+  domain: SocialDomain,
+  tree: SocialTree,
+  graph: ReadonlyMap<string, RecordEntry<SocialData>>,
+): Map<string, Cursor> {
+  const own = new Map<string, Cursor>();
+  const older = new Map<string, Cursor>();
+  for (const [path, record] of graph) {
+    const owner = domain.trees.find((other) => other.owns(path));
+    const followee = owner?.followeeOf(path) ?? null;
+    if (followee === null) continue;
+    const at = owner === tree ? own : older;
+    const known = at.get(followee);
+    if (known === undefined || record.cursor < known) at.set(followee, record.cursor);
+  }
+  const since = new Map<string, Cursor>();
+  for (const [followee, cursor] of older) {
+    const current = own.get(followee);
+    if (current !== undefined && cursor < current) since.set(followee, cursor);
+  }
+  return since;
 }
 
 /** Per post id, the newest entry of each of its paths in one scope, and whether a trusted tombstone is that entry. */
@@ -200,6 +256,12 @@ export function authorRecords(
       history,
     };
     postEntriesOf.set(records, deleted.entries);
+    // The other trees' dated writes move only with a path of theirs.
+    if (domain.trees.length > 1 && [...before.activity].some((path) => !tree.owns(path))) {
+      delete records.olderSamples;
+      const samples = olderSamples(domain, tree, activity.live);
+      if (samples.length > 0) records.olderSamples = samples;
+    }
     const owned =
       domain.trees.length === 1 ? before.activity : new Set([...before.activity].filter((path) => tree.owns(path)));
     return { records, activity: owned };
@@ -230,7 +292,10 @@ export function authorRecords(
     postEntriesOf.set(records, entries);
     records.deleted = { posts: deletedOf(entries), profile: deletedProfile };
   }
-  if (domain.trees.length > 1) records.tree = tree;
+  if (domain.trees.length > 1) {
+    records.tree = tree;
+    withOtherTrees(domain, tree, records, graph.live, activity.live);
+  }
   return { records, activity: null };
 }
 
@@ -270,6 +335,11 @@ export async function authorRecordsInSlices(
     activity: domain.trees.length === 1 ? activity.live : own,
     deleted: { posts: deletedOf(entries), profile: made.deleted?.profile ?? false },
   };
+  if (domain.trees.length > 1) {
+    delete records.olderSamples;
+    const samples = olderSamples(domain, tree, activity.live);
+    if (samples.length > 0) records.olderSamples = samples;
+  }
   postEntriesOf.set(records, entries);
   return records;
 }

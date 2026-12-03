@@ -1,4 +1,5 @@
 import { idMicros } from 'pubky-social-specs';
+import { compareCursors } from '../cursor';
 import type { Cursor, RecordEntry } from '../indexer.types';
 import type { TimeSample } from '../timeTable';
 import { socialV1Tree } from './social.domain';
@@ -117,16 +118,20 @@ const EMPTY_STREAM: Pick<AuthorPart, 'index' | 'posts' | 'unfilled' | 'tags'> = 
 };
 
 /** Whom the graph follows, sorted, and the cursor of each follow. */
-function followsOf(tree: SocialTree, graph: ReadonlyMap<string, RecordEntry<SocialData>>) {
-  const following: string[] = [];
-  const followCursors = new Map<string, Cursor>();
+function followsOf(
+  tree: SocialTree,
+  graph: ReadonlyMap<string, RecordEntry<SocialData>>,
+  followedSince: ReadonlyMap<string, Cursor> | undefined,
+) {
+  const follows: Array<[string, Cursor]> = [];
   for (const [path, record] of graph) {
     const followee = tree.followeeOf(path);
     if (followee === null) continue;
-    following.push(followee);
-    followCursors.set(followee, record.cursor);
+    const since = followedSince?.get(followee);
+    follows.push([followee, since !== undefined && since < record.cursor ? since : record.cursor]);
   }
-  return { following: following.sort(compareText), followCursors };
+  follows.sort(([a, x], [b, y]) => compareCursors(x, y) || compareText(a, b));
+  return { following: follows.map(([followee]) => followee), followCursors: new Map(follows) };
 }
 
 /** The key a tag counts under in `ActivityIndex.tagCounts`, `null` for a target outside the social tree. */
@@ -326,6 +331,8 @@ function patchActivity(
 
 /** Keys of the loose records' samples, apart from the stream's paths. */
 const LOOSE = '\u0000loose:';
+/** Keys of the samples of the author's other trees. */
+const OLDER = '\u0000older:';
 
 /**
  * The author's part, made from `before` by the activity paths that changed (`RecordsChange.activity`) when nothing else
@@ -387,7 +394,10 @@ export function authorPartOf(
   const stream = follows
     ? patchActivity(tree, author, records.activity, prior, before.activity)
     : patchActivity(tree, author, records.activity, EMPTY_STREAM, records.activity.keys());
-  const graph = follows && prior.records.graph === records.graph ? prior : followsOf(tree, records.graph);
+  const graph =
+    follows && prior.records.graph === records.graph && prior.records.followedSince === records.followedSince
+      ? prior
+      : followsOf(tree, records.graph, records.followedSince);
   return assemble(records, { profile, profileCursor, loosePosts, looseSamples, looseFiles }, graph, stream);
 }
 
@@ -435,6 +445,7 @@ function assemble(
   stream: Pick<AuthorPart, 'index' | 'posts' | 'unfilled' | 'tags'>,
 ): AuthorPart {
   const { profile, profileCursor, loosePosts, looseSamples, looseFiles } = loose;
+  const older = (records.olderSamples ?? []).map((sample, i): [string, TimeSample] => [`${OLDER}${i}`, sample]);
   const byId = new Map(loosePosts);
   for (const post of stream.posts) byId.set(post.postId, post);
   const files = looseFiles.length === 0 ? stream.index.files : new Map([...looseFiles, ...stream.index.files]);
@@ -448,7 +459,10 @@ function assemble(
     unfilled: stream.unfilled,
     byId,
     tags: stream.tags,
-    samples: looseSamples.length === 0 ? stream.index.samples : new Map([...stream.index.samples, ...looseSamples]),
+    samples:
+      looseSamples.length === 0 && older.length === 0
+        ? stream.index.samples
+        : new Map([...stream.index.samples, ...looseSamples, ...older]),
     files,
     index: stream.index,
   };
