@@ -167,6 +167,22 @@ describe('createIdbStore', () => {
     expect(await store.readScopes([])).toEqual([]);
   });
 
+  it('tells no live query of the page of its writes: nothing observes the index through Dexie', async () => {
+    const store = open(nextName());
+    // Made before listening: a database's creation tells of every table once, whatever its middleware.
+    await store.readScope(META);
+    const told: unknown[] = [];
+    const listen = (parts: unknown) => told.push(parts);
+    Dexie.on('storagemutated', listen);
+    try {
+      await store.commit({ applyRuns: [runWith(0, 10, [rec('a', 4), tomb('b', 7)])] });
+      await store.commit({ recordData: [{ scope: META, path: 'a', cursor: c(4), data: { n: 4 } }] });
+    } finally {
+      Dexie.on('storagemutated').unsubscribe(listen);
+    }
+    expect(told).toEqual([]);
+  });
+
   it("reads many scopes' paths at once, each as a read of its own gives it", async () => {
     const store = open(nextName());
     const other = { ...META, author: 'bob' };

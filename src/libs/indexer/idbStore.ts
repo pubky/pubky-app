@@ -190,7 +190,11 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
   const full = fullGroupsOf(options.groups);
   // Opened once: a database deleted or upgraded under this tab closes the store for good, every call then rejecting,
   // rather than opening an empty one and going on as if nothing had been stored.
-  const db = new Dexie(databaseName, { autoOpen: false });
+  const db = new Dexie(databaseName, { autoOpen: false, cache: 'disabled' });
+  // Nothing observes the index through Dexie: without these, every commit's written key ranges went to every live
+  // query of the page, the app's included, which merged them on each write.
+  db.unuse({ stack: 'dbcore', name: 'Observability' });
+  db.unuse({ stack: 'dbcore', name: 'Cache' });
   const schema = {
     userHomeservers: 'user',
     homeserverStates: 'homeserver',
