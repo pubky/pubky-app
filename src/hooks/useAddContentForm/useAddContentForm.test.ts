@@ -233,6 +233,10 @@ describe('useAddContentForm', () => {
         await act(async () => {
           result.current.form.setValue(field, 'bad URL', { shouldValidate: true });
         });
+        expect(result.current.form.getFieldState(field).error?.message).toBe(spanish.Validation.enterAValidUrl);
+        await act(async () => {
+          result.current.form.setValue(field, `${window.location.origin}/post/${AUTHOR}`, { shouldValidate: true });
+        });
         expect(result.current.form.getFieldState(field).error?.message).toBe(spanish.Validation.enterAValidPostUrl);
         await act(async () => {
           result.current.form.setValue(field, POST_URL, { shouldValidate: true });

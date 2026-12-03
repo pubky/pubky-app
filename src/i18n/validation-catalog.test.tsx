@@ -26,6 +26,8 @@ import { useValidationMessage } from './useValidationMessage';
 vi.unmock('next-intl');
 
 const dictionaryMessages = Object.values<string>(english.Validation);
+const PUBKY = 'apuij4kxbsj1wnh4douy7jptoscrttnkoz9zfo6k8dge1mfyadso';
+const HERE = window.location.origin;
 const builtInError = 'Zod supplies this message for each locale';
 
 function authoredErrors(schema: z.ZodType, value: unknown) {
@@ -39,6 +41,9 @@ it.each([
   ['malformed email and phone', copyrightFormSchema, { ...copyrightFormDefaultValues, email: '!', phoneNumber: 'abc' }],
   ['collection', createCollectionFormSchema, createCollectionFormDefaults],
   ['add content', addContentFormSchema, addContentFormDefaults],
+  ['add content: a profile', addContentFormSchema, { postUrl: `pubky://${PUBKY}/pub/pubky.app/profile.json` }],
+  ['add content: a collection', addContentFormSchema, { postUrl: `${HERE}/collections/${PUBKY}/0034A0X7NJ52G` }],
+  ['add content: a post link still typed', addContentFormSchema, { postUrl: `${HERE}/post/${PUBKY}` }],
   ['lock price', lockContentFormSchema, lockContentFormDefaults],
   ['custom feed', customFeedFormSchema, customFeedFormDefaults],
 ] as const)('covers schema-authored errors for %s in Validation', (_, schema, values) => {

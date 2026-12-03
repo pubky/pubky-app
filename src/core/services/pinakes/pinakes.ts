@@ -1,0 +1,315 @@
+import { getPinakesUrl, PINAKES_REQUEST_TIMEOUT_MS, PINAKES_URI_MAX_BYTES } from '@/config/pinakes';
+import { httpResponseToError, safeFetch } from '@/libs/error/error.http';
+import { ErrorService } from '@/libs/error/error.types';
+import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
+import { parseResponseOrThrow, parseRetryAfterHeader } from '@/libs/http/response.utils';
+import { isResolvableLink } from '@/pipes/resource/resource.search';
+import { pinakesCardStaleTime, pinakesQueryClient } from './pinakes.query-client';
+import type { TPinakesGroupDetail, TPinakesResourceDetail } from './pinakes.types';
+
+const BY_URI_PATH = '/v1/resources/by-uri';
+const GROUPS_PATH = '/v1/groups';
+const RESOLVE_PATH = '/v1/resolve';
+const RESOURCES_PATH = '/v1/resources';
+/** `POST /v1/resolve` answers 202 with a `pending` card while the link is still read. */
+const ACCEPTED = 202;
+/**
+ * What `POST /v1/resolve` answers when it will not read a link now: 400 (a link it does not read),
+ * 404 or 405 (a Pinakes without the route), 429 (its own per-minute budget), 503 (the hourly
+ * new-link budget).
+ */
+const QUIET_RESOLVE_STATUSES: ReadonlySet<number> = new Set([400, 404, 405, 429, 503]);
+
+/**
+ * What the image route's reads (`readCardForImage`, `readGroupForImage`)
+ * answer when Pinakes says it is busy (429) or fails (5xx): an expected answer for a server reading on
+ * behalf of many viewers, so it is no error and nothing is reported. `retryAfterMs`: its `Retry-After`.
+ */
+export type TPinakesBusy = { busy: true; retryAfterMs: number | null };
+
+/** Whether an image route read answered that Pinakes is busy (`TPinakesBusy`). */
+export function isPinakesBusy(value: unknown): value is TPinakesBusy {
+  return typeof value === 'object' && value !== null && 'busy' in value && value.busy === true;
+}
+
+/**
+ * Pinakes service: read-only reads of the public Pinakes API (`PUBKY_RUNTIME_PINAKES_URL`),
+ * which reads the external links people reference on Pubky into typed cards.
+ *
+ * Every read goes through `pinakesQueryClient` (cache, in-flight dedupe, retry). With no Pinakes
+ * origin configured every read answers "nothing" without a request, so the feature is off.
+ * Nothing is persisted to IndexedDB: a card is enrichment of a link, like its Open Graph preview.
+ */
+export class PinakesService {
+  private constructor() {}
+
+  /**
+   * One link's card by its URI (`GET /v1/resources/by-uri`).
+   *
+   * @param uri - The link as referenced; Pinakes normalises it and answers an alias with its root
+   * @returns The card, or `null` when Pinakes does not know the link (404, nothing is fetched there),
+   * the link is too long to be known, or Pinakes is not configured. A link that carries credentials
+   * (`user:password@`) or does not parse is never sent, as in `resolveCard`.
+   * @throws AppError when Pinakes fails or answers with anything else
+   */
+  static async fetchCardByUri(
+    uri: string,
+    { fresh = false }: { fresh?: boolean } = {},
+  ): Promise<TPinakesResourceDetail | null> {
+    const base = getPinakesBaseUrl();
+    if (!base || new TextEncoder().encode(uri).length > PINAKES_URI_MAX_BYTES || !isResolvableLink(uri)) {
+      return null;
+    }
+
+    return pinakesQueryClient.fetchQuery({
+      queryKey: byUriKey(uri),
+      // `fresh`: a re-read of a link Pinakes did not know yet asks again, whatever the cache holds.
+      staleTime: fresh ? 0 : pinakesCardStaleTime,
+      queryFn: () =>
+        fetchPinakesOrNull<TPinakesResourceDetail>({
+          url: `${base}${BY_URI_PATH}?${new URLSearchParams({ uri })}`,
+          endpoint: `${base}${BY_URI_PATH}`,
+          operation: 'fetchCardByUri',
+        }),
+    });
+  }
+
+  /**
+   * One card by its Pinakes ID (`GET /v1/resources/{id}`), never from the cache: what a link that
+   * was read on demand (`resolveCard`, answered `pending`) is read again by.
+   *
+   * @returns The card, or `null` when the ID is unknown or Pinakes is not configured
+   * @throws AppError when Pinakes fails
+   */
+  static async fetchCardById(id: string): Promise<TPinakesResourceDetail | null> {
+    const base = getPinakesBaseUrl();
+    if (!base) return null;
+    return fetchPinakesOrNull<TPinakesResourceDetail>({
+      url: `${base}${RESOURCES_PATH}/${encodeURIComponent(id)}`,
+      endpoint: `${base}${RESOURCES_PATH}/{id}`,
+      operation: 'fetchCardById',
+    });
+  }
+
+  /**
+   * Asks Pinakes to read a link now (`POST /v1/resolve`): the card within about 3 s (200), else a
+   * `pending` card with its ID to read again (202). Pinakes keeps such a card for a few days unless
+   * someone references the link; it is no reference and is not listed by search. Its own budget
+   * (`previews_per_minute`, `previews_per_uri_per_minute`, new links per hour) is small and counted
+   * per client, so no retry here.
+   *
+   * A card is optional: every refusal answers quietly (see `QUIET_RESOLVE_STATUSES`; any other
+   * failure is reported), and the caller keeps the link's own preview. A 429 or 503 (a budget used up
+   * for now), any other server error and a failed connection answer `TPinakesBusy` (with its
+   * `Retry-After`, if any), so a caller can stop asking for a while instead of asking for every link;
+   * any other refusal answers `null`. A link that carries credentials (`user:password@`) or does not
+   * parse is never sent.
+   *
+   * @returns The card (`pending` while still read), `TPinakesBusy`, or `null`
+   */
+  static async resolveCard(uri: string): Promise<TPinakesResourceDetail | TPinakesBusy | null> {
+    const base = getPinakesBaseUrl();
+    if (!base || new TextEncoder().encode(uri).length > PINAKES_URI_MAX_BYTES || !isResolvableLink(uri)) {
+      return null;
+    }
+    const endpoint = `${base}${RESOLVE_PATH}`;
+    let response: Response;
+    try {
+      response = await safeFetch(
+        endpoint,
+        {
+          method: HttpMethod.POST,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uri }),
+          signal: AbortSignal.timeout(PINAKES_REQUEST_TIMEOUT_MS),
+        },
+        ErrorService.Pinakes,
+        'resolveCard',
+      );
+    } catch {
+      // A failed connection or a timeout (reported by `safeFetch`, dropped by the `pinakes-transport`
+      // Sentry rule): Pinakes may answer later.
+      return { busy: true, retryAfterMs: null };
+    }
+    try {
+      if (response.status !== HttpStatusCode.OK && response.status !== ACCEPTED) {
+        // Refusals Pinakes documents for this route stay quiet; anything else is reported.
+        if (!QUIET_RESOLVE_STATUSES.has(response.status)) {
+          httpResponseToError(response, ErrorService.Pinakes, 'resolveCard', endpoint);
+        }
+        response.body?.cancel().catch(() => {});
+        if (response.status === HttpStatusCode.TOO_MANY_REQUESTS || response.status >= 500) {
+          const seconds = parseRetryAfterHeader(response.headers.get('retry-after'));
+          return { busy: true, retryAfterMs: seconds === undefined ? null : seconds * 1000 };
+        }
+        return null;
+      }
+      return await parseResponseOrThrow<TPinakesResourceDetail>(
+        response,
+        ErrorService.Pinakes,
+        'resolveCard',
+        endpoint,
+      );
+    } catch {
+      // A malformed body was already reported as an AppError; the link keeps its own preview.
+      return null;
+    }
+  }
+
+  /**
+   * Puts a card read on demand into the cache of `fetchCardByUri`, so the link's next card read
+   * (the post that was being written, once published) shows it at once.
+   */
+  static seedCardByUri(uri: string, card: TPinakesResourceDetail): void {
+    pinakesQueryClient.setQueryData(byUriKey(uri), card);
+  }
+
+  /**
+   * A group's members, every member's own card (`GET /v1/groups/{id}`).
+   *
+   * @param id - Group ID, from a card's `group.id`
+   * @returns The group, or `null` when it no longer exists (404) or Pinakes is not configured
+   * @throws AppError when Pinakes fails
+   */
+  static async fetchGroup(id: string): Promise<TPinakesGroupDetail | null> {
+    const base = getPinakesBaseUrl();
+    if (!base) return null;
+
+    const endpoint = `${base}${GROUPS_PATH}/${encodeURIComponent(id)}`;
+    return pinakesQueryClient.fetchQuery({
+      queryKey: groupKey(id),
+      queryFn: () => fetchPinakesOrNull<TPinakesGroupDetail>({ url: endpoint, endpoint, operation: 'fetchGroup' }),
+    });
+  }
+
+  /**
+   * One link's card for the server's image route (`GET /v1/resources/by-uri`): one read past the
+   * shared cache, kept nowhere (the route keeps its own bounded cache, `ImageApplication`).
+   *
+   * @returns The card; `null` when Pinakes does not know the link, it is too long or carries
+   *   credentials, or Pinakes is not configured; `TPinakesBusy` when Pinakes answers 429 or 5xx
+   * @throws AppError when Pinakes fails otherwise
+   */
+  static async readCardForImage(uri: string): Promise<TPinakesResourceDetail | null | TPinakesBusy> {
+    const base = getPinakesBaseUrl();
+    if (!base || new TextEncoder().encode(uri).length > PINAKES_URI_MAX_BYTES || !isResolvableLink(uri)) {
+      return null;
+    }
+    return fetchPinakesQuietly<TPinakesResourceDetail>({
+      url: `${base}${BY_URI_PATH}?${new URLSearchParams({ uri })}`,
+      endpoint: `${base}${BY_URI_PATH}`,
+      operation: 'readCardForImage',
+    });
+  }
+
+  /**
+   * A group's members for the server's image route (`GET /v1/groups/{id}`), as `readCardForImage`.
+   *
+   * @returns The group, `null` when it no longer exists or Pinakes is not configured, or `TPinakesBusy`
+   * @throws AppError when Pinakes fails otherwise
+   */
+  static async readGroupForImage(id: string): Promise<TPinakesGroupDetail | null | TPinakesBusy> {
+    const base = getPinakesBaseUrl();
+    if (!base) return null;
+    const endpoint = `${base}${GROUPS_PATH}/${encodeURIComponent(id)}`;
+    return fetchPinakesQuietly<TPinakesGroupDetail>({ url: endpoint, endpoint, operation: 'readGroupForImage' });
+  }
+
+  /**
+   * A group another reader already read (`fetchGroup`, the resource page), without asking Pinakes:
+   * `undefined` when it was not read, `null` when Pinakes answered that it no longer exists.
+   */
+  static getCachedGroup(id: string): TPinakesGroupDetail | null | undefined {
+    return pinakesQueryClient.getQueryData<TPinakesGroupDetail | null>(groupKey(id));
+  }
+}
+
+/** The configured origin without trailing slashes, so a base with a path prefix keeps it. */
+function getPinakesBaseUrl(): string | null {
+  const base = getPinakesUrl();
+  return base ? base.replace(/\/+$/, '') : null;
+}
+
+/** The cache key of a group's read. */
+function groupKey(id: string): readonly unknown[] {
+  return ['pinakes', 'group', id];
+}
+
+/** The cache key of a link's card read. */
+function byUriKey(uri: string): readonly unknown[] {
+  return ['pinakes', 'by-uri', uri];
+}
+
+/**
+ * `fetchPinakesOrNull` for the server's image route, whose reads a caller chooses: a 429 or a server
+ * error is `TPinakesBusy` and any other client error `null`, all answered before any AppError is built,
+ * so they report nothing (`docs/sentry.md`). A failed connection or timeout is dropped by the
+ * `pinakes-transport` rule; only a malformed answer is reported.
+ */
+async function fetchPinakesQuietly<T>(request: {
+  url: string;
+  endpoint: string;
+  operation: string;
+}): Promise<T | null | TPinakesBusy> {
+  const response = await safeFetch(
+    request.url,
+    { method: HttpMethod.GET, signal: AbortSignal.timeout(PINAKES_REQUEST_TIMEOUT_MS) },
+    ErrorService.Pinakes,
+    request.operation,
+  );
+  // Busy (429) or failing (5xx): the route answers busy and pauses its reads, reporting nothing.
+  if (response.status === HttpStatusCode.TOO_MANY_REQUESTS || response.status >= 500) {
+    response.body?.cancel().catch(() => {});
+    const seconds = parseRetryAfterHeader(response.headers.get('retry-after'));
+    return { busy: true, retryAfterMs: seconds === undefined ? null : seconds * 1000 };
+  }
+  // A request Pinakes will not answer (a link it refuses, 400): no card, as a 404. A caller of this
+  // route chooses the link, so it is no app error and nothing is reported.
+  if (response.status >= 400 && response.status < 500) {
+    response.body?.cancel().catch(() => {});
+    return null;
+  }
+  return answerOrNull<T>(response, request);
+}
+
+/**
+ * One GET with no retry of its own, ended after `PINAKES_REQUEST_TIMEOUT_MS`. A 404 is an answer
+ * ("Pinakes does not know it"), not a failure, so it returns `null` without creating an AppError.
+ * A timeout or connection failure is a Network AppError the `pinakes-transport` Sentry drop rule
+ * keeps out of telemetry.
+ *
+ * `endpoint` is the request without its query string: it goes into error context, and a
+ * `by-uri` query carries a link from someone's post.
+ */
+async function fetchPinakesOrNull<T>({
+  url,
+  endpoint,
+  operation,
+}: {
+  url: string;
+  endpoint: string;
+  operation: string;
+}): Promise<T | null> {
+  const response = await safeFetch(
+    url,
+    { method: HttpMethod.GET, signal: AbortSignal.timeout(PINAKES_REQUEST_TIMEOUT_MS) },
+    ErrorService.Pinakes,
+    operation,
+  );
+  return answerOrNull<T>(response, { endpoint, operation });
+}
+
+/** A read's answer: `null` for 404, the parsed body for a success, an AppError for anything else. */
+async function answerOrNull<T>(
+  response: Response,
+  { endpoint, operation }: { endpoint: string; operation: string },
+): Promise<T | null> {
+  if (response.status === HttpStatusCode.NOT_FOUND) {
+    response.body?.cancel().catch(() => {});
+    return null;
+  }
+  if (!response.ok) {
+    throw httpResponseToError(response, ErrorService.Pinakes, operation, endpoint);
+  }
+  return parseResponseOrThrow<T>(response, ErrorService.Pinakes, operation, endpoint);
+}

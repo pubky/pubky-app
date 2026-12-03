@@ -11,6 +11,7 @@ import {
   HOMESERVER_EVENT_STREAM_SUBSCRIBE_OPERATION,
   LOCKS_UNLOCK_POLL_CALL_SITES,
   NEXUS_POST_TAGS_PATH_PATTERN,
+  NEXUS_RESOURCE_TAGS_OPERATION,
   PHONE_PATTERN,
   PHONE_REDACTED,
   PUBKY_COMPACT_URI_PATTERN,
@@ -148,6 +149,34 @@ const APP_ERROR_DROP_RULES: AppErrorDropRule[] = [
     matches: (error) =>
       error.service === ErrorService.Shop &&
       error.operation === 'fetchListingMetadata' &&
+      (error.category === ErrorCategory.Network || error.category === ErrorCategory.Timeout),
+  },
+  {
+    name: 'pinakes-transport',
+    reason:
+      'External resource cards are optional enrichment of a link: on any failure the post shows the plain link ' +
+      'preview. safeFetch constructs connection and timeout errors before that fallback runs, and they come mostly ' +
+      'from the viewer (offline, an ad blocker, a CORS refusal, a stalled connection), so one unreachable Pinakes ' +
+      'otherwise creates events for every distinct link on every feed view, each carrying the post link in its ' +
+      'context url. Pinakes HTTP errors (4xx other than 404, 5xx, malformed bodies) and every other service remain ' +
+      'reportable.',
+    matches: (error) =>
+      error.service === ErrorService.Pinakes &&
+      (error.category === ErrorCategory.Network || error.category === ErrorCategory.Timeout),
+  },
+  {
+    name: 'nexus-resource-tags-transport',
+    reason:
+      'The tag bar of an external resource card reads its tags from Nexus by the link (POST ' +
+      '/v1/stream/resources/by_ids for the links on screen, else GET /v1/resource/by-uri per link); on a failure ' +
+      'the bar shows no tags and its add button. safeFetch builds connection and timeout errors with the full ' +
+      "request in context.url, whose by-uri query carries the link from someone's post and the viewer, one event " +
+      'per link on every feed view, and they come mostly from the viewer (offline, a stalled connection). Nexus ' +
+      'outages stay visible through every other Nexus operation; HTTP errors of this one (4xx other than 404, 5xx, ' +
+      'malformed bodies), whose context names the endpoint without the query, remain reportable.',
+    matches: (error) =>
+      error.service === ErrorService.Nexus &&
+      error.operation === NEXUS_RESOURCE_TAGS_OPERATION &&
       (error.category === ErrorCategory.Network || error.category === ErrorCategory.Timeout),
   },
   {
