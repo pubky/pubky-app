@@ -203,4 +203,35 @@ describe('XPostVideo', () => {
     expect(screen.getByTestId('x-own-post')).toBeInTheDocument();
     expect(document.querySelector('iframe')).toBeNull();
   });
+
+  it('plays another network’s https video file with `anyHost`, from its normalized address', () => {
+    render(
+      <XPostVideo anyHost src=" https://files.mastodon.social/media/a.mp4?x=1&y=2 " aspect={1} fallback={fallback} />,
+    );
+
+    const doc = screen.getByTestId('x-post-video').querySelector('iframe')!.getAttribute('srcdoc') ?? '';
+    expect(doc).toContain('src="https://files.mastodon.social/media/a.mp4?x=1&amp;y=2"');
+    expect(doc).toContain('<meta name="referrer" content="no-referrer">');
+  });
+
+  it.each([
+    ['a plain http file', 'http://files.mastodon.social/media/a.mp4'],
+    ['a script address', 'javascript:alert(1)'],
+    ['a data address', 'data:video/mp4;base64,AAAA'],
+    ['an address with credentials', 'https://user:pass@video.bsky.app/a.mp4'],
+    ['an address with a user alone', 'https://user@video.bsky.app/a.mp4'],
+    ['no address at all', 'not a url'],
+  ])('refuses %s with `anyHost`: the site’s own post shows, nothing goes into a frame', (_case, src) => {
+    render(<XPostVideo anyHost src={src} fallback={fallback} />);
+
+    expect(screen.getByTestId('x-own-post')).toBeInTheDocument();
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('keeps X’s own rule without `anyHost`: an https file on another host is not played', () => {
+    render(<XPostVideo src="https://files.mastodon.social/media/a.mp4" fallback={fallback} />);
+
+    expect(screen.getByTestId('x-own-post')).toBeInTheDocument();
+    expect(document.querySelector('iframe')).toBeNull();
+  });
 });

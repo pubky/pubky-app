@@ -1,0 +1,158 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { TResourcePost } from './ResourcePost';
+import { BlueskyPostLook, InstagramPostLook, MastodonPostLook, XPostLook } from './ResourcePostLooks';
+
+// A video with a file plays in the app's player with no read of its own; the hook's read is not under test.
+vi.mock(import('@/hooks/useXPost/useXPost'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useXPost: () => ({ post: null, pending: false }),
+}));
+
+const LOOKS = {
+  x: XPostLook,
+  mastodon: MastodonPostLook,
+  bluesky: BlueskyPostLook,
+  instagram: InstagramPostLook,
+} as const;
+type TNetwork = keyof typeof LOOKS;
+const NETWORKS = ['x', 'mastodon', 'bluesky', 'instagram'] as const;
+
+/** A post as `getResourcePost` gives it to a look. */
+const post = (extra: Partial<TResourcePost> = {}): TResourcePost => ({
+  network: 'x',
+  text: 'line one\nline two',
+  entities: [],
+  authorName: 'Some One',
+  handle: 'someone',
+  avatar: '/api/image?uri=a&src=avatar',
+  verified: false,
+  verifiedType: null,
+  avatarSquare: false,
+  authorUrl: 'https://example.social/someone',
+  url: 'https://example.social/someone/1',
+  date: 'Nov 20, 2026',
+  published: '2026-11-20T16:33:00.000Z',
+  media: [],
+  quoted: null,
+  counts: { likes: 3600, replies: 22, reposts: 5 },
+  language: null,
+  contentWarning: null,
+  sensitive: false,
+  fromPost: true,
+  ...extra,
+});
+
+const VIDEO = {
+  kind: 'video' as const,
+  src: '/api/image?src=still',
+  width: 16,
+  height: 9,
+  alt: null,
+  videoUrl: 'https://files.example.social/media/a.mp4',
+};
+
+function renderLook(network: TNetwork, extra: Partial<TResourcePost> = {}) {
+  const Look = LOOKS[network];
+  return render(<Look post={post({ network, ...extra })} siteName="Example" />);
+}
+
+describe('ResourcePostLooks', () => {
+  it.each(NETWORKS)('draws a %s post on its look’s root, with the author’s row and their picture', (network) => {
+    renderLook(network);
+
+    const look = screen.getByTestId('resource-card-post');
+    expect(look).toHaveAttribute('data-network', network);
+    expect(look).toHaveClass('post-look', `post-look-${network}`);
+    expect(screen.getByTestId('resource-card-post-author')).toHaveTextContent(
+      network === 'instagram' ? 'someone' : 'Some One',
+    );
+    const picture = screen.getByTestId('resource-card-post-avatar');
+    expect(picture).toHaveAttribute('src', '/api/image?uri=a&src=avatar');
+    expect(picture).toHaveAttribute('loading', 'lazy');
+    expect(picture).toHaveAttribute('referrerpolicy', 'no-referrer');
+  });
+
+  it.each([
+    ['x', 'Like on X, 3.6K likes'],
+    ['mastodon', 'Like on Mastodon, 3.6K likes'],
+  ] as const)('names a %s post’s like with its count', (network, name) => {
+    renderLook(network);
+
+    expect(screen.getByRole('link', { name })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['mastodon', '22 replies • 5 boosts • 3.6K likes'],
+    ['bluesky', '3.6K likes'],
+    ['instagram', '3,600 likes'],
+  ] as const)('writes a %s post’s counts as that network does', (network, counts) => {
+    renderLook(network);
+
+    expect(screen.getByTestId('resource-card-post-counts')).toHaveTextContent(counts);
+  });
+
+  it.each(NETWORKS)('shows the author’s initial in the picture’s box of a %s post with no picture', (network) => {
+    renderLook(network, { avatar: null });
+
+    expect(screen.queryByTestId('resource-card-post-avatar')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('resource-card-post-author').parentElement!).getByText('S')).toBeInTheDocument();
+  });
+
+  it('gives a picture that fails to load way to the initial, in the same box', () => {
+    renderLook('x');
+    const box = screen.getByTestId('resource-card-post-avatar').parentElement!;
+
+    fireEvent.error(screen.getByTestId('resource-card-post-avatar'));
+
+    expect(screen.queryByTestId('resource-card-post-avatar')).not.toBeInTheDocument();
+    expect(within(box).getByText('S')).toBeInTheDocument();
+    expect(box).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('takes the handle’s initial when the author has no name, and "?" when neither is known', () => {
+    const { unmount } = renderLook('mastodon', { avatar: null, authorName: null, handle: 'zed' });
+    expect(screen.getByText('Z')).toBeInTheDocument();
+    unmount();
+
+    renderLook('mastodon', { avatar: null, authorName: null, handle: null });
+    expect(screen.getByText('?')).toBeInTheDocument();
+  });
+
+  it('draws the picture’s box round, and square where the network says so', () => {
+    const { unmount } = renderLook('x');
+    expect(screen.getByTestId('resource-card-post-avatar').parentElement).toHaveClass('rounded-full', 'bg-muted');
+    unmount();
+
+    renderLook('x', { avatarSquare: true });
+    const box = screen.getByTestId('resource-card-post-avatar').parentElement!;
+    expect(box).toHaveClass('rounded-xs');
+    expect(box).not.toHaveClass('rounded-full');
+  });
+
+  it('keeps a Mastodon post’s text behind its content warning until the press', () => {
+    renderLook('mastodon', { contentWarning: 'Spoilers' });
+
+    expect(screen.getByText('Spoilers')).toBeInTheDocument();
+    expect(screen.queryByTestId('resource-card-title')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+
+    expect(screen.getByTestId('resource-card-title')).toHaveTextContent('line one');
+  });
+
+  it.each(NETWORKS)('shows a %s video’s still and plays its file in the app’s player on the press', (network) => {
+    // X's own video host for an X post; another network's file plays as given (`anyHost`).
+    const videoUrl = network === 'x' ? 'https://video.twimg.com/amplify_video/1/vid/a.mp4' : VIDEO.videoUrl;
+    renderLook(network, { media: [{ ...VIDEO, videoUrl }] });
+    const play = screen.getByRole('button', { name: 'Play the video of the post by Some One' });
+    expect(play.querySelector('img')).toHaveAttribute('src', VIDEO.src);
+    expect(document.querySelector('video')).toBeNull();
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(screen.queryByTestId('x-post-video')).not.toBeInTheDocument();
+
+    fireEvent.click(play);
+
+    expect(screen.getByTestId('x-post-video')).toHaveAttribute('data-src', videoUrl);
+  });
+});

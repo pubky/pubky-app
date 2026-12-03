@@ -26,6 +26,8 @@ import { ResourceCard } from './ResourceCard';
 import { ResourceFamily } from './ResourceCard.types';
 
 const mockPush = vi.fn();
+// The code splits (`next/dynamic`) are loaded before the first test: the assertions read what a split shows.
+vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).nextDynamicMock);
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }));
 // The link's own preview (OpenGraph) fills only what a card lacks; its tests are in ResourceCard.fallback.test.
 vi.mock('@/hooks/useOgMetadata/useOgMetadata', () => ({
@@ -534,6 +536,7 @@ describe('ResourceCard', () => {
         expect(screen.getByTestId('resource-card-image').compareDocumentPosition(title())).toBe(
           Node.DOCUMENT_POSITION_FOLLOWING,
         );
+        if (asPost) expect(screen.getByTestId('resource-card-post')).not.toHaveAttribute('data-network');
         unmount();
       }
 
@@ -544,6 +547,73 @@ describe('ResourceCard', () => {
       render(<ResourceCard card={videoPost} href={videoPost.uri} asPost />);
       expect(screen.getByTestId('resource-card-image-fit')).toBeInTheDocument();
       expect(screen.getByTestId('resource-card-image')).not.toHaveAttribute('data-shape');
+      expect(screen.queryByTestId('resource-card-post-play')).not.toBeInTheDocument();
+    });
+
+    it('draws a post from Pinakes’ `post` in its network’s look, its media in it; its video plays on the still’s press', () => {
+      const uri = 'https://x.com/jack/status/20';
+      const post: TPinakesResourceDetail = {
+        ...ARTICLE,
+        uri,
+        type: 'SocialMediaPosting',
+        type_path: ['Thing', 'CreativeWork', 'Article', 'SocialMediaPosting'],
+        name: 'just setting up my twttr',
+        description: 'just setting up my twttr',
+        facts: { author: 'jack', author_name: 'jack', published: '2006-03-21' },
+        post: {
+          network: 'x',
+          url: uri,
+          author: { name: 'jack', handle: 'jack' },
+          text: 'just setting up my twttr',
+          media: [{ kind: 'photo', url: 'https://pbs.twimg.com/media/a.jpg', width: 4, height: 3 }],
+        },
+      };
+      const { unmount } = render(<ResourceCard card={post} href={uri} asPost />);
+      expect(screen.getByTestId('resource-card-post')).toHaveAttribute('data-network', 'x');
+      // Under the post's text, in the post: no small image beside it, none under the card.
+      expect(title().compareDocumentPosition(screen.getByTestId('resource-card-post-media'))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      expect(screen.queryByTestId('resource-card-image')).not.toBeInTheDocument();
+      unmount();
+
+      const videoPost: TPinakesResourceDetail = {
+        ...post,
+        post: {
+          ...post.post,
+          network: 'x',
+          media: [
+            { kind: 'video', url: 'https://pbs.twimg.com/media/v.jpg', video_url: 'https://video.twimg.com/a.mp4' },
+          ],
+        },
+      };
+      render(<ResourceCard card={videoPost} href={uri} asPost />);
+      expect(screen.queryByTestId('resource-card-image-fit')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('resource-card-post-play'));
+      // Pinakes' MP4 plays in the app's player inside the post.
+      expect(screen.getByTestId('x-post-video')).toHaveAttribute('data-src', 'https://video.twimg.com/a.mp4');
+    });
+
+    it('shows no image for a post in its network’s look that names no media, the card’s own image neither', () => {
+      const uri = 'https://www.instagram.com/p/abc/';
+      const post: TPinakesResourceDetail = {
+        ...ARTICLE,
+        uri,
+        type: 'SocialMediaPosting',
+        type_path: ['Thing', 'CreativeWork', 'Article', 'SocialMediaPosting'],
+        name: 'a caption',
+        description: 'a caption',
+        post: { network: 'instagram', url: uri, author: { handle: 'someone' }, text: 'a caption' },
+      };
+      // The card has an image of its own, which the app's post look would show small beside the text.
+      expect(post.image).toBeTruthy();
+      render(<ResourceCard card={post} href={uri} asPost />);
+
+      // The look draws what `post` names: with no media in it, no image at all (decided; r1-4 #4).
+      expect(screen.getByTestId('resource-card-post')).toHaveAttribute('data-network', 'instagram');
+      expect(screen.queryByTestId('resource-card-post-media')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('resource-card-image')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('resource-card-image-fit')).not.toBeInTheDocument();
     });
 
     it('shows no card image beside a sensitive post in the app’s post look', () => {
@@ -567,6 +637,7 @@ describe('ResourceCard', () => {
       unmount();
 
       render(<ResourceCard card={post} href={post.uri} asPost />);
+      expect(screen.getByTestId('resource-card-post')).not.toHaveAttribute('data-network');
       expect(screen.queryByTestId('resource-card-image')).not.toBeInTheDocument();
     });
 
