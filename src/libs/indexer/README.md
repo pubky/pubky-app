@@ -120,8 +120,13 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   call of its store, never reopened empty.
   Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable files, homeserver
   states, members, each condition it was made on checked inside it. Each commit that changes a scope stamps it, and each
-  entry it writes, higher than any before. An IndexedDB store keeps the files to fetch as an index of its own.
+  entry it writes, higher than any before, and says what it wrote of each scope (`ScopeWrite`: the stamp before and
+  after, the paths written); `readPaths` reads those paths at one stamp. An IndexedDB store keeps the files to fetch as
+  an index of its own.
 - `notify.ts`: how listeners hear: at most once per 250 ms, the latest, never the last dropped, on a timer.
+- `concurrency.ts`: the gate, and the one scheduler of main-thread work (`yieldIfSpent`): every loop over many items
+  yields once 8 ms of the task are spent or input waits (`isInputPending` where there is one), through `scheduler.yield`
+  where there is one, else a macrotask. `mainThread.ts`: the page's long tasks of the last 5 minutes, for diagnostics.
 - `crawler*.ts`: scope, user, leaf and backfill syncs, the window read, the fill, the restore check, all through
   `crawler.request.ts`: a request is retried (1 s doubling to 8 s, 8 tries at most) until 3 retries fail with no other
   answer of its homeserver; a 429, or a failure while others answer, paces its route; a failing homeserver backs off.
@@ -140,7 +145,7 @@ asked together run as one crawl. A fill runs when a tab starts to lead and as so
 files', stores records without their files, beside the crawls, and fetches what the store lists. A file that failed is
 tried again after the next crawl, one `absent` after a minute, doubling up to 30 min, and an `unusable` one never again.
 The fill commits its files in batches, 64 or what came 100 ms after the first, one store transaction each, and lets the
-browser take input before the next (`scheduler.yield`, else a macrotask); a view takes a batch in as one rebuild.
+browser take input before the next (`yieldIfSpent`); a view takes a batch in as one rebuild, by the paths it wrote.
 The scope sync repeats 60 s after the last one of the store ends, whichever tab ran it. A save writes this tab's delta
 after a scope sync (at most once per `saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold.
 A scope sync reads only who no sync since the store's last one ended brought current, in any tab, as the store's meta
@@ -183,7 +188,9 @@ true only with no work ahead and nothing missing, staying false for good while a
 no packet. The saved copy's `lastSavedAt` is the device's, kept in the store. The reading tab's report carries what it
 learned of each homeserver (`homeservers`); a tab keeps its own last 500 events (`log`), and shows the reading tab's
 requests, events, files and bytes per second over 5 min, the second under way included, with totals since that tab
-started and the requests out now (`activity`); `diagnostics` is all of it as JSON.
+started and the requests out now (`activity`); `diagnostics` is all of it as JSON, with the page's long tasks of the
+last 5 minutes (`mainThread`: how many, the longest, their share of the time; `null` where the browser does not report
+them).
 
 ## Public API
 
@@ -332,10 +339,30 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
 - **Status is a record kept, not computed on demand.** The runtime keeps the status it last made and makes it again only
   after an event that changed what it reports; every count in it is an integer the events keep (files queued and tried,
   people read per step), so a read costs the same whatever the members or files. A view rebuild reads it once.
-- **A seam for a worker.** Callers already ask the index asynchronously (`request`, `ensure*`, `backfill`), hear changes
-  and status as plain, cloneable records (`statusJson`, `SocialChange`), and get no mutable object of the index's. To
-  move the index into a Web Worker: the transport's SDK session must live in the worker (the SDK's client and its
-  cookies there, or the page forwarding each request it signs), `view()` would become a question answered by message,
-  as every query already is, and each answer and status pays a structured clone (a Home page of 30 posts is a few KB;
-  a full status a few KB more). IndexedDB, timers and `scheduler.yield` all exist in a worker; the notifications run on
-  a timer for that reason.
+- **The view follows writes.** A commit tells, per scope it stamped, the stamp before and after and the paths it wrote
+  or removed (`ScopeWrite`); the change carries them to every tab. A rebuild reads a scope whose cached stamp heard
+  writes reach unbroken by those paths alone, at the stamp they reach (`readPaths`, `followWrites`), and any other scope
+  whole, as when a write was not heard. From the paths whose entry or trust changed, an author's records, deletions,
+  held dates and part (posts, tags, samples, files, tag counts) are updated by those records alone, and the reverse
+  edges by what each part changed (`patchCombined`). Invariant: the scope after its writes equals the store's scope at
+  their stamp, and every derived value is a fold over records that a removal of a record's old contribution and an
+  addition of its new one keep exact, so the view kept by writes equals a full build in any interleaving of commits
+  (`socialIndexer.incremental.test.ts`, seeded).
+- **One scheduler.** Every loop of the index over many items (the fill's list, the store's unfilled rows, a rebuild's
+  authors, counts compared) awaits `yieldIfSpent`, which shares one 8 ms slice per task across all of them.
+  `socialIndexer.mainThread.test.ts` holds a production-sized first read and a quiet periodic sync to no event loop
+  gap over 50 ms in Node (store answers in tasks of their own, as IndexedDB's do), at most 4 statuses and changes a
+  second, and a quiet sync to no member's activity read and fewer store calls than members.
+- **No worker, measured.** On a recorded first read of 487 people (headless Chrome, 4x CPU, phone viewport, the feeds
+  asked after every change), the index on the main thread spends 1.6% of the crawl and 0.3% of the tags stage in long
+  tasks, the longest 152 to 165 ms, 52 to 59 frames a second, inputs answered within 45 ms at the 95th percentile; a
+  periodic sync 0 to 0.4%. Of what is left in tasks over 50 ms, 54% is the first derivation of a large author read
+  whole, 27% Dexie resolving many reads in one microtask turn and 9% garbage collection. The first two are main-thread
+  work that slices further (an author's records derived a slice of paths at a time, as `authorPartOf` already composes
+  by paths; many scopes' paths read in one request), which is far less than a worker costs: the SDK session in the
+  worker or every signed request proxied, `view()` answered by message, a structured clone on every answer and status.
+  A worker pays off once collection of the index's heap, which no slicing touches, owns the long tasks;
+  `diagnostics().mainThread` tells that from a tester's phone. The seam stays: callers ask asynchronously (`request`,
+  `ensure*`, `backfill`), hear changes and status as plain, cloneable records (`statusJson`, `SocialChange`), and get no
+  mutable object of the index's; the tab lock (`navigator.locks`), `BroadcastChannel`, IndexedDB, timers and
+  `scheduler.yield` all exist in a worker.
