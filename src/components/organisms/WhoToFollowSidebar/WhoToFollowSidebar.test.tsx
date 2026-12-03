@@ -16,6 +16,15 @@ vi.mock('next/navigation', () => ({
   usePathname: () => hooksMocks.pathname,
 }));
 
+vi.mock('@/hooks/useFollowingCount/useFollowingCount', () => ({
+  useFollowingCount: () => ({ followingCount: 0, isLoading: false }),
+}));
+
+vi.mock('@/hooks/useLocalIndexFacts/useLocalIndexFacts', () => ({
+  useLocalIndexFirstRead: () => false,
+  useLocalIndexOwnMissing: () => null,
+}));
+
 vi.mock('@/hooks/useUserStream/useUserStream', () => ({
   useUserStream: hooksMocks.useUserStream,
 }));
@@ -69,6 +78,7 @@ describe('WhoToFollowSidebar', () => {
       isLoading: true,
       isLoadingMore: false,
       error: null,
+      unavailable: null,
       refetch: vi.fn(),
     });
 
@@ -88,6 +98,7 @@ describe('WhoToFollowSidebar', () => {
       isLoading: false,
       isLoadingMore: false,
       error: null,
+      unavailable: null,
       refetch: vi.fn(),
     });
 
@@ -106,6 +117,7 @@ describe('WhoToFollowSidebar', () => {
       isLoading: false,
       isLoadingMore: false,
       error: null,
+      unavailable: null,
       refetch: vi.fn(),
     });
 
@@ -130,6 +142,7 @@ describe('WhoToFollowSidebar', () => {
       isLoading: false,
       isLoadingMore: false,
       error: null,
+      unavailable: null,
       refetch: vi.fn(),
     });
 
@@ -153,6 +166,7 @@ describe('WhoToFollowSidebar', () => {
       isLoading: false,
       isLoadingMore: false,
       error: null,
+      unavailable: null,
       refetch: vi.fn(),
     });
 
@@ -175,6 +189,7 @@ describe('WhoToFollowSidebar', () => {
       isLoading: false,
       isLoadingMore: false,
       error: null,
+      unavailable: null,
       refetch: vi.fn(),
     });
 
@@ -202,6 +217,7 @@ describe('WhoToFollowSidebar', () => {
       isLoading: false,
       isLoadingMore: false,
       error: null,
+      unavailable: null,
       refetch: vi.fn(),
     });
 

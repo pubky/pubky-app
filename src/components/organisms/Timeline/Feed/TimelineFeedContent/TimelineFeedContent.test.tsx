@@ -1,6 +1,6 @@
-import { createRef, type ReactNode, useEffect } from 'react';
+import { cloneElement, createRef, type ReactNode, useEffect } from 'react';
 import { act, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
 import { NEXUS_STREAM_MAX_LIMIT } from '@/config/nexus';
 import { TtlController } from '@/controllers/ttl/ttl';
@@ -9,15 +9,22 @@ import { useMutedUsers } from '@/hooks/useMutedUsers/useMutedUsers';
 import type { UsePullToRefreshOptions, UsePullToRefreshResult } from '@/hooks/usePullToRefresh/usePullToRefresh.types';
 import { useStreamPagination } from '@/hooks/useStreamPagination/useStreamPagination';
 import { useUnreadPosts } from '@/hooks/useUnreadPosts/useUnreadPosts';
+import type { RuntimeStatus } from '@/libs/indexer';
+import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
+import type { Pubky } from '@/models/models.types';
 import {
   buildAuthorCollectionsStreamId,
   buildCollectionItemsStreamId,
   type PostStreamId,
   PostStreamTypes,
 } from '@/models/stream/post/postStream.types';
+import { useAuthStore } from '@/stores/auth/auth.store';
+import { authInitialState } from '@/stores/auth/auth.types';
 import { useFeedOptimisticStore } from '@/stores/feedOptimistic/feedOptimistic.store';
 import { buildFeedKey } from '@/stores/feedOptimistic/feedOptimistic.types';
 import { LAYOUT } from '@/stores/home/home.types';
+import { runtimeStatusOf } from '@/test-utils/indexer';
+import { asOpaque } from '@/test-utils/type-assertions';
 import { useTimelineFeedContext } from '../TimelineFeed/TimelineFeedContext';
 import { TimelineFeedWithStream } from './TimelineFeedContent';
 
@@ -27,6 +34,11 @@ const mockUsePullToRefresh = vi.hoisted(() =>
     pullDistance: 0,
   })),
 );
+const mockIndexStatus = vi.hoisted(() => ({ current: null as RuntimeStatus | null }));
+vi.mock('@/hooks/useLocalIndexStatus/useLocalIndexStatus', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useLocalIndexStatus/useLocalIndexStatus')>()),
+  useLocalIndexStatus: <T,>(select: (status: RuntimeStatus | null) => T): T => select(mockIndexStatus.current),
+}));
 vi.mock('@/hooks/useStreamPagination/useStreamPagination', () => ({
   useStreamPagination: vi.fn(),
 }));
@@ -84,6 +96,7 @@ vi.mock('@/organisms/Timeline/Posts/Posts', () => {
       emptyState,
       trailingSlot,
       showEndMessage,
+      endMessage,
     }: {
       postIds: string[];
       loading: boolean;
@@ -95,6 +108,7 @@ vi.mock('@/organisms/Timeline/Posts/Posts', () => {
       emptyState?: ReactNode;
       trailingSlot?: ReactNode;
       showEndMessage?: boolean;
+      endMessage?: ReactNode;
     }) => (
       <div
         data-testid="timeline-posts"
@@ -108,6 +122,7 @@ vi.mock('@/organisms/Timeline/Posts/Posts', () => {
         <span data-testid="has-more">{hasMore.toString()}</span>
         {postIds.length === 0 ? emptyState : null}
         {trailingSlot}
+        {postIds.length > 0 && !hasMore ? endMessage : null}
       </div>
     ),
   };
@@ -223,9 +238,12 @@ const defaultPaginationResult = {
   loading: false,
   loadingMore: false,
   error: null,
+  unavailable: null,
   hasMore: true,
   loadMore: mockLoadMore,
   refresh: mockRefresh,
+  resume: vi.fn(async () => {}),
+  follow: vi.fn(async () => {}),
   prependPosts: mockPrependPosts,
   prependOptimisticPosts: mockPrependOptimisticPosts,
   removePosts: mockRemovePosts,
@@ -1340,5 +1358,128 @@ describe('Visual layout variants', () => {
     );
 
     expect(screen.getByTestId('visual-timeline-posts')).toHaveAttribute('data-show-unavailable-posts', 'false');
+  });
+
+  describe('under the local index', () => {
+    const pendingStatus = (firstSyncPending: boolean): RuntimeStatus =>
+      runtimeStatusOf({ state: firstSyncPending ? 'syncing' : 'idle', firstSyncPending });
+    const setSources = (sources: string) => {
+      process.env.PUBKY_RUNTIME_INDEXER_SOURCES = sources;
+      resetRuntimeConfigForTests();
+    };
+    const home = (
+      <TimelineFeedWithStream
+        streamId={PostStreamTypes.TIMELINE_ALL_ALL}
+        variant={TIMELINE_FEED_VARIANT.HOME}
+        tagsLayout="inline"
+      />
+    );
+
+    afterEach(() => {
+      delete process.env.PUBKY_RUNTIME_INDEXER_SOURCES;
+      resetRuntimeConfigForTests();
+      mockIndexStatus.current = null;
+      useAuthStore.setState({ ...authInitialState });
+    });
+
+    it('prompts a visitor to join instead of a network feed when it is the only source', () => {
+      setSources('local');
+
+      render(home);
+
+      expect(screen.getByRole('heading', { name: 'Sign in to see posts from your network' })).toBeInTheDocument();
+      expect(mockUseStreamPagination).not.toHaveBeenCalled();
+    });
+
+    it('keeps the network feed for a visitor when Nexus is a source too', () => {
+      setSources('local,nexus');
+
+      render(home);
+
+      expect(screen.getByTestId('timeline-posts')).toBeInTheDocument();
+    });
+
+    it('says why a feed the local index cannot offer has nothing, in place of an error', () => {
+      setSources('local');
+      useAuthStore.setState({ currentUserPubky: asOpaque<Pubky>('viewer-pubky') });
+      mockUseStreamPagination.mockReturnValue({
+        ...defaultPaginationResult,
+        postIds: [],
+        hasMore: false,
+        unavailable: 'unserved',
+      });
+
+      render(home);
+
+      const note = screen.getByTestId('capability-note');
+      expect(note).toHaveAttribute('data-capability', 'unserved');
+      expect(note).toHaveAttribute('data-class', 'unavailable');
+      expect(note).toHaveTextContent('This view is not available in this version.');
+    });
+
+    it('says where a custom feed ends, as Home does', () => {
+      setSources('local');
+      useAuthStore.setState({ currentUserPubky: asOpaque<Pubky>('viewer-pubky') });
+      mockUseStreamPagination.mockReturnValue({ ...defaultPaginationResult, hasMore: false });
+      mockIndexStatus.current = pendingStatus(true);
+
+      render(
+        <TimelineFeedWithStream
+          streamId={PostStreamTypes.TIMELINE_ALL_ALL}
+          variant={TIMELINE_FEED_VARIANT.CUSTOM}
+          tagsLayout="inline"
+        />,
+      );
+
+      expect(screen.getByTestId('network-feed-end')).toHaveTextContent('More posts arrive as your network is read');
+    });
+
+    it('says the network is being read on an empty Home during the first sync, and loads it again once done', () => {
+      setSources('local');
+      useAuthStore.setState({ currentUserPubky: asOpaque<Pubky>('viewer-pubky') });
+      mockUseStreamPagination.mockReturnValue({ ...defaultPaginationResult, postIds: [], hasMore: false });
+      mockIndexStatus.current = pendingStatus(true);
+
+      const { rerender } = render(home);
+      expect(screen.getByRole('heading', { name: 'Reading your network' })).toBeInTheDocument();
+      expect(mockRefresh).not.toHaveBeenCalled();
+
+      mockIndexStatus.current = pendingStatus(false);
+      // A new element, or React keeps the first render and never reads the changed status.
+      rerender(cloneElement(home));
+
+      expect(screen.queryByRole('heading', { name: 'Reading your network' })).not.toBeInTheDocument();
+      expect(mockRefresh).toHaveBeenCalledOnce();
+    });
+
+    it('says more posts arrive under a Home the first read has not filled, and asks again once it ends', () => {
+      setSources('local');
+      useAuthStore.setState({ currentUserPubky: asOpaque<Pubky>('viewer-pubky') });
+      const resume = vi.fn(async () => {});
+      mockUseStreamPagination.mockReturnValue({ ...defaultPaginationResult, hasMore: false, resume });
+      mockIndexStatus.current = pendingStatus(true);
+
+      const { rerender } = render(home);
+      expect(screen.getByTestId('network-feed-end')).toHaveTextContent('More posts arrive as your network is read');
+      expect(screen.queryByText("You've reached the end! 🎉")).not.toBeInTheDocument();
+
+      mockIndexStatus.current = runtimeStatusOf({ state: 'idle', firstSyncPending: false, asOf: 1 });
+      rerender(cloneElement(home));
+
+      expect(resume).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the place of a Home already showing posts when the first sync ends', () => {
+      setSources('local');
+      useAuthStore.setState({ currentUserPubky: asOpaque<Pubky>('viewer-pubky') });
+      mockIndexStatus.current = pendingStatus(true);
+
+      const { rerender } = render(home);
+      mockIndexStatus.current = pendingStatus(false);
+      // A new element, or React keeps the first render and never reads the changed status.
+      rerender(cloneElement(home));
+
+      expect(mockRefresh).not.toHaveBeenCalled();
+    });
   });
 });

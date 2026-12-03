@@ -4,4 +4,6 @@ export interface SettingsMenuItem {
   id: string;
   label: string;
   path: string;
+  /** Listed only while the local index answers reads. */
+  localIndexOnly?: boolean;
 }

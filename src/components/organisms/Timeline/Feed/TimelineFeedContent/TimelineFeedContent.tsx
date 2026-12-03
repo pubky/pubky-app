@@ -5,20 +5,36 @@ import { MuteFilter } from '@/application/stream/posts/muting/mute-filter';
 import { Container } from '@/atoms/Container/Container';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
 import { CONTENT_AREA_STACK_CLASS } from '@/config/layoutClasses';
-import { NEXUS_STREAM_MAX_LIMIT } from '@/config/nexus';
+import { hasLocalIndexSource, NEXUS_POSTS_PER_PAGE, NEXUS_STREAM_MAX_LIMIT } from '@/config/nexus';
 import { COLLECTION_ITEMS_MAX_COUNT } from '@/config/posts';
 import { useApplyPendingFeedInsert } from '@/hooks/useApplyPendingFeedInsert/useApplyPendingFeedInsert';
+import { useCapability } from '@/hooks/useCapability/useCapability';
 import { useCollectionStreamMembership } from '@/hooks/useCollectionStreamMembership/useCollectionStreamMembership';
 import type { FeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFeedLayoutResolution';
+import {
+  useFollowLocalIndex,
+  useLocalFeedEnd,
+  useLocalIndexFirstRead,
+  useLocalNetworkHasPosts,
+  useResumeWhileFirstRead,
+} from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
+import { selectFirstSyncPending, useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexStatus';
 import { useMutedUsers } from '@/hooks/useMutedUsers/useMutedUsers';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh/usePullToRefresh';
 import { useStreamPagination } from '@/hooks/useStreamPagination/useStreamPagination';
 import { cn } from '@/libs/utils/utils';
 import type { PostStreamId } from '@/models/stream/post/postStream.types';
+import { CapabilityNote } from '@/molecules/CapabilityNote/CapabilityNote';
+import { LocalIndexFeedEmpty } from '@/molecules/LocalIndexFeedEmpty/LocalIndexFeedEmpty';
 import { PullToRefreshIndicator } from '@/molecules/PullToRefreshIndicator/PullToRefreshIndicator';
 import { TimelineLoading } from '@/molecules/Timeline/TimelineLoading';
+import { NetworkEmpty } from '@/organisms/Network/NetworkEmpty/NetworkEmpty';
+import { NetworkFeedEnd } from '@/organisms/Network/NetworkFeedEnd/NetworkFeedEnd';
+import { NetworkFirstRun } from '@/organisms/Network/NetworkFirstRun/NetworkFirstRun';
 import type { TagsLayout } from '@/organisms/PostMain/PostMain.types';
 import { PostMainLayoutProvider } from '@/organisms/PostMain/PostMainLayoutContext';
+import { StreamSource } from '@/services/nexus/stream/posts/postStream.types';
+import { useAuthStore } from '@/stores/auth/auth.store';
 import { buildFeedKey } from '@/stores/feedOptimistic/feedOptimistic.types';
 import { TimelineCardsPosts } from '../../Posts/CardsPosts/CardsPosts';
 import { TimelinePosts } from '../../Posts/Posts';
@@ -40,6 +56,21 @@ type TimelineFeedVisualHiddenItemsNotice = Extract<
   TimelineFeedProps,
   { variant: typeof TIMELINE_FEED_VARIANT.COLLECTION }
 >['visualHiddenItemsNotice'];
+
+/** Feeds over a network, which a visitor's local index does not have. */
+const NETWORK_FEED_VARIANTS: ReadonlySet<TimelineFeedProps['variant']> = new Set([
+  TIMELINE_FEED_VARIANT.HOME,
+  TIMELINE_FEED_VARIANT.HOT,
+  TIMELINE_FEED_VARIANT.SEARCH,
+]);
+
+/** Feeds over the network, whose end says where the network's history stands, in one sentence pattern. */
+const NETWORK_END_VARIANTS: ReadonlySet<TimelineFeedProps['variant']> = new Set([
+  TIMELINE_FEED_VARIANT.HOME,
+  TIMELINE_FEED_VARIANT.CUSTOM,
+  TIMELINE_FEED_VARIANT.HOT,
+  TIMELINE_FEED_VARIANT.SEARCH,
+]);
 
 // A spec-max collection needs ceil(100 / 50) = 2 eager pages after the
 // initial load; +1 round of headroom for a trailing empty/filtered page.
@@ -80,7 +111,8 @@ interface TimelineFeedWithStreamProps {
  * TimelineFeedWithStream
  *
  * Guard component that shows a loading state until the streamId is resolved,
- * then delegates to TimelineFeedContent.
+ * then delegates to TimelineFeedContent. With the local index as the only source,
+ * a visitor gets a prompt to join instead of a network feed nothing can answer.
  */
 export function TimelineFeedWithStream({
   streamId,
@@ -96,6 +128,13 @@ export function TimelineFeedWithStream({
   visualHiddenItemsNotice,
   membershipPostIds,
 }: TimelineFeedWithStreamProps) {
+  // A visitor's local index has no network to stream, and no Nexus answers for it
+  const networkFeed = useCapability('feed.all');
+
+  if (NETWORK_FEED_VARIANTS.has(variant) && networkFeed?.class === 'unavailable') {
+    return <LocalIndexFeedEmpty />;
+  }
+
   if (!streamId) {
     return <TimelineLoading />;
   }
@@ -218,6 +257,66 @@ function TimelineFeedContent({
     hydrationCapped: eagerLoadExhausted,
   });
 
+  // While the local index reads the network for the first time, an empty Home says so. Once it is done, a Home still
+  // empty loads again; one showing posts keeps its place and gets the rest through its new-posts head.
+  const isHomeFeed = variant === TIMELINE_FEED_VARIANT.HOME;
+  const firstSyncPending = useLocalIndexStatus(selectFirstSyncPending);
+  const firstSyncPendingRef = useRef(firstSyncPending);
+  useEffect(() => {
+    const wasPending = firstSyncPendingRef.current;
+    firstSyncPendingRef.current = firstSyncPending;
+    if (isHomeFeed && wasPending && !firstSyncPending && rawPostIds.length === 0) void refresh();
+  }, [isHomeFeed, firstSyncPending, rawPostIds.length, refresh]);
+  // Once read, a Home whose network holds no post at all says how to start one, rather than "No posts found"
+  const networkHasPosts = useLocalNetworkHasPosts(isHomeFeed && !firstSyncPending && rawPostIds.length === 0);
+  // A feature the local index cannot offer here leaves nothing to show, and the feed says why instead
+  const resolvedEmptyState = stream.unavailable ? (
+    <CapabilityNote capability={stream.unavailable} align="center" className="py-8" />
+  ) : (
+    (emptyState ??
+    (isHomeFeed && firstSyncPending ? (
+      <NetworkFirstRun />
+    ) : isHomeFeed && networkHasPosts === false ? (
+      <NetworkEmpty />
+    ) : undefined))
+  );
+
+  // A feed the local index answers says where it stands below its last post: older posts arriving with a first read,
+  // not loaded yet, or all there is. While a first read runs it asks again below its last post as the read proves
+  // more, and once more when the read ends.
+  const viewerPubky = useAuthStore((state) => state.currentUserPubky);
+  const authorPrefix = `${StreamSource.AUTHOR}:`;
+  const localAuthor = streamId.startsWith(authorPrefix) ? streamId.slice(authorPrefix.length) : null;
+  const networkEnd = NETWORK_END_VARIANTS.has(variant);
+  const answeredLocally = networkEnd
+    ? viewerPubky !== null
+    : variant === TIMELINE_FEED_VARIANT.PROFILE && localAuthor !== null;
+  // Posts the index brings later that sort inside what the feed shows take their place in it, without a remount.
+  useFollowLocalIndex(answeredLocally && hasLocalIndexSource(), stream.follow);
+  const localEnd = useLocalFeedEnd({
+    enabled: answeredLocally,
+    author: networkEnd ? null : localAuthor,
+    atEnd: !hasMore && !feedDisplayLoading && !loadingMore,
+  });
+  const arriving = localEnd?.kind === 'arriving';
+  // Newer posts than the first page arrive too while the local index reads. Home shows them without the button while a
+  // first read runs, and while it holds less than a page: then a new post hides nothing the reader was looking at.
+  const firstRead = useLocalIndexFirstRead();
+  const autoShowNewPosts =
+    isHomeFeed && hasLocalIndexSource() && (firstRead || rawPostIds.length < NEXUS_POSTS_PER_PAGE);
+  const { resume } = stream;
+  useResumeWhileFirstRead(arriving, resume);
+  const arrivingRef = useRef(arriving);
+  useEffect(() => {
+    const wasArriving = arrivingRef.current;
+    arrivingRef.current = arriving;
+    if (wasArriving && !arriving && rawPostIds.length > 0) void resume();
+  }, [arriving, rawPostIds.length, resume]);
+  const endMessage =
+    localEnd === undefined ? undefined : localEnd === null ? null : (
+      <NetworkFeedEnd kind={localEnd.kind} scope={localEnd.scope} onLoadOlder={resume} />
+    );
+
   const orderedPostIds = [...new Set(rawPostIds)];
   // Membership supplies the complete local list. Muting remains a display filter,
   // so unmuting restores members without treating a mute as an explicit removal.
@@ -329,6 +428,7 @@ function TimelineFeedContent({
             mutedUsersLoading={mutedUsersLoading}
             loading={displayLoading}
             prependPosts={prependPosts}
+            autoShow={autoShowNewPosts}
           />
           {isCardsActive ? (
             <TimelineCardsPosts
@@ -339,7 +439,8 @@ function TimelineFeedContent({
               hasMore={hasMore}
               loadMore={loadMore}
               showEndMessage={showEndMessage}
-              emptyState={emptyState}
+              endMessage={endMessage}
+              emptyState={resolvedEmptyState}
               trailingSlot={trailingSlot}
             />
           ) : isVisualActive ? (
@@ -350,10 +451,11 @@ function TimelineFeedContent({
               error={error}
               hasMore={hasMore}
               loadMore={loadMore}
-              emptyState={emptyState}
+              emptyState={resolvedEmptyState}
               trailingSlot={trailingSlot}
               hiddenItemsNotice={visualHiddenItemsNotice}
               showEndMessage={showEndMessage}
+              endMessage={endMessage}
               showUnavailablePosts={variant === TIMELINE_FEED_VARIANT.COLLECTION}
             />
           ) : (
@@ -364,9 +466,10 @@ function TimelineFeedContent({
               error={error}
               hasMore={hasMore}
               loadMore={loadMore}
-              emptyState={emptyState}
+              emptyState={resolvedEmptyState}
               trailingSlot={trailingSlot}
               showEndMessage={showEndMessage}
+              endMessage={endMessage}
             />
           )}
         </Container>

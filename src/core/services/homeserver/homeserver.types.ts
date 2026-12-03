@@ -106,7 +106,7 @@ export type THomeserverListParams = {
   session?: Session;
 };
 
-export type THomeserverListAllParams = Pick<THomeserverListParams, 'baseDirectory'>;
+export type THomeserverListAllParams = Pick<THomeserverListParams, 'baseDirectory' | 'session'>;
 
 export type THomeserverUserEvent = {
   cursor: string;
@@ -123,6 +123,34 @@ export type THomeserverUserEventStreamParams = {
   /** Aborts the request in every phase, including one still waiting for response headers. */
   signal: AbortSignal;
 };
+
+/** One event of a public event stream read for several users, with the user whose file it touched. */
+export type THomeserverStreamEvent = {
+  owner: string;
+  cursor: string;
+  eventType: 'PUT' | 'DEL';
+  /** Absolute storage path of the changed resource. */
+  path: string;
+  /** The file's content hash in base64, present on a PUT. */
+  contentHash?: string;
+};
+
+export type THomeserverEventPageParams = {
+  homeserverZ32: string;
+  /** At most 50 users, each read after its own cursor; `null` starts at the stream start, or at its end when `reverse`. */
+  users: ReadonlyArray<{ userZ32: string; cursor: string | null }>;
+  /** Union of path filters: a trailing slash matches a directory subtree, otherwise one exact file. */
+  paths: readonly string[];
+  /** Events in the page, for all users together. */
+  limit: number;
+  /** Newest first. */
+  reverse: boolean;
+  signal?: AbortSignal;
+  /** Told the size of the response body once it is read. */
+  onReceived?: (bytes: number) => void;
+};
+
+export type TBuildEventStreamPageUrlParams = Omit<THomeserverEventPageParams, 'signal' | 'onReceived'>;
 
 export type TBuildUserEventStreamUrlParams = {
   homeserverZ32: string;

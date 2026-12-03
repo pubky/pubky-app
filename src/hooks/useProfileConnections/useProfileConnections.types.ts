@@ -1,3 +1,4 @@
+import type { CapabilityId } from '@/libs/indexer/social';
 import type { NexusUserDetails } from '@/services/nexus/nexus.types';
 
 // ============================================================================
@@ -42,6 +43,8 @@ export interface UseProfileConnectionsResult {
   isLoadingMore: boolean;
   /** Error message if fetch failed */
   error: string | null;
+  /** The feature the local index cannot offer here, when that is why the list is empty; never an error */
+  unavailable: CapabilityId | null;
   /** Whether there are more connections to load */
   hasMore: boolean;
   /** Function to trigger loading more connections */

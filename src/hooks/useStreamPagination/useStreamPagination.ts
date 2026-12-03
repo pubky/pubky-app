@@ -8,8 +8,10 @@ import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import type { TReadPostStreamChunkResponse } from '@/controllers/stream/posts/posts.types';
 import { resolveResumeAnchor } from '@/controllers/stream/posts/posts.utils';
 import { isAppError } from '@/libs/error/error.utils';
+import type { CapabilityId } from '@/libs/indexer/social';
 import { Logger } from '@/libs/logger/logger';
 import { isCollectionItemsStream, isSkipPaginatedStream } from '@/models/stream/post/postStream.types';
+import { unavailableCapability } from '@/services/nexus/nexus.utils';
 import { sortPostIdsByTimestamp } from '@/utils/sorting';
 import type { UseStreamPaginationOptions, UseStreamPaginationResult } from './useStreamPagination.types';
 
@@ -79,6 +81,7 @@ export function useStreamPagination({
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState<CapabilityId | null>(null);
   const [hasMore, setHasMore] = useState(true);
 
   const postIdsRef = useRef<string[]>([]);
@@ -126,13 +129,14 @@ export function useStreamPagination({
    * until a visible post arrives, the stream ends, or a round makes no progress at all.
    */
   const fetchStreamSlice = useCallback(
-    async (isInitialLoad: boolean) => {
+    async (isInitialLoad: boolean, quiet = false) => {
       // Inert hook (no `streamId`): nothing to paginate, so never load and never
       // touch the loading flags the derived return masks anyway.
       if (!streamId) return;
 
-      setLoadingState(isInitialLoad, true);
+      if (!quiet) setLoadingState(isInitialLoad, true);
       setError(null);
+      setUnavailable(null);
       const generationAtRequest = fetchGenerationRef.current;
       const isStale = () => fetchGenerationRef.current !== generationAtRequest;
 
@@ -250,14 +254,16 @@ export function useStreamPagination({
         // A stale failure belongs to a discarded request: surfacing it (error banner,
         // hasMore=false, onError) would poison the fresh stream's state.
         if (isStale()) return;
-        const errorMessage = isAppError(err) ? err.message : 'An unknown error occurred.';
-        setError(errorMessage);
+        // A feature the local index cannot offer here is no failure: the feed has nothing, and says why
+        const capability = unavailableCapability(err);
+        if (capability !== null) setUnavailable(capability);
+        else setError(isAppError(err) ? err.message : 'An unknown error occurred.');
         setHasMore(false);
         onError?.(err);
       } finally {
         // The fresh stream's fetch owns the loading flags now; `clearState` or the
         // initial-load effect already reset `loadingMore`, so a skipped write here cannot strand it.
-        if (!isStale()) {
+        if (!isStale() && !quiet) {
           setLoadingState(isInitialLoad, false);
         }
       }
@@ -290,6 +296,7 @@ export function useStreamPagination({
     committedRemovalsRef.current = 0;
     setHasMore(true);
     setError(null);
+    setUnavailable(null);
     // An in-flight loadMore just became stale and will skip its own finally-clear;
     // without this reset the stuck flag would permanently block `loadMore`.
     setLoadingMore(false);
@@ -315,6 +322,18 @@ export function useStreamPagination({
     if (loadingMore || !hasMore) return;
     await fetchStreamSlice(false);
   }, [loadingMore, hasMore, fetchStreamSlice]);
+
+  // One quiet read at a time: a second would ask from the same tail and append the same page.
+  const resumingRef = useRef(false);
+  const resume = useCallback(async () => {
+    if (loading || loadingMore || resumingRef.current) return;
+    resumingRef.current = true;
+    try {
+      await fetchStreamSlice(false, true);
+    } finally {
+      resumingRef.current = false;
+    }
+  }, [loading, loadingMore, fetchStreamSlice]);
 
   /**
    * Add post(s) to the timeline, sorted by timestamp
@@ -367,6 +386,26 @@ export function useStreamPagination({
       setPostIds(displayedState.displayedPostIds);
     }
   }, []);
+
+  /**
+   * Takes in what the source holds now within what the feed shows: posts that landed after they loaded and sort
+   * between the newest shown and the last one are placed in order, and below the last once the stream said it ended.
+   * Newer ones stay for the new-posts head, which shows them without moving the reader.
+   */
+  const follow = useCallback(async () => {
+    const shown = postIdsRef.current;
+    if (!streamId || shown.length === 0) return;
+    const generationAtRequest = fetchGenerationRef.current;
+    const top = await StreamPostsController.readStreamTop({ streamId, limit: shown.length + limit });
+    if (fetchGenerationRef.current !== generationAtRequest) return;
+    const shownSet = new Set(postIdsRef.current);
+    const head = top.findIndex((id) => shownSet.has(id));
+    if (head === -1) return;
+    const tail = top.lastIndexOf(postIdsRef.current[postIdsRef.current.length - 1]);
+    const reach = tail === -1 || !hasMore ? top.length : tail;
+    const landed = top.slice(head, reach).filter((id) => !shownSet.has(id));
+    if (landed.length > 0) await prependPosts(landed);
+  }, [streamId, limit, hasMore, prependPosts]);
 
   /**
    * Show membership-ordered posts at the top without changing pagination state.
@@ -525,9 +564,12 @@ export function useStreamPagination({
       loading: false,
       loadingMore: false,
       error: null,
+      unavailable: null,
       hasMore: false,
       loadMore: async () => {},
       refresh: async () => {},
+      resume: async () => {},
+      follow: async () => {},
       prependPosts: async () => {},
       prependOptimisticPosts: () => {},
       removePosts: () => {},
@@ -540,9 +582,12 @@ export function useStreamPagination({
     loading,
     loadingMore,
     error,
+    unavailable,
     hasMore,
     loadMore,
     refresh,
+    resume,
+    follow,
     prependPosts,
     prependOptimisticPosts,
     removePosts,

@@ -15,8 +15,10 @@ import {
 } from 'lucide-react';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
+import { HintTooltip } from '@/atoms/HintTooltip/HintTooltip';
 import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from '@/atoms/Tooltip/Tooltip';
 import { Typography } from '@/atoms/Typography/Typography';
+import { capabilityTagSuffix, useCapabilityTag } from '@/hooks/useCapability/useCapability';
 import { FOLLOW_ACTIONS } from '@/hooks/useFollowUser/useFollowUser.types';
 import { useTtlSubscription } from '@/hooks/useTtlSubscription/useTtlSubscription';
 import { parseStatus } from '@/libs/status/status';
@@ -45,7 +47,14 @@ const ACTION_BUTTON_GRID_CELL = 'min-w-0 justify-center lg:order-0';
 // Compact notation (e.g. 1.2K, 3M) keeps long follower counts from blowing out the row.
 const compactNumber = new Intl.NumberFormat('en-US', { notation: 'compact' });
 
-export function ProfilePageHeader({ profile, actions, isOwnProfile = true, userId, stats }: ProfilePageHeaderProps) {
+export function ProfilePageHeader({
+  profile,
+  actions,
+  isOwnProfile = true,
+  userId,
+  stats,
+  note,
+}: ProfilePageHeaderProps) {
   const { avatarUrl, emoji = '🌴', name, bio, publicKey, status } = profile;
   const {
     onEdit,
@@ -74,6 +83,8 @@ export function ProfilePageHeader({ profile, actions, isOwnProfile = true, userI
   const parsedStatus = parseStatus(status || '', emoji);
   const displayEmoji = parsedStatus.emoji;
   const followersLabel = stats ? `${compactNumber.format(stats.followers)} FOLLOWERS` : null;
+  // The local index sees followers only from the user's network
+  const scopeHint = useCapabilityTag('counts');
   const getLoadingFollowText = () => {
     if (followLoadingAction === FOLLOW_ACTIONS.UNFOLLOW) {
       return 'Unfollowing...';
@@ -183,13 +194,16 @@ export function ProfilePageHeader({ profile, actions, isOwnProfile = true, userI
             {isOwnProfile && stats && (
               <Container overrideDefaults className="flex min-w-0 items-center gap-1">
                 <UsersRound className="size-4 shrink-0 text-muted-foreground" />
-                <Typography
-                  as="span"
-                  overrideDefaults
-                  className="truncate text-xs leading-4 font-medium tracking-widest text-muted-foreground uppercase"
-                >
-                  {followersLabel}
-                </Typography>
+                <HintTooltip hint={scopeHint}>
+                  <Typography
+                    as="span"
+                    overrideDefaults
+                    className="truncate text-xs leading-4 font-medium tracking-widest text-muted-foreground uppercase"
+                  >
+                    {followersLabel}
+                    {scopeHint && <span className="sr-only">{capabilityTagSuffix(scopeHint)}</span>}
+                  </Typography>
+                </HintTooltip>
               </Container>
             )}
           </Container>
@@ -312,6 +326,11 @@ export function ProfilePageHeader({ profile, actions, isOwnProfile = true, userI
             </>
           )}
         </Container>
+        {note && (
+          <Container overrideDefaults className="col-span-full min-w-0 empty:hidden lg:col-auto">
+            {note}
+          </Container>
+        )}
       </Container>
     </Container>
   );

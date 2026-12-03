@@ -1,0 +1,544 @@
+import type { Schedule } from './concurrency';
+import type { Domain } from './domain.types';
+import { NO_EPOCH } from './epoch';
+import { IndexerError, IndexFileLockedError } from './indexer.errors';
+import type { Cursor, Run } from './indexer.types';
+import {
+  encodeIndexFile,
+  type IndexFileHomeserver,
+  type IndexFileMember,
+  type IndexFileModel,
+  type IndexFilePack,
+  type IndexFilePart,
+} from './indexFile';
+import { evictBelow } from './merge';
+import type { Applied, Checks } from './savedIndex.apply';
+import { newChecks } from './savedIndex.apply';
+import { holdsRange, keptOf, knownOf, type KnownScopes, knowsAll, unknownRuns } from './savedIndex.known';
+import { bucketOf, deltaPath, hotPath, packPath, type SavedState } from './savedIndex.layout';
+import { fullGroupsOf, scopeId } from './store.helpers';
+import type { HomeserverState, IndexStore, ScopeKey, ScopesExport, UserHomeserver } from './store.types';
+import { buildTimeTable, cursorAt } from './timeTable';
+import type { IndexFileLock, IndexFiles } from './transport.types';
+
+// Saving the index: a writer's delta, and the fold that takes every file in and writes `hot` and the packs.
+
+/** Microseconds per millisecond, the unit a domain dates a path in and the one a clock keeps. */
+const MICROS_PER_MS = BigInt(1000);
+/** With packs, the fewest dated records of hops 0 and 1 `hot` keeps the activity back to: a first screen. */
+const HOT_MIN_RECORDS = 20;
+/** With packs, `hot` keeps the activity of hops 0 and 1 back to the time of their newest this many dated records. */
+const HOT_DATED_RECORDS = 100;
+/** The part of a `hot` that holds the whole index, before a fold names what it folded. */
+const WHOLE_HOT: Extract<IndexFilePart, { kind: 'hot' }> = { kind: 'hot', shards: 0, folded: [], packs: [], cut: [] };
+/** Lifetime asked for a lock. */
+const LOCK_SECONDS = 30;
+
+/** A shared file this device cannot read, which a fold must not overwrite. */
+export class FoldRefused extends IndexerError {}
+
+export interface MemberScopes {
+  members: Map<string, number>;
+  homeserverOf: Map<string, UserHomeserver | null>;
+  scopes: ScopeKey[];
+}
+
+/** Runs with the state of their homeservers read together with them, the only runs a file is made of. */
+export interface Exported<D> {
+  homeservers: ReadonlyMap<string, HomeserverState>;
+  runs: Run<D>[];
+}
+
+/** The runs of every exported scope, oldest range first. */
+const allRuns = <D>(read: ScopesExport<D>): Run<D>[] => [...read.runs.values()].flat();
+
+/** Per scope with coverage, all of it as read. */
+function knownAll<D>(read: ScopesExport<D>, scopes: readonly ScopeKey[]): KnownScopes {
+  const out: KnownScopes = {};
+  for (const scope of scopes) {
+    const known = knownOf(read, scope);
+    if (known !== undefined) out[scopeId(scope)] = known;
+  }
+  return out;
+}
+
+export type ReadResult<D> = { model: IndexFileModel<D>; bytes: number } | 'missing' | 'bad' | 'unsupported';
+
+/** What saving needs of the saved index around it. */
+export interface WriterContext<D> {
+  files: IndexFiles;
+  store: IndexStore<D>;
+  domain: Domain<D>;
+  seed: string;
+  writer: string;
+  now: () => number;
+  /** The timers that refresh a lock held. */
+  schedule: Schedule;
+  hops: number;
+  windowDays: number;
+  budget: number;
+  expiryMs: number;
+  limits: Readonly<{
+    hotMaxBytes: number;
+    packSplitBytes: number;
+    packMergeBytes: number;
+    firstShards: number;
+    deltaMaxBytes: number;
+    lockRefreshMs: number;
+  }>;
+  folderPath: () => Promise<string>;
+  readFile: (path: string, expected: (model: IndexFileModel<D>) => boolean) => Promise<ReadResult<D>>;
+  writeFile: (
+    path: string,
+    model: IndexFileModel<D>,
+    budget: number | null,
+    lock?: IndexFileLock,
+  ) => Promise<{ bytes: number; runs: readonly Run<D>[] }>;
+  isHot: (model: IndexFileModel<D>) => boolean;
+  isDeltaAt: (path: string) => (model: IndexFileModel<D>) => boolean;
+  isPackOf: (shards: number, bucket: number) => (model: IndexFileModel<D>) => boolean;
+  applyFiles: (models: readonly IndexFileModel<D>[], checks: Checks, base?: KnownScopes) => Promise<Applied<D>>;
+}
+
+export function createWriter<D>(params: WriterContext<D>) {
+  const { files, store, domain, seed, writer, now, schedule, limits, folderPath, readFile, writeFile } = params;
+  const { isHot, isDeltaAt, isPackOf, applyFiles } = params;
+  const groups = domain.groups.map(({ id }) => id);
+  const windowGroups = new Set(domain.groups.filter(({ history }) => history === 'window').map(({ id }) => id));
+  const fullGroups = fullGroupsOf(domain.groups);
+
+  /**
+   * Runs `work` holding the lock on `path`, refreshed every `lockRefreshMs` for as long as it runs, then released. A
+   * refresh that fails lets the lock lapse: a write under it is then refused, and nothing lands.
+   */
+  async function holding<T>(path: string, work: (lock: IndexFileLock) => Promise<T>): Promise<T> {
+    const lock = await files.lock(path, LOCK_SECONDS);
+    let cancel = () => {};
+    const refresh = () => {
+      cancel = schedule(() => {
+        void files.refresh(lock, LOCK_SECONDS).catch(() => undefined);
+        refresh();
+      }, limits.lockRefreshMs);
+    };
+    refresh();
+    try {
+      return await work(lock);
+    } finally {
+      cancel();
+      await files.unlock(lock).catch(() => undefined);
+    }
+  }
+
+  /**
+   * Applies files a fold takes in, the store's change announced as a load's is: one whose runs are left for later stops
+   * the fold, which would overwrite them. The runs that went in.
+   */
+  async function takeIn(
+    models: readonly IndexFileModel<D>[],
+    checks: Checks,
+    base?: KnownScopes,
+  ): Promise<ReadonlySet<Run<D>>> {
+    const { applied, pending } = await applyFiles(models, checks, base);
+    if (pending.length > 0) throw new FoldRefused('a file the fold takes in could not be checked');
+    return new Set(applied.flatMap(({ runs }) => runs));
+  }
+
+  /**
+   * The store's members, the seed included, with their scopes: the only ones a file is written of. A member another
+   * device's file names and this store's last scope sync does not stays out until a scope sync reads them, so a stale
+   * file never brings back someone a sync dropped.
+   */
+  async function memberScopes(): Promise<MemberScopes> {
+    const members = await store.readScopeMembers(seed);
+    if (!members.has(seed)) members.set(seed, 0);
+    const homeserverOf = new Map<string, UserHomeserver | null>();
+    const scopes: ScopeKey[] = [];
+    for (const user of members.keys()) {
+      const resolved = await store.readUserHomeserver(user);
+      homeserverOf.set(user, resolved);
+      const homeserver = resolved?.homeserver ?? null;
+      if (homeserver === null) continue;
+      for (const group of groups) scopes.push({ author: user, homeserver, group });
+    }
+    return { members, homeserverOf, scopes };
+  }
+
+  /**
+   * A file of the exported runs, with the member rows of `users` and the epoch and mark of every homeserver its runs
+   * name, as read with them.
+   */
+  function modelOf(
+    part: IndexFilePart,
+    ms: MemberScopes,
+    users: readonly string[],
+    { homeservers: states, runs }: Exported<D>,
+  ): IndexFileModel<D> {
+    const members: IndexFileMember[] = users.map((user) => ({
+      user,
+      hop: ms.members.get(user) ?? 0,
+      homeserver: ms.homeserverOf.get(user) ?? null,
+    }));
+    const homeservers: IndexFileHomeserver[] = [...new Set(runs.map((run) => run.homeserver))].map((homeserver) => {
+      const state = states.get(homeserver);
+      return { homeserver, epoch: state?.epoch ?? NO_EPOCH, highWater: state?.highWater ?? null };
+    });
+    return {
+      part,
+      writer,
+      writtenAt: now(),
+      seed,
+      hops: params.hops,
+      windowDays: params.windowDays,
+      members,
+      homeservers,
+      runs,
+    };
+  }
+
+  /**
+   * Every run the store holds of `users`' scopes, oldest range first, with their homeservers' states, and per scope
+   * what a file of them holds.
+   */
+  async function runsOf(ms: MemberScopes, users: ReadonlySet<string>): Promise<Exported<D> & { known: KnownScopes }> {
+    const scopes = ms.scopes.filter(({ author }) => users.has(author));
+    const read = await store.exportScopes(scopes, { runs: true });
+    return { homeservers: read.homeservers, runs: allRuns(read), known: knownAll(read, scopes) };
+  }
+
+  /**
+   * This writer's delta: per scope what its base lacks (`unknownRuns`), the whole scope where the base is unknown or of
+   * another epoch. With the base each scope found to hold everything stored, for the next save to skip.
+   */
+  async function deltaOf(state: SavedState, ms: MemberScopes) {
+    const glance = await store.exportScopes(ms.scopes, { runs: false });
+    const moved = ms.scopes.filter((scope) => !knowsAll(state.base[scopeId(scope)], glance, scope));
+    // Read again with the runs, and judged by what this read says: a restore since the glance moved the epoch.
+    const read = await store.exportScopes(moved, { runs: true });
+    const runs: Run<D>[] = [];
+    const users = new Set<string>();
+    const sent: KnownScopes = {};
+    const base: KnownScopes = { ...state.base };
+    let compacted = false;
+    for (const scope of moved) {
+      const id = scopeId(scope);
+      if (!read.coverage.has(id)) continue;
+      const unknown = unknownRuns(state.base[id], read, scope);
+      if (unknown.compacted !== undefined) {
+        base[id] = unknown.compacted;
+        compacted = true;
+      }
+      const known = knownOf(read, scope);
+      if (unknown.runs.length === 0 || known === undefined) continue;
+      users.add(scope.author);
+      runs.push(...unknown.runs);
+      sent[id] = known;
+    }
+    const part: IndexFilePart = { kind: 'delta', gen: state.gen + 1, base: state.baseGen };
+    return {
+      model: modelOf(part, ms, [...users], { homeservers: read.homeservers, runs }),
+      sent,
+      base: compacted ? base : null,
+    };
+  }
+
+  /**
+   * With packs, `hot` keeps the activity of hops 0 and 1 above one time for all of them, that of their newest
+   * `HOT_DATED_RECORDS` dated records, placed per homeserver by its clock: a feed stops above the latest start of its
+   * authors' histories, so a cut per author would end it at the busiest one's. `null` per homeserver keeps it whole.
+   */
+  /** Per homeserver, the cursor of the time of the newest `records` dated records of `near`; none with fewer. */
+  function cutOf(near: Exported<D>, records: number): Map<string, Cursor> {
+    const times: number[] = [];
+    for (const run of near.runs) {
+      if (!windowGroups.has(run.group)) continue;
+      for (const entry of run.entries) {
+        const time = entry.kind === 'record' ? domain.timeOfPath(entry.path) : null;
+        if (time !== null) times.push(Number(time / MICROS_PER_MS));
+      }
+    }
+    const cut = new Map<string, Cursor>();
+    if (records < 1 || times.length < records) return cut;
+    const at = times.sort((a, b) => b - a)[records - 1];
+    for (const [homeserver, state] of near.homeservers) {
+      const placed = cursorAt(buildTimeTable(state.clock), at);
+      if (placed !== null) cut.set(homeserver, placed);
+    }
+    return cut;
+  }
+
+  /**
+   * `hot`, and while it holds the whole index, per scope what it holds. With packs it holds at most `hotMaxBytes`: the
+   * members, the directory and the folded generations always, the seed's own scopes whole, then the activity of hop 1
+   * back to the time of the newest `HOT_DATED_RECORDS` dated records of hops 0 and 1, halved while over the bound down
+   * to `HOT_MIN_RECORDS`, and the graphs of hop 1 while they fit, the largest left out first. What it leaves out is
+   * in the packs.
+   */
+  async function hotOf(
+    ms: MemberScopes,
+    part: Extract<IndexFilePart, { kind: 'hot' }>,
+  ): Promise<{ model: IndexFileModel<D>; known: KnownScopes | null }> {
+    const users = [...ms.members.keys()];
+    if (part.shards === 0) {
+      const all = await runsOf(ms, new Set(users));
+      return { model: modelOf(part, ms, users, all), known: all.known };
+    }
+    const near = await runsOf(ms, new Set(users.filter((user) => (ms.members.get(user) ?? 0) <= 1)));
+    const byScope = new Map<string, Run<D>[]>();
+    for (const run of near.runs) byScope.set(scopeId(run), [...(byScope.get(scopeId(run)) ?? []), run]);
+    const left = new Set<string>();
+    const build = (records: number) => {
+      const cut = cutOf(near, records);
+      const runs = [...byScope].flatMap(([id, exported]) => {
+        if (left.has(id)) return [];
+        const { group, homeserver } = exported[0];
+        const cutoff = windowGroups.has(group) ? cut.get(homeserver) : undefined;
+        return cutoff === undefined ? exported : evictBelow(exported, cutoff);
+      });
+      const cutPart = { ...part, cut: [...cut].map(([homeserver, cursor]) => ({ homeserver, cursor })) };
+      return modelOf(cutPart, ms, users, { homeservers: near.homeservers, runs });
+    };
+    let records = HOT_DATED_RECORDS;
+    let model = build(records);
+    let bytes = (await encodeIndexFile(model)).length;
+    while (bytes > limits.hotMaxBytes && records > HOT_MIN_RECORDS) {
+      records = Math.max(HOT_MIN_RECORDS, Math.floor(records / 2));
+      model = build(records);
+      bytes = (await encodeIndexFile(model)).length;
+    }
+    const graphs = [...byScope]
+      .filter(([, [{ author, group }]]) => !windowGroups.has(group) && (ms.members.get(author) ?? 0) === 1)
+      .map(([id, exported]) => ({ id, entries: exported.reduce((sum, run) => sum + run.entries.length, 0) }))
+      .sort((a, b) => b.entries - a.entries);
+    // Each round leaves out the largest graphs worth the excess by their share of the entries, then measures again.
+    while (bytes > limits.hotMaxBytes && left.size < graphs.length) {
+      const entries = model.runs.reduce((sum, run) => sum + run.entries.length, 0);
+      let excess = ((bytes - limits.hotMaxBytes) * entries) / bytes;
+      for (const graph of graphs) {
+        if (excess <= 0) break;
+        if (left.has(graph.id)) continue;
+        left.add(graph.id);
+        excess -= graph.entries;
+      }
+      model = build(records);
+      bytes = (await encodeIndexFile(model)).length;
+    }
+    return { model, known: null };
+  }
+
+  /**
+   * Locks the pack, takes in what it holds, writes back the store's runs of its authors trimmed to `share`. Per scope
+   * of its authors, what it holds once trimmed.
+   */
+  async function foldPack(
+    path: string,
+    shards: number,
+    bucket: number,
+    ms: MemberScopes,
+    share: number,
+    shared: KnownScopes,
+    checks: Checks,
+    listed: ReadonlySet<string>,
+  ) {
+    return holding(path, async (lock) => {
+      const current = await readFile(path, isPackOf(shards, bucket));
+      if (current === 'bad' || current === 'unsupported' || (current === 'missing' && listed.has(path))) {
+        throw new FoldRefused(path);
+      }
+      if (current !== 'missing') await takeIn([current.model], checks, shared);
+      const users = [...ms.members.keys()].filter((user) => bucketOf(user, shards) === bucket);
+      const exported = await runsOf(ms, new Set(users));
+      const model = modelOf({ kind: 'pack', shards, bucket }, ms, users, exported);
+      const { bytes, runs } = await writeFile(path, model, share, lock);
+      const pack = { bucket, bytes, authors: users.length, writtenAt: model.writtenAt };
+      return { pack, known: keptOf(exported.known, runs) };
+    });
+  }
+
+  /**
+   * Deletes another writer's delta this fold took in, unless that writer wrote a newer one since: under the delta's
+   * lock, so a write of the writer meanwhile is refused and lands later, never lost to the delete.
+   */
+  async function deleteFolded(path: string, read: IndexFileModel<D>) {
+    try {
+      await holding(path, async (lock) => {
+        const current = await readFile(path, isDeltaAt(path));
+        if (typeof current !== 'object' || current.model.writtenAt !== read.writtenAt) return;
+        if (current.model.part.kind !== 'delta' || read.part.kind !== 'delta') return;
+        if (current.model.part.gen === read.part.gen) await files.delete(path, lock);
+      });
+    } catch {
+      // Left for the next fold.
+    }
+  }
+
+  /** The packs after this fold: 0 while the whole index fits in `hot`, doubled or halved as the mean pack grows. */
+  function shardsAfter(shards: number, wholeBytes: number | null, packs: readonly IndexFilePack[], hotBytes: number) {
+    if (shards === 0) {
+      if (wholeBytes === null || wholeBytes <= limits.hotMaxBytes) return 0;
+      let next = limits.firstShards;
+      while (wholeBytes / next > limits.packSplitBytes) next *= 2;
+      return next;
+    }
+    const total = packs.reduce((sum, { bytes }) => sum + bytes, 0);
+    if (total + hotBytes <= limits.hotMaxBytes / 2) return 0;
+    let next = shards;
+    while (total / next > limits.packSplitBytes) next *= 2;
+    if (next === shards && total / shards < limits.packMergeBytes && shards > limits.firstShards) next = shards / 2;
+    return next;
+  }
+
+  /**
+   * One fold, holding the lock on `hot` throughout so folds of the folder run one at a time. Takes in `hot`, the packs
+   * of the graphs the deltas not folded yet hold, then every other writer's delta, writes each pack their authors fall
+   * in under its own lock, then `hot`, then deletes what no file needs. The new base is what the files it wrote hold of
+   * each scope as read for them, and what it took in of the others: whatever a commit adds after those reads goes into
+   * the next delta. `null` when another writer folds. A file that reads as missing while the listing shows it, or `hot`
+   * while this device found it before (`hotKnown`), is one it cannot read. The only packs it deletes are those of a
+   * layout it replaced, each taken in and every bucket of the new layout written: a 404 says nothing of what the folder
+   * holds.
+   */
+  async function fold(state: SavedState, hotKnown: boolean): Promise<SavedState | null> {
+    const f = await folderPath();
+    const checks = newChecks();
+    try {
+      return await holding(hotPath(f), async (hotLock) => {
+        const hot = await readFile(hotPath(f), isHot);
+        const listing = await files.list('');
+        const listed = new Set(listing);
+        if (hot === 'bad' || hot === 'unsupported' || (hot === 'missing' && (hotKnown || listed.has(hotPath(f))))) {
+          throw new FoldRefused(hotPath(f));
+        }
+        const deltaPaths = listing.filter((path) => path.startsWith(`${f}d/`) && path !== deltaPath(f, writer));
+        const read = async (path: string, expected: (model: IndexFileModel<D>) => boolean) => {
+          const result = await readFile(path, expected);
+          return typeof result === 'object' ? [{ path, model: result.model }] : [];
+        };
+        const deltas = (await Promise.all(deltaPaths.map((path) => read(path, isDeltaAt(path))))).flat();
+        const previous = hot === 'missing' ? null : hot.model;
+        const part = previous?.part.kind === 'hot' ? previous.part : null;
+        const shared: KnownScopes = { ...state.base };
+        const folded = new Map((part?.folded ?? []).map(({ writer: who, gen }): [string, number] => [who, gen]));
+        const unfolded = deltas.filter(
+          ({ model }) => model.part.kind === 'delta' && model.part.gen > (folded.get(model.writer) ?? 0),
+        );
+        const shards = part?.shards ?? 0;
+        /** Takes in a pack; one the listing shows that it cannot read stops the fold, which would lose what it holds. */
+        const takeInPack = async (path: string) => {
+          const [size, bucket] = path.slice(`${f}p/`.length).split('/').map(Number);
+          const old = await readFile(path, isPackOf(size, bucket));
+          if (typeof old === 'object') await takeIn([old.model], checks, shared);
+          else if (old !== 'missing' || listed.has(path)) throw new FoldRefused(path);
+        };
+        if (previous !== null) await takeIn([previous], checks, shared);
+        // The packs go in before the deltas, so a delta's newer part of a graph joins the older part a pack holds.
+        // Without `hot`, the packs the listing shows are all the folder holds besides the deltas, and the fold rewrites
+        // every pack. With `hot`, a pack it does not name holds nothing the named ones lack, and stays.
+        const before =
+          previous === null
+            ? listing.filter((path) => path.startsWith(`${f}p/`))
+            : shards === 0
+              ? []
+              : unfolded.flatMap(({ model }) =>
+                  model.runs
+                    .filter(({ group }) => fullGroups.has(group))
+                    .map(({ author }) => packPath(f, shards, bucketOf(author, shards))),
+                );
+        const taken = new Set(before);
+        for (const path of taken) await takeInPack(path);
+        const kept = await takeIn(
+          deltas.map(({ model }) => model),
+          checks,
+          shared,
+        );
+
+        const ms = await memberScopes();
+        const touched = new Set<string>();
+        for (const { model } of unfolded) for (const { author } of model.runs) touched.add(author);
+        // A pack is rewritten for what its authors hold that it lacks, entries: a sync moves every head, and a range
+        // grown with no event in it waits for the next write of the pack.
+        const glance = await store.exportScopes(ms.scopes, { runs: false });
+        const unsure = ms.scopes.filter((scope) => !knowsAll(shared[scopeId(scope)], glance, scope));
+        const stored = await store.exportScopes(unsure, { runs: true });
+        for (const scope of unsure) {
+          const { runs } = unknownRuns(shared[scopeId(scope)], stored, scope);
+          if (runs.some(({ entries }) => entries.length > 0)) touched.add(scope.author);
+        }
+
+        const hotBytes = hot === 'missing' ? 0 : hot.bytes;
+        const whole = shards === 0 ? await hotOf(ms, WHOLE_HOT) : null;
+        const wholeBytes = whole === null ? null : (await encodeIndexFile(whole.model)).length;
+        const next = shardsAfter(shards, wholeBytes, part?.packs ?? [], hotBytes);
+        const reshard = next !== shards;
+        const writers = deltaPaths.length + 1;
+        const directory = new Map<number, IndexFilePack>(
+          reshard ? [] : (part?.packs ?? []).map((pack): [number, IndexFilePack] => [pack.bucket, pack]),
+        );
+        /** The packs of the layout this fold replaces, taken in first, deleted once `hot` names the new ones. */
+        const replaced = reshard ? Array.from({ length: shards }, (_, bucket) => packPath(f, shards, bucket)) : [];
+        for (const path of replaced) if (!taken.has(path)) await takeInPack(path);
+        const base: KnownScopes = {};
+        /** Per scope, what the files this fold writes hold. */
+        const holds: KnownScopes = {};
+        for (const scope of ms.scopes) {
+          const known = shared[scopeId(scope)];
+          if (known !== undefined) base[scopeId(scope)] = known;
+        }
+        if (next > 0) {
+          const share = Math.floor((params.budget - hotBytes - limits.deltaMaxBytes * writers) / next);
+          const everyPack = reshard || previous === null;
+          const buckets = everyPack
+            ? Array.from({ length: next }, (_, bucket) => bucket)
+            : [...new Set([...touched].map((author) => bucketOf(author, next)))];
+          for (const bucket of buckets.sort((a, b) => a - b)) {
+            const written = await foldPack(packPath(f, next, bucket), next, bucket, ms, share, shared, checks, listed);
+            directory.set(bucket, written.pack);
+            Object.assign(base, written.known);
+            Object.assign(holds, written.known);
+          }
+        }
+        const wholeHot = next === 0 ? (whole ?? (await hotOf(ms, WHOLE_HOT))) : null;
+        if (wholeHot !== null && wholeHot.known !== null) Object.assign(holds, wholeHot.known);
+
+        // A delta is folded only once the files written here hold all of it: each run went in, and a file written holds
+        // its range. Its writer then counts it as shared; until then it sends it again.
+        for (const { model } of unfolded) {
+          if (model.part.kind !== 'delta') continue;
+          if (model.runs.every((run) => kept.has(run) && holdsRange(holds[scopeId(run)], run)))
+            folded.set(model.writer, model.part.gen);
+        }
+        // Its own delta came from this store, which the files are written from.
+        if (state.gen > 0) folded.set(writer, Math.max(folded.get(writer) ?? 0, state.gen));
+        const hotPart: Extract<IndexFilePart, { kind: 'hot' }> = {
+          kind: 'hot',
+          shards: next,
+          folded: [...folded]
+            .map(([who, gen]) => ({ writer: who, gen }))
+            .sort((a, b) => (a.writer < b.writer ? -1 : 1)),
+          packs: [...directory.values()].sort((a, b) => a.bucket - b.bucket),
+          cut: [],
+        };
+        const written =
+          wholeHot !== null ? { ...wholeHot, model: { ...wholeHot.model, part: hotPart } } : await hotOf(ms, hotPart);
+        const { model } = written;
+        await writeFile(hotPath(f), model, next === 0 ? params.budget - limits.deltaMaxBytes * writers : null, hotLock);
+        if (written.known !== null) Object.assign(base, written.known);
+
+        // Each deletion removes only what the files written above hold, or what a crawl can read again.
+        for (const path of replaced) await files.delete(path).catch(() => undefined);
+        for (const { path, model: delta } of deltas) {
+          if (delta.part.kind !== 'delta' || now() - delta.writtenAt <= params.expiryMs) continue;
+          if (delta.part.gen <= (folded.get(delta.writer) ?? 0)) await deleteFolded(path, delta);
+        }
+        const packs: Record<string, number> = {};
+        for (const pack of directory.values()) packs[packPath(f, next, pack.bucket)] = pack.writtenAt;
+        return { ...state, baseGen: state.gen, since: null, base, sent: {}, packs };
+      });
+    } catch (error) {
+      // Another writer holds `hot`: it folds.
+      if (error instanceof IndexFileLockedError) return null;
+      throw error;
+    }
+  }
+
+  return { memberScopes, deltaOf, fold };
+}

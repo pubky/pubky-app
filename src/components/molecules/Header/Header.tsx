@@ -12,9 +12,11 @@ import { Link } from '@/atoms/Link/Link';
 import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from '@/atoms/Tooltip/Tooltip';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { HAS_APP_SERVER } from '@/libs/static-export/appServer';
 import { handleFeedNavClick } from '@/libs/utils/feedScrollTop';
 import { cn } from '@/libs/utils/utils';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
+import { NetworkMonitor } from '@/organisms/Network/NetworkMonitor/NetworkMonitor';
 import { SearchInput } from '@/organisms/SearchInput/SearchInput';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { ProgressSteps } from '../ProgressSteps/ProgressSteps';
@@ -62,7 +64,8 @@ const getNavigationItems = (): NavigationItemConfig[] => [
     label: 'Hot',
     dataCy: 'header-hot-btn',
   },
-  { href: APP_ROUTES.SHOP, icon: Store, label: 'Shop', dataCy: 'header-shop-btn' },
+  // The Shop is proxied by the app server.
+  ...(HAS_APP_SERVER ? [{ href: APP_ROUTES.SHOP, icon: Store, label: 'Shop', dataCy: 'header-shop-btn' }] : []),
   {
     href: APP_ROUTES.COLLECTIONS,
     icon: Library,
@@ -136,6 +139,7 @@ export function HeaderNavigationButtons({
   const counterString = counter > 21 ? '21+' : counter.toString();
   return (
     <Container className={cn('hidden w-auto flex-row items-center justify-start gap-3 lg:flex', className)}>
+      <NetworkMonitor placement="header" />
       {getNavigationItems().map((item) => (
         <NavigationButton
           key={item.href}

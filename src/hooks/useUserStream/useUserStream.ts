@@ -6,11 +6,14 @@ import { FileController } from '@/controllers/file/file';
 import { StreamUserController } from '@/controllers/stream/users/users';
 import { UserController } from '@/controllers/user/user';
 import { isAppError } from '@/libs/error/error.utils';
+import type { CapabilityId } from '@/libs/indexer/social';
 import { Logger } from '@/libs/logger/logger';
 import { resolveUserDisplayName } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
 import type { UserRelationshipsModelSchema } from '@/models/user/relationships/userRelationships.schema';
 import type { NexusTag, NexusUserCounts, NexusUserDetails } from '@/services/nexus/nexus.types';
+import { unavailableCapability } from '@/services/nexus/nexus.utils';
+import { useAuthStore } from '@/stores/auth/auth.store';
 import {
   DEFAULT_USER_STREAM_BUFFER_SIZE,
   DEFAULT_USER_STREAM_LIMIT,
@@ -84,6 +87,7 @@ export function useUserStream({
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState<CapabilityId | null>(null);
   const [isExhausted, setIsExhausted] = useState(false);
   // The ids the initial read produced; only their hydration shows skeletons, a refill appends a
   // new array and keeps the settled list on screen while its ids hydrate
@@ -166,6 +170,7 @@ export function useUserStream({
   // ============================================================================
 
   const eligible: UserStreamUser[] = [];
+  const viewerPubky = useAuthStore((state) => state.currentUserPubky);
   const preservedFollowedUsers = new Set(preserveFollowedUserIds);
   // With `excludeFollowing`, an id counts only once the relationships live query covers it, so a
   // user the viewer follows never shows for the tick between the details and relationships
@@ -181,6 +186,8 @@ export function useUserStream({
     const counts = userCountsMap.get(id);
     const relationship = userRelationshipsMap.get(id);
     if (excludeFollowing && relationship?.following && !preservedFollowedUsers.has(id)) continue;
+    // A suggestion is never the viewer, whatever ranked them
+    if (excludeFollowing && id === viewerPubky) continue;
 
     const userTags = userTagsMap.get(id);
 
@@ -229,6 +236,7 @@ export function useUserStream({
       if (isInitial) {
         setIsLoading(true);
         setError(null);
+        setUnavailable(null);
         skipRef.current = 0;
         refillStepRef.current = 0;
         setIsExhausted(false);
@@ -291,7 +299,9 @@ export function useUserStream({
         }
       } catch (err) {
         if (isInitial) {
-          setError(isAppError(err) ? err.message : 'Failed to fetch users');
+          const capability = unavailableCapability(err);
+          if (capability !== null) setUnavailable(capability);
+          else setError(isAppError(err) ? err.message : 'Failed to fetch users');
         }
         Logger.error('[useUserStream] Failed to fetch users:', err);
       } finally {
@@ -366,6 +376,7 @@ export function useUserStream({
     isLoading: isLoading || isHydrating,
     isLoadingMore,
     error,
+    unavailable,
     refetch,
   };
 }

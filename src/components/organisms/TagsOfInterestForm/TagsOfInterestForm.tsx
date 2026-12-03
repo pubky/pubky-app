@@ -10,6 +10,7 @@ import { Heading } from '@/atoms/Heading/Heading';
 import { Typography } from '@/atoms/Typography/Typography';
 import { STARTER_PACK_MAX_TAGS, STARTER_PACK_RESERVED_TAGS } from '@/config/nexus';
 import { ONBOARDING_INTERESTS_SUGGESTED_COUNT } from '@/config/tags';
+import { useCapabilityTag } from '@/hooks/useCapability/useCapability';
 import { useHotTags } from '@/hooks/useHotTags/useHotTags';
 import { useInterestTags } from '@/hooks/useInterestTags/useInterestTags';
 import { canonicalizeTagLabel, isStarterPackReservedTag } from '@/libs/utils/utils';
@@ -27,6 +28,8 @@ export const TagsOfInterestForm = () => {
   // the next step actually renders, instead of a dead button during the fetch.
   const [isNavigating, startNavigation] = useTransition();
 
+  // Interests the local index suggests are those of the new account's network, which may have none yet
+  const networkTag = useCapabilityTag('suggestions');
   const { tags: fetchedPopularTags, isLoading: arePopularTagsLoading } = useHotTags({
     limit: ONBOARDING_INTERESTS_SUGGESTED_COUNT,
   });
@@ -70,7 +73,7 @@ export const TagsOfInterestForm = () => {
         <Container className="w-full gap-6">
           <Container className="gap-3">
             <Heading level={3} size="xl" className="text-2xl">
-              {'Popular interests'}
+              {networkTag ? 'Popular in your network' : 'Popular interests'}
               {!arePopularTagsLoading && (
                 <span className="font-normal text-muted-foreground">{` (${selectedPopularCount} selected)`}</span>
               )}
@@ -83,7 +86,9 @@ export const TagsOfInterestForm = () => {
             <PopularInterestTagsSkeleton />
           ) : popularTags.length === 0 ? (
             <Typography size="sm" className="font-normal text-muted-foreground" data-testid="popular-interests-empty">
-              {'Popular interests are unavailable. You can still add your own.'}
+              {networkTag
+                ? 'Nothing popular in your network yet. Add your own below.'
+                : 'Popular interests are unavailable. You can still add your own.'}
             </Typography>
           ) : (
             <Container overrideDefaults className="flex flex-row flex-wrap content-start gap-2">

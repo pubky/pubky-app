@@ -1,4 +1,4 @@
-import { Bell, CircleHelp, MegaphoneOff, Shield, SunMoon, UserRound } from 'lucide-react';
+import { Bell, CircleHelp, MegaphoneOff, Network, Shield, SunMoon, UserRound } from 'lucide-react';
 import { SETTINGS_ROUTES } from '@/app/routes';
 import type { SettingsMenuItem } from './SettingsMenu.types';
 
@@ -26,6 +26,13 @@ export const SETTINGS_MENU_ITEMS: SettingsMenuItem[] = [
     id: 'privacySafety',
     label: 'Privacy & Safety',
     path: SETTINGS_ROUTES.PRIVACY_SAFETY,
+  },
+  {
+    icon: Network,
+    id: 'network',
+    label: 'Network',
+    path: SETTINGS_ROUTES.NETWORK,
+    localIndexOnly: true,
   },
   {
     icon: MegaphoneOff,

@@ -59,6 +59,7 @@ export function ClickableTagsList({
   onTagClose,
   onTagAdd,
   onAddButtonClick,
+  emptySlot,
 }: ClickableTagsListProps) {
   // State for add mode input visibility
   const [isAdding, setIsAdding] = React.useState(addMode ? false : showInput);
@@ -132,7 +133,9 @@ export function ClickableTagsList({
   const hasVisibleTags = visibleTags.length > 0;
   const hasAddButton = !readOnly && showAddButton && !showInput && !isAdding;
 
-  if (!hasVisibleTags && !hasInput && !hasAddButton) return null;
+  const showEmptySlot = !hasVisibleTags && emptySlot != null;
+
+  if (!hasVisibleTags && !hasInput && !hasAddButton && !showEmptySlot) return null;
 
   // Handle add button click with auth requirement
   const handleAddButtonClick = () => {
@@ -172,6 +175,8 @@ export function ClickableTagsList({
             />
           </PostTagPopoverWrapper>
         ))}
+
+        {showEmptySlot && emptySlot}
 
         {/* Add tag input / add button switch with shared animation */}
         {(hasInput || hasAddButton) && (

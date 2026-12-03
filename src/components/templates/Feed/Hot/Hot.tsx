@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
+import { useCapability } from '@/hooks/useCapability/useCapability';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import { cn } from '@/libs/utils/utils';
 import { HotMobileMenu } from '@/molecules/HotMobileMenu/HotMobileMenu';
@@ -33,7 +34,11 @@ import { TimelineFeed } from '@/organisms/Timeline/Feed/TimelineFeed/TimelineFee
  */
 export function Hot() {
   const isMobile = useIsMobile();
-  const [activeSection, setActiveSection] = useState<HotSection>(HotSection.TAGS);
+  const [chosenSection, setActiveSection] = useState<HotSection>(HotSection.TAGS);
+  // A visitor's local index ranks no tags or people, so only the posts section has anything to say
+  const rankings = useCapability('rankings');
+  const ranked = rankings?.class !== 'unavailable';
+  const activeSection = ranked ? chosenSection : HotSection.POSTS;
 
   const hideTags = isMobile && activeSection !== HotSection.TAGS;
   const hideUsers = isMobile && activeSection !== HotSection.USERS;
@@ -42,7 +47,7 @@ export function Hot() {
   return (
     <HotDiscoveryContentLayout>
       {/* Mobile section navigation - visible only on mobile (< lg) */}
-      <HotMobileMenu activeSection={activeSection} onSectionChange={setActiveSection} />
+      {ranked && <HotMobileMenu activeSection={activeSection} onSectionChange={setActiveSection} />}
 
       {/* Hot Cards - hidden via CSS when another tab is active on mobile */}
       <HotTagsCardsSection className={cn(hideTags && 'hidden')} />
@@ -55,9 +60,13 @@ export function Hot() {
 
       {/* Trending Posts - hidden via CSS when another tab is active on mobile */}
       <Container overrideDefaults className={cn('flex flex-col gap-2', hidePosts && 'hidden')}>
-        {/* Visually hidden on mobile (kept for assistive tech): the tab menu already names the section */}
-        <Heading level={5} size="lg" className="sr-only font-light text-muted-foreground lg:not-sr-only">
-          {'Trending posts'}
+        {/* Visually hidden on mobile, where the tab menu names the section, unless it says whose posts these are */}
+        <Heading
+          level={5}
+          size="lg"
+          className={cn('font-light text-muted-foreground', !rankings?.tag && 'sr-only lg:not-sr-only')}
+        >
+          {rankings?.tag ? 'Trending in your network' : 'Trending posts'}
         </Heading>
         <TimelineFeed variant={TIMELINE_FEED_VARIANT.HOT} />
       </Container>

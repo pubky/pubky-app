@@ -3,11 +3,13 @@ import { Search } from 'lucide-react';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { SEARCH_EXPANDED_STYLE } from '@/config/search';
+import { useCapability, useCapabilityTag } from '@/hooks/useCapability/useCapability';
 import type { HotTag } from '@/hooks/useHotTags/useHotTags.types';
 import type { AutocompleteTag } from '@/hooks/useSearchAutocomplete/useSearchAutocomplete.types';
 import type { AutocompleteUserData } from '@/hooks/useUserDetailsFromIds/useUserDetailsFromIds.types';
 import type { Pubky } from '@/models/models.types';
 import { MAX_RECENT_SEARCHES } from '@/stores/search/search.constants';
+import { CapabilityNote } from '../CapabilityNote/CapabilityNote';
 import { SearchRecentSection } from '../SearchRecentSection/SearchRecentSection';
 import type {
   RecentQuerySearchItem,
@@ -68,6 +70,10 @@ export function SearchSuggestions({
   onShowAllResults,
   onClearRecentSearches,
 }: SearchSuggestionsProps) {
+  // The local index searches the people the user's network reaches, not everyone
+  const people = useCapability('search.people');
+  const rankingsTag = useCapabilityTag('rankings');
+
   // Limit recent items to display
   const displayRecentUsers = hasInput ? [] : recentUsers.slice(0, MAX_RECENT_SEARCHES);
   const displayRecentTags = hasInput ? [] : recentTags.slice(0, MAX_RECENT_SEARCHES);
@@ -117,7 +123,13 @@ export function SearchSuggestions({
             onClearAll={onClearRecentSearches}
           />
         )}
-        {hasHotTags && <SearchTagSection title={'Hot tags'} tags={hotTags} onTagClick={onTagClick} />}
+        {hasHotTags && (
+          <SearchTagSection
+            title={rankingsTag ? 'Hot in your network' : 'Hot tags'}
+            tags={hotTags}
+            onTagClick={onTagClick}
+          />
+        )}
       </>
     );
   };
@@ -134,6 +146,7 @@ export function SearchSuggestions({
       overrideDefaults
     >
       <Container className="flex flex-col space-y-6 px-6 pt-3 pb-6" overrideDefaults>
+        {people?.tag && <CapabilityNote capability="search.people" />}
         {renderAutocompleteContent()}
         {renderRecentContent()}
         {hasInput && (

@@ -10,6 +10,7 @@ import {
   FilterList,
   FilterRoot,
 } from '@/atoms/Filter/Filter';
+import { useCapability } from '@/hooks/useCapability/useCapability';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { FilterReach } from '@/molecules/Filters/FilterReach/FilterReach';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -116,6 +117,9 @@ export function HotFeedSidebar() {
   const effectiveReach = isAuthenticated ? reach : REACH.ALL;
 
   const handleReachChange = useGatedReachChange(setReach);
+  // A visitor's local index ranks nothing, so neither filter would change what Hot shows
+  const ranked = useCapability('rankings')?.class !== 'unavailable';
+  if (!ranked) return null;
 
   return (
     <>
@@ -140,6 +144,9 @@ export function HotFeedDrawer() {
   const effectiveReach = isAuthenticated ? reach : REACH.ALL;
 
   const handleReachChange = useGatedReachChange(setReach);
+  // A visitor's local index ranks nothing, so neither filter would change what Hot shows
+  const ranked = useCapability('rankings')?.class !== 'unavailable';
+  if (!ranked) return null;
 
   return (
     <div className="flex flex-col gap-6">

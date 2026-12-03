@@ -9,6 +9,7 @@ import { getInteractionPostId } from '@/hooks/usePostHeaderVisibility/usePostHea
 import { useUnlockedContent } from '@/hooks/useUnlockedContent/useUnlockedContent';
 import { isArticleContent } from '@/libs/post/articleContent';
 import { isPostDeleted } from '@/libs/utils/utils';
+import { CapabilityNote } from '@/molecules/CapabilityNote/CapabilityNote';
 import { PostUnavailable } from '@/molecules/PostUnavailable/PostUnavailable';
 import { FocusedLockProvider } from '@/organisms/LockedPostContent/FocusedLockContext';
 import { FocusedLockRecovery } from '@/organisms/LockedPostContent/FocusedLockRecovery';
@@ -99,6 +100,7 @@ export function SinglePostContent({ postId, postDetails }: SinglePostContentProp
           {/* Left column - Replies thread with QuickReply directly below the parent post (larger) */}
           <Container className="mb-12 w-full min-w-0 flex-1 gap-0 overflow-hidden sm:mb-0">
             {isArticle && <Typography className="text-2xl font-light text-muted-foreground">{'Replies'}</Typography>}
+            <CapabilityNote capability="replies" className="mt-4 ml-3" />
             <Container overrideDefaults className="ml-3">
               <ThreadTree key={displayedPostId} postId={displayedPostId} showQuickReply={canReply} />
             </Container>

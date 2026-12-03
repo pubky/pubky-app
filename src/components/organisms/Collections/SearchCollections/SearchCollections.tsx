@@ -13,6 +13,7 @@ import type { PostStreamId } from '@/models/stream/post/postStream.types';
 import { toast } from '@/molecules/Toaster/toast';
 import { CollectionCard } from '@/organisms/Collections/CollectionCard/CollectionCard';
 import { CollectionCardSkeleton } from '@/organisms/Collections/CollectionCard/CollectionCard.skeleton';
+import { unavailableCapability } from '@/services/nexus/nexus.utils';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { CONTENT } from '@/stores/home/home.types';
 
@@ -47,7 +48,9 @@ function SearchCollectionsStream({ streamId }: { streamId: PostStreamId }) {
   const { postIds, hasMore, loadMore, loading, loadingMore } = useStreamPagination({
     streamId,
     limit: COLLECTIONS_SECTION_PAGE_SIZE,
-    onError: () => {
+    onError: (error) => {
+      // A search the local index cannot offer here is no failure: the section is left out
+      if (unavailableCapability(error) !== null) return;
       toast({
         variant: 'error',
         description: 'Failed to load collections. Please try again.',

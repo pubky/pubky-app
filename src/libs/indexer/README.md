@@ -1,0 +1,341 @@
+# indexer
+
+A client-side indexer: it crawls a user's social scope from Pubky homeservers into a local store and answers the
+central indexer's queries from it. The network comes in through an injected transport; nothing here imports the app
+or the SDK (`imports.gate.test.ts`), and app code imports the library only through its entry points.
+
+## Guarantees
+
+- Runs of one scope merge in any order to the same result (`merge.ts`, `merge.property.test.ts`).
+- A store's scope always equals the pure merge of the runs applied to it (`store.contract.ts`).
+- A record is served as live only inside the top contiguous range of its scope's coverage.
+- Coverage is claimed only from events read: a range reaches down to the lowest event a read returned, and further,
+  to a user's stream start or the window's start, only once a read proves nothing lies between.
+- A scope of a full group is stored whole from the stream start or not at all: a commit that would break it throws.
+- A tombstone is never dropped by a merge, so a path deleted inside a range stays deleted when the range is read again.
+- Nothing is committed under an epoch that no longer names its homeserver's log: a restore voids every read made
+  before it. A run read on from a stored range, up from its head or down from its tail, commits only while that cursor
+  lies in its scope's top range, and a batch made on the stored members only while they are still those.
+- An operation that read a homeserver another operation found restored meanwhile, or whose commit was refused, reads
+  it again before it settles.
+- A user is read on the homeserver of the newest signed packet seen for them, from a lookup or another device's saved
+  file: a packet signed earlier never replaces it. A lookup that misses or fails is never stored. When the resolvers
+  were last asked, from a saved file, counts as no later than now.
+- A user's records are served from the homeserver of their newest packet once it serves one of them, until then from
+  the one that served them before (`held.ts`): a homeserver that answers with no record of a user, or fails, proves
+  nothing of them, and nothing has unsaid what the one before served. That one is read no more, and the sync names the
+  user missing, `notOnHomeserver` or `homeserverFailing`, with it as `previous`. Once the new one serves a record, its
+  records replace the old ones, which the next eviction drops.
+- A record's file is read on the homeserver whose log named the record, and becomes its data only when its bytes
+  match the event's hash, for a domain that checks one (`matchesHash`).
+- An author who wrote both trees is read through one (`SocialDomain.treeOf`), social v1 once it holds their profile.
+  A move copies records, so a follow of theirs dates from its first write in either tree, and the dated writes of both
+  trees place their homeserver's clock. A tag dates from the time its file gives, which a move keeps, unless that lies
+  past the reader's clock. Answers spell a post's URI in the tree its author is read through, as the central index
+  does.
+- Members come only from the graphs stored where their users' records are served from. A member leaves only when such
+  a graph no longer links them, or when the graph that did is not stored, as after a restore no read brought back: then
+  the sync reports the read it misses.
+- Nothing stored for a homeserver survives a refuted mark: the store drops it and reads the homeserver again.
+- A saved file's runs of a homeserver apply only when the live log holds the event of that file's mark; a mark goes
+  unverified only for a homeserver never read, and only when no other mark applies with it. An uncheckable mark keeps
+  its runs out, so no load or fold waits on a homeserver that may never answer; one backing off is not asked.
+- Any set of saved files merges into a truthful index; a lost lock or a closed tab loses work, never truth.
+- A request someone waits for never waits for a scope sync and never aborts one.
+- A homeserver an operation read without a failure backs off no more, whether or not the read brought anything new.
+- An answer says it is complete only when the crawls know of no missing record or file behind it.
+- A scope sync ends only once every window it read reaches the window start its clock places at its end.
+- A record's file is fetched only when the domain reads it (`filesRead`): of an author read through one of two trees,
+  the other's files are never fetched.
+
+## Model
+
+- **Cursor**: a homeserver's event sequence number (`bigint`, decimal on the wire); two homeservers' never compare.
+- **Scope**: one author's paths of one **group** on one homeserver. A domain (`Domain`) names its groups, each with
+  path prefixes and a history: `full` groups (a profile, follows) are read whole, from the stream start or on from
+  their head; `window` groups (posts, tags) from the window on, older history only through `backfill`.
+- **Run**: the fold of one scope's events in a cursor range `(tail, head]`: per path the last event, a PUT as a record,
+  a DEL as a tombstone; the highest cursor wins, and two entries at one cursor are one event.
+- **Coverage**: the union of a scope's run ranges, sorted and merged. A gap means unknown, so only the top range,
+  which holds the highest head, is trusted.
+- **Record files**: the domain says when a record's file is fetched (`needsBody`): a `render` record before its run
+  commits, a `later` one by a fill (`hydrate`) afterwards. The store lists every record stored without the file it needs
+  (`readUnfilled`) until the file lands, a later event replaces the record, it is evicted or dropped, or the file proves
+  it can never be the record's. The fill fetches what it lists, history aside, of scopes where their author's records
+  are served from.
+- **Held**: the homeserver a user's records are served from (`heldOnOf`): their newest packet's once a scope of theirs
+  is stored there, else the one a scope of theirs was last written on. Only the scopes there are served.
+- **Served**: what the store holds (`visits.ts`): the scopes of the seed and its members, and the **visits**, users or
+  leaves loaded on demand, kept for every tab, each ending past its kind's limit or a day unasked. A commit that ends a
+  visit, and a scope sync's last, evicts every other stored scope, whatever brought it in. Every scope a commit removes,
+  by an eviction or a restore's drop, is reported `forgotten`, whoever committed it.
+- **Epoch**: the name a store gives a homeserver's log when it first reads it or takes in saved runs of it, renamed on
+  a restore (`epoch.ts`), never to a name it had before. A commit names the epochs it read under and is stale, changing
+  nothing, once one is no longer its homeserver's epoch. A saved file's name is its writer's and binds no other store.
+- **Mark**: a homeserver's high-water mark, the newest event read from it (cursor, author, kind, path, hash). A
+  homeserver deletes no event, so a log that still holds the mark's event holds everything read up to it.
+- **Clock**: per homeserver, the lower envelope of the dates read so far (`timeTable.ts`): of the dated writes in cursor
+  order, each dated later than every one below it. A date says only that its write was not made earlier, so the log at
+  a cursor is at least as late as the latest date at or below it; a copy, an edit or a backdated id carries an old date
+  at a new cursor and never moves the envelope, and one honest date below a burst outweighs the whole burst. A date more
+  than 5 minutes past the reader's clock is left out when read, for good. The window starts at the envelope's newest
+  write dated before `windowDays` ago (or later where the storage limit moved it), nothing assumed of the writes between
+  it and the next: every write of the window lies above it as long as that write was made when it says, and its error
+  only reads more. A person whose last dated record read lies inside the window reads on below it: where nothing dated
+  is known below a fresh burst, the envelope there is the burst's own, and their dates below it place the start again.
+  The start only moves down as dates come in; a window read under a higher one reads on before the sync ends.
+- **Limit**: over `storageLimitBytes` (by `entryBytes`), each scope sync's end cuts, in one commit made on the members,
+  the bottom of members' windowed scopes: history below the window, farthest hop first, then the window from a whole
+  hour (`keptFromMs`), which the crawl reads down to and never below (`retention.ts`). Full groups and user visits are
+  never cut; what they put over is `overBytes`.
+- **Lanes**: requests to one homeserver queue at its gate (`concurrency.ts`), at most `homeserverConcurrency` at once:
+  foreground (someone waits), then background (scope sync, nearer hops first), idle (fill) only while neither runs. A
+  store's saved index work runs one at a time (`inLane`).
+
+## Glossary
+
+| word          | meaning                                                                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| verify a mark | one stream read of the mark's author from just below its cursor, a second for their newest event when the first is empty (`Crawler.verifyMark`)                    |
+| prove a start | after a short newest-first page, one forward read of one event from each user's stop: an event above all that was read proves the gap empty                        |
+| `holds`       | the live log has the mark's event at its cursor                                                                                                                    |
+| `refuted`     | another event sits there, or the author's newest event lies below the cursor: the log went back                                                                    |
+| `unanswered`  | the reads prove neither; the homeserver fails for the operation, nothing is dropped, and a saved file's runs under that mark stay out: the crawl reads it itself   |
+| `applied`     | a saved file's runs are in the store, but for those of a log they were not read from and of a full group joining nothing stored from the stream start              |
+| history       | a `window` record dated by its path before the window start (`history.ts`): only a backfill gets its file; posts serve above the newest lacking it, failed too     |
+| `refused`     | a saved file did not open or decode, contradicts the store, or every run was read from another log                                                                 |
+| `pending`     | a saved file could not be read, or its commit kept being overtaken; the next load tries it again                                                                   |
+| stale         | a commit read under an epoch that no longer names its log, so it changed nothing                                                                                   |
+| `absent`      | a record's file answered 404 or other bytes than its event wrote: proves nothing while the newest event of its path is a PUT; asked again later, failing meanwhile |
+| `unusable`    | a record's file is over the size cap or holds no valid record: it leaves the list, failing nothing                                                                 |
+
+## Pieces
+
+- `merge.ts`, `run.ts`, `coverage.ts`, `cursor.ts`: the merge. `store*.ts`, `memoryStore.ts`, `idbStore.ts`: stores.
+  An IndexedDB store's rows have a generation, part of every name `storeName` gives: builds of two generations share
+  no database, lock or channel, and a change of the rows, or of what a row means, is a new generation; `storeNames`
+  gives every name an account's store has had, for what deletes it. The tabs' messages and lock have a protocol of
+  their own (`TAB_PROTOCOL`): a change of a message bumps it and reads nothing again, and a tab that hears a newer one
+  stops for good (`outdated`) rather than read beside it. A database deleted or upgraded under a tab fails every later
+  call of its store, never reopened empty.
+  Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable files, homeserver
+  states, members, each condition it was made on checked inside it. Each commit that changes a scope stamps it, and each
+  entry it writes, higher than any before. An IndexedDB store keeps the files to fetch as an index of its own.
+- `notify.ts`: how listeners hear: at most once per 250 ms, the latest, never the last dropped, on a timer.
+- `crawler*.ts`: scope, user, leaf and backfill syncs, the window read, the fill, the restore check, all through
+  `crawler.request.ts`: a request is retried (1 s doubling to 8 s, 8 tries at most) until 3 retries fail with no other
+  answer of its homeserver; a 429, or a failure while others answer, paces its route; a failing homeserver backs off.
+- `indexer.ts`: the runtime, an orchestrator of one `RunState` (`runtime.state.ts`, pure transitions), the request
+  queue, the saved index driver and the log (`runtime.*.ts`). `savedIndex*.ts`: the saved index. `retention.ts`: the
+  storage limit. `social/`: the social domain, its view and routes; `social/legacy/` the older tree.
+
+## Runtime
+
+A run is started for a seed, or for `null` in visitor mode (on-demand loads only, each tab evicting from a store of its
+own). With coordination only the tab holding the lock crawls; the others forward their requests and hear its changes.
+Every tab stores its own visits, and a view loads again what a commit removed that a visit still shows. While it crawls,
+a start first loads the saved index's `hot`, and the crawls wait for it until it is applied or `loadWaitMs` passes; the
+deltas, then the packs, apply beside them. Then the next queued request and a scope sync run side by side; leaf requests
+asked together run as one crawl. A fill runs when a tab starts to lead and as soon as any commit, a crawl's or the saved
+files', stores records without their files, beside the crawls, and fetches what the store lists. A file that failed is
+tried again after the next crawl, one `absent` after a minute, doubling up to 30 min, and an `unusable` one never again.
+The fill commits its files in batches, 64 or what came 100 ms after the first, one store transaction each, and lets the
+browser take input before the next (`scheduler.yield`, else a macrotask); a view takes a batch in as one rebuild.
+The scope sync repeats 60 s after the last one of the store ends, whichever tab ran it. A save writes this tab's delta
+after a scope sync (at most once per `saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold.
+A scope sync reads only who no sync since the store's last one ended brought current, in any tab, as the store's meta
+records them, each user's full groups and windowed groups apart: a sync stopped by a hold, a pause, a reload or a tab
+that takes over goes on from there, counting them read from its start. Pause starts no other sync of the tab's own;
+a running scope sync ends first with its fill, however long a first read takes, while the tab still answers every
+tab's requests, unless another tab says it waits for the lock: then the sync and the fill stop at once, its waiters
+wait for the next reader's, and that tab goes on from it. The lock goes once a request someone waits for ends, unless the tab reads again
+first. Stop aborts all of the run and lets the lock go at once: no commit of it starts after its owner closes the store,
+and one under way checks inside it what it was made on, as every commit does. `hold` stops the running scope sync and
+fill, settles every scope sync asked of the tab with `IndexerAbortedError`, and then runs only what someone waits for;
+released, the sync it stopped goes on.
+
+The status tells work from what is missing, and every tab shows the same: the reading tab's report (`ReaderReport`),
+which it sends whole to a tab that joins and as it starts to read, then within 1 s of each change, and once more as it
+lets the lock go. Each reading has an epoch higher than any its tab heard of, so a late report of an earlier reader never
+overwrites a later one, and the activity of two readers is never added together. A tab that starts to read takes in the
+report of the reader before it whole: what it knew of its last scope sync, who it missed, its counters and its
+homeservers stand until this tab's own next scope sync ends, and the saved copy's time stays the later one. A report's
+state is never `stopped`; with nobody reading, a tab shows what it last knew with no work running. Work: `state` is `syncing` while a crawl or fill
+runs or is due, `firstSyncPending` until the first scope sync settles, `bodiesPending` while a fill runs or is due; each
+ends. `progress` says how far: a scope sync by step, the seed's then one per hop, each counted against the users it
+holds and never more, and a `share` of the sync that never goes down within a pass, the steps a sync reads at most
+(`reach`) weighing alike; a sync whose homeserver was restored or renamed under it reads everything again, a second
+pass of its own (`again`) counted from zero, and a sync stopped before its end never counts the steps it did not reach.
+A step's people count as read once their graph and window are, a batch at a time, those a sync since the last one
+ended brought current from the step's start, and the share moves as their shared stream reads back toward the window
+start and as the files its records need before they show land, half each, which the step counts too (`files`); it is `null` until the pass reaches a step with someone left to read, so a sync that goes on from another never
+shows less than it brought. `files` counts the files tried since the scope sync started, and of the total the ones a
+running fill queued from the store and has not tried: a fill that stops takes those out, and a file that answered 404
+before counts nothing when asked again. `syncedBefore` marks a store some sync ended on before this run: until one did,
+the first sync reads the network for the device, saved copy or not.
+`reader` says who reads (`this` tab, another `tab`, `none` while the lock passes), `storage` what a limit keeps.
+Missing: a homeserver the last scope sync could not read (`failedHomeservers`), a user it could not resolve
+(`unresolvedUsers`, with `missing` naming each and why, and the users whose homeserver holds none of what an earlier
+one served; `retry` reads them again), a homeserver whose files the last fill
+could not get (`bodiesFailing`), a last scope sync that threw (`syncFailed`) or reached no homeserver and no resolver
+(`networkUnreachable`). `whenSynced` resolves once the first scope sync and its fill were tried. An answer's `complete` is
+true only with no work ahead and nothing missing, staying false for good while a homeserver never answers or a key has
+no packet. The saved copy's `lastSavedAt` is the device's, kept in the store. The reading tab's report carries what it
+learned of each homeserver (`homeservers`); a tab keeps its own last 500 events (`log`), and shows the reading tab's
+requests, events, files and bytes per second over 5 min, the second under way included, with totals since that tab
+started and the requests out now (`activity`); `diagnostics` is all of it as JSON.
+
+## Public API
+
+`@/libs/indexer`:
+
+- `createIndexerRuntime({ transport, store, domain, now, schedule?, coordination?, options? })`: `IndexerRuntime`
+  with `start(seed | null)`, `stop`, `pause`, `resume`, `hold`, `refresh(users?)`, `retry(users)`, `ensureUser`,
+  `ensureLeaf(leaf, kind?, at?)`, `backfill(author, group, pages, { force? })`, `setExcluded`, `onChange`, `status`,
+  `onStatus`, `homeservers`, `missing`, `activity`, `log`, `onLog`, `diagnostics`; `indexState(status, { online })`
+  over a `ViewedStatus` (`outdated` once a tab of a newer protocol opened), `isReading`, `isFirstRead` (a first sync with no earlier one nor saved copy runs), `tagsMayGrow`
+  (or a fill is due).
+- `createIdbStore(name, options?)`, `createMemoryStore(options?)`: stores, given the domain's `groups` and `needsFile`;
+  `storeName(prefix, account)`: an account's store name, `storeNames(prefix, account)` every one it has had; `createBrowserCoordination(apis, name)`, `browserApis()`: tabs;
+  `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256, off unless passed.
+- Errors: `IndexerError` and `InvalidIndexInputError`, `HomeserverUnreachableError` and its `StorageRefusedError`,
+  `RateLimitedError`, `IndexerAbortedError`, `IndexerNotStartedError`, `IndexFileLockedError`, `IndexFileLockLostError`.
+- `deleteSavedIndex`: deletes the saved folder under the lock on `hot`. Types in `index.ts`. For tools: `createCrawler`,
+  `createSavedIndex`, `decodeIndexFile`, `folderOf`, `hotPath`, `STORE_GENERATION`, `TAB_PROTOCOL`, `INDEX_FILE_VERSION`.
+
+`@/libs/indexer/social`: `createSocialIndexer` (`SocialIndexer`: the runtime's calls except `ensureLeaf`, plus `view`,
+`request` for a nexus `/v1` request answered locally, rankings and post text search over the network included
+(`search.ts`), `ready`, `whenSynced`, `ensurePost`, `ensureProfile`, `ensureFile`, `stats`, `diagnostics`), the query
+errors `InvalidQueryError` and `UnavailableQueryError`, the feature table `CAPABILITIES` (`capabilityFor`; every
+unavailable error and every scoped answer names one of its ids), `SOCIAL_ACTIVITY`, `createSocialDomain`, `buildSocialView`,
+`postKnownAbsent` (a post proven gone), their types (`social/index.ts`), `SocialStats` with who one more hop adds.
+`@/libs/indexer/social/legacy`: `legacySocialTree` (pass as `legacyTree` to read the tree every account wrote
+before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
+
+## Options
+
+| option                                                        | default           | what it bounds                                                                         |
+| ------------------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------- |
+| `crawler.hops`                                                | 2                 | link distance from the seed still in scope                                             |
+| `crawler.maxUsers`                                            | 2000              | users in a scope, nearer hops first                                                    |
+| `crawler.windowDays`                                          | 30                | age of the oldest records a windowed group indexes before a backfill                   |
+| `crawler.windowMaxEntries`, `crawler.windowMaxPaths`          | 1000, 10000       | `render` records (history aside) and paths of one user a window read takes             |
+| `crawler.batchSize`, `crawler.pageLimit`                      | 50, 1000          | users and events per stream request (a homeserver takes no more)                       |
+| `crawler.sliceLimit`                                          | 100               | events per newest-first slice: a backfill step, a window commit                        |
+| `crawler.homeserverConcurrency`                               | 6                 | requests in flight per homeserver; raise it for HTTP/2                                 |
+| `crawler.excluded`                                            | none              | users the crawl skips; changed at runtime with `setExcluded`                           |
+| `crawler.storageLimitBytes`                                   | none              | bytes of entries the store keeps (Limit, above)                                        |
+| `savedIndex`, `sealer`                                        | false, none       | keep and load the saved index, sealed by `sealer`; needs a store with meta values      |
+| `saveMinIntervalMs`, `loadWaitMs`                             | 60 s, 3 s         | least time between saves after scope syncs; longest a first sync waits for `hot`       |
+| `verifyView`                                                  | false             | social indexer, for tests: rebuild the view after each update and fail on a difference |
+| `visitLimits`                                                 | user 50, leaf 500 | visits kept per kind, all tabs together; past one the least recently asked ends        |
+| `maxVisitedUsers`, `maxLoosePosts`, `maxProfiles`, `maxFiles` | 50, 500, 500, 500 | social indexer: its `visitLimits` for users, posts, profiles and files                 |
+
+Options are fixed for a runtime; a change is a new runtime on the same store: more hops or days are read at its first
+sync, members past fewer hops leave at its end, and fewer days keep what is stored until the limit needs room.
+
+Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a user looked up again after 6 h, 8 lookups at once, a
+refused one retried 3 times (8 s apart at most), a finished `ensure*` reused for 5 min, a visit unasked for a day ended,
+changes reported at most every 250 ms (a fill's once it ends, a `hot` load's at once where loaded), the social
+indexer's status at most every 250 ms (at once as it starts to answer and as it stops), the report to other tabs every 1 s, a backfill at most every 30 s unless forced, its restore check reused for 30 s.
+
+## Saved index
+
+The index also lives in a folder of the user's own storage, `<transport index root>/6/g<tag>/`, the tag the first five
+hex digits of the SHA-256 of the domain's sorted group ids, so a deploy reading other groups keeps its own folder:
+
+- `hot`, shared: every member with hop and homeserver, each homeserver's epoch and mark, the pack directory and the
+  folded delta generations; the whole index while it fits in 1 MB, else the seed's own scopes, the activity of hops 0
+  and 1 back to the time of their 100th newest dated record (halved down to 20 while over the bound) and the graphs of
+  hop 1 while they fit.
+- `p/<S>/<b>`, shared: every run of the members whose key hashes (FNV-1a) to bucket `b` of `S`. `S` starts at 4,
+  doubles past a 512 KB mean pack, halves under 128 KB, and drops to none under half of `hot`'s bound.
+- `d/<writer>`, one per device: what changed in its store since its changes were last folded.
+
+Files are gzipped positional JSON (`indexFile.ts`, format version 6), records with their data and hash, each payload
+checked by the domain's `reviveData`. A change in what a build verifies or guarantees before it stores is a format
+change, and so a new folder; a folder of another version is never read, written or deleted. A load lists and reads the
+deltas beside `hot` and applies `hot` alone as soon as it lands, so the first screen waits for neither; the deltas apply
+once they land, then the packs are fetched four at a time; a save waits for both. Planning a load (`savedIndex.plan.ts`)
+is pure: from the store's view, the files' marks and the verdicts, per homeserver, which runs apply and whether the
+store's own log goes; runs apply under the store's own epoch, and only the runs and member rows of the store's members,
+of the files' own members on a store that has none yet; of a full group only a run from the stream start or one joining
+what is stored from there, the crawl reading the rest. Marks the store's log already holds need no verdict: its own, one
+below it whose event the store holds, and for a homeserver never read, the mark the files give when they give one; when
+they give several, each is verified. A save writes the delta of what the writer's base lacks (`savedIndex.known.ts`),
+less a head grown with no event. A fold, when the delta passes 48 KB, its oldest change is a day old or the folder has
+no `hot`, takes the WebDAV lock on `hot` (30 s, refreshed every 10 s, as every lock a fold takes), takes in `hot`, the
+packs of unfolded deltas' graphs (all listed without `hot`), every other delta and the packs of a layout it replaces,
+writes each pack whose authors changed under its own lock (all of them after a reshard or without `hot`), then `hot`,
+naming folded only the deltas those files hold whole, then deletes the packs of the replaced layout and the folded
+deltas of writers silent for 30 days. A fold writes the store's members alone. A file is written only once its own
+parser reads it back. A pack the directory does not name stays: it holds nothing the named ones lack. A file the listing
+shows, or a `hot` the last load found, that reads 404 stops the fold, and a delta's generation is stored before the
+delta is written. A fold that cannot finish writes the delta instead and never overwrites a file it cannot read. Over
+the 200 MB budget each pack is trimmed to its share, data first, then windowed history, farthest hop first; the graph is
+never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's operator can read them and plant runs.
+
+## What it needs from a homeserver
+
+- From the lookup, the homeserver a user's PKARR packet names and when it was signed; `null` only for a proven miss.
+- The event stream per user list: forward and reverse, `limit` up to 1000, at most 50 users, path prefixes, and each
+  event's cursor, author, kind, path and content hash for a PUT (BLAKE3, base64, which the social domain checks).
+- Public file reads addressed to the homeserver itself (the app uses path-addressed storage, a simple GET), and the
+  user's own storage for the saved index: list, read, write, delete, and WebDAV `LOCK`/`UNLOCK` (423 while held, 412
+  for a write whose lock expired, 405 without locks, then folds run unlocked).
+- A log that only grows: no event deleted, a later write of a path adds an event.
+
+## Known limits
+
+- The window start rests on dates: on a homeserver where nobody read has a record dated inside the window above a fresh
+  burst of backdated writes (a move, an import) and nothing dated is known below it, the burst reads as old log and the
+  windows of those people stop above it until a dated write below it is read. A date ahead of its write by less than
+  its age (a clock once far ahead) makes the window read down to it. Only an event time from the homeserver ends both.
+- A record of an author read through one tree stays listed without its file in the store, unfetched, while their other
+  tree is the one read.
+- Tags carry no target, so the fill cannot fetch the tags of the posts on screen first.
+
+- A rebuild that writes the same author, kind, path and content at the mark's cursor passes the restore check.
+- A restore during an operation that passed its check commits under that check until the next one; one that leaves the
+  mark's author no event reads as unanswered until that author writes again.
+- An answer with no event cannot tell a complete stream from one cut short, so it proves nothing: a batch of users with
+  no event in a group commits nothing, and each scope sync reads it again.
+- A page cut short reads as the end of a stream: a graph read again from the start after a restore can drop members
+  until the next scope sync reads on.
+- After a restore, members reached only through its users leave until it is read.
+- A user with no stored homeserver whose lookup misses or fails links to no one and is asked again at the next
+  operation, for good when the key publishes no packet. One with a stored homeserver keeps it.
+- A packet is as fresh as the relays serve it: until a newer one reaches them, a user who moved is read where they
+  left, and a first lookup that gets a stale packet takes it. While a relay refuses, the others' newest packet wins.
+- A pack's or `hot`'s runs under a mark no check proves stay out, and a fold writes the folder without them. A delta a
+  fold left a run of out stays unfolded: its writer sends it again, a gone writer's for good.
+- A `render` file that can never be its record is fetched once more by the fill before it leaves the list.
+- A store that first reads a user after they moved to a homeserver that holds none of their records knows nothing of
+  the one before: it serves them as an account with no records, a new device of the account's own included, and names
+  nobody missing. Only a newer packet or a write there tells it otherwise.
+- What a user's old homeserver served stays as it was while the new one serves none of their records: a write they made
+  there since, as through a session the move left behind, is not read.
+- A member who leaves is forgotten and, back after a move to a homeserver that failed, is read again from the start.
+- Answers can say complete before the deltas and packs apply; what only they carry, as backfilled history, lands after.
+- A follow only another device's saved file holds stays out of this device's loads and folds until a sync reads it.
+- A scope a crawl commits between an eviction's read of the store and its commit stays until the next eviction.
+- Between scope syncs, saved files a load or fold takes in can bring back what the limit cut; the next sync cuts it.
+- A sync that goes on after a long break, as a tab closed halfway and opened the next day, counts as current whom it read
+  before the break; the sync after it reads them again.
+- A read under way moves the share as it goes back; a sync that goes on from it counts that user from zero until its own
+  read gets as far, so its bar can start a sliver below the stopped one's.
+- A tab says it waits for the lock in a message: one closed without a word still counts as waiting, and a reader that
+  goes to the background then stops its sync for nobody, as it would for a tab that waits.
+
+## Design notes
+
+- **Status is a record kept, not computed on demand.** The runtime keeps the status it last made and makes it again only
+  after an event that changed what it reports; every count in it is an integer the events keep (files queued and tried,
+  people read per step), so a read costs the same whatever the members or files. A view rebuild reads it once.
+- **A seam for a worker.** Callers already ask the index asynchronously (`request`, `ensure*`, `backfill`), hear changes
+  and status as plain, cloneable records (`statusJson`, `SocialChange`), and get no mutable object of the index's. To
+  move the index into a Web Worker: the transport's SDK session must live in the worker (the SDK's client and its
+  cookies there, or the page forwarding each request it signs), `view()` would become a question answered by message,
+  as every query already is, and each answer and status pays a structured clone (a Home page of 30 posts is a few KB;
+  a full status a few KB more). IndexedDB, timers and `scheduler.yield` all exist in a worker; the notifications run on
+  a timer for that reason.

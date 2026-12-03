@@ -2,6 +2,7 @@ import { FileApplication } from '@/application/file/file';
 import type {
   TCacheStreamParams,
   TFetchMissingUsersParams,
+  TFetchOriginalPostsParams,
   TFetchStreamParams,
   TGetOrFetchStreamHeadParams,
   TMissingPostsParams,
@@ -554,14 +555,13 @@ export class PostStreamApplication {
       },
     });
 
-    // Fetch original posts for any reposts served from cache
-    // (handles case where repost is cached but original was evicted)
+    // Originals of reposts served from cache, one of them possibly evicted since
     try {
       const relationships = await LocalPostService.readRelationshipsByIds(posts);
       const repostedUris = relationships
         .filter((rel): rel is PostRelationshipsModelSchema => rel !== undefined && rel.reposted !== null)
         .map((rel) => rel.reposted as string);
-      await this.fetchOriginalPostsByUris({ repostedUris, viewerId, isCurrent });
+      this.startOriginalPostsLoad({ repostedUris, viewerId, isCurrent });
     } catch (error) {
       Logger.warn('Failed to fetch missing repost content', { postIds: posts, error });
     }
@@ -576,6 +576,34 @@ export class PostStreamApplication {
       lastRawPostId: lastReturnedPostId,
       rawScannedCount,
     };
+  }
+
+  /**
+   * The stream's newest posts as its source holds them now, details in place, filtered as a page is: what a mounted feed
+   * reads to take in posts that landed after it loaded. Nothing is cached: the feed's own row and cursors stay as they
+   * are.
+   */
+  static async readStreamTop({
+    streamId,
+    limit,
+    viewerId,
+    isCurrent,
+  }: Pick<TFetchStreamParams, 'streamId' | 'limit' | 'viewerId' | 'isCurrent'>): Promise<string[]> {
+    const { params, invokeEndpoint, extraParams } = createPostStreamParams({
+      streamId,
+      streamTail: NOT_FOUND_CACHED_STREAM,
+      limit,
+      streamHead: SKIP_FETCH_NEW_POSTS,
+      viewerId,
+    });
+    const { post_keys: keys } = await NexusPostStreamService.fetch({ invokeEndpoint, params, extraParams });
+    if (isCurrent && !isCurrent()) return [];
+    const missing = await this.getNotPersistedPostsInCache(keys);
+    if (missing.length > 0) await this.fetchMissingPostsFromNexus({ cacheMissPostIds: missing, viewerId, isCurrent });
+    const muted = isAuthorStreamSkippingMuteFilter(streamId)
+      ? new Set<Pubky>()
+      : new Set((await LocalStreamUsersService.findById(UserStreamTypes.MUTED))?.stream ?? []);
+    return await this.filterStreamPosts({ streamId, postIds: MuteFilter.filterPosts(keys, muted) });
   }
 
   static async fetchStreamSlice(params: TFetchStreamParams): Promise<TPostStreamChunkResponse> {
@@ -745,12 +773,11 @@ export class PostStreamApplication {
       });
       // Persist the missing authors of the posts
       await this.fetchMissingPostAuthors({ posts: postBatch, viewerId, isCurrent });
-      // Fetch original posts for any reposts (to display embedded repost content)
       const repostedUris = postBatch
         .map((post) => post.relationships.reposted)
         .filter((uri): uri is string => uri !== null);
-      await this.fetchOriginalPostsByUris({ repostedUris, viewerId, isCurrent });
-      // Authors and repost originals stop early on a session change too.
+      this.startOriginalPostsLoad({ repostedUris, viewerId, isCurrent });
+      // Authors stop early on a session change too.
       return !isCurrent || isCurrent();
     } catch (error) {
       if (throwOnFailure) {
@@ -792,16 +819,7 @@ export class PostStreamApplication {
    * @param repostedUris - Array of pubky URIs pointing to original posts
    * @param viewerId - ID of the viewer
    */
-  static async fetchOriginalPostsByUris({
-    repostedUris,
-    viewerId,
-    isCurrent,
-  }: {
-    isCurrent?: () => boolean;
-    repostedUris: string[];
-    /** Optional viewer ID for relationship data. Null/undefined for unauthenticated views. */
-    viewerId?: Pubky | null;
-  }) {
+  static async fetchOriginalPostsByUris({ repostedUris, viewerId, isCurrent }: TFetchOriginalPostsParams) {
     if (repostedUris.length === 0) return;
 
     // Convert URIs to composite IDs and deduplicate
@@ -850,6 +868,17 @@ export class PostStreamApplication {
     } catch (error) {
       Logger.warn('Failed to fetch original posts for reposts', { missingOriginalPostIds, error });
     }
+  }
+
+  /**
+   * Starts loading the originals of these reposts and returns at once: a page waits for its own posts, not for the
+   * posts they embed. The card showing an original reads it itself, joining this load, and shows its loading state
+   * until the source answers for it.
+   */
+  private static startOriginalPostsLoad(params: TFetchOriginalPostsParams): void {
+    void this.fetchOriginalPostsByUris(params).catch((error: unknown) => {
+      Logger.warn('Failed to fetch original posts for reposts', { repostedUris: params.repostedUris, error });
+    });
   }
 
   /**

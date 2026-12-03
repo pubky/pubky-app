@@ -1,8 +1,12 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { UsersRound } from 'lucide-react';
 import { APP_ROUTES, getUserProfileUrl } from '@/app/routes';
+import { useCapability } from '@/hooks/useCapability/useCapability';
+import { useFollowingCount } from '@/hooks/useFollowingCount/useFollowingCount';
+import { useLocalIndexFirstRead, useLocalIndexOwnMissing } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useUserStream } from '@/hooks/useUserStream/useUserStream';
 import {
@@ -16,6 +20,7 @@ import { UserStreamTypes } from '@/models/stream/user/userStream.types';
 import { SidebarSection } from '@/molecules/SidebarSection/SidebarSection';
 import { CompactUserListItemSkeleton } from '@/organisms/CompactUserListItemSkeleton/CompactUserListItemSkeleton';
 import { UserListItem } from '@/organisms/UserListItem/UserListItem';
+import { suggestionsEmptyLine } from '@/services/indexer/capabilities.copy';
 import { useAuthStore } from '@/stores/auth/auth.store';
 
 /**
@@ -35,7 +40,11 @@ export function WhoToFollowSidebar() {
   const { preservedFollowedUserIds, handleFollowClick, isUserLoading } = useWhoToFollowFollowPreservation({
     resetKey: pathname,
   });
-  const { users, isLoading: isStreamLoading } = useUserStream({
+  const {
+    users,
+    isLoading: isStreamLoading,
+    refetch,
+  } = useUserStream({
     streamId: isAuthenticated ? UserStreamTypes.RECOMMENDED : UserStreamTypes.MOST_FOLLOWED,
     limit: WHO_TO_FOLLOW_USER_LIMIT,
     bufferSize: WHO_TO_FOLLOW_BUFFER_SIZE,
@@ -45,6 +54,19 @@ export function WhoToFollowSidebar() {
     preserveFollowedUserIds: preservedFollowedUserIds,
   });
   const visibleUsers = isAuthenticated ? users : users.slice(0, WHO_TO_FOLLOW_USER_LIMIT);
+  const rankings = useCapability('rankings');
+  const { followingCount } = useFollowingCount();
+  const firstRead = useLocalIndexFirstRead();
+  const ownMissing = useLocalIndexOwnMissing();
+  // Suggestions come from the follows a first read brings: the list, which stays mounted, reads them once it ends
+  const firstReadRef = useRef(firstRead);
+  useEffect(() => {
+    const wasFirstRead = firstReadRef.current;
+    firstReadRef.current = firstRead;
+    if (wasFirstRead && !firstRead) void refetch();
+  }, [firstRead, refetch]);
+  // A visitor's local index has no network to rank, and no Nexus answers for it
+  if (rankings?.class === 'unavailable') return null;
 
   const handleUserClick = (pubky: Pubky) => {
     router.push(getUserProfileUrl(pubky, currentUserPubky));
@@ -56,6 +78,7 @@ export function WhoToFollowSidebar() {
   return (
     <SidebarSection
       title={'Who to follow'}
+      hint={rankings?.tag}
       footerIcon={UsersRound}
       footerText={'See all'}
       onFooterClick={handleSeeAll}
@@ -63,21 +86,27 @@ export function WhoToFollowSidebar() {
       footerDataCy="who-to-follow-see-all"
       data-testid="who-to-follow"
     >
-      {isStreamLoading
-        ? Array.from({
-            length: WHO_TO_FOLLOW_USER_LIMIT,
-          }).map((_, index) => <CompactUserListItemSkeleton key={`who-to-follow-skeleton-${index}`} />)
-        : visibleUsers.map((user) => (
-            <UserListItem
-              key={user.id}
-              user={user}
-              variant="compact"
-              isLoading={isUserLoading(user.id)}
-              isStatusLoading={isStreamLoading}
-              onUserClick={handleUserClick}
-              onFollowClick={handleFollowClick}
-            />
-          ))}
+      {isStreamLoading ? (
+        Array.from({
+          length: WHO_TO_FOLLOW_USER_LIMIT,
+        }).map((_, index) => <CompactUserListItemSkeleton key={`who-to-follow-skeleton-${index}`} />)
+      ) : visibleUsers.length === 0 && rankings?.tag ? (
+        <p className="text-sm text-muted-foreground" data-testid="who-to-follow-empty-local">
+          {suggestionsEmptyLine({ following: followingCount, firstRead, ownMissing })}
+        </p>
+      ) : (
+        visibleUsers.map((user) => (
+          <UserListItem
+            key={user.id}
+            user={user}
+            variant="compact"
+            isLoading={isUserLoading(user.id)}
+            isStatusLoading={isStreamLoading}
+            onUserClick={handleUserClick}
+            onFollowClick={handleFollowClick}
+          />
+        ))
+      )}
     </SidebarSection>
   );
 }

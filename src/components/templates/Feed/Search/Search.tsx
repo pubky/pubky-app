@@ -5,9 +5,11 @@ import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
 import { Typography } from '@/atoms/Typography/Typography';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
+import { useCapability } from '@/hooks/useCapability/useCapability';
 import { useFeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFeedLayoutResolution';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import { useSearchCriteria } from '@/hooks/useSearchCriteria/useSearchCriteria';
+import { CapabilityNote } from '@/molecules/CapabilityNote/CapabilityNote';
 import { SearchEmptyState } from '@/molecules/SearchEmptyState/SearchEmptyState';
 import { SearchCollections } from '@/organisms/Collections/SearchCollections/SearchCollections';
 import { SearchContentTags } from '@/organisms/SearchContentTags/SearchContentTags';
@@ -51,6 +53,12 @@ export function Search() {
     </Container>
   );
 
+  // A visitor's feed says once, in its place, to sign in: the note over it would say it twice
+  const visitor = useCapability('feed.all')?.class === 'unavailable';
+  // Under a list's title, as every note sits
+  const listNote = (capability: 'search.posts' | 'search.tags', underTitle: boolean) =>
+    visitor ? null : <CapabilityNote capability={capability} className={underTitle ? '-mt-2' : undefined} />;
+
   const renderResults = (): ReactNode => {
     switch (criteria.mode) {
       case 'tags':
@@ -62,11 +70,15 @@ export function Search() {
               <Heading level={2} size="lg" className="font-light text-muted-foreground">
                 {'Posts'}
               </Heading>
+              {listNote('search.tags', true)}
               {feed}
             </Container>
           </Container>
         ) : (
-          feed
+          <Container overrideDefaults className="flex w-full flex-col gap-4">
+            {listNote('search.tags', false)}
+            {feed}
+          </Container>
         );
       case 'content':
         return (
@@ -76,6 +88,7 @@ export function Search() {
               <Heading level={2} size="lg" className="font-light text-muted-foreground">
                 {'Posts'}
               </Heading>
+              {listNote('search.posts', true)}
               {feed}
             </Container>
           </Container>
