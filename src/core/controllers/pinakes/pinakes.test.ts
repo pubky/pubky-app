@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PinakesApplication } from '@/application/pinakes/pinakes';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
 import groupFixture from '@/services/pinakes/fixtures/group.video.json';
+import relatedFixture from '@/services/pinakes/fixtures/search.related.json';
 import { PinakesController } from './pinakes';
 
 vi.mock('@/application/pinakes/pinakes', () => ({
   PinakesApplication: {
     fetchCardByUri: vi.fn(),
+    fetchRelated: vi.fn(),
     fetchGroup: vi.fn(),
     getCachedGroup: vi.fn(),
     resolveCard: vi.fn(),
@@ -29,6 +31,13 @@ describe('PinakesController', () => {
     vi.mocked(PinakesApplication.fetchCardByUri).mockResolvedValue(null);
 
     await expect(PinakesController.fetchCardByUri({ uri: 'https://example.com/x' })).resolves.toBeNull();
+  });
+
+  it('fetchRelated passes the ID and limit through', async () => {
+    vi.mocked(PinakesApplication.fetchRelated).mockResolvedValue(relatedFixture.items);
+
+    await expect(PinakesController.fetchRelated({ id: videoFixture.id, limit: 5 })).resolves.toBe(relatedFixture.items);
+    expect(PinakesApplication.fetchRelated).toHaveBeenCalledWith(videoFixture.id, 5);
   });
 
   it('fetchGroup passes the ID through', async () => {

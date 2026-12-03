@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getResourceRoute } from '@/app/routes';
 import type { EnrichedPostDetails } from '@/application/moderation/moderation.types';
 import { TooltipProvider } from '@/atoms/Tooltip/Tooltip';
@@ -17,6 +17,10 @@ import articleFixture from '@/services/pinakes/fixtures/by-uri.article.json';
 import bookFixture from '@/services/pinakes/fixtures/by-uri.book.json';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import { useSettingsStore } from '@/stores/settings/settings.store';
+import { defaultMediaPreferences } from '@/stores/settings/settings.types';
+
+beforeEach(() => useSettingsStore.setState({ media: defaultMediaPreferences }));
 
 /**
  * A post's external resource where the post is shown inside another surface: a quote in the feed, the
@@ -363,6 +367,11 @@ describe('PostLinkEmbeds - an external resource inside a post preview (integrati
     mocks.postTagIds = [];
     mocks.tags = SHORT_TAGS.slice(0, 2);
     mocks.addTag.mockResolvedValue({ success: true });
+    useSettingsStore.setState({ media: defaultMediaPreferences });
+  });
+
+  afterEach(() => {
+    useSettingsStore.setState({ media: defaultMediaPreferences });
   });
 
   describe('outer post → quoted post → external resource', () => {

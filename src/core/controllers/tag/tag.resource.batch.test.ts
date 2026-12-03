@@ -122,6 +122,10 @@ describe('a feed of 50 cards reading the tags on their other links', () => {
     expect(posts()).toHaveLength(1);
     expect(bodyOf(posts()[0]).uris).toHaveLength(2 * CARDS);
     expect(bodyOf(posts()[0]).viewer_id).toBe(VIEWER);
+    // Every other link was answered, and its answer is the one every card of that link shares.
+    for (const card of pairs) {
+      expect(TagController.getCachedResourceTags({ uri: card.others[0], viewerId: VIEWER })).toEqual([tag('album')]);
+    }
   });
 
   it('adds one request per viewport of cards mounted together, not one more for their other links', async () => {
@@ -183,5 +187,7 @@ describe('a feed of 50 cards reading the tags on their other links', () => {
     expect(fetchSpy.mock.calls.length).toBe(before);
     const askedByUri = gets().map(([url]) => new URL(String(url)).searchParams.get('uri'));
     expect(askedByUri.filter((uri) => uri?.includes('spotify'))).toEqual([]);
+    // No answer is made up for them: a card of such a link still reads it.
+    expect(TagController.getCachedResourceTags({ uri: poolUri(0), viewerId: VIEWER })).toBeUndefined();
   });
 });

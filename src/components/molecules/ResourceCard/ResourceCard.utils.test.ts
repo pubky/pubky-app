@@ -1,15 +1,22 @@
 import { describe, expect, it } from 'vitest';
+import bookFixture from '@/services/pinakes/fixtures/by-uri.book.json';
 import eventFixture from '@/services/pinakes/fixtures/by-uri.event.json';
+import missingFixture from '@/services/pinakes/fixtures/by-uri.missing.json';
 import natureArticleFixture from '@/services/pinakes/fixtures/by-uri.nature-article.json';
+import scholarlyArticleFixture from '@/services/pinakes/fixtures/by-uri.scholarly-article.json';
+import unreachableFixture from '@/services/pinakes/fixtures/by-uri.unreachable.json';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
+import relatedFixture from '@/services/pinakes/fixtures/search.related.json';
 import typeFacetFixture from '@/services/pinakes/fixtures/search.type-facet.json';
-import { PinakesStatus, type TPinakesTypeFacet } from '@/services/pinakes/pinakes.types';
+import { PinakesStatus, type TPinakesCard, type TPinakesTypeFacet } from '@/services/pinakes/pinakes.types';
 import { ResourceFamily } from './ResourceCard.types';
 import {
   formatResourceDates,
   formatResourcePoint,
   getAlsoOnIdentifier,
+  getAlsoOnLink,
   getAlsoOnName,
+  getAlsoOnNote,
   getDisplayLink,
   getEventStatusNote,
   getFaviconUrl,
@@ -18,6 +25,7 @@ import {
   getPubkyObjectApp,
   getResourceFamily,
   getResourceLinks,
+  getResourceListNote,
   getResourceStatus,
   getResourceTagsLabel,
   getResourceTarget,
@@ -499,12 +507,72 @@ describe('isCardSurfaceClick', () => {
   });
 });
 
+/** The lion's GBIF entry on its Wikipedia page: an identifier, with the web link people wrote for it. */
+const GBIF_LION = { uri: 'gbif:species/5219404', refs: ['https://www.gbif.org/species/5219404'], site: 'GBIF' };
+const GBIF_LION_PAGE = 'https://www.gbif.org/species/5219404';
+/** The book of `by-uri.book.json` as an entry: an ISBN Pinakes names no site for, written as its Open Library page too. */
+const ISBN_BOOK_PAGE = 'https://openlibrary.org/isbn/9780140328721';
+const ISBN_BOOK = {
+  id: bookFixture.id,
+  uri: bookFixture.uri,
+  site: bookFixture.site,
+  refs: [...bookFixture.refs, ISBN_BOOK_PAGE],
+};
+
+describe('getAlsoOnLink', () => {
+  it('is a web link’s own link, whatever people wrote for it', () => {
+    const tidal = { uri: 'https://tidal.com/track/1', refs: ['https://tidal.com/browse/track/1'] };
+    expect(getAlsoOnLink(tidal)).toBe(tidal.uri);
+    expect(getAlsoOnLink(videoFixture.also_on[0])).toBe(videoFixture.also_on[0].uri);
+  });
+
+  it('is the first web link people wrote for an identifier, as written', () => {
+    expect(bookFixture.uri).toBe('isbn:9780140328721');
+    expect(getAlsoOnLink(GBIF_LION)).toBe(GBIF_LION_PAGE);
+    // The ISBN's own spelling among its refs is no web link.
+    expect(getAlsoOnLink(ISBN_BOOK)).toBe(ISBN_BOOK_PAGE);
+  });
+
+  it.each([
+    ['doi:10.1038/nature12373', 'https://doi.org/10.1038/nature12373'],
+    ['lei:5493001KJTIIGC8Y1R12', 'https://search.gleif.org/#/record/5493001KJTIIGC8Y1R12'],
+    ['gtin:00012345600012', 'https://world.openfoodfacts.org/product/00012345600012'],
+    ['btc:tx/3d365ba65953e39c2ff64186022fe9ccf4ac0694888d9bf0c57a45de23e46fd5', 'https://mempool.space/tx/3d36'],
+  ])('reads any identifier root the same way: %s', (uri, page) => {
+    expect(getAlsoOnLink({ uri, refs: [uri, page, 'https://example.com/later'] })).toBe(page);
+  });
+
+  it('is the identifier itself when no web link was written for it', () => {
+    expect(getAlsoOnLink({ uri: GBIF_LION.uri })).toBe(GBIF_LION.uri);
+    expect(getAlsoOnLink({ uri: GBIF_LION.uri, refs: null })).toBe(GBIF_LION.uri);
+    expect(getAlsoOnLink({ uri: GBIF_LION.uri, refs: [] })).toBe(GBIF_LION.uri);
+    // Never a link the card would not open: another scheme, or one with credentials.
+    const refs = [GBIF_LION.uri, 'javascript:alert(1)', 'https://user:pw@www.gbif.org/species/5219404'];
+    expect(getAlsoOnLink({ uri: GBIF_LION.uri, refs })).toBe(GBIF_LION.uri);
+  });
+
+  it('keeps a Pubky object its own: the app has its page, or none', () => {
+    const post = 'pubky://o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo/pub/pubky.app/posts/0034A0X7NJ52G';
+    expect(getAlsoOnLink({ uri: post, refs: ['https://pubky.app/post/o1gg/0034A0X7NJ52G'] })).toBe(post);
+  });
+});
+
 describe('getAlsoOnName', () => {
   it('names an entry by its service, else its host, else the link as written', () => {
     expect(getAlsoOnName(videoFixture.also_on[0])).toBe('TIDAL');
     expect(getAlsoOnName({ uri: 'https://www.example.com/a', site: null })).toBe('example.com');
     expect(getAlsoOnName({ uri: 'https://www.netflix.com/title/1', site: ' ' })).toBe('netflix.com');
     expect(getAlsoOnName({ uri: 'isbn:9780140328721', site: '  ' })).toBe('9780140328721');
+  });
+
+  it('names an identifier by its service, else by the host of the web link written for it, never by its id', () => {
+    expect(getAlsoOnName(GBIF_LION)).toBe('GBIF');
+    expect(getAlsoOnName({ ...GBIF_LION, site: null })).toBe('gbif.org');
+    expect(ISBN_BOOK.site).toBeNull();
+    expect(getAlsoOnName(ISBN_BOOK)).toBe('openlibrary.org');
+    // The last fallback: no web link was written for it.
+    expect(getAlsoOnName({ ...GBIF_LION, site: null, refs: [] })).toBe('species/5219404');
+    expect(getAlsoOnName({ ...ISBN_BOOK, refs: bookFixture.refs })).toBe('9780140328721');
   });
 });
 
@@ -526,6 +594,108 @@ describe('getAlsoOnIdentifier', () => {
     expect(getAlsoOnIdentifier(natureArticleFixture.also_on[0])).toBe('10.1038/nature12373');
     expect(getAlsoOnIdentifier({ uri: 'isbn:9780140328721' })).toBeNull();
     expect(getAlsoOnIdentifier(videoFixture.also_on[0])).toBeNull();
+  });
+
+  it('gives none for an identifier a web link stands for: only the last fallback shows an id', () => {
+    expect(getAlsoOnIdentifier(GBIF_LION)).toBeNull();
+    expect(getAlsoOnIdentifier(ISBN_BOOK)).toBeNull();
+    expect(getAlsoOnIdentifier({ ...GBIF_LION, refs: [] })).toBe('species/5219404');
+  });
+});
+
+describe('getAlsoOnNote', () => {
+  it('says nothing for a tagged link', () => {
+    expect(getAlsoOnNote(videoFixture.also_on[0])).toBeNull();
+  });
+
+  it('marks a derived link with the source it was found through', () => {
+    expect(getAlsoOnNote(videoFixture.also_on[7])).toBe('Found via musicbrainz');
+    expect(getAlsoOnNote({ uri: 'https://example.com/a', derived: true })).toBe('Found automatically');
+  });
+
+  it('dates an archived copy by its capture, in UTC', () => {
+    const [archived] = unreachableFixture.also_on;
+    expect(plain(getAlsoOnNote(archived, 'en-US'))).toBe('Archived Dec 28, 2018 · found via wayback');
+    expect(getAlsoOnNote({ ...archived, at: '2018-12-28T23:59:59-05:00' }, 'en-US')).toMatch(/^Archived Dec 29, 2018/);
+    expect(getAlsoOnNote({ ...archived, at: null }, 'en-US')).toBe('Archived · found via wayback');
+  });
+
+  it('shows another qualifier as written', () => {
+    const submitted = scholarlyArticleFixture.also_on.find((entry) => entry.kind === 'submitted');
+    expect(submitted && getAlsoOnNote(submitted)).toMatch(/^Submitted · found via /);
+    expect(getAlsoOnNote({ uri: 'https://example.com/a', kind: 'work', derived: true, via: 'x' })).toBe(
+      'Work · found via x',
+    );
+  });
+
+  it('says how a match by metadata was found with its source, never as a qualifier shown on its own', () => {
+    const maybe = { uri: 'https://music.apple.com/song/1', derived: true, via: 'itunes_song', kind: ' Maybe ' };
+    expect(getAlsoOnNote(maybe)).toBe('Matched by title and length · found via itunes_song');
+    expect(getAlsoOnNote({ ...maybe, via: null })).toBe('Matched by title and length · found automatically');
+    expect(getAlsoOnNote(maybe, undefined, { withSource: false })).toBeNull();
+  });
+
+  it('writes the pdf qualifier as an acronym', () => {
+    const pdf = { uri: 'https://www.govinfo.gov/a.pdf', derived: true, via: 'federalregister', kind: 'pdf' };
+    expect(getAlsoOnNote(pdf)).toBe('PDF · found via federalregister');
+  });
+
+  it('gives the identifier of a non-web entry named by its service', () => {
+    const [doi] = natureArticleFixture.also_on;
+    expect(doi).toEqual({ id: expect.any(String), uri: 'doi:10.1038/nature12373', site: 'DOI' });
+    expect(getAlsoOnNote(doi)).toBe('10.1038/nature12373');
+    expect(getAlsoOnNote({ uri: 'osm:node/240109189', site: 'OSM', derived: true, via: 'wikidata' })).toBe(
+      'node/240109189 · Found via wikidata',
+    );
+  });
+
+  it('does not repeat an identifier that already names the entry', () => {
+    expect(getAlsoOnNote({ uri: 'isbn:9780140328721' })).toBeNull();
+    expect(getAlsoOnNote({ uri: 'isbn:9780140328721', site: ' ', derived: true, via: 'x' })).toBe('Found via x');
+  });
+
+  it('leaves the id out for an identifier a web link stands for, keeping its qualifiers', () => {
+    expect(getAlsoOnNote(GBIF_LION)).toBeNull();
+    expect(getAlsoOnNote(ISBN_BOOK)).toBeNull();
+    expect(getAlsoOnNote({ ...GBIF_LION, derived: true, via: 'wikidata' })).toBe('Found via wikidata');
+    expect(getAlsoOnNote({ ...GBIF_LION, refs: [] })).toBe('species/5219404');
+  });
+
+  it('leaves out the source a link was found through when asked, keeping its other qualifiers', () => {
+    const archived = {
+      uri: 'https://web.archive.org/web/2018/x',
+      kind: 'archived',
+      derived: true,
+      via: 'wayback',
+      at: null,
+    };
+    expect(getAlsoOnNote(videoFixture.also_on[7], undefined, { withSource: false })).toBeNull();
+    expect(getAlsoOnNote(archived, 'en-US', { withSource: false })).toBe('Archived');
+    expect(
+      getAlsoOnNote({ uri: 'doi:10.1038/x', site: 'DOI', derived: true, via: 'w' }, undefined, { withSource: false }),
+    ).toBe('10.1038/x');
+  });
+});
+
+describe('getResourceListNote', () => {
+  const [nature, , book, , place]: TPinakesCard[] = relatedFixture.items;
+
+  it('names the type and the site', () => {
+    expect(getResourceListNote(nature)).toBe('Paper · Nature');
+    expect(getResourceListNote(missingFixture)).toBe('Web page · Apple Music');
+  });
+
+  it('names the host of its web link when the card has no site', () => {
+    expect(getResourceListNote({ ...nature, site: null })).toBe('Paper · nature.com');
+    expect(getResourceListNote({ ...nature, site: ' ' })).toBe('Paper · nature.com');
+    expect(getResourceListNote({ ...nature, site: ' Nature ' })).toBe('Paper · Nature');
+  });
+
+  it('names the type alone without a site or web link, and is null without either', () => {
+    expect(book.uri).toBe('isbn:9781119473862');
+    expect(getResourceListNote(book)).toBe('Book');
+    expect(getResourceListNote(place)).toBe('Place');
+    expect(getResourceListNote({ uri: 'geo:0,0', type: null, type_path: [], site: null })).toBeNull();
   });
 });
 

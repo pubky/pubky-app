@@ -28,6 +28,8 @@ schema drift in a re-capture fails the typecheck.
 | `by-uri.unreachable.json`       | 200  | `/v1/resources/by-uri?uri=https%3A%2F%2Fwww.binance.com%2F`                                                                                         | `WebPage`, status `unreachable`             |
 | `by-uri.instagram-blocked.json` | 200  | `/v1/resources/by-uri?uri=https%3A%2F%2Fwww.instagram.com%2Fp%2FEXAMPLE0000%2F` (captured 2026-11-25)                                               | `SocialMediaPosting`, `facts.blocked`       |
 | `by-uri.not-found.json`         | 404  | `/v1/resources/by-uri?uri=https%3A%2F%2Fexample.com%2Fpinakes-does-not-know-this-link-1104`                                                         | unknown link: `{"error": "link not known"}` |
+| `search.related.json`           | 200  | `/v1/search?related=0f3820de1c3532e8805674cc996978f9&limit=5`                                                                                       | 5 related cards of the video                |
+| `search.related.because.json`   | 200  | `/v1/search?related=<id>`                                                                                                                           | 2 related cards, each with `because`        |
 | `group.video.json`              | 200  | `/v1/groups/02fb8d65ac72842c9ddf06efdbcbf73b`                                                                                                       | group of 8 (`type` MusicRecording)          |
 | `search.type-facet.json`        | 200  | `/v1/search?facet=type&limit=1`                                                                                                                     | 68 card types with `type_path`              |
 
