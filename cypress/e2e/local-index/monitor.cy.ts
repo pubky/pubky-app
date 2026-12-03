@@ -649,7 +649,13 @@ describe('local index: the monitor and the Network page', () => {
       });
       setChromeHidden(true);
       cy.screenshot(`page-${name}-whole`, { capture: 'fullPage' });
+      // A section the reading tab updates changes height as it reports, and the shot of a section taller than the
+      // viewport is stitched from several captures: they are taken while nothing reads.
+      cy.get('#network-control-pause-switch').filter(':visible').click();
+      cy.get('#network-control-pause-switch').filter(':visible').should('have.attr', 'data-state', 'checked');
       SECTIONS.forEach((id) => cy.get(`#${id}`).screenshot(`page-${name}-${id}`));
+      cy.get('#network-control-pause-switch').filter(':visible').click();
+      cy.get('#network-control-pause-switch').filter(':visible').should('have.attr', 'data-state', 'unchecked');
       setChromeHidden(false);
     });
   });
