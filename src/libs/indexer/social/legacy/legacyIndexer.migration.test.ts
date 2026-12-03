@@ -6,8 +6,7 @@
 // follow of theirs once, through one tree, and every link to them from people who did not move still resolves.
 import { buildFollow, buildPost, buildTag, buildUri, buildUser } from 'pubky-social-specs';
 import { afterEach, describe, expect, it } from 'vitest';
-import { FakeNetwork } from '../../fakeNetwork';
-import { encodeJson } from '../../fakeNetwork';
+import { encodeJson, FakeNetwork } from '../../fakeNetwork';
 import { createMemoryStore } from '../../memoryStore';
 import { fakeTime } from '../../runtime.fixtures';
 import type { IndexerTransport } from '../../transport.types';
@@ -36,9 +35,9 @@ interface PostView {
 
 /**
  * Alice writes social v1 and follows bran and cleo; cleo follows dion. Cleo has only the older tree: a profile, a
- * follow, three posts, her own tag on the first, then a follow of alice. Bran, on v1, replied to her second post, reposted her third and
- * tagged it, each through the v1 spelling of her post, as the app writes any reference. `move()` writes what the move
- * writes.
+ * follow, three posts, her own tag on the first, then a follow of alice and a tag on alice's post, saying when. Bran,
+ * on v1, replied to her second post, reposted her third and tagged it, each through the v1 spelling of her post, as
+ * the app writes any reference. `move()` writes what the move writes.
  */
 function world({ minute = 0 } = {}) {
   const network = new FakeNetwork(blake3Hash).addHomeserver('hs1');
@@ -164,7 +163,7 @@ describe('a person who moves to social v1 while the viewer reads them', () => {
     expect((await postView(indexer, CLEO, posts.c0.id)).details.uri).toBe(buildUri(CLEO, 'post', posts.c0.id));
   });
 
-  it('dates her follows by when she wrote them first and her tags by when they say, not by when the move copied them', async () => {
+  it('dates her follows by their first write and her tags by their files, not by the move that copied them', async () => {
     const { time, indexerOf, move, taggedAtMs } = world();
     const indexer = indexerOf();
     indexer.start(ALICE);
