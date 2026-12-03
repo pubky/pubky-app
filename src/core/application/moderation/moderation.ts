@@ -32,11 +32,11 @@ export class ModerationApplication {
   }
 
   /**
-   * The viewer's reveal of a resource, kept also before its record was first written
-   * (`LocalModerationService.revealResource`).
+   * The viewer's reveal of a resource, kept also before its record was first written, and under the
+   * resource's own link (`LocalModerationService.revealResource`).
    */
-  static async revealResource(uri: string): Promise<void> {
-    return LocalModerationService.revealResource(uri);
+  static async revealResource(uri: string, own?: string | null): Promise<void> {
+    return LocalModerationService.revealResource(uri, own);
   }
 
   /**

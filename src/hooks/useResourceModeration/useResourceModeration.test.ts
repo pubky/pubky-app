@@ -289,6 +289,145 @@ describe('useResourceModeration', () => {
     });
   });
 
+  describe('a reveal on another link of the resource', () => {
+    /** A share link of the resource, as a post wrote it: its card reads the card's own link (`URI`) along. */
+    const WRITTEN = 'https://commons.wikimedia.org/wiki/File:Calendar.jpg?uselang=en';
+    const revealed = (id: string) => ModerationModel.table.get(id).then((stored) => stored?.is_blurred === false);
+    /** Lets the live queries and the writes they start settle. */
+    const settle = async () => {
+      for (let round = 0; round < 10; round += 1) await act(async () => {});
+    };
+
+    it('shows on the resource page, which reads the card’s own link and does not know the written one', async () => {
+      const card = renderHook(() => useResourceModeration(WRITTEN, MODERATED, { spellings: [URI, ALIAS], own: URI }));
+      await waitFor(async () => expect(await ModerationModel.table.get(WRITTEN)).toBeTruthy());
+
+      act(() => card.result.current.reveal());
+      await waitFor(async () => expect(await revealed(WRITTEN)).toBe(true));
+      card.unmount();
+
+      // The card's title opens the page of the card's own link.
+      const page = renderHook(() => useResourceModeration(URI, MODERATED, { spellingsByUri: true }));
+      await waitFor(() => expect(page.result.current.status).toBe('clear'));
+      await act(async () => {});
+      expect(page.result.current.status).toBe('clear');
+      // Kept under the written link and the card's own, under no other link read along.
+      expect(await ModerationModel.table.get(ALIAS)).toBeUndefined();
+      expect(await ModerationModel.table.count()).toBe(2);
+    });
+
+    it('shows on a post’s card a reveal made on the page of the card’s own link', async () => {
+      const page = renderHook(() => useResourceModeration(URI, MODERATED, { spellingsByUri: true }));
+      const card = renderHook(() => useResourceModeration(WRITTEN, MODERATED, { spellings: [URI], own: URI }));
+      await waitFor(async () => expect(await ModerationModel.table.get(WRITTEN)).toBeTruthy());
+      await waitFor(() => expect(card.result.current.status).toBe('blurred'));
+
+      act(() => page.result.current.reveal());
+
+      // Followed reactively, and kept on the card's link for the cards that read that link alone.
+      await waitFor(() => expect(card.result.current.status).toBe('clear'));
+      await waitFor(async () => expect(await revealed(WRITTEN)).toBe(true));
+      const textLink = renderHook(() => useResourceModeration(WRITTEN, read([tag('art', ['someone'])])));
+      await waitFor(() => expect(textLink.result.current.status).toBe('clear'));
+    });
+
+    it('shows on the resource page a reveal made before the card, and so its own link, was read', async () => {
+      // The link's own preview shows first: the card's own link is not known yet.
+      const card = renderHook(
+        ({ own }: { own: string | null }) => useResourceModeration(WRITTEN, MODERATED, { spellings: [URI], own }),
+        { initialProps: { own: null as string | null } },
+      );
+      await waitFor(() => expect(card.result.current.status).toBe('blurred'));
+      act(() => card.result.current.reveal());
+      await waitFor(async () => expect(await revealed(WRITTEN)).toBe(true));
+      expect(await ModerationModel.table.get(URI)).toBeUndefined();
+
+      // The card arrives: the reveal is kept under its own link too.
+      card.rerender({ own: URI });
+      await waitFor(async () => expect(await revealed(URI)).toBe(true));
+      expect(card.result.current.status).toBe('clear');
+      card.unmount();
+
+      const page = renderHook(() => useResourceModeration(URI, MODERATED, { spellingsByUri: true }));
+      await waitFor(() => expect(page.result.current.status).toBe('clear'));
+    });
+
+    it('stays blurred for a reveal of another resource', async () => {
+      await ModerationModel.upsert({ id: ALIAS, type: ModerationType.RESOURCE, is_blurred: false, created_at: 1 });
+      const { result } = renderHook(() => useResourceModeration(WRITTEN, MODERATED, { spellings: [URI], own: URI }));
+      await waitFor(async () => expect(await ModerationModel.table.get(WRITTEN)).toBeTruthy());
+      await act(async () => {});
+      expect(result.current.status).toBe('blurred');
+    });
+
+    it('stays blurred for a reveal of another resource whose card only shares a spelling', async () => {
+      // Two links the moderator labelled, each with its own card; both cards list `ALIAS` among their links.
+      const OTHER = 'https://example.org/calendar';
+      const OTHER_OWN = 'https://example.org/calendar/full';
+      const first = renderHook(() => useResourceModeration(WRITTEN, MODERATED, { spellings: [URI, ALIAS], own: URI }));
+      const second = renderHook(() =>
+        useResourceModeration(OTHER, MODERATED, { spellings: [OTHER_OWN, ALIAS], own: OTHER_OWN }),
+      );
+      await waitFor(() => expect(first.result.current.status).toBe('blurred'));
+      await waitFor(async () => expect(await ModerationModel.table.get(OTHER)).toBeTruthy());
+
+      act(() => first.result.current.reveal());
+      await waitFor(async () => expect(await revealed(URI)).toBe(true));
+      await settle();
+
+      expect(first.result.current.status).toBe('clear');
+      expect(second.result.current.status).toBe('blurred');
+      expect(await ModerationModel.table.get(OTHER)).toMatchObject({ is_blurred: true });
+      expect(await ModerationModel.table.get(ALIAS)).toBeUndefined();
+    });
+
+    it('forgets the reveal kept under the own link with the record once the label is gone', async () => {
+      let tags = MODERATED;
+      const card = renderHook(() => useResourceModeration(WRITTEN, tags, { spellings: [URI], own: URI }));
+      await waitFor(() => expect(card.result.current.status).toBe('blurred'));
+      act(() => card.result.current.reveal());
+      await waitFor(async () => expect(await revealed(URI)).toBe(true));
+
+      // The moderator removed the tag: the card's read, which found it, says so.
+      tags = read([tag('art', ['someone'])]);
+      card.rerender();
+      await waitFor(async () => expect(await ModerationModel.table.count()).toBe(0));
+      card.unmount();
+
+      // Tagged again later: blurred again, not revealed through a record left under the own link.
+      const again = renderHook(() => useResourceModeration(WRITTEN, MODERATED, { spellings: [URI], own: URI }));
+      await waitFor(() => expect(again.result.current.status).toBe('blurred'));
+      await settle();
+      expect(again.result.current.status).toBe('blurred');
+    });
+
+    it('keeps the own link’s record of a wider read (the page’s, by link) when the card’s read lacks the label', async () => {
+      const pageScope = toModerationResourceScope(URI, [], true);
+      await ModerationModel.upsert({
+        id: URI,
+        type: ModerationType.RESOURCE,
+        is_blurred: false,
+        created_at: 1,
+        scope: pageScope,
+      });
+      await ModerationModel.upsert({
+        id: WRITTEN,
+        type: ModerationType.RESOURCE,
+        is_blurred: false,
+        created_at: 1,
+        scope: toModerationResourceScope(WRITTEN, [URI]),
+      });
+      const card = renderHook(() =>
+        useResourceModeration(WRITTEN, read([tag('art', ['someone'])]), { spellings: [URI], own: URI }),
+      );
+
+      await waitFor(async () => expect(await ModerationModel.table.get(WRITTEN)).toBeUndefined());
+      await settle();
+      expect(await ModerationModel.table.get(URI)).toMatchObject({ is_blurred: false, scope: pageScope });
+      expect(card.result.current.status).toBe('clear');
+    });
+  });
+
   it('is clear for no URI', () => {
     const { result } = renderHook(() => useResourceModeration(null, LOADING));
     expect(result.current.status).toBe('clear');

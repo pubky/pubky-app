@@ -12,6 +12,8 @@ interface UseResourceLinkModerationOptions {
   isOnScreen?: boolean;
   /** As the resource page's footer: the spellings read on a Nexus without `by_ids` too. */
   spellingsByUri?: boolean;
+  /** The resource's own link (`getResourceOwnLink`): a reveal is shared through it (`useResourceModeration`). */
+  own?: string | null;
 }
 
 /**
@@ -23,7 +25,7 @@ interface UseResourceLinkModerationOptions {
  */
 export function useResourceLinkModeration(
   uri: string | null,
-  { spellings, isOnScreen = true, spellingsByUri = false }: UseResourceLinkModerationOptions = {},
+  { spellings, isOnScreen = true, spellingsByUri = false, own }: UseResourceLinkModerationOptions = {},
 ): UseResourceModerationResult {
   // Once read, the tags stay while the card scrolls out of view.
   const [hasBeenOnScreen, setHasBeenOnScreen] = useState(isOnScreen);
@@ -33,5 +35,5 @@ export function useResourceLinkModeration(
     spellingsByUri,
     ...(spellings ? { spellings } : {}),
   });
-  return useResourceModeration(uri, tags, { spellings, spellingsByUri });
+  return useResourceModeration(uri, tags, { spellings, spellingsByUri, own });
 }
