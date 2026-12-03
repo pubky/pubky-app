@@ -1,6 +1,7 @@
 'use client';
 
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { useLocale } from 'next-intl';
 import { pauseMedia, tellsWhenPlaying } from '@/libs/utils/mediaPlayback';
 import { getResourceStatus, playsInCard } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { getResourcePost, hasPostVideo, showsPostFromCard } from '@/molecules/ResourceCard/ResourcePost';

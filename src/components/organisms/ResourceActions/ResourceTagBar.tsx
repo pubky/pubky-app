@@ -31,16 +31,31 @@ import {
   type TTagPeople,
   type TTagPerson,
 } from './ResourceTagBar.utils';
+import type { TTagScope } from './ResourceTagScope';
 
 type TResourceTagBarTranslator = ReturnType<typeof useTranslations<'ResourceTagBar'>>;
 type TChipLabelKey = keyof typeof ResourceTagBarMessages;
+/** Where a chip's label is besides the link: on other services, on a series date's other scope, or both. */
+type TChipWhere = 'services' | TTagScope | 'dateAndServices' | 'allAndServices';
 /** A chip's name: when every person is counted, and when Nexus counts more than it lists ("at least"). */
-type TChipLabelKeys = readonly [exact: TChipLabelKey, atLeast: TChipLabelKey];
+type TChipLabelKeys = Readonly<Record<TChipWhere, readonly [exact: TChipLabelKey, atLeast: TChipLabelKey]>>;
 
 /** The name of a chip whose label only other links have: nobody here yet, a press adds it here. */
-const SECONDARY_CHIP_LABELS: TChipLabelKeys = ['zeroHereTotalOnOtherServices', 'zeroHereAtLeastTotalOnOtherServices'];
+const SECONDARY_CHIP_LABELS: TChipLabelKeys = {
+  services: ['zeroHereTotalOnOtherServices', 'zeroHereAtLeastTotalOnOtherServices'],
+  date: ['zeroHereTotalOnThisDate', 'zeroHereAtLeastTotalOnThisDate'],
+  all: ['zeroHereTotalOnAllDates', 'zeroHereAtLeastTotalOnAllDates'],
+  dateAndServices: ['zeroHereTotalOnThisDateAndOtherServices', 'zeroHereAtLeastTotalOnThisDateAndOtherServices'],
+  allAndServices: ['zeroHereTotalOnAllDatesAndOtherServices', 'zeroHereAtLeastTotalOnAllDatesAndOtherServices'],
+};
 /** The name of an own chip whose label other links have too: how many here and across them. */
-const OWN_CHIP_LABELS: TChipLabelKeys = ['countHereTotalAcrossServices', 'countHereAtLeastTotalAcrossServices'];
+const OWN_CHIP_LABELS: TChipLabelKeys = {
+  services: ['countHereTotalAcrossServices', 'countHereAtLeastTotalAcrossServices'],
+  date: ['countHereTotalWithThoseOnThisDate', 'countHereAtLeastTotalWithThoseOnThisDate'],
+  all: ['countHereTotalWithThoseOnAllDates', 'countHereAtLeastTotalWithThoseOnAllDates'],
+  dateAndServices: ['countHereTotalAcrossServicesAndOnThisDate', 'countHereAtLeastTotalAcrossServicesAndOnThisDate'],
+  allAndServices: ['countHereTotalAcrossServicesAndOnAllDates', 'countHereAtLeastTotalAcrossServicesAndOnAllDates'],
+};
 /** No taggers to look up: while collapsed, the post's tag list looks its chips' taggers up itself. */
 const NO_TAGS: TagWithAvatars[] = [];
 
