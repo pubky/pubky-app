@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { ResourceLocationProvider } from '@/molecules/ResourceMap/ResourceLocationContext';
 import eventFixture from '@/services/pinakes/fixtures/by-uri.event.json';
 import musicFixture from '@/services/pinakes/fixtures/by-uri.music-recording.json';
 import podcastFixture from '@/services/pinakes/fixtures/by-uri.podcast.json';
@@ -1820,6 +1821,28 @@ describe('useCardPlayer, a frame Pinakes names (`embed`)', () => {
       autoplay_param: null,
     },
   };
+
+  it('offers no map service’s frame for a place whose card draws its own map, and keeps it where none is drawn', () => {
+    const MAPPED = { ...PLACE, point: { lat: 46.0, lon: 8.95 } };
+    render(
+      <>
+        <Card card={MAPPED} testId="mapped" />
+        <ResourceLocationProvider variant="row">
+          <Card card={MAPPED} testId="row" />
+        </ResourceLocationProvider>
+        <Card card={PLACE} testId="unmapped" />
+      </>,
+    );
+
+    // The card's own map is the place's map: no Show on OpenStreetMap, no second map frame.
+    expect(within(screen.getByTestId('mapped-header')).queryByRole('button', { name: /OpenStreetMap/ })).toBeNull();
+    expect(within(screen.getByTestId('mapped-header')).queryByTestId('player-switch')).toBeNull();
+    // A row draws no map, nor does a place with no point: the card first, the frame one pick away.
+    expect(screen.getByTestId('row')).toHaveAttribute('data-card', 'true');
+    expect(within(screen.getByTestId('unmapped-header')).getByTestId('player-switch')).toHaveTextContent('Card');
+    expect(rowsOf(openSwitchOf('row'))).toEqual(['OpenStreetMap']);
+    expect(document.querySelector('iframe')).toBeNull();
+  });
 
   it('keeps a rich link’s card first: its frame in the switch, shown when picked', () => {
     render(
