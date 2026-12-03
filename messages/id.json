@@ -237,7 +237,8 @@
     "links": "Tautan",
     "files": "File",
     "locks": "Locks",
-    "content": "Konten"
+    "content": "Konten",
+    "externalResources": "Sumber daya eksternal"
   },
   "FilterLayout": {
     "columns": "Kolom",
@@ -557,7 +558,8 @@
     "noPostsMatchYourSearch": "Tidak ada postingan yang cocok dengan pencarian Anda",
     "trySearchingInAll": "Coba cari di Semua.",
     "tryDifferentSearchTermsOrFilters": "Coba kata kunci atau filter lain.",
-    "searchInAll": "Cari di Semua"
+    "searchInAll": "Cari di Semua",
+    "noExternalResourcesMatchYourSearch": "Tidak ada sumber daya eksternal yang cocok dengan pencarian Anda"
   },
   "SearchSuggestions": {
     "tags": "Tag",
@@ -775,7 +777,9 @@
     "unfollowed": "Anda berhenti mengikuti koleksi ini",
     "shared": "Anda telah membagikan koleksi ini",
     "deleted": "Koleksi Anda telah dihapus",
-    "deleteFailed": "Koleksi gagal dihapus. Coba lagi."
+    "deleteFailed": "Koleksi gagal dihapus. Coba lagi.",
+    "searchTheLinksInThisCollection": "Cari tautan dalam koleksi ini",
+    "searchItsLinks": "Cari tautannya"
   },
   "CollectionHeroBlurred": {
     "collectionTitlePlaceholder": "Contoh judul koleksi",
@@ -2067,7 +2071,8 @@
     "trendingPosts": "Postingan populer"
   },
   "Search": {
-    "posts": "Postingan"
+    "posts": "Postingan",
+    "externalResources": "Sumber daya eksternal"
   },
   "ShareTarget": {
     "shareToPubky": "Bagikan ke Pubky",
@@ -2374,7 +2379,8 @@
     "unfollowUsername": "Berhenti mengikuti {username}",
     "followUsername": "Ikuti {username}",
     "unmuteUsername": "Batal bisukan {username}",
-    "muteUsername": "Bisukan {username}"
+    "muteUsername": "Bisukan {username}",
+    "linksSharedByUsername": "Tautan yang dibagikan oleh {username}"
   },
   "useRemoveDeletedPost": {
     "postRemovedFromBookmarks": "Postingan dihapus dari markah",
@@ -2952,7 +2958,8 @@
   "SearchValidation": {
     "min": "Pencarian harus berisi minimal {limit, number} karakter",
     "max": "Pencarian dapat berisi maksimal {limit, number} karakter",
-    "terms": "Pencarian dapat berisi maksimal {limit, number} istilah"
+    "terms": "Pencarian dapat berisi maksimal {limit, number} istilah",
+    "credentialLink": "Pencarian tidak dapat berisi tautan dengan nama pengguna atau kata sandi"
   },
   "PostPreview": {
     "content": "Konten terkunci",
@@ -3260,7 +3267,9 @@
     "countHereAtLeastTotalAcrossServices": "{label}, {count, number} di sini, setidaknya {total, number} di semua layanan",
     "taggedHere": "Memberi tag di sini",
     "taggedHereAndOnServices": "Memberi tag di sini dan di {services}",
-    "taggedOnServices": "Memberi tag di {services}"
+    "taggedOnServices": "Memberi tag di {services}",
+    "labelSuggestedTagAddItHere": "{label}, tag yang disarankan, tambahkan di sini",
+    "suggestedTags": "Tag yang disarankan"
   },
   "ResourceDetails": {
     "externalResource": "Sumber daya eksternal",
@@ -3577,5 +3586,110 @@
     "save": "Simpan",
     "countLikes": "{count, number} suka",
     "verifiedAccount": "Akun terverifikasi"
+  },
+  "ResourceKinds": {
+    "music": "Musik",
+    "videosFilm": "Video dan film",
+    "podcasts": "Podcast",
+    "events": "Acara",
+    "places": "Tempat",
+    "books": "Buku",
+    "papersReports": "Makalah ilmiah dan laporan",
+    "articlesNews": "Artikel dan berita",
+    "softwareApps": "Perangkat lunak dan aplikasi",
+    "learning": "Pembelajaran",
+    "law": "Hukum",
+    "jobs": "Lowongan kerja",
+    "recipes": "Resep",
+    "products": "Produk"
+  },
+  "SearchResourceFilters": {
+    "relevance": "Relevansi",
+    "popular": "Populer",
+    "trending": "Sedang tren",
+    "recent": "Terkini",
+    "upcoming": "Mendatang",
+    "nearest": "Terdekat",
+    "last24Hours": "24 jam terakhir",
+    "last7Days": "7 hari terakhir",
+    "last30Days": "30 hari terakhir",
+    "onePerThing": "Satu per item",
+    "everyLink": "Setiap tautan",
+    "kind": "Jenis",
+    "type": "Tipe",
+    "allTypes": "Semua tipe",
+    "labelCountLinks": "{label}, {count, plural, other {# tautan}}",
+    "tags": "Tag",
+    "anyTag": "Tag mana pun",
+    "allTags": "Semua tag",
+    "rows": "Baris"
+  },
+  "SearchResourceKindFilters": {
+    "upcoming": "Mendatang",
+    "today": "Hari ini",
+    "thisWeekend": "Akhir pekan ini",
+    "thisWeek": "Minggu ini",
+    "thisMonth": "Bulan ini",
+    "past": "Sudah berlalu",
+    "dates": "Tanggal",
+    "any": "Apa saja",
+    "remote": "Jarak jauh",
+    "onSite": "Di lokasi",
+    "openOnly": "Hanya yang masih dibuka",
+    "includeClosed": "Sertakan yang sudah ditutup",
+    "withinKm": "Dalam {km} km",
+    "removeLabel": "Hapus {label}",
+    "sharedLocation": "Lokasi yang dibagikan ({lat}, {lon})",
+    "cityVenueAddress": "Kota, lokasi acara, alamat",
+    "findAPlace": "Cari tempat",
+    "placesCouldNotBeRead": "Tempat tidak dapat dimuat.",
+    "countPlacesFound": "{count, plural, other {# tempat ditemukan}}",
+    "placesFound": "Tempat yang ditemukan",
+    "noPlaceByThatName": "Tidak ada tempat dengan nama itu.",
+    "findingYourLocation": "Mencari lokasi Anda",
+    "yourLocationIsNotAvailable": "Lokasi Anda tidak tersedia.",
+    "where": "Di mana",
+    "anywhere": "Di mana saja",
+    "nearMe": "Di dekat saya",
+    "nearAPlace": "Di dekat suatu tempat",
+    "distance": "Jarak",
+    "service": "Layanan",
+    "anyService": "Layanan mana pun",
+    "loadingServiceName": "Memuat nama layanan, {index} dari {total}",
+    "nameCountLinks": "{name}, {count, plural, other {# tautan}}",
+    "namesOrLast": "{names} atau {last}",
+    "notAValidNames": "Bukan {names} yang valid.",
+    "identifier": "Pengenal",
+    "identifierNames": "Pengenal: {names}",
+    "lettersDigitsSpacesAndHyphensOnly": "Hanya huruf, angka, spasi, dan tanda hubung.",
+    "ingredients": "Bahan",
+    "addAnIngredient": "Tambahkan bahan",
+    "ingredientsMax": "{count, plural, other {Maksimal # bahan}}",
+    "ingredient": "Bahan",
+    "when": "Kapan",
+    "category": "Kategori",
+    "anyCategory": "Kategori mana pun",
+    "postings": "Lowongan"
+  },
+  "SearchResourceResults": {
+    "sharedByName": "Dibagikan oleh {name}",
+    "removeSharedByName": "Hapus filter: Dibagikan oleh {name}",
+    "inACollection": "Dalam koleksi",
+    "removeInACollection": "Hapus filter: Dalam koleksi",
+    "removeTag": "Hapus {tag}",
+    "yourNetworkIsLarge": "Jaringan Anda besar: hasil ini berasal dari sebagian jaringan Anda.",
+    "searchIsUnavailableRightNow": "Pencarian sedang tidak tersedia: menampilkan sumber daya yang terakhir diberi tag."
+  },
+  "SearchResources": {
+    "externalResources": "Sumber daya eksternal",
+    "showAll": "Tampilkan semua"
+  },
+  "useResourceSearch": {
+    "searchingExternalResourcesIsNotAvailable": "Pencarian sumber daya eksternal sedang tidak tersedia."
+  },
+  "ResourceTimelineFeed": {
+    "tryAgain": "Coba lagi",
+    "noExternalResourcesFound": "Sumber daya eksternal tidak ditemukan",
+    "externalResources": "Sumber daya eksternal"
   }
 }

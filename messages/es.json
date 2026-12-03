@@ -237,7 +237,8 @@
     "links": "Enlaces",
     "files": "Archivos",
     "locks": "Locks",
-    "content": "Contenido"
+    "content": "Contenido",
+    "externalResources": "Recursos externos"
   },
   "FilterLayout": {
     "columns": "Columnas",
@@ -557,7 +558,8 @@
     "noPostsMatchYourSearch": "No hay publicaciones que coincidan con tu búsqueda",
     "trySearchingInAll": "Prueba a buscar en Todos.",
     "tryDifferentSearchTermsOrFilters": "Prueba con diferentes términos de búsqueda o filtros.",
-    "searchInAll": "Buscar en Todos"
+    "searchInAll": "Buscar en Todos",
+    "noExternalResourcesMatchYourSearch": "No hay recursos externos que coincidan con tu búsqueda"
   },
   "SearchSuggestions": {
     "tags": "Etiquetas",
@@ -775,7 +777,9 @@
     "unfollowed": "Ya no sigues esta colección",
     "shared": "Has compartido esta colección",
     "deleted": "Tu colección se ha eliminado",
-    "deleteFailed": "No se pudo eliminar la colección. Inténtalo de nuevo."
+    "deleteFailed": "No se pudo eliminar la colección. Inténtalo de nuevo.",
+    "searchTheLinksInThisCollection": "Buscar en los enlaces de esta colección",
+    "searchItsLinks": "Buscar en sus enlaces"
   },
   "CollectionHeroBlurred": {
     "collectionTitlePlaceholder": "Marcador de título de colección",
@@ -2067,7 +2071,8 @@
     "trendingPosts": "Publicaciones en tendencia"
   },
   "Search": {
-    "posts": "Publicaciones"
+    "posts": "Publicaciones",
+    "externalResources": "Recursos externos"
   },
   "ShareTarget": {
     "shareToPubky": "Compartir en Pubky",
@@ -2374,7 +2379,8 @@
     "unfollowUsername": "Dejar de seguir a {username}",
     "followUsername": "Seguir a {username}",
     "unmuteUsername": "Dejar de silenciar a {username}",
-    "muteUsername": "Silenciar a {username}"
+    "muteUsername": "Silenciar a {username}",
+    "linksSharedByUsername": "Enlaces compartidos por {username}"
   },
   "useRemoveDeletedPost": {
     "postRemovedFromBookmarks": "Publicación eliminada de marcadores",
@@ -2952,7 +2958,8 @@
   "SearchValidation": {
     "min": "La búsqueda debe tener al menos {limit, number} caracteres",
     "max": "La búsqueda admite hasta {limit, number} caracteres",
-    "terms": "La búsqueda admite hasta {limit, number} términos"
+    "terms": "La búsqueda admite hasta {limit, number} términos",
+    "credentialLink": "La búsqueda no admite un enlace con nombre de usuario o contraseña"
   },
   "PostPreview": {
     "content": "Contenido bloqueado",
@@ -3260,7 +3267,9 @@
     "countHereAtLeastTotalAcrossServices": "{label}, {count, number} aquí, al menos {total, number} entre todos los servicios",
     "taggedHere": "Etiquetó aquí",
     "taggedHereAndOnServices": "Etiquetó aquí y en {services}",
-    "taggedOnServices": "Etiquetó en {services}"
+    "taggedOnServices": "Etiquetó en {services}",
+    "labelSuggestedTagAddItHere": "{label}, etiqueta sugerida, añadir aquí",
+    "suggestedTags": "Etiquetas sugeridas"
   },
   "ResourceDetails": {
     "externalResource": "Recurso externo",
@@ -3577,5 +3586,110 @@
     "save": "Guardar",
     "countLikes": "{count, plural, other {# me gusta}}",
     "verifiedAccount": "Cuenta verificada"
+  },
+  "ResourceKinds": {
+    "music": "Música",
+    "videosFilm": "Vídeos y cine",
+    "podcasts": "Podcasts",
+    "events": "Eventos",
+    "places": "Lugares",
+    "books": "Libros",
+    "papersReports": "Artículos científicos e informes",
+    "articlesNews": "Artículos y noticias",
+    "softwareApps": "Software y aplicaciones",
+    "learning": "Aprendizaje",
+    "law": "Legislación",
+    "jobs": "Empleos",
+    "recipes": "Recetas",
+    "products": "Productos"
+  },
+  "SearchResourceFilters": {
+    "relevance": "Relevancia",
+    "popular": "Populares",
+    "trending": "Tendencias",
+    "recent": "Reciente",
+    "upcoming": "Próximos",
+    "nearest": "Más cercanos",
+    "last24Hours": "Últimas 24 horas",
+    "last7Days": "Últimos 7 días",
+    "last30Days": "Últimos 30 días",
+    "onePerThing": "Una por elemento",
+    "everyLink": "Cada enlace",
+    "kind": "Tipo",
+    "type": "Subtipo",
+    "allTypes": "Todos los subtipos",
+    "labelCountLinks": "{label}, {count, plural, one {# enlace} other {# enlaces}}",
+    "tags": "Etiquetas",
+    "anyTag": "Cualquier etiqueta",
+    "allTags": "Todas las etiquetas",
+    "rows": "Filas"
+  },
+  "SearchResourceKindFilters": {
+    "upcoming": "Próximos",
+    "today": "Hoy",
+    "thisWeekend": "Este fin de semana",
+    "thisWeek": "Esta semana",
+    "thisMonth": "Este mes",
+    "past": "Pasados",
+    "dates": "Fechas",
+    "any": "Cualquiera",
+    "remote": "Remoto",
+    "onSite": "Presencial",
+    "openOnly": "Solo abiertas",
+    "includeClosed": "Incluir cerradas",
+    "withinKm": "A menos de {km} km",
+    "removeLabel": "Quitar {label}",
+    "sharedLocation": "Ubicación compartida ({lat}, {lon})",
+    "cityVenueAddress": "Ciudad, recinto, dirección",
+    "findAPlace": "Buscar un lugar",
+    "placesCouldNotBeRead": "No se pudieron cargar los lugares.",
+    "countPlacesFound": "{count, plural, one {# lugar encontrado} other {# lugares encontrados}}",
+    "placesFound": "Lugares encontrados",
+    "noPlaceByThatName": "Ningún lugar con ese nombre.",
+    "findingYourLocation": "Obteniendo tu ubicación",
+    "yourLocationIsNotAvailable": "Tu ubicación no está disponible.",
+    "where": "Dónde",
+    "anywhere": "En cualquier lugar",
+    "nearMe": "Cerca de mí",
+    "nearAPlace": "Cerca de un lugar",
+    "distance": "Distancia",
+    "service": "Servicio",
+    "anyService": "Cualquier servicio",
+    "loadingServiceName": "Cargando el nombre del servicio, {index} de {total}",
+    "nameCountLinks": "{name}, {count, plural, one {# enlace} other {# enlaces}}",
+    "namesOrLast": "{names} o {last}",
+    "notAValidNames": "No es un {names} válido.",
+    "identifier": "Identificador",
+    "identifierNames": "Identificador: {names}",
+    "lettersDigitsSpacesAndHyphensOnly": "Solo letras, dígitos, espacios y guiones.",
+    "ingredients": "Ingredientes",
+    "addAnIngredient": "Añadir un ingrediente",
+    "ingredientsMax": "{count, plural, one {Máximo # ingrediente} other {Máximo # ingredientes}}",
+    "ingredient": "Ingrediente",
+    "when": "Cuándo",
+    "category": "Categoría",
+    "anyCategory": "Cualquier categoría",
+    "postings": "Ofertas"
+  },
+  "SearchResourceResults": {
+    "sharedByName": "Compartido por {name}",
+    "removeSharedByName": "Quitar filtro: Compartido por {name}",
+    "inACollection": "En una colección",
+    "removeInACollection": "Quitar filtro: En una colección",
+    "removeTag": "Quitar {tag}",
+    "yourNetworkIsLarge": "Tu red es grande: estos resultados proceden de una parte de ella.",
+    "searchIsUnavailableRightNow": "La búsqueda no está disponible en este momento: se muestran los recursos etiquetados más recientemente."
+  },
+  "SearchResources": {
+    "externalResources": "Recursos externos",
+    "showAll": "Mostrar todo"
+  },
+  "useResourceSearch": {
+    "searchingExternalResourcesIsNotAvailable": "La búsqueda de recursos externos no está disponible en este momento."
+  },
+  "ResourceTimelineFeed": {
+    "tryAgain": "Volver a intentar",
+    "noExternalResourcesFound": "No se encontraron recursos externos",
+    "externalResources": "Recursos externos"
   }
 }

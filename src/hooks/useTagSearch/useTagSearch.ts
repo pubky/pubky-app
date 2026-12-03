@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { canonicalizeTagLabel } from '@/libs/utils/utils';
 import { useSearchStore } from '@/stores/search/search.store';
 import { buildSearchUrl, calculateNewTags } from './useTagSearch.utils';
@@ -27,6 +28,7 @@ interface UseTagSearchResult {
 
 export function useTagSearch(): UseTagSearchResult {
   const router = useRouter();
+  const validationText = useTranslations('SearchValidation');
   const { activeTags, setActiveTags, removeActiveTag, addTag } = useSearchStore();
 
   const addTagToSearch = (tag: string, options?: TagSearchOptions) => {
