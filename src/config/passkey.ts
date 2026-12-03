@@ -22,9 +22,13 @@ export const PASSKEY_DISABLE_QUERY = 'ringPasskey';
  * Per-browser localStorage key tracking Pubky Ring passkey readiness on this device:
  * - unset (key absent): show the Ring deep link directly and send `pkh=1` on capable devices so
  *   Ring can report passkey readiness after a same-device sign-in.
- * - `'ready'`: Ring confirmed it is enabled as a passkey provider; try passkey first, resetting to
- *   unset if the passkey step fails or misses so the next sign-in falls back to the deep link and
- *   asks Ring again.
+ * - `'ready'`: Ring confirmed it is enabled as a passkey provider; try passkey first. Stays
+ *   `'ready'` across user cancels (`NotAllowedError`), passkey misses, and dismissed toasts so
+ *   backing out of the OS sheet does not lose readiness. Resets back to unset only when the user
+ *   explicitly taps the deep-link fallback action on the "Passkey not working?" toast (before
+ *   building the deep link so `pkh=1` is appended and Ring re-confirms readiness on that trip), or
+ *   when Ring reports a genuine capability refusal (`browser_not_allowed` / `ios_too_old`). Never
+ *   auto-sets `'disabled'`.
  * - `'disabled'`: explicit developer/user override (also migrated from the legacy
  *   `pubky-ring-passkey-disabled` key); turns off both passkey sign-in and `pkh=1`.
  */

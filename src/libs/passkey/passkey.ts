@@ -103,7 +103,10 @@ export function isPasskeyCapableBrowser(): boolean {
  * Per-device passkey readiness state persisted under `PASSKEY_STATE_STORAGE_KEY`:
  * - `'unset'` (key absent): show the direct Ring deep link (identical to pre-passkey UX) and
  *   attach `pkh=1` on capable devices so Ring can report readiness after sign-in.
- * - `'ready'`: Ring confirmed it is enabled as a passkey provider; try passkey first.
+ * - `'ready'`: Ring confirmed it is enabled as a passkey provider; try passkey first. Kept across
+ *   sheet cancels, misses, and dismissed toasts; cleared back to `'unset'` only when the user taps
+ *   the fallback toast's open-Ring action (so the deep link carries `pkh=1` and re-confirms state)
+ *   or on a genuine Ring capability refusal (`browser_not_allowed` / `ios_too_old`).
  * - `'disabled'`: explicit developer/user override; disables both passkey sign-in and `pkh=1`.
  */
 export type PasskeyReadinessState = 'unset' | 'ready' | 'disabled';
@@ -148,8 +151,9 @@ export function writePasskeyState(state: PasskeyReadinessState): void {
 }
 
 /**
- * Resets a previously `ready` state back to `unset` after a passkey miss or failure so the next
- * sign-in uses the deep link and asks Ring again. Never overwrites an explicit `disabled` override.
+ * Resets a previously `ready` state back to `unset` when the user chooses the deep-link fallback
+ * action (or on a genuine Ring capability refusal) so the deep link includes `pkh=1` and Ring
+ * re-confirms readiness. Never writes `disabled` and never overwrites an explicit `disabled` override.
  */
 export function resetPasskeyReadyState(): void {
   if (readPasskeyState() === 'ready') {

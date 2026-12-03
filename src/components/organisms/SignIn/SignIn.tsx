@@ -104,7 +104,8 @@ export const SignInContent = () => {
   const handlePasskeyAttemptSettledRef = useRef<(result: PasskeyAttemptResult) => void>(() => {});
   const {
     isReady: isPasskeyReady,
-    shouldRequestHint: shouldRequestPasskeyHint,
+    shouldRequestHintNow: shouldRequestPasskeyHintNow,
+    resetPasskeyReady,
     startPasskeyAuth,
     continuePasskeyAuth,
     needsTap: passkeyNeedsTap,
@@ -122,7 +123,7 @@ export const SignInContent = () => {
     onAuthorizeClick,
     isOpeningBitkit,
     onAuthorizeBitkitClick,
-  } = useMobileAuth({ requestPasskeyHint: shouldRequestPasskeyHint });
+  } = useMobileAuth({ requestPasskeyHint: shouldRequestPasskeyHintNow });
   const authUrlResolved = useSignInStore((state) => state.authUrlResolved);
   const passportEligibility = usePassportEligibility();
   const isPassportEnabled = passportEligibility === 'enabled';
@@ -142,10 +143,12 @@ export const SignInContent = () => {
   const { startPassportAuth, isPending: isPassportPending } = usePassportAuth({
     onAttemptSettled: handlePassportAttemptSettled,
   });
-  // The hint toast outlives the render that created it, so its action reads the latest deep-link handler.
-  // Intentionally omit the dependency array: useMobileAuth returns a fresh onAuthorizeClick each render,
-  // so syncing after every commit keeps the ref current without mutating a ref during render.
+  // The persistent hint toast outlives the render that created it, so its action reads the latest
+  // reset and deep-link handlers. Intentionally omit the dependency array: useMobileAuth returns a
+  // fresh onAuthorizeClick each render, so syncing after every commit keeps refs current without
+  // mutating refs during render.
   const openRingRef = useRef(onAuthorizeClick);
+  const resetPasskeyReadyRef = useRef(resetPasskeyReady);
   const isMountedRef = useRef(true);
   const passkeyHintAttemptRef = useRef(0);
   const passkeyHintToastRef = useRef<ToastHandle | null>(null);
@@ -162,12 +165,29 @@ export const SignInContent = () => {
     passkeyHintToastRef.current?.dismiss();
     passkeyHintToastRef.current = null;
   };
+  // Dismiss any lingering persistent fallback toast as soon as sign-in completes via any method.
+  useEffect(() => {
+    if (!authUrlResolved) return;
+    passkeyHintAttemptRef.current += 1;
+    dismissPasskeyHint();
+  }, [authUrlResolved]);
   const showPasskeyHint = () => {
     dismissPasskeyHint();
     passkeyHintToastRef.current = toast({
       variant: 'info',
       description: 'Passkey not working? Tap to open Pubky Ring',
-      action: { label: 'Open', altText: 'Open the Pubky Ring app', onClick: () => openRingRef.current() },
+      persistent: true,
+      action: {
+        label: 'Open',
+        altText: 'Open the Pubky Ring app',
+        onClick: () => {
+          dismissPasskeyHint();
+          // Clear `ready` -> `unset` BEFORE building/opening the deep link so `pkh=1` is appended
+          // synchronously and the post-sign-in hint probe runs when Ring approves.
+          resetPasskeyReadyRef.current();
+          openRingRef.current();
+        },
+      },
     });
   };
   // Starting a passkey attempt also cancels the pending Ring request. Always regenerate it when the
@@ -177,6 +197,10 @@ export const SignInContent = () => {
   // so the app opens without a redirect the user did not ask for.
   const handlePasskeyAttemptSettled = (result: PasskeyAttemptResult) => {
     const hintId = ++passkeyHintAttemptRef.current;
+    if (result === 'session' || result === 'superseded') {
+      dismissPasskeyHint();
+      return;
+    }
     if (result !== 'failed' && result !== 'passkey-failed') return;
     const regenerated = fetchUrl();
     if (result === 'passkey-failed') {
@@ -191,6 +215,7 @@ export const SignInContent = () => {
   };
   useEffect(() => {
     openRingRef.current = onAuthorizeClick;
+    resetPasskeyReadyRef.current = resetPasskeyReady;
     handlePasskeyAttemptSettledRef.current = handlePasskeyAttemptSettled;
   });
   const handleStartPasskeyAuth = () => {
@@ -264,8 +289,9 @@ export const SignInContent = () => {
   );
 
   // Pubky Ring as the OS passkey provider (pubky-ring docs/passkey-provider/PLAN.md). Shown first
-  // only once Ring has reported passkey readiness on this device (`ready`); a failure resets
-  // readiness to unset and offers the deep link through a hint toast.
+  // only once Ring has reported passkey readiness on this device (`ready`). Backing out or a miss
+  // leaves `ready` intact and offers a persistent fallback toast; tapping Open clears `ready` back
+  // to unset before opening the deep link so `pkh=1` is appended and Ring re-confirms readiness.
   const passkeyRingButton = (
     <Button
       className="w-full border-0 leading-5"

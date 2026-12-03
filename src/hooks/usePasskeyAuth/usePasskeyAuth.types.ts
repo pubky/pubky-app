@@ -31,6 +31,18 @@ export type UsePasskeyAuthReturn = {
    * Ring sign-in deep link should carry `pkh=1` to ask Ring whether it is passkey-ready.
    */
   shouldRequestHint: boolean;
+  /**
+   * Synchronous check for whether a Ring sign-in deep link opened right now should carry `pkh=1`.
+   * Reads the latest resolved capabilities and live `localStorage` state so calling
+   * `resetPasskeyReady()` immediately before opening the deep link appends `pkh=1` in the same
+   * click gesture, before React re-renders.
+   */
+  shouldRequestHintNow: () => boolean;
+  /**
+   * Clears `ready` back to `unset` (never touching `disabled`) so the fallback deep link carries
+   * `pkh=1` and Ring re-confirms readiness on that trip.
+   */
+  resetPasskeyReady: () => void;
   /** Start one attempt from a click handler. */
   startPasskeyAuth: () => void;
   /**

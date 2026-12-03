@@ -8,8 +8,12 @@ import { useAuthUrl } from '../useAuthUrl/useAuthUrl';
 import type { UseAuthUrlOptions } from '../useAuthUrl/useAuthUrl.types';
 
 export type UseMobileAuthOptions = UseAuthUrlOptions & {
-  /** Append `pkh=1` to the same-device Ring sign-in deep link when passkey readiness is unset. */
-  requestPasskeyHint?: boolean;
+  /**
+   * Append `pkh=1` to the same-device Ring sign-in deep link when passkey readiness is unset.
+   * Accepts a boolean or a synchronous getter evaluated at tap time (e.g. immediately after
+   * clearing `ready` -> `unset` inside a fallback action, before React re-renders).
+   */
+  requestPasskeyHint?: boolean | (() => boolean);
 };
 
 type UseMobileAuthReturn = {
@@ -37,7 +41,7 @@ const stripPasskeyHintOption = (options: UseMobileAuthOptions): UseAuthUrlOption
  */
 export function useMobileAuth(options: UseMobileAuthOptions = {}): UseMobileAuthReturn {
   const { url, isLoading, isExpired, fetchUrl, copyAuthUrl } = useAuthUrl(stripPasskeyHintOption(options));
-  const requestPasskeyHint = options.requestPasskeyHint === true;
+  const requestPasskeyHint = options.requestPasskeyHint;
   const isSignInFlow = (options.type ?? 'signin') === 'signin';
   const [openingSigner, setOpeningSigner] = useState<MobileAuthSigner | null>(null);
   const visibilityHandlerRef = useRef<(() => void) | null>(null);
@@ -85,7 +89,9 @@ export function useMobileAuth(options: UseMobileAuthOptions = {}): UseMobileAuth
     document.addEventListener('visibilitychange', onVisibilityChange, { once: true });
     // Launch synchronously from the tap, using the same request as Ring and the QR.
     // Keep `pkh=1` on the same-device Ring sign-in deep link only (never on the QR/copy URL or Bitkit).
-    const baseUrl = signer === 'ring' && requestPasskeyHint && isSignInFlow ? appendPasskeyHintFlag(url) : url;
+    const shouldAppendPasskeyHint =
+      typeof requestPasskeyHint === 'function' ? requestPasskeyHint() : requestPasskeyHint === true;
+    const baseUrl = signer === 'ring' && shouldAppendPasskeyHint && isSignInFlow ? appendPasskeyHintFlag(url) : url;
     let targetUrl = baseUrl;
     if (signer === 'bitkit' && isIosDevice()) {
       targetUrl = toBitkitIosAuthUrl(baseUrl);

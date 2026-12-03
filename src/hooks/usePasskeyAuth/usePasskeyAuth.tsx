@@ -169,6 +169,9 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
     setPasskeyState(readPasskeyState());
   };
 
+  const shouldRequestHintNow = () =>
+    isPasskeySignInSupported(capabilitiesRef.current) && readPasskeyState() === 'unset';
+
   const settle = (attempt: Attempt, result: PasskeyAttemptResult) => {
     if (!isCurrent(attempt)) return;
     attempt.reportDecryptKey?.fill(0);
@@ -178,7 +181,6 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
     needsTapRef.current = false;
     setNeedsTap(false);
     setIsPending(false);
-    if (result === 'passkey-failed') resetReadyToUnset();
     if (result === 'failed' || result === 'passkey-failed') attempt.cancelAuthFlow();
     onAttemptSettledRef.current?.(result);
   };
@@ -338,7 +340,6 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
           return;
         }
         if (isPasskeyStepFailure(error)) {
-          resetReadyToUnset();
           onAttemptSettledRef.current?.('passkey-failed');
           return;
         }
@@ -368,5 +369,15 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
   const isReady = isSupported && passkeyState === 'ready';
   const shouldRequestHint = isSupported && passkeyState === 'unset';
 
-  return { isSupported, isReady, shouldRequestHint, startPasskeyAuth, continuePasskeyAuth, needsTap, isPending };
+  return {
+    isSupported,
+    isReady,
+    shouldRequestHint,
+    shouldRequestHintNow,
+    resetPasskeyReady: resetReadyToUnset,
+    startPasskeyAuth,
+    continuePasskeyAuth,
+    needsTap,
+    isPending,
+  };
 }

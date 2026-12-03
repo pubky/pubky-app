@@ -649,9 +649,10 @@ describe('usePasskeyAuth', () => {
 
     expect(result.current.isReady).toBe(false);
     expect(result.current.shouldRequestHint).toBe(true);
+    expect(result.current.shouldRequestHintNow()).toBe(true);
   });
 
-  it('exposes isReady=true and shouldRequestHint=false when state is ready, and resets to unset on passkey-failed', async () => {
+  it('keeps state ready on passkey-failed (cancel or miss) until resetPasskeyReady is called explicitly', async () => {
     window.localStorage.setItem('pubky-ring-passkey-state', 'ready');
     startFlow();
     mockGetAssertion.mockRejectedValueOnce(new PasskeyCeremonyError('cancelled', 'NotAllowedError'));
@@ -659,10 +660,25 @@ describe('usePasskeyAuth', () => {
     const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
     await waitFor(() => expect(result.current.isReady).toBe(true));
     expect(result.current.shouldRequestHint).toBe(false);
+    expect(result.current.shouldRequestHintNow()).toBe(false);
 
     act(() => result.current.startPasskeyAuth());
 
     await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('passkey-failed'));
+    // User cancel / no-credential miss must NOT lose ready on its own.
+    expect(window.localStorage.getItem('pubky-ring-passkey-state')).toBe('ready');
+    expect(result.current.isReady).toBe(true);
+    expect(result.current.shouldRequestHint).toBe(false);
+    expect(result.current.shouldRequestHintNow()).toBe(false);
+
+    // Explicitly resetting (e.g. pressing Open on the fallback toast) clears ready -> unset
+    // synchronously so shouldRequestHintNow() flips to true immediately before React re-renders.
+    let hintImmediatelyAfterReset = false;
+    act(() => {
+      result.current.resetPasskeyReady();
+      hintImmediatelyAfterReset = result.current.shouldRequestHintNow();
+    });
+    expect(hintImmediatelyAfterReset).toBe(true);
     expect(window.localStorage.getItem('pubky-ring-passkey-state')).toBeNull();
     expect(result.current.isReady).toBe(false);
     expect(result.current.shouldRequestHint).toBe(true);
@@ -695,30 +711,36 @@ describe('usePasskeyAuth', () => {
     expect(result.current.isReady).toBe(true);
   });
 
-  it('resets ready to unset on browser_not_allowed refusal report so user can use the deep link', async () => {
-    window.localStorage.setItem('pubky-ring-passkey-state', 'ready');
-    const decryptKey = new Uint8Array(32).fill(5);
-    startFlow(undefined, undefined, decryptKey);
-    mockGetAssertion.mockRejectedValueOnce(new PasskeyCeremonyError('cancelled', 'NotAllowedError'));
-    mockReadRefusalReport.mockResolvedValueOnce('browser_not_allowed');
-    const onAttemptSettled = vi.fn();
-    const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
-    await waitFor(() => expect(result.current.isReady).toBe(true));
+  it.each(['browser_not_allowed', 'ios_too_old'] as const)(
+    'resets ready to unset on genuine capability refusal (%s) without setting disabled',
+    async (reason) => {
+      window.localStorage.setItem('pubky-ring-passkey-state', 'ready');
+      const decryptKey = new Uint8Array(32).fill(5);
+      startFlow(undefined, undefined, decryptKey);
+      mockGetAssertion.mockRejectedValueOnce(new PasskeyCeremonyError('cancelled', 'NotAllowedError'));
+      mockReadRefusalReport.mockResolvedValueOnce(reason);
+      const onAttemptSettled = vi.fn();
+      const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+      await waitFor(() => expect(result.current.isReady).toBe(true));
 
-    act(() => result.current.startPasskeyAuth());
-    await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('failed'));
-    expect(window.localStorage.getItem('pubky-ring-passkey-state')).toBeNull();
-    expect(result.current.isReady).toBe(false);
-  });
+      act(() => result.current.startPasskeyAuth());
+      await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('failed'));
+      expect(window.localStorage.getItem('pubky-ring-passkey-state')).toBeNull();
+      expect(result.current.isReady).toBe(false);
+    },
+  );
 
-  it('preserves disabled state and sets both isReady and shouldRequestHint to false', async () => {
+  it('preserves disabled state and never overwrites it via resetPasskeyReady', async () => {
     window.localStorage.setItem('pubky-ring-passkey-state', 'disabled');
     mockIsSupported.mockReturnValue(false);
     const { result } = renderHook(() => usePasskeyAuth());
     await waitFor(() => expect(mockReadCapabilities).toHaveBeenCalled());
 
+    act(() => result.current.resetPasskeyReady());
+    expect(window.localStorage.getItem('pubky-ring-passkey-state')).toBe('disabled');
     expect(result.current.isSupported).toBe(false);
     expect(result.current.isReady).toBe(false);
     expect(result.current.shouldRequestHint).toBe(false);
+    expect(result.current.shouldRequestHintNow()).toBe(false);
   });
 });

@@ -256,6 +256,22 @@ describe('useMobileAuth', () => {
     expect(window.location.href).toBe(BITKIT_IOS_URL);
   });
 
+  it('evaluates a requestPasskeyHint getter synchronously at tap time without needing a re-render', () => {
+    let hintEnabled = false;
+    const { result } = renderHook(() => useMobileAuth({ requestPasskeyHint: () => hintEnabled }));
+
+    expect(mockUseAuthUrl).toHaveBeenCalledWith({});
+    act(() => result.current.onAuthorizeClick());
+    expect(window.location.href).toBe(RING_ANDROID_INTENT_URL);
+
+    // Simulates clearing `ready` -> `unset` immediately before opening the fallback deep link.
+    hintEnabled = true;
+    act(() => result.current.onAuthorizeClick());
+    expect(window.location.href).toBe(
+      `intent://signin_grant?${GRANT_QUERY}&pkh=1#Intent;scheme=pubkyauth;package=to.pubky.ring;end`,
+    );
+  });
+
   it('omits pkh=1 on signup and upgrade flows even if requestPasskeyHint is set', () => {
     const signupUrl = `pubkyauth://signup_grant?${GRANT_QUERY}`;
     mockUseAuthUrl.mockReturnValue({ ...defaultAuthUrlReturn, url: signupUrl });

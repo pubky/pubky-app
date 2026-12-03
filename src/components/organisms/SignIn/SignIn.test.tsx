@@ -134,6 +134,8 @@ const passkeyMocks = vi.hoisted(() => ({
   isSupported: false,
   isReady: false,
   shouldRequestHint: false,
+  shouldRequestHintNow: vi.fn(() => false),
+  resetPasskeyReady: vi.fn(),
   needsTap: false,
   isPending: false,
   startPasskeyAuth: vi.fn(),
@@ -147,6 +149,8 @@ vi.mock('@/hooks/usePasskeyAuth/usePasskeyAuth', () => ({
       isSupported: passkeyMocks.isSupported,
       isReady: passkeyMocks.isReady,
       shouldRequestHint: passkeyMocks.shouldRequestHint,
+      shouldRequestHintNow: passkeyMocks.shouldRequestHintNow,
+      resetPasskeyReady: passkeyMocks.resetPasskeyReady,
       needsTap: passkeyMocks.needsTap,
       isPending: passkeyMocks.isPending,
       startPasskeyAuth: passkeyMocks.startPasskeyAuth,
@@ -159,6 +163,8 @@ const resetPasskeyMocks = () => {
   passkeyMocks.isSupported = false;
   passkeyMocks.isReady = false;
   passkeyMocks.shouldRequestHint = false;
+  passkeyMocks.shouldRequestHintNow.mockReset().mockReturnValue(false);
+  passkeyMocks.resetPasskeyReady.mockClear();
   passkeyMocks.needsTap = false;
   passkeyMocks.isPending = false;
   passkeyMocks.lastOptions = null;
@@ -682,19 +688,20 @@ describe('SignInContent - Pubky Ring passkey', () => {
 
   it('opens the deep link directly when passkeys are unsupported and does not request the hint', () => {
     render(<SignInContent />);
-    expect(useMobileAuth).toHaveBeenCalledWith({ requestPasskeyHint: false });
+    expect(useMobileAuth).toHaveBeenCalledWith({ requestPasskeyHint: passkeyMocks.shouldRequestHintNow });
     expect(screen.queryByTestId('passkey-ring-button')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Continue with Pubky Ring' }));
     expect(mockOnAuthorizeClick).toHaveBeenCalledTimes(1);
     expect(passkeyMocks.startPasskeyAuth).not.toHaveBeenCalled();
   });
 
-  it('shows the deep-link button and requests the hint when supported but state is unset', () => {
+  it('shows the deep-link button and passes the hint getter when supported but state is unset', () => {
     passkeyMocks.isSupported = true;
     passkeyMocks.isReady = false;
     passkeyMocks.shouldRequestHint = true;
+    passkeyMocks.shouldRequestHintNow.mockReturnValue(true);
     render(<SignInContent />);
-    expect(useMobileAuth).toHaveBeenCalledWith({ requestPasskeyHint: true });
+    expect(useMobileAuth).toHaveBeenCalledWith({ requestPasskeyHint: passkeyMocks.shouldRequestHintNow });
     expect(screen.queryByTestId('passkey-ring-button')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Continue with Pubky Ring' }));
     expect(mockOnAuthorizeClick).toHaveBeenCalledTimes(1);
@@ -705,7 +712,7 @@ describe('SignInContent - Pubky Ring passkey', () => {
     passkeyMocks.isSupported = true;
     passkeyMocks.isReady = true;
     render(<SignInContent />);
-    expect(useMobileAuth).toHaveBeenCalledWith({ requestPasskeyHint: false });
+    expect(useMobileAuth).toHaveBeenCalledWith({ requestPasskeyHint: passkeyMocks.shouldRequestHintNow });
     expect(screen.queryByText('Open the Pubky Ring app instead')).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Continue with Pubky Ring' })).toHaveLength(1);
     fireEvent.click(screen.getByTestId('passkey-ring-button'));
@@ -725,26 +732,60 @@ describe('SignInContent - Pubky Ring passkey', () => {
     expect(passkeyMocks.startPasskeyAuth).not.toHaveBeenCalled();
   });
 
-  it('offers the deep link through a hint toast when the passkey fails, without redirecting', async () => {
+  it('offers the deep link through a persistent hint toast on passkey-failed and resets ready only when Open is pressed, before opening Ring', async () => {
     passkeyMocks.isSupported = true;
     passkeyMocks.isReady = true;
+    const dismiss = vi.fn();
+    vi.mocked(toast).mockReturnValueOnce({ dismiss });
+    const callOrder: string[] = [];
+    passkeyMocks.resetPasskeyReady.mockImplementation(() => callOrder.push('reset'));
+    mockOnAuthorizeClick.mockImplementation(() => callOrder.push('open'));
     render(<SignInContent />);
 
     await settle('passkey-failed');
 
     expect(mockFetchUrl).toHaveBeenCalledTimes(1);
     expect(mockOnAuthorizeClick).not.toHaveBeenCalled();
+    expect(passkeyMocks.resetPasskeyReady).not.toHaveBeenCalled();
     expect(toast).toHaveBeenCalledWith(
       expect.objectContaining({
         variant: 'info',
         description: 'Passkey not working? Tap to open Pubky Ring',
-        action: expect.objectContaining({ label: 'Open' }),
+        persistent: true,
+        action: expect.objectContaining({ label: 'Open', altText: 'Open the Pubky Ring app' }),
       }),
     );
 
     const [{ action }] = vi.mocked(toast).mock.calls[0];
     action?.onClick();
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(passkeyMocks.resetPasskeyReady).toHaveBeenCalledTimes(1);
     expect(mockOnAuthorizeClick).toHaveBeenCalledTimes(1);
+    expect(callOrder).toEqual(['reset', 'open']);
+  });
+
+  it('dismisses the persistent hint toast on successful sign-in (authUrlResolved or session/superseded) without resetting ready', async () => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = true;
+    const firstDismiss = vi.fn();
+    const secondDismiss = vi.fn();
+    vi.mocked(toast).mockReturnValueOnce({ dismiss: firstDismiss }).mockReturnValueOnce({ dismiss: secondDismiss });
+
+    const { rerender } = render(<SignInContent />);
+    await settle('passkey-failed');
+    expect(firstDismiss).not.toHaveBeenCalled();
+
+    await settle('session');
+    expect(firstDismiss).toHaveBeenCalledTimes(1);
+    expect(passkeyMocks.resetPasskeyReady).not.toHaveBeenCalled();
+
+    await settle('passkey-failed');
+    expect(secondDismiss).not.toHaveBeenCalled();
+
+    mockSignInState.authUrlResolved = true;
+    rerender(<SignInContent />);
+    expect(secondDismiss).toHaveBeenCalledTimes(1);
+    expect(passkeyMocks.resetPasskeyReady).not.toHaveBeenCalled();
   });
 
   it('opens the deep link with the handler from the latest render', async () => {
