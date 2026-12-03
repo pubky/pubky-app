@@ -1,4 +1,4 @@
-import { mapLimit, timerSchedule, yieldToBrowser } from './concurrency';
+import { mapLimit, timerSchedule, yieldIfSpent, yieldToBrowser } from './concurrency';
 import { contextOf, type OperationContext } from './crawler.context';
 import type { Facts } from './crawler.facts';
 import type { Requests } from './crawler.request';
@@ -17,8 +17,6 @@ import type { IndexStore, ScopeKey, StoreBatch, UnfilledRecord } from './store.t
  */
 const FILL_BATCH_FILES = 64;
 const FILL_BATCH_MS = 100;
-/** Main thread time the fill spends reading which files each author's records need before it lets other tasks run. */
-const SLICE_MS = 10;
 
 /** A file that answered 404 is asked again after this, doubling per answer up to `ABSENT_MAX_MS`. */
 const ABSENT_FIRST_MS = 60 * 1000;
@@ -113,7 +111,6 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     const groupScopes = (scope: ScopeKey) => domain.groups.map(({ id }) => ({ ...scope, group: id }));
     const { stamps } = await store.exportScopes([...authors.values()].flatMap(groupScopes), { runs: false });
     const out = new Map<string, (path: string) => boolean>();
-    let sliceStart = performance.now();
     for (const [key, scope] of authors) {
       const stamp = groupScopes(scope)
         .map((one) => stamps.get(scopeId(one)) ?? 0)
@@ -126,9 +123,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       const made = await readsOf(scope.author, scope.homeserver, []);
       reads.set(key, { stamps: stamp, reads: made });
       out.set(key, made);
-      if (performance.now() - sliceStart < SLICE_MS) continue;
-      await yieldToBrowser();
-      sliceStart = performance.now();
+      await yieldIfSpent();
     }
     for (const key of reads.keys()) if (!authors.has(key)) reads.delete(key);
     return out;

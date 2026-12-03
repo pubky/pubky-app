@@ -9,15 +9,62 @@ export const timerSchedule: Schedule = (callback, ms) => {
 };
 
 /**
+ * Main-thread time any work of the index runs before it lets the browser take input and paint: a phone at a quarter
+ * of a laptop's speed turns it into about 30 ms, under the 50 ms of a long task.
+ */
+export const SLICE_MS = 8;
+
+/**
+ * When the slice under way started: at the first check of a task, kept until a timer clears it. A timer runs as a task
+ * of its own, so the start lasts through the current task and at worst into a later one, which ends a slice early,
+ * never late.
+ */
+let sliceStart: number | null = null;
+
+function sliceStartedAt(now: number): number {
+  if (sliceStart === null) {
+    sliceStart = now;
+    setTimeout(() => {
+      sliceStart = null;
+    }, 0);
+  }
+  return sliceStart;
+}
+
+const inputPending = (): boolean => {
+  const scheduling = (globalThis as { navigator?: { scheduling?: { isInputPending?: () => boolean } } }).navigator
+    ?.scheduling;
+  return typeof scheduling?.isInputPending === 'function' && scheduling.isInputPending();
+};
+
+/**
  * Lets the browser take input and paint before going on: `scheduler.yield` where there is one, which resumes ahead of
  * other tasks, else the next macrotask. Real time: it is about the main thread, whatever clock the caller reads.
  */
-export function yieldToBrowser(): Promise<void> {
+export async function yieldToBrowser(): Promise<void> {
   const { scheduler } = globalThis as { scheduler?: { yield?: () => Promise<void> } };
-  if (typeof scheduler?.yield === 'function') return scheduler.yield();
-  return new Promise((resolve) => {
-    setTimeout(resolve, 0);
-  });
+  if (typeof scheduler?.yield === 'function') await scheduler.yield();
+  else {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+  }
+  // A task of its own: its slice starts at its first check.
+  sliceStart = null;
+}
+
+/** Whether the slice is spent: `SLICE_MS` of the thread used by the task under way, or input waiting where it shows. */
+export function sliceSpent(): boolean {
+  const now = performance.now();
+  return now - sliceStartedAt(now) >= SLICE_MS || inputPending();
+}
+
+/**
+ * The one scheduler of the index's main-thread work: a loop over many items awaits it between items, and it yields
+ * once the slice is spent. Every stage shares the slice, so two stages in one task never add up past it.
+ */
+export async function yieldIfSpent(): Promise<void> {
+  if (sliceSpent()) await yieldToBrowser();
 }
 
 export function throwIfAborted(signal?: AbortSignal): void {
