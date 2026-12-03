@@ -89,8 +89,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   hour (`keptFromMs`), which the crawl reads down to and never below (`retention.ts`). Full groups and user visits are
   never cut; what they put over is `overBytes`.
 - **Lanes**: requests to one homeserver queue at its gate (`concurrency.ts`), at most `homeserverConcurrency` at once:
-  foreground (someone waits), then background (scope sync, nearer hops first), idle (fill) only while neither runs. A
-  store's saved index work runs one at a time (`inLane`).
+  foreground (someone waits), then background (scope sync, nearer hops first), idle (fill) only while neither waits,
+  and while either runs only in the slots past the two kept for them. A store's saved index work runs one at a time
+  (`inLane`).
 
 ## Glossary
 
@@ -143,8 +144,10 @@ Every tab stores its own visits, and a view loads again what a commit removed th
 a start first loads the saved index's `hot`, and the crawls wait for it until it is applied or `loadWaitMs` passes; the
 deltas, then the packs, apply beside them. Then the next queued request and a scope sync run side by side; leaf requests
 asked together run as one crawl. A fill runs when a tab starts to lead and as soon as any commit, a crawl's or the saved
-files', stores records without their files, beside the crawls, and fetches what the store lists. A file that failed is
-tried again after the next crawl, one `absent` after a minute, doubling up to 30 min, and an `unusable` one never again.
+files', stores records without their files, beside the crawls, and fetches what the store lists: all of it at its start
+and end, in between the scopes commits left files in. A file that failed is tried again after the next crawl, one
+`absent` after a minute, doubling up to 30 min, and an `unusable` one never again; one that keeps failing while its
+homeserver answers the others counts as `absent`, and only a homeserver that answers nothing fails the rest of its files.
 The fill commits its files in batches, 64 or what came 100 ms after the first, one store transaction each, and lets the
 browser take input before the next (`yieldIfSpent`); a view takes a batch in as one rebuild, by the paths it wrote.
 The scope sync repeats 60 s after the last one of the store ends, whichever tab ran it. A save writes this tab's delta
