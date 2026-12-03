@@ -81,7 +81,7 @@ type TResourceKindFilterOption<T extends string> = {
 /** The row that clears a one-of-many filter (any category). */
 const ANY = 'any';
 
-const WHEN_ITEMS: TResourceKindFilterOption<TResourceEventWhen>[] = [
+export const WHEN_ITEMS: TResourceKindFilterOption<TResourceEventWhen>[] = [
   { key: 'upcoming', labelKey: 'upcoming', icon: CalendarClock },
   { key: 'today', labelKey: 'today', icon: Sun },
   { key: 'weekend', labelKey: 'thisWeekend', icon: CalendarDays },
@@ -91,19 +91,19 @@ const WHEN_ITEMS: TResourceKindFilterOption<TResourceEventWhen>[] = [
   { key: 'dates', labelKey: 'dates', icon: CalendarDays },
 ];
 
-const REMOTE_ITEMS: TResourceKindFilterOption<'any' | 'yes' | 'no'>[] = [
+export const REMOTE_ITEMS: TResourceKindFilterOption<'any' | 'yes' | 'no'>[] = [
   { key: 'any', labelKey: 'any', icon: Briefcase },
   { key: 'yes', labelKey: 'remote', icon: House },
   { key: 'no', labelKey: 'onSite', icon: Building2 },
 ];
 
-const POSTINGS_ITEMS: TResourceKindFilterOption<'open' | 'closed'>[] = [
+export const POSTINGS_ITEMS: TResourceKindFilterOption<'open' | 'closed'>[] = [
   { key: 'open', labelKey: 'openOnly', icon: CircleCheck },
   { key: 'closed', labelKey: 'includeClosed', icon: Archive },
 ];
 
 /** How a distance around a point reads. */
-const getRadiusLabel = (km: number | string, ui: TSearchResourceKindFiltersTranslator) => ui('withinKm', { km });
+export const getRadiusLabel = (km: number | string, ui: TSearchResourceKindFiltersTranslator) => ui('withinKm', { km });
 
 /** The options of a section as the panel's rows, named in the viewer's language. */
 const toItems = <T extends string>(
@@ -142,14 +142,17 @@ const isOwnLocation = (point: { lat: number; lon: number } | null) =>
   point !== null && ownLocation !== null && point.lat === ownLocation.lat && point.lon === ownLocation.lon;
 
 /** A value a section holds, as the panel's own row: pressing it removes the value. */
-function RemovableRow({
+export function RemovableRow({
   icon,
   label,
+  isLoading = false,
   onRemove,
   testId,
 }: {
   icon: FilterListItem['icon'];
   label: string;
+  /** Its value is being read: a skeleton follows the label (after a comma when the label holds a value). */
+  isLoading?: boolean;
   onRemove: () => void;
   testId?: string;
 }) {
@@ -159,14 +162,18 @@ function RemovableRow({
       isSelected
       // An action, not a toggle
       aria-pressed={undefined}
-      aria-label={ui('removeLabel', { label })}
+      aria-label={isLoading ? ui('removeLabelLoading', { label }) : ui('removeLabel', { label })}
+      aria-busy={isLoading || undefined}
       onClick={onRemove}
       data-testid={testId}
     >
       <FilterItemIcon icon={icon} />
       <FilterItemLabel className="truncate" title={label}>
         {label}
+        {/* More of the list follows: shown, not read (the row is named loading) */}
+        {isLoading && !label.endsWith(':') && <span aria-hidden>{','}</span>}
       </FilterItemLabel>
+      {isLoading && <Skeleton className="h-4 w-24" data-testid="removable-row-skeleton" />}
       <FilterItemIcon icon={X} className="ml-auto shrink-0" />
     </FilterItem>
   );

@@ -964,11 +964,33 @@
     "filterByHowPeopleAreTagged": "Filtra según cómo están etiquetadas las personas.",
     "profileTag": "etiqueta de perfil",
     "deleteFeed": "Eliminar feed",
-    "saveFeed": "Guardar feed"
+    "saveFeed": "Guardar feed",
+    "externalResources": "Recursos externos",
+    "type": "Tipo",
+    "selectAType": "Selecciona un tipo",
+    "allTypes": "Todos los tipos",
+    "filters": "Filtros",
+    "tags": "Etiquetas",
+    "filterByWhatExternalResourcesAreTaggedWith": "Filtra por las etiquetas de los recursos externos.",
+    "kindMoreKinds": "Tipo: Más tipos",
+    "whenValue": "Cuándo: {value}",
+    "whenFromTo": "Cuándo: {from} – {to}",
+    "whenFrom": "Cuándo: Desde {from}",
+    "whenUntil": "Cuándo: Hasta {to}",
+    "wherePlaceRadius": "Dónde: {place} · {radius}",
+    "categoryValue": "Categoría: {value}",
+    "serviceNames": "Servicio: {names}",
+    "service": "Servicio:",
+    "identifierValue": "Identificador: {value}",
+    "remoteValue": "Remoto: {value}",
+    "postingsValue": "Ofertas: {value}",
+    "ingredientsValue": "Ingredientes: {value}"
   },
   "CustomFeedFilters": {
     "filterOnContentTags": "Filtrar por etiquetas de contenido",
-    "profileTags": "Etiquetas de perfil"
+    "profileTags": "Etiquetas de perfil",
+    "filterOnTags": "Filtrar por etiquetas",
+    "type": "Tipo"
   },
   "DialogAddLink": {
     "addLink": "Agregar enlace",
@@ -3696,7 +3718,8 @@
     "anyCategory": "Cualquier categoría",
     "postings": "Ofertas",
     "firstDay": "Primer día",
-    "lastDay": "Último día"
+    "lastDay": "Último día",
+    "removeLabelLoading": "Quitar {label} (cargando)"
   },
   "SearchResourceResults": {
     "sharedByName": "Compartido por {name}",
