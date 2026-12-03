@@ -271,9 +271,9 @@ export interface IndexStore<D> {
   /**
    * Every record stored without data whose file is still to fetch: from the commit that wrote it until data is set on
    * it, its entry is replaced, evicted or dropped, or `unfillable` names it. A store made with `needsFile` holds only
-   * those whose path it accepts.
+   * those whose path it accepts. With `scopes`, those of these scopes alone.
    */
-  readUnfilled(): Promise<UnfilledRecord<D>[]>;
+  readUnfilled(scopes?: readonly ScopeKey[]): Promise<UnfilledRecord<D>[]>;
   /** `null` when the user was never resolved. */
   readUserHomeserver(user: string): Promise<UserHomeserver | null>;
   /** Each of the users ever resolved, in one read; a user never resolved is left out. */

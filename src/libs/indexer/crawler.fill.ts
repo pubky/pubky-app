@@ -77,8 +77,8 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       retryAt: now() + Math.min(ABSENT_FIRST_MS * 2 ** (answers - 1), ABSENT_MAX_MS),
     });
   };
-  /** The fills running, each told when a commit left records without files. */
-  const fills = new Set<() => void>();
+  /** The fills running, each told the scopes where a commit left records without files. */
+  const fills = new Set<(scopes: readonly ScopeKey[]) => void>();
   /**
    * The files tried since the count started, by key, and the files a running fill queued and has not tried, each with
    * how many running fills queued it: the count is their sizes, read without going through either.
@@ -131,7 +131,10 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
 
   function noteRuns(runs: readonly Run<D>[]): boolean {
     const left = leavesFiles(domain, runs, startMs());
-    if (left) for (const wake of fills) wake();
+    if (left) {
+      const scopes = [...new Map(runs.map((run): [string, ScopeKey] => [scopeId(run), scopeOf(run)])).values()];
+      for (const wake of fills) wake(scopes);
+    }
     return left;
   }
 
@@ -140,9 +143,9 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
    * homeserver each author's records are read from (`heldOnOf`), history included: the scopes answers serve. Another
    * is read by nothing until an eviction drops it, and its files would fail for good.
    */
-  async function listed(): Promise<UnfilledRecord<D>[]> {
+  async function listed(scopes?: readonly ScopeKey[]): Promise<UnfilledRecord<D>[]> {
     const needed = await filterInSlices(
-      await store.readUnfilled(),
+      await store.readUnfilled(scopes),
       ({ record }) => domain.needsBody(record.path) !== null,
     );
     const held = await readHeld(
@@ -155,7 +158,8 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       served,
       ({ scope, record }) => readsBy.get(readsKey(scope))?.(record.path) ?? true,
     );
-    if (absent.size > 0) {
+    // Only a read of all of it says which 404s the store no longer lists.
+    if (scopes === undefined && absent.size > 0) {
       const keys = new Set<string>();
       for (const item of items) {
         keys.add(keyOf(item));
@@ -189,10 +193,16 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     let fetched = 0;
     let last: UnfilledRecord<D>[] = [];
 
-    /** Reads the store and queues what it lists that this call has not tried and is due; whether it queued any. */
+    /**
+     * Reads the store and queues what it lists that this call has not tried and is due; whether it queued any. All of it
+     * at the start and the end, in between only the scopes commits left files in since: a read costs what changed.
+     */
     let reading: Promise<boolean> | null = null;
     let again = false;
-    const read = (): Promise<boolean> => {
+    let whole = true;
+    const noted = new Map<string, ScopeKey>();
+    const read = (all = false): Promise<boolean> => {
+      whole = whole || all;
       if (reading !== null) {
         again = true;
         return reading;
@@ -201,15 +211,20 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
         let queued = false;
         do {
           again = false;
+          const scopes = whole ? undefined : [...noted.values()];
+          whole = false;
+          noted.clear();
+          if (scopes !== undefined && scopes.length === 0) continue;
           // History is a backfill's to fetch.
-          last = await filterInSlices(await listed(), (item) => !historyOf(item));
-          // Named a slice at a time, then queued in one go: the queue takes them newest first, all of them.
+          const found = await filterInSlices(await listed(scopes), (item) => !historyOf(item));
+          if (scopes === undefined) last = found;
           const keys: string[] = [];
-          for (const item of last) {
+          // Named a slice at a time, then queued in one go: the queue takes them newest first, all of them.
+          for (const item of found) {
             keys.push(keyOf(item));
             await yieldIfSpent();
           }
-          for (const [i, item] of last.entries()) {
+          for (const [i, item] of found.entries()) {
             const key = keys[i];
             if (listedKeys.has(key) || (absent.get(key)?.retryAt ?? 0) > now()) continue;
             listedKeys.add(key);
@@ -389,14 +404,20 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       noteFetched(item, body.data);
     }
 
-    const wake = () => void read().catch((error: unknown) => errors.push(error));
+    const wake = (scopes: readonly ScopeKey[]) => {
+      for (const scope of scopes) noted.set(scopeId(scope), scope);
+      void read().catch((error: unknown) => errors.push(error));
+    };
     fills.add(wake);
     try {
-      // Until a read of the store finds nothing more to try and nothing is being fetched. What was fetched lands before
-      // the store is read again, as it lists those files until then.
-      while ((await read()) || drains.size > 0) {
-        await Promise.all([...drains.values()]);
-        await commitDue();
+      // Until a read of all the store lists finds nothing more to try and nothing is being fetched. What was fetched
+      // lands before the store is read again, as it lists those files until then.
+      for (let more = await read(true); more || drains.size > 0; more = await read(true)) {
+        while (more || drains.size > 0) {
+          await Promise.all([...drains.values()]);
+          await commitDue();
+          more = await read();
+        }
       }
     } finally {
       fills.delete(wake);
@@ -425,7 +446,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     const from = fromMs === null ? null : BigInt(Math.floor(fromMs)) * BigInt(1000);
     const items = (
       await filterInSlices(
-        await listed(),
+        await listed([scope]),
         (item) =>
           scopeId(item.scope) === id &&
           historyOf(item) &&

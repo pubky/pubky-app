@@ -865,6 +865,21 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       expect((await store.readUnfilled()).map(({ record }) => record.path)).toEqual(['tag']);
     });
 
+    it('lists the records of the scopes asked alone, and every one past a page of reads', async () => {
+      const store = fresh();
+      const other: ScopeKey = { ...META, author: 'bob' };
+      const bare = (path: string, cursor: number): Entry<Payload> => ({ kind: 'record', path, cursor: c(cursor) });
+      const many = Array.from({ length: 2500 }, (_, i) => bare(`p${String(i).padStart(5, '0')}`, i + 1));
+      await store.commit({ applyRuns: [runWith(0, 2500, many), runWith(0, 1, [bare('b', 1)], other)] });
+
+      expect((await store.readUnfilled([other])).map(({ record }) => record.path)).toEqual(['b']);
+      expect(await store.readUnfilled([{ ...META, author: 'nobody' }])).toEqual([]);
+      const mine = await store.readUnfilled([META]);
+      expect(mine.map(({ record }) => record.path)).toEqual(many.map(({ path }) => path));
+      expect(await store.readUnfilled()).toHaveLength(2501);
+      expect((await store.readScope(META)).entries.size).toBe(2500);
+    });
+
     it('keeps every scope of a full group whole from the stream start, whatever the batch, and others as given', async () => {
       const graph: ScopeKey = { ...META, group: 'graph' };
       const store = fresh({

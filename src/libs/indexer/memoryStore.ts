@@ -253,9 +253,11 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
       return structuredClone(out);
     },
     listScopes: async () => [...coverage.values()].map(({ scope }) => scopeOf(scope)),
-    readUnfilled: async () => {
+    readUnfilled: async (asked) => {
       const out: UnfilledRecord<D>[] = [];
+      const ids = asked === undefined ? null : new Set(asked.map(scopeId));
       for (const [id, paths] of entries) {
+        if (ids !== null && !ids.has(id)) continue;
         const scope = coverage.get(id)?.scope;
         if (scope === undefined) continue;
         const { epoch } = homeserverStateOf(homeserverStates.get(scope.homeserver));

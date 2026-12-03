@@ -65,6 +65,9 @@ type StoredEntry<D> = [kind: typeof TOMBSTONE | typeof RECORD, cursor: Cursor, s
 /** A record whose file is still to fetch, under the key of its entry: its cursor and hash. */
 type UnfilledRow = [cursor: Cursor, hash?: string];
 
+/** Rows one read request brings at most: about 10 ms of structured cloning on a laptop. */
+const READ_PAGE = 1000;
+
 /** Rows a commit puts in one turn: about 5 ms of cloning on a laptop, far below a 50 ms long task. */
 const WRITE_SLICE = 256;
 
@@ -230,12 +233,42 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
   const pathsOf = (id: number) => paths.where(':id').between([id, Dexie.minKey], [id, Dexie.maxKey]);
   const unfilledOf = (id: number) => unfilled.where(':id').between([id, Dexie.minKey], [id, Dexie.maxKey]);
 
+  /**
+   * The keys and rows of a key range, `READ_PAGE` at a time: a request's rows are made in one task, so no read of
+   * tens of thousands of rows holds the main thread for its whole length.
+   */
+  async function readPages<R>(
+    table: Dexie.Table<R, PathKey>,
+    [lower, upper]: [PathKey, PathKey],
+    keys: PathKey[],
+    rows: R[],
+  ): Promise<void> {
+    for (let from = lower, first = true; ; first = false) {
+      const page = table.where(':id').between(from, upper, first, true).limit(READ_PAGE);
+      const [pageKeys, pageRows] = await Promise.all([page.primaryKeys(), page.toArray()]);
+      keys.push(...pageKeys);
+      rows.push(...pageRows);
+      if (pageKeys.length < READ_PAGE) return;
+      from = pageKeys[pageKeys.length - 1];
+    }
+  }
+
   const isUnfilled = (entry: Entry<D> | undefined) =>
     entry?.kind === 'record' && entry.data === undefined && needsFile(entry.path);
 
   /** A scope's entries in path order with their stamps, its keys and values read as two batches over the same range. */
   async function stampedOf(id: number): Promise<Array<{ entry: Entry<D>; stamp: number }>> {
-    const [keys, values] = await Promise.all([pathsOf(id).primaryKeys(), pathsOf(id).toArray()]);
+    const keys: PathKey[] = [];
+    const values: StoredEntry<D>[] = [];
+    await readPages(
+      paths,
+      [
+        [id, ''],
+        [id, Dexie.maxKey as unknown as string],
+      ],
+      keys,
+      values,
+    );
     return values.map((value, i) => unpackStamped(keys[i][1], value));
   }
 
@@ -534,12 +567,27 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
     exportRuns: async (scope) => runsOfScope(scope, await readScope(scope)),
     exportScopes,
     listScopes: async () => (await scopes.toArray()).map(scopeOf),
-    readUnfilled: async () => {
+    readUnfilled: async (asked) => {
       const { keys, rows, owners, epochs } = await db.transaction(
         'r',
         [unfilled, scopes, homeserverStates],
         async () => {
-          const [keys, rows] = await Promise.all([unfilled.toCollection().primaryKeys(), unfilled.toArray()]);
+          const ranges: Array<[PathKey, PathKey]> =
+            asked === undefined
+              ? [
+                  [
+                    [-Infinity, ''],
+                    [Infinity, ''],
+                  ],
+                ]
+              : (await scopeRows(asked)).flatMap((row) =>
+                  row === undefined
+                    ? []
+                    : [[[row.id, ''] as PathKey, [row.id, Dexie.maxKey as unknown as string] as PathKey]],
+                );
+          const keys: PathKey[] = [];
+          const rows: UnfilledRow[] = [];
+          for (const range of ranges) await readPages(unfilled, range, keys, rows);
           const ids = [...new Set(keys.map(([id]) => id))];
           const owners = new Map(
             (await scopes.bulkGet(ids)).flatMap((row) => (row === undefined ? [] : [[row.id, row]])),
