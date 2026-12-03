@@ -5,9 +5,15 @@ import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { parseResponseOrThrow, parseRetryAfterHeader } from '@/libs/http/response.utils';
 import { isResolvableLink } from '@/pipes/resource/resource.search';
 import { pinakesCardStaleTime, pinakesQueryClient } from './pinakes.query-client';
-import type { TPinakesGroupDetail, TPinakesResourceDetail } from './pinakes.types';
+import type {
+  TPinakesCard,
+  TPinakesGroupDetail,
+  TPinakesResourceDetail,
+  TPinakesSearchResponse,
+} from './pinakes.types';
 
 const BY_URI_PATH = '/v1/resources/by-uri';
+const SEARCH_PATH = '/v1/search';
 const GROUPS_PATH = '/v1/groups';
 const RESOLVE_PATH = '/v1/resolve';
 const RESOURCES_PATH = '/v1/resources';
@@ -162,6 +168,32 @@ export class PinakesService {
    */
   static seedCardByUri(uri: string, card: TPinakesResourceDetail): void {
     pinakesQueryClient.setQueryData(byUriKey(uri), card);
+  }
+
+  /**
+   * What the people who tagged a resource also referenced (`GET /v1/search?related=<id>`), ranked
+   * by how many of them did. A resource in a group stands for the group, whose members are never
+   * listed.
+   *
+   * @param id - Pinakes resource ID
+   * @param limit - Results to ask for (1-500)
+   * @returns The related cards, `[]` when there are none or Pinakes is not configured
+   * @throws AppError when Pinakes fails
+   */
+  static async fetchRelated(id: string, limit: number): Promise<TPinakesCard[]> {
+    const base = getPinakesBaseUrl();
+    if (!base) return [];
+
+    const response = await pinakesQueryClient.fetchQuery({
+      queryKey: ['pinakes', 'related', id, limit],
+      queryFn: () =>
+        fetchPinakesOrNull<TPinakesSearchResponse>({
+          url: `${base}${SEARCH_PATH}?${new URLSearchParams({ related: id, limit: String(limit) })}`,
+          endpoint: `${base}${SEARCH_PATH}`,
+          operation: 'fetchRelated',
+        }),
+    });
+    return response?.items ?? [];
   }
 
   /**

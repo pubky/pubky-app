@@ -2,6 +2,8 @@
 
 import { PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
+import { ResourceAlsoOn } from '@/molecules/ResourceCard/ResourceAlsoOn';
+import { getMenuAlsoOn } from '@/molecules/ResourceCard/ResourceAlsoOn.utils';
 import { ResourceCard } from '@/molecules/ResourceCard/ResourceCard';
 import {
   getHttpUrl,
@@ -59,6 +61,9 @@ export function ResourcePreview({
   const shownCard = card && !hasNothingToShow(card) ? card : null;
   // The ⋯ menu copies what the card links.
   const linkUrl = shownCard ? getResourceLinks(shownCard, url).linkUrl : getHttpUrl(url);
+  // A card on other services too lists them in its ⋯ menu ("Also on"): one row per service, never
+  // the card's own (`pickAlsoOn`).
+  const alsoOn = shownCard ? getMenuAlsoOn(shownCard, url) : null;
   // The footer acts on the link `getResourceTarget` picks (the link as written, folded), card or not;
   // the card's link and its other spellings read along.
   const target = getResourceTarget(shownCard, url);
@@ -73,6 +78,11 @@ export function ResourcePreview({
       title={shownCard?.name}
       card={shownCard}
       isOnScreen={isOnScreen}
+      extraMenuContent={
+        alsoOn
+          ? ({ variant, closeMenu }) => <ResourceAlsoOn alsoOn={alsoOn} variant={variant} closeMenu={closeMenu} />
+          : undefined
+      }
     />
   );
   if (!shownCard) return <ResourceLinkCard url={url} actions={actions} />;

@@ -1,6 +1,8 @@
+import { getResourceRoute } from '@/app/routes';
 import { getServiceName } from '@/libs/favicon/favicon';
 import { foldWebLink, isExternalParentUri } from '@/libs/post/externalParent';
 import { getIdentifierPage, removeTracking } from '@/libs/post/linkRules';
+import { getPubkyAppTarget } from '@/libs/pubkyApp/pubkyAppTarget';
 import { getSafeExternalUrl } from '@/libs/utils/safeExternalUrl';
 import { getUrlHostLabel } from '@/libs/utils/urlToIcon';
 import { getEventLifecycleLabel } from '@/pipes/resource/resource.events';
@@ -383,12 +385,47 @@ export function formatResourcePoint(point: { lat: number; lon: number }): string
   return `${point.lat.toFixed(4)}, ${point.lon.toFixed(4)}`;
 }
 
+/** The `kind` of a derived link that is an archived copy; its `at` is the capture. */
+const ARCHIVED_KIND = 'archived';
+
+/** A documented `kind` whose plain wording is not its value with a capital: an acronym. */
+const KIND_LABELS: Readonly<Record<string, string>> = { pdf: 'PDF' };
+
+/** The `kind` of a derived link Pinakes matched by metadata, not by an exact ID: possibly the same thing. */
+const MAYBE_KIND = 'maybe';
+
 /**
- * The name of an Also on entry: its service as Pinakes names it, else the link's host
- * (`getServiceName`), else the link as written (a URI that is no web link has no host).
+ * What a match by metadata (`isMaybeAlsoOn`) says, everywhere it is listed: in its hover text and its
+ * accessible name only, never shown as a label.
  */
-export function getAlsoOnName(entry: Pick<TPinakesAlsoOn, 'uri' | 'site'>): string {
-  return getServiceName(entry.site, getLinkHost(entry.uri)) ?? getDisplayLink(entry.uri);
+export const MAYBE_ALSO_ON_NOTE = 'Matched by title and length';
+
+/**
+ * Whether an Also on entry is a match by metadata (`kind: "maybe"`: the same title, artist and length),
+ * not an exact link: it is listed after the exact links with `MAYBE_ALSO_ON_NOTE` in its hover text and
+ * name.
+ */
+export function isMaybeAlsoOn(entry: Pick<TPinakesAlsoOn, 'kind'>): boolean {
+  return entry.kind?.trim().toLowerCase() === MAYBE_KIND;
+}
+
+/**
+ * The link an Also on row stands for: the entry's own, or, for an entry that is an identifier
+ * (`gbif:species/5219404`, `isbn:…`, `doi:…`), the first web link people wrote for it (`refs`), as
+ * written; the identifier itself when it has none. A Pubky object (`pubky://…`) is always its own.
+ */
+export function getAlsoOnLink(entry: Pick<TPinakesAlsoOn, 'uri' | 'refs'>): string {
+  if (getHttpUrl(entry.uri) || entry.uri.startsWith('pubky:')) return entry.uri;
+  return entry.refs?.find((ref) => getHttpUrl(ref) !== null) ?? entry.uri;
+}
+
+/**
+ * The name of an Also on entry: its service as Pinakes names it, else the host of its link
+ * (`getServiceName`, `getAlsoOnLink`), else the link as written (an identifier with no web link has
+ * no host).
+ */
+export function getAlsoOnName(entry: Pick<TPinakesAlsoOn, 'uri' | 'site' | 'refs'>): string {
+  return getServiceName(entry.site, getLinkHost(getAlsoOnLink(entry))) ?? getDisplayLink(entry.uri);
 }
 
 /**
@@ -400,11 +437,69 @@ export function getPubkyObjectApp(uri: string): string | null {
 }
 
 /**
- * The identifier of an entry that is not a web link, shown after its name (`doi:10.1038/nature12373`
- * named "DOI"); `null` for a web link or when it is the name already. Kept as written: case can matter.
+ * Where an Also on entry opens: the link's resource page, a pubky.app post's or profile's own page,
+ * a pubky.app file's page (`getResourceRoute`); `null` for another Pubky app's object, which the app
+ * has no page for.
  */
-export function getAlsoOnIdentifier(entry: Pick<TPinakesAlsoOn, 'uri' | 'site'>): string | null {
-  if (getHttpUrl(entry.uri)) return null;
+export function getAlsoOnRoute(uri: string): string | null {
+  if (getPubkyAppTarget(uri)) return getResourceRoute(uri);
+  return uri.startsWith('pubky:') ? null : getResourceRoute(uri);
+}
+
+/**
+ * The identifier of an entry that has no web link (`getAlsoOnLink`), shown after its name
+ * (`doi:10.1038/nature12373` named "DOI"); `null` for a web link, for an identifier a web link stands
+ * for, or when it is the name already. Kept as written: case can matter.
+ */
+export function getAlsoOnIdentifier(entry: Pick<TPinakesAlsoOn, 'uri' | 'site' | 'refs'>): string | null {
+  if (getHttpUrl(getAlsoOnLink(entry))) return null;
   const identifier = getDisplayLink(entry.uri);
   return identifier !== getAlsoOnName(entry) ? identifier : null;
+}
+
+/**
+ * What an Also on entry says under its name: its identifier (`getAlsoOnIdentifier`), an archived
+ * copy with its capture date (in UTC, as archives date them), another qualifier (`kind`), and for a
+ * derived link the source it was found through. `null` for a tagged web link without a qualifier.
+ * A match by metadata says how it was found (`MAYBE_ALSO_ON_NOTE`) with its source only.
+ *
+ * @param locale - For tests; the viewer's locale when omitted
+ * @param options.withSource - `false` leaves out where and how a derived link was found
+ */
+export function getAlsoOnNote(
+  entry: Pick<TPinakesAlsoOn, 'uri' | 'site' | 'refs' | 'derived' | 'kind' | 'via' | 'at'>,
+  locale?: string,
+  { withSource = true }: { withSource?: boolean } = {},
+): string | null {
+  const parts: string[] = [];
+  const kind = entry.kind?.trim();
+  if (isMaybeAlsoOn(entry)) {
+    if (withSource) parts.push(MAYBE_ALSO_ON_NOTE);
+  } else if (kind?.toLowerCase() === ARCHIVED_KIND) {
+    const at = parseDate(entry.at);
+    parts.push(
+      at ? `Archived ${createDateFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(at)}` : 'Archived',
+    );
+  } else if (kind) {
+    parts.push(KIND_LABELS[kind.toLowerCase()] ?? kind);
+  }
+  if (entry.derived && withSource) {
+    const via = entry.via?.trim();
+    parts.push(via ? `found via ${via}` : 'found automatically');
+  }
+  const qualifier = parts.length > 0 ? parts.join(' · ') : null;
+  const note = qualifier && qualifier.charAt(0).toUpperCase() + qualifier.slice(1);
+
+  const identifier = getAlsoOnIdentifier(entry);
+  if (identifier) return note ? `${identifier} · ${note}` : identifier;
+  return note;
+}
+
+/**
+ * The note under another resource in a list: its type in plain words and its site, else the host of
+ * its own web link (not `open_in`, as a row names the card's own link only). `null` when it has neither.
+ */
+export function getResourceListNote(card: Pick<TPinakesCard, 'uri' | 'type' | 'type_path' | 'site'>): string | null {
+  const parts = [getResourceTypeLabel(card), getServiceName(card.site, getLinkHost(card.uri))].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : null;
 }

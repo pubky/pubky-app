@@ -34,9 +34,23 @@ export interface PrivacyPreferences {
   moderationBot?: Pubky;
 }
 
+/**
+ * Links & Media settings, synced as the top-level `media` object of settings.json. Older clients
+ * drop unknown top-level keys on write, so `media` resets to its defaults there.
+ */
+export interface MediaPreferences {
+  /**
+   * Language codes (Wikimedia's, `de`, `als`, `simple`) in the viewer's order: a service in several
+   * languages (Wikipedia, Wikivoyage) opens in the first it has, and its language switch lists only
+   * these. Saved once the list is changed; none (or empty) is Auto: the browser's languages.
+   */
+  languages?: string[];
+}
+
 export interface SettingsState {
   notifications: NotificationPreferences;
   privacy: PrivacyPreferences;
+  media: MediaPreferences;
   muted: string[];
   updatedAt: number;
   version: number;
@@ -56,6 +70,8 @@ export interface SettingsActions {
   setHideSearch: (hideSearch: boolean) => void;
   setNeverShowPosts: (neverShowPosts: boolean) => void;
   setModerationBot: (moderationBot: Pubky) => void;
+  // Links and media actions
+  setLanguages: (languages: string[]) => void;
   // Muted users actions
   addMutedUser: (userId: string) => void;
   removeMutedUser: (userId: string) => void;
@@ -92,9 +108,36 @@ export const defaultPrivacyPreferences: PrivacyPreferences = {
   neverShowPosts: false,
 };
 
+export const defaultMediaPreferences: MediaPreferences = {};
+
+function getStrings(value: unknown): string[] | undefined {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : undefined;
+}
+
+function getRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+/**
+ * A stored `media` object (settings.json, the persisted store) with missing or malformed keys as
+ * their defaults. Keys a later version adds are kept.
+ */
+export function normalizeMediaPreferences(media: unknown): MediaPreferences {
+  const stored = getRecord(media) ?? {};
+  // Each code once: a list from another client may repeat one.
+  const languages = getStrings(stored.languages)?.filter((code, index, all) => code && all.indexOf(code) === index);
+  const normalized: MediaPreferences = { ...defaultMediaPreferences, ...stored };
+  if (languages) normalized.languages = languages;
+  else delete normalized.languages;
+  return normalized;
+}
+
 export const settingsInitialState: SettingsState = {
   notifications: defaultNotificationPreferences,
   privacy: defaultPrivacyPreferences,
+  media: defaultMediaPreferences,
   muted: [],
   updatedAt: 0,
   version: 1,
@@ -112,6 +155,7 @@ export enum SettingsActionTypes {
   SET_HIDE_SEARCH = 'SET_HIDE_SEARCH',
   SET_NEVER_SHOW_POSTS = 'SET_NEVER_SHOW_POSTS',
   SET_MODERATION_BOT = 'SET_MODERATION_BOT',
+  SET_LANGUAGES = 'SET_LANGUAGES',
   ADD_MUTED_USER = 'ADD_MUTED_USER',
   REMOVE_MUTED_USER = 'REMOVE_MUTED_USER',
   SET_MUTED_USERS = 'SET_MUTED_USERS',
