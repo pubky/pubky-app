@@ -2999,7 +2999,8 @@
     "less": "Daha az",
     "more": "Daha fazla",
     "playTitle": "Oynat: {title}",
-    "preview": "Önizleme"
+    "preview": "Önizleme",
+    "archived": "Arşivlendi"
   },
   "ResourceCardFrame": {
     "openInName": "{name} üzerinde aç"

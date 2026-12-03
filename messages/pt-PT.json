@@ -2999,7 +2999,8 @@
     "less": "Menos",
     "more": "Mais",
     "playTitle": "Reproduzir {title}",
-    "preview": "Pré-visualização"
+    "preview": "Pré-visualização",
+    "archived": "Arquivado"
   },
   "ResourceCardFrame": {
     "openInName": "Abrir em {name}"

@@ -1,0 +1,844 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { useOgMetadata } from '@/hooks/useOgMetadata/useOgMetadata';
+import { usePinakesGroup } from '@/hooks/usePinakesGroup/usePinakesGroup';
+import type { UsePinakesQueryResult } from '@/hooks/usePinakesQuery/usePinakesQuery.types';
+import { getResourceImageUrl } from '@/libs/image/resourceImage';
+import bookFixture from '@/services/pinakes/fixtures/by-uri.book.json';
+import mbGroupEnrichedFixture from '@/services/pinakes/fixtures/by-uri.mb-group.enriched.json';
+import missingFixture from '@/services/pinakes/fixtures/by-uri.missing.json';
+import placeFixture from '@/services/pinakes/fixtures/by-uri.place.json';
+import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
+import groupFixture from '@/services/pinakes/fixtures/group.video.json';
+import type { TPinakesGroupDetail, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import { ResourceDetails } from './ResourceDetails';
+
+const mocks = vi.hoisted(() => ({
+  configured: true,
+  replyCount: 2 as number | undefined,
+  otherLinks: null as { uri: string; name: string }[] | null,
+}));
+
+// The second tag group's links are read once by the page; here only which links matters.
+vi.mock('@/hooks/useOtherLinkTags/useOtherLinkTags', () => ({
+  useOtherLinkTags: (links: { uri: string; name: string }[]) => {
+    mocks.otherLinks = links;
+    return { reads: [], isLoading: false };
+  },
+}));
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('@/config/pinakes', () => ({ isPinakesConfigured: () => mocks.configured }));
+vi.mock('@/hooks/usePinakesGroup/usePinakesGroup', () => ({ usePinakesGroup: vi.fn() }));
+// A link Pinakes has no card for shows its own preview: here it has none (the link is its title).
+vi.mock('@/hooks/useOgMetadata/useOgMetadata', () => ({
+  useOgMetadata: vi.fn(() => ({ metadata: null, isLoading: false, error: null })),
+}));
+// The action row and tag bar have their own tests; here only what they are given matters.
+vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
+  ResourceActions: ({
+    uri,
+    spellings,
+    spellingsByUri,
+    postUri,
+    collectionsCount,
+    tagsLabel,
+    linkUrl,
+    title,
+    otherTagList,
+    size,
+    replyCount,
+    onReply,
+    onPost,
+  }: {
+    uri: string;
+    spellings?: readonly string[];
+    spellingsByUri?: boolean;
+    postUri?: string | null;
+    collectionsCount?: number | null;
+    tagsLabel: string;
+    linkUrl?: string | null;
+    title?: string | null;
+    otherTagList?: readonly { label: string }[];
+    size?: string;
+    replyCount?: number;
+    onReply?: (uri: string) => void;
+    onPost?: (uri: string) => void;
+  }) => (
+    <div
+      data-testid="resource-actions"
+      data-reply-count={replyCount ?? 'none'}
+      data-uri={uri}
+      data-spellings={(spellings ?? []).join(' ')}
+      data-spellings-by-uri={String(Boolean(spellingsByUri))}
+      data-post-uri={postUri === undefined ? 'default' : (postUri ?? 'none')}
+      data-collections={collectionsCount ?? 'none'}
+      data-tags-label={tagsLabel}
+      data-link-url={linkUrl === undefined ? 'default' : (linkUrl ?? 'none')}
+      data-title={title ?? 'none'}
+      data-size={size}
+    >
+      <div data-testid="resource-other-tag-list" data-labels={otherTagList?.map((tag) => tag.label).join(',')} />
+      <button type="button" data-testid="reply-button-stub" onClick={() => onReply?.(uri)}>
+        Reply
+      </button>
+      <button type="button" data-testid="post-button-stub" onClick={() => postUri && onPost?.(postUri)}>
+        Post about this
+      </button>
+    </div>
+  ),
+}));
+// A pubky.app file's card has its own tests (`ResourceItem.pubkyApp`); here only what it is given matters.
+const fileRead = vi.hoisted(() => ({ value: { file: null as { name: string } | null, isLoading: false } }));
+vi.mock('@/hooks/usePubkyAppFile/usePubkyAppFile', () => ({ usePubkyAppFile: () => fileRead.value }));
+vi.mock('@/molecules/ResourceCard/ResourceFileCard', () => ({
+  ResourceFileCard: ({
+    uri,
+    ownerId,
+    file,
+    size,
+    actions,
+  }: {
+    uri: string;
+    ownerId: string;
+    file: { name: string } | null;
+    size?: string;
+    actions?: React.ReactNode;
+  }) => (
+    <div
+      data-testid="resource-file-card-stub"
+      data-uri={uri}
+      data-owner={ownerId}
+      data-name={file?.name ?? 'none'}
+      data-size={size}
+    >
+      {actions}
+    </div>
+  ),
+}));
+// The page's Reply dialog: only which link it answers and whether it keeps its draft matter.
+vi.mock('@/organisms/DialogReply/DialogReply', () => ({
+  DialogReply: ({
+    resourceUri,
+    onOpenChangeAction,
+  }: {
+    resourceUri: string;
+    onOpenChangeAction: (o: boolean) => void;
+  }) => (
+    <div data-testid="reply-dialog-stub" data-uri={resourceUri}>
+      <textarea aria-label="Reply" data-testid="reply-dialog-text" />
+      <button type="button" onClick={() => onOpenChangeAction(false)}>
+        Close reply
+      </button>
+    </div>
+  ),
+}));
+// The page's Post about this composer: only its text and whether it keeps its draft matter.
+vi.mock('@/organisms/DialogNewPost/DialogNewPost', () => ({
+  DialogNewPost: ({ initialContent }: { initialContent?: string }) => (
+    <div data-testid="new-post-dialog-stub" data-content={initialContent}>
+      <textarea aria-label="New post" data-testid="new-post-dialog-text" />
+    </div>
+  ),
+}));
+// The thread's quick reply is a plain field here: only whether it keeps its draft matters.
+vi.mock('./ResourceReplies', () => ({
+  ResourceReplies: ({ uri, replies }: { uri: string; replies: { uri: string | null } }) => (
+    <div data-testid="resource-replies-stub" data-uri={uri} data-replies-uri={replies.uri}>
+      <textarea aria-label="Quick reply" data-testid="quick-reply-stub" />
+    </div>
+  ),
+}));
+
+const VIDEO: TPinakesResourceDetail = videoFixture;
+/** The same video without its tracks on Spotify, Deezer and TIDAL. */
+const ORDINARY_VIDEO: TPinakesResourceDetail = {
+  ...VIDEO,
+  also_on: VIDEO.also_on.filter((entry) => !['Spotify', 'Deezer', 'TIDAL'].includes(entry.site ?? '')),
+};
+const GROUP: TPinakesGroupDetail = groupFixture;
+const NOT_KNOWN = 'https://example.com/pinakes-does-not-know-this-link-1104';
+const settled = <T,>(data: T) => ({ data, isLoading: false, isError: false });
+const otherLinks = (): { uri: string; name: string }[] => mocks.otherLinks ?? [];
+const LOADING = { data: undefined, isLoading: true, isError: false };
+const FAILED = { data: null, isLoading: false, isError: true };
+
+let read: UsePinakesQueryResult<TPinakesResourceDetail>;
+const onRetry = vi.fn();
+/** The page's read of the thread (`ResourcePage` reads it and hands it down); its own test covers it. */
+const pageReplies = () => ({
+  uri: 'page-thread',
+  replyIds: [],
+  totalCount: 2,
+  replyCount: mocks.replyCount,
+  hasMore: false,
+  showAll: false,
+  isExpandingAll: false,
+  expandAll: vi.fn(),
+  addReply: vi.fn(),
+});
+const renderDetails = (uri: string | null) =>
+  render(<ResourceDetails uri={uri} read={read} onRetry={onRetry} replies={pageReplies()} />);
+
+describe('ResourceDetails', () => {
+  const mockGroup = vi.mocked(usePinakesGroup);
+
+  beforeEach(() => {
+    mocks.otherLinks = null;
+    vi.clearAllMocks();
+    mocks.configured = true;
+    mocks.replyCount = 2;
+    read = settled(VIDEO);
+    mockGroup.mockReturnValue(settled(GROUP));
+  });
+
+  describe('when the link is known', () => {
+    it('reads the card for the page’s link and shows it large, under the page’s heading, opened by its header alone', () => {
+      read = settled(placeFixture);
+      renderDetails(placeFixture.uri);
+
+      expect(screen.getByTestId('resource-card')).toHaveAttribute('data-size', 'large');
+      expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(placeFixture.name!);
+      // One way to open the source: "Open in <site>", no second link on the title.
+      expect(screen.getByTestId('resource-card-title')).not.toHaveAttribute('href');
+      expect(screen.getByTestId('resource-card-source')).toHaveAttribute('href', placeFixture.uri);
+      expect(screen.getByTestId('resource-card-source').textContent).toBe('OpenStreetMap');
+      expect(screen.getByTestId('resource-card-source')).toHaveAccessibleName('Open in OpenStreetMap');
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('External resource');
+    });
+
+    it('puts the thread of the posts replying to the acted-on link under the card, as a post page does', () => {
+      renderDetails(VIDEO.uri);
+
+      const thread = screen.getByTestId('resource-replies-stub');
+      expect(thread).toHaveAttribute('data-uri', VIDEO.uri);
+      expect(thread).toHaveAttribute('data-replies-uri', 'page-thread');
+      // After the card, not inside it.
+      expect(within(screen.getByTestId('resource-details')).queryByTestId('resource-replies-stub')).toBeNull();
+      // The Reply button counts what the thread counts.
+      expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-reply-count', '2');
+    });
+
+    it('gives the Reply button no number when Nexus does not count the replies', () => {
+      mocks.replyCount = undefined;
+      renderDetails(VIDEO.uri);
+
+      expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-reply-count', 'none');
+    });
+
+    it('closes the large card with its action row and tags, on the card’s link', () => {
+      read = settled({ ...VIDEO, collections: 8 });
+      renderDetails(VIDEO.uri);
+
+      const actions = within(screen.getByTestId('resource-card')).getByTestId('resource-actions');
+      expect(VIDEO.refs).toContain(VIDEO.uri);
+      expect(actions).toHaveAttribute('data-uri', VIDEO.uri);
+      expect(actions).toHaveAttribute('data-post-uri', VIDEO.uri);
+      expect(actions).toHaveAttribute('data-collections', '8');
+      expect(actions).toHaveAttribute('data-tags-label', 'Tags on this video');
+      expect(actions).toHaveAttribute('data-size', 'large');
+    });
+
+    it('gives the ⋯ menu the acted-on web link and the title to copy', () => {
+      read = settled({ ...missingFixture, name: 'Africa' });
+      renderDetails(missingFixture.uri);
+
+      const actions = screen.getByTestId('resource-actions');
+      expect(actions).toHaveAttribute('data-link-url', 'https://music.apple.com/gb/song/1440717826');
+      expect(actions).toHaveAttribute('data-title', 'Africa');
+    });
+
+    it('has no title to copy for a card without a name', () => {
+      read = settled(missingFixture);
+      renderDetails(missingFixture.uri);
+
+      expect(missingFixture.name).toBeNull();
+      expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-title', 'none');
+    });
+
+    it('has no web link to copy for a resource known by another scheme only', () => {
+      read = settled({ ...bookFixture, open_in: [] });
+      renderDetails(bookFixture.uri);
+
+      const actions = screen.getByTestId('resource-actions');
+      // Written to the ISBN's page as Pinakes publishes it.
+      expect(actions).toHaveAttribute('data-uri', 'https://openlibrary.org/isbn/9780140328721');
+      expect(actions).toHaveAttribute('data-link-url', 'none');
+      expect(actions).toHaveAttribute('data-title', 'Fantastic Mr. Fox');
+    });
+
+    it('acts on the canonical link, reading the links people wrote along when it is not one of them', () => {
+      read = settled(missingFixture);
+      renderDetails(missingFixture.uri);
+
+      // Nexus has the tags on the `gb` link people wrote: read along and shown as the card's.
+      expect(missingFixture.refs).not.toContain(missingFixture.uri);
+      const actions = screen.getByTestId('resource-actions');
+      expect(actions).toHaveAttribute('data-uri', missingFixture.uri);
+      expect(actions).toHaveAttribute('data-spellings', 'https://music.apple.com/gb/song/1440717826');
+      // The page reads them on a Nexus without `by_ids` too.
+      expect(actions).toHaveAttribute('data-spellings-by-uri', 'true');
+      // "Post about this" gives the link people wrote, as a post's card does.
+      expect(actions).toHaveAttribute('data-post-uri', 'https://music.apple.com/gb/song/1440717826');
+    });
+
+    it('acts on the page’s link on any spelling’s page, the canonical link and the others read along', () => {
+      const alias = 'https://youtu.be/dQw4w9WgXcQ';
+      read = settled({ ...VIDEO, refs: [VIDEO.uri, alias], aliases: ['https://m.youtube.com/watch?v=dQw4w9WgXcQ'] });
+      renderDetails(alias);
+
+      const actions = screen.getByTestId('resource-actions');
+      expect(actions).toHaveAttribute('data-uri', alias);
+      expect(actions).toHaveAttribute('data-spellings', `${VIDEO.uri} https://m.youtube.com/watch?v=dQw4w9WgXcQ`);
+    });
+
+    it('posts about the first web link of a resource whose own link is not one', () => {
+      read = settled(bookFixture);
+      renderDetails(bookFixture.uri);
+
+      const actions = screen.getByTestId('resource-actions');
+      expect(actions).toHaveAttribute('data-uri', 'https://openlibrary.org/isbn/9780140328721');
+      expect(actions).toHaveAttribute('data-post-uri', bookFixture.also_on[0].uri);
+    });
+
+    it('has no link to post about for a resource without any web link', () => {
+      read = settled({ ...bookFixture, also_on: [] });
+      renderDetails(bookFixture.uri);
+
+      expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-post-uri', 'none');
+    });
+
+    it('shows an enriched card’s whole text and image with their sources', () => {
+      read = settled(mbGroupEnrichedFixture);
+      renderDetails(mbGroupEnrichedFixture.uri);
+
+      const card = screen.getByTestId('resource-card');
+      expect(within(card).getByTestId('resource-card-description')).toHaveTextContent(
+        mbGroupEnrichedFixture.description!.slice(0, 40),
+      );
+      expect(within(within(card).getByTestId('resource-card-image')).getByRole('img')).toHaveAttribute(
+        'src',
+        getResourceImageUrl(mbGroupEnrichedFixture.uri, mbGroupEnrichedFixture.image),
+      );
+      const sources = within(card).getByRole('region', { name: 'Sources' });
+      const lines = within(sources)
+        .getAllByRole('listitem')
+        .map((line) => line.textContent);
+      expect(lines).toHaveLength(2);
+      expect(lines[0]).toMatch(/^Text: Wikipedia/);
+      expect(lines[1]).toMatch(/^Image: /);
+    });
+
+    it('names OpenStreetMap once under Sources on a place’s page, not on its card', () => {
+      read = settled(placeFixture);
+      renderDetails(placeFixture.uri);
+
+      const card = within(screen.getByTestId('resource-card'));
+      expect(card.queryByTestId('resource-card-attribution')).not.toBeInTheDocument();
+      const sources = within(card.getByRole('region', { name: 'Sources' }));
+      expect(sources.getAllByRole('listitem').map((line) => line.textContent)).toEqual(['Map data: OpenStreetMap']);
+      expect(sources.getByTestId('resource-credit-source')).toHaveAttribute(
+        'href',
+        'https://www.openstreetmap.org/copyright',
+      );
+    });
+
+    it('lists no map data on the page of a resource OpenStreetMap does not credit', () => {
+      renderDetails(VIDEO.uri);
+
+      expect(screen.getByTestId('resource-card')).not.toHaveTextContent('Map data');
+    });
+
+    it('merges into the card’s tag list the tags of its other links: group members, then Also on, by URI', () => {
+      renderDetails(VIDEO.uri);
+
+      const card = within(screen.getByTestId('resource-card'));
+      expect(card.getByTestId('resource-actions')).toContainElement(card.getByTestId('resource-other-tag-list'));
+      const links = otherLinks();
+      // A member's written link is read, as is its canonical one; then the Also on entries not seen yet.
+      expect(links.slice(0, 3)).toEqual([
+        { uri: 'https://tidal.com/track/490851477', name: 'TIDAL' },
+        { uri: 'https://music.apple.com/gb/song/1624945512', name: 'Apple Music' },
+        { uri: 'https://music.apple.com/song/1624945512', name: 'Apple Music' },
+      ]);
+      const uris = links.map((link) => link.uri);
+      expect(uris).not.toContain(VIDEO.uri);
+      expect(new Set(uris).size).toBe(uris.length);
+      // A derived Also on link nobody tagged is not read.
+      expect(VIDEO.also_on.find((entry) => entry.derived)?.uri).toBe(
+        'https://open.spotify.com/track/6JEK0CvvjDjjMUBFoXShNZ',
+      );
+      expect(uris).not.toContain('https://open.spotify.com/track/6JEK0CvvjDjjMUBFoXShNZ');
+    });
+
+    it('reads the Also on links when the group read failed, never the card’s own spellings', () => {
+      const alias = 'https://youtu.be/dQw4w9WgXcQ';
+      read = settled({
+        ...VIDEO,
+        refs: [VIDEO.uri, alias],
+        aliases: ['https://m.youtube.com/watch?v=dQw4w9WgXcQ'],
+        also_on: [
+          { uri: 'https://m.youtube.com/watch?v=dQw4w9WgXcQ', site: 'YouTube' },
+          { uri: 'https://tidal.com/track/490851477', id: 'tidal', site: 'TIDAL' },
+        ],
+      });
+      mockGroup.mockReturnValue(FAILED);
+      renderDetails(alias);
+
+      // The canonical link and its spellings (the mobile alias too) are the tag bar's, merged there.
+      expect(otherLinks()).toEqual([{ uri: 'https://tidal.com/track/490851477', name: 'TIDAL' }]);
+    });
+
+    it('reads no other link while the group is read, so the chips do not reorder when it arrives', () => {
+      mockGroup.mockReturnValue(LOADING);
+      renderDetails(VIDEO.uri);
+
+      expect(otherLinks()).toEqual([]);
+    });
+
+    it('reads the Also on links of a card outside a group', () => {
+      read = settled({ ...VIDEO, group: null });
+      mockGroup.mockReturnValue(settled(null));
+      renderDetails(VIDEO.uri);
+
+      expect(otherLinks()[0]).toEqual({ uri: 'https://tidal.com/track/490851477', name: 'TIDAL' });
+    });
+  });
+
+  it.each<[string, () => void, string | null]>([
+    ['is read', () => (read = LOADING), VIDEO.uri],
+    ['is not known', () => (read = settled(null)), NOT_KNOWN],
+    ['could not be read', () => (read = FAILED), VIDEO.uri],
+    ['is not configured', () => (mocks.configured = false), VIDEO.uri],
+    ['has no link', () => undefined, null],
+  ])('has one page heading while the link %s', (_, arrange, uri) => {
+    arrange();
+    renderDetails(uri);
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('External resource');
+  });
+
+  it('names the loading card for screen readers', () => {
+    read = LOADING;
+    renderDetails(VIDEO.uri);
+
+    expect(screen.getByRole('region', { name: 'Loading external resource' })).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('shows the link, its site and its footer in the card skeleton while the link is read', () => {
+    read = LOADING;
+    renderDetails(NOT_KNOWN);
+
+    const skeleton = screen.getByTestId('resource-card-skeleton');
+    expect(skeleton).toHaveAttribute('data-size', 'large');
+    // The link as its preview shows it, shortened, the full link in its tooltip.
+    const title = screen.getByRole('heading', { level: 2 });
+    expect(title).toHaveTextContent('example.com/pi...his-link-1104');
+    expect(title).toHaveAttribute('title', NOT_KNOWN);
+    expect(within(skeleton).getByRole('status')).toHaveTextContent('Loading details...');
+    const source = within(skeleton).getByTestId('resource-card-source');
+    expect(source).toHaveAttribute('href', NOT_KNOWN);
+    expect(source).toHaveAccessibleName('Open in example.com');
+    // The real footer, as the link's preview has it: tags and replies are Nexus', by link.
+    expect(screen.queryByTestId('resource-card-skeleton-actions')).not.toBeInTheDocument();
+    const actions = within(skeleton).getByTestId('resource-actions');
+    expect(actions).toHaveAttribute('data-uri', NOT_KNOWN);
+    expect(actions).toHaveAttribute('data-spellings', '');
+    expect(actions).toHaveAttribute('data-post-uri', NOT_KNOWN);
+    expect(actions).toHaveAttribute('data-link-url', NOT_KNOWN);
+    expect(actions).toHaveAttribute('data-tags-label', 'Tags on the external resource');
+    expect(actions).toHaveAttribute('data-size', 'large');
+    expect(actions).toHaveAttribute('data-reply-count', '2');
+  });
+
+  it('keeps the header skeleton for a link that is not web, and its scheme in the title', () => {
+    read = LOADING;
+    renderDetails('isbn:0000000000');
+
+    const skeleton = screen.getByTestId('resource-card-skeleton');
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('isbn:0000000000');
+    expect(within(skeleton).queryByTestId('resource-card-source')).not.toBeInTheDocument();
+    expect(within(skeleton).queryByRole('link')).not.toBeInTheDocument();
+    const actions = within(skeleton).getByTestId('resource-actions');
+    // Written to the ISBN's page while the card loads, as once it is known.
+    expect(actions).toHaveAttribute('data-uri', 'https://openlibrary.org/isbn/9780000000002');
+    expect(actions).toHaveAttribute('data-post-uri', 'none');
+    expect(actions).toHaveAttribute('data-link-url', 'none');
+  });
+
+  it('keeps the loading card’s footer from the first read through the resolve', () => {
+    read = LOADING;
+    const { rerender } = renderDetails(NOT_KNOWN);
+    const actions = screen.getByTestId('resource-actions');
+    // No thread until the card is first read.
+    expect(screen.queryByTestId('resource-replies-stub')).not.toBeInTheDocument();
+
+    read = { data: null, isLoading: false, isError: false, isResolving: true } as typeof read;
+    rerender(<ResourceDetails uri={NOT_KNOWN} read={read} onRetry={onRetry} replies={pageReplies()} />);
+
+    expect(screen.getByTestId('resource-actions')).toBe(actions);
+    expect(screen.getByTestId('resource-replies-stub')).toHaveAttribute('data-uri', NOT_KNOWN);
+  });
+
+  it('opens the page’s Reply dialog on the acted-on link from the card’s footer, and closes it', () => {
+    renderDetails(VIDEO.uri);
+
+    fireEvent.click(screen.getByTestId('reply-button-stub'));
+    expect(screen.getByTestId('reply-dialog-stub')).toHaveAttribute('data-uri', VIDEO.uri);
+    fireEvent.click(screen.getByRole('button', { name: 'Close reply' }));
+    expect(screen.queryByTestId('reply-dialog-stub')).not.toBeInTheDocument();
+  });
+
+  it('opens the Reply dialog pressed during the first read once the thread’s link is known', () => {
+    read = LOADING;
+    const { rerender } = renderDetails(NOT_KNOWN);
+    fireEvent.click(screen.getByTestId('reply-button-stub'));
+    expect(screen.queryByTestId('reply-dialog-stub')).not.toBeInTheDocument();
+
+    read = { data: null, isLoading: false, isError: false, isResolving: true } as typeof read;
+    rerender(<ResourceDetails uri={NOT_KNOWN} read={read} onRetry={onRetry} replies={pageReplies()} />);
+
+    expect(screen.getByTestId('reply-dialog-stub')).toHaveAttribute('data-uri', NOT_KNOWN);
+  });
+
+  it('opens one composer at a time: Post about this pressed after a Reply waiting for the first read', () => {
+    read = LOADING;
+    const { rerender } = renderDetails(NOT_KNOWN);
+    fireEvent.click(screen.getByTestId('reply-button-stub'));
+    fireEvent.click(screen.getByTestId('post-button-stub'));
+    expect(screen.getByTestId('new-post-dialog-stub')).toHaveAttribute('data-content', NOT_KNOWN);
+
+    read = { data: null, isLoading: false, isError: false, isResolving: true } as typeof read;
+    rerender(<ResourceDetails uri={NOT_KNOWN} read={read} onRetry={onRetry} replies={pageReplies()} />);
+
+    expect(screen.getByTestId('new-post-dialog-stub')).toBeInTheDocument();
+    expect(screen.queryByTestId('reply-dialog-stub')).not.toBeInTheDocument();
+  });
+
+  it.each(['btc:block/850000', 'javascript:alert(1)'])(
+    'holds the footer’s place with its skeleton for %s, which the app writes only once it has a card',
+    (uri) => {
+      read = LOADING;
+      renderDetails(uri);
+
+      expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(uri);
+      expect(screen.queryByTestId('resource-actions')).not.toBeInTheDocument();
+      expect(screen.getByTestId('resource-card-skeleton-actions')).toBeInTheDocument();
+    },
+  );
+
+  describe('while Pinakes reads a link it did not know', () => {
+    const RESOLVING = { data: null, isLoading: false, isError: false, isResolving: true };
+
+    it('shows the large card’s loading card, announced as loading, in place of the link’s preview', () => {
+      read = RESOLVING;
+      renderDetails(NOT_KNOWN);
+
+      expect(screen.getByRole('region', { name: 'Loading external resource' })).toHaveAttribute('aria-busy', 'true');
+      const skeleton = screen.getByTestId('resource-card-skeleton');
+      expect(skeleton).toHaveAttribute('data-size', 'large');
+      expect(within(skeleton).getByRole('status')).toHaveTextContent('Loading details...');
+      expect(within(skeleton).getByTestId('resource-actions')).toHaveAttribute('data-uri', NOT_KNOWN);
+      expect(screen.queryByTestId('resource-unknown')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('resource-link-card')).not.toBeInTheDocument();
+    });
+
+    it('keeps the thread and a half-typed quick reply through to the card it read', () => {
+      read = RESOLVING;
+      const { rerender } = renderDetails(NOT_KNOWN);
+      expect(screen.getByTestId('resource-replies-stub')).toHaveAttribute('data-uri', NOT_KNOWN);
+      const composer = screen.getByTestId('quick-reply-stub');
+      fireEvent.change(composer, { target: { value: 'Half a reply' } });
+
+      read = settled({ ...ORDINARY_VIDEO, uri: NOT_KNOWN, refs: [NOT_KNOWN], aliases: [], group: null });
+      rerender(<ResourceDetails uri={NOT_KNOWN} read={read} onRetry={onRetry} replies={pageReplies()} />);
+
+      expect(screen.queryByTestId('resource-loading')).not.toBeInTheDocument();
+      expect(screen.getByTestId('resource-card')).toBeInTheDocument();
+      expect(screen.getByTestId('quick-reply-stub')).toBe(composer);
+      expect(composer).toHaveValue('Half a reply');
+    });
+
+    it.each([
+      [
+        'the card it read',
+        () => settled({ ...ORDINARY_VIDEO, uri: NOT_KNOWN, refs: [NOT_KNOWN], aliases: [], group: null }),
+        'resource-card',
+      ],
+      ['the link’s preview', () => settled(null), 'resource-link-card'],
+    ])('keeps a reply being written in the Reply dialog through to %s', (_name, next, shown) => {
+      read = RESOLVING;
+      const { rerender } = renderDetails(NOT_KNOWN);
+      fireEvent.click(screen.getByTestId('reply-button-stub'));
+      const draft = screen.getByTestId('reply-dialog-text');
+      fireEvent.change(draft, { target: { value: 'Half a reply' } });
+
+      read = next();
+      rerender(<ResourceDetails uri={NOT_KNOWN} read={read} onRetry={onRetry} replies={pageReplies()} />);
+
+      expect(screen.getByTestId(shown)).toBeInTheDocument();
+      expect(screen.getByTestId('reply-dialog-text')).toBe(draft);
+      expect(draft).toHaveValue('Half a reply');
+      expect(screen.getByTestId('reply-dialog-stub')).toHaveAttribute('data-uri', NOT_KNOWN);
+    });
+
+    it('keeps a post being written about the link through to the card it read', () => {
+      read = RESOLVING;
+      const { rerender } = renderDetails(NOT_KNOWN);
+      fireEvent.click(screen.getByTestId('post-button-stub'));
+      const draft = screen.getByTestId('new-post-dialog-text');
+      fireEvent.change(draft, { target: { value: 'Half a post' } });
+
+      read = settled({ ...ORDINARY_VIDEO, uri: NOT_KNOWN, refs: [NOT_KNOWN], aliases: [], group: null });
+      rerender(<ResourceDetails uri={NOT_KNOWN} read={read} onRetry={onRetry} replies={pageReplies()} />);
+
+      expect(screen.getByTestId('resource-card')).toBeInTheDocument();
+      expect(screen.getByTestId('new-post-dialog-text')).toBe(draft);
+      expect(draft).toHaveValue('Half a post');
+      expect(screen.getByTestId('new-post-dialog-stub')).toHaveAttribute('data-content', NOT_KNOWN);
+    });
+
+    it('keeps the footer and the Reply dialog on the link pressed when the card read has another canonical link', () => {
+      read = RESOLVING;
+      const { rerender } = renderDetails(NOT_KNOWN);
+      fireEvent.click(screen.getByTestId('reply-button-stub'));
+
+      read = settled({ ...ORDINARY_VIDEO, refs: [NOT_KNOWN], aliases: [], group: null });
+      rerender(<ResourceDetails uri={NOT_KNOWN} read={read} onRetry={onRetry} replies={pageReplies()} />);
+
+      expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-uri', NOT_KNOWN);
+      expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-spellings', ORDINARY_VIDEO.uri);
+      expect(screen.getByTestId('reply-dialog-stub')).toHaveAttribute('data-uri', NOT_KNOWN);
+    });
+
+    it('shows the loading card, not a bare skeleton, while the link’s preview is read after a refusal', () => {
+      read = RESOLVING;
+      const { rerender } = renderDetails(NOT_KNOWN);
+      vi.mocked(useOgMetadata).mockReturnValue({ metadata: null, isLoading: true, error: null });
+      onTestFinished(() => {
+        vi.mocked(useOgMetadata).mockReturnValue({ metadata: null, isLoading: false, error: null });
+      });
+
+      read = settled(null);
+      rerender(<ResourceDetails uri={NOT_KNOWN} read={read} onRetry={onRetry} replies={pageReplies()} />);
+
+      const skeleton = within(screen.getByTestId('resource-unknown')).getByTestId('resource-card-skeleton');
+      expect(within(skeleton).getByRole('status')).toHaveTextContent('Loading details...');
+      expect(within(skeleton).getByTestId('resource-actions')).toHaveAttribute('data-uri', NOT_KNOWN);
+      expect(screen.queryByTestId('resource-card-skeleton-actions')).not.toBeInTheDocument();
+    });
+
+    it('shows the link’s preview once Pinakes refused or gave up, keeping the thread and a half-typed quick reply', () => {
+      read = RESOLVING;
+      const { rerender } = renderDetails(NOT_KNOWN);
+      const composer = screen.getByTestId('quick-reply-stub');
+      fireEvent.change(composer, { target: { value: 'Half a reply' } });
+
+      read = settled(null);
+      rerender(<ResourceDetails uri={NOT_KNOWN} read={read} onRetry={onRetry} replies={pageReplies()} />);
+
+      expect(screen.queryByTestId('resource-loading')).not.toBeInTheDocument();
+      expect(screen.getByTestId('resource-link-card')).toHaveAttribute('data-size', 'large');
+      expect(screen.getByTestId('quick-reply-stub')).toBe(composer);
+      expect(composer).toHaveValue('Half a reply');
+    });
+  });
+
+  describe('when the link is not known', () => {
+    it('shows the link in the large card’s frame with the card’s footer, acting on the link as written', () => {
+      read = settled(null);
+      renderDetails(NOT_KNOWN);
+
+      expect(screen.queryByText("Pinakes doesn't know this link yet")).not.toBeInTheDocument();
+      expect(screen.queryByTestId('resource-card')).not.toBeInTheDocument();
+      const linkCard = screen.getByTestId('resource-link-card');
+      expect(linkCard).toHaveAttribute('data-size', 'large');
+      // The link is the card's heading; its source the one way out, as on a card's page.
+      expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
+        'example.com/pinakes-does-not-know-this-link-1104',
+      );
+      const source = within(linkCard).getByTestId('resource-card-source');
+      expect(source).toHaveAttribute('href', NOT_KNOWN);
+      expect(source).toHaveAttribute('target', '_blank');
+      expect(source.textContent).toBe('example.com');
+      expect(source).toHaveAccessibleName('Open in example.com');
+      // Tags, Reply, Post about this, Save and ⋯ on the link as written.
+      const actions = within(linkCard).getByTestId('resource-actions');
+      expect(actions).toHaveAttribute('data-uri', NOT_KNOWN);
+      expect(actions).toHaveAttribute('data-spellings', '');
+      expect(actions).toHaveAttribute('data-post-uri', NOT_KNOWN);
+      expect(actions).toHaveAttribute('data-link-url', NOT_KNOWN);
+      expect(actions).toHaveAttribute('data-tags-label', 'Tags on the external resource');
+      expect(actions).toHaveAttribute('data-size', 'large');
+      expect(actions).toHaveAttribute('data-reply-count', '2');
+    });
+
+    it.each([
+      ['Pinakes is not configured', () => (mocks.configured = false)],
+      ['the card could not be read', () => (read = FAILED)],
+    ])('shows the posts replying to the link when %s: they come from Nexus', (_name, arrange) => {
+      arrange();
+      renderDetails(NOT_KNOWN);
+
+      expect(screen.getByTestId('resource-replies-stub')).toHaveAttribute('data-uri', NOT_KNOWN);
+    });
+
+    it('shows the posts replying to it under the link', () => {
+      read = settled(null);
+      renderDetails(NOT_KNOWN);
+
+      const thread = screen.getByTestId('resource-replies-stub');
+      expect(thread).toHaveAttribute('data-uri', NOT_KNOWN);
+      expect(screen.getByTestId('resource-unknown').compareDocumentPosition(thread)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    });
+
+    it('keeps the thread and a half-typed quick reply when the card arrives on the same link', () => {
+      // Pinakes refused or gave up: the link's preview shows; a card read later (a re-read) takes its place.
+      read = settled(null);
+      const { rerender } = renderDetails(NOT_KNOWN);
+      const composer = screen.getByTestId('quick-reply-stub');
+      fireEvent.change(composer, { target: { value: 'Half a reply' } });
+
+      read = settled({ ...ORDINARY_VIDEO, uri: NOT_KNOWN, refs: [NOT_KNOWN], aliases: [], group: null });
+      rerender(<ResourceDetails uri={NOT_KNOWN} read={read} onRetry={onRetry} replies={pageReplies()} />);
+
+      expect(screen.getByTestId('resource-card')).toBeInTheDocument();
+      expect(screen.getByTestId('resource-replies-stub')).toHaveAttribute('data-uri', NOT_KNOWN);
+      expect(screen.getByTestId('quick-reply-stub')).toBe(composer);
+      expect(composer).toHaveValue('Half a reply');
+      // Still under the card, as under the link before.
+      expect(screen.getByTestId('resource-details').compareDocumentPosition(composer)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    });
+
+    it.each([
+      ['isbn:0000000000', 'https://openlibrary.org/isbn/9780000000002'],
+      ['geo:47.3769,8.5417', 'geo:47.3769,8.5417'],
+    ])('shows %s as written, as text, with the footer on it', (uri, target) => {
+      read = settled(null);
+      renderDetails(uri);
+
+      expect(screen.getByTestId('resource-link-card-title')).toHaveTextContent(uri);
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+      const actions = screen.getByTestId('resource-actions');
+      // An identifier with a page is written to it.
+      expect(actions).toHaveAttribute('data-uri', target);
+      // No web address to post about or copy.
+      expect(actions).toHaveAttribute('data-post-uri', 'none');
+      expect(actions).toHaveAttribute('data-link-url', 'none');
+    });
+
+    it('shows a URI the app does not write as text, with no footer to tag or save it', () => {
+      read = settled(null);
+      renderDetails('javascript:alert(1)');
+
+      expect(screen.getByTestId('resource-link-card-title')).toHaveTextContent('javascript:alert(1)');
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('resource-actions')).not.toBeInTheDocument();
+    });
+
+    it('tags, saves and replies to a link with credentials without them, so they are never written', () => {
+      read = settled(null);
+      renderDetails('https://user:secret@example.com/private');
+
+      expect(screen.getByTestId('resource-link-card')).toHaveAttribute('data-size', 'large');
+      const actions = screen.getByTestId('resource-actions');
+      expect(actions).toHaveAttribute('data-uri', 'https://example.com/private');
+      expect(actions.getAttribute('data-spellings') ?? '').not.toContain('secret');
+    });
+  });
+
+  it('says when the card could not be read and asks the page to read it again on Try again', () => {
+    read = FAILED;
+    renderDetails(VIDEO.uri);
+
+    expect(screen.getByText('This external resource could not be loaded')).toBeInTheDocument();
+    expect(screen.getByTestId('resource-plain-link')).toHaveAttribute('href', VIDEO.uri);
+
+    fireEvent.click(screen.getByTestId('resource-retry'));
+
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the link with the card’s footer when Pinakes is not configured', () => {
+    mocks.configured = false;
+    read = settled(VIDEO);
+    renderDetails(NOT_KNOWN);
+
+    expect(screen.queryByTestId('resource-card')).not.toBeInTheDocument();
+    expect(screen.getByTestId('resource-link-card')).toHaveAttribute('data-size', 'large');
+    expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-uri', NOT_KNOWN);
+    expect(screen.getByTestId('resource-replies-stub')).toHaveAttribute('data-uri', NOT_KNOWN);
+  });
+
+  it('says there is no link when the page has none', () => {
+    renderDetails(null);
+
+    expect(screen.getByText('No link to show')).toBeInTheDocument();
+  });
+
+  describe('a pubky.app file', () => {
+    const KEY = 'apuij4kxbsj1wnh4douy7jptoscrttnkoz9zfo6k8dge1mfyadso';
+    const FILE = `pubky://${KEY}/pub/pubky.app/files/00360YV6W3NZG`;
+
+    beforeEach(() => {
+      fileRead.value = { file: { name: 'note-1.txt' }, isLoading: false };
+      // The page asks Pinakes nothing about it (`ResourcePage`): its read stays empty.
+      read = settled(null);
+    });
+
+    it('shows the file large under the heading "File", closed by a footer on its URI, the thread under it', () => {
+      renderDetails(FILE);
+
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('File');
+      const card = screen.getByTestId('resource-file-card-stub');
+      expect(card).toHaveAttribute('data-uri', FILE);
+      expect(card).toHaveAttribute('data-owner', KEY);
+      expect(card).toHaveAttribute('data-name', 'note-1.txt');
+      expect(card).toHaveAttribute('data-size', 'large');
+      const actions = within(card).getByTestId('resource-actions');
+      expect(actions).toHaveAttribute('data-uri', FILE);
+      expect(actions).toHaveAttribute('data-tags-label', 'Tags on this file');
+      expect(actions).toHaveAttribute('data-post-uri', 'none');
+      expect(actions).toHaveAttribute('data-link-url', 'none');
+      expect(actions).toHaveAttribute('data-title', 'note-1.txt');
+      expect(actions).toHaveAttribute('data-size', 'large');
+      expect(screen.getByTestId('resource-replies-stub')).toHaveAttribute('data-uri', FILE);
+      // Never an external resource's card or the link's own preview.
+      expect(screen.queryByTestId('resource-card')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('resource-link-card')).not.toBeInTheDocument();
+    });
+
+    it('shows the file whatever Pinakes would say, configured or not', () => {
+      read = LOADING;
+      const { unmount } = renderDetails(FILE);
+      expect(screen.getByTestId('resource-file-card-stub')).toBeInTheDocument();
+      unmount();
+
+      mocks.configured = false;
+      renderDetails(FILE);
+      expect(screen.getByTestId('resource-file-card-stub')).toBeInTheDocument();
+    });
+
+    it('holds the card’s place with its footer while the file is read', () => {
+      fileRead.value = { file: null, isLoading: true };
+      renderDetails(FILE);
+
+      const loading = screen.getByTestId('resource-loading');
+      expect(loading).toHaveAttribute('aria-busy', 'true');
+      expect(within(loading).getByTestId('resource-actions')).toHaveAttribute('data-uri', FILE);
+      expect(screen.queryByTestId('resource-file-card-stub')).not.toBeInTheDocument();
+    });
+
+    it('shows a file Nexus does not know as a file with no details, its footer kept', () => {
+      fileRead.value = { file: null, isLoading: false };
+      renderDetails(FILE);
+
+      expect(screen.getByTestId('resource-file-card-stub')).toHaveAttribute('data-name', 'none');
+      expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-title', 'none');
+    });
+  });
+});
