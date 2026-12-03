@@ -116,7 +116,7 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   An IndexedDB store's rows have a generation, part of every name `storeName` gives: builds of two generations share
   no database, lock or channel, and a change of the rows, or of what a row means, is a new generation; `storeNames`
   gives every name an account's store has had, for what deletes it. The tabs' messages and lock have a protocol of
-  their own (`TAB_PROTOCOL`): a change of a message bumps it and reads nothing again, and a tab that hears a newer one
+  their own (`TAB_PROTOCOL`, 3 since the changes carry each commit's writes): a change of a message bumps it and reads nothing again, and a tab that hears a newer one
   stops for good (`outdated`) rather than read beside it. A database deleted or upgraded under a tab fails every later
   call of its store, never reopened empty.
   Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable files, homeserver
@@ -187,7 +187,8 @@ Missing: a homeserver the last scope sync could not read (`failedHomeservers`), 
 (`unresolvedUsers`, with `missing` naming each and why, and the users whose homeserver holds none of what an earlier
 one served; `retry` reads them again), a homeserver whose files the last fill
 could not get (`bodiesFailing`), a last scope sync that threw (`syncFailed`) or reached no homeserver and no resolver
-(`networkUnreachable`). `whenSynced` resolves once the first scope sync and its fill were tried. An answer's `complete` is
+(`networkUnreachable`). `whenSynced` resolves once the first scope sync and its fill were tried, after the change of the view that holds them was
+told. An answer's `complete` is
 true only with no work ahead and nothing missing, staying false for good while a homeserver never answers or a key has
 no packet. The saved copy's `lastSavedAt` is the device's, kept in the store. The reading tab's report carries what it
 learned of each homeserver (`homeservers`); a tab keeps its own last 500 events (`log`), and shows the reading tab's
