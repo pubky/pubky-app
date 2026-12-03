@@ -1,0 +1,226 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { Languages } from 'lucide-react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Typography } from '@/atoms/Typography/Typography';
+import { asOpaque } from '@/test-utils/type-assertions';
+import { type MediaRankedItem, MediaRankedList } from './MediaRankedList';
+
+const mockOnMove = vi.fn();
+const mockOnRemove = vi.fn();
+const mockOnAdd = vi.fn();
+
+// The drop handler the list gives dnd-kit, to drop with the pointer: jsdom has no layout to drag in.
+type CapturedDragEnd = (event: { active: { id: string }; over: { id: string } | null }) => void;
+const capturedDnd = vi.hoisted(() => ({ onDragEnd: undefined as CapturedDragEnd | undefined }));
+vi.mock('@dnd-kit/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@dnd-kit/core')>();
+  return {
+    ...actual,
+    DndContext: (props: React.ComponentProps<typeof actual.DndContext>) => {
+      capturedDnd.onDragEnd = asOpaque<CapturedDragEnd>(props.onDragEnd);
+      return <actual.DndContext {...props} />;
+    },
+  };
+});
+
+const LIST = 'Wikipedia languages';
+const ADD = 'Add a Wikipedia language';
+const language = (id: string, name: string): MediaRankedItem => ({
+  id,
+  name,
+  lang: id,
+  icon: <Languages aria-hidden="true" />,
+});
+const ITEMS = [language('de', 'Deutsch'), language('fr', 'Français'), language('it', 'Italiano')];
+const ADDABLE = [language('es', 'Español'), language('nl', 'Nederlands')];
+
+const renderList = (props: Partial<React.ComponentProps<typeof MediaRankedList>> = {}) =>
+  render(
+    <>
+      <Typography as="span" id="languages-label">
+        {LIST}
+      </Typography>
+      <MediaRankedList
+        kind="language"
+        labelId="languages-label"
+        items={ITEMS}
+        addable={ADDABLE}
+        addLabel={ADD}
+        onMove={mockOnMove}
+        onRemove={mockOnRemove}
+        onAdd={mockOnAdd}
+        {...props}
+      />
+    </>,
+  );
+const rows = () => within(screen.getByRole('list', { name: LIST })).getAllByRole('listitem');
+const openAdd = () => {
+  fireEvent.pointerDown(screen.getByRole('button', { name: ADD }), { button: 0, ctrlKey: false });
+  return screen.getByRole('menu', { name: ADD });
+};
+/** Rows 40 px apart, so dnd-kit's keyboard coordinates find the row above or below. */
+const rowRects = () =>
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const row = this.closest('[data-language]');
+    const top = row ? ITEMS.findIndex((item) => item.id === row.getAttribute('data-language')) * 40 : 0;
+    return { x: 0, y: top, top, left: 0, right: 300, bottom: top + 36, width: 300, height: 36, toJSON: () => ({}) };
+  });
+/** One key press, with the state it sets flushed before the next. */
+const press = async (target: Element | Document, code: string) => {
+  await act(async () => {
+    fireEvent.keyDown(target, { code, key: code === 'Space' ? ' ' : code });
+  });
+};
+
+describe('MediaRankedList', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('lists the rows in the order given, under the list’s label, each with its id, icon and name', () => {
+    renderList();
+
+    expect(screen.getByTestId('media-language-list')).toBe(screen.getByRole('list', { name: LIST }));
+    expect(rows().map((row) => row.textContent)).toEqual(['Deutsch', 'Français', 'Italiano']);
+    expect(rows().map((row) => row.getAttribute('data-language'))).toEqual(['de', 'fr', 'it']);
+    const row = rows()[1];
+    expect(row).toHaveAttribute('data-testid', 'media-language-row');
+    expect(within(row).getByText('Français')).toHaveAttribute('lang', 'fr');
+    // The icon stands between the handle and the name.
+    const icon = row.querySelector('svg.lucide-languages');
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+    expect(icon?.previousElementSibling).toBe(within(row).getByRole('button', { name: 'Move Français' }));
+    expect(icon?.nextElementSibling).toBe(within(row).getByText('Français'));
+  });
+
+  it('gives each row a drag handle and a remove button named after it', () => {
+    renderList();
+
+    for (const { name } of ITEMS) {
+      expect(screen.getByRole('button', { name: `Move ${name}` })).toHaveAttribute('aria-roledescription', 'sortable');
+      expect(screen.getByRole('button', { name: `Remove ${name}` })).toBeInTheDocument();
+    }
+  });
+
+  it('removes the row whose ✕ is pressed, and only reports it', () => {
+    renderList();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Français' }));
+
+    expect(mockOnRemove).toHaveBeenCalledTimes(1);
+    expect(mockOnRemove).toHaveBeenCalledWith('fr');
+    // What a remove saves is up to the list using it: the rows are the ones given.
+    expect(rows()).toHaveLength(3);
+    expect(mockOnMove).not.toHaveBeenCalled();
+    expect(mockOnAdd).not.toHaveBeenCalled();
+  });
+
+  it('offers what is not in the list under Add, with its icon and its name in its language', () => {
+    renderList({ addMenuClassName: 'max-h-72 overflow-y-auto' });
+    const menu = openAdd();
+    const items = within(menu).getAllByRole('menuitem');
+
+    expect(menu).toHaveAttribute('data-testid', 'media-language-add-menu');
+    expect(menu).toHaveClass('max-h-72', 'overflow-y-auto');
+    expect(items.map((item) => item.textContent)).toEqual(['Español', 'Nederlands']);
+    expect(within(items[0]).getByText('Español')).toHaveAttribute('lang', 'es');
+    expect(items[0].querySelector('svg.lucide-languages')).toBeInTheDocument();
+  });
+
+  it('adds the entry chosen under Add', () => {
+    renderList();
+    fireEvent.click(within(openAdd()).getByRole('menuitem', { name: 'Nederlands' }));
+
+    expect(mockOnAdd).toHaveBeenCalledTimes(1);
+    expect(mockOnAdd).toHaveBeenCalledWith('nl');
+    expect(mockOnRemove).not.toHaveBeenCalled();
+  });
+
+  it('has no Add button with nothing to add', () => {
+    renderList({ addable: [] });
+
+    expect(screen.queryByRole('button', { name: ADD })).not.toBeInTheDocument();
+    expect(rows()).toHaveLength(3);
+  });
+
+  it('shows an empty list with Add alone', () => {
+    renderList({ items: [] });
+
+    expect(within(screen.getByRole('list', { name: LIST })).queryAllByRole('listitem')).toEqual([]);
+    expect(screen.getByRole('button', { name: ADD })).toHaveTextContent('Add');
+  });
+
+  it('reports a drop on another row as a move from the dragged row to that row', () => {
+    renderList();
+    act(() => capturedDnd.onDragEnd?.({ active: { id: 'it' }, over: { id: 'de' } }));
+
+    expect(mockOnMove).toHaveBeenCalledTimes(1);
+    expect(mockOnMove).toHaveBeenCalledWith('it', 'de');
+  });
+
+  it('reports nothing for a drop on the row’s own place or outside the list', () => {
+    renderList();
+    act(() => capturedDnd.onDragEnd?.({ active: { id: 'de' }, over: { id: 'de' } }));
+    act(() => capturedDnd.onDragEnd?.({ active: { id: 'de' }, over: null }));
+
+    expect(mockOnMove).not.toHaveBeenCalled();
+  });
+
+  describe('with the keyboard', () => {
+    it('moves a row down: Space lifts, the arrow moves, Space drops', async () => {
+      const rect = rowRects();
+      try {
+        renderList();
+        const handle = screen.getByRole('button', { name: 'Move Deutsch' });
+        handle.focus();
+
+        await press(handle, 'Space');
+        expect(handle).toHaveAttribute('aria-pressed', 'true');
+        await press(document, 'ArrowDown');
+        expect(mockOnMove).not.toHaveBeenCalled();
+        await press(document, 'Space');
+
+        expect(mockOnMove).toHaveBeenCalledTimes(1);
+        expect(mockOnMove).toHaveBeenCalledWith('de', 'fr');
+      } finally {
+        rect.mockRestore();
+      }
+    });
+
+    it('moves a row up', async () => {
+      const rect = rowRects();
+      try {
+        renderList();
+        const handle = screen.getByRole('button', { name: 'Move Italiano' });
+        handle.focus();
+
+        await press(handle, 'Space');
+        await press(document, 'ArrowUp');
+        await press(document, 'Space');
+
+        expect(mockOnMove).toHaveBeenCalledTimes(1);
+        expect(mockOnMove).toHaveBeenCalledWith('it', 'fr');
+      } finally {
+        rect.mockRestore();
+      }
+    });
+
+    it('moves nothing when the row is dropped where it was lifted, or the move is given up with Escape', async () => {
+      const rect = rowRects();
+      try {
+        renderList();
+        const handle = screen.getByRole('button', { name: 'Move Français' });
+        handle.focus();
+
+        await press(handle, 'Space');
+        await press(document, 'Space');
+        await press(handle, 'Space');
+        await press(document, 'ArrowDown');
+        await press(document, 'Escape');
+
+        expect(mockOnMove).not.toHaveBeenCalled();
+      } finally {
+        rect.mockRestore();
+      }
+    });
+  });
+});
