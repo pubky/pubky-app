@@ -989,11 +989,13 @@ describe('createSocialIndexer', () => {
   });
 
   it('leaves an excluded user out of the view at once and of the scope at the next sync', async () => {
-    const { indexerOf, store } = socialWorld();
+    const { indexerOf, store, time } = socialWorld();
     const indexer = indexerOf();
     indexer.start(ALICE);
     await indexer.whenSynced();
     expect([...indexer.view().authors].sort()).toEqual([ALICE, BRAN, CLEO, DION].sort());
+    // What the sync told last may still be on its way, as `whenSynced` waits for the view, not for the notifications.
+    await time.advance(DEBOUNCE);
     const changes: SocialChange[] = [];
     indexer.onChange((change) => changes.push(change));
 

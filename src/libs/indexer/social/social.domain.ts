@@ -367,6 +367,7 @@ export const socialV1Tree: SocialTree = Object.freeze({
   activityPaths: Object.freeze([POSTS_PREFIX, TAGS_PREFIX]),
   profilePath: PROFILE_PATH,
   postPath: (postId: string) => `${POSTS_PREFIX}${postId}/`,
+  postsPrefix: POSTS_PREFIX,
   owns: (path: string) => path.startsWith(SOCIAL_ROOT),
   followeeOf: followeeOfPath,
   keyOf,

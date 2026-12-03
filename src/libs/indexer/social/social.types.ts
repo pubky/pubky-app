@@ -104,6 +104,8 @@ export interface SocialTree {
   profilePath: string;
   /** The path prefix of every version of one post. */
   postPath(postId: string): string;
+  /** The path prefix of every post: no other path names one. */
+  postsPrefix: string;
   /** Whether the path lies in the tree. */
   owns(path: string): boolean;
   /** The followee of a follow path, `null` for any other path. */

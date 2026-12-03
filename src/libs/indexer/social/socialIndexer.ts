@@ -280,6 +280,7 @@ function deletedPosts(tree: SocialTree, author: string, scopes: readonly MergedR
   }
   const verdicts = new Map<string, boolean>();
   for (const [path, { proof }] of newest) {
+    if (!path.startsWith(tree.postsPrefix)) continue;
     const key = tree.keyOf(author, path);
     if (key === null || key.kind !== 'post') continue;
     verdicts.set(key.postId, (verdicts.get(key.postId) ?? true) && proof);
@@ -728,6 +729,8 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const full = new Set([...hops.keys(), ...users]);
     const asked = [...leaves, ...profiles];
     const snapshot = await readSnapshot(new Set([...full, ...asked.map(({ author }) => author)]), full, asked);
+    // Each step of a rebuild is a task of its own: reading the scopes, deriving the authors, combining them.
+    await yieldToBrowser();
     const input: BuildInput = { snapshot, startMs: windowStartMs() };
     const loaded = new Map<string, Loaded>();
     for (const [author, hop] of hops) load(input, loaded, author, 'member', hop);
@@ -750,6 +753,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     for (const { homeserver } of loaded.values()) {
       if (!clocks.has(homeserver)) clocks.set(homeserver, snapshot.state(homeserver)?.clock ?? []);
     }
+    await yieldToBrowser();
     return { next: viewOf(records, clocks), memberships: membershipsOf(loaded), hasScope: members.size > 0 };
   }
 

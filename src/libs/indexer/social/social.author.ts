@@ -81,6 +81,8 @@ function postsOf(
 ): { posts: SocialPost[]; unfilled: number[] } {
   const newest = new Map<string, { editId: string; record: RecordEntry<SocialData> }>();
   for (const [path, record] of records) {
+    // Naming a path costs a parse: only one under the posts prefix can name a post.
+    if (!path.startsWith(tree.postsPrefix)) continue;
     const key = tree.keyOf(author, path);
     if (key === null || key.kind !== 'post') continue;
     const current = newest.get(key.postId);
@@ -105,8 +107,9 @@ function filesInto(
   into: Map<string, SocialFile>,
 ): void {
   for (const [path, record] of records) {
+    if (record.data?.type !== 'file') continue;
     const key = tree.keyOf(author, path);
-    if (key?.kind === 'file' && record.data?.type === 'file') {
+    if (key?.kind === 'file') {
       into.set(path, { author, path, fileId: key.fileId, data: record.data });
     }
   }
@@ -120,6 +123,7 @@ function samplesOf(
   into: TimeSample[],
 ): void {
   for (const [path, record] of records) {
+    if (!path.startsWith(tree.postsPrefix)) continue;
     const key = tree.keyOf(author, path);
     if (key !== null && key.kind === 'post') into.push({ cursor: record.cursor, ms: msOf(key.editId) });
   }
