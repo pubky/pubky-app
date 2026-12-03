@@ -1,0 +1,210 @@
+# Saved index format, version 6
+
+The local index (`src/libs/indexer`, ADR-0031) keeps a copy of itself in the user's own storage, so another device of
+the user starts from it instead of crawling the network again. This page specifies that copy's files, so a program
+other than this app can read and write them: an always-on indexer of the user's (a Nook) writing the index for the
+user's devices, or a tool reading it. The code is the reference: `indexFile.ts` (the file), `savedIndex.layout.ts` (the
+folder), `merge.ts` (how two copies of an entry combine) and `indexSealer.ts` (sealing). The example at the end is
+checked by `indexFile.spec.test.ts`, so it fails when the format changes and this page does not.
+
+## Where it lives
+
+```
+/priv/app.pubky/v1/index/6/g<tag>/
+  hot             shared by every writer
+  p/<S>/<b>       shared: pack b of S
+  d/<writer>      one per writer, written only by it
+```
+
+- `6` is the format version. A folder of another version is never read, written or deleted: an older build may still
+  use it. A new version is a new folder.
+- `<tag>` is the first five hex digits of the SHA-256 of the domain's group ids, sorted and joined with `,`. The social
+  domain reads the groups `graph` and `activity`, so its folder is `6/gbb13a/`. A deploy that reads other paths takes
+  other group ids (with the older social tree, `graph+<tree>` and `activity+<tree>`), and so another folder, since one
+  file cannot hold runs of two group sets.
+- `hot` holds every member, each homeserver's epoch and mark, the pack directory and which deltas were folded; the
+  whole index while it fits in 1 MB, else the seed's own scopes, recent activity of hops 0 and 1, and hop 1's graphs.
+- `p/<S>/<b>` holds every run of the members whose key hashes to bucket `b` of `S` packs: FNV-1a 32 of the key's UTF-8
+  bytes, modulo `S`. `S` is a power of two, so doubling splits bucket `b` into `b` and `b + S`.
+- `d/<writer>` holds what one writer synced since its changes were last folded into `hot` and the packs.
+
+The folder is the seed's: the user's own key, at hop 0. Every member, run and mark is about the network as seen from
+that key.
+
+## Bytes
+
+A file is the gzip of the UTF-8 JSON of one array (below). A sealed file is a 12-byte random nonce followed by the
+AES-256-GCM ciphertext and tag of those gzip bytes, under a key of the file's own: HKDF-SHA-256 of the user's index key,
+empty salt, info `index:<path>` with `<path>` the file's path inside `index/` (`6/gbb13a/hot`). A file therefore opens
+only at the path it was written to. Sealing is off unless the app passes a sealer; unsealed files are plain gzip, which
+the homeserver's operator can read.
+
+## The file
+
+```
+[6, kind, writer, writtenAt, seed, hops, windowDays, keys, members, homeservers, runs, extra]
+```
+
+| Field         | Value                                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------------- |
+| `6`           | The format version. Any other number: refuse the file as `unknown-version`.                    |
+| `kind`        | `"hot"`, `"pack"` or `"delta"`.                                                                |
+| `writer`      | Who wrote it last: 1 to 64 of `A-Z a-z 0-9 _ -`. A delta's writer is also its file name.       |
+| `writtenAt`   | When it was written, ms since the epoch, a non-negative integer.                               |
+| `seed`        | Key index of the seed.                                                                         |
+| `hops`        | How many hops from the seed the writer read.                                                   |
+| `windowDays`  | How far back the writer read windowed groups, in days, a non-negative number.                  |
+| `keys`        | Every public key the file names, each once, none empty. Elsewhere a key is its index here.     |
+| `members`     | `[user, hop]`, or `[user, hop, homeserver, signedAt, resolvedAt]` once resolved.               |
+| `homeservers` | `[homeserver, epoch]`, or `[homeserver, epoch, cursor, author, type, path, hash]` with a mark. |
+| `runs`        | `[author, homeserver, group, tail, head, prefix, entries]`.                                    |
+| `extra`       | Per kind, below.                                                                               |
+
+**Members.** `user` and `homeserver` are key indexes; no user appears twice. `signedAt` is when the user's PKARR packet
+naming that homeserver was signed, `resolvedAt` when the writer looked it up, both in ms.
+
+**Homeservers.** No homeserver appears twice. `epoch` names the log the runs were read from: `""` for a homeserver
+never read, else `c<ms>.<id>` for the first read or `r<ms>.<id>` after the log went back (a restore), `<ms>` up to 16
+digits and `<id>` 1 to 16 of `0-9 a-z`. The mark, when present, is the highest event the writer read there: its
+`cursor`, its `author` (key index), `type` (`"PUT"` or `"DEL"`), `path`, and content `hash` or `null`. A reader checks
+the mark against the homeserver before it trusts the runs read from that log.
+
+**Runs.** A run is what the writer knows of one author's paths in one group on one homeserver, for the events in
+`(tail, head]`. `author` and `homeserver` are key indexes, `group` a non-empty group id. `tail < head`. Every entry's
+path is `prefix` followed by the entry's own path; a writer sets `prefix` to the longest common prefix of the run's
+paths, or `""` for a run of fewer than two entries.
+
+**Entries**, sorted by full path in UTF-16 code-unit order, one per path, each cursor in `(tail, head]`:
+
+| Entry                                   | Meaning                                                                   |
+| --------------------------------------- | ------------------------------------------------------------------------- |
+| `[path, cursor, 1]`                     | A tombstone: the path was deleted at `cursor`.                            |
+| `[path, cursor, 0]`                     | A record: the path was written at `cursor`, hash unknown.                 |
+| `[path, cursor, 0, hash]`               | A record without its data, `hash` the first 16 bytes of the content hash. |
+| `[path, cursor, 0, hash \| null, data]` | A record with its data, `hash` the full content hash.                     |
+
+A content hash is the homeserver's BLAKE3 of the file, base64 of 32 bytes; cut to 16 bytes it is still re-encoded as
+base64 (24 characters). `data` is the domain's reduced value of the file, not its bytes, and a reader keeps it only if
+the domain's `reviveData` accepts it; anything else loads as a record without data.
+
+**Extra.**
+
+| Kind    | `extra`                                                                                                   |
+| ------- | --------------------------------------------------------------------------------------------------------- |
+| `hot`   | `[shards, folded, packs, cut]`                                                                            |
+|         | `shards`: 0 while `hot` holds the whole index, else the packs' `S`, a power of two.                       |
+|         | `folded`: `[[writer, gen]]`, per writer the newest delta generation `hot` and the packs hold, no repeats. |
+|         | `packs`: `[[bucket, bytes, authors, writtenAt]]`, the pack directory, each bucket below `shards`, once.   |
+|         | `cut`: `[[homeserver, cursor]]`, per homeserver (key index) the cursor above which `hot` keeps activity.  |
+| `pack`  | `[shards, bucket]`, `shards` a power of two above 0, `bucket < shards`.                                   |
+| `delta` | `[gen, base]`, the delta's generation and the generation of the writer's last folded delta.               |
+
+**Values.** Cursors are canonical decimal strings (no sign, no leading zero) of unsigned 64-bit integers. Counts and
+times are non-negative safe integers. A reader refuses the whole file (`malformed`) on any field of the wrong type or
+count, an unknown key index, a repeat where the table says none, or a run that breaks its own rules; it never takes
+part of a bad file.
+
+## Combining files
+
+Every file is a set of valid runs, so any set of files a reader finds merges into a truthful index: a missing or old
+file loses information, never makes the index wrong. Two entries of one path combine as `merge.ts` `replaces` does:
+
+- The higher cursor wins.
+- At one cursor both are the same event (a 16-byte hash matches the full one it starts). A copy with data fills one
+  without; a copy without data never erases data already there.
+- A tombstone hides older records of its path whatever range they came from.
+
+So a writer may always leave data out: a record without data is complete as a pointer, and a reader that needs the
+content fetches it from the author's homeserver at that path and checks it against the hash.
+
+## Writing
+
+- A writer only ever writes its own `d/<writer>` freely. `hot` and the packs change only by a fold: take the
+  homeserver's WebDAV lock on `hot` (30 s, refreshed every 10 s), read the shared files, merge them with what the writer
+  holds, write each changed pack under its own lock, then `hot` naming in `folded` only the deltas those files hold
+  whole, then unlock. A homeserver without locks (405) folds unlocked.
+- A writer never overwrites a file it could not read, and reads back every file it writes with its own parser first.
+- Generations only grow: a delta's `gen` is above any of the same writer's that a `hot` lists as folded.
+- The app keeps a folder within 200 MB, trimming data first, then windowed history, farthest hop first; with
+  `PUBKY_RUNTIME_INDEXER_SAVED_CONTENT=false` it writes no data of posts or profiles, within 8 MB.
+
+A program other than the app, such as a Nook, should write records without data. `data` is the domain's reduced value,
+which would tie the writer to this app's reducer; pointers and hashes are all a device needs to fetch and check the
+rest, and files of both kinds share the folder.
+
+## Changing the format
+
+A change in the layout, or in what a writer checks or guarantees before it writes, is a new version: a new number and a
+new folder. Version 5 added the check that stored data matches its event's hash; version 6, that a fold names a delta
+folded only once the files it wrote hold all of it.
+
+## Example
+
+A `hot` holding a whole index, pointers only: the seed `alice` follows `bob`, both on `hs1`. Real files name z-base-32
+keys; these are stand-ins.
+
+<!-- saved-index-example:start -->
+
+```json
+[
+  6,
+  "hot",
+  "w1a2b3c4d5",
+  1764590400000,
+  0,
+  2,
+  30,
+  ["alice", "hs1", "bob"],
+  [
+    [0, 0, 1, 1764500000000, 1764590000000],
+    [2, 1, 1, 1764400000000, 1764590000000]
+  ],
+  [
+    [
+      1,
+      "c1764590000000.k3j9x2ab",
+      "1300",
+      2,
+      "PUT",
+      "/pub/social/v1/posts/0034A0Z3XKS1G/0034A0Z3XKS1G.json",
+      "ZXhhbXBsZWhhc2gwMDAwNGV4YW1wbGVoYXNoMDAwMDQ="
+    ]
+  ],
+  [
+    [
+      0,
+      1,
+      "graph",
+      "0",
+      "1300",
+      "/pub/social/v1/",
+      [
+        ["follows/bob.json", "1100", 0, "ZXhhbXBsZWhhc2gwMDAwMQ=="],
+        ["profile.json", "1000", 0, "ZXhhbXBsZWhhc2gwMDAwMg=="]
+      ]
+    ],
+    [2, 1, "graph", "0", "1300", "", [["/pub/social/v1/profile.json", "1050", 0, "ZXhhbXBsZWhhc2gwMDAwMw=="]]],
+    [
+      2,
+      1,
+      "activity",
+      "0",
+      "1300",
+      "/pub/social/v1/",
+      [
+        ["posts/0034A0Z3XKS1G/0034A0Z3XKS1G.json", "1300", 0, "ZXhhbXBsZWhhc2gwMDAwNA=="],
+        ["tags/0034A0Z3XKT00", "1200", 1]
+      ]
+    ]
+  ],
+  [0, [["w1a2b3c4d5", 3]], [], []]
+]
+```
+
+<!-- saved-index-example:end -->
+
+`alice` (key 0) is the seed at hop 0 and `bob` (key 2) is at hop 1, both resolved to `hs1` (key 1), read up to cursor
+1300 there, the mark being Bob's post with its full hash. Alice's graph run holds her follow of Bob and her profile; Bob's holds his profile, and his activity run a
+post and a tag he deleted. No record carries data, so a device that loads this file fetches the three profile and post
+files from `hs1` and checks each against its hash. `hot` holds everything (`shards` 0) and has folded writer
+`w1a2b3c4d5`'s deltas up to generation 3.
