@@ -1,4 +1,5 @@
 import type { Activity } from '../activity';
+import { timerSchedule, yieldToBrowser } from '../concurrency';
 import type { HomeserverFacts, MissingUser } from '../crawler.facts';
 import { DEFAULT_CRAWLER_OPTIONS, type LeafRequest } from '../crawler.types';
 import { atWindowCap, heldOf } from '../crawler.window';
@@ -9,6 +10,7 @@ import { createIndexerRuntime, statusJson, USER_VISIT } from '../indexer';
 import { IndexerNotStartedError } from '../indexer.errors';
 import type { Cursor, Entry, MergedRuns, RecordEntry } from '../indexer.types';
 import type { ViewedStatus } from '../indexState';
+import { coalesced } from '../notify';
 import { readScopesOf } from '../readScopes';
 import type { LogEntry } from '../runtime.log';
 import type { Coordination, RuntimeDiagnostics, RuntimeOptions, RuntimeStatus, Schedule } from '../runtime.types';
@@ -373,7 +375,7 @@ function kindsOf(
 }
 
 /** The users whose counts these authors' records can change, as `userCounts` answers them, that differ now. */
-function countsChangedOf(before: SocialView, after: SocialView, authors: ReadonlySet<string>): string[] {
+async function countsChangedOf(before: SocialView, after: SocialView, authors: ReadonlySet<string>): Promise<string[]> {
   const candidates = new Set<string>();
   for (const author of authors) {
     candidates.add(author);
@@ -383,7 +385,15 @@ function countsChangedOf(before: SocialView, after: SocialView, authors: Readonl
     }
   }
   const countsOf = (view: SocialView, user: string) => JSON.stringify(userCountsJson(view, user));
-  return [...candidates].filter((user) => countsOf(before, user) !== countsOf(after, user));
+  const changed: string[] = [];
+  let sliceStart = performance.now();
+  for (const user of candidates) {
+    if (countsOf(before, user) !== countsOf(after, user)) changed.push(user);
+    if (performance.now() - sliceStart < DERIVE_SLICE_MS) continue;
+    await yieldToBrowser();
+    sliceStart = performance.now();
+  }
+  return changed;
 }
 
 /** Each user's membership, so that a change of it alone counts as a change of the user. */
@@ -546,9 +556,15 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
 
   type Snapshot = Awaited<ReturnType<typeof readSnapshot>>;
 
+  /** What a build loads from, read once for all of its authors: the store's snapshot and where the window starts. */
+  interface BuildInput {
+    snapshot: Snapshot;
+    startMs: number;
+  }
+
   /** A referenced author brings only their graph, for the profile. */
   function load(
-    snapshot: Snapshot,
+    { snapshot, startMs }: BuildInput,
     loaded: Map<string, Loaded>,
     author: string,
     membership: Membership,
@@ -568,20 +584,21 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       [...activity.entries.values()].flatMap(({ cursor, path }) =>
         trusted !== null && cursor > trusted.tail ? [path] : [],
       ),
-      windowStartMs(),
+      startMs,
     );
     const capped = atWindowCap(held, crawlerOptions);
     loaded.set(author, { homeserver, membership, hop, graph, activity, leaves: [], failing, capped });
   }
 
   /** Adds each visited post's or file's leaf scope to its author, who is referenced when not loaded otherwise. */
-  function addLeaves(snapshot: Snapshot, loaded: Map<string, Loaded>, leaves: readonly LeafRequest[]): void {
+  function addLeaves(input: BuildInput, loaded: Map<string, Loaded>, leaves: readonly LeafRequest[]): void {
+    const { snapshot } = input;
     for (const leaf of leaves) {
       const homeserver = snapshot.homeserverOf(leaf.author);
       if (homeserver === null) continue;
       const scope = snapshot.served({ author: leaf.author, homeserver, group: leaf.group });
       if (scope.entries.size === 0) continue;
-      load(snapshot, loaded, leaf.author, 'referenced', null);
+      load(input, loaded, leaf.author, 'referenced', null);
       const target = loaded.get(leaf.author);
       // Cursors of two homeservers never compare.
       if (target !== undefined && target.homeserver === homeserver) target.leaves.push(scope);
@@ -589,13 +606,14 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   }
 
   /** Uses a visited profile over the stored one of an author the view holds only as referenced, when newer. */
-  function addProfiles(snapshot: Snapshot, loaded: Map<string, Loaded>, profiles: readonly LeafRequest[]): void {
+  function addProfiles(input: BuildInput, loaded: Map<string, Loaded>, profiles: readonly LeafRequest[]): void {
+    const { snapshot } = input;
     for (const leaf of profiles) {
       const homeserver = snapshot.homeserverOf(leaf.author);
       if (homeserver === null) continue;
       const scope = snapshot.served({ author: leaf.author, homeserver, group: leaf.group });
       if (scope.coverage.length === 0) continue;
-      load(snapshot, loaded, leaf.author, 'referenced', null);
+      load(input, loaded, leaf.author, 'referenced', null);
       const target = loaded.get(leaf.author);
       if (target === undefined || target.membership !== 'referenced' || target.homeserver !== homeserver) continue;
       const stored = target.graph.entries.get(domain.treeOf([target.graph.entries]).profilePath);
@@ -700,12 +718,13 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const full = new Set([...hops.keys(), ...users]);
     const asked = [...leaves, ...profiles];
     const snapshot = await readSnapshot(new Set([...full, ...asked.map(({ author }) => author)]), full, asked);
+    const input: BuildInput = { snapshot, startMs: windowStartMs() };
     const loaded = new Map<string, Loaded>();
-    for (const [author, hop] of hops) load(snapshot, loaded, author, 'member', hop);
+    for (const [author, hop] of hops) load(input, loaded, author, 'member', hop);
     if (forSeed !== null && excluded.size > 0) pruneExcluded(loaded, forSeed);
-    for (const user of users) if (!loaded.has(user)) load(snapshot, loaded, user, 'visited', null);
-    addLeaves(snapshot, loaded, leaves);
-    addProfiles(snapshot, loaded, profiles);
+    for (const user of users) if (!loaded.has(user)) load(input, loaded, user, 'visited', null);
+    addLeaves(input, loaded, leaves);
+    addProfiles(input, loaded, profiles);
     for (const author of built.keys()) if (!loaded.has(author)) built.delete(author);
     const records: AuthorRecords[] = [];
     let sliceStart = performance.now();
@@ -714,7 +733,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       records.push(recordsOf(author, entry));
       partOf(records[records.length - 1]);
       if (performance.now() - sliceStart < DERIVE_SLICE_MS) continue;
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      await yieldToBrowser();
       sliceStart = performance.now();
     }
     const clocks = new Map<string, readonly TimeSample[]>();
@@ -766,11 +785,13 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
         if ((hasScope || settled) && !answering) {
           answering = true;
           markReady();
+          // Answers wait on it: told at once.
           emitStatus();
+          statusOut.flush();
         } else if (recovered) emitStatus();
         if (viewSettled) markSynced();
         if (changed.size > 0) {
-          const counts = countsChangedOf(previous, view, changed);
+          const counts = await countsChangedOf(previous, view, changed);
           const change: SocialChange = { authors: [...changed], membersChanged, kinds, counts };
           for (const listener of listeners) listener(change);
         }
@@ -951,10 +972,16 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     return error === null ? base : { ...base, state: 'error', lastError: error };
   };
 
+  /** The app hears the status at most once per `NOTIFY_MS`, the latest: each one wakes everything that shows it. */
+  const statusOut = coalesced<null>(
+    () => {
+      const snapshot = status();
+      for (const listener of statusListeners) listener(snapshot);
+    },
+    { schedule: params.schedule ?? timerSchedule, fold: () => null },
+  );
   function emitStatus() {
-    if (statusListeners.size === 0) return;
-    const snapshot = status();
-    for (const listener of statusListeners) listener(snapshot);
+    if (statusListeners.size > 0) statusOut.tell(null);
   }
   runtime.onStatus(emitStatus);
 
@@ -991,6 +1018,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     stop() {
       started = false;
       runtime.stop();
+      statusOut.flush();
     },
     pause: () => runtime.pause(),
     resume: () => runtime.resume(),

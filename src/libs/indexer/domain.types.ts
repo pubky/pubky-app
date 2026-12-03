@@ -46,9 +46,9 @@ export interface Domain<D> {
    */
   reviveData?(author: string, path: string, value: unknown): D | null;
   /**
-   * Whether the domain reads the record's file, given every scope of its author in hand (`scopes`, merged entries): a
-   * domain that reads one of two copies of an author's records leaves the other's files unfetched. Without it, every
-   * file `needsBody` names is read.
+   * Which of an author's files the domain reads, from their scopes (merged entries), the scope group's first: a domain
+   * that reads one of two copies of an author's records leaves the other's files unfetched. It takes the scopes one at
+   * a time, each read only once asked for, and stops once it knows. Without it, every file `needsBody` names is read.
    */
-  readsFile?(path: string, scopes: Iterable<ReadonlyMap<string, Entry<D>>>): boolean;
+  filesRead?(scopes: AsyncIterable<ReadonlyMap<string, Entry<D>>>): Promise<(path: string) => boolean>;
 }

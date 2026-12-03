@@ -81,8 +81,8 @@ export interface Requests<D> {
   bodyOf(ctx: OperationContext, homeserver: string, author: string, record: RecordEntry<D>): Promise<Body<D>>;
   attachBodies(ctx: OperationContext, runs: readonly Run<D>[]): Promise<void>;
   /**
-   * Which of the author's files on the homeserver the domain reads (`readsFile`), from their stored scopes of the
-   * domain's groups with `runs`, theirs in hand.
+   * Which of the author's files on the homeserver the domain reads (`filesRead`), from `runs` of theirs in hand and
+   * their stored scopes of the domain's groups, the scope group's first, each read only once the domain asks.
    */
   readsOf(author: string, homeserver: string, runs: readonly Run<D>[]): Promise<(path: string) => boolean>;
   /**
@@ -283,16 +283,19 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
   }
 
   async function readsOf(author: string, homeserver: string, runs: readonly Run<D>[]) {
-    const { readsFile } = domain;
-    if (readsFile === undefined) return () => true;
-    const stored = await Promise.all(
-      domain.groups.map(async ({ id }) => (await store.readScope({ author, homeserver, group: id })).entries),
-    );
+    const { filesRead } = domain;
+    if (filesRead === undefined) return () => true;
     const inHand = runs
       .filter((run) => run.author === author && run.homeserver === homeserver)
       .map((run) => new Map(run.entries.map((entry): [string, Entry<D>] => [entry.path, entry])));
-    const scopes = [...stored, ...inHand];
-    return (path: string) => readsFile(path, scopes);
+    const groups = [...domain.groups].sort(
+      (a, b) => Number(b.id === domain.scopeGroup) - Number(a.id === domain.scopeGroup),
+    );
+    async function* scopes() {
+      yield* inHand;
+      for (const { id } of groups) yield (await store.readScope({ author, homeserver, group: id })).entries;
+    }
+    return filesRead(scopes());
   }
 
   /** Sets `data` on the records of fresh runs that need their file to render, history left to a backfill. */

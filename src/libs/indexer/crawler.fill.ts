@@ -1,4 +1,4 @@
-import { mapLimit } from './concurrency';
+import { mapLimit, timerSchedule, yieldToBrowser } from './concurrency';
 import { contextOf, type OperationContext } from './crawler.context';
 import type { Facts } from './crawler.facts';
 import type { Requests } from './crawler.request';
@@ -10,6 +10,15 @@ import { isHistory } from './history';
 import type { Run } from './indexer.types';
 import { leavesFiles, scopeId, scopeOf } from './store.helpers';
 import type { IndexStore, ScopeKey, StoreBatch, UnfilledRecord } from './store.types';
+
+/**
+ * A fill commits its files in batches of this many, or what arrived this long after the first, on the main thread's own
+ * timer whatever clock the crawl reads: a commit per file made a store transaction and a view update per file.
+ */
+const FILL_BATCH_FILES = 64;
+const FILL_BATCH_MS = 100;
+/** Main thread time the fill spends reading which files each author's records need before it lets other tasks run. */
+const SLICE_MS = 10;
 
 /** A file that answered 404 is asked again after this, doubling per answer up to `ABSENT_MAX_MS`. */
 const ABSENT_FIRST_MS = 60 * 1000;
@@ -72,32 +81,60 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
   };
   /** The fills running, each told when a commit left records without files. */
   const fills = new Set<() => void>();
-  /** The files tried since the count started, by key, and per running fill the files it queued and has not tried. */
+  /**
+   * The files tried since the count started, by key, and the files a running fill queued and has not tried, each with
+   * how many running fills queued it: the count is their sizes, read without going through either.
+   */
   let tried = new Set<string>();
-  const queued = new Set<Set<string>>();
+  const untried = new Map<string, number>();
+  const countQueued = (key: string) => {
+    if (!tried.has(key)) untried.set(key, (untried.get(key) ?? 0) + 1);
+  };
+  const uncountQueued = (key: string) => {
+    const fills = untried.get(key);
+    if (fills === undefined) return;
+    if (fills > 1) untried.set(key, fills - 1);
+    else untried.delete(key);
+  };
 
   const startMs = deps.windowStart;
   const historyOf = ({ scope, record }: UnfilledRecord<D>) => isHistory(domain, scope.group, record.path, startMs());
 
   /**
-   * Per author and homeserver, which of their files the domain reads, from their scopes as last read: a commit of
-   * runs of theirs drops it, and each fill starts without, as saved files and other tabs commit beside the crawls.
+   * Per author and homeserver, which of their files the domain reads, with the stamps of their scopes it was made of:
+   * a commit of any tab, a crawl's or saved files', stamps a scope it changes, so a stamp still the same says the same.
    */
-  const reads = new Map<string, Promise<(path: string) => boolean>>();
+  const reads = new Map<string, { stamps: string; reads: (path: string) => boolean }>();
   const readsKey = ({ author, homeserver }: ScopeKey) => JSON.stringify([author, homeserver]);
-  function readsAt(scope: ScopeKey): Promise<(path: string) => boolean> {
-    const key = readsKey(scope);
-    let known = reads.get(key);
-    if (known === undefined) {
-      known = readsOf(scope.author, scope.homeserver, []);
-      reads.set(key, known);
-      known.catch(() => reads.delete(key));
+
+  /** Which files of each of these authors the domain reads, read again only for an author whose scopes changed. */
+  async function readsOfAll(scopes: readonly ScopeKey[]): Promise<Map<string, (path: string) => boolean>> {
+    const authors = new Map(scopes.map((scope): [string, ScopeKey] => [readsKey(scope), scope]));
+    const groupScopes = (scope: ScopeKey) => domain.groups.map(({ id }) => ({ ...scope, group: id }));
+    const { stamps } = await store.exportScopes([...authors.values()].flatMap(groupScopes), { runs: false });
+    const out = new Map<string, (path: string) => boolean>();
+    let sliceStart = performance.now();
+    for (const [key, scope] of authors) {
+      const stamp = groupScopes(scope)
+        .map((one) => stamps.get(scopeId(one)) ?? 0)
+        .join(',');
+      const known = reads.get(key);
+      if (known !== undefined && known.stamps === stamp) {
+        out.set(key, known.reads);
+        continue;
+      }
+      const made = await readsOf(scope.author, scope.homeserver, []);
+      reads.set(key, { stamps: stamp, reads: made });
+      out.set(key, made);
+      if (performance.now() - sliceStart < SLICE_MS) continue;
+      await yieldToBrowser();
+      sliceStart = performance.now();
     }
-    return known;
+    for (const key of reads.keys()) if (!authors.has(key)) reads.delete(key);
+    return out;
   }
 
   function noteRuns(runs: readonly Run<D>[]): boolean {
-    for (const run of runs) reads.delete(readsKey(run));
     const left = leavesFiles(domain, runs, startMs());
     if (left) for (const wake of fills) wake();
     return left;
@@ -115,8 +152,8 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       needed.map(({ scope }) => scope.author),
     );
     const served = needed.filter(({ scope }) => held.get(scope.author)?.heldOn === scope.homeserver);
-    const items: UnfilledRecord<D>[] = [];
-    for (const item of served) if ((await readsAt(item.scope))(item.record.path)) items.push(item);
+    const readsBy = await readsOfAll(served.map(({ scope }) => scope));
+    const items = served.filter(({ scope, record }) => readsBy.get(readsKey(scope))?.(record.path) ?? true);
     const keys = new Set(items.map(keyOf));
     for (const key of absent.keys()) if (!keys.has(key)) absent.delete(key);
     return items;
@@ -125,12 +162,14 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
   async function hydrate(signal?: AbortSignal): Promise<HydrateResult> {
     // Its files show after what a scope sync reads, which a page waits on: it takes the slots the crawls leave.
     const ctx = contextOf(signal, 'idle');
-    reads.clear();
     // Told with the next request's stats, or the fill's end: never a status of its own.
-    const untried = new Set<string>();
+    const mine = new Set<string>();
     const settled = (item: UnfilledRecord<D>) => {
-      untried.delete(keyOf(item));
-      tried.add(keyOf(item));
+      const key = keyOf(item);
+      mine.delete(key);
+      // Tried, it counts once, whichever fills queued it.
+      untried.delete(key);
+      tried.add(key);
     };
     /** Per homeserver, files that answered 404 and files whose bytes were not their event's. */
     const absences = new Map<string, { missing: number; mismatched: number }>();
@@ -162,7 +201,10 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
             if (listedKeys.has(key) || (absent.get(key)?.retryAt ?? 0) > now()) continue;
             listedKeys.add(key);
             // A file that answered 404 before was tried: asking again counts nothing a person waits on.
-            if (!absent.has(key)) untried.add(key);
+            if (!absent.has(key) && !mine.has(key)) {
+              mine.add(key);
+              countQueued(key);
+            }
             enqueue(item);
             queued = true;
           }
@@ -223,7 +265,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       }
       let stopped = false;
       const worker = async () => {
-        for (let item = queue.pop(); item !== undefined && !stopped; item = queue.pop()) {
+        for (let item = queue.pop(); item !== undefined && !stopped && errors.length === 0; item = queue.pop()) {
           try {
             await fill(item);
           } catch (error) {
@@ -240,19 +282,38 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       if (!read) giveUp();
     }
 
-    /** Files fetched and not committed yet, each with what settles it once its commit ends: whether it landed. */
-    let fetchedFiles: Array<{ item: UnfilledRecord<D>; data: D; settle: (landed: boolean, error?: unknown) => void }> =
-      [];
-    let committing = false;
+    /** Files fetched and not committed yet, and the real time the first of them arrived. */
+    let fetchedFiles: Array<{ item: UnfilledRecord<D>; data: D }> = [];
+    let committing: Promise<void> | null = null;
+    let batchDue = false;
+    let cancelBatch: (() => void) | null = null;
+
+    /** Commits the files fetched once a batch is due: `FILL_BATCH_FILES` of them, `FILL_BATCH_MS` after the first. */
+    function noteFetched(item: UnfilledRecord<D>, data: D) {
+      fetchedFiles.push({ item, data });
+      if (fetchedFiles.length >= FILL_BATCH_FILES) commitDue();
+      else cancelBatch ??= timerSchedule(commitDue, FILL_BATCH_MS);
+    }
+
+    function commitDue(): Promise<void> {
+      batchDue = true;
+      committing ??= commitBatches().finally(() => {
+        committing = null;
+      });
+      return committing;
+    }
 
     /**
-     * Commits the files fetched so far, one commit at a time, each taking every file that arrived while the one before
-     * ran: every store call of a request someone waits for queues behind one fill commit at most, not one per file.
-     * Per homeserver and epoch, so a restore found meanwhile refuses only the files read before it.
+     * Commits the files fetched in batches, one at a time, each taking every file that arrived until it began, then lets
+     * the browser take input before the next: every store call of a request someone waits for queues behind one batch at
+     * most, and a view rebuilt on a batch has only it to take in. Per homeserver and epoch, so a restore found meanwhile
+     * refuses only the files read before it.
      */
-    async function commitFetched(): Promise<void> {
-      committing = true;
-      while (fetchedFiles.length > 0) {
+    async function commitBatches(): Promise<void> {
+      while (batchDue && fetchedFiles.length > 0) {
+        batchDue = false;
+        cancelBatch?.();
+        cancelBatch = null;
         const taken = fetchedFiles;
         fetchedFiles = [];
         const groups = new Map<string, typeof taken>();
@@ -265,7 +326,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
           const scopes = [...new Map(group.map(({ item }) => [scopeId(item.scope), scopeOf(item.scope)])).values()];
           try {
             // Crawls run beside it: one that replaced, forgot or dropped a record meanwhile wins, and its data is set
-            // on nothing.
+            // on nothing. A stale commit: a restore dropped the records these files belong to.
             const landed = await commit(
               {
                 readAt: [{ homeserver, epoch: group[0].item.epoch }],
@@ -278,14 +339,16 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
               },
               { scopes, seeds: [] },
             );
-            // A stale commit: a restore dropped the records these files belong to.
-            for (const file of group) file.settle(landed);
+            if (landed) fetched += group.length;
           } catch (error) {
-            for (const file of group) file.settle(false, error);
+            errors.push(error);
           }
         }
+        // What arrived meanwhile is due once its own batch is; the browser takes input before it commits.
+        if (fetchedFiles.length >= FILL_BATCH_FILES) batchDue = true;
+        else if (fetchedFiles.length > 0) cancelBatch ??= timerSchedule(commitDue, FILL_BATCH_MS);
+        if (batchDue) await yieldToBrowser();
       }
-      committing = false;
     }
 
     async function fill(item: UnfilledRecord<D>): Promise<void> {
@@ -310,26 +373,22 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
         return;
       }
       // Committed even when the call stops meanwhile, so a stopped call keeps every file it got.
-      const landed = await new Promise<boolean>((resolve, reject) => {
-        fetchedFiles.push({
-          item,
-          data: body.data,
-          settle: (done, error) => (error === undefined ? resolve(done) : reject(error)),
-        });
-        if (!committing) void commitFetched();
-      });
-      if (landed) fetched += 1;
+      noteFetched(item, body.data);
     }
 
     const wake = () => void read().catch((error: unknown) => errors.push(error));
     fills.add(wake);
-    queued.add(untried);
     try {
-      // Until a read of the store finds nothing more to try and nothing is being fetched.
-      while ((await read()) || drains.size > 0) await Promise.all([...drains.values()]);
+      // Until a read of the store finds nothing more to try and nothing is being fetched. What was fetched lands before
+      // the store is read again, as it lists those files until then.
+      while ((await read()) || drains.size > 0) {
+        await Promise.all([...drains.values()]);
+        await commitDue();
+      }
     } finally {
       fills.delete(wake);
-      queued.delete(untried);
+      for (const key of mine) uncountQueued(key);
+      await commitDue();
     }
     if (errors.length > 0) throw errors[0];
     // What the store still lists once nothing more could be tried: absent, or on a homeserver that failed.
@@ -397,11 +456,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     noteRuns,
     hydrate,
     fetchHistory,
-    progress() {
-      const total = new Set(tried);
-      for (const keys of queued) for (const key of keys) total.add(key);
-      return { total: total.size, done: tried.size };
-    },
+    progress: () => ({ total: tried.size + untried.size, done: tried.size }),
     restartProgress() {
       tried = new Set();
     },

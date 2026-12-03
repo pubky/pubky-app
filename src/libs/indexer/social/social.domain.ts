@@ -332,8 +332,25 @@ export function reviveAs(key: SocialRecordKey | null, value: unknown): SocialDat
 const PROFILE_KEY: SocialRecordKey = Object.freeze({ kind: 'profile' });
 const TAG_KEY: SocialRecordKey = Object.freeze({ kind: 'tag' });
 
+/**
+ * Paths named, kept: every rebuild of an author's part names each of their paths again, and parsing one costs far more
+ * than finding it. Started afresh past `NAMED_MAX`, as a store holds about that many paths at most.
+ */
+const namedPaths = new Map<string, SocialRecordKey | null>();
+const NAMED_MAX = 200_000;
+
 /** What a v1 path names in the author's public tree. */
 function keyOf(author: string, path: string): SocialRecordKey | null {
+  const id = `${author}/${path}`;
+  const known = namedPaths.get(id);
+  if (known !== undefined) return known;
+  if (namedPaths.size >= NAMED_MAX) namedPaths.clear();
+  const key = parseKey(author, path);
+  namedPaths.set(id, key === null ? null : Object.freeze(key));
+  return key;
+}
+
+function parseKey(author: string, path: string): SocialRecordKey | null {
   if (path === PROFILE_PATH) return PROFILE_KEY;
   const followee = followeeOfPath(path);
   if (followee !== null) return { kind: 'follow', followee };
@@ -404,12 +421,29 @@ export function createSocialDomain(legacyTree?: SocialTree): SocialDomain {
   const postGroup = named('post');
   const fileGroup = named('file');
   const treeAt = (path: string): SocialTree | null => trees.find((tree) => tree.owns(path)) ?? null;
+  /** Of a scope taken after `legacy` was said of those before it: the tree when it decides, else whether legacy holds. */
+  const step = (entries: ReadonlyMap<string, Entry<SocialData>>, legacy: boolean, older: SocialTree) => {
+    if (entries.has(socialV1Tree.profilePath)) return socialV1Tree;
+    if (!legacy) for (const path of entries.keys()) if (older.owns(path)) return true;
+    return legacy;
+  };
   const treeOf = (scopes: Iterable<ReadonlyMap<string, Entry<SocialData>>>): SocialTree => {
     if (legacyTree === undefined) return socialV1Tree;
     let legacy = false;
     for (const entries of scopes) {
-      if (entries.has(socialV1Tree.profilePath)) return socialV1Tree;
-      if (!legacy) for (const path of entries.keys()) if (legacyTree.owns(path)) legacy = true;
+      const taken = step(entries, legacy, legacyTree);
+      if (typeof taken !== 'boolean') return taken;
+      legacy = taken;
+    }
+    return legacy ? legacyTree : socialV1Tree;
+  };
+  const treeOfLazily = async (scopes: AsyncIterable<ReadonlyMap<string, Entry<SocialData>>>): Promise<SocialTree> => {
+    if (legacyTree === undefined) return socialV1Tree;
+    let legacy = false;
+    for await (const entries of scopes) {
+      const taken = step(entries, legacy, legacyTree);
+      if (typeof taken !== 'boolean') return taken;
+      legacy = taken;
     }
     return legacy ? legacyTree : socialV1Tree;
   };
@@ -434,7 +468,14 @@ export function createSocialDomain(legacyTree?: SocialTree): SocialDomain {
     },
     timeOfPath: (path) => treeAt(path)?.timeOfPath(path) ?? null,
     // The view reads an author through one tree: the other's files would be fetched for nothing.
-    readsFile: (path, scopes) => treeOf(scopes).owns(path),
+    ...(legacyTree === undefined
+      ? {}
+      : {
+          filesRead: async (scopes: AsyncIterable<ReadonlyMap<string, Entry<SocialData>>>) => {
+            const tree = await treeOfLazily(scopes);
+            return (path: string) => tree.owns(path);
+          },
+        }),
     matchesHash: matchesContentHash,
     reviveData: (author, path, value) => treeAt(path)?.reviveData(author, path, value) ?? null,
     trees,

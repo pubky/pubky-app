@@ -20,6 +20,7 @@ import {
 } from './crawler.types';
 import { IndexerAbortedError, IndexerError, IndexerNotStartedError } from './indexer.errors';
 import { INDEX_FILE_VERSION } from './indexFile';
+import { coalesced } from './notify';
 import { createEventLog, type LogEntryOf } from './runtime.log';
 import { createEnsured, createRequestQueue, type QueuedRequest, type Settled, type Task } from './runtime.queue';
 import { createSavedIndexDriver, type FilesFound } from './runtime.saved';
@@ -70,8 +71,6 @@ import type { ScopeKey, Visit } from './store.types';
 const LOCK_PREFIX = 'reader:';
 /** How long a finished `ensureUser` or `ensureLeaf` satisfies the same call again. */
 const ENSURE_TTL_MS = 5 * 60 * 1000;
-/** Changes are reported at most once per this period, merged. */
-const CHANGE_DEBOUNCE_MS = 250;
 /** Least time between two backfills of one author's group, unless forced. */
 const BACKFILL_MIN_INTERVAL_MS = 30 * 1000;
 /** The reading tab tells the others its progress and activity at most once per this period, the last change always. */
@@ -265,8 +264,6 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   /** The newest second of activity this tab told the others of. */
   let reportedUpTo = Number.NEGATIVE_INFINITY;
   let unsubscribe: (() => void) | null = null;
-  let pendingChange: StoreChange | null = null;
-  let cancelFlush: (() => void) | null = null;
   // What the status reports beside the state.
   let lastError: Error | null = null;
   let firstSyncPending = false;
@@ -398,7 +395,16 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     return heard.live ? heard.report : atRest(heard.report);
   }
 
+  /**
+   * The status as of the last event that changed it, made once per change: every change of what it reports emits, and
+   * a read between two changes takes the record kept, whatever asks how often.
+   */
+  let kept: RuntimeStatus | null = null;
   const status = (): RuntimeStatus => {
+    kept ??= Object.freeze(statusNow());
+    return kept;
+  };
+  const statusNow = (): RuntimeStatus => {
     const { missing, homeservers: _homeservers, ...known } = report();
     return {
       ...known,
@@ -415,6 +421,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   };
 
   function emitStatus() {
+    kept = null;
     const snapshot = status();
     for (const listener of statusListeners) listener(snapshot);
     scheduleReport();
@@ -465,26 +472,23 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     post({ type: 'waiting', seed, tab, waiting });
   }
 
-  function flushChange() {
-    cancelFlush = null;
-    const change = pendingChange;
-    pendingChange = null;
-    if (change !== null) for (const listener of changeListeners) listener(change);
-  }
+  /** Listeners hear the changes at most once per `NOTIFY_MS`, merged. */
+  const changeOut = coalesced<StoreChange>(
+    (change) => {
+      for (const listener of changeListeners) listener(change);
+    },
+    { schedule, fold: mergeChanges },
+  );
 
   /** Reports the changes now, so that a status saying a fill ended follows every change it made. */
-  function flushNow() {
-    cancelFlush?.();
-    flushChange();
-  }
+  const flushNow = () => changeOut.flush();
 
   function noteChange(change: StoreChange) {
     // A forgotten scope loads again on the next ensure, in every tab.
     for (const { author, group } of change.forgotten ?? []) {
       ensured.delete(domain.groups.some(({ id }) => id === group) ? userKey(author) : leafKey(author, group));
     }
-    pendingChange = pendingChange === null ? change : mergeChanges(pendingChange, change);
-    if (cancelFlush === null) cancelFlush = schedule(flushChange, CHANGE_DEBOUNCE_MS);
+    changeOut.tell(change);
   }
 
   /**
@@ -1136,8 +1140,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     requests.rejectAll(new IndexerAbortedError());
     ensured.clear();
     backfills.clear();
-    cancelFlush?.();
-    flushChange();
+    changeOut.flush();
     emitStatus();
   }
 

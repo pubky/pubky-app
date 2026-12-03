@@ -8,6 +8,18 @@ export const timerSchedule: Schedule = (callback, ms) => {
   return () => clearTimeout(timer);
 };
 
+/**
+ * Lets the browser take input and paint before going on: `scheduler.yield` where there is one, which resumes ahead of
+ * other tasks, else the next macrotask. Real time: it is about the main thread, whatever clock the caller reads.
+ */
+export function yieldToBrowser(): Promise<void> {
+  const { scheduler } = globalThis as { scheduler?: { yield?: () => Promise<void> } };
+  if (typeof scheduler?.yield === 'function') return scheduler.yield();
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
 export function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw new IndexerAbortedError({ cause: signal.reason });
 }
