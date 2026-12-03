@@ -20,10 +20,12 @@ vi.mock('@/hooks/useResourceSearchFilters/useResourceSearchFilters', () => ({
   useResourceSearchFilters: () => mockResourceFilters,
 }));
 
-// A Pinakes is configured: the External resources filters of a URL apply (`useResourceFiltersTab`)
+// A Pinakes is configured unless a case turns it off: the External resources filters of a URL apply
+// (`useResourceFiltersTab`)
+const pinakes = vi.hoisted(() => ({ configured: true }));
 vi.mock('@/config/pinakes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/config/pinakes')>()),
-  isPinakesConfigured: () => true,
+  isPinakesConfigured: () => pinakes.configured,
 }));
 
 vi.mock('@/hooks/useIsMobile/useIsMobile', () => ({
@@ -108,6 +110,7 @@ describe('Search', () => {
     mockLayoutResolution.isVisualActive = false;
     mockResourceFilters.hasFilters = false;
     mockResourceFilters.isFiltersSearch = false;
+    pinakes.configured = true;
   });
 
   it('opens the External resources tab for a search shared with its filters', () => {
@@ -305,6 +308,32 @@ describe('Search', () => {
     expect(screen.queryByText(/Visual layout/)).not.toBeInTheDocument();
     expect(screen.queryByTestId('timeline-feed')).not.toBeInTheDocument();
   });
+
+  it.each([
+    ['All', CONTENT.ALL, false],
+    ['External resources', CONTENT.RESOURCES, false],
+    ['the Visual layout', CONTENT.ALL, true],
+  ])(
+    'shows the page without a search for filters alone without Pinakes, which searches nothing by them (%s)',
+    (_name, content, isVisualActive) => {
+      pinakes.configured = false;
+      mockUseSearchCriteria.mockReturnValue({ mode: 'none' });
+      mockResourceFilters.hasFilters = true;
+      mockResourceFilters.isFiltersSearch = true;
+      mockHomeState.content = content;
+      mockLayoutResolution.isVisualActive = isVisualActive;
+
+      render(<Search />);
+
+      expect(screen.getByTestId('search-empty-state')).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'External resources' })).not.toBeInTheDocument();
+      expect(screen.queryByTestId('search-resource-results')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('timeline-feed')).not.toBeInTheDocument();
+      // No tab opens for them either, and the input is the empty page's
+      expect(mockHomeState.setContent).not.toHaveBeenCalled();
+      expect(screen.getByTestId('search-input')).toHaveAttribute('data-auto-focus', 'true');
+    },
+  );
 
   it('keeps the empty state for filters that narrow nothing on their own', () => {
     mockUseSearchCriteria.mockReturnValue({ mode: 'none' });

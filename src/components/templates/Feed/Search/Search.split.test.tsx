@@ -28,6 +28,12 @@ const { mockUseSearchCriteria, mockHomeState, mockLayoutResolution, mockResource
 vi.mock('@/hooks/useResourceSearchFilters/useResourceSearchFilters', () => ({
   useResourceSearchFilters: () => mockResourceFilters,
 }));
+// A Pinakes is configured unless a case turns it off: filters alone are a search with one only
+const pinakes = vi.hoisted(() => ({ configured: true }));
+vi.mock('@/config/pinakes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/pinakes')>()),
+  isPinakesConfigured: () => pinakes.configured,
+}));
 vi.mock('@/hooks/useIsMobile/useIsMobile', () => ({ useIsMobile: () => false }));
 vi.mock('@/hooks/useSearchCriteria/useSearchCriteria', () => ({
   useSearchCriteria: () => mockUseSearchCriteria(),
@@ -68,6 +74,7 @@ describe('Search code split', () => {
     mockHomeState.content = CONTENT.ALL;
     mockLayoutResolution.isVisualActive = false;
     mockResourceFilters.isFiltersSearch = false;
+    pinakes.configured = true;
   });
 
   // In this order: each case asserts that the code of the later ones has not been imported yet.
@@ -86,6 +93,18 @@ describe('Search code split', () => {
     render(<Search />);
 
     expect(screen.getByTestId('timeline-feed')).toBeInTheDocument();
+    await settle();
+    expect(loads).toEqual({ section: 0, list: 0 });
+  });
+
+  it('loads no resource code for filters alone without Pinakes, the page without a search', async () => {
+    pinakes.configured = false;
+    mockResourceFilters.isFiltersSearch = true;
+    mockLayoutResolution.isVisualActive = true;
+
+    render(<Search />);
+
+    expect(screen.getByTestId('search-empty-state')).toBeInTheDocument();
     await settle();
     expect(loads).toEqual({ section: 0, list: 0 });
   });
