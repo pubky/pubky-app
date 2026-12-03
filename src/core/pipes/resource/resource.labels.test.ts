@@ -92,7 +92,7 @@ describe('getResourceTypeWords', () => {
     ['MusicPlaylist', 'Playlist'],
     ['Movie', 'Movie'],
     ['TVSeries', 'TV series'],
-    ['PodcastSeries', 'Show'],
+    ['PodcastSeries', 'Podcast'],
     ['PodcastEpisode', 'Episode'],
     ['MusicEvent', 'Concert'],
     ['ScholarlyArticle', 'Paper'],

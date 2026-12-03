@@ -20,7 +20,7 @@ export const RESOURCE_TYPE_WORDS: Readonly<Record<string, { one: string; many: s
   Movie: { one: 'Movie', many: 'Movies' },
   TVSeries: { one: 'TV series', many: 'TV series' },
   TVEpisode: { one: 'TV episode', many: 'TV episodes' },
-  PodcastSeries: { one: 'Show', many: 'Shows' },
+  PodcastSeries: { one: 'Podcast', many: 'Shows' },
   PodcastEpisode: { one: 'Episode', many: 'Episodes' },
   MusicEvent: { one: 'Concert', many: 'Concerts' },
   Restaurant: { one: 'Restaurant', many: 'Restaurants' },

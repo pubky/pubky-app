@@ -39,7 +39,7 @@ const labelOf = (type: string) => getResourceTypeLabel({ type, type_path: [] });
 describe('getResourceTypeLabel', () => {
   it.each([
     ['ScholarlyArticle', 'Paper'],
-    ['PodcastSeries', 'Show'],
+    ['PodcastSeries', 'Podcast'],
     ['City', 'City'],
     ['WebPage', 'Web page'],
     ['VideoObject', 'Video'],
