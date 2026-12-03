@@ -19,6 +19,7 @@ import type {
   TResourceMenu,
 } from '@/hooks/useResourceActionDialogs/useResourceActionDialogs.types';
 import { useResourceLinkModeration } from '@/hooks/useResourceModeration/useResourceLinkModeration';
+import type { UseResourceModerationResult } from '@/hooks/useResourceModeration/useResourceModeration.types';
 import type { UseResourceRepliesResult } from '@/hooks/useResourceReplies/useResourceReplies';
 import { getPubkyAppTarget } from '@/libs/pubkyApp/pubkyAppTarget';
 import { IllustratedEmptyState } from '@/molecules/IllustratedEmptyState/IllustratedEmptyState';
@@ -273,7 +274,7 @@ function ResourceKnown({
     own: getResourceOwnLink(card),
   });
   // An X post as a post from its card, X's own embed behind its press, as in a post (`usePostEmbed`).
-  const postEmbed = usePostEmbed(card, uri);
+  const postEmbed = usePostEmbed(card, uri, moderation);
   // Embed or card, as in a post (`useCardPlayer`): the page's own link's player (drawn until a press)
   // in place of the card's image and text, a generic link's card; the switch in the large card's
   // header. An X post's press, or its Show on, is its only source; once X cannot show it, its card is
@@ -363,9 +364,11 @@ function ResourceKnown({
  * (`embedInCard`); one with a video keeps "Play on <site>", which loads the post inside the card the
  * same way. With no card to show (Pinakes still reading it, or no name and no post its look draws:
  * `getNativeEmbedCard`), X's embed is the body once Show on is pressed (`renderBody`). A post X cannot show
- * leaves our card without the pill. `null` for any other link.
+ * leaves our card without the pill. `null` for any other link. The pill is held by the resource's
+ * `moderation`, read above the page's `ResourceModerationProvider`: while blurred it only reveals, nothing
+ * read from X.
  */
-function usePostEmbed(card: TPinakesResourceDetail, uri: string) {
+function usePostEmbed(card: TPinakesResourceDetail, uri: string, moderation: UseResourceModerationResult) {
   const [failed, setFailed] = useState(false);
   const found = [uri, card.uri]
     .map((link) => parseUrlForLinkEmbed(link, false))
@@ -392,6 +395,7 @@ function usePostEmbed(card: TPinakesResourceDetail, uri: string) {
     failed,
     onFailed: () => setFailed(true),
     surface: 'default',
+    moderation,
     renderEmbed,
   });
   if (!found?.embed || !found.provider) return null;
