@@ -71,7 +71,7 @@ interface XPostVideoProps {
  * by the press on the post's Play and started by it. The video sits in a same-origin frame whose document
  * sends no Referer (`getVideoDocument`), sized to the video's shape, its controls reached by the keyboard;
  * nothing is asked from X's video host before the press. Off screen it pauses, by its box's own watch (the
- * page's pause of a post's media reaches no frame's document). Like any media of the page it is the one that
+ * page's pause of a post's media reaches no frame's document), unless it is in its picture-in-picture window. Like any media of the page it is the one that
  * plays: its start stops the others (`reportMediaStart` with the frame), and it pauses when other media
  * starts (`useMediaBox`). A video that errs, or has no data within `X_POST_VIDEO_START_MS`, gives way to
  * X's own post in the same place (`fallback`), never a dead player. Once it plays, the app's
@@ -108,7 +108,13 @@ export function XPostVideo({ src, aspect, fallback, anyHost = false, mediaSessio
       (entries) => {
         // The latest word: several may come at once.
         isOffScreen.current = entries.at(-1)?.isIntersecting === false;
-        if (isOffScreen.current) innerVideo()?.pause();
+        // In its picture-in-picture window it plays on, watched there (as the page's own pause leaves one).
+        const video = innerVideo();
+        const inWindow =
+          video !== null &&
+          (video.ownerDocument as Document & { pictureInPictureElement?: Element | null }).pictureInPictureElement ===
+            video;
+        if (isOffScreen.current && !inWindow) video?.pause();
       },
       { threshold: 0 },
     );

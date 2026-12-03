@@ -1121,7 +1121,8 @@ leaves the page (the lightbox closed). There is no Document Picture-in-Picture: 
 
 External resources: a post's video in the app's player (`XPostVideo`: an X post's MP4, another network's video
 file) offers the same control over its frame, which allows `picture-in-picture`; the press in the page reaches the
-video in the same-origin frame, since a user's activation passes to same-origin frames. Its session is written to the
+video in the same-origin frame, since a user's activation passes to same-origin frames. In that window it plays on
+when its card is off screen (its box's own watch pauses it otherwise). Its session is written to the
 page's and the frame's `navigator.mediaSession` alike, as the browser shows the session of the top-most frame that
 holds a player. It shows the post's text (up to 120 characters, else "Video"), its author, the network, and the
 video's still and the author's picture through `/api/image` (`getPostVideoSession`); for a video the card's pill
