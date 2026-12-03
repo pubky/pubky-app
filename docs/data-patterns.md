@@ -742,7 +742,8 @@ over it, synced to the slot's box on scroll, resize and size changes. A frame is
 iframe loads anew), so the page's player plays on through every navigation. The playing frame goes to the dock (Close,
 and the way back to its card) when no card of it is on screen: scrolled away, a post open over the feed, another page;
 on a page with a card of the same resource and service it is laid over that card instead. Paused or ended in its card
-it does not dock, and a player in a post being written (the composer, the Reply and Repost dialogs) never docks. Any
+it does not dock, and a player in a post being written (the composer, the Reply and Repost dialogs), a card's or an
+episode row's, is never the host's: it plays in its place, never docks and is gone with the draft. Any
 other frame hidden with its card (a feed kept behind an open post) is unloaded until the card shows again, and a frame
 whose card is gone is let go once it no longer plays; a full page load still stops it. An X post's video in the app's
 own player (`XPostVideo`) is no frame of the host's: it never docks, and pauses once its box is off screen (scrolled

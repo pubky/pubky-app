@@ -2,6 +2,7 @@
 
 import { useId, useRef } from 'react';
 import { Container } from '@/atoms/Container/Container';
+import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import type { PostActionSurface } from '@/organisms/PostActionsBar/PostActionButton';
 import { usePlayerHost, usePlaysElsewhere } from './PlayerHost';
 import { getAudioPlayer } from './resourcePlayer.utils';
@@ -41,7 +42,8 @@ interface ResourceAudioPlayerProps {
  * length; with `href` the title (and the row outside Play) opens its page. Nothing loads before
  * Play. Play replaces the row with the app's audio player
  * (`ResourceAudioControls`: cover, title, show, controls), started by that press, as the page's
- * player (`useResourcePlayer`): the app's player host keeps it (`PlayerDock`), so it plays on across
+ * player (`useResourcePlayer`): the app's player host keeps it (`PlayerDock`; never in a post being
+ * written, `useIsPostPreviewNavigable`: there it plays in its row only, as a card's player does), so it plays on across
  * pages, docks while it plays and its card is away, and one media plays at a time. Paused in the
  * card it stays there, and Close in the dock unloads it. A card of the same on the next page shows
  * the playing one (`usePlaysElsewhere`).
@@ -65,10 +67,14 @@ export function ResourceAudioPlayer({
   const target = getAudioPlayer(src, { image, from, page: href, ...(linkTarget ? { pageTarget: linkTarget } : {}) });
   // Set by a press on the row's Play: the player that press opens takes its focus, once.
   const pressed = useRef(false);
-  const hosted = usePlayerHost() !== null;
+  // A post being written (the composer, the Reply and Repost dialogs) previews it: its player stays in
+  // its row, never the app's player host's, so it never docks and is gone with the draft.
+  const preview = !useIsPostPreviewNavigable();
+  const hosted = usePlayerHost() !== null && !preview;
   const player = useResourcePlayer(owner, [target], { hosted });
   const isOpen = player.current !== null;
-  const shown = usePlaysElsewhere(`${resource}|${target.provider}`, owner) || isOpen;
+  const playsElsewhere = usePlaysElsewhere(`${resource}|${target.provider}`, owner) && hosted;
+  const shown = playsElsewhere || isOpen;
 
   return (
     <Container overrideDefaults data-testid={dataTestId} className="flex min-w-0 flex-col gap-2">
@@ -77,7 +83,7 @@ export function ResourceAudioPlayer({
           target={target}
           title={title}
           onClose={player.close}
-          dockable={isOpen && !player.paused}
+          dockable={isOpen && !player.paused && !preview}
           pagePlayer={hosted ? { owner, resource } : undefined}
         >
           {/* Played from another card: the host lays that player over this one's place. */}
