@@ -40,6 +40,7 @@ import {
   formatPostDate,
   getLinkText,
   getMastodonHandle,
+  getPostVideoSession,
   getShownPostMedia,
   getSingleAspect,
   splitPostText,
@@ -467,6 +468,7 @@ function PostVideoPlayer({
   siteName,
 }: Omit<PostMediaProps, 'className'> & { media: TResourcePostMedia }) {
   const ui = useTranslations('ResourcePostLooks');
+  const postText = useTranslations('ResourcePost');
   // A post without a link of its own (a quoted one) has no way out: its still stays in the video's place.
   const fallback = () =>
     renderPostEmbed?.() ??
@@ -491,12 +493,29 @@ function PostVideoPlayer({
       />
     ) : null);
   const aspect = media.width && media.height ? media.width / media.height : null;
+  const mediaSession = getPostVideoSession(post, media.src, siteName, postText);
   if (media.videoUrl) {
-    return <XPostVideo src={media.videoUrl} aspect={aspect} anyHost={network !== 'x'} fallback={fallback} />;
+    return (
+      <XPostVideo
+        src={media.videoUrl}
+        aspect={aspect}
+        anyHost={network !== 'x'}
+        fallback={fallback}
+        mediaSession={mediaSession}
+      />
+    );
   }
   if (network === 'x') {
     const isOnly = post.media.filter((each) => each.kind !== 'photo').length === 1;
-    return <XPostPlayer link={post.url} still={media.still} isOnly={isOnly} fallback={fallback} />;
+    return (
+      <XPostPlayer
+        link={post.url}
+        still={media.still}
+        isOnly={isOnly}
+        fallback={fallback}
+        mediaSession={mediaSession}
+      />
+    );
   }
   return <>{fallback()}</>;
 }
