@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { createElement, useEffect, useState } from 'react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { fakeOwner } from 'pubky-social-specs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST_SUPPORTED_FILE_TYPES } from '@/config/attachmentMimeTypes';
@@ -575,6 +575,89 @@ describe('usePostInput', () => {
 
         expect(textarea.value).toBe(`${pasted}x`);
         expect(mockSetContent).toHaveBeenLastCalledWith(pasted);
+      });
+
+      // A textarea on the hook holding `previous`. `input` sends it a real input event of that type
+      // that changes its text into `value`, the way the browser reports a paste, a typed character, an
+      // undo or a redo (the caret after the text), and gives the text a frame later; `setContent` is
+      // the composer's content changing (`usePost` is mocked, so the test moves it).
+      const renderComposer = (previous: string) => {
+        mockContent = previous;
+        const Composer = () => {
+          const { textareaRef, handleChange } = usePostInput({ variant: 'post' });
+          return createElement('textarea', { ref: textareaRef, defaultValue: previous, onChange: handleChange });
+        };
+        const { rerender } = render(createElement(Composer));
+        const textarea = screen.getByRole<HTMLTextAreaElement>('textbox');
+        const setContent = (content: string) => {
+          mockContent = content;
+          textarea.value = content;
+          rerender(createElement(Composer));
+        };
+        const input = async (inputType: string, value: string) => {
+          fireEvent.input(textarea, { target: { value }, inputType });
+          await nextFrame();
+          setContent(textarea.value);
+          return textarea.value;
+        };
+        return { input, setContent };
+      };
+      const textAfterInput = (inputType: string, previous: string, value: string) =>
+        renderComposer(previous).input(inputType, value);
+
+      it('drops them from the link a paste input event brought', async () => {
+        const pasted = `Listen ${LINK}?si=4f1e2d3c`;
+
+        expect(await textAfterInput('insertFromPaste', 'Listen ', pasted)).toBe(`Listen ${LINK}`);
+      });
+
+      it.each([
+        ['historyUndo', `Listen ${LINK}`],
+        ['historyRedo', 'Listen '],
+      ])('leaves the link a %s input event brought back as it was', async (inputType, previous) => {
+        const restored = `Listen ${LINK}?si=4f1e2d3c`;
+
+        expect(await textAfterInput(inputType, previous, restored)).toBe(restored);
+        expect(mockSetContent).toHaveBeenLastCalledWith(restored);
+      });
+
+      describe.each([
+        ['historyUndo', `Listen ${LINK}`],
+        ['historyRedo', 'Listen '],
+      ])('after a %s input event brought a link back', (inputType, previous) => {
+        const restored = `Listen ${LINK}?si=4f1e2d3c`;
+        const OTHER = 'https://example.com/a';
+
+        it('keeps it when a space is typed after it', async () => {
+          const { input } = renderComposer(previous);
+          await input(inputType, restored);
+
+          expect(await input('insertText', `${restored} `)).toBe(`${restored} `);
+          expect(await input('insertText', `${restored} n`)).toBe(`${restored} n`);
+        });
+
+        it('still drops them from another link pasted afterwards', async () => {
+          const { input } = renderComposer(previous);
+          await input(inputType, restored);
+
+          expect(await input('insertFromPaste', `${restored} ${OTHER}?utm_source=x`)).toBe(`${restored} ${OTHER}`);
+        });
+
+        it('drops them from the link once it was removed and is pasted again', async () => {
+          const { input } = renderComposer(previous);
+          await input(inputType, restored);
+          await input('deleteContentBackward', 'Listen ');
+
+          expect(await input('insertFromPaste', restored)).toBe(`Listen ${LINK}`);
+        });
+
+        it('drops them from the link pasted after the composer was emptied', async () => {
+          const { input, setContent } = renderComposer(previous);
+          await input(inputType, restored);
+          setContent('');
+
+          expect(await input('insertFromPaste', restored)).toBe(`Listen ${LINK}`);
+        });
       });
     });
   });

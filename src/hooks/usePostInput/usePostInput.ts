@@ -103,6 +103,11 @@ function formatAttachmentRejection(
   }
 }
 
+/** An input event of the browser's own undo or redo, which restores text the user already had. */
+function isHistoryInput(event: Event): boolean {
+  return event instanceof InputEvent && (event.inputType === 'historyUndo' || event.inputType === 'historyRedo');
+}
+
 export function usePostInput({
   active = true,
   variant,
@@ -143,6 +148,9 @@ export function usePostInput({
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragCounterRef = useRef(0);
+  // The links with tracking parameters in the text the last undo or redo brought back, as written.
+  // They keep them for as long as that text stays in the content (`handleChange`).
+  const restoredLinksRef = useRef<string[]>([]);
 
   // Hooks
   const { currentUserPubky, userDetails: currentUserDetails } = useCurrentUserProfile();
@@ -760,8 +768,21 @@ export function usePostInput({
         const caret = e.target.selectionStart ?? value.length;
         setCaret(caret);
         // A pasted link, or one a space ends, then loses its tracking parameters, so the user sees
-        // the link the post will carry.
-        const tracked = getTrackedLinksAsTyped(content, value, caret);
+        // the link the post will carry. What an undo or a redo brings back stays: cleaning it again,
+        // now or at the next space, would take the undo back. Once such a link is gone from the
+        // content (removed, or the composer emptied), entering it again is a new link.
+        if (isHistoryInput(e.nativeEvent)) {
+          // Every tracked link of the restored text: the ones a paste of the whole text would bring.
+          restoredLinksRef.current = getTrackedLinksAsTyped('', value, value.length).map((link) =>
+            value.slice(link.index, link.lastIndex),
+          );
+          return;
+        }
+        const restored = restoredLinksRef.current.filter((link) => content.includes(link));
+        restoredLinksRef.current = restored;
+        const tracked = getTrackedLinksAsTyped(content, value, caret).filter(
+          (link) => !restored.includes(value.slice(link.index, link.lastIndex)),
+        );
         if (tracked.length > 0) cleanTrackedLinks(value, caret, tracked);
       }
     },

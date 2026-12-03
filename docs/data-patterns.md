@@ -470,7 +470,10 @@ the card (its own, the first one people wrote, its `open_in` page). The tracking
 Pinakes' published lists (`data/spellings.json` in pubky/pinakes), built into the app as
 `src/libs/post/linkRules.data.json`: regenerate it with `node scripts/pinakes-link-rules.mjs <commit>
 <spelling_rules>` when Pinakes publishes a new version. The composer drops those parameters from a link once it is
-pasted or a space ends it, as one undoable edit, and from a prefilled text (share target, "Post about this");
+pasted or a space ends it, as one undoable edit, and from a prefilled text (share target, "Post about this"). An
+undo or a redo is left as it is: every link that carries them in the text it brings back keeps them, also at the next
+space or paste, for as long as its text as written stays in the composer (the same link pasted there again meanwhile
+keeps them too); once it was removed, or the composer was emptied, the link entered again loses them like any other.
 "Add Post" drops them from the link it adds. An article's body is posted as written. The link the composer offers
 as a new post's `embed` is the first link of its text that is an external web link or a URI of a scheme that names a
 resource (`getComposerEmbedUrl`: Pinakes' identifier schemes, `isIdentifierPageScheme`, and `OFFERED_URI_SCHEMES`
