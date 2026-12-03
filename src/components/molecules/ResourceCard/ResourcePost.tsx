@@ -1,8 +1,12 @@
 'use client';
 
+import { type ComponentType, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import { Container } from '@/atoms/Container/Container';
 import { Link } from '@/atoms/Link/Link';
+import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { Typography } from '@/atoms/Typography/Typography';
+import { getResourceImageUrl } from '@/libs/image/resourceImage';
 import { cn } from '@/libs/utils/utils';
 import { PostHeaderTimestamp } from '@/molecules/PostHeaderTimestamp/PostHeaderTimestamp';
 import {
@@ -14,22 +18,58 @@ import {
 import { PostContentWarning } from './PostContentWarning';
 import { getHttpUrl, getLinkHost, getNearestTypes, getResourceStatus } from './ResourceCard.utils';
 import { formatFactDate, getFact, isBlockedCard } from './ResourceFacts.utils';
+import {
+  findTextLinks,
+  getAuthorUrl,
+  getPostCounts,
+  getPostEntities,
+  getPostMedia,
+  getPostNetwork,
+  type TPostNetwork,
+  type TResourcePostCounts,
+  type TResourcePostEntity,
+  type TResourcePostMedia,
+} from './ResourcePost.utils';
+import type { PostLookProps } from './ResourcePostLooks';
 
-/** A social post as its card tells it: who wrote it, what, when. */
+/** A social post as its card tells it: who wrote it, what, when, with what media, quoting what. */
 export interface TResourcePost {
+  /**
+   * The network whose embed look it is drawn in (`ResourcePost`), for a post from Pinakes' `post`; `other`,
+   * or a post from the card's own fields, keeps the app's own post look.
+   */
+  network: TPostNetwork;
   text: string;
+  /** Links, mentions and hashtags in `text` that lead somewhere. */
+  entities: TResourcePostEntity[];
   authorName: string | null;
   /** The author's handle, without `@`. */
   handle: string | null;
-  /** The post on its network. */
+  /** The author's picture on the app's image route. */
+  avatar: string | null;
+  verified: boolean;
+  /** Which mark (`TPinakesPostAuthor.verified_type`): X `blue`, `business`, `government`. */
+  verifiedType: string | null;
+  /** The picture is a rounded square (X's organisations), not round. */
+  avatarSquare: boolean;
+  authorUrl: string | null;
+  /** The post on its network: where its mark, date and counts lead. */
   url: string;
   /** The date as the app's post header shows it (`formatFactDate`). */
   date: string | null;
-  /** A content warning (Mastodon): the text shows only after a press. */
+  /** When it was posted, as Pinakes gives it (RFC 3339, or a day alone from an older card). */
+  published: string | null;
+  /** Its photos and videos, images on the app's image route; empty when the card names none. */
+  media: TResourcePostMedia[];
+  /** The post it quotes. */
+  quoted: TResourcePost | null;
+  counts: TResourcePostCounts | null;
+  language: string | null;
+  /** A content warning (Mastodon): the text and media show only after a press. */
   contentWarning: string | null;
-  /** The media is sensitive: the card's image is not shown beside the post. */
+  /** The media is sensitive: hidden until a press. */
   sensitive: boolean;
-  /** Drawn from Pinakes' `post`, not from the card's own fields (`name`, `facts`). */
+  /** Drawn from Pinakes' `post`, not from the card's own fields (`name`, `facts`): only it has its network's look. */
   fromPost: boolean;
 }
 
@@ -50,18 +90,43 @@ const bareHost = (value: string | null | undefined) =>
     .toLowerCase()
     .replace(/^www\./, '') || null;
 
-/** A post from Pinakes' `post`. */
-function fromPinakesPost(post: TPinakesPost, card: TPostCard): TResourcePost | null {
+/** A post from Pinakes' `post`: its images on the app's image route for the card's `uri`; one quoted level. */
+function fromPinakesPost(
+  post: TPinakesPost,
+  card: TPostCard,
+  network: TPostNetwork,
+  isQuoted = false,
+): TResourcePost | null {
+  // Only the end is trimmed: `entities` count from the text's start.
   const text = post.text?.trim() ? post.text.trimEnd() : '';
-  if (!text) return null;
+  const uri = card.uri ?? '';
+  const media = uri ? getPostMedia(uri, post) : [];
+  if (!text && media.length === 0) return null;
   const handle = post.author?.handle?.trim().replace(/^@/, '') || null;
-  const url = getHttpUrl(post.url) ?? getHttpUrl(card.uri) ?? '';
+  // A quoted post leads only to itself: without its own link it has none (its video then has no press).
+  const url = getHttpUrl(post.url) ?? (isQuoted ? null : getHttpUrl(card.uri)) ?? '';
+  // The outer post's look links out to it (its date, mark and actions): without a web address there is
+  // none to draw, and the card's own fields tell the post instead.
+  if (!isQuoted && !url) return null;
+  const counts = post.counts ? getPostCounts({ uri, embed: null, post }) : null;
   return {
+    network,
     text,
+    entities: getPostEntities(post, text),
     authorName: post.author?.name?.trim() || handle,
     handle,
+    avatar: uri ? getResourceImageUrl(uri, getHttpUrl(post.author?.avatar)) : null,
+    verified: post.author?.verified === true,
+    verifiedType: post.author?.verified_type?.trim().toLowerCase() || null,
+    avatarSquare: post.author?.avatar_shape?.trim().toLowerCase() === 'square',
+    authorUrl: getAuthorUrl(network, handle, post.author?.url, url),
     url,
     date: formatFactDate(post.published),
+    published: post.published?.trim() || null,
+    media,
+    quoted: !isQuoted && post.quoted ? fromPinakesPost(post.quoted, card, network, true) : null,
+    counts,
+    language: post.language?.trim() || null,
     contentWarning: post.content_warning?.trim() || null,
     sensitive: post.sensitive === true,
     fromPost: true,
@@ -70,10 +135,11 @@ function fromPinakesPost(post: TPinakesPost, card: TPostCard): TResourcePost | n
 
 /**
  * A settled (`ok`) card that is a social post (`SocialMediaPosting`: an X, Mastodon, Bluesky or
- * Instagram post) as a post, drawn from Pinakes' `post` when the card has it (author, text, date);
- * else from the card's own fields: its text (the longer of its name and description, which Pinakes
- * fills from the same text), author (`facts.author_name`, `facts.author` as the handle) and date
- * (`facts.published`), drawn in the app's post look. `null` for any
+ * Instagram post) as a post, drawn from Pinakes' `post` when the card has it (author with picture and
+ * verified mark, text with its links, media, quoted post, counts); else from the card's own fields as
+ * before: its text (the longer of its name and description, which Pinakes fills from the same text),
+ * author (`facts.author_name`, `facts.author` as the handle), date (`facts.published`) and counts from
+ * its facts, drawn in the app's post look. `null` for any
  * other card, a post with no text, or one Pinakes could not read (`missing`, `unreachable`, ...),
  * which keeps its way out to the post (its press in the card, the link). A read the site refused
  * (`isBlockedCard`) has no post text at all; a name that is the link's shape alone ("Post on
@@ -83,7 +149,14 @@ export function getResourcePost(card: TPostCard): TResourcePost | null {
   if (getResourceStatus(card.status) !== PinakesStatus.OK) return null;
   if (!getNearestTypes(card).includes('SocialMediaPosting')) return null;
   if (isBlockedCard(card)) return null;
-  const fromPost = card.post ? fromPinakesPost(card.post, card) : null;
+  const network = getPostNetwork({
+    uri: card.uri ?? '',
+    embed: card.embed,
+    site: card.site,
+    post: card.post,
+    facts: card.facts,
+  });
+  const fromPost = card.post ? fromPinakesPost(card.post, card, network) : null;
   if (fromPost) return fromPost;
   const ownName = card.name?.trim() ?? '';
   const shapeHost = bareHost(SHAPE_NAME.exec(ownName)?.[1]);
@@ -97,11 +170,23 @@ export function getResourcePost(card: TPostCard): TResourcePost | null {
   const url = getHttpUrl(getFact(card, 'page_url')) ?? getHttpUrl(card.uri) ?? '';
   const published = getFact(card, 'published')?.trim() || null;
   return {
+    network,
     text,
+    entities: findTextLinks(text),
     authorName: authorName ?? handle,
     handle,
+    avatar: null,
+    verified: false,
+    verifiedType: null,
+    avatarSquare: false,
+    authorUrl: getAuthorUrl(network, handle, null, url),
     url,
     date: formatFactDate(published),
+    published,
+    media: [],
+    quoted: null,
+    counts: getPostCounts({ uri: card.uri ?? '', embed: card.embed, facts: card.facts }),
+    language: null,
     contentWarning: null,
     sensitive: false,
     fromPost: false,
@@ -130,12 +215,23 @@ export function hasPostVideo(card: TPostCard, previewImage?: string | null): boo
 }
 
 /**
+ * Whether a post is drawn in its network's own look (`ResourcePost`): one from Pinakes' `post` on X,
+ * Mastodon, Bluesky or Instagram. Any other, a card without `post` too, keeps the app's post look.
+ */
+export function hasNetworkLook(post: TResourcePost | null): post is TResourcePost {
+  return post !== null && post.fromPost && post.network !== 'other';
+}
+
+/**
  * The one rule for "a post shows from its card's data alone, with nothing to press": a post the
- * card tells (`getResourcePost`) that carries no video (`hasPostVideo`). Its site's own embed (X's, a
- * Mastodon frame) is then never offered; any other post keeps it.
+ * card tells (`getResourcePost`) drawn in its network's own look (`hasNetworkLook`), its video too
+ * (the look's still plays it on a press, `ResourcePost`); any other, one that carries no video
+ * (`hasPostVideo`). Its site's own embed (X's, a Mastodon frame) is then never offered; any other
+ * post keeps it.
  */
 export function showsPostFromCard(card: TPostCard, previewImage?: string | null): boolean {
-  return getResourcePost(card) !== null && !hasPostVideo(card, previewImage);
+  const post = getResourcePost(card);
+  return post !== null && (hasNetworkLook(post) || !hasPostVideo(card, previewImage));
 }
 
 interface ResourcePostProps {
@@ -145,19 +241,96 @@ interface ResourcePostProps {
   linkTarget?: '_blank';
   /** The resource page's card: the whole text as the page's heading; elsewhere a link, at most eight lines. */
   isLarge?: boolean;
+  /** The site's own post, loaded by the press on a video the app's player cannot play. */
+  renderPostEmbed?: () => ReactNode;
+  /** The site's name (`X`, `mastodon.social`), for the link out to a video that cannot play here. */
+  siteName?: string | null;
 }
+
+/** Holds a network look's place while its code loads: the lines of a post, as the card's skeleton draws its own. */
+function PostLookSkeleton() {
+  return (
+    <Container
+      overrideDefaults
+      aria-busy="true"
+      data-testid="resource-card-post-loading"
+      className="flex min-w-0 flex-1 flex-col gap-2"
+    >
+      <Skeleton className="h-5 w-48 max-w-full rounded-md bg-foreground/10 motion-reduce:animate-none" />
+      <Skeleton className="h-4 w-full rounded-md bg-foreground/10 motion-reduce:animate-none" />
+      <Skeleton className="h-4 w-32 rounded-md bg-foreground/10 motion-reduce:animate-none" />
+    </Container>
+  );
+}
+
+/**
+ * The networks' looks are the largest part of a card and only a post of one of the four networks is drawn in
+ * them, so they load on demand (one chunk for the four): a card of anything else, and a post in the app's own
+ * look, never fetches it.
+ */
+const XPostLook = dynamic(() => import('./ResourcePostLooks').then((module) => module.XPostLook), {
+  loading: PostLookSkeleton,
+});
+const MastodonPostLook = dynamic(() => import('./ResourcePostLooks').then((module) => module.MastodonPostLook), {
+  loading: PostLookSkeleton,
+});
+const BlueskyPostLook = dynamic(() => import('./ResourcePostLooks').then((module) => module.BlueskyPostLook), {
+  loading: PostLookSkeleton,
+});
+const InstagramPostLook = dynamic(() => import('./ResourcePostLooks').then((module) => module.InstagramPostLook), {
+  loading: PostLookSkeleton,
+});
+
+/** The look of each network a post is drawn in; `other` keeps the app's own post look (`AppPostLook`). */
+const NETWORK_LOOKS: Record<Exclude<TPostNetwork, 'other'>, ComponentType<PostLookProps>> = {
+  x: XPostLook,
+  mastodon: MastodonPostLook,
+  bluesky: BlueskyPostLook,
+  instagram: InstagramPostLook,
+};
+
+/** A network's name for its link out (`Watch on X`). */
+const NETWORK_NAMES: Record<TPostNetwork, string | null> = {
+  x: 'X',
+  mastodon: 'Mastodon',
+  bluesky: 'Bluesky',
+  instagram: 'Instagram',
+  other: null,
+};
 
 /**
  * A social post inside its card, drawn by the app from the card's data alone (nothing is asked from
- * the post's site before a press), in the app's post look (`AppPostLook`). The look is keyed by its
- * post, so a press (a content warning opened) never carries over to the next post drawn in its place.
+ * the post's site before a press): an X, Mastodon, Bluesky or Instagram post from Pinakes' `post` in
+ * that network's own embed look in the app's theme (`XPostLook`, `MastodonPostLook`, `BlueskyPostLook`,
+ * `InstagramPostLook`), any other in the app's post look (`AppPostLook`). A video plays on the press on
+ * its still, in the app's player. Each look is keyed by its post, so a press (a content warning opened,
+ * sensitive media shown, a video playing) never carries over to the next post drawn in its place.
  */
-export function ResourcePost({ post, href, linkTarget, isLarge = false }: ResourcePostProps) {
-  return <AppPostLook key={post.url} post={post} href={href} linkTarget={linkTarget} isLarge={isLarge} />;
+export function ResourcePost({
+  post,
+  href,
+  linkTarget,
+  isLarge = false,
+  renderPostEmbed,
+  siteName,
+}: ResourcePostProps) {
+  if (!post.fromPost || post.network === 'other')
+    return <AppPostLook key={post.url} post={post} href={href} linkTarget={linkTarget} isLarge={isLarge} />;
+  const Look = NETWORK_LOOKS[post.network];
+  return (
+    <Look
+      key={post.url}
+      post={post}
+      isLarge={isLarge}
+      renderPostEmbed={renderPostEmbed}
+      siteName={NETWORK_NAMES[post.network] ?? siteName ?? 'the site'}
+    />
+  );
 }
 
 /**
- * A post from the card's data alone: the author's name and handle, the text as a post's text reads,
+ * A post of a site with no look of its own (`other`: Threads, a forum), or one from its card's own
+ * fields, from the card's data alone: the author's name and handle, the text as a post's text reads,
  * and the date as a post's header shows it (`PostHeaderTimestamp`). On the resource page the text is
  * the page's heading, not a link. The card's header still names the site and links out to the post. A
  * content warning shows first and the text waits for a press (`PostContentWarning`, as on Mastodon);

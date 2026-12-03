@@ -7,15 +7,18 @@ import { Typography } from '@/atoms/Typography/Typography';
 import { cn } from '@/libs/utils/utils';
 
 /**
- * A content warning (Mastodon's): the warning and Show more, the post's text it hides (`children`) only
- * after the viewer's press, as on Mastodon (`AppPostLook`).
+ * A content warning (Mastodon's): the warning and Show more, the post's text and media it hides
+ * (`children`) only after the viewer's press, as on Mastodon. Also the app's post look's (`AppPostLook`).
  */
 export function PostContentWarning({
   warning,
+  className,
   textClassName,
   children,
 }: {
   warning: string;
+  /** The warning's box. */
+  className?: string;
   /** The warning's text, as the look's text reads. */
   textClassName: string;
   children: ReactNode;
@@ -23,7 +26,11 @@ export function PostContentWarning({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Container overrideDefaults data-resource-controls className="flex min-w-0 flex-col items-start gap-2">
+      <Container
+        overrideDefaults
+        data-resource-controls
+        className={cn('flex min-w-0 flex-col items-start gap-2', className)}
+      >
         <Typography
           as="p"
           overrideDefaults

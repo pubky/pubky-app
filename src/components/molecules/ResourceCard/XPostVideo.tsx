@@ -34,9 +34,24 @@ function getVideoDocument(href: string): string {
   );
 }
 
+/** A video file's address for the frame: `https` only, no credentials, normalized; `null` otherwise. */
+function getPostVideoHref(src: string): string | null {
+  try {
+    const url = new URL(src.trim());
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 interface XPostVideoProps {
-  /** The MP4 on X's video host. */
+  /** The MP4 on X's video host (any `https` video file with `anyHost`). */
   src: string;
+  /**
+   * A video of another network's post (Mastodon, Bluesky, Instagram: `TPinakesPost.media`'s `video_url`):
+   * any `https` file, not only an MP4 on X's video host.
+   */
+  anyHost?: boolean;
   /** Its width to height; 16:9 without one. */
   aspect?: number | null;
   /** What shows instead when the video does not load (X's own post). */
@@ -44,7 +59,7 @@ interface XPostVideoProps {
 }
 
 /**
- * An X post's video in the app's own player, inside the post's card: its MP4 on X's video host, mounted
+ * An X post's video (or, with `anyHost`, another network's) in the app's own player, inside the post's card: its MP4 on X's video host, mounted
  * by the press on the post's Play and started by it. The video sits in a same-origin frame whose document
  * sends no Referer (`getVideoDocument`), sized to the video's shape, its controls reached by the keyboard;
  * nothing is asked from X's video host before the press. Off screen it pauses, by its box's own watch (the
@@ -53,13 +68,16 @@ interface XPostVideoProps {
  * starts (`useMediaBox`). A video that errs, or has no data within `X_POST_VIDEO_START_MS`, gives way to
  * X's own post in the same place (`fallback`), never a dead player.
  */
-export function XPostVideo({ src, aspect, fallback }: XPostVideoProps) {
+export function XPostVideo({ src, aspect, fallback, anyHost = false }: XPostVideoProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const isFailed = failed === src;
-  // Only an MP4 on X's video host, as `getXPostVideo` validates and normalizes it, goes into the frame.
-  const href = getXPostVideo({ stream: { url: src, type: 'video/mp4', preview: false } });
+  // Only an MP4 on X's video host, as `getXPostVideo` validates and normalizes it, goes into the frame;
+  // another network's video only as an `https` address without credentials (`getPostVideoHref`).
+  const href = anyHost
+    ? getPostVideoHref(src)
+    : getXPostVideo({ stream: { url: src, type: 'video/mp4', preview: false } });
   const innerVideo = () => frameRef.current?.contentDocument?.querySelector('video') ?? null;
 
   useMediaBox(boxRef, { onStop: () => innerVideo()?.pause() });

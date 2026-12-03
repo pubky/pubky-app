@@ -65,9 +65,14 @@ export function ResourcePreview({
   const isReading = isLoading || Boolean(isResolving);
   const isSlow = useSlowRead(url, isReading, PINAKES_SLOW_READ_MS);
   // Embed or card, with the switch; in a post being written a player previews (`preview`).
-  const { embed, switcher, player } = useCardPlayer(card && !hasNothingToShow(card) ? card : null, url, actionSurface, {
-    preview: isPreview,
-  });
+  const { embed, switcher, player, renderPostEmbed } = useCardPlayer(
+    card && !hasNothingToShow(card) ? card : null,
+    url,
+    actionSurface,
+    {
+      preview: isPreview,
+    },
+  );
 
   if (isReading && !isSlow) return <ResourceCardSkeleton withActions />;
 
@@ -117,8 +122,9 @@ export function ResourcePreview({
       isOnScreen={isOnScreen}
       headerControl={switcher}
       player={player}
-      // A social post shows as a post, from its card's data.
+      // A social post shows as a post, from its card's data; its own frame where its video cannot play here.
       asPost
+      renderPostEmbed={renderPostEmbed}
     />
   );
 }
