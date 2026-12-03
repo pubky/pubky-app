@@ -1,0 +1,58 @@
+import { withNormalizedCredits } from '@/pipes/pinakes/pinakes.credits';
+import { getRecheckDelay, isUnsettledCard } from '@/pipes/pinakes/pinakes.recheck';
+import { isPinakesBusy, PinakesService, type TPinakesBusy } from '@/services/pinakes/pinakes';
+import type { TPinakesGroupDetail, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+
+/**
+ * External resource cards from Pinakes. Network only: a card enriches a link the way its Open
+ * Graph preview does, so nothing is written to IndexedDB. Every card leaves here with its
+ * `credits` validated (`withNormalizedCredits`).
+ */
+export class PinakesApplication {
+  private constructor() {}
+
+  /** One link's card, or `null` when Pinakes has none (or is not configured). */
+  static async fetchCardByUri(uri: string, options?: { fresh?: boolean }): Promise<TPinakesResourceDetail | null> {
+    const card = await PinakesService.fetchCardByUri(uri, options);
+    return card ? withNormalizedCredits(card) : null;
+  }
+
+  /**
+   * Has Pinakes read a link now (a link being written into a post) and returns its card once read:
+   * a `pending` answer is read again by its ID on the recheck schedule (`getRecheckDelay`, about
+   * two minutes in all). A read card goes into the link's card cache, so the published post shows
+   * it at once. `null` when Pinakes refused or failed; `TPinakesBusy` (with its `Retry-After`) when
+   * its budget is used up for now or it fails; a card still `pending` when it ran out.
+   */
+  static async resolveCard(uri: string): Promise<TPinakesResourceDetail | TPinakesBusy | null> {
+    const answer = await PinakesService.resolveCard(uri);
+    if (isPinakesBusy(answer)) return answer;
+    let card = answer;
+    for (let count = 0; card?.id && isUnsettledCard(card); count++) {
+      const delay = getRecheckDelay(count);
+      if (delay === null) break;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      const pending: TPinakesResourceDetail = card;
+      card = (await PinakesService.fetchCardById(pending.id).catch(() => null)) ?? pending;
+    }
+    if (!card) return null;
+    const normalized = withNormalizedCredits(card);
+    if (!isUnsettledCard(normalized)) PinakesService.seedCardByUri(uri, normalized);
+    return normalized;
+  }
+
+  /** A group's member cards, or `null` when the group is gone (or Pinakes is not configured). */
+  static async fetchGroup(id: string): Promise<TPinakesGroupDetail | null> {
+    const group = await PinakesService.fetchGroup(id);
+    return group ? { ...group, members: group.members.map(withNormalizedCredits) } : null;
+  }
+
+  /**
+   * A group already read (the resource page's), as `fetchGroup` gives it, without asking Pinakes:
+   * `undefined` when it was not read, `null` when it is gone.
+   */
+  static getCachedGroup(id: string): TPinakesGroupDetail | null | undefined {
+    const group = PinakesService.getCachedGroup(id);
+    return group ? { ...group, members: group.members.map(withNormalizedCredits) } : group;
+  }
+}

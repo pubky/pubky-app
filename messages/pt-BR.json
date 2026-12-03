@@ -716,7 +716,8 @@
   },
   "WhoTaggedExpandedList": {
     "whoTaggedExpandedList": "Lista expandida de quem atribuiu tags",
-    "retryLoadingTaggers": "Tentar carregar novamente a lista de quem atribuiu tags"
+    "retryLoadingTaggers": "Tentar carregar novamente a lista de quem atribuiu tags",
+    "countMoreNotListed": "+{count}<hidden> a mais, fora da lista</hidden>"
   },
   "WordSlot": {
     "word": "palavra",
@@ -808,7 +809,9 @@
     "startWriting": "Começar a escrever",
     "chooseHowToAddPostsToYourCollection": "Escolha como adicionar publicações à sua coleção.",
     "thereAreSeveralWaysToAddPostsTo": "Há várias maneiras de adicionar publicações à sua coleção.",
-    "you": "Você"
+    "you": "Você",
+    "pasteALink": "Colar um link",
+    "postOrLinkUrl": "URL da publicação ou do link"
   },
   "DialogCollectionForm": {
     "cards": "Cartões",
@@ -1135,7 +1138,8 @@
   "DialogReply": {
     "reply": "Responder",
     "replyDialog": "Janela de resposta",
-    "replyToPost": "Responder à publicação"
+    "replyToPost": "Responder à publicação",
+    "replyToExternalResource": "Responder ao recurso externo"
   },
   "DialogReportPostIssueStep": {
     "reportPost": "Denunciar publicação",
@@ -2681,7 +2685,11 @@
     "maxChars": "Máximo de {count} caracteres",
     "invalidLabel": "Rótulo inválido",
     "invalidName": "Nome inválido",
-    "invalidBio": "Bio inválida"
+    "invalidBio": "Bio inválida",
+    "pasteAPostOrLinkUrl": "Cole o URL de uma publicação ou de um link.",
+    "onlyPubkyPostsCanBeAdded": "Só é possível adicionar publicações do Pubky.",
+    "enterAValidUrl": "Insira um URL válido.",
+    "collectionCanNotBeAddedToACollection": "Não é possível adicionar uma coleção a outra."
   },
   "NotificationActions": {
     "follow": "começou a seguir você",
@@ -2905,7 +2913,9 @@
     "collectionNested": "Não é possível adicionar uma coleção a outra.",
     "alreadyAdded": "Esta publicação já foi adicionada.",
     "clipboardBlocked": "O acesso à área de transferência está bloqueado. Permita o acesso nas configurações do site no navegador ou cole manualmente.",
-    "clipboardFailed": "Não foi possível ler a área de transferência."
+    "clipboardFailed": "Não foi possível ler a área de transferência.",
+    "couldNotAddThisLink": "Não foi possível adicionar este link.",
+    "thisLinkIsAlreadyAdded": "Este link já foi adicionado."
   },
   "TagActions": {
     "addFailed": "Não foi possível adicionar a tag",
@@ -2962,5 +2972,316 @@
     "post": "Prévia da publicação no Pubky",
     "profile": "Prévia do perfil no Pubky",
     "collection": "Prévia da coleção no Pubky"
+  },
+  "RouteResourcePage": {
+    "filePubkyApp": "Arquivo - Pubky App",
+    "externalResourcePubkyApp": "Recurso externo - Pubky App",
+    "aLinkSharedOnPubkyWhereElseIt": "Um link compartilhado no Pubky: onde mais ele está e o que as pessoas que o marcaram também marcaram."
+  },
+  "EventLifecycle": {
+    "cancelled": "Cancelado",
+    "postponed": "Adiado",
+    "rescheduled": "Remarcado",
+    "movedOnline": "Passou a ser online"
+  },
+  "ResourceCard": {
+    "tagsOnTheExternalResource": "Tags do recurso externo",
+    "tagsOnThisType": "Tags deste recurso ({type})",
+    "eventStatusValue": "Status do evento: {status}",
+    "detailsAreStillBeingRead": "Os detalhes ainda estão sendo lidos",
+    "noLongerAvailableAtTheSource": "Não está mais disponível na fonte",
+    "theSourceCouldNotBeReached": "Não foi possível acessar a fonte",
+    "detailsCouldNotBeRead": "Não foi possível ler os detalhes",
+    "online": "Online",
+    "onlineAndInPerson": "Online e presencial",
+    "byOrganizer": "por <organizer>{name}</organizer>",
+    "fromShow": "Do programa <show>{name}</show>",
+    "less": "Menos",
+    "more": "Mais",
+    "playTitle": "Reproduzir {title}",
+    "preview": "Prévia"
+  },
+  "ResourceCardFrame": {
+    "openInName": "Abrir em {name}"
+  },
+  "ResourceCardMedia": {
+    "viewImageName": "Ver imagem: {name}"
+  },
+  "ResourceFacts": {
+    "minutesMin": "{minutes} min",
+    "hoursH": "{hours} h",
+    "hoursHMinutesMin": "{hours} h {minutes} min",
+    "free": "Grátis",
+    "artist": "Artista",
+    "countPoints": "{count, plural, one {# ponto} other {# pontos}}",
+    "countComments": "{count, plural, one {# comentário} other {# comentários}}",
+    "countEnrolled": "{count, plural, one {# participante inscrito} other {# participantes inscritos}}",
+    "countCards": "{count, plural, one {# cartão} other {# cartões}}",
+    "countTransactions": "{count, plural, one {# transação} other {# transações}}",
+    "countChannels": "{count, plural, one {# canal} other {# canais}}",
+    "estYear": "fund. em {year}",
+    "servesServings": "Porções: {servings}",
+    "updatedDate": "atualizado em {date}",
+    "regulation": "Regulamento",
+    "inForce": "Em vigor",
+    "notInForce": "Não está em vigor",
+    "formForm": "Formulário {form}",
+    "filedDate": "apresentado em {date}",
+    "periodDate": "período: {date}",
+    "phasePhases": "Fase {phases}",
+    "remote": "Remoto",
+    "remoteRegions": "Remoto ({regions})",
+    "postedDate": "publicado em {date}",
+    "closed": "Vaga encerrada",
+    "observedDate": "observado em {date}",
+    "minedDate": "minerado em {date}",
+    "blockHeight": "bloco {height}",
+    "inputsInOutputsOut": "entradas: {inputs} → saídas: {outputs}",
+    "amountCapacity": "capacidade de {amount}",
+    "valueBytes": "{value} bytes",
+    "yes": "Sim",
+    "no": "Não",
+    "siteDidntShareThisPostsDetails": "{site} não compartilhou os detalhes desta publicação.",
+    "siteDidntShareThisVideosDetails": "{site} não compartilhou os detalhes deste vídeo.",
+    "siteDidntShareThisProfilesDetails": "{site} não compartilhou os detalhes deste perfil.",
+    "siteDidntShareThisPagesDetails": "{site} não compartilhou os detalhes desta página.",
+    "theSiteDidntShareThisPostsDetails": "O site não compartilhou os detalhes desta publicação.",
+    "theSiteDidntShareThisVideosDetails": "O site não compartilhou os detalhes deste vídeo.",
+    "theSiteDidntShareThisProfilesDetails": "O site não compartilhou os detalhes deste perfil.",
+    "theSiteDidntShareThisPagesDetails": "O site não compartilhou os detalhes desta página.",
+    "rowAddress": "Endereço",
+    "rowKind": "Tipo",
+    "rowMap": "Mapa",
+    "rowStart": "Início",
+    "rowEnd": "Fim",
+    "rowMined": "Minerado em",
+    "rowConfirmed": "Confirmada em",
+    "rowObserved": "Data da observação",
+    "rowPosted": "Publicada em",
+    "rowCloses": "Encerra em",
+    "rowStarted": "Início",
+    "rowCompleted": "Conclusão",
+    "factDuration": "Duração",
+    "factTotalMinutes": "Tempo total",
+    "factRecipeYield": "Porções",
+    "factVersionDoi": "DOI da versão",
+    "factCitationDoi": "DOI da citação",
+    "factCitationPubmedId": "ID do PubMed da citação",
+    "factIupacName": "Nome IUPAC",
+    "factPmids": "IDs do PubMed",
+    "factPdbIds": "IDs do PDB",
+    "factCountryCode": "País",
+    "factFrontLang": "Idioma da frente",
+    "factBackLang": "Idioma do verso",
+    "factStars": "Estrelas",
+    "factForks": "Forks",
+    "factEnrollment": "Participantes inscritos",
+    "factTxCount": "Transações",
+    "factUnconfirmedTxCount": "Transações não confirmadas",
+    "factCardCount": "Cartões",
+    "factCommentCount": "Comentários",
+    "factChannels": "Canais",
+    "factHeight": "Altura",
+    "factWidth": "Largura",
+    "factBlockHeight": "Altura do bloco",
+    "factSize": "Tamanho",
+    "factVsize": "Tamanho virtual",
+    "factWeight": "Peso",
+    "factMedianFeeRate": "Taxa mediana",
+    "factLength": "Comprimento",
+    "factMolecularWeight": "Peso molecular",
+    "factMolecularWeightKda": "Peso molecular",
+    "factExactMass": "Massa exata",
+    "factPositionalAccuracyM": "Precisão posicional",
+    "factBalance": "Saldo",
+    "factReceived": "Recebido",
+    "factCapacity": "Capacidade",
+    "factReward": "Recompensa",
+    "factTotalFees": "Total de taxas",
+    "factFee": "Taxa",
+    "factOutputValue": "Valor das saídas",
+    "factSats": "Recebido em zaps",
+    "factInForce": "Em vigor",
+    "factHasResults": "Tem resultados",
+    "factReviewed": "Revisado",
+    "factRemote": "Remoto",
+    "factCoinbase": "Coinbase",
+    "factConfirmed": "Confirmada",
+    "factObscured": "Localização oculta",
+    "factAttributionRequired": "Atribuição obrigatória",
+    "factPublished": "Publicado em",
+    "factModified": "Modificado em",
+    "factUpdated": "Atualizado em",
+    "factUpdatedAt": "Atualizado em",
+    "factCreated": "Criado em",
+    "factFirstSeen": "Visto pela primeira vez",
+    "factDatePosted": "Publicada em",
+    "factValidThrough": "Encerra em",
+    "factDocumentDate": "Data do documento",
+    "factPublicationDate": "Data de publicação",
+    "factFilingDate": "Data de apresentação",
+    "factDepositDate": "Data de depósito",
+    "factCompletionDate": "Data de conclusão",
+    "factStartDate": "Data de início",
+    "factLastUpdatePosted": "Última atualização publicada",
+    "factFirstPublic": "Primeira publicação",
+    "factLastUpdated": "Última atualização",
+    "factObservedOn": "Data da observação",
+    "factBeginDate": "Início",
+    "factEndDate": "Fim",
+    "factFirstReleaseDate": "Primeiro lançamento",
+    "factPriceAt": "Preço em",
+    "factPeriod": "Período"
+  },
+  "ResourceFactList": {
+    "details": "Detalhes"
+  },
+  "ResourceChain": {
+    "inputsToOutputs": "{inputs, plural, one {# entrada} other {# entradas}} → {outputs, plural, one {# saída} other {# saídas}}",
+    "countTransactions": "{count, plural, one {# transação} other {# transações}}",
+    "countChannels": "{count, plural, one {# canal} other {# canais}}",
+    "unknown": "Desconhecido",
+    "unconfirmed": "Não confirmada",
+    "coinbase": "Coinbase",
+    "inBlockHeight": "No <link>bloco {height}</link>",
+    "inBlockName": "Em <link>{name}</link>",
+    "inItsBlock": "No <link>seu bloco</link>",
+    "feeAmount": "Taxa: {amount}",
+    "amountOut": "{amount} de saída",
+    "inputs": "Entradas",
+    "outputs": "Saídas",
+    "latestTransactions": "Transações mais recentes",
+    "biggestChannels": "Maiores canais",
+    "copyTransactionId": "Copiar ID da transação",
+    "copyBlockHash": "Copiar hash do bloco",
+    "copyAddress": "Copiar endereço",
+    "copyNodePublicKey": "Copiar chave pública do nó",
+    "blockHeight": "Bloco {height}",
+    "previousBlock": "Bloco anterior",
+    "nextBlock": "Próximo bloco",
+    "weightOf4Mwu": "{weight} de 4 MWU",
+    "sizeBytes": "{size} bytes",
+    "blockWeightPercentOfTheLimitWuLimit": "Peso do bloco: {percent}% do limite de {limit} WU",
+    "receivedAmount": "Recebido: {amount}",
+    "sentAmount": "Enviado: {amount}",
+    "amountCapacity": "capacidade de {amount}",
+    "coinbaseLink": "Coinbase <link>{id}</link>",
+    "fundingLink": "Financiamento: <link>{id}</link>",
+    "closedByLink": "Fechado por <link>{id}</link>",
+    "countMore": "e mais {count, number}",
+    "labelValue": "{label}: {value}"
+  },
+  "ResourceCredits": {
+    "text": "Texto:",
+    "image": "Imagem:",
+    "mapData": "Dados do mapa:",
+    "sources": "Fontes",
+    "sourcesList": "Fontes:",
+    "publicDomain": "Domínio público",
+    "excerpt": "trecho",
+    "modified": "modificado",
+    "aboutItsMusicBrainzEntity": "sobre <subject>a entrada correspondente no MusicBrainz ({entity})</subject>",
+    "aboutARelatedPageOnHost": "sobre <subject>uma página relacionada em {host}</subject>"
+  },
+  "ResourceArrowText": {
+    "to": "para",
+    "from": "de",
+    "and": "e"
+  },
+  "ResourceFileCard": {
+    "file": "Arquivo",
+    "tagsOnThisFile": "Tags deste arquivo",
+    "fileByNameOpenTheirProfile": "Arquivo de {name}: abrir o perfil"
+  },
+  "ResourceItem": {
+    "post": "Publicação",
+    "profile": "Perfil"
+  },
+  "ResourceCardSkeleton": {
+    "loadingLinkPreview": "Carregando prévia do link",
+    "loadingDetails": "Carregando detalhes..."
+  },
+  "GenericFilePreview": {
+    "image": "Imagem",
+    "closeName": "Fechar {name}",
+    "showNameFromSite": "Mostrar {name} de {site}",
+    "show": "Mostrar",
+    "imageCouldNotBeLoaded": "Não foi possível carregar a imagem",
+    "video": "Vídeo",
+    "audio": "Áudio",
+    "playNameOnSite": "Reproduzir {name} em {site}",
+    "play": "Reproduzir"
+  },
+  "ResourceActions": {
+    "replyToThisExternalResource": "Responder a este recurso externo",
+    "repliesToThisExternalResourceAreNotSupported": "Não há suporte para respostas a este recurso externo",
+    "replyToThisExternalResourceNotAvailableWhileWriting": "Responder a este recurso externo: indisponível enquanto você escreve uma publicação",
+    "replyToThisExternalResourceCount": "Responder a este recurso externo ({count, plural, one {# resposta} other {# respostas}})",
+    "replyToThisExternalResourceNotAvailableWhileWritingCount": "Responder a este recurso externo: indisponível enquanto você escreve uma publicação ({count, plural, one {# resposta} other {# respostas}})",
+    "labelCount": "{label} ({count})"
+  },
+  "ResourceMoreMenu": {
+    "titleCopied": "Título copiado",
+    "copyLink": "Copiar link",
+    "copyLinkToPage": "Copiar link da página",
+    "copyTitle": "Copiar título",
+    "externalResourceActions": "Ações do recurso externo"
+  },
+  "ResourcePostButton": {
+    "postAboutThis": "Publicar sobre isto",
+    "postAboutThisNotAvailableWhileWriting": "Publicar sobre isto: indisponível enquanto você escreve uma publicação",
+    "postAboutThisCount": "Publicar sobre isto ({count, plural, one {# publicação incorpora este link} other {# publicações incorporam este link}})",
+    "postAboutThisNotAvailableWhileWritingCount": "Publicar sobre isto: indisponível enquanto você escreve uma publicação ({count, plural, one {# publicação incorpora este link} other {# publicações incorporam este link}})"
+  },
+  "ResourceSavePicker": {
+    "saveLink": "Salvar link",
+    "saveLinkInCountPublicCollections": "Salvar link (em {count, plural, one {# coleção pública} other {# coleções públicas}})"
+  },
+  "ResourceTagBar": {
+    "taggedOnThisLink": "Marcaram este link",
+    "taggedOnlyOnOtherServices": "Marcaram apenas em outros serviços",
+    "zeroHereTotalOnOtherServices": "{label}, 0 aqui, {total, number} em outros serviços, adicionar aqui",
+    "zeroHereAtLeastTotalOnOtherServices": "{label}, 0 aqui, pelo menos {total, number} em outros serviços, adicionar aqui",
+    "countHereTotalAcrossServices": "{label}, {count, number} aqui, {total, number} em todos os serviços",
+    "countHereAtLeastTotalAcrossServices": "{label}, {count, number} aqui, pelo menos {total, number} em todos os serviços",
+    "taggedHere": "Marcou aqui",
+    "taggedHereAndOnServices": "Marcou aqui e em {services}",
+    "taggedOnServices": "Marcou em {services}"
+  },
+  "ResourceDetails": {
+    "externalResource": "Recurso externo",
+    "noLinkToShow": "Nenhum link para mostrar",
+    "thisPageShowsAnExternalResourceByIts": "Esta página mostra um recurso externo a partir do link dele, e nenhum foi informado.",
+    "thisExternalResourceCouldNotBeLoaded": "Não foi possível carregar este recurso externo",
+    "pinakesCouldNotBeReachedTryAgainIn": "Não foi possível conectar ao Pinakes. Tente novamente em instantes.",
+    "tryAgain": "Tentar novamente",
+    "loadingExternalResource": "Carregando recurso externo",
+    "loadingFile": "Carregando arquivo"
+  },
+  "ResourcePage": {
+    "titlePubkyApp": "{title} - Pubky App"
+  },
+  "useResourceBookmark": {
+    "removedFromBookmarks": "Removido dos favoritos",
+    "savedToBookmarks": "Adicionado aos favoritos"
+  },
+  "useResourceSaveTargets": {
+    "linkAddedToCollection": "Link adicionado à coleção.",
+    "linkRemovedFromCollection": "Link removido da coleção.",
+    "collectionCreatedAndLinkSaved": "Coleção criada e link salvo."
+  },
+  "PostInputLinkEmbed": {
+    "linkNotEmbedded": "Link não incorporado",
+    "embedAgain": "Incorporar novamente",
+    "embeddedLink": "Link incorporado",
+    "embeddedLinkLink": "Link incorporado · {link}",
+    "switchTheEmbeddedLinkAPostEmbedsOne": "Trocar o link incorporado (uma publicação incorpora só um)",
+    "switch": "Trocar",
+    "linkEmbedded": "{link} (incorporado)",
+    "embedLink": "Incorporar {link}",
+    "removeEmbeddedLink": "Remover link incorporado"
+  },
+  "CollectionResourceItems": {
+    "externalResourcesInThisCollection": "Recursos externos desta coleção"
   }
 }

@@ -1,5 +1,9 @@
 import { listPrefix } from 'pubky-social-specs';
-import type { TBookmarkFetchOptions, TBookmarkPersistInput } from '@/application/bookmark/bookmark.types';
+import type {
+  TBookmarkFetchOptions,
+  TBookmarkPersistInput,
+  TResourceBookmarkPersistInput,
+} from '@/application/bookmark/bookmark.types';
 import { ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
@@ -32,6 +36,7 @@ const bookmarkSyncLock = (pubky: Pubky) => `pubky-bookmarks-sync:${pubky}`;
  * user lock alone, so the two cannot deadlock.
  */
 const bookmarkWriteLock = (pubky: Pubky, postId: string) => `pubky-bookmark-write:${pubky}:${postId}`;
+// An external resource's bookmark takes the same lock keyed by its file (`persistResource`).
 
 /**
  * Bookmark application service.
@@ -145,11 +150,92 @@ export class BookmarkApplication {
   }
 
   /**
+   * Writes or deletes the viewer's bookmark of an external resource on their homeserver, with no
+   * local row (the bookmarks table and feed hold posts, ADR-0028: the homeserver is the only record
+   * of a link's bookmark), under the locks `persist` holds: `bookmarkSyncLock`
+   * `shared` and the file's `bookmarkWriteLock` `exclusive`, so two writes to one link land in order
+   * (a delete's retry never removes a later save) and none lands inside a listing. Resolves false
+   * when the account changed while it waited (`isCurrent`). A missing file is the state a delete wants.
+   */
+  static async persistResource(
+    action: HttpMethod,
+    { userId, bookmarkUrl, bookmarkBody, isCurrent }: TResourceBookmarkPersistInput,
+  ): Promise<boolean> {
+    if (action === HttpMethod.PUT && !bookmarkBody) {
+      throw Err.validation(ValidationErrorCode.MISSING_FIELD, 'A bookmark PUT needs the bytes to store', {
+        service: ErrorService.Local,
+        operation: 'persistResourceBookmark',
+      });
+    }
+    return withSyncLock(bookmarkSyncLock(userId), 'shared', () =>
+      withSyncLock(bookmarkWriteLock(userId, bookmarkUrl), 'exclusive', async () => {
+        if (isCurrent && !isCurrent()) {
+          Logger.debug('Skipping a resource bookmark write: the account changed while it waited for the sync lock');
+          return false;
+        }
+        if (action === HttpMethod.PUT) await HomeserverService.putBlob({ url: bookmarkUrl, blob: bookmarkBody! });
+        else await HomeserverService.deleteIdempotent(bookmarkUrl);
+        return true;
+      }),
+    );
+  }
+
+  /**
+   * The external resources (links that are no Pubky object) the user bookmarked, read from the
+   * homeserver listing of their private bookmarks. They have no local row (see `persistResource`);
+   * the listing spells each target, and a file in the overflow form is read for it. A file whose
+   * read fails is left out.
+   *
+   * @returns The bookmarked links as written, each once, in the listing's order
+   */
+  static async fetchResourceBookmarks(pubky: Pubky): Promise<string[]> {
+    const baseDirectory = `${listPrefix(pubky, 'private')}bookmarks/`;
+    // Bounded like `fetchBookmarks`: a homeserver read that never answers fails the read, not the surface waiting.
+    const urls = await awaitBounded(HomeserverService.listAll({ baseDirectory }), {
+      operation: 'fetchResourceBookmarks',
+      context: { baseDirectory },
+    });
+    const targets: (string | null)[] = [];
+    const overflow: string[] = [];
+    for (const url of urls) {
+      const target = BookmarkNormalizer.resourceOfListing(url);
+      if (target === undefined) continue;
+      if (target === null) overflow.push(url);
+      targets.push(target);
+    }
+    const stored = new Map<string, string | undefined>();
+    for (let index = 0; index < overflow.length; index += this.FETCH_BOOKMARKS_BATCH_SIZE) {
+      const batch = overflow.slice(index, index + this.FETCH_BOOKMARKS_BATCH_SIZE);
+      // Each GET bounded on its own: a file whose read stalls is left out like one whose read fails.
+      const results = await Promise.allSettled(
+        batch.map(async (url) =>
+          BookmarkNormalizer.resourceOfStored(
+            url,
+            await awaitBounded(HomeserverService.getBytes(url), {
+              operation: 'fetchResourceBookmarks',
+              context: { url },
+            }),
+          ),
+        ),
+      );
+      results.forEach((result, batchIndex) => {
+        if (result.status === 'fulfilled') stored.set(batch[batchIndex], result.value);
+        else Logger.warn('Skipping a bookmark whose target could not be read', { error: result.reason });
+      });
+    }
+    let overflowIndex = 0;
+    const uris = targets.map((target) => (target === null ? stored.get(overflow[overflowIndex++]) : target));
+    return [...new Set(uris.filter((uri): uri is string => uri !== undefined))];
+  }
+
+  /**
    * Replaces the local bookmarks with the homeserver's: LISTs the private bookmarks directory,
    * reads the bookmark time of every file not already stored locally (the listing carries none,
    * and the bookmarks feed is ordered by it), then reconciles the `bookmarks` table and the
-   * bookmarks stream in one transaction. A bookmark whose read fails is kept as made now. Files
-   * that bookmark no post (a web page, a profile, a post version) are skipped with a warning.
+   * bookmarks stream in one transaction. A bookmark whose read fails is kept as made now.
+   * Bookmarked links (a Pubky object that is no post too: a file, a profile) are
+   * `fetchResourceBookmarks`' and skipped quietly; other files that bookmark no post (a post version)
+   * are skipped with a warning.
    * The whole run holds `bookmarkSyncLock` `exclusive`; the wait for the LIST and for each GET batch is
    * bounded by `HOMESERVER_SYNC_READ_TIMEOUT_MS` (`awaitBounded`), after which the run fails like a failed LIST.
    *
@@ -171,7 +257,10 @@ export class BookmarkApplication {
 
     const listings = urls.flatMap((url) => {
       const listing = BookmarkNormalizer.fromListing(url);
-      if (!listing) Logger.warn('Skipping a file in the bookmarks directory that bookmarks no post', { url });
+      // A bookmarked link (external resource) is listed by `fetchResourceBookmarks`, not here.
+      if (!listing && BookmarkNormalizer.resourceOfListing(url) === undefined) {
+        Logger.warn('Skipping a file in the bookmarks directory that bookmarks no post', { url });
+      }
       return listing ? [listing] : [];
     });
 

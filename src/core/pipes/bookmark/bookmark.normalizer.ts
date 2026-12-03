@@ -1,4 +1,5 @@
 import { type Bookmark, buildBookmark, buildUri, type Built, decodeObject, parseUri } from 'pubky-social-specs';
+import { isResourceItemUri } from '@/libs/pubkyApp/pubkyAppTarget';
 import type { CompositeIdResult, Pubky } from '@/models/models.types';
 import { buildCompositeId } from '@/models/models.utils';
 import type { TBookmarkListing, TStoredBookmark } from '@/pipes/bookmark/bookmark.types';
@@ -21,6 +22,19 @@ export class BookmarkNormalizer {
   }
 
   /**
+   * The bookmark of an external resource, targeting the link exactly as written. Private like
+   * every bookmark; its path spells the target, so building it again names the file a read or a
+   * delete needs.
+   */
+  static toResource(uri: string, userId: Pubky): Built<Bookmark> {
+    try {
+      return buildBookmark(userId, uri);
+    } catch (error) {
+      throw toSpecsValidationError(error, 'buildBookmark', { uri, userId });
+    }
+  }
+
+  /**
    * What one entry of the bookmarks directory listing names: the post its filename spells, or, for
    * the overflow form `~{hash}` (a target too long for a filename), nothing until the stored object
    * is read. Null for a file that is no bookmark of a post: another kind, a web or profile target,
@@ -36,6 +50,37 @@ export class BookmarkNormalizer {
     } catch {
       // A name that is no canonical URI names no bookmark.
       return null;
+    }
+  }
+
+  /**
+   * The external resource (a link that is no post: a web link, an identifier, a pubky.app file, a
+   * profile) one entry of the bookmarks directory listing bookmarks: its target as written, or `null`
+   * for the overflow form `~{hash}`, whose target only the stored object holds (`resourceOfStored`).
+   * `undefined` for a file that bookmarks a post or is no bookmark.
+   */
+  static resourceOfListing(url: string): string | null | undefined {
+    try {
+      const parsed = parseUri(url);
+      if (parsed.kind !== 'bookmark') return undefined;
+      if (parsed.target === undefined) return parsed.id.startsWith('~') ? null : undefined;
+      return isResourceTarget(parsed.target) ? parsed.target : undefined;
+    } catch {
+      // A name that is no canonical URI names no bookmark.
+      return undefined;
+    }
+  }
+
+  /**
+   * The external resource the stored bookmark at `url` targets, `undefined` when it targets a post.
+   * Throws a validation `AppError` for bytes the data model refuses.
+   */
+  static resourceOfStored(url: string, bytes: Uint8Array): string | undefined {
+    try {
+      const { target } = decodeObject(url, bytes, 'bookmark');
+      return target && isResourceTarget(target) ? target : undefined;
+    } catch (error) {
+      throw toSpecsValidationError(error, 'decodeBookmark', { url });
     }
   }
 
@@ -69,4 +114,13 @@ export class BookmarkNormalizer {
       return null;
     }
   }
+}
+
+/**
+ * A bookmark target that is no post: an external resource (a web link, `isbn:`, …) or a Pubky object
+ * shown like one (a pubky.app file, a profile, another app's object: `isResourceItemUri`). A post in
+ * any spelling (a version, a 0.x reference) is none: the bookmarks of posts are `fromListing`'s.
+ */
+function isResourceTarget(target: string): boolean {
+  return isResourceItemUri(target);
 }

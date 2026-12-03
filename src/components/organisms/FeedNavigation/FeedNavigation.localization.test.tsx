@@ -15,7 +15,11 @@ import turkish from '../../../../messages/tr.json';
 import { FeedNavigation } from './FeedNavigation';
 
 vi.unmock('next-intl');
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/home' }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => '/home',
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock('@/hooks/useTagSuggestions/useTagSuggestions', () => ({ useTagSuggestions: () => ({ suggestions: [] }) }));
 vi.mock('dexie-react-hooks', () => ({ useLiveQuery: () => [] }));
 
