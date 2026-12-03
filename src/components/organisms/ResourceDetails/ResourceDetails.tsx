@@ -32,6 +32,7 @@ import {
   getHttpUrl,
   getResourceFamily,
   getResourceLinks,
+  getResourceOwnLink,
   getResourceTagsLabel,
   getResourceTarget,
   isWritableResourceUri,
@@ -266,7 +267,11 @@ function ResourceKnown({
     links: [actionUri, ...target.spellings],
   });
   // Its media waits for the footer's tags (the same link, spellings and reads).
-  const moderation = useResourceLinkModeration(actionUri, { spellings: target.spellings, spellingsByUri: true });
+  const moderation = useResourceLinkModeration(actionUri, {
+    spellings: target.spellings,
+    spellingsByUri: true,
+    own: getResourceOwnLink(card),
+  });
   // An X post as a post from its card, X's own embed behind its press, as in a post (`usePostEmbed`).
   const postEmbed = usePostEmbed(card, uri);
   // Embed or card, as in a post (`useCardPlayer`): the page's own link's player (drawn until a press)

@@ -15,6 +15,7 @@ import { ResourceCard } from '@/molecules/ResourceCard/ResourceCard';
 import {
   getHttpUrl,
   getResourceLinks,
+  getResourceOwnLink,
   getResourceStatus,
   getResourceTagsLabel,
   getResourceTarget,
@@ -101,6 +102,7 @@ function ResourcePreviewCard({
   // them back: the link's own preview shows then).
   const moderation = useResourceLinkModeration(target.uri, {
     spellings: target.spellings,
+    own: getResourceOwnLink(shownCard),
     isOnScreen: isOnScreen && (!isReading || isSlow),
   });
   // Embed or card, with the switch; in a post being written a player previews (`preview`).

@@ -337,5 +337,29 @@ describe('LocalModerationService', () => {
 
       expect(await ModerationModel.table.get(uri)).toMatchObject({ type: ModerationType.RESOURCE, is_blurred: false });
     });
+
+    it('should keep the reveal under the resource’s own link too, a stored record keeping its read', async () => {
+      const own = 'https://example.com/a';
+      const ownScope = toModerationResourceScope(own);
+      await LocalModerationService.syncResource(own, true, ownScope);
+
+      await LocalModerationService.revealResource(uri, own);
+
+      expect(await ModerationModel.table.get(uri)).toMatchObject({ type: ModerationType.RESOURCE, is_blurred: false });
+      expect(await ModerationModel.table.get(own)).toMatchObject({ is_blurred: false, scope: ownScope });
+      expect(await ModerationModel.table.count()).toBe(2);
+    });
+
+    it('should write the own link’s record when there is none, and one record when it is the link itself', async () => {
+      const own = 'https://example.com/a';
+
+      await LocalModerationService.revealResource(uri, own);
+      expect(await ModerationModel.table.get(own)).toMatchObject({ type: ModerationType.RESOURCE, is_blurred: false });
+      expect(await ModerationModel.table.count()).toBe(2);
+
+      await ModerationModel.table.clear();
+      await LocalModerationService.revealResource(uri, uri);
+      expect(await ModerationModel.table.count()).toBe(1);
+    });
   });
 });
