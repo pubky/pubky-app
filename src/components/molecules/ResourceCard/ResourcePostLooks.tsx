@@ -32,6 +32,7 @@ import {
   formatPostDate,
   getLinkText,
   getMastodonHandle,
+  getShownPostMedia,
   splitPostText,
   type TPostNetwork,
   type TResourcePostMedia,
@@ -208,7 +209,7 @@ interface PostMediaProps {
 function PostMedia({ post, network, className, renderPostEmbed, siteName }: PostMediaProps) {
   const [playing, setPlaying] = useState<TResourcePostMedia | null>(null);
   const [revealed, setRevealed] = useState(!post.sensitive);
-  const shown = network === 'instagram' ? post.media.slice(0, 1) : post.media.slice(0, 4);
+  const shown = getShownPostMedia(network, post.media);
   if (shown.length === 0) return null;
   // Media marked sensitive waits for a press, none of it asked for before (as the networks hide it).
   if (!revealed) {

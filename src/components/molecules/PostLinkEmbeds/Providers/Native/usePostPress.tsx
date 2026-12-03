@@ -104,8 +104,8 @@ export function usePostPress(
   const siteName = card ? getResourceLinks(card, link).siteName : null;
 
   const pill =
-    // Its place is held only where the pill could come: not for a post in its network's look (a video in
-    // it plays from its still).
+    // Its place is held only where the pill is expected: not for a post in its network's look, whose `post`
+    // names its media (a video in it plays from its still; one only the preview names gets its pill late).
     isPostFromCard && postPreview.pending && !blocked && !failed && !(card && hasNetworkLook(getResourcePost(card))) ? (
       <PlayOnPillPlaceholder uri={link} surface={surface} />
     ) : hasPill ? (

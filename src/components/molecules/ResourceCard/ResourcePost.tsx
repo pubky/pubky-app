@@ -25,6 +25,7 @@ import {
   getPostEntities,
   getPostMedia,
   getPostNetwork,
+  getShownPostMedia,
   type TPostNetwork,
   type TResourcePostCounts,
   type TResourcePostEntity,
@@ -223,15 +224,23 @@ export function hasNetworkLook(post: TResourcePost | null): post is TResourcePos
 }
 
 /**
+ * Whether a post's look plays its video itself: a network's look (`hasNetworkLook`) that draws a video
+ * among its tiles (`getShownPostMedia`), whose still is the Play (`ResourcePost`).
+ */
+function hasLookVideo(post: TResourcePost | null): boolean {
+  return hasNetworkLook(post) && getShownPostMedia(post.network, post.media).some((media) => media.kind !== 'photo');
+}
+
+/**
  * The one rule for "a post shows from its card's data alone, with nothing to press": a post the
- * card tells (`getResourcePost`) drawn in its network's own look (`hasNetworkLook`), its video too
- * (the look's still plays it on a press, `ResourcePost`); any other, one that carries no video
- * (`hasPostVideo`). Its site's own embed (X's, a Mastodon frame) is then never offered; any other
- * post keeps it.
+ * card tells (`getResourcePost`) whose look plays its video itself (`hasLookVideo`: the still's
+ * press, `ResourcePost`); any other, one that carries no video (`hasPostVideo`). Its site's own embed
+ * (X's, a Mastodon frame) is then never offered; any other post keeps it, also one in its network's
+ * look whose video only the card names (a frame, a stream, an X video still), with no still to press.
  */
 export function showsPostFromCard(card: TPostCard, previewImage?: string | null): boolean {
   const post = getResourcePost(card);
-  return post !== null && (hasNetworkLook(post) || !hasPostVideo(card, previewImage));
+  return post !== null && (hasLookVideo(post) || !hasPostVideo(card, previewImage));
 }
 
 interface ResourcePostProps {

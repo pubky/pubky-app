@@ -669,8 +669,10 @@ else an X post's MP4 from `/api/x-post`, else the site's own post frame there (a
 own post; a quoted post without a link of its own shows its still alone). A content warning holds the text and media
 until a press (Mastodon's look and the app's post look alike), and so does `sensitive` media; the app's post look
 has no press for media, so it shows no card image for a sensitive post. Each look is keyed by its post, so no press
-carries over to the next post drawn in its place. When it carries no video (`showsPostFromCard`) there is nothing to
-press; a card without `post` that carries one keeps its press, as before. One with a video (a video frame or stream, a
+carries over to the next post drawn in its place. When it carries no video, or its look draws the video's still
+(`showsPostFromCard`, `hasLookVideo`), there is nothing else to press; a card without `post` that carries one keeps its
+press, as before, and so does a post in a network's look whose video only the card names (no still for it among the
+tiles the look draws, `getShownPostMedia`). One with a video (a video frame or stream, a
 `VideoObject` type, or an X video thumbnail as its card or link preview image: `hasPostVideo`) keeps a press: an X
 post "Play on <site>", another site's post its frame in the switch. The press opens the site's post inside the card
 and its video plays there, inside the post (a post's frame

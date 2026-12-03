@@ -163,6 +163,14 @@ export function getPostMedia(uri: string, post: Pick<TPinakesPost, 'media'>): TR
   });
 }
 
+/**
+ * The media a post's look lays out as tiles (`PostMedia`): Instagram's first alone, as its embed opens
+ * on one, any other network's first four.
+ */
+export function getShownPostMedia(network: TPostNetwork, media: readonly TResourcePostMedia[]): TResourcePostMedia[] {
+  return media.slice(0, network === 'instagram' ? 1 : 4);
+}
+
 /** Whether a published value carries a time (`2026-11-09T16:33:00Z`), not only a day (`2026-11-09`). */
 function hasTime(value: string | null | undefined): boolean {
   return /\dT\d{2}:\d{2}/.test(value ?? '');

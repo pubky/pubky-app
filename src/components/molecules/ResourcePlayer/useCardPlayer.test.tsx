@@ -1135,7 +1135,11 @@ describe('useCardPlayer, a song', () => {
       const VIDEO_TOOT = {
         ...TOOT,
         stream: { url: 'https://files.mastodon.social/a.mp4', type: 'video/mp4', preview: false },
-        post: { network: 'mastodon', text: 'A post' },
+        post: {
+          network: 'mastodon',
+          text: 'A post',
+          media: [{ kind: 'video', url: 'https://files.mastodon.social/a.jpg' }],
+        },
       };
       function VideoToot() {
         const { renderPostEmbed } = useCardPlayer(VIDEO_TOOT, VIDEO_TOOT.uri);
@@ -1775,6 +1779,8 @@ describe('useCardPlayer, a frame Pinakes names (`embed`)', () => {
       autoplay_param: null,
     },
   };
+  /** A video `post` names among its media: the look draws its still, whose press plays it. */
+  const VIDEO_STILL = { kind: 'video', url: 'https://media.example/a.jpg' };
   const PLACE: TPinakesResourceDetail = {
     ...musicFixture,
     uri: 'https://www.openstreetmap.org/node/240109189',
@@ -1943,7 +1949,7 @@ describe('useCardPlayer, a frame Pinakes names (`embed`)', () => {
 
   it('gives a post from `post` whose link preview image is an X video still its own frame for the still’s press', () => {
     function PostWithPreview() {
-      const card = { ...POST, image: null, post: { network: 'mastodon', text: 'A post' } };
+      const card = { ...POST, image: null, post: { network: 'mastodon', text: 'A post', media: [VIDEO_STILL] } };
       const { switcher, renderPostEmbed } = useCardPlayer(card, POST.uri, undefined, {
         previewImage: 'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/still.jpg',
       });
@@ -1966,7 +1972,7 @@ describe('useCardPlayer, a frame Pinakes names (`embed`)', () => {
       const card = {
         ...POST,
         stream: { url: 'https://media.example/a.mp4', type: 'video/mp4', preview: false },
-        post: { network: 'mastodon', text: 'A post' },
+        post: { network: 'mastodon', text: 'A post', media: [VIDEO_STILL] },
       };
       const { switcher, isCard, renderPostEmbed } = useCardPlayer(card, card.uri);
       const [open, setOpen] = useState(false);
@@ -1986,6 +1992,25 @@ describe('useCardPlayer, a frame Pinakes names (`embed`)', () => {
     expect(document.querySelector('iframe')).toBeNull();
     expect(screen.queryByRole('button', { name: /choose another service$/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'still' }));
+    expect(screen.getByTestId('resource-player-frame')).toHaveAttribute('src', POST.embed?.src);
+  });
+
+  it('keeps the frame in the switch for a post from `post` whose video only the card names: its look has no still', () => {
+    render(
+      <Card
+        card={{
+          ...POST,
+          stream: { url: 'https://media.example/a.mp4', type: 'video/mp4', preview: false },
+          // The look draws the photo alone: nothing in it plays the card's video.
+          post: { network: 'mastodon', text: 'A post', media: [{ kind: 'photo', url: 'https://media.example/a.jpg' }] },
+        }}
+        testId="post"
+      />,
+    );
+
+    expectNoThirdPartyLoads();
+    expect(screen.getByTestId('post')).toHaveAttribute('data-card', 'true');
+    pickIn('post');
     expect(screen.getByTestId('resource-player-frame')).toHaveAttribute('src', POST.embed?.src);
   });
 

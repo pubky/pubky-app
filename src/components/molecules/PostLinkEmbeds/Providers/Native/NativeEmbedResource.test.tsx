@@ -1348,6 +1348,22 @@ describe('NativeEmbedResource: an X post’s video and a link Pinakes is still r
     expect(embed).not.toHaveBeenCalled();
   });
 
+  it('keeps Play on X for a post in X’s look whose video only the card names: the look has no still to press', () => {
+    // `post` tells the text but no media; the card's image is X's still of the video.
+    mockCard({ ...POST_CARD, image: STILL, post: { ...VIDEO_POST, media: [] } });
+    xPostRead.post = SERVER_POST;
+    render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
+
+    expect(screen.getByTestId('resource-card-post')).toHaveAttribute('data-network', 'x');
+    expect(screen.queryByTestId('resource-card-post-play')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Play on x.com' }));
+
+    // The video plays under the post, in the card's player place.
+    const player = screen.getByTestId('resource-card-player');
+    expect(within(player).getByTestId('x-post-video')).toHaveAttribute('data-src', MP4);
+    expect(screen.getByTestId('resource-card-post')).toHaveTextContent('A video post');
+  });
+
   it('holds the place while the MP4 is read, then shows X’s post for a video with no MP4', () => {
     mockCard({ ...POST_CARD, image: STILL, post: VIDEO_POST });
     xPostRead.pending = true;

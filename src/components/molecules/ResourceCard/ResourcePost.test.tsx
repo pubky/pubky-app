@@ -218,17 +218,54 @@ describe('showsPostFromCard', () => {
     ['a video stream', { stream: { url: 'https://video.example/a.mp4', type: 'video/mp4', preview: false } }],
     ['a video type in its path', { type_path: [...X_POST.type_path, 'VideoObject'] }],
   ])('shows an X post with %s from its `post`, its video playing on the still’s press', (_case, extra) => {
+    const video = { kind: 'video', url: 'https://pbs.twimg.com/media/v.jpg' };
     const card = {
       ...X_POST,
       uri: 'https://x.com/jack/status/20',
       ...extra,
-      post: { network: 'x', text: 'just setting up my twttr' },
+      post: { network: 'x', text: 'just setting up my twttr', media: [video] },
     };
-    expect(getResourcePost(card)).not.toBeNull();
+    expect(hasNetworkLook(getResourcePost(card))).toBe(true);
     expect(hasPostVideo(card)).toBe(true);
     expect(showsPostFromCard(card)).toBe(true);
     // Without `post` it keeps its press, as before: the app's post look plays no video.
     expect(showsPostFromCard({ ...card, post: null })).toBe(false);
+  });
+
+  it.each([
+    ['a video frame', { embed: { ...X_POST.embed, kind: 'video' } }],
+    ['a video stream', { stream: { url: 'https://video.example/a.mp4', type: 'video/mp4', preview: false } }],
+    ['a video type in its path', { type_path: [...X_POST.type_path, 'VideoObject'] }],
+    ['an X video still as its image', { image: 'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/a.jpg' }],
+  ])('keeps the press for a post in X’s look with %s that `post` names no video for', (_case, extra) => {
+    const photo = { kind: 'photo', url: 'https://pbs.twimg.com/media/a.jpg' };
+    for (const media of [undefined, [photo]]) {
+      const card = {
+        ...X_POST,
+        uri: 'https://x.com/jack/status/20',
+        ...extra,
+        post: { network: 'x', text: 'just setting up my twttr', media },
+      };
+      // Drawn in X's look, which has no still to press: the card's own Play stays the way to the video.
+      expect(hasNetworkLook(getResourcePost(card))).toBe(true);
+      expect(hasPostVideo(card)).toBe(true);
+      expect(showsPostFromCard(card)).toBe(false);
+    }
+  });
+
+  it('keeps the press for a video the look draws no tile for (past Instagram’s first, past the fourth elsewhere)', () => {
+    const photo = { kind: 'photo', url: 'https://cdn.example/a.jpg' };
+    const video = { kind: 'video', url: 'https://cdn.example/v.jpg', video_url: 'https://cdn.example/v.mp4' };
+    const card = (network: string, media: { kind: string; url: string }[]) => ({
+      ...X_POST,
+      uri: network === 'x' ? 'https://x.com/jack/status/20' : 'https://www.instagram.com/p/abc/',
+      embed: null,
+      post: { network, text: 'a caption', media },
+    });
+    expect(showsPostFromCard(card('instagram', [video, photo]))).toBe(true);
+    expect(showsPostFromCard(card('instagram', [photo, video]))).toBe(false);
+    expect(showsPostFromCard(card('x', [photo, photo, photo, video]))).toBe(true);
+    expect(showsPostFromCard(card('x', [photo, photo, photo, photo, video]))).toBe(false);
   });
 
   it('keeps the press for a video post of a site with no look of its own', () => {
