@@ -144,6 +144,30 @@ describe('ChatwootService', () => {
       expect(global.fetch).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      { kind: 'a null email', payload: [{ id: 1, email: null, name: 'No Email', contact_inboxes: [] }] },
+      { kind: 'an absent email', payload: [{ id: 2, name: 'No Email', contact_inboxes: [] }] },
+    ])('should create a new contact when search returns an entry with $kind and no match', async ({ payload }) => {
+      const newContact = createMockContact();
+      const createResponse: TChatwootCreateContactResponse = {
+        payload: { contact: newContact },
+      };
+
+      (global.fetch as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce(Response.json({ payload }))
+        .mockResolvedValueOnce(createMockResponse(true, createResponse));
+
+      const result = await ChatwootService.createOrFindContact(testData.email, testData.userName, testData.inboxId);
+
+      expect(result).toEqual(newContact);
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+      expect(global.fetch).toHaveBeenNthCalledWith(
+        2,
+        expect.stringContaining('/contacts'),
+        expect.objectContaining({ method: 'POST' }),
+      );
+    });
+
     it('should throw AppError when contact search fails', async () => {
       (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
         createMockResponse(false, null, 500, 'Internal Server Error'),
@@ -379,6 +403,8 @@ describe('ChatwootService', () => {
     it.each([
       { ...steps[0], kind: 'JSON without a payload list', data: { error: 'nope' } },
       { ...steps[0], kind: 'JSON with a null entry in payload', data: { payload: [null] } },
+      { ...steps[0], kind: 'JSON with a numeric email in payload', data: { payload: [{ id: 1, email: 123 }] } },
+      { ...steps[0], kind: 'JSON with an object email in payload', data: { payload: [{ id: 1, email: {} }] } },
       { ...steps[1], kind: 'JSON without a contact', data: { payload: {} } },
       { ...steps[1], kind: 'JSON with a string contact', data: { payload: { contact: 'x' } } },
       { ...steps[1], kind: 'JSON with a number contact', data: { payload: { contact: 1 } } },
@@ -438,6 +464,7 @@ describe('ChatwootService', () => {
           }),
       },
       { kind: 'JSON without a contact list', answer: () => Response.json({ error: 'nope' }) },
+      { kind: 'JSON with a malformed email', answer: () => Response.json({ payload: [{ id: 1, email: 123 }] }) },
     ])('keeps the email and query string out of error context when search answers $kind', async ({ answer }) => {
       const claimantEmail = 'claimant@example.com';
       (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(answer());

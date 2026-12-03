@@ -207,8 +207,8 @@ export class ChatwootService {
       'searchContact',
     );
 
-    // A missing payload is not "no contact": it is not the search answering, so stop before creating one.
-    if (!Array.isArray(searchData?.payload) || !searchData.payload.every(isObject)) {
+    // A missing payload or malformed entry is not "no contact": stop before creating one.
+    if (!Array.isArray(searchData?.payload) || !searchData.payload.every(isSearchContact)) {
       throw this.badGateway('Support desk answered without a contact list', 'searchContact', searchUrl);
     }
 
@@ -297,6 +297,15 @@ function endpointPath(url: string): string {
 /** Whether a value is a non-null, non-array object. */
 function isObject(value: unknown): value is object {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Whether a search result entry is an object whose optional email is a string or null. */
+function isSearchContact(value: unknown): boolean {
+  if (!isObject(value)) {
+    return false;
+  }
+  const { email } = value as { email?: unknown };
+  return email === undefined || email === null || typeof email === 'string';
 }
 
 /** Whether a create-conversation answer carries the conversation Chatwoot created. */
