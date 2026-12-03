@@ -58,7 +58,7 @@ import {
   getResourceSummary,
   isBlockedCard,
 } from './ResourceFacts.utils';
-import { getResourcePost, hasPostVideo, hidesPostMedia, RESOURCE_POST_FACTS, ResourcePost } from './ResourcePost';
+import { getResourcePost, hasNetworkLook, hasPostVideo, hidesPostMedia, RESOURCE_POST_FACTS, ResourcePost } from './ResourcePost';
 import { useResourceSurface } from './ResourceSurfaceContext';
 import { getResourceTypeIcon } from './ResourceTypeIcon';
 import { useCardImage } from './useCardImage';
@@ -129,6 +129,7 @@ export function ResourceCard({
   headerControl,
   player,
   asPost = false,
+  renderPostEmbed,
 }: ResourceCardProps) {
   const ui = useTranslations('ResourceCard');
   const factText = useTranslations('ResourceFacts');
@@ -188,6 +189,10 @@ export function ResourceCard({
     href,
     isPostVideo: post !== null && hasPostVideo(card, getHttpUrl(card.image) ? null : (postPreview.image ?? og?.image)),
   });
+  // A post from Pinakes' `post` on a network with a look of its own (X, Mastodon, Bluesky, Instagram) is
+  // drawn whole in it, full width, its media inside it: no thumbnail beside it, no image under it. Any
+  // other post, one without `post` too, keeps the app's post look with the card's image small beside it.
+  const postLook = hasNetworkLook(post) ? post : null;
   // The app's post look has no press for media, so the card's image (which may be that media) is not shown
   // for a post with sensitive media or behind a content warning, drawn as a post or not (`hidesPostMedia`).
   const hidesImage = hidesPostMedia(card);
@@ -310,6 +315,9 @@ export function ResourceCard({
       >
         <ResourceCardHeader
           typeLabel={typeLabel}
+          // A post in its network's look has no title linking to the resource page: its type does, as on
+          // a platform's own embed in the resource frame (`ResourceEmbedFrame`).
+          typeHref={postLook && !isLarge ? smallTitleUrl : undefined}
           sourceUri={sourceUri}
           href={titleUrl}
           siteName={siteName}
@@ -318,154 +326,166 @@ export function ResourceCard({
 
         {showBody(
           <Container overrideDefaults className="flex min-w-0 flex-col gap-3">
-            <Container overrideDefaults className="flex min-w-0 gap-4">
-              {/* Left of the text: the card's image, small, or without one (or hidden) the type's icon. */}
-              {(!shownImageSrc || hidesImage) && !post && (
-                <ResourceCardTypeTile typeIcon={getResourceTypeIcon(card)} isLarge={isLarge} />
-              )}
-              {shownImageSrc && !isEmbedImage && !hidesImage && (
-                <ResourceCardCover
-                  imageUrl={shownImageSrc}
-                  name={title}
-                  isLarge={isLarge}
-                  wideByType={hasWideImage(card)}
-                  square={youTubeSrc !== null && hasCoverArt(card)}
-                  dimmed={isMissing}
-                  onImageError={onShownImageError}
-                />
-              )}
+            {postLook && (
+              <ResourcePost
+                post={postLook}
+                href={smallTitleUrl}
+                linkTarget={titleTarget}
+                isLarge={isLarge}
+                renderPostEmbed={renderPostEmbed}
+                siteName={siteName}
+              />
+            )}
+            {!postLook && (
+              <Container overrideDefaults className="flex min-w-0 gap-4">
+                {/* Left of the text: the card's image, small, or without one (or hidden) the type's icon. */}
+                {(!shownImageSrc || hidesImage) && !post && (
+                  <ResourceCardTypeTile typeIcon={getResourceTypeIcon(card)} isLarge={isLarge} />
+                )}
+                {shownImageSrc && !isEmbedImage && !hidesImage && (
+                  <ResourceCardCover
+                    imageUrl={shownImageSrc}
+                    name={title}
+                    isLarge={isLarge}
+                    wideByType={hasWideImage(card)}
+                    square={youTubeSrc !== null && hasCoverArt(card)}
+                    dimmed={isMissing}
+                    onImageError={onShownImageError}
+                  />
+                )}
 
-              {post ? (
-                <ResourcePost post={post} href={smallTitleUrl} linkTarget={titleTarget} isLarge={isLarge} />
-              ) : (
-                <Container className="min-w-0 flex-1 gap-1.5">
-                  {statusNote && (
-                    <Badge
-                      variant="secondary"
-                      data-testid="resource-card-status"
-                      className="max-w-full whitespace-normal"
-                    >
-                      <statusNote.icon aria-hidden="true" />
-                      {ui(statusNote.textKey)}
-                    </Badge>
-                  )}
-                  {isLarge ? (
-                    withCopy(
-                      <Typography
-                        as="h2"
+                {post ? (
+                  <ResourcePost post={post} href={smallTitleUrl} linkTarget={titleTarget} isLarge={isLarge} />
+                ) : (
+                  <Container className="min-w-0 flex-1 gap-1.5">
+                    {statusNote && (
+                      <Badge
+                        variant="secondary"
+                        data-testid="resource-card-status"
+                        className="max-w-full whitespace-normal"
+                      >
+                        <statusNote.icon aria-hidden="true" />
+                        {ui(statusNote.textKey)}
+                      </Badge>
+                    )}
+                    {isLarge ? (
+                      withCopy(
+                        <Typography
+                          as="h2"
+                          overrideDefaults
+                          dir="auto"
+                          className={cn(
+                            'text-xl font-bold wrap-anywhere text-foreground sm:text-2xl',
+                            isMissing && 'text-foreground/70',
+                          )}
+                        >
+                          {/* Not a link: the header's "Open in <site>" is the one way to the same place. */}
+                          <span data-testid="resource-card-title" title={shownTitle === title ? undefined : title}>
+                            {shownTitle}
+                          </span>
+                        </Typography>,
+                      )
+                    ) : (
+                      <Link
+                        href={smallTitleUrl}
+                        target={titleTarget}
+                        rel={titleTarget ? 'noopener noreferrer' : undefined}
                         overrideDefaults
                         dir="auto"
+                        data-testid="resource-card-title"
+                        className="line-clamp-3 text-base font-bold wrap-anywhere text-foreground hover:text-brand"
+                      >
+                        {shownTitle}
+                      </Link>
+                    )}
+
+                    {show && (
+                      <Typography
+                        size="sm"
+                        dir="auto"
+                        data-testid="resource-card-show"
+                        className="font-medium text-foreground/90"
+                      >
+                        {ui.rich('fromShow', {
+                          name: show.name || getDisplayLink(show.uri),
+                          show: (name) => (
+                            <Link
+                              href={getResourceRoute(show.uri)}
+                              target={titleTarget}
+                              rel={titleTarget ? 'noopener noreferrer' : undefined}
+                              overrideDefaults
+                              className="font-bold wrap-anywhere hover:text-brand"
+                            >
+                              {name}
+                            </Link>
+                          ),
+                        })}
+                      </Typography>
+                    )}
+
+                    {summary && (
+                      <Typography
+                        size="sm"
+                        dir="auto"
+                        data-testid="resource-card-summary"
+                        className="line-clamp-2 font-medium wrap-anywhere text-foreground/90"
+                      >
+                        <ResourceArrowText text={summary} />
+                      </Typography>
+                    )}
+
+                    {chain && <ResourceChainLines view={chain} isLarge={isLarge} target={titleTarget} />}
+
+                    {/* An event leads with when and where. */}
+                    {eventDetails}
+
+                    {shownDescription && (
+                      <Typography
+                        size="sm"
+                        dir="auto"
+                        id={descriptionId}
+                        data-testid="resource-card-description"
+                        data-borrowed={description ? undefined : 'true'}
                         className={cn(
-                          'text-xl font-bold wrap-anywhere text-foreground sm:text-2xl',
-                          isMissing && 'text-foreground/70',
+                          'font-normal wrap-anywhere text-muted-foreground',
+                          !isLarge && 'line-clamp-2',
+                          clampOnPhone && 'max-sm:line-clamp-6',
                         )}
                       >
-                        {/* Not a link: the header's "Open in <site>" is the one way to the same place. */}
-                        <span data-testid="resource-card-title" title={shownTitle === title ? undefined : title}>
-                          {shownTitle}
-                        </span>
-                      </Typography>,
-                    )
-                  ) : (
-                    <Link
-                      href={smallTitleUrl}
-                      target={titleTarget}
-                      rel={titleTarget ? 'noopener noreferrer' : undefined}
-                      overrideDefaults
-                      dir="auto"
-                      data-testid="resource-card-title"
-                      className="line-clamp-3 text-base font-bold wrap-anywhere text-foreground hover:text-brand"
-                    >
-                      {shownTitle}
-                    </Link>
-                  )}
+                        {shownDescription}
+                      </Typography>
+                    )}
+                    {isLongDescription && (
+                      <Button
+                        type="button"
+                        variant={ButtonVariant.GHOST}
+                        data-testid="resource-card-more"
+                        aria-expanded={expanded}
+                        aria-controls={descriptionId}
+                        onClick={() => setExpanded((value) => !value)}
+                        className="h-auto w-fit p-0 text-sm font-medium text-foreground hover:bg-transparent hover:text-brand sm:hidden"
+                      >
+                        {expanded ? ui('less') : ui('more')}
+                      </Button>
+                    )}
 
-                  {show && (
-                    <Typography
-                      size="sm"
-                      dir="auto"
-                      data-testid="resource-card-show"
-                      className="font-medium text-foreground/90"
-                    >
-                      {ui.rich('fromShow', {
-                        name: show.name || getDisplayLink(show.uri),
-                        show: (name) => (
-                          <Link
-                            href={getResourceRoute(show.uri)}
-                            target={titleTarget}
-                            rel={titleTarget ? 'noopener noreferrer' : undefined}
-                            overrideDefaults
-                            className="font-bold wrap-anywhere hover:text-brand"
-                          >
-                            {name}
-                          </Link>
-                        ),
-                      })}
-                    </Typography>
-                  )}
-
-                  {summary && (
-                    <Typography
-                      size="sm"
-                      dir="auto"
-                      data-testid="resource-card-summary"
-                      className="line-clamp-2 font-medium wrap-anywhere text-foreground/90"
-                    >
-                      <ResourceArrowText text={summary} />
-                    </Typography>
-                  )}
-
-                  {chain && <ResourceChainLines view={chain} isLarge={isLarge} target={titleTarget} />}
-
-                  {/* An event leads with when and where. */}
-                  {eventDetails}
-
-                  {shownDescription && (
-                    <Typography
-                      size="sm"
-                      dir="auto"
-                      id={descriptionId}
-                      data-testid="resource-card-description"
-                      data-borrowed={description ? undefined : 'true'}
-                      className={cn(
-                        'font-normal wrap-anywhere text-muted-foreground',
-                        !isLarge && 'line-clamp-2',
-                        clampOnPhone && 'max-sm:line-clamp-6',
-                      )}
-                    >
-                      {shownDescription}
-                    </Typography>
-                  )}
-                  {isLongDescription && (
-                    <Button
-                      type="button"
-                      variant={ButtonVariant.GHOST}
-                      data-testid="resource-card-more"
-                      aria-expanded={expanded}
-                      aria-controls={descriptionId}
-                      onClick={() => setExpanded((value) => !value)}
-                      className="h-auto w-fit p-0 text-sm font-medium text-foreground hover:bg-transparent hover:text-brand sm:hidden"
-                    >
-                      {expanded ? ui('less') : ui('more')}
-                    </Button>
-                  )}
-
-                  {point && <ResourceDetail icon={MapPin} text={point} testId="resource-card-point" />}
-                  {eventStatusNote && (
-                    <ResourceDetail icon={CircleAlert} text={eventStatusNote} testId="resource-card-event-status" />
-                  )}
-                  {cardAttribution && (
-                    <Typography
-                      size="xs"
-                      data-testid="resource-card-attribution"
-                      className="font-normal wrap-anywhere text-muted-foreground"
-                    >
-                      {cardAttribution}
-                    </Typography>
-                  )}
-                </Container>
-              )}
-            </Container>
+                    {point && <ResourceDetail icon={MapPin} text={point} testId="resource-card-point" />}
+                    {eventStatusNote && (
+                      <ResourceDetail icon={CircleAlert} text={eventStatusNote} testId="resource-card-event-status" />
+                    )}
+                    {cardAttribution && (
+                      <Typography
+                        size="xs"
+                        data-testid="resource-card-attribution"
+                        className="font-normal wrap-anywhere text-muted-foreground"
+                      >
+                        {cardAttribution}
+                      </Typography>
+                    )}
+                  </Container>
+                )}
+              </Container>
+            )}
             {player ? (
               // A player loaded in the card: its own controls, never a click-through.
               <Container
@@ -479,6 +499,7 @@ export function ResourceCard({
             ) : (
               shownImageSrc &&
               isEmbedImage &&
+              !postLook &&
               !hidesImage && (
                 <ResourceCardMedia
                   imageUrl={shownImageSrc}
