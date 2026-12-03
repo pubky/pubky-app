@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Pubky } from '@/models/models.types';
 import type { TPinakesCard } from '@/services/pinakes/pinakes.types';
+import { englishTranslations } from '@/test-utils/english-messages';
 import { asInvalid } from '@/test-utils/type-assertions';
 import {
   areResourceSearchFacetsReadable,
@@ -30,6 +31,12 @@ import {
 } from './resource.search';
 
 const VIEWER = 'hkdrfoddu3rmeucj1mazu4aeg11nxj7uaxybnmots5o9s5hd3t6y' as Pubky;
+
+/** The words of kinds and types, in English. */
+const words = {
+  kinds: englishTranslations('ResourceKinds'),
+  typeWords: englishTranslations('ResourceTypeWords'),
+};
 
 // Whether the configured Pinakes serves My network (`wot_2`)
 const reachSet = vi.hoisted(() => ({ served: false }));

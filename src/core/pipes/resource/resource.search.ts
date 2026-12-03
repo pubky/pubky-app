@@ -8,6 +8,7 @@ import {
   RESOURCE_TRENDING_WINDOWS,
   type TResourceIdentifier,
   type TResourceKind,
+  type TResourceKindsTranslator,
 } from '@/config/pinakes';
 import { getServiceName } from '@/libs/favicon/favicon';
 import type { Pubky } from '@/models/models.types';
