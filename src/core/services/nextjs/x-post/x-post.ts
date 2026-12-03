@@ -1,4 +1,6 @@
 import type { Tweet } from 'react-tweet/api';
+import { httpResponseToError, safeFetch } from '@/libs/error/error.http';
+import { ErrorService } from '@/libs/error/error.types';
 import { isXPostId } from '@/pipes/x-post/x-post';
 import { APP_USER_AGENT, readCappedBytes } from '../nextjs.utils';
 
@@ -9,6 +11,8 @@ export const X_POST_MAX_BYTES = 512 * 1024;
 
 /** A read that may pass later: no answer in time, a failed connection, a 429 or 5xx, or an answer that is no post's JSON. */
 export const X_POST_FAILED = 'failed';
+
+const OPERATION = 'fetchXPost';
 
 /**
  * X's syndication host, as `react-tweet`'s server read asks it, with the same query: the address, the
@@ -55,6 +59,11 @@ export function getXPostSource(id: string): string {
  * does. The app names itself (`APP_USER_AGENT`); nothing of the viewer's request is sent: no cookie,
  * credential, header or referrer. No redirect is followed, `X_POST_MAX_BYTES` read at most, and the read
  * ends after `X_POST_TIMEOUT_MS`.
+ *
+ * X not answering or failing is reported as any read's failure is, and answered as a state all the same:
+ * no answer (a failed connection, the deadline) by `safeFetch`, a 429 or 5xx by `httpResponseToError`,
+ * which names X's address without the post (the first 429 a minute reaches Sentry). X having no such post
+ * (a 404, any other client error) is a state handled before any error is built.
  */
 export class NextJsXPostService {
   private constructor() {}
@@ -71,20 +80,28 @@ export class NextJsXPostService {
     if (!isXPostId(id)) return null;
     let response: Response;
     try {
-      response = await fetch(getXPostSource(id), {
-        headers: { 'User-Agent': APP_USER_AGENT, Accept: 'application/json' },
-        redirect: 'error',
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(X_POST_TIMEOUT_MS),
-      });
+      response = await safeFetch(
+        getXPostSource(id),
+        {
+          headers: { 'User-Agent': APP_USER_AGENT, Accept: 'application/json' },
+          redirect: 'error',
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(X_POST_TIMEOUT_MS),
+        },
+        ErrorService.NextJsServer,
+        OPERATION,
+      );
     } catch {
+      // `safeFetch` built the error, which reported it.
       return X_POST_FAILED;
     }
     if (!response.ok) {
       response.body?.cancel().catch(() => {});
       const failed = response.status === 429 || response.status >= 500;
+      // X failing or limiting the server: the error is built to report it, not thrown.
+      if (failed) httpResponseToError(response, ErrorService.NextJsServer, OPERATION, SYNDICATION_URL);
       return failed ? X_POST_FAILED : null;
     }
     const body = await readCappedBytes(response, X_POST_MAX_BYTES);

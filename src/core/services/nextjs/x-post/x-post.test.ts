@@ -1,14 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
+import * as errorReporting from '@/libs/observability/sentry';
+import { shouldDropAppErrorFromSentry } from '@/libs/observability/sentry.utils';
 import { getXPostSource, NextJsXPostService, X_POST_FAILED, X_POST_MAX_BYTES } from './x-post';
 
 const fetchMock = vi.fn();
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const TWEET = { __typename: 'Tweet', id_str: '20', text: 'just setting up my twttr' };
+/** What every error of this read names: the server's read of X, and X's address without the post. */
+const READ = { service: ErrorService.NextJsServer, operation: 'fetchXPost' };
+const ENDPOINT = 'https://cdn.syndication.twimg.com/tweet-result';
 
 describe('NextJsXPostService.fetch', () => {
+  const capture = vi.spyOn(errorReporting, 'captureAppError');
   beforeEach(() => {
     fetchMock.mockReset();
+    capture.mockReset().mockImplementation(() => {});
     vi.stubGlobal('fetch', fetchMock);
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -34,15 +42,50 @@ describe('NextJsXPostService.fetch', () => {
     ['a tombstone', () => json({ __typename: 'TweetTombstone' })],
     ['an answer that is no post', () => json({ errors: [] })],
     ['another kind of answer', () => json({ __typename: 'TweetUnavailable' })],
-  ])('answers no post for %s', async (_, answer) => {
+  ])('answers no post for %s, reporting nothing', async (_, answer) => {
     fetchMock.mockResolvedValueOnce(answer());
 
     await expect(NextJsXPostService.fetch('20')).resolves.toBeNull();
+    expect(capture).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['a 429', () => new Response(null, { status: 429 })],
-    ['a 503', () => new Response(null, { status: 503 })],
+    ['a 500', 500, ErrorCategory.Server],
+    ['a 503', 503, ErrorCategory.Server],
+    ['a 429', 429, ErrorCategory.RateLimit],
+  ])('answers failed for %s, reported once, never throwing', async (_, status, category) => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status }));
+
+    await expect(NextJsXPostService.fetch('20')).resolves.toBe(X_POST_FAILED);
+    // X's address without the post or the query.
+    expect(capture).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        ...READ,
+        category,
+        context: expect.objectContaining({ endpoint: ENDPOINT, statusCode: status }),
+      }),
+    );
+    expect(shouldDropAppErrorFromSentry(capture.mock.calls[0][0])).toBe(false);
+  });
+
+  it('reports the first 429 of a minute: the next ones are built for the repeat rule to drop', async () => {
+    vi.useFakeTimers({ now: Date.now() + 5 * 60_000, toFake: ['Date'] });
+    try {
+      fetchMock.mockImplementation(async () => new Response(null, { status: 429 }));
+
+      await expect(NextJsXPostService.fetch('20')).resolves.toBe(X_POST_FAILED);
+      await expect(NextJsXPostService.fetch('21')).resolves.toBe(X_POST_FAILED);
+
+      const [[first], [repeat]] = capture.mock.calls;
+      expect(shouldDropAppErrorFromSentry(first)).toBe(false);
+      expect(repeat).toMatchObject({ ...READ, context: { reportSuppressed: true } });
+      expect(shouldDropAppErrorFromSentry(repeat)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
     ['a 200 that is a page, not JSON', () => new Response('<html>challenge</html>', { status: 200 })],
     ['a 200 that is no JSON object', () => json(['not', 'a', 'post'])],
     ['an answer larger than the cap', () => new Response(new Uint8Array(X_POST_MAX_BYTES + 1))],
@@ -52,10 +95,18 @@ describe('NextJsXPostService.fetch', () => {
     await expect(NextJsXPostService.fetch('20')).resolves.toBe(X_POST_FAILED);
   });
 
-  it('answers failed when X does not answer', async () => {
-    fetchMock.mockRejectedValueOnce(new Error('timeout'));
+  it.each([
+    ['the connection fails', () => new TypeError('fetch failed')],
+    // What `AbortSignal.timeout` rejects with: `safeFetch` maps it to a network error, which stays reportable.
+    ['X does not answer in time', () => new DOMException('The operation was aborted due to timeout', 'TimeoutError')],
+  ])('answers failed when %s, reported once, never throwing', async (_, failure) => {
+    fetchMock.mockRejectedValueOnce(failure());
 
     await expect(NextJsXPostService.fetch('20')).resolves.toBe(X_POST_FAILED);
+    expect(capture).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ ...READ, category: ErrorCategory.Network }),
+    );
+    expect(shouldDropAppErrorFromSentry(capture.mock.calls[0][0])).toBe(false);
   });
 
   it.each(['20/../x', '99999999999999999999', '020', ''])('reads nothing for the ID %j', async (id) => {

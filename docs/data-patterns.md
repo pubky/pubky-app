@@ -667,7 +667,8 @@ host lays over its card is reached from the card by a skip link (`PlayerSlot`'s 
 `post` tells them. It reads an X post only for its video, on the press, when Pinakes names no file (`/api/x-post?id=`,
 which answers 404 and reads nothing without a Pinakes, its budget of reads one server instance's for all viewers;
 `XPostApplication`: X's syndication host at the one address `react-tweet` reads, only the post's ID sent, as
-`PubkyApp/<version>`, nothing of the viewer's, no redirect, 512 KB and 6 s; a 200 that is no JSON object is a failure,
+`PubkyApp/<version>`, nothing of the viewer's, no redirect, 512 KB and 6 s, through `safeFetch`; a 429, a 5xx or no
+answer is reported, never thrown (`docs/sentry.md`); a 200 that is no JSON object is a failure,
 one that is no post none; posts kept an hour in a bounded cache, a per-instance budget, X paused 30 s after a 429, 5xx
 or no answer; `XPostPlayer`, the read starting as the viewer reaches for Play, pointer down or focus). The browser's
 read of that route (`XPostVideoService`, through `safeFetch`) takes the route's 404 as no video and its 502 and 503 as
