@@ -162,7 +162,7 @@ describe('IndexerService', () => {
     expect(createSocialIndexer).toHaveBeenCalledOnce();
     expect(createIdbStore).toHaveBeenCalledWith(name, { needsFile: expect.any(Function), groups: expect.any(Array) });
     expect(createSocialIndexer).toHaveBeenCalledWith(
-      expect.objectContaining({ options: { savedIndex: true, crawler: crawler() } }),
+      expect.objectContaining({ options: { savedIndex: true, savedContent: true, crawler: crawler() } }),
     );
     // Its tabs' lock and channel take the database's name, so a build of another generation shares neither.
     expect(createBrowserCoordination).toHaveBeenCalledWith(null, name);
@@ -188,7 +188,7 @@ describe('IndexerService', () => {
     expect(createSocialIndexer).toHaveBeenCalledOnce();
     expect(createIdbStore).not.toHaveBeenCalled();
     expect(createSocialIndexer).toHaveBeenCalledWith(
-      expect.objectContaining({ options: { savedIndex: false, crawler: crawler() } }),
+      expect.objectContaining({ options: { savedIndex: false, savedContent: true, crawler: crawler() } }),
     );
     expect(createBrowserCoordination).not.toHaveBeenCalled();
     expect(HomeserverService.subscribeOwnedWrites).not.toHaveBeenCalled();
@@ -207,7 +207,7 @@ describe('IndexerService', () => {
     }
 
     expect(createSocialIndexer).toHaveBeenCalledWith(
-      expect.objectContaining({ options: { savedIndex: true, crawler: crawler(0.25) } }),
+      expect.objectContaining({ options: { savedIndex: true, savedContent: true, crawler: crawler(0.25) } }),
     );
   });
 
@@ -223,7 +223,11 @@ describe('IndexerService', () => {
 
       expect(createSocialIndexer).toHaveBeenCalledWith(
         expect.objectContaining({
-          options: { savedIndex: false, crawler: { hops: 3, windowDays: 90, storageLimitBytes: null } },
+          options: {
+            savedIndex: false,
+            savedContent: true,
+            crawler: { hops: 3, windowDays: 90, storageLimitBytes: null },
+          },
         }),
       );
       expect(fakes.indexers[0].hold).toHaveBeenCalledWith(true);
@@ -252,7 +256,7 @@ describe('IndexerService', () => {
       expect(fakes.indexers).toHaveLength(2);
       expect(fakes.indexers[0].stop).toHaveBeenCalledOnce();
       expect(createSocialIndexer).toHaveBeenLastCalledWith(
-        expect.objectContaining({ options: { savedIndex: true, crawler: crawler(7) } }),
+        expect.objectContaining({ options: { savedIndex: true, savedContent: true, crawler: crawler(7) } }),
       );
       expect(fakes.indexers[1].hold).toHaveBeenCalledWith(true);
       expect(fakes.indexers[1].start).toHaveBeenCalledWith(ALICE);
@@ -264,7 +268,9 @@ describe('IndexerService', () => {
       window.dispatchEvent(new StorageEvent('storage', { key: 'pubky-index-settings:alice-pubky' }));
       expect(fakes.indexers).toHaveLength(2);
       expect(createSocialIndexer).toHaveBeenLastCalledWith(
-        expect.objectContaining({ options: { savedIndex: true, crawler: { ...crawler(), hops: 1 } } }),
+        expect.objectContaining({
+          options: { savedIndex: true, savedContent: true, crawler: { ...crawler(), hops: 1 } },
+        }),
       );
     });
 

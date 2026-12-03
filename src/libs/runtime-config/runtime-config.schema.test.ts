@@ -145,6 +145,15 @@ describe('runtimeEnvInputSchema', () => {
     expect(() => runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, indexerLegacyTree: value })).toThrow();
   });
 
+  it('leaves the saved copy’s content setting unset unless given, and parses true and false', () => {
+    expect(runtimeEnvInputSchema.parse(VALID_ENV_INPUT).indexerSavedContent).toBeUndefined();
+    expect(runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, indexerSavedContent: 'false' }).indexerSavedContent).toBe(
+      false,
+    );
+    expect(runtimeEnvInputSchemaWithDefaults.parse({ indexerSavedContent: 'true' }).indexerSavedContent).toBe(true);
+    expect(() => runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, indexerSavedContent: 'no' })).toThrow();
+  });
+
   it('requires the Nexus URL only while nexus is an indexer source', () => {
     const { nexusUrl: _nexusUrl, ...withoutNexus } = VALID_ENV_INPUT;
 
