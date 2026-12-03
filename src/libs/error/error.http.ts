@@ -270,6 +270,9 @@ function sanitizeFetchErrorMessage(message: string, url: string, safeUrl: string
  * Use this instead of raw fetch() in service layers to ensure
  * all errors are properly typed for retry logic and error handling.
  *
+ * Connection errors record the URL without its query string or fragment and keep `cause`
+ * unchanged; Sentry's scrubber redacts emails (including `%40`) from linked causes and breadcrumbs.
+ *
  * @param url - Request URL
  * @param options - Fetch options (RequestInit)
  * @param service - Which service is making the request
