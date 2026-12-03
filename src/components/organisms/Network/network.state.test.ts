@@ -225,7 +225,7 @@ describe('the state in words', () => {
     const status = indexerStatusOf({ asOf: NOW, missingUsers: 1, seedMissing });
 
     expect(stateOf(status, true)).toBe('partial');
-    expect(monitorDetail('partial', status, NOW)).toBe('Your homeserver');
+    expect(monitorDetail('partial', status, NOW)).toBe('Your data');
     expect(networkSentence('partial', status, NOW)).toBe('Partial, your homeserver holds none of your data');
     const reason = stateReason('partial', status, true);
     expect(reason).toContain(

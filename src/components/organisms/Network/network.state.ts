@@ -140,7 +140,7 @@ export function monitorDetail(state: IndexState, status: IndexerStatus, nowMs: n
     case 'upToDate':
       return status.asOf === null ? 'Your network' : formatAgo(status.asOf, nowMs);
     case 'partial':
-      if (status.seedMissing !== null) return 'Your homeserver';
+      if (status.seedMissing !== null) return 'Your data';
       return status.missingUsers > 0 ? `${formatCount(status.missingUsers)} missing` : 'Files missing';
     case 'offline':
       return 'This device';
