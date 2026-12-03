@@ -13,6 +13,7 @@ import {
   Repeat,
   Send,
   Share2,
+  X,
 } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/atoms/Avatar/Avatar';
 import { Button } from '@/atoms/Button/Button';
@@ -25,6 +26,7 @@ import { prefetchXPost } from '@/hooks/useXPost/useXPost';
 import { Bluesky, Instagram, Mastodon, XTwitter } from '@/icons';
 import { cn, extractInitials } from '@/libs/utils/utils';
 import { PostAttachmentsImagesAndVideos } from '@/molecules/PostAttachmentsImagesAndVideos/PostAttachmentsImagesAndVideos';
+import { getShowPostLabel } from '@/molecules/PostLinkEmbeds/Providers/Native/nativeEmbed.utils';
 import { PostContentWarning } from './PostContentWarning';
 import { type TResourcePost } from './ResourcePost';
 import {
@@ -205,11 +207,14 @@ interface PostMediaProps {
  * photo opens the post's lightbox (pinch and double-tap zoom) on itself, every photo of the post in it,
  * also those with no tile (an Instagram post's after its first); a video shows its still with the
  * network's play glyph, and the press plays it in the app's player in the media's place
- * (`PostVideoPlayer`). Nothing is asked from the network before that press: the stills are the app's
- * image route.
+ * (`PostVideoPlayer`); with other media behind the player, Close above it shows them again, as the
+ * press of a post's frame closes (`ResourcePostPress`). Nothing is asked from the network before that
+ * press: the stills are the app's image route.
  */
 function PostMedia({ post, network, className, renderPostEmbed, siteName }: PostMediaProps) {
   const [playing, setPlaying] = useState<TResourcePostMedia | null>(null);
+  // The video Close just closed: its still takes the focus back as the grid shows again.
+  const [closed, setClosed] = useState<TResourcePostMedia | null>(null);
   const [revealed, setRevealed] = useState(!post.sensitive);
   const shown = getShownPostMedia(network, post.media);
   if (shown.length === 0) return null;
@@ -233,6 +238,24 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
   if (playing) {
     return (
       <Container overrideDefaults data-resource-controls data-testid="resource-card-post-video" className={className}>
+        {/* The player stands in the whole grid's place: with other media behind it, Close shows them again. */}
+        {shown.length > 1 && (
+          <Container overrideDefaults className="flex justify-end">
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={getShowPostLabel(siteName, true, true)}
+              data-testid="resource-card-post-video-close"
+              onClick={() => {
+                setClosed(playing);
+                setPlaying(null);
+              }}
+              className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </Container>
+        )}
         <PostVideoPlayer
           post={post}
           media={playing}
@@ -291,6 +314,8 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
           type="button"
           aria-label={`Play the video of the post by ${post.authorName ?? post.handle ?? siteName}`}
           data-testid="resource-card-post-play"
+          // Back from its player (Close): the focus returns to the still it left.
+          autoFocus={media === closed}
           onClick={() => setPlaying(media)}
           // An X video with no file of Pinakes' is read by the app's server: reaching for it starts that read.
           onPointerDown={network === 'x' && !media.videoUrl ? () => prefetchXPost(post.url) : undefined}

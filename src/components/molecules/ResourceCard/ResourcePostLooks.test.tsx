@@ -201,6 +201,35 @@ describe('ResourcePostLooks', () => {
     expect(within(lightbox).getByText('3/5')).toBeInTheDocument();
   });
 
+  it.each(NETWORKS.filter((network) => network !== 'instagram'))(
+    'closes a video played in a %s post of several media, back to its other media, the focus on its still',
+    (network) => {
+      const videoUrl = network === 'x' ? 'https://video.twimg.com/amplify_video/1/vid/a.mp4' : VIDEO.videoUrl;
+      renderLook(network, { media: [{ ...VIDEO, videoUrl }, photo('a')] });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Play the video of the post by Some One' }));
+      // The player takes the whole grid's place: the photo is behind it.
+      expect(screen.getByTestId('x-post-video')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Photo a' })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Close the Example video' }));
+
+      expect(screen.queryByTestId('x-post-video')).not.toBeInTheDocument();
+      expect(screen.getByTestId('resource-card-post-media')).toHaveAttribute('data-count', '2');
+      expect(screen.getByRole('button', { name: 'Photo a' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Play the video of the post by Some One' })).toHaveFocus();
+    },
+  );
+
+  it('offers no Close on a post’s only video: nothing is behind its player', () => {
+    renderLook('mastodon', { media: [VIDEO] });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play the video of the post by Some One' }));
+
+    expect(screen.getByTestId('x-post-video')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Close the/ })).not.toBeInTheDocument();
+  });
+
   it.each(NETWORKS)('shows a %s video’s still and plays its file in the app’s player on the press', (network) => {
     // X's own video host for an X post; another network's file plays as given (`anyHost`).
     const videoUrl = network === 'x' ? 'https://video.twimg.com/amplify_video/1/vid/a.mp4' : VIDEO.videoUrl;
