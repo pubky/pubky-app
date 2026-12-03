@@ -409,6 +409,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       held: state.held,
       outdated,
       missingUsers: missing.length,
+      seedMissing: missing.find(({ user }) => user === state.seed) ?? null,
       windowDays: crawlerOptions.windowDays,
     };
   };

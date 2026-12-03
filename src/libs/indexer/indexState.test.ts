@@ -31,6 +31,7 @@ const idle: ViewedStatus = {
   },
   networkUnreachable: false,
   missingUsers: 0,
+  seedMissing: null,
   windowDays: 30,
   lastSyncAt: 1,
   lastSync: null,

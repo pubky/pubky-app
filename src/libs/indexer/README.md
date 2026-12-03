@@ -21,10 +21,15 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - A user is read on the homeserver of the newest signed packet seen for them, from a lookup or another device's saved
   file: a packet signed earlier never replaces it. A lookup that misses or fails is never stored. When the resolvers
   were last asked, from a saved file, counts as no later than now.
+- A user's records are served from the homeserver of their newest packet once it serves one of them, until then from
+  the one that served them before (`held.ts`): a homeserver that answers with no record of a user, or fails, proves
+  nothing of them, and nothing has unsaid what the one before served. That one is read no more, and the sync names the
+  user missing, `notOnHomeserver` or `homeserverFailing`, with it as `previous`. Once the new one serves a record, its
+  records replace the old ones, which the next eviction drops.
 - A record's file is read on the homeserver whose log named the record, and becomes its data only when its bytes
   match the event's hash, for a domain that checks one (`matchesHash`).
-- Members come only from the graphs stored on their users' homeservers. A member leaves only when such a graph no
-  longer links them, or when the graph that did is not stored, as after a move or a restore no read brought back: then
+- Members come only from the graphs stored where their users' records are served from. A member leaves only when such
+  a graph no longer links them, or when the graph that did is not stored, as after a restore no read brought back: then
   the sync reports the read it misses.
 - Nothing stored for a homeserver survives a refuted mark: the store drops it and reads the homeserver again.
 - A saved file's runs of a homeserver apply only when the live log holds the event of that file's mark; a mark goes
@@ -48,7 +53,10 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - **Record files**: the domain says when a record's file is fetched (`needsBody`): a `render` record before its run
   commits, a `later` one by a fill (`hydrate`) afterwards. The store lists every record stored without the file it needs
   (`readUnfilled`) until the file lands, a later event replaces the record, it is evicted or dropped, or the file proves
-  it can never be the record's. The fill fetches what it lists, history aside, of scopes on their author's homeserver.
+  it can never be the record's. The fill fetches what it lists, history aside, of scopes where their author's records
+  are served from.
+- **Held**: the homeserver a user's records are served from (`heldOnOf`): their newest packet's once a scope of theirs
+  is stored there, else the one a scope of theirs was last written on. Only the scopes there are served.
 - **Served**: what the store holds (`visits.ts`): the scopes of the seed and its members, and the **visits**, users or
   leaves loaded on demand, kept for every tab, each ending past its kind's limit or a day unasked. A commit that ends a
   visit, and a scope sync's last, evicts every other stored scope, whatever brought it in. Every scope a commit removes,
@@ -148,7 +156,8 @@ before counts nothing when asked again. `syncedBefore` marks a store some sync e
 the first sync reads the network for the device, saved copy or not.
 `reader` says who reads (`this` tab, another `tab`, `none` while the lock passes), `storage` what a limit keeps.
 Missing: a homeserver the last scope sync could not read (`failedHomeservers`), a user it could not resolve
-(`unresolvedUsers`, with `missing` naming each and why; `retry` reads them again), a homeserver whose files the last fill
+(`unresolvedUsers`, with `missing` naming each and why, and the users whose homeserver holds none of what an earlier
+one served; `retry` reads them again), a homeserver whose files the last fill
 could not get (`bodiesFailing`), a last scope sync that threw (`syncFailed`) or reached no homeserver and no resolver
 (`networkUnreachable`). `whenSynced` resolves once the first scope sync and its fill were tried. An answer's `complete` is
 true only with no work ahead and nothing missing, staying false for good while a homeserver never answers or a key has
@@ -266,7 +275,7 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
   no event in a group commits nothing, and each scope sync reads it again.
 - A page cut short reads as the end of a stream: a graph read again from the start after a restore can drop members
   until the next scope sync reads on.
-- After a restore, or a move to a failing homeserver, members reached only through its users leave until it is read.
+- After a restore, members reached only through its users leave until it is read.
 - A user with no stored homeserver whose lookup misses or fails links to no one and is asked again at the next
   operation, for good when the key publishes no packet. One with a stored homeserver keeps it.
 - A packet is as fresh as the relays serve it: until a newer one reaches them, a user who moved is read where they
@@ -274,7 +283,11 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
 - A pack's or `hot`'s runs under a mark no check proves stay out, and a fold writes the folder without them. A delta a
   fold left a run of out stays unfolded: its writer sends it again, a gone writer's for good.
 - A `render` file that can never be its record is fetched once more by the fill before it leaves the list.
-- Records of a user's homeserver before a move stay stored unfetched: nothing evicts them.
+- A store that first reads a user after they moved to a homeserver that holds none of their records knows nothing of
+  the one before: it serves them as an account with no records, a new device of the account's own included, and names
+  nobody missing. Only a newer packet or a write there tells it otherwise.
+- What a user's old homeserver served stays as it was while the new one serves none of their records: a write they made
+  there since, as through a session the move left behind, is not read.
 - A member who leaves is forgotten and, back after a move to a homeserver that failed, is read again from the start.
 - Answers can say complete before the deltas and packs apply; what only they carry, as backfilled history, lands after.
 - A follow only another device's saved file holds stays out of this device's loads and folds until a sync reads it.

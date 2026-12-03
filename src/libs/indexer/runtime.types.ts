@@ -74,7 +74,7 @@ export type CrawlRequest =
  * The version of what tabs tell each other and of the lock they share, apart from the store's rows: a change of a message
  * bumps it and costs no device a read of its network. A tab that hears a newer one stops reading and asks for a reload.
  */
-export const TAB_PROTOCOL = 1;
+export const TAB_PROTOCOL = 2;
 
 /** What runtimes of one store tell each other, each with the `TAB_PROTOCOL` of its sender. */
 export type CoordinationMessage = CoordinationBody & { protocol: number };
@@ -193,6 +193,11 @@ export interface RuntimeStatus {
   networkUnreachable: boolean;
   /** Users of the last scope sync nothing could be read of (`IndexerRuntime.missing`). */
   missingUsers: number;
+  /**
+   * The seed's own entry of `missing`, `null` when the last scope sync read them: the account's own records could not
+   * be read where its packet points, so what shows of it, if anything, is what an earlier homeserver served.
+   */
+  seedMissing: MissingUser | null;
   /** Age of the history windowed groups hold before a backfill. */
   windowDays: number;
   /** When the last scope sync finished without error (ms). */
@@ -247,7 +252,8 @@ export interface RuntimeStatus {
 }
 
 /** The fields of the status that are this tab's own, whoever reads. */
-type OwnStatusField = 'state' | 'seed' | 'reader' | 'paused' | 'held' | 'outdated' | 'windowDays' | 'missingUsers';
+type OwnStatusField =
+  'state' | 'seed' | 'reader' | 'paused' | 'held' | 'outdated' | 'windowDays' | 'missingUsers' | 'seedMissing';
 
 /**
  * What the reading tab knows, the one record every tab of the store shows: the status less each tab's own fields, with

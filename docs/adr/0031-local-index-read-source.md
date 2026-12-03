@@ -124,6 +124,23 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   path of a tag names its post, so this holds for every post at once; the tag count waits beside it instead of
   saying zero. A post the app could not get says "Not loaded from their homeserver yet", with Load, unless the index
   proves it gone (`postKnownAbsent`), when it stays "Post not found".
+- **A record that moves.** The newest signed packet still names a person's homeserver, but a homeserver that answers
+  with no record of theirs, or does not answer, proves nothing of their follows and posts, and nothing has unsaid what
+  the one before served and the index checked against its hashes. So the index keeps serving what the previous
+  homeserver served, the account's own records included, until the new one serves any record of that person; then the
+  new one's records replace them and the old ones are evicted. It does not keep reading the previous homeserver: the
+  packet says the person left it, and their writes now go to the new one. A move and a move back, as a self-hosted
+  homeserver behind a changing tunnel or a sign-up on a second homeserver by mistake, keeps everything stored and reads
+  on from where it was. The last sync names such a person missing, `notOnHomeserver` (or `homeserverFailing` when the
+  new one does not answer) with the previous homeserver, so the state is Partial, never Up to date, and the answers are
+  not complete. For the account itself the status carries that entry as `seedMissing`, and the summary says it in
+  plain words, naming both homeservers: the pubky now points to a homeserver that holds none of its data, what shows is
+  what the previous one served, and what the person posts now goes to the new one, which does not know this sign-in.
+  That last part is the app's session: the SDK resolves the account's homeserver from its packet for every owned read
+  and write, so after the move they go to the new homeserver, which answers 401 to a session it never issued, and the
+  app asks to authorize again. An empty Home and Who to follow never ask to follow someone while the account's own data
+  could not be read; they say why. A device that first reads an account after such a move knows nothing of the
+  homeserver before and cannot tell it from a new account.
 - **Window.** A sync reads each member's events of the last 30 days by when they were written, which is what proves
   the index holds them, and fetches the files of the records their paths date inside that window, or that carry no
   date (tags, follows, profiles). A record dated earlier but written inside it, as each old post the move to social v1

@@ -77,7 +77,7 @@ describe('crawler facts', () => {
     f.resolvedTo('hs1', 3);
     f.resolvedTo('hs2', 1);
     f.resolvedTo('hs1', 2);
-    f.sweepEnded([], new Set());
+    f.sweepEnded([], new Set(), new Map());
     f.sweepStarted();
     f.resolvedTo('hs2', 4);
     expect(f.homeservers().map(({ homeserver, users }) => [homeserver, users])).toEqual([
@@ -100,13 +100,14 @@ describe('crawler facts', () => {
         ['carol', 'hs2'],
       ],
       new Set(['hs2']),
+      new Map(),
     );
     expect(f.missing().map(({ user, reason, error }) => [user, reason, error])).toEqual([
       ['ghost', 'noPacket', null],
       ['bob', 'lookupFailed', 'relays timed out'],
       ['carol', 'homeserverFailing', 'refused'],
     ]);
-    f.retried([['carol', 'hs2']], new Set());
+    f.retried([['carol', 'hs2']], new Set(), new Map());
     expect(f.missing()).toHaveLength(2);
   });
 
@@ -116,7 +117,7 @@ describe('crawler facts', () => {
     f.adoptMissing([found]);
     expect(f.missing()).toEqual([found]);
     f.sweepStarted();
-    f.sweepEnded([['ghost', 'hs1']], new Set());
+    f.sweepEnded([['ghost', 'hs1']], new Set(), new Map());
     expect(f.missing()).toEqual([]);
   });
 });

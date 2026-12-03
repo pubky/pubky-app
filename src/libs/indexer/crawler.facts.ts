@@ -27,11 +27,12 @@ export interface HomeserverFacts {
 /**
  * Why nothing of a user of the last scope sync could be read: `noPacket`, the resolvers hold no packet for them;
  * `lookupFailed`, the lookup failed; `lookupRefused`, the resolvers that might hold their packet refused to answer for
- * now; `homeserverFailing`, the homeserver they resolved to failed.
+ * now; `homeserverFailing`, the homeserver they resolved to failed; `notOnHomeserver`, it answered but holds none of
+ * the records an earlier homeserver of theirs served.
  */
-export type MissingReason = 'noPacket' | 'lookupFailed' | 'lookupRefused' | 'homeserverFailing';
+export type MissingReason = 'noPacket' | 'lookupFailed' | 'lookupRefused' | 'homeserverFailing' | 'notOnHomeserver';
 
-type LookupMiss = Exclude<MissingReason, 'homeserverFailing'>;
+type LookupMiss = Exclude<MissingReason, 'homeserverFailing' | 'notOnHomeserver'>;
 
 export interface MissingUser {
   user: string;
@@ -41,6 +42,11 @@ export interface MissingUser {
   error: string | null;
   /** When they were last tried (ms). */
   triedAt: number;
+  /**
+   * The homeserver whose records of theirs still show, read there before their packet named `homeserver`, which has
+   * not served one of them since; absent when none does.
+   */
+  previous?: string;
 }
 
 interface Fact {
@@ -91,14 +97,20 @@ export function createFacts(now: () => number, emit: (event: IndexEvent) => void
     return fact;
   };
 
-  /** Who of `users` nothing could be read of: unresolved, or on a homeserver in `failed`. */
+  /**
+   * Who of `users` nothing could be read of: unresolved, on a homeserver in `failed`, or on one that holds none of what
+   * `heldOn` says is read from another.
+   */
   function missingOf(
     users: Iterable<[user: string, homeserver: string | null]>,
     failed: ReadonlySet<string>,
+    heldOn: ReadonlyMap<string, string>,
   ): MissingUser[] {
     const at = now();
     const out: MissingUser[] = [];
     for (const [user, homeserver] of users) {
+      const held = heldOn.get(user) ?? homeserver;
+      const previous = homeserver !== null && held !== null && held !== homeserver ? { previous: held } : {};
       if (homeserver === null) {
         const lookup = lookups.get(user);
         out.push({
@@ -110,7 +122,9 @@ export function createFacts(now: () => number, emit: (event: IndexEvent) => void
         });
       } else if (failed.has(homeserver)) {
         const error = facts.get(homeserver)?.lastError ?? null;
-        out.push({ user, reason: 'homeserverFailing', homeserver, error, triedAt: at });
+        out.push({ user, reason: 'homeserverFailing', homeserver, error, triedAt: at, ...previous });
+      } else if ('previous' in previous) {
+        out.push({ user, reason: 'notOnHomeserver', homeserver, error: null, triedAt: at, ...previous });
       }
     }
     return out;
@@ -160,17 +174,28 @@ export function createFacts(now: () => number, emit: (event: IndexEvent) => void
     resolvedTo(homeserver: string, users: number): void {
       sweep?.set(homeserver, (sweep.get(homeserver) ?? 0) + users);
     },
-    /** The scope sync ended: `users` are all it reached, each with their homeserver; `failed` the homeservers it could not read. */
-    sweepEnded(users: Iterable<[string, string | null]>, failed: ReadonlySet<string>): void {
+    /**
+     * The scope sync ended: `users` are all it reached, each with their homeserver; `failed` the homeservers it could
+     * not read; `heldOn` where each one's records are read from.
+     */
+    sweepEnded(
+      users: Iterable<[string, string | null]>,
+      failed: ReadonlySet<string>,
+      heldOn: ReadonlyMap<string, string>,
+    ): void {
       if (sweep !== null) swept = sweep;
       sweep = null;
-      missing = new Map(missingOf(users, failed).map((entry) => [entry.user, entry]));
+      missing = new Map(missingOf(users, failed, heldOn).map((entry) => [entry.user, entry]));
     },
     /** These users were read again on their own: they leave the missing list, or stay with the new reason. */
-    retried(users: Iterable<[string, string | null]>, failed: ReadonlySet<string>): void {
+    retried(
+      users: Iterable<[string, string | null]>,
+      failed: ReadonlySet<string>,
+      heldOn: ReadonlyMap<string, string>,
+    ): void {
       const entries = [...users];
       for (const [user] of entries) missing.delete(user);
-      for (const entry of missingOf(entries, failed)) missing.set(entry.user, entry);
+      for (const entry of missingOf(entries, failed, heldOn)) missing.set(entry.user, entry);
     },
     missing: (): MissingUser[] => [...missing.values()],
     adoptMissing(users: readonly MissingUser[]): void {

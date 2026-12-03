@@ -6,7 +6,8 @@ import type { RuntimeStatus } from './runtime.types';
  * - `reading`: the first sync of a store none ended on (a saved copy loaded or not), a sync someone asked for, or a
  *   fill with files it has not tried yet runs, in this tab or in the tab reading for it;
  * - `upToDate`: none of that runs, and the last sync missed nothing;
- * - `partial`: none of that runs, and the last sync missed users, homeservers or files;
+ * - `partial`: none of that runs, and the last sync missed users, homeservers or files, a user whose homeserver holds
+ *   none of the records an earlier one served among them;
  * - `offline`: the app says the device is offline, or the last sync reached no homeserver and no resolver;
  * - `paused`: a person paused reading (the run is held), or this tab's index stopped. A tab in the background is not
  *   paused: it says what it still reads, as a tab another tab reads for says what that tab reads;
@@ -81,6 +82,9 @@ export function indexState(status: ViewedStatus, { online }: IndexStateInput): I
   if (status.networkUnreachable) return 'offline';
   if (status.state === 'error' || status.syncFailed) return 'error';
   const missing =
-    status.failedHomeservers.length > 0 || status.unresolvedUsers.length > 0 || status.bodiesFailing.length > 0;
+    status.failedHomeservers.length > 0 ||
+    status.unresolvedUsers.length > 0 ||
+    status.missingUsers > 0 ||
+    status.bodiesFailing.length > 0;
   return missing ? 'partial' : 'upToDate';
 }

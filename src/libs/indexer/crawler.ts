@@ -41,6 +41,7 @@ import { createWindowReads } from './crawler.window';
 import { CURSOR_ZERO, MAX_CURSOR } from './cursor';
 import type { PathGroup } from './domain.types';
 import { contactEpoch, type Epoch, NO_EPOCH, restoreEpoch } from './epoch';
+import { readHeld } from './held';
 import { windowStartOf } from './history';
 import { HomeserverUnreachableError, IndexerError, InvalidIndexInputError, RateLimitedError } from './indexer.errors';
 import type { Coverage, Cursor, Run } from './indexer.types';
@@ -503,6 +504,11 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     if (errors.length > 0) throw errors[0];
   }
 
+  /** Per user resolved, the homeserver their records are read from. */
+  async function heldOnOfUsers(users: Iterable<string>): Promise<Map<string, string>> {
+    return new Map([...(await readHeld(store, users))].map(([user, { heldOn }]) => [user, heldOn]));
+  }
+
   /** The user's homeserver (`lookUp`). */
   async function resolve(ctx: OperationContext, user: string): Promise<string | null> {
     throwIfAborted(ctx.signal);
@@ -582,19 +588,19 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
 
   /**
    * Users the frontier links to that are not in scope yet, added to `members` until the cap. A user's links are their
-   * graph stored on their homeserver: none where none is, as after a move or a restore no read brought back, and the
-   * sync reports that read as missing.
+   * graph stored where their records are read from (`heldOnOf`): none where none is, as after a restore no read brought
+   * back, and the sync reports that read as missing.
    */
   async function nextHop(
     frontier: readonly string[],
-    homeserverOf: ReadonlyMap<string, string | null>,
     members: Map<string, number>,
     hop: number,
     skipped: ReadonlySet<string>,
   ): Promise<string[]> {
     const next: string[] = [];
+    const held = await readHeld(store, frontier);
     for (const user of frontier) {
-      const homeserver = homeserverOf.get(user) ?? null;
+      const homeserver = held.get(user)?.heldOn ?? null;
       if (homeserver === null) continue;
       const { live, entries } = await store.readScope({ author: user, homeserver, group: scopeGroupId });
       for (const link of domain.linksOf(live, entries)) {
@@ -650,7 +656,9 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       const members = membersOf(stored);
       const { kept, ended } = await visitsAfter(added);
       const users = new Set([...(seed === null ? [] : [seed]), ...members.keys()]);
-      const unserved = unservedScopes(await store.listScopes(), users, kept, groupIds);
+      const scopes = await store.listScopes();
+      const heldOn = await heldOnOfUsers(scopes.map(({ author }) => author));
+      const unserved = unservedScopes(scopes, users, kept, groupIds, heldOn);
       // Announced only when they differ from the stored ones, whatever this sync published before.
       const changed = seed === null || sameMembers(stored, members) ? null : seed;
       return {
@@ -933,7 +941,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
               .then(() => undefined)
               .finally(each.rest);
           });
-          const next = hop < options.hops ? await nextHop(frontier, homeserverOf, members, hop + 1, skipped) : [];
+          const next = hop < options.hops ? await nextHop(frontier, members, hop + 1, skipped) : [];
           // Lookups go to the resolvers, not the homeservers: the next hop's run while this hop's activity is read.
           resolving = resolveAll(ctx, next);
           // Awaited at the next hop; when this one throws first, its rejection is dropped here.
@@ -959,7 +967,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     // a member who left, and anything another writer brought in since the last sync.
     await serve(seed, () => members, []);
     await retain(seed);
-    facts.sweepEnded(reached, ctx.failed);
+    facts.sweepEnded(reached, ctx.failed, await heldOnOfUsers(reached.keys()));
     const reachedNone = seen.size === failed.size && answeredLookups === 0 && (seen.size > 0 || counters.lookups > 0);
     // Before it settles, so a sync asked for right after starts afresh. Best effort: without it the next session knows
     // no time until its own first sync, and who this one read counts as current until the next one ends.
@@ -988,7 +996,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       await eachHomeserver(served, (homeserver, batch) => syncNewest(op, homeserver, batch));
     });
     throwIfAborted(signal);
-    facts.retried(resolved, ctx.failed);
+    facts.retried(resolved, ctx.failed, await heldOnOfUsers(resolved.keys()));
     return { failedHomeservers: [...ctx.failed], homeservers: resolved };
   }
 

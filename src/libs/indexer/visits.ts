@@ -2,7 +2,8 @@ import { visitKey } from './store.helpers';
 import type { ScopeKey, Visit } from './store.types';
 
 // The store holds what is served and nothing else: of the domain's groups, the scopes of the seed, its members and the
-// users a visit names, and the leaf scopes a visit names. Visits are the store's, so every tab serves the same. Data
+// users a visit names, each on the homeserver their records are read from (`held.ts`), and the leaf scopes a visit
+// names. Visits are the store's, so every tab serves the same. Data
 // enters for what is served (a scope sync reads members it has published, a request crawl follows its visit, saved
 // files apply only members' runs), and a commit that ends a visit or replaces the members evicts every other stored
 // scope, whatever brought it in: a member who left, a visit that ended, a crawl that raced the last such commit.
@@ -29,16 +30,22 @@ export function endedVisits(visits: readonly Visit[], limits: Readonly<Record<st
   return ended;
 }
 
-/** The stored scopes nobody is served by, given the users served whole and the visits kept. */
+/**
+ * The stored scopes nobody is served by, given the users served whole, the visits kept and the homeserver each user's
+ * records are read from: a scope of the domain's groups on another one is read by nothing.
+ */
 export function unservedScopes(
   stored: readonly ScopeKey[],
   users: ReadonlySet<string>,
   visits: readonly Visit[],
   groups: ReadonlySet<string>,
+  heldOn: ReadonlyMap<string, string>,
 ): ScopeKey[] {
   const visitedUsers = new Set(visits.flatMap(({ author, group }) => (group === null ? [author] : [])));
   const leaves = new Set(visits.flatMap((visit) => (visit.group === null ? [] : [visitKey(visit)])));
-  return stored.filter(({ author, group }) =>
-    groups.has(group) ? !users.has(author) && !visitedUsers.has(author) : !leaves.has(visitKey({ author, group })),
+  return stored.filter(({ author, homeserver, group }) =>
+    groups.has(group)
+      ? (!users.has(author) && !visitedUsers.has(author)) || (heldOn.get(author) ?? homeserver) !== homeserver
+      : !leaves.has(visitKey({ author, group })),
   );
 }

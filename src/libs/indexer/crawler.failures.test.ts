@@ -721,19 +721,23 @@ describe('homeservers and members a sync reads', () => {
     expect([...members.keys()]).toEqual(['alice', 'dave']);
   });
 
-  it('says so when the homeserver a later packet names fails, and reads the one left no more', async () => {
+  it('says so when the homeserver a later packet names fails, links from what the one left served, and reads it no more', async () => {
     const { network, store, crawlerOf, clock } = await synced();
     clock.now += LOOKUP_LIFETIME_MS;
     network.addUser('alice', 'hs2');
     network.setDown('hs2', true);
     const before = network.reads.length;
 
-    const { members, failedHomeservers } = await crawlerOf(network).syncScope('alice');
+    const crawler = crawlerOf(network);
+    const { members, failedHomeservers } = await crawler.syncScope('alice');
 
     expect((await store.readUserHomeserver('alice'))?.homeserver).toBe('hs2');
     expect(failedHomeservers).toEqual(['hs2']);
-    // Her graph on hs2 was never read: she links to no one until it is.
-    expect([...members.keys()]).toEqual(['alice']);
+    // A homeserver that served none of her records proves nothing of them: the graph hs1 served still links.
+    expect([...members.keys()]).toEqual(['alice', 'bob', 'carol']);
+    expect(crawler.missing().map(({ user, reason, previous }) => [user, reason, previous])).toEqual([
+      ['alice', 'homeserverFailing', 'hs1'],
+    ]);
     const onLeft = network.reads
       .slice(before)
       .filter(({ homeserver, users }) => homeserver === 'hs1' && users.includes('alice'));

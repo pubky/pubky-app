@@ -24,6 +24,7 @@ export const runtimeStatusOf = (overrides: Partial<RuntimeStatus> = {}): Runtime
   },
   networkUnreachable: false,
   missingUsers: 0,
+  seedMissing: null,
   windowDays: 30,
   lastSyncAt: null,
   lastSync: null,

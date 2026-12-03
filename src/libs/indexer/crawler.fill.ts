@@ -5,6 +5,7 @@ import type { Requests } from './crawler.request';
 import type { Count, CrawlerOptions, HydrateResult, StoreChange } from './crawler.types';
 import type { Domain } from './domain.types';
 import { createHeap, type Heap } from './heap';
+import { readHeld } from './held';
 import { isHistory } from './history';
 import type { Run } from './indexer.types';
 import { leavesFiles, scopeId, scopeOf } from './store.helpers';
@@ -85,14 +86,17 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
   }
 
   /**
-   * What the store lists to fetch that the domain needs a file for, of the scopes on the homeserver each author is read
-   * on now, history included. The store holds only what is served (`visits.ts`), so these are the scopes answers serve;
-   * one before a move is read by nothing, and its files would fail for good.
+   * What the store lists to fetch that the domain needs a file for, of the scopes on the homeserver each author's
+   * records are read from (`heldOnOf`), history included: the scopes answers serve. Another is read by nothing until
+   * an eviction drops it, and its files would fail for good.
    */
   async function listed(): Promise<UnfilledRecord<D>[]> {
     const needed = (await store.readUnfilled()).filter(({ record }) => domain.needsBody(record.path) !== null);
-    const homeservers = await store.readUserHomeservers([...new Set(needed.map(({ scope }) => scope.author))]);
-    const items = needed.filter(({ scope }) => homeservers.get(scope.author)?.homeserver === scope.homeserver);
+    const held = await readHeld(
+      store,
+      needed.map(({ scope }) => scope.author),
+    );
+    const items = needed.filter(({ scope }) => held.get(scope.author)?.heldOn === scope.homeserver);
     const keys = new Set(items.map(keyOf));
     for (const key of absent.keys()) if (!keys.has(key)) absent.delete(key);
     return items;

@@ -3,6 +3,7 @@ import type { HomeserverFacts, MissingUser } from '../crawler.facts';
 import { DEFAULT_CRAWLER_OPTIONS, type LeafRequest } from '../crawler.types';
 import { atWindowCap, heldOf } from '../crawler.window';
 import { CURSOR_ZERO } from '../cursor';
+import { heldOnOf, readHeld } from '../held';
 import { windowStartOf } from '../history';
 import { createIndexerRuntime, statusJson, USER_VISIT } from '../indexer';
 import { IndexerNotStartedError } from '../indexer.errors';
@@ -462,6 +463,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     isSettled(status) &&
     status.failedHomeservers.length === 0 &&
     status.unresolvedUsers.length === 0 &&
+    status.missingUsers === 0 &&
     status.bodiesFailing.length === 0 &&
     !status.syncFailed;
 
@@ -480,21 +482,46 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   /**
    * Reads what a build serves of these users, all of it in a few reads whatever their number: their homeservers, the
    * stamps of their scopes with their homeservers' states, then the scopes whose stamp moved. Activity only for `full`.
+   * A user with nothing stored on the homeserver their packet names is read where their records are (`heldOnOf`),
+   * which costs a listing of the scopes and two reads more.
    */
   async function readSnapshot(users: ReadonlySet<string>, full: ReadonlySet<string>, leaves: readonly LeafRequest[]) {
     const resolved = await store.readUserHomeservers([...users]);
-    const resolvedOf = (user: string) => resolved.get(user)?.homeserver ?? null;
-    const asked = new Map<string, ScopeKey>();
-    const ask = (author: string, group: string) => {
-      const homeserver = resolvedOf(author);
-      if (homeserver !== null) asked.set(scopeId({ author, homeserver, group }), { author, homeserver, group });
+    const heldOn = new Map([...resolved].map(([user, { homeserver }]) => [user, homeserver]));
+    const resolvedOf = (user: string) => heldOn.get(user) ?? null;
+    const askAll = () => {
+      const asked = new Map<string, ScopeKey>();
+      const ask = (author: string, group: string) => {
+        const homeserver = resolvedOf(author);
+        if (homeserver !== null) asked.set(scopeId({ author, homeserver, group }), { author, homeserver, group });
+      };
+      for (const user of users) {
+        ask(user, graphGroup);
+        if (full.has(user)) ask(user, activityGroup);
+      }
+      for (const leaf of leaves) ask(leaf.author, leaf.group);
+      return asked;
     };
-    for (const user of users) {
-      ask(user, graphGroup);
-      if (full.has(user)) ask(user, activityGroup);
+    let asked = askAll();
+    let exported = await store.exportScopes([...asked.values()], { runs: false });
+    const holding = new Set([...asked].flatMap(([id, { author }]) => (exported.stamps.has(id) ? [author] : [])));
+    const unheld = new Set([...heldOn.keys()].filter((user) => !holding.has(user)));
+    if (unheld.size > 0) {
+      const away = (await store.listScopes()).filter(
+        ({ author, homeserver }) => unheld.has(author) && homeserver !== heldOn.get(author),
+      );
+      if (away.length > 0) {
+        const { stamps } = await store.exportScopes(away, { runs: false });
+        for (const [user, homeserver] of heldOn) {
+          const stored = away.flatMap((scope) =>
+            scope.author === user ? [{ homeserver: scope.homeserver, stamp: stamps.get(scopeId(scope)) ?? 0 }] : [],
+          );
+          heldOn.set(user, heldOnOf(homeserver, stored));
+        }
+        asked = askAll();
+        exported = await store.exportScopes([...asked.values()], { runs: false });
+      }
     }
-    for (const leaf of leaves) ask(leaf.author, leaf.group);
-    const exported = await store.exportScopes([...asked.values()], { runs: false });
     const stale = [...asked].filter(
       ([id]) => exported.stamps.has(id) && cache.get(id)?.stamp !== exported.stamps.get(id),
     );
@@ -887,15 +914,15 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const visits = await store.readVisits();
     const unfilled = await store.readUnfilled();
     const scopes = await store.listScopes();
-    const resolved = await store.readUserHomeservers([...members.keys()]);
+    const resolved = await readHeld(store, members.keys());
     const exported = await store.exportScopes(scopes, { runs: false });
     // Only what changed since the view read it is read again; the cache is left as the builds keep it.
     const unread = scopes.filter((scope) => cache.get(scopeId(scope))?.stamp !== exported.stamps.get(scopeId(scope)));
     const read = await readScopesOf(store, unread);
     const fresh = new Map(unread.map((scope, i) => [scopeId(scope), read[i]]));
     const homeservers = new Map(exported.homeservers);
-    for (const { homeserver } of resolved.values()) {
-      if (!homeservers.has(homeserver)) homeservers.set(homeserver, await store.readHomeserverState(homeserver));
+    for (const { heldOn } of resolved.values()) {
+      if (!homeservers.has(heldOn)) homeservers.set(heldOn, await store.readHomeserverState(heldOn));
     }
     return socialStats({
       seed: forSeed,
@@ -906,7 +933,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       hops: crawlerOptions.hops,
       maxUsers: crawlerOptions.maxUsers,
       members,
-      homeserverOf: (user) => resolved.get(user)?.homeserver ?? null,
+      homeserverOf: (user) => resolved.get(user)?.heldOn ?? null,
       homeserverState: (homeserver) => homeservers.get(homeserver) ?? EMPTY_HOMESERVER_STATE,
       scopes: scopes.map((scope) => ({
         scope,
