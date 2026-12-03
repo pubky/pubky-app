@@ -23,7 +23,10 @@ const mockReadCapabilities = vi.fn(async (): Promise<PasskeyClientCapabilities> 
 
 vi.mock('@/molecules/Toaster/toast');
 vi.mock('@/config/network', () => ({ getDefaultHttpRelay: () => 'https://relay.example.com/inbox' }));
-vi.mock('@/config/passkey', () => ({ getPasskeyRpId: () => 'demo.example' }));
+vi.mock('@/config/passkey', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/passkey')>()),
+  getPasskeyRpId: () => 'demo.example',
+}));
 vi.mock('@/libs/pwa/platform', () => ({ isIosDevice: () => mockIsIos(), isAndroidDevice: () => true }));
 vi.mock('@/controllers/auth/auth', () => ({
   AuthController: {
@@ -77,6 +80,7 @@ describe('usePasskeyAuth', () => {
   });
 
   afterEach(() => {
+    window.localStorage.clear();
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
@@ -637,5 +641,84 @@ describe('usePasskeyAuth', () => {
 
     unmount();
     expect(decryptKey.every((b) => b === 0)).toBe(true);
+  });
+
+  it('exposes isReady=false and shouldRequestHint=true when state is unset on a supported device', async () => {
+    const { result } = renderHook(() => usePasskeyAuth());
+    await waitFor(() => expect(result.current.isSupported).toBe(true));
+
+    expect(result.current.isReady).toBe(false);
+    expect(result.current.shouldRequestHint).toBe(true);
+  });
+
+  it('exposes isReady=true and shouldRequestHint=false when state is ready, and resets to unset on passkey-failed', async () => {
+    window.localStorage.setItem('pubky-ring-passkey-state', 'ready');
+    startFlow();
+    mockGetAssertion.mockRejectedValueOnce(new PasskeyCeremonyError('cancelled', 'NotAllowedError'));
+    const onAttemptSettled = vi.fn();
+    const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+    await waitFor(() => expect(result.current.isReady).toBe(true));
+    expect(result.current.shouldRequestHint).toBe(false);
+
+    act(() => result.current.startPasskeyAuth());
+
+    await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('passkey-failed'));
+    expect(window.localStorage.getItem('pubky-ring-passkey-state')).toBeNull();
+    expect(result.current.isReady).toBe(false);
+    expect(result.current.shouldRequestHint).toBe(true);
+  });
+
+  it('keeps state ready on session success, mailbox relay failure, superseded, and iOS gesture retry', async () => {
+    window.localStorage.setItem('pubky-ring-passkey-state', 'ready');
+    startFlow();
+    mockPrepare.mockRejectedValueOnce(new PasskeyCeremonyError('mailbox', 'relay down'));
+    const onAttemptSettled = vi.fn();
+    const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+    await waitFor(() => expect(result.current.isReady).toBe(true));
+
+    act(() => result.current.startPasskeyAuth());
+    await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('failed'));
+    expect(window.localStorage.getItem('pubky-ring-passkey-state')).toBe('ready');
+    expect(result.current.isReady).toBe(true);
+
+    mockIsIos.mockReturnValue(true);
+    mockGetAssertion
+      .mockRejectedValueOnce(new PasskeyCeremonyError('cancelled', 'NotAllowedError'))
+      .mockResolvedValueOnce({ pubky: PUBKY, credentialId: 'abc' });
+    act(() => result.current.startPasskeyAuth());
+    await waitFor(() => expect(result.current.needsTap).toBe(true));
+    expect(window.localStorage.getItem('pubky-ring-passkey-state')).toBe('ready');
+
+    act(() => result.current.continuePasskeyAuth());
+    await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('session'));
+    expect(window.localStorage.getItem('pubky-ring-passkey-state')).toBe('ready');
+    expect(result.current.isReady).toBe(true);
+  });
+
+  it('resets ready to unset on browser_not_allowed refusal report so user can use the deep link', async () => {
+    window.localStorage.setItem('pubky-ring-passkey-state', 'ready');
+    const decryptKey = new Uint8Array(32).fill(5);
+    startFlow(undefined, undefined, decryptKey);
+    mockGetAssertion.mockRejectedValueOnce(new PasskeyCeremonyError('cancelled', 'NotAllowedError'));
+    mockReadRefusalReport.mockResolvedValueOnce('browser_not_allowed');
+    const onAttemptSettled = vi.fn();
+    const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+    await waitFor(() => expect(result.current.isReady).toBe(true));
+
+    act(() => result.current.startPasskeyAuth());
+    await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('failed'));
+    expect(window.localStorage.getItem('pubky-ring-passkey-state')).toBeNull();
+    expect(result.current.isReady).toBe(false);
+  });
+
+  it('preserves disabled state and sets both isReady and shouldRequestHint to false', async () => {
+    window.localStorage.setItem('pubky-ring-passkey-state', 'disabled');
+    mockIsSupported.mockReturnValue(false);
+    const { result } = renderHook(() => usePasskeyAuth());
+    await waitFor(() => expect(mockReadCapabilities).toHaveBeenCalled());
+
+    expect(result.current.isSupported).toBe(false);
+    expect(result.current.isReady).toBe(false);
+    expect(result.current.shouldRequestHint).toBe(false);
   });
 });

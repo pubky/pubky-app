@@ -159,6 +159,7 @@ export class GrantFlowService {
       b.toString(16).padStart(2, '0'),
     ).join('');
     const clientId = getAuthClientId();
+    const relay = getDefaultHttpRelay();
     const context = JSON.stringify({
       purpose: request.purpose,
       xCallback: request.xCallback,
@@ -171,7 +172,7 @@ export class GrantFlowService {
       homeserver: getHomeserver(),
       environment: getDeployEnv(),
       testnet: getTestnet(),
-      relay: getDefaultHttpRelay(),
+      relay,
       inviteHash,
     });
     if (version !== this.version) throw createCanceledError();
@@ -184,7 +185,7 @@ export class GrantFlowService {
     // background so an approval made there completes at once. The ACK watch starts before the flow so it sees a
     // resumed flow's listener collect an approval the relay already holds.
     const releaseWhileHidden = isIosDevice() && !request.xCallback;
-    const acks = releaseWhileHidden ? watchRelayAcks(getDefaultHttpRelay()) : null;
+    const acks = releaseWhileHidden ? watchRelayAcks(relay) : null;
     let owner: FlowOwner | null = null;
     let flow: GrantAuthFlow | undefined;
     const assertCurrent = () => {
@@ -309,7 +310,7 @@ export class GrantFlowService {
             : AuthFlowKind.signin();
         flow = await sdk.startGrantAuthFlow(request.capabilities, kind, {
           clientId,
-          relay: getDefaultHttpRelay(),
+          relay,
           xCallback: request.xCallback,
           expectedSigner: request.expectedSigner,
           ...(request.passkey ? { approvalFormat: 'signedApprovalV1' as const } : {}),
@@ -381,6 +382,7 @@ export class GrantFlowService {
           this.discard(owned);
         },
         completeAuthFlow: () => this.discard(owned),
+        relay,
         ...(request.passkey ? { reportDecryptKey: extractApprovalKeySecret(serialized) } : {}),
       };
     } catch (error) {

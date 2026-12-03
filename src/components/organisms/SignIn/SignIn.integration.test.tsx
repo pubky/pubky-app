@@ -49,6 +49,7 @@ describe('SignInContent Android signer handoff', () => {
   });
 
   afterEach(() => {
+    window.localStorage.clear();
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -76,5 +77,68 @@ describe('SignInContent Android signer handoff', () => {
     await act(async () => fireEvent.click(qr));
 
     expect(writeText).toHaveBeenCalledExactlyOnceWith(GRANT_URL);
+  });
+
+  describe('on a passkey-capable Android device', () => {
+    let getClientCapabilities: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      getClientCapabilities = vi.fn().mockResolvedValue({
+        userVerifyingPlatformAuthenticator: true,
+        hybridTransport: true,
+      });
+      vi.stubGlobal('isSecureContext', true);
+      vi.stubGlobal('location', {
+        href: 'https://pubky.app/sign-in',
+        hostname: 'pubky.app',
+        pathname: '/sign-in',
+        search: '',
+      });
+      vi.stubGlobal('PublicKeyCredential', { getClientCapabilities });
+      vi.stubGlobal('navigator', {
+        userAgent: ANDROID,
+        platform: 'Linux armv8l',
+        maxTouchPoints: 5,
+        clipboard: { writeText },
+        credentials: { get: vi.fn() },
+      });
+    });
+
+    it('uses the deep link with pkh=1 when state is unset, while leaving Bitkit and QR clean', async () => {
+      render(<SignInContent />);
+      await waitFor(() => {
+        expect(getClientCapabilities).toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Continue with Pubky Ring' })).toBeEnabled();
+      });
+      expect(screen.queryByTestId('passkey-ring-button')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Continue with Pubky Ring' }));
+      expect(window.location.href).toBe(
+        `intent://signin_grant?${GRANT_QUERY}&pkh=1#Intent;scheme=pubkyauth;package=to.pubky.ring;end`,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Continue with Bitkit' }));
+      expect(window.location.href).toBe(BITKIT_ANDROID_INTENT_URL);
+
+      const qr = screen.getByRole('button', { name: 'Copy authentication link' });
+      await act(async () => fireEvent.click(qr));
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(GRANT_URL);
+    });
+
+    it('omits pkh=1 when state is disabled', async () => {
+      window.localStorage.setItem('pubky-ring-passkey-state', 'disabled');
+      render(<SignInContent />);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Continue with Pubky Ring' })).toBeEnabled());
+      expect(screen.queryByTestId('passkey-ring-button')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Continue with Pubky Ring' }));
+      expect(window.location.href).toBe(RING_ANDROID_INTENT_URL);
+    });
+
+    it('shows the passkey button when state is ready', async () => {
+      window.localStorage.setItem('pubky-ring-passkey-state', 'ready');
+      render(<SignInContent />);
+      await waitFor(() => expect(screen.getByTestId('passkey-ring-button')).toBeInTheDocument());
+    });
   });
 });

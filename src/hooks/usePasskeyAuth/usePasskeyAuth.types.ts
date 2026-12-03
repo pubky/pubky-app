@@ -15,10 +15,22 @@ export type UsePasskeyAuthOptions = {
 
 export type UsePasskeyAuthReturn = {
   /**
-   * True when this browser can offer Pubky Ring through the OS passkey sheet. Starts from the
-   * synchronous checks and can turn false once the client capabilities resolve.
+   * True when this browser can offer Pubky Ring through the OS passkey sheet (independent of
+   * whether readiness has been confirmed yet). Starts from the synchronous checks and can turn
+   * false once the client capabilities resolve.
    */
   isSupported: boolean;
+  /**
+   * True when this browser supports passkeys and Ring is confirmed ready on this device
+   * (`pubky-ring-passkey-state === 'ready'`). When false, the sign-in screen shows the direct
+   * deep-link button with unchanged UX and timing.
+   */
+  isReady: boolean;
+  /**
+   * True when this browser supports passkeys and readiness is still `unset`, so the same-device
+   * Ring sign-in deep link should carry `pkh=1` to ask Ring whether it is passkey-ready.
+   */
+  shouldRequestHint: boolean;
   /** Start one attempt from a click handler. */
   startPasskeyAuth: () => void;
   /**

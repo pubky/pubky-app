@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { getDefaultHttpRelay } from '@/config/network';
 import { AuthController } from '@/controllers/auth/auth';
 import {
   isAuthApprovalCapabilityError,
@@ -9,12 +10,14 @@ import {
 } from '@/libs/error/auth-flow-canceled';
 import { TimeoutErrorCode } from '@/libs/error/error.codes';
 import { isAppError, isWrongEnvironmentHomeserverError } from '@/libs/error/error.utils';
+import { probePasskeyReadyHint } from '@/libs/passkey/hint';
 import { getShopReauthorizationIdentity } from '@/libs/shop-embed/sign-in';
 import { copyToClipboard } from '@/libs/utils/utils';
 import { toast } from '@/molecules/Toaster/toast';
 import type { UseAuthUrlOptions, UseAuthUrlReturn } from './useAuthUrl.types';
 
 const reportedApprovalFailures = new WeakSet<object>();
+const probedPasskeyHints = new WeakSet<object>();
 
 /** The controller owns approval/adoption so mobile handoff and Strict Mode cannot adopt twice. */
 export function useAuthUrl(options: UseAuthUrlOptions = {}): UseAuthUrlReturn {
@@ -44,30 +47,46 @@ export function useAuthUrl(options: UseAuthUrlOptions = {}): UseAuthUrlReturn {
               : await AuthController.getUpgradeAuthUrl(fresh)
             : await AuthController.getAuthUrl(fresh, expectedPubky);
       if (!flow) return false;
-      void flow.awaitApproval.catch((error: unknown) => {
-        if (current()) {
-          setUrl('');
-          setIsExpired(true);
-        }
-        if (isAuthFlowCanceledError(error)) return;
-        if (!current() && isAppError(error) && error.operation === 'awaitApproval') return;
-        if (isAppError(error) && error.operation === 'awaitApproval' && error.code === TimeoutErrorCode.REQUEST_TIMEOUT)
-          return;
-        if (typeof error === 'object' && error !== null) {
-          if (reportedApprovalFailures.has(error)) return;
-          reportedApprovalFailures.add(error);
-        }
-        toast({
-          variant: 'error',
-          description: isWrongEnvironmentHomeserverError(error)
-            ? 'This key is linked to a different homeserver. Use a staging account on this site.'
-            : isAuthApprovalCapabilityError(error)
-              ? 'Authorization failed. Approve every requested permission and try again.'
-              : type === 'upgrade' || isAuthApprovalMismatchError(error)
-                ? 'Authorization failed. Approve with the key you are signed in with.'
-                : 'Authorization failed. Try again.',
-        });
-      });
+      void flow.awaitApproval.then(
+        () => {
+          if (type !== 'signin') return;
+          if (probedPasskeyHints.has(flow.awaitApproval)) return;
+          probedPasskeyHints.add(flow.awaitApproval);
+          // Detached best-effort UX hint probe: runs after sign-in completes and never blocks navigation.
+          void probePasskeyReadyHint({
+            authorizationUrl: flow.authorizationUrl,
+            relay: flow.relay ?? getDefaultHttpRelay(),
+          });
+        },
+        (error: unknown) => {
+          if (current()) {
+            setUrl('');
+            setIsExpired(true);
+          }
+          if (isAuthFlowCanceledError(error)) return;
+          if (!current() && isAppError(error) && error.operation === 'awaitApproval') return;
+          if (
+            isAppError(error) &&
+            error.operation === 'awaitApproval' &&
+            error.code === TimeoutErrorCode.REQUEST_TIMEOUT
+          )
+            return;
+          if (typeof error === 'object' && error !== null) {
+            if (reportedApprovalFailures.has(error)) return;
+            reportedApprovalFailures.add(error);
+          }
+          toast({
+            variant: 'error',
+            description: isWrongEnvironmentHomeserverError(error)
+              ? 'This key is linked to a different homeserver. Use a staging account on this site.'
+              : isAuthApprovalCapabilityError(error)
+                ? 'Authorization failed. Approve every requested permission and try again.'
+                : type === 'upgrade' || isAuthApprovalMismatchError(error)
+                  ? 'Authorization failed. Approve with the key you are signed in with.'
+                  : 'Authorization failed. Try again.',
+          });
+        },
+      );
       if (!current() || !flow.authorizationUrl) return false;
       setUrl(flow.authorizationUrl);
       return true;

@@ -17,9 +17,12 @@ import {
   isPasskeySignInSupported,
   PasskeyCeremonyError,
   type PasskeyClientCapabilities,
+  type PasskeyReadinessState,
   type PasskeyRequest,
   preparePasskeyRequest,
   readPasskeyClientCapabilities,
+  readPasskeyState,
+  resetPasskeyReadyState,
 } from '@/libs/passkey/passkey';
 import { type PasskeyRefusalReason, readRefusalReport } from '@/libs/passkey/report';
 import { isIosDevice } from '@/libs/pwa/platform';
@@ -111,6 +114,7 @@ const isPasskeyStepFailure = (error: unknown): boolean =>
  */
 export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyAuthReturn {
   const [isSupported, setIsSupported] = useState(false);
+  const [passkeyState, setPasskeyState] = useState<PasskeyReadinessState>('unset');
   const [isPending, setIsPending] = useState(false);
   const [needsTap, setNeedsTap] = useState(false);
   const attemptRef = useRef<Attempt | null>(null);
@@ -130,6 +134,7 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
   useEffect(() => {
     let active = true;
     capabilitiesResolvedRef.current = false;
+    setPasskeyState(readPasskeyState());
     setIsSupported(isPasskeySignInSupported());
     // Resolved before the tap, so the button can pick the deep link synchronously inside the gesture.
     // If a tap lands before resolution finishes, startPasskeyAuth awaits this promise so immediateGet
@@ -138,6 +143,7 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
       if (active) {
         capabilitiesRef.current = capabilities;
         capabilitiesResolvedRef.current = true;
+        setPasskeyState(readPasskeyState());
         setIsSupported(isPasskeySignInSupported(capabilities));
       }
       return capabilities;
@@ -158,6 +164,11 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
 
   const isCurrent = (attempt: Attempt) => attemptRef.current === attempt;
 
+  const resetReadyToUnset = () => {
+    resetPasskeyReadyState();
+    setPasskeyState(readPasskeyState());
+  };
+
   const settle = (attempt: Attempt, result: PasskeyAttemptResult) => {
     if (!isCurrent(attempt)) return;
     attempt.reportDecryptKey?.fill(0);
@@ -167,6 +178,7 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
     needsTapRef.current = false;
     setNeedsTap(false);
     setIsPending(false);
+    if (result === 'passkey-failed') resetReadyToUnset();
     if (result === 'failed' || result === 'passkey-failed') attempt.cancelAuthFlow();
     onAttemptSettledRef.current?.(result);
   };
@@ -212,6 +224,9 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
         });
         if (!isCurrent(attempt)) return;
         if (hint) {
+          if (hint === 'browser_not_allowed' || hint === 'ios_too_old') {
+            resetReadyToUnset();
+          }
           toast({ variant: 'error', description: refusalHintMessage(hint) });
           settle(attempt, 'failed');
           return;
@@ -284,7 +299,7 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
           flow.cancelAuthFlow();
           return;
         }
-        const relay = getDefaultHttpRelay();
+        const relay = flow.relay ?? getDefaultHttpRelay();
         const rpId = getPasskeyRpId();
         const request = await preparePasskeyRequest({
           authorizationUrl: flow.authorizationUrl,
@@ -323,6 +338,7 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
           return;
         }
         if (isPasskeyStepFailure(error)) {
+          resetReadyToUnset();
           onAttemptSettledRef.current?.('passkey-failed');
           return;
         }
@@ -349,5 +365,8 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
     void runCeremony(attempt, false);
   };
 
-  return { isSupported, startPasskeyAuth, continuePasskeyAuth, needsTap, isPending };
+  const isReady = isSupported && passkeyState === 'ready';
+  const shouldRequestHint = isSupported && passkeyState === 'unset';
+
+  return { isSupported, isReady, shouldRequestHint, startPasskeyAuth, continuePasskeyAuth, needsTap, isPending };
 }

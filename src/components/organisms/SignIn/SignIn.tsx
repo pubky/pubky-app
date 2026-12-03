@@ -99,6 +99,19 @@ const SignInProgress = () => {
   );
 };
 export const SignInContent = () => {
+  // Forwarded via ref because passkey settlement regenerates useMobileAuth's URL, while
+  // useMobileAuth needs usePasskeyAuth's readiness state to decide whether to append `pkh=1`.
+  const handlePasskeyAttemptSettledRef = useRef<(result: PasskeyAttemptResult) => void>(() => {});
+  const {
+    isReady: isPasskeyReady,
+    shouldRequestHint: shouldRequestPasskeyHint,
+    startPasskeyAuth,
+    continuePasskeyAuth,
+    needsTap: passkeyNeedsTap,
+    isPending: isPasskeyPending,
+  } = usePasskeyAuth({
+    onAttemptSettled: (result) => handlePasskeyAttemptSettledRef.current(result),
+  });
   const {
     url,
     isLoading,
@@ -109,7 +122,7 @@ export const SignInContent = () => {
     onAuthorizeClick,
     isOpeningBitkit,
     onAuthorizeBitkitClick,
-  } = useMobileAuth();
+  } = useMobileAuth({ requestPasskeyHint: shouldRequestPasskeyHint });
   const authUrlResolved = useSignInStore((state) => state.authUrlResolved);
   const passportEligibility = usePassportEligibility();
   const isPassportEnabled = passportEligibility === 'enabled';
@@ -133,9 +146,6 @@ export const SignInContent = () => {
   // Intentionally omit the dependency array: useMobileAuth returns a fresh onAuthorizeClick each render,
   // so syncing after every commit keeps the ref current without mutating a ref during render.
   const openRingRef = useRef(onAuthorizeClick);
-  useEffect(() => {
-    openRingRef.current = onAuthorizeClick;
-  });
   const isMountedRef = useRef(true);
   const passkeyHintAttemptRef = useRef(0);
   const passkeyHintToastRef = useRef<ToastHandle | null>(null);
@@ -179,17 +189,19 @@ export const SignInContent = () => {
       );
     }
   };
-  const {
-    isSupported: isPasskeySupported,
-    startPasskeyAuth,
-    continuePasskeyAuth,
-    needsTap: passkeyNeedsTap,
-    isPending: isPasskeyPending,
-  } = usePasskeyAuth({ onAttemptSettled: handlePasskeyAttemptSettled });
+  useEffect(() => {
+    openRingRef.current = onAuthorizeClick;
+    handlePasskeyAttemptSettledRef.current = handlePasskeyAttemptSettled;
+  });
   const handleStartPasskeyAuth = () => {
     passkeyHintAttemptRef.current += 1;
     dismissPasskeyHint();
     startPasskeyAuth();
+  };
+  const handleDeepLinkRingClick = () => {
+    passkeyHintAttemptRef.current += 1;
+    dismissPasskeyHint();
+    onAuthorizeClick();
   };
   const isPasskeyWaiting = isPasskeyPending && !passkeyNeedsTap;
   const isRingLocked = isPassportPending;
@@ -242,7 +254,7 @@ export const SignInContent = () => {
       className="w-full border-0 leading-5"
       variant={ButtonVariant.SECONDARY}
       size="lg"
-      onClick={onAuthorizeClick}
+      onClick={handleDeepLinkRingClick}
       disabled={isLoading || isOpeningRing || isCompetingMethodLocked || (!url && !isExpired)}
       aria-busy={isLoading || isOpeningRing}
       data-testid="button"
@@ -251,9 +263,9 @@ export const SignInContent = () => {
     </Button>
   );
 
-  // Pubky Ring as the OS passkey provider (pubky-ring docs/passkey-provider/PLAN.md). The browser
-  // binds the request to this site, so Ring can show a verified requester instead of a self-asserted one.
-  // Every tap tries the passkey first; a failure offers the deep link through a hint toast.
+  // Pubky Ring as the OS passkey provider (pubky-ring docs/passkey-provider/PLAN.md). Shown first
+  // only once Ring has reported passkey readiness on this device (`ready`); a failure resets
+  // readiness to unset and offers the deep link through a hint toast.
   const passkeyRingButton = (
     <Button
       className="w-full border-0 leading-5"
@@ -280,8 +292,8 @@ export const SignInContent = () => {
     </Button>
   );
 
-  // Without passkey support the button opens the deep link directly, inside the tap.
-  const mobileRingButton = isPasskeySupported ? passkeyRingButton : deepLinkRingButton;
+  // Only passkey-ready devices try passkey first; everyone else gets the direct deep link unchanged.
+  const mobileRingButton = isPasskeyReady ? passkeyRingButton : deepLinkRingButton;
 
   const mobileBitkitButton = (
     <Button

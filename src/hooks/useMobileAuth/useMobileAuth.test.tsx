@@ -225,4 +225,49 @@ describe('useMobileAuth', () => {
 
     expect(mockUseAuthUrl).toHaveBeenCalledWith({ type: 'signup', inviteCode: 'ABC-123' });
   });
+
+  it('appends pkh=1 only on same-device Ring sign-in deep links when requestPasskeyHint is true', () => {
+    const { result } = renderHook(() => useMobileAuth({ requestPasskeyHint: true }));
+
+    expect(mockUseAuthUrl).toHaveBeenCalledWith({});
+    // QR / copy URL never carries pkh=1.
+    expect(result.current.url).toBe(GRANT_URL);
+
+    // Android intent URL for Ring includes pkh=1.
+    act(() => result.current.onAuthorizeClick());
+    expect(window.location.href).toBe(
+      `intent://signin_grant?${GRANT_QUERY}&pkh=1#Intent;scheme=pubkyauth;package=to.pubky.ring;end`,
+    );
+
+    // Bitkit never gets pkh=1.
+    act(() => result.current.onAuthorizeBitkitClick());
+    expect(window.location.href).toBe(BITKIT_ANDROID_INTENT_URL);
+
+    // Android Firefox plain Ring deep link includes pkh=1.
+    stubDevice(ANDROID_FIREFOX, 'Linux armv8l', 5);
+    act(() => result.current.onAuthorizeClick());
+    expect(window.location.href).toBe(`${GRANT_URL}&pkh=1`);
+
+    // iOS plain Ring deep link includes pkh=1 while iOS Bitkit stays unmodified.
+    stubDevice(IPHONE, 'iPhone', 5);
+    act(() => result.current.onAuthorizeClick());
+    expect(window.location.href).toBe(`${GRANT_URL}&pkh=1`);
+    act(() => result.current.onAuthorizeBitkitClick());
+    expect(window.location.href).toBe(BITKIT_IOS_URL);
+  });
+
+  it('omits pkh=1 on signup and upgrade flows even if requestPasskeyHint is set', () => {
+    const signupUrl = `pubkyauth://signup_grant?${GRANT_QUERY}`;
+    mockUseAuthUrl.mockReturnValue({ ...defaultAuthUrlReturn, url: signupUrl });
+    const signup = renderHook(() => useMobileAuth({ type: 'signup', inviteCode: 'ABC', requestPasskeyHint: true }));
+    act(() => signup.result.current.onAuthorizeClick());
+    expect(window.location.href).toBe(
+      `intent://signup_grant?${GRANT_QUERY}#Intent;scheme=pubkyauth;package=to.pubky.ring;end`,
+    );
+
+    mockUseAuthUrl.mockReturnValue(defaultAuthUrlReturn);
+    const upgrade = renderHook(() => useMobileAuth({ type: 'upgrade', requestPasskeyHint: true }));
+    act(() => upgrade.result.current.onAuthorizeClick());
+    expect(window.location.href).toBe(RING_ANDROID_INTENT_URL);
+  });
 });
