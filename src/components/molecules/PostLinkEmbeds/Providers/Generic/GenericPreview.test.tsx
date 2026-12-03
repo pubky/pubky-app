@@ -1,5 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useSettingsStore } from '@/stores/settings/settings.store';
+import { defaultMediaPreferences } from '@/stores/settings/settings.types';
 import { GenericPreview } from './GenericPreview';
 
 const { mockUseOgMetadata } = vi.hoisted(() => ({ mockUseOgMetadata: vi.fn() }));
@@ -44,17 +46,18 @@ describe('GenericPreview, a link that is an image file', () => {
     });
 
   beforeEach(() => {
+    useSettingsStore.setState({ media: defaultMediaPreferences });
     pinakes.configured = true;
     pinakes.card = null;
     pinakes.calls = [];
     image();
   });
 
-  it('reads its Pinakes card and shows the image the card carries from the app’s image route only', () => {
+  it('asks Pinakes to read it on view and shows the image its card carries from the app’s image route only', () => {
     pinakes.card = { uri: FILE, status: 'ok', image: FILE, type: 'ImageObject' };
     render(<GenericPreview url={FILE} />);
 
-    expect(pinakes.calls[0]).toEqual([FILE, { recheck: true }]);
+    expect(pinakes.calls[0]).toEqual([FILE, { recheck: true, resolveOnView: true }]);
     const src = new URL(screen.getByAltText('Image preview').getAttribute('src') ?? '', window.location.href);
     expect(src.origin).toBe(window.location.origin);
     expect(`${src.pathname}${src.search}`).toBe(`/api/image?${new URLSearchParams({ uri: FILE, src: FILE })}`);
@@ -196,6 +199,9 @@ describe('GenericPreview, a link that is an image file', () => {
 });
 
 describe('GenericPreview, a link that is a video or audio file', () => {
+  beforeEach(() => useSettingsStore.setState({ media: defaultMediaPreferences }));
+  afterEach(() => useSettingsStore.setState({ media: defaultMediaPreferences }));
+
   it.each([
     ['video', 'https://cdn.example.com/clip.mp4'],
     ['audio', 'https://cdn.example.com/song.mp3'],

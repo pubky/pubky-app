@@ -1,0 +1,210 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
+import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import type { EmbedResourceKind } from '../Provider.types';
+import { usePostPress } from './usePostPress';
+
+const xPost = vi.hoisted(() => ({ prefetched: [] as string[] }));
+vi.mock('@/hooks/useXPost/useXPost', () => ({
+  prefetchXPost: (link: string) => xPost.prefetched.push(link),
+  useXPost: () => ({ post: null, pending: false }),
+}));
+
+const X_LINK = 'https://x.com/user/status/1234567890';
+const X_POST: TPinakesResourceDetail = {
+  ...videoFixture,
+  uri: X_LINK,
+  name: 'A post on X',
+  description: null,
+  site: 'x.com',
+  type: 'SocialMediaPosting',
+  type_path: ['Thing', 'CreativeWork', 'SocialMediaPosting'],
+  image: null,
+  also_on: [],
+};
+/** A card of the link's shape alone: no post text to tell. */
+const UNTOLD: TPinakesResourceDetail = { ...X_POST, name: 'Post on x.com', facts: {} };
+const VIDEO_POST: TPinakesResourceDetail = {
+  ...X_POST,
+  type: 'VideoObject',
+  type_path: ['Thing', 'CreativeWork', 'MediaObject', 'VideoObject'],
+};
+
+interface HarnessProps {
+  card: TPinakesResourceDetail | null;
+  link?: string;
+  kind?: EmbedResourceKind;
+  inCard?: boolean;
+  blocked?: boolean;
+  failed?: boolean;
+  canOpen?: boolean;
+  pending?: boolean;
+  onFailed?: () => void;
+}
+
+function Harness({
+  card,
+  link = X_LINK,
+  kind = 'post',
+  inCard = true,
+  blocked,
+  failed = false,
+  canOpen,
+  pending = false,
+  onFailed = () => {},
+}: HarnessProps) {
+  const press = usePostPress(card, link, {
+    kind,
+    postPreview: { image: null, pending },
+    inCard,
+    blocked,
+    failed,
+    onFailed,
+    canOpen,
+    renderEmbed: ({ onError }) => (
+      <button type="button" data-testid="platform-embed" onClick={onError}>
+        The platform’s embed
+      </button>
+    ),
+  });
+  return (
+    <div
+      data-testid="harness"
+      data-from-card={press.isPostFromCard}
+      data-press-in-card={press.pressInCard}
+      data-open={press.isOpen}
+    >
+      <div data-testid="pill">{press.pill}</div>
+      <div data-testid="player">{press.player}</div>
+    </div>
+  );
+}
+
+const state = () => screen.getByTestId('harness').dataset;
+
+describe('usePostPress', () => {
+  beforeEach(() => {
+    xPost.prefetched = [];
+  });
+
+  it('shows a post the card tells with nothing to press, holding the pill’s place while its preview is read', () => {
+    const { rerender } = render(<Harness card={X_POST} pending />);
+
+    expect(state()).toMatchObject({ fromCard: 'true', pressInCard: 'false', open: 'false' });
+    expect(screen.getByTestId('show-embed-placeholder')).toBeInTheDocument();
+    expect(screen.getByTestId('player')).toBeEmptyDOMElement();
+
+    rerender(<Harness card={X_POST} />);
+    expect(screen.getByTestId('pill')).toBeEmptyDOMElement();
+  });
+
+  it('puts the press of a post the card cannot tell inside the card, with no pill', () => {
+    render(<Harness card={UNTOLD} />);
+
+    expect(state()).toMatchObject({ fromCard: 'false', pressInCard: 'true', open: 'false' });
+    expect(screen.getByTestId('pill')).toBeEmptyDOMElement();
+    expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show post from x.com' }));
+    expect(state().open).toBe('true');
+    expect(screen.getByTestId('platform-embed')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close the x.com post' }));
+    expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
+  });
+
+  it('names the site as Pinakes sends it, else by the link’s host, else the link as written: never a name of the app’s', () => {
+    const { rerender } = render(<Harness card={{ ...UNTOLD, site: 'X' }} />);
+    expect(screen.getByRole('button', { name: 'Show post from X' })).toBeInTheDocument();
+
+    rerender(<Harness card={{ ...UNTOLD, site: ' ' }} />);
+    expect(screen.getByRole('button', { name: 'Show post from x.com' })).toBeInTheDocument();
+
+    // A link that is no web link, on a card with no site and no web link: nothing to name it by but the link.
+    const id = 'at://did:plc:ab/app.bsky.feed.post/1';
+    const bare = { ...UNTOLD, uri: id, site: null, refs: [], open_in: [] };
+    rerender(<Harness card={bare} link={id} inCard={false} />);
+    expect(screen.getByTestId('show-embed')).toHaveAccessibleName(`Show on ${id}`);
+  });
+
+  it('names a card whose only link carries a username and password by its host, never by the link', () => {
+    const link = 'https://alice:secret@x.com/user/status/1234567890';
+    // A post Pinakes could not read keeps its press in the card.
+    const bare = { ...UNTOLD, uri: link, site: null, refs: [], open_in: [], status: 'unreachable' };
+    const { rerender } = render(<Harness card={bare} link={link} />);
+    expect(screen.getByRole('button', { name: 'Show post from x.com' })).toBeInTheDocument();
+
+    rerender(<Harness card={bare} link={link} inCard={false} />);
+    expect(screen.getByTestId('show-embed')).toHaveAccessibleName('Show on x.com');
+  });
+
+  it('gives a post with a video the pill, which opens the platform’s embed and closes it again', () => {
+    render(<Harness card={VIDEO_POST} />);
+
+    expect(state()).toMatchObject({ fromCard: 'false', pressInCard: 'false' });
+    const pill = screen.getByRole('button', { name: 'Play on x.com' });
+    // Reaching for it starts reading the post.
+    fireEvent.pointerDown(pill);
+    expect(xPost.prefetched).toEqual([X_LINK]);
+
+    fireEvent.click(pill);
+    expect(screen.getByTestId('native-embed-body')).toContainElement(screen.getByTestId('platform-embed'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close the x.com video' }));
+    expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
+  });
+
+  it('gives a video the pill too, never the press inside the card', () => {
+    render(<Harness card={{ ...videoFixture, also_on: [] }} kind="video" />);
+
+    expect(state()).toMatchObject({ fromCard: 'false', pressInCard: 'false' });
+    expect(screen.getByTestId('show-embed')).toHaveAccessibleName(/^Play on /);
+  });
+
+  it('closes an embed the platform cannot show, telling the caller', () => {
+    const onFailed = vi.fn();
+    const { rerender } = render(<Harness card={VIDEO_POST} onFailed={onFailed} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Play on x.com' }));
+
+    fireEvent.click(screen.getByTestId('platform-embed'));
+
+    expect(onFailed).toHaveBeenCalledTimes(1);
+    expect(state().open).toBe('false');
+    expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
+
+    // Once failed there is nothing to press any more: no pill, no press, no held place.
+    rerender(<Harness card={VIDEO_POST} failed onFailed={onFailed} />);
+    expect(screen.getByTestId('pill')).toBeEmptyDOMElement();
+    rerender(<Harness card={UNTOLD} failed onFailed={onFailed} />);
+    expect(state().pressInCard).toBe('false');
+    expect(screen.getByTestId('player')).toBeEmptyDOMElement();
+  });
+
+  it.each([
+    ['beside a card player’s own controls', { blocked: true }],
+    ['without a card', { card: null }],
+  ])('offers nothing to press %s', (_case, props) => {
+    render(<Harness card={UNTOLD} {...props} />);
+
+    expect(state()).toMatchObject({ fromCard: 'false', pressInCard: 'false', open: 'false' });
+    expect(screen.getByTestId('pill')).toBeEmptyDOMElement();
+    expect(screen.getByTestId('player')).toBeEmptyDOMElement();
+  });
+
+  it('keeps the pill without our card (the link’s own body takes the embed) and no press in the card', () => {
+    render(<Harness card={UNTOLD} inCard={false} />);
+
+    expect(state()).toMatchObject({ fromCard: 'false', pressInCard: 'false' });
+    fireEvent.click(screen.getByRole('button', { name: 'Show on x.com' }));
+    expect(state().open).toBe('true');
+  });
+
+  it('opens nothing while the card shows something else in the embed’s place', () => {
+    render(<Harness card={VIDEO_POST} canOpen={false} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play on x.com' }));
+
+    expect(state().open).toBe('false');
+    expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
+  });
+});

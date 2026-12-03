@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { TPinakesCard } from '@/services/pinakes/pinakes.types';
-import { getBorrowingGroupId, getCardImageUrls, getCardPreviewLink, getGroupImageUrls } from './image.cards';
+import {
+  getBorrowingGroupId,
+  getCardImageUrls,
+  getCardPreviewLink,
+  getEpisodePageImageUrls,
+  getGroupImageUrls,
+} from './image.cards';
 
 const member = (image: string | null): TPinakesCard => ({
   id: 'm',
@@ -55,6 +61,19 @@ describe('getGroupImageUrls', () => {
         ],
       }),
     ).toEqual(['https://upload.wikimedia.org/a.jpg', 'https://i.scdn.co/b']);
+  });
+});
+
+describe('getEpisodePageImageUrls', () => {
+  it('lists the art of the episodes on the page', () => {
+    expect(
+      getEpisodePageImageUrls({
+        items: [
+          { uri: 'https://feeds.example/?guid=1', guid: '1', image: 'https://feeds.example/1.jpg' },
+          { uri: 'https://feeds.example/?guid=2', guid: '2', image: null },
+        ],
+      }),
+    ).toEqual(['https://feeds.example/1.jpg']);
   });
 });
 

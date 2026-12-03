@@ -13,6 +13,7 @@ const { mockSettingsController, mockIsAppError } = vi.hoisted(() => ({
     setHideActiveFriends: vi.fn(),
     setHideSearch: vi.fn(),
     setNeverShowPosts: vi.fn(),
+    setPlayers: vi.fn(),
     setLanguages: vi.fn(),
   },
   mockIsAppError: vi.fn(),
@@ -62,13 +63,15 @@ describe('useSettingsActions', () => {
     expect(mockSettingsController.setBlurCensored).toHaveBeenCalledWith(true);
   });
 
-  it('calls SettingsController.setLanguages', async () => {
+  it('calls SettingsController.setPlayers and setLanguages', async () => {
     const { result } = renderHook(() => useSettingsActions());
 
     await act(async () => {
+      await result.current.setPlayers(['tidal'], ['youtube'], 'podcasts');
       await result.current.setLanguages(['de']);
     });
 
+    expect(mockSettingsController.setPlayers).toHaveBeenCalledWith(['tidal'], ['youtube'], 'podcasts');
     expect(mockSettingsController.setLanguages).toHaveBeenCalledWith(['de']);
   });
 

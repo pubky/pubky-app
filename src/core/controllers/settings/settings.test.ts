@@ -39,6 +39,7 @@ const mockStoreActions = {
   setHideActiveFriends: vi.fn(),
   setHideSearch: vi.fn(),
   setNeverShowPosts: vi.fn(),
+  setPlayers: vi.fn(),
   setLanguages: vi.fn(),
   addMutedUser: vi.fn(),
   removeMutedUser: vi.fn(),
@@ -178,6 +179,15 @@ describe('SettingsController', () => {
       await SettingsController.setBlurCensored(true);
 
       expect(mockStoreActions.setBlurCensored).toHaveBeenCalledWith(true);
+      expect(commitUpdateSpy).toHaveBeenCalledWith(mockSettingsState, TEST_PUBKY);
+    });
+  });
+
+  describe('setPlayers', () => {
+    it('should update zustand store and sync to homeserver', async () => {
+      await SettingsController.setPlayers(['tidal'], ['youtube'], 'music');
+
+      expect(mockStoreActions.setPlayers).toHaveBeenCalledWith(['tidal'], ['youtube'], 'music');
       expect(commitUpdateSpy).toHaveBeenCalledWith(mockSettingsState, TEST_PUBKY);
     });
   });
