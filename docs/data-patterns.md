@@ -529,12 +529,16 @@ own too (`useResourceCounts`): the resource page settles on what the other spell
 **Resource surfaces load on demand.** The code that draws a resource is split from the app's first load with
 `next/dynamic`, each split behind the skeleton that already holds its place, so a post without a link and an app
 without Pinakes never fetch it. `GenericResourcePreview` keeps its box and, with Pinakes unset, renders the link's plain
-`GenericPreview` itself; the card and its footer (`ResourcePreview`) load only with Pinakes configured. A file link's
-card (`GenericFilePreview`: `ImageFilePreview`, `MediaPreview`) loads for a file link only, with or without Pinakes:
+`GenericPreview` itself; the card, its player and its footer (`ResourcePreview`) load only with Pinakes configured, and
+so does a text link's card (`GenericLinkPreview`, from `Generic.renderEmbed`). A file link's card (`GenericFilePreview`:
+`ImageFilePreview`, `MediaPreview`) loads for a file link only, with or without Pinakes:
 `GenericResourcePreview` tells a link straight to an image, video or audio file by its extension (`isDirectMediaFile`)
 and renders `GenericPreview` for it, so it loads one split and never the card's. What a split's place needs stays in
 the first load: the card's skeleton (`ResourceCardSkeleton`, with the frame's header it draws) and the card's link
-helpers (`ResourceCard.utils`, `src/libs/post/linkRules.ts` and its data, which the composer reads too). A unit
+helpers (`ResourceCard.utils`, `src/libs/post/linkRules.ts` and its data, which the composer reads too). A platform's
+link loads `EmbedOnPress` (the link's own card and its Play, also without Pinakes) or, as a post's embed with Pinakes,
+`NativeEmbedResource`; the link's Pinakes card (`EmbedOnPressCard`) loads only once Pinakes has one.
+`PlayerHost` stays in the root layout (ADR-0032): its frames must be there before a press. A unit
 test that renders through a split mocks `next/dynamic` with `nextDynamicMock` (`src/test-utils/next-dynamic.tsx`), which
 loads every split before the file's first test.
 
@@ -544,7 +548,8 @@ from their host in the viewer's browser: every one goes through the app's `/api/
 `?uri=<card link>&src=<image>` reads that card from the app's Pinakes (`GET /v1/resources/by-uri`, read-only, never
 `POST /v1/resolve`) and reads the image only when the card is settled (anything but `pending`: a `missing` card keeps
 showing its last image, dimmed) and carries it: its own `image`, a latest episode's art (`episodes`), a settled group
-member's `image` (`GET /v1/groups/{id}`, the image it may borrow). With `&og=1` a settled card with no image of its own shows
+member's `image` (`GET /v1/groups/{id}`, the image it may borrow), or, with `&episode=<title>`, the art of the show's
+episodes by that title (`GET /v1/resources/{id}/episodes`). With `&og=1` a settled card with no image of its own shows
 its own web link's preview image (`getCardPreviewLink`), so a card never names a page by itself. `?link=<link>&src=`
 is for a link with no card (`ResourceLinkCard`, `GenericPreview`): it serves only that page's `og:image`, the page
 `/api/og-metadata` reads anyway. `?youtube=<video id>&variant=hq720|mqdefault` reads only
@@ -555,8 +560,8 @@ the icon route), an `https` image never followed to `http`; cards are kept five 
 or pending, read once more before a 404 for an image they lacked), link previews an hour, images a day, all in bounded
 caches (`BoundedReadCache`) that keep a value until a new one replaces it. Pinakes reads and page reads each come
 from a budget of their own, part of the Pinakes one kept for cards already known; after Pinakes answers 429 or 5xx (for
-its `Retry-After`, else 30 s) it is not asked for a while, and a read not made now answers from the card or group
-known before, expired or not, else 503. A link Pinakes refuses is a card it does not know; none of these
+its `Retry-After`, else 30 s) it is not asked for a while, and a read not made now answers from the card, group or
+episodes known before, expired or not, else 503. A link Pinakes refuses is a card it does not know; none of these
 answers is reported. Images and pages are read at most 16 at once and 2 per site (`getFaviconSite`, every redirect
 hop of an image for its own site; a page's redirects take none, its budget bounds them); `?link=` leaves part of the
 page budget to cards' own links, a page not read now answers with its preview known before, and YouTube thumbnails
@@ -568,7 +573,7 @@ image's own address. A card image that is a YouTube thumbnail (`getYouTubeThumbn
 `?youtube=`, and the image as the card names it only when neither loads; a song's, album's or playlist's cover then
 shows the thumbnail's middle square, where a label upload's cover sits.
 A link straight to an image file (`GenericPreview`), and a link with no card whose preview says it is one, loads
-nothing from its host on render: when Pinakes has read it,
+nothing from its host on render: it is read by Pinakes on view like a platform's link (`resolveOnView`), and
 its card is an image's whose image is the file, served by `?uri=<link>&src=`
 as any card's; with no card (Pinakes unset, or no image card for the link), a card whose image is not the file
 (`isFileImage`: neither the link nor the card's own link, folded; a page's preview image is never shown as the file),
@@ -581,6 +586,8 @@ Play in its header; the press loads the file's player inside the card, started b
 What remains, route by route: `/api/image` reads any public raster image that a real, settled card or a real page's
 preview names (anyone can have Pinakes read a page of theirs), within those caps; with `?youtube=` only `i.ytimg.com`
 thumbnails.
+`/api/x-post` reads X's syndication answer for any well-formed post ID, and gives the browser that post's MP4 address
+on `video.twimg.com`, loaded only on the press of its Play, with no Referer (a frame of its own).
 
 **Service names and icons.** Wherever a service is named from a host (a card's site link in its header, a row or
 icon of another service), its name is `getServiceName(site, host)` (`src/libs/favicon/favicon.ts`): the `site` Pinakes
@@ -629,10 +636,133 @@ the older build last loaded the file (its store spreads the nested object it rea
 `moderationBot` needed an explicit carry-over for that reason (`SettingsApplication.commitUpdate`). Without
 Pinakes (`isPinakesConfigured`), `SettingsMenu` and `SettingsMobileMenu` leave the page out.
 
-A card whose site refused Pinakes' read never reads its link's own preview (that page is a sign-in wall, its
+**Players and posts in a card.** On every surface (a post's embed, the composer, Edit and Repost, feeds and
+collections, the resource page, and a YouTube, Vimeo or X link that is only in a post's text), nothing is asked from
+the service before a press. Where a service's player shows first (a link that is
+itself on that service, unless Card (no player) ranks above it in Players), the app draws that player from the card's
+data in its place (`useCardPlayer`'s `embed` → `ResourcePlayerFacade`): the player's height (a video's 16:9 box, an
+audio player's own height), the cover or still through `/api/image`, the title, the card's summary line and the
+service's mark, one button named "Play <title> on <service>". A press on it (click, tap, Enter, Space) loads the
+service's player in its place with autoplay, as the page's player; there is no separate Play and no dialog: the press
+is the consent. The header holds only the service switch (Card, then the services): picking a service loads its player
+at once, started (the pick is the press), and Card shows the card and unloads the player. A player let go (other
+media started, the dock closed it) gives way to its drawing again. A generic link, a podcast that plays in its card,
+and a card whose Card ranks first show the card as before. A map or document frame that is the link's own, and the
+post frame of a social post whose card has its text (`getResourcePost`), show the card first, the frame in the switch (a post with no text: see
+below). A settled social post shows as a post from the card's own data at once (`getResourcePost`,
+`ResourcePost`), with nothing loaded from its site: from Pinakes' `post` when the card has it, else from the card's
+own fields (author, handle, text, date), in the app's post look, the card's image a small thumbnail beside the text.
+A content warning holds the text until a press; the app's post look has no press for media, so it shows no card image
+for a sensitive post or one behind a content warning. The look is keyed by its post, so no press carries over to the
+next post drawn in its place. When it carries no video (`showsPostFromCard`) there is nothing to press. One with a
+video (a video frame or stream, a
+`VideoObject` type, or an X video thumbnail as its card or link preview image: `hasPostVideo`) keeps a press: an X
+post "Play on <site>", another site's post its frame in the switch. The press opens the site's post inside the card
+and its video plays there, inside the post (a post's frame
+takes no autoplay parameter); a press inside that frame counts as its start, so what played stops, and the frame
+is loaded anew, stopped, when other media starts (`ResourcePlayerFrame`'s `holdsVideo`). A player the app's player
+host lays over its card is reached from the card by a skip link (`PlayerSlot`'s "Go to the player", shown while focused, acting only when pressed). The app's server reads no X post's text or images: Pinakes'
+`post` tells them. It reads an X post only for its video, on the press, when Pinakes names no file (`/api/x-post?id=`,
+which answers 404 and reads nothing without a Pinakes, its budget of reads one server instance's for all viewers;
+`XPostApplication`: X's syndication host at the one address `react-tweet` reads, only the post's ID sent, as
+`PubkyApp/<version>`, nothing of the viewer's, no redirect, 512 KB and 6 s; a 200 that is no JSON object is a failure,
+one that is no post none; posts kept an hour in a bounded cache, a per-instance budget, X paused 30 s after a 429, 5xx
+or no answer; `XPostPlayer`, the read starting as the viewer reaches for Play, pointer down or focus). The browser's
+read of that route (`XPostVideoService`, through `safeFetch`) takes the route's 404 as no video and its 502 and 503 as
+a read that may pass later, and builds no error for them; no answer, any other status and a body that is no post are
+thrown and reported as any read's failure is, and the post keeps its way out to X. A video
+plays in the app's own player inside the post (`XPostVideo`: an MP4, on X's `video.twimg.com` at most 720p,
+in a same-origin frame whose document sends no Referer, as X's video
+host refuses another site's; the page's own referrer policy is untouched; a page-wide Content-Security-Policy added
+later must allow `media-src https://video.twimg.com` and the frame's inline style); one with no MP4 (a live broadcast), or a
+video that errs or has no data within 8 s, loads X's post there instead. A post whose card has no post text (`getResourcePost` is `null`:
+Pinakes could not read it, its name is the link's shape alone such as "Post on instagram.com", the host of its link or
+its site, or the site refused the read, `facts.blocked`) but whose own link has a post frame (Pinakes' `embed` of kind `post`, any site: Instagram,
+Mastodon, an X post the server could not read either) shows its card, and in it, under its text, the press where the
+post will show (`ResourcePostPress`, drawn with the parts of the players' drawing: "Show post", the site's mark through
+`/api/favicon` and the Play glyph, one button named "Show post from <site>"). The press loads the site's post in
+its place inside the card at the card's width, which stays; Close above it gives the card back (the focus moves to
+Close, back to the press, or to the card when the post could not be shown). There is no pill; the switch lists only
+the card's other services, when it has any. An X post with no text but a video keeps "Play on <site>"; another
+site's (an Instagram reel) has the press; a post with no frame is its plain card, with nothing to press. Instagram's
+frame rests at its laid-out width plus 220 px (the shape of its captioned photo embed; 760 px until the width is
+known) until it says its height by a message (`MEASURE`), which the frame takes from that frame's window and origin only (`readFrameHeight`); it is never wider
+than 658 px (its oEmbed blockquote's `max-width`), left-aligned, and laid out at 326 px at least, scaled to a
+narrower card (as Apple's players are, `getMinFrameWidth`). Any other post frame keeps its height from Pinakes, else
+420 px. A card whose site refused Pinakes' read never reads its link's own preview (that page is a sign-in wall, its
 image the site's logo), shows no description (Pinakes' "Blocked by the site."), and the resource page's Details say
 so in one plain line ("instagram.com didn't share this post's details.", `getBlockedNote`) in place of a `blocked`
 row.
+This press is a fallback. A post from another network (X, Mastodon, Bluesky, Instagram) is normally drawn from its
+card, with nothing to press and nothing loaded from its site. The press is there when the card has no post to draw,
+most often because the site refused Pinakes' read (Instagram, for one, sends every read from an address it rate-limits
+to its sign-in page): the app reads no other site's post itself (X aside, above), and loads nothing from the site before the
+press, so the site gets the viewer's address only once they ask for the post. Each card has its own press; no choice is
+remembered for a site. Pinakes reads a refused link again after 1, 2 and 4 days, then every 7 days; once the site
+answers, the card has the post's text and the next read of it draws the post like an X post, with no press.
+A YouTube, Vimeo or X link Pinakes does not know (a post's embed or a link in its text) is sent to Pinakes once its
+box is near the screen (`usePinakesCard`'s `resolveOnView`, its queue and pauses `PinakesApplication.subscribeResolveOnView`'s: `POST /v1/resolve` from the viewer's browser, so it counts
+against the viewer's own Pinakes budget; once per link per page load, a refusal kept, never a `pubky://` or pubky.app
+link; at most two asks at once, the others in turn; a `pending` answer is not polled by its ID, the link's on-screen
+card read follows it). After a 429, a 5xx or no answer, no link is asked until its `Retry-After` has passed (a minute
+without one, ten at most), and that link may be asked once more by a later view. A generic link only in a post's text
+is sent the same way only when its own preview says nothing (no title and no image: `GenericLinkPreview`). The card's skeleton holds the place meanwhile (at most
+`PINAKES_SLOW_READ_MS`); a link still without a card shows its own preview as a card (`NativeEmbedLinkCard` on
+`ResourceLinkCard`: the page's title and site, a YouTube video's thumbnail from `?youtube=`, else the page's preview
+image from `?link=`), the platform's Play (Show for a post) in its header, its embed loading inside the card on the
+press.
+
+**Players (Links and Media).** Settings, Links and Media ranks the services a card plays on, apart for each kind of
+resource (`PlayerCategory`: Music, Podcasts, Video), one `MediaPlayerList` each (a `MediaRankedList`: reordered by
+drag, a long press on touch, or the keyboard; ✕ removes a service, Add brings one back). A card follows the Players of
+its kind (`getPlayerCategory`: its type's, else the kind of the service it plays on first, else Music). They are kept
+in the synced `media` object of settings.json (`MediaPreferences`, `SettingsController.setPlayers`,
+`normalizeMediaPreferences`): `players` holds a kind's `order` and `hidden` once that kind's list was changed, and a
+kind without its own uses `playerOrder` and `hiddenPlayers` (`getCategoryPlayers`). An order with no listed service is
+Auto: the link's own service first. Card (no player) (`CARD_PLAYER`) is a row of every list, last until moved: a card
+whose first service ranks below it shows as its card, the services in its switch. In Podcasts, Card is the app's
+built-in player and comes first until moved: a show's latest episodes and an episode's audio play in the card
+(`playsInCard`). A removed service loads no player and no embed: a YouTube or Vimeo link whose player was removed from
+Video shows as any link does, the resource card or the link's own preview (`PostLinkEmbeds`); not without Pinakes,
+where the settings menus leave the page out and a removed player could not be put back. Removing every service is
+allowed: then no card loads a player. An id this version does not play (a later version's) keeps its place, and so do
+kinds of `players` a later version adds. The services' ids, the kinds and `getCategoryPlayers` are their own module
+(`ResourcePlayer/playerCategories.ts`), which imports no card or player code: every post reads them (`PostLinkEmbeds`,
+the YouTube and Vimeo providers), while the players themselves (`resourcePlayer.utils.ts`) load with a card.
+The players are a fixed set the app itself can load, so their names are the app's (`PROVIDER_NAMES`): keyed by the
+player's id, which is the `provider` of Pinakes' `embed`, never by a host, and the same in these lists, in a card's
+switch and in "Play on". Pinakes lists no players to name them from, and this page holds no card. A frame the app
+does not list is named as any service is (`getServiceName`: the `site` Pinakes sends, else the frame's host), a plain
+audio file by its host, and a post's press by its card's site. A link none of these names is named by its host alone
+(`getLinkServiceName`), never as written: a link may carry a username and password.
+
+**The player host and the dock.** `PlayerHost` is mounted once at the root (`src/app/layout.tsx`) and keeps the frame
+of every card's player: the card keeps an empty slot of the frame's height (`PlayerSlot`) and the host lays the frame
+over it, synced to the slot's box on scroll, resize and size changes. A frame is never moved in the page (a moved
+iframe loads anew), so the page's player plays on through every navigation. The playing frame goes to the dock (Close,
+and the way back to its card) when no card of it is on screen: scrolled away, a post open over the feed, another page;
+on a page with a card of the same resource and service it is laid over that card instead. Paused or ended in its card
+it does not dock, and a player in a post being written (the composer, the Reply and Repost dialogs) never docks. Any
+other frame hidden with its card (a feed kept behind an open post) is unloaded until the card shows again, and a frame
+whose card is gone is let go once it no longer plays; a full page load still stops it. One player is open on the page
+(`useResourcePlayer`: opening one anywhere replaces it) and one media plays at a time (`useOnePlayer`): a start, told
+by the browser's `play` of an `<audio>` or `<video>`, by the own messages of a YouTube, Vimeo, SoundCloud or Spotify
+frame (`readFrameMessage`), or by the player itself (`reportMediaStart`), stops every other (`stopOtherMedia`: native
+media, players with a pause command, each box's `onStop`). A player let go gives way to the app's drawing of it again.
+The host's frames and the page's player are module-level state, kept for the page load and never written to IndexedDB
+(ADR-0032).
+
+**A show's episodes.** A podcast show's card plays its latest episodes (`ResourceEpisodes`, from the card's
+`episodes`) and its page lists every episode Pinakes keeps from the show's feed (`ResourceEpisodesSection`, under the
+page's `#episodes` anchor): `GET /v1/resources/{id}/episodes`, newest first, `SHOW_EPISODES_PAGE_SIZE` a page, the
+next page read as the list scrolls to its end (`useShowEpisodes` → `PinakesController.fetchEpisodes`). After
+`MAX_UNPRODUCTIVE_EPISODE_LOADS` pages in a row that add no episode the list waits for Load more, and a page that
+fails offers Try again. "Filter episodes" (`FilterPostsBar` with its `label`) searches the titles (`q`) once typing
+has settled for `EPISODES_FILTER_DEBOUNCE_MS`, starting the list from its first page. A row plays in place in the
+app's own audio player and its title opens the episode's own page; an episode's own tags show at the end of its row,
+the rows of a page read as one `by_ids` batch. When the show's feed lists older episodes than Pinakes keeps
+(`truncated`), the list ends with a row that opens the show on its own service (`getOlderEpisodesLink`: Apple Podcasts
+or Spotify first, the card's own link before its Also on, never a match by metadata).
 
 ## Quick Checklist
 
