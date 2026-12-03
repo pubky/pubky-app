@@ -186,6 +186,23 @@ describe('SearchFeedFilters', () => {
     expect(screen.queryByTestId('filter-sort-radiogroup')).not.toBeInTheDocument();
   });
 
+  it('treats filters alone as no search without Pinakes: every reach and the post sort, as the page without one', () => {
+    pinakes.configured = false;
+    mocks.homeState.content = 'all';
+    mocks.searchParams = new URLSearchParams('by=hkdrfoddu3rmeucj1mazu4aeg11nxj7uaxybnmots5o9s5hd3t6y');
+    render(<SearchFeedFilters variant="sidebar" />);
+
+    const radios = within(screen.getByRole('radiogroup', { name: 'Reach' })).getAllByRole('radio');
+    expect(radios.map((radio) => radio.getAttribute('aria-label'))).toEqual([
+      'All',
+      'My network',
+      'Following',
+      'Friends',
+    ]);
+    expect(screen.getByTestId('filter-sort-radiogroup')).toBeInTheDocument();
+    expect(screen.queryByTestId('search-resource-filters')).not.toBeInTheDocument();
+  });
+
   it('shows no External resources filters for posts', () => {
     render(<SearchFeedFilters variant="sidebar" />);
     expect(screen.queryByTestId('search-resource-filters')).not.toBeInTheDocument();
