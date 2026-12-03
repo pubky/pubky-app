@@ -423,7 +423,7 @@ notifications      — Notification records
 ```
 post_details       — Post content, kind, attachments, timestamps
 post_counts        — Reply/repost/tag counts, plus `collections` (how many collections curate the post; bumped locally when the viewer's own collections change)
-post_relationships — Author, parent, repost relationships
+post_relationships — Author, parent, repost relationships (`replied` names a parent post only: the app writes `null` for an external resource parent, as Nexus serves it; `reposted` holds the post's `embed`: a post, or an http(s) link; `embedded` is the web link Nexus serves for a post's `embed`, normalized, and a web `embed` in `reposted` is read the same way, never as a repost; an edit that changes a note's web embed writes it to `embedded` and clears a web link from `reposted`)
 post_tags          — Tag collections per post
 post_ttl           — Cache staleness (id, lastUpdatedAt)
 ```
@@ -459,6 +459,137 @@ where the copies can be found (ADR-0014, ADR-0020):
 | Tag    | `/pub/social/v1/tags/{hash}.json`; the hash covers the target and the stored label. Target: the post reference `buildUri(author, 'post', id)` or the profile URL `buildUri(user, 'user')`, never the bare key | `TagNormalizer.from` → `buildTag`; the stored label is trimmed and ASCII-lowercased (`canonicalizeTagLabel`, also the fold hashtags and the composer use) | The viewer's file is resolved, never rebuilt: the local `TagMutation.uri`, else Nexus `tag_uri`, both through `TagNormalizer.toOwnTagUri` and the session `canWrite` preflight, then one DELETE (#2832). No `deletionPaths`: the 0.x copy has a different id | Nexus (tags are public and indexed)                                                                                                                                                                                                                                                                    |
 | Follow | `/pub/social/v1/follows/{followee}.json`                                                                                                                                                                      | `FollowNormalizer.to` → `buildFollow`                                                                                                                     | `FollowNormalizer.toDeleteUrls` → `deletionPaths({ kind: 'follow' })`: the 0.x copy first, then the v1 one, each through `deleteIdempotent` (a 404 is an already absent copy)                                                                                | Nexus; `UserApplication.ensureModerationFollow` probes `exists(buildUri(follower, 'follow', bot))` on the v1 path only (`privacy.moderationBot` in settings is the idempotency guard)                                                                                                                  |
 | Mute   | `/priv/social/v1/mutes/{mutee}.json`, **private**: only the owner's session reads it, no indexer sees it                                                                                                      | `MuteNormalizer.to` → `buildMute`                                                                                                                         | `MuteNormalizer.toDeleteUrls` → `deletionPaths({ kind: 'mute' })`: the 0.x copy first, then the v1 one, each through `deleteIdempotent`                                                                                                                      | `MuteApplication.fetchMutedUsers` LISTs `/priv/social/v1/mutes/` only (`parseUri(url).kind === 'mute'`, no union with the 0.x directory); another session's changes arrive by the `MuteListSyncCoordinator` poll (start, visible, `online`, every 30 s), never a session-bound event stream (ADR-0014) |
+
+**External resources (web links).** A social v1 Tag `uri`, Bookmark target and CollectionItem `uri` may be any scheme,
+so an external resource card writes them against the link, without a local row (no Dexie table holds web links).
+The link is the one `getResourceTarget` picks, the same whether a Pinakes answered or not: the link as the user
+had it (a post's link, a pasted link), folded the way every writer stores it and without the query parameters
+Pinakes drops as tracking; for an item without one (a search row of an identifier, its page), the identifier's page
+as Pinakes publishes it; for an identifier with no page (`mbid:`, `imdb:`, barcodes, podcast keys), a web link of
+the card (its own, the first one people wrote, its `open_in` page). The tracking parameters and the pages are
+Pinakes' published lists (`data/spellings.json` in pubky/pinakes), built into the app as
+`src/libs/post/linkRules.data.json`: regenerate it with `node scripts/pinakes-link-rules.mjs <commit>
+<spelling_rules>` when Pinakes publishes a new version. The composer drops those parameters from a link once it is
+pasted or a space ends it, as one undoable edit, and from a prefilled text (share target, "Post about this");
+"Add Post" drops them from the link it adds. An article's body is posted as written. The link the composer offers
+as a new post's `embed` is the first link of its text that is an external web link or a URI of a scheme that names a
+resource (`getComposerEmbedUrl`: Pinakes' identifier schemes, `isIdentifierPageScheme`, and `OFFERED_URI_SCHEMES`
+such as `geo:`, `urn:`, `magnet:`, `spotify:`); any other `word:text` token (`todo:fix`) is prose, never offered and
+never in the way of a later link, while a stored `embed` of any safe scheme still shows its card (`getUriEmbedUrl`).
+Nexus keeps every spelling of a link apart, so the card's `uri`, the link as written and the card's `refs` and
+`aliases` (at most 5) are read along and shown as one; new writes go to the picked link, and a removal (tag,
+bookmark, collection item) goes to every spelling holding it. Two spellings Nexus does keep as one resource (the
+link with a fragment and its fold, a host in another case: the same resource id) are counted once
+(`mergeResourceCounts`), and their replies read once. A spelling's counts read that fails answers as none, the link's
+own too (`useResourceCounts`): the resource page settles on what the other spellings count, or on none.
+
+- Tag: `TagController.commitCreateResource` / `commitDeleteResource` → `buildTag(viewer, link, label)` →
+  `putBlob`, or one DELETE of the viewer's own Nexus `tag_uri` (else the built file, whose id hashes link and
+  label). Read once the card is first on screen: the links read around the same moment go in one optional
+  `POST /v1/stream/resources/by_ids` (100 per request; Nexus must apply its `limit_tags` / `limit_taggers` query
+  as on by-uri), which the client probes for once per page load; else, or when a batch fails,
+  `GET /v1/resource/by-uri` per link, six at a time; both time out after 10 s (`NexusResourceService`, a 404 or a
+  skipped link is "nobody tagged it"). A feed card reads the other spellings only in a `by_ids` batch, the
+  resource page on any Nexus. An accepted write is applied to that shared Nexus answer, since Nexus indexes it
+  with a delay, and every card of the link follows that answer (`subscribeResourceTags`). The card that wrote reads
+  the link again 5 s and 15 s after the write; this, the re-reads of a card Pinakes has not read yet and the retry
+  of a reply page read across a restored session are the scheduled reads ADR-0031 allows in these hooks.
+- Bookmark: `BookmarkController.commitCreateResource` / `commitDeleteResource` → `buildBookmark(viewer, link)`;
+  the viewer's state comes from one listing of their bookmarks per page load (`useResourceBookmarks`), read the
+  first time a card's save picker opens and again after a bookmark changes (closed, the Save button shows the
+  collections only). The bookmarks table and feed stay post-only (ADR-0028; `BookmarkNormalizer.fromListing` skips
+  web targets): the Bookmarks page lists the bookmarked links from that listing, and the sidebar's count adds them
+  to the posts once both are read (`useBookmarksCollectionSummary`). A bookmarked Pubky object that is no post (a
+  pubky.app file saved from its page, a profile, another app's object) is listed with the links
+  (`isResourceItemUri`), as a collection lists such an item (`CollectionItems` → `CollectionResourceItems`): only a
+  post, in any spelling, is left to the posts.
+- Collection item: `PostController.commitUpdateCollectionResource`, the same edit as a post item. A collection
+  holds web links and Pubky objects only: a canonical link of another scheme (`isbn:`) gives way to the first
+  spelling that is a web link (`CollectionPostContent.pickItemUri`), for an item added to a collection and for
+  "New collection" alike.
+- Reply: `PostController.commitCreate({ parentUri })` → the post's `parent` is the resource's URI as written,
+  checked by `PostValidators.validateExternalParentUri` (a web link or `isbn:`/`doi:`/`osm:`/`geo:`/`urn:`), never
+  with `parentPostId`. The footer's Reply button uses the same rule (`isExternalParentUri`,
+  `src/libs/post/externalParent.ts`) and is disabled otherwise. Locally `replied` stays `null`; like Nexus, it is
+  listed only in `author_replies` and counted as a reply (no timeline, author stream or post thread).
+
+**Resource surfaces load on demand.** The code that draws a resource is split from the app's first load with
+`next/dynamic`, each split behind the skeleton that already holds its place, so a post without a link and an app
+without Pinakes never fetch it. `GenericResourcePreview` keeps its box and, with Pinakes unset, renders the link's plain
+`GenericPreview` itself; the card and its footer (`ResourcePreview`) load only with Pinakes configured. A file link's
+card (`GenericFilePreview`: `ImageFilePreview`, `MediaPreview`) loads for a file link only, with or without Pinakes:
+`GenericResourcePreview` tells a link straight to an image, video or audio file by its extension (`isDirectMediaFile`)
+and renders `GenericPreview` for it, so it loads one split and never the card's. What a split's place needs stays in
+the first load: the card's skeleton (`ResourceCardSkeleton`, with the frame's header it draws) and the card's link
+helpers (`ResourceCard.utils`, `src/libs/post/linkRules.ts` and its data, which the composer reads too). A unit
+test that renders through a split mocks `next/dynamic` with `nextDynamicMock` (`src/test-utils/next-dynamic.tsx`), which
+loads every split before the file's first test.
+
+**Card images.** A Pinakes card's images, a link preview's and the visual timeline's YouTube thumbnails never load
+from their host in the viewer's browser: every one goes through the app's `/api/image` (`getResourceImageUrl`,
+`getCardPreviewImageUrl`, `getLinkImageUrl`, `getYouTubeThumbnailUrl`), as site icons go through `/api/favicon`.
+`?uri=<card link>&src=<image>` reads that card from the app's Pinakes (`GET /v1/resources/by-uri`, read-only, never
+`POST /v1/resolve`) and reads the image only when the card is settled (anything but `pending`: a `missing` card keeps
+showing its last image, dimmed) and carries it: its own `image`, a latest episode's art (`episodes`), a settled group
+member's `image` (`GET /v1/groups/{id}`, the image it may borrow). With `&og=1` a settled card with no image of its own shows
+its own web link's preview image (`getCardPreviewLink`), so a card never names a page by itself. `?link=<link>&src=`
+is for a link with no card (`ResourceLinkCard`, `GenericPreview`): it serves only that page's `og:image`, the page
+`/api/og-metadata` reads anyway. `?youtube=<video id>&variant=hq720|mqdefault` reads only
+`https://i.ytimg.com/vi/<id>/<variant>.jpg`. Anything else is a 404 with no image read; Pinakes unset or not knowing
+the card is a 404, a page or image host failing for now a 502. Images are JPEG, PNG, WebP or GIF by their bytes, at
+most 4 MB, read within 8 s over at most three redirects, each hop address-checked (`fetchGuardedImage`, shared with
+the icon route), an `https` image never followed to `http`; cards are kept five minutes (thirty seconds while unknown
+or pending, read once more before a 404 for an image they lacked), link previews an hour, images a day, all in bounded
+caches (`BoundedReadCache`) that keep a value until a new one replaces it. Pinakes reads and page reads each come
+from a budget of their own, part of the Pinakes one kept for cards already known; after Pinakes answers 429 or 5xx (for
+its `Retry-After`, else 30 s) it is not asked for a while, and a read not made now answers from the card or group
+known before, expired or not, else 503. A link Pinakes refuses is a card it does not know; none of these
+answers is reported. Images and pages are read at most 16 at once and 2 per site (`getFaviconSite`, every redirect
+hop of an image for its own site; a page's redirects take none, its budget bounds them); `?link=` leaves part of the
+page budget to cards' own links, a page not read now answers with its preview known before, and YouTube thumbnails
+have a budget and a cache of their own. The budgets are per server instance and there is no limit per client here (a
+forwarded address can be spoofed): a deployment limits `/api/image` per client at its edge, keyed by the address its
+own proxy trusts. A card asks a failed route image once more, then shows its next image or its type tile, never the
+image's own address. A card image that is a YouTube thumbnail (`getYouTubeThumbnailVideoId`; Pinakes names
+`hqdefault`, which has bars above and below the video) shows the video's 16:9 `hq720`, else `mqdefault`, from
+`?youtube=`, and the image as the card names it only when neither loads; a song's, album's or playlist's cover then
+shows the thumbnail's middle square, where a label upload's cover sits.
+A link straight to an image file (`GenericPreview`), and a link with no card whose preview says it is one, loads
+nothing from its host on render: when Pinakes has read it,
+its card is an image's whose image is the file, served by `?uri=<link>&src=`
+as any card's; with no card (Pinakes unset, or no image card for the link), a card whose image is not the file
+(`isFileImage`: neither the link nor the card's own link, folded; a page's preview image is never shown as the file),
+or an image the route cannot serve, it
+shows as a finished link card (its name and site) with Show in its header: the press loads the image inside the card
+from its own address, with no referrer, and the same pill closes it (`ImageFileLinkCard`); a pressed image that fails
+to load gives the card back and tells a screen reader ("Image could not be loaded"). A link straight to a video or
+audio file shows a card from the app's origin (its kind, site and file name) with
+Play in its header; the press loads the file's player inside the card, started by it, and the same pill closes it.
+What remains, route by route: `/api/image` reads any public raster image that a real, settled card or a real page's
+preview names (anyone can have Pinakes read a page of theirs), within those caps; with `?youtube=` only `i.ytimg.com`
+thumbnails.
+
+**Service names and icons.** Wherever a service is named from a host (a card's site link in its header, a row or
+icon of another service), its name is `getServiceName(site, host)` (`src/libs/favicon/favicon.ts`): the `site` Pinakes
+sends for it, else the host without a leading `www.`; the app keeps no name of its own for a host there (a credit's
+subject keeps its wording, `getCreditSubjectLabel`). Its icon is the
+host's (`ResourceSourceIcon`), from `/api/favicon?host=<host>`: the server reads `https://<host>/favicon.ico`, or the
+address listed for the site (`FAVICON_OVERRIDES`), and for a host with no icon there the start of its front page
+(`getFaviconPage`, at most `FAVICON_PAGE_MAX_BYTES`, 64 KB) and the icon that page names (`<link rel="icon">`, then
+`apple-touch-icon`; `getPageIconLinks`, two tried at most), as a browser finds it. The Movie Database answers a
+server's `/favicon.ico` with its bot check (a 403 page) and serves the icon that page names. The page and the icon it
+names are read through the icon's own guards (address checks on every hop, the same site and `https` only, raster
+bytes only, the size cap) inside the read's one 5 s and its one count of requests: a host not asked before costs its
+site at most `FAVICON_MAX_REQUESTS` (6) requests, every redirect counted (up to four for the icon's address, the rest
+for the page and the icons it names, one redirect each at most). A site is asked by at most `FAVICON_READS_PER_SITE`
+(2) reads at once, whatever hosts of it are named (a shared hosting domain's tenants count as one site there); a host
+past that waits up to 2 s, then gets 503, never kept. The answer is kept as any icon's: a day, a host with none an
+hour.
+
+A card whose site refused Pinakes' read never reads its link's own preview (that page is a sign-in wall, its
+image the site's logo), shows no description (Pinakes' "Blocked by the site."), and the resource page's Details say
+so in one plain line ("instagram.com didn't share this post's details.", `getBlockedNote`) in place of a `blocked`
+row.
 
 ## Quick Checklist
 
