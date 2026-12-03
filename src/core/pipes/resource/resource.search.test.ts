@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RESOURCE_KINDS } from '@/config/pinakes';
 import type { Pubky } from '@/models/models.types';
 import {
   buildResourceSearchParams,
@@ -6,11 +7,14 @@ import {
   getRelatedResourceTags,
   getResourceCategoryLabel,
   getResourceEventRange,
+  getResourceFeedTypeOptions,
   getResourceKindOf,
   getResourceKindsTypes,
   getResourceSearchRowUri,
   getResourceServices,
+  getResourceServicesQuery,
   getResourceSubKinds,
+  getResourceTypesLabel,
   hasCredentialLink,
   isNexusRepresentable,
   isResolvableLink,
@@ -18,7 +22,9 @@ import {
   parseResourceIdentifier,
   parseResourceIngredient,
   RESOURCE_SEARCH_MAX_EXCLUDED_TYPES,
+  RESOURCE_SEARCH_MAX_TYPES,
   rollUpResourceKinds,
+  toResourceFeedTypesValue,
   toResourceSearchReach,
   toResourceSearchSort,
   type TResourceQuery,
@@ -319,6 +325,43 @@ describe('the rest of the query', () => {
       'activity',
       'activity',
     ]);
+  });
+});
+
+describe('the types a custom resources feed lists', () => {
+  it('offers each kind of the search, then its sub-kinds, each value once and as the feed stores it', () => {
+    const options = getResourceFeedTypeOptions();
+    expect(options.slice(0, 5)).toEqual([
+      {
+        value: 'MusicGroup,MusicPlaylist,MusicRecording',
+        label: 'Music',
+        kind: 'Music',
+        kindId: 'music',
+        isSubKind: false,
+      },
+      { value: 'MusicRecording', label: 'Songs', kind: 'Music', kindId: 'music', isSubKind: true },
+      { value: 'MusicAlbum', label: 'Albums', kind: 'Music', kindId: 'music', isSubKind: true },
+      { value: 'MusicGroup', label: 'Artists', kind: 'Music', kindId: 'music', isSubKind: true },
+      { value: 'MusicPlaylist', label: 'Playlists', kind: 'Music', kindId: 'music', isSubKind: true },
+    ]);
+    expect(options.filter((option) => !option.isSubKind).map((option) => option.label)).toEqual(
+      RESOURCE_KINDS.map((kind) => kind.label),
+    );
+    expect(new Set(options.map((option) => option.value)).size).toBe(options.length);
+    for (const { value } of options) {
+      const types = value.split(',');
+      expect(types.length).toBeLessThanOrEqual(RESOURCE_SEARCH_MAX_TYPES);
+      expect(toResourceFeedTypesValue(types)).toBe(value);
+      for (const type of types) expect(isResourceTypeName(type), type).toBe(true);
+    }
+  });
+
+  it('reads the types of a feed as the kind they make up, else as each type', () => {
+    expect(getResourceTypesLabel(['MusicRecording', 'MusicGroup', 'MusicPlaylist'])).toBe('Music');
+    expect(getResourceTypesLabel(['Restaurant'])).toBe('Restaurants');
+    expect(getResourceTypesLabel(['MusicAlbum', 'MusicRecording'])).toBe('Albums, Songs');
+    expect(getResourceTypesLabel(['FoodEstablishment'])).toBe('Food establishment');
+    expect(toResourceFeedTypesValue(['Restaurant', 'BarOrPub', 'Restaurant'])).toBe('BarOrPub,Restaurant');
   });
 });
 
@@ -688,6 +731,18 @@ describe('getResourceServices', () => {
     expect(getResourceServices([{ host: 'netflix.com', site: '', count: 3 }], ['www.netflix.com'])).toEqual([
       { name: 'netflix.com', hosts: ['netflix.com', 'www.netflix.com'], count: 3 },
     ]);
+  });
+});
+
+describe('getResourceServicesQuery', () => {
+  it('searches the links on the services, counted per host, for no viewer', () => {
+    const params = buildResourceSearchParams(getResourceServicesQuery(['open.spotify.com', 'www.deezer.com']), {
+      limit: 1,
+      facets: true,
+    });
+    expect(params).toMatchObject({ host: 'open.spotify.com,www.deezer.com', facet: 'type,tags,host' });
+    expect(params).not.toHaveProperty('viewer');
+    expect(params).not.toHaveProperty('reach');
   });
 });
 
