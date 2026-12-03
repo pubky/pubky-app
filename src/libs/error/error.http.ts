@@ -237,6 +237,35 @@ function findAppError(error: unknown): AppError | null {
 }
 
 /**
+ * Strips any query string and fragment from a URL so error logs and telemetry
+ * do not retain query parameters (which can carry user data). Never throws,
+ * including for relative URLs and malformed strings.
+ */
+function stripUrlQueryAndFragment(url: string): string {
+  const separatorIndex = url.search(/[?#]/);
+  return separatorIndex === -1 ? url : url.slice(0, separatorIndex);
+}
+
+/**
+ * Replaces occurrences of the request URL in a fetch rejection message
+ * (for example undici's `Failed to parse URL from <url>`) with the stripped URL.
+ */
+function sanitizeFetchErrorMessage(message: string, url: string, safeUrl: string): string {
+  if (safeUrl === url) return message;
+
+  let sanitized = message.replaceAll(url, safeUrl);
+  const fragmentIndex = url.indexOf('#');
+  if (fragmentIndex !== -1) {
+    const urlWithoutFragment = url.slice(0, fragmentIndex);
+    if (urlWithoutFragment !== safeUrl) {
+      sanitized = sanitized.replaceAll(urlWithoutFragment, safeUrl);
+    }
+  }
+
+  return sanitized;
+}
+
+/**
  * Wraps fetch() to convert network-level errors into AppError.
  * Use this instead of raw fetch() in service layers to ensure
  * all errors are properly typed for retry logic and error handling.
@@ -269,6 +298,8 @@ export async function safeFetch(
     const appError = findAppError(error);
     if (appError) throw appError;
 
+    const safeUrl = stripUrlQueryAndFragment(url);
+
     // Aborted requests. `signalAborted` records whether the caller's own AbortSignal fired
     // (deliberate cancellation) as opposed to a browser-driven abort with no signal; the
     // `aborted-requests` Sentry drop rule keys on it.
@@ -276,19 +307,20 @@ export async function safeFetch(
       throw Err.timeout(TimeoutErrorCode.REQUEST_ABORTED, 'Request was aborted', {
         service,
         operation,
-        context: { url, signalAborted: options.signal?.aborted === true },
+        context: { url: safeUrl, signalAborted: options.signal?.aborted === true },
         cause: error,
       });
     }
 
     // Network failures - try to determine specific type
     const errorCode = detectNetworkErrorCode(error);
-    const message = error instanceof Error ? error.message : 'Network request failed';
+    const rawMessage = error instanceof Error ? error.message : 'Network request failed';
+    const message = sanitizeFetchErrorMessage(rawMessage, url, safeUrl);
 
     throw Err.network(errorCode, message, {
       service,
       operation,
-      context: { url, offline: typeof navigator !== 'undefined' ? !navigator.onLine : undefined },
+      context: { url: safeUrl, offline: typeof navigator !== 'undefined' ? !navigator.onLine : undefined },
       cause: error,
     });
   }
