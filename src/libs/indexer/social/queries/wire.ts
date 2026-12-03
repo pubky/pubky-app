@@ -1,6 +1,6 @@
 import { buildTag, buildUri } from 'pubky-social-specs';
 import { canonicalUri, socialV1Tree } from '../social.domain';
-import type { PostData, UserData } from '../social.types';
+import type { PostData, SocialTarget, UserData } from '../social.types';
 import type { SocialPost, SocialView, TagGroup } from '../social.view';
 import { limitOf, skipOf, UNBOUNDED } from './params';
 import type {
@@ -25,6 +25,14 @@ export function parsePostKey(key: string): { author: string; postId: string } | 
 }
 
 export const postUri = (author: string, postId: string): string => buildUri(author, 'post', postId);
+
+/** A post's URI in the tree its author is read through, as the central index answers it. */
+export const postUriIn = (view: SocialView, author: string, postId: string): string =>
+  (view.treeOf(author) ?? socialV1Tree).postUri(author, postId);
+
+/** A reference as the central index answers it: a post spelled in its author's tree, anything else canonical. */
+const referenceIn = (view: SocialView, target: SocialTarget): string =>
+  target.kind === 'post' ? postUriIn(view, target.author, target.postId) : canonicalUri(target);
 export const userUri = (user: string): string => buildUri(user, 'user');
 
 /** A post's `content` as stored: an article or a collection keeps its JSON envelope, which the view unpacked. */
@@ -44,14 +52,14 @@ function storedContent(data: PostData): string {
   return data.content;
 }
 
-export function postDetailsJson(post: SocialPost): PostDetailsJson {
+export function postDetailsJson(view: SocialView, post: SocialPost): PostDetailsJson {
   return {
     content: storedContent(post.data),
     id: post.postId,
     indexed_at: post.createdAtMs,
     author: post.author,
     kind: post.data.kind,
-    uri: postUri(post.author, post.postId),
+    uri: postUriIn(view, post.author, post.postId),
     attachments: post.data.attachments.map(({ uri }) => uri),
     lock: post.data.lock,
     deleted: false,
@@ -130,12 +138,12 @@ export function postViewJson(
 ): PostViewJson {
   const { author, postId, data } = post;
   return {
-    details: postDetailsJson(post),
+    details: postDetailsJson(view, post),
     counts: postCountsJson(view, author, postId),
     tags: tagDetailsJson(view.tagsOnPost(author, postId), postUri(author, postId), viewer, tagPage),
     relationships: {
-      replied: data.parent === null ? null : canonicalUri(data.parent),
-      reposted: data.embed === null ? null : canonicalUri(data.embed),
+      replied: data.parent === null ? null : referenceIn(view, data.parent),
+      reposted: data.embed === null ? null : referenceIn(view, data.embed),
       mentioned: [...data.mentions],
     },
   };

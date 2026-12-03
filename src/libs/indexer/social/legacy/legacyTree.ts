@@ -276,6 +276,7 @@ export const legacySocialTree: SocialTree = Object.freeze({
   activityPaths: Object.freeze([POSTS_PREFIX, TAGS_PREFIX, FILES_PREFIX]),
   profilePath: PROFILE_PATH,
   postPath: (postId: string) => `${POSTS_PREFIX}${postId}`,
+  postUri: (author: string, postId: string) => `pubky://${author}${POSTS_PREFIX}${postId}`,
   postsPrefix: POSTS_PREFIX,
   owns: (path: string) => path.startsWith(LEGACY_ROOT),
   followeeOf,

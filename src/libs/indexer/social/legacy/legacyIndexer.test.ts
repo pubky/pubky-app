@@ -142,6 +142,22 @@ describe('createSocialIndexer with the older tree', () => {
     expect(await epochOf(CLEO)).toBe('v1');
   });
 
+  it('spells each post where its author keeps it, as the central index does, and every reference to it alike', async () => {
+    const { indexerOf, posts } = world();
+    const indexer = indexerOf(true);
+    indexer.start(ALICE);
+    await indexer.whenSynced();
+    const viewOf = async (author: string, id: string) =>
+      (await indexer.request({ url: `/v1/post/${author}/${id}`, method: 'GET' })).json as {
+        details: { uri: string };
+        relationships: { replied: string | null };
+      };
+
+    expect((await viewOf(BRAN, posts.b1.id)).details.uri).toBe(legacyPostUri(BRAN, posts.b1.id));
+    expect((await viewOf(ALICE, posts.reply.id)).relationships.replied).toBe(legacyPostUri(BRAN, posts.b1.id));
+    expect((await viewOf(CLEO, posts.c0.id)).details.uri).toBe(buildUri(CLEO, 'post', posts.c0.id));
+  });
+
   it('resolves references across trees to the same post', async () => {
     const { time, indexerOf, posts } = world();
     const indexer = indexerOf(true);

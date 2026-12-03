@@ -109,6 +109,8 @@ export interface SocialTree {
   profilePath: string;
   /** The path prefix of every version of one post. */
   postPath(postId: string): string;
+  /** The URI of a post an author keeps in this tree, as the central index spells it. */
+  postUri(author: string, postId: string): string;
   /** The path prefix of every post: no other path names one. */
   postsPrefix: string;
   /** Whether the path lies in the tree. */

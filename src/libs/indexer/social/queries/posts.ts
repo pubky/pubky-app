@@ -86,7 +86,7 @@ export function postView(view: SocialView, params: PostViewParams): Answer<PostV
 
 /** The post's own fields, as its author wrote them. */
 export function postDetails(view: SocialView, { author_id, post_id }: PostRef): Answer<PostDetailsJson> {
-  return exact(postDetailsJson(postOrNotFound(view, 'post/details', author_id, post_id)));
+  return exact(postDetailsJson(view, postOrNotFound(view, 'post/details', author_id, post_id)));
 }
 
 export function postTags(view: SocialView, params: PostTagsParams): Answer<TagDetailsJson[]> {

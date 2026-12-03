@@ -3,7 +3,7 @@ import { scopeMergeNote } from './loaded';
 import { compareText, limitOf, page, skipOf } from './params';
 import { UnavailableQueryError } from './queries.errors';
 import { type Answer, noteOf, type NotificationJson, type QueryContext, scoped } from './queries.types';
-import { postUri } from './wire';
+import { postUriIn } from './wire';
 
 export interface NotificationsParams {
   user_id: string;
@@ -47,7 +47,7 @@ function notificationsOf(view: SocialView, seed: string): NotificationJson[] {
     if (follower !== seed) found.push(followOf(view, seed, follower));
   }
   for (const own of view.postsBy(seed)) {
-    const ownUri = postUri(seed, own.postId);
+    const ownUri = postUriIn(view, seed, own.postId);
     for (const reply of view.repliesTo(seed, own.postId)) {
       if (reply.author === seed) continue;
       found.push({
@@ -56,7 +56,7 @@ function notificationsOf(view: SocialView, seed: string): NotificationJson[] {
           type: 'reply',
           replied_by: reply.author,
           parent_post_uri: ownUri,
-          reply_uri: postUri(reply.author, reply.postId),
+          reply_uri: postUriIn(view, reply.author, reply.postId),
           post_kind: own.data.kind,
         },
       });
@@ -69,7 +69,7 @@ function notificationsOf(view: SocialView, seed: string): NotificationJson[] {
           type: 'repost',
           reposted_by: repost.author,
           embed_uri: ownUri,
-          repost_uri: postUri(repost.author, repost.postId),
+          repost_uri: postUriIn(view, repost.author, repost.postId),
           post_kind: own.data.kind,
         },
       });
@@ -87,7 +87,7 @@ function notificationsOf(view: SocialView, seed: string): NotificationJson[] {
         type: 'tag_post' as const,
         tagged_by: tagger,
         tag_label: label,
-        post_uri: postUri(seed, own.postId),
+        post_uri: postUriIn(view, seed, own.postId),
         post_kind: own.data.kind,
       };
       found.push({ timestamp: atMs ?? UNDATED, body });
@@ -100,7 +100,7 @@ function notificationsOf(view: SocialView, seed: string): NotificationJson[] {
       body: {
         type: 'mention',
         mentioned_by: mention.author,
-        post_uri: postUri(mention.author, mention.postId),
+        post_uri: postUriIn(view, mention.author, mention.postId),
         post_kind: mention.data.kind,
       },
     });
