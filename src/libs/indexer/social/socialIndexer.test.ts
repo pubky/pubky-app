@@ -433,6 +433,17 @@ describe('createSocialIndexer', () => {
     expect(answering.indexOf(true)).toBeGreaterThan(answering.indexOf(false));
   });
 
+  it('answers when the excluded users are set before it starts', async () => {
+    const { indexerOf } = socialWorld();
+    const indexer = indexerOf();
+    indexer.setExcluded([CLEO]);
+    indexer.start(ALICE);
+    await indexer.whenSynced();
+
+    const answer = await indexer.request({ url: FOLLOWING, method: 'GET' });
+    expect(answer.status).toBe(200);
+  });
+
   it('serves an author outside the scope once ensured, still outside the scope', async () => {
     const { fixture, indexerOf } = socialWorld({ hops: 1 });
     const indexer = indexerOf();

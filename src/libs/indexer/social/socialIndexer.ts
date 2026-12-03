@@ -454,7 +454,8 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   /** Whether posts or tags changed since the last rebuild. */
   let pendingActivity = false;
   let excluded: ReadonlySet<string> = new Set(params.options?.crawler?.excluded ?? []);
-  let rebuilding: Promise<void> | null = null;
+  /** Whether a run of rebuilds is under way; set before it starts, as one with nothing to build ends before it returns. */
+  let rebuilding = false;
   let again = false;
   /** Rebuilds started so far, and the callers waiting for the one numbered `after` or a later one to end. */
   let builds = 0;
@@ -805,7 +806,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
         endBuild(number);
       }
     } while (again);
-    rebuilding = null;
+    rebuilding = false;
     // Stopped: nothing more will be built for whoever still waits.
     endBuild(Number.POSITIVE_INFINITY);
   }
@@ -819,8 +820,11 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const built = new Promise<void>((resolve) => {
       waiting.push({ after: builds + 1, resolve });
     });
-    if (rebuilding !== null) again = true;
-    else rebuilding = runRebuilds();
+    if (rebuilding) again = true;
+    else {
+      rebuilding = true;
+      void runRebuilds();
+    }
     return built;
   }
 
