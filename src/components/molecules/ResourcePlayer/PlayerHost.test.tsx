@@ -1,6 +1,7 @@
 import { StrictMode, useInsertionEffect } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PostPreviewNavigableProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { getPlayableEpisodes } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceEpisodes } from '@/molecules/ResourceCard/ResourceEpisodes';
 import musicFixture from '@/services/pinakes/fixtures/by-uri.music-recording.json';
@@ -590,6 +591,47 @@ describe('PlayerHost', () => {
       expect(playing).toHaveLength(1);
       // The host lays the playing one over that row.
       expect(slotOf(playing[0])).toHaveAttribute('aria-owns', audio.closest('[data-testid="hosted-player"]')!.id);
+    });
+
+    it('keeps one played in a post being written in its row: never the host’s, gone with its dialog', () => {
+      const { rerender } = render(
+        <PlayerHost>
+          <PostPreviewNavigableProvider navigable={false}>
+            <Episodes key="draft" testId="draft" />
+          </PostPreviewNavigableProvider>
+        </PlayerHost>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: `Play ${EPISODE.name}` }));
+      const [audio] = audios();
+      expect(screen.getByTestId('draft')).toContainElement(audio);
+      expect(audio.closest('[data-keep-playing]')).toBeNull();
+      fireEvent.play(audio);
+
+      // The dialog closes: nothing plays on, nothing docks.
+      rerender(<PlayerHost>{null}</PlayerHost>);
+      expect(audios()).toEqual([]);
+      expect(episodeDock()).toBeNull();
+    });
+
+    it('shows a draft’s row as its own while the same episode plays from the page behind it', () => {
+      render(
+        <PlayerHost>
+          <div data-hidden>
+            <Episodes key="feed" testId="feed" />
+          </div>
+          <PostPreviewNavigableProvider navigable={false}>
+            <Episodes key="draft" testId="draft" />
+          </PostPreviewNavigableProvider>
+        </PlayerHost>,
+      );
+      fireEvent.click(within(screen.getByTestId('feed')).getByRole('button', { name: `Play ${EPISODE.name}` }));
+      scroll();
+
+      // The page's player is in the dock; the draft keeps its Play and no slot of the host's.
+      expect(episodeDock()).not.toBeNull();
+      expect(within(screen.getByTestId('draft')).getByRole('button', { name: `Play ${EPISODE.name}` })).toBeVisible();
+      expect(within(screen.getByTestId('draft')).queryByTestId('player-dock-slot')).toBeNull();
     });
 
     it('stays in its card once paused there, and stops a service’s player when it starts', () => {
