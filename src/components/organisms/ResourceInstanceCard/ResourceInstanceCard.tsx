@@ -11,6 +11,7 @@ import {
   getResourceTarget,
 } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceSurfaceProvider } from '@/molecules/ResourceCard/ResourceSurfaceContext';
+import { ResourceModerationScope } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { ResourceActions } from '@/organisms/ResourceActions/ResourceActions';
 import { getEventDateLinks, getEventFeed, type TEventInstance } from '@/pipes/resource/resource.events';
 import { getResourceSearchRowUri } from '@/pipes/resource/resource.search';
@@ -33,7 +34,8 @@ interface ResourceInstanceCardProps {
  * calendar people tagged, unless the occurrence has a link of its own (a Meetup date's page): then the
  * card, its composer, copy and save act on that link alone, the calendar's links left out
  * (`getEventDateLinks`). The tags on the row's other links join its own, as on a feed's card (`card`);
- * its title opens the resource's page.
+ * its title opens the resource's page. Its media waits for the same tags, blurred when the moderator
+ * tagged it (`ResourceModerationScope`).
  */
 export function ResourceInstanceCard({ card, 'data-testid': testId }: ResourceInstanceCardProps) {
   const cardText = useTranslations('ResourceCard');
@@ -55,26 +57,28 @@ export function ResourceInstanceCard({ card, 'data-testid': testId }: ResourceIn
   return (
     <Container overrideDefaults ref={ref} className="@container/grid min-w-0" data-testid={testId}>
       <ResourceSurfaceProvider surface="card">
-        <ResourceCard
-          card={card}
-          href={written}
-          isOnScreen={isVisible}
-          actions={
-            <ResourceActions
-              uri={target.uri}
-              spellings={target.spellings}
-              postUri={getHttpUrl(written)}
-              // A date's row carries the calendar's count
-              collectionsCount={isOwnDate ? 0 : card.collections}
-              tagsLabel={getResourceTagsLabel(card, typeWords, cardText)}
-              linkUrl={getResourceLinks(card, written).linkUrl}
-              title={card.name}
-              // The row's other links' tags join its own, read with them, as on a feed's card
-              card={card}
-              isOnScreen={isVisible}
-            />
-          }
-        />
+        <ResourceModerationScope uri={target.uri} spellings={target.spellings} isOnScreen={isVisible}>
+          <ResourceCard
+            card={card}
+            href={written}
+            isOnScreen={isVisible}
+            actions={
+              <ResourceActions
+                uri={target.uri}
+                spellings={target.spellings}
+                postUri={getHttpUrl(written)}
+                // A date's row carries the calendar's count
+                collectionsCount={isOwnDate ? 0 : card.collections}
+                tagsLabel={getResourceTagsLabel(card, typeWords, cardText)}
+                linkUrl={getResourceLinks(card, written).linkUrl}
+                title={card.name}
+                // The row's other links' tags join its own, read with them, as on a feed's card
+                card={card}
+                isOnScreen={isVisible}
+              />
+            }
+          />
+        </ResourceModerationScope>
       </ResourceSurfaceProvider>
     </Container>
   );

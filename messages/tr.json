@@ -3809,5 +3809,9 @@
     "loadingMoreDates": "Daha fazla tarih yükleniyor",
     "showMoreDates": "Daha fazla tarih göster",
     "moreDatesCouldNotBeLoadedTryAgain": "Daha fazla tarih yüklenemedi. Tekrar deneyin."
+  },
+  "ResourceMediaBlurred": {
+    "contentModerated": "İçerik denetlendi.",
+    "showModeratedContent": "Denetlenen içeriği göster"
   }
 }
