@@ -24,6 +24,8 @@ interface CustomFeedFiltersProps {
 
 export function CustomFeedFilters({ variant }: CustomFeedFiltersProps) {
   const ui = useTranslations('CustomFeedFilters');
+  const kindText = useTranslations('ResourceKinds');
+  const typeWords = useTranslations('ResourceTypeWords');
   const customFeed = useCustomFeed();
   const reach: ReachFilterValue | undefined =
     customFeed?.reach === 'wot' && customFeed.domain_tags.length > 0

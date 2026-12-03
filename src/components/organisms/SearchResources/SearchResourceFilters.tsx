@@ -64,6 +64,12 @@ import type { SearchResourceFilters as Messages } from '../../../../messages/en-
 
 type TSearchResourceFiltersKey = keyof typeof Messages;
 
+/**
+ * Says a label of the tables below in the viewer's language: `useTranslations('SearchResourceFilters')`
+ * where the option is shown, `englishTranslations('SearchResourceFilters')` in a test.
+ */
+export type TSearchResourceFiltersTranslator = (key: TSearchResourceFiltersKey) => string;
+
 /** An option of the panel: its icon, and the `SearchResourceFilters` message that names it. */
 type TResourceFilterOption = { labelKey: TSearchResourceFiltersKey; icon: FilterListItem['icon'] };
 

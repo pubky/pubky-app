@@ -88,6 +88,12 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
   const layoutText = useTranslations('FilterLayout');
   const contentText = useTranslations('FilterContent');
   const tagInputText = useTranslations('TagInput');
+  const kindText = useTranslations('ResourceKinds');
+  const typeWords = useTranslations('ResourceTypeWords');
+  const filterText = useTranslations('SearchResourceFilters');
+  const kindFilterText = useTranslations('SearchResourceKindFilters');
+  // Every kind and sub-kind a feed of external resources can list.
+  const resourceTypeOptions = getResourceFeedTypeOptions({ kinds: kindText, typeWords });
   const { mode, children } = props;
   const { value: open, setValue: setOpen } = useControlledState<boolean>({
     value: props.open,
