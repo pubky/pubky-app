@@ -99,20 +99,23 @@ describe('createRequestGate', () => {
     expect(started).toEqual(['idle1', 'idle2', 'bg1', 'idle3']);
   });
 
-  it('starts no idle call while a background call runs, even with slots free', async () => {
+  it('starts idle calls while a background call runs only in the slots past two, so the crawl and a foreground call still start at once', async () => {
     const { ask, started, finish } = gated(6);
     void ask('a', 'background', 'bg1');
-    void ask('a', 'idle', 'idle1');
+    for (const name of ['idle1', 'idle2', 'idle3', 'idle4', 'idle5']) void ask('a', 'idle', name);
     await settle();
-    expect(started).toEqual(['bg1']);
+    // Two slots stay free for the crawl's next request and for a foreground call.
+    expect(started).toEqual(['bg1', 'idle1', 'idle2', 'idle3']);
 
-    // The crawl's next request takes the free slot at once.
     void ask('a', 'background', 'bg2');
+    void ask('a', 'foreground', 'fg1');
     await settle();
-    expect(started).toEqual(['bg1', 'bg2']);
-    await finish('bg1');
-    await finish('bg2');
-    expect(started).toEqual(['bg1', 'bg2', 'idle1']);
+    expect(started).toEqual(['bg1', 'idle1', 'idle2', 'idle3', 'bg2', 'fg1']);
+    // No idle call starts while one of them waits, and none past the two slots while they run.
+    await finish('idle1');
+    expect(started).toHaveLength(6);
+    for (const name of ['bg1', 'bg2', 'fg1']) await finish(name);
+    expect(started).toEqual(['bg1', 'idle1', 'idle2', 'idle3', 'bg2', 'fg1', 'idle4', 'idle5']);
   });
 
   it('runs one background call at a time with a limit of one', async () => {

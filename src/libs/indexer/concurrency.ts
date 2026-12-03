@@ -250,9 +250,9 @@ const PACE_CALM_MS = 60 * 1000;
 /**
  * Admits at most `limit` calls per key at once, in arrival order within a rank of a priority, foreground first. A
  * background call starts only while no foreground call is ready to, and an idle call only while no call of either
- * runs or waits: a crawl's next request follows its last one, and a slot an idle call took in between would hold it
- * up. Both leave one slot free when there are two or more, so a foreground call arriving while the others run starts
- * at once.
+ * waits, and while one runs only in the slots past the two kept for them: a crawl's next request follows its last
+ * one and finds a slot, and the fill is not held back for the whole of every periodic sync. Background and idle calls
+ * leave one slot free when there are two or more, so a foreground call arriving while the others run starts at once.
  *
  * A call rejected with `RateLimitedError` closes its key's route for every call of it, until the wait the server
  * named or else the route's gap, and from then on its calls start one per gap: a server's token bucket refills one
@@ -314,7 +314,7 @@ export function createRequestGate(limit: number, clock: GateClock = { now: Date.
           i += 1;
           continue;
         }
-        if (lane.active >= cap || (rank === 'idle' && lane.busy > 0)) {
+        if (lane.active >= cap || (rank === 'idle' && lane.busy > 0 && lane.active >= limit - 2)) {
           ready = true;
           break;
         }
