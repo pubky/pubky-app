@@ -9,9 +9,11 @@ import {
   getLanguageName,
   getLanguageTag,
   groupAlsoOn,
+  LARGEST_WIKIPEDIAS,
   matchAlsoOnLanguages,
+  orderAlsoOnLanguages,
   pickAlsoOn,
-  pickAlsoOnLanguage,
+  rankAlsoOnLanguages,
 } from './ResourceAlsoOn.utils';
 
 const wiki = (lang: string, site = `Wikipedia (${lang})`): TPinakesAlsoOn => ({
@@ -121,33 +123,81 @@ describe('groupAlsoOn', () => {
   });
 });
 
-describe('pickAlsoOnLanguage', () => {
+describe('orderAlsoOnLanguages', () => {
   const langs = ['ar', 'de', 'en', 'pt-br', 'zh'];
+  const first = (viewer: Parameters<typeof orderAlsoOnLanguages>[1], codes = langs) =>
+    orderAlsoOnLanguages(codes, viewer)[0];
 
   it('takes the viewer’s first preferred language the row has', () => {
-    expect(pickAlsoOnLanguage(langs, ['fi', 'de', 'en'])).toBe('de');
+    expect(first({ browser: ['fi', 'de', 'en'] })).toBe('de');
+    expect(first({ chosen: ['fi', 'zh', 'de'] })).toBe('zh');
   });
 
   it('matches a regional preference to its language', () => {
-    expect(pickAlsoOnLanguage(langs, ['de-CH'])).toBe('de');
-    expect(pickAlsoOnLanguage(langs, ['ZH-hans'])).toBe('zh');
-    expect(pickAlsoOnLanguage(['en', 'no'], ['nb-NO'])).toBe('no');
+    expect(first({ browser: ['de-CH'] })).toBe('de');
+    expect(first({ browser: ['ZH-hans'] })).toBe('zh');
+    expect(first({ browser: ['nb-NO'] }, ['en', 'no'])).toBe('no');
   });
 
   it('never takes a hyphenated edition, a language of its own, for a region', () => {
-    expect(pickAlsoOnLanguage(['en', 'zh-yue'], ['zh-TW'])).toBe('en');
-    expect(pickAlsoOnLanguage(['en', 'zh-yue'], ['yue-HK'])).toBe('zh-yue');
-    expect(pickAlsoOnLanguage(['pt-br', 'en'], ['pt'])).toBe('en');
+    expect(first({ browser: ['zh-TW'] }, ['en', 'zh-yue'])).toBe('en');
+    expect(first({ browser: ['yue-HK'] }, ['en', 'zh-yue'])).toBe('zh-yue');
+    expect(first({ browser: ['pt'] }, ['pt-br', 'en'])).toBe('en');
   });
 
   it('does not take Simple English for English', () => {
-    expect(pickAlsoOnLanguage(['ar', 'simple'], ['en-US', 'en'])).toBe('ar');
+    expect(first({ browser: ['en-US', 'en'] }, ['ar', 'simple'])).toBe('ar');
   });
 
-  it('falls back to English, then to the first edition', () => {
-    expect(pickAlsoOnLanguage(langs, ['fi'])).toBe('en');
-    expect(pickAlsoOnLanguage(langs, [])).toBe('en');
-    expect(pickAlsoOnLanguage(['ar', 'de'], ['fi'])).toBe('ar');
+  it('lists the setting’s languages, else the browser’s, else every language ranked', () => {
+    // The setting takes the place of the browser's languages while the row has one of them.
+    expect(orderAlsoOnLanguages(langs, { chosen: ['zh', 'ar'], browser: ['de'] })).toEqual(['zh', 'ar']);
+    // None of the setting's: the browser's.
+    expect(orderAlsoOnLanguages(langs, { chosen: ['fi'], browser: ['de-CH', 'en'] })).toEqual(['de', 'en']);
+    // None of either: every language, largest Wikipedia first.
+    expect(orderAlsoOnLanguages(langs, { chosen: ['fi'], browser: ['it'] })).toEqual(['en', 'de', 'zh', 'ar', 'pt-br']);
+    expect(orderAlsoOnLanguages(langs, { chosen: [], browser: [] })).toEqual(['en', 'de', 'zh', 'ar', 'pt-br']);
+    expect(orderAlsoOnLanguages(langs, { chosen: null })).toEqual(['en', 'de', 'zh', 'ar', 'pt-br']);
+  });
+});
+
+describe('rankAlsoOnLanguages', () => {
+  it('ranks the largest Wikipedias first, by their size', () => {
+    expect(rankAlsoOnLanguages(['ar', 'it', 'fr', 'de', 'ja'])).toEqual(['de', 'fr', 'it', 'ja', 'ar']);
+    expect(LARGEST_WIKIPEDIAS.slice(0, 5)).toEqual(['en', 'de', 'fr', 'sv', 'nl']);
+  });
+
+  it('ranks every other code after them, by code', () => {
+    expect(rankAlsoOnLanguages(['zu', 'ast', 'an', 'fr', 'gl'])).toEqual(['fr', 'an', 'ast', 'gl', 'zu']);
+  });
+
+  it('leaves out the editions mostly made by bots and Simple English', () => {
+    for (const lang of ['ceb', 'war', 'arz', 'zh-min-nan', 'simple']) expect(LARGEST_WIKIPEDIAS).not.toContain(lang);
+    expect(rankAlsoOnLanguages(['ceb', 'war', 'sv', 'arz'])).toEqual(['sv', 'arz', 'ceb', 'war']);
+  });
+
+  it('ranks codes in any case and keeps the codes as given', () => {
+    expect(rankAlsoOnLanguages(['AST', 'De', 'an'])).toEqual(['De', 'an', 'AST']);
+  });
+
+  it('does not change the list it is given', () => {
+    const langs = ['ar', 'de'];
+    rankAlsoOnLanguages(langs);
+    expect(langs).toEqual(['ar', 'de']);
+  });
+
+  it('on an English article, an English-only reader gets the largest other edition, never Asturian', () => {
+    // 24 Hours of Daytona on en.wikipedia.org: its other editions, by code, as Also on lists them.
+    const own = { site: 'Wikipedia (en)', uris: ['https://en.wikipedia.org/wiki/24_Hours_of_Daytona'] };
+    const others = ['ast', 'ca', 'cs', 'de', 'en', 'es', 'fi', 'fr', 'it', 'ja', 'nl', 'pl', 'pt', 'ru', 'sv', 'zh'];
+    const alsoOn = others.map((lang) => wiki(lang));
+    const [row] = groupAlsoOn(pickAlsoOn(alsoOn, own));
+    const codes = row.kind === 'languages' ? row.editions.map((edition) => edition.lang) : [];
+
+    expect(codes).not.toContain('en');
+    expect(orderAlsoOnLanguages(codes, { browser: ['en-US', 'en'] })[0]).toBe('de');
+    expect(orderAlsoOnLanguages(codes, { browser: ['de-CH', 'de', 'en'] })[0]).toBe('de');
+    expect(orderAlsoOnLanguages(codes, { chosen: ['fr'], browser: ['en'] })[0]).toBe('fr');
   });
 });
 
@@ -171,14 +221,14 @@ describe('matchAlsoOnLanguages', () => {
   it('matches edition codes as they are when asked (the setting’s), never by their base language', () => {
     expect(matchAlsoOnLanguages(['nds', 'be', 'de'], ['nds-nl', 'be-tarask', 'de'], { exact: true })).toEqual(['de']);
     expect(matchAlsoOnLanguages(['nds', 'de'], ['nds-nl', 'de'])).toEqual(['nds', 'de']);
-    expect(pickAlsoOnLanguage(['nds', 'en'], ['nds-nl'], { exact: true })).toBe('en');
+    expect(orderAlsoOnLanguages(['nds', 'en'], { chosen: ['nds-nl'] })).toEqual(['en', 'nds']);
   });
 
   it('takes any stored code as a plain code, an object’s own key names included', () => {
     expect(matchAlsoOnLanguages(['en', 'de'], ['constructor', '__proto__', 'toString', 'de'], { exact: true })).toEqual(
       ['de'],
     );
-    expect(pickAlsoOnLanguage(['en', 'de'], ['constructor', 'hasOwnProperty'])).toBe('en');
+    expect(orderAlsoOnLanguages(['de', 'en'], { browser: ['constructor', 'hasOwnProperty'] })[0]).toBe('en');
     expect(getLanguageName('constructor')).toBe('constructor');
     expect(getLanguageTag('constructor')).toBe('constructor');
     expect(getLanguageTag('__proto__')).toBe('__proto__');

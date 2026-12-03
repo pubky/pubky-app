@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from 'react';
 import { useSettingsStore } from '@/stores/settings/settings.store';
-import { matchAlsoOnLanguages, pickAlsoOnLanguage, type TAlsoOnEdition } from './ResourceAlsoOn.utils';
+import { orderAlsoOnLanguages, type TAlsoOnEdition } from './ResourceAlsoOn.utils';
 
 function subscribe(onChange: () => void) {
   window.addEventListener('languagechange', onChange);
@@ -14,35 +14,28 @@ function getLanguages(): string {
   return (navigator.languages?.length ? navigator.languages : [navigator.language]).filter(Boolean).join(',');
 }
 
-/** No languages on the server: it shows English, else the first edition, then the browser's once hydrated. */
+/** No languages on the server: it shows the largest Wikipedia's edition, then the browser's once hydrated. */
 function getServerLanguages(): string {
   return '';
 }
 
 /**
  * The edition a row of editions shows and links to, and the editions its language switcher lists
- * (`choices`; with fewer than two there is no switcher). The viewer's languages are the Wikipedia
- * languages set in Links and Media, else the browser's. The editions in those languages are the
- * choices, in that order, and the first one shows; with none of them, every edition is a choice and
- * `pickAlsoOnLanguage`'s fallback shows (English, else the first). The viewer's pick is kept as
- * long as the row is mounted.
+ * (`choices`; with fewer than two there is no switcher), in `orderAlsoOnLanguages`' order: the
+ * editions in the Wikipedia languages set in Links and Media, else in the browser's languages, else
+ * every edition, largest Wikipedia first, the rest by code. The first choice shows. The viewer's pick
+ * is kept as long as the row is mounted and the pick is a choice.
  */
 export function useAlsoOnEdition(editions: TAlsoOnEdition[]) {
   const languages = useSyncExternalStore(subscribe, getLanguages, getServerLanguages);
   const chosen = useSettingsStore((state) => state.media.languages);
   const [picked, setPicked] = useState<string | null>(null);
-  const langs = editions.map((edition) => edition.lang);
-  const isChosen = Boolean(chosen?.length);
-  const preferred = chosen?.length ? chosen : languages ? languages.split(',') : [];
-  // The setting holds edition codes: matched as they are, never by their base language.
-  const matches = matchAlsoOnLanguages(langs, preferred, { exact: isChosen });
-  // Editions are one per language (`groupAlsoOn`), so each match is one edition.
-  const choices =
-    matches.length > 0 ? matches.flatMap((lang) => editions.filter((edition) => edition.lang === lang)) : editions;
-  const lang =
-    picked !== null && choices.some((edition) => edition.lang === picked)
-      ? picked
-      : pickAlsoOnLanguage(langs, preferred, { exact: isChosen });
-  const edition = editions.find((candidate) => candidate.lang === lang) ?? editions[0];
+  const order = orderAlsoOnLanguages(
+    editions.map((edition) => edition.lang),
+    { chosen, browser: languages ? languages.split(',') : [] },
+  );
+  // Editions are one per language (`groupAlsoOn`): each language is one edition.
+  const choices = order.flatMap((lang) => editions.find((edition) => edition.lang === lang) ?? []);
+  const edition = choices.find((choice) => choice.lang === picked) ?? choices[0] ?? editions[0];
   return { edition, choices, setLang: setPicked };
 }

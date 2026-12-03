@@ -10,6 +10,7 @@ const edition = (lang: string): TAlsoOnEdition => ({
   entry: { uri: `https://${lang}.wikipedia.org/wiki/Berlin`, site: `Wikipedia (${lang})` },
 });
 const EDITIONS = ['ar', 'de', 'en', 'fr'].map(edition);
+const OTHER_THAN_EN = ['ast', 'ca', 'de', 'es', 'fr', 'it', 'ja', 'nl'].map(edition);
 const choiceLangs = (editions: TAlsoOnEdition[]) => editions.map(({ lang }) => lang);
 const setLanguages = (languages: string[] | undefined) =>
   useSettingsStore.setState({ media: { ...defaultMediaPreferences, languages } });
@@ -20,12 +21,17 @@ describe('useAlsoOnEdition', () => {
     useSettingsStore.setState({ media: defaultMediaPreferences });
   });
 
-  it('starts on the browser’s language, else English', () => {
+  it('starts on the browser’s language, else the largest Wikipedia’s', () => {
     vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['fr-CH', 'fr']);
     expect(renderHook(() => useAlsoOnEdition(EDITIONS)).result.current.edition.lang).toBe('fr');
 
     vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['fi']);
     expect(renderHook(() => useAlsoOnEdition(EDITIONS)).result.current.edition.lang).toBe('en');
+    // An English article's other editions: no English among them, so German, never the first by code.
+    vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['en-US', 'en']);
+    const { current } = renderHook(() => useAlsoOnEdition(OTHER_THAN_EN)).result;
+    expect(current.edition.lang).toBe('de');
+    expect(choiceLangs(current.choices)).toEqual(['de', 'fr', 'nl', 'es', 'it', 'ja', 'ca', 'ast']);
   });
 
   it('follows a change of the browser’s languages (`languagechange`)', () => {
@@ -72,26 +78,34 @@ describe('useAlsoOnEdition', () => {
       expect(choiceLangs(one.choices)).toEqual(['de']);
     });
 
-    it('none of the languages: English, else the first, with every edition to choose from', () => {
-      vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['de']);
+    it('none of the setting’s languages: the browser’s', () => {
+      vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['de-CH', 'it', 'fr']);
       setLanguages(['fi']);
       const { current } = renderHook(() => useAlsoOnEdition(EDITIONS)).result;
+      expect(current.edition.lang).toBe('de');
+      expect(choiceLangs(current.choices)).toEqual(['de', 'fr']);
+    });
+
+    it('none of the languages: every edition, largest Wikipedia first, then by code', () => {
+      vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['fi']);
+      setLanguages(['it']);
+      const { current } = renderHook(() => useAlsoOnEdition(EDITIONS)).result;
       expect(current.edition.lang).toBe('en');
-      expect(current.choices).toBe(EDITIONS);
+      expect(choiceLangs(current.choices)).toEqual(['en', 'de', 'fr', 'ar']);
 
       setLanguages([]);
-      vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['fi']);
-      const { current: auto } = renderHook(() => useAlsoOnEdition(EDITIONS.slice(0, 2))).result;
-      expect(auto.edition.lang).toBe('ar');
-      expect(choiceLangs(auto.choices)).toEqual(['ar', 'de']);
+      const { current: auto } = renderHook(() => useAlsoOnEdition(['ast', 'an', 'ar', 'de'].map(edition))).result;
+      expect(auto.edition.lang).toBe('de');
+      expect(choiceLangs(auto.choices)).toEqual(['de', 'ar', 'an', 'ast']);
     });
 
     it('matches the setting’s codes as they are, the browser’s by their base language too', () => {
       const lowSaxon = ['nds', 'en'].map(edition);
+      vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['fi']);
       setLanguages(['nds-nl']);
       const { current } = renderHook(() => useAlsoOnEdition(lowSaxon)).result;
       expect(current.edition.lang).toBe('en');
-      expect(current.choices).toBe(lowSaxon);
+      expect(choiceLangs(current.choices)).toEqual(['en', 'nds']);
 
       setLanguages(undefined);
       vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['nds-NL']);
@@ -124,5 +138,6 @@ describe('useAlsoOnEdition', () => {
 
     rerender({ editions: EDITIONS.slice(1) });
     expect(result.current.edition.lang).toBe('en');
+    expect(choiceLangs(result.current.choices)).toEqual(['en', 'de', 'fr']);
   });
 });

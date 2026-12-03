@@ -24,7 +24,7 @@ interface ResourceAlsoOnLanguagesRowProps {
 
 /**
  * One service in several languages: a row opening the Pubky page of the edition in the viewer's
- * language (else English, else the first), with a `Select` of the languages that changes where the
+ * language (else the largest Wikipedia's), with a `Select` of the languages that changes where the
  * row and its ↗ link. The Select lists the viewer's languages the service has (`useAlsoOnEdition`);
  * with only one of them, the row shows that edition and there is no Select. The language shown is
  * in the row's tooltip, not on a line of its own.

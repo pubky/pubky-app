@@ -188,20 +188,56 @@ export function matchAlsoOnLanguages(
 }
 
 /**
- * The language a row of editions shows first: the viewer's first preferred language it has
- * (`matchAlsoOnLanguages`, with its `options`), else English, else its first edition.
+ * The largest Wikipedias by article count, largest first: the order a row of editions offers its
+ * languages in when the viewer reads none of them. Left out: the editions mostly made by bots, whose
+ * articles are short stubs (depth under 10 on the list: `ceb`, `arz`, `war`, `zh-min-nan`), and Simple
+ * English, never a pick for anyone but an English reader. Every other code ranks after these, by code.
  *
- * @param preferred - The viewer's languages in order (the Links and Media setting, else `navigator.languages`)
+ * Source: https://meta.wikimedia.org/wiki/List_of_Wikipedias (revision 31237169, read 2026-12-03),
+ * the first 40 after those left out.
  */
-export function pickAlsoOnLanguage(
-  langs: string[],
-  preferred: readonly string[],
-  options?: { exact?: boolean },
-): string {
-  const [first] = matchAlsoOnLanguages(langs, preferred, options);
-  if (first !== undefined) return first;
-  const english = langs.map(toLanguageTag).indexOf('en');
-  return langs[english >= 0 ? english : 0];
+export const LARGEST_WIKIPEDIAS: readonly string[] = [
+  'en', 'de', 'fr', 'sv', 'nl', 'es', 'ru', 'it', 'pl', 'zh',
+  'ja', 'uk', 'ar', 'vi', 'pt', 'fa', 'ce', 'ca', 'id', 'ko',
+  'ur', 'tr', 'sr', 'tt', 'no', 'fi', 'cs', 'hu', 'ro', 'eu',
+  'sh', 'ms', 'he', 'eo', 'uz', 'hy', 'da', 'bg', 'cy', 'be',
+]; // prettier-ignore
+
+/**
+ * A row's languages ranked for a viewer who reads none of them: the largest Wikipedias first
+ * (`LARGEST_WIKIPEDIAS`), then every other code in alphabetical order.
+ */
+export function rankAlsoOnLanguages(langs: readonly string[]): string[] {
+  const rank = (lang: string) => {
+    const index = LARGEST_WIKIPEDIAS.indexOf(lang.toLowerCase());
+    return index >= 0 ? index : LARGEST_WIKIPEDIAS.length;
+  };
+  // By code point, not by a locale's collation: the same order in every browser.
+  const byCode = (a: string, b: string) => {
+    const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+    return x < y ? -1 : x > y ? 1 : 0;
+  };
+  return [...langs].sort((a, b) => rank(a) - rank(b) || byCode(a, b));
+}
+
+/** The viewer's languages, each list in its own order. */
+export interface TViewerLanguages {
+  /** The Wikipedia languages set in Links and Media: edition codes, matched as they are. */
+  chosen?: readonly string[] | null;
+  /** The browser's languages (`navigator.languages`): matched by their base language too (`de-CH` takes `de`). */
+  browser?: readonly string[];
+}
+
+/**
+ * The languages a row of editions offers, in order, the first one shown: the editions in the
+ * viewer's chosen languages, else those in the browser's languages (`matchAlsoOnLanguages`), else
+ * every edition, largest Wikipedia first (`rankAlsoOnLanguages`).
+ */
+export function orderAlsoOnLanguages(langs: string[], { chosen, browser = [] }: TViewerLanguages): string[] {
+  const fromChosen = chosen?.length ? matchAlsoOnLanguages(langs, chosen, { exact: true }) : [];
+  if (fromChosen.length > 0) return fromChosen;
+  const fromBrowser = matchAlsoOnLanguages(langs, browser);
+  return fromBrowser.length > 0 ? fromBrowser : rankAlsoOnLanguages(langs);
 }
 
 /**
