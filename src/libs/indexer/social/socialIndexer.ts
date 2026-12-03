@@ -217,7 +217,7 @@ export interface SocialIndexer {
 
 const V1_DOMAIN = createSocialDomain();
 
-/** Activity paths an author's part is made of per task when derived whole. */
+/** Activity paths an author's records and part are made of per task when made whole. */
 const DERIVE_PATHS = 500;
 
 /** The leaf scope holding a user's profile alone, with social v1 alone. */
@@ -669,8 +669,33 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     }
   }
 
+  /**
+   * The records of an author read whole and with nothing before them, a slice of activity paths at a time: made from
+   * records with no activity by the paths, as records made from others are, so none of it takes one long task.
+   */
+  async function wholeRecordsOf(author: string, loaded: Loaded): Promise<AuthorRecords> {
+    const { activity } = loaded;
+    const bare: Loaded = {
+      ...loaded,
+      activity: { entries: new Map(), live: new Map(), coverage: activity.coverage, trusted: activity.trusted },
+    };
+    let made = authorRecords(domain, author, bare);
+    let was = bare;
+    const paths = [...activity.entries.keys()];
+    for (let i = 0; i < paths.length; i += DERIVE_PATHS) {
+      await yieldIfSpent();
+      made = authorRecords(domain, author, loaded, {
+        loaded: was,
+        records: made.records,
+        activity: new Set(paths.slice(i, i + DERIVE_PATHS)),
+      });
+      was = loaded;
+    }
+    return made.records;
+  }
+
   /** The author's records, the same object as last time when made of the same inputs. */
-  function recordsOf(author: string, loaded: Loaded): AuthorRecords {
+  async function recordsOf(author: string, loaded: Loaded): Promise<AuthorRecords> {
     const inputs = inputsOf(loaded);
     const known = built.get(author);
     if (known !== undefined && sameInputs(known.inputs, inputs)) return known.records;
@@ -686,6 +711,16 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
             : null;
     const before: RecordsBefore | undefined =
       known === undefined || activity === null ? undefined : { loaded: known.loaded, records: known.records, activity };
+    if (
+      before === undefined &&
+      loaded.leaves.length === 0 &&
+      loaded.membership !== 'referenced' &&
+      loaded.activity.entries.size > DERIVE_PATHS
+    ) {
+      const records = await wholeRecordsOf(author, loaded);
+      built.set(author, { inputs, loaded, records });
+      return records;
+    }
     const made = authorRecords(domain, author, loaded, before);
     if (known !== undefined && made.activity !== null) {
       partsBefore.set(made.records, { part: partOf(known.records), activity: made.activity });
@@ -764,7 +799,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const records: AuthorRecords[] = [];
     for (const [author, entry] of loaded) {
       // Derived now, so the state built after has only the combining left, in slices.
-      const made = recordsOf(author, entry);
+      const made = await recordsOf(author, entry);
       records.push(made);
       await derivePart(made);
       await yieldIfSpent();
@@ -825,12 +860,13 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
           emitStatus();
           statusOut.flush();
         } else if (recovered) emitStatus();
-        if (afterFirst) markSynced();
         if (changed.size > 0) {
           const counts = await countsChangedOf(previous, next, changed);
           const change: SocialChange = { authors: [...changed], membersChanged, kinds, counts };
           for (const listener of listeners) listener(change);
         }
+        // After the change is told: whoever waits on it has heard every change of the view it waited for.
+        if (afterFirst) markSynced();
       } catch (error) {
         pendingActivity = pendingActivity || activity;
         viewError = asError(error);
