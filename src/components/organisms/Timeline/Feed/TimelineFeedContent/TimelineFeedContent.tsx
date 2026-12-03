@@ -12,6 +12,7 @@ import { useCapability } from '@/hooks/useCapability/useCapability';
 import { useCollectionStreamMembership } from '@/hooks/useCollectionStreamMembership/useCollectionStreamMembership';
 import type { FeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFeedLayoutResolution';
 import {
+  useFollowLocalIndex,
   useLocalFeedEnd,
   useLocalIndexFirstRead,
   useLocalNetworkHasPosts,
@@ -287,8 +288,13 @@ function TimelineFeedContent({
   const authorPrefix = `${StreamSource.AUTHOR}:`;
   const localAuthor = streamId.startsWith(authorPrefix) ? streamId.slice(authorPrefix.length) : null;
   const networkEnd = NETWORK_END_VARIANTS.has(variant);
+  const answeredLocally = networkEnd
+    ? viewerPubky !== null
+    : variant === TIMELINE_FEED_VARIANT.PROFILE && localAuthor !== null;
+  // Posts the index brings later that sort inside what the feed shows take their place in it, without a remount.
+  useFollowLocalIndex(answeredLocally && hasLocalIndexSource(), stream.follow);
   const localEnd = useLocalFeedEnd({
-    enabled: networkEnd ? viewerPubky !== null : variant === TIMELINE_FEED_VARIANT.PROFILE && localAuthor !== null,
+    enabled: answeredLocally,
     author: networkEnd ? null : localAuthor,
     atEnd: !hasMore && !feedDisplayLoading && !loadingMore,
   });

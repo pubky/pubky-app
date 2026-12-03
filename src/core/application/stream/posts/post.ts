@@ -578,6 +578,34 @@ export class PostStreamApplication {
     };
   }
 
+  /**
+   * The stream's newest posts as its source holds them now, details in place, filtered as a page is: what a mounted feed
+   * reads to take in posts that landed after it loaded. Nothing is cached: the feed's own row and cursors stay as they
+   * are.
+   */
+  static async readStreamTop({
+    streamId,
+    limit,
+    viewerId,
+    isCurrent,
+  }: Pick<TFetchStreamParams, 'streamId' | 'limit' | 'viewerId' | 'isCurrent'>): Promise<string[]> {
+    const { params, invokeEndpoint, extraParams } = createPostStreamParams({
+      streamId,
+      streamTail: NOT_FOUND_CACHED_STREAM,
+      limit,
+      streamHead: SKIP_FETCH_NEW_POSTS,
+      viewerId,
+    });
+    const { post_keys: keys } = await NexusPostStreamService.fetch({ invokeEndpoint, params, extraParams });
+    if (isCurrent && !isCurrent()) return [];
+    const missing = await this.getNotPersistedPostsInCache(keys);
+    if (missing.length > 0) await this.fetchMissingPostsFromNexus({ cacheMissPostIds: missing, viewerId, isCurrent });
+    const muted = isAuthorStreamSkippingMuteFilter(streamId)
+      ? new Set<Pubky>()
+      : new Set((await LocalStreamUsersService.findById(UserStreamTypes.MUTED))?.stream ?? []);
+    return await this.filterStreamPosts({ streamId, postIds: MuteFilter.filterPosts(keys, muted) });
+  }
+
   static async fetchStreamSlice(params: TFetchStreamParams): Promise<TPostStreamChunkResponse> {
     return await this.fetchStreamFromNexus(params);
   }

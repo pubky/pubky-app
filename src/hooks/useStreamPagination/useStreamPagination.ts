@@ -388,6 +388,26 @@ export function useStreamPagination({
   }, []);
 
   /**
+   * Takes in what the source holds now within what the feed shows: posts that landed after they loaded and sort
+   * between the newest shown and the last one are placed in order, and below the last once the stream said it ended.
+   * Newer ones stay for the new-posts head, which shows them without moving the reader.
+   */
+  const follow = useCallback(async () => {
+    const shown = postIdsRef.current;
+    if (!streamId || shown.length === 0) return;
+    const generationAtRequest = fetchGenerationRef.current;
+    const top = await StreamPostsController.readStreamTop({ streamId, limit: shown.length + limit });
+    if (fetchGenerationRef.current !== generationAtRequest) return;
+    const shownSet = new Set(postIdsRef.current);
+    const head = top.findIndex((id) => shownSet.has(id));
+    if (head === -1) return;
+    const tail = top.lastIndexOf(postIdsRef.current[postIdsRef.current.length - 1]);
+    const reach = tail === -1 || !hasMore ? top.length : tail;
+    const landed = top.slice(head, reach).filter((id) => !shownSet.has(id));
+    if (landed.length > 0) await prependPosts(landed);
+  }, [streamId, limit, hasMore, prependPosts]);
+
+  /**
    * Show membership-ordered posts at the top without changing pagination state.
    * Bookmarks and single collections have their own membership order, which can
    * differ from the post's `indexed_at` timestamp used by regular timelines.
@@ -549,6 +569,7 @@ export function useStreamPagination({
       loadMore: async () => {},
       refresh: async () => {},
       resume: async () => {},
+      follow: async () => {},
       prependPosts: async () => {},
       prependOptimisticPosts: () => {},
       removePosts: () => {},
@@ -566,6 +587,7 @@ export function useStreamPagination({
     loadMore,
     refresh,
     resume,
+    follow,
     prependPosts,
     prependOptimisticPosts,
     removePosts,

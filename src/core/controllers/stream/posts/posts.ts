@@ -10,7 +10,11 @@ import type {
   TStreamIdParams,
 } from '@/controllers/stream/posts/posts.types';
 import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
-import { isAuthorScopedContentSearchStream, isCollectionItemsStream } from '@/models/stream/post/postStream.types';
+import {
+  isAuthorScopedContentSearchStream,
+  isCollectionItemsStream,
+  type PostStreamId,
+} from '@/models/stream/post/postStream.types';
 import type { TStreamResult } from '@/services/local/stream/posts/post.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 
@@ -131,6 +135,12 @@ export class StreamPostsController {
       });
     }
     return { nextPageIds: visibleIds, nextCursor, reachedEnd, lastRawPostId, rawScannedCount };
+  }
+
+  /** The stream's newest `limit` posts as its source holds them now, without touching the feed's cache or cursors. */
+  static async readStreamTop({ streamId, limit }: { streamId: PostStreamId; limit: number }): Promise<string[]> {
+    const viewerId = useAuthStore.getState().currentUserPubky;
+    return await PostStreamApplication.readStreamTop({ streamId, limit, viewerId, isCurrent: captureViewerSession() });
   }
 
   /**

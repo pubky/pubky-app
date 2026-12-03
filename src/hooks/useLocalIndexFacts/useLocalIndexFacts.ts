@@ -4,14 +4,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { hasLocalIndexSource } from '@/config/nexus';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import { isFirstRead, type MissingReason, type RuntimeStatus, tagsArriving } from '@/libs/indexer';
+import { Logger } from '@/libs/logger/logger';
 import type { IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
 import { selectSeedMissing, useLocalIndexStatus } from '../useLocalIndexStatus/useLocalIndexStatus';
 import { useNetworkStatus } from '../useNetworkStatus/useNetworkStatus';
 
 /** Facts read from the view follow its changes at most this often: each read walks the members. */
 const FACTS_THROTTLE_MS = 1000;
-/** A feed waiting on a first read asks again at most this often: each ask reads a page of the view. */
-const ARRIVAL_THROTTLE_MS = 1500;
 
 /**
  * Calls `read` now, then after changes of the index or its status, at most once per `FACTS_THROTTLE_MS`; `null` while
@@ -114,22 +113,42 @@ export function useLocalIndexOwnMissing(): MissingReason | null {
   return useLocalIndexStatus(selectSeedMissing);
 }
 
-/** Calls `run` after the local index changes, at most once per `ARRIVAL_THROTTLE_MS`, while `enabled`. */
+/**
+ * Calls `run` after the local index changes, while `enabled`, one run at a time: changes during a run make one more
+ * once it ends. The index tells its changes at most a few times a second, so a run follows each burst once.
+ */
 export function useAfterLocalIndexChanges(enabled: boolean, run: () => unknown): void {
   useEffect(() => {
     if (!enabled) return undefined;
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    let running = false;
+    let again = false;
+    let stopped = false;
+    const go = async () => {
+      running = true;
+      do {
+        again = false;
+        try {
+          await run();
+        } catch (error) {
+          Logger.debug('A read after a local index change failed', { error });
+        }
+      } while (again && !stopped);
+      running = false;
+    };
     const stop = IndexerController.subscribeLocalIndexChanges(() => {
-      timer ??= setTimeout(() => {
-        timer = null;
-        void run();
-      }, ARRIVAL_THROTTLE_MS);
+      if (running) again = true;
+      else void go();
     });
     return () => {
+      stopped = true;
       stop();
-      if (timer !== null) clearTimeout(timer);
     };
   }, [enabled, run]);
+}
+
+/** Takes in, as the local index changes, the posts it now holds inside what a mounted feed shows (`follow`). */
+export function useFollowLocalIndex(enabled: boolean, follow: () => Promise<void>): void {
+  useAfterLocalIndexChanges(enabled, follow);
 }
 
 /**

@@ -92,6 +92,12 @@ export interface UseStreamPaginationResult {
    */
   resume: () => Promise<void>;
   /**
+   * Takes in posts the source holds now that sort inside what the feed shows, in place, and below its last post once the
+   * stream ended: for a source that keeps bringing posts, such as a local index. Newer posts are left to the new-posts
+   * head.
+   */
+  follow: () => Promise<void>;
+  /**
    * Function to add post(s) to the timeline, sorted by timestamp
    * @param postIds - A single post ID or array of post IDs to add
    */

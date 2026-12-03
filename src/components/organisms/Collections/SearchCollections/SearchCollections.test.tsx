@@ -58,6 +58,7 @@ const defaultPagination = {
   loadMore: vi.fn(),
   refresh: vi.fn(),
   resume: vi.fn(),
+  follow: vi.fn(async () => {}),
   prependPosts: vi.fn(),
   prependOptimisticPosts: vi.fn(),
   removePosts: vi.fn(),

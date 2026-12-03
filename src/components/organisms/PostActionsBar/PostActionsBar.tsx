@@ -95,10 +95,11 @@ export function PostActionsBar({
           >
             <Icon {...iconProps} />
             {id === 'tag' && tagsArriving ? (
-              // A digit's width, so the button keeps its size when the count lands
+              // A digit's width, so the button keeps its size when the count lands. Still: a pulse on every card cost the
+              // browser a compositing pass each frame for as long as tags arrive.
               <span
                 aria-hidden="true"
-                className={cn(countClassName, 'animate-pulse rounded-sm bg-foreground/20 text-transparent')}
+                className={cn(countClassName, 'rounded-sm bg-foreground/15 text-transparent')}
                 data-testid="post-tag-count-arriving"
               >
                 {'0'}
