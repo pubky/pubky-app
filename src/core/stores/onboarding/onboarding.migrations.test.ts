@@ -56,21 +56,36 @@ describe('migrateOnboardingPersistedState', () => {
 });
 
 describe('scrubPersistedOnboardingEnvelope', () => {
-  it('flags and scrubs a version 0 payload written back by an older tab while merging completions', () => {
+  it('flags and scrubs a version 0 payload written back by an older tab while preserving stored completions verbatim', () => {
     const raw = JSON.stringify({ state: VERSION_0_STATE, version: 0 });
-    const result = scrubPersistedOnboardingEnvelope(raw, { bobpubky: true });
+    const result = scrubPersistedOnboardingEnvelope(raw);
 
     expect(result?.needsScrub).toBe(true);
-    expect(result?.experienceCompletedByPubky).toEqual({ alicepubky: true, bobpubky: true });
+    expect(result?.experienceCompletedByPubky).toEqual({ alicepubky: true });
     expect(JSON.parse(result!.sanitizedRaw)).toEqual({
       version: ONBOARDING_STORE_VERSION,
       state: {
         showWelcomeDialog: true,
         inviteCode: 'ABCD-EFGH-IJKL',
         interestTags: ['bitcoin'],
-        experienceCompletedByPubky: { alicepubky: true, bobpubky: true },
+        experienceCompletedByPubky: { alicepubky: true },
         hasHydrated: false,
       },
+    });
+  });
+
+  it('preserves an empty completion map when a warning-release tab clears a deleted profile', () => {
+    const raw = JSON.stringify({
+      state: { ...VERSION_0_STATE, experienceCompletedByPubky: {} },
+      version: 0,
+    });
+    const result = scrubPersistedOnboardingEnvelope(raw);
+
+    expect(result?.needsScrub).toBe(true);
+    expect(result?.experienceCompletedByPubky).toEqual({});
+    expect(JSON.parse(result!.sanitizedRaw)).toMatchObject({
+      version: ONBOARDING_STORE_VERSION,
+      state: { experienceCompletedByPubky: {} },
     });
   });
 
@@ -111,6 +126,66 @@ describe('createOnboardingStorage', () => {
     expect(JSON.parse(read)).toMatchObject({
       version: ONBOARDING_STORE_VERSION,
       state: { inviteCode: 'ABCD-EFGH-IJKL' },
+    });
+  });
+
+  it('preserves stored completions on unrelated writes and applies mark/clear deltas without losing other pubkys', () => {
+    const backing = new Map<string, string>();
+    let intent: Parameters<typeof createOnboardingStorage>[1] extends (() => infer R) | undefined ? R : never = null;
+    const storage = createOnboardingStorage(
+      () => ({
+        getItem: (key: string) => backing.get(key) ?? null,
+        setItem: (key: string, value: string) => backing.set(key, value),
+        removeItem: (key: string) => backing.delete(key),
+      }),
+      () => intent,
+    );
+
+    backing.set(
+      'onboarding-storage',
+      JSON.stringify({
+        version: ONBOARDING_STORE_VERSION,
+        state: { interestTags: [], experienceCompletedByPubky: { alice: true }, hasHydrated: false },
+      }),
+    );
+
+    // Unrelated write (e.g. interest tag edit) from a stale tab preserves alice's completion.
+    intent = 'preserve';
+    storage.setItem(
+      'onboarding-storage',
+      JSON.stringify({
+        version: ONBOARDING_STORE_VERSION,
+        state: { interestTags: ['bitcoin'], experienceCompletedByPubky: {}, hasHydrated: false },
+      }),
+    );
+    expect(JSON.parse(backing.get('onboarding-storage')!)).toMatchObject({
+      state: { interestTags: ['bitcoin'], experienceCompletedByPubky: { alice: true } },
+    });
+
+    // Marking bob keeps alice.
+    intent = { type: 'mark', pubky: 'bob' };
+    storage.setItem(
+      'onboarding-storage',
+      JSON.stringify({
+        version: ONBOARDING_STORE_VERSION,
+        state: { interestTags: ['bitcoin'], experienceCompletedByPubky: { bob: true }, hasHydrated: false },
+      }),
+    );
+    expect(JSON.parse(backing.get('onboarding-storage')!)).toMatchObject({
+      state: { experienceCompletedByPubky: { alice: true, bob: true } },
+    });
+
+    // Clearing alice keeps bob.
+    intent = { type: 'clear', pubky: 'alice' };
+    storage.setItem(
+      'onboarding-storage',
+      JSON.stringify({
+        version: ONBOARDING_STORE_VERSION,
+        state: { interestTags: ['bitcoin'], experienceCompletedByPubky: {}, hasHydrated: false },
+      }),
+    );
+    expect(JSON.parse(backing.get('onboarding-storage')!)).toMatchObject({
+      state: { experienceCompletedByPubky: { bob: true } },
     });
   });
 });

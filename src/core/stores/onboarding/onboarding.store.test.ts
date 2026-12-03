@@ -1,8 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { ONBOARDING_PERSIST_KEY } from '../persistedKeys';
-import { ONBOARDING_STORE_VERSION } from './onboarding.migrations';
+import { createOnboardingActions } from './onboarding.actions';
+import {
+  createOnboardingStorage,
+  migrateOnboardingPersistedState,
+  ONBOARDING_STORE_VERSION,
+  type OnboardingCompletionWriteIntent,
+} from './onboarding.migrations';
 import { syncOnboardingFromStorage, useOnboardingStore } from './onboarding.store';
-import { onboardingInitialState } from './onboarding.types';
+import { onboardingInitialState, type OnboardingStore } from './onboarding.types';
 
 describe('OnboardingStore', () => {
   beforeEach(() => {
@@ -79,12 +87,13 @@ describe('OnboardingStore', () => {
       window.localStorage.removeItem(ONBOARDING_PERSIST_KEY);
     });
 
-    it('re-scrubs storage immediately when an older open tab writes legacy browser keys back after the purge', () => {
-      useOnboardingStore.getState().markExperienceCompleted('v1-user');
+    it('re-scrubs storage immediately when an older open tab writes legacy browser keys back after the purge and preserves profile deletion', () => {
+      // Updated tab still holds a completion marker for a profile that gets deleted in a warning-release tab.
+      useOnboardingStore.getState().markExperienceCompleted('deleted-user');
       useOnboardingStore.getState().setInviteCode('LOCAL-INVITE');
       const secretKey = 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
 
-      // Simulate an already-open v0 tab persisting a state change (e.g. dismissing welcome dialog) after purge.
+      // Simulate an already-open v0 tab clearing the deleted profile's completion marker while still carrying v0 keys.
       window.localStorage.setItem(
         ONBOARDING_PERSIST_KEY,
         JSON.stringify({
@@ -93,7 +102,7 @@ describe('OnboardingStore', () => {
             mnemonic: 'abandon about',
             signupAttempt: { pubky: 'legacy-user', homeserver: 'hs', environment: 'staging', phase: 'created' },
             showWelcomeDialog: false,
-            experienceCompletedByPubky: { 'v0-user': true },
+            experienceCompletedByPubky: {},
           },
           version: 0,
         }),
@@ -109,12 +118,69 @@ describe('OnboardingStore', () => {
         version: ONBOARDING_STORE_VERSION,
         state: {
           showWelcomeDialog: false,
-          experienceCompletedByPubky: { 'v0-user': true, 'v1-user': true },
+          experienceCompletedByPubky: {},
         },
       });
-      // In-progress tab fields stay untouched while completions merge.
+      // In-progress tab fields stay untouched while the deleted profile's marker stays cleared.
       expect(useOnboardingStore.getState().inviteCode).toBe('LOCAL-INVITE');
-      expect(useOnboardingStore.getState().experienceCompletedByPubky).toEqual({ 'v0-user': true, 'v1-user': true });
+      expect(useOnboardingStore.getState().experienceCompletedByPubky).toEqual({});
+      window.localStorage.removeItem(ONBOARDING_PERSIST_KEY);
+    });
+
+    it('keeps a completed step in tab A when an unsynced updated tab B edits interest tags', () => {
+      // Tab A finishes onboarding for alice.
+      useOnboardingStore.getState().markExperienceCompleted('alice');
+
+      // Tab B is a second updated tab that has not received Tab A's completion event yet (holds empty map).
+      let tabBIntent: OnboardingCompletionWriteIntent | null = null;
+      const useTabBStore = create<OnboardingStore>()(
+        persist(
+          (set) => ({
+            ...onboardingInitialState,
+            ...createOnboardingActions(set, (intent, run) => {
+              const previous = tabBIntent;
+              tabBIntent = intent;
+              try {
+                run();
+              } finally {
+                tabBIntent = previous;
+              }
+            }),
+          }),
+          {
+            name: ONBOARDING_PERSIST_KEY,
+            version: ONBOARDING_STORE_VERSION,
+            skipHydration: true,
+            storage: createJSONStorage(() =>
+              createOnboardingStorage(
+                () => window.localStorage,
+                () => tabBIntent,
+              ),
+            ),
+            migrate: migrateOnboardingPersistedState,
+            partialize: (state) => ({
+              showWelcomeDialog: state.showWelcomeDialog,
+              inviteCode: state.inviteCode,
+              interestTags: state.interestTags,
+              experienceCompletedByPubky: state.experienceCompletedByPubky,
+              hasHydrated: false,
+            }),
+          },
+        ),
+      );
+      expect(useTabBStore.getState().experienceCompletedByPubky).toEqual({});
+
+      // Tab B edits interest tags before hearing Tab A's completion event.
+      useTabBStore.getState().setInterestTags(['bitcoin']);
+
+      // Tab A reconciles storage after Tab B's tag edit: alice's completion must remain intact.
+      syncOnboardingFromStorage();
+
+      expect(useOnboardingStore.getState().experienceCompletedByPubky).toEqual({ alice: true });
+      expect(JSON.parse(window.localStorage.getItem(ONBOARDING_PERSIST_KEY) ?? '{}')).toMatchObject({
+        version: ONBOARDING_STORE_VERSION,
+        state: { interestTags: ['bitcoin'], experienceCompletedByPubky: { alice: true } },
+      });
       window.localStorage.removeItem(ONBOARDING_PERSIST_KEY);
     });
 

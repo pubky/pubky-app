@@ -5,7 +5,10 @@ import type { OnboardingState } from './onboarding.types';
 export const ONBOARDING_STORE_VERSION = 1;
 
 /** The fields `onboarding-storage` keeps; `hasHydrated` is written as `false` and set on rehydration. */
-export type PersistedOnboardingState = Omit<OnboardingState, 'hasHydrated'> & { hasHydrated: false };
+type PersistedOnboardingState = Omit<OnboardingState, 'hasHydrated'> & { hasHydrated: false };
+
+export type OnboardingCompletionWriteIntent =
+  'preserve' | { type: 'mark'; pubky: Pubky } | { type: 'clear'; pubky: Pubky };
 
 /** Recovery material the in-browser sign-up stored before #3142. Version 1 deletes it. */
 const BROWSER_KEY_FIELDS = ['secretKey', 'mnemonic', 'signupAttempt'] as const;
@@ -38,7 +41,7 @@ export function migrateOnboardingPersistedState(persistedState: unknown, _versio
   return state as PersistedOnboardingState;
 }
 
-export interface ScrubbedOnboardingEnvelope {
+interface ScrubbedOnboardingEnvelope {
   needsScrub: boolean;
   sanitizedRaw: string;
   experienceCompletedByPubky: Record<Pubky, true> | null;
@@ -46,13 +49,10 @@ export interface ScrubbedOnboardingEnvelope {
 
 /**
  * Parse a persisted `onboarding-storage` JSON envelope and strip any legacy browser-key material.
- * When `needsScrub` is true (either `version < 1` or legacy key fields are still present, e.g. written back by an
- * already-open older tab), `sanitizedRaw` is the clean version-1 payload to rewrite into storage.
+ * Preserves `experienceCompletedByPubky` verbatim from the stored row so an explicit deletion (e.g. profile deletion
+ * in an older warning-release tab) is never resurrected by a stale tab's in-memory map.
  */
-export function scrubPersistedOnboardingEnvelope(
-  raw: string,
-  currentCompletions?: Record<Pubky, true>,
-): ScrubbedOnboardingEnvelope | null {
+export function scrubPersistedOnboardingEnvelope(raw: string): ScrubbedOnboardingEnvelope | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -76,27 +76,63 @@ export function scrubPersistedOnboardingEnvelope(
   }
 
   const scrubbedState = migrateOnboardingPersistedState(parsed.state, 0);
-  const mergedCompletions =
-    persistedCompletions || (currentCompletions && Object.keys(currentCompletions).length > 0)
-      ? { ...persistedCompletions, ...currentCompletions }
-      : null;
-  if (mergedCompletions) {
-    scrubbedState.experienceCompletedByPubky = mergedCompletions;
+  if (persistedCompletions !== null) {
+    scrubbedState.experienceCompletedByPubky = persistedCompletions;
   }
 
   return {
     needsScrub: true,
     sanitizedRaw: JSON.stringify({ state: scrubbedState, version: ONBOARDING_STORE_VERSION }),
-    experienceCompletedByPubky: mergedCompletions ?? persistedCompletions,
+    experienceCompletedByPubky: persistedCompletions,
   };
+}
+
+function applyCompletionWriteIntent(
+  value: string,
+  existingRaw: string | null,
+  intent: OnboardingCompletionWriteIntent | null,
+): string {
+  const incoming = scrubPersistedOnboardingEnvelope(value);
+  const sanitized = incoming?.needsScrub ? incoming.sanitizedRaw : value;
+  if (intent === null || existingRaw === null) return sanitized;
+
+  const existing = scrubPersistedOnboardingEnvelope(existingRaw);
+  const existingCompletions = existing?.experienceCompletedByPubky ?? null;
+  if (existingCompletions === null) return sanitized;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(sanitized);
+  } catch {
+    return sanitized;
+  }
+  if (!isRecord(parsed) || !isRecord(parsed.state)) return sanitized;
+
+  let nextCompletions: Record<Pubky, true>;
+  if (intent === 'preserve') {
+    nextCompletions = existingCompletions;
+  } else if (intent.type === 'mark') {
+    nextCompletions = { ...existingCompletions, [intent.pubky]: true };
+  } else {
+    nextCompletions = { ...existingCompletions };
+    delete nextCompletions[intent.pubky];
+  }
+
+  return JSON.stringify({
+    state: { ...parsed.state, experienceCompletedByPubky: nextCompletions },
+    version: ONBOARDING_STORE_VERSION,
+  });
 }
 
 /**
  * Storage adapter for `onboarding-storage` that scrubs legacy browser-key material on read (including rows rewritten
- * by an already-open tab from an earlier release) and never persists legacy key fields.
+ * by an already-open tab from an earlier release), never persists legacy key fields, and reconciles
+ * `experienceCompletedByPubky` against storage so unrelated writes (such as interest-tag edits) never clobber another
+ * tab's completed onboarding state.
  */
 export function createOnboardingStorage(
   getStorage: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>,
+  getCompletionWriteIntent?: () => OnboardingCompletionWriteIntent | null,
 ): StateStorage {
   return {
     getItem(name: string): string | null {
@@ -113,8 +149,22 @@ export function createOnboardingStorage(
       return scrubbed.sanitizedRaw;
     },
     setItem(name: string, value: string): void {
-      const scrubbed = scrubPersistedOnboardingEnvelope(value);
-      getStorage().setItem(name, scrubbed?.needsScrub ? scrubbed.sanitizedRaw : value);
+      const storage = getStorage();
+      const intent = getCompletionWriteIntent?.() ?? null;
+      let existingRaw: string | null = null;
+      if (intent !== null) {
+        try {
+          existingRaw = storage.getItem(name);
+        } catch {
+          existingRaw = null;
+        }
+      }
+      const nextValue = applyCompletionWriteIntent(value, existingRaw, intent);
+      try {
+        storage.setItem(name, nextValue);
+      } catch {
+        // Best-effort persistence when storage is blocked or full.
+      }
     },
     removeItem(name: string): void {
       getStorage().removeItem(name);
