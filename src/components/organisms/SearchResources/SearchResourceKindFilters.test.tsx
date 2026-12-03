@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { Tag } from 'lucide-react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseResourceSearchFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import type { TPinakesHostFacet } from '@/services/pinakes/pinakes.types';
-import { SearchResourceKindFilters } from './SearchResourceKindFilters';
+import { RemovableRow, SearchResourceKindFilters } from './SearchResourceKindFilters';
 
 const mocks = vi.hoisted(() => ({ search: '', setFilters: vi.fn() }));
 
@@ -461,5 +462,39 @@ describe('SearchResourceKindFilters: Service', () => {
       expect(row.querySelector('svg.lucide-globe')).toBeInTheDocument();
       expect(row).toHaveAccessibleName('The Movie Database, 9 links');
     });
+  });
+});
+
+describe('RemovableRow', () => {
+  it('shows a skeleton after its label while its value is read, and is busy', () => {
+    const onRemove = vi.fn();
+    const { rerender } = render(
+      <RemovableRow icon={Tag} label="Service:" isLoading onRemove={onRemove} testId="row" />,
+    );
+
+    const row = screen.getByTestId('row');
+    expect(row).toHaveAttribute('aria-busy', 'true');
+    expect(row).toHaveAccessibleName('Remove Service: (loading)');
+    expect(within(row).getByTestId('removable-row-skeleton')).toBeInTheDocument();
+    fireEvent.click(row);
+    expect(onRemove).toHaveBeenCalledOnce();
+
+    rerender(<RemovableRow icon={Tag} label="Service: Spotify" onRemove={onRemove} testId="row" />);
+    expect(screen.getByTestId('row')).not.toHaveAttribute('aria-busy');
+    expect(screen.getByTestId('row')).toHaveAccessibleName('Remove Service: Spotify');
+    expect(screen.queryByTestId('removable-row-skeleton')).not.toBeInTheDocument();
+  });
+
+  it('shows a comma before the skeleton after a value, which its name leaves out', () => {
+    const { rerender } = render(
+      <RemovableRow icon={Tag} label="Service: Amazon Music" isLoading onRemove={vi.fn()} testId="row" />,
+    );
+
+    expect(screen.getByTestId('row').textContent).toBe('Service: Amazon Music,');
+    expect(screen.getByTestId('row')).toHaveAccessibleName('Remove Service: Amazon Music (loading)');
+
+    // Its value read: no comma
+    rerender(<RemovableRow icon={Tag} label="Service: Amazon Music" onRemove={vi.fn()} testId="row" />);
+    expect(screen.getByTestId('row').textContent).toBe('Service: Amazon Music');
   });
 });
