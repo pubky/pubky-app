@@ -5,28 +5,29 @@ import { BookmarkController } from '@/controllers/bookmark/bookmark';
 import type { Pubky } from '@/models/models.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 
-/** One homeserver listing per viewer, shared by every reader until a bookmark of a link changes. */
-const reads = new Map<string, Promise<string[]>>();
+/**
+ * One homeserver listing per viewer and sign-in, shared by every reader until a bookmark of a link
+ * changes. Keyed by the auth generation too, so signing in again cannot inherit an earlier answer.
+ */
+let shared: { userId: Pubky; generation: string; listing: Promise<string[]> } | null = null;
 const listeners = new Set<() => void>();
 
 /** Called after the viewer bookmarked or unbookmarked a link: readers list the bookmarks again. */
 export function invalidateResourceBookmarks() {
-  reads.clear();
+  shared = null;
   for (const listener of listeners) listener();
 }
 
-function read(userId: Pubky): Promise<string[]> {
-  let pending = reads.get(userId);
-  if (!pending) {
-    pending = BookmarkController.fetchResourceBookmarks({ userId });
+function read(userId: Pubky, generation: string): Promise<string[]> {
+  if (shared?.userId !== userId || shared.generation !== generation) {
+    const listing = BookmarkController.fetchResourceBookmarks({ userId });
     // A failed listing is not kept: the next reader asks again.
-    const request = pending;
-    request.catch(() => {
-      if (reads.get(userId) === request) reads.delete(userId);
+    listing.catch(() => {
+      if (shared?.listing === listing) shared = null;
     });
-    reads.set(userId, request);
+    shared = { userId, generation, listing };
   }
-  return pending;
+  return shared.listing;
 }
 
 /**
@@ -38,7 +39,8 @@ function read(userId: Pubky): Promise<string[]> {
  */
 export function useResourceBookmarks({ enabled = true }: { enabled?: boolean } = {}): string[] | undefined {
   const userId = useAuthStore((state) => (enabled ? state.currentUserPubky : null));
-  const [settled, setSettled] = useState<{ userId: string; uris: string[] } | null>(null);
+  const generation = useAuthStore((state) => state.generation);
+  const [settled, setSettled] = useState<{ userId: string; generation: string; uris: string[] } | null>(null);
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -52,19 +54,19 @@ export function useResourceBookmarks({ enabled = true }: { enabled?: boolean } =
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
-    read(userId).then(
+    read(userId, generation).then(
       (uris) => {
-        if (!cancelled) setSettled({ userId, uris });
+        if (!cancelled) setSettled({ userId, generation, uris });
       },
       // Reported by the service: the page lists the bookmarked posts only.
       () => {
-        if (!cancelled) setSettled({ userId, uris: [] });
+        if (!cancelled) setSettled({ userId, generation, uris: [] });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [userId, version]);
+  }, [userId, generation, version]);
 
-  return userId && settled?.userId === userId ? settled.uris : undefined;
+  return userId && settled?.userId === userId && settled.generation === generation ? settled.uris : undefined;
 }
