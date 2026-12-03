@@ -1,4 +1,9 @@
-import type { TPinakesCard, TPinakesGroupDetail, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import type {
+  TPinakesCard,
+  TPinakesEpisodePage,
+  TPinakesGroupDetail,
+  TPinakesResourceDetail,
+} from '@/services/pinakes/pinakes.types';
 import { PinakesStatus } from '@/services/pinakes/pinakes.types';
 import { normalizeImageSrc } from './image.validators';
 
@@ -31,6 +36,11 @@ export function getCardImageUrls(card: Pick<TPinakesResourceDetail, 'status' | '
  */
 export function getGroupImageUrls(group: Pick<TPinakesGroupDetail, 'members'>): string[] {
   return toImageSet(group.members.filter(isSettledCard).map((member) => member.image));
+}
+
+/** The art of the episodes on a page of a show's episodes (`GET /v1/resources/{id}/episodes`). */
+export function getEpisodePageImageUrls(page: Pick<TPinakesEpisodePage, 'items'>): string[] {
+  return toImageSet(page.items.map((episode) => episode.image));
 }
 
 /**

@@ -41,11 +41,30 @@ export interface PrivacyPreferences {
  */
 export interface MediaPreferences {
   /**
+   * Player ids (`PlayerProvider`) in the viewer's order; empty is Auto (the link's own service first).
+   * `card` (`CARD_PLAYER`) ranks too: above a song's first service, the song shows its card.
+   */
+  playerOrder: string[];
+  /** Player ids the viewer removed: no player or embed loads from them. Default none. */
+  hiddenPlayers: string[];
+  /**
+   * The viewer's Players for one kind of resource each (`PlayerCategory`: `music`, `podcasts`,
+   * `video`), saved once that kind's list is changed. A kind without its own uses `playerOrder` and
+   * `hiddenPlayers` (Podcasts with its built-in player first).
+   */
+  players?: Record<string, CategoryPlayers>;
+  /**
    * Language codes (Wikimedia's, `de`, `als`, `simple`) in the viewer's order: a service in several
    * languages (Wikipedia, Wikivoyage) opens in the first it has, and its language switch lists only
    * these. Saved once the list is changed; none (or empty) is Auto: the browser's languages.
    */
   languages?: string[];
+}
+
+/** One kind's Players: its order (`playerOrder`'s ids, `card` included) and its removed ones. */
+export interface CategoryPlayers {
+  order: string[];
+  hidden: string[];
 }
 
 export interface SettingsState {
@@ -72,6 +91,8 @@ export interface SettingsActions {
   setNeverShowPosts: (neverShowPosts: boolean) => void;
   setModerationBot: (moderationBot: Pubky) => void;
   // Links and media actions
+  /** With `category`, that kind's Players (`players`); without, the ones every kind falls back to. */
+  setPlayers: (playerOrder: string[], hiddenPlayers: string[], category?: string) => void;
   setLanguages: (languages: string[]) => void;
   // Muted users actions
   addMutedUser: (userId: string) => void;
@@ -109,7 +130,10 @@ export const defaultPrivacyPreferences: PrivacyPreferences = {
   neverShowPosts: false,
 };
 
-export const defaultMediaPreferences: MediaPreferences = {};
+export const defaultMediaPreferences: MediaPreferences = {
+  playerOrder: [],
+  hiddenPlayers: [],
+};
 
 function getStrings(value: unknown): string[] | undefined {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : undefined;
@@ -121,15 +145,33 @@ function getRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
+/** The stored kinds' Players with string lists; a kind without both lists is left out. */
+function getCategoryPlayers(value: unknown): Record<string, CategoryPlayers> | undefined {
+  const entries = Object.entries(getRecord(value) ?? {}).flatMap(([category, stored]) => {
+    const order = getStrings(getRecord(stored)?.order);
+    const hidden = getStrings(getRecord(stored)?.hidden);
+    return order && hidden ? [[category, { order, hidden }] as const] : [];
+  });
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
 /**
  * A stored `media` object (settings.json, the persisted store) with missing or malformed keys as
- * their defaults. Keys a later version adds are kept.
+ * their defaults. Keys a later version adds are kept, and so are kinds of `players` it adds.
  */
 export function normalizeMediaPreferences(media: unknown): MediaPreferences {
   const stored = getRecord(media) ?? {};
+  const players = getCategoryPlayers(stored.players);
   // Each code once: a list from another client may repeat one.
   const languages = getStrings(stored.languages)?.filter((code, index, all) => code && all.indexOf(code) === index);
-  const normalized: MediaPreferences = { ...defaultMediaPreferences, ...stored };
+  const normalized: MediaPreferences = {
+    ...defaultMediaPreferences,
+    ...stored,
+    playerOrder: getStrings(stored.playerOrder) ?? [],
+    hiddenPlayers: getStrings(stored.hiddenPlayers) ?? [],
+  };
+  if (players) normalized.players = players;
+  else delete normalized.players;
   if (languages) normalized.languages = languages;
   else delete normalized.languages;
   return normalized;
@@ -156,6 +198,7 @@ export enum SettingsActionTypes {
   SET_HIDE_SEARCH = 'SET_HIDE_SEARCH',
   SET_NEVER_SHOW_POSTS = 'SET_NEVER_SHOW_POSTS',
   SET_MODERATION_BOT = 'SET_MODERATION_BOT',
+  SET_PLAYERS = 'SET_PLAYERS',
   SET_LANGUAGES = 'SET_LANGUAGES',
   ADD_MUTED_USER = 'ADD_MUTED_USER',
   REMOVE_MUTED_USER = 'REMOVE_MUTED_USER',

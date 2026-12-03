@@ -15,9 +15,7 @@ export function Media() {
     <SettingsSectionCard
       icon={Music}
       title={ui('linksAndMedia')}
-      description={
-        isAvailable ? ui('chooseHowTheLinksPeopleShareShowOnPubky') : ui('linkCardsAreNotAvailableHereSoThere')
-      }
+      description={isAvailable ? ui('chooseHowTheMusicVideosAndPostsThat') : ui('linkCardsAreNotAvailableHereSoThere')}
       wrapChildren={isAvailable}
     >
       {isAvailable && <MediaSettings />}

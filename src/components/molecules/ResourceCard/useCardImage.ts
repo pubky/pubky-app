@@ -19,15 +19,18 @@ const YOUTUBE_CARD_SIZES = ['hq720', 'mqdefault'] as const;
 interface CardImageOptions {
   /** The card may read what it lacks (its group, its link's preview): it has been on screen, or is the page's. */
   canFillIn: boolean;
+  /** A description it lacks is read from its group too (the card shows one; a player's drawing does not). */
+  fillDescription?: boolean;
 }
 
 /**
  * The image a card shows, always on the app's image route (`/api/image`), never its host's address: its
  * own, else a group member's it borrows (`useResourceFallback`), else its own link's preview image
  * (`og`); a YouTube thumbnail as its 16:9 `hq720`, else `mqdefault`. Each route answer that fails is asked
- * once more, then the next image; with none left, `shownImageSrc` is `null` (the type's tile).
+ * once more, then the next image; with none left, `shownImageSrc` is `null` (the type's tile). Shared by
+ * the card (`ResourceCard`) and its player's drawing (`ResourcePlayerFacade`), so both show the same.
  */
-export function useCardImage(card: ResourceCardProps['card'], { canFillIn }: CardImageOptions) {
+export function useCardImage(card: ResourceCardProps['card'], { canFillIn, fillDescription = true }: CardImageOptions) {
   const [failedImages, setFailedImages] = useState<string[]>([]);
   // Images whose route answer failed once: asked once more before the card moves on.
   const [retriedImages, setRetriedImages] = useState<string[]>([]);
@@ -40,7 +43,7 @@ export function useCardImage(card: ResourceCardProps['card'], { canFillIn }: Car
   // An own image that failed to load leaves the slot to a group member's, like no image at all.
   const ownImageShown = imageUrl !== null && !failedImages.includes(imageUrl);
   const fallback = useResourceFallback(card, {
-    description: canFillIn && !description,
+    description: fillDescription && canFillIn && !description,
     image: canFillIn && !ownImageShown,
     skipImages: failedImages,
   });
