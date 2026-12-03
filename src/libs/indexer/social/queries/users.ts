@@ -270,7 +270,7 @@ export function userStreamIds(view: SocialView, context: QueryContext, params: U
     case 'following':
       return exact(pageOf(view.following(anchored())));
     case 'followers':
-      return scoped(pageOf(followersNewestFirst(view, userOf())), 'followers');
+      return scoped(pageOf(followersOldestFirst(view, userOf())), 'followers');
     case 'friends':
       return scoped(pageOf(view.friends(anchored())), 'friends');
     case 'most_followed':
@@ -297,10 +297,10 @@ export function userStreamIds(view: SocialView, context: QueryContext, params: U
   }
 }
 
-/** The members who follow `user`, newest follow first by its estimated time, as the central index lists them. */
-function followersNewestFirst(view: SocialView, user: string): string[] {
+/** The members who follow `user`, oldest follow first by its estimated time, as the central index lists them. */
+function followersOldestFirst(view: SocialView, user: string): string[] {
   const at = new Map(view.followers(user).map((follower) => [follower, view.followedAtMs(follower, user) ?? 0]));
-  return [...at.keys()].sort((a, b) => (at.get(b) ?? 0) - (at.get(a) ?? 0) || compareText(a, b));
+  return [...at.keys()].sort((a, b) => (at.get(a) ?? 0) - (at.get(b) ?? 0) || compareText(a, b));
 }
 
 /** Nothing to ingest locally; says whether the scope crawls the user. */

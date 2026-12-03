@@ -299,7 +299,7 @@ describe('nexus router: users', () => {
     const following = await get(
       `stream/users/ids?source=following&skip=0&limit=10&viewer_id=${ALICE}&user_id=${ALICE}`,
     );
-    expect(following).toEqual({ status: 200, json: [CLEO, BRAN], coverage: { kind: 'exact' } });
+    expect(following).toEqual({ status: 200, json: [BRAN, CLEO], coverage: { kind: 'exact' } });
   });
 
   it('serves the seed’s notifications in the live shapes', async () => {

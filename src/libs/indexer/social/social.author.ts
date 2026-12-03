@@ -54,7 +54,7 @@ export interface AuthorPart {
   readonly records: AuthorRecords;
   readonly profile: UserData | null;
   readonly profileCursor: Cursor | null;
-  /** Newest follow first, by the cursor of its write; empty for a referenced author. */
+  /** Oldest follow first, by the cursor of its first write; empty for a referenced author. */
   readonly following: readonly string[];
   readonly followCursors: ReadonlyMap<string, Cursor>;
   /** The author's stream, newest first; empty for a referenced author. */
@@ -165,7 +165,7 @@ export function authorPartOf(records: AuthorRecords): AuthorPart {
     const since = records.followedSince?.get(followee);
     follows.push([followee, since !== undefined && since < record.cursor ? since : record.cursor]);
   }
-  follows.sort(([a, x], [b, y]) => compareCursors(y, x) || compareText(a, b));
+  follows.sort(([a, x], [b, y]) => compareCursors(x, y) || compareText(a, b));
   const following = follows.map(([followee]) => followee);
   const followCursors = new Map(follows);
   const { posts, unfilled } = postsOf(tree, author, records.activity);

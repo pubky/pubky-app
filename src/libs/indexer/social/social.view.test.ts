@@ -70,9 +70,9 @@ describe('buildSocialView users', () => {
     expect(view.profile(DION)).toBeNull();
   });
 
-  it('resolves following, followers and friends, sorted', () => {
-    expect(view.following(ALICE)).toEqual([CLEO, BRAN]);
-    expect(view.following(BRAN)).toEqual([CLEO, ALICE]);
+  it('resolves following oldest follow first, followers by id, and friends', () => {
+    expect(view.following(ALICE)).toEqual([BRAN, CLEO]);
+    expect(view.following(BRAN)).toEqual([ALICE, CLEO]);
     expect(view.following(DION)).toEqual([]);
     expect(view.followers(CLEO)).toEqual([ALICE, BRAN]);
     expect(view.followers(DION)).toEqual([CLEO]);

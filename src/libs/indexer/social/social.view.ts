@@ -97,13 +97,13 @@ export interface SocialView {
   membershipOf(user: string): Membership | null;
   hopOf(user: string): number | null;
   profile(user: string): UserData | null;
-  /** Every user the user follows, in scope or not, newest follow first. */
+  /** Every user the user follows, in scope or not, oldest follow first. */
   following(user: string): readonly string[];
   /** The members who follow the user, by id. */
   followers(user: string): readonly string[];
   /** The tree the user's own records are read through, `null` for a user nothing is loaded of. */
   treeOf(user: string): SocialTree | null;
-  /** Users followed back, newest follow first. */
+  /** Users followed back, oldest follow first. */
   friends(user: string): readonly string[];
   post(author: string, postId: string): SocialPost | null;
   postsBy(author: string): readonly SocialPost[];
