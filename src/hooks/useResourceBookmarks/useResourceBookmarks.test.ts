@@ -12,7 +12,7 @@ describe('useResourceBookmarks', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     invalidateResourceBookmarks();
-    useAuthStore.setState({ currentUserPubky: 'viewer' });
+    useAuthStore.setState({ currentUserPubky: 'viewer', generation: 'first' });
     vi.mocked(BookmarkController.fetchResourceBookmarks).mockResolvedValue([LINK]);
   });
 
@@ -34,6 +34,20 @@ describe('useResourceBookmarks', () => {
     act(() => invalidateResourceBookmarks());
 
     await waitFor(() => expect(result.current).toEqual([]));
+  });
+
+  it('lists them again after the viewer signed out and in again', async () => {
+    const { result } = renderHook(() => useResourceBookmarks());
+    await waitFor(() => expect(result.current).toEqual([LINK]));
+    // Removed on another device while this tab was signed out.
+    vi.mocked(BookmarkController.fetchResourceBookmarks).mockResolvedValue([]);
+
+    act(() => useAuthStore.setState({ currentUserPubky: null }));
+    expect(result.current).toBeUndefined();
+    act(() => useAuthStore.setState({ currentUserPubky: 'viewer', generation: 'second' }));
+
+    await waitFor(() => expect(result.current).toEqual([]));
+    expect(BookmarkController.fetchResourceBookmarks).toHaveBeenCalledTimes(2);
   });
 
   it('asks again after a failed listing, and keeps a newer listing a late failure would drop', async () => {

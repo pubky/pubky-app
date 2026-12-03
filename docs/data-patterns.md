@@ -498,8 +498,8 @@ own too (`useResourceCounts`): the resource page settles on what the other spell
   the link again 5 s and 15 s after the write; this, the re-reads of a card Pinakes has not read yet and the retry
   of a reply page read across a restored session are the scheduled reads ADR-0031 allows in these hooks.
 - Bookmark: `BookmarkController.commitCreateResource` / `commitDeleteResource` → `buildBookmark(viewer, link)`;
-  the viewer's state comes from one listing of their bookmarks per page load (`useResourceBookmarks`), read the
-  first time a card's save picker opens and again after a bookmark changes (closed, the Save button shows the
+  the viewer's state comes from one listing of their bookmarks per page load and sign-in (`useResourceBookmarks`),
+  read the first time a card's save picker opens and again after a bookmark changes (closed, the Save button shows the
   collections only). The bookmarks table and feed stay post-only (ADR-0028; `BookmarkNormalizer.fromListing` skips
   web targets): the Bookmarks page lists the bookmarked links from that listing, and the sidebar's count adds them
   to the posts once both are read (`useBookmarksCollectionSummary`). A bookmarked Pubky object that is no post (a
