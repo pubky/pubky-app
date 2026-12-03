@@ -9,6 +9,8 @@ import { ModerationApplication } from './moderation';
 vi.mock('@/services/local/moderation/moderation', () => ({
   LocalModerationService: {
     setUnBlur: vi.fn(),
+    syncResource: vi.fn(),
+    revealResource: vi.fn(),
     getModerationRecords: vi.fn(),
     getModerationRecord: vi.fn(),
   },
@@ -27,6 +29,43 @@ describe('ModerationApplication', () => {
       await ModerationApplication.setUnBlur(id);
 
       expect(spy).toHaveBeenCalledWith(id);
+    });
+  });
+
+  describe('syncResource', () => {
+    it('should delegate to LocalModerationService', async () => {
+      const spy = vi.spyOn(LocalModerationService, 'syncResource').mockResolvedValue(undefined);
+
+      const scope = { links: ['https://example.com/a.jpg'], by_uri: false };
+      await ModerationApplication.syncResource('https://example.com/a.jpg', true, scope);
+
+      expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg', true, scope);
+    });
+  });
+
+  describe('getResourceRecord', () => {
+    it('should read the resource record of the URI', async () => {
+      const record = {
+        id: 'https://example.com/a.jpg',
+        type: ModerationType.RESOURCE,
+        is_blurred: true,
+        created_at: 1,
+      };
+      const spy = vi.spyOn(LocalModerationService, 'getModerationRecord').mockResolvedValue(record);
+
+      await expect(ModerationApplication.getResourceRecord(record.id)).resolves.toBe(record);
+
+      expect(spy).toHaveBeenCalledWith(record.id, ModerationType.RESOURCE);
+    });
+  });
+
+  describe('revealResource', () => {
+    it('should delegate to LocalModerationService', async () => {
+      const spy = vi.spyOn(LocalModerationService, 'revealResource').mockResolvedValue(undefined);
+
+      await ModerationApplication.revealResource('https://example.com/a.jpg');
+
+      expect(spy).toHaveBeenCalledWith('https://example.com/a.jpg');
     });
   });
 

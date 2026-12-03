@@ -460,13 +460,14 @@ describe('PostLinkEmbeds - an external resource inside a post preview (integrati
   });
 
   describe('outer post → quoted post → song (Generic provider)', () => {
-    it('draws the song’s player, its switch and its footer, as its own post does, loading nothing', () => {
+    it('draws the song’s player, its switch and its footer, as its own post does, loading nothing', async () => {
       givenQuoteOfResource(SONG_WRITTEN, SONG_CARD);
       show(<PostContent postId={OUTER} />);
 
       const quote = quoteCard();
       const frame = within(resourceIn(quote)).getByTestId('resource-embed-frame');
-      expect(within(frame).getByRole('button', { name: `Play ${SONG_CARD.name} on Spotify` })).toHaveAttribute(
+      // Drawn once the resource's moderation is known (its tags and its record).
+      expect(await within(frame).findByRole('button', { name: `Play ${SONG_CARD.name} on Spotify` })).toHaveAttribute(
         'data-testid',
         'player-facade',
       );
@@ -485,7 +486,7 @@ describe('PostLinkEmbeds - an external resource inside a post preview (integrati
       show(<PostContent postId={OUTER} />);
 
       const resource = resourceIn(quoteCard());
-      fireEvent.click(within(resource).getByTestId('player-facade'));
+      fireEvent.click(await within(resource).findByTestId('player-facade'));
       await pressInside(within(resource).getByTestId('resource-player-frame'));
       expect(dockablePlayer()).not.toBeNull();
     });
@@ -496,7 +497,7 @@ describe('PostLinkEmbeds - an external resource inside a post preview (integrati
 
       const resource = resourceIn(quoteCard());
       // A post being written previews the player: its drawing shows it, paused, on the press.
-      fireEvent.click(within(resource).getByRole('button', { name: 'Show the Spotify player' }));
+      fireEvent.click(await within(resource).findByRole('button', { name: 'Show the Spotify player' }));
       const player = within(resource).getByTestId('resource-player-frame');
       expect(player).toHaveAttribute('src', 'https://open.spotify.com/embed/track/1YQWosTIljIvxAgHWTp7KP');
       await pressInside(player);
