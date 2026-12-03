@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PINAKES_URI_MAX_BYTES } from '@/config/pinakes';
 import {
   getYouTubeThumbnailSource,
+  IMAGE_EPISODE_MAX_LENGTH,
   IMAGE_SRC_MAX_LENGTH,
   ImageValidators,
   normalizeImageSrc,
@@ -62,5 +63,17 @@ describe('ImageValidators.validateYouTube', () => {
     ['no size', 'dQw4w9WgXcQ', null],
   ])('refuses %s', (_case, id, variant) => {
     expect(ImageValidators.validateYouTube(id, variant)).toBeNull();
+  });
+});
+
+describe('ImageValidators.validateEpisode', () => {
+  it('takes an episode title, trimmed, and nothing when there is none', () => {
+    expect(ImageValidators.validateEpisode(' 182: Episode ')).toBe('182: Episode');
+    expect(ImageValidators.validateEpisode(null)).toBeUndefined();
+  });
+
+  it('refuses an empty or an over-long title', () => {
+    expect(ImageValidators.validateEpisode('  ')).toBeNull();
+    expect(ImageValidators.validateEpisode('a'.repeat(IMAGE_EPISODE_MAX_LENGTH + 1))).toBeNull();
   });
 });

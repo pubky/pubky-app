@@ -11,7 +11,7 @@ describe('Media', () => {
   it('renders the links and media section with its settings', () => {
     render(<Media />);
     expect(screen.getByText('Links and Media')).toBeInTheDocument();
-    expect(screen.getByText('Wikipedia languages')).toBeInTheDocument();
+    expect(screen.getByText('Players')).toBeInTheDocument();
   });
 
   it('shows no settings without Pinakes, which they would not act on', () => {
@@ -19,6 +19,6 @@ describe('Media', () => {
     render(<Media />);
     expect(screen.getByText('Links and Media')).toBeInTheDocument();
     expect(screen.getByText('Link cards are not available here, so there is nothing to set.')).toBeInTheDocument();
-    expect(screen.queryByText('Wikipedia languages')).not.toBeInTheDocument();
+    expect(screen.queryByText('Players')).not.toBeInTheDocument();
   });
 });

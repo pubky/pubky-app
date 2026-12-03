@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getResourceRoute } from '@/app/routes';
-import { getResourceImageUrl, getYouTubeThumbnailUrl } from '@/libs/image/resourceImage';
+import { getImageRetryUrl, getResourceImageUrl, getYouTubeThumbnailUrl } from '@/libs/image/resourceImage';
 import { PostPreviewNavigableProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import articleFixture from '@/services/pinakes/fixtures/by-uri.article.json';
 import bookFixture from '@/services/pinakes/fixtures/by-uri.book.json';
@@ -50,17 +50,26 @@ vi.mock('embla-carousel-react', () => {
 });
 
 const ARTICLE: TPinakesResourceDetail = articleFixture;
-/** An article's page that is a video. */
+/** An article's page that is a video with its player (`embed`): its image stands where the player stands. */
 const VIDEO_PAGE: TPinakesResourceDetail = {
   ...ARTICLE,
   type: 'VideoObject',
   type_path: ['Thing', 'CreativeWork', 'MediaObject', 'VideoObject'],
+  embed: {
+    provider: 'youtube',
+    kind: 'video',
+    src: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?enablejsapi=1&rel=0',
+    height: null,
+    aspect: 1.7778,
+    allow: ['autoplay'],
+    autoplay_param: 'autoplay=1',
+  },
 };
 
 const card = () => screen.getByTestId('resource-card');
 const title = () => screen.getByTestId('resource-card-title');
 const source = () => screen.getByTestId('resource-card-source');
-/** The card's image, inside its slot: small beside the text. */
+/** The card's image, inside its slot: small beside the text, or under it for an embed's image. */
 const cardImage = () => within(screen.getByTestId('resource-card-image')).getByRole('img');
 /** A card's own image as it shows it: on the app's image route, named by the card. */
 const imageOf = (card: Pick<TPinakesResourceDetail, 'uri' | 'image'>) => getResourceImageUrl(card.uri, card.image);
@@ -72,6 +81,51 @@ describe('ResourceCard', () => {
   });
 
   describe('header and click-through', () => {
+    it('stays a click-through while a player or an embed stands in its body, and a click in that body stays there', () => {
+      const wrap = (body: React.ReactNode) => <div data-testid="wrapped">{body}</div>;
+      const { rerender } = render(<ResourceCard card={videoFixture} renderBody={wrap} />);
+
+      // A body that may turn into a player is the card's until it does.
+      expect(card()).toHaveAttribute('data-click-through', 'true');
+      expect(screen.getByTestId('wrapped')).toContainElement(title());
+      expect(screen.getByTestId('wrapped').closest('[data-resource-controls]')).toBeNull();
+
+      const wrapped = screen.getByTestId('wrapped');
+      rerender(<ResourceCard card={videoFixture} renderBody={wrap} isBodyReplaced />);
+      // Opening a player remounts nothing the body renders (its AnimatedHeight animates the change).
+      expect(screen.getByTestId('wrapped')).toBe(wrapped);
+      // The player (or embed) and the space around it are its own controls, as in the embed frame.
+      const controls = screen.getByTestId('wrapped').closest('[data-resource-controls]');
+      expect(controls).toHaveClass('cursor-auto');
+      fireEvent.click(screen.getByTestId('wrapped'));
+      fireEvent.click(controls!);
+      expect(mockPush).not.toHaveBeenCalled();
+
+      // The rest of the card still opens the resource page.
+      expect(card()).toHaveAttribute('data-click-through', 'true');
+      fireEvent.click(screen.getByTestId('resource-card-type'));
+      expect(mockPush).toHaveBeenCalledTimes(1);
+      expect(mockPush).toHaveBeenCalledWith(getResourceRoute(videoFixture.uri));
+    });
+
+    it('stays a click-through while its episode plays in the card, and a click on the audio stays there', () => {
+      const stream = { url: 'https://cdn.example.com/episode.mp3', type: 'audio/mpeg', preview: false };
+      render(<ResourceCard card={{ ...ARTICLE, stream }} href={ARTICLE.uri} />);
+      fireEvent.click(within(screen.getByTestId('resource-card-audio')).getByRole('button', { name: /^Play / }));
+      const controls = screen.getByTestId('resource-audio-controls');
+      const audio = controls.querySelector('audio');
+      expect(audio).toBeInTheDocument();
+
+      fireEvent.play(audio!);
+      fireEvent.click(controls);
+      fireEvent.click(within(controls).getByRole('button', { name: 'Forward 30 seconds' }));
+      expect(mockPush).not.toHaveBeenCalled();
+
+      expect(card()).toHaveAttribute('data-click-through', 'true');
+      fireEvent.click(screen.getByTestId('resource-card-description'));
+      expect(mockPush).toHaveBeenCalledWith(getResourceRoute(ARTICLE.uri));
+    });
+
     it('puts no native tooltip on the title or the summary line', () => {
       render(<ResourceCard card={placeFixture} href={placeFixture.uri} />);
 
@@ -358,10 +412,162 @@ describe('ResourceCard', () => {
       expect(screen.getByTestId('resource-card-type-tile').querySelector('svg')).toHaveClass('lucide-music');
     });
 
+    it.each([
+      ['a video', videoFixture],
+      ['a video page', VIDEO_PAGE],
+    ])(
+      'shows the image of %s with a player under the text as a post shows its one image, where the player stands',
+      (_, fixture) => {
+        render(<ResourceCard card={fixture} href={fixture.uri} />);
+
+        const slot = screen.getByTestId('resource-card-image');
+        expect(title().compareDocumentPosition(slot)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        expect(slot).toContainElement(screen.getByRole('button', { name: fixture.name! }));
+        expect(cardImage()).toHaveAttribute('data-cy', 'post-attachment-image');
+        expect(cardImage()).toHaveAccessibleName(fixture.name!);
+        expect(screen.queryByTestId('resource-card-type-tile')).not.toBeInTheDocument();
+      },
+    );
+
+    it.each([
+      ['video', videoFixture],
+      ['video page', VIDEO_PAGE],
+    ])('shows a %s’s image whole, in its own shape', (_, fixture) => {
+      render(<ResourceCard card={fixture} href={fixture.uri} />);
+
+      expect(cardImage()).toHaveClass('object-contain', 'max-h-96');
+      expect(cardImage()).not.toHaveClass('object-cover');
+    });
+
+    it('shows a YouTube video’s 16:9 thumbnail from the route, without the bars its card’s hqdefault has', () => {
+      expect(videoFixture.image).toBe('https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+      render(<ResourceCard card={videoFixture} href={videoFixture.uri} />);
+
+      const hq720 = getYouTubeThumbnailUrl('dQw4w9WgXcQ', 'hq720');
+      const mqdefault = getYouTubeThumbnailUrl('dQw4w9WgXcQ', 'mqdefault');
+      expect(cardImage()).toHaveAttribute('src', hq720);
+      expect(screen.getByTestId('resource-card-image-fit')).toBeInTheDocument();
+      // A failed size is asked once more (the route may have been busy).
+      fireEvent.error(cardImage());
+      expect(cardImage()).toHaveAttribute('src', getImageRetryUrl(hq720));
+      // `hq720` is missing for some older uploads: `mqdefault`, which every video has, comes next.
+      fireEvent.error(cardImage());
+      expect(cardImage()).toHaveAttribute('src', mqdefault);
+      fireEvent.error(cardImage());
+      expect(cardImage()).toHaveAttribute('src', getImageRetryUrl(mqdefault));
+      // Neither loads: the image as the card names it, through the route (then its usual retry and fallbacks).
+      fireEvent.error(cardImage());
+      expect(cardImage()).toHaveAttribute('src', imageOf(videoFixture));
+    });
+
     it('keeps a card image that is not a YouTube thumbnail as the card names it', () => {
       render(<ResourceCard card={movieFixture} href={movieFixture.uri} />);
 
       expect(cardImage()).toHaveAttribute('src', imageOf(movieFixture));
+    });
+
+    it('shows a video post’s still under the text, where its post stands', () => {
+      const post: TPinakesResourceDetail = {
+        ...VIDEO_PAGE,
+        uri: 'https://x.com/a/status/1',
+        embed: {
+          provider: 'x',
+          kind: 'post',
+          src: 'https://platform.twitter.com/embed/Tweet.html?id=1&dnt=true',
+          height: null,
+          aspect: null,
+          allow: [],
+          autoplay_param: null,
+        },
+      };
+      render(<ResourceCard card={post} href={post.uri} />);
+
+      expect(title().compareDocumentPosition(screen.getByTestId('resource-card-image'))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      expect(screen.getByTestId('resource-card-image-fit')).toBeInTheDocument();
+    });
+
+    it('falls back to the type tile when the large image fails to load', () => {
+      render(<ResourceCard card={VIDEO_PAGE} href={VIDEO_PAGE.uri} />);
+      expect(screen.getByTestId('resource-card-image-fit')).toBeInTheDocument();
+
+      // Its one image fails on the app's image route, which is asked once more first; no group or preview image
+      // takes its place.
+      fireEvent.error(cardImage());
+      expect(screen.getByTestId('resource-card-image-fit')).toBeInTheDocument();
+      fireEvent.error(cardImage());
+
+      expect(screen.queryByTestId('resource-card-image')).not.toBeInTheDocument();
+      expect(screen.getByTestId('resource-card-type-tile')).toBeInTheDocument();
+    });
+
+    it('keeps the small image beside the text while a player plays in the card, and gives a video’s large image to it', () => {
+      const album: TPinakesResourceDetail = { ...mbReleaseGroupFixture, image: 'https://coverartarchive.org/a.jpg' };
+      const { unmount } = render(<ResourceCard card={album} href={album.uri} player={<div data-testid="player" />} />);
+      expect(screen.getByTestId('player')).toBeInTheDocument();
+      expect(screen.getByTestId('resource-card-image').compareDocumentPosition(title())).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      unmount();
+
+      render(<ResourceCard card={VIDEO_PAGE} href={VIDEO_PAGE.uri} player={<div data-testid="player" />} />);
+      expect(screen.getByTestId('player')).toBeInTheDocument();
+      expect(screen.queryByTestId('resource-card-image')).not.toBeInTheDocument();
+    });
+
+    it('shows a post without `post` in the app’s post look: its photo small beside its text, its video’s still large', () => {
+      const post: TPinakesResourceDetail = {
+        ...ARTICLE,
+        uri: 'https://x.com/jack/status/20',
+        type: 'SocialMediaPosting',
+        type_path: ['Thing', 'CreativeWork', 'Article', 'SocialMediaPosting'],
+        name: 'just setting up my twttr',
+        description: 'just setting up my twttr',
+        facts: { author: 'jack', author_name: 'jack', published: '2006-03-21' },
+      };
+      for (const asPost of [true, false]) {
+        const { unmount } = render(<ResourceCard card={post} href={post.uri} asPost={asPost} />);
+        expect(screen.getByTestId('resource-card-image')).toHaveAttribute('data-shape', 'square');
+        expect(screen.queryByTestId('resource-card-image-fit')).not.toBeInTheDocument();
+        // Beside the text, before the post's own lines.
+        expect(screen.getByTestId('resource-card-image').compareDocumentPosition(title())).toBe(
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+        unmount();
+      }
+
+      const videoPost: TPinakesResourceDetail = {
+        ...post,
+        stream: { url: 'https://video.twimg.com/a.mp4', type: 'video/mp4', preview: false },
+      };
+      render(<ResourceCard card={videoPost} href={videoPost.uri} asPost />);
+      expect(screen.getByTestId('resource-card-image-fit')).toBeInTheDocument();
+      expect(screen.getByTestId('resource-card-image')).not.toHaveAttribute('data-shape');
+    });
+
+    it('shows no card image beside a sensitive post in the app’s post look', () => {
+      const post: TPinakesResourceDetail = {
+        ...ARTICLE,
+        uri: 'https://t.me/channel/1',
+        type: 'SocialMediaPosting',
+        type_path: ['Thing', 'CreativeWork', 'Article', 'SocialMediaPosting'],
+        name: 'a post',
+        description: 'a post',
+        post: { network: 'telegram', url: 'https://t.me/channel/1', text: 'a post', sensitive: true },
+      };
+      const { unmount } = render(
+        <ResourceCard
+          card={{ ...post, post: { ...post.post, network: 'telegram', sensitive: undefined } }}
+          href={post.uri}
+          asPost
+        />,
+      );
+      expect(screen.getByTestId('resource-card-image')).toBeInTheDocument();
+      unmount();
+
+      render(<ResourceCard card={post} href={post.uri} asPost />);
+      expect(screen.queryByTestId('resource-card-image')).not.toBeInTheDocument();
     });
 
     it('keeps a YouTube thumbnail 16:9 on a card that is no song, album or playlist', () => {
@@ -409,6 +615,7 @@ describe('ResourceCard', () => {
         // The lightbox's own trigger, as on a post's image: a screen reader hears that it opens a dialog.
         expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
         expect(trigger).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByTestId('resource-card-image-fit')).not.toBeInTheDocument();
         expect(screen.queryByTestId('resource-card-type-tile')).not.toBeInTheDocument();
       });
 
@@ -422,8 +629,8 @@ describe('ResourceCard', () => {
       });
 
       it.each([
-        ['a film', movieFixture],
-        ['a video', { ...videoFixture, embed: null, also_on: [] }],
+        ['a film with no player', movieFixture],
+        ['a video with no player', { ...videoFixture, embed: null, also_on: [] }],
       ])('shows the image of %s small, as a 16:9 thumbnail before it loads', (_, fixture) => {
         render(<ResourceCard card={fixture} href={fixture.uri} />);
 
@@ -431,6 +638,7 @@ describe('ResourceCard', () => {
         expect(slot.compareDocumentPosition(title())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
         expect(slot).toHaveAttribute('data-shape', 'wide');
         expect(cardImage()).toHaveClass('aspect-video', 'w-28', 'sm:w-40', 'object-cover');
+        expect(screen.queryByTestId('resource-card-image-fit')).not.toBeInTheDocument();
       });
 
       it('shows an upright image square once it has loaded, whatever the type says', () => {
@@ -574,6 +782,44 @@ describe('ResourceCard', () => {
       });
     });
 
+    it('opens the image in the post’s lightbox on a tap, never the resource page', async () => {
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      const onPostClick = vi.fn();
+      render(
+        <div onClick={onPostClick}>
+          <ResourceCard card={VIDEO_PAGE} href={ARTICLE.uri} />
+        </div>,
+      );
+      const slot = screen.getByTestId('resource-card-image');
+      const fit = screen.getByTestId('resource-card-image-fit');
+      expect(fit).toHaveAttribute('data-resource-controls');
+
+      // In the image's box around the picture, and a middle click on it, open nothing either.
+      fireEvent.click(fit);
+      fireEvent(cardImage(), new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+      expect(mockPush).not.toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
+
+      fireEvent.click(cardImage());
+
+      const lightbox = await screen.findByRole('dialog');
+      expect(within(lightbox).getByTestId('carousel-image-zoom-frame')).toHaveAttribute('data-zoomed', 'false');
+      expect(
+        within(lightbox)
+          .getAllByRole('img')
+          .map((img) => img.getAttribute('src')),
+      ).toContain(imageOf(ARTICLE));
+      fireEvent.click(lightbox);
+      // The lightbox's images are the card's in React only: one failing there leaves the card's image as it is.
+      fireEvent.error(within(lightbox).getAllByRole('img')[0]);
+      expect(screen.getByTestId('resource-card-image')).toBe(slot);
+      expect(screen.queryByTestId('resource-card-type-tile')).not.toBeInTheDocument();
+      expect(mockPush).not.toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
+      expect(onPostClick).not.toHaveBeenCalled();
+      expect(card()).toHaveAttribute('data-click-through', 'true');
+    });
+
     it('opens the lightbox where links may not navigate too, as a post’s image does', async () => {
       render(
         <PostPreviewNavigableProvider navigable={false}>
@@ -585,6 +831,55 @@ describe('ResourceCard', () => {
 
       expect(await screen.findByRole('dialog')).toBeInTheDocument();
       expect(mockPush).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [64, '64px'],
+      [1200, '1200px'],
+    ])('never shows an image %ipx wide larger than it is, nor wider than a post’s media', (width, maxWidth) => {
+      render(<ResourceCard card={VIDEO_PAGE} href={ARTICLE.uri} />);
+      const fit = screen.getByTestId('resource-card-image-fit');
+      expect(fit.style.maxWidth).toBe('');
+      Object.defineProperty(cardImage(), 'naturalWidth', { value: width });
+
+      fireEvent.load(cardImage());
+
+      expect(fit.style.maxWidth).toBe(maxWidth);
+      expect(fit).toHaveClass('mx-auto');
+      expect(screen.getByTestId('resource-card-image')).toHaveClass('max-w-2xl');
+      expect(screen.getByTestId('resource-card-image').style.maxWidth).toBe('');
+      // Beside a narrow image is the card's surface: it opens the resource page.
+      fireEvent.click(screen.getByTestId('resource-card-image'));
+      expect(mockPush).toHaveBeenCalledWith(getResourceRoute(ARTICLE.uri));
+    });
+
+    it('takes no size from the lightbox’s images', async () => {
+      render(<ResourceCard card={VIDEO_PAGE} href={ARTICLE.uri} />);
+      fireEvent.click(cardImage());
+      const lightboxImage = within(await screen.findByRole('dialog')).getAllByRole('img')[0];
+      Object.defineProperty(lightboxImage, 'naturalWidth', { value: 64 });
+
+      fireEvent.load(lightboxImage);
+
+      expect(screen.getByTestId('resource-card-image-fit').style.maxWidth).toBe('');
+    });
+
+    it('gives the image’s place to a player or embed that stands in the body', () => {
+      const wrap = (body: React.ReactNode) => <div data-testid="wrapped">{body}</div>;
+      const { rerender } = render(<ResourceCard card={ARTICLE} href={ARTICLE.uri} renderBody={wrap} />);
+      expect(screen.getByTestId('wrapped')).toContainElement(screen.getByTestId('resource-card-image'));
+
+      rerender(
+        <ResourceCard
+          card={ARTICLE}
+          href={ARTICLE.uri}
+          renderBody={() => <div data-testid="player" />}
+          isBodyReplaced
+        />,
+      );
+
+      expect(screen.getByTestId('player')).toBeInTheDocument();
+      expect(screen.queryByTestId('resource-card-image')).not.toBeInTheDocument();
     });
 
     it('dims the image of an object that is gone', () => {
@@ -803,6 +1098,21 @@ describe('ResourceCard', () => {
     };
     const audio = () => screen.queryByTestId('resource-card-audio');
 
+    it('plays an episode’s http(s) audio in the app’s player, loading nothing until played', () => {
+      render(<ResourceCard card={EPISODE} href={EPISODE.uri} />);
+
+      // Play beside its length; the card's heading names it, so the row's title is for screen readers.
+      expect(within(audio()!).getByRole('button', { name: `Play ${EPISODE.name}` })).toBeInTheDocument();
+      expect(audio()).toHaveTextContent('45:28');
+      expect(within(audio()!).getByText(EPISODE.name!)).toHaveClass('sr-only');
+      expect(audio()!.querySelector('audio, iframe')).toBeNull();
+      expect(screen.queryByText('Preview')).not.toBeInTheDocument();
+
+      fireEvent.click(within(audio()!).getByRole('button', { name: `Play ${EPISODE.name}` }));
+      expect(screen.getByTestId('resource-player-audio')).toHaveAttribute('src', 'https://example.org/episode.mp3');
+      expect(screen.getByTestId('resource-audio-controls')).toBeInTheDocument();
+    });
+
     it('names an episode’s show, linked to the show’s page', () => {
       const show = 'https://feeds.megaphone.fm/darknetdiaries';
       render(
@@ -826,12 +1136,57 @@ describe('ResourceCard', () => {
       expect(screen.queryByTestId('resource-card-show')).not.toBeInTheDocument();
     });
 
-    it('plays a recording’s public preview, and says it is one', () => {
+    it('lists a show’s latest episodes, each with its Play for the app’s audio player', () => {
+      const episodes = [182, 181, 180, 179].map((n) => ({
+        uri: `https://darknetdiaries.com/episode/${n}/`,
+        name: `Episode ${n}`,
+        guid: `guid-${n}`,
+        stream: { url: `https://example.org/ep${n}.mp3`, type: 'audio/mpeg', preview: false },
+      }));
+      render(<ResourceCard card={{ ...podcastFixture, episodes }} href={podcastFixture.uri} />);
+
+      expect(
+        screen.getAllByRole('button', { name: /^Play Episode/ }).map((el) => el.getAttribute('aria-label')),
+      ).toEqual(['Play Episode 182', 'Play Episode 181', 'Play Episode 180']);
+      expect(screen.getByRole('link', { name: 'All episodes' })).toHaveAttribute(
+        'href',
+        `/resource?uri=${encodeURIComponent(podcastFixture.uri)}#episodes`,
+      );
+      // A show has no audio of its own.
+      expect(audio()).not.toBeInTheDocument();
+    });
+
+    it('lists no episodes for a show without any', () => {
+      render(<ResourceCard card={podcastFixture} href={podcastFixture.uri} />);
+
+      expect(screen.queryByTestId('resource-card-episodes')).not.toBeInTheDocument();
+    });
+
+    it('plays a recording’s public preview too, and says it is one', () => {
       const stream = { url: 'https://example.org/preview.m4a', type: 'audio/mp4', preview: true };
       render(<ResourceCard card={{ ...musicRecordingFixture, stream }} />);
 
       expect(audio()).toHaveAttribute('src', stream.url);
       expect(screen.getByText('Preview')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['a non-http(s) link', { url: 'javascript:alert(1)', type: 'audio/mpeg' }],
+      ['a video', { url: 'https://example.org/episode.mp4', type: 'video/mp4' }],
+    ])('plays no %s', (_, stream) => {
+      render(<ResourceCard card={{ ...EPISODE, stream: { ...stream, preview: false } }} />);
+
+      expect(audio()).not.toBeInTheDocument();
+    });
+
+    it('keeps a click on the player from opening the card’s link', () => {
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      render(<ResourceCard card={EPISODE} href={EPISODE.uri} />);
+      expect(card()).toHaveAttribute('data-click-through', 'true');
+
+      fireEvent.click(audio()!);
+
+      expect(open).not.toHaveBeenCalled();
     });
   });
 

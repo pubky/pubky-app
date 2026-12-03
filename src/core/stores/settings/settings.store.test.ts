@@ -186,6 +186,20 @@ describe('SettingsStore', () => {
       expect(state.privacy.neverShowPosts).toBe(true);
     });
 
+    it('should set the links and media preferences', () => {
+      const store = useSettingsStore.getState();
+
+      store.setPlayers(['tidal', 'spotify'], ['youtube']);
+      expect(useSettingsStore.getState().media).toEqual({
+        playerOrder: ['tidal', 'spotify'],
+        hiddenPlayers: ['youtube'],
+      });
+
+      store.setPlayers([], []);
+      expect(useSettingsStore.getState().media).toEqual({ playerOrder: [], hiddenPlayers: [] });
+      expect(useSettingsStore.getState().privacy).toEqual(defaultPrivacyPreferences); // Unchanged
+    });
+
     const rehydrateFrom = async (state: unknown) => {
       const { storage } = useSettingsStore.persist.getOptions();
       useSettingsStore.persist.setOptions({
@@ -209,12 +223,26 @@ describe('SettingsStore', () => {
       expect(useSettingsStore.getState().media).toEqual(defaultMediaPreferences);
     });
 
-    it('should set the Wikipedia languages', () => {
+    it('should keep the links and media preferences when nothing is persisted', async () => {
+      useSettingsStore.getState().setPlayers(['tidal'], ['vimeo']);
+      await rehydrateFrom(undefined);
+
+      expect(useSettingsStore.getState().media).toEqual({
+        playerOrder: ['tidal'],
+        hiddenPlayers: ['vimeo'],
+      });
+    });
+
+    it('should set the Wikipedia languages, keeping the players', () => {
       const store = useSettingsStore.getState();
+      store.setPlayers(['tidal'], []);
       store.setLanguages(['de', 'fr']);
 
-      expect(useSettingsStore.getState().media).toEqual({ languages: ['de', 'fr'] });
-      expect(useSettingsStore.getState().privacy).toEqual(defaultPrivacyPreferences); // Unchanged
+      expect(useSettingsStore.getState().media).toEqual({
+        playerOrder: ['tidal'],
+        hiddenPlayers: [],
+        languages: ['de', 'fr'],
+      });
 
       store.setLanguages([]);
       expect(useSettingsStore.getState().media.languages).toEqual([]);
@@ -227,6 +255,36 @@ describe('SettingsStore', () => {
       await rehydrateFrom({ media: { ...defaultMediaPreferences } });
       expect(useSettingsStore.getState().media).not.toHaveProperty('languages');
     });
+
+    it('should set one kind’s players apart, keeping the ones every kind falls back to', () => {
+      const store = useSettingsStore.getState();
+      store.setPlayers(['tidal'], ['youtube']);
+      store.setPlayers(['spotify', 'card'], [], 'podcasts');
+      store.setPlayers([], ['vimeo'], 'video');
+
+      expect(useSettingsStore.getState().media).toEqual({
+        playerOrder: ['tidal'],
+        hiddenPlayers: ['youtube'],
+        players: { podcasts: { order: ['spotify', 'card'], hidden: [] }, video: { order: [], hidden: ['vimeo'] } },
+      });
+    });
+
+    it('should keep each kind’s players when rehydrating, dropping malformed ones', async () => {
+      const players = { podcasts: { order: ['spotify'], hidden: [] }, books: { order: ['x'], hidden: ['y'] } };
+      await rehydrateFrom({
+        media: { ...defaultMediaPreferences, players: { ...players, music: { order: 'tidal' }, video: null } },
+      });
+
+      expect(useSettingsStore.getState().media.players).toEqual(players);
+    });
+
+    it('should keep the players of a store persisted with them', async () => {
+      const media = { playerOrder: ['deezer', 'youtube'], hiddenPlayers: ['vimeo'] };
+      await rehydrateFrom({ media });
+
+      expect(useSettingsStore.getState().media).toEqual(media);
+    });
+
     it('should update privacy preferences independently', () => {
       const store = useSettingsStore.getState();
 
