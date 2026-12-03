@@ -88,6 +88,39 @@ describe('BookmarkNormalizer', () => {
     });
   });
 
+  describe('resourceOfListing / resourceOfStored', () => {
+    it('reads a bookmarked link from its filename', () => {
+      const { url } = buildBookmark(owner, 'https://www.openstreetmap.org/node/240109189');
+
+      expect(BookmarkNormalizer.resourceOfListing(url)).toBe('https://www.openstreetmap.org/node/240109189');
+    });
+
+    it('needs the stored object for the overflow form, and reads the link from it', () => {
+      const long = `https://example.com/${'a'.repeat(300)}`;
+      const { url, body } = buildBookmark(owner, long);
+
+      expect(BookmarkNormalizer.resourceOfListing(url)).toBeNull();
+      expect(BookmarkNormalizer.resourceOfStored(url, body)).toBe(long);
+    });
+
+    it.each([
+      ['a pubky.app file', () => buildUri(author, 'file', 'AKSZ57W2RFKHV1EHK007FQQ8TW.png')],
+      ['a profile', () => buildUri(author, 'user')],
+    ])('reads a bookmarked Pubky object that is no post (%s) as a link too', (_, target) => {
+      const { url } = buildBookmark(owner, target());
+
+      expect(BookmarkNormalizer.resourceOfListing(url)).toBe(target());
+    });
+
+    it.each([
+      ['a post', () => BookmarkNormalizer.to(post, owner).url],
+      ['a 0.x post', () => buildBookmark(owner, `pubky://${author}/pub/pubky.app/posts/${POST_ID}`).url],
+      ['another kind of file', () => buildUri(owner, 'mute', author)],
+    ])('names no link for a file that bookmarks %s', (_, url) => {
+      expect(BookmarkNormalizer.resourceOfListing(url())).toBeUndefined();
+    });
+  });
+
   describe('fromStored', () => {
     it('reads the post and the bookmark time in milliseconds', () => {
       const { url, body } = BookmarkNormalizer.to(post, owner);

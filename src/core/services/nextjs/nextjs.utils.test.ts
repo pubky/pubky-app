@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ServerErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
-import { checkDnsSafety, normalizeImageUrl, readResponseBody } from './nextjs.utils';
+import { checkDnsSafety, normalizeImageUrl, readCappedBytes, readResponseBody } from './nextjs.utils';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -251,6 +251,50 @@ describe('readResponseBody', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// readCappedBytes
+// ---------------------------------------------------------------------------
+
+describe('readCappedBytes', () => {
+  const bytes = (...values: number[]) => new Uint8Array(values);
+  const streamed = (...chunks: Uint8Array[]) =>
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(chunk);
+          controller.close();
+        },
+      }),
+    );
+
+  it('joins the body up to the cap', async () => {
+    await expect(readCappedBytes(streamed(bytes(1, 2), bytes(3)), 3)).resolves.toEqual({
+      ok: true,
+      bytes: bytes(1, 2, 3),
+    });
+  });
+
+  it('stops at the first byte past the cap, whatever the headers said', async () => {
+    await expect(readCappedBytes(streamed(bytes(1, 2), bytes(3, 4)), 3)).resolves.toEqual({
+      ok: false,
+      reason: 'body_too_large',
+    });
+  });
+
+  it('says a body that fails mid-read or is missing could not be read', async () => {
+    const failing = new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(bytes(1));
+          controller.error(new Error('reset'));
+        },
+      }),
+    );
+    await expect(readCappedBytes(failing, 10)).resolves.toEqual({ ok: false, reason: 'body_unreadable' });
+    await expect(readCappedBytes(new Response(null), 10)).resolves.toEqual({ ok: false, reason: 'body_unreadable' });
   });
 });
 

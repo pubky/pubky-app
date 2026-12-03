@@ -1,7 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
+import { usePostReplyRepostDialogs } from '@/hooks/usePostReplyRepostDialogs/usePostReplyRepostDialogs';
+import { useRepostInfo } from '@/hooks/useRepostInfo/useRepostInfo';
 import { useTtlSubscription } from '@/hooks/useTtlSubscription/useTtlSubscription';
+import { ResourceSurfaceProvider, useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
+import { PostContentBase } from '@/organisms/PostContentBase/PostContentBase';
 import { PostPreviewCard } from './PostPreviewCard';
 
 // Mock hooks
@@ -10,6 +14,7 @@ const mockNavigateToCollection = vi.fn();
 const mockTtlRef = vi.fn();
 vi.mock('@/hooks/usePostNavigation/usePostNavigation', () => ({
   usePostNavigation: () => ({
+    getPostHref: (postId: string) => `/post/${postId}`,
     navigateToPost: mockNavigateToPost,
     navigateToCollection: mockNavigateToCollection,
   }),
@@ -26,6 +31,10 @@ vi.mock('@/hooks/usePostDetails/usePostDetails', () => ({
   usePostDetails: vi.fn(),
 }));
 
+vi.mock('@/hooks/useRepostInfo/useRepostInfo', () => ({
+  useRepostInfo: vi.fn(() => ({ embedUrl: null })),
+}));
+
 vi.mock('@/molecules/PostUnavailable/PostUnavailable', () => ({
   PostUnavailable: ({ message }: { message: string }) => <div data-testid="post-unavailable" data-message={message} />,
 }));
@@ -34,11 +43,16 @@ vi.mock('@/molecules/PostUnavailable/PostUnavailable', () => ({
 vi.mock('@/organisms/PostContentBase/PostContentBase', async () => {
   const { useIsPostPreviewNavigable } = await import('@/molecules/PostPreviewCard/PostPreviewNestingContext');
   return {
-    PostContentBase: vi.fn(({ postId }: { postId: string }) => {
+    PostContentBase: vi.fn(({ postId, embedUrl }: { postId: string; embedUrl?: string | null }) => {
       // Mentions and hashtags read this context several layers below PostContentBase.
       const navigable = useIsPostPreviewNavigable();
       return (
-        <div data-testid="post-content-base" data-post-id={postId} data-navigable={String(navigable)}>
+        <div
+          data-testid="post-content-base"
+          data-post-id={postId}
+          data-navigable={String(navigable)}
+          data-embed-url={embedUrl ?? ''}
+        >
           PostContentBase {postId}
         </div>
       );
@@ -94,6 +108,73 @@ vi.mock('@/organisms/Collections/CollectionCard/CollectionCard', () => {
     ),
   };
 });
+
+const mockOpenReplyDialog = vi.fn();
+const mockOpenRepostDialog = vi.fn();
+vi.mock('@/hooks/usePostReplyRepostDialogs/usePostReplyRepostDialogs', () => ({
+  usePostReplyRepostDialogs: vi.fn((postId: string) => ({
+    openReplyDialog: mockOpenReplyDialog,
+    openRepostDialog: mockOpenRepostDialog,
+    dialogs: (
+      <div data-testid="post-dialogs" data-post-id={postId}>
+        <p data-testid="dialog-body">Reply</p>
+      </div>
+    ),
+  })),
+}));
+
+vi.mock('@/organisms/PostInlineTagsActions/PostInlineTagsActions', () => ({
+  PostInlineTagsActions: ({
+    postId,
+    surface,
+    className,
+    actionsClassName,
+    onReplyClick,
+    onRepostClick,
+  }: {
+    postId: string;
+    surface?: string;
+    className?: string;
+    actionsClassName?: string;
+    onReplyClick: () => void;
+    onRepostClick: () => void;
+  }) => (
+    <div
+      data-testid="post-inline-tags-actions"
+      data-post-id={postId}
+      data-surface={surface}
+      data-class-name={className}
+      data-actions-class-name={actionsClassName}
+      data-resource-surface={useResourceSurface()}
+    >
+      <button type="button" data-testid="footer-reply" onClick={onReplyClick}>
+        Reply
+      </button>
+      <button type="button" data-testid="footer-repost" onClick={onRepostClick}>
+        Repost
+      </button>
+    </div>
+  ),
+}));
+
+vi.mock('@/organisms/ClickableTagsList/ClickableTagsList', () => ({
+  ClickableTagsList: ({
+    taggedId,
+    readOnly,
+    showAddButton,
+  }: {
+    taggedId: string;
+    readOnly?: boolean;
+    showAddButton?: boolean;
+  }) => (
+    <div
+      data-testid="clickable-tags-list"
+      data-tagged-id={taggedId}
+      data-read-only={String(readOnly)}
+      data-show-add-button={String(showAddButton)}
+    />
+  ),
+}));
 
 // Mock atoms
 vi.mock('@/atoms/Card/Card', () => {
@@ -157,9 +238,16 @@ const collectionPost = {
   isLoading: false,
 };
 
+/** Reads the resource surface where it renders (a resource card there would stand on it). */
+const ResourceSurfaceProbe = ({ testId }: { testId: string }) => (
+  <span data-testid={testId} data-resource-surface={useResourceSurface()} />
+);
+
 describe('PostPreviewCard', () => {
   beforeEach(() => {
     mockNavigateToPost.mockClear();
+    mockOpenReplyDialog.mockClear();
+    mockOpenRepostDialog.mockClear();
     mockNavigateToCollection.mockClear();
     mockTtlRef.mockClear();
     mockUseTtlSubscription.mockClear();
@@ -175,6 +263,18 @@ describe('PostPreviewCard', () => {
     expect(screen.getByTestId('post-content-base')).toBeInTheDocument();
   });
 
+  it('passes the previewed post its own web embed', () => {
+    vi.mocked(useRepostInfo).mockReturnValueOnce({ embedUrl: 'https://en.wikipedia.org/wiki/Bitcoin' } as never);
+
+    render(<PostPreviewCard postId="test-post-123" />);
+
+    expect(useRepostInfo).toHaveBeenCalledWith('test-post-123');
+    expect(screen.getByTestId('post-content-base')).toHaveAttribute(
+      'data-embed-url',
+      'https://en.wikipedia.org/wiki/Bitcoin',
+    );
+  });
+
   it('places the timestamp under user info for narrow preview cards', () => {
     render(<PostPreviewCard postId="test-post-123" />);
 
@@ -188,13 +288,45 @@ describe('PostPreviewCard', () => {
     expect(screen.getByTestId('card-content')).toHaveClass('w-full', 'max-w-full', 'min-w-0');
   });
 
-  it('has correct accessibility attributes', () => {
+  it('is no link itself around its own controls: a link inside is the keyboard’s way to the post', () => {
     render(<PostPreviewCard postId="test-post-123" />);
+
+    const card = screen.getByTestId('card');
+    expect(card).not.toHaveAttribute('role');
+    expect(card).not.toHaveAttribute('tabIndex');
+    expect(card).not.toHaveAttribute('aria-label');
+    const link = screen.getByRole('link', { name: 'View original post' });
+    expect(card).toContainElement(link);
+    expect(link).toHaveAttribute('href', '/post/test-post-123');
+    // The one link with that name, and no control sits inside it
+    expect(screen.getAllByRole('link', { name: 'View original post' })).toHaveLength(1);
+    expect(link).not.toContainElement(screen.getByTestId('post-inline-tags-actions'));
+  });
+
+  it('does not open the post twice on a click on that link', () => {
+    render(<PostPreviewCard postId="test-post-123" />);
+
+    fireEvent.click(screen.getByRole('link', { name: 'View original post' }));
+
+    expect(mockNavigateToPost).not.toHaveBeenCalled();
+  });
+
+  it('is no link itself around a resource card either (a contentless repost of a post with a link)', () => {
+    vi.mocked(useRepostInfo).mockReturnValueOnce({ embedUrl: 'https://en.wikipedia.org/wiki/Bitcoin' } as never);
+    render(<PostPreviewCard postId="test-post-123" showTagsActions={false} />);
+
+    expect(screen.getByTestId('card')).not.toHaveAttribute('role');
+    expect(screen.getByRole('link', { name: 'View original post' })).toHaveAttribute('href', '/post/test-post-123');
+  });
+
+  it('stays a link with a focus stop when it holds no controls (a contentless repost, no embed)', () => {
+    render(<PostPreviewCard postId="test-post-123" showTagsActions={false} />);
 
     const card = screen.getByTestId('card');
     expect(card).toHaveAttribute('role', 'link');
     expect(card).toHaveAttribute('tabIndex', '0');
     expect(card).toHaveAttribute('aria-label', 'View original post');
+    expect(screen.queryByTestId('post-preview-link')).not.toBeInTheDocument();
   });
 
   it('shows link affordances by default', () => {
@@ -220,8 +352,8 @@ describe('PostPreviewCard', () => {
     expect(mockNavigateToCollection).not.toHaveBeenCalled();
   });
 
-  it('navigates to post page on Enter key', () => {
-    render(<PostPreviewCard postId="test-post-123" />);
+  it('navigates to post page on Enter key (a card without controls)', () => {
+    render(<PostPreviewCard postId="test-post-123" showTagsActions={false} />);
 
     const card = screen.getByTestId('card');
     fireEvent.keyDown(card, { key: 'Enter' });
@@ -230,8 +362,8 @@ describe('PostPreviewCard', () => {
     expect(mockNavigateToCollection).not.toHaveBeenCalled();
   });
 
-  it('navigates to post page on Space key', () => {
-    render(<PostPreviewCard postId="test-post-123" />);
+  it('navigates to post page on Space key (a card without controls)', () => {
+    render(<PostPreviewCard postId="test-post-123" showTagsActions={false} />);
 
     const card = screen.getByTestId('card');
     fireEvent.keyDown(card, { key: ' ' });
@@ -241,12 +373,141 @@ describe('PostPreviewCard', () => {
   });
 
   it('does not navigate on other keys', () => {
-    render(<PostPreviewCard postId="test-post-123" />);
+    render(<PostPreviewCard postId="test-post-123" showTagsActions={false} />);
 
     const card = screen.getByTestId('card');
     fireEvent.keyDown(card, { key: 'Tab' });
 
     expect(mockNavigateToPost).not.toHaveBeenCalled();
+  });
+
+  it('leaves Enter and Space on a card with controls to its link and controls', () => {
+    render(<PostPreviewCard postId="test-post-123" />);
+
+    const card = screen.getByTestId('card');
+    fireEvent.keyDown(card, { key: 'Enter' });
+    fireEvent.keyDown(card, { key: ' ' });
+
+    expect(mockNavigateToPost).not.toHaveBeenCalled();
+  });
+
+  describe('its own footer', () => {
+    it('shows the previewed post’s own tags and actions on the muted surface, with its own dialogs', () => {
+      render(<PostPreviewCard postId="test-post-123" />);
+
+      const footer = screen.getByTestId('post-inline-tags-actions');
+      expect(footer).toHaveAttribute('data-post-id', 'test-post-123');
+      expect(footer).toHaveAttribute('data-surface', 'muted');
+      expect(screen.getByTestId('card-content')).toContainElement(footer);
+      expect(usePostReplyRepostDialogs).toHaveBeenCalledWith('test-post-123');
+      expect(screen.getByTestId('post-dialogs')).toHaveAttribute('data-post-id', 'test-post-123');
+      expect(screen.queryByTestId('clickable-tags-list')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('footer-reply'));
+      fireEvent.click(screen.getByTestId('footer-repost'));
+      expect(mockOpenReplyDialog).toHaveBeenCalledTimes(1);
+      expect(mockOpenRepostDialog).toHaveBeenCalledTimes(1);
+    });
+
+    it('closes up its buttons in a narrow quote, so ⋯ stays on their row', () => {
+      render(<PostPreviewCard postId="test-post-123" />);
+
+      // Container queries on the footer's own width (a quote in a post on a phone), in a resource card's steps.
+      const footer = screen.getByTestId('post-inline-tags-actions');
+      expect(footer).toHaveAttribute('data-class-name', '@container/post-preview-actions');
+      expect(footer.getAttribute('data-actions-class-name')?.split(' ')).toEqual(
+        expect.arrayContaining([
+          'w-full',
+          '@max-sm/post-preview-actions:gap-1.5',
+          '@max-sm/post-preview-actions:[&>*]:px-2.5!',
+          '@max-action-row-narrow/post-preview-actions:gap-1',
+          '@max-action-row-narrow/post-preview-actions:[&>*]:gap-1!',
+          '@max-action-row-narrow/post-preview-actions:[&>*]:px-2!',
+          '@max-action-row-tight/post-preview-actions:[&>*]:px-1.5!',
+          '@max-action-row-tiny/post-preview-actions:gap-0.5',
+        ]),
+      );
+    });
+
+    it('keeps Enter and Space on a footer control for that control, not the card link', () => {
+      render(<PostPreviewCard postId="test-post-123" />);
+
+      fireEvent.keyDown(screen.getByTestId('footer-reply'), { key: 'Enter' });
+      fireEvent.keyDown(screen.getByTestId('footer-reply'), { key: ' ' });
+
+      expect(mockNavigateToPost).not.toHaveBeenCalled();
+    });
+
+    it('renders its dialogs outside the card, so a click in them opens no post', () => {
+      const onOuterPostClick = vi.fn();
+      render(
+        <div onClick={onOuterPostClick}>
+          <PostPreviewCard postId="test-post-123" />
+        </div>,
+      );
+
+      expect(screen.getByTestId('card')).not.toContainElement(screen.getByTestId('post-dialogs'));
+      fireEvent.click(screen.getByTestId('dialog-body'));
+
+      expect(mockNavigateToPost).not.toHaveBeenCalled();
+      expect(onOuterPostClick).not.toHaveBeenCalled();
+    });
+
+    it('opens its footer and dialogs on the default resource surface, its content stays on the caller’s', () => {
+      vi.mocked(PostContentBase).mockImplementationOnce(() => <ResourceSurfaceProbe testId="content-surface" />);
+      vi.mocked(usePostReplyRepostDialogs).mockReturnValueOnce({
+        openReplyDialog: mockOpenReplyDialog,
+        openRepostDialog: mockOpenRepostDialog,
+        dialogs: <ResourceSurfaceProbe testId="dialogs-surface" />,
+      });
+
+      render(
+        <ResourceSurfaceProvider surface="card">
+          <PostPreviewCard postId="test-post-123" />
+        </ResourceSurfaceProvider>,
+      );
+
+      expect(screen.getByTestId('content-surface')).toHaveAttribute('data-resource-surface', 'card');
+      expect(screen.getByTestId('post-inline-tags-actions')).toHaveAttribute('data-resource-surface', 'embed');
+      expect(screen.getByTestId('dialogs-surface')).toHaveAttribute('data-resource-surface', 'embed');
+    });
+
+    it('shows no footer and no dialogs when the post around it already acts on this post', () => {
+      render(<PostPreviewCard postId="test-post-123" showTagsActions={false} />);
+
+      expect(screen.getByTestId('post-content-base')).toBeInTheDocument();
+      expect(screen.queryByTestId('post-inline-tags-actions')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('clickable-tags-list')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('post-dialogs')).not.toBeInTheDocument();
+    });
+
+    it('shows read-only tags and no action row with interactiveActions={false}', () => {
+      render(<PostPreviewCard postId="test-post-123" interactiveActions={false} />);
+
+      expect(screen.getByTestId('clickable-tags-list')).toHaveAttribute('data-read-only', 'true');
+      expect(screen.queryByTestId('post-inline-tags-actions')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('post-dialogs')).not.toBeInTheDocument();
+    });
+
+    it('leaves a collection original’s tags to its CollectionCard', () => {
+      mockUsePostDetails.mockReturnValue(collectionPost);
+
+      render(<PostPreviewCard postId={COLLECTION_COMPOSITE_ID} />);
+
+      expect(screen.getByTestId('collection-card')).toBeInTheDocument();
+      expect(screen.queryByTestId('post-inline-tags-actions')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('clickable-tags-list')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('post-dialogs')).not.toBeInTheDocument();
+    });
+
+    it('shows no footer for a post that is not found', () => {
+      mockUsePostDetails.mockReturnValue({ postDetails: null, isLoading: false });
+
+      render(<PostPreviewCard postId="missing-post" />);
+
+      expect(screen.queryByTestId('post-inline-tags-actions')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('clickable-tags-list')).not.toBeInTheDocument();
+    });
   });
 
   describe('navigable={false}', () => {
@@ -265,6 +526,7 @@ describe('PostPreviewCard', () => {
       expect(card).not.toHaveAttribute('role');
       expect(card).not.toHaveAttribute('tabIndex');
       expect(card).not.toHaveAttribute('aria-label');
+      expect(screen.queryByRole('link', { name: 'View original post' })).not.toBeInTheDocument();
     });
 
     it('drops the pointer cursor and hover background', () => {
@@ -306,6 +568,17 @@ describe('PostPreviewCard', () => {
       render(<PostPreviewCard postId="test-post-123" navigable={false} />);
 
       expect(screen.getByTestId('post-content-base')).toHaveAttribute('data-navigable', 'false');
+    });
+
+    it('shows the post’s tags read-only, with no action row and no dialogs (Reply and Repost dialogs)', () => {
+      render(<PostPreviewCard postId="test-post-123" navigable={false} />);
+
+      const tags = screen.getByTestId('clickable-tags-list');
+      expect(tags).toHaveAttribute('data-tagged-id', 'test-post-123');
+      expect(tags).toHaveAttribute('data-read-only', 'true');
+      expect(tags).toHaveAttribute('data-show-add-button', 'false');
+      expect(screen.queryByTestId('post-inline-tags-actions')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('post-dialogs')).not.toBeInTheDocument();
     });
 
     it('renders a collection original without its link wrapper', () => {

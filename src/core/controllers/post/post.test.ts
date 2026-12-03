@@ -11,6 +11,7 @@ import { db } from '@/database/franky/franky';
 import { AuthErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
+import { getComposerEmbedUrl } from '@/libs/post/postEmbedUrl';
 import type { Pubky } from '@/models/models.types';
 import { buildCompositeId } from '@/models/models.utils';
 import { PostCountsModel } from '@/models/post/counts/postCounts';
@@ -393,6 +394,48 @@ describe('PostController', () => {
       });
     });
 
+    it('writes an external resource as the parent of a root post', async () => {
+      const { PostController } = await import('./post');
+
+      await PostController.commitCreate({
+        content: 'About this page',
+        authorId: testData.authorPubky,
+        parentUri: 'https://example.com/page',
+      });
+
+      expect(lastPutPost().parent).toBe('https://example.com/page');
+      const saved = (await PostDetailsModel.table.toArray()).find((p) => p.content === 'About this page');
+      expect(saved).toBeTruthy();
+      const relationships = await PostRelationshipsModel.table.get(saved!.id);
+      expect(relationships?.replied).toBeNull();
+    });
+
+    it('refuses an external parent with a scheme the app does not write', async () => {
+      const { PostController } = await import('./post');
+
+      await expect(
+        PostController.commitCreate({
+          content: 'Nope',
+          authorId: testData.authorPubky,
+          parentUri: 'javascript:alert(1)',
+        }),
+      ).rejects.toThrow('External resource parent has an unsupported scheme');
+      expect(HomeserverService.putBlob).not.toHaveBeenCalled();
+    });
+
+    it('refuses a post parent and an external parent together', async () => {
+      await setupExistingPost();
+      const { PostController } = await import('./post');
+
+      await expect(
+        PostController.commitCreate({
+          ...createPostParams('Both', testData.fullPostId),
+          parentUri: 'https://example.com/page',
+        }),
+      ).rejects.toThrow('A post replies to either a post or an external resource');
+      expect(HomeserverService.putBlob).not.toHaveBeenCalled();
+    });
+
     it('should infer image kind when attachments contain image files', async () => {
       const { PostController } = await import('./post');
       const imageFile = new File(['image-content'], 'photo.png', { type: 'image/png' });
@@ -569,6 +612,71 @@ describe('PostController', () => {
         url: expect.stringContaining(`/pub/social/v1/posts/`),
         blob: expect.anything(),
       });
+    });
+
+    it('stores a web link as the post embed, kept in the text as written', async () => {
+      const { PostController } = await import('./post');
+      const link = 'https://en.wikipedia.org/wiki/Bitcoin';
+
+      const createdId = await PostController.commitCreate({
+        content: `Read ${link}`,
+        authorId: testData.authorPubky,
+        embedUrl: link,
+      });
+
+      expect(lastPutPost()).toMatchObject({ content: `Read ${link}`, embed: link, parent: null });
+      const relationships = await PostRelationshipsModel.table.get(createdId);
+      expect(relationships?.reposted).toBe(link);
+    });
+
+    // Whatever the composer picks must pass the data model's own reference check, or the post fails
+    it.each([
+      ['a port', 'https://example.com:8443/a', 'https://example.com:8443/a'],
+      // linkify stops before userinfo; the link it finds is still a valid embed
+      ['userinfo', 'https://reader@example.com/a', 'https://reader'],
+      ['an IDN host', 'https://bücher.example/katalog', 'https://bücher.example/katalog'],
+      ['a query and fragment', 'https://example.com/s?q=a+b&l=en#top', 'https://example.com/s?q=a+b&l=en#top'],
+      [
+        'parentheses',
+        'https://en.wikipedia.org/wiki/Bitcoin_(currency)',
+        'https://en.wikipedia.org/wiki/Bitcoin_(currency)',
+      ],
+      ['http', 'http://example.com/plain', 'http://example.com/plain'],
+    ])('stores a composer embed link with %s as the post embed', async (_, link, expected) => {
+      const { PostController } = await import('./post');
+      const content = `See ${link} now`;
+      const embedUrl = getComposerEmbedUrl(content);
+      expect(embedUrl).toBe(expected);
+
+      await PostController.commitCreate({ content, authorId: testData.authorPubky, embedUrl: embedUrl ?? undefined });
+
+      expect(lastPutPost().embed).toBe(expected);
+    });
+
+    it('stores no embed without an embed link', async () => {
+      const { PostController } = await import('./post');
+
+      await PostController.commitCreate({
+        content: 'Read https://en.wikipedia.org/wiki/Bitcoin',
+        authorId: testData.authorPubky,
+      });
+
+      expect(lastPutPost().embed).toBeNull();
+    });
+
+    it('refuses a web link embed beside a repost', async () => {
+      await setupExistingPost();
+      const { PostController } = await import('./post');
+
+      await expect(
+        PostController.commitCreate({
+          content: 'Both',
+          authorId: testData.authorPubky,
+          originalPostId: testData.fullPostId,
+          embedUrl: 'https://example.com',
+        }),
+      ).rejects.toThrow('A post embeds either a post or a link');
+      expect(HomeserverService.putBlob).not.toHaveBeenCalled();
     });
 
     it('should apply tags to the original post for a simple repost', async () => {
@@ -881,6 +989,29 @@ describe('PostController', () => {
         expect('fileAttachments' in commitEditArg).toBe(false);
         expect('attachmentUris' in commitEditArg.edit).toBe(false);
         expect('kind' in commitEditArg.edit).toBe(false);
+      } finally {
+        cleanupAuthUser();
+      }
+    });
+
+    it('passes the embed to set or drop, and none when it stays as stored', async () => {
+      setupAuthUser(testData.authorPubky);
+      vi.spyOn(PostApplication, 'getDetails').mockResolvedValue(createPostDetails());
+      const commitEditSpy = vi.spyOn(PostApplication, 'commitEdit').mockResolvedValue(undefined);
+
+      try {
+        const { PostController } = await import('./post');
+        const LINK = 'https://luma.com/376whqyw';
+        await PostController.commitEdit({ compositePostId: testData.fullPostId, content: LINK, embedUrl: LINK });
+        await PostController.commitEdit({ compositePostId: testData.fullPostId, content: LINK, embedUrl: null });
+        await PostController.commitEdit({ compositePostId: testData.fullPostId, content: LINK });
+
+        expect(commitEditSpy.mock.calls.map(([{ edit }]) => edit)).toEqual([
+          { content: LINK, embed: LINK },
+          { content: LINK, embed: null },
+          { content: LINK },
+        ]);
+        expect('embed' in commitEditSpy.mock.calls[2][0].edit).toBe(false);
       } finally {
         cleanupAuthUser();
       }
@@ -1583,6 +1714,108 @@ describe('PostController', () => {
             shouldAdd: true,
           }),
         ).rejects.toThrow('Current user is not the author of this post');
+        expect(commitEditSpy).not.toHaveBeenCalled();
+      } finally {
+        cleanupAuthUser();
+      }
+    });
+
+    it('adds an external resource by its link to a collection, and removes it again', async () => {
+      setupAuthUser(testData.authorPubky);
+      const link = 'https://www.openstreetmap.org/node/240109189';
+      const getDetailsSpy = vi
+        .spyOn(PostApplication, 'getDetails')
+        .mockResolvedValueOnce(createCollectionDetails([targetPostUri]))
+        .mockResolvedValueOnce(createCollectionDetails([link, targetPostUri]));
+      const commitEditSpy = vi.spyOn(PostApplication, 'commitEdit').mockResolvedValue(undefined);
+
+      try {
+        const { PostController } = await import('./post');
+        await PostController.commitUpdateCollectionResource({
+          collectionId: collectionPostId,
+          uri: link,
+          shouldAdd: true,
+        });
+        await PostController.commitUpdateCollectionResource({
+          collectionId: collectionPostId,
+          uri: link,
+          shouldAdd: false,
+        });
+
+        expect(getDetailsSpy).toHaveBeenCalledWith({ compositeId: collectionPostId });
+        const changes = commitEditSpy.mock.calls.map(([{ compositePostId, edit }]) => ({
+          compositePostId,
+          change: edit.collection,
+        }));
+        expect(changes).toEqual([
+          { compositePostId: collectionPostId, change: { op: 'add', spellings: [link] } },
+          { compositePostId: collectionPostId, change: { op: 'remove', spellings: [link] } },
+        ]);
+        // Applied to the collection read, the add puts the link first and the remove takes it out again.
+        const read = (items: string[]) => CollectionPostContent.parse(createCollectionDetails(items)!.content)!;
+        expect(CollectionPostContent.apply(read([targetPostUri]), changes[0].change!)).toEqual(
+          appliedItems([link, targetPostUri]),
+        );
+        expect(CollectionPostContent.apply(read([link, targetPostUri]), changes[1].change!)).toEqual(
+          appliedItems([targetPostUri]),
+        );
+      } finally {
+        cleanupAuthUser();
+      }
+    });
+
+    it('adds a link spelling when the canonical link is no web link (isbn:), and removes every spelling', async () => {
+      setupAuthUser(testData.authorPubky);
+      const isbn = 'isbn:9780141439518';
+      const written = 'https://www.goodreads.com/book/show/1885';
+      const share = `${written}?ref=share`;
+      vi.spyOn(PostApplication, 'getDetails')
+        .mockResolvedValueOnce(createCollectionDetails([targetPostUri]))
+        .mockResolvedValueOnce(createCollectionDetails([written, share, targetPostUri]));
+      const commitEditSpy = vi.spyOn(PostApplication, 'commitEdit').mockResolvedValue(undefined);
+
+      try {
+        const { PostController } = await import('./post');
+        const params = { collectionId: collectionPostId, uri: isbn, spellings: [written, share] };
+        await PostController.commitUpdateCollectionResource({ ...params, shouldAdd: true });
+        await PostController.commitUpdateCollectionResource({ ...params, shouldAdd: false });
+
+        // The item is the first spelling a collection may hold; the remove takes every spelling.
+        const spellings = [written, isbn, share];
+        const changes = commitEditSpy.mock.calls.map(([{ compositePostId, edit }]) => ({
+          compositePostId,
+          change: edit.collection,
+        }));
+        expect(changes).toEqual([
+          { compositePostId: collectionPostId, change: { op: 'add', spellings } },
+          { compositePostId: collectionPostId, change: { op: 'remove', spellings } },
+        ]);
+        const read = (items: string[]) => CollectionPostContent.parse(createCollectionDetails(items)!.content)!;
+        expect(CollectionPostContent.apply(read([targetPostUri]), changes[0].change!)).toEqual(
+          appliedItems([written, targetPostUri]),
+        );
+        expect(CollectionPostContent.apply(read([written, share, targetPostUri]), changes[1].change!)).toEqual(
+          appliedItems([targetPostUri]),
+        );
+      } finally {
+        cleanupAuthUser();
+      }
+    });
+
+    it('writes nothing when the collection already holds the link', async () => {
+      setupAuthUser(testData.authorPubky);
+      const link = 'https://www.openstreetmap.org/node/240109189';
+      vi.spyOn(PostApplication, 'getDetails').mockResolvedValue(createCollectionDetails([link]));
+      const commitEditSpy = vi.spyOn(PostApplication, 'commitEdit').mockResolvedValue(undefined);
+
+      try {
+        const { PostController } = await import('./post');
+        await PostController.commitUpdateCollectionResource({
+          collectionId: collectionPostId,
+          uri: link,
+          shouldAdd: true,
+        });
+
         expect(commitEditSpy).not.toHaveBeenCalled();
       } finally {
         cleanupAuthUser();

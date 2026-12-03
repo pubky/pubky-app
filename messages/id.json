@@ -2999,7 +2999,8 @@
     "less": "Lebih sedikit",
     "more": "Lebih banyak",
     "playTitle": "Putar {title}",
-    "preview": "Pratinjau"
+    "preview": "Pratinjau",
+    "archived": "Diarsipkan"
   },
   "ResourceCardFrame": {
     "openInName": "Buka di {name}"
