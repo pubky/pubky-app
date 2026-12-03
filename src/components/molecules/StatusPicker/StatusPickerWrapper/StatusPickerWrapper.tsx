@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/atoms/Popover/Popover
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/atoms/Sheet/Sheet';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
-import { parseStatus } from '@/libs/status/status';
+import { getStatusLabel, parseStatus } from '@/libs/status/status';
 import { cn } from '@/libs/utils/utils';
 import { StatusPickerContent } from '../StatusPickerContent/StatusPickerContent';
 import { DEFAULT_POPOVER_SIDE_OFFSET } from './StatusPickerWrapper.constants';
@@ -21,6 +21,7 @@ export function StatusPickerWrapper({
   onStatusChange,
   sideOffset = DEFAULT_POPOVER_SIDE_OFFSET,
 }: StatusPickerWrapperProps) {
+  const statusLabel = useTranslations('ProfileStatus');
   const ui = useTranslations('StatusPickerWrapper');
   const [open, setOpen] = useState(false);
   const [localStatus, setLocalStatus] = useState<string | null>(null);
@@ -30,8 +31,7 @@ export function StatusPickerWrapper({
   // Use local status if set, otherwise use prop
   const currentStatus = localStatus ?? status;
   const parsed = parseStatus(currentStatus, emoji);
-  // parseStatus resolves predefined statuses to their STATUS_LABELS copy
-  const displayText = parsed.text;
+  const displayText = getStatusLabel(parsed, statusLabel);
   const handleStatusSelect = (selectedStatus: string) => {
     requireAuth(() => {
       setLocalStatus(selectedStatus);

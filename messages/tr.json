@@ -606,6 +606,17 @@
   "SidebarSection": {
     "action": "Eylem"
   },
+  "ProfileStatus": {
+    "available": "Müsaitim",
+    "away": "Uzakta",
+    "vacationing": "Tatildeyim",
+    "working": "Çalışıyorum",
+    "traveling": "Seyahatteyim",
+    "celebrating": "Kutlama yapıyorum",
+    "sick": "Hastayım",
+    "noStatus": "Durum yok",
+    "loading": "Yükleniyor"
+  },
   "StatusPickerContent": {
     "customStatus": "Özel Durum",
     "changeEmoji": "Emoji değiştir",

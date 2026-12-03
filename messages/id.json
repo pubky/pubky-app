@@ -606,6 +606,17 @@
   "SidebarSection": {
     "action": "Tindakan"
   },
+  "ProfileStatus": {
+    "available": "Tersedia",
+    "away": "Sedang pergi",
+    "vacationing": "Sedang berlibur",
+    "working": "Sedang bekerja",
+    "traveling": "Dalam perjalanan",
+    "celebrating": "Sedang merayakan sesuatu",
+    "sick": "Sedang sakit",
+    "noStatus": "Tanpa status",
+    "loading": "Memuat"
+  },
   "StatusPickerContent": {
     "customStatus": "Status khusus",
     "changeEmoji": "Ubah emoji",

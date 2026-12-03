@@ -11,12 +11,14 @@ import { Typography } from '@/atoms/Typography/Typography';
 import { USER_STATUS_MAX_LENGTH } from '@/config/user';
 import { useEnterSubmit } from '@/hooks/useEnterSubmit/useEnterSubmit';
 import { parseStatus } from '@/libs/status/status';
+import { STATUS_EMOJIS } from '@/libs/status/status.constants';
 import { cn } from '@/libs/utils/utils';
 import { EmojiPickerDialog } from '../../EmojiPickerDialog/EmojiPickerDialog';
 import { STATUS_OPTIONS } from './StatusPickerContent.constants';
 import { StatusPickerContentProps } from './StatusPickerContent.types';
 
 export function StatusPickerContent({ onStatusSelect, currentStatus }: StatusPickerContentProps) {
+  const statusLabel = useTranslations('ProfileStatus');
   const ui = useTranslations('StatusPickerContent');
   const [customStatus, setCustomStatus] = useState('');
   const [selectedEmoji, setSelectedEmoji] = useState('');
@@ -72,18 +74,18 @@ export function StatusPickerContent({ onStatusSelect, currentStatus }: StatusPic
   return (
     <Container className="gap-2">
       {/* Predefined status options */}
-      {STATUS_OPTIONS.map((option) => {
-        const isSelected = !isCustomStatus && currentStatus === option.value;
+      {STATUS_OPTIONS.map((key) => {
+        const isSelected = !isCustomStatus && currentStatus === key;
         return (
           <Button
-            key={option.value}
+            key={key}
             overrideDefaults={true}
-            onClick={() => handlePredefinedStatusClick(option.value)}
+            onClick={() => handlePredefinedStatusClick(key)}
             className={cn('w-full justify-between gap-2 p-0', 'inline-flex cursor-pointer items-center', 'group')}
           >
             <Container overrideDefaults className="flex items-center gap-2">
-              {option.emoji ? (
-                <span>{option.emoji}</span>
+              {STATUS_EMOJIS[key] ? (
+                <span>{STATUS_EMOJIS[key]}</span>
               ) : (
                 <span aria-hidden="true" className="size-4 shrink-0 rounded-full border border-border" />
               )}
@@ -94,7 +96,7 @@ export function StatusPickerContent({ onStatusSelect, currentStatus }: StatusPic
                   isSelected ? 'text-popover-foreground' : 'text-muted-foreground group-hover:text-popover-foreground',
                 )}
               >
-                {option.label}
+                {statusLabel(key)}
               </Typography>
             </Container>
             {isSelected && <Check className="size-5 text-popover-foreground" />}

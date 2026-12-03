@@ -606,6 +606,17 @@
   "SidebarSection": {
     "action": "Ação"
   },
+  "ProfileStatus": {
+    "available": "Disponível",
+    "away": "Ausente",
+    "vacationing": "De férias",
+    "working": "Trabalhando",
+    "traveling": "Viajando",
+    "celebrating": "Comemorando",
+    "sick": "Doente",
+    "noStatus": "Sem status",
+    "loading": "Carregando"
+  },
   "StatusPickerContent": {
     "customStatus": "Status Personalizado",
     "changeEmoji": "Mudar emoji",

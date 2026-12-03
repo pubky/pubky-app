@@ -606,6 +606,17 @@
   "SidebarSection": {
     "action": "Action"
   },
+  "ProfileStatus": {
+    "available": "Available",
+    "away": "Away",
+    "vacationing": "Vacationing",
+    "working": "Working",
+    "traveling": "Traveling",
+    "celebrating": "Celebrating",
+    "sick": "Sick",
+    "noStatus": "No Status",
+    "loading": "Loading"
+  },
   "StatusPickerContent": {
     "customStatus": "Custom Status",
     "changeEmoji": "Change emoji",

@@ -20,7 +20,7 @@ import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from '@/atoms/
 import { Typography } from '@/atoms/Typography/Typography';
 import { FOLLOW_ACTIONS } from '@/hooks/useFollowUser/useFollowUser.types';
 import { useTtlSubscription } from '@/hooks/useTtlSubscription/useTtlSubscription';
-import { parseStatus } from '@/libs/status/status';
+import { getStatusLabel, parseStatus } from '@/libs/status/status';
 import { cn, formatPublicKey } from '@/libs/utils/utils';
 import { PostText } from '@/molecules/PostText/PostText';
 import { StatusPickerWrapper } from '@/molecules/StatusPicker/StatusPickerWrapper/StatusPickerWrapper';
@@ -47,6 +47,7 @@ const ACTION_BUTTON_GRID_CELL = 'min-w-0 justify-center lg:order-0';
 
 export function ProfilePageHeader({ profile, actions, isOwnProfile = true, userId, stats }: ProfilePageHeaderProps) {
   const format = useFormatter();
+  const statusLabel = useTranslations('ProfileStatus');
   const ui = useTranslations('ProfilePageHeader');
   const { avatarUrl, emoji = '🌴', name, bio, publicKey, status } = profile;
   const {
@@ -74,6 +75,7 @@ export function ProfilePageHeader({ profile, actions, isOwnProfile = true, userI
   });
   const [isStatusTooltipOpen, setIsStatusTooltipOpen] = useState(false);
   const parsedStatus = parseStatus(status || '', emoji);
+  const displayText = getStatusLabel(parsedStatus, statusLabel);
   const displayEmoji = parsedStatus.emoji;
   const followersLabel = stats
     ? ui('followersCount', { count: format.number(stats.followers, { notation: 'compact' }) })
@@ -154,7 +156,7 @@ export function ProfilePageHeader({ profile, actions, isOwnProfile = true, userI
                 <TooltipTrigger asChild>
                   <button
                     type="button"
-                    aria-label={ui('textStatus', { text: String(parsedStatus.text) })}
+                    aria-label={ui('textStatus', { text: displayText })}
                     className="shrink-0 rounded-sm border-0 bg-transparent p-0 text-2xl leading-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none lg:text-5xl"
                     onPointerDown={(event) => {
                       if (event.pointerType !== 'touch') return;
@@ -168,7 +170,7 @@ export function ProfilePageHeader({ profile, actions, isOwnProfile = true, userI
                   </button>
                 </TooltipTrigger>
                 <TooltipPortal>
-                  <TooltipContent variant="accent">{parsedStatus.text}</TooltipContent>
+                  <TooltipContent variant="accent">{displayText}</TooltipContent>
                 </TooltipPortal>
               </Tooltip>
             )}
