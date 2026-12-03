@@ -1,6 +1,6 @@
 'use client';
 
-import { Play, X } from 'lucide-react';
+import { EyeOff, Play, X } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { Button } from '@/atoms/Button/Button';
 import { Typography } from '@/atoms/Typography/Typography';
@@ -14,7 +14,8 @@ import { ResourceSourceIcon } from './ResourceSourceIcon';
  * ✕; the label (the service's name) is its accessible name and tooltip: a file link's Show or Play in
  * its card's header (`GenericPreview`), an X post's "Show on" on its card (`usePostPress`), a text link's or
  * a link card's (`NativeEmbedLinkCard`). `text` is a short word after
- * the logo while closed, from `sm` on (a phone shows the icons only).
+ * the logo while closed, from `sm` on (a phone shows the icons only). With `revealsMedia` (a moderated
+ * resource's pill, whose press only shows the media) the moderation's eye stands in ▶'s place.
  */
 export function PlayOnPill({
   uri,
@@ -22,6 +23,7 @@ export function PlayOnPill({
   label,
   text,
   surface = 'muted',
+  revealsMedia = false,
   className,
   ...props
 }: {
@@ -31,6 +33,8 @@ export function PlayOnPill({
   label: string;
   text?: string;
   surface?: PostActionSurface;
+  /** The press reveals moderated media and plays nothing: the eye glyph, not ▶. */
+  revealsMedia?: boolean;
 } & Omit<ComponentProps<typeof Button>, 'variant' | 'size' | 'children' | 'aria-label' | 'title'>) {
   return (
     <Button
@@ -41,7 +45,7 @@ export function PlayOnPill({
       className={cn(postActionsButtonVariants({ surface }), className)}
       {...props}
     >
-      {!isOpen && <Play aria-hidden="true" className="fill-current" />}
+      {!isOpen && (revealsMedia ? <EyeOff aria-hidden="true" /> : <Play aria-hidden="true" className="fill-current" />)}
       <ResourceSourceIcon uri={uri} />
       {!isOpen && text && (
         <Typography as="span" overrideDefaults aria-hidden="true" className="max-sm:hidden">

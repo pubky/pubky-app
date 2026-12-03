@@ -214,7 +214,7 @@ function AppFileItem({
   'data-testid': testId,
 }: ResourceItemProps & { ownerId: string; fileUri: string }) {
   const fileText = useTranslations('ResourceFileCard');
-  // The footer reads the file's tags once the item is first on screen, as a card's does.
+  // The footer and the file's media read the file's tags once the item is first on screen, as a card's do.
   const { ref, isVisible } = useViewportObserver({ rootMargin: '0px' });
   const { file, isLoading } = usePubkyAppFile(fileUri);
   const isRow = !isLoading && !file;
@@ -234,6 +234,7 @@ function AppFileItem({
               uri={uri}
               ownerId={ownerId}
               file={file}
+              isOnScreen={isVisible}
               actions={
                 <ResourceActions
                   uri={uri}

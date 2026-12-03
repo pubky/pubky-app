@@ -14,6 +14,7 @@ import { useOtherLinkTags } from '@/hooks/useOtherLinkTags/useOtherLinkTags';
 import { usePinakesGroup } from '@/hooks/usePinakesGroup/usePinakesGroup';
 import type { UsePinakesQueryResult } from '@/hooks/usePinakesQuery/usePinakesQuery.types';
 import { usePubkyAppFile } from '@/hooks/usePubkyAppFile/usePubkyAppFile';
+import { useResourceLinkModeration } from '@/hooks/useResourceModeration/useResourceLinkModeration';
 import type { UseResourceRepliesResult } from '@/hooks/useResourceReplies/useResourceReplies';
 import { getPubkyAppTarget } from '@/libs/pubkyApp/pubkyAppTarget';
 import { IllustratedEmptyState } from '@/molecules/IllustratedEmptyState/IllustratedEmptyState';
@@ -37,6 +38,11 @@ import { ResourceFileCard } from '@/molecules/ResourceCard/ResourceFileCard';
 import { ResourceLinkCard } from '@/molecules/ResourceCard/ResourceLinkCard';
 import { usePostPreviewImage } from '@/molecules/ResourceCard/usePostPreviewImage';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import {
+  ResourceMediaGate,
+  ResourceModerationProvider,
+  ResourceModerationScope,
+} from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { useCardPlayer } from '@/molecules/ResourcePlayer/useCardPlayer';
 import { DialogNewPost } from '@/organisms/DialogNewPost/DialogNewPost';
 import { DialogReply } from '@/organisms/DialogReply/DialogReply';
@@ -213,7 +219,9 @@ function ResourceLoading({ uri, replies, dialogs }: LinkActionsProps) {
 /**
  * The card, large, closed by a post's footer; the page puts the thread of the posts replying to the
  * acted-on link (`target.uri`) under it. The other links' tags are read once the group is read (so
- * the chips do not reorder when it arrives), for the tag bar's one list.
+ * the chips do not reorder when it arrives), for the tag bar's one list. A resource the moderator
+ * tagged shows its media blurred until a tap, no player or post frame loaded before
+ * (`useResourceLinkModeration` on the footer's tags, `ResourceModerationProvider`).
  */
 function ResourceKnown({
   card,
@@ -242,6 +250,8 @@ function ResourceKnown({
   const otherTags = mergeOtherLinkTags(otherLinkTags.reads);
   // A series date's feed (its group, read above): the footer's tags switch between this date and all dates
   const { feed } = useEventFeed(getResourceFamily(card) === ResourceFamily.EVENT ? card : null);
+  // Its media waits for the footer's tags (the same link, spellings and reads).
+  const moderation = useResourceLinkModeration(actionUri, { spellings: target.spellings, spellingsByUri: true });
   // An X post as a post from its card, X's own embed behind its press, as in a post (`usePostEmbed`).
   const postEmbed = usePostEmbed(card, uri);
   // Embed or card, as in a post (`useCardPlayer`): the page's own link's player (drawn until a press)
@@ -259,6 +269,7 @@ function ResourceKnown({
     renderPostEmbed: postFrame,
   } = useCardPlayer(showsPost ? null : card, uri, 'default', {
     previewImage: postEmbed?.postImage,
+    held: moderation.status !== 'clear',
   });
   // A service's player in the body (its drawing until a press): a card that plays whole in our
   // player (a show's latest episodes, an episode's audio) gives way to it, as in a post's resource
@@ -286,35 +297,37 @@ function ResourceKnown({
     />
   );
   return (
-    <Container overrideDefaults data-testid="resource-details" className="min-w-0">
-      <ResourceCard
-        card={ownPlayerAside ? { ...card, stream: null, episodes: null } : card}
-        size="large"
-        actions={actions}
-        renderBody={
-          embed
-            ? () => (
-                <>
-                  {/* The player shows the title; the page keeps it as its heading for screen readers. */}
-                  <Typography as="h2" overrideDefaults className="sr-only">
-                    {card.name?.trim() || uri}
-                  </Typography>
-                  {embed}
-                </>
-              )
-            : postEmbed?.inCard
-              ? undefined
-              : postEmbed?.renderBody
-        }
-        isBodyReplaced={postEmbed?.isOpen && !postEmbed.inCard}
-        headerControl={switcher}
-        // An X post's embed loads inside the card, as does the post frame of a post the card cannot
-        // tell (its press).
-        player={postEmbed?.inCard ? postEmbed.embedInCard : postPress}
-        asPost
-        renderPostEmbed={postEmbed?.renderPostEmbed ?? postFrame}
-      />
-    </Container>
+    <ResourceModerationProvider value={moderation}>
+      <Container overrideDefaults data-testid="resource-details" className="min-w-0">
+        <ResourceCard
+          card={ownPlayerAside ? { ...card, stream: null, episodes: null } : card}
+          size="large"
+          actions={actions}
+          renderBody={
+            embed
+              ? () => (
+                  <>
+                    {/* The player shows the title; the page keeps it as its heading for screen readers. */}
+                    <Typography as="h2" overrideDefaults className="sr-only">
+                      {card.name?.trim() || uri}
+                    </Typography>
+                    {embed}
+                  </>
+                )
+              : postEmbed?.inCard
+                ? undefined
+                : postEmbed?.renderBody
+          }
+          isBodyReplaced={postEmbed?.isOpen && !postEmbed.inCard}
+          headerControl={switcher}
+          // An X post's embed loads inside the card, as does the post frame of a post the card cannot
+          // tell (its press).
+          player={postEmbed?.inCard ? postEmbed.embedInCard : postPress}
+          asPost
+          renderPostEmbed={postEmbed?.renderPostEmbed ?? postFrame}
+        />
+      </Container>
+    </ResourceModerationProvider>
   );
 }
 
@@ -368,7 +381,10 @@ function usePostEmbed(card: TPinakesResourceDetail, uri: string) {
             {card.name?.trim() || uri}
           </Typography>
           <Container overrideDefaults className="min-w-0" data-testid="native-embed-body">
-            {renderEmbed({ onError: () => setFailed(true) })}
+            {/* A moderated post's frame loads only once its blurred place is tapped. */}
+            <ResourceMediaGate className="aspect-video w-full">
+              {renderEmbed({ onError: () => setFailed(true) })}
+            </ResourceMediaGate>
           </Container>
         </>
       )
@@ -400,10 +416,14 @@ function ResourceUnknown({ uri, replies, dialogs }: LinkActionsProps) {
   const cardText = useTranslations('ResourceCard');
   const typeWords = useTranslations('ResourceTypeWords');
   const actions = getLinkActions({ uri, replies, dialogs }, typeWords, cardText);
+  const target = getResourceTarget(null, uri);
   return (
-    <Container overrideDefaults data-testid="resource-unknown" className="min-w-0">
-      <ResourceLinkCard url={uri} size="large" actions={actions} />
-    </Container>
+    // Its preview's image waits for the footer's tags, blurred when the moderator tagged the link.
+    <ResourceModerationScope uri={actions ? target.uri : null} spellings={target.spellings}>
+      <Container overrideDefaults data-testid="resource-unknown" className="min-w-0">
+        <ResourceLinkCard url={uri} size="large" actions={actions} />
+      </Container>
+    </ResourceModerationScope>
   );
 }
 
