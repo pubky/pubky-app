@@ -754,6 +754,8 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       const number = builds;
       const settled = firstSyncSettled;
       const completion = runtimeSettled ? completions : -1;
+      // Begun after everything was tried once, it holds all of that, whatever started since.
+      const afterFirst = completions > 0;
       const changed = pendingAuthors;
       const activity = pendingActivity;
       pendingAuthors = new Set();
@@ -790,8 +792,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
           emitStatus();
           statusOut.flush();
         } else if (recovered) emitStatus();
-        // Begun once everything was tried, it holds all of it, whatever started since.
-        if (completion !== -1) markSynced();
+        if (afterFirst) markSynced();
         if (changed.size > 0) {
           const counts = await countsChangedOf(previous, view, changed);
           const change: SocialChange = { authors: [...changed], membersChanged, kinds, counts };
