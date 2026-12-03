@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/atoms/Sheet/Sheet';
 import { useIsHydrated } from '@/hooks/useIsHydrated/useIsHydrated';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
-import { isLanguage, type Language,LANGUAGES } from '@/i18n/locales';
+import { isLanguage, type Language, LANGUAGES } from '@/i18n/locales';
 import { useLanguagePreference } from '@/i18n/useLanguagePreference';
 
 const flags: Record<Language, string> = { 'en-US': '🇺🇸', 'pt-BR': '🇧🇷', 'pt-PT': '🇵🇹', es: '🇪🇸', tr: '🇹🇷', id: '🇮🇩' };
