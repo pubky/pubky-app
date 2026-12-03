@@ -57,7 +57,7 @@ export const AlertBackup = () => {
       <DialogBackup />
       <DialogConfirmBackup onConfirm={handleDismiss} />
       <Typography size="sm" className="basis-full text-brand-foreground">
-        {`On ${BROWSER_KEY_DELETION_DATE}, Pubky App deletes the key stored in this browser. Export it to Pubky Ring before then, or save a recovery phrase or encrypted file to import later. Without a backup, you will lose this account.`}
+        {`On ${BROWSER_KEY_DELETION_DATE}, Pubky App deletes the key stored in this browser. Export it to Pubky Ring before then, or save a recovery phrase or encrypted file to import later. Without a backup, you will not be able to recover any account that depends on this key.`}
       </Typography>
       {needsSignIn && (
         <Typography size="sm" className="basis-full text-brand-foreground">
