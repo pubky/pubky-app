@@ -744,7 +744,10 @@ and the way back to its card) when no card of it is on screen: scrolled away, a 
 on a page with a card of the same resource and service it is laid over that card instead. Paused or ended in its card
 it does not dock, and a player in a post being written (the composer, the Reply and Repost dialogs) never docks. Any
 other frame hidden with its card (a feed kept behind an open post) is unloaded until the card shows again, and a frame
-whose card is gone is let go once it no longer plays; a full page load still stops it. One player is open on the page
+whose card is gone is let go once it no longer plays; a full page load still stops it. An X post's video in the app's
+own player (`XPostVideo`) is no frame of the host's: it never docks, and pauses once its box is off screen (scrolled
+away, a post open over its feed), by its own watch, as the page's pause of a post's media
+(`usePauseMediaOutsideViewport`) reaches no frame's document. One player is open on the page
 (`useResourcePlayer`: opening one anywhere replaces it) and one media plays at a time (`useOnePlayer`): a start, told
 by the browser's `play` of an `<audio>` or `<video>`, by the own messages of a YouTube, Vimeo, SoundCloud or Spotify
 frame (`readFrameMessage`), or by the player itself (`reportMediaStart`), stops every other (`stopOtherMedia`: native
