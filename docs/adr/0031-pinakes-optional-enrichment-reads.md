@@ -1,0 +1,86 @@
+# ADR 0031: External Resource Reads Are Optional Enrichment, With Scheduled Re-reads
+
+## Status
+
+Proposed — 2026-12-03. Narrows, for the reads listed below only, the rule in `docs/local-first.md` that hooks add no
+timers or retry loops. Decisions 1 to 5 of [ADR-0011](0011-dexie-psd-and-tanstack-query.md) are unchanged.
+
+## Context
+
+An external resource card (a link's Pinakes card, its Nexus tags, counts and replies) enriches a link the way its
+OpenGraph preview does. None of it is the viewer's own data and none of it is stored in IndexedDB: there is no Dexie
+row to read first, so these reads are not `useLocalFirstQuery` reads. They follow decision 4 of ADR-0011 (controller +
+TanStack Query + `useEffect`): the service caches and deduplicates in its query client, and a hook tracks the answer
+for what is mounted.
+
+Three of these answers are known to change shortly after they are first read, and the app has no event that says so:
+
+- Pinakes reads a link within seconds of the first post that names it. Until then its answer is "no card" or a
+  `pending` card.
+- Nexus indexes a tag the viewer just wrote with a delay, so its answer does not show the write yet.
+- A page of replies can come back for a session that was restored while it was read, and is then dropped.
+
+`docs/local-first.md` says hooks must not add timers or their own retry loop. That rule protects Dexie's PSD (ADR-0011)
+and keeps freshness in one place (TTL). Neither applies here: no live query is involved, and the TTL coordinator
+refreshes Dexie rows, which these answers are not. Without a schedule a card would stay on the link's plain preview,
+and a tag bar on a stale answer, until the next page load.
+
+## Decision
+
+Allow a bounded, scheduled re-read in the hook that owns a mounted external resource surface, for the reads in the
+list below and no others. Each schedule:
+
+- is pure policy outside the hook where it is more than a constant (`getRecheckDelay` in
+  `src/core/pipes/pinakes/pinakes.recheck.ts`, `RESOURCE_TAG_REREADS_MS` in the Nexus resource constants);
+- has a fixed, small number of rounds and a fixed total wait, and never restarts by itself;
+- runs only while its surface is mounted (and, for a card, on screen), and is cleared on unmount or when the link or
+  the viewer changes;
+- reads through a `fetch*` controller method, so caching, deduplication, timeouts and error reporting stay in the
+  service;
+- never runs inside a `useLiveQuery` callback, and never reads or writes Dexie.
+
+The schedule sits in the hook, not in a coordinator or the application layer, because whether a re-read is due
+depends on what is mounted and visible: only a card on screen reads its link again, and a write's re-reads belong to
+the card that wrote. A link shown by several cards is still read once per round: `usePinakesCard` shares the round
+through module state keyed by link, and the tags' answer is the one shared answer every card of the link follows.
+
+### Scheduled reads
+
+| Read                                                                    | Where                                                                   | Schedule                                                | Bound                                                                                                           |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| A link's card that is unsettled (no card yet, or `pending`)             | `usePinakesQuery` `recheck`, driven by `usePinakesCard` (`recheckOnce`) | `getRecheckDelay`: 2 s, 4 s, 8 s, 16 s, then 30 s       | about two minutes of waiting in all, once per link per page load, only while a preview of the link is on screen |
+| The link's tags after the viewer's own tag write                        | `useResourceTags`                                                       | `RESOURCE_TAG_REREADS_MS`: 5 s and 15 s after the write | two reads per write; stops early once Nexus shows the write                                                     |
+| The first page of a link's replies that came back for a changed session | `useResourceReplies`                                                    | `STALE_PAGE_RETRY_MS`: 1 s apart                        | `STALE_PAGE_RETRIES` (3) per set of resources                                                                   |
+
+`PinakesApplication.resolveCard` (a link being written into a post, or opened on its page) polls a `pending` answer on
+the same `getRecheckDelay` schedule. It lives in the application layer and needs no exception; it is listed here so
+the two schedules are read together.
+
+A read added to this list needs the same properties and a line in the table.
+
+## Consequences
+
+- A card replaces a link's plain preview, and a tag bar shows a just-written tag as Nexus has it, without a reload.
+- Timers exist in three hooks. Each is bounded and cleared on unmount, and each hook's tests cover its schedule.
+- The exception is narrow by construction: a hook that reads Dexie through `useLiveQuery` or `useLocalFirstQuery`
+  still may not schedule anything, and TTL stays the only freshness mechanism for stored rows.
+- If Pinakes or Nexus later push such changes (an event stream), the schedules go and this ADR is superseded.
+
+## Alternatives Considered
+
+- **A coordinator.** Coordinators poll for the signed-in account on system events. They do not know which cards are
+  mounted or on screen, so they would either re-read links nobody looks at or need a registry of mounted cards, which
+  is this schedule with more parts.
+- **Move the timers into the application layer.** The delay policy already lives there or in a pipe. The timer itself
+  must be cancelled when the card unmounts or leaves the screen, which only the hook knows; an application-level loop
+  would keep asking for a card that is gone.
+- **TanStack Query `refetchInterval` in the service.** It refetches for as long as an observer exists, with no round
+  limit per link and page load, and Pinakes' budget per client is small.
+- **No re-read.** The card of a link posted seconds ago, the most common case in a feed, would never show.
+
+## Related Decisions
+
+- [ADR-0011: Dexie PSD and TanStack Query](0011-dexie-psd-and-tanstack-query.md): the reads here follow its decision 4;
+  its decision 2 (nothing timer-based inside `useLiveQuery`) stands.
+- [ADR-0030: Bounded IndexedDB Connection Recovery](0030-bounded-indexeddb-connection-recovery.md): the other narrow
+  exception to the no-retry rule, in the database layer.
