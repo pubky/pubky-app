@@ -618,7 +618,19 @@ site before. A media file link's player place shows blurred and a tap there is t
 place, `MediaPreview`); an episode's Play is `aria-disabled` while pending and reveals before it streams (no player,
 so no cover in the dock). `useCardPlayer`'s `held` keeps a switch pick from loading a player before the reveal. A
 moderated post hides its link previews with its content (`PostContentBlurred`); an unmoderated post's moderated link
-is held by the link's own check.
+is held by the link's own check. A player the viewer loaded before the moderator's tag was known (another card's wider
+read found it, a failed tag read answered later) is unloaded once the resource is blurred, as a post that becomes
+blurred loses its content: a card's player or post frame gives way to its drawing or press (`useCardPlayer`'s
+`EmbedPlayer`), an episode's audio to its row (`ResourceAudioPlayer`), and it is the page's player no more, in the dock
+either. The same holds for a card that would take another card's playing frame of the resource in its slot
+(`usePlaysElsewhere`: that card is gone or hidden, the frame over this card or in the dock): blurred and not revealed,
+it takes none and closes the page's player of it (`useCloseElsewhere`, as the dock's Close), so a song played from a
+card that read no label does not play on over, or docked beside, the resource page that reads one. A frame in the dock
+with no card of its resource on the page plays on until Close: nothing there reads its tags. Only `blurred` unloads,
+and `blurred` is a settled answer (`pending` until the record and the reveal under the own link are read; a stored
+record answers before the tags), so tags or a record that are only read (a card just mounted, the card's other links
+arrived) unload nothing and
+a revealed resource plays on through every navigation.
 
 **Card images.** A Pinakes card's images, a link preview's and the visual timeline's YouTube thumbnails never load
 from their host in the viewer's browser: every one goes through the app's `/api/image` (`getResourceImageUrl`,

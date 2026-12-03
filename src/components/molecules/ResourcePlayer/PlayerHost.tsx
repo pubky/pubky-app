@@ -221,6 +221,24 @@ export function usePlaysElsewhere(match: string, owner: string): boolean {
   );
 }
 
+/**
+ * Unloads the page's player the host keeps while it plays `match`, once `held`: a card that would be
+ * given its frame (`usePlaysElsewhere`) but shows nothing of its resource (blurred and not revealed)
+ * closes it, as the dock's Close does, so it plays neither in that card's slot nor in the dock.
+ */
+export function useCloseElsewhere(match: string, held: boolean): void {
+  const store = usePlayerHost();
+  useEffect(() => {
+    if (!store || !held) return;
+    const playing = findPlaying(store.players, getPagePlayer());
+    const player = playing ? store.get(playing) : undefined;
+    if (!playing || player?.match !== match) return;
+    const frame = document.getElementById(frameId(playing));
+    if (frame) pauseMedia(frame);
+    player.onClose();
+  }, [store, match, held]);
+}
+
 const isPlaying = (player: HostedPlayer, active: ActivePlayer) =>
   active?.owner === player.owner && active.provider === player.provider;
 

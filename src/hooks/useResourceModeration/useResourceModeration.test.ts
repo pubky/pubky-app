@@ -77,7 +77,9 @@ describe('useResourceModeration', () => {
 
   it('blurs a moderated resource and stores its record', async () => {
     const { result } = renderHook(() => useResourceModeration(URI, MODERATED));
-    expect(result.current.status).toBe('blurred');
+    // Not before the record was read: it may say the viewer revealed it.
+    expect(result.current.status).toBe('pending');
+    await waitFor(() => expect(result.current.status).toBe('blurred'));
     await waitFor(async () =>
       expect(await ModerationModel.table.get(URI)).toMatchObject({ type: ModerationType.RESOURCE, is_blurred: true }),
     );
@@ -104,6 +106,21 @@ describe('useResourceModeration', () => {
     const again = renderHook(() => useResourceModeration(URI, MODERATED));
     await waitFor(() => expect(again.result.current.status).toBe('clear'));
     expect(await ModerationModel.table.get(URI)).toMatchObject({ is_blurred: false });
+  });
+
+  it('is never blurred, not for a moment, where the viewer revealed it: pending until the record is read', async () => {
+    await ModerationModel.upsert({ id: URI, type: ModerationType.RESOURCE, is_blurred: false, created_at: 1 });
+    const seen: string[] = [];
+    // The tags are known at once (the shared read another card started); the record is read after.
+    const { result } = renderHook(() => {
+      const moderation = useResourceModeration(URI, MODERATED);
+      seen.push(moderation.status);
+      return moderation;
+    });
+    expect(result.current.status).toBe('pending');
+    await waitFor(() => expect(result.current.status).toBe('clear'));
+    await act(async () => {});
+    expect(seen).not.toContain('blurred');
   });
 
   it('blurs from a stored record while the tags are read again', async () => {
@@ -379,6 +396,29 @@ describe('useResourceModeration', () => {
       expect(second.result.current.status).toBe('blurred');
       expect(await ModerationModel.table.get(OTHER)).toMatchObject({ is_blurred: true });
       expect(await ModerationModel.table.get(ALIAS)).toBeUndefined();
+    });
+
+    it('is never blurred, not for a moment, on a card whose record is blurred and whose own link is revealed', async () => {
+      await ModerationModel.upsert({ id: WRITTEN, type: ModerationType.RESOURCE, is_blurred: true, created_at: 1 });
+      await ModerationModel.upsert({ id: URI, type: ModerationType.RESOURCE, is_blurred: false, created_at: 1 });
+      const seen: string[] = [];
+      // The link's own card first (a slow read: no card, so no own link yet), then its card.
+      const { result, rerender } = renderHook(
+        ({ own }: { own: string | null }) => {
+          const moderation = useResourceModeration(WRITTEN, LOADING, own ? { spellings: [own], own } : {});
+          seen.push(moderation.status);
+          return moderation;
+        },
+        { initialProps: { own: null as string | null } },
+      );
+      await waitFor(() => expect(result.current.status).toBe('blurred'));
+
+      seen.length = 0;
+      rerender({ own: URI });
+      // The reveal on the own link is not read yet: not known, so not blurred.
+      expect(result.current.status).toBe('pending');
+      await waitFor(() => expect(result.current.status).toBe('clear'));
+      expect(seen).not.toContain('blurred');
     });
 
     it('forgets the reveal kept under the own link with the record once the label is gone', async () => {

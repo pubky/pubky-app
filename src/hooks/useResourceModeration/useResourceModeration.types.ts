@@ -2,9 +2,11 @@ import type { UseResourceTagsResult } from '@/hooks/useResourceTags/useResourceT
 
 /**
  * Whether a resource's media may load:
- * - `pending`: its tags are not read yet (moderation on), so nothing of its media is asked for
+ * - `pending`: its tags or its stored record are not read yet (moderation on), so nothing of its media
+ *   is asked for
  * - `clear`: not moderated, revealed by the viewer, blur switched off, or no moderation configured
- * - `blurred`: the moderator tagged it; its media waits for a tap
+ * - `blurred`: the moderator tagged it and the viewer has not revealed it (both read); its media waits
+ *   for a tap
  */
 export type TResourceModerationStatus = 'pending' | 'clear' | 'blurred';
 

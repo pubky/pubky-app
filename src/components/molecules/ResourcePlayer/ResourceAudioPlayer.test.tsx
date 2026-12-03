@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import type { TResourceModerationStatus } from '@/hooks/useResourceModeration/useResourceModeration.types';
+import { ResourceModerationProvider } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { ResourceAudioPlayer } from './ResourceAudioPlayer';
+import { getPagePlayer } from './useResourcePlayer';
 
 const SRC = 'https://cdn.example.org/episode-1.mp3';
 const EPISODE = 'https://show.example.org/episodes/1';
@@ -117,5 +120,41 @@ describe('ResourceAudioPlayer', () => {
       'src',
       'https://cdn.example.org/episode-2.mp3',
     );
+  });
+
+  describe('a resource the moderator tags while its audio is loaded', () => {
+    const Moderated = ({ status }: { status: TResourceModerationStatus }) => (
+      <ResourceModerationProvider value={{ status, reveal: () => {} }}>
+        <ResourceAudioPlayer src={SRC} resource={EPISODE} title="Episode one" data-testid="episode" />
+      </ResourceModerationProvider>
+    );
+
+    it('unloads the audio, back to the row whose Play only reveals, and loads nothing again once revealed', () => {
+      const { rerender } = render(<Moderated status="clear" />);
+      fireEvent.click(screen.getByRole('button', { name: 'Play Episode one' }));
+      expect(row().querySelector('audio')).not.toBeNull();
+
+      rerender(<Moderated status="blurred" />);
+
+      expect(row().querySelector('audio')).toBeNull();
+      expect(screen.queryByTestId('resource-audio-controls')).not.toBeInTheDocument();
+      expect(getPagePlayer()).toBeNull();
+      expect(within(row()).getByRole('button', { name: 'Show moderated content' })).toBeInTheDocument();
+
+      rerender(<Moderated status="clear" />);
+      expect(row().querySelector('audio')).toBeNull();
+      expect(within(row()).getByRole('button', { name: 'Play Episode one' })).toBeInTheDocument();
+    });
+
+    it('keeps the audio while the tags are only read again', () => {
+      const { rerender } = render(<Moderated status="clear" />);
+      fireEvent.click(screen.getByRole('button', { name: 'Play Episode one' }));
+      const audio = within(row()).getByTestId('resource-player-audio');
+
+      rerender(<Moderated status="pending" />);
+
+      expect(within(row()).getByTestId('resource-player-audio')).toBe(audio);
+      expect(getPagePlayer()).not.toBeNull();
+    });
   });
 });

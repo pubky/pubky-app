@@ -1,9 +1,16 @@
-import { StrictMode, useInsertionEffect } from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { type ReactNode, StrictMode, useInsertionEffect } from 'react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as moderationConfig from '@/config/moderation';
+import { db } from '@/database/franky/franky';
+import { useResourceModeration } from '@/hooks/useResourceModeration/useResourceModeration';
+import type { TResourceModerationStatus } from '@/hooks/useResourceModeration/useResourceModeration.types';
+import { ModerationModel } from '@/models/moderation/moderation';
+import { ModerationType } from '@/models/moderation/moderation.schema';
 import { PostPreviewNavigableProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { getPlayableEpisodes } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceEpisodes } from '@/molecules/ResourceCard/ResourceEpisodes';
+import { ResourceModerationProvider } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import musicFixture from '@/services/pinakes/fixtures/by-uri.music-recording.json';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -12,6 +19,7 @@ import { defaultMediaPreferences, type MediaPreferences } from '@/stores/setting
 import { asOpaque } from '@/test-utils/type-assertions';
 import { PlayerFrom, PlayerHost } from './PlayerHost';
 import { useCardPlayer } from './useCardPlayer';
+import { getPagePlayer } from './useResourcePlayer';
 
 beforeEach(() => useSettingsStore.setState({ media: defaultMediaPreferences }));
 
@@ -39,6 +47,16 @@ function Song({
 }) {
   const { embed } = useCardPlayer(card, href, undefined, { preview });
   return <section data-testid={testId}>{embed}</section>;
+}
+
+/** A card under its resource's moderation, as every card surface draws it (`held` and the provider). */
+function Moderated({ status, testId = 'feed' }: { status: TResourceModerationStatus; testId?: string }) {
+  const { embed } = useCardPlayer(SONG, SONG.uri, undefined, { held: status !== 'clear' });
+  return (
+    <ResourceModerationProvider value={{ status, reveal: () => {} }}>
+      <section data-testid={testId}>{embed}</section>
+    </ResourceModerationProvider>
+  );
 }
 
 /**
@@ -501,6 +519,95 @@ describe('PlayerHost', () => {
     expect(within(screen.getByTestId('feed')).getByTestId('player-facade')).toBeInTheDocument();
   });
 
+  it('unloads the playing frame, over its card or in the dock, once the card’s resource is blurred', () => {
+    const page = (status: TResourceModerationStatus, away = false) => (
+      <PlayerHost>
+        <div data-offscreen={away || undefined}>
+          <Moderated status={status} />
+        </div>
+      </PlayerHost>
+    );
+    const { rerender } = render(page('clear'));
+    press(load()[0]);
+
+    // The moderator's tag reaches the card (another card's read found it) while its player plays.
+    rerender(page('blurred'));
+    expect(frames()).toEqual([]);
+    expect(dock()).toBeNull();
+    expect(document.querySelector('[data-keep-playing]')).toBeNull();
+    expect(within(screen.getByTestId('feed')).getByRole('button', { name: 'Show moderated content' })).toBeVisible();
+
+    // Revealed and played again, then scrolled away: the docked frame goes the same way.
+    rerender(page('clear'));
+    const [frame] = load();
+    press(frame);
+    rerender(page('clear', true));
+    scroll();
+    expect(dock()).toContainElement(frame);
+
+    rerender(page('blurred', true));
+    expect(frames()).toEqual([]);
+    expect(dock()).toBeNull();
+  });
+
+  describe('a card that would take another card’s playing frame of its resource', () => {
+    const page = (card: ReactNode) => <PlayerHost>{card}</PlayerHost>;
+    /** The song plays from a card that reads no moderator's tag (a link in a post's text, read alone). */
+    const play = () => {
+      const view = render(page(<Song key="link" testId="link" />));
+      const [frame] = load();
+      press(frame);
+      return { ...view, frame };
+    };
+
+    it('unloads it once the card is blurred and not revealed: nothing plays in its slot nor in the dock', () => {
+      const { rerender, frame } = play();
+
+      // The resource's page: the card that played is gone, the page's wider read not answered yet.
+      rerender(page(<Moderated key="page" testId="page" status="pending" />));
+      expect(frames()).toEqual([frame]);
+      expect(slotOf('page')).toHaveAttribute('aria-owns', frame.closest('[data-testid="hosted-player"]')!.id);
+
+      // It finds the moderator's tag, never revealed here.
+      rerender(page(<Moderated key="page" testId="page" status="blurred" />));
+      expect(frames()).toEqual([]);
+      expect(dock()).toBeNull();
+      expect(getPagePlayer()).toBeNull();
+      expect(document.querySelector('[data-keep-playing]')).toBeNull();
+      expect(within(screen.getByTestId('page')).queryByTestId('player-dock-slot')).not.toBeInTheDocument();
+      expect(within(screen.getByTestId('page')).getByRole('button', { name: 'Show moderated content' })).toBeVisible();
+    });
+
+    it('unloads it from the dock when a blurred card of the resource comes to the page, also scrolled away', () => {
+      const { rerender, frame } = play();
+      rerender(page(<p key="profile">Profile</p>));
+      expect(dock()).toContainElement(frame);
+
+      rerender(
+        page(
+          <div key="page" data-offscreen>
+            <Moderated testId="page" status="blurred" />
+          </div>,
+        ),
+      );
+      expect(frames()).toEqual([]);
+      expect(dock()).toBeNull();
+      expect(getPagePlayer()).toBeNull();
+    });
+
+    it('keeps it, laid over the card, while the card’s tags and record are read and once they are clear', () => {
+      const { rerender, frame } = play();
+
+      rerender(page(<Moderated key="post" testId="post" status="pending" />));
+      rerender(page(<Moderated key="post" testId="post" status="clear" />));
+
+      expect(frames()).toEqual([frame]);
+      expect(dock()).toBeNull();
+      expect(frame.closest('[data-keep-playing]')).not.toBeNull();
+      expect(slotOf('post')).toHaveAttribute('aria-owns', frame.closest('[data-testid="hosted-player"]')!.id);
+    });
+  });
+
   it('keeps the frame, once, in StrictMode’s double effects', () => {
     const { rerender } = render(
       <StrictMode>
@@ -773,6 +880,36 @@ describe('PlayerHost', () => {
       expect(within(screen.getByTestId('draft')).queryByTestId('player-dock-slot')).toBeNull();
     });
 
+    it('unloads the playing one once a blurred card of the show would take it, back to the row that reveals', () => {
+      const { rerender } = render(
+        <PlayerHost>
+          <Episodes key="show" testId="show" />
+        </PlayerHost>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: `Play ${EPISODE.name}` }));
+      expect(audios()).toHaveLength(1);
+      const moderated = (status: TResourceModerationStatus) => (
+        <PlayerHost>
+          <ResourceModerationProvider key="show-again" value={{ status, reveal: () => {} }}>
+            <Episodes testId="show-again" />
+          </ResourceModerationProvider>
+        </PlayerHost>
+      );
+
+      // Another card of the show: its tags not read yet, the playing one shows in its row.
+      rerender(moderated('pending'));
+      expect(audios()).toHaveLength(1);
+      expect(episodeDock()).toBeNull();
+
+      rerender(moderated('blurred'));
+      expect(audios()).toEqual([]);
+      expect(episodeDock()).toBeNull();
+      expect(getPagePlayer()).toBeNull();
+      expect(
+        within(screen.getByTestId('show-again')).getByRole('button', { name: 'Show moderated content' }),
+      ).toBeInTheDocument();
+    });
+
     it('stays in its card once paused there, and stops a service’s player when it starts', () => {
       const page = (away: boolean) => (
         <PlayerHost>
@@ -942,5 +1079,91 @@ describe('PlayerHost', () => {
       expect(dock()).toBeNull();
       expect(screen.getByTestId('feed')).toBeEmptyDOMElement();
     });
+  });
+});
+
+describe('PlayerHost, a card whose moderation is read from its tags and its record', () => {
+  const MODERATOR = 'moderator-pubky';
+  /** The tags as the shared read already has them when the card mounts: the moderator's label on the song. */
+  const TAGS = {
+    tags: [{ label: 'nudity', taggers: [MODERATOR], taggers_count: 1, relationship: false }],
+    isLoading: false,
+    isError: false,
+    isAtReadLimit: false,
+  };
+
+  /** A card as a surface draws it: its player held by, and its media under, the resource's moderation. */
+  function Read({ testId }: { testId: string }) {
+    const moderation = useResourceModeration(SONG.uri, TAGS);
+    const { embed } = useCardPlayer(SONG, SONG.uri, undefined, { held: moderation.status !== 'clear' });
+    return (
+      <ResourceModerationProvider value={moderation}>
+        <section data-testid={testId}>{embed}</section>
+      </ResourceModerationProvider>
+    );
+  }
+  const record = (isBlurred: boolean) =>
+    ModerationModel.upsert({ id: SONG.uri, type: ModerationType.RESOURCE, is_blurred: isBlurred, created_at: 1 });
+  /** Lets the record's read, and what follows it, settle. */
+  const settle = async () => {
+    for (let round = 0; round < 10; round += 1) await act(async () => {});
+  };
+
+  beforeEach(async () => {
+    layOut();
+    vi.spyOn(moderationConfig, 'getModerationId').mockReturnValue(MODERATOR);
+    vi.spyOn(moderationConfig, 'getModeratedTags').mockReturnValue(['nudity']);
+    useSettingsStore.getState().setBlurCensored(true);
+    await db.initialize();
+    await ModerationModel.table.clear();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('keeps a revealed resource’s playing frame over the next card of it, mounted before its record is read', async () => {
+    await record(false);
+    const { rerender } = render(
+      <PlayerHost>
+        <Read key="feed" testId="feed" />
+      </PlayerHost>,
+    );
+    fireEvent.click(await screen.findByTestId('player-facade'));
+    const [frame] = frames();
+
+    // Its post opened: the new card's tags are known at once, its record a moment later.
+    rerender(
+      <PlayerHost>
+        <Read key="post" testId="post" />
+      </PlayerHost>,
+    );
+    await settle();
+
+    expect(frames()).toEqual([frame]);
+    expect(getPagePlayer()).not.toBeNull();
+    expect(slotOf('post')).toHaveAttribute('aria-owns', frame.closest('[data-testid="hosted-player"]')!.id);
+  });
+
+  it('unloads the playing frame once the next card of the resource reads a record that says blurred', async () => {
+    await record(true);
+    const { rerender } = render(
+      <PlayerHost>
+        <Song key="link" testId="link" />
+      </PlayerHost>,
+    );
+    fireEvent.click(screen.getByTestId('player-facade'));
+    expect(frames()).toHaveLength(1);
+
+    rerender(
+      <PlayerHost>
+        <Read key="page" testId="page" />
+      </PlayerHost>,
+    );
+
+    await waitFor(() => expect(frames()).toEqual([]));
+    expect(getPagePlayer()).toBeNull();
+    expect(
+      await within(screen.getByTestId('page')).findByRole('button', { name: 'Show moderated content' }),
+    ).toBeVisible();
   });
 });

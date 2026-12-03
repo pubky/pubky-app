@@ -1,12 +1,12 @@
 'use client';
 
-import { useId, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { Container } from '@/atoms/Container/Container';
 import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { RESOURCE_REVEAL_LABEL } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
 import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import type { PostActionSurface } from '@/organisms/PostActionsBar/PostActionButton';
-import { usePlayerHost, usePlaysElsewhere } from './PlayerHost';
+import { useCloseElsewhere, usePlayerHost, usePlaysElsewhere } from './PlayerHost';
 import { getAudioPlayer } from './resourcePlayer.utils';
 import { PlayerDock, PlayStandIn } from './ResourcePlayerControls';
 import { ResourcePlayerFrame } from './ResourcePlayerFrame';
@@ -75,13 +75,23 @@ export function ResourceAudioPlayer({
   const preview = !useIsPostPreviewNavigable();
   const hosted = usePlayerHost() !== null && !preview;
   const player = useResourcePlayer(owner, [target], { hosted });
-  const isOpen = player.current !== null;
-  const playsElsewhere = usePlaysElsewhere(`${resource}|${target.provider}`, owner) && hosted;
-  const shown = playsElsewhere || isOpen;
   // A moderated resource's audio (`useResourceMediaModeration`) streams nothing before the reveal, so no
   // player (nor its cover in the dock) loads: its Play reveals it, and plays once it is shown. While the
   // resource's tags are read Play does nothing, and says so (`playDisabled`).
   const { status, reveal } = useResourceMediaModeration();
+  // Blurred while its audio was loaded (the moderator's tag was not known at the press): the audio is
+  // unloaded and the row comes back. Tags that are only read again (pending) unload nothing.
+  const isLetGo = status === 'blurred' && player.current !== null;
+  useEffect(() => {
+    if (isLetGo) player.close();
+  }, [isLetGo, player]);
+  const isOpen = player.current !== null && !isLetGo;
+  // Played from another card: blurred here, it is unloaded too rather than shown in this row or the dock.
+  const match = `${resource}|${target.provider}`;
+  const playsElsewhere = usePlaysElsewhere(match, owner) && hosted;
+  const isHeld = playsElsewhere && status === 'blurred';
+  useCloseElsewhere(match, isHeld);
+  const shown = (playsElsewhere && !isHeld) || isOpen;
 
   return (
     <Container overrideDefaults data-testid={dataTestId} className="flex min-w-0 flex-col gap-2">
