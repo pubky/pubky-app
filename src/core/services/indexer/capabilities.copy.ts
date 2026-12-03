@@ -27,11 +27,14 @@ export const CAPABILITY_COPY: Record<CapabilityId, CapabilityCopy> = {
   'search.posts': { name: 'Search', line: 'Posts from your network only, newest first.' },
   'search.people': { name: 'Search', line: 'People from your network only. Paste a pubky to find anyone.' },
   'search.tags': { name: 'Search', line: 'Tagged by people in your network only.' },
-  rankings: { name: 'Trending and who to follow', line: 'Ranked over your network only.' },
+  rankings: {
+    name: 'Trending and who to follow',
+    line: 'Ranked over your network and the history this device has read.',
+  },
   collections: { name: 'Collections to discover', line: 'Collections from your network only.' },
   suggestions: { name: 'Suggested people and interests', line: 'Suggestions from your network only.' },
   moderation: { name: 'Moderation labels', line: 'Labels come from the moderation account. Follow it to see them.' },
-  counts: { name: 'Counts', line: 'Counted over your network only.' },
+  counts: { name: 'Counts', line: 'Counted over your network and the history this device has read.' },
   // A moment of the first visit, not a feature: the What works list leaves it out
   first_read: { name: null, line: 'Your first read can take a moment to arrive.' },
   'tags.arriving': { name: 'Tags on posts', line: 'Tags can take a moment to arrive.' },
