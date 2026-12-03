@@ -4,8 +4,8 @@ import { handleApiError } from './route-error-handler';
 
 /**
  * Headers of every file the app serves from its origin on another site's behalf (`/api/favicon`,
- * `/api/image`): it is served as the type its bytes are, never as script or a document. No sniffing, a
- * sandboxing policy, and same-origin use only.
+ * `/api/image`, `/api/map`): it is served as the type its bytes are (a map file as the type its address
+ * pattern says), never as script or a document. No sniffing, a sandboxing policy, and same-origin use only.
  */
 const SERVED_FILE_HEADERS: Readonly<Record<string, string>> = {
   'X-Content-Type-Options': 'nosniff',
@@ -28,10 +28,14 @@ export type TServedFileFailureStatus =
 /**
  * The file, as the type its bytes are, with the hardening headers.
  *
- * @param cacheControl - How long this route's files are kept (each route's own: an icon, an image)
+ * @param cacheControl - How long this route's files are kept (each route's own: an icon, an image, a map file)
  */
-export function respondWithServedFile(body: ArrayBuffer, contentType: string, cacheControl: string): NextResponse {
-  return new NextResponse(body, {
+export function respondWithServedFile(
+  body: ArrayBuffer | Uint8Array,
+  contentType: string,
+  cacheControl: string,
+): NextResponse {
+  return new NextResponse(body instanceof ArrayBuffer ? body : new Uint8Array(body), {
     status: HttpStatusCode.OK,
     headers: {
       ...SERVED_FILE_HEADERS,

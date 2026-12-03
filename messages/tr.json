@@ -3019,7 +3019,9 @@
     "accepted": "Kabul edildi",
     "published": "Yayımlandı",
     "work": "Eser",
-    "source": "Kaynak"
+    "source": "Kaynak",
+    "otherDatesCount": "Diğer tarihler · {count}",
+    "otherDatesCountNextDay": "Diğer tarihler · {count} · sıradaki: {day}"
   },
   "ResourceCardFrame": {
     "openInName": "{name} üzerinde aç",
@@ -3239,7 +3241,9 @@
     "replyToThisExternalResourceNotAvailableWhileWriting": "Bu harici kaynağı yanıtla: gönderi yazarken kullanılamaz",
     "replyToThisExternalResourceCount": "Bu harici kaynağı yanıtla ({count, plural, other {# yanıt}})",
     "replyToThisExternalResourceNotAvailableWhileWritingCount": "Bu harici kaynağı yanıtla: gönderi yazarken kullanılamaz ({count, plural, other {# yanıt}})",
-    "labelCount": "{label} ({count})"
+    "labelCount": "{label} ({count})",
+    "thisDate": "Bu tarih",
+    "allDates": "Tüm tarihler"
   },
   "ResourceMoreMenu": {
     "titleCopied": "Başlık kopyalandı",
@@ -3285,7 +3289,9 @@
     "countHereTotalAcrossServicesAndOnThisDate": "{label}, burada {count, number}, tüm hizmetlerde ve bu tarihte {total, number}",
     "countHereAtLeastTotalAcrossServicesAndOnThisDate": "{label}, burada {count, number}, tüm hizmetlerde ve bu tarihte en az {total, number}",
     "countHereTotalAcrossServicesAndOnAllDates": "{label}, burada {count, number}, tüm hizmetlerde ve tüm tarihlerde {total, number}",
-    "countHereAtLeastTotalAcrossServicesAndOnAllDates": "{label}, burada {count, number}, tüm hizmetlerde ve tüm tarihlerde en az {total, number}"
+    "countHereAtLeastTotalAcrossServicesAndOnAllDates": "{label}, burada {count, number}, tüm hizmetlerde ve tüm tarihlerde en az {total, number}",
+    "onThisDate": "Bu tarihte",
+    "onAllDates": "Tüm tarihlerde"
   },
   "ResourceDetails": {
     "externalResource": "Harici kaynak",
@@ -3698,7 +3704,11 @@
     "removeInACollection": "“Bir koleksiyonda” filtresini kaldır",
     "removeTag": "Kaldır: {tag}",
     "yourNetworkIsLarge": "Ağınız büyük: bu sonuçlar ağınızın bir bölümünden geliyor.",
-    "searchIsUnavailableRightNow": "Arama şu anda kullanılamıyor: en son etiketlenen kaynaklar gösteriliyor."
+    "searchIsUnavailableRightNow": "Arama şu anda kullanılamıyor: en son etiketlenen kaynaklar gösteriliyor.",
+    "agenda": "Ajanda",
+    "list": "Liste",
+    "view": "Görünüm",
+    "map": "Harita"
   },
   "SearchResources": {
     "externalResources": "Harici kaynaklar",
@@ -3712,5 +3722,91 @@
     "tryAgain": "Tekrar dene",
     "noExternalResourcesFound": "Harici kaynak bulunamadı",
     "externalResources": "Harici kaynaklar"
+  },
+  "MapAttribution": {
+    "dataFromOpenStreetMap": "OpenStreetMap verileri"
+  },
+  "SearchResourceMap": {
+    "placesHere": "{count, plural, other {Burada # yer}}",
+    "eventsHere": "{count, plural, other {Burada # etkinlik}}",
+    "noneOfThePlacesHasALocation": "{count, plural, other {Şimdiye kadar yüklenen # yerin hiçbirinin konumu yok.}}",
+    "noneOfTheEventsHasALocation": "{count, plural, other {Şimdiye kadar yüklenen # etkinliğin hiçbirinin konumu yok.}}",
+    "mapOfPlaces": "{count, plural, other {# yerin haritası}}",
+    "mapOfEvents": "{count, plural, other {# etkinliğin haritası}}",
+    "showingTheFirstPlaces": "{count, plural, other {İlk # yer gösteriliyor. Diğerlerini haritada görmek için aramayı daraltın.}}",
+    "showingTheFirstEvents": "{count, plural, other {İlk # etkinlik gösteriliyor. Diğerlerini haritada görmek için aramayı daraltın.}}",
+    "showingAllPlaces": "{count, plural, one {# yer gösteriliyor.} other {# yerin tümü gösteriliyor.}}",
+    "showingAllEvents": "{count, plural, one {# etkinlik gösteriliyor.} other {# etkinliğin tümü gösteriliyor.}}",
+    "showingThePlacesLoadedSoFar": "{count, plural, other {Şimdiye kadar yüklenen # yer gösteriliyor.}}",
+    "showingTheEventsLoadedSoFar": "{count, plural, other {Şimdiye kadar yüklenen # etkinlik gösteriliyor.}}",
+    "countHaveNoLocation": "{count, plural, other {# tanesinin konumu yok ve haritada yer almıyor.}}",
+    "placesSelected": "{count, plural, other {# yer seçildi}}",
+    "eventsSelected": "{count, plural, other {# etkinlik seçildi}}",
+    "pubkyMapsIsComing": "Pubky Maps yakında geliyor.",
+    "eventsOnPubkyAreComing": "Pubky’de etkinlikler yakında geliyor.",
+    "loadMoreResults": "Daha fazla sonuç yükle",
+    "loadingMoreResults": "Daha fazla sonuç yükleniyor",
+    "tryAgain": "Tekrar dene",
+    "selectedOnTheMap": "Haritada seçilenler",
+    "selectAPinToSeeItsCard": "Kartını görmek için bir iğne seçin."
+  },
+  "SearchEventAgenda": {
+    "tryAgain": "Tekrar dene",
+    "events": "Etkinlikler",
+    "eventsOnPubkyAreComing": "Pubky’de etkinlikler yakında geliyor.",
+    "dateNotKnown": "Tarih bilinmiyor",
+    "repeats": "Tekrarlanır",
+    "moreFromThisFeed": "Bu akıştan daha fazlası"
+  },
+  "ResourceMap": {
+    "mapUnavailable": "Harita kullanılamıyor",
+    "interactWithTheMap": "Haritayla etkileşime geç",
+    "map": "Harita",
+    "useCtrlScrollToZoomTheMap": "Haritayı yakınlaştırmak için Ctrl + kaydırma kullanın",
+    "useCommandScrollToZoomTheMap": "Haritayı yakınlaştırmak için ⌘ + kaydırma kullanın",
+    "useTwoFingersToMoveTheMap": "Haritayı hareket ettirmek için iki parmağınızı kullanın"
+  },
+  "ResourceLocation": {
+    "mapOfName": "Harita: {name}"
+  },
+  "ResourceMapsMenu": {
+    "openInMaps": "Haritalar’da aç",
+    "defaultMapsApp": "Varsayılan harita uygulaması",
+    "copyCoordinates": "Koordinatları kopyala",
+    "copyAddress": "Adresi kopyala",
+    "coordinatesCopied": "Koordinatlar kopyalandı",
+    "addressCopied": "Adres kopyalandı"
+  },
+  "ResourceTagScope": {
+    "thisDate": "Bu tarih",
+    "allDates": "Tüm tarihler",
+    "showTagsForThisDate": "Bu tarihin etiketlerini göster",
+    "showTagsForAllDates": "Tüm tarihlerin etiketlerini göster",
+    "tagsForThisDateOrForAllDatesCurrent": "Bu tarihin veya tüm tarihlerin etiketleri: {current}",
+    "labelShown": "{label} (gösteriliyor)"
+  },
+  "ResourceNearby": {
+    "nearbyPlacesCouldNotBeLoaded": "Yakındaki yerler yüklenemedi.",
+    "noOtherPlacesNearbyYet": "Yakınlarda henüz başka yer yok.",
+    "nearby": "Yakındakiler",
+    "pubkyMapsIsComing": "Pubky Maps yakında geliyor."
+  },
+  "ResourceOccurrencesList": {
+    "datesCouldNotBeLoaded": "Tarihler yüklenemedi",
+    "noUpcomingDates": "Yaklaşan tarih yok",
+    "loadingMoreDates": "Daha fazla tarih yükleniyor",
+    "showMoreDates": "Daha fazla tarih göster",
+    "upcomingDates": "Yaklaşan tarihler",
+    "tryAgain": "Tekrar dene",
+    "moreDatesCouldNotBeLoadedTryAgain": "Daha fazla tarih yüklenemedi. Tekrar deneyin."
+  },
+  "ResourceOtherDatesList": {
+    "otherDates": "Diğer tarihler",
+    "otherDatesCouldNotBeLoaded": "Diğer tarihler yüklenemedi",
+    "moreFromName": "Daha fazlası: {name}",
+    "tryAgain": "Tekrar dene",
+    "loadingMoreDates": "Daha fazla tarih yükleniyor",
+    "showMoreDates": "Daha fazla tarih göster",
+    "moreDatesCouldNotBeLoadedTryAgain": "Daha fazla tarih yüklenemedi. Tekrar deneyin."
   }
 }
