@@ -29,18 +29,20 @@ import {
 import { Typography } from '@/atoms/Typography/Typography';
 import { cn } from '@/libs/utils/utils';
 
-/** One entry of a ranked list: a language. */
+/** One entry of a ranked list: a player or a language. */
 export interface MediaRankedItem {
   id: string;
   name: string;
-  /** Before the name (the languages icon on a language's row). */
+  /** Before the name (a service's icon, the languages icon on a language's row). */
   icon?: ReactNode;
   /** The name's language when it is not the page's (a language's own name). */
   lang?: string;
+  /** A row without ✕ (Card (no player)). */
+  isFixed?: boolean;
 }
 
 interface MediaRankedListProps {
-  /** What a row is (`language`): rows carry `data-<kind>` with their id, test ids are `media-<kind>-…`. */
+  /** What a row is (`player`, `language`): rows carry `data-<kind>` with their id, test ids are `media-<kind>-…`. */
   kind: string;
   /** The id of the list's label. */
   labelId: string;
@@ -61,9 +63,9 @@ interface MediaRankedListProps {
  * A ranked list of Links & Media: each row has a drag handle (dnd-kit, as the collection reorder
  * grid: mouse, a long press on touch, and the keyboard: Space lifts, arrows move, Space drops) and a
  * remove ✕; Add, in the post menu's style, offers what is not in the list. What a move, remove or
- * add saves is up to the list using it (`MediaLanguageList`). Once a row removed from its focused ✕
- * is gone, focus goes to the next ✕ (the previous one after the last, Add when none is left), not to
- * the page.
+ * add saves is up to the list using it (`MediaPlayerList`, `MediaLanguageList`). Once a row removed from
+ * its focused ✕ is gone, focus goes to the next ✕ (the previous one after the last, Add when none is left),
+ * not to the page.
  */
 export function MediaRankedList({
   kind,
@@ -128,14 +130,18 @@ export function MediaRankedList({
                 key={item.id}
                 kind={kind}
                 item={item}
-                onRemove={(button) => {
-                  // A mouse press in Safari, or in Firefox on macOS, never focused the ✕: no focus to keep.
-                  removedRef.current =
-                    document.activeElement === button
-                      ? { button, position: getRemoveButtons(listRef.current).indexOf(button) }
-                      : null;
-                  onRemove(item.id);
-                }}
+                onRemove={
+                  item.isFixed
+                    ? undefined
+                    : (button) => {
+                        // A mouse press in Safari, or in Firefox on macOS, never focused the ✕: no focus to keep.
+                        removedRef.current =
+                          document.activeElement === button
+                            ? { button, position: getRemoveButtons(listRef.current).indexOf(button) }
+                            : null;
+                        onRemove(item.id);
+                      }
+                }
               />
             ))}
           </Container>
@@ -186,11 +192,11 @@ function getRemoveButtons(list: HTMLElement | null): HTMLButtonElement[] {
 interface MediaRankedRowProps {
   kind: string;
   item: MediaRankedItem;
-  /** The ✕ was pressed; given the button itself. */
-  onRemove: (button: HTMLButtonElement) => void;
+  /** The ✕ was pressed; given the button itself. None on a fixed row. */
+  onRemove?: (button: HTMLButtonElement) => void;
 }
 
-/** One ranked row: drag handle, the icon and name, remove ✕. */
+/** One ranked row: drag handle, the icon and name, remove ✕ (none on a fixed row). */
 function MediaRankedRow({ kind, item, onRemove }: MediaRankedRowProps) {
   const { id, name, icon, lang } = item;
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -226,16 +232,18 @@ function MediaRankedRow({ kind, item, onRemove }: MediaRankedRowProps) {
       <Typography as="span" size="sm" lang={lang} className="min-w-0 flex-1 truncate leading-5 font-medium">
         {name}
       </Typography>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`Remove ${name}`}
-        {...{ [REMOVE_ATTRIBUTE]: '' }}
-        onClick={(event) => onRemove(event.currentTarget)}
-        className="text-muted-foreground hover:text-foreground"
-      >
-        <X aria-hidden="true" />
-      </Button>
+      {onRemove && (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Remove ${name}`}
+          {...{ [REMOVE_ATTRIBUTE]: '' }}
+          onClick={(event) => onRemove(event.currentTarget)}
+          className="text-muted-foreground hover:text-foreground"
+        >
+          <X aria-hidden="true" />
+        </Button>
+      )}
     </Container>
   );
 }

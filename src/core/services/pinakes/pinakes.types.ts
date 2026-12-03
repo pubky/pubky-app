@@ -72,7 +72,8 @@ export interface TPinakesStream {
 }
 
 /**
- * `Episode`: one of a podcast show's episodes, as a show's card carries its latest (`episodes`).
+ * `Episode`: one of a podcast show's episodes, as a show's card carries its latest (`episodes`) and
+ * `GET /v1/resources/{id}/episodes` lists them all, page by page.
  */
 export interface TPinakesEpisode {
   /**
@@ -95,11 +96,43 @@ export interface TPinakesEpisode {
   aliases?: string[];
 }
 
+/** `EpisodePage`: `GET /v1/resources/{id}/episodes`, a show's episodes newest first. */
+export interface TPinakesEpisodePage {
+  items: TPinakesEpisode[];
+  /** Where the next page starts (`offset`); absent or `null` on the last page. */
+  next_offset?: number | null;
+  /**
+   * The show's feed lists older episodes than Pinakes keeps (its latest 1000): the same on every page.
+   * Absent from an older Pinakes.
+   */
+  truncated?: boolean;
+}
+
 /** `GroupRef`: the group a card is in; its other members are in `also_on`. */
 export interface TPinakesGroupRef {
   id: string;
   /** Members in the group, this one included. */
   size: number;
+}
+
+/**
+ * `Embed`: the frame that shows a link as its own site does (a service's player, a social post, a
+ * map, slides), for a sandboxed iframe. `src` is `https:` and never starts playing by itself.
+ */
+export interface TPinakesEmbed {
+  /** `youtube`, `spotify`, ... (the `PlayerProvider` ids), `x`, `mastodon`, `openstreetmap`, an oEmbed provider (`speaker-deck`) or a host. */
+  provider: string;
+  /** `audio` or `video` (a player), `post`, `map` or `rich`; or a value added after this client was written. */
+  kind: string;
+  src: string;
+  /** CSS pixels, for a frame of fixed height. */
+  height?: number | null;
+  /** Width divided by height, for a frame that scales with its width. */
+  aspect?: number | null;
+  /** Permissions Policy features for the frame's `allow` attribute. */
+  allow: string[];
+  /** `autoplay=1`, `auto_play=true`: added to `src` only for a press on Play. */
+  autoplay_param?: string | null;
 }
 
 /** `AlsoOn`: the same thing on another service, a tagged group member or a derived link. */
@@ -125,6 +158,8 @@ export interface TPinakesAlsoOn {
   via?: string | null;
   /** For a derived link, a time that belongs to it (an archived copy's capture). RFC 3339. */
   at?: string | null;
+  /** The frame that shows this link; `null` when it has none, absent from an older Pinakes. */
+  embed?: TPinakesEmbed | null;
 }
 
 /** The card fields a `Credit` names. A credit for any other field is ignored. */
@@ -184,6 +219,41 @@ export interface TPinakesBecause {
   taggers: string[];
 }
 
+/** Who wrote a social post (`TPinakesPost.author`). */
+export interface TPinakesPostAuthor {
+  name?: string | null;
+  /** The handle, without `@` on most networks (`someone`, `bsky.app`, `Gargron@mastodon.social`). */
+  handle?: string | null;
+}
+
+/** A photo, video or GIF of a post (`TPinakesPost.media`). */
+export interface TPinakesPostMedia {
+  /** `photo`, `video` or `gif`, or a value added after this client was written. */
+  kind: string;
+}
+
+/**
+ * A social post as its network shows it (`SocialMediaPosting` cards and their subtypes); `null` when
+ * the card has no post data (blocked, private, deleted), absent from an older Pinakes, which the app
+ * then draws from the card's own fields.
+ */
+export interface TPinakesPost {
+  /** `x`, `mastodon`, `bluesky`, `instagram`, `threads`, ... (lower case), or a value added later. */
+  network: string;
+  /** The post's canonical link. */
+  url?: string | null;
+  author?: TPinakesPostAuthor | null;
+  /** The text as plain text, line breaks kept. */
+  text?: string | null;
+  /** When it was posted. RFC 3339 with a time. */
+  published?: string | null;
+  media?: TPinakesPostMedia[] | null;
+  /** A Mastodon content warning: shown, the text and media only after a press. */
+  content_warning?: string | null;
+  /** The media is marked sensitive: hidden until a press. Absent when not. */
+  sensitive?: boolean | null;
+}
+
 /** `Card`: the one card every route returns for a resource. */
 export interface TPinakesCard {
   /** Pinakes's own resource ID (32 lowercase hex). Join with Nexus by URI, never by this ID. */
@@ -213,6 +283,17 @@ export interface TPinakesCard {
   attribution?: string | null;
   group?: TPinakesGroupRef | null;
   also_on: TPinakesAlsoOn[];
+  /**
+   * The frame that shows the link as its own site does (`TPinakesEmbed`); `null` when it has none
+   * (and on a `missing` card), absent from an older Pinakes, which the players then build from the
+   * link (`resourcePlayer.utils`).
+   */
+  embed?: TPinakesEmbed | null;
+  /**
+   * A social post's own parts (author, text, date, media) for drawing it as a post; `null` without
+   * post data, absent from an older Pinakes.
+   */
+  post?: TPinakesPost | null;
   open_in: TPinakesOpenIn[];
   /** On a `related` search row only (absent elsewhere and on older instances): why it is listed. */
   because?: TPinakesBecause | null;

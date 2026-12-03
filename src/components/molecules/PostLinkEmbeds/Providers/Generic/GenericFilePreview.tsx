@@ -26,9 +26,9 @@ import { GenericPreviewSkeleton } from './GenericPreview.skeleton';
 import { useSlowRead } from './useSlowRead';
 
 /**
- * A link straight to an image file, with nothing asked from its host: when Pinakes has read the link
- * (an image's card whose image is the file; read again while on screen, `usePinakesCard`'s `recheck`),
- * the image shows from the app's image route as any card's
+ * A link straight to an image file, with nothing asked from its host: Pinakes is asked to read the
+ * link once it is on screen (`usePinakesCard`'s `resolveOnView`), which makes an image's card whose
+ * image is the file, and the image shows from the app's image route as any card's
  * (`?uri=<link>&src=<image>`), asked once more after a failed answer. With no card (Pinakes unset
  * or not reading it), a card whose image is another one (`isFileImage`: a page's preview image is not
  * the file), or an image the route cannot serve, the link shows as a finished card with
@@ -46,6 +46,7 @@ export function ImageFilePreview({ url }: { url: string }) {
 function ImageFileCard({ url, isOnScreen }: { url: string; isOnScreen: boolean }) {
   const { data, isLoading, isResolving } = usePinakesCard(isPinakesConfigured() ? url : null, {
     recheck: isOnScreen,
+    resolveOnView: isOnScreen,
   });
   const isReading = isLoading || Boolean(isResolving);
   const isSlow = useSlowRead(url, isReading, PINAKES_SLOW_READ_MS);

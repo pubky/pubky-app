@@ -1,0 +1,78 @@
+'use client';
+
+import { type ReactNode, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { Container } from '@/atoms/Container/Container';
+import { isPinakesConfigured, PINAKES_SLOW_READ_MS } from '@/config/pinakes';
+import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
+import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
+import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import { AnimatedHeight } from '@/molecules/ResourcePlayer/AnimatedHeight';
+import { useSlowRead } from '../Generic/useSlowRead';
+import type { EmbedResourceKind } from '../Provider.types';
+import { getNativeEmbedCard } from './nativeEmbed.utils';
+import { NativeEmbedLinkCard } from './NativeEmbedLinkCard';
+
+/**
+ * The link's Pinakes card is drawn only when Pinakes has one, so the card's code (its players, a post's look)
+ * loads on demand: an app without Pinakes shows the link's own card and its Play without it. The card's
+ * skeleton holds the place, as it does while the card is read.
+ */
+const EmbedOnPressCard = dynamic(() => import('./EmbedOnPressCard').then((module) => module.EmbedOnPressCard), {
+  loading: () => <ResourceCardSkeleton />,
+});
+
+export interface EmbedOnPressProps {
+  link: string;
+  kind: EmbedResourceKind;
+  /** The composer's preview: a card's player shows paused there, never docks. */
+  isComposing?: boolean;
+  /** The platform's own embed; `onError` is called when the platform says it cannot show it. */
+  renderEmbed: (options?: { onError: () => void }) => ReactNode;
+}
+
+/**
+ * A platform's embed (an X post, a YouTube or Vimeo video) that is not shown as a resource. Once
+ * the box first comes near the screen (at once in the composer), the link's Pinakes card is read
+ * (re-read while on screen); a link Pinakes does not know is sent to be read once (`resolveOnView`;
+ * the composer's own `resolve` there), the card's skeleton holding the place for at most
+ * `PINAKES_SLOW_READ_MS`. With a card (`EmbedOnPressCard`): the card as a post's embed shows it,
+ * with no footer of its own (the link is the post's text, not its resource): a video's player drawn
+ * by the app until a press loads it in place, or the post's embed loading inside the card on a
+ * press. Without one (Pinakes unset, no card, a failed or slow read): the link's own preview as a
+ * card (`NativeEmbedLinkCard`), the platform's embed loading inside it on its Play. Nothing loads
+ * from the platform before the press.
+ */
+export function EmbedOnPress(props: EmbedOnPressProps) {
+  // The default margin: the box counts as near 200px before it scrolls in.
+  const { ref, isVisible } = useViewportObserver();
+  const [wasNear, setWasNear] = useState(false);
+  if (isVisible && !wasNear) setWasNear(true);
+  // The composer reads its preview at once and once (no re-reads, `EmbedOnPressChoice`); elsewhere the read
+  // waits for the box.
+  const choice =
+    props.isComposing || wasNear ? <EmbedOnPressChoice {...props} isOnScreen={isVisible} /> : <ResourceCardSkeleton />;
+  return (
+    <Container overrideDefaults ref={ref} className="min-w-0" data-testid="embed-on-press-resource">
+      {/* The composer measures and snaps its own height; elsewhere the box grows smoothly. */}
+      {props.isComposing ? choice : <AnimatedHeight>{choice}</AnimatedHeight>}
+    </Container>
+  );
+}
+
+function EmbedOnPressChoice({ isOnScreen, ...props }: EmbedOnPressProps & { isOnScreen: boolean }) {
+  // The box is near the screen (it is only mounted then): a link Pinakes does not know is read now.
+  // With Pinakes unset nothing is asked of it. Only outside the composer is it re-read while on screen.
+  const { data, isLoading, isResolving } = usePinakesCard(
+    isPinakesConfigured() ? props.link : null,
+    props.isComposing ? { resolve: true } : { recheck: isOnScreen, resolveOnView: true },
+  );
+  const card = getNativeEmbedCard(data);
+  const isReading = isLoading || (Boolean(isResolving) && !card);
+  const isSlow = useSlowRead(props.link, isReading, PINAKES_SLOW_READ_MS);
+  // The embed opened before a card was read: a card read later keeps the embed that plays.
+  const [openedWithoutCard, setOpenedWithoutCard] = useState(false);
+  if (isReading && !isSlow) return <ResourceCardSkeleton />;
+  if (!card || openedWithoutCard) return <NativeEmbedLinkCard {...props} onOpen={setOpenedWithoutCard} />;
+  return <EmbedOnPressCard {...props} card={card} />;
+}

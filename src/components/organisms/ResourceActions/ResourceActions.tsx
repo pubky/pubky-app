@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { MessageCircle, Tag } from 'lucide-react';
 import { Container } from '@/atoms/Container/Container';
 import { useOtherLinkTags } from '@/hooks/useOtherLinkTags/useOtherLinkTags';
@@ -85,6 +85,12 @@ interface ResourceActionsProps {
    * `by_ids` batch. Its tags are still read and written on `uri` and `spellings` alone.
    */
   card?: TPinakesResourceDetail | null;
+  /**
+   * A pill that shows the platform's own embed (an X post's "Show on <site>"): on its own line above
+   * the footer, so the footer's tags and buttons are the post's, never squeezed by it. A service's
+   * player is picked in the card's header switch instead.
+   */
+  playOn?: ReactNode;
   /** `large`: under the resource page's large card, with its padding and the post's pills. */
   size?: 'default' | 'large';
 }
@@ -92,7 +98,8 @@ interface ResourceActionsProps {
 /**
  * What closes an external resource card, in a post or atop its page: the post's own footer. The tags
  * and "+" on the left; on the right, in the post's order and in its buttons: Tags, Reply (a post
- * whose `parent` is the resource's URI), Post about this, Save and ⋯. Like the post's, the tags show only a few until
+ * whose `parent` is the resource's URI), Post about this, Save and ⋯; an X post's card may have
+ * "Show on <site>" (`playOn`) on a line above. Like the post's, the tags show only a few until
  * expanded; on a phone the buttons go under the tags. The pills are the post's own on the post
  * card's surface (the large card, `ResourceSurfaceProvider` `card`: a collection's item, a card in a
  * quoted post), else `surface="muted"` (`bg-card` pills) on a card inside a post.
@@ -123,6 +130,7 @@ export function ResourceActions({
   isOnScreen = true,
   otherTagList,
   card,
+  playOn,
   size = 'default',
   replyCount,
   onReplySubmitted,
@@ -172,6 +180,11 @@ export function ResourceActions({
       data-size={size}
       className={cn('@container/resource-actions flex min-w-0 flex-col gap-3', isLarge ? 'px-6 py-4' : 'px-4 py-3')}
     >
+      {playOn && (
+        <Container overrideDefaults data-testid="resource-player-row" className="flex">
+          {playOn}
+        </Container>
+      )}
       {/*
         The post footer's layout (`PostInlineTagsActions`), also staying stacked in a narrow grid cell.
         Beside the expanded tags the buttons sit at the bottom, as beside the post's tags panel.

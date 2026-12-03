@@ -15,6 +15,9 @@ import { usePubkyAppFile } from '@/hooks/usePubkyAppFile/usePubkyAppFile';
 import type { UseResourceRepliesResult } from '@/hooks/useResourceReplies/useResourceReplies';
 import { getPubkyAppTarget } from '@/libs/pubkyApp/pubkyAppTarget';
 import { IllustratedEmptyState } from '@/molecules/IllustratedEmptyState/IllustratedEmptyState';
+import { parseUrlForLinkEmbed } from '@/molecules/PostLinkEmbeds/PostLinkEmbeds.utils';
+import { chooseNativeEmbed, getNativeEmbedCard } from '@/molecules/PostLinkEmbeds/Providers/Native/nativeEmbed.utils';
+import { usePostPress } from '@/molecules/PostLinkEmbeds/Providers/Native/usePostPress';
 import { ResourceCard } from '@/molecules/ResourceCard/ResourceCard';
 import {
   getHttpUrl,
@@ -22,11 +25,14 @@ import {
   getResourceTagsLabel,
   getResourceTarget,
   isWritableResourceUri,
+  playsInCard,
 } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceFileCard } from '@/molecules/ResourceCard/ResourceFileCard';
 import { FILE_TAGS_LABEL, FILE_TYPE_LABEL } from '@/molecules/ResourceCard/ResourceFileCard.utils';
 import { ResourceLinkCard } from '@/molecules/ResourceCard/ResourceLinkCard';
+import { usePostPreviewImage } from '@/molecules/ResourceCard/usePostPreviewImage';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import { useCardPlayer } from '@/molecules/ResourcePlayer/useCardPlayer';
 import { DialogNewPost } from '@/organisms/DialogNewPost/DialogNewPost';
 import { DialogReply } from '@/organisms/DialogReply/DialogReply';
 import { ResourceActions } from '@/organisms/ResourceActions/ResourceActions';
@@ -208,6 +214,27 @@ function ResourceKnown({
   const otherLinks = card.group && isGroupLoading ? [] : getOtherLinks(card, group?.members, ownUris);
   const otherLinkTags = useOtherLinkTags(otherLinks);
   const otherTags = mergeOtherLinkTags(otherLinkTags.reads);
+  // An X post as a post from its card, X's own embed behind its press, as in a post (`usePostEmbed`).
+  const postEmbed = usePostEmbed(card, uri);
+  // Embed or card, as in a post (`useCardPlayer`): the page's own link's player (drawn until a press)
+  // in place of the card's image and text, a generic link's card; the switch in the large card's
+  // header. An X post's press, or its Show on, is its only source; once X cannot show it, its card is
+  // generic.
+  const showsPost =
+    postEmbed !== null &&
+    (postEmbed.isOpen || postEmbed.showPost !== undefined || postEmbed.pressInCard || postEmbed.isPostFromCard);
+  const {
+    embed,
+    switcher,
+    showsPlayer,
+    player: postPress,
+  } = useCardPlayer(showsPost ? null : card, uri, 'default', {
+    previewImage: postEmbed?.postImage,
+  });
+  // A service's player in the body (its drawing until a press): a card that plays whole in our
+  // player (a show's latest episodes, an episode's audio) gives way to it, as in a post's resource
+  // frame; a recording's preview keeps ours.
+  const ownPlayerAside = showsPlayer === true && playsInCard(card);
   const actions = (
     <ResourceActions
       uri={actionUri}
@@ -219,6 +246,7 @@ function ResourceKnown({
       linkUrl={getResourceLinks(card, writtenUri).linkUrl}
       title={card.name || null}
       otherTagList={otherTags}
+      playOn={postEmbed?.showPost}
       size="large"
       replyCount={replies.replyCount}
       onReplySubmitted={replies.addReply}
@@ -227,9 +255,100 @@ function ResourceKnown({
   );
   return (
     <Container overrideDefaults data-testid="resource-details" className="min-w-0">
-      <ResourceCard card={card} size="large" actions={actions} />
+      <ResourceCard
+        card={ownPlayerAside ? { ...card, stream: null, episodes: null } : card}
+        size="large"
+        actions={actions}
+        renderBody={
+          embed
+            ? () => (
+                <>
+                  {/* The player shows the title; the page keeps it as its heading for screen readers. */}
+                  <Typography as="h2" overrideDefaults className="sr-only">
+                    {card.name?.trim() || uri}
+                  </Typography>
+                  {embed}
+                </>
+              )
+            : postEmbed?.inCard
+              ? undefined
+              : postEmbed?.renderBody
+        }
+        isBodyReplaced={postEmbed?.isOpen && !postEmbed.inCard}
+        headerControl={switcher}
+        // An X post's embed loads inside the card, as does the post frame of a post the card cannot
+        // tell (its press).
+        player={postEmbed?.inCard ? postEmbed.embedInCard : postPress}
+        asPost
+      />
     </Container>
   );
+}
+
+/**
+ * An X post (a provider whose `resourceKind` is `post`) on the large card, chosen as in a post
+ * (`chooseNativeEmbed`), with nothing asked from X before the viewer's press: a post the card tells
+ * shows as a post from its data (`showsPostFromCard`), with nothing to press; one it cannot tell has
+ * the press inside the card, under its text (`ResourcePostPress`), which loads the post in its place
+ * (`embedInCard`); one with a video keeps "Play on <site>", which loads the post inside the card the
+ * same way. With no card to show (Pinakes still reading it, or no name), X's embed is the body once
+ * Show on is pressed (`renderBody`). A post X cannot show leaves our card without the pill. `null` for
+ * any other link.
+ */
+function usePostEmbed(card: TPinakesResourceDetail, uri: string) {
+  const [failed, setFailed] = useState(false);
+  const found = [uri, card.uri]
+    .map((link) => parseUrlForLinkEmbed(link, false))
+    .find(({ provider }) => provider?.resourceKind === 'post');
+  // An X post shows its video by its link preview's still (`hasPostVideo`): read as the card reads it.
+  const postPreview = usePostPreviewImage(card, Boolean(found?.embed));
+  const postImage = postPreview.image;
+  const choice = chooseNativeEmbed({ hasCard: getNativeEmbedCard(card) !== null, embedFailed: failed });
+  // The post loads inside our card, under its text.
+  const inCard = choice === 'card';
+  const renderEmbed = ({ onError }: { onError: () => void }) =>
+    found?.embed && found.provider
+      ? found.provider.renderEmbed(found.embed, { isPostEmbed: true, onEmbedError: onError, fill: true })
+      : null;
+  // The one choice a post's card makes too (`usePostPress`), on the page's surface: the post from the
+  // card's data, the press inside the card, or the card player's pill; X's embed shows only once pressed
+  // (with no card to show instead, Pinakes still reading it or no name, it waits for Show on).
+  const press = usePostPress(card, uri, {
+    kind: 'post',
+    postPreview,
+    inCard,
+    blocked: !found?.embed,
+    failed,
+    onFailed: () => setFailed(true),
+    surface: 'default',
+    renderEmbed,
+  });
+  if (!found?.embed || !found.provider) return null;
+
+  // Only while the embed shows: otherwise the card's own body.
+  const renderBody = press.isOpen
+    ? () => (
+        <>
+          {/* The embed shows the post's text; the page keeps it as its heading for screen readers. */}
+          <Typography as="h2" overrideDefaults className="sr-only">
+            {card.name?.trim() || uri}
+          </Typography>
+          <Container overrideDefaults className="min-w-0" data-testid="native-embed-body">
+            {renderEmbed({ onError: () => setFailed(true) })}
+          </Container>
+        </>
+      )
+    : undefined;
+  return {
+    showPost: press.pill,
+    renderBody,
+    isOpen: press.isOpen,
+    inCard,
+    embedInCard: inCard ? press.player : undefined,
+    pressInCard: press.pressInCard,
+    isPostFromCard: press.isPostFromCard,
+    postImage,
+  };
 }
 
 /**
