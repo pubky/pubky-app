@@ -29,6 +29,9 @@ const mocks = vi.hoisted(() => ({
   otherLinks: null as { uri: string; name: string }[] | null,
 }));
 
+// The code splits (`next/dynamic`) are loaded before the first test: the assertions read what a split shows.
+vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).nextDynamicMock);
+
 // The second tag group's links are read once by the page; here only which links matters.
 vi.mock('@/hooks/useOtherLinkTags/useOtherLinkTags', () => ({
   useOtherLinkTags: (links: { uri: string; name: string }[]) => {
@@ -710,6 +713,8 @@ describe('ResourceDetails', () => {
       renderDetails(X_URL);
 
       const post = screen.getByTestId('resource-card-post');
+      // A card without `post`: the app's post look, as before.
+      expect(post).not.toHaveAttribute('data-network');
       expect(within(post).getByTestId('resource-card-post-author')).toHaveTextContent('Alice Example@aliceexample');
       // The page's heading, not a link to the page itself.
       expect(within(post).getByRole('heading', { level: 2 })).toHaveTextContent(X_POST.description!);
@@ -724,6 +729,64 @@ describe('ResourceDetails', () => {
         'invisible',
       );
       expectNoThirdPartyLoads();
+    });
+
+    it('shows an X post from Pinakes’ `post` in X’s look at once, its links leading to X only', () => {
+      read = settled({
+        ...X_POST_WITH_ALSO_ON,
+        post: {
+          network: 'x',
+          url: X_URL,
+          author: { name: 'Alice Example', handle: 'aliceexample' },
+          text: X_POST.description,
+          published: '2026-11-09T12:00:00.000Z',
+        },
+      });
+      renderDetails(X_URL);
+
+      const post = screen.getByTestId('resource-card-post');
+      expect(post).toHaveAttribute('data-network', 'x');
+      expect(within(post).getByTestId('resource-card-post-author')).toHaveTextContent('Alice Example@aliceexample');
+      expect(within(post).getByRole('heading', { level: 2 })).toHaveTextContent(X_POST.description!);
+      for (const link of within(post).getAllByRole('link'))
+        expect(link.getAttribute('href')).toMatch(/^https:\/\/(help\.)?x\.com\//);
+      expect(screen.queryByTestId('show-embed')).toBeNull();
+      // A video in X's look plays from its still: no pill, and no place held for one.
+      expect(screen.queryByTestId('show-embed-placeholder')).toBeNull();
+      expect(screen.queryByTestId('twitter-tweet')).toBeNull();
+      expectNoThirdPartyLoads();
+    });
+
+    it('falls back from a look’s video to X’s embed, and to the link out once X cannot show the post', () => {
+      const videoPost = {
+        ...X_POST_WITH_ALSO_ON,
+        post: {
+          network: 'x',
+          url: X_URL,
+          author: { name: 'Alice Example', handle: 'aliceexample' },
+          text: X_POST.description,
+          published: '2026-11-09T12:00:00.000Z',
+          // A video Pinakes names no file for, and the app's X read finds none either
+          media: [{ kind: 'video', url: 'https://pbs.twimg.com/media/v.jpg' }],
+        },
+      };
+      read = settled(videoPost);
+      const { unmount } = renderDetails(X_URL);
+
+      fireEvent.click(screen.getByTestId('resource-card-post-play'));
+      const video = screen.getByTestId('resource-card-post-video');
+      expect(within(video).getByTestId('twitter-tweet')).toBeInTheDocument();
+      expect(screen.queryByTestId('resource-card-post-watch')).toBeNull();
+      unmount();
+
+      // X cannot show the post: its embed is not kept in the video's place, the way out to X is.
+      tweet.state = { data: null, error: new Error('gone'), isLoading: false };
+      read = settled(videoPost);
+      renderDetails(X_URL);
+      fireEvent.click(screen.getByTestId('resource-card-post-play'));
+      expect(screen.getByTestId('resource-card-post-watch')).toHaveAttribute('href', X_URL);
+      expect(screen.queryByTestId('twitter-tweet')).toBeNull();
+      expect(screen.queryByTestId('twitter-tweet-not-found')).toBeNull();
     });
 
     it('shows our card with Play on <site> for a video post, X’s embed only from there', () => {
