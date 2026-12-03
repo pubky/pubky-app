@@ -332,7 +332,9 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
         owners.push(scope);
       }
     });
-    const values = keys.length === 0 ? [] : await paths.bulkGet(keys);
+    const values: Array<StoredEntry<D> | undefined> = [];
+    for (let i = 0; i < keys.length; i += READ_PAGE)
+      values.push(...(await paths.bulkGet(keys.slice(i, i + READ_PAGE))));
     values.forEach((value, i) => {
       const path = keys[i][1];
       if (value === undefined) return;
@@ -510,7 +512,10 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
     db.transaction('r', [scopes, paths], async (): Promise<ScopePaths<D> | null> => {
       const row = await scopeRow(scope);
       if (row === undefined) return null;
-      const values = asked.length === 0 ? [] : await paths.bulkGet(asked.map((path): PathKey => [row.id, path]));
+      const keys = asked.map((path): PathKey => [row.id, path]);
+      const values: Array<StoredEntry<D> | undefined> = [];
+      for (let i = 0; i < keys.length; i += READ_PAGE)
+        values.push(...(await paths.bulkGet(keys.slice(i, i + READ_PAGE))));
       return {
         stamp: row.stamp,
         coverage: row.coverage.map(({ tail, head }) => ({ tail, head })),
@@ -531,7 +536,10 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
         const row = rows[i];
         return row === undefined ? [] : named.map((path): PathKey => [row.id, path]);
       });
-      const values = keys.length === 0 ? [] : await paths.bulkGet(keys);
+      // A page of keys a request: a request's rows are made in one task.
+      const values: Array<StoredEntry<D> | undefined> = [];
+      for (let i = 0; i < keys.length; i += READ_PAGE)
+        values.push(...(await paths.bulkGet(keys.slice(i, i + READ_PAGE))));
       let at = 0;
       return asked.map(({ paths: named }, i) => {
         const row = rows[i];
