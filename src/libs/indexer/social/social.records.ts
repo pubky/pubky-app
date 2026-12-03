@@ -85,15 +85,27 @@ const postEntriesOf = new WeakMap<AuthorRecords, PostEntries>();
 
 function postEntries(tree: SocialTree, author: string, activity: MergedRuns<SocialData>): PostEntries {
   const out = new Map<string, Map<string, boolean>>();
-  for (const [path, entry] of activity.entries) {
-    if (!path.startsWith(tree.postsPrefix)) continue;
-    const key = tree.keyOf(author, path);
-    if (key === null || key.kind !== 'post') continue;
-    const paths = out.get(key.postId) ?? new Map<string, boolean>();
-    out.set(key.postId, paths.set(path, entry.kind === 'tombstone' && isTrusted(activity, entry)));
-  }
+  for (const path of activity.entries.keys()) addPostEntry(tree, author, activity, out, path);
   return out;
 }
+
+function addPostEntry(
+  tree: SocialTree,
+  author: string,
+  activity: MergedRuns<SocialData>,
+  out: Map<string, Map<string, boolean>>,
+  path: string,
+): void {
+  const entry = activity.entries.get(path);
+  if (entry === undefined || !path.startsWith(tree.postsPrefix)) return;
+  const key = tree.keyOf(author, path);
+  if (key === null || key.kind !== 'post') return;
+  const paths = out.get(key.postId) ?? new Map<string, boolean>();
+  out.set(key.postId, paths.set(path, entry.kind === 'tombstone' && isTrusted(activity, entry)));
+}
+
+const deletedOf = (entries: PostEntries): Set<string> =>
+  new Set([...entries].flatMap(([postId, paths]) => ([...paths.values()].every(Boolean) ? [postId] : [])));
 
 /** The deletions after a change of these activity paths, from the ones before; the same set when none changed. */
 function patchDeleted(
@@ -216,11 +228,48 @@ export function authorRecords(
   if (leaves.length === 0) {
     const entries = postEntries(tree, author, activity);
     postEntriesOf.set(records, entries);
-    records.deleted = {
-      posts: new Set([...entries].flatMap(([postId, paths]) => ([...paths.values()].every(Boolean) ? [postId] : []))),
-      profile: deletedProfile,
-    };
+    records.deleted = { posts: deletedOf(entries), profile: deletedProfile };
   }
   if (domain.trees.length > 1) records.tree = tree;
   return { records, activity: null };
+}
+
+/**
+ * The records of an author with no leaf made whole, a slice of activity paths at a time between which other tasks
+ * run: the same records as `authorRecords`, for an author too large for one task.
+ */
+export async function authorRecordsInSlices(
+  domain: SocialDomain,
+  author: string,
+  loaded: Loaded,
+  slice: number,
+  between: () => Promise<void>,
+): Promise<AuthorRecords> {
+  const { graph, activity } = loaded;
+  const tree = domain.treeOf([graph.entries, activity.entries]);
+  const bare = {
+    ...loaded,
+    activity: { entries: new Map(), live: new Map(), coverage: activity.coverage, trusted: activity.trusted },
+  };
+  const made = authorRecords(domain, author, bare).records;
+  if (loaded.leaves.length > 0 || (made.tree ?? domain.trees[0]) !== tree)
+    return authorRecords(domain, author, loaded).records;
+  const own = new Map<string, RecordEntry<SocialData>>();
+  const entries = new Map<string, Map<string, boolean>>();
+  const paths = [...activity.entries.keys()];
+  for (let i = 0; i < paths.length; i += slice) {
+    for (const path of paths.slice(i, i + slice)) {
+      const record = activity.live.get(path);
+      if (record !== undefined && tree.owns(path)) own.set(path, record);
+      addPostEntry(tree, author, activity, entries, path);
+    }
+    await between();
+  }
+  const records: AuthorRecords = {
+    ...made,
+    activity: domain.trees.length === 1 ? activity.live : own,
+    deleted: { posts: deletedOf(entries), profile: made.deleted?.profile ?? false },
+  };
+  postEntriesOf.set(records, entries);
+  return records;
 }

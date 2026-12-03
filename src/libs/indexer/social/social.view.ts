@@ -348,6 +348,11 @@ export function partOf(records: AuthorRecords, before?: { part: AuthorPart; acti
   return part;
 }
 
+/** Takes a part made elsewhere of these records, as `authorPartInSlices` makes one, for `partOf` to give. */
+export function rememberPart(records: AuthorRecords, part: AuthorPart): void {
+  derived.set(records, part);
+}
+
 /** Each author's part, a later entry of an author replacing an earlier one; `previous` lends its unchanged parts. */
 function partsOf(records: Iterable<AuthorRecords>, previous: SocialState | null): Map<string, AuthorPart> {
   const parts = new Map<string, AuthorPart>();

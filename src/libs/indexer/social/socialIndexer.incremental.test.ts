@@ -87,6 +87,13 @@ describe('the view kept by following writes', () => {
       };
       for (const user of USERS.slice(1))
         network.put(ALICE, buildFollow(ALICE, user).path, buildFollow(ALICE, user).body);
+      // Every other seed, one author too large for a task of their own: read whole, made a slice at a time.
+      if (seed % 2 === 1) {
+        for (let i = 0; i < 700; i += 1) {
+          const tag = at(30 + (i % 20), () => buildTag(DION, buildUri(pick(rng, USERS), 'user'), `bulk${i}`));
+          network.put(DION, tag.path, tag.body);
+        }
+      }
       const time = fakeTime(T0 + DAY_MS);
       // Every other seed under a storage limit, whose cuts evict the bottom of windows.
       const crawler = { storageLimitBytes: seed % 2 === 0 ? 900 : null };

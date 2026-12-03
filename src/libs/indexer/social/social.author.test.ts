@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type AuthorPart, authorPartOf } from './social.author';
+import { type AuthorPart, authorPartInSlices, authorPartOf } from './social.author';
 import { recordsOf, socialNetwork } from './social.fixtures';
 import type { AuthorRecords } from './social.types';
 
@@ -33,6 +33,17 @@ describe('authorPartOf', () => {
         expect(answers(bySlices(records, size)), `${records.author} by ${size}`).toEqual(whole);
       const reversed = { ...records, activity: new Map([...records.activity].reverse()) };
       expect(answers(bySlices(reversed, 2)), records.author).toEqual(whole);
+    }
+  });
+
+  it('made a slice at a time with other tasks between, answers as made whole', async () => {
+    for (const records of recordsOf(socialNetwork())) {
+      let turns = 0;
+      const sliced = await authorPartInSlices(records, 2, async () => {
+        turns += 1;
+      });
+      expect(answers(sliced), records.author).toEqual(answers(authorPartOf(records)));
+      expect(turns, records.author).toBe(Math.ceil(records.activity.size / 2));
     }
   });
 

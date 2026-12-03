@@ -27,10 +27,10 @@ import type { IndexerTransport } from '../transport.types';
 import { createNexusRouter, type NexusRequest, type NexusResponse, type NexusRouter } from './nexusRouter';
 import { createSocialQueries } from './queries/socialQueries';
 import { userCountsJson } from './queries/wire';
-import { type AuthorPart, authorPartOf } from './social.author';
+import { type AuthorPart, authorPartInSlices } from './social.author';
 import { usersTouched } from './social.combine';
 import { createSocialDomain, SOCIAL_ACTIVITY, type SocialDomain } from './social.domain';
-import { authorRecords, type Loaded, type RecordsBefore } from './social.records';
+import { authorRecords, authorRecordsInSlices, type Loaded, type RecordsBefore } from './social.records';
 import { type SocialStats, socialStats, type SocialStatsSummary, summaryOf } from './social.stats';
 import type { AuthorRecords, Membership, SocialData, SocialTree } from './social.types';
 import { findViewMismatch, ViewMismatchError } from './social.verify';
@@ -39,6 +39,7 @@ import {
   buildSocialView,
   type Clocks,
   partOf,
+  rememberPart,
   type SocialState,
   type SocialView,
   updateSocialState,
@@ -669,31 +670,6 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     }
   }
 
-  /**
-   * The records of an author read whole and with nothing before them, a slice of activity paths at a time: made from
-   * records with no activity by the paths, as records made from others are, so none of it takes one long task.
-   */
-  async function wholeRecordsOf(author: string, loaded: Loaded): Promise<AuthorRecords> {
-    const { activity } = loaded;
-    const bare: Loaded = {
-      ...loaded,
-      activity: { entries: new Map(), live: new Map(), coverage: activity.coverage, trusted: activity.trusted },
-    };
-    let made = authorRecords(domain, author, bare);
-    let was = bare;
-    const paths = [...activity.entries.keys()];
-    for (let i = 0; i < paths.length; i += DERIVE_PATHS) {
-      await yieldIfSpent();
-      made = authorRecords(domain, author, loaded, {
-        loaded: was,
-        records: made.records,
-        activity: new Set(paths.slice(i, i + DERIVE_PATHS)),
-      });
-      was = loaded;
-    }
-    return made.records;
-  }
-
   /** The author's records, the same object as last time when made of the same inputs. */
   async function recordsOf(author: string, loaded: Loaded): Promise<AuthorRecords> {
     const inputs = inputsOf(loaded);
@@ -717,7 +693,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       loaded.membership !== 'referenced' &&
       loaded.activity.entries.size > DERIVE_PATHS
     ) {
-      const records = await wholeRecordsOf(author, loaded);
+      const records = await authorRecordsInSlices(domain, author, loaded, DERIVE_PATHS, yieldIfSpent);
       built.set(author, { inputs, loaded, records });
       return records;
     }
@@ -739,14 +715,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       partOf(made, before);
       return;
     }
-    const paths = [...made.activity.keys()];
-    let part = authorPartOf({ ...made, activity: new Map() });
-    for (let i = 0; i + DERIVE_PATHS < paths.length; i += DERIVE_PATHS) {
-      part = authorPartOf(made, { part, activity: paths.slice(i, i + DERIVE_PATHS) });
-      await yieldIfSpent();
-    }
-    const last = paths.length - (((paths.length - 1) % DERIVE_PATHS) + 1);
-    partOf(made, { part, activity: paths.slice(last) });
+    rememberPart(made, await authorPartInSlices(made, DERIVE_PATHS, yieldIfSpent));
   }
 
   /** The view of the records, updated from the current state for the authors whose records changed. */

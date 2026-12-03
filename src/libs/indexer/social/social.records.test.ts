@@ -3,7 +3,7 @@ import type { Entry, MergedRuns } from '../indexer.types';
 import { scopeState } from '../store.helpers';
 import { createSocialDomain } from './social.domain';
 import { recordsOf, socialNetwork } from './social.fixtures';
-import { authorRecords, type Loaded } from './social.records';
+import { authorRecords, authorRecordsInSlices, type Loaded } from './social.records';
 import type { AuthorRecords, SocialData } from './social.types';
 
 const domain = createSocialDomain();
@@ -66,5 +66,13 @@ describe('authorRecords', () => {
         expect(answers(made.records), `${fixture.author} by ${size}`).toEqual(whole);
       }
     });
+  });
+
+  it('made a slice at a time with other tasks between, answers as made whole', async () => {
+    for (const [i, fixture] of recordsOf(socialNetwork()).entries()) {
+      const loaded = loadedOf(fixture, i);
+      const sliced = await authorRecordsInSlices(domain, fixture.author, loaded, 2, async () => undefined);
+      expect(answers(sliced), fixture.author).toEqual(answers(authorRecords(domain, fixture.author, loaded).records));
+    }
   });
 });

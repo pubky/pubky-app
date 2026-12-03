@@ -200,7 +200,118 @@ function patchSorted<T>(
 
 const newestFirst = (a: number, b: number) => b - a;
 
-/** The activity's index and lists after a change of these paths, from `before`. */
+/** An activity index being changed: maps of its own, and what the paths applied so far changed. */
+interface Folding {
+  facts: Map<string, Fact>;
+  versions: Map<string, ReadonlyMap<string, RecordEntry<SocialData>>>;
+  newest: Map<string, SocialPost | number>;
+  samples: Map<string, TimeSample>;
+  files: Map<string, SocialFile>;
+  tagCounts: Map<string, number>;
+  touched: Set<string>;
+  tagsGone: AuthoredTag[];
+  tagsCame: AuthoredTag[];
+}
+
+/** A fold over copies of the index's maps, so the index stays as it was. */
+const foldingFrom = (index: ActivityIndex): Folding => ({
+  facts: new Map(index.facts),
+  versions: new Map(index.versions),
+  newest: new Map(index.newest),
+  samples: new Map(index.samples),
+  files: new Map(index.files),
+  tagCounts: new Map(index.tagCounts),
+  touched: new Set(),
+  tagsGone: [],
+  tagsCame: [],
+});
+
+/** Each path's old fact taken out of the fold and its record's fact, if live, put in. */
+function foldPaths(
+  tree: SocialTree,
+  author: string,
+  activity: ReadonlyMap<string, RecordEntry<SocialData>>,
+  f: Folding,
+  paths: Iterable<string>,
+): void {
+  const count = (tag: AuthoredTag, by: number) => {
+    const key = countKey(tag);
+    if (key === null) return;
+    const left = (f.tagCounts.get(key) ?? 0) + by;
+    if (left === 0) f.tagCounts.delete(key);
+    else f.tagCounts.set(key, left);
+  };
+  const setVersion = (postId: string, editId: string, record: RecordEntry<SocialData> | null) => {
+    const known = new Map(f.versions.get(postId) ?? []);
+    if (record === null) known.delete(editId);
+    else known.set(editId, record);
+    if (known.size === 0) f.versions.delete(postId);
+    else f.versions.set(postId, known);
+    f.touched.add(postId);
+  };
+  for (const path of paths) {
+    const old = f.facts.get(path);
+    const record = activity.get(path);
+    const fact = record === undefined ? undefined : factOf(tree, author, path, record);
+    if (old?.version) {
+      setVersion(old.version.postId, old.version.editId, null);
+      f.samples.delete(path);
+    }
+    if (old?.tag) {
+      f.tagsGone.push(old.tag);
+      count(old.tag, -1);
+    }
+    if (old?.file) f.files.delete(path);
+    if (fact === undefined || record === undefined) {
+      f.facts.delete(path);
+      continue;
+    }
+    f.facts.set(path, fact);
+    if (fact.version) {
+      setVersion(fact.version.postId, fact.version.editId, record);
+      f.samples.set(path, { cursor: record.cursor, ms: msOf(fact.version.editId) });
+    }
+    if (fact.tag) {
+      f.tagsCame.push(fact.tag);
+      count(fact.tag, 1);
+    }
+    if (fact.file) f.files.set(path, fact.file);
+  }
+}
+
+/** The index and lists the fold makes from the lists before it: each touched post's newest version decided again. */
+function foldEnd(
+  author: string,
+  f: Folding,
+  before: Pick<AuthorPart, 'posts' | 'unfilled' | 'tags'>,
+): Pick<AuthorPart, 'index' | 'posts' | 'unfilled' | 'tags'> {
+  const postsGone: SocialPost[] = [];
+  const postsCame: SocialPost[] = [];
+  const unfilledGone: number[] = [];
+  const unfilledCame: number[] = [];
+  for (const postId of f.touched) {
+    const was = f.newest.get(postId);
+    const now = newestOf(author, postId, f.versions.get(postId));
+    if (typeof was === 'number') unfilledGone.push(was);
+    else if (was !== undefined) postsGone.push(was);
+    if (now === null) {
+      f.newest.delete(postId);
+      continue;
+    }
+    f.newest.set(postId, now);
+    if (typeof now === 'number') unfilledCame.push(now);
+    else postsCame.push(now);
+  }
+  const { facts, versions, newest, samples, files, tagCounts } = f;
+  return {
+    index: { facts, versions, newest, samples, files, tagCounts },
+    posts: patchSorted(before.posts, postsGone, postsCame, compareNewest),
+    unfilled: patchSorted(before.unfilled, unfilledGone, unfilledCame, newestFirst),
+    tags: patchSorted(before.tags, f.tagsGone, f.tagsCame, compareTags),
+  };
+}
+
+/** The activity's index and lists after a change of these paths, from `before`, which stays as it was. */
 function patchActivity(
   tree: SocialTree,
   author: string,
@@ -208,81 +319,9 @@ function patchActivity(
   before: Pick<AuthorPart, 'index' | 'posts' | 'unfilled' | 'tags'>,
   changed: Iterable<string>,
 ): Pick<AuthorPart, 'index' | 'posts' | 'unfilled' | 'tags'> {
-  const facts = new Map(before.index.facts);
-  const versions = new Map(before.index.versions);
-  const newest = new Map(before.index.newest);
-  const samples = new Map(before.index.samples);
-  const files = new Map(before.index.files);
-  const tagCounts = new Map(before.index.tagCounts);
-  const count = (tag: AuthoredTag, by: number) => {
-    const key = countKey(tag);
-    if (key === null) return;
-    const left = (tagCounts.get(key) ?? 0) + by;
-    if (left === 0) tagCounts.delete(key);
-    else tagCounts.set(key, left);
-  };
-  const touched = new Set<string>();
-  const tagsGone: AuthoredTag[] = [];
-  const tagsCame: AuthoredTag[] = [];
-  const setVersion = (postId: string, editId: string, record: RecordEntry<SocialData> | null) => {
-    const known = new Map(versions.get(postId) ?? []);
-    if (record === null) known.delete(editId);
-    else known.set(editId, record);
-    if (known.size === 0) versions.delete(postId);
-    else versions.set(postId, known);
-    touched.add(postId);
-  };
-  for (const path of changed) {
-    const old = facts.get(path);
-    const record = activity.get(path);
-    const fact = record === undefined ? undefined : factOf(tree, author, path, record);
-    if (old?.version) {
-      setVersion(old.version.postId, old.version.editId, null);
-      samples.delete(path);
-    }
-    if (old?.tag) {
-      tagsGone.push(old.tag);
-      count(old.tag, -1);
-    }
-    if (old?.file) files.delete(path);
-    if (fact === undefined || record === undefined) {
-      facts.delete(path);
-      continue;
-    }
-    facts.set(path, fact);
-    if (fact.version) {
-      setVersion(fact.version.postId, fact.version.editId, record);
-      samples.set(path, { cursor: record.cursor, ms: msOf(fact.version.editId) });
-    }
-    if (fact.tag) {
-      tagsCame.push(fact.tag);
-      count(fact.tag, 1);
-    }
-    if (fact.file) files.set(path, fact.file);
-  }
-  const postsGone: SocialPost[] = [];
-  const postsCame: SocialPost[] = [];
-  const unfilledGone: number[] = [];
-  const unfilledCame: number[] = [];
-  for (const postId of touched) {
-    const was = newest.get(postId);
-    const now = newestOf(author, postId, versions.get(postId));
-    if (typeof was === 'number') unfilledGone.push(was);
-    else if (was !== undefined) postsGone.push(was);
-    if (now === null) {
-      newest.delete(postId);
-      continue;
-    }
-    newest.set(postId, now);
-    if (typeof now === 'number') unfilledCame.push(now);
-    else postsCame.push(now);
-  }
-  return {
-    index: { facts, versions, newest, samples, files, tagCounts },
-    posts: patchSorted(before.posts, postsGone, postsCame, compareNewest),
-    unfilled: patchSorted(before.unfilled, unfilledGone, unfilledCame, newestFirst),
-    tags: patchSorted(before.tags, tagsGone, tagsCame, compareTags),
-  };
+  const f = foldingFrom(before.index);
+  foldPaths(tree, author, activity, f, changed);
+  return foldEnd(author, f, before);
 }
 
 /** Keys of the loose records' samples, apart from the stream's paths. */
@@ -348,11 +387,57 @@ export function authorPartOf(
   const stream = follows
     ? patchActivity(tree, author, records.activity, prior, before.activity)
     : patchActivity(tree, author, records.activity, EMPTY_STREAM, records.activity.keys());
-  const { following, followCursors } =
-    follows && prior.records.graph === records.graph ? prior : followsOf(tree, records.graph);
+  const graph = follows && prior.records.graph === records.graph ? prior : followsOf(tree, records.graph);
+  return assemble(records, { profile, profileCursor, loosePosts, looseSamples, looseFiles }, graph, stream);
+}
+
+/**
+ * The part of the records made whole, a slice of activity paths at a time between which other tasks run: the same
+ * fold as `authorPartOf`, over maps of its own, for an author too large for one task.
+ */
+export async function authorPartInSlices(
+  records: AuthorRecords,
+  slice: number,
+  between: () => Promise<void>,
+): Promise<AuthorPart> {
+  const empty = authorPartOf({ ...records, activity: new Map() });
+  if (records.membership === 'referenced') return authorPartOf(records);
+  const tree = records.tree ?? socialV1Tree;
+  const f = foldingFrom(NO_INDEX);
+  const paths = [...records.activity.keys()];
+  for (let i = 0; i < paths.length; i += slice) {
+    foldPaths(tree, records.author, records.activity, f, paths.slice(i, i + slice));
+    await between();
+  }
+  const stream = foldEnd(records.author, f, EMPTY_STREAM);
+  const { profile, profileCursor } = empty;
+  const loose = {
+    profile,
+    profileCursor,
+    loosePosts: new Map([...empty.byId]),
+    looseSamples: [...empty.samples],
+    looseFiles: [...empty.files],
+  };
+  return assemble(records, loose, empty, stream);
+}
+
+/** A member's part from what its graph, its loose records and its activity's fold say. */
+function assemble(
+  records: AuthorRecords,
+  loose: {
+    profile: UserData | null;
+    profileCursor: Cursor | null;
+    loosePosts: ReadonlyMap<string, SocialPost>;
+    looseSamples: ReadonlyArray<[string, TimeSample]>;
+    looseFiles: ReadonlyArray<[string, SocialFile]>;
+  },
+  { following, followCursors }: Pick<AuthorPart, 'following' | 'followCursors'>,
+  stream: Pick<AuthorPart, 'index' | 'posts' | 'unfilled' | 'tags'>,
+): AuthorPart {
+  const { profile, profileCursor, loosePosts, looseSamples, looseFiles } = loose;
   const byId = new Map(loosePosts);
   for (const post of stream.posts) byId.set(post.postId, post);
-  const files = new Map([...looseFiles, ...stream.index.files]);
+  const files = looseFiles.length === 0 ? stream.index.files : new Map([...looseFiles, ...stream.index.files]);
   return {
     records,
     profile,
