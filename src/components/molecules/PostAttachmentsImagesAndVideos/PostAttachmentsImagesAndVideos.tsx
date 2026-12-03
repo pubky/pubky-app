@@ -227,10 +227,11 @@ export const PostAttachmentsImagesAndVideos = ({
                   }}
                   src={media.urls.main}
                   pauseVideo={open}
-                  className={cn(
-                    'h-52 w-full max-w-full cursor-auto only:h-auto only:max-h-96 sm:last:odd:col-span-2',
-                    tileCollapseClass(i),
-                  )}
+                  // Its picture-in-picture control in its corner: the grid lays out the video's box, the
+                  // video fills it (as tall as it is, up to 24rem, when it is the post's only media).
+                  pictureInPicture
+                  boxClassName={cn('h-52 w-full max-w-full only:h-auto sm:last:odd:col-span-2', tileCollapseClass(i))}
+                  className={cn('w-full max-w-full cursor-auto', isOnlyMedia ? 'h-auto max-h-96' : 'h-full')}
                 />
               ),
             )}
@@ -314,6 +315,8 @@ export const PostAttachmentsImagesAndVideos = ({
                     <Video
                       src={media.urls.main}
                       pauseVideo={currentIndex !== i}
+                      pictureInPicture
+                      boxClassName="w-full"
                       className={cn('w-full', total > 1 ? 'max-h-[calc(75dvh+1.5rem)]' : 'max-h-[calc(75dvh+3rem)]')}
                     />
                   )}

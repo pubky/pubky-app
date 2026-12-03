@@ -1,12 +1,19 @@
 'use client';
 
 import { forwardRef, useEffect, useRef, useState } from 'react';
+import { PictureInPictureButton } from '@/atoms/PictureInPictureButton/PictureInPictureButton';
+import { useMediaSession } from '@/hooks/useMediaSession/useMediaSession';
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
 import { cn } from '@/libs/utils/utils';
 import type { VideoProps } from './Video.types';
 
 const INITIAL_LOAD_RETRY_DELAYS_MS = [1_000, 2_000];
 
+/**
+ * The browser's own video player. It takes the browser's media session when it plays, showing `mediaSession`
+ * there, and lets it go when it unmounts (`useMediaSession`); with `pictureInPicture` the app's
+ * picture-in-picture control shows in its corner once it has played (`PictureInPictureButton`).
+ */
 export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
   {
     'data-testid': dataTestId,
@@ -16,6 +23,10 @@ export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
     preload = 'metadata',
     pauseVideo,
     onError,
+    onPlay,
+    mediaSession,
+    pictureInPicture = false,
+    boxClassName,
     ...props
   }: VideoProps,
   ref,
@@ -25,6 +36,9 @@ export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
   const [retrySource, setRetrySource] = useState<string | null>(null);
   const canObserve = typeof IntersectionObserver !== 'undefined';
   const { ref: viewportRef, isVisible } = useViewportObserver({ enabled: canObserve && retrySource === src });
+  // The video once it has played: only then the picture-in-picture control shows (`pictureInPicture`).
+  const [played, setPlayed] = useState<HTMLVideoElement | null>(null);
+  useMediaSession(internalRef, mediaSession);
 
   useEffect(() => {
     retryCount.current = 0;
@@ -51,12 +65,17 @@ export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
   useEffect(() => {
     const videoElement = internalRef.current;
 
-    if (pauseVideo && videoElement && !videoElement.paused) {
+    // A video in its picture-in-picture window is left to that window's own pause.
+    const inWindow =
+      videoElement !== null &&
+      (videoElement.ownerDocument as Document & { pictureInPictureElement?: Element | null })
+        .pictureInPictureElement === videoElement;
+    if (pauseVideo && videoElement && !videoElement.paused && !inWindow) {
       videoElement.pause();
     }
   }, [pauseVideo]);
 
-  return (
+  const video = (
     <video
       ref={(node) => {
         internalRef.current = node;
@@ -71,11 +90,17 @@ export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
       data-testid={dataTestId || 'video'}
       className={cn(
         'h-auto max-w-full rounded-md bg-black outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        // In its box (`pictureInPicture`) a block: no line gap under it.
+        pictureInPicture && 'block',
         className,
       )}
       src={src}
       controls={controls}
       preload={preload}
+      onPlay={(event) => {
+        setPlayed(event.currentTarget);
+        onPlay?.(event);
+      }}
       onError={(event) => {
         const video = event.currentTarget;
         // Browsers can report an HTTP failure as either a network error (2)
@@ -97,5 +122,13 @@ export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
       }}
       {...props}
     />
+  );
+  if (!pictureInPicture) return video;
+  // The control sits in the video's corner: the video in a box of its own (`boxClassName` lays it out).
+  return (
+    <div className={cn('relative', boxClassName)} data-testid="video-box">
+      {video}
+      <PictureInPictureButton video={played} />
+    </div>
   );
 });

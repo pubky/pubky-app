@@ -1,4 +1,5 @@
 import type { AudioHTMLAttributes } from 'react';
+import type { MediaSessionInfo } from '@/libs/utils/mediaSession';
 
 export interface AudioProps extends AudioHTMLAttributes<HTMLAudioElement> {
   /**
@@ -40,4 +41,10 @@ export interface AudioProps extends AudioHTMLAttributes<HTMLAudioElement> {
    * Optional test ID for testing purposes
    */
   'data-testid'?: string;
+
+  /**
+   * What the browser's media session (lock screen, media notification) shows while this audio has it
+   * (`useMediaSession`); without it the session still gets its actions and position, and no title.
+   */
+  mediaSession?: MediaSessionInfo | null;
 }

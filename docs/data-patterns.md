@@ -560,6 +560,30 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   agenda and `/search?kind=place` the places, either on a map with `view=map`, without a text or a tag. Any other
   kind alone still lists nothing.
 
+## The App's Own Players: Picture-in-Picture and the Media Session
+
+The app's own `<audio>` and `<video>` elements (post attachments, the app's audio player for podcast episodes and
+audio files, `ResourceAudioControls`, also in the dock) use the browser's media session: the lock screen, the
+system's media notification, headset and media keys (`src/libs/utils/mediaSession.ts`). One media owns it at a time,
+the one that started last, as the page plays one media at a time (`reportMediaStart`, and the `Audio` and `Video`
+atoms' `useMediaSession`). Its owner writes the `metadata` (title, who it is by, what it is from, covers), the actions
+play, pause, stop, seek back and forward (the app's audio player's own 15 s and 30 s, else 10 s and 30 s), seek to,
+and previous/next track only where its list gives a queue (`setMediaQueue`), and its position on every time update
+(none for a stream of unknown length). Its player closing or unmounting, `stop`, or a service's own player starting
+(a YouTube, Vimeo, SoundCloud or Spotify frame) clears metadata, actions and position, and the service's frame keeps
+its own session untouched. A muted video takes nothing. Covers are only addresses of the app's image route
+(`/api/image?…`); any other is dropped, so the browser fetches no third-party artwork for the session. The route
+serves one size, so each cover is given once, without `sizes`.
+
+A video that offers picture-in-picture (`Video`'s `pictureInPicture`: post attachments in the grid and in the
+lightbox) shows the app's control in its corner once it has played, where the browser supports
+`document.pictureInPictureEnabled` (Chromium, Safari; Firefox has no such API and keeps its own toggle). A press asks
+for the window (`requestPictureInPicture`) and a second press brings the video back; the window's own close and the
+video's own pause leave it as the browser does, and `disablePictureInPicture` is never set, so the browser's own
+button (Safari's controls, iOS) keeps working. A video in its window is not paused when its post scrolls off screen
+(`usePauseMediaOutsideViewport`); it still stops when other media starts, and its window closes when its element
+leaves the page (the lightbox closed). There is no Document Picture-in-Picture: the app opens no window of its own.
+
 ## Quick Checklist
 
 When working with data:
