@@ -1,4 +1,4 @@
-import Dexie, { Table } from 'dexie';
+import Dexie, { liveQuery, Table } from 'dexie';
 import { IDBKeyRange, indexedDB } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '@/libs/error/error';
@@ -159,6 +159,55 @@ describe('BaseStreamModel error handling', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('recovers a live stream read after a transient abort and still observes later updates', async () => {
+    await TestStreamModel.upsert('s1', ['a']);
+    const connection = db.backendDB();
+    vi.spyOn(db.core, 'transaction').mockImplementationOnce(() => {
+      throw new DOMException('Transaction aborted', 'AbortError');
+    });
+    const values: string[][] = [];
+    const onError = vi.fn();
+    const subscription = liveQuery(() => TestStreamModel.findById('s1')).subscribe({
+      next: (model) => {
+        if (model) values.push(model.stream);
+      },
+      error: onError,
+    });
+
+    try {
+      await vi.waitFor(() => expect(values).toEqual([['a']]));
+      expect(db.backendDB()).not.toBe(connection);
+      await TestStreamModel.upsert('s1', ['b']);
+      await vi.waitFor(() => expect(values).toEqual([['a'], ['b']]));
+      expect(onError).not.toHaveBeenCalled();
+    } finally {
+      subscription.unsubscribe();
+    }
+  });
+
+  it('leaves an abort inside a caller-owned transaction to that transaction', async () => {
+    const failure = new DOMException('Transaction aborted', 'AbortError');
+    const get = vi.spyOn(TestStreamModel.table, 'get').mockRejectedValueOnce(failure);
+    const connection = db.backendDB();
+    await expect(
+      db.transaction('r', TestStreamModel.table, () => TestStreamModel.findById('s1')),
+    ).rejects.toMatchObject({ code: DatabaseErrorCode.QUERY_FAILED, cause: failure });
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(db.backendDB()).toBe(connection);
+  });
+
+  it('reports a quota failure wrapped by Dexie without reopening the database', async () => {
+    const failure = new Dexie.AbortError(new DOMException('Disk full', 'QuotaExceededError'));
+    const get = vi.spyOn(TestStreamModel.table, 'get').mockRejectedValueOnce(failure);
+    const connection = db.backendDB();
+    await expect(TestStreamModel.findById('s1')).rejects.toMatchObject({
+      code: DatabaseErrorCode.QUERY_FAILED,
+      cause: failure,
+    });
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(db.backendDB()).toBe(connection);
   });
 
   it('create throws WRITE_FAILED with correct context on failure', async () => {

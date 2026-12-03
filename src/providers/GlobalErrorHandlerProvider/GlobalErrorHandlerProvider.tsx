@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { INLINE_MEDIA_UPLOAD_REJECTION_NAME } from '@/hooks/useInlineMediaUpload/useInlineMediaUpload.types';
 import { getErrorMessage } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
+import { isFacebookNavigationBridgeError } from '@/libs/observability/facebook-navigation-error';
 import { BROWSER_INJECTED_ERROR_PATTERNS } from '@/libs/observability/sentry.constants';
 import { toast } from '@/molecules/Toaster/toast';
 
@@ -56,6 +57,7 @@ export function GlobalErrorHandlerProvider({ children }: GlobalErrorHandlerProvi
     };
 
     const onWindowError = (event: ErrorEvent) => {
+      if (isFacebookNavigationBridgeError(event.error ?? event.message, event.filename)) return;
       // Worker errors can reach the page with a message and location but no error object.
       if (
         event.error == null &&

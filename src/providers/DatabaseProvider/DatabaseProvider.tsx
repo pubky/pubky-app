@@ -4,7 +4,7 @@ import { createContext, type ReactNode, useEffect, useRef, useState } from 'reac
 import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Spinner } from '@/atoms/Spinner/Spinner';
-import { db } from '@/database/franky/franky';
+import { db, isIndexedDbQuotaError } from '@/database/franky/franky';
 import { isClosingForIndexedDbRecovery } from '@/database/franky/franky.recovery';
 import { AppError } from '@/libs/error/error';
 import { DatabaseErrorCode } from '@/libs/error/error.codes';
@@ -90,12 +90,13 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
   // - ready: render the app
   let content: ReactNode;
   if (error) {
-    content = (
-      <DatabaseErrorScreen
-        onRetry={retry}
-        description={error.code === DatabaseErrorCode.VERSION_CONFLICT ? ui('closeOtherPubkyTabsThenRetry') : undefined}
-      />
-    );
+    let description: string | undefined;
+    if (isIndexedDbQuotaError(error)) {
+      description = ui('freeDeviceSpace');
+    } else if (error.code === DatabaseErrorCode.VERSION_CONFLICT) {
+      description = ui('closeOtherPubkyTabsThenRetry');
+    }
+    content = <DatabaseErrorScreen onRetry={retry} description={description} />;
   } else if (!isReady) {
     content = (
       <Container overrideDefaults className="flex min-h-screen items-center justify-center">

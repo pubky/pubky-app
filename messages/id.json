@@ -1184,7 +1184,8 @@
     "secureVerification": "Verifikasi aman",
     "bitcoinPayment": "Pembayaran bitcoin",
     "payFormattedpriceForSecureVerification": "Bayar ₿{formattedPrice} untuk verifikasi yang aman",
-    "bitcoinPaymentUsdamount": "Pembayaran Bitcoin (${usdAmount})"
+    "bitcoinPaymentUsdamount": "Pembayaran Bitcoin (${usdAmount})",
+    "retryPaymentCheck": "Periksa ulang pembayaran"
   },
   "HumanInviteCode": {
     "use": "Gunakan",
@@ -2099,7 +2100,8 @@
     "authorizationFailedApproveEveryRequestedPermissionAndTry": "Otorisasi gagal. Setujui setiap izin yang diminta, lalu coba lagi.",
     "authorizationFailedApproveWithTheKeyYouAre": "Otorisasi gagal. Berikan persetujuan dengan kunci yang Anda gunakan untuk masuk.",
     "authorizationFailedTryAgain": "Otorisasi gagal. Coba lagi.",
-    "couldNotGenerateQrRefreshAndTryAgain": "Kode QR tidak dapat dibuat. Muat ulang, lalu coba lagi."
+    "couldNotGenerateQrRefreshAndTryAgain": "Kode QR tidak dapat dibuat. Muat ulang, lalu coba lagi.",
+    "automaticDeviceTime": "Aktifkan pengaturan tanggal dan waktu otomatis di perangkat ini, lalu coba lagi."
   },
   "useBookmark": {
     "removedFromBookmarksOnThisDeviceButSyncing": "Markah dihapus dari perangkat ini, tetapi sinkronisasi gagal.",
@@ -2323,7 +2325,8 @@
     "couldNotLoadAttachments": "Tak bisa memuat lampiran"
   },
   "DatabaseProvider": {
-    "closeOtherPubkyTabsThenRetry": "Tutup tab Pubky lainnya, lalu coba lagi."
+    "closeOtherPubkyTabsThenRetry": "Tutup tab Pubky lainnya, lalu coba lagi.",
+    "freeDeviceSpace": "Kosongkan ruang penyimpanan di perangkat Anda, lalu coba lagi."
   },
   "ErrorFallback": {
     "somethingWentWrong": "Terjadi kesalahan",

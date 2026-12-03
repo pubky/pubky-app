@@ -1,5 +1,5 @@
 'use client';
-import { Wallet } from 'lucide-react';
+import { RefreshCw, Wallet } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -19,7 +19,7 @@ export const HumanBitcoinCard = ({ onClick }: HumanBitcoinCardProps) => {
   const ui = useTranslations('HumanBitcoinCard');
   const { rate, status: rateStatus } = useBtcRate();
   const satUsdRate = rate?.satUsd;
-  const lnInfo = useLnVerificationInfo();
+  const { info: lnInfo, retry } = useLnVerificationInfo();
 
   // Waiting for availability check
   const isLoading = lnInfo === null;
@@ -43,6 +43,9 @@ export const HumanBitcoinCard = ({ onClick }: HumanBitcoinCardProps) => {
     usdAmount = undefined;
   }
 
+  const ActionIcon = isError ? RefreshCw : Wallet;
+  const paymentLabel = usdAmount !== undefined ? ui('bitcoinPaymentUsdamount', { usdAmount }) : ui('bitcoinPayment');
+
   if (isLoading) {
     return <HumanBitcoinCardSkeleton />;
   }
@@ -53,7 +56,7 @@ export const HumanBitcoinCard = ({ onClick }: HumanBitcoinCardProps) => {
         data-testid="bitcoin-payment-card"
         className={cn(
           'contents lg:flex lg:flex-1 lg:rounded-md',
-          isUnavailable && 'lg:pointer-events-none lg:opacity-50 lg:blur-xs',
+          isGeoBlocked && 'lg:pointer-events-none lg:opacity-50 lg:blur-xs',
         )}
         layout="column"
         layoutClassName="contents lg:flex lg:flex-1 lg:gap-6"
@@ -86,13 +89,11 @@ export const HumanBitcoinCard = ({ onClick }: HumanBitcoinCardProps) => {
             variant={ButtonVariant.SECONDARY}
             size="lg"
             className="w-full border-0 disabled:opacity-40"
-            onClick={onClick}
-            disabled={priceSat === undefined || isUnavailable}
+            onClick={isError ? retry : onClick}
+            disabled={!isError && priceSat === undefined}
           >
-            <Wallet className="size-4" aria-hidden="true" />
-            {usdAmount !== undefined
-              ? ui('bitcoinPaymentUsdamount', { usdAmount: String(usdAmount) })
-              : ui('bitcoinPayment')}
+            <ActionIcon className="size-4" aria-hidden="true" />
+            {isError ? ui('retryPaymentCheck') : paymentLabel}
             {!isUnavailable && rateStatus === 'loading' && <Skeleton className="h-4 w-8 rounded" />}
           </Button>
           {isUnavailable && (

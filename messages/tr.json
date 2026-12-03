@@ -1184,7 +1184,8 @@
     "secureVerification": "Güvenli kimlik doğrulama",
     "bitcoinPayment": "Bitcoin ödemesi",
     "payFormattedpriceForSecureVerification": "Güvenli doğrulama için ₿{formattedPrice} ödeyin",
-    "bitcoinPaymentUsdamount": "Bitcoin ödemesi (${usdAmount})"
+    "bitcoinPaymentUsdamount": "Bitcoin ödemesi (${usdAmount})",
+    "retryPaymentCheck": "Ödemeyi tekrar kontrol et"
   },
   "HumanInviteCode": {
     "use": "Kullan",
@@ -2099,7 +2100,8 @@
     "authorizationFailedApproveEveryRequestedPermissionAndTry": "Yetkilendirme başarısız oldu. İstenen her izni onaylayın ve tekrar deneyin.",
     "authorizationFailedApproveWithTheKeyYouAre": "Yetkilendirme başarısız oldu. Giriş yaptığınız anahtarla onaylayın.",
     "authorizationFailedTryAgain": "Yetkilendirme başarısız oldu. Tekrar deneyin.",
-    "couldNotGenerateQrRefreshAndTryAgain": "QR kod oluşturulamadı. Sayfayı yenileyip tekrar deneyin."
+    "couldNotGenerateQrRefreshAndTryAgain": "QR kod oluşturulamadı. Sayfayı yenileyip tekrar deneyin.",
+    "automaticDeviceTime": "Bu cihazda otomatik tarih ve saat ayarını etkinleştirip tekrar deneyin."
   },
   "useBookmark": {
     "removedFromBookmarksOnThisDeviceButSyncing": "Gönderi bu cihazdaki yer işaretlerinden kaldırıldı ancak değişiklik eşitlenemedi.",
@@ -2323,7 +2325,8 @@
     "couldNotLoadAttachments": "Eklentiler yüklenemedi"
   },
   "DatabaseProvider": {
-    "closeOtherPubkyTabsThenRetry": "Diğer Pubky sekmelerini kapatın, sonra tekrar deneyin."
+    "closeOtherPubkyTabsThenRetry": "Diğer Pubky sekmelerini kapatın, sonra tekrar deneyin.",
+    "freeDeviceSpace": "Cihazınızda yer açıp tekrar deneyin."
   },
   "ErrorFallback": {
     "somethingWentWrong": "Bir hata oluştu",

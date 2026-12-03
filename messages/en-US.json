@@ -1184,7 +1184,8 @@
     "secureVerification": "Secure verification",
     "bitcoinPayment": "Bitcoin payment",
     "payFormattedpriceForSecureVerification": "Pay ₿{formattedPrice} for secure verification",
-    "bitcoinPaymentUsdamount": "Bitcoin payment (${usdAmount})"
+    "bitcoinPaymentUsdamount": "Bitcoin payment (${usdAmount})",
+    "retryPaymentCheck": "Retry payment check"
   },
   "HumanInviteCode": {
     "use": "Use",
@@ -2099,7 +2100,8 @@
     "authorizationFailedApproveEveryRequestedPermissionAndTry": "Authorization failed. Approve every requested permission and try again.",
     "authorizationFailedApproveWithTheKeyYouAre": "Authorization failed. Approve with the key you are signed in with.",
     "authorizationFailedTryAgain": "Authorization failed. Try again.",
-    "couldNotGenerateQrRefreshAndTryAgain": "Could not generate QR. Refresh and try again."
+    "couldNotGenerateQrRefreshAndTryAgain": "Could not generate QR. Refresh and try again.",
+    "automaticDeviceTime": "Turn on automatic date and time on this device, then try again."
   },
   "useBookmark": {
     "removedFromBookmarksOnThisDeviceButSyncing": "Removed from bookmarks on this device, but syncing failed.",
@@ -2323,7 +2325,8 @@
     "couldNotLoadAttachments": "Could not load attachments"
   },
   "DatabaseProvider": {
-    "closeOtherPubkyTabsThenRetry": "Close other Pubky tabs, then retry."
+    "closeOtherPubkyTabsThenRetry": "Close other Pubky tabs, then retry.",
+    "freeDeviceSpace": "Free up space on your device, then try again."
   },
   "ErrorFallback": {
     "somethingWentWrong": "Something went wrong",

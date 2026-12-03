@@ -1184,7 +1184,8 @@
     "secureVerification": "Verificación segura",
     "bitcoinPayment": "Pago de Bitcoin",
     "payFormattedpriceForSecureVerification": "Pagar ₿{formattedPrice} por verificación segura",
-    "bitcoinPaymentUsdamount": "Pago con Bitcoin (${usdAmount})"
+    "bitcoinPaymentUsdamount": "Pago con Bitcoin (${usdAmount})",
+    "retryPaymentCheck": "Volver a comprobar el pago"
   },
   "HumanInviteCode": {
     "use": "Usar",
@@ -2099,7 +2100,8 @@
     "authorizationFailedApproveEveryRequestedPermissionAndTry": "No se pudo autorizar el acceso. Aprueba todos los permisos solicitados y vuelve a intentarlo.",
     "authorizationFailedApproveWithTheKeyYouAre": "No se pudo autorizar el acceso. Aprueba la solicitud con la clave que usaste para iniciar sesión.",
     "authorizationFailedTryAgain": "No se pudo autorizar el acceso. Vuelve a intentarlo.",
-    "couldNotGenerateQrRefreshAndTryAgain": "No se pudo generar el código QR. Actualiza la página y vuelve a intentarlo."
+    "couldNotGenerateQrRefreshAndTryAgain": "No se pudo generar el código QR. Actualiza la página y vuelve a intentarlo.",
+    "automaticDeviceTime": "Activa la fecha y la hora automáticas en este dispositivo y vuelve a intentarlo."
   },
   "useBookmark": {
     "removedFromBookmarksOnThisDeviceButSyncing": "Se eliminó de marcadores en este dispositivo, pero falló la sincronización.",
@@ -2323,7 +2325,8 @@
     "couldNotLoadAttachments": "No se pudieron cargar los archivos adjuntos"
   },
   "DatabaseProvider": {
-    "closeOtherPubkyTabsThenRetry": "Cierra otras pestañas de Pubky y vuelve a intentarlo."
+    "closeOtherPubkyTabsThenRetry": "Cierra otras pestañas de Pubky y vuelve a intentarlo.",
+    "freeDeviceSpace": "Libera espacio en tu dispositivo y vuelve a intentarlo."
   },
   "ErrorFallback": {
     "somethingWentWrong": "Se ha producido un error",
