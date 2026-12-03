@@ -56,8 +56,15 @@ export async function yieldToBrowser(): Promise<void> {
 /** Whether the slice is spent: `SLICE_MS` of the thread used by the task under way, or input waiting where it shows. */
 export function sliceSpent(): boolean {
   const now = performance.now();
-  return now - sliceStartedAt(now) >= SLICE_MS || inputPending();
+  const spent = now - sliceStartedAt(now);
+  if (spent >= SLICE_MS) return true;
+  // Asking costs more than the clock: at most once a millisecond.
+  if (now - inputAskedAt < 1) return false;
+  inputAskedAt = now;
+  return inputPending();
 }
+
+let inputAskedAt = Number.NEGATIVE_INFINITY;
 
 /**
  * The one scheduler of the index's main-thread work: a loop over many items awaits it between items, and it yields

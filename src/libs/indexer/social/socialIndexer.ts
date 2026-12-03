@@ -571,7 +571,9 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const activity =
       membership === 'referenced' ? NOTHING : snapshot.served({ author, homeserver, group: activityGroup });
     const failing = (snapshot.state(homeserver)?.failure ?? null) !== null;
-    const capped = atWindowCap(heldAt(heldDates(activity), startMs), crawlerOptions);
+    // A scope with fewer entries than either cap holds fewer paths and renders than it: no need to count them.
+    const small = activity.entries.size < Math.min(crawlerOptions.windowMaxEntries, crawlerOptions.windowMaxPaths);
+    const capped = !small && atWindowCap(heldAt(heldDates(activity), startMs), crawlerOptions);
     loaded.set(author, { homeserver, membership, hop, graph, activity, leaves: [], failing, capped });
   }
 
@@ -722,7 +724,10 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     await yieldToBrowser();
     const input: BuildInput = { snapshot, startMs: windowStartMs() };
     const loaded = new Map<string, Loaded>();
-    for (const [author, hop] of hops) load(input, loaded, author, 'member', hop);
+    for (const [author, hop] of hops) {
+      load(input, loaded, author, 'member', hop);
+      await yieldIfSpent();
+    }
     if (forSeed !== null && excluded.size > 0) pruneExcluded(loaded, forSeed);
     for (const user of users) if (!loaded.has(user)) load(input, loaded, user, 'visited', null);
     addLeaves(input, loaded, leaves);
