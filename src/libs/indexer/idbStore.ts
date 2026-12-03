@@ -214,6 +214,18 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
 
   const scopeRow = (scope: ScopeKey) => scopes.where(SCOPE_INDEX).equals(scopeTuple(scope)).first();
 
+  /**
+   * The rows of the scopes, in the order asked, in one query of the index: a query per scope costs Dexie's promise and
+   * transaction work each time, which for every member's scopes was most of a rebuild's main-thread time.
+   */
+  async function scopeRows(asked: readonly ScopeKey[]): Promise<Array<ScopeRow | undefined>> {
+    if (asked.length === 0) return [];
+    if (asked.length === 1) return [await scopeRow(asked[0])];
+    const found = await scopes.where(SCOPE_INDEX).anyOf(asked.map(scopeTuple)).toArray();
+    const byId = new Map(found.map((row): [string, ScopeRow] => [scopeId(row), row]));
+    return asked.map((scope) => byId.get(scopeId(scope)));
+  }
+
   const pathsOf = (id: number) => paths.where(':id').between([id, Dexie.minKey], [id, Dexie.maxKey]);
   const unfilledOf = (id: number) => unfilled.where(':id').between([id, Dexie.minKey], [id, Dexie.maxKey]);
 
@@ -269,7 +281,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
     for (const { scope, path } of filled) workingOf(scope).paths.add(path);
 
     const all = [...working.values()];
-    const rows = await Promise.all(all.map(({ scope }) => scopeRow(scope)));
+    const rows = await scopeRows(all.map(({ scope }) => scope));
     const keys: PathKey[] = [];
     const owners: Working<D>[] = [];
     all.forEach((scope, i) => {
@@ -355,9 +367,9 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
       const states = new Map<string, HomeserverState>();
       const readStates = await Promise.all((copy.readAt ?? []).map(({ homeserver }) => stateOfHomeserver(homeserver)));
       (copy.readAt ?? []).forEach(({ homeserver }, i) => states.set(homeserver, readStates[i]));
-      const continued = await Promise.all(
-        (copy.continues ?? []).map(async ({ scope, at }) => continuesTop(at, (await scopeRow(scope))?.coverage ?? [])),
-      );
+      const continues = copy.continues ?? [];
+      const continuedRows = await scopeRows(continues.map(({ scope }) => scope));
+      const continued = continues.map(({ at }, i) => continuesTop(at, continuedRows[i]?.coverage ?? []));
       const read = copy.readMembers;
       const members = read === undefined ? undefined : (await scopeMembers.get(read.seed))?.members;
       const current =
@@ -385,9 +397,11 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
         const known = cutoffs.get(scopeId(scope));
         if (known === undefined || cutoff > known.cutoff) cutoffs.set(scopeId(scope), { scope, cutoff });
       }
+      const evicting = [...cutoffs.values()];
+      const evictedRows = await scopeRows(evicting.map(({ scope }) => scope));
       const evictions = await Promise.all(
-        [...cutoffs.values()].map(async ({ scope, cutoff }) => {
-          const row = await scopeRow(scope);
+        evicting.map(async ({ scope, cutoff }, i) => {
+          const row = evictedRows[i];
           if (row === undefined) return false;
           const evicted = (await entriesOf(row.id)).filter((entry) => entry.cursor <= cutoff);
           const keys = evicted.map((entry): PathKey => [row.id, entry.path]);
@@ -411,7 +425,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
       if (await applyChanges(copy, stamp, wrote)) stamped = true;
       // A throw aborts the transaction: nothing of the batch lands.
       const whole = fullScopesOf(copy, full);
-      const left = await Promise.all(whole.map(scopeRow));
+      const left = await scopeRows(whole);
       whole.forEach((scope, i) => assertFromStart(scope, left[i]?.coverage ?? []));
       for (const { scope, path, cursor } of copy.unfillable ?? []) {
         const row = await scopeRow(scope);
@@ -444,7 +458,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
         if (ends((await visits.get(key))?.visit, end)) await visits.delete(key);
       }
       // A scope the batch's runs wrote again after it went is not removed.
-      const again = await Promise.all(dropped.map(scopeRow));
+      const again = await scopeRows(dropped);
       const removed = dropped.filter((_, i) => again[i] === undefined);
       const gone = new Set(removed.map(scopeId));
       const written = [...wrote.values()].flatMap(({ scope, from, paths }) =>
@@ -476,17 +490,14 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
 
   // One transaction with every scope's reads in flight together, instead of a transaction per scope.
   const readScopes = (asked: readonly ScopeKey[]) =>
-    db.transaction('r', [scopes, paths], () => Promise.all(asked.map(async (scope) => stateOf(await scopeRow(scope)))));
+    db.transaction('r', [scopes, paths], async () => Promise.all((await scopeRows(asked)).map(stateOf)));
 
   // One transaction, so a run and the epoch given with it come from the same state; its reads all in flight at once.
   const exportScopes = (asked: readonly ScopeKey[], { runs }: { runs: boolean }) =>
     db.transaction('r', [scopes, paths, homeserverStates], async () => {
       const out = emptyExport<D>();
       const homeservers = [...new Set(asked.map(({ homeserver }) => homeserver))];
-      const [states, rows] = await Promise.all([
-        homeserverStates.bulkGet(homeservers),
-        Promise.all(asked.map(scopeRow)),
-      ]);
+      const [states, rows] = await Promise.all([homeserverStates.bulkGet(homeservers), scopeRows(asked)]);
       homeservers.forEach((homeserver, i) => out.homeservers.set(homeserver, homeserverStateOf(states[i]?.state)));
       const read = await Promise.all(rows.map((row) => (runs && row !== undefined ? stampedOf(row.id) : null)));
       asked.forEach((scope, i) => {
