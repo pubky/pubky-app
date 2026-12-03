@@ -790,7 +790,8 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
           emitStatus();
           statusOut.flush();
         } else if (recovered) emitStatus();
-        if (viewSettled) markSynced();
+        // Begun once everything was tried, it holds all of it, whatever started since.
+        if (completion !== -1) markSynced();
         if (changed.size > 0) {
           const counts = await countsChangedOf(previous, view, changed);
           const change: SocialChange = { authors: [...changed], membersChanged, kinds, counts };

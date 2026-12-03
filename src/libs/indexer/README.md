@@ -39,6 +39,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - A request someone waits for never waits for a scope sync and never aborts one.
 - A homeserver an operation read without a failure backs off no more, whether or not the read brought anything new.
 - An answer says it is complete only when the crawls know of no missing record or file behind it.
+- A scope sync ends only once every window it read reaches the window start its clock places at its end.
+- A record's file is fetched only when the domain reads it (`filesRead`): of an author read through one of two trees,
+  the other's files are never fetched.
 
 ## Model
 
@@ -66,8 +69,16 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   nothing, once one is no longer its homeserver's epoch. A saved file's name is its writer's and binds no other store.
 - **Mark**: a homeserver's high-water mark, the newest event read from it (cursor, author, kind, path, hash). A
   homeserver deletes no event, so a log that still holds the mark's event holds everything read up to it.
-- **Clock**: per homeserver, the dated writes read so far, the times most writers agree on (`timeTable.ts`). The
-  window starts at the cursor the clock places `windowDays` ago, or later where the storage limit moved it.
+- **Clock**: per homeserver, the lower envelope of the dates read so far (`timeTable.ts`): of the dated writes in cursor
+  order, each dated later than every one below it. A date says only that its write was not made earlier, so the log at
+  a cursor is at least as late as the latest date at or below it; a copy, an edit or a backdated id carries an old date
+  at a new cursor and never moves the envelope, and one honest date below a burst outweighs the whole burst. A date more
+  than 5 minutes past the reader's clock is left out when read, for good. The window starts at the envelope's newest
+  write dated before `windowDays` ago (or later where the storage limit moved it), nothing assumed of the writes between
+  it and the next: every write of the window lies above it as long as that write was made when it says, and its error
+  only reads more. A person whose last dated record read lies inside the window reads on below it: where nothing dated
+  is known below a fresh burst, the envelope there is the burst's own, and their dates below it place the start again.
+  The start only moves down as dates come in; a window read under a higher one reads on before the sync ends.
 - **Limit**: over `storageLimitBytes` (by `entryBytes`), each scope sync's end cuts, in one commit made on the members,
   the bottom of members' windowed scopes: history below the window, farthest hop first, then the window from a whole
   hour (`keptFromMs`), which the crawl reads down to and never below (`retention.ts`). Full groups and user visits are
@@ -105,6 +116,7 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable files, homeserver
   states, members, each condition it was made on checked inside it. Each commit that changes a scope stamps it, and each
   entry it writes, higher than any before. An IndexedDB store keeps the files to fetch as an index of its own.
+- `notify.ts`: how listeners hear: at most once per 250 ms, the latest, never the last dropped, on a timer.
 - `crawler*.ts`: scope, user, leaf and backfill syncs, the window read, the fill, the restore check, all through
   `crawler.request.ts`: a request is retried (1 s doubling to 8 s, 8 tries at most) until 3 retries fail with no other
   answer of its homeserver; a 429, or a failure while others answer, paces its route; a failing homeserver backs off.
@@ -122,6 +134,8 @@ deltas, then the packs, apply beside them. Then the next queued request and a sc
 asked together run as one crawl. A fill runs when a tab starts to lead and as soon as any commit, a crawl's or the saved
 files', stores records without their files, beside the crawls, and fetches what the store lists. A file that failed is
 tried again after the next crawl, one `absent` after a minute, doubling up to 30 min, and an `unusable` one never again.
+The fill commits its files in batches, 64 or what came 100 ms after the first, one store transaction each, and lets the
+browser take input before the next (`scheduler.yield`, else a macrotask); a view takes a batch in as one rebuild.
 The scope sync repeats 60 s after the last one of the store ends, whichever tab ran it. A save writes this tab's delta
 after a scope sync (at most once per `saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold.
 A scope sync reads only who no sync since the store's last one ended brought current, in any tab, as the store's meta
@@ -217,8 +231,8 @@ sync, members past fewer hops leave at its end, and fewer days keep what is stor
 
 Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a user looked up again after 6 h, 8 lookups at once, a
 refused one retried 3 times (8 s apart at most), a finished `ensure*` reused for 5 min, a visit unasked for a day ended,
-changes reported at most every 250 ms (a fill's once it ends, a `hot` load's at once where loaded), the report to other
-tabs every 1 s, a backfill at most every 30 s unless forced, its restore check reused for 30 s.
+changes reported at most every 250 ms (a fill's once it ends, a `hot` load's at once where loaded), the social
+indexer's status at most every 250 ms (at once as it starts to answer and as it stops), the report to other tabs every 1 s, a backfill at most every 30 s unless forced, its restore check reused for 30 s.
 
 ## Saved index
 
@@ -268,6 +282,14 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
 
 ## Known limits
 
+- The window start rests on dates: on a homeserver where nobody read has a record dated inside the window above a fresh
+  burst of backdated writes (a move, an import) and nothing dated is known below it, the burst reads as old log and the
+  windows of those people stop above it until a dated write below it is read. A date ahead of its write by less than
+  its age (a clock once far ahead) makes the window read down to it. Only an event time from the homeserver ends both.
+- A record of an author read through one tree stays listed without its file in the store, unfetched, while their other
+  tree is the one read.
+- Tags carry no target, so the fill cannot fetch the tags of the posts on screen first.
+
 - A rebuild that writes the same author, kind, path and content at the mark's cursor passes the restore check.
 - A restore during an operation that passed its check commits under that check until the next one; one that leaves the
   mark's author no event reads as unanswered until that author writes again.
@@ -299,3 +321,16 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
   read gets as far, so its bar can start a sliver below the stopped one's.
 - A tab says it waits for the lock in a message: one closed without a word still counts as waiting, and a reader that
   goes to the background then stops its sync for nobody, as it would for a tab that waits.
+
+## Design notes
+
+- **Status is a record kept, not computed on demand.** The runtime keeps the status it last made and makes it again only
+  after an event that changed what it reports; every count in it is an integer the events keep (files queued and tried,
+  people read per step), so a read costs the same whatever the members or files. A view rebuild reads it once.
+- **A seam for a worker.** Callers already ask the index asynchronously (`request`, `ensure*`, `backfill`), hear changes
+  and status as plain, cloneable records (`statusJson`, `SocialChange`), and get no mutable object of the index's. To
+  move the index into a Web Worker: the transport's SDK session must live in the worker (the SDK's client and its
+  cookies there, or the page forwarding each request it signs), `view()` would become a question answered by message,
+  as every query already is, and each answer and status pays a structured clone (a Home page of 30 posts is a few KB;
+  a full status a few KB more). IndexedDB, timers and `scheduler.yield` all exist in a worker; the notifications run on
+  a timer for that reason.

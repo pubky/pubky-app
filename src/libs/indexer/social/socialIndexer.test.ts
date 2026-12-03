@@ -433,6 +433,41 @@ describe('createSocialIndexer', () => {
     expect(answering.indexOf(true)).toBeGreaterThan(answering.indexOf(false));
   });
 
+  it('resolves whenSynced once a view built after the first sync and its fill ends, though the next sync started', async () => {
+    const { network, store, indexerOf } = socialWorld();
+    const tag = buildTag(BRAN, buildUri(ALICE, 'user'), 'later');
+    // The file of a tag the next sync brings never answers: that sync's fill does not end.
+    const transport: IndexerTransport = {
+      resolveHomeserver: (user) => network.resolveHomeserver(user),
+      readEvents: (request) => network.readEvents(request),
+      getPublic: (request) => (request.path === tag.path ? new Promise(() => undefined) : network.getPublic(request)),
+      indexFiles: network.indexFiles,
+    };
+    let indexer: ReturnType<typeof indexerOf> | null = null;
+    let restarted = false;
+    // The rebuild that follows the first fill's end finds the next sync's fill due, as one 60 s after a long first read
+    // does.
+    const racing: IndexStore<SocialData> = {
+      ...store,
+      readScopeMembers: async (seed) => {
+        const status = indexer?.status();
+        if (!restarted && status !== undefined && !status.firstSyncPending && !status.bodiesPending) {
+          restarted = true;
+          network.put(BRAN, tag.path, tag.body);
+          void indexer?.refresh().catch(() => undefined);
+          for (let i = 0; i < 20 && indexer?.status().bodiesPending !== true; i += 1) await settle();
+        }
+        return store.readScopeMembers(seed);
+      },
+    };
+    indexer = indexerOf(transport, racing);
+    indexer.start(ALICE);
+
+    await indexer.whenSynced();
+    expect(restarted).toBe(true);
+    expect(indexer.status().bodiesPending).toBe(true);
+  });
+
   it('answers when the excluded users are set before it starts', async () => {
     const { indexerOf } = socialWorld();
     const indexer = indexerOf();
