@@ -33,6 +33,7 @@ import {
   type HomeserverState,
   type IndexStore,
   type ScopeKey,
+  type ScopePaths,
   type StoreBatch,
   type StoreOptions,
   type UnfilledRecord,
@@ -112,6 +113,20 @@ interface Working<D> {
 }
 
 const SCOPE_INDEX = '[author+homeserver+group]';
+
+/** Per scope id a commit writes, the scope, its stamp before the commit and the paths written. */
+type Wrote = Map<string, { scope: ScopeKey; from: number; paths: Set<string> }>;
+
+/** Notes what a commit writes of a scope; the stamp before is the one of the first write. */
+function noteWrite(wrote: Wrote, scope: ScopeKey, from: number, paths: Iterable<string>): void {
+  const id = scopeId(scope);
+  let known = wrote.get(id);
+  if (known === undefined) {
+    known = { scope: scopeOf(scope), from, paths: new Set() };
+    wrote.set(id, known);
+  }
+  for (const path of paths) known.paths.add(path);
+}
 
 const scopeTuple = ({ author, homeserver, group }: ScopeKey): [string, string, string] => [author, homeserver, group];
 
@@ -225,7 +240,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
    * the others and each row is written once, so the cost is the rows the batch names, never the round trips of its
    * scopes one after another. Whether it changed a scope.
    */
-  async function applyChanges(batch: StoreBatch<D>, stamp: number): Promise<boolean> {
+  async function applyChanges(batch: StoreBatch<D>, stamp: number, wrote: Wrote): Promise<boolean> {
     const runs = batch.applyRuns ?? [];
     const filled = batch.recordData ?? [];
     if (runs.length === 0 && filled.length === 0) return false;
@@ -300,6 +315,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
     }
 
     const touched = all.filter((scope) => scope.touched);
+    for (const { scope, row, changed } of touched) noteWrite(wrote, scope, row?.stamp ?? 0, changed.keys());
     const ids = await Promise.all(
       touched.map(({ row, scope, coverage }) => row?.id ?? scopes.add({ ...scope, coverage, stamp })),
     );
@@ -348,9 +364,10 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
         readsCurrent(copy.readAt, (homeserver) => states.get(homeserver) ?? EMPTY_HOMESERVER_STATE) &&
         !continued.includes(false) &&
         membersCurrent(read, () => members ?? new Map());
-      if (!current) return { stale: true, stamp: null, removed: [] };
+      if (!current) return { stale: true, stamp: null, removed: [], written: [] };
       const stamp = Number((await meta.get(STAMP_KEY))?.value ?? '0') + 1;
       let stamped = false;
+      const wrote: Wrote = new Map();
       const dropped: ScopeKey[] = [];
       // Every scope's requests go out together: a drop or an eviction of many scopes costs a few round trips.
       for (const { homeserver, epoch } of copy.deleteHomeservers ?? []) {
@@ -377,6 +394,12 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
           await Promise.all([paths.bulkDelete(keys), unfilled.bulkDelete(keys)]);
           const kept = evictCoverage(row.coverage, cutoff);
           if (evicted.length === 0 && sameCoverage(kept, row.coverage)) return false;
+          noteWrite(
+            wrote,
+            scope,
+            row.stamp,
+            evicted.map(({ path }) => path),
+          );
           if (kept.length === 0) {
             dropped.push(scopeOf(row));
             await scopes.delete(row.id);
@@ -385,7 +408,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
         }),
       );
       if (evictions.includes(true)) stamped = true;
-      if (await applyChanges(copy, stamp)) stamped = true;
+      if (await applyChanges(copy, stamp, wrote)) stamped = true;
       // A throw aborts the transaction: nothing of the batch lands.
       const whole = fullScopesOf(copy, full);
       const left = await Promise.all(whole.map(scopeRow));
@@ -422,9 +445,31 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
       }
       // A scope the batch's runs wrote again after it went is not removed.
       const again = await Promise.all(dropped.map(scopeRow));
-      return { stale: false, stamp: stamped ? stamp : null, removed: dropped.filter((_, i) => again[i] === undefined) };
+      const removed = dropped.filter((_, i) => again[i] === undefined);
+      const gone = new Set(removed.map(scopeId));
+      const written = [...wrote.values()].flatMap(({ scope, from, paths }) =>
+        gone.has(scopeId(scope)) ? [] : [{ scope, from, to: stamp, paths: [...paths] }],
+      );
+      return { stale: false, stamp: stamped ? stamp : null, removed, written };
     });
   }
+
+  const readPaths = (scope: ScopeKey, asked: readonly string[]) =>
+    db.transaction('r', [scopes, paths], async (): Promise<ScopePaths<D> | null> => {
+      const row = await scopeRow(scope);
+      if (row === undefined) return null;
+      const values = asked.length === 0 ? [] : await paths.bulkGet(asked.map((path): PathKey => [row.id, path]));
+      return {
+        stamp: row.stamp,
+        coverage: row.coverage.map(({ tail, head }) => ({ tail, head })),
+        entries: new Map(
+          asked.map((path, i) => {
+            const value = values[i];
+            return [path, value === undefined ? undefined : unpackEntry(path, value)];
+          }),
+        ),
+      };
+    });
 
   const readScope = (scope: ScopeKey) =>
     db.transaction('r', [scopes, paths], async () => stateOf(await scopeRow(scope)));
@@ -472,6 +517,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
     commit,
     readScope,
     readScopes,
+    readPaths,
     readCoverage: async (scope) => (await scopeRow(scope))?.coverage ?? [],
     exportRuns: async (scope) => runsOfScope(scope, await readScope(scope)),
     exportScopes,

@@ -94,15 +94,26 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
       readsCurrent(copy.readAt, stateOfHomeserver) &&
       continued &&
       membersCurrent(copy.readMembers, (seed) => scopeMembers.get(seed) ?? new Map());
-    if (!current) return { stale: true, stamp: null, removed: [] };
+    if (!current) return { stale: true, stamp: null, removed: [], written: [] };
 
     // Only a run that disagrees with a stored entry can still throw; the journal undoes what came before it.
     const writes = journal();
     const stamp = lastStamp + 1;
     let stamped = false;
     const dropped = new Map<string, ScopeKey>();
+    /** Per scope id written, its stamp before the commit and the paths written. */
+    const wrote = new Map<string, { from: number; paths: Set<string> }>();
+    const noteWrite = (id: string) => {
+      let known = wrote.get(id);
+      if (known === undefined) {
+        known = { from: coverage.get(id)?.stamp ?? 0, paths: new Set() };
+        wrote.set(id, known);
+      }
+      return known;
+    };
     /** Writes the entry, or deletes the path for `undefined`, stamped. */
     const writeEntry = (id: string, path: string, entry: Entry<D> | undefined) => {
+      noteWrite(id).paths.add(path);
       let paths = entries.get(id);
       let stamps = written.get(id);
       if (paths === undefined || stamps === undefined) {
@@ -118,6 +129,7 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
       if (marked?.has(path)) writes.set(marked, path, undefined);
     };
     const writeRow = (id: string, row: CoverageRow | undefined) => {
+      noteWrite(id);
       const stored = coverage.get(id);
       if (row === undefined && stored !== undefined) dropped.set(id, stored.scope);
       writes.set(coverage, id, row);
@@ -192,7 +204,13 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
     for (const visit of copy.visits ?? []) visits.set(visitKey(visit), laterVisit(visits.get(visitKey(visit)), visit));
     for (const end of copy.endVisits ?? []) if (ends(visits.get(visitKey(end)), end)) visits.delete(visitKey(end));
     const removed = [...dropped].flatMap(([id, scope]) => (coverage.has(id) ? [] : [scopeOf(scope)]));
-    return { stale: false, stamp: stamped ? stamp : null, removed };
+    const scopeWrites = [...wrote].flatMap(([id, { from, paths }]) => {
+      const row = coverage.get(id);
+      return row === undefined || row.stamp !== stamp
+        ? []
+        : [{ scope: scopeOf(row.scope), from, to: stamp, paths: [...paths] }];
+    });
+    return { stale: false, stamp: stamped ? stamp : null, removed, written: scopeWrites };
   }
 
   const stateOf = (scope: ScopeKey) => {
@@ -203,6 +221,17 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
   return {
     commit,
     readScope: async (scope) => structuredClone(stateOf(scope)),
+    readPaths: async (scope, paths) => {
+      const id = scopeId(scope);
+      const row = coverage.get(id);
+      if (row === undefined) return null;
+      const stored = entries.get(id);
+      return structuredClone({
+        stamp: row.stamp,
+        coverage: row.coverage,
+        entries: new Map(paths.map((path) => [path, stored?.get(path)])),
+      });
+    },
     readCoverage: async (scope) => structuredClone(coverage.get(scopeId(scope))?.coverage ?? []),
     exportRuns: async (scope) => structuredClone(runsOfScope(scope, stateOf(scope))),
     // Nothing awaited in between: one read.

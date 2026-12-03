@@ -267,13 +267,15 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
    * scope the commit removed as forgotten, whatever removed it; false, with nothing changed, when the batch is stale.
    */
   async function commit(batch: StoreBatch<D>, change: StoreChange): Promise<boolean> {
-    const { stale, removed } = await store.commit(batch);
+    const { stale, removed, written } = await store.commit(batch);
     if (stale) return false;
     if ((batch.evictions?.length ?? 0) > 0 && removed.length > 0) emit({ kind: 'evicted', scopes: removed.length });
     const filesLeft = fill.noteRuns(batch.applyRuns ?? []);
-    const reported =
+    const forgot =
       removed.length === 0 ? change : { ...change, scopes: byId([...change.scopes, ...removed]), forgotten: removed };
-    if (reported.scopes.length === 0 && reported.seeds.length === 0) return true;
+    // Told even when no served record differs, so a view keeps up with a moved coverage by its writes alone.
+    const reported = written.length === 0 ? forgot : { ...forgot, written };
+    if (reported.scopes.length === 0 && reported.seeds.length === 0 && written.length === 0) return true;
     for (const listener of commitListeners) listener(reported, filesLeft);
     return true;
   }

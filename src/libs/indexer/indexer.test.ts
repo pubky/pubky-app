@@ -631,7 +631,12 @@ describe('createIndexerRuntime changes', () => {
     expect(changes).toHaveLength(1);
     await w.time.advance(DEBOUNCE);
     expect(changes).toHaveLength(2);
-    expect(changes[1]).toEqual({ scopes: [{ ...bob, group: ACTIVITY }], seeds: [] });
+    const activity = { ...bob, group: ACTIVITY };
+    expect(changes[1]).toEqual({
+      scopes: [activity],
+      seeds: [],
+      written: [{ scope: activity, from: expect.any(Number), to: expect.any(Number), paths: [postPath(DAY_MS / 2)] }],
+    });
   });
 });
 

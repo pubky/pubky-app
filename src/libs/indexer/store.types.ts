@@ -1,6 +1,6 @@
 import type { PathGroup } from './domain.types';
 import { type Epoch, NO_EPOCH } from './epoch';
-import type { Coverage, Cursor, MergedRuns, RecordEntry, Run, RunMeta } from './indexer.types';
+import type { Coverage, Cursor, Entry, MergedRuns, RecordEntry, Run, RunMeta } from './indexer.types';
 import type { TimeSample } from './timeTable';
 
 /** A run's scope: one author's paths of one group on one homeserver. The store keeps each scope merged. */
@@ -188,6 +188,27 @@ export interface Committed {
   stamp: number | null;
   /** The scopes that had coverage before the commit and have none after it. */
   removed: ScopeKey[];
+  /** Each scope the commit stamped and still has coverage: what it wrote of it. */
+  written: ScopeWrite[];
+}
+
+/**
+ * What one commit wrote of a scope: the scope's stamp before it (0 for a scope it made) and after it, and every path
+ * whose entry it wrote or removed. Any other path's entry is as it was at `from`; the coverage may differ. A reader
+ * holding the scope as of `from` holds it as of `to` once it reads these paths and the coverage at `to`.
+ */
+export interface ScopeWrite {
+  scope: ScopeKey;
+  from: number;
+  to: number;
+  paths: string[];
+}
+
+/** Some of a scope's entries as of one stamp (`IndexStore.readPaths`). */
+export interface ScopePaths<D> {
+  stamp: number;
+  coverage: Coverage;
+  entries: Map<string, Entry<D> | undefined>;
 }
 
 /**
@@ -231,6 +252,11 @@ export interface StoreOptions {
 export interface IndexStore<D> {
   /** An empty scope reads as `mergeRuns([])`. */
   readScope(scope: ScopeKey): Promise<MergedRuns<D>>;
+  /**
+   * The scope's stamp and coverage with the entries of these paths alone (`undefined` for a path with none), read at
+   * one stamp; `null` when the scope has no coverage.
+   */
+  readPaths(scope: ScopeKey, paths: readonly string[]): Promise<ScopePaths<D> | null>;
   /** The scope's coverage alone, without loading its entries. */
   readCoverage(scope: ScopeKey): Promise<Coverage>;
   /** The scope as one run per contiguous range of its coverage. */

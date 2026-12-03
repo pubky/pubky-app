@@ -508,7 +508,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }],
       };
 
-      expect(await store.commit(stale)).toEqual({ stale: true, stamp: null, removed: [] });
+      expect(await store.commit(stale)).toEqual({ stale: true, stamp: null, removed: [], written: [] });
 
       await expectScopeOf(store, META, []);
       await expectScopeOf(store, hs2, [runOf(0, 2, hs2)]);
@@ -526,6 +526,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         stale: false,
         stamp: null,
         removed: [],
+        written: [],
       });
     });
 
@@ -539,12 +540,12 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         applyRuns: [runOf(head, 9, meta)],
         visits: [{ author: 'alice', group: null, paths: [], kind: 'user', at: 1 }],
       });
-      expect(await store.commit(continuing(5))).toEqual({ stale: true, stamp: null, removed: [] });
+      expect(await store.commit(continuing(5))).toEqual({ stale: true, stamp: null, removed: [], written: [] });
       expect(await store.commit(continuing(2))).toMatchObject({ stale: false });
       await expectScopeOf(store, META, [runWith(0, 9, [rec('a', 9)])]);
 
       expect(await store.commit({ evictions: [{ scope: other, cutoff: c(10) }] })).toMatchObject({ removed: [other] });
-      expect(await store.commit(continuing(4, other))).toEqual({ stale: true, stamp: null, removed: [] });
+      expect(await store.commit(continuing(4, other))).toEqual({ stale: true, stamp: null, removed: [], written: [] });
       await expectScopeOf(store, other, []);
       expect(await store.readVisits()).toEqual([{ author: 'alice', group: null, paths: [], kind: 'user', at: 1 }]);
       await store.commit({ applyRuns: [runOf(10, 12), runOf(0, 6, other)] });
@@ -558,7 +559,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       // A slice read below the stored tail 6: refused once the scope is gone, as after an eviction.
       const below: StoreBatch<Payload> = { continues: [{ scope: META, at: c(6) }], applyRuns: [runOf(3, 6)] };
       await store.commit({ evictions: [{ scope: META, cutoff: c(9) }] });
-      expect(await store.commit(below)).toEqual({ stale: true, stamp: null, removed: [] });
+      expect(await store.commit(below)).toEqual({ stale: true, stamp: null, removed: [], written: [] });
       await expectScopeOf(store, META, []);
       // A newer range read since that holds the tail takes it.
       await store.commit({ applyRuns: [runOf(5, 12)] });
@@ -579,7 +580,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }],
       };
       await store.commit({ scopeMembers: [{ seed: 'alice', members: published }] });
-      expect(await store.commit(made)).toEqual({ stale: true, stamp: null, removed: [] });
+      expect(await store.commit(made)).toEqual({ stale: true, stamp: null, removed: [], written: [] });
       expect(await store.readScopeMembers('alice')).toEqual(published);
       await expectScopeOf(store, META, []);
       expect(await store.commit({ ...made, readMembers: { seed: 'alice', members: published } })).toMatchObject({
@@ -940,6 +941,58 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         await store.commit({ evictions: [{ scope: GENERATED_META, cutoff }] });
         await expectScopeOf(store, GENERATED_META, evicted, `seed ${seed} cutoff ${cutoff}`);
         await expectScopeOf(store, other, applied.get(other) ?? [], `seed ${seed}`);
+      }
+    }, 60_000);
+
+    it(`tells each commit's writes so that a reader applying them holds every scope (${options.seeds} seeds)`, async () => {
+      const other: RunMeta = { ...GENERATED_META, author: 'bob' };
+      for (let seed = 1; seed <= options.seeds; seed++) {
+        const rng = seeded(seed);
+        const store = fresh();
+        const cases = [randomCase<Payload>(rng), randomCase<Payload>(rng, other)];
+        // The reader's copy of each scope: its stamp, coverage and entries, made only of what the commits said.
+        const held = new Map<string, { stamp: number; coverage: unknown; entries: Map<string, Entry<Payload>> }>();
+        const follow = async (committed: {
+          removed: ScopeKey[];
+          written: Array<{ scope: ScopeKey; from: number; to: number; paths: string[] }>;
+        }) => {
+          for (const scope of committed.removed) held.delete(scopeId(scope));
+          for (const { scope, from, to, paths } of committed.written) {
+            const known = held.get(scopeId(scope)) ?? { stamp: 0, coverage: [], entries: new Map() };
+            expect(from, `seed ${seed}`).toBe(known.stamp);
+            const read = await store.readPaths(scope, paths);
+            expect(read?.stamp, `seed ${seed}`).toBe(to);
+            for (const [path, entry] of read?.entries ?? []) {
+              if (entry === undefined) known.entries.delete(path);
+              else known.entries.set(path, entry);
+            }
+            held.set(scopeId(scope), { stamp: to, coverage: read?.coverage, entries: known.entries });
+          }
+          for (const scope of [GENERATED_META, other]) {
+            const stored = await store.readScope(scope);
+            const copy = held.get(scopeId(scope));
+            expect(copy?.coverage ?? [], `seed ${seed}`).toEqual(stored.coverage);
+            expect(new Map([...(copy?.entries ?? [])].sort(([a], [b]) => comparePaths(a, b))), `seed ${seed}`).toEqual(
+              stored.entries,
+            );
+          }
+        };
+        for (const run of shuffled(rng, [...cases[0].runs, ...cases[1].runs])) {
+          await follow(await store.commit({ applyRuns: [run] }));
+          // Data set on a record the run left, as a fill does.
+          const record = run.entries.find((entry) => entry.kind === 'record');
+          if (record !== undefined && int(rng, 0, 1) === 1) {
+            await follow(
+              await store.commit({
+                recordData: [{ scope: run, path: record.path, cursor: record.cursor, data: { n: -1 } }],
+              }),
+            );
+          }
+        }
+        const cutoff: Cursor = c(int(rng, 0, cases[0].history.n));
+        await follow(await store.commit({ evictions: [{ scope: GENERATED_META, cutoff }] }));
+        await follow(await store.commit({ evictions: [{ scope: other, cutoff: c(Number.MAX_SAFE_INTEGER) }] }));
+        expect(await store.readPaths(other, ['a']), `seed ${seed}`).toBeNull();
       }
     }, 60_000);
   });

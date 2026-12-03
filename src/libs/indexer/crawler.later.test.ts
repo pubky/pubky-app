@@ -89,7 +89,13 @@ describe('crawler files fetched after the commit', () => {
 
     expect((await servedData(store, 'bob', 'hs1', ACTIVITY)).get(paths.tag2)).toEqual({ text: 't2' });
     expect(await store.readCoverage(BOB)).toEqual(coverage);
-    expect(commits.slice(mark)).toEqual([{ scopes: [BOB], seeds: [] }]);
+    expect(commits.slice(mark)).toEqual([
+      {
+        scopes: [BOB],
+        seeds: [],
+        written: [{ scope: BOB, from: expect.any(Number), to: expect.any(Number), paths: [paths.tag2] }],
+      },
+    ]);
     expect(await store.readUnfilled()).toEqual([]);
     const gets = state.gets.length;
     await crawler.syncScope('alice');

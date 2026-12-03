@@ -4,7 +4,7 @@ import type { HomeserverFacts, MissingUser } from './crawler.facts';
 import type { Domain } from './domain.types';
 import type { Cursor } from './indexer.types';
 import type { IndexEvent } from './runtime.log';
-import type { HighWater, IndexStore, MarkVerdict, ScopeKey, Visit } from './store.types';
+import type { HighWater, IndexStore, MarkVerdict, ScopeKey, ScopeWrite, Visit } from './store.types';
 import type { IndexerTransport, IndexFiles } from './transport.types';
 
 export interface CrawlerOptions {
@@ -221,6 +221,11 @@ export interface StoreChange {
    * their homeserver's log on a restore.
    */
   forgotten?: ScopeKey[];
+  /**
+   * What the commit wrote of each scope it stamped (`ScopeWrite`): a reader holding a scope as of a write's `from` reads
+   * only its paths to hold it as of `to`. Absent when it wrote none.
+   */
+  written?: ScopeWrite[];
 }
 
 export interface HydrateResult {

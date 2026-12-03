@@ -86,7 +86,12 @@ const byId = (...lists: ReadonlyArray<readonly ScopeKey[]>): ScopeKey[] => [
 function mergeChanges(a: StoreChange, b: StoreChange): StoreChange {
   const merged: StoreChange = { scopes: byId(a.scopes, b.scopes), seeds: [...new Set([...a.seeds, ...b.seeds])] };
   const forgotten = byId(a.forgotten ?? [], b.forgotten ?? []);
-  return forgotten.length === 0 ? merged : { ...merged, forgotten };
+  const written = [...(a.written ?? []), ...(b.written ?? [])];
+  return {
+    ...merged,
+    ...(forgotten.length === 0 ? {} : { forgotten }),
+    ...(written.length === 0 ? {} : { written }),
+  };
 }
 
 /** The kinds of visit the runtime makes, each with its own limit (`RuntimeOptions.visitLimits`). */
