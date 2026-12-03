@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { Vimeo } from '@/molecules/PostLinkEmbeds/Providers/Vimeo/ProviderVimeo';
+import { Youtube } from '@/molecules/PostLinkEmbeds/Providers/Youtube/ProviderYoutube';
 import musicFixture from '@/services/pinakes/fixtures/by-uri.music-recording.json';
 import type { TPinakesAlsoOn, TPinakesEmbed } from '@/services/pinakes/pinakes.types';
 import { CARD_PLAYER, PlayerCategory, PlayerProvider, PROVIDER_NAMES } from './playerCategories';
@@ -989,6 +991,71 @@ describe('from Pinakes’ embed', () => {
       'https://open.spotify.com/track/69kOkLUCkxIZYexIgSG8rq',
     );
     expect(getOwnPlayer(track)?.link).toBe('https://open.spotify.com/track/x');
+  });
+
+  describe('a link that names where it starts', () => {
+    const vimeo: TPinakesEmbed = {
+      ...youtube,
+      provider: 'vimeo',
+      src: 'https://player.vimeo.com/video/76979871?dnt=1',
+      autoplay_param: 'autoplay=1',
+    };
+    const VIDEO = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+    const start = (target: { src: string } | null | undefined) =>
+      target ? new URL(target.src).searchParams.get('start') : undefined;
+
+    it('starts a YouTube video where its link says, as the platform’s own embed does', () => {
+      const own = Youtube.parseEmbed(`${VIDEO}&t=1m30s`);
+      expect(own?.value).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=90&enablejsapi=1');
+
+      // From Pinakes' frame, and built from the link for a Pinakes without the field.
+      const withEmbed = { ...card(VIDEO), embed: youtube };
+      expect(getOwnPlayer(withEmbed, `${VIDEO}&t=1m30s`)?.src).toBe(
+        'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?enablejsapi=1&rel=0&autoplay=1&start=90',
+      );
+      expect(getOwnPlayer(card(VIDEO), `${VIDEO}&t=1m30s`)?.src).toBe(
+        'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?enablejsapi=1&autoplay=1&rel=0&start=90',
+      );
+      expect(start(getOwnPlayer(card(VIDEO), 'https://youtu.be/dQw4w9WgXcQ?t=90'))).toBe('90');
+      expect(start(getPlayerTargets(withEmbed, { href: `${VIDEO}&t=90s` })[0])).toBe('90');
+    });
+
+    it('starts a Vimeo video where its link says, as the platform’s own embed does', () => {
+      const link = 'https://vimeo.com/76979871#t=1m30s';
+      expect(Vimeo.parseEmbed(link)?.value).toBe('https://player.vimeo.com/video/76979871#t=90s');
+
+      expect(getOwnPlayer({ ...card('https://vimeo.com/76979871'), embed: vimeo }, link)?.src).toBe(
+        'https://player.vimeo.com/video/76979871?dnt=1&autoplay=1#t=90s',
+      );
+      expect(getOwnPlayer(card('https://vimeo.com/76979871'), link)?.src).toBe(
+        'https://player.vimeo.com/video/76979871?autoplay=1&dnt=1#t=90s',
+      );
+    });
+
+    it('keeps the start in a player shown up front, without what starts it on load', () => {
+      const target = getOwnPlayer({ ...card(VIDEO), embed: youtube }, `${VIDEO}&t=90`);
+      expect(target && getUpFrontTarget(target).src).toBe(
+        'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?enablejsapi=1&rel=0&start=90',
+      );
+    });
+
+    it('adds none for a link that names none, a start at zero, or a player of another video', () => {
+      const withEmbed = { ...card(VIDEO), embed: youtube };
+      expect(start(getOwnPlayer(withEmbed, VIDEO))).toBeNull();
+      expect(start(getOwnPlayer(withEmbed, `${VIDEO}&t=0`))).toBeNull();
+      expect(start(getOwnPlayer(withEmbed, `${VIDEO}&t=soon`))).toBeNull();
+      // The frame Pinakes names plays another video than the link as written.
+      expect(start(getOwnPlayer(withEmbed, 'https://www.youtube.com/watch?v=9bZkp7q19f0&t=90'))).toBeNull();
+      // Only the card's own player is the link as written: never one of its Also on.
+      const song = {
+        ...card('https://open.spotify.com/track/69kOkLUCkxIZYexIgSG8rq', [
+          { uri: VIDEO, site: 'YouTube', embed: youtube },
+        ]),
+        embed: spotify,
+      };
+      const targets = getPlayerTargets(song, { href: `${VIDEO}&t=90` });
+      expect(targets.map((target) => start(target))).toEqual([null, null]);
+    });
   });
 
   it('gives a frame only the features the app allows, and no address on a port or this app', () => {
