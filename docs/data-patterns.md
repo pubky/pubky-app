@@ -907,7 +907,12 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   and the CDN are told to keep it) in a bounded cache (64 MB, 2048
   files), at most 24 reads at once, others waiting their turn up to 4 s (a cold map asks for 12-16 files, two maps
   20-30; MapLibre never asks again for a tile that failed), from a per-instance budget; a read whose body breaks
-  off is a failure, not a missing file, and the host is not asked for 10 s after it failed. An address on another
+  off is a failure, not a missing file, and the host is not asked for 10 s after it failed. A host
+  that fails is reported (`ErrorService.NextJsServer`, `fetchMapTile`): a failed connection or no
+  answer in time by `safeFetch`, a redirect, a 429 or a server error by `httpResponseToError`, once
+  for each read on its way when the host failed (24 at most) and not again while the host is not
+  asked; of the 429s only the first of a minute is sent (`rate-limit-repeat-reports`). A 404 or
+  another client error is a plain answer and builds no error. An address on another
   host, or with a query, goes to the route with no path (refused), never to that host. A card that draws its own
   map offers no map service's frame (Pinakes' OpenStreetMap `embed`, `useCardPlayer`): it would be a second map; a
   card with no map drawn (no point, a row) keeps it. Nothing of the resource or the viewer is put into a tile
