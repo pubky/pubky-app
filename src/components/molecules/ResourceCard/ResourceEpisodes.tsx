@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { getResourceRoute } from '@/app/routes';
@@ -8,6 +9,7 @@ import { Link } from '@/atoms/Link/Link';
 import { useResourceLinkModeration } from '@/hooks/useResourceModeration/useResourceLinkModeration';
 import type { UseResourceModerationResult } from '@/hooks/useResourceModeration/useResourceModeration.types';
 import { getResourceImageUrl } from '@/libs/image/resourceImage';
+import type { MediaQueue } from '@/libs/utils/mediaSession';
 import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import {
   ResourceModerationProvider,
@@ -55,6 +57,9 @@ interface ResourceEpisodeRowProps {
   surface?: PostActionSurface;
   /** As its card's: the episode's own tags are read once the card is first on screen. Defaults to `true`. */
   isOnScreen?: boolean;
+  /** The rows around it, for the media session's previous and next track (`ResourceAudioPlayer`). */
+  queue?: MediaQueue;
+  onStartable?: (start: (() => void) | undefined) => void;
 }
 
 /**
@@ -99,6 +104,8 @@ export function ResourceEpisodeRow({
   featured = false,
   surface,
   isOnScreen = true,
+  queue,
+  onStartable,
 }: ResourceEpisodeRowProps) {
   const ui = useTranslations('ResourceEpisodes');
   const locale = useLocale();
@@ -121,6 +128,8 @@ export function ResourceEpisodeRow({
         image={getEpisodeArtUrl(episode, show)}
         featured={featured}
         surface={surface}
+        queue={queue}
+        onStartable={onStartable}
         data-testid="resource-card-episode-audio"
       />
     </ResourceModerationProvider>
@@ -131,7 +140,8 @@ export function ResourceEpisodeRow({
  * A show's latest episodes in its card, newest first: the newest as the lead row (its cover, its
  * title on up to two lines), then the next two (`CARD_EPISODES`), each a `ResourceEpisodeRow`, then
  * "All episodes", opening the show's page at its Episodes section. The list is the card's controls:
- * a press in it never opens the show's page, only an episode's or that link.
+ * a press in it never opens the show's page, only an episode's or that link. It is the browser's media
+ * session's queue: previous and next track play the row before and after the one playing.
  */
 export function ResourceEpisodes({
   episodes,
@@ -149,6 +159,29 @@ export function ResourceEpisodes({
   const ui = useTranslations('ResourceEpisodes');
   const navigable = useIsPostPreviewNavigable();
   const shown = episodes.slice(0, CARD_EPISODES);
+  // Each row's way to start its player, by the row's key (rows keep theirs when a new episode comes first):
+  // the list is the media session's queue (previous and next track). `startable` re-renders the rows when a
+  // row can be started or no longer, so only a row that can play is offered as previous or next.
+  const starts = useRef(new Map<string, () => void>());
+  const [startable, setStartable] = useState<ReadonlySet<string>>(() => new Set());
+  const keyOf = ({ episode }: TPlayableEpisode) => `${episode.guid}|${episode.uri}`;
+  const register = (key: string, start: (() => void) | undefined) => {
+    if (start) starts.current.set(key, start);
+    else starts.current.delete(key);
+    setStartable((was) => {
+      if (was.has(key) === Boolean(start)) return was;
+      const next = new Set(was);
+      if (start) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  };
+  // The row before or after `index` as the list is now, when it can play.
+  const neighbour = (index: number) => {
+    const row = shown[index];
+    const key = row ? keyOf(row) : null;
+    return key && startable.has(key) ? () => starts.current.get(key)?.() : undefined;
+  };
 
   return (
     <Container
@@ -158,15 +191,17 @@ export function ResourceEpisodes({
       className="flex flex-col gap-3"
     >
       <ul aria-label={ui('latestEpisodes')} className="flex flex-col gap-3">
-        {shown.map(({ episode, audioUrl }, index) => (
-          <li key={`${episode.guid}|${episode.uri}`} data-testid="resource-card-episode" className="min-w-0">
+        {shown.map((row, index) => (
+          <li key={keyOf(row)} data-testid="resource-card-episode" className="min-w-0">
             <ResourceEpisodeRow
-              episode={episode}
-              audioUrl={audioUrl}
+              episode={row.episode}
+              audioUrl={row.audioUrl}
               show={show}
               featured={index === 0}
               surface={surface}
               isOnScreen={isOnScreen}
+              queue={{ previous: neighbour(index - 1), next: neighbour(index + 1) }}
+              onStartable={(start) => register(keyOf(row), start)}
             />
           </li>
         ))}
