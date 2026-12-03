@@ -159,6 +159,30 @@ describe('safeFetch URL sanitization', () => {
     expect(error.cause).toBe(cause);
   });
 
+  it('treats replacement tokens like $& in the URL path literally when sanitizing messages', async () => {
+    const pathWithToken = 'https://support.example.test/api/$&/search';
+    const urlWithToken = `${pathWithToken}?q=someone%40example.com#frag`;
+
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError(`Failed to parse URL from ${urlWithToken}`)));
+    const fullUrlError = await catchSafeFetchError(urlWithToken);
+
+    expect(fullUrlError.context?.url).toBe(pathWithToken);
+    expect(fullUrlError.message).toBe(`Failed to parse URL from ${pathWithToken}`);
+    expect(fullUrlError.message).not.toContain('q=');
+    expect(fullUrlError.message).not.toContain('someone%40example.com');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockRejectedValue(new TypeError(`Request failed for ${pathWithToken}?q=someone%40example.com`)),
+    );
+    const noFragmentError = await catchSafeFetchError(urlWithToken);
+
+    expect(noFragmentError.context?.url).toBe(pathWithToken);
+    expect(noFragmentError.message).toBe(`Request failed for ${pathWithToken}`);
+    expect(noFragmentError.message).not.toContain('q=');
+    expect(noFragmentError.message).not.toContain('someone%40example.com');
+  });
+
   it('handles malformed URLs and fragment-before-query strings without throwing', async () => {
     const malformedUrl = 'not a valid url#frag?q=someone%40example.com';
     const cause = new TypeError(`Failed to parse URL from ${malformedUrl}`);

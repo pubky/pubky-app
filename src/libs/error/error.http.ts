@@ -253,12 +253,12 @@ function stripUrlQueryAndFragment(url: string): string {
 function sanitizeFetchErrorMessage(message: string, url: string, safeUrl: string): string {
   if (safeUrl === url) return message;
 
-  let sanitized = message.replaceAll(url, safeUrl);
+  let sanitized = message.replaceAll(url, () => safeUrl);
   const fragmentIndex = url.indexOf('#');
   if (fragmentIndex !== -1) {
     const urlWithoutFragment = url.slice(0, fragmentIndex);
     if (urlWithoutFragment !== safeUrl) {
-      sanitized = sanitized.replaceAll(urlWithoutFragment, safeUrl);
+      sanitized = sanitized.replaceAll(urlWithoutFragment, () => safeUrl);
     }
   }
 
