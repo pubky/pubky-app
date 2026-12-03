@@ -262,6 +262,14 @@ recognizes the exact `AuthenticationError` message `Authentication error: The pr
 was cancelled.` from `restoreSession(export)`. This means no live cookie was found; it is not a generic network-error
 exception. Keep both contracts covered by the real-SDK tests in `session-store.contract.test.ts` on SDK updates.
 
+### Device time during grant approval
+
+During `awaitApproval`, SDK 0.18.0 returns a `RequestError` with HTTP 401 when the homeserver rejects a proof.
+Only its full message identifies a rejected proof timestamp. The app maps that exact rejection to
+`Auth/DEVICE_CLOCK_SKEW` so the user can enable automatic date and time and request a fresh link.
+Other proof rejections keep their existing classification. The two responses are pinned in
+`grant-flow.recovery.contract.test.ts`.
+
 ### SDK 0.18.0 wrong-signer approval exception
 
 A grant request that names the signed-in key (`expectedSigner`, sent as `spk` on the link) can be approved by another

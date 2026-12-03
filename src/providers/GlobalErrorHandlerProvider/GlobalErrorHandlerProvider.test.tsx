@@ -79,6 +79,26 @@ describe('GlobalErrorHandlerProvider', () => {
     'Failed to connect to MetaMask',
   ];
 
+  it('skips the Facebook navigation bridge toast only when the throwing source matches', () => {
+    render(<GlobalErrorHandlerProvider>child</GlobalErrorHandlerProvider>);
+    const message = 'Error invoking postMessage: Java bridge method invocation error';
+    const filename = 'app://navigation_performance_logger_android';
+
+    act(() => {
+      window.dispatchEvent(new ErrorEvent('error', { error: new Error(message), filename }));
+      window.dispatchEvent(new ErrorEvent('error', { message: `Uncaught Error: ${message}`, filename }));
+    });
+    expect(toast).not.toHaveBeenCalled();
+    expect(Logger.error).not.toHaveBeenCalled();
+
+    act(() => {
+      window.dispatchEvent(new ErrorEvent('error', { error: new Error(message), filename: '/app.js' }));
+      window.dispatchEvent(new ErrorEvent('error', { error: new Error('Another bridge error'), filename }));
+    });
+    expect(toast).toHaveBeenCalledWith({ variant: 'error', description: message });
+    expect(toast).toHaveBeenCalledWith({ variant: 'error', description: 'Another bridge error' });
+  });
+
   it.each(injectedMessages)('does not toast or log known injected window errors: %s', (message) => {
     render(<GlobalErrorHandlerProvider>child</GlobalErrorHandlerProvider>);
 

@@ -8,7 +8,7 @@ import {
   isAuthApprovalMismatchError,
   isAuthFlowCanceledError,
 } from '@/libs/error/auth-flow-canceled';
-import { TimeoutErrorCode } from '@/libs/error/error.codes';
+import { AuthErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { isAppError, isWrongEnvironmentHomeserverError } from '@/libs/error/error.utils';
 import { probePasskeyReadyHint } from '@/libs/passkey/hint';
 import { getShopReauthorizationIdentity } from '@/libs/shop-embed/sign-in';
@@ -74,6 +74,10 @@ export function useAuthUrl(options: UseAuthUrlOptions = {}): UseAuthUrlReturn {
           if (typeof error === 'object' && error !== null) {
             if (reportedApprovalFailures.has(error)) return;
             reportedApprovalFailures.add(error);
+          }
+          if (isAppError(error) && error.code === AuthErrorCode.DEVICE_CLOCK_SKEW) {
+            toast({ variant: 'error', description: 'Turn on automatic date and time on this device, then try again.' });
+            return;
           }
           toast({
             variant: 'error',

@@ -125,6 +125,29 @@ describe('useAuthUrl', () => {
     expect(result.current.url).toBe('');
     expect(result.current.isExpired).toBe(true);
   });
+  it('explains how to correct the device clock and lets the user request a fresh link', async () => {
+    const pending = flow();
+    vi.mocked(AuthController.getAuthUrl)
+      .mockResolvedValueOnce(pending.value)
+      .mockResolvedValueOnce(flow('fresh').value);
+    const { result } = renderHook(() => useAuthUrl());
+    await waitFor(() => expect(result.current.url).not.toBe(''));
+    await act(async () =>
+      pending.reject(
+        Err.auth(AuthErrorCode.DEVICE_CLOCK_SKEW, 'Proof timestamp rejected', {
+          service: ErrorService.Homeserver,
+          operation: 'awaitApproval',
+        }),
+      ),
+    );
+    expect(toast).toHaveBeenCalledWith({
+      variant: 'error',
+      description: 'Turn on automatic date and time on this device, then try again.',
+    });
+    expect(result.current.isExpired).toBe(true);
+    await act(() => result.current.fetchUrl());
+    expect(result.current.url).toBe('fresh');
+  });
   it('surfaces an environment rejection from controller adoption', async () => {
     const pending = flow();
     vi.mocked(AuthController.getAuthUrl).mockResolvedValue(pending.value);
