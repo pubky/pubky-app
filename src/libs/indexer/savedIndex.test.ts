@@ -120,6 +120,8 @@ interface DeviceOptions {
   sealer?: IndexSealer;
   limits?: Partial<SavedIndexLimits>;
   budget?: number;
+  /** `SavedIndexParams.content`. */
+  content?: boolean;
   domain?: Domain<Post>;
   /** In place of the crawler's check of a mark. */
   verifyMark?: (homeserver: string, mark: HighWater) => Promise<MarkVerdict>;
@@ -151,6 +153,7 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
       hops: 2,
       windowDays: 30,
       budget: options.budget ?? Infinity,
+      content: options.content,
       expiryMs: 30 * DAY_MS,
       sealer: options.sealer,
       limits: options.limits,
@@ -1352,6 +1355,44 @@ describe('saved index folder', () => {
     expect(await b.crawler.hydrate()).toMatchObject({ fetched: 1, remaining: 0 });
   });
 
+  it('saves posts without their data when content is off, keeps a tag’s, and a new device fetches the posts', async () => {
+    const w = world({ alice: 1, bob: 2, carol: 1 });
+    w.network.put('bob', `${TAGS}t1`, new TextEncoder().encode(JSON.stringify({ text: 'tag' })));
+    const a = device(w, 'wa', { domain: taggedDomain, content: false });
+    await a.sync();
+    await a.crawler.hydrate();
+    expect(await a.flush()).toBe('folded');
+
+    const entries = (await decoded(w.files, hotPath(FOLDER))).runs.flatMap((run) => run.entries);
+    const posts = entries.filter(({ path }) => path.startsWith(POSTS));
+    expect(posts).toHaveLength(4);
+    for (const post of posts) {
+      expect(post.kind === 'record' ? post.data : null, post.path).toBeUndefined();
+      expect(post.kind === 'record' ? post.hash : null, post.path).toBeTruthy();
+    }
+    const tag = entries.find(({ path }) => path === `${TAGS}t1`);
+    expect(tag?.kind === 'record' ? tag.data : null).toEqual({ text: 'tag' });
+
+    const b = device(w, 'wb', { domain: taggedDomain });
+    expect(await b.load()).toMatchObject({ refused: 0, pending: 0 });
+    expect(await servedAll(b.store, USERS)).toEqual(truthOf(w.network, USERS));
+    expect(await b.crawler.hydrate()).toMatchObject({ fetched: 4, remaining: 0 });
+    // The device that wrote them kept its own data, so the new one ends up with the same store.
+    expect(await everything(b.store)).toEqual(await everything(a.store));
+  });
+
+  it('saves everything with its data when content is unset', async () => {
+    const w = world({ alice: 1, bob: 1, carol: 1 });
+    const a = device(w, 'wa', { domain: taggedDomain });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    const posts = (await decoded(w.files, hotPath(FOLDER))).runs
+      .flatMap((run) => run.entries)
+      .filter(({ path }) => path.startsWith(POSTS));
+    expect(posts).toHaveLength(3);
+    for (const post of posts) expect(post.kind === 'record' ? post.data : null, post.path).toBeDefined();
+  });
+
   it('drops what a file holds of a homeserver another writer saw restored, and a fold purges it', async () => {
     const w = world();
     // An edit and a delete, so the rebuilt log is shorter than the one the files saw.
@@ -2211,7 +2252,7 @@ describe('saved index in the runtime', () => {
       schedule: timerSchedule,
       hops: 2,
       windowDays: 30,
-      options: { savedIndex: true, saveMinIntervalMs: 0 },
+      options: { savedIndex: true, saveMinIntervalMs: 0, savedContent: true },
       announce: () => undefined,
       log: () => undefined,
       onFiles: () => undefined,

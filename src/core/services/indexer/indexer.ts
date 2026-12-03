@@ -30,7 +30,7 @@ import {
 } from '@/libs/indexer/social';
 import { legacySocialTree, readLegacyFile } from '@/libs/indexer/social/legacy';
 import { Logger } from '@/libs/logger/logger';
-import { getIndexerLegacyTree } from '@/libs/runtime-config/runtime-config';
+import { getIndexerLegacyTree, getIndexerSavedContent } from '@/libs/runtime-config/runtime-config';
 import { markPhase } from '@/libs/timing/timing';
 import type { Pubky } from '@/models/models.types';
 import { parseCompositeId } from '@/models/models.utils';
@@ -199,7 +199,11 @@ export class IndexerService {
       now: () => Date.now(),
       coordination,
       // The account's other devices start warm from the file this one saves under its private tree; a visitor has none.
-      options: { savedIndex: owner !== null && settings.savedCopy, crawler: crawlerOf(settings) },
+      options: {
+        savedIndex: owner !== null && settings.savedCopy,
+        savedContent: getIndexerSavedContent(),
+        crawler: crawlerOf(settings),
+      },
       ...(legacy ? { legacyTree: legacySocialTree } : {}),
     });
     // Every app write lands through HomeserverService; a refresh of the account makes it part of the answers.

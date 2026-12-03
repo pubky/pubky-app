@@ -43,6 +43,12 @@ export interface RuntimeOptions {
   /** Seals the saved index files; a file that does not open is refused, and never overwritten. */
   sealer?: IndexSealer;
   /**
+   * Whether the saved index keeps the data of records the domain renders from, a post's or a profile's file
+   * (`SavedIndexParams.content`). Off, it keeps pointers, hashes and tags' data within an 8 MB budget, and a device
+   * that starts from it fetches the rest from the authors' homeservers.
+   */
+  savedContent: boolean;
+  /**
    * Longest the crawls wait at start for the saved index's first files, `hot` and the deltas: a few times what a
    * healthy read takes, about a second, so a folder that hangs or fails delays the first sync by no more.
    */
@@ -58,6 +64,7 @@ export interface RuntimeOptions {
 export const DEFAULT_RUNTIME_OPTIONS: Readonly<RuntimeOptions> = Object.freeze({
   savedIndex: false,
   saveMinIntervalMs: 60 * 1000,
+  savedContent: true,
   loadWaitMs: 3 * 1000,
   visitLimits: Object.freeze({ user: 50, leaf: 500 }),
   crawler: {},

@@ -74,6 +74,13 @@ export interface SavedIndexParams<D> {
   windowDays: number;
   /** Largest the whole folder aims for: past their share, packs lose data first, then windowed history. */
   budget: number;
+  /**
+   * Whether files keep the data of records the domain renders from (`needsBody` of `render`, a post's or a profile's
+   * file), true when unset. Without it they keep pointers, hashes and the data of records filled later, such as a
+   * tag's: a device that loads them fetches the rest from the authors' homeservers, as for any record stored without
+   * its file. The format is the same, so devices with and without it share a folder.
+   */
+  content?: boolean;
   /** Another writer's delta that was folded and not written for this long is deleted by a fold. */
   expiryMs: number;
   /** Seals each file after it is compressed; a file that does not open is refused, and a fold never overwrites it. */

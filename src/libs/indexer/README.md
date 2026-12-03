@@ -253,7 +253,9 @@ hex digits of the SHA-256 of the domain's sorted group ids, so a deploy reading 
 - `d/<writer>`, one per device: what changed in its store since its changes were last folded.
 
 Files are gzipped positional JSON (`indexFile.ts`, format version 6), records with their data and hash, each payload
-checked by the domain's `reviveData`. A change in what a build verifies or guarantees before it stores is a format
+checked by the domain's `reviveData`. With `content: false` (`RuntimeOptions.savedContent`), records the domain renders from
+(`needsBody` of `render`) are written without their data, within an 8 MB budget; a loading device fills them as any
+record stored without its file. Same format, so a folder holds files of both. A change in what a build verifies or guarantees before it stores is a format
 change, and so a new folder; a folder of another version is never read, written or deleted. A load lists and reads the
 deltas beside `hot` and applies `hot` alone as soon as it lands, so the first screen waits for neither; the deltas apply
 once they land, then the packs are fetched four at a time; a save waits for both. Planning a load (`savedIndex.plan.ts`)

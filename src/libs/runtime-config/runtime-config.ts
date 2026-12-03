@@ -224,6 +224,9 @@ export const getThirdPartyEmbeds = (): boolean => getRuntimeConfig().thirdPartyE
 
 /** Whether the local index also reads the tree accounts wrote before social v1; off unless set. */
 export const getIndexerLegacyTree = (): boolean => getRuntimeConfig().indexerLegacyTree === true;
+
+/** Whether the local index's saved copy keeps posts' and profiles' data; kept unless set to false. */
+export const getIndexerSavedContent = (): boolean => getRuntimeConfig().indexerSavedContent !== false;
 export const getModerationId = (): string | undefined => getRuntimeConfig().moderationId;
 export const getModeratedTags = (): string[] => getRuntimeConfig().moderatedTags;
 export const getExchangeRateApi = (): string => getRuntimeConfig().exchangeRateApi;
