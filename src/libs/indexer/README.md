@@ -121,7 +121,8 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable files, homeserver
   states, members, each condition it was made on checked inside it. Each commit that changes a scope stamps it, and each
   entry it writes, higher than any before, and says what it wrote of each scope (`ScopeWrite`: the stamp before and
-  after, the paths written); `readPaths` reads those paths at one stamp. An IndexedDB store keeps the files to fetch as
+  after, the paths written); `readPaths` reads those paths at one stamp. An IndexedDB store's database leaves Dexie's
+  observation and cache out: nothing watches it through Dexie, and every live query of the page paid for each commit. An IndexedDB store keeps the files to fetch as
   an index of its own.
 - `notify.ts`: how listeners hear: at most once per 250 ms, the latest, never the last dropped, on a timer.
 - `concurrency.ts`: the gate, and the one scheduler of main-thread work (`yieldIfSpent`): every loop over many items
