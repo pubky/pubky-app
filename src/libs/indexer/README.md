@@ -358,15 +358,13 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
   gap over 50 ms in Node (store answers in tasks of their own, as IndexedDB's do), at most 4 statuses and changes a
   second, and a quiet sync to no member's activity read and fewer store calls than members.
 - **No worker, measured.** On a recorded first read of 487 people (headless Chrome, 4x CPU, phone viewport, the feeds
-  asked after every change), the index on the main thread spends 1.6% of the crawl and 0.3% of the tags stage in long
-  tasks, the longest 152 to 165 ms, 52 to 59 frames a second, inputs answered within 45 ms at the 95th percentile; a
-  periodic sync 0 to 0.4%. Of what is left in tasks over 50 ms, 54% is the first derivation of a large author read
-  whole, 27% Dexie resolving many reads in one microtask turn and 9% garbage collection. The first two are main-thread
-  work that slices further (an author's records derived a slice of paths at a time, as `authorPartOf` already composes
-  by paths; many scopes' paths read in one request), which is far less than a worker costs: the SDK session in the
-  worker or every signed request proxied, `view()` answered by message, a structured clone on every answer and status.
-  A worker pays off once collection of the index's heap, which no slicing touches, owns the long tasks;
-  `diagnostics().mainThread` tells that from a tester's phone. The seam stays: callers ask asynchronously (`request`,
-  `ensure*`, `backfill`), hear changes and status as plain, cloneable records (`statusJson`, `SocialChange`), and get no
-  mutable object of the index's; the tab lock (`navigator.locks`), `BroadcastChannel`, IndexedDB, timers and
-  `scheduler.yield` all exist in a worker.
+  asked after every change), the index on the main thread spends 0.9% of the crawl and 0.3% of the tags stage in long
+  tasks, the longest 132 ms, inputs answered within 41 ms at the 95th percentile; a periodic sync 0 to 0.3%. What is
+  left over 50 ms is a rebuild's work and Dexie's own request and transaction code resolving many rows in one task, both
+  main-thread work that can be cut further (smaller slices, a store on raw IndexedDB), which is far less than a worker
+  costs: the SDK session in the worker or every signed request proxied, `view()` answered by message, a structured
+  clone on every answer and status. A worker pays off once collection of the index's heap, which no slicing touches,
+  owns the long tasks; `diagnostics().mainThread` tells that from a tester's phone. The seam stays: callers ask
+  asynchronously (`request`, `ensure*`, `backfill`), hear changes and status as plain, cloneable records (`statusJson`,
+  `SocialChange`), and get no mutable object of the index's; the tab lock (`navigator.locks`), `BroadcastChannel`,
+  IndexedDB, timers and `scheduler.yield` all exist in a worker.
