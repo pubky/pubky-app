@@ -8,7 +8,7 @@ import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import { useResourceLinkModeration } from '@/hooks/useResourceModeration/useResourceLinkModeration';
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
 import { getPlatformPlayer } from '@/molecules/PostLinkEmbeds/PostLinkEmbeds.utils';
-import { getResourceTarget } from '@/molecules/ResourceCard/ResourceCard.utils';
+import { getResourceOwnLink, getResourceTarget } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
 import { ResourceModerationProvider } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { AnimatedHeight } from '@/molecules/ResourcePlayer/AnimatedHeight';
@@ -92,6 +92,7 @@ function EmbedOnPressChoice({ isOnScreen, ...props }: EmbedOnPressProps & { isOn
   const target = getResourceTarget(card, props.link);
   const moderation = useResourceLinkModeration(isPinakesConfigured() ? target.uri : null, {
     spellings: target.spellings,
+    own: getResourceOwnLink(card),
     isOnScreen: isOnScreen && (!isReading || isSlow),
   });
   if (isReading && !isSlow) return <ResourceCardSkeleton />;

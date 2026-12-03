@@ -48,12 +48,14 @@ export class ModerationController {
 
   /**
    * Reveal a moderated resource: its record keeps `is_blurred: false`, written when there is none yet,
-   * so a tap before the record's first write stays revealed.
+   * so a tap before the record's first write stays revealed. The reveal is kept under `own` too, so the
+   * resource's page and its cards on another written link show it.
    *
    * @param uri - The resource URI its tags are read on, the record's id
+   * @param own - The resource's own link, where it is not `uri` (`getResourceOwnLink`)
    */
-  static async revealResource(uri: string): Promise<void> {
-    return ModerationApplication.revealResource(uri);
+  static async revealResource(uri: string, own?: string | null): Promise<void> {
+    return ModerationApplication.revealResource(uri, own);
   }
 
   static async enrichPosts(posts: PostDetailsModelSchema[]): Promise<EnrichedPostDetails[]> {

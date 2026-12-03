@@ -584,6 +584,14 @@ image, video or audio is held this way, and media that fails to load (a blob thi
 file tile, never as a broken image or a dead player. The press of a post's platform embed and of an image file link
 (`usePostPress`, `ImageFileLinkCard`) is held like a player: its pill's place while the tags are read; blurred, a
 post's pill only reveals, and an image file's blurred place is the tap that shows it.
+A reveal is the resource's, not one link's: it is written under the link the tags are read on and under the
+resource's own link (`getResourceOwnLink`: the link its page reads its tags on, where its card's title leads) and read
+from both, so a post's card on the link as written and the resource page show the same; a card that finds it on the
+own link keeps it on its link too, for the cards that read that link alone (a link in a post's text), and one made
+before the card, and so its own link, was read is kept on the own link once it is. No other link
+read along (the card's `refs` and `aliases`) carries a reveal, so two written links that only share a spelling keep
+their own, and no record is left under a link no card reads its tags on. The read that removes a record asks the same
+for the own link, so a reveal kept there goes with its label (a record the page's wider read wrote stays that read's).
 
 Every other resource surface reads the same answer from the footer's tags (`useResourceLinkModeration` on
 `getResourceTarget`'s link and spellings, `spellingsByUri` on the resource page, as its footer), once on screen and

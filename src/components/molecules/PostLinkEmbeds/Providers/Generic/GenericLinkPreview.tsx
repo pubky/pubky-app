@@ -8,7 +8,7 @@ import { useResourceLinkModeration } from '@/hooks/useResourceModeration/useReso
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
 import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { ResourceCard } from '@/molecules/ResourceCard/ResourceCard';
-import { getResourceTarget } from '@/molecules/ResourceCard/ResourceCard.utils';
+import { getResourceOwnLink, getResourceTarget } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceEmbedFrame } from '@/molecules/ResourceCard/ResourceEmbedFrame';
 import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
@@ -67,6 +67,7 @@ function BarePreviewRead({ url, isComposing, isOnScreen }: BarePreviewProps & { 
   const target = getResourceTarget(card, url);
   const moderation = useResourceLinkModeration(card ? target.uri : null, {
     spellings: target.spellings,
+    own: getResourceOwnLink(card),
     isOnScreen: isOnScreen && !isReading,
   });
   const player = useCardPlayer(card, url, surface, {

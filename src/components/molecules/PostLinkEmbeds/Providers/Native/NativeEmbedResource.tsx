@@ -13,6 +13,7 @@ import { ResourceCard } from '@/molecules/ResourceCard/ResourceCard';
 import {
   getHttpUrl,
   getResourceLinks,
+  getResourceOwnLink,
   getResourceTagsLabel,
   getResourceTarget,
 } from '@/molecules/ResourceCard/ResourceCard.utils';
@@ -200,6 +201,7 @@ function NativeEmbedChoice({
   // read does not hold them back: the link's own card shows then, and its media waits for its tags alone.
   const moderation = useResourceLinkModeration(target.uri, {
     spellings: target.spellings,
+    own: getResourceOwnLink(pinakesCard),
     isOnScreen: isOnScreen && (!isReading || isSlow),
   });
   const held = moderation.status !== 'clear';

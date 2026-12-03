@@ -26,6 +26,7 @@ import {
   getHttpUrl,
   getResourceFamily,
   getResourceLinks,
+  getResourceOwnLink,
   getResourceTagsLabel,
   getResourceTarget,
   isWritableResourceUri,
@@ -235,7 +236,11 @@ function ResourceKnown({
   // A series date's feed (its group, read above): the footer's tags switch between this date and all dates
   const { feed } = useEventFeed(getResourceFamily(card) === ResourceFamily.EVENT ? card : null);
   // Its media waits for the footer's tags (the same link, spellings and reads).
-  const moderation = useResourceLinkModeration(actionUri, { spellings: target.spellings, spellingsByUri: true });
+  const moderation = useResourceLinkModeration(actionUri, {
+    spellings: target.spellings,
+    spellingsByUri: true,
+    own: getResourceOwnLink(card),
+  });
   // An X post as a post from its card, X's own embed behind its press, as in a post (`usePostEmbed`).
   const postEmbed = usePostEmbed(card, uri);
   // Embed or card, as in a post (`useCardPlayer`): the page's own link's player (drawn until a press)

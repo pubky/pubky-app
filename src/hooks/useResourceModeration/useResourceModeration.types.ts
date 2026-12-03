@@ -20,10 +20,15 @@ export interface TResourceModerationRead {
   spellings?: readonly string[];
   /** The spellings are read by link on a Nexus without `by_ids` too (the resource page). */
   spellingsByUri?: boolean;
+  /**
+   * The resource's own link, the one its page reads its tags on (`getResourceOwnLink`), where the card
+   * reads another (the link as a post wrote it): a reveal is kept and read there too.
+   */
+  own?: string | null;
 }
 
 export interface UseResourceModerationResult {
   status: TResourceModerationStatus;
-  /** Show the media: the record keeps `is_blurred: false` (`ModerationController.revealResource`). */
+  /** Show the media: the record, and the one of the resource's own link, keep `is_blurred: false` (`ModerationController.revealResource`). */
   reveal: () => void;
 }

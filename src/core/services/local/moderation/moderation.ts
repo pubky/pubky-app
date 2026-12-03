@@ -80,21 +80,25 @@ export class LocalModerationService {
   /**
    * The viewer's reveal of a resource: its record keeps `is_blurred: false`, written when there is none
    * yet (a tap before the tags' answer was stored), so the next sync keeps it revealed. A record of
-   * another type under the same id is only un-blurred.
+   * another type under the same id is only un-blurred. The reveal is the resource's: the same is kept
+   * under `own`, the resource's own link where the card reads another, so the resource page, which reads
+   * that link, is revealed too. No other link is written: a link a card only reads along keeps its own.
    */
-  static async revealResource(id: string): Promise<void> {
+  static async revealResource(id: string, own?: string | null): Promise<void> {
     try {
       await db.transaction('rw', [ModerationModel.table], async () => {
-        const record = await ModerationModel.findById(id);
-        if (record) {
-          await ModerationModel.update(id, { is_blurred: false });
-        } else {
-          await ModerationModel.create({
-            id,
-            type: ModerationType.RESOURCE,
-            is_blurred: false,
-            created_at: Date.now(),
-          });
+        for (const link of new Set(own ? [id, own] : [id])) {
+          const record = await ModerationModel.findById(link);
+          if (record) {
+            await ModerationModel.update(link, { is_blurred: false });
+          } else {
+            await ModerationModel.create({
+              id: link,
+              type: ModerationType.RESOURCE,
+              is_blurred: false,
+              created_at: Date.now(),
+            });
+          }
         }
       });
     } catch (error) {
