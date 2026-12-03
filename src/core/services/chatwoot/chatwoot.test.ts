@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppError } from '@/libs/error/error';
 import { ServerErrorCode } from '@/libs/error/error.codes';
 import { mockResponse } from '@/test-utils/dom';
 import { asOpaque } from '@/test-utils/type-assertions';
@@ -415,6 +416,47 @@ describe('ChatwootService', () => {
         cause: readError,
       });
       expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      {
+        kind: 'a 302 redirect',
+        answer: () => new Response(null, { status: 302, headers: { location: 'https://login.example.com/sign-in' } }),
+      },
+      { kind: 'a 401 answer', answer: () => createMockResponse(false, null, 401, 'Unauthorized') },
+      { kind: 'a 500 answer', answer: () => createMockResponse(false, null, 500, 'Internal Server Error') },
+      { kind: 'a 200 HTML page', answer: htmlPage },
+      { kind: 'a 204 empty body', answer: emptyBody },
+      {
+        kind: 'an unreadable body',
+        answer: () =>
+          mockResponse({
+            ok: true,
+            status: 200,
+            statusText: 'OK',
+            text: vi.fn().mockRejectedValue(new TypeError('terminated')),
+          }),
+      },
+      { kind: 'JSON without a contact list', answer: () => Response.json({ error: 'nope' }) },
+    ])('keeps the email and query string out of error context when search answers $kind', async ({ answer }) => {
+      const claimantEmail = 'claimant@example.com';
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(answer());
+
+      let thrown: unknown;
+      try {
+        await ChatwootService.createOrFindContact(claimantEmail, testData.userName, testData.inboxId);
+      } catch (error) {
+        thrown = error;
+      }
+
+      expect(thrown).toBeInstanceOf(AppError);
+      if (!(thrown instanceof AppError)) return;
+      const serialized = JSON.stringify(thrown.context);
+      expect(thrown.context?.endpoint).toBe(`/api/v1/accounts/${testData.accountId}/contacts/search`);
+      expect(serialized).not.toContain(claimantEmail);
+      expect(serialized).not.toContain(encodeURIComponent(claimantEmail));
+      expect(serialized).not.toContain('?');
+      expect(serialized).not.toContain('q=');
     });
   });
 });

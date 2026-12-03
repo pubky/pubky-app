@@ -106,7 +106,7 @@ export class ChatwootService {
       });
     }
 
-    throw httpResponseToError(response, ErrorService.Chatwoot, operation, url);
+    throw httpResponseToError(response, ErrorService.Chatwoot, operation, endpointPath(url));
   }
 
   /**
@@ -160,7 +160,7 @@ export class ChatwootService {
    *
    * @param message - Error message
    * @param operation - Operation name for error context
-   * @param url - Chatwoot API URL
+   * @param url - Chatwoot API URL; only its path is recorded in error context
    * @param context - Extra error context, such as the upstream status
    * @param cause - Underlying error, if any
    * @returns AppError with `statusCode` 502
@@ -176,7 +176,7 @@ export class ChatwootService {
       service: ErrorService.Chatwoot,
       operation,
       context: {
-        endpoint: url,
+        endpoint: endpointPath(url),
         statusCode: HttpStatusCode.BAD_GATEWAY,
         ...context,
       },
@@ -282,6 +282,15 @@ export class ChatwootService {
     if (!isConversation(conversation)) {
       throw this.badGateway('Support desk answered without a conversation', 'createConversation', url);
     }
+  }
+}
+
+/** Endpoint path without query string, so search queries do not enter logs or error reports. */
+function endpointPath(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url.split(/[?#]/, 1)[0];
   }
 }
 
