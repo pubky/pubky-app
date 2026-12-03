@@ -538,8 +538,15 @@ the first load: the card's skeleton (`ResourceCardSkeleton`, with the frame's he
 helpers (`ResourceCard.utils`, `src/libs/post/linkRules.ts` and its data, which the composer reads too). A platform's
 link loads `EmbedOnPress` (the link's own card and its Play, also without Pinakes) or, as a post's embed with Pinakes,
 `NativeEmbedResource`; the link's Pinakes card (`EmbedOnPressCard`) loads only once Pinakes has one. The four networks'
-looks (`ResourcePostLooks`) load for a post of one of them only.
-`PlayerHost` stays in the root layout (ADR-0032): its frames must be there before a press. A unit
+looks (`ResourcePostLooks`) load for a post of one of them only. A feed of external resources (`SearchResourceResults`:
+Home's, Search's External resources tab, a search of filters alone under Visual) loads when it is first picked, the
+timeline's loading rows holding its place; what a feed puts above its list (the composer) is mounted once, outside the
+split (`TimelineFeed`'s `ResourceFeedStack`), so what is typed there stays when the list arrives. Search's External
+resources section on the All tab (`SearchResources`) loads with the first search that renders it, with nothing in its
+place meanwhile (it shows only with rows to list); that is also without Pinakes, where a tag search lists the stream's
+resources. The filter panel's External resources sections (`SearchResourceFilters`) load only with Pinakes configured,
+once External resources is picked. So a feed of posts, `/search` without a search and a search of another Content fetch
+none of this. `PlayerHost` stays in the root layout (ADR-0032): its frames must be there before a press. A unit
 test that renders through a split mocks `next/dynamic` with `nextDynamicMock` (`src/test-utils/next-dynamic.tsx`), which
 loads every split before the file's first test.
 While the four looks load, the post's own footprint holds a look's place (`ResourcePostSkeleton`, drawn from what the
@@ -824,6 +831,38 @@ app's own audio player and its title opens the episode's own page; an episode's 
 the rows of a page read as one `by_ids` batch. When the show's feed lists older episodes than Pinakes keeps
 (`truncated`), the list ends with a row that opens the show on its own service (`getOlderEpisodesLink`: Apple Podcasts
 or Spotify first, the card's own link before its Also on, never a match by metadata).
+
+**External resources in feeds and search.** External resources is a Content filter of Home (`CONTENT.RESOURCES`,
+`useHomeResourceFeed`: every resource in the Home reach and sort) and a tab of `/search` (`SearchResourceResults`; the
+All tab previews it, `SearchResources`), both listed by `ResourceTimelineFeed` from `useResourceSearch` →
+`ResourceController.fetchSearchPage`. Pinakes ranks and filters (`PinakesService.search`,
+`buildResourceSearchParams`). When it fails on a first page, Nexus' resource stream
+(`NexusResourceService.fetchStream`, the latest tagged first, a 404 not retried) answers only what it can carry
+(`isNexusRepresentable`: every resource or any of some tags, Recent, everyone, no other filter), and Search says so;
+any other query keeps the failure, never an unfiltered list. The filters live in the URL
+(`useResourceSearchFilters`), so a shared link opens the tab and leaving it drops them (`useResourceFiltersTab`). A
+kind stands for schema.org types (`RESOURCE_KINDS`, sent as `type=`, subtypes included). A type's chip says the plural
+of the word its card says, both from one table (`RESOURCE_TYPE_WORDS` in `pipes/resource/resource.labels.ts`: the card
+reads `one` through `getResourceTypeWords`, the chip `many` through `getResourceTypePluralWords`; Song / Songs, Movie /
+Movies, `CafeOrCoffeeShop` Café / Cafés; a type not in the table reads as its schema.org name in words on both). The
+Service rows (music, videos, podcasts: `getResourceServices`) name a service as every service is named
+(`getServiceName`: the host facet's `site`, else the host without `www.`, for a listed host and for a picked one the
+search does not list), one row per name with all its hosts: `www.netflix.com` and `netflix.com` without a `site` are
+one row "netflix.com" that turns both hosts on, each sent as it is (`host=`). A row's icon is its first host's, from
+`/api/favicon` (`ResourceSourceIcon`: the host as the facet gives it, then its parent domain's, then a globe), unless
+the host has a listed or bundled icon, as on a card (`FAVICON_OVERRIDES`, `BRAND_ICONS`). Reach is All, Following or
+Friends, and My network (`wot_2`) only where `isPinakesReachSetServed` (`toResourceSearchReach`). A page has
+`PINAKES_SEARCH_PAGE_SIZE` rows and is answered from the cache for `PINAKES_SEARCH_STALE_MS`. A link with a username
+or password is never sent (`hasCredentialLink`, `isResolvableLink`). Two entry points open a search of filters alone:
+a profile's menu, "Links shared by <name>" (`useProfileMenuActions` → `getResourceSearchUrl({ author })`,
+`/search?by=`), and a collection that holds links, "Search its links" (`CollectionHero` →
+`getResourceSearchUrl({ inCollection })`, `/search?in=`). Without Pinakes (`isPinakesConfigured`) the stream is the
+only source, so the search is what it carries (`useSearchResourceQuery`): Home's External resources and a tag search
+list the latest tagged from everyone, the filter panel is not shown (`SearchResourceFilters`), Reach lists All alone,
+a filter a URL still carries is neither applied nor opens the tab, and neither entry point is offered; a text, a link,
+an identifier or a `?by=`/`?in=` URL has no source there, and the list says search is not available. A card's tag bar
+offers its catalogue's `labels` as suggested tags (`getSuggestedTags`, `PostTag`'s `suggested` variant, the `Tag`
+atom's "+"): a press adds the viewer's tag.
 
 ## Quick Checklist
 
