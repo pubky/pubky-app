@@ -599,6 +599,28 @@ for the page and the icons it names, one redirect each at most). A site is asked
 past that waits up to 2 s, then gets 503, never kept. The answer is kept as any icon's: a day, a host with none an
 hour.
 
+**Also on, similar resources and the Wikipedia languages.** A card's other services (Pinakes' `also_on`) show in a
+post at the end of the card's ⋯ menu (`getMenuAlsoOn` → `ResourceAlsoOn`) and on the resource page as its Also on list
+(`ResourceAlsoOnList`), which adds the card's other group members (`usePinakesGroup`, `mergeAlsoOn`). Both list one
+entry per service, never the card's own (`pickAlsoOn`), and a row opens that link's page on Pubky (`getAlsoOnRoute`).
+An entry that is an identifier (`gbif:species/5219404`, `isbn:…`, `doi:…`) is the row of the first web link people
+wrote for it (`getAlsoOnLink`, its `refs`; a group member's too): that link's page, counts and ↗, its host for the
+icon, the name's fallback (`getAlsoOnName`) and the one row per service; its id shows only when it has no web link.
+On that host the service's own web entry, with the name Pinakes gives it (`site`), is the row, not the identifier
+that only borrows a link there, whichever is listed first (`dedupeAlsoOn`).
+Exact links come first; a match by metadata (`kind: "maybe"`, `isMaybeAlsoOn`) follows them, never replaces a
+service's exact one and shows no label: `MAYBE_ALSO_ON_NOTE` is its hover text. One service in two or more languages
+(`Wikipedia (de)`) is one row with a language switch (`groupAlsoOn`, `ResourceAlsoOnLanguages`,
+`ResourceAlsoOnLanguagesRow`). `useAlsoOnEdition` orders its editions (`orderAlsoOnLanguages`): those in the viewer's
+`media.languages`, matched as edition codes, else in the browser's languages, else every edition, largest Wikipedia
+first (`LARGEST_WIKIPEDIAS`); the first shows, and fewer than two leave no switch. Similar (`ResourceSimilarList`, the
+page only) is what the people who tagged the resource also tagged (`GET /v1/search?related=<id>`,
+`usePinakesRelated`), gone once read with none. A row with shared taggers says why (`ResourceSimilarBecause`): their
+avatars, opening who they are, and the row's top tag (`topTags`), which searches it. The languages are set in
+Settings, Links and Media (`MediaLanguageList`; none: the browser's) and kept as `languages` of `MediaPreferences`, in
+the `media` object of the synced settings (`SettingsController.setLanguages`, `normalizeMediaPreferences`). Without
+Pinakes (`isPinakesConfigured`), `SettingsMenu` and `SettingsMobileMenu` leave the page out.
+
 A card whose site refused Pinakes' read never reads its link's own preview (that page is a sign-in wall, its
 image the site's logo), shows no description (Pinakes' "Blocked by the site."), and the resource page's Details say
 so in one plain line ("instagram.com didn't share this post's details.", `getBlockedNote`) in place of a `blocked`
