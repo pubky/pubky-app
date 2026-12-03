@@ -2,8 +2,8 @@
 
 import { Globe } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { SettingsSectionCard } from '@/molecules/Settings/SettingsSectionCard/SettingsSectionCard';
 import { LanguagePicker } from '@/molecules/LanguagePicker/LanguagePicker';
+import { SettingsSectionCard } from '@/molecules/Settings/SettingsSectionCard/SettingsSectionCard';
 
 export default function LanguageSettingsPage() {
   const t = useTranslations('Language');
