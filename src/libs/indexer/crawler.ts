@@ -80,6 +80,15 @@ const byId = (scopes: readonly ScopeKey[]): ScopeKey[] => [
 
 const NO_MEMBERS: ReadonlyMap<string, number> = new Map();
 
+/** A promise and what resolves it. */
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve: () => void = () => undefined;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 /** The meta key of what the storage limit keeps (`StorageUse`), which every tab and the next session read. */
 export const storageKey = (seed: string) => `storage:${seed}`;
 
@@ -433,6 +442,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     group: PathGroup,
     tails: ReadonlyMap<string, Cursor>,
     stored: ReadonlyMap<string, Cursor | null>,
+    filesAfter?: Promise<void>,
   ) {
     const read = reader(ctx, homeserver, group.paths, options.pageLimit);
     const { heads, events } = await readForward(tails, options.pageLimit, read);
@@ -445,6 +455,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       runs.push(foldEvents<D>(scope, tail, head, events.get(author) ?? []));
       if (tail > CURSOR_ZERO) continues.push({ scope, at: tail });
     }
+    await filesAfter;
     await attachBodies(ctx, runs);
     const scopes = runs.filter((run) => changesServed(run, stored.get(run.author) ?? null)).map(scopeOf);
     await commitRuns(
@@ -462,6 +473,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     users: readonly string[],
     tailOf: (coverage: Coverage) => Cursor,
     onRead?: (users: readonly string[]) => void,
+    filesAfter?: Promise<void>,
   ) {
     for (const batch of chunks(users, options.batchSize)) {
       const heads = new Map<string, Cursor | null>();
@@ -471,7 +483,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
         heads.set(user, coverage.length === 0 ? null : coverage[coverage.length - 1].head);
         tails.set(user, tailOf(coverage));
       }
-      await crawlBatch(ctx, homeserver, group, tails, heads);
+      await crawlBatch(ctx, homeserver, group, tails, heads, filesAfter);
       onRead?.(batch);
     }
   }
@@ -897,9 +909,10 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
             filesTried: 0,
           };
           scopeProgress.hops.push(work);
-          // The share stands from the first step with anyone left to read: before it, the steps hold only whom the
-          // syncs before this one read, and a share of them alone would start below where those syncs stood.
-          if (Math.min(fullRead, windowRead) < frontier.length) scopeProgress.measured = true;
+          // The share stands from the first step with a graph left to read, or the pass's end: before it, the steps
+          // hold only whom the syncs before this one read, and the steps past them only the syncs that read every graph
+          // knew empty, so a share of them alone would start below where those syncs stood.
+          if (fullRead < frontier.length) scopeProgress.measured = true;
           changed();
           const homeserverOf = await resolving;
           const seedHomeserver = homeserverOf.get(seed) ?? null;
@@ -916,10 +929,18 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           progressed(work, 'window', unresolved('window'));
           // A nearer hop's reads go first at each homeserver: the feed shows the hop after the seed.
           const atHop = { ...ctx, rank: hop };
-          // The window read needs no link, so a feed's newest posts do not wait for the hop's whole graph.
+          // Per homeserver, the end of the hop's read of full groups, which the files of its window wait for.
+          const graphs = new Map(
+            [...servedFull.keys()].map((homeserver): [string, ReturnType<typeof deferred>] => [homeserver, deferred()]),
+          );
+          // The window read needs no link, so a feed's newest posts do not wait for the hop's whole graph: only which
+          // of an author's files are read does.
           const window = eachHomeserver(servedWindow, (homeserver, users) => {
             const each = perUser(work, 'window', users, windowGroups.length);
-            return syncWindow(atHop, homeserver, users, each.onRead, each.onDepth, each.onFiles).finally(each.rest);
+            const graph = graphs.get(homeserver)?.promise;
+            return syncWindow(atHop, homeserver, users, each.onRead, each.onDepth, each.onFiles, graph).finally(
+              each.rest,
+            );
           });
           windows.push(
             window
@@ -939,7 +960,10 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
             const each = perUser(work, 'full', users, fullGroups.length);
             return syncFull(atHop, homeserver, users, each.onRead)
               .then(() => undefined)
-              .finally(each.rest);
+              .finally(() => {
+                each.rest();
+                graphs.get(homeserver)?.resolve();
+              });
           });
           const next = hop < options.hops ? await nextHop(frontier, members, hop + 1, skipped) : [];
           // Lookups go to the resolvers, not the homeservers: the next hop's run while this hop's activity is read.

@@ -45,4 +45,10 @@ export interface Domain<D> {
    * `null` to load the record without data and fetch its file later. Without it, payloads in a file are dropped.
    */
   reviveData?(author: string, path: string, value: unknown): D | null;
+  /**
+   * Whether the domain reads the record's file, given every scope of its author in hand (`scopes`, merged entries): a
+   * domain that reads one of two copies of an author's records leaves the other's files unfetched. Without it, every
+   * file `needsBody` names is read.
+   */
+  readsFile?(path: string, scopes: Iterable<ReadonlyMap<string, Entry<D>>>): boolean;
 }

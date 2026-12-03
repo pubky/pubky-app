@@ -285,7 +285,9 @@ describe('a tab another tab reads for', () => {
     const tabs = createTabs();
     const first = tabOf(w, tabs.join(), 100);
     const second = tabOf(w, tabs.join());
-    w.network.hold('bob');
+    // A file of the seed's to read while bob's graph, and with it the files of his window, are held.
+    w.network.putJson('alice', postPath(DAY_MS), { text: 'alice' });
+    w.network.hold('bob', FOLLOWS);
     first.runtime.start('alice');
     second.runtime.start('alice');
     await w.time.advance(REPORT);

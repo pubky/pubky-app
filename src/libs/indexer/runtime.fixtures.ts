@@ -167,13 +167,18 @@ export function tracked(network: FakeNetwork) {
   return { transport, state };
 }
 
-/** Holds the next stream read naming a user until it is let through, or until its signal fires, as a fetch does. */
+/**
+ * Holds the next stream read naming a user, of a path `path` names when given, until it is let through, or until its
+ * signal fires, as a fetch does.
+ */
 export class GatedNetwork extends FakeNetwork {
   private held: string | null = null;
+  private heldPath: string | null = null;
   private release: (() => void) | null = null;
 
-  hold(user: string): void {
+  hold(user: string, path: string | null = null): void {
     this.held = user;
+    this.heldPath = path;
   }
 
   get holding(): boolean {
@@ -187,7 +192,8 @@ export class GatedNetwork extends FakeNetwork {
   }
 
   override async readEvents(request: ReadEventsRequest) {
-    if (this.held !== null && request.users.some(({ user }) => user === this.held)) {
+    const named = this.heldPath === null || request.paths.includes(this.heldPath);
+    if (this.held !== null && named && request.users.some(({ user }) => user === this.held)) {
       this.held = null;
       await new Promise<void>((resolve, reject) => {
         this.release = resolve;

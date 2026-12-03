@@ -433,6 +433,8 @@ export function createSocialDomain(legacyTree?: SocialTree): SocialDomain {
       }
     },
     timeOfPath: (path) => treeAt(path)?.timeOfPath(path) ?? null,
+    // The view reads an author through one tree: the other's files would be fetched for nothing.
+    readsFile: (path, scopes) => treeOf(scopes).owns(path),
     matchesHash: matchesContentHash,
     reviveData: (author, path, value) => treeAt(path)?.reviveData(author, path, value) ?? null,
     trees,

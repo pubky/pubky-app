@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { DAY_MS, FOLLOWS, NOW, type Post, postPath, testDomain } from './crawler.fixtures';
+import { DAY_MS, FOLLOWS, NOW, type Post, postPath, POSTS, testDomain } from './crawler.fixtures';
 import { isMarkCheck } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
 import { indexState } from './indexState';
@@ -45,9 +45,9 @@ const readUsers = (tab: ReturnType<typeof tabOf>) =>
 
 const firstShare = (shares: ReadonlyArray<number | null>) => shares.find((share) => share !== null) ?? null;
 
-/** A first read held at dave's batch: alice, bob and carol are read. */
+/** A first read held at dave's window: alice, bob and carol are read, and every graph. */
 async function heldAtDave(w: World, tab: ReturnType<typeof tabOf>) {
-  w.network.hold('dave');
+  w.network.hold('dave', POSTS);
   tab.runtime.start('alice');
   await settle();
   await w.time.advance(REPORT);

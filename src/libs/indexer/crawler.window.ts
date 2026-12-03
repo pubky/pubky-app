@@ -76,6 +76,8 @@ interface NewestFirstPlan {
    * (`added`), and each one as it is tried (`tried`): a round's people commit only once its files are in.
    */
   onFiles?: (users: readonly string[], added: number, tried: number) => void;
+  /** What a round's files wait for: which files of an author the domain reads depends on their full groups. */
+  filesAfter?: Promise<void>;
 }
 
 /**
@@ -103,6 +105,8 @@ export interface WindowDeps<D> {
     group: PathGroup,
     users: readonly string[],
     tailOf: (coverage: Coverage) => Cursor,
+    onRead?: (users: readonly string[]) => void,
+    filesAfter?: Promise<void>,
   ) => Promise<void>;
   commitRuns: (homeserver: string, batch: StoreBatch<D>, change: StoreChange) => Promise<void>;
 }
@@ -111,7 +115,7 @@ export interface WindowDeps<D> {
 export interface WindowReads {
   /**
    * `onRead` hears, per window group, the users whose read of it is over, as each one's is; `onDepth` how far back the
-   * read of those still reading reached (`NewestFirstPlan`).
+   * read of those still reading reached (`NewestFirstPlan`); its files wait for `filesAfter`.
    */
   syncWindow(
     ctx: OperationContext,
@@ -120,6 +124,7 @@ export interface WindowReads {
     onRead?: (users: readonly string[]) => void,
     onDepth?: (users: readonly string[], depth: number) => void,
     onFiles?: (users: readonly string[], added: number, tried: number) => void,
+    filesAfter?: Promise<void>,
   ): Promise<void>;
   /** Reads on the windows of the users that no longer reach the cutoff, as after reads of later hops. */
   settleWindow(ctx: OperationContext, homeserver: string, users: readonly string[]): Promise<void>;
@@ -129,7 +134,7 @@ export interface WindowReads {
 
 export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
   const { store, domain, now, options, windowGroups, onHomeserver, syncGroup, commitRuns } = deps;
-  const { reader, bodyOf, attachBodies } = deps.requests;
+  const { reader, bodyOf, attachBodies, readsOf } = deps.requests;
   /** Each homeserver's clock table, built again once the operation read more dated writes of it. */
   const tables = new WeakMap<TimeSample[], { size: number; table: TimeSample[] }>();
   function tableOf(ctx: OperationContext, homeserver: string): TimeSample[] {
@@ -202,7 +207,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     group: PathGroup,
     users: readonly string[],
     below: ReadonlyMap<string, WindowBound>,
-    callbacks: Pick<NewestFirstPlan, 'onRead' | 'onDepth' | 'onFiles'>,
+    callbacks: Pick<NewestFirstPlan, 'onRead' | 'onDepth' | 'onFiles' | 'filesAfter'>,
   ) {
     const plan = {
       limit: options.pageLimit,
@@ -214,11 +219,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     const asked = new Map<string, Cursor>();
     for (let short = await shortOf(ctx, homeserver, group, users, asked); short.size > 0;) {
       for (const [user, { top }] of short) if (top !== null) asked.set(user, top);
-      await readNewestFirst(ctx, homeserver, group, short, {
-        ...plan,
-        onDepth: callbacks.onDepth,
-        onFiles: callbacks.onFiles,
-      });
+      await readNewestFirst(ctx, homeserver, group, short, { ...plan, ...callbacks, onRead: undefined });
       short = await shortOf(ctx, homeserver, group, users, asked);
     }
   }
@@ -240,6 +241,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     onRead?: (users: readonly string[]) => void,
     onDepth?: (users: readonly string[], depth: number) => void,
     onFiles?: (users: readonly string[], added: number, tried: number) => void,
+    filesAfter?: Promise<void>,
   ) {
     if (windowGroups.length === 0) return;
     await onHomeserver(ctx, homeserver, async () => {
@@ -253,11 +255,11 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
           if (head !== null && (estimateMs(tableOf(ctx, homeserver), head) ?? startMs) >= startMs) forward.push(user);
           else fresh.set(user, { top: null, floor: head, held: NOTHING_HELD });
         }
-        await syncGroup(ctx, homeserver, group, forward, fromHead);
+        await syncGroup(ctx, homeserver, group, forward, fromHead, undefined, filesAfter);
         const below = new Map([...fresh, ...(await shortOf(ctx, homeserver, group, forward))]);
         // Caught up from their head with nothing older to read: their window is read.
         onRead?.(forward.filter((user) => !below.has(user)));
-        await readDown(ctx, homeserver, group, users, below, { onRead, onDepth, onFiles });
+        await readDown(ctx, homeserver, group, users, below, { onRead, onDepth, onFiles, filesAfter });
       }
     });
   }
@@ -515,7 +517,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       }
       const next = reading.find(({ low }) => low === cut);
       const settled = await Promise.allSettled([
-        commitBelow(ctx, homeserver, group, parts, plan.onFiles),
+        commitBelow(ctx, homeserver, group, parts, plan.onFiles, plan.filesAfter),
         next === undefined ? Promise.resolve() : readMore(next),
       ]);
       for (const outcome of settled) if (outcome.status === 'rejected') throw outcome.reason;
@@ -538,6 +540,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     group: PathGroup,
     parts: readonly Below[],
     onFiles?: (users: readonly string[], added: number, tried: number) => void,
+    filesAfter?: Promise<void>,
   ) {
     const newestFirst = parts.flatMap(({ events }) => events).sort((a, b) => (a.cursor > b.cursor ? -1 : 1));
     const slices: Array<{ runs: Run<D>[]; continues: Continuation[] }> = [];
@@ -562,13 +565,20 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       slices.push({ runs, continues });
       high = low;
     }
+    await filesAfter;
     const startMs = windowStartMs();
+    const allRuns = slices.flatMap(({ runs }) => runs);
+    const reads = new Map<string, (path: string) => boolean>();
+    for (const author of new Set(allRuns.map((run) => run.author))) {
+      reads.set(author, await readsOf(author, homeserver, allRuns));
+    }
     const records = slices.flatMap(({ runs }, index) =>
       runs.flatMap((run) =>
         run.entries.flatMap((entry) =>
           entry.kind === 'record' &&
           domain.needsBody(entry.path) === 'render' &&
-          !isHistory(domain, group.id, entry.path, startMs)
+          !isHistory(domain, group.id, entry.path, startMs) &&
+          (reads.get(run.author)?.(entry.path) ?? true)
             ? [{ index, run, record: entry }]
             : [],
         ),

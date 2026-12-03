@@ -12,7 +12,7 @@ import {
   RateLimitedError,
   RequestTimeoutError,
 } from './indexer.errors';
-import type { RecordEntry, Run } from './indexer.types';
+import type { Entry, RecordEntry, Run } from './indexer.types';
 import type { ReadPage } from './paging';
 import { markOf } from './store.helpers';
 import type { IndexStore } from './store.types';
@@ -80,6 +80,11 @@ export interface Requests<D> {
   tryHomeserver(ctx: OperationContext, homeserver: string, work: () => Promise<void>): Promise<boolean>;
   bodyOf(ctx: OperationContext, homeserver: string, author: string, record: RecordEntry<D>): Promise<Body<D>>;
   attachBodies(ctx: OperationContext, runs: readonly Run<D>[]): Promise<void>;
+  /**
+   * Which of the author's files on the homeserver the domain reads (`readsFile`), from their stored scopes of the
+   * domain's groups with `runs`, theirs in hand.
+   */
+  readsOf(author: string, homeserver: string, runs: readonly Run<D>[]): Promise<(path: string) => boolean>;
   /**
    * One request to the homeserver on the route, under `timeoutMs`, for work its caller does again later: a failure is
    * not retried, a 429 is, once the gate opens the route again, up to `RETRIES` times.
@@ -277,14 +282,33 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     return data === null ? UNUSABLE : { kind: 'data' as const, data };
   }
 
+  async function readsOf(author: string, homeserver: string, runs: readonly Run<D>[]) {
+    const { readsFile } = domain;
+    if (readsFile === undefined) return () => true;
+    const stored = await Promise.all(
+      domain.groups.map(async ({ id }) => (await store.readScope({ author, homeserver, group: id })).entries),
+    );
+    const inHand = runs
+      .filter((run) => run.author === author && run.homeserver === homeserver)
+      .map((run) => new Map(run.entries.map((entry): [string, Entry<D>] => [entry.path, entry])));
+    const scopes = [...stored, ...inHand];
+    return (path: string) => readsFile(path, scopes);
+  }
+
   /** Sets `data` on the records of fresh runs that need their file to render, history left to a backfill. */
   async function attachBodies(ctx: OperationContext, runs: readonly Run<D>[]): Promise<void> {
     const startMs = windowStart();
+    const reads = new Map<string, (path: string) => boolean>();
+    for (const { author, homeserver } of runs) {
+      const key = JSON.stringify([author, homeserver]);
+      if (!reads.has(key)) reads.set(key, await readsOf(author, homeserver, runs));
+    }
     const records = runs.flatMap((run) =>
       run.entries.flatMap((entry) =>
         entry.kind === 'record' &&
         domain.needsBody(entry.path) === 'render' &&
-        !isHistory(domain, run.group, entry.path, startMs)
+        !isHistory(domain, run.group, entry.path, startMs) &&
+        (reads.get(JSON.stringify([run.author, run.homeserver]))?.(entry.path) ?? true)
           ? [{ homeserver: run.homeserver, author: run.author, record: entry }]
           : [],
       ),
@@ -313,5 +337,5 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     }
   }
 
-  return { reader, tryHomeserver, bodyOf, attachBodies, send };
+  return { reader, tryHomeserver, bodyOf, attachBodies, readsOf, send };
 }

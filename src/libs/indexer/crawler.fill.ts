@@ -55,7 +55,7 @@ const keyOf = <D>({ scope, record }: UnfilledRecord<D>) =>
 
 export function createFill<D>(deps: FillDeps<D>): Fill<D> {
   const { store, domain, now, options, markFailed, commit, facts } = deps;
-  const { tryHomeserver, bodyOf } = deps.requests;
+  const { tryHomeserver, bodyOf, readsOf } = deps.requests;
 
   /**
    * Per record whose file answered 404, when it may be asked again: a 404 proves nothing while the newest event of its
@@ -79,16 +79,34 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
   const startMs = deps.windowStart;
   const historyOf = ({ scope, record }: UnfilledRecord<D>) => isHistory(domain, scope.group, record.path, startMs());
 
+  /**
+   * Per author and homeserver, which of their files the domain reads, from their scopes as last read: a commit of
+   * runs of theirs drops it, and each fill starts without, as saved files and other tabs commit beside the crawls.
+   */
+  const reads = new Map<string, Promise<(path: string) => boolean>>();
+  const readsKey = ({ author, homeserver }: ScopeKey) => JSON.stringify([author, homeserver]);
+  function readsAt(scope: ScopeKey): Promise<(path: string) => boolean> {
+    const key = readsKey(scope);
+    let known = reads.get(key);
+    if (known === undefined) {
+      known = readsOf(scope.author, scope.homeserver, []);
+      reads.set(key, known);
+      known.catch(() => reads.delete(key));
+    }
+    return known;
+  }
+
   function noteRuns(runs: readonly Run<D>[]): boolean {
+    for (const run of runs) reads.delete(readsKey(run));
     const left = leavesFiles(domain, runs, startMs());
     if (left) for (const wake of fills) wake();
     return left;
   }
 
   /**
-   * What the store lists to fetch that the domain needs a file for, of the scopes on the homeserver each author's
-   * records are read from (`heldOnOf`), history included: the scopes answers serve. Another is read by nothing until
-   * an eviction drops it, and its files would fail for good.
+   * What the store lists to fetch that the domain needs a file for and reads (`readsFile`), of the scopes on the
+   * homeserver each author's records are read from (`heldOnOf`), history included: the scopes answers serve. Another
+   * is read by nothing until an eviction drops it, and its files would fail for good.
    */
   async function listed(): Promise<UnfilledRecord<D>[]> {
     const needed = (await store.readUnfilled()).filter(({ record }) => domain.needsBody(record.path) !== null);
@@ -96,7 +114,9 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       store,
       needed.map(({ scope }) => scope.author),
     );
-    const items = needed.filter(({ scope }) => held.get(scope.author)?.heldOn === scope.homeserver);
+    const served = needed.filter(({ scope }) => held.get(scope.author)?.heldOn === scope.homeserver);
+    const items: UnfilledRecord<D>[] = [];
+    for (const item of served) if ((await readsAt(item.scope))(item.record.path)) items.push(item);
     const keys = new Set(items.map(keyOf));
     for (const key of absent.keys()) if (!keys.has(key)) absent.delete(key);
     return items;
@@ -105,6 +125,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
   async function hydrate(signal?: AbortSignal): Promise<HydrateResult> {
     // Its files show after what a scope sync reads, which a page waits on: it takes the slots the crawls leave.
     const ctx = contextOf(signal, 'idle');
+    reads.clear();
     // Told with the next request's stats, or the fill's end: never a status of its own.
     const untried = new Set<string>();
     const settled = (item: UnfilledRecord<D>) => {
