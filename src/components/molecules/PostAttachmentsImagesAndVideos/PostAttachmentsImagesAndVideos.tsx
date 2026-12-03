@@ -13,7 +13,6 @@ import { Container } from '@/atoms/Container/Container';
 import { Dialog, DialogContent, DialogTrigger } from '@/atoms/Dialog/Dialog';
 import { Image } from '@/atoms/Image/Image';
 import { Typography } from '@/atoms/Typography/Typography';
-import { Video } from '@/atoms/Video/Video';
 import { getAttachmentPreviewUrl } from '@/libs/file/attachmentPreviewUrl';
 import { cn } from '@/libs/utils/utils';
 import { VideoWithPictureInPicture } from '@/molecules/VideoWithPictureInPicture/VideoWithPictureInPicture';
@@ -210,12 +209,14 @@ export const PostAttachmentsImagesAndVideos = ({
                   overrideDefaults
                   className={cn(LIST_TILE_CLASS, LIST_TILE_FRAME_CLASS, 'only:max-h-[theme(spacing.27)]')}
                 >
-                  <Video
+                  <VideoWithPictureInPicture
                     onClick={(e) => {
                       e.stopPropagation();
                     }}
                     src={media.urls.main}
                     pauseVideo={open}
+                    // The tile stays the frame (its size, the remaining-items badge); the video's box fills it.
+                    boxClassName="h-full w-full"
                     className="h-full w-full cursor-auto object-cover"
                   />
                   {renderRemainingOverlay(i, (e) => openPreview(i, e))}

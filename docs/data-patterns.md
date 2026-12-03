@@ -1108,10 +1108,11 @@ its own session untouched. A muted video takes nothing. Covers are only addresse
 serves one size, so each cover is given once, without `sizes`.
 
 A video that offers picture-in-picture (the `VideoWithPictureInPicture` molecule, the `Video` atom in a box with
-`PictureInPictureButton`: post attachments in the grid and in the lightbox) shows the app's control in its corner once
-it has played, where the browser supports `document.pictureInPictureEnabled` (Chromium, Safari; Firefox has no such
-API and keeps its own toggle). The control keeps one name, "Picture in picture", and is pressed while the video is in
-its window, also when the browser's own control put it there. A press asks
+`PictureInPictureButton`: post attachments in the grid, in the List layout's tiles on a post's own page and in the
+lightbox; a feed row's thumbnail opens the lightbox) shows the app's
+control in its corner once it has played, where the browser supports `document.pictureInPictureEnabled` (Chromium,
+Safari; Firefox has no such API and keeps its own toggle). The control keeps one name, "Picture in picture", and is
+pressed while the video is in its window, also when the browser's own control put it there. A press asks
 for the window (`requestPictureInPicture`) and a second press brings the video back; the window's own close and the
 video's own pause leave it as the browser does, and `disablePictureInPicture` is never set, so the browser's own
 button (Safari's controls, iOS) keeps working. A video in its window is not paused when its post scrolls off screen
