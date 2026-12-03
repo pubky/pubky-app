@@ -1,12 +1,17 @@
 'use client';
 
 import { forwardRef, useEffect, useRef, useState } from 'react';
+import { useMediaSession } from '@/hooks/useMediaSession/useMediaSession';
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
 import { cn } from '@/libs/utils/utils';
 import type { VideoProps } from './Video.types';
 
 const INITIAL_LOAD_RETRY_DELAYS_MS = [1_000, 2_000];
 
+/**
+ * The browser's own video player. It takes the browser's media session when it plays, showing `mediaSession`
+ * there, and lets it go when it unmounts (`useMediaSession`).
+ */
 export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
   {
     'data-testid': dataTestId,
@@ -16,6 +21,7 @@ export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
     preload = 'metadata',
     pauseVideo,
     onError,
+    mediaSession,
     ...props
   }: VideoProps,
   ref,
@@ -25,6 +31,7 @@ export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
   const [retrySource, setRetrySource] = useState<string | null>(null);
   const canObserve = typeof IntersectionObserver !== 'undefined';
   const { ref: viewportRef, isVisible } = useViewportObserver({ enabled: canObserve && retrySource === src });
+  useMediaSession(internalRef, mediaSession);
 
   useEffect(() => {
     retryCount.current = 0;
@@ -51,7 +58,12 @@ export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
   useEffect(() => {
     const videoElement = internalRef.current;
 
-    if (pauseVideo && videoElement && !videoElement.paused) {
+    // A video in its picture-in-picture window is left to that window's own pause.
+    const inWindow =
+      videoElement !== null &&
+      (videoElement.ownerDocument as Document & { pictureInPictureElement?: Element | null })
+        .pictureInPictureElement === videoElement;
+    if (pauseVideo && videoElement && !videoElement.paused && !inWindow) {
       videoElement.pause();
     }
   }, [pauseVideo]);

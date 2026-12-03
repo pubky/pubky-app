@@ -51,7 +51,8 @@ interface ResourceAudioControlsProps {
  * that opened the player (`autoPlay`). It lays out by its own width (a container query): one row of
  * controls beside the scrubber in a card, the scrubber above the buttons in the narrow dock, where the
  * skip buttons drop their numbers, and the speed its chevron, on the narrowest phones (their names say
- * them).
+ * them). While it plays it is the browser's media session (lock screen, media notification): its title,
+ * what it is from, its cover, and the same skips (`Audio`'s `mediaSession`).
  */
 export function ResourceAudioControls({
   target,
@@ -121,6 +122,13 @@ export function ResourceAudioControls({
         autoPlay={target.autoplay}
         preload="metadata"
         aria-label={label}
+        // The lock screen and the media notification show it as this player does, its skips the same.
+        mediaSession={{
+          title,
+          artist: subtitle,
+          artwork: image,
+          skip: { back: SKIP_BACK_S, forward: SKIP_FORWARD_S },
+        }}
         onLoadedMetadata={() => {
           read();
           onLoadedMetadata();

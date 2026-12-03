@@ -7,7 +7,11 @@ import { pauseMedia } from '@/libs/utils/mediaPlayback';
 /** Marks a box whose media keeps playing off screen (a player moved into the dock). */
 export const KEEP_PLAYING_ATTRIBUTE = 'data-keep-playing';
 
-const isKept = (element: Element) => element.closest(`[${KEEP_PLAYING_ATTRIBUTE}]`) !== null;
+/** A docked player's media, and a video in its picture-in-picture window, which the viewer watches there. */
+const isKept = (element: Element) =>
+  element.closest(`[${KEEP_PLAYING_ATTRIBUTE}]`) !== null ||
+  (typeof document !== 'undefined' &&
+    (document as Document & { pictureInPictureElement?: Element | null }).pictureInPictureElement === element);
 
 /**
  * Pauses media as soon as its embed is outside the viewport.

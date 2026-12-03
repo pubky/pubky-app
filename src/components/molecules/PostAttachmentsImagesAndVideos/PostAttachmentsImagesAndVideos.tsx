@@ -16,6 +16,7 @@ import { Typography } from '@/atoms/Typography/Typography';
 import { Video } from '@/atoms/Video/Video';
 import { getAttachmentPreviewUrl } from '@/libs/file/attachmentPreviewUrl';
 import { cn } from '@/libs/utils/utils';
+import { VideoWithPictureInPicture } from '@/molecules/VideoWithPictureInPicture/VideoWithPictureInPicture';
 import type { AttachmentConstructed } from '@/organisms/PostAttachments/PostAttachments.types';
 import { PostAttachmentsCarouselImage } from '../PostAttachmentsCarouselImage/PostAttachmentsCarouselImage';
 
@@ -220,17 +221,17 @@ export const PostAttachmentsImagesAndVideos = ({
                   {renderRemainingOverlay(i, (e) => openPreview(i, e))}
                 </Container>
               ) : (
-                <Video
+                <VideoWithPictureInPicture
                   key={i}
                   onClick={(e) => {
                     e.stopPropagation();
                   }}
                   src={media.urls.main}
                   pauseVideo={open}
-                  className={cn(
-                    'h-52 w-full max-w-full cursor-auto only:h-auto only:max-h-96 sm:last:odd:col-span-2',
-                    tileCollapseClass(i),
-                  )}
+                  // Its picture-in-picture control in its corner: the grid lays out the video's box, the
+                  // video fills it (as tall as it is, up to 24rem, when it is the post's only media).
+                  boxClassName={cn('h-52 w-full max-w-full only:h-auto sm:last:odd:col-span-2', tileCollapseClass(i))}
+                  className={cn('w-full max-w-full cursor-auto', isOnlyMedia ? 'h-auto max-h-96' : 'h-full')}
                 />
               ),
             )}
@@ -311,9 +312,10 @@ export const PostAttachmentsImagesAndVideos = ({
                       className={total > 1 ? 'h-[calc(75dvh+1.5rem)]' : 'h-[calc(75dvh+3rem)]'}
                     />
                   ) : (
-                    <Video
+                    <VideoWithPictureInPicture
                       src={media.urls.main}
                       pauseVideo={currentIndex !== i}
+                      boxClassName="w-full"
                       className={cn('w-full', total > 1 ? 'max-h-[calc(75dvh+1.5rem)]' : 'max-h-[calc(75dvh+3rem)]')}
                     />
                   )}
