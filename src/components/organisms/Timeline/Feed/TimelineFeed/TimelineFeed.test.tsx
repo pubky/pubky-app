@@ -38,6 +38,8 @@ const mockUsePullToRefresh = vi.hoisted(() =>
 // simulate the `/collections/[userId]/[postId]` route.
 const mockUseParams = vi.hoisted(() => vi.fn((): Record<string, string> => ({ id: '' })));
 
+// The code splits (`next/dynamic`) are loaded before the first test: the assertions read what a split shows.
+vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).nextDynamicMock);
 // Mock next/navigation for useSearchParams used by useSearchStreamId
 vi.mock('next/navigation', () => ({
   useSearchParams: () => ({
@@ -60,6 +62,25 @@ const mockUsePostDetails = vi.hoisted(() =>
 );
 vi.mock('@/hooks/usePostDetails/usePostDetails', () => ({
   usePostDetails: mockUsePostDetails,
+}));
+
+// Whether the configured Pinakes serves My network (`wot_2`)
+const reachSet = vi.hoisted(() => ({ served: false }));
+vi.mock('@/config/pinakes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/pinakes')>()),
+  isPinakesReachSetServed: () => reachSet.served,
+}));
+beforeEach(() => {
+  reachSet.served = false;
+});
+vi.mock('@/organisms/SearchResources/SearchResourceResults', () => ({
+  SearchResourceResults: ({ layout, feed }: { layout: string; feed?: unknown }) => (
+    <div
+      data-testid="search-resource-results"
+      data-layout={layout}
+      data-feed={feed ? JSON.stringify(feed) : undefined}
+    />
+  ),
 }));
 
 // Mock dependencies
@@ -421,6 +442,76 @@ describe('TimelineFeed', () => {
       expect(screen.getByTestId('loading-more')).toHaveTextContent('false');
       expect(screen.getByTestId('error')).toHaveTextContent('none');
       expect(screen.getByTestId('has-more')).toHaveTextContent('true');
+    });
+  });
+
+  describe('External resources', () => {
+    afterEach(() => {
+      useAuthStore.setState({ currentUserPubky: null });
+      useHomeStore.setState({ taggedAsActive: false, profileTags: [] });
+    });
+
+    it('renders the resource feed for Home with the filter panel’s filters, every resource and the composer, and no post stream', () => {
+      useHomeStore.setState({ content: CONTENT.RESOURCES });
+      mockUseStreamIdFromFilters.mockReturnValue(undefined);
+
+      render(
+        <TimelineFeed variant={TIMELINE_FEED_VARIANT.HOME}>
+          <div data-testid="composer" />
+        </TimelineFeed>,
+      );
+
+      // The same list as Search's External resources tab, on the Home feed's search
+      const feed = screen.getByTestId('search-resource-results');
+      expect(feed).toHaveAttribute('data-layout', 'columns');
+      expect(JSON.parse(feed.dataset.feed ?? 'null')).toEqual({ tags: [], reach: 'all', sort: 'timeline' });
+      // The composer is the feed's own, above the list: the list (loaded on demand) never holds it
+      const composer = screen.getByTestId('composer');
+      expect(feed).not.toContainElement(composer);
+      expect(composer.compareDocumentPosition(feed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.queryByTestId('timeline-posts')).not.toBeInTheDocument();
+      expect(mockUseStreamPagination).not.toHaveBeenCalled();
+    });
+
+    it('keeps Links a feed of link posts', () => {
+      useHomeStore.setState({ content: CONTENT.LINKS });
+      mockUseStreamIdFromFilters.mockReturnValue(PostStreamTypes.TIMELINE_ALL_LINK);
+
+      render(<TimelineFeed variant={TIMELINE_FEED_VARIANT.HOME} />);
+
+      expect(mockUseStreamIdFromFilters).toHaveBeenCalledWith(CONTENT.LINKS);
+      expect(screen.getByTestId('timeline-posts')).toBeInTheDocument();
+      expect(mockUseStreamPagination).toHaveBeenCalledWith({ streamId: PostStreamTypes.TIMELINE_ALL_LINK });
+    });
+
+    it.each([
+      [false, 'network'],
+      // Tagged as over My network: the filter shows All
+      [true, 'all'],
+    ])('searches Home in My network (Tagged as: %s) in %s', (taggedAsActive, expected) => {
+      useAuthStore.setState({ currentUserPubky: 'viewer' as Pubky });
+      useHomeStore.setState({
+        content: CONTENT.RESOURCES,
+        reach: REACH.NETWORK,
+        taggedAsActive,
+        profileTags: taggedAsActive ? ['dev'] : [],
+      });
+      mockUseStreamIdFromFilters.mockReturnValue(undefined);
+
+      render(<TimelineFeed variant={TIMELINE_FEED_VARIANT.HOME} />);
+
+      expect(JSON.parse(screen.getByTestId('search-resource-results').dataset.feed ?? 'null')).toMatchObject({
+        reach: expected,
+      });
+    });
+
+    it('renders the External resources tab for Search, with no post stream', () => {
+      useHomeStore.setState({ content: CONTENT.RESOURCES });
+
+      render(<TimelineFeed variant={TIMELINE_FEED_VARIANT.SEARCH} />);
+
+      expect(screen.getByTestId('search-resource-results')).toHaveAttribute('data-layout', 'columns');
+      expect(mockUseStreamPagination).not.toHaveBeenCalled();
     });
   });
 
