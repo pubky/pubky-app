@@ -75,8 +75,13 @@ export interface ResourceCardProps {
   player?: ReactNode;
   /**
    * A social post's card shows the post from its own data (`getResourcePost`: Pinakes' `post`, else
-   * author, handle, text, date) instead of a title and summary (`ResourcePost`), with nothing asked
-   * from the post's site. Any other card is unchanged.
+   * author, handle, text, date) instead of a title and summary, in its network's own look
+   * (`ResourcePost`), with nothing asked from the post's site. Any other card is unchanged.
    */
   asPost?: boolean;
+  /**
+   * The site's own post, loaded in place of a post's video the app's player cannot play (no file, or it
+   * fails), on the viewer's press on the video's still; without it, that press links out to the post.
+   */
+  renderPostEmbed?: () => ReactNode;
 }

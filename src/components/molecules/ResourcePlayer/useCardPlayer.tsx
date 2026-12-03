@@ -50,6 +50,12 @@ export interface CardPlayer {
    * `player`), the post frame loading in its place.
    */
   player?: ReactNode;
+  /**
+   * A post the card tells from its own data (`showsPostFromCard`) whose own link has a post frame: that
+   * frame, for the post's look (`ResourcePost`) to load in its video's place on the press on the still
+   * when the app's player has no file to play (`ResourceCard`'s `renderPostEmbed`).
+   */
+  renderPostEmbed?: () => ReactNode;
 }
 
 export interface CardPlayerOptions {
@@ -170,7 +176,26 @@ export function useCardPlayer(
   useEffect(() => {
     if (isLetGo) player.close();
   }, [isLetGo, player]);
-  if (!card || targets.length === 0) return {};
+  // A post the card tells from its own data: its own post frame is no choice, but loads in its video's
+  // place when the app's player has no file to play (`renderPostEmbed`).
+  const ownPostFrame =
+    card && ownTarget?.frame === 'post' && showsPostFromCard(card, previewImage)
+      ? getPlayerTargets(card, { href, players }).find((target) => target.provider === ownTarget.provider)
+      : undefined;
+  const renderPostEmbed =
+    card && ownPostFrame
+      ? () => (
+          <EmbedPlayer
+            key={`${card.uri}|${ownPostFrame.provider}`}
+            title={card.name?.trim() || href || card.uri}
+            target={ownPostFrame}
+            player={player}
+            preview={preview}
+            holdsVideo
+          />
+        )
+      : undefined;
+  if (!card || targets.length === 0) return renderPostEmbed ? { renderPostEmbed } : {};
   const pagePlayer = hosted ? { owner, resource: card.uri } : undefined;
 
   const title = card.name?.trim() || href || card.uri;
@@ -235,6 +260,7 @@ export function useCardPlayer(
   if (!selected && postFrame) {
     return {
       isCard: true,
+      renderPostEmbed,
       // A switch only for other services to choose from.
       switcher: switchTargets.length > 0 ? switcher : undefined,
       player: (
@@ -261,7 +287,7 @@ export function useCardPlayer(
       ),
     };
   }
-  if (!selected) return { isCard: true, switcher };
+  if (!selected) return { isCard: true, switcher, renderPostEmbed };
   const holdsVideo = selected.frame === 'post' && hasPostVideo(card, previewImage);
   const isOpen = optedIn === card.uri;
   // A new resource or service starts over. The same one (new counts or tags) keeps its player.
@@ -292,6 +318,7 @@ export function useCardPlayer(
   );
   return {
     switcher,
+    renderPostEmbed,
     showsPlayer: true,
     embed: isOpen ? (
       embedPlayer(false)
