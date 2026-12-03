@@ -3,7 +3,8 @@ import { CURSOR_ZERO } from './cursor';
 import type { Epoch } from './epoch';
 import { IndexerError } from './indexer.errors';
 import type { Coverage, Cursor } from './indexer.types';
-import type { HighWater, ReadAt } from './store.types';
+import { scopeId } from './store.helpers';
+import type { HighWater, IndexStore, ReadAt, ScopeKey } from './store.types';
 import type { TimeSample } from './timeTable';
 import type { AuthoredStreamEvent } from './transport.types';
 
@@ -77,6 +78,18 @@ export const lowestOf = (events: readonly AuthoredStreamEvent[]): Cursor | null 
 /** The tail of the top contiguous range, the only trusted one. */
 export const topTailOf = (coverage: Coverage): Cursor | null =>
   coverage.length === 0 ? null : coverage[coverage.length - 1].tail;
+
+/** Each user's coverage of the group on the homeserver, in one read of the store whatever their number. */
+export async function coveragesOf(
+  store: IndexStore<unknown>,
+  homeserver: string,
+  group: string,
+  users: readonly string[],
+): Promise<Map<string, Coverage>> {
+  const scopes: ScopeKey[] = users.map((author) => ({ author, homeserver, group }));
+  const { coverage } = await store.exportScopes(scopes, { runs: false });
+  return new Map(users.map((user, i) => [user, coverage.get(scopeId(scopes[i])) ?? []]));
+}
 
 /** Where a forward read of a scope starts: its stored head, or the stream start for a scope with none. */
 export const fromHead = (coverage: Coverage) => headOf(coverage) ?? CURSOR_ZERO;

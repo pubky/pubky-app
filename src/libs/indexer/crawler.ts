@@ -12,6 +12,7 @@ import {
 import {
   contextOf,
   type Counter,
+  coveragesOf,
   fromHead,
   ONE,
   type OperationContext,
@@ -478,8 +479,9 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     for (const batch of chunks(users, options.batchSize)) {
       const heads = new Map<string, Cursor | null>();
       const tails = new Map<string, Cursor>();
+      const coverages = await coveragesOf(store, homeserver, group.id, batch);
       for (const user of batch) {
-        const coverage = await store.readCoverage({ author: user, homeserver, group: group.id });
+        const coverage = coverages.get(user) ?? [];
         heads.set(user, coverage.length === 0 ? null : coverage[coverage.length - 1].head);
         tails.set(user, tailOf(coverage));
       }

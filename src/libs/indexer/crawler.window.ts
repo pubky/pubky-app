@@ -1,5 +1,6 @@
 import { chunks, mapLimit } from './concurrency';
 import {
+  coveragesOf,
   fromHead,
   headOf,
   highestOf,
@@ -211,9 +212,10 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     const startMs = windowStartMs();
     const cutoff = cutoffOf(ctx, homeserver);
     const short = new Map<string, WindowBound>();
+    const coverages = await coveragesOf(store, homeserver, group.id, users);
     for (const user of users) {
       const scope = { author: user, homeserver, group: group.id };
-      const tail = topTailOf(await store.readCoverage(scope));
+      const tail = topTailOf(coverages.get(user) ?? []);
       if (tail === null || tail === CURSOR_ZERO || (cutoff !== null && tail <= cutoff)) continue;
       if (asked !== undefined && (asked.get(user) === tail || !stoppedAtCutoff(ctx, homeserver, tail))) continue;
       const { entries } = await store.readScope(scope);
@@ -226,6 +228,12 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       if (!atWindowCap(held, options)) short.set(user, { top: tail, floor: null, held });
     }
     return short;
+  }
+
+  /** Whether the cutoff moved down in the operation, below one a read of the homeserver may have stopped at. */
+  function cutoffMoved(ctx: OperationContext, homeserver: string): boolean {
+    const cutoff = cutoffOf(ctx, homeserver);
+    return [...(placed.get(ctx)?.get(homeserver) ?? [])].some((earlier) => cutoff === null || earlier > cutoff);
   }
 
   /**
@@ -281,8 +289,9 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
         const startMs = windowStartMs();
         const forward: string[] = [];
         const fresh = new Map<string, WindowBound>();
+        const coverages = await coveragesOf(store, homeserver, group.id, users);
         for (const user of users) {
-          const head = headOf(await store.readCoverage({ author: user, homeserver, group: group.id }));
+          const head = headOf(coverages.get(user) ?? []);
           // A clock with no sample yet says nothing: catching up is what the user's stored history asks for.
           if (head !== null && (estimateMs(tableOf(ctx, homeserver), head) ?? startMs) >= startMs) forward.push(user);
           else fresh.set(user, { top: null, floor: head, held: NOTHING_HELD });
@@ -298,10 +307,11 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
 
   /**
    * Reads on the windows of the users that no longer reach the cutoff: reads of other users since theirs dated more of
-   * the log, and the window starts lower than it did when they were read.
+   * the log, and the window starts lower than it did when they were read. Only a read stopped at a cutoff the
+   * operation placed reads on, so while the cutoff never moved down nobody's window is looked at.
    */
   async function settleWindow(ctx: OperationContext, homeserver: string, users: readonly string[]) {
-    if (windowGroups.length === 0) return;
+    if (windowGroups.length === 0 || !cutoffMoved(ctx, homeserver)) return;
     await onHomeserver(ctx, homeserver, async () => {
       for (const group of windowGroups) {
         await readDown(ctx, homeserver, group, users, await shortOf(ctx, homeserver, group, users, new Map()), {});
