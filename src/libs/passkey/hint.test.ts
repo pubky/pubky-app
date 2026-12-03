@@ -282,7 +282,8 @@ describe('readPasskeyReadyHint', () => {
   });
 
   it('retries briefly on 404 when the hint lands after sign-in resolves, then decrypts and deletes it', async () => {
-    vi.useFakeTimers();
+    expect(PASSKEY_HINT_READ_TIMEOUT_MS).toBe(2_000);
+    expect(PASSKEY_HINT_RETRY_DELAY_MS).toBe(250);
     let getCount = 0;
     const fetchImpl = vi.fn<typeof fetch>(async (_url, init) => {
       if (init?.method === 'DELETE') return new Response(null, { status: 200 });
@@ -291,44 +292,70 @@ describe('readPasskeyReadyHint', () => {
       return new Response(readyBody.slice(), { status: 200 });
     });
 
-    const promise = readPasskeyReadyHint({ secret, relay: hintRelay, fetchImpl });
-    await vi.advanceTimersByTimeAsync(PASSKEY_HINT_RETRY_DELAY_MS * 2);
+    const result = await readPasskeyReadyHint({
+      secret,
+      relay: hintRelay,
+      timeoutMs: 1_000,
+      retryDelayMs: 10,
+      fetchImpl,
+    });
 
-    await expect(promise).resolves.toBe(true);
+    expect(result).toBe(true);
     expect(getCount).toBe(3);
-    expect(fetchImpl).toHaveBeenCalledWith(
-      vectors.readyHint.url,
-      expect.objectContaining({ method: 'DELETE', redirect: 'error', signal: expect.any(AbortSignal) }),
+    await vi.waitFor(() =>
+      expect(fetchImpl).toHaveBeenCalledWith(
+        vectors.readyHint.url,
+        expect.objectContaining({ method: 'DELETE', redirect: 'error', signal: expect.any(AbortSignal) }),
+      ),
     );
   });
 
   it('caps 404 retries within the overall timeout budget and treats a final miss as null without deleting', async () => {
-    vi.useFakeTimers();
     const fetch404 = vi.fn<typeof fetch>(async () => new Response(null, { status: 404 }));
 
-    const promise = readPasskeyReadyHint({ secret, relay: hintRelay, fetchImpl: fetch404 });
-    await vi.advanceTimersByTimeAsync(PASSKEY_HINT_READ_TIMEOUT_MS);
+    const result = await readPasskeyReadyHint({
+      secret,
+      relay: hintRelay,
+      timeoutMs: 300,
+      retryDelayMs: 15,
+      fetchImpl: fetch404,
+    });
 
-    await expect(promise).resolves.toBeNull();
+    expect(result).toBeNull();
     expect(fetch404.mock.calls.length).toBeGreaterThan(1);
     expect(fetch404.mock.calls.length).toBeLessThanOrEqual(8);
     expect(fetch404.mock.calls.every(([, init]) => init?.method === 'GET')).toBe(true);
   });
 
   it('stops retrying immediately when the caller signal aborts during 404 backoff', async () => {
-    vi.useFakeTimers();
     const caller = new AbortController();
-    const fetch404 = vi.fn<typeof fetch>(async () => new Response(null, { status: 404 }));
+    let resolveFirstFetch!: () => void;
+    const firstFetchCalled = new Promise<void>((resolve) => {
+      resolveFirstFetch = resolve;
+    });
+    const fetch404 = vi.fn<typeof fetch>(async () => {
+      resolveFirstFetch();
+      return new Response(null, { status: 404 });
+    });
 
-    const promise = readPasskeyReadyHint({ secret, relay: hintRelay, signal: caller.signal, fetchImpl: fetch404 });
-    await vi.advanceTimersByTimeAsync(50);
+    const promise = readPasskeyReadyHint({
+      secret,
+      relay: hintRelay,
+      timeoutMs: 2_000,
+      retryDelayMs: 500,
+      signal: caller.signal,
+      fetchImpl: fetch404,
+    });
+    await firstFetchCalled;
+    // Allow readPasskeyReadyHint to enter waitForRetry before aborting.
+    await new Promise((resolve) => setTimeout(resolve, 10));
     caller.abort();
+
     await expect(promise).resolves.toBeNull();
     expect(fetch404).toHaveBeenCalledTimes(1);
   });
 
   it('aborts on timeout and returns null without throwing', async () => {
-    vi.useFakeTimers();
     let passedSignal: AbortSignal | undefined;
     const fetchImpl = vi.fn<typeof fetch>(
       (_url, init) =>
@@ -342,9 +369,7 @@ describe('readPasskeyReadyHint', () => {
         }),
     );
 
-    const promise = readPasskeyReadyHint({ secret, relay: hintRelay, fetchImpl });
-    await vi.advanceTimersByTimeAsync(PASSKEY_HINT_READ_TIMEOUT_MS);
-    await expect(promise).resolves.toBeNull();
+    await expect(readPasskeyReadyHint({ secret, relay: hintRelay, timeoutMs: 40, fetchImpl })).resolves.toBeNull();
     expect(passedSignal?.aborted).toBe(true);
   });
 });
@@ -392,7 +417,6 @@ describe('probePasskeyReadyHint', () => {
   });
 
   it('sets localStorage state to ready when Ring posts the hint after an initial 404', async () => {
-    vi.useFakeTimers();
     let getCount = 0;
     const fetchImpl = vi.fn<typeof fetch>(async (_url, init) => {
       if (init?.method === 'DELETE') return new Response(null, { status: 200 });
@@ -400,10 +424,15 @@ describe('probePasskeyReadyHint', () => {
       return getCount === 1 ? new Response(null, { status: 404 }) : new Response(readyBody.slice(), { status: 200 });
     });
 
-    const promise = probePasskeyReadyHint({ authorizationUrl: validSignInUrl, relay: hintRelay, fetchImpl });
-    await vi.advanceTimersByTimeAsync(PASSKEY_HINT_RETRY_DELAY_MS);
+    const result = await probePasskeyReadyHint({
+      authorizationUrl: validSignInUrl,
+      relay: hintRelay,
+      timeoutMs: 1_000,
+      retryDelayMs: 10,
+      fetchImpl,
+    });
 
-    await expect(promise).resolves.toBe(true);
+    expect(result).toBe(true);
     expect(getCount).toBe(2);
     expect(window.localStorage.getItem(PASSKEY_STATE_STORAGE_KEY)).toBe('ready');
   });
