@@ -497,13 +497,25 @@ export const NETWORK_RUNTIME_DEFAULTS = {
 } satisfies NetworkRuntimeConfig;
 
 /**
+ * A URL whose blank value means unset, so the staging fallback applies. Running local-only in dev
+ * (`PUBKY_RUNTIME_INDEXER_SOURCES=local`) often sets `PUBKY_RUNTIME_NEXUS_URL=` empty, which would
+ * otherwise fail URL validation even though nothing reads it.
+ */
+const blankAsUnsetUrl = (fallback: string) =>
+  z
+    .string()
+    .optional()
+    .transform((val) => (val === undefined || val.trim() === '' ? undefined : val))
+    .pipe(urlValue.default(fallback));
+
+/**
  * Env-input schema WITH staging defaults layered. Used only by the lenient dev/test parse of
  * `PUBKY_RUNTIME_*` (never for the strict deployed/required-mode parse).
  */
 export const runtimeEnvInputSchemaWithDefaults = z
   .object({
-    nexusUrl: urlValue.default(NETWORK_RUNTIME_DEFAULTS.nexusUrl),
-    cdnUrl: urlValue.default(NETWORK_RUNTIME_DEFAULTS.cdnUrl),
+    nexusUrl: blankAsUnsetUrl(NETWORK_RUNTIME_DEFAULTS.nexusUrl),
+    cdnUrl: blankAsUnsetUrl(NETWORK_RUNTIME_DEFAULTS.cdnUrl),
     homeserver: homeserverValue.default(NETWORK_RUNTIME_DEFAULTS.homeserver),
     homeserverUrl: urlValue.default(NETWORK_RUNTIME_DEFAULTS.homeserverUrl),
     homegateUrl: urlValue.default(NETWORK_RUNTIME_DEFAULTS.homegateUrl),
