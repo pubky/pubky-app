@@ -7,6 +7,7 @@ import { type FieldPath, type FieldValues, type Resolver, useForm, type UseFormP
 import type { z } from 'zod';
 import { es, id, pt, tr } from 'zod/locales';
 import english from '../../messages/en-US.json';
+import { useAsyncTranslations } from './useAsyncTranslations';
 
 const messageKeys = new Map(Object.entries(english.Validation).map(([key, message]) => [message, key]));
 const localeErrors = { es: es(), id: id(), tr: tr(), 'pt-PT': pt(), 'pt-BR': pt() };
@@ -40,12 +41,20 @@ export function useLocalizedFormResolver<Input extends FieldValues, Output>(
   };
 }
 
-function visibleErrorPaths(errors: object, prefix = ''): string[] {
+const MANUAL_ERROR_PREFIX = 'manual:';
+
+/** Keep the lookup result's catalog key with the error so it survives a language change. */
+export function useLocalizedManualError() {
+  const translate = useAsyncTranslations();
+  return (key: string) => ({ type: MANUAL_ERROR_PREFIX + key, message: translate(key) });
+}
+
+function visibleFieldErrors(errors: object, prefix = ''): { path: string; type: string }[] {
   return Object.entries(errors).flatMap(([field, error]) => {
     if (!error || typeof error !== 'object') return [];
     const path = prefix ? `${prefix}.${field}` : field;
-    if (typeof error.type === 'string') return [path];
-    return visibleErrorPaths(error, path);
+    if (typeof error.type === 'string') return [{ path, type: error.type }];
+    return visibleFieldErrors(error, path);
   });
 }
 
@@ -57,16 +66,25 @@ export function useLocalizedForm<Values extends FieldValues>(
   const resolver = useLocalizedFormResolver(schema);
   const form = useForm<Values>({ ...options, resolver });
   const { errors } = form.formState;
-  const { trigger } = form;
+  const { trigger, setError } = form;
+  const translate = useTranslations();
   const previousLocale = useRef(locale);
 
   useEffect(() => {
     if (previousLocale.current === locale) return;
     previousLocale.current = locale;
-    // RHF stores resolved messages. Refresh visible errors without revealing untouched fields.
-    const fields = visibleErrorPaths(errors) as FieldPath<Values>[];
-    if (fields.length) void trigger(fields);
-  }, [locale, errors, trigger]);
+    const schemaFields: FieldPath<Values>[] = [];
+    for (const { path, type } of visibleFieldErrors(errors)) {
+      const field = path as FieldPath<Values>;
+      if (type.startsWith(MANUAL_ERROR_PREFIX)) {
+        // A valid value can still fail a lookup. Revalidating it would clear this error.
+        setError(field, { type, message: translate(type.slice(MANUAL_ERROR_PREFIX.length)) });
+      } else if (type !== 'manual' && type !== 'server') {
+        schemaFields.push(field);
+      }
+    }
+    if (schemaFields.length) void trigger(schemaFields);
+  }, [locale, errors, trigger, setError, translate]);
 
   return form;
 }

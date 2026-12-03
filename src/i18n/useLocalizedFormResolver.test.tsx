@@ -50,6 +50,7 @@ it('updates only visible field errors and uses the current language for outstand
   const outstanding = result.current.translate;
   await act(async () => {
     await result.current.form.trigger('firstName');
+    result.current.form.setError('email', { type: 'server', message: 'E-123' });
   });
   expect(result.current.form.formState.errors.firstName?.message).toBe(english.Validation.firstNameIsRequired);
   locale = 'es';
@@ -57,6 +58,7 @@ it('updates only visible field errors and uses the current language for outstand
   await waitFor(() =>
     expect(result.current.form.formState.errors.firstName?.message).toBe(spanish.Validation.firstNameIsRequired),
   );
-  expect(Object.keys(result.current.form.formState.errors)).toEqual(['firstName']);
+  expect(result.current.form.formState.errors.email?.message).toBe('E-123');
+  expect(Object.keys(result.current.form.formState.errors).sort()).toEqual(['email', 'firstName']);
   expect(outstanding('firstNameIsRequired')).toBe(spanish.Validation.firstNameIsRequired);
 });

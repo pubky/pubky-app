@@ -6,7 +6,7 @@ import type { UseFormReturn } from 'react-hook-form';
 import { BookmarkController } from '@/controllers/bookmark/bookmark';
 import { PostController } from '@/controllers/post/post';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
-import { useLocalizedForm } from '@/i18n/useLocalizedFormResolver';
+import { useLocalizedForm, useLocalizedManualError } from '@/i18n/useLocalizedFormResolver';
 import { Logger } from '@/libs/logger/logger';
 import { isPostDeleted, readFromClipboard } from '@/libs/utils/utils';
 import { parseCompositeId } from '@/models/models.utils';
@@ -40,7 +40,7 @@ const MAX_POST_URL_LENGTH = 2048;
 
 export function useAddContentForm({ target, onSuccess }: UseAddContentFormOptions): UseAddContentFormResult {
   const ui = useTranslations('useAddContentForm');
-  const validation = useTranslations('Validation');
+  const manualError = useLocalizedManualError();
   const { waitForAuth } = useRequireAuth();
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const [isPending, setIsPending] = useState(false);
@@ -62,11 +62,8 @@ export function useAddContentForm({ target, onSuccess }: UseAddContentFormOption
     mode: 'onChange',
   });
 
-  const setFieldError = (message: string) => {
-    form.setError(ADD_CONTENT_FORM_FIELDS.POST_URL, {
-      type: 'manual',
-      message,
-    });
+  const setFieldError = (key: string) => {
+    form.setError(ADD_CONTENT_FORM_FIELDS.POST_URL, manualError(key));
   };
 
   const reset = () => {
@@ -80,7 +77,7 @@ export function useAddContentForm({ target, onSuccess }: UseAddContentFormOption
     try {
       if (value !== undefined) {
         if (value.length > MAX_POST_URL_LENGTH) {
-          setFieldError(validation('enterAValidPostUrl'));
+          setFieldError('Validation.enterAValidPostUrl');
           return false;
         }
 
@@ -95,12 +92,12 @@ export function useAddContentForm({ target, onSuccess }: UseAddContentFormOption
 
       const parsed = parsePostReference(form.getValues(ADD_CONTENT_FORM_FIELDS.POST_URL));
       if (!parsed) {
-        setFieldError(validation('enterAValidPostUrl'));
+        setFieldError('Validation.enterAValidPostUrl');
         return false;
       }
 
       if (!currentUserPubky) {
-        setFieldError(ui('addFailed'));
+        setFieldError('useAddContentForm.addFailed');
         return false;
       }
 
@@ -113,18 +110,18 @@ export function useAddContentForm({ target, onSuccess }: UseAddContentFormOption
         });
 
         if (!post || isPostDeleted(post)) {
-          setFieldError(ui('notFound'));
+          setFieldError('useAddContentForm.notFound');
           return false;
         }
 
         if (post.kind === 'collection') {
-          setFieldError(ui('collectionNested'));
+          setFieldError('useAddContentForm.collectionNested');
           return false;
         }
 
         const alreadyAdded = await isAlreadyAdded({ target, postId: parsed.compositeId });
         if (alreadyAdded) {
-          setFieldError(ui('alreadyAdded'));
+          setFieldError('useAddContentForm.alreadyAdded');
           return false;
         }
 
@@ -155,7 +152,7 @@ export function useAddContentForm({ target, onSuccess }: UseAddContentFormOption
           target,
           postId: parsed.compositeId,
         });
-        setFieldError(ui('addFailed'));
+        setFieldError('useAddContentForm.addFailed');
         return false;
       } finally {
         setIsPending(false);
