@@ -47,7 +47,9 @@ function getOwnLinks(card: Pick<TPinakesCard, 'uri' | 'refs'> & { aliases?: read
 /**
  * Whether a row is the same date as an event's card: one of the card's links (`uri`, `refs`,
  * `aliases`; a date page has a number and a token link), the card's group (a date page and the
- * feed's date of it are one group), or, for a feed's date, the same instance.
+ * feed's date of it are one group), or, for a feed's date, the same instance. Two feed's dates are
+ * never the same by a link: the dates of a calendar carry the calendar's, the dates of a repeating
+ * event the event's, so only the instance (or the group) says which date each is.
  */
 export function isSameEventDate(
   card: Pick<TPinakesCard, 'id' | 'uri' | 'refs' | 'start' | 'group' | 'occurrence'> & {
@@ -55,9 +57,9 @@ export function isSameEventDate(
   },
   row: Pick<TPinakesCard, 'id' | 'uri' | 'start' | 'group' | 'occurrence'>,
 ): boolean {
-  if (getOwnLinks(card).has(row.uri)) return true;
   if (card.group?.id && row.group?.id === card.group.id) return true;
-  return Boolean(card.occurrence && row.occurrence) && getResourceInstanceKey(card) === getResourceInstanceKey(row);
+  if (card.occurrence && row.occurrence) return getResourceInstanceKey(card) === getResourceInstanceKey(row);
+  return getOwnLinks(card).has(row.uri);
 }
 
 /**

@@ -19,6 +19,7 @@ import {
   groupEventsByDay,
   hasEventStarted,
   hasSameSummary,
+  isSameEventDate,
   mergeResourceInstances,
   splitFeedDates,
   toEventInstance,
@@ -117,6 +118,44 @@ describe('mergeResourceInstances', () => {
   });
 });
 
+describe('isSameEventDate', () => {
+  const [first] = HOLIDAYS;
+  /** One date of a weekly event: every date carries the series' link, as a calendar's dates carry the calendar's. */
+  const weekly = (recurrenceId: string, start: string): TPinakesCard => ({
+    ...first,
+    uri: 'https://cal.example/weekly',
+    start,
+    occurrence: { ...first.occurrence!, uid: 'weekly@example', recurrence_id: recurrenceId },
+  });
+
+  it('tells two dates of one feed apart though they share a link: the instance says which date', () => {
+    const nov17 = weekly('20261117T180000Z', '2026-11-17T18:00:00Z');
+    const nov24 = weekly('20261124T180000Z', '2026-11-24T18:00:00Z');
+
+    expect(isSameEventDate(nov17, nov24)).toBe(false);
+    expect(isSameEventDate(nov17, { ...nov17 })).toBe(true);
+    // A calendar's dates all carry the calendar's link
+    expect(new Set(HOLIDAYS.map((card) => card.uri)).size).toBe(1);
+    expect(isSameEventDate(HOLIDAYS[0], HOLIDAYS[1])).toBe(false);
+    expect(isSameEventDate(HOLIDAYS[0], { ...HOLIDAYS[0] })).toBe(true);
+  });
+
+  it('takes two feeds’ dates of one group as the same date', () => {
+    const [, dec9] = MEETUP_DATES;
+    const elsewhere = { ...dec9, id: 'f'.repeat(32), uri: 'https://cal.example/dec9' };
+
+    expect(isSameEventDate(dec9, elsewhere)).toBe(true);
+    expect(isSameEventDate(dec9, { ...elsewhere, group: null })).toBe(false);
+  });
+
+  it('matches a date page to the feed’s date of it by the page’s links', () => {
+    const [nov25, dec9] = MEETUP_DATES;
+
+    expect(isSameEventDate(MEETUP_DATE, { ...dec9, group: null })).toBe(true);
+    expect(isSameEventDate(MEETUP_DATE, nov25)).toBe(false);
+  });
+});
+
 describe('getEventFeed', () => {
   it('is the feed of the group’s member that is a feed’s date', () => {
     expect(getEventFeed(MEETUP_DATE, MEETUP_MEMBERS)).toEqual(FEED);
@@ -212,6 +251,19 @@ describe('splitFeedDates', () => {
     const [nov25] = MEETUP_DATES;
 
     expect(splitFeedDates(nov25, MEETUP_DATES).sameName.map((card) => card.start)).not.toContain(nov25.start);
+  });
+
+  it('leaves only this date out of a feed whose dates share one link (a calendar’s, a repeating event’s)', () => {
+    const [first, ...rest] = HOLIDAYS;
+    const weekly = (start: string): TPinakesCard => ({
+      ...first,
+      start,
+      occurrence: { ...first.occurrence!, uid: 'weekly@example', recurrence_id: start },
+    });
+    const dates = ['2026-11-17T18:00:00Z', '2026-11-24T18:00:00Z', '2026-12-01T18:00:00Z'].map(weekly);
+
+    expect(splitFeedDates(first, HOLIDAYS)).toEqual({ sameName: [], others: rest });
+    expect(splitFeedDates(dates[0], dates)).toEqual({ sameName: dates.slice(1), others: [] });
   });
 
   it('puts the feed’s events of another name apart, names compared trimmed and case-folded', () => {
