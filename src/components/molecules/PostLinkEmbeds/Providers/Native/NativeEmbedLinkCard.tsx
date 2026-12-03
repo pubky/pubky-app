@@ -4,11 +4,12 @@ import { type ReactNode, useState } from 'react';
 import { Container } from '@/atoms/Container/Container';
 import { getYouTubeThumbnailUrl } from '@/libs/image/resourceImage';
 import { extractYouTubeVideoId } from '@/libs/utils/videoUrl';
-import { PlayOnPill } from '@/molecules/ResourceCard/PlayOnPill';
 import { getLinkHost } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceLinkCard } from '@/molecules/ResourceCard/ResourceLinkCard';
 import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
+import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { getPlayerTarget } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
+import { ModeratedPlayOnPill } from '@/molecules/ResourcePlayer/ResourcePlayerControls';
 import type { EmbedResourceKind } from '../Provider.types';
 import { getLinkServiceName, getShowPostLabel } from './nativeEmbed.utils';
 
@@ -35,13 +36,16 @@ interface NativeEmbedLinkCardProps {
  * them a YouTube video's thumbnail from the image route, else the page's own preview image), with
  * Play on <site> (Show on <site> for a post) in its header. The press loads the platform's embed
  * inside the card, in the image's place, a video started by that press; the same pill closes it,
- * back to the card. Nothing is asked from the platform before the press.
+ * back to the card. Nothing is asked from the platform before the press. The pill is held by the
+ * resource's moderation (`ModeratedPlayOnPill`, the scope above): its place while the tags are read, and
+ * for a moderated link the reveal alone, so a press never opens a held slot.
  */
 export function NativeEmbedLinkCard({ link, kind, renderEmbed, actions, open, onOpen }: NativeEmbedLinkCardProps) {
   const [ownOpen, setIsOpen] = useState(false);
   const isOpen = open ?? ownOpen;
   // On the post card's surface (a collection's item, a quoted post) the pill is the post's own.
   const surface = useResourceSurface() === 'card' ? 'default' : undefined;
+  const moderation = useResourceMediaModeration();
   const isVideo = kind === 'video';
   // No card, so no site from Pinakes: a link one of the app's players plays is named by that player
   // (as its row in Players), any other by its host, else as written.
@@ -61,7 +65,8 @@ export function NativeEmbedLinkCard({ link, kind, renderEmbed, actions, open, on
       typeLabel={isVideo ? 'Video' : 'Post'}
       images={images}
       headerControl={
-        <PlayOnPill
+        <ModeratedPlayOnPill
+          moderation={moderation}
           uri={link}
           isOpen={isOpen}
           label={getShowPostLabel(siteName, isOpen, isVideo)}

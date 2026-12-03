@@ -1,6 +1,10 @@
 import { ModerationApplication } from '@/application/moderation/moderation';
 import type { EnrichedPostDetails, EnrichedUserDetails } from '@/application/moderation/moderation.types';
-import type { ModerationType } from '@/models/moderation/moderation.schema';
+import type {
+  ModerationModelSchema,
+  ModerationResourceScope,
+  ModerationType,
+} from '@/models/moderation/moderation.schema';
 import type { PostDetailsModelSchema } from '@/models/post/details/postDetails.schema';
 import type { UserDetailsModelSchema } from '@/models/user/details/userDetails.schema';
 import { useSettingsStore } from '@/stores/settings/settings.store';
@@ -13,10 +17,43 @@ export class ModerationController {
   }
 
   /**
-   * Un-blur a moderated item (post or profile).
+   * Un-blur a moderated item (post, profile or resource).
    */
   static async unBlur(id: string): Promise<void> {
     return ModerationApplication.setUnBlur(id);
+  }
+
+  /**
+   * Record whether a resource's tags, as one read just gave them, carry the moderator's tag: a record is
+   * written (blurred) when they do and there is none, an earlier reveal kept; removed when they no longer
+   * do and the read covers the one that found the tag (`LocalModerationService.syncResource`).
+   *
+   * @param uri - The resource URI its tags were read on, the record's id
+   * @param isModerated - `detectModerationFromTags` of those tags
+   * @param scope - What the read covered (`toModerationResourceScope`)
+   */
+  static async syncResource(uri: string, isModerated: boolean, scope: ModerationResourceScope): Promise<void> {
+    return ModerationApplication.syncResource(uri, isModerated, scope);
+  }
+
+  /**
+   * A resource's moderation record as stored, or `null`; local only. The viewer's "blur censored"
+   * setting is the caller's to apply (`useResourceModeration`).
+   *
+   * @param uri - The resource URI its tags are read on, the record's id
+   */
+  static async getResourceRecord(uri: string): Promise<Pick<ModerationModelSchema, 'is_blurred' | 'scope'> | null> {
+    return ModerationApplication.getResourceRecord(uri);
+  }
+
+  /**
+   * Reveal a moderated resource: its record keeps `is_blurred: false`, written when there is none yet,
+   * so a tap before the record's first write stays revealed.
+   *
+   * @param uri - The resource URI its tags are read on, the record's id
+   */
+  static async revealResource(uri: string): Promise<void> {
+    return ModerationApplication.revealResource(uri);
   }
 
   static async enrichPosts(posts: PostDetailsModelSchema[]): Promise<EnrichedPostDetails[]> {

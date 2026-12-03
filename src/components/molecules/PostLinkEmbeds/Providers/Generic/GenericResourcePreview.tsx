@@ -81,6 +81,10 @@ export interface GenericResourcePreviewProps {
  * shows its card at once, and still has its own re-reads if Pinakes had not read it yet. While that
  * read is in flight, the composer's preview and the published post's show the skeleton (at most
  * `PINAKES_SLOW_READ_MS`). Outside the composer the box grows smoothly to the card (`AnimatedHeight`).
+ *
+ * A resource the moderator tagged shows its media blurred until a tap, with no player loaded; while its
+ * tags are read, nothing of its media (`ResourcePreview`: `useResourceLinkModeration` on the footer's link
+ * and spellings, the footer's one read, `ResourceModerationProvider`, `useCardPlayer`'s `held`).
  */
 export function GenericResourcePreview(props: GenericResourcePreviewProps) {
   const { ref, isVisible } = useViewportObserver({ rootMargin: '0px' });

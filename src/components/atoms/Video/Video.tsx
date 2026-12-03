@@ -88,6 +88,8 @@ export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
           (video.error?.code === 2 || video.error?.code === 4) &&
           retryCount.current < INITIAL_LOAD_RETRY_DELAYS_MS.length
         ) {
+          // Not a failure yet: the elements around (a card falling back to a file tile) hear only the last.
+          event.stopPropagation();
           setRetrySource(src);
           return;
         }

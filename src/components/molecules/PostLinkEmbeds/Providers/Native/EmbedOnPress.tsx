@@ -5,9 +5,12 @@ import dynamic from 'next/dynamic';
 import { Container } from '@/atoms/Container/Container';
 import { isPinakesConfigured, PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
+import { useResourceLinkModeration } from '@/hooks/useResourceModeration/useResourceLinkModeration';
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
 import { getPlatformPlayer } from '@/molecules/PostLinkEmbeds/PostLinkEmbeds.utils';
+import { getResourceTarget } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import { ResourceModerationProvider } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { AnimatedHeight } from '@/molecules/ResourcePlayer/AnimatedHeight';
 import { isPlayerRemoved } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
 import { useSettingsStore } from '@/stores/settings/settings.store';
@@ -44,7 +47,8 @@ export interface EmbedOnPressProps {
  * by the app until a press loads it in place, or the post's embed loading inside the card on a
  * press. Without one (Pinakes unset, no card, a failed or slow read): the link's own preview as a
  * card (`NativeEmbedLinkCard`), the platform's embed loading inside it on its Play. Nothing loads
- * from the platform before the press.
+ * from the platform before the press. A link the moderator tagged shows its media blurred until a tap,
+ * no player loaded before (`useResourceLinkModeration`, `ResourceModerationProvider`).
  */
 export function EmbedOnPress(props: EmbedOnPressProps) {
   // The default margin: the box counts as near 200px before it scrolls in.
@@ -52,7 +56,7 @@ export function EmbedOnPress(props: EmbedOnPressProps) {
   const [wasNear, setWasNear] = useState(false);
   if (isVisible && !wasNear) setWasNear(true);
   // The composer reads its preview at once and once (no re-reads, `EmbedOnPressChoice`); elsewhere the read
-  // waits for the box.
+  // waits for the box. The link's tags are read once it is on screen, in the composer as anywhere.
   const choice =
     props.isComposing || wasNear ? <EmbedOnPressChoice {...props} isOnScreen={isVisible} /> : <ResourceCardSkeleton />;
   return (
@@ -81,9 +85,23 @@ function EmbedOnPressChoice({ isOnScreen, ...props }: EmbedOnPressProps & { isOn
   const [openedWithoutCard, setOpenedWithoutCard] = useState(false);
   // Closed for good by the removal: put back in Players, the platform's embed waits for a new press.
   if (platformRemoved && openedWithoutCard) setOpenedWithoutCard(false);
+  // Its media waits for the link's tags (`getResourceTarget`'s link, as a resource's footer reads them),
+  // read once on screen (the composer's preview too: its press waits for them) and once the card is read,
+  // so the card's spellings join the one read (a slow read does not hold them back: the link's own card
+  // shows then). Without Pinakes nothing is read for it: the link's card and its Play show at once.
+  const target = getResourceTarget(card, props.link);
+  const moderation = useResourceLinkModeration(isPinakesConfigured() ? target.uri : null, {
+    spellings: target.spellings,
+    isOnScreen: isOnScreen && (!isReading || isSlow),
+  });
   if (isReading && !isSlow) return <ResourceCardSkeleton />;
-  if (!card || openedWithoutCard) {
-    return <NativeEmbedLinkCard {...props} onOpen={setOpenedWithoutCard} />;
-  }
-  return <EmbedOnPressCard {...props} card={card} platformRemoved={platformRemoved} />;
+  return (
+    <ResourceModerationProvider value={moderation}>
+      {!card || openedWithoutCard ? (
+        <NativeEmbedLinkCard {...props} onOpen={setOpenedWithoutCard} />
+      ) : (
+        <EmbedOnPressCard {...props} card={card} platformRemoved={platformRemoved} />
+      )}
+    </ResourceModerationProvider>
+  );
 }

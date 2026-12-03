@@ -1,7 +1,9 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
+import { useResourceLinkModeration } from '@/hooks/useResourceModeration/useResourceLinkModeration';
 import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { ResourceAlsoOn } from '@/molecules/ResourceCard/ResourceAlsoOn';
 import { getMenuAlsoOn } from '@/molecules/ResourceCard/ResourceAlsoOn.utils';
@@ -17,6 +19,7 @@ import { ResourceEmbedFrame } from '@/molecules/ResourceCard/ResourceEmbedFrame'
 import { ResourceLinkCard } from '@/molecules/ResourceCard/ResourceLinkCard';
 import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import { ResourceModerationProvider } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { useCardPlayer } from '@/molecules/ResourcePlayer/useCardPlayer';
 import { ResourceActions } from '@/organisms/ResourceActions/ResourceActions';
 import { PinakesStatus, type TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
@@ -64,28 +67,34 @@ export function ResourcePreview({
   // waits for too), the skeleton holds the place as for the first read, as a native embed's does.
   const isReading = isLoading || Boolean(isResolving);
   const isSlow = useSlowRead(url, isReading, PINAKES_SLOW_READ_MS);
+  // A slow read gives way to the link's own preview; the card takes its place in the same box once read.
+  const shownCard = card && !hasNothingToShow(card) ? card : null;
+  // The footer acts on the link `getResourceTarget` picks (the link as written, folded), card or not;
+  // the card's link and its other spellings read along.
+  const target = getResourceTarget(shownCard, url);
+  // Its media waits for the same tags (`isOnScreen`, as the footer reads them), read once the card is read,
+  // so the card's spellings join the one read and no second wait follows (a slow read does not hold
+  // them back: the link's own preview shows then).
+  const moderation = useResourceLinkModeration(target.uri, {
+    spellings: target.spellings,
+    isOnScreen: isOnScreen && (!isReading || isSlow),
+  });
   // Embed or card, with the switch; in a post being written a player previews (`preview`).
-  const { embed, switcher, player, renderPostEmbed } = useCardPlayer(
-    card && !hasNothingToShow(card) ? card : null,
-    url,
-    actionSurface,
-    {
-      preview: isPreview,
-    },
+  const { embed, switcher, player, renderPostEmbed } = useCardPlayer(shownCard, url, actionSurface, {
+    preview: isPreview,
+    held: moderation.status !== 'clear',
+  });
+  const moderated = (node: ReactNode) => (
+    <ResourceModerationProvider value={moderation}>{node}</ResourceModerationProvider>
   );
 
   if (isReading && !isSlow) return <ResourceCardSkeleton withActions />;
 
-  // A slow read gives way to the link's own preview; the card takes its place in the same box once read.
-  const shownCard = card && !hasNothingToShow(card) ? card : null;
   // The ⋯ menu copies what the card links.
   const linkUrl = shownCard ? getResourceLinks(shownCard, url).linkUrl : getHttpUrl(url);
   // A card on other services too lists them in its ⋯ menu ("Also on"): one row per service, never
   // the card's own (`pickAlsoOn`).
   const alsoOn = shownCard ? getMenuAlsoOn(shownCard, url) : null;
-  // The footer acts on the link `getResourceTarget` picks (the link as written, folded), card or not;
-  // the card's link and its other spellings read along.
-  const target = getResourceTarget(shownCard, url);
   const actions = (
     <ResourceActions
       uri={target.uri}
@@ -104,17 +113,17 @@ export function ResourcePreview({
       }
     />
   );
-  if (!shownCard) return <ResourceLinkCard url={url} actions={actions} />;
+  if (!shownCard) return moderated(<ResourceLinkCard url={url} actions={actions} />);
   // A service's player: in the resource frame, the switch in its header.
   if (embed) {
-    return (
+    return moderated(
       <ResourceEmbedFrame url={url} card={shownCard} actions={actions} headerControl={switcher}>
         {embed}
-      </ResourceEmbedFrame>
+      </ResourceEmbedFrame>,
     );
   }
   // The card, the switch in its header; a post it cannot show from its data, its press inside it.
-  return (
+  return moderated(
     <ResourceCard
       card={shownCard}
       href={url}
@@ -125,6 +134,6 @@ export function ResourcePreview({
       // A social post shows as a post, from its card's data; its own frame where its video cannot play here.
       asPost
       renderPostEmbed={renderPostEmbed}
-    />
+    />,
   );
 }

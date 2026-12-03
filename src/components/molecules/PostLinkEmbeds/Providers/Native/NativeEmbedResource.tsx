@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
+import { useResourceLinkModeration } from '@/hooks/useResourceModeration/useResourceLinkModeration';
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
 import { getPlatformPlayer } from '@/molecules/PostLinkEmbeds/PostLinkEmbeds.utils';
 import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
@@ -19,6 +20,7 @@ import { ResourceEmbedFrame } from '@/molecules/ResourceCard/ResourceEmbedFrame'
 import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { usePostPreviewImage } from '@/molecules/ResourceCard/usePostPreviewImage';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import { ResourceModerationProvider } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { AnimatedHeight } from '@/molecules/ResourcePlayer/AnimatedHeight';
 import { getCategoryPlayers } from '@/molecules/ResourcePlayer/playerCategories';
 import {
@@ -94,6 +96,10 @@ function useIsLaidOut(box: React.RefObject<HTMLElement | null>): boolean {
  * A video's own embed is unloaded while the box is hidden (a feed kept behind an open post) and
  * loaded again once shown, as `PlayerHost` does with the card player's frames: no live frame stays
  * behind. An X post has no frame of its own and stays.
+ *
+ * A resource the moderator tagged (`useResourceLinkModeration`, the footer's read) shows its media
+ * blurred until a tap, and nothing of it, no player either, loads before (`ResourceModerationProvider`,
+ * `useCardPlayer`'s `held`).
  */
 export function NativeEmbedResource(props: NativeEmbedResourceProps) {
   // The default margin: the box counts as near 200px before it scrolls in.
@@ -187,12 +193,26 @@ function NativeEmbedChoice({
   const actionSurface = useResourceSurface() === 'card' ? 'default' : undefined;
   // An X post shows its video by its link preview's still (`hasPostVideo`): read as the card reads it.
   const postPreview = usePostPreviewImage(card, kind === 'post' && showsCard);
+  // The link to act on (`getResourceTarget`: the link as written, folded), card or not; the card's link
+  // and its other spellings read along. Its media waits for its tags, read as the footer reads them.
+  const target = getResourceTarget(pinakesCard, url);
+  // Read once on screen and once the card is read, so the card's spellings join the one read; a slow
+  // read does not hold them back: the link's own card shows then, and its media waits for its tags alone.
+  const moderation = useResourceLinkModeration(target.uri, {
+    spellings: target.spellings,
+    isOnScreen: isOnScreen && (!isReading || isSlow),
+  });
+  const held = moderation.status !== 'clear';
   // Our card for a video the card player cannot play from its own link, or for a post X cannot show:
   // a generic card, its other services (Also on) in the switch.
   const player = useCardPlayer(showsPlayer || (showsCard && (isVideo || failed)) ? card : null, url, actionSurface, {
     preview: isPreview,
     previewImage: postPreview.image,
+    held,
   });
+  const moderated = (node: ReactNode) => (
+    <ResourceModerationProvider value={moderation}>{node}</ResourceModerationProvider>
+  );
   // A video's own embed (a plain frame, not hosted by `PlayerHost`) only while the box is laid out.
   const loadsEmbed = kind !== 'video' || isLaidOut;
 
@@ -213,6 +233,7 @@ function NativeEmbedChoice({
     },
     canOpen: !hasCardPlayer && !player.isCard,
     surface: actionSurface,
+    moderation,
     renderEmbed: ({ onError }) => loadsEmbed && renderEmbed({ onError, autoplay: true }),
   });
 
@@ -225,9 +246,6 @@ function NativeEmbedChoice({
     setOpenedWithoutCard(false);
   };
 
-  // The link to act on (`getResourceTarget`: the link as written, folded), card or not; the card's link
-  // and its other spellings read along.
-  const target = getResourceTarget(pinakesCard, url);
   const actions = (
     <ResourceActions
       uri={target.uri}
@@ -249,17 +267,17 @@ function NativeEmbedChoice({
 
   // A drawn player is always a card's (`useCardPlayer` draws none without one).
   if (player.embed && card) {
-    return (
+    return moderated(
       <ResourceEmbedFrame url={url} card={card} actions={actions} headerControl={player.switcher}>
         {player.embed}
-      </ResourceEmbedFrame>
+      </ResourceEmbedFrame>,
     );
   }
 
   // No card to show: the link's own preview as a card, the platform's Play in its header, the embed
   // loading inside it on the press.
   if (inLinkCard || card === null) {
-    return (
+    return moderated(
       <NativeEmbedLinkCard
         link={url}
         kind={kind}
@@ -267,13 +285,13 @@ function NativeEmbedChoice({
         open={openedWithoutCard}
         onOpen={setOpenedWithoutCard}
         renderEmbed={() => loadsEmbed && renderEmbed({ onError: onEmbedError, autoplay: true })}
-      />
+      />,
     );
   }
 
   // Our card (also something to play shown as its card: its switch's Card, or Card (no player) above
   // its service in Players), the switch in its header; the post's embed from its press loads inside it.
-  return (
+  return moderated(
     <ResourceCard
       card={card}
       href={url}
@@ -284,6 +302,6 @@ function NativeEmbedChoice({
       asPost
       // None once it failed (X cannot show the post): the look falls back to its link out.
       renderPostEmbed={() => (loadsEmbed && !failed ? renderEmbed({ onError: onEmbedError, autoplay: true }) : null)}
-    />
+    />,
   );
 }

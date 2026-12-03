@@ -7,6 +7,8 @@ import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
 import { cn } from '@/libs/utils/utils';
 import { getShowPostLabel } from '@/molecules/PostLinkEmbeds/Providers/Native/nativeEmbed.utils';
+import { ResourceMediaBlurred, useResourceMediaReveal } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
+import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { FACADE_BUTTON_CLASS, FACADE_ROW_CLASS, FacadeGlyph, FacadeMark } from './ResourcePlayerFacade';
 
 /** What a focusable control in a card looks like, for the focus to land on. */
@@ -36,7 +38,8 @@ export interface ResourcePostPressProps {
  * only the press belongs. Nothing loads from the site before the press. The press shows the site's post
  * (`children`) in its place, inside the card, at the card's full width with Close above it; Close shows
  * the card as it was. The focus follows: to Close after the press, back to the press after Close; when
- * the post closes otherwise (it could not be shown) with the focus in it, to the press, else to the card.
+ * the post closes otherwise (it could not be shown) with the focus in it, to the press, else to the card. A
+ * moderated resource (`useResourceMediaModeration`) has no press until its blurred place is tapped.
  */
 export function ResourcePostPress({
   link,
@@ -77,6 +80,8 @@ export function ResourcePostPress({
       target?.focus({ preventScroll: true });
     };
   }, []);
+  // Revealed from its blurred place, the focus moves to the press.
+  const moderation = useResourceMediaReveal(useResourceMediaModeration(), pressRef);
   const toggle = (next: boolean) => {
     moveFocus.current = true;
     onOpenChange(next);
@@ -110,6 +115,22 @@ export function ResourcePostPress({
         <Container overrideDefaults className="w-full min-w-0">
           {children}
         </Container>
+      </Container>
+    );
+  }
+
+  if (moderation.status !== 'clear') {
+    return (
+      <Container overrideDefaults className="relative min-w-0">
+        {/* The press row's own height (its padding around the Play glyph), the blurred place over it. */}
+        <span aria-hidden="true" className={cn('invisible flex', FACADE_ROW_CLASS)}>
+          <FacadeGlyph />
+        </span>
+        <ResourceMediaBlurred
+          status={moderation.status}
+          onReveal={moderation.reveal}
+          className="absolute inset-0 rounded-lg"
+        />
       </Container>
     );
   }

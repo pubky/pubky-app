@@ -12,6 +12,7 @@ import { cn } from '@/libs/utils/utils';
 import { GenericPreview } from '@/molecules/PostLinkEmbeds/Providers/Generic/GenericPreview';
 import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import { ResourceMediaGate } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { getDisplayLink, getHttpUrl, getLinkHost } from './ResourceCard.utils';
 import { CARD_MUTED_TEXT, ResourceCardFrame, ResourceCardHeader } from './ResourceCardFrame';
 import { ResourceCardMedia } from './ResourceCardMedia';
@@ -49,6 +50,10 @@ interface ResourceLinkCardProps {
    * under the title, in the image's place, its own controls (never a click-through).
    */
   player?: ReactNode;
+  /** The player is an audio's bar, not a frame: a moderated one's blurred place is the bar's height. */
+  isAudioPlayer?: boolean;
+  /** A tap on a moderated player's blurred place, before the reveal clears it: the press of what it holds. */
+  onRevealPlayer?: () => void;
   /**
    * Images from the app's image route to show under the title at a post's media size, tried in order
    * (the next once one fails to load), then the preview's own image: a video's still. Without them
@@ -83,6 +88,8 @@ export function ResourceLinkCard({
   keepFrame = false,
   headerControl,
   player,
+  isAudioPlayer = false,
+  onRevealPlayer,
   images,
 }: ResourceLinkCardProps) {
   const linkUrl = getHttpUrl(url);
@@ -135,18 +142,24 @@ export function ResourceLinkCard({
         />
         <Container overrideDefaults className="flex min-w-0 gap-4">
           {showImage && (
-            <Image
-              src={imageUrl}
-              alt=""
-              width={isLarge ? 160 : 96}
-              height={isLarge ? 160 : 96}
-              data-testid="resource-link-card-image"
-              onError={() => (retried === routeImage ? setFailedImage(routeImage) : setRetried(routeImage))}
-              className={cn(
-                'shrink-0 rounded-md object-cover object-center',
-                isLarge ? 'size-24 sm:size-40' : 'size-20 sm:size-24',
-              )}
-            />
+            // A moderated link's image waits for a tap, blurred in its place (`ResourceModerationProvider`).
+            <ResourceMediaGate
+              compact
+              className={cn('shrink-0', isLarge ? 'size-24 sm:size-40' : 'size-20 sm:size-24')}
+            >
+              <Image
+                src={imageUrl}
+                alt=""
+                width={isLarge ? 160 : 96}
+                height={isLarge ? 160 : 96}
+                data-testid="resource-link-card-image"
+                onError={() => (retried === routeImage ? setFailedImage(routeImage) : setRetried(routeImage))}
+                className={cn(
+                  'shrink-0 rounded-md object-cover object-center',
+                  isLarge ? 'size-24 sm:size-40' : 'size-20 sm:size-24',
+                )}
+              />
+            </ResourceMediaGate>
           )}
           {/* Like a card's title: the page's heading on the large card, else a link to the resource's
               page (in a new tab where links may not navigate). */}
@@ -191,7 +204,14 @@ export function ResourceLinkCard({
             data-testid="resource-link-card-player"
             className="min-w-0 cursor-auto"
           >
-            {player}
+            {/* A moderated link's player loads only once its blurred place is tapped. */}
+            <ResourceMediaGate
+              compact={isAudioPlayer}
+              className={isAudioPlayer ? 'h-14 w-full' : 'aspect-video w-full'}
+              onReveal={onRevealPlayer}
+            >
+              {player}
+            </ResourceMediaGate>
           </Container>
         ) : (
           mediaImage && (

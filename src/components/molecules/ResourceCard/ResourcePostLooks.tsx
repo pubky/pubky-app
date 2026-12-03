@@ -30,6 +30,8 @@ import {
   REMAINING_OVERLAY_CLASS,
 } from '@/molecules/PostAttachmentsImagesAndVideos/PostAttachmentsImagesAndVideos';
 import { getShowPostLabel } from '@/molecules/PostLinkEmbeds/Providers/Native/nativeEmbed.utils';
+import { ResourceMediaBlurred, useResourceMediaReveal } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
+import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { PostContentWarning } from './PostContentWarning';
 import { type TResourcePost } from './ResourcePost';
 import {
@@ -125,10 +127,13 @@ function PostText({
  * draws one so), else their initial in its fallback. The picture is a plain lazy `<img>`, not `AvatarImage`:
  * that one reads the file as soon as it mounts, off screen too, and shows the initial until it has it, while
  * these pictures come through the image route's budget of reads and are asked for only near the screen.
+ * The initial shows also while the post is moderated and not revealed (`useResourceMediaModeration`), so
+ * nothing of it is asked for.
  */
 function PostAvatar({ post, className }: { post: TResourcePost; className: string }) {
   const [failed, setFailed] = useState<string | null>(null);
-  const picture = post.avatar && failed !== post.avatar ? post.avatar : null;
+  const isHeld = useResourceMediaModeration().status !== 'clear';
+  const picture = post.avatar && failed !== post.avatar && !isHeld ? post.avatar : null;
   return (
     <Avatar
       aria-hidden={picture ? undefined : true}
@@ -205,15 +210,35 @@ interface PostMediaProps {
  * network's play glyph, and the press plays it in the app's player in the media's place
  * (`PostVideoPlayer`); with other media behind the player, Close above it shows them again, as the
  * press of a post's frame closes (`ResourcePostPress`). Nothing is asked from the network before that
- * press: the stills are the app's image route.
+ * press: the stills are the app's image route. A moderated resource's media
+ * (`useResourceMediaModeration`) waits for a tap, blurred, before anything else: in the media's own shape where it is
+ * known (several in their 16:9 grid, one by its dimensions), else 16:9. While its tags are read the same known shape
+ * is held, and none where it is not (a photo of unknown size draws in its own).
  */
 function PostMedia({ post, network, className, renderPostEmbed, siteName }: PostMediaProps) {
   const [playing, setPlaying] = useState<TResourcePostMedia | null>(null);
   // The video Close just closed: its still takes the focus back as the grid shows again.
   const [closed, setClosed] = useState<TResourcePostMedia | null>(null);
   const [revealed, setRevealed] = useState(!post.sensitive);
+  const moderation = useResourceMediaReveal(useResourceMediaModeration());
   const shown = getShownPostMedia(network, post.media);
   if (shown.length === 0) return null;
+  const single = shown.length === 1 ? getSingleAspect(shown[0], network) : null;
+  if (moderation.status !== 'clear') {
+    // The grid's own shape: 16:9 for several, one by its dimensions (`getSingleAspect`).
+    const aspect = shown.length > 1 ? 16 / 9 : single;
+    if (moderation.status === 'pending' && !aspect) return null;
+    return (
+      <Container overrideDefaults data-resource-controls className={cn('w-full overflow-hidden', className)}>
+        <ResourceMediaBlurred
+          status={moderation.status}
+          onReveal={moderation.reveal}
+          style={{ aspectRatio: String(aspect ?? 16 / 9) }}
+          className="w-full rounded-none"
+        />
+      </Container>
+    );
+  }
   // Media marked sensitive waits for a press, none of it asked for before (as the networks hide it).
   if (!revealed) {
     return (
@@ -268,7 +293,6 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
   }
   const alt = (media: TResourcePostMedia) =>
     media.alt ?? `Image of the post by ${post.authorName ?? post.handle ?? siteName}`;
-  const single = shown.length === 1 ? getSingleAspect(shown[0], network) : null;
   const tile = (media: TResourcePostMedia, index: number, openPreview: TOpenPreview) => {
     const isVideo = media.kind !== 'photo';
     const image = media.src ? (
@@ -376,11 +400,12 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
   const grid = (openPreview: TOpenPreview) => (
     <Container
       overrideDefaults
+      {...moderation.mediaProps}
       data-resource-controls
       data-testid="resource-card-post-media"
       data-count={shown.length}
       className={cn(
-        'grid w-full overflow-hidden',
+        'grid w-full overflow-hidden outline-none',
         GAPS[network],
         shown.length > 1 && 'aspect-video grid-cols-2',
         shown.length > 2 && 'grid-rows-2',
