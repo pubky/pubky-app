@@ -37,13 +37,17 @@ const mocks = vi.hoisted(() => ({
 
 // Moderation has its own tests (`useResourceModeration`, `*.moderation.test.tsx`): here every resource is clear,
 // unless a test says it is moderated; the link it was asked for is kept.
-const moderation = vi.hoisted(() => ({ status: 'clear' as 'clear' | 'blurred', asked: [] as (string | null)[] }));
+const moderation = vi.hoisted(() => ({
+  status: 'clear' as 'clear' | 'blurred',
+  asked: [] as (string | null)[],
+  reveal: vi.fn(),
+}));
 // The code splits (`next/dynamic`) are loaded before the first test: the assertions read what a split shows.
 vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).nextDynamicMock);
 vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
   useResourceLinkModeration: (uri: string | null) => {
     moderation.asked.push(uri);
-    return { status: moderation.status, reveal: () => {} };
+    return { status: moderation.status, reveal: moderation.reveal };
   },
 }));
 vi.mock('@/hooks/useEventFeed/useEventFeed', () => ({
@@ -787,6 +791,7 @@ describe('ResourceDetails', () => {
     afterEach(() => {
       moderation.status = 'clear';
       moderation.asked = [];
+      moderation.reveal.mockClear();
     });
 
     it('heads the page with its media blurred, title and footer staying, on the footer’s link', () => {
@@ -809,6 +814,26 @@ describe('ResourceDetails', () => {
       expect(screen.queryByTestId('player-facade')).not.toBeInTheDocument();
       expect(document.querySelectorAll('iframe, video')).toHaveLength(0);
       expect(screen.getByTestId('resource-media-blurred')).toBeInTheDocument();
+    });
+
+    it('holds an X video post’s Play on pill: it only reveals, nothing read from X and no embed opened', () => {
+      moderation.status = 'blurred';
+      xPostRead.prefetched = [];
+      mockGroup.mockReturnValue(settled(null));
+      read = settled(xVideoPost(X_POST_WITH_ALSO_ON));
+      renderDetails(X_URL);
+
+      const actions = within(screen.getByTestId('resource-actions'));
+      expect(actions.queryByTestId('show-embed')).toBeNull();
+      const pill = actions.getByRole('button', { name: 'Show moderated content' });
+      fireEvent.pointerDown(pill);
+      fireEvent.focus(pill);
+      fireEvent.click(pill);
+
+      expect(moderation.reveal).toHaveBeenCalledOnce();
+      expect(xPostRead.prefetched).toEqual([]);
+      expect(screen.queryByTestId('native-embed-body')).toBeNull();
+      expect(screen.queryByTestId('twitter-tweet')).toBeNull();
     });
   });
 
