@@ -137,7 +137,7 @@ export function usePostTags(postId: string | null | undefined, options: UsePostT
 
   // Update tag order map when localTags change (only for new tags)
   useEffect(() => {
-    if (localTags.every((tag) => tagOrder.has(tag.label.toLowerCase()))) return;
+    if (localTags.length === 0) return;
 
     setTagOrder((prevOrder) => {
       let hasChanges = false;
@@ -153,7 +153,7 @@ export function usePostTags(postId: string | null | undefined, options: UsePostT
 
       return hasChanges ? newOrder : prevOrder;
     });
-  }, [localTags, tagOrder]);
+  }, [localTags]);
 
   // Combine local tags with zero-tagger tags, preserving order
   const allTags = useMemo(() => {

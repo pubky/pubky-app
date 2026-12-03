@@ -2,7 +2,8 @@
   "Language": {
     "title": "Language",
     "description": "Choose the language used in the app.",
-    "select": "Select language"
+    "select": "Select language",
+    "saveFailed": "Couldn’t save your language. Check your connection and try again."
   },
   "SettingsMenu": {
     "title": "Settings",
@@ -282,7 +283,12 @@
   "Header": {
     "profile": "Profile",
     "joinPubky": "Join Pubky",
-    "signIn": "Sign in"
+    "signIn": "Sign in",
+    "createAccount": "Create account",
+    "identityKeys": "Identity keys",
+    "experience": "Experience",
+    "signedOut": "Signed out",
+    "migrationUpdate": "Update"
   },
   "HeaderPublicContent": {
     "github": "GitHub",
@@ -426,7 +432,8 @@
     "aboutSocialGraphStatus": "About social graph status",
     "socialGraphStatus": "Social Graph Status",
     "showsHowEstablishedAnAccountIsInPubky": "Shows how established an account is in Pubky's follow graph. It is based on network relationships and updated daily.",
-    "thisIsNotAnEndorsementOrGuaranteeThat": "This is not an endorsement or guarantee that an account is trustworthy."
+    "thisIsNotAnEndorsementOrGuaranteeThat": "This is not an endorsement or guarantee that an account is trustworthy.",
+    "statusDetail": "<strong>{label}</strong>: {description}"
   },
   "PostAttachmentsGenericFiles": {
     "previewFile": "Preview file"
@@ -584,7 +591,8 @@
     "pubkyIsBuiltForSelfSovereignDecentralizedSocial": "Pubky is built for self-sovereign, decentralized social interaction. Key differences:\n\n- You are the algorithm: customize what you see with semantic tags and curation.\n- No email or phone required: your identity is your public key.\n- Full control over your social graph via tagging and trust models.\n- Browser-based PWA that respects privacy.",
     "howDoesPubkyDifferFromNostr": "How does Pubky differ from Nostr?",
     "pubkyUsesEd25519KeysForCompatibilityAndAvoids": "Pubky uses Ed25519 keys for compatibility and avoids centralized relays. Instead, it uses a Distributed Hash Table (DHT) for decentralized lookup and identity resolution.",
-    "faq": "FAQ"
+    "faq": "FAQ",
+    "privacyBrowserJit": "Some browsers focused on security and privacy, like Vanadium or Tor, disable Just-In-Time (JIT) compilation for JavaScript by default, which prevents Pubky App from functioning properly.\n\nTo enable it, go to: Settings > Site settings > JavaScript JIT > Allowed."
   },
   "SettingsInfo": {
     "termsOfServicePrivacy": "Terms of Service & Privacy",
@@ -657,10 +665,10 @@
     "youVeReachedTheEnd": "You've reached the end! 🎉"
   },
   "TimelineError": {
-    "errorLoadingMorePosts": "Error loading more posts:"
+    "message": "Error loading more posts: {message}"
   },
   "TimelineErrorState": {
-    "error": "Error:"
+    "message": "Error: {message}"
   },
   "TimelineLoadMore": {
     "loadMore": "Load more"
@@ -781,7 +789,8 @@
     "createNewPost": "Create new post",
     "startWriting": "Start writing",
     "chooseHowToAddPostsToYourCollection": "Choose how to add posts to your collection.",
-    "thereAreSeveralWaysToAddPostsTo": "There are several ways to add posts to your collection."
+    "thereAreSeveralWaysToAddPostsTo": "There are several ways to add posts to your collection.",
+    "you": "You"
   },
   "DialogCollectionForm": {
     "cards": "Cards",
@@ -1041,12 +1050,14 @@
     "googlePlay": "Google Play",
     "downloadPubkyRing": "Download Pubky Ring",
     "scanTheQrWithYourMobileCameraTo": "Scan the QR with your mobile camera to download Pubky Ring from the App Store.",
-    "appPreview": "App preview"
+    "appPreview": "App preview",
+    "scanGooglePlay": "Scan the QR with your mobile camera to download Pubky Ring from Google Play."
   },
   "DialogEditPost": {
-    "dialog": "dialog",
     "editArticle": "Edit Article",
-    "editPost": "Edit Post"
+    "editPost": "Edit Post",
+    "articleDialog": "Edit Article dialog",
+    "postDialog": "Edit Post dialog"
   },
   "DialogFeedbackContent": {
     "provideFeedback": "Provide Feedback",
@@ -1067,15 +1078,8 @@
     "gotIt": "Got it"
   },
   "DialogLocksAuth": {
-    "scanThisQrWith": "Scan this QR with",
-    "use": "Use",
     "pubkyRing": "Pubky Ring",
-    "or": "or",
     "bitkit": "Bitkit",
-    "toAuthorizeLocksServerToManageYourData": "to authorize Locks server to manage your data. Use the same pubky you signed in with.",
-    "scanThisQrWithYour": "Scan this QR with your",
-    "walletToReconnectPayments": "wallet to reconnect payments.",
-    "walletToEnablePayments": "wallet to enable payments.",
     "theLockServerIsUnavailableRightNowPlease": "The Lock Server is unavailable right now. Please try again later.",
     "lockServerAuthorization": "Lock Server authorization",
     "bitkitPayoutAccountReconnect": "Bitkit payout account reconnect",
@@ -1104,7 +1108,11 @@
     "incompleteReconnect": "Reconnecting your Bitkit wallet did not finish. Approve it in Bitkit within 5 minutes.",
     "connectionError": "Something went wrong while connecting your Bitkit wallet.",
     "checkError": "Something went wrong while checking your Bitkit wallet.",
-    "authorizeError": "Something went wrong while authorizing the Lock Server."
+    "authorizeError": "Something went wrong while authorizing the Lock Server.",
+    "authorizeByQr": "Scan this QR with <ring>Pubky Ring</ring> or <bitkit>Bitkit</bitkit> to authorize Locks server to manage your data. Use the same pubky you signed in with.",
+    "authorizeByApp": "Use <ring>Pubky Ring</ring> or <bitkit>Bitkit</bitkit> to authorize Locks server to manage your data. Use the same pubky you signed in with.",
+    "reconnectWalletQr": "Scan this QR with your <bitkit>Bitkit</bitkit> wallet to reconnect payments.",
+    "enableWalletQr": "Scan this QR with your <bitkit>Bitkit</bitkit> wallet to enable payments."
   },
   "DialogReply": {
     "reply": "Reply",
@@ -1116,7 +1124,16 @@
     "whatSortOfIssueAreYouReporting": "What sort of issue are you reporting?",
     "issueTypes": "Issue types",
     "cancel": "Cancel",
-    "continue": "Continue"
+    "continue": "Continue",
+    "personal-info": "Personal Info Leak",
+    "hate-speech": "Hate or Threatening Speech",
+    "harassment": "Harassment or Targeted",
+    "child-abuse": "Child Sexual Abuse or Exploitation",
+    "terrorism": "Promotion of Terrorism",
+    "violence": "Graphic or Criminal Violence",
+    "illegal-sales": "Illegal Sales or Criminal",
+    "sexual-content": "Non-consensual or Criminal Sexual Content",
+    "copyright": "Copyright Infringement"
   },
   "DialogReportPostReasonStep": {
     "reportPost": "Report Post",
@@ -1153,7 +1170,8 @@
   },
   "FeedbackCard": {
     "feedback": "Feedback",
-    "whatDoYouThinkAboutPubky": "What do you think about Pubky?"
+    "whatDoYouThinkAboutPubky": "What do you think about Pubky?",
+    "yourName": "Your Name"
   },
   "FollowBestMatchesForm": {
     "followYourBestMatches": "Follow your best matches",
@@ -1284,7 +1302,19 @@
   },
   "NotificationGroupItem": {
     "hide": "Hide",
-    "show": "Show"
+    "show": "Show",
+    "deletedPost": "deleted {count, number} posts you interacted with",
+    "deletedCollection": "deleted {count, number} collections you interacted with",
+    "deletedLong": "deleted {count, number} articles you interacted with",
+    "editedPost": "edited {count, number} posts you interacted with",
+    "editedCollection": "updated {count, number} collections",
+    "editedLong": "updated {count, number} articles",
+    "showPost": "Show the {count, number} posts edited by {name}",
+    "showCollection": "Show the {count, number} collections updated by {name}",
+    "showLong": "Show the {count, number} articles updated by {name}",
+    "hidePost": "Hide the posts edited by {name}",
+    "hideCollection": "Hide the collections updated by {name}",
+    "hideLong": "Hide the articles updated by {name}"
   },
   "NotificationItem": {
     "youFollowEachOther": "(you follow each other)"
@@ -1320,7 +1350,8 @@
     "title": "Title",
     "dropFilesHere": "Drop files here",
     "writeAShortAnnouncementToTeaseYourContent": "Write a short announcement to tease your content.",
-    "lengthAttachmentsWithBrokenReferencesWereRemovedFrom": "{length} attachments with broken references were removed from the article."
+    "lengthAttachmentsWithBrokenReferencesWereRemovedFrom": "{length} attachments with broken references were removed from the article.",
+    "lockFileLimits": "Locked content supports up to {count} files of {size} each."
   },
   "PostInputActionBar": {
     "addEmoji": "Add emoji",
@@ -1328,7 +1359,8 @@
     "addArticle": "Add article",
     "exitFullscreen": "Exit fullscreen",
     "enterFullscreen": "Enter fullscreen",
-    "lockContent": "Lock content"
+    "lockContent": "Lock content",
+    "posting": "Posting..."
   },
   "PostMenuActions": {
     "postActions": "Post Actions",
@@ -1479,13 +1511,16 @@
     "howWeShareAppStoresRich": "<b>With App Stores.</b> Apple and Google distribute the Pubky mobile app. When you download it, they process information about you under their own privacy policies."
   },
   "ProfileFollowers": {
-    "followers": "Followers"
+    "followers": "Followers",
+    "withCount": "Followers ({count, number})"
   },
   "ProfileFollowing": {
-    "following": "Following"
+    "following": "Following",
+    "withCount": "Following ({count, number})"
   },
   "ProfileFriends": {
-    "friends": "Friends"
+    "friends": "Friends",
+    "withCount": "Friends ({count, number})"
   },
   "ProfileMenuActions": {
     "profileActions": "Profile Actions"
@@ -1501,10 +1536,13 @@
     "link": "Link",
     "profileActions": "Profile actions",
     "followersCount": "{count} FOLLOWERS",
-    "textStatus": "{text} status"
+    "textStatus": "{text} status",
+    "unfollowingProgress": "Unfollowing...",
+    "followingProgress": "Following...",
+    "loading": "Loading..."
   },
   "ProfileTagged": {
-    "tagged": "Tagged ("
+    "taggedCount": "Tagged ({count, number})"
   },
   "ProfileUnlocked": {
     "couldnTLoadYourUnlockedContentTryAgain": "Couldn't load your unlocked content. Try again later.",
@@ -1541,9 +1579,6 @@
     "generating": "Generating...",
     "clickToReload": "Click to reload",
     "authorizeConfigure": "Authorize & configure",
-    "authorize": "Authorize",
-    "withKeychain": "with keychain.",
-    "scanQr": "Scan QR",
     "namePhoneScanningAQrCode": "{name} phone scanning a QR code",
     "tapBelowToOpenKeychainnameAndAutomaticallyConfigure": "Tap below to open {keychainName} and automatically configure your pubky.",
     "useKeychainnameAndFollowTheInstructionsBelow": "Use {keychainName} and follow the instructions below.",
@@ -1557,7 +1592,9 @@
     "authorizeApp": "Authorize in the app",
     "openBitkit": "Open Bitkit",
     "tapScan": "Tap ‘Scan’ icon",
-    "authorizeBitkit": "Authorize in Bitkit"
+    "authorizeBitkit": "Authorize in Bitkit",
+    "authorizeTitle": "Authorize <accent>with keychain.</accent>",
+    "scanTitle": "Scan QR <accent>with keychain.</accent>"
   },
   "SearchContentTags": {
     "tags": "Tags"
@@ -1572,11 +1609,7 @@
     "showMore": "Show more"
   },
   "SessionUpgradePanel": {
-    "use": "Use",
     "pubkyRing": "Pubky Ring",
-    "or": "or",
-    "bitkit": "Bitkit",
-    "toAuthorizePubkyAppToAccessYourPrivate": "to authorize Pubky.app to access your private Locks data.",
     "authorizationLinkCopied": "Authorization link copied",
     "couldNotCopyToClipboard": "Could not copy to clipboard",
     "reloadAuthorizationQrCode": "Reload authorization QR code",
@@ -1586,7 +1619,8 @@
     "clickToReload": "Click to reload",
     "continueWithPubkyRing": "Continue with Pubky Ring",
     "openingBitkit": "Opening Bitkit...",
-    "continueWithBitkit": "Continue with Bitkit"
+    "continueWithBitkit": "Continue with Bitkit",
+    "authorizePrivateData": "Use <ring>Pubky Ring</ring> or <bitkit>Bitkit</bitkit> to authorize Pubky.app to access your private Locks data."
   },
   "AppearanceSettings": {
     "interface": "Interface",
@@ -2016,32 +2050,27 @@
     "couldnTVerifyInviteCode": "Couldn't verify invite code"
   },
   "Join": {
-    "letSJoin": "Let’s join",
-    "pubky": "Pubky.",
     "howWouldYouLikeToCreateYourPubky": "How would you like to create your pubky?",
-    "limePubkyKeyringRepresentingKeysYouControl": "Lime Pubky keyring representing keys you control"
+    "limePubkyKeyringRepresentingKeysYouControl": "Lime Pubky keyring representing keys you control",
+    "title": "Let’s join <accent>Pubky.</accent>"
   },
   "LandingBrokenSection": {
     "theProblem": "The problem",
-    "theWebIs": "The web is",
-    "broken": "broken",
     "centralizedPlatformsControlYourIdentityYourDataAnd": "Centralized platforms control your identity, your data, and your reach.",
     "theyOwnYou": "They own you",
     "theyHookYouOnCheapContentAndDopamin": "They hook you on cheap content and dopamine. Access can be revoked anytime.",
     "theyTrapYou": "They trap you",
     "postsProfilesAndRelationshipsAreLocke": "Posts, profiles, and relationships are locked inside silos that make it difficult to leave.",
     "theyLimitYou": "They limit you",
-    "algorithmsDecideWhoHearsYouWhatSprea": "Algorithms decide who hears you, what spreads, and what disappears in the void."
+    "algorithmsDecideWhoHearsYouWhatSprea": "Algorithms decide who hears you, what spreads, and what disappears in the void.",
+    "title": "The web is <accent>broken</accent>."
   },
   "LandingFinalSection": {
-    "enterThe": "Enter the",
-    "freedomWeb": "freedom web",
-    "joinNow": "Join now"
+    "joinNow": "Join now",
+    "title": "Enter the <line><accent>freedom web</accent>.</line>"
   },
   "LandingFreedomSection": {
     "builtForFreedom": "Built for freedom",
-    "youAre": "You are",
-    "theAlgorithm": "the algorithm",
     "nobodyFeedsYouCreateShapeAndExperienceThe": "Nobody feeds you. Create, shape, and experience the web on your terms.",
     "slideNavigation": "Slide navigation",
     "nextSlide": "Next slide",
@@ -2059,12 +2088,11 @@
     "sellYourContent": "Sell your content",
     "putAPriceOnYourContentWithPubkyLoc": "Put a price on your content with Pubky Locks. Let people pay to unlock the value you create.",
     "makeALiving": "Make a living",
-    "sellProductsOnPubkyMarketTurnYourKe": "Sell products on Pubky Market. Turn your key into a shop and connect directly with buyers."
+    "sellProductsOnPubkyMarketTurnYourKe": "Sell products on Pubky Market. Turn your key into a shop and connect directly with buyers.",
+    "title": "You are <accent>the algorithm</accent>."
   },
   "LandingHowItWorksSection": {
     "theSolution": "The solution",
-    "pubky": "Pubky",
-    "isDifferent": "is different.",
     "itPutsYouBackInControlOfYour": "It puts you back in control of your digital life.",
     "youAreYourKeys": "You are your keys",
     "accountsArePoweredByCryptographicKeys": "Accounts are powered by cryptographic keys. No central server, no gatekeepers.",
@@ -2073,7 +2101,8 @@
     "socialButPersonal": "Social, but personal",
     "youAreInChargeOfYourFeedContentAnd": "You are in charge of your feed, content, and connections. You choose your experience.",
     "aPortableIdentity": "A portable identity",
-    "moveBetweenAppsWithoutStartingOverYo": "Move between apps without starting over. Your identity, data, and friends stay yours."
+    "moveBetweenAppsWithoutStartingOverYo": "Move between apps without starting over. Your identity, data, and friends stay yours.",
+    "title": "<accent>Pubky</accent> is different."
   },
   "LandingScrollCue": {
     "scrollToTop": "Scroll to top",
@@ -2168,7 +2197,9 @@
     "couldNotSubmitFeedbackTryAgain": "Could not submit feedback. Try again."
   },
   "useFollowAll": {
-    "failedToFollowSuggestedPeople": "Failed to follow suggested people"
+    "failedToFollowSuggestedPeople": "Failed to follow suggested people",
+    "followingCount": "Following {count, plural, one {# person} other {# people}}",
+    "partial": "Followed {followed, number} of {attempted, plural, one {# person} other {# people}}, {failed, number} failed"
   },
   "useFollowUser": {
     "userUnfollowed": "User unfollowed",
@@ -2602,11 +2633,6 @@
     "signatureIsRequired": "Signature is required",
     "collectionTitleIsRequired": "Collection title is required.",
     "enterAPositiveAmountInSatsOrUsdWith": "Enter a positive amount in sats or USD with at most two decimal places.",
-    "expectedA52CharacterZBase32Pubky": "Expected a 52-character z-base-32 Pubky",
-    "expectedTrueOrFalse": "Expected \"true\" or \"false\"",
-    "expectedAPositiveInteger": "Expected a positive integer",
-    "expectedANumberBetween0And1": "Expected a number between 0 and 1",
-    "e2eLocksStubUrlMustNotBeSetIn": "E2E Locks stub URL must not be set in production",
     "nameMin": "Name must be at least {count} characters",
     "nameMax": "Name must be no more than {count} characters",
     "bioMax": "Bio must be no more than {count} characters",
@@ -2860,5 +2886,40 @@
     "animated-webp": "This animated WebP exceeds the {maxSize} upload limit and cannot be compressed. Please use a smaller file.",
     "svg": "This SVG exceeds the {maxSize} upload limit after sanitization. Please use a smaller file.",
     "raster": "Image could not be compressed below {maxSize}. Please use a smaller or lower-resolution image."
+  },
+  "PostPageHeader": {
+    "postBy": "<label>Post by </label><author>{name}</author>",
+    "replyBy": "<label>Reply by </label><author>{name}</author>"
+  },
+  "Offline": {
+    "title": "Offline - Pubky App",
+    "heading": "You're offline",
+    "detail": "Check your connection and try again.",
+    "retry": "Retry"
+  },
+  "SearchValidation": {
+    "min": "Search must be at least {limit, number} characters",
+    "max": "Search can be max {limit, number} characters",
+    "terms": "Search can contain up to {limit, number} terms"
+  },
+  "PostPreview": {
+    "content": "Locked content",
+    "article": "Locked article",
+    "image": "Locked image",
+    "video": "Locked video",
+    "file": "Locked file",
+    "deleted": "This post has been deleted by its author."
+  },
+  "ActionErrors": {
+    "forbidden": "You don’t have permission to do that.",
+    "deletedProfile": "Cannot update the status of a deleted profile",
+    "validation": "Check your details and try again.",
+    "rateLimited": "Too many requests. Try again later.",
+    "collectionFull": "This collection has reached its item limit."
+  },
+  "SocialPreview": {
+    "post": "Pubky post preview",
+    "profile": "Pubky profile preview",
+    "collection": "Pubky collection preview"
   }
 }

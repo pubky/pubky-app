@@ -43,11 +43,11 @@ export function AppearanceSettings() {
       >
         {THEME_CHOICES.map((choice) => (
           <RadioGroupItem
-            key={choice.value}
-            id={`appearance-theme-${choice.value}`}
-            value={choice.value}
-            label={ui(`${choice.value}Label`)}
-            description={ui(`${choice.value}Description`)}
+            key={choice}
+            id={`appearance-theme-${choice}`}
+            value={choice}
+            label={ui(`${choice}Label`)}
+            description={ui(`${choice}Description`)}
             variant="box"
           />
         ))}
@@ -75,10 +75,10 @@ export function AppearanceSettings() {
             >
               {TAG_LIGHT_PALETTE_CHOICES.map((choice) => (
                 <RadioGroupItem
-                  key={choice.value}
-                  id={`appearance-tag-light-palette-${choice.value}`}
-                  value={choice.value}
-                  label={ui(`${choice.value}Label`)}
+                  key={choice}
+                  id={`appearance-tag-light-palette-${choice}`}
+                  value={choice}
+                  label={ui(`${choice}Label`)}
                 />
               ))}
             </RadioGroup>

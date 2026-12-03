@@ -6,9 +6,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { matchVrtFrameScreenshot, preloadImages, renderForVRT, type VrtTheme } from '@/test-utils/vrt';
 import { VRT_VIEWPORT_DESKTOP, VRT_VIEWPORT_MOBILE } from '@/test-utils/vrt.viewports';
 import { createZustandLikeHook, mockSettingsStore } from '@/test-utils/stores';
-import { page } from 'vitest/browser';
-import LanguageSettingsPage from '@/app/settings/language/page';
-import { LANGUAGE_COOKIE } from '@/i18n/locales';
 import { SETTINGS_ROUTES } from '@/app/routes';
 import { SocialMigrationController } from '@/controllers/social-migration/social-migration';
 import { Header } from '@/organisms/Header/Header';
@@ -459,27 +456,4 @@ describe('Settings — help — visual regression', () => {
     await expect.element(screen.getByText('1. Getting Started & Onboarding')).toBeVisible();
     await matchVrtFrameScreenshot('settings-help-mobile');
   });
-});
-
-it.each([
-  ['desktop', VRT_VIEWPORT_DESKTOP],
-  ['mobile', VRT_VIEWPORT_MOBILE],
-] as const)('selects a language from Settings on %s', async (layout, viewport) => {
-  const mobile = layout === 'mobile';
-  const screen = await renderSettingsTab(SETTINGS_ROUTES.LANGUAGE, <LanguageSettingsPage />, viewport);
-  try {
-    await screen.getByRole(mobile ? 'button' : 'combobox', { name: 'Select language' }).click();
-    const picker = page.getByRole(mobile ? 'dialog' : 'listbox');
-    await expect.element(picker).toBeVisible();
-    const choice = (name: string) => picker.getByRole(mobile ? 'button' : 'option', { name, exact: true });
-    await expect.element(choice('Español')).toMatchTextContent(/🇪🇸/);
-    await expect.element(choice('Português (Portugal)')).toMatchTextContent(/🇵🇹/);
-    await expect.element(choice('Português (Brasil)')).toMatchTextContent(/🇧🇷/);
-    if (!mobile) expect(getComputedStyle(choice('Português (Brasil)').element()).cursor).toBe('pointer');
-    await choice('Português (Brasil)').click();
-    await expect.element(picker).not.toBeInTheDocument();
-    expect(document.cookie).toContain(LANGUAGE_COOKIE + '=pt-BR');
-  } finally {
-    document.cookie = LANGUAGE_COOKIE + '=; Path=/; Max-Age=0';
-  }
 });

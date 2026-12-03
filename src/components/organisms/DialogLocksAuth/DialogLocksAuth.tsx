@@ -188,6 +188,18 @@ export function DialogLocksAuth({
   // The Paykit iframe is on screen only once its page reported ready; copy and badges follow it.
   const isSetupVisible = Boolean(setupUrl && isSetupReady);
 
+  const links = {
+    ring: (chunks: ReactNode) => (
+      <Link href={getPubkyRingLink()} className="text-base font-bold">
+        {chunks}
+      </Link>
+    ),
+    bitkit: (chunks: ReactNode) => (
+      <Link href={BITKIT_WEBSITE_URL} className="text-base font-bold">
+        {chunks}
+      </Link>
+    ),
+  };
   let title = ui('lockContent');
   let description: ReactNode = ui('pubkyLocksAllowsYouToLockContentWith');
   if (isSuccess) {
@@ -198,16 +210,8 @@ export function DialogLocksAuth({
     // Same `pointer-coarse` switch as the iframe box: the shell shows the QR, or the app buttons on touch.
     description = (
       <>
-        <span className="pointer-coarse:hidden">{ui('scanThisQrWith') + ' '}</span>
-        <span className="hidden pointer-coarse:inline">{ui('use') + ' '}</span>
-        <Link href={getPubkyRingLink()} className="text-base font-bold">
-          {ui('pubkyRing')}
-        </Link>
-        {' ' + ui('or') + ' '}
-        <Link href={BITKIT_WEBSITE_URL} className="text-base font-bold">
-          {ui('bitkit')}
-        </Link>
-        {' ' + ui('toAuthorizeLocksServerToManageYourData')}
+        <span className="pointer-coarse:hidden">{ui.rich('authorizeByQr', links)}</span>
+        <span className="hidden pointer-coarse:inline">{ui.rich('authorizeByApp', links)}</span>
       </>
     );
   } else if (isSessionStep) {
@@ -217,17 +221,9 @@ export function DialogLocksAuth({
     title = isReconnecting && setupUrl ? ui('reconnectBitkit') : ui('payments');
     // No QR to scan until the /setup page reports ready: before that the setup-status check is
     // running, or the iframe is still hidden behind the spinner.
-    description = isSetupVisible ? (
-      <>
-        {ui('scanThisQrWithYour') + ' '}
-        <Link href={BITKIT_WEBSITE_URL} className="text-base font-bold">
-          {ui('bitkit')}
-        </Link>
-        {isReconnecting ? ' ' + ui('walletToReconnectPayments') : ' ' + ui('walletToEnablePayments')}
-      </>
-    ) : (
-      ui('checkWallet')
-    );
+    description = isSetupVisible
+      ? ui.rich(isReconnecting ? 'reconnectWalletQr' : 'enableWalletQr', links)
+      : ui('checkWallet');
   } else if (isReconnectRequired) {
     title = ui('reconnectBitkit');
     description = ui('existingSetup');

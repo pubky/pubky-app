@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { resolveLanguage } from './locales';
 
 describe('language selection', () => {
+  it('uses the deployment language when the browser and cookie have no supported preference', () => {
+    expect(resolveLanguage(undefined, 'fr', 'es_ES')).toBe('es');
+    expect(resolveLanguage(undefined, null, 'pt_PT')).toBe('pt-PT');
+    expect(resolveLanguage('tr', 'es', 'pt_PT')).toBe('tr');
+    expect(resolveLanguage(undefined, 'id', 'es_ES')).toBe('id');
+  });
+
   it.each([
     ['pt-PT', 'es', 'pt-PT'],
     ['pt-BR', 'pt-PT', 'pt-BR'],

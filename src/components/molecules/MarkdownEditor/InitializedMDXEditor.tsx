@@ -38,6 +38,7 @@ import { Container } from '@/atoms/Container/Container';
 import { Input } from '@/atoms/Input/Input';
 import { Textarea } from '@/atoms/Textarea/Textarea';
 import { Typography } from '@/atoms/Typography/Typography';
+import { ARTICLE_INLINE_SUPPORTED_FILE_TYPES } from '@/config/attachmentMimeTypes';
 import {
   ARTICLE_INLINE_ACCEPT_STRING_BY_KIND,
   ARTICLE_INLINE_SUPPORTED_MIME_TYPES,
@@ -98,6 +99,8 @@ export default function InitializedMDXEditor({
 } & MDXEditorProps) {
   const controls = useTranslations('EditorControls');
   const mediaText = useTranslations('EditorMedia');
+  const uploads = useTranslations('useInlineMediaUpload');
+  const inputText = useTranslations('usePostInput');
   const ui = useTranslations('InitializedMDXEditor');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [maxLengthWarning, setMaxLengthWarning] = useState<null | 'approaching' | 'reached'>(null);
@@ -379,7 +382,10 @@ export default function InitializedMDXEditor({
           overlayContainer={overlayContainer}
           translation={(key, fallback, values) => {
             const message = key.replaceAll('.', '_');
-            return controls.has(message) ? controls(message, values) : fallback;
+            if (controls.has(message)) return controls(message, values);
+            return fallback.replace(/\{\{([^{}]+)\}\}/g, (placeholder, name: string) =>
+              values && Object.hasOwn(values, name) ? String(values[name]) : placeholder,
+            );
           }}
           placeholder={ui('startWritingYourMasterpiece')}
           className="dark-theme cursor-auto"
@@ -450,6 +456,8 @@ export default function InitializedMDXEditor({
                   // Video, audio and PDF nodes: claims the image-syntax nodes whose
                   // file type the composer knows is not an image (see the plugin)
                   inlineMediaPlugin({
+                    unsupportedFile: uploads('unsupported', { types: ARTICLE_INLINE_SUPPORTED_FILE_TYPES }),
+                    insertFailed: inputText('couldNotInsertTheFileTryAgain'),
                     getMediaType: inlineMedia.getMediaType,
                     getMediaName: inlineMedia.getMediaName,
                     getPreviewUrl: resolvePreview,

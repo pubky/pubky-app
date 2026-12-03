@@ -134,13 +134,13 @@
     },
     {
       "id": "toast-static-copy",
-      "rule": "Toast title and description must be static product copy. Flag any user-entered value (feed or tag names, display names, file names, free text) interpolated into toast() copy; bounded values such as config constants, small counts and authored Err.* messages are fine. A successful public Pubky copy shows the exact key in the description. See docs/components.md, Toasts.",
+      "rule": "Toast titles, descriptions and action labels must use translated product copy from the catalogs. Flag any user-entered value (feed or tag names, display names, file names, free text) interpolated into toast() copy; bounded values such as config constants, small counts and authored Err.* messages are fine. A successful public Pubky copy shows the exact key in the description. See docs/components.md, Toasts.",
       "scope": ["src/**"],
       "severity": "medium"
     },
     {
       "id": "forms-pattern",
-      "rule": "Forms use react-hook-form + zod (@hookform/resolvers/zod) behind a use{Action}Form hook that returns { form, submit, reset }; the schema, *_FORM_FIELDS map, types and defaults live in a sibling *.types.ts; fields render Controller via ControlledInputField / ControlledTextareaField; validation messages are literal US-English strings; use z.url() not z.string().url(). Flag form components that call commit* controllers directly instead of going through a use{Action}Form hook, and hand-rolled form state. See docs/components.md, Forms.",
+      "rule": "Forms use react-hook-form + zod (@hookform/resolvers/zod) behind a use{Action}Form hook that returns { form, submit, reset }; the schema, *_FORM_FIELDS map, types and defaults live in a sibling *.types.ts; fields render Controller via ControlledInputField / ControlledTextareaField; form-schema messages have matching Validation entries in every catalog and useLocalizedForm translates them at the form boundary; use z.url() not z.string().url(). Flag form components that call commit* controllers directly instead of going through a use{Action}Form hook, and hand-rolled form state. See docs/components.md, Forms.",
       "scope": ["src/hooks/**", "src/components/**"],
       "severity": "medium"
     },

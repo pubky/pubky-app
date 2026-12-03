@@ -2,7 +2,8 @@
   "Language": {
     "title": "Dil",
     "description": "Uygulamada kullanılacak dili seçin.",
-    "select": "Dil seç"
+    "select": "Dil seç",
+    "saveFailed": "Dil tercihiniz kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin."
   },
   "SettingsMenu": {
     "title": "Ayarlar",
@@ -282,7 +283,12 @@
   "Header": {
     "profile": "Profil",
     "joinPubky": "Pubky’ye katıl",
-    "signIn": "Oturum aç"
+    "signIn": "Oturum aç",
+    "createAccount": "Hesap oluştur",
+    "identityKeys": "Kimlik anahtarları",
+    "experience": "Deneyim",
+    "signedOut": "Oturum kapatıldı",
+    "migrationUpdate": "Güncelleme"
   },
   "HeaderPublicContent": {
     "github": "GitHub",
@@ -426,7 +432,8 @@
     "aboutSocialGraphStatus": "Sosyal grafik durumu hakkında",
     "socialGraphStatus": "Sosyal Grafik Durumu",
     "showsHowEstablishedAnAccountIsInPubky": "Hesabın Pubky’nin takip grafikteki konumunu gösterir. Ağ ilişkilerine ve günlük olarak güncellenir.",
-    "thisIsNotAnEndorsementOrGuaranteeThat": "Bu, hesabın güvenilir olup olmadığına dair bir tavsiye veya garanti değildir."
+    "thisIsNotAnEndorsementOrGuaranteeThat": "Bu, hesabın güvenilir olup olmadığına dair bir tavsiye veya garanti değildir.",
+    "statusDetail": "<strong>{label}</strong>: {description}"
   },
   "PostAttachmentsGenericFiles": {
     "previewFile": "Dosya önizlemesi"
@@ -584,7 +591,8 @@
     "pubkyIsBuiltForSelfSovereignDecentralizedSocial": "Pubky, özerk, merkeziyetsiz sosyal etkileşim için tasarlanmıştır. Temel farklar:\n\n- Algoritma sizsiniz: semantik etiketler ve kürasyonla ne göreceğinizi özelleştirin.\n- E-posta veya telefon gerektirmez: kimliğiniz pubky anahtarınızdır.\n- Etiketleme ve güven modelleri aracılığıyla sosyal grafiğiniz üzerinde tam kontrol.\n- Gizliliğe saygı gösteren tarayıcı tabanlı PWA.",
     "howDoesPubkyDifferFromNostr": "Pubky''nin Nostr''dan farkı ne?",
     "pubkyUsesEd25519KeysForCompatibilityAndAvoids": "Pubky, uyumluluk için Ed25519 anahtarları kullanır ve merkezi rölelerden kaçınır. Bunun yerine, merkeziyetsiz arama ve kimlik çözümleme için Dağıtılmış Hash Tablosu (DHT) kullanır.",
-    "faq": "Sık Sorulan Sorular"
+    "faq": "Sık Sorulan Sorular",
+    "privacyBrowserJit": "Vanadium ve Tor gibi güvenlik ve gizlilik odaklı bazı tarayıcılarda JavaScript için anında derleme (JIT) varsayılan olarak kapalıdır. Bu, Pubky App’in düzgün çalışmasını engeller.\n\nAçmak için Ayarlar > Site ayarları > JavaScript JIT > İzin verildi yolunu izleyin."
   },
   "SettingsInfo": {
     "termsOfServicePrivacy": "Hizmet Şartları ve Gizlilik",
@@ -657,10 +665,10 @@
     "youVeReachedTheEnd": "Sonuna geldin!"
   },
   "TimelineError": {
-    "errorLoadingMorePosts": "Daha fazla gönderi yüklenirken hata oluştu:"
+    "message": "Daha fazla gönderi yüklenirken hata oluştu: {message}"
   },
   "TimelineErrorState": {
-    "error": "Hata:"
+    "message": "Hata: {message}"
   },
   "TimelineLoadMore": {
     "loadMore": "Daha fazla yükle"
@@ -781,7 +789,8 @@
     "createNewPost": "Yeni gönderi oluştur",
     "startWriting": "Yazmaya başla",
     "chooseHowToAddPostsToYourCollection": "Gönderileri koleksiyonunuza nasıl ekleyeceğinizi seçin.",
-    "thereAreSeveralWaysToAddPostsTo": "Gönderileri koleksiyonunuza eklemek için birkaç yol var."
+    "thereAreSeveralWaysToAddPostsTo": "Gönderileri koleksiyonunuza eklemek için birkaç yol var.",
+    "you": "Siz"
   },
   "DialogCollectionForm": {
     "cards": "Kartlar",
@@ -1041,12 +1050,14 @@
     "googlePlay": "Google Play",
     "downloadPubkyRing": "Pubky Ring''i indirin",
     "scanTheQrWithYourMobileCameraTo": "Mobil kameranızla QR kodunu tarayarak App Store’dan Pubky Ring’i indirin.",
-    "appPreview": "Uygulama önizlemesi"
+    "appPreview": "Uygulama önizlemesi",
+    "scanGooglePlay": "Pubky Ring’i Google Play’den indirmek için QR kodunu telefonunuzun kamerasıyla tarayın."
   },
   "DialogEditPost": {
-    "dialog": "diyalog",
     "editArticle": "Makale Düzenle",
-    "editPost": "Gönderiyi Düzenle"
+    "editPost": "Gönderiyi Düzenle",
+    "articleDialog": "Makale düzenleme penceresi",
+    "postDialog": "Gönderi düzenleme penceresi"
   },
   "DialogFeedbackContent": {
     "provideFeedback": "Geri Bildirim Ver",
@@ -1067,15 +1078,8 @@
     "gotIt": "Anladım."
   },
   "DialogLocksAuth": {
-    "scanThisQrWith": "Bu QR kodunu tara",
-    "use": "Kullan",
     "pubkyRing": "Pubky Ring",
-    "or": "ya da",
     "bitkit": "Bitkit",
-    "toAuthorizeLocksServerToManageYourData": "Locks sunucusunun verilerinizi yönetmesi için yetkilendirmek için. Giriş yaptığınız pubky ile aynı olanı kullanın.",
-    "scanThisQrWithYour": "Bu QR kodunu bilgisayarınızla tarayın",
-    "walletToReconnectPayments": "Ödemeleri yeniden bağlamak için cüzdan.",
-    "walletToEnablePayments": "Ödeme yapabilmek için cüzdan.",
     "theLockServerIsUnavailableRightNowPlease": "Kilit Sunucusu şu anda kullanılamaz durumda. Lütfen daha sonra tekrar deneyin.",
     "lockServerAuthorization": "Lock Server yetkilendirmesi",
     "bitkitPayoutAccountReconnect": "Bitkit ödeme hesabı yeniden bağlanıyor",
@@ -1104,7 +1108,11 @@
     "incompleteReconnect": "Bitkit cüzdanınız yeniden bağlanamadı. İsteği 5 dakika içinde Bitkit’te onaylayın.",
     "connectionError": "Bitkit cüzdanınız bağlanırken bir hata oluştu.",
     "checkError": "Bitkit cüzdanınız kontrol edilirken bir hata oluştu.",
-    "authorizeError": "Lock Server yetkilendirilirken bir hata oluştu."
+    "authorizeError": "Lock Server yetkilendirilirken bir hata oluştu.",
+    "authorizeByQr": "Locks sunucusuna verilerinizi yönetme izni vermek için bu QR kodunu <ring>Pubky Ring</ring> veya <bitkit>Bitkit</bitkit> ile tarayın. Oturum açarken kullandığınız Pubky kimliğini kullanın.",
+    "authorizeByApp": "Locks sunucusuna verilerinizi yönetme izni vermek için <ring>Pubky Ring</ring> veya <bitkit>Bitkit</bitkit> kullanın. Oturum açarken kullandığınız Pubky kimliğini kullanın.",
+    "reconnectWalletQr": "Ödeme bağlantısını yeniden kurmak için bu QR kodunu <bitkit>Bitkit</bitkit> cüzdanınızla tarayın.",
+    "enableWalletQr": "Ödemeleri etkinleştirmek için bu QR kodunu <bitkit>Bitkit</bitkit> cüzdanınızla tarayın."
   },
   "DialogReply": {
     "reply": "Yanıtla",
@@ -1116,7 +1124,16 @@
     "whatSortOfIssueAreYouReporting": "Ne tür bir sorunu rapor ediyorsunuz?",
     "issueTypes": "Sorun türleri",
     "cancel": "İptal",
-    "continue": "Devam et"
+    "continue": "Devam et",
+    "personal-info": "Kişisel bilgilerin ifşası",
+    "hate-speech": "Nefret söylemi veya tehdit",
+    "harassment": "Taciz veya hedef gösterme",
+    "child-abuse": "Çocukların cinsel istismarı veya sömürüsü",
+    "terrorism": "Terör propagandası",
+    "violence": "Açık şiddet görüntüleri veya suç teşkil eden şiddet",
+    "illegal-sales": "Yasa dışı satış veya suç faaliyeti",
+    "sexual-content": "Rıza dışı veya suç teşkil eden cinsel içerik",
+    "copyright": "Telif hakkı ihlali"
   },
   "DialogReportPostReasonStep": {
     "reportPost": "Gönderiyi Raporla",
@@ -1153,7 +1170,8 @@
   },
   "FeedbackCard": {
     "feedback": "Geribildirim",
-    "whatDoYouThinkAboutPubky": "Pubky hakkında ne düşünüyorsun?"
+    "whatDoYouThinkAboutPubky": "Pubky hakkında ne düşünüyorsun?",
+    "yourName": "Adınız"
   },
   "FollowBestMatchesForm": {
     "followYourBestMatches": "En iyi eşleşmelerinizi izleyin",
@@ -1284,7 +1302,19 @@
   },
   "NotificationGroupItem": {
     "hide": "Gizle",
-    "show": "Göster"
+    "show": "Göster",
+    "deletedPost": "etkileşimde bulunduğunuz {count, number} gönderiyi sildi",
+    "deletedCollection": "etkileşimde bulunduğunuz {count, number} koleksiyonu sildi",
+    "deletedLong": "etkileşimde bulunduğunuz {count, number} makaleyi sildi",
+    "editedPost": "etkileşimde bulunduğunuz {count, number} gönderiyi düzenledi",
+    "editedCollection": "{count, number} koleksiyonu güncelledi",
+    "editedLong": "{count, number} makaleyi güncelledi",
+    "showPost": "{name} tarafından düzenlenen {count, number} gönderiyi göster",
+    "showCollection": "{name} tarafından güncellenen {count, number} koleksiyonu göster",
+    "showLong": "{name} tarafından güncellenen {count, number} makaleyi göster",
+    "hidePost": "{name} tarafından düzenlenen gönderileri gizle",
+    "hideCollection": "{name} tarafından güncellenen koleksiyonları gizle",
+    "hideLong": "{name} tarafından güncellenen makaleleri gizle"
   },
   "NotificationItem": {
     "youFollowEachOther": "(birbirinizi takip ediyorsunuz)"
@@ -1320,7 +1350,8 @@
     "title": "Başlık",
     "dropFilesHere": "Dosyaları buraya bırak",
     "writeAShortAnnouncementToTeaseYourContent": "İçeriğinizi tanıtmak için kısa bir duyuru yazın.",
-    "lengthAttachmentsWithBrokenReferencesWereRemovedFrom": "Geçersiz referansı olan {length} ek, makaleden kaldırıldı."
+    "lengthAttachmentsWithBrokenReferencesWereRemovedFrom": "Geçersiz referansı olan {length} ek, makaleden kaldırıldı.",
+    "lockFileLimits": "Kilitli içeriğe her biri en fazla {size} olan en çok {count} dosya eklenebilir."
   },
   "PostInputActionBar": {
     "addEmoji": "Emoji Ekle",
@@ -1328,7 +1359,8 @@
     "addArticle": "Makale ekle",
     "exitFullscreen": "Tam ekrandan çık",
     "enterFullscreen": "Tam ekrana gir",
-    "lockContent": "İçeriği kilitle"
+    "lockContent": "İçeriği kilitle",
+    "posting": "Paylaşılıyor…"
   },
   "PostMenuActions": {
     "postActions": "Gönderi İşlemleri",
@@ -1479,13 +1511,16 @@
     "howWeShareAppStoresRich": "<b>Uygulama mağazalarıyla.</b> Pubky mobil uygulamasını Apple ve Google dağıtır. Uygulamayı indirdiğinizde Apple ve Google, hakkınızdaki bilgileri kendi gizlilik politikaları uyarınca işler."
   },
   "ProfileFollowers": {
-    "followers": "Takipçiler"
+    "followers": "Takipçiler",
+    "withCount": "Takipçiler ({count, number})"
   },
   "ProfileFollowing": {
-    "following": "Takip edilenler"
+    "following": "Takip edilenler",
+    "withCount": "Takip edilenler ({count, number})"
   },
   "ProfileFriends": {
-    "friends": "Arkadaşlar"
+    "friends": "Arkadaşlar",
+    "withCount": "Arkadaşlar ({count, number})"
   },
   "ProfileMenuActions": {
     "profileActions": "Profil işlemleri"
@@ -1501,10 +1536,13 @@
     "link": "Bağlantı",
     "profileActions": "Profil işlemleri",
     "followersCount": "{count} TAKİPÇİ",
-    "textStatus": "{text} durumu"
+    "textStatus": "{text} durumu",
+    "unfollowingProgress": "Takipten çıkılıyor…",
+    "followingProgress": "Takip ediliyor…",
+    "loading": "Yükleniyor…"
   },
   "ProfileTagged": {
-    "tagged": "Etiketlenenler ("
+    "taggedCount": "Etiketlenenler ({count, number})"
   },
   "ProfileUnlocked": {
     "couldnTLoadYourUnlockedContentTryAgain": "Kilidini açtığınız içerik yüklenemedi. Daha sonra tekrar deneyin.",
@@ -1541,9 +1579,6 @@
     "generating": "Oluşturuluyor…",
     "clickToReload": "Yeniden yüklemek için tıklayın",
     "authorizeConfigure": "Yetkilendir ve yapılandır",
-    "authorize": "Yetkilendir",
-    "withKeychain": "Anahtarlıkla.",
-    "scanQr": "QR kodu tara",
     "namePhoneScanningAQrCode": "{name} uygulamasıyla QR kodu tarayan telefon",
     "tapBelowToOpenKeychainnameAndAutomaticallyConfigure": "{keychainName} uygulamasını açmak ve pubky’nizi otomatik olarak yapılandırmak için aşağıya dokunun.",
     "useKeychainnameAndFollowTheInstructionsBelow": "{keychainName} uygulamasını kullanarak aşağıdaki adımları izleyin.",
@@ -1557,7 +1592,9 @@
     "authorizeApp": "Uygulamada onaylayın",
     "openBitkit": "Bitkit’i açın",
     "tapScan": "Tarama simgesine dokunun",
-    "authorizeBitkit": "Bitkit’te onaylayın"
+    "authorizeBitkit": "Bitkit’te onaylayın",
+    "authorizeTitle": "<accent>Anahtarlığınızla</accent> yetkilendirin.",
+    "scanTitle": "QR kodunu <accent>anahtarlığınızla</accent> tarayın."
   },
   "SearchContentTags": {
     "tags": "Etiketler"
@@ -1572,11 +1609,7 @@
     "showMore": "Daha fazla göster"
   },
   "SessionUpgradePanel": {
-    "use": "Kullan",
     "pubkyRing": "Pubky Ring",
-    "or": "ya da",
-    "bitkit": "Bitkit",
-    "toAuthorizePubkyAppToAccessYourPrivate": "Pubky.app’in özel Locks verilerinize erişmesine izin vermek için.",
     "authorizationLinkCopied": "Yetkilendirme bağlantısı kopyalandı",
     "couldNotCopyToClipboard": "Panoya kopyalanamadı",
     "reloadAuthorizationQrCode": "Yetkilendirme QR kodunu yeniden yükle",
@@ -1586,7 +1619,8 @@
     "clickToReload": "Yeniden yüklemek için tıklayın",
     "continueWithPubkyRing": "Pubky Ring ile devam et",
     "openingBitkit": "Bitkit açılıyor…",
-    "continueWithBitkit": "Bitkit ile devam et"
+    "continueWithBitkit": "Bitkit ile devam et",
+    "authorizePrivateData": "Pubky.app’in özel Locks verilerinize erişmesine izin vermek için <ring>Pubky Ring</ring> veya <bitkit>Bitkit</bitkit> kullanın."
   },
   "AppearanceSettings": {
     "interface": "Arayüz",
@@ -2016,32 +2050,27 @@
     "couldnTVerifyInviteCode": "Davet kodu doğrulanamadı"
   },
   "Join": {
-    "letSJoin": "Katılın",
-    "pubky": "Pubky.",
     "howWouldYouLikeToCreateYourPubky": "Pubky anahtarınızı nasıl oluşturmak istersiniz?",
-    "limePubkyKeyringRepresentingKeysYouControl": "Sizin denetiminizdeki anahtarları temsil eden limon yeşili Pubky anahtarlığı"
+    "limePubkyKeyringRepresentingKeysYouControl": "Sizin denetiminizdeki anahtarları temsil eden limon yeşili Pubky anahtarlığı",
+    "title": "<accent>Pubky’ye</accent> katılın."
   },
   "LandingBrokenSection": {
     "theProblem": "Sorun",
-    "theWebIs": "Web",
-    "broken": "bozuk",
     "centralizedPlatformsControlYourIdentityYourDataAnd": "Merkezi platformlar kimliğinizi, verilerinizi ve kimlere ulaşabileceğinizi kontrol eder.",
     "theyOwnYou": "Kontrol onlarda",
     "theyHookYouOnCheapContentAndDopamin": "Sizi yüzeysel içeriklere ve bunların verdiği anlık hazza bağımlı kılarlar. Erişiminizi istedikleri an kesebilirler.",
     "theyTrapYou": "Sizi içeride tutarlar",
     "postsProfilesAndRelationshipsAreLocke": "Gönderileriniz, profiliniz ve kurduğunuz bağlantılar platformun içinde kilitli kalır. Bu da ayrılmanızı zorlaştırır.",
     "theyLimitYou": "Sizi sınırlarlar",
-    "algorithmsDecideWhoHearsYouWhatSprea": "Sizi kimin duyacağına, hangi içeriğin yayılacağına ve hangisinin kaybolup gideceğine algoritmalar karar verir."
+    "algorithmsDecideWhoHearsYouWhatSprea": "Sizi kimin duyacağına, hangi içeriğin yayılacağına ve hangisinin kaybolup gideceğine algoritmalar karar verir.",
+    "title": "Web <accent>bozuk</accent>."
   },
   "LandingFinalSection": {
-    "enterThe": "Özgür internete",
-    "freedomWeb": "adım atın",
-    "joinNow": "Şimdi katıl"
+    "joinNow": "Şimdi katıl",
+    "title": "Özgür internete <line><accent>adım atın</accent>.</line>"
   },
   "LandingFreedomSection": {
     "builtForFreedom": "Özgürlük için tasarlandı",
-    "youAre": "Algoritma",
-    "theAlgorithm": "sizsiniz",
     "nobodyFeedsYouCreateShapeAndExperienceThe": "Akışınıza kimse karışmaz. İnternette kendi koşullarınızla üretin, paylaşın ve gezinin.",
     "slideNavigation": "Slaytlar arasında gezinme",
     "nextSlide": "Sonraki Slayt",
@@ -2059,12 +2088,11 @@
     "sellYourContent": "İçeriklerinizi satın",
     "putAPriceOnYourContentWithPubkyLoc": "Pubky Locks ile içeriklerinize fiyat belirleyin. İnsanlar ödeme yaparak ürettiğiniz içeriklere erişebilir.",
     "makeALiving": "Gelir elde edin",
-    "sellProductsOnPubkyMarketTurnYourKe": "Pubky Market’te ürünlerinizi satın. Anahtarınızla bir mağaza açın ve alıcılarla doğrudan iletişim kurun."
+    "sellProductsOnPubkyMarketTurnYourKe": "Pubky Market’te ürünlerinizi satın. Anahtarınızla bir mağaza açın ve alıcılarla doğrudan iletişim kurun.",
+    "title": "Algoritma <accent>sizsiniz</accent>."
   },
   "LandingHowItWorksSection": {
     "theSolution": "Çözüm",
-    "pubky": "Pubky",
-    "isDifferent": "farklıdır.",
     "itPutsYouBackInControlOfYour": "Dijital hayatınızın kontrolünü yeniden elinize almanızı sağlar.",
     "youAreYourKeys": "Kimliğiniz anahtarlarınızda",
     "accountsArePoweredByCryptographicKeys": "Her hesap kriptografik anahtarlarla çalışır. Merkezi bir sunucu veya kimin erişebileceğine karar veren bir aracı yoktur.",
@@ -2073,7 +2101,8 @@
     "socialButPersonal": "Sosyal ama kişisel",
     "youAreInChargeOfYourFeedContentAnd": "Akışınızı, içeriklerinizi ve bağlantılarınızı siz yönetirsiniz. Nasıl bir deneyim yaşayacağınızı siz seçersiniz.",
     "aPortableIdentity": "Taşınabilir bir kimlik",
-    "moveBetweenAppsWithoutStartingOverYo": "Baştan başlamadan uygulamalar arasında geçiş yapın. Kimliğinizi, verilerinizi ve arkadaş bağlantılarınızı koruyun."
+    "moveBetweenAppsWithoutStartingOverYo": "Baştan başlamadan uygulamalar arasında geçiş yapın. Kimliğinizi, verilerinizi ve arkadaş bağlantılarınızı koruyun.",
+    "title": "<accent>Pubky</accent> farklıdır."
   },
   "LandingScrollCue": {
     "scrollToTop": "Sayfanın başına dön",
@@ -2168,7 +2197,9 @@
     "couldNotSubmitFeedbackTryAgain": "Geri bildirim gönderilemedi. Tekrar deneyin."
   },
   "useFollowAll": {
-    "failedToFollowSuggestedPeople": "Önerilen kişiler takip edilemedi"
+    "failedToFollowSuggestedPeople": "Önerilen kişiler takip edilemedi",
+    "followingCount": "Artık {count, number} kişiyi takip ediyorsunuz",
+    "partial": "{attempted, number} kişiden {followed, number} tanesini takip etmeye başladınız. {failed, number} işlem başarısız oldu."
   },
   "useFollowUser": {
     "userUnfollowed": "Kullanıcı takipten çıkarıldı",
@@ -2602,11 +2633,6 @@
     "signatureIsRequired": "İmzanız gerekiyor",
     "collectionTitleIsRequired": "Koleksiyonun adını girin.",
     "enterAPositiveAmountInSatsOrUsdWith": "Sats veya USD cinsinden, virgülden sonra en fazla iki basamak içeren pozitif bir tutar girin.",
-    "expectedA52CharacterZBase32Pubky": "z-base-32 biçiminde 52 karakterlik bir Pubky anahtarı bekleniyor",
-    "expectedTrueOrFalse": "\"true\" veya \"false\" bekleniyor",
-    "expectedAPositiveInteger": "Pozitif bir tam sayı bekleniyor",
-    "expectedANumberBetween0And1": "0 ile 1 arasında bir sayı bekleniyor",
-    "e2eLocksStubUrlMustNotBeSetIn": "E2E Locks test URL’si canlı ortamda ayarlanmamalıdır",
     "nameMin": "Ad en az {count} karakter olmalıdır",
     "nameMax": "Ad en fazla {count} karakter olabilir",
     "bioMax": "Biyografi en fazla {count} karakter olabilir",
@@ -2860,5 +2886,40 @@
     "animated-webp": "Bu hareketli WebP dosyası {maxSize} yükleme sınırını aşıyor ve sıkıştırılamıyor. Daha küçük bir dosya kullanın.",
     "svg": "Bu SVG, temizlendikten sonra {maxSize} yükleme sınırını aşıyor. Daha küçük bir dosya kullanın.",
     "raster": "Görsel {maxSize} altına sıkıştırılamadı. Daha küçük veya daha düşük çözünürlüklü bir görsel kullanın."
+  },
+  "PostPageHeader": {
+    "postBy": "<author>{name}</author><label> adlı kullanıcının gönderisi</label>",
+    "replyBy": "<author>{name}</author><label> adlı kullanıcının yanıtı</label>"
+  },
+  "Offline": {
+    "title": "Çevrimdışı - Pubky App",
+    "heading": "Çevrimdışısınız",
+    "detail": "Bağlantınızı kontrol edip tekrar deneyin.",
+    "retry": "Tekrar dene"
+  },
+  "SearchValidation": {
+    "min": "Arama en az {limit, number} karakter içermelidir",
+    "max": "Arama en fazla {limit, number} karakter içerebilir",
+    "terms": "Arama en fazla {limit, number} terim içerebilir"
+  },
+  "PostPreview": {
+    "content": "Kilitli içerik",
+    "article": "Kilitli makale",
+    "image": "Kilitli görsel",
+    "video": "Kilitli video",
+    "file": "Kilitli dosya",
+    "deleted": "Yazar bu gönderiyi sildi."
+  },
+  "ActionErrors": {
+    "forbidden": "Bu işlem için izniniz yok.",
+    "deletedProfile": "Silinmiş bir profilin durumu güncellenemez",
+    "validation": "Bilgilerinizi kontrol edip tekrar deneyin.",
+    "rateLimited": "Çok fazla istek gönderildi. Daha sonra tekrar deneyin.",
+    "collectionFull": "Bu koleksiyon öğe sınırına ulaştı."
+  },
+  "SocialPreview": {
+    "post": "Pubky gönderisinin önizlemesi",
+    "profile": "Pubky profilinin önizlemesi",
+    "collection": "Pubky koleksiyonunun önizlemesi"
   }
 }

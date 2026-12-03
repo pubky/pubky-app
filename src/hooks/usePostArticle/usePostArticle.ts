@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import { useAttachmentsMetadata } from '@/hooks/useAttachmentsMetadata/useAttachmentsMetadata';
 import { pubkyUriToCdnUrl } from '@/libs/file/pubkyFileCdnUrl';
@@ -120,14 +120,12 @@ export function usePostArticle({
   const body = parsed?.body ?? '';
 
   const isParseFailed = parsed === null;
+  const reportParseFailure = useEffectEvent(() => {
+    toast({ variant: 'error', description: ui('couldNotParseArticleContent') });
+  });
   useEffect(() => {
-    if (isParseFailed) {
-      toast({
-        variant: 'error',
-        description: ui('couldNotParseArticleContent'),
-      });
-    }
-  }, [content, isParseFailed, ui]);
+    if (isParseFailed) reportParseFailure();
+  }, [content, isParseFailed]);
 
   const localSlotZero = getAttachmentAtSlot(localAttachments, 0);
   const pendingSlotZero = getAttachmentAtSlot(pendingAttachments, 0);

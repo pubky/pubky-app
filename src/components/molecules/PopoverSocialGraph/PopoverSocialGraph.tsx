@@ -42,10 +42,15 @@ export function PopoverSocialGraph({ className }: { className?: string }) {
           <ul className="list-inside list-disc text-sm font-medium text-muted-foreground">
             {SOCIAL_GRAPH_STATUS_ORDER.map((status) => (
               <li key={status}>
-                <Typography as="strong" size="sm" className="font-semibold text-secondary-foreground">
-                  {statusText(SOCIAL_GRAPH_STATUS_META[status].label)}
-                </Typography>
-                {`: ${statusText(SOCIAL_GRAPH_STATUS_META[status].description)}`}
+                {ui.rich('statusDetail', {
+                  label: statusText(SOCIAL_GRAPH_STATUS_META[status].label),
+                  description: statusText(SOCIAL_GRAPH_STATUS_META[status].description),
+                  strong: (chunks) => (
+                    <Typography as="strong" size="sm" className="font-semibold text-secondary-foreground">
+                      {chunks}
+                    </Typography>
+                  ),
+                })}
               </li>
             ))}
           </ul>

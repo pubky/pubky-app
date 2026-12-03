@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from '@/molecules/Toaster/toast';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import { useNotificationPostContent } from './useNotificationPostContent';
 
 type PostDetails = { kind: string; content: string; lock?: string | null } | null | undefined;
@@ -132,9 +133,12 @@ describe('useNotificationPostContent', () => {
   it('falls back to raw content and warns the user when collection content will not parse', () => {
     setPost({ kind: 'collection', content: 'not-json' });
 
-    const { result } = renderHook(() => useNotificationPostContent({ compositeId: COMPOSITE_ID }));
+    const { result, rerender } = renderHook(() => useNotificationPostContent({ compositeId: COMPOSITE_ID }));
 
     expect(result.current.content).toBe('not-json');
+    switchTestTranslationsToSpanish();
+    rerender();
+    expect(toast).toHaveBeenCalledTimes(1);
     expect(vi.mocked(toast)).toHaveBeenCalledWith(expect.objectContaining({ variant: 'error' }));
   });
 

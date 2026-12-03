@@ -16,7 +16,7 @@ export function TimelineError({ message }: TimelineErrorProps) {
   return (
     <Container className="flex items-center justify-center py-4">
       <Typography size="sm" className="text-destructive">
-        {ui('errorLoadingMorePosts')} {message}
+        {ui('message', { message })}
       </Typography>
     </Container>
   );

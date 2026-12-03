@@ -12,15 +12,6 @@ import type { FollowAllProgress, FollowAllResult, UseFollowAllOptions, UseFollow
 
 const IDLE_PROGRESS: FollowAllProgress = { completed: 0, total: 0 };
 
-function formatFollowAllSummary(followedCount: number, failedCount: number): string {
-  const people = followedCount === 1 ? 'person' : 'people';
-  if (failedCount === 0) {
-    return `Following ${followedCount} ${people}`;
-  }
-  const attempted = followedCount + failedCount;
-  return `Followed ${followedCount} of ${attempted} ${attempted === 1 ? 'person' : 'people'}, ${failedCount} failed`;
-}
-
 /**
  * useFollowAll
  *
@@ -86,7 +77,14 @@ export function useFollowAll({ onFollowStarted, onFollowFailed }: UseFollowAllOp
       } else {
         toast({
           variant: result.failed.length > 0 ? 'warning' : 'default',
-          title: formatFollowAllSummary(result.followed.length, result.failed.length),
+          title:
+            result.failed.length === 0
+              ? ui('followingCount', { count: result.followed.length })
+              : ui('partial', {
+                  followed: result.followed.length,
+                  attempted: result.followed.length + result.failed.length,
+                  failed: result.failed.length,
+                }),
         });
       }
     } finally {

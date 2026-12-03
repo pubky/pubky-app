@@ -8,6 +8,7 @@ import { ProfileController } from '@/controllers/profile/profile';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useSignOut } from '@/hooks/useSignOut/useSignOut';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { ClientErrorCode } from '@/libs/error/error.codes';
 import { isAppError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
@@ -38,6 +39,7 @@ export interface UseProfileActionsProps {
  * @returns Action handlers
  */
 export function useProfileActions({ publicKey, link }: UseProfileActionsProps): ProfileActions {
+  const errorText = useAsyncTranslations('ActionErrors');
   const ui = useTranslations('useProfileActions');
   const clipboardText = useTranslations('useCopyToClipboard');
   const router = useRouter();
@@ -78,7 +80,7 @@ export function useProfileActions({ publicKey, link }: UseProfileActionsProps): 
       const isDeletedProfile = isAppError(error) && error.code === ClientErrorCode.GONE;
       toast({
         variant: 'error',
-        description: isDeletedProfile ? error.message : ui('couldNotUpdateStatusTryAgain'),
+        description: isDeletedProfile ? errorText('deletedProfile') : ui('couldNotUpdateStatusTryAgain'),
       });
     }
   };

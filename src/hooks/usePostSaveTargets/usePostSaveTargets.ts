@@ -11,7 +11,8 @@ import {
 import { useBookmark } from '@/hooks/useBookmark/useBookmark';
 import { usePostCollections } from '@/hooks/usePostCollections/usePostCollections';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
-import { isAppError } from '@/libs/error/error.utils';
+import { actionErrorMessage } from '@/i18n/actionErrorMessage';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { Logger } from '@/libs/logger/logger';
 import { parseCompositeId } from '@/models/models.utils';
 import { toast } from '@/molecules/Toaster/toast';
@@ -59,6 +60,7 @@ type UsePostSaveTargetsResult = {
 };
 
 export function usePostSaveTargets(postId: string, options: UsePostSaveTargetsOptions = {}): UsePostSaveTargetsResult {
+  const errorText = useAsyncTranslations('ActionErrors');
   const ui = useTranslations('usePostSaveTargets');
   const isPickerOpen = options.isPickerOpen ?? false;
   const { waitForAuth } = useRequireAuth(options.isPickerOpen ?? true);
@@ -154,7 +156,7 @@ export function usePostSaveTargets(postId: string, options: UsePostSaveTargetsOp
       Logger.error('[usePostSaveTargets] Failed to update collection membership', { error, collectionId, postId });
       toast({
         variant: 'error',
-        description: isAppError(error) ? error.message : ui('failedToUpdateCollection'),
+        description: actionErrorMessage(error, ui('failedToUpdateCollection'), errorText),
       });
       return false;
     } finally {
@@ -193,7 +195,7 @@ export function usePostSaveTargets(postId: string, options: UsePostSaveTargetsOp
       Logger.error('[usePostSaveTargets] Failed to create collection', { error, postId });
       toast({
         variant: 'error',
-        description: isAppError(error) ? error.message : ui('failedToCreateCollection'),
+        description: actionErrorMessage(error, ui('failedToCreateCollection'), errorText),
       });
       return false;
     } finally {

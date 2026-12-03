@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
@@ -143,17 +143,15 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
   // Prevents running resync more than once at a time (ex: React Strict Mode and effect re-fires mid-resync)
   const isMigrationResyncRunningRef = useRef(false);
 
+  const onRestoreError = useEffectEvent((error: unknown) => {
+    if (isWrongEnvironmentHomeserverError(error))
+      toast({ variant: 'error', description: ui('thisKeyIsLinkedToADifferentHomeserver') });
+  });
   useEffect(() => {
     const coordinator = AuthCoordinator.getInstance();
-    coordinator.start((error) => {
-      if (isWrongEnvironmentHomeserverError(error))
-        toast({
-          variant: 'error',
-          description: ui('thisKeyIsLinkedToADifferentHomeserver'),
-        });
-    });
+    coordinator.start(onRestoreError);
     return () => coordinator.stop();
-  }, [ui]);
+  }, []);
 
   // Post-migration re-sync: fetch critical homeserver data after DB recreation
   // TODO: Consider using BroadcastChannel to notify other browser tabs when DB was recreated / resync completed

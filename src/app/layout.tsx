@@ -1,11 +1,11 @@
 import './globals.css';
 import type { Viewport } from 'next';
 import { NextIntlClientProvider } from 'next-intl';
-import { getTranslations } from 'next-intl/server';
-import { getLocale } from 'next-intl/server';
+import { getLocale, getMessages, getTranslations } from 'next-intl/server';
 import { TooltipProvider } from '@/atoms/Tooltip/Tooltip';
 import { COLORS } from '@/config/theme';
 import { TOOLTIP_DELAY_MS } from '@/config/ui';
+import { clientMessages } from '@/i18n/clientMessages';
 import { LanguageSync } from '@/i18n/LanguageSync';
 import { localizedMetadata } from '@/i18n/metadata';
 import { RootContainer } from '@/molecules/ContainerRoot/ContainerRoot';
@@ -39,9 +39,10 @@ export async function generateMetadata() {
 export const dynamic = 'force-dynamic';
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const [locale, messages] = await Promise.all([getLocale(), getMessages()]);
   return (
-    <RootContainer locale={await getLocale()}>
-      <NextIntlClientProvider>
+    <RootContainer locale={locale}>
+      <NextIntlClientProvider messages={clientMessages(messages)}>
         <LanguageSync />
         {/*
         Rendered as a sibling of AppShell below (not a descendant): AppShell gates {children}

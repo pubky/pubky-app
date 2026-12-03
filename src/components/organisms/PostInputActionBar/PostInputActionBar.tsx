@@ -32,8 +32,9 @@ export function PostInputActionBar({
   onPostClick,
   isPostDisabled = false,
   isSubmitting = false,
-  postButtonLabel = 'Post',
-  postButtonAriaLabel = 'Post',
+  submitMode = 'post',
+  postButtonLabel,
+  postButtonAriaLabel,
   postButtonIcon,
   hideArticleButton,
   isArticle,
@@ -44,10 +45,10 @@ export function PostInputActionBar({
   const productText = useTranslations('ProductCopy');
   const ui = useTranslations('PostInputActionBar');
   const isMobile = useIsMobile();
-  const getButtonDataCy = (ariaLabel: string) => `post-input-action-bar-${ariaLabel.toLowerCase().replace(' ', '-')}`;
+  const composerText = useTranslations('PostComposer');
   const PostButtonIconComponent = isSubmitting ? Loader2 : (postButtonIcon ?? Send);
-  const postButtonAriaText = isSubmitting ? 'Posting...' : postButtonAriaLabel;
-  const postButtonText = isSubmitting ? 'Posting...' : postButtonLabel;
+  const postButtonText = isSubmitting ? ui('posting') : (postButtonLabel ?? composerText('submitPost'));
+  const postButtonAriaText = isSubmitting ? postButtonText : (postButtonAriaLabel ?? postButtonText);
   const postButtonIconClassName = isSubmitting ? 'animate-spin' : undefined;
   return (
     <Container className="flex w-full flex-wrap items-center gap-x-2 gap-y-4" overrideDefaults>
@@ -55,7 +56,7 @@ export function PostInputActionBar({
         {leadingContent}
         {!isArticle ? (
           <Button
-            data-cy={getButtonDataCy('Add emoji')}
+            data-cy="post-input-action-bar-add-emoji"
             {...COMMON_BUTTON_PROPS}
             onClick={onEmojiClick}
             disabled={!onEmojiClick || isSubmitting}
@@ -66,7 +67,7 @@ export function PostInputActionBar({
         ) : null}
         {!isArticle ? (
           <Button
-            data-cy={getButtonDataCy('Add image')}
+            data-cy="post-input-action-bar-add-image"
             {...COMMON_BUTTON_PROPS}
             onClick={onImageClick}
             disabled={!onImageClick || isSubmitting}
@@ -77,7 +78,7 @@ export function PostInputActionBar({
         ) : null}
         {!hideArticleButton ? (
           <Button
-            data-cy={getButtonDataCy('Add article')}
+            data-cy="post-input-action-bar-add-article"
             {...COMMON_BUTTON_PROPS}
             onClick={onArticleClick}
             disabled={!onArticleClick || isSubmitting}
@@ -156,7 +157,7 @@ export function PostInputActionBar({
           </Container>
         ) : null}
         <Button
-          data-cy={getButtonDataCy(postButtonAriaText)}
+          data-cy={`post-input-action-bar-${isArticle ? 'publish-article' : submitMode}`}
           {...COMMON_BUTTON_PROPS}
           onClick={onPostClick}
           disabled={isSubmitting || isPostDisabled || !onPostClick}

@@ -37,7 +37,7 @@ export function LanguagePicker({
   placement?: 'settings' | 'header' | 'footer';
   className?: string;
 }) {
-  const { locale, selectLanguage } = useLanguagePreference();
+  const { locale, selectLanguage, pending } = useLanguagePreference();
   const t = useTranslations('Language');
   const mobile = useIsMobile();
   const hydrated = useIsHydrated();
@@ -46,15 +46,17 @@ export function LanguagePicker({
   const trigger = inSettings ? (
     <Button
       type="button"
+      disabled={pending}
       variant="ghost"
       className="h-11 w-full justify-between px-0 text-base sm:w-72"
-      aria-label={t('select')}
+      aria-label={isLanguage(locale) ? t('select') + ' · ' + LANGUAGES[locale] : t('select')}
     >
       {isLanguage(locale) && <LanguageName code={locale} />} <ChevronDown aria-hidden="true" />
     </Button>
   ) : (
     <Button
       type="button"
+      disabled={pending}
       variant="outline"
       size="icon"
       className={className}
@@ -81,6 +83,7 @@ export function LanguagePicker({
             {languages.map((code) => (
               <Button
                 type="button"
+                disabled={pending}
                 key={code}
                 variant="ghost"
                 aria-pressed={code === locale}
@@ -101,8 +104,11 @@ export function LanguagePicker({
   }
   if (inSettings) {
     return (
-      <Select value={locale} onValueChange={selectLanguage}>
-        <SelectTrigger aria-label={t('select')} className="w-full cursor-pointer sm:w-72">
+      <Select disabled={pending} value={locale} onValueChange={selectLanguage}>
+        <SelectTrigger
+          aria-label={isLanguage(locale) ? t('select') + ' · ' + LANGUAGES[locale] : t('select')}
+          className="w-full cursor-pointer sm:w-72"
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

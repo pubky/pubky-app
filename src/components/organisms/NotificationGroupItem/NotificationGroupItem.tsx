@@ -20,7 +20,6 @@ import {
   getUserProfileLink,
 } from '../NotificationItem/NotificationItem.utils';
 import type { GroupableNotification } from '../NotificationsList/NotificationsList.types';
-import { getGroupedActionText, getGroupToggleHideLabel, getGroupToggleShowLabel } from './NotificationGroupItem.utils';
 import { NotificationGroupPostTitle } from './NotificationGroupPostTitle';
 
 interface NotificationGroupItemProps {
@@ -59,6 +58,7 @@ export function NotificationGroupItem({
   onExpandedChange,
 }: NotificationGroupItemProps) {
   const ui = useTranslations('NotificationGroupItem');
+  const actorText = useTranslations('NotificationActions');
   const [ownExpanded, setOwnExpanded] = useState(false);
   const isExpanded = expandedProp ?? ownExpanded;
 
@@ -94,7 +94,8 @@ export function NotificationGroupItem({
   if (!head) return null;
 
   const kindBucket = getNotificationKindBucket(head);
-  const userName = profile?.name || 'User';
+  const kindKey = { post: 'Post', collection: 'Collection', long: 'Long' }[kindBucket];
+  const userName = profile?.name || actorText('user');
   const userProfileLink = actorId ? getUserProfileLink(actorId) : null;
 
   const timestampDate = new Date(head.timestamp);
@@ -134,9 +135,7 @@ export function NotificationGroupItem({
         // The visible label repeats across rows, so name the control for screen
         // readers by the group it belongs to.
         aria-label={
-          isExpanded
-            ? getGroupToggleHideLabel(head.type, kindBucket, userName)
-            : getGroupToggleShowLabel(head.type, kindBucket, count, userName)
+          isExpanded ? ui(`hide${kindKey}`, { name: userName }) : ui(`show${kindKey}`, { count, name: userName })
         }
         // Only restore focus when the control was actually focused (keyboard, most
         // mouse flows); Safari mouse clicks leave it unfocused and must stay that way.
@@ -167,7 +166,7 @@ export function NotificationGroupItem({
           <NotificationActorHeading
             userName={userName}
             userProfileLink={userProfileLink}
-            actionText={getGroupedActionText(head.type, kindBucket, count)}
+            actionText={ui(`${isEditedGroup ? 'edited' : 'deleted'}${kindKey}`, { count })}
           />
 
           {showToggleInHeader && toggle}

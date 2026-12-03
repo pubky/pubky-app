@@ -78,8 +78,6 @@ function parseReachValue(value: string): CustomFeedFormReach {
   return value === TAGGED_AS_FILTER_KEY ? TAGGED_AS_FILTER_KEY : (value as KnownFeedReach);
 }
 
-/** Shown for a stored reach/content this dialog cannot offer as a choice. */
-
 const REACH_OPTION_VALUES: CustomFeedFormReach[] = ['wot', TAGGED_AS_FILTER_KEY, 'following', 'friends', 'me', 'all'];
 
 export const CustomFeedDialog = (props: CustomFeedDialogProps) => {

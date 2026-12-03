@@ -68,7 +68,6 @@ import type { PostInputProps } from './PostInput.types';
 
 // In MiB like the app's other size labels, rounded down so a file under the label is never refused.
 const LOCK_ATTACHMENT_MAX_SIZE_LABEL = `${Math.floor((LOCK_ATTACHMENT_MAX_SIZE / (1024 * 1024)) * 10) / 10}MB`;
-const LOCK_LIMITS_MESSAGE = `Locked content supports up to ${LOCK_ATTACHMENT_MAX_FILES} files of ${LOCK_ATTACHMENT_MAX_SIZE_LABEL} each.`;
 
 // An article panel that stays mounted while another tab shows: the rich editor imports its markdown
 // once and the cover strip owns the file input, so unmounting either would lose state.
@@ -249,7 +248,10 @@ export function PostInput({
   const refuseFilesForLock = (files: File[]) => {
     // The Lock Server refuses an oversized lock only after its files were uploaded, which orphans them.
     if (!areLockAttachmentsWithinLimit(files)) {
-      toast({ variant: 'error', description: LOCK_LIMITS_MESSAGE });
+      toast({
+        variant: 'error',
+        description: ui('lockFileLimits', { count: LOCK_ATTACHMENT_MAX_FILES, size: LOCK_ATTACHMENT_MAX_SIZE_LABEL }),
+      });
       return true;
     }
     return false;
@@ -794,6 +796,7 @@ export function PostInput({
                         isPostDisabled={isAuthenticated ? !isValid() : false}
                         submitMode={variant}
                         submitLabel={submitLabel}
+                        isCollectionShare={isCollectionShare}
                         submitIcon={submitIcon}
                         lockSwitch={lockSwitch}
                         lockCard={

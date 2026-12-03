@@ -57,7 +57,9 @@ export function DialogDownloadPubkyRing({ store = 'apple' }: DialogDownloadPubky
       <DialogContent className="sm:max-w-[384px]" hiddenTitle={ui('downloadPubkyRing')}>
         <DialogHeader className="pr-6">
           <DialogTitle>{ui('downloadPubkyRing')}</DialogTitle>
-          <DialogDescription className="text-sm font-medium">{ui('scanTheQrWithYourMobileCameraTo')}</DialogDescription>
+          <DialogDescription className="text-sm font-medium">
+            {ui(store === 'apple' ? 'scanTheQrWithYourMobileCameraTo' : 'scanGooglePlay')}
+          </DialogDescription>
         </DialogHeader>
         <Container className="mt-6">
           <Container className="flex-row items-center gap-8">

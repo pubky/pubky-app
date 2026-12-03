@@ -59,8 +59,7 @@ export function Join() {
     <OnboardingLayout testId="join-content" className="pt-0 md:pt-4">
       <PageHeader className="pt-0 md:pt-2">
         <PageTitle size="large">
-          {ui('letSJoin') + ' '}
-          <span className="block text-brand md:inline">{ui('pubky')}</span>
+          {ui.rich('title', { accent: (chunks) => <span className="block text-brand md:inline">{chunks}</span> })}
         </PageTitle>
         <PageSubtitle className="hidden md:block">{ui('howWouldYouLikeToCreateYourPubky')}</PageSubtitle>
       </PageHeader>

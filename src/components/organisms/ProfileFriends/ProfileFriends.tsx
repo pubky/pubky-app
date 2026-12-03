@@ -84,7 +84,7 @@ export function ProfileFriends() {
   return (
     <Container className="gap-4">
       <Heading level={5} size="lg" className="leading-normal font-light text-muted-foreground lg:hidden">
-        {ui('friends')} {totalCount > 0 && `(${totalCount})`}
+        {totalCount > 0 ? ui('withCount', { count: totalCount }) : ui('friends')}
       </Heading>
       <Container
         data-cy="profile-connections-list"

@@ -10,7 +10,8 @@ import { useMutedUsers } from '@/hooks/useMutedUsers/useMutedUsers';
 import { useMuteUser } from '@/hooks/useMuteUser/useMuteUser';
 import { useShareUrl } from '@/hooks/useShareUrl/useShareUrl';
 import { useUserProfile } from '@/hooks/useUserProfile/useUserProfile';
-import { isAppError } from '@/libs/error/error.utils';
+import { actionErrorMessage } from '@/i18n/actionErrorMessage';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { truncateString, withPubkyPrefix } from '@/libs/utils/utils';
 import { toast } from '@/molecules/Toaster/toast';
 import { PROFILE_MENU_ACTION_IDS } from './useProfileMenuActions.constants';
@@ -27,6 +28,7 @@ import type { ProfileMenuActionItem, UseProfileMenuActionsResult } from './usePr
  * @returns Menu items array and loading state
  */
 export function useProfileMenuActions(userId: string, active = true): UseProfileMenuActionsResult {
+  const errorText = useAsyncTranslations('ActionErrors');
   const ui = useTranslations('useProfileMenuActions');
   const clipboardText = useTranslations('useCopyToClipboard');
   const { profile, isLoading: isProfileLoading } = useUserProfile(userId);
@@ -99,7 +101,7 @@ export function useProfileMenuActions(userId: string, active = true): UseProfile
       } catch (error) {
         toast({
           variant: 'error',
-          description: isAppError(error) ? error.message : ui('couldNotUpdateMuteStatus'),
+          description: actionErrorMessage(error, ui('couldNotUpdateMuteStatus'), errorText),
         });
       }
     },

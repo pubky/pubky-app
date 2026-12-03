@@ -13,7 +13,7 @@ import { SETTINGS_MOBILE_ITEMS } from './SettingsMobileMenu.constants';
  * Owns settings-specific semantics:
  * - Selection derived from `usePathname`.
  * - Click handler uses `router.push` to navigate between settings subpages.
- * - Labels come from `SETTINGS_MOBILE_ITEMS`.
+ * - Labels are translated using each item’s stable ID.
  * - Uses `position='fixed'` so the bar sits outside the settings layout's
  *   flow (existing behavior preserved).
  *

@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { z } from 'zod';
+import type { z } from 'zod';
 import { ONBOARDING_ROUTES, PROFILE_ROUTES, SETTINGS_ROUTES } from '@/app/routes';
-import { USER_BIO_MAX_LENGTH, USER_NAME_MAX_LENGTH, USER_NAME_MIN_LENGTH } from '@/config/user';
+import { USER_NAME_MIN_LENGTH } from '@/config/user';
 import { AuthController } from '@/controllers/auth/auth';
 import { FileController } from '@/controllers/file/file';
 import { ProfileController } from '@/controllers/profile/profile';
@@ -18,10 +18,10 @@ import { isAuthError, isValidationError, requiresLogin } from '@/libs/error/erro
 import { getImageUploadSizeLimitToastMessage } from '@/libs/image/imageUploadSizeLimit';
 import { Logger } from '@/libs/logger/logger';
 import { normalizeProfileLinkUrl } from '@/libs/profile/profileLinks';
-import { generateRandomUsername, isReservedUserName } from '@/libs/utils/utils';
+import { generateRandomUsername } from '@/libs/utils/utils';
 import { toast } from '@/molecules/Toaster/toast';
 import type { TFileAttachmentResult } from '@/pipes/file/file.types';
-import { profileLinkUrlSchema, type UiUserSchema, UserValidator } from '@/pipes/user/user.validator';
+import { profileLinkUrlSchema, UiUserSchema, UserValidator } from '@/pipes/user/user.validator';
 import type { NexusUserDetails } from '@/services/nexus/nexus.types';
 import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
 import {
@@ -35,19 +35,6 @@ const DEFAULT_LINKS: ProfileLink[] = [
   { label: 'WEBSITE', url: '' },
   { label: 'X (TWITTER)', url: '' },
 ];
-
-const nameSchema = z
-  .string()
-  .trim()
-  .min(USER_NAME_MIN_LENGTH, `Name must be at least ${USER_NAME_MIN_LENGTH} characters`)
-  .max(USER_NAME_MAX_LENGTH, `Name must be no more than ${USER_NAME_MAX_LENGTH} characters`)
-  // `[DELETED]` is the label the app shows for a tombstoned user, so a live profile cannot take it.
-  // Mirrors `UserValidator` (the submit gate); both read the rule from `isReservedUserName`.
-  .refine((value) => !isReservedUserName(value), { message: 'This name is reserved' });
-const bioSchema = z
-  .string()
-  .trim()
-  .max(USER_BIO_MAX_LENGTH, `Bio must be no more than ${USER_BIO_MAX_LENGTH} characters`);
 
 function getProfileFormLinks(userDetails: NexusUserDetails): ProfileLink[] {
   const formattedLinks = (userDetails.links ?? []).map((link) => ({
@@ -207,7 +194,7 @@ export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn
 
   // Validation helpers
   const validateName = useCallback((value: string) => {
-    const res = nameSchema.safeParse(value);
+    const res = UiUserSchema.shape.name.safeParse(value);
     setNameError(res.success ? null : (res.error.issues[0]?.message ?? 'Invalid name'));
   }, []);
 
@@ -215,7 +202,7 @@ export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn
     if (value.trim().length === 0) {
       setBioError(null);
     } else {
-      const res = bioSchema.safeParse(value);
+      const res = UiUserSchema.shape.bio.safeParse(value);
       setBioError(res.success ? null : (res.error.issues[0]?.message ?? 'Invalid bio'));
     }
   }, []);

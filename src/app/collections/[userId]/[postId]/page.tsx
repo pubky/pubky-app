@@ -48,7 +48,7 @@ export async function generateMetadata({ params }: CollectionPageProps): Promise
       title,
       description,
       url: getCollectionRoute(ids.userId, ids.postId),
-      omitImages: true,
+      preview: 'collection',
     });
 
     return username && description

@@ -28,11 +28,7 @@ export function LandingFinalSection() {
     <section id={LANDING_FINAL_SECTION_ID} className="relative z-0 flex min-h-svh items-center py-10 sm:py-20">
       <Container size="container" className={cn('items-center gap-8 text-center', CONTENT_GUTTER_CLASS)}>
         <Heading level={2} size="xl" className="max-w-[820px] text-5xl sm:text-7xl">
-          {ui('enterThe') + ' '}
-          <span className="block">
-            <span className="text-brand">{ui('freedomWeb')}</span>
-            {'.'}
-          </span>
+          {ui.rich('title', { line: (chunks) => <span className="block">{chunks}</span>, accent: (chunks) => <span className="text-brand">{chunks}</span> })}
         </Heading>
         <Button variant="brand" size="lg" className="px-10" onClick={handleJoin}>
           <UserRoundPlus className="mr-2 h-4 w-4" />

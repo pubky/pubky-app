@@ -11,7 +11,8 @@ import { Typography } from '@/atoms/Typography/Typography';
 import { useBulkUserAvatars } from '@/hooks/useBulkUserAvatars/useBulkUserAvatars';
 import { useMutedUsers } from '@/hooks/useMutedUsers/useMutedUsers';
 import { useMuteUser } from '@/hooks/useMuteUser/useMuteUser';
-import { isAppError } from '@/libs/error/error.utils';
+import { actionErrorMessage } from '@/i18n/actionErrorMessage';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { truncateMiddle } from '@/libs/utils/utils';
 import { toast } from '@/molecules/Toaster/toast';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
@@ -20,6 +21,7 @@ import { MutedUsersListSkeleton } from './MutedUsersList.skeleton';
 import { mapUserIdsToMutedUsers } from './MutedUsersList.utils';
 
 export function MutedUsersList() {
+  const errorText = useAsyncTranslations('ActionErrors');
   const ui = useTranslations('MutedUsersList');
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const { mutedUserIds, isLoading: isMutedLoading } = useMutedUsers();
@@ -37,7 +39,7 @@ export function MutedUsersList() {
     } catch (error) {
       toast({
         variant: 'error',
-        description: isAppError(error) ? error.message : ui('couldNotUpdateMuteStatus'),
+        description: actionErrorMessage(error, ui('couldNotUpdateMuteStatus'), errorText),
       });
     }
   };
@@ -68,7 +70,7 @@ export function MutedUsersList() {
     } catch (error) {
       toast({
         variant: 'error',
-        description: isAppError(error) ? error.message : ui('couldNotUpdateMuteStatus'),
+        description: actionErrorMessage(error, ui('couldNotUpdateMuteStatus'), errorText),
       });
     } finally {
       setIsLoadingUnmuteAll(false);

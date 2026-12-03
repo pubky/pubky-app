@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import type {} from '@serwist/next/typings';
 import { useTranslations } from 'next-intl';
 import { APP_VERSION } from '@/config/app';
@@ -38,6 +38,7 @@ import { toast, type ToastHandle, type ToastOptions } from '@/molecules/Toaster/
  */
 export function useServiceWorkerUpdate() {
   const ui = useTranslations('useServiceWorkerUpdate');
+  const updateText = useEffectEvent((key: string) => ui(key));
   useEffect(() => {
     if (!window.serwist || !('serviceWorker' in navigator)) return;
     const container = navigator.serviceWorker;
@@ -100,11 +101,11 @@ export function useServiceWorkerUpdate() {
       promptedWorker = waiting;
       showPrompt({
         variant: 'info',
-        title: ui('updateAvailable'),
-        description: ui('reloadToGetTheLatestVersion'),
+        title: updateText('updateAvailable'),
+        description: updateText('reloadToGetTheLatestVersion'),
         persistent: true,
         dismissButton: true,
-        action: { label: ui('reload'), altText: ui('reloadToUpdate'), onClick: acceptUpdate },
+        action: { label: updateText('reload'), altText: updateText('reloadToUpdate'), onClick: acceptUpdate },
       });
     };
 
@@ -146,13 +147,13 @@ export function useServiceWorkerUpdate() {
       if (!isUpdate) return;
       showPrompt({
         variant: 'info',
-        title: ui('updateInstalled'),
-        description: ui('reloadToFinishUpdating'),
+        title: updateText('updateInstalled'),
+        description: updateText('reloadToFinishUpdating'),
         persistent: true,
         dismissButton: true,
         action: {
-          label: ui('reload'),
-          altText: ui('reloadToFinishUpdating2'),
+          label: updateText('reload'),
+          altText: updateText('reloadToFinishUpdating2'),
           onClick: () => window.location.reload(),
         },
       });
@@ -191,5 +192,5 @@ export function useServiceWorkerUpdate() {
       workerListeners.forEach((remove) => remove());
       workerListeners.clear();
     };
-  }, [ui]);
+  }, []);
 }

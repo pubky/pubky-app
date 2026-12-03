@@ -35,7 +35,8 @@ import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useShareUrl } from '@/hooks/useShareUrl/useShareUrl';
 import { useUserProfile } from '@/hooks/useUserProfile/useUserProfile';
-import { isAppError } from '@/libs/error/error.utils';
+import { actionErrorMessage } from '@/i18n/actionErrorMessage';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { isArticleContent } from '@/libs/post/articleContent';
 import { stripPubkyPrefix, truncateString, withPubkyPrefix } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
@@ -49,6 +50,7 @@ import type {
 } from './usePostMenuActions.types';
 
 export function usePostMenuActions(postId: string, options: UsePostMenuActionsOptions): UsePostMenuActionsResult {
+  const errorText = useAsyncTranslations('ActionErrors');
   const ui = useTranslations('usePostMenuActions');
   const clipboardText = useTranslations('useCopyToClipboard');
   const { onReportClick, onEditClick, onDeleteClick, isDeleting = false, active = true } = options;
@@ -146,7 +148,7 @@ export function usePostMenuActions(postId: string, options: UsePostMenuActionsOp
         } catch (error) {
           toast({
             variant: 'error',
-            description: isAppError(error) ? error.message : ui('couldNotUpdateMuteStatus'),
+            description: actionErrorMessage(error, ui('couldNotUpdateMuteStatus'), errorText),
           });
         }
       },

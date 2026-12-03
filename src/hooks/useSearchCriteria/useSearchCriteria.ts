@@ -1,6 +1,7 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { getMaxStreamTags } from '@/libs/runtime-config/runtime-config';
 import { validateContentSearchQuery } from '@/libs/search/contentSearch';
 import { canonicalizeTagLabel } from '@/libs/utils/utils';
@@ -49,6 +50,7 @@ export type SearchCriteria =
  * primitive values instead (see SearchInput's URL-sync effect).
  */
 export function useSearchCriteria(): SearchCriteria {
+  const validationText = useTranslations('SearchValidation');
   const searchParams = useSearchParams();
   const query = searchParams.get('q');
 
@@ -57,7 +59,11 @@ export function useSearchCriteria(): SearchCriteria {
     const validation = validateContentSearchQuery(query);
     return validation.isValid
       ? { mode: 'content', query: validation.query }
-      : { mode: 'invalid', message: validation.message, query: query.trim() };
+      : {
+          mode: 'invalid',
+          message: validationText(validation.reason, { limit: validation.limit }),
+          query: query.trim(),
+        };
   }
 
   const tags = parseTags(searchParams.get('tags'));

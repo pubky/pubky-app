@@ -2,7 +2,8 @@
   "Language": {
     "title": "Bahasa",
     "description": "Pilih bahasa yang digunakan di aplikasi.",
-    "select": "Pilih bahasa"
+    "select": "Pilih bahasa",
+    "saveFailed": "Bahasa pilihan Anda tidak dapat disimpan. Periksa koneksi Anda, lalu coba lagi."
   },
   "SettingsMenu": {
     "title": "Pengaturan",
@@ -282,7 +283,12 @@
   "Header": {
     "profile": "Profil",
     "joinPubky": "Bergabung dengan Pubky",
-    "signIn": "Masuk"
+    "signIn": "Masuk",
+    "createAccount": "Buat akun",
+    "identityKeys": "Kunci identitas",
+    "experience": "Personalisasi",
+    "signedOut": "Anda telah keluar",
+    "migrationUpdate": "Pembaruan"
   },
   "HeaderPublicContent": {
     "github": "GitHub",
@@ -426,7 +432,8 @@
     "aboutSocialGraphStatus": "Tentang status jejaring sosial",
     "socialGraphStatus": "Status jejaring sosial",
     "showsHowEstablishedAnAccountIsInPubky": "Menunjukkan seberapa kuat keterhubungan akun dalam jaringan pengikut Pubky. Status dihitung dari hubungan antar akun dan diperbarui setiap hari.",
-    "thisIsNotAnEndorsementOrGuaranteeThat": "Ini bukan dukungan atau jaminan bahwa sebuah akun dapat dipercaya."
+    "thisIsNotAnEndorsementOrGuaranteeThat": "Ini bukan dukungan atau jaminan bahwa sebuah akun dapat dipercaya.",
+    "statusDetail": "<strong>{label}</strong>: {description}"
   },
   "PostAttachmentsGenericFiles": {
     "previewFile": "Pratinjau file"
@@ -584,7 +591,8 @@
     "pubkyIsBuiltForSelfSovereignDecentralizedSocial": "Pubky dibangun untuk interaksi sosial terdesentralisasi yang berdaulat secara mandiri. Perbedaan utama:\n\n- Anda adalah algoritmanya: sesuaikan apa yang Anda lihat dengan tag semantik dan kurasi.\n- Tidak memerlukan email atau telepon: identitas Anda adalah kunci publik Anda.\n- Kendali penuh atas grafik sosial Anda melalui penandaan dan model kepercayaan.\n- PWA berbasis peramban yang menghormati privasi.",
     "howDoesPubkyDifferFromNostr": "Apa perbedaan Pubky dan Nostr?",
     "pubkyUsesEd25519KeysForCompatibilityAndAvoids": "Pubky menggunakan kunci Ed25519 untuk kompatibilitas dan menghindari relay terpusat. Sebaliknya, Pubky menggunakan Distributed Hash Table (DHT) untuk pencarian terdesentralisasi dan resolusi identitas.",
-    "faq": "FAQ"
+    "faq": "FAQ",
+    "privacyBrowserJit": "Beberapa peramban yang mengutamakan keamanan dan privasi, seperti Vanadium atau Tor, menonaktifkan kompilasi JavaScript Just-In-Time (JIT) secara default. Akibatnya, Pubky App tidak dapat berfungsi dengan baik.\n\nUntuk mengaktifkannya, buka Setelan > Setelan situs > JavaScript JIT > Diizinkan."
   },
   "SettingsInfo": {
     "termsOfServicePrivacy": "Ketentuan Layanan & Privasi",
@@ -657,10 +665,10 @@
     "youVeReachedTheEnd": "Anda sudah melihat semuanya! 🎉"
   },
   "TimelineError": {
-    "errorLoadingMorePosts": "Kesalahan saat memuat lebih banyak postingan:"
+    "message": "Kesalahan saat memuat lebih banyak postingan: {message}"
   },
   "TimelineErrorState": {
-    "error": "Kesalahan:"
+    "message": "Kesalahan: {message}"
   },
   "TimelineLoadMore": {
     "loadMore": "Muat lebih banyak"
@@ -781,7 +789,8 @@
     "createNewPost": "Buat postingan baru",
     "startWriting": "Mulai menulis",
     "chooseHowToAddPostsToYourCollection": "Pilih cara menambahkan postingan ke koleksi Anda.",
-    "thereAreSeveralWaysToAddPostsTo": "Ada beberapa cara untuk menambahkan postingan ke koleksi Anda."
+    "thereAreSeveralWaysToAddPostsTo": "Ada beberapa cara untuk menambahkan postingan ke koleksi Anda.",
+    "you": "Anda"
   },
   "DialogCollectionForm": {
     "cards": "Kartu",
@@ -1041,12 +1050,14 @@
     "googlePlay": "Google Play",
     "downloadPubkyRing": "Unduh Pubky Ring",
     "scanTheQrWithYourMobileCameraTo": "Pindai kode QR dengan kamera ponsel Anda untuk mengunduh Pubky Ring dari App Store.",
-    "appPreview": "Pratinjau aplikasi"
+    "appPreview": "Pratinjau aplikasi",
+    "scanGooglePlay": "Pindai kode QR dengan kamera ponsel Anda untuk mengunduh Pubky Ring dari Google Play."
   },
   "DialogEditPost": {
-    "dialog": "dialog",
     "editArticle": "Edit artikel",
-    "editPost": "Edit postingan"
+    "editPost": "Edit postingan",
+    "articleDialog": "Dialog edit artikel",
+    "postDialog": "Dialog edit postingan"
   },
   "DialogFeedbackContent": {
     "provideFeedback": "Berikan masukan",
@@ -1067,15 +1078,8 @@
     "gotIt": "Mengerti"
   },
   "DialogLocksAuth": {
-    "scanThisQrWith": "Pindai kode QR ini dengan",
-    "use": "Gunakan",
     "pubkyRing": "Pubky Ring",
-    "or": "atau",
     "bitkit": "Bitkit",
-    "toAuthorizeLocksServerToManageYourData": "untuk memberi izin kepada server Locks agar dapat mengelola data Anda. Gunakan pubky yang Anda gunakan saat masuk.",
-    "scanThisQrWithYour": "Pindai kode QR ini dengan dompet",
-    "walletToReconnectPayments": "untuk menghubungkan pembayaran kembali.",
-    "walletToEnablePayments": "untuk mengaktifkan pembayaran.",
     "theLockServerIsUnavailableRightNowPlease": "Lock Server sedang tidak tersedia. Coba lagi nanti.",
     "lockServerAuthorization": "Otorisasi Lock Server",
     "bitkitPayoutAccountReconnect": "Sambungkan kembali akun pembayaran Bitkit",
@@ -1104,7 +1108,11 @@
     "incompleteReconnect": "Dompet Bitkit Anda belum terhubung kembali. Setujui permintaan di Bitkit dalam 5 menit.",
     "connectionError": "Dompet Bitkit Anda gagal dihubungkan.",
     "checkError": "Dompet Bitkit Anda gagal diperiksa.",
-    "authorizeError": "Gagal memberikan izin kepada Lock Server."
+    "authorizeError": "Gagal memberikan izin kepada Lock Server.",
+    "authorizeByQr": "Pindai kode QR ini dengan <ring>Pubky Ring</ring> atau <bitkit>Bitkit</bitkit> untuk memberi server Locks izin mengelola data Anda. Gunakan identitas Pubky yang Anda pakai untuk masuk.",
+    "authorizeByApp": "Gunakan <ring>Pubky Ring</ring> atau <bitkit>Bitkit</bitkit> untuk memberi server Locks izin mengelola data Anda. Gunakan identitas Pubky yang Anda pakai untuk masuk.",
+    "reconnectWalletQr": "Pindai kode QR ini dengan dompet <bitkit>Bitkit</bitkit> Anda untuk menghubungkan kembali pembayaran.",
+    "enableWalletQr": "Pindai kode QR ini dengan dompet <bitkit>Bitkit</bitkit> Anda untuk mengaktifkan pembayaran."
   },
   "DialogReply": {
     "reply": "Balas",
@@ -1116,7 +1124,16 @@
     "whatSortOfIssueAreYouReporting": "Masalah apa yang Anda laporkan?",
     "issueTypes": "Jenis masalah",
     "cancel": "Batal",
-    "continue": "Lanjutkan"
+    "continue": "Lanjutkan",
+    "personal-info": "Kebocoran informasi pribadi",
+    "hate-speech": "Ujaran kebencian atau ancaman",
+    "harassment": "Pelecehan atau intimidasi terhadap seseorang",
+    "child-abuse": "Kekerasan atau eksploitasi seksual terhadap anak",
+    "terrorism": "Propaganda terorisme",
+    "violence": "Kekerasan eksplisit atau tindak kekerasan kriminal",
+    "illegal-sales": "Penjualan ilegal atau aktivitas kriminal",
+    "sexual-content": "Konten seksual tanpa persetujuan atau yang melanggar hukum",
+    "copyright": "Pelanggaran hak cipta"
   },
   "DialogReportPostReasonStep": {
     "reportPost": "Laporkan postingan",
@@ -1153,7 +1170,8 @@
   },
   "FeedbackCard": {
     "feedback": "Masukan",
-    "whatDoYouThinkAboutPubky": "Apa pendapat Anda tentang Pubky?"
+    "whatDoYouThinkAboutPubky": "Apa pendapat Anda tentang Pubky?",
+    "yourName": "Nama Anda"
   },
   "FollowBestMatchesForm": {
     "followYourBestMatches": "Ikuti orang yang sesuai dengan minat Anda",
@@ -1284,7 +1302,19 @@
   },
   "NotificationGroupItem": {
     "hide": "Sembunyikan",
-    "show": "Tampilkan"
+    "show": "Tampilkan",
+    "deletedPost": "menghapus {count, number} postingan yang pernah Anda tanggapi",
+    "deletedCollection": "menghapus {count, number} koleksi yang pernah Anda tanggapi",
+    "deletedLong": "menghapus {count, number} artikel yang pernah Anda tanggapi",
+    "editedPost": "mengedit {count, number} postingan yang pernah Anda tanggapi",
+    "editedCollection": "memperbarui {count, number} koleksi",
+    "editedLong": "memperbarui {count, number} artikel",
+    "showPost": "Tampilkan {count, number} postingan yang diedit oleh {name}",
+    "showCollection": "Tampilkan {count, number} koleksi yang diperbarui oleh {name}",
+    "showLong": "Tampilkan {count, number} artikel yang diperbarui oleh {name}",
+    "hidePost": "Sembunyikan postingan yang diedit oleh {name}",
+    "hideCollection": "Sembunyikan koleksi yang diperbarui oleh {name}",
+    "hideLong": "Sembunyikan artikel yang diperbarui oleh {name}"
   },
   "NotificationItem": {
     "youFollowEachOther": "(Anda saling mengikuti)"
@@ -1320,7 +1350,8 @@
     "title": "Judul",
     "dropFilesHere": "Seret berkas ke sini",
     "writeAShortAnnouncementToTeaseYourContent": "Tulis pengumuman singkat untuk mempromosikan konten Anda.",
-    "lengthAttachmentsWithBrokenReferencesWereRemovedFrom": "{length} lampiran dengan referensi rusak telah dihapus dari artikel."
+    "lengthAttachmentsWithBrokenReferencesWereRemovedFrom": "{length} lampiran dengan referensi rusak telah dihapus dari artikel.",
+    "lockFileLimits": "Konten terkunci dapat memuat hingga {count} berkas, masing-masing maksimal {size}."
   },
   "PostInputActionBar": {
     "addEmoji": "Tambahkan emoji",
@@ -1328,7 +1359,8 @@
     "addArticle": "Tambah artikel",
     "exitFullscreen": "Keluar dari layar penuh",
     "enterFullscreen": "Buka layar penuh",
-    "lockContent": "Kunci konten"
+    "lockContent": "Kunci konten",
+    "posting": "Sedang memposting…"
   },
   "PostMenuActions": {
     "postActions": "Tindakan untuk postingan",
@@ -1479,13 +1511,16 @@
     "howWeShareAppStoresRich": "<b>Dengan toko aplikasi.</b> Apple dan Google mendistribusikan aplikasi seluler Pubky. Saat Anda mengunduhnya, Apple dan Google memproses informasi tentang Anda sesuai dengan kebijakan privasi masing-masing."
   },
   "ProfileFollowers": {
-    "followers": "Pengikut"
+    "followers": "Pengikut",
+    "withCount": "Pengikut ({count, number})"
   },
   "ProfileFollowing": {
-    "following": "Mengikuti"
+    "following": "Mengikuti",
+    "withCount": "Mengikuti ({count, number})"
   },
   "ProfileFriends": {
-    "friends": "Teman"
+    "friends": "Teman",
+    "withCount": "Teman ({count, number})"
   },
   "ProfileMenuActions": {
     "profileActions": "Tindakan profil"
@@ -1501,10 +1536,13 @@
     "link": "Tautan",
     "profileActions": "Tindakan profil",
     "followersCount": "{count} PENGIKUT",
-    "textStatus": "Status: {text}"
+    "textStatus": "Status: {text}",
+    "unfollowingProgress": "Berhenti mengikuti…",
+    "followingProgress": "Sedang mengikuti…",
+    "loading": "Memuat…"
   },
   "ProfileTagged": {
-    "tagged": "Ditandai ("
+    "taggedCount": "Ditandai ({count, number})"
   },
   "ProfileUnlocked": {
     "couldnTLoadYourUnlockedContentTryAgain": "Konten yang sudah Anda buka tidak dapat dimuat. Coba lagi nanti.",
@@ -1541,9 +1579,6 @@
     "generating": "Sedang membuat…",
     "clickToReload": "Klik untuk memuat ulang",
     "authorizeConfigure": "Izinkan akses dan atur akun",
-    "authorize": "Izinkan akses",
-    "withKeychain": "dengan aplikasi pengelola kunci.",
-    "scanQr": "Pindai kode QR",
     "namePhoneScanningAQrCode": "Ponsel yang memindai kode QR dengan {name}",
     "tapBelowToOpenKeychainnameAndAutomaticallyConfigure": "Ketuk tombol di bawah untuk membuka {keychainName} dan menyiapkan pubky Anda secara otomatis.",
     "useKeychainnameAndFollowTheInstructionsBelow": "Gunakan {keychainName} dan ikuti petunjuk di bawah ini.",
@@ -1557,7 +1592,9 @@
     "authorizeApp": "Berikan izin di aplikasi",
     "openBitkit": "Buka Bitkit",
     "tapScan": "Ketuk ikon pemindai",
-    "authorizeBitkit": "Berikan izin di Bitkit"
+    "authorizeBitkit": "Berikan izin di Bitkit",
+    "authorizeTitle": "Berikan izin <accent>dengan pengelola kunci Anda.</accent>",
+    "scanTitle": "Pindai kode QR <accent>dengan pengelola kunci Anda.</accent>"
   },
   "SearchContentTags": {
     "tags": "Tag"
@@ -1572,11 +1609,7 @@
     "showMore": "Tampilkan lebih banyak"
   },
   "SessionUpgradePanel": {
-    "use": "Gunakan",
     "pubkyRing": "Pubky Ring",
-    "or": "atau",
-    "bitkit": "Bitkit",
-    "toAuthorizePubkyAppToAccessYourPrivate": "untuk mengizinkan Pubky.app mengakses data Locks pribadi Anda.",
     "authorizationLinkCopied": "Tautan otorisasi disalin",
     "couldNotCopyToClipboard": "Tidak dapat menyalin ke papan klip",
     "reloadAuthorizationQrCode": "Muat ulang kode QR otorisasi",
@@ -1586,7 +1619,8 @@
     "clickToReload": "Klik untuk memuat ulang",
     "continueWithPubkyRing": "Lanjutkan dengan Pubky Ring",
     "openingBitkit": "Membuka Bitkit…",
-    "continueWithBitkit": "Lanjutkan dengan Bitkit"
+    "continueWithBitkit": "Lanjutkan dengan Bitkit",
+    "authorizePrivateData": "Gunakan <ring>Pubky Ring</ring> atau <bitkit>Bitkit</bitkit> untuk memberi Pubky.app izin mengakses data Locks pribadi Anda."
   },
   "AppearanceSettings": {
     "interface": "Antarmuka",
@@ -2016,32 +2050,27 @@
     "couldnTVerifyInviteCode": "Kode undangan tidak dapat diverifikasi"
   },
   "Join": {
-    "letSJoin": "Mari bergabung dengan",
-    "pubky": "Pubky.",
     "howWouldYouLikeToCreateYourPubky": "Bagaimana Anda ingin membuat pubky?",
-    "limePubkyKeyringRepresentingKeysYouControl": "Gantungan kunci Pubky berwarna hijau limau yang melambangkan kunci yang Anda kendalikan"
+    "limePubkyKeyringRepresentingKeysYouControl": "Gantungan kunci Pubky berwarna hijau limau yang melambangkan kunci yang Anda kendalikan",
+    "title": "Mari bergabung dengan <accent>Pubky.</accent>"
   },
   "LandingBrokenSection": {
     "theProblem": "Masalahnya",
-    "theWebIs": "Web saat ini",
-    "broken": "bermasalah",
     "centralizedPlatformsControlYourIdentityYourDataAnd": "Platform terpusat mengendalikan identitas, data, dan jangkauan Anda.",
     "theyOwnYou": "Mereka mengendalikan Anda",
     "theyHookYouOnCheapContentAndDopamin": "Mereka membuat Anda ketagihan lewat konten murahan dan dorongan dopamin. Akses Anda dapat dicabut kapan saja.",
     "theyTrapYou": "Mereka menjebak Anda",
     "postsProfilesAndRelationshipsAreLocke": "Postingan, profil, dan hubungan Anda terkunci di dalam platform yang terpisah-pisah, sehingga Anda sulit pindah.",
     "theyLimitYou": "Mereka membatasi Anda",
-    "algorithmsDecideWhoHearsYouWhatSprea": "Algoritma menentukan siapa yang mendengar Anda, apa yang tersebar, dan apa yang hilang begitu saja."
+    "algorithmsDecideWhoHearsYouWhatSprea": "Algoritma menentukan siapa yang mendengar Anda, apa yang tersebar, dan apa yang hilang begitu saja.",
+    "title": "Web saat ini <accent>bermasalah</accent>."
   },
   "LandingFinalSection": {
-    "enterThe": "Masuki",
-    "freedomWeb": "web yang bebas",
-    "joinNow": "Gabung sekarang"
+    "joinNow": "Gabung sekarang",
+    "title": "Masuki <line><accent>web yang bebas</accent>.</line>"
   },
   "LandingFreedomSection": {
     "builtForFreedom": "Dibangun untuk kebebasan",
-    "youAre": "Andalah",
-    "theAlgorithm": "algoritmanya",
     "nobodyFeedsYouCreateShapeAndExperienceThe": "Tidak ada yang menentukan isi linimasa Anda. Ciptakan, bentuk, dan nikmati web sesuai pilihan Anda.",
     "slideNavigation": "Navigasi slide",
     "nextSlide": "Slide berikutnya",
@@ -2059,12 +2088,11 @@
     "sellYourContent": "Jual konten Anda",
     "putAPriceOnYourContentWithPubkyLoc": "Tetapkan harga konten Anda dengan Pubky Locks. Orang lain dapat membayar untuk mengakses karya Anda.",
     "makeALiving": "Dapatkan penghasilan",
-    "sellProductsOnPubkyMarketTurnYourKe": "Jual produk di Pubky Market. Gunakan kunci Anda untuk membuka toko dan terhubung langsung dengan pembeli."
+    "sellProductsOnPubkyMarketTurnYourKe": "Jual produk di Pubky Market. Gunakan kunci Anda untuk membuka toko dan terhubung langsung dengan pembeli.",
+    "title": "Andalah <accent>algoritmanya</accent>."
   },
   "LandingHowItWorksSection": {
     "theSolution": "Solusinya",
-    "pubky": "Pubky",
-    "isDifferent": "berbeda.",
     "itPutsYouBackInControlOfYour": "Anda kembali memegang kendali atas kehidupan digital Anda.",
     "youAreYourKeys": "Kunci Anda adalah identitas Anda",
     "accountsArePoweredByCryptographicKeys": "Akun menggunakan kunci kriptografi. Tidak ada server pusat atau pihak yang menentukan siapa yang boleh masuk.",
@@ -2073,7 +2101,8 @@
     "socialButPersonal": "Bersosialisasi dengan cara Anda",
     "youAreInChargeOfYourFeedContentAnd": "Anda mengendalikan linimasa, konten, dan koneksi Anda. Anda menentukan pengalaman Anda sendiri.",
     "aPortableIdentity": "Identitas yang bisa dibawa ke mana saja",
-    "moveBetweenAppsWithoutStartingOverYo": "Pindah aplikasi tanpa harus memulai dari awal. Identitas, data, dan pertemanan Anda tetap milik Anda."
+    "moveBetweenAppsWithoutStartingOverYo": "Pindah aplikasi tanpa harus memulai dari awal. Identitas, data, dan pertemanan Anda tetap milik Anda.",
+    "title": "<accent>Pubky</accent> berbeda."
   },
   "LandingScrollCue": {
     "scrollToTop": "Gulir ke atas",
@@ -2168,7 +2197,9 @@
     "couldNotSubmitFeedbackTryAgain": "Masukan tidak dapat dikirim. Coba lagi."
   },
   "useFollowAll": {
-    "failedToFollowSuggestedPeople": "Akun yang disarankan tidak dapat diikuti"
+    "failedToFollowSuggestedPeople": "Akun yang disarankan tidak dapat diikuti",
+    "followingCount": "Sekarang Anda mengikuti {count, number} orang",
+    "partial": "Anda berhasil mengikuti {followed, number} dari {attempted, number} orang. Jumlah yang gagal: {failed, number}."
   },
   "useFollowUser": {
     "userUnfollowed": "Anda berhenti mengikuti pengguna ini",
@@ -2602,11 +2633,6 @@
     "signatureIsRequired": "Tanda tangan wajib diisi",
     "collectionTitleIsRequired": "Judul koleksi wajib diisi.",
     "enterAPositiveAmountInSatsOrUsdWith": "Masukkan jumlah lebih dari nol dalam sat atau USD dengan maksimal dua angka desimal.",
-    "expectedA52CharacterZBase32Pubky": "Pubky harus terdiri dari 52 karakter dalam format z-base-32",
-    "expectedTrueOrFalse": "Nilai harus berupa “true” atau “false”",
-    "expectedAPositiveInteger": "Nilai harus berupa bilangan bulat positif",
-    "expectedANumberBetween0And1": "Masukkan angka antara 0 dan 1",
-    "e2eLocksStubUrlMustNotBeSetIn": "URL stub E2E Locks tidak boleh disetel di lingkungan produksi",
     "nameMin": "Nama harus terdiri dari minimal {count} karakter",
     "nameMax": "Nama tidak boleh melebihi {count} karakter",
     "bioMax": "Bio tidak boleh melebihi {count} karakter",
@@ -2860,5 +2886,40 @@
     "animated-webp": "WebP animasi ini melebihi batas unggahan {maxSize} dan tidak dapat dikompresi. Gunakan file yang lebih kecil.",
     "svg": "Setelah dibersihkan, SVG ini masih melebihi batas unggahan {maxSize}. Gunakan file yang lebih kecil.",
     "raster": "Gambar tidak dapat dikompresi hingga di bawah {maxSize}. Gunakan gambar yang lebih kecil atau beresolusi lebih rendah."
+  },
+  "PostPageHeader": {
+    "postBy": "<label>Postingan dari </label><author>{name}</author>",
+    "replyBy": "<label>Balasan dari </label><author>{name}</author>"
+  },
+  "Offline": {
+    "title": "Tidak ada koneksi - Pubky App",
+    "heading": "Tidak ada koneksi internet",
+    "detail": "Periksa koneksi Anda dan coba lagi.",
+    "retry": "Coba lagi"
+  },
+  "SearchValidation": {
+    "min": "Pencarian harus berisi minimal {limit, number} karakter",
+    "max": "Pencarian dapat berisi maksimal {limit, number} karakter",
+    "terms": "Pencarian dapat berisi maksimal {limit, number} istilah"
+  },
+  "PostPreview": {
+    "content": "Konten terkunci",
+    "article": "Artikel terkunci",
+    "image": "Gambar terkunci",
+    "video": "Video terkunci",
+    "file": "Berkas terkunci",
+    "deleted": "Postingan ini telah dihapus oleh penulisnya."
+  },
+  "ActionErrors": {
+    "forbidden": "Anda tidak memiliki izin untuk melakukan tindakan ini.",
+    "deletedProfile": "Status profil yang sudah dihapus tidak dapat diperbarui",
+    "validation": "Periksa data Anda, lalu coba lagi.",
+    "rateLimited": "Terlalu banyak permintaan. Coba lagi nanti.",
+    "collectionFull": "Koleksi ini telah mencapai batas jumlah item."
+  },
+  "SocialPreview": {
+    "post": "Pratinjau postingan Pubky",
+    "profile": "Pratinjau profil Pubky",
+    "collection": "Pratinjau koleksi Pubky"
   }
 }

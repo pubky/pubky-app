@@ -18,7 +18,7 @@ export function TimelineErrorState({ message }: TimelineErrorStateProps) {
   return (
     <Container className="flex items-center justify-center py-8">
       <Typography size="md" className="text-destructive">
-        {ui('error')} {message}
+        {ui('message', { message })}
       </Typography>
     </Container>
   );

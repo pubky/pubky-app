@@ -82,7 +82,7 @@ export function ProfileFollowers() {
   return (
     <Container data-cy="profile-followers-list" className="gap-4">
       <Heading level={5} size="lg" className="leading-normal font-light text-muted-foreground lg:hidden">
-        {ui('followers')} {totalCount > 0 && `(${totalCount})`}
+        {totalCount > 0 ? ui('withCount', { count: totalCount }) : ui('followers')}
       </Heading>
       <Container
         data-cy="profile-connections-list"

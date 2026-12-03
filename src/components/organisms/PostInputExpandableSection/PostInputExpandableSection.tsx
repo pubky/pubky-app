@@ -27,6 +27,7 @@ export function PostInputExpandableSection({
   isPostDisabled: isPostDisabledProp,
   submitMode,
   submitLabel,
+  isCollectionShare,
   submitIcon,
   setTags,
   onSubmit,
@@ -68,6 +69,7 @@ export function PostInputExpandableSection({
           onArticleClick={onArticleClick}
           isPostDisabled={isPostDisabled}
           isSubmitting={isSubmitting}
+          submitMode={isCollectionShare ? 'share' : submitMode}
           postButtonLabel={postButtonLabel}
           postButtonAriaLabel={postButtonAriaLabel}
           hideArticleButton={submitMode !== POST_INPUT_VARIANT.POST || !!isArticle || !!lockCard}

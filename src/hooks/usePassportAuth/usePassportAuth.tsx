@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale } from 'next-intl';
 import { getPassportUrl, isPassportAppleEnabled } from '@/config/network';
 import {
   PASSPORT_ATTEMPT_TIMEOUT_MS,
@@ -11,6 +11,7 @@ import {
   PASSPORT_POPUP_NAME_PREFIX,
   PASSPORT_POPUP_WIDTH,
 } from '@/config/passport';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import {
   isAuthApprovalCapabilityError,
   isAuthApprovalMismatchError,
@@ -80,7 +81,7 @@ const FAILURE_MESSAGES = {
  * early. See `docs/environment.md` (Passport) and `pubky-passport/docs/integration.md`.
  */
 export function usePassportAuth(options: UsePassportAuthOptions = {}): UsePassportAuthReturn {
-  const ui = useTranslations('usePassportAuth');
+  const ui = useAsyncTranslations('usePassportAuth');
   const locale = useLocale();
   const failureToastCopy = (reason: PassportFailureReason) =>
     ui(FAILURE_MESSAGES[reason], { provider: isPassportAppleEnabled() ? 'Passport' : 'Google' });

@@ -3,12 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useForm, type UseFormReturn } from 'react-hook-form';
+import type { UseFormReturn } from 'react-hook-form';
 import { APP_ROUTES } from '@/app/routes';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
 import { FeedController } from '@/controllers/feed/feed';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
-import { useLocalizedFormResolver } from '@/i18n/useLocalizedFormResolver';
+import { useLocalizedForm } from '@/i18n/useLocalizedFormResolver';
 import { toast } from '@/molecules/Toaster/toast';
 import {
   CUSTOM_FEED_CONTENT_ALL,
@@ -56,8 +56,7 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
   const pathname = usePathname();
   const router = useRouter();
 
-  const form = useForm<CustomFeedFormData>({
-    resolver: useLocalizedFormResolver(customFeedFormSchema),
+  const form = useLocalizedForm<CustomFeedFormData>(customFeedFormSchema, {
     defaultValues: feed ? customFeedFormValuesFromFeed(feed) : customFeedFormDefaults,
     mode: 'onChange',
   });

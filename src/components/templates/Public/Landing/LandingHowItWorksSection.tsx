@@ -44,8 +44,7 @@ export function LandingHowItWorksSection() {
             {ui('theSolution')}
           </Typography>
           <Heading level={2} size="xl" className="max-w-[680px] text-4xl sm:text-6xl">
-            <span className="text-brand">{ui('pubky')}</span>
-            {' ' + ui('isDifferent')}
+            {ui.rich('title', { accent: (chunks) => <span className="text-brand">{chunks}</span> })}
           </Heading>
           <Typography size="md" className="max-w-[680px] text-muted-foreground sm:text-xl">
             {ui('itPutsYouBackInControlOfYour')}

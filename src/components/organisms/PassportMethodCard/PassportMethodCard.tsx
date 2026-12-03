@@ -9,9 +9,6 @@ import { ContinueWithPassport } from '@/molecules/ContinueWithPassport/ContinueW
 import { IllustratedCard } from '@/molecules/IllustratedCard/IllustratedCard';
 import type { PassportMethodCardProps } from './PassportMethodCard.types';
 
-export const PASSPORT_METHOD_TITLE = 'Quick & Easy';
-export const PASSPORT_METHOD_DESCRIPTION = 'Use your existing sign-in methods.';
-
 /**
  * Desktop "Quick & Easy" method card: cloud illustration, title, description and the
  * "Continue with Google" button. Sits next to the sovereign (Pubky Ring / own keys) card on

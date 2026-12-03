@@ -56,8 +56,7 @@ export function ProfileTagged() {
   return (
     <Container ref={ref} className="gap-3">
       <Heading level={5} size="lg" className="leading-normal font-light text-muted-foreground lg:hidden">
-        {ui('tagged')}
-        {count})
+        {ui('taggedCount', { count })}
       </Heading>
       <TaggedSection
         tags={enrichedTags}

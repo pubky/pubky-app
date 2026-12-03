@@ -265,7 +265,7 @@ function CreatePostCard({ onCreatePost }: { onCreatePost: () => void }) {
   const ui = useTranslations('DialogAddContent');
   const { currentUserPubky, userDetails } = useCurrentUserProfile();
   const avatarUrl = useAvatarUrl(userDetails);
-  const displayName = userDetails?.name ?? currentUserPubky ?? 'You';
+  const displayName = userDetails?.name ?? currentUserPubky ?? ui('you');
 
   return (
     <Card className="min-w-0 gap-4 overflow-hidden rounded-md py-6 shadow-sm">

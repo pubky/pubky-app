@@ -43,9 +43,7 @@ export function DialogEditPost({ open, onOpenChangeAction, postId }: DialogEditP
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
 
-          <DialogDescription className="sr-only">
-            {title} {ui('dialog')}
-          </DialogDescription>
+          <DialogDescription className="sr-only">{ui(isArticle ? 'articleDialog' : 'postDialog')}</DialogDescription>
         </DialogHeader>
 
         {/* The composer seeds from the post once per mount (#2877): a discard and a different post each

@@ -17,7 +17,7 @@ import { useRelativeTime } from '@/hooks/useRelativeTime/useRelativeTime';
 import { useRepostInfo } from '@/hooks/useRepostInfo/useRepostInfo';
 import { useUserDetails } from '@/hooks/useUserDetails/useUserDetails';
 import { parseCollectionContent } from '@/libs/post/collectionContent';
-import { getLockContentDisplay } from '@/libs/post/lockContentKind';
+import { getLockContentDisplay, type PostPreviewTranslator } from '@/libs/post/lockContentKind';
 import { parseLockTeaserContent } from '@/libs/post/lockTeaser';
 import { cn, formatPublicKey, isPostDeleted, resolveUserDisplayName } from '@/libs/utils/utils';
 import { LockTitle } from '@/molecules/LockTitle/LockTitle';
@@ -47,7 +47,12 @@ interface ListPostSnippet {
   isLockTitle: boolean;
 }
 
-function getListPostSnippet(content: string, kind: string, lock: string | null): ListPostSnippet {
+function getListPostSnippet(
+  content: string,
+  kind: string,
+  lock: string | null,
+  translate: PostPreviewTranslator,
+): ListPostSnippet {
   const trimmed = content.trim();
   if (!trimmed) {
     return { text: '', isLockTitle: false };
@@ -58,7 +63,10 @@ function getListPostSnippet(content: string, kind: string, lock: string | null):
   if (lock) {
     const teaser = parseLockTeaserContent(trimmed);
     if (teaser) {
-      return { text: teaser.lock_title.trim() || getLockContentDisplay(teaser.content_kind).title, isLockTitle: true };
+      return {
+        text: teaser.lock_title.trim() || getLockContentDisplay(teaser.content_kind, translate).title,
+        isLockTitle: true,
+      };
     }
   }
 
@@ -104,6 +112,7 @@ export function PostMainListRow({
   onReplyClick,
   onRepostClick,
 }: PostMainListRowProps) {
+  const previewText = useTranslations('PostPreview');
   const postUnavailableText = useTranslations('PostUnavailable');
   const { postDetails } = usePostDetails(postId);
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
@@ -113,6 +122,7 @@ export function PostMainListRow({
     postDetails?.content ?? '',
     postDetails?.kind ?? '',
     postDetails?.lock ?? null,
+    previewText,
   ).text;
   const hasOwnAttachments = (postDetails?.attachments?.length ?? 0) > 0;
   const shouldPreviewOriginal =
@@ -169,6 +179,7 @@ export function PostMainListRow({
     previewPostDetails.content,
     previewPostDetails.kind,
     previewPostDetails.lock ?? null,
+    previewText,
   );
   const snippet = showFullContent ? '' : truncateAtWordBoundary(contentSnippet.text, LIST_SNIPPET_MAX_CHARS);
   // A lock title (at most 100 characters, under the snippet cap, so never cut through a key) shows

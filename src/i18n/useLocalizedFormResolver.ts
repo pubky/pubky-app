@@ -1,8 +1,9 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocale, useTranslations } from 'next-intl';
-import type { FieldValues, Resolver } from 'react-hook-form';
+import { type FieldPath, type FieldValues, type Resolver, useForm, type UseFormProps } from 'react-hook-form';
 import type { z } from 'zod';
 import { es, id, pt, tr } from 'zod/locales';
 import english from '../../messages/en-US.json';
@@ -37,4 +38,35 @@ export function useLocalizedFormResolver<Input extends FieldValues, Output>(
     localizeFieldErrors(result.errors, t);
     return result;
   };
+}
+
+function visibleErrorPaths(errors: object, prefix = ''): string[] {
+  return Object.entries(errors).flatMap(([field, error]) => {
+    if (!error || typeof error !== 'object') return [];
+    const path = prefix ? `${prefix}.${field}` : field;
+    if (typeof error.type === 'string') return [path];
+    return visibleErrorPaths(error, path);
+  });
+}
+
+export function useLocalizedForm<Values extends FieldValues>(
+  schema: z.ZodType<Values, Values>,
+  options: Omit<UseFormProps<Values>, 'resolver'>,
+) {
+  const locale = useLocale();
+  const resolver = useLocalizedFormResolver(schema);
+  const form = useForm<Values>({ ...options, resolver });
+  const { errors } = form.formState;
+  const { trigger } = form;
+  const previousLocale = useRef(locale);
+
+  useEffect(() => {
+    if (previousLocale.current === locale) return;
+    previousLocale.current = locale;
+    // RHF stores resolved messages. Refresh visible errors without revealing untouched fields.
+    const fields = visibleErrorPaths(errors) as FieldPath<Values>[];
+    if (fields.length) void trigger(fields);
+  }, [locale, errors, trigger]);
+
+  return form;
 }

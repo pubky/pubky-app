@@ -1,11 +1,13 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useForm, type UseFormReturn } from 'react-hook-form';
+import type { UseFormReturn } from 'react-hook-form';
 import { PostController } from '@/controllers/post/post';
 import { useCoverImagePicker, type UseCoverImagePickerResult } from '@/hooks/useCoverImagePicker/useCoverImagePicker';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
-import { useLocalizedFormResolver } from '@/i18n/useLocalizedFormResolver';
+import { actionErrorMessage } from '@/i18n/actionErrorMessage';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
+import { useLocalizedForm } from '@/i18n/useLocalizedFormResolver';
 import { isAppError, requiresLogin } from '@/libs/error/error.utils';
 import { getImageUploadSizeLimitToastMessage } from '@/libs/image/imageUploadSizeLimit';
 import { Logger } from '@/libs/logger/logger';
@@ -51,13 +53,13 @@ type UseCreateCollectionResult = {
  */
 export function useCreateCollection(active = true): UseCreateCollectionResult {
   const imageMessage = useTranslations('ImageUpload');
+  const errorText = useAsyncTranslations('ActionErrors');
   const ui = useTranslations('useCreateCollection');
   const { waitForAuth } = useRequireAuth(active);
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const cover = useCoverImagePicker();
 
-  const form = useForm<CreateCollectionFormData>({
-    resolver: useLocalizedFormResolver(createCollectionFormSchema),
+  const form = useLocalizedForm<CreateCollectionFormData>(createCollectionFormSchema, {
     defaultValues: createCollectionFormDefaults,
     // `onChange` (not `all`): we deliberately skip blur-triggered validation so
     // clicking the dialog's X button on an untouched empty title doesn't fire
@@ -113,7 +115,7 @@ export function useCreateCollection(active = true): UseCreateCollectionResult {
           variant: 'error',
           description:
             getImageUploadSizeLimitToastMessage(error, imageMessage) ??
-            (isAppError(error) ? error.message : ui('failedToCreateCollection')),
+            actionErrorMessage(error, ui('failedToCreateCollection'), errorText),
         });
       }
     })();

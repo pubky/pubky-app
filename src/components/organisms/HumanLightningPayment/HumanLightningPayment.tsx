@@ -12,7 +12,8 @@ import { PageSubtitle } from '@/atoms/PageSubtitle/PageSubtitle';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import { useBtcRate } from '@/hooks/useSatUsdRate/useSatUsdRate';
-import { isAppError } from '@/libs/error/error.utils';
+import { actionErrorMessage } from '@/i18n/actionErrorMessage';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { cn, copyToClipboard } from '@/libs/utils/utils';
 import { PageTitle } from '@/molecules/Page/Page';
 import { toast } from '@/molecules/Toaster/toast';
@@ -22,7 +23,9 @@ import { VerificationHandler } from './HumanLightningPayment.utils';
 
 export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPaymentProps) => {
   const locale = useLocale();
+  const errorText = useAsyncTranslations('ActionErrors');
   const ui = useTranslations('HumanLightningPayment');
+  const asyncText = useAsyncTranslations('HumanLightningPayment');
   const [verification, setVerification] = useState<VerificationHandler | null>(null);
   const verificationRef = React.useRef<VerificationHandler | null>(null);
   const initTimeoutRef = React.useRef<number | null>(null);
@@ -43,14 +46,14 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
       const onVerificationError = (error: unknown) => {
         toast({
           variant: 'error',
-          description: isAppError(error) ? error.message : ui('couldNotRequestLightningInvoiceTryAgainLater'),
+          description: actionErrorMessage(error, asyncText('couldNotRequestLightningInvoiceTryAgainLater'), errorText),
         });
       };
       const onPaymentConfirmed = async (signupCode: string, homeserverPubky: string) => {
         try {
           await onSuccess(signupCode, homeserverPubky);
           toast({
-            title: ui('paymentSuccessful'),
+            title: asyncText('paymentSuccessful'),
           });
         } catch (error) {
           onVerificationError(error);
@@ -60,7 +63,7 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
         setIsPaymentExpired(true);
         toast({
           variant: 'warning',
-          title: ui('paymentExpired'),
+          title: asyncText('paymentExpired'),
         });
       };
       const client = await VerificationHandler.create(onPaymentConfirmed, onPaymentExpired, onVerificationError);
@@ -70,7 +73,7 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
     } catch {
       toast({
         variant: 'error',
-        description: ui('couldNotRequestLightningInvoiceTryAgainLater'),
+        description: asyncText('couldNotRequestLightningInvoiceTryAgainLater'),
       });
     } finally {
       setIsLoading(false);
@@ -105,12 +108,12 @@ export const HumanLightningPayment = ({ onBack, onSuccess }: HumanLightningPayme
       });
       toast({
         variant: 'info',
-        title: ui('invoiceCopiedToClipboard'),
+        title: asyncText('invoiceCopiedToClipboard'),
       });
     } catch {
       toast({
         variant: 'error',
-        description: ui('couldNotCopyInvoice'),
+        description: asyncText('couldNotCopyInvoice'),
       });
     }
   }

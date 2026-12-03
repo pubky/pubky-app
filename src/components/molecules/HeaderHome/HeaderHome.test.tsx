@@ -158,7 +158,7 @@ describe('HeaderHome', () => {
     render(<HeaderHome />);
 
     expect(screen.queryByRole('button', { name: /join/i })).not.toBeInTheDocument();
-    expect(mockObserve).not.toHaveBeenCalledWith(expect.objectContaining({ id: LANDING_HERO_SECTION_ID }));
+    expect(mockObserve).not.toHaveBeenCalled();
   });
 
   it('renders the landing join button after the hero leaves the viewport', () => {
@@ -199,7 +199,7 @@ describe('HeaderHome', () => {
 
     render(<HeaderHome />);
 
-    expect(mockObserve).not.toHaveBeenCalledWith(heroSection);
+    expect(mockObserve).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /join/i })).not.toBeInTheDocument();
   });
 

@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
 import { LocksController } from '@/controllers/locks/locks';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { isAppError, requiresLogin } from '@/libs/error/error.utils';
 import { LOCKS_UNLOCK_POLL_CALL_SITES, type TLocksUnlockPollCallSite } from '@/libs/observability/sentry.constants';
 import { toast } from '@/molecules/Toaster/toast';
@@ -64,8 +64,8 @@ export function usePayToUnlock({
   onPurchased,
   onSessionExpired,
 }: UsePayToUnlockParams): UsePayToUnlockResult {
-  const productText = useTranslations('ProductCopy');
-  const ui = useTranslations('usePayToUnlock');
+  const productText = useAsyncTranslations('ProductCopy');
+  const ui = useAsyncTranslations('usePayToUnlock');
   const [stage, setStage] = useState<TPayToUnlockStage>('checking');
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Surfaced because a reader who never leaves the tab gets no visibility event, so without a

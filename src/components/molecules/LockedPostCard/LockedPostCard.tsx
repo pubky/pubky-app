@@ -78,7 +78,8 @@ export function LockedPostCard({
   const isDimmed = !isLoading && (disabled ?? !onUnlock);
   const isDisabled = isLoading || isDimmed;
   const priceLabel = price ? formatLockPrice(price) : HIDDEN_REQUIREMENT_MASK;
-  const { title: defaultTitle, Icon: KindIcon } = getLockContentDisplay(contentKind);
+  const previewText = useTranslations('PostPreview');
+  const { title: defaultTitle, Icon: KindIcon } = getLockContentDisplay(contentKind, previewText);
   const priceContent = (
     <>
       <Wallet className="size-4 shrink-0" aria-hidden />

@@ -36,7 +36,7 @@ export function PostPageBreadcrumb({ ancestors, userDetailsMap, onNavigate }: Po
   // Render a single breadcrumb item
   const renderItem = (ancestor: Ancestor, index: number, arrayLength: number) => {
     const isLast = index === arrayLength - 1;
-    const userName = userDetailsMap.get(ancestor.userId) || 'Unknown';
+    const userName = userDetailsMap.get(ancestor.userId) || ui('unknown');
 
     return (
       <React.Fragment key={ancestor.postId}>

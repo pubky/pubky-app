@@ -4,9 +4,6 @@ import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from '@/components/molecules/Toaster/toast';
 
-export const MAX_CHARACTERS_TOAST_TITLE = 'Max characters';
-export const MAX_CHARACTERS_TOAST_DESCRIPTION = "You've reached the maximum length for this post";
-
 interface CharacterLimit {
   count: number;
   max: number;

@@ -147,10 +147,7 @@ export function LandingFreedomSection() {
             {ui('builtForFreedom')}
           </Typography>
           <Heading level={2} size="xl" className="max-w-[680px] text-4xl sm:text-6xl lg:max-w-none lg:whitespace-nowrap">
-            {ui('youAre') + ' '}
-            <br className="sm:hidden" />
-            <span className="text-brand">{ui('theAlgorithm')}</span>
-            {'.'}
+            {ui.rich('title', { accent: (chunks) => <span className="max-sm:block text-brand">{chunks}</span> })}
           </Heading>
           <Typography size="md" className="max-w-[680px] text-muted-foreground sm:text-xl">
             {ui('nobodyFeedsYouCreateShapeAndExperienceThe')}

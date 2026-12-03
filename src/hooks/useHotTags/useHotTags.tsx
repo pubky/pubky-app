@@ -43,11 +43,11 @@ export function useHotTags({
   const [tags, setTags] = useState<HotTag[]>([]);
   const [rawTags, setRawTags] = useState<NexusHotTag[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ message?: string } | null>(null);
 
   const fetchTags = useCallback(async () => {
     setIsLoading(true);
-    setError(null);
+    setFailure(null);
 
     try {
       const hotTags = await HotController.getOrFetch({
@@ -68,14 +68,13 @@ export function useHotTags({
       setTags(transformedTags);
       Logger.debug('[useHotTags] Fetched hot tags', { count: transformedTags.length, reach, timeframe });
     } catch (err) {
-      const errorMessage = isAppError(err) ? err.message : ui('failedToFetchHotTags');
-      setError(errorMessage);
+      setFailure(isAppError(err) ? { message: err.message } : {});
       setRawTags([]);
       Logger.error('[useHotTags] Failed to fetch hot tags:', err);
     } finally {
       setIsLoading(false);
     }
-  }, [limit, reach, timeframe, ui]);
+  }, [limit, reach, timeframe]);
 
   useEffect(() => {
     void fetchTags();
@@ -85,7 +84,7 @@ export function useHotTags({
     tags,
     rawTags,
     isLoading,
-    error,
+    error: failure ? (failure.message ?? ui('failedToFetchHotTags')) : null,
     refetch: fetchTags,
   };
 }

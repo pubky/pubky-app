@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { useForm, type UseFormReturn } from 'react-hook-form';
+import type { UseFormReturn } from 'react-hook-form';
 import { BookmarkController } from '@/controllers/bookmark/bookmark';
 import { PostController } from '@/controllers/post/post';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
-import { useLocalizedFormResolver } from '@/i18n/useLocalizedFormResolver';
+import { useLocalizedForm } from '@/i18n/useLocalizedFormResolver';
 import { Logger } from '@/libs/logger/logger';
 import { isPostDeleted, readFromClipboard } from '@/libs/utils/utils';
 import { parseCompositeId } from '@/models/models.utils';
@@ -57,8 +57,7 @@ export function useAddContentForm({ target, onSuccess }: UseAddContentFormOption
     };
   }, []);
 
-  const form = useForm<AddContentFormData>({
-    resolver: useLocalizedFormResolver(addContentFormSchema),
+  const form = useLocalizedForm<AddContentFormData>(addContentFormSchema, {
     defaultValues: addContentFormDefaults,
     mode: 'onChange',
   });

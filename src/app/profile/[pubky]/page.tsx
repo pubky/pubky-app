@@ -55,7 +55,7 @@ export async function generateMetadata({ params }: DynamicProfilePageProps): Pro
       DESCRIPTION_MAX_GRAPHEMES,
     );
 
-    const { openGraph, twitter } = await localizedMetadata({ title, description, url: canonical, omitImages: true });
+    const { openGraph, twitter } = await localizedMetadata({ title, description, url: canonical, preview: 'profile' });
 
     return {
       title,

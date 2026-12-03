@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
-import { useForm, type UseFormReturn } from 'react-hook-form';
+import type { UseFormReturn } from 'react-hook-form';
 import { DEFAULT_COLLECTION_LAYOUT } from '@/config/collections';
 import { PostController } from '@/controllers/post/post';
 import { useCoverImagePicker, type UseCoverImagePickerResult } from '@/hooks/useCoverImagePicker/useCoverImagePicker';
@@ -14,7 +14,9 @@ import {
 } from '@/hooks/useCreateCollection/useCreateCollection.types';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
-import { useLocalizedFormResolver } from '@/i18n/useLocalizedFormResolver';
+import { actionErrorMessage } from '@/i18n/actionErrorMessage';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
+import { useLocalizedForm } from '@/i18n/useLocalizedFormResolver';
 import { isAppError, requiresLogin } from '@/libs/error/error.utils';
 import { getImageUploadSizeLimitToastMessage } from '@/libs/image/imageUploadSizeLimit';
 import { Logger } from '@/libs/logger/logger';
@@ -55,6 +57,7 @@ export function useEditCollection({
   active = true,
 }: UseEditCollectionParams): UseEditCollectionResult {
   const imageMessage = useTranslations('ImageUpload');
+  const errorText = useAsyncTranslations('ActionErrors');
   const ui = useTranslations('useEditCollection');
   const { waitForAuth } = useRequireAuth(active);
   const { postDetails } = usePostDetails(compositeCollectionId);
@@ -76,8 +79,7 @@ export function useEditCollection({
 
   const cover = useCoverImagePicker({ initialPreviewUrl });
 
-  const form = useForm<CreateCollectionFormData>({
-    resolver: useLocalizedFormResolver(createCollectionFormSchema),
+  const form = useLocalizedForm<CreateCollectionFormData>(createCollectionFormSchema, {
     defaultValues: createCollectionFormDefaults,
     // See useCreateCollection for the rationale — `onChange` (not `all`) keeps
     // blur from firing validation, so closing the dialog doesn't risk a
@@ -177,7 +179,7 @@ export function useEditCollection({
           variant: 'error',
           description:
             getImageUploadSizeLimitToastMessage(error, imageMessage) ??
-            (isAppError(error) ? error.message : ui('failedToUpdateCollection')),
+            actionErrorMessage(error, ui('failedToUpdateCollection'), errorText),
         });
       }
     })();

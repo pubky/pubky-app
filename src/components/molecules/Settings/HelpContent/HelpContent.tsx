@@ -41,8 +41,7 @@ export function HelpContent() {
         {
           id: '2',
           question: ui('whyDoesLoginSometimesFailWhenUsingThe'),
-          answer:
-            'Some browsers focused on security and privacy, like Vanadium or Tor, disable Just-In-Time (JIT) compilation for JavaScript by default, which prevents Pubky App from functioning properly.\n\nTo enable it, go to: Settings > Site settings > JavaScript JIT > Allowed.',
+          answer: ui('privacyBrowserJit'),
         },
       ] as FAQAccordionItem[],
     },

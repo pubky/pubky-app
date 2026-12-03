@@ -1,6 +1,8 @@
 # Interface languages
 
-Signed-in users choose Settings → Language. Guests choose a language from the globe in the navigation and stay on the current page. Both entry points show the country flags alongside the native names, in a dropdown on desktop and a bottom sheet on mobile. The choice is stored for this browser. The embedded Shop shares the parent origin’s cookie. A standalone Shop on a separate domain keeps its own preference. On the first visit the server reads the browser’s preferred languages. English (US) is the fallback.
+Signed-in users choose Settings → Language. Guests choose a language from the globe in the navigation and stay on the current page. Both entry points show the country flags alongside the native names, in a dropdown on desktop and a bottom sheet on mobile. The choice is stored for this browser. The embedded Shop shares the parent origin’s cookie. A standalone Shop on a separate domain keeps its own preference. On the first visit the server reads the browser’s preferred languages. If none of those languages is supported, the server uses the configured deployment locale and then English (US). The standalone offline page uses English (US) as its final fallback.
+
+Dates and numbers use the selected interface locale. The Interests feed created during onboarding is an ordinary, editable feed. Its initial name uses the language selected at creation and stays with the feed across devices and later language changes.
 
 ## Shared vocabulary for review
 
@@ -60,3 +62,7 @@ Across all five locales, the review also used Mastodon's web catalogs for social
 5. Run `npm test -- src/i18n` and the affected component tests. Read the changed messages as they appear in the flow in all five locales, using real-looking names, counts (0, 1 and 2) or amounts where relevant. Check long labels at mobile width and verify the accessible name of icon-only actions. Mention any new terminology decision, its source and any unverified flow in the PR so the next reviewer can reproduce the choice.
 
 For changes to the language selector, also test a fresh session, a reload after choosing a language and switching languages while the embedded Shop is open. Record review feedback with the locale, message key, screen and proposed replacement.
+
+## Form validation
+
+Use `useLocalizedForm` for React Hook Form so that visible errors follow the selected language. Zod supplies its standard messages in the active locale. For a custom validation message, add its exact English wording to the `Validation` namespace and translate it in every catalog. Profile field limits use the `{count}` placeholder. Add an invalid input that exercises the rule in `src/i18n/validation-catalog.test.tsx` when you add or change a rule.

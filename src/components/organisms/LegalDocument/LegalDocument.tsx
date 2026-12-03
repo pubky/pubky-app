@@ -130,7 +130,10 @@ export function LegalDocument({ title, effectiveDate, preamble, sections }: Lega
         <PageTitle>{title}</PageTitle>
         <PageSubtitle as="p">
           {ui('effectiveDateEffectivedate', {
-            effectiveDate: format.dateTime(new Date(effectiveDate), { dateStyle: 'long', timeZone: 'UTC' }),
+            effectiveDate: format.dateTime(new Date(effectiveDate + 'T00:00:00Z'), {
+              dateStyle: 'long',
+              timeZone: 'UTC',
+            }),
           })}
         </PageSubtitle>
       </PageHeader>

@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { Clipboard, Link } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { z } from 'zod';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import {
@@ -20,14 +19,8 @@ import { USER_LINK_LABEL_MAX_LENGTH, USER_LINK_URL_MAX_LENGTH } from '@/config/u
 import { useValidationMessage } from '@/i18n/useValidationMessage';
 import { copyToClipboard } from '@/libs/utils/utils';
 import { InputField } from '@/molecules/InputField/InputField';
-import { profileLinkUrlSchema } from '@/pipes/user/user.validator';
+import { profileLinkLabelSchema, profileLinkUrlSchema } from '@/pipes/user/user.validator';
 
-const labelSchema = z
-  .string()
-  .trim()
-  .min(1, 'Label is required')
-  .max(USER_LINK_LABEL_MAX_LENGTH, `Max ${USER_LINK_LABEL_MAX_LENGTH} characters`)
-  .regex(/^[a-zA-Z0-9]+$/, 'Alphanumeric only');
 interface DialogAddLinkProps {
   onSave: (label: string, url: string) => void;
   disabled?: boolean;
@@ -40,7 +33,7 @@ export function DialogAddLink({ onSave, disabled = false }: DialogAddLinkProps) 
   const [labelError, setLabelError] = useState<string | null>(null);
   const [urlError, setUrlError] = useState<string | null>(null);
   const validateLabel = (value: string) => {
-    const result = labelSchema.safeParse(value);
+    const result = profileLinkLabelSchema.safeParse(value);
     setLabelError(result.success ? null : (result.error.issues[0]?.message ?? 'Invalid label'));
   };
   const validateUrl = (value: string) => {
@@ -50,7 +43,7 @@ export function DialogAddLink({ onSave, disabled = false }: DialogAddLinkProps) 
   const handleSave = () => {
     const trimmedLabel = label.trim();
     const trimmedUrl = url.trim();
-    const isLabelValid = labelSchema.safeParse(trimmedLabel).success;
+    const isLabelValid = profileLinkLabelSchema.safeParse(trimmedLabel).success;
     const isUrlValid = profileLinkUrlSchema.safeParse(trimmedUrl).success;
     if (!isLabelValid) {
       validateLabel(trimmedLabel);
@@ -70,7 +63,7 @@ export function DialogAddLink({ onSave, disabled = false }: DialogAddLinkProps) 
     !urlError &&
     label.trim().length > 0 &&
     url.trim().length > 0 &&
-    labelSchema.safeParse(label.trim()).success &&
+    profileLinkLabelSchema.safeParse(label.trim()).success &&
     profileLinkUrlSchema.safeParse(url.trim()).success;
   if (disabled) {
     return null;

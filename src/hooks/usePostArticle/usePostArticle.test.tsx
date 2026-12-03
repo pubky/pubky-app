@@ -9,6 +9,7 @@ import { toast } from '@/molecules/Toaster/toast';
 import type { AttachmentConstructed } from '@/organisms/PostAttachments/PostAttachments.types';
 import { FileVariant } from '@/services/nexus/file/file.types';
 import type { NexusFileDetails } from '@/services/nexus/nexus.types';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import { usePostArticle } from './usePostArticle';
 
 // Mock toast
@@ -482,7 +483,7 @@ describe('usePostArticle', () => {
     it('shows toast and returns empty values when content is malformed JSON', () => {
       const malformedContent = 'this is not valid JSON';
 
-      const { result } = renderHook(() =>
+      const { result, rerender } = renderHook(() =>
         usePostArticle({
           content: malformedContent,
           attachments: null,
@@ -494,6 +495,9 @@ describe('usePostArticle', () => {
         variant: 'error',
         description: 'Could not parse article content',
       });
+      switchTestTranslationsToSpanish();
+      rerender();
+      expect(toast).toHaveBeenCalledTimes(1);
       expect(result.current.title).toBe('');
       expect(result.current.body).toBe('');
     });

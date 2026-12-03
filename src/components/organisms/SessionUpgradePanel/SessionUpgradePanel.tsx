@@ -16,19 +16,18 @@ import { toast } from '@/molecules/Toaster/toast';
 /** The dialog copy that goes with the panel, shared by the creator setup and the reader notice. */
 export function SessionUpgradeDescription() {
   const ui = useTranslations('SessionUpgradePanel');
-  return (
-    <>
-      {ui('use') + ' '}
+  return ui.rich('authorizePrivateData', {
+    ring: (chunks) => (
       <Link href={getPubkyRingLink()} className="text-base font-bold">
-        {ui('pubkyRing')}
+        {chunks}
       </Link>
-      {' ' + ui('or') + ' '}
+    ),
+    bitkit: (chunks) => (
       <Link href={BITKIT_WEBSITE_URL} className="text-base font-bold">
-        {ui('bitkit')}
+        {chunks}
       </Link>
-      {' ' + ui('toAuthorizePubkyAppToAccessYourPrivate')}
-    </>
-  );
+    ),
+  });
 }
 
 /**

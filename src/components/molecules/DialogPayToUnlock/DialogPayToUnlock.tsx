@@ -91,7 +91,8 @@ export function DialogPayToUnlock({
   onViewContent,
 }: DialogPayToUnlockProps) {
   const ui = useTranslations('DialogPayToUnlock');
-  const { title: defaultTitle, Icon: KindIcon } = getLockContentDisplay(contentKind);
+  const previewText = useTranslations('PostPreview');
+  const { title: defaultTitle, Icon: KindIcon } = getLockContentDisplay(contentKind, previewText);
   // The install screen comes before any submission, so it never has a Noise link state to show.
   const isInstall = stage === 'install';
   const handshakeValue = handshakePubky ? withPubkyPrefix(handshakePubky) : null;

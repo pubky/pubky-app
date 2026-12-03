@@ -23,7 +23,7 @@ export function FeedbackCard() {
     return <FeedbackCardSkeleton />;
   }
 
-  const name = userDetails?.name || 'Your Name';
+  const name = userDetails?.name || ui('yourName');
 
   return (
     <>

@@ -82,14 +82,12 @@ export function ProfilePageHeader({ profile, actions, isOwnProfile = true, userI
     : null;
   const getLoadingFollowText = () => {
     if (followLoadingAction === FOLLOW_ACTIONS.UNFOLLOW) {
-      return 'Unfollowing...';
+      return ui('unfollowingProgress');
     }
     if (followLoadingAction === FOLLOW_ACTIONS.FOLLOW) {
-      return 'Following...';
+      return ui('followingProgress');
     }
-    // The old 'profile.actions.loading' key never existed in the catalog, so this
-    // branch rendered the raw key path; 'Loading...' is the intended copy.
-    return 'Loading...';
+    return ui('loading');
   };
   const copyPublicKeyButton = (
     <Button

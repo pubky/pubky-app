@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
+import { actionErrorMessage } from '@/i18n/actionErrorMessage';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { postJson } from '@/libs/api/client-request';
 import { Logger } from '@/libs/logger/logger';
 import { toast } from '@/molecules/Toaster/toast';
@@ -22,6 +24,7 @@ import { toast } from '@/molecules/Toaster/toast';
  * @returns reset - Resets all state to initial values
  */
 export function useFeedback() {
+  const errorText = useAsyncTranslations('ActionErrors');
   const ui = useTranslations('useFeedback');
   const { currentUserPubky, userDetails } = useCurrentUserProfile();
   const [feedback, setFeedback] = useState('');
@@ -57,7 +60,7 @@ export function useFeedback() {
       Logger.error('Error submitting feedback:', error);
       toast({
         variant: 'error',
-        description: error instanceof Error ? error.message : ui('couldNotSubmitFeedbackTryAgain'),
+        description: actionErrorMessage(error, ui('couldNotSubmitFeedbackTryAgain'), errorText),
       });
     } finally {
       setIsSubmitting(false);

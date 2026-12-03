@@ -29,7 +29,6 @@ import {
   saveInlineMedia$,
 } from './inlineMediaPlugin';
 
-/** Static per-kind copy; the image strings are the ones the image dialog has always shown. */
 /**
  * The insert/edit dialog for every inline media kind, registered once as `imagePlugin`'s
  * `ImageDialog`. Images keep MDXEditor's own dialog cells (`imageDialogState$`, `saveImage$`), so

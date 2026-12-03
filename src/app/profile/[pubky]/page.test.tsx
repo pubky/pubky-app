@@ -89,8 +89,12 @@ describe('generateMetadata', () => {
 
     expect(metadata.title).toBe('Alice on Pubky');
     expect(metadata.description).toBe('hello world');
-    expect(metadata.openGraph).not.toHaveProperty('images');
-    expect(metadata.twitter).not.toHaveProperty('images');
+    expect(metadata.openGraph).toHaveProperty('images', [
+      expect.objectContaining({ url: expect.stringMatching(/opengraph-image$/), alt: 'Pubky profile preview' }),
+    ]);
+    expect(metadata.twitter).toHaveProperty('images', [
+      expect.objectContaining({ url: expect.stringMatching(/twitter-image$/), alt: 'Pubky profile preview' }),
+    ]);
     expect(metadata.alternates?.canonical).toBe(`/profile/${PUBKY}`);
   });
 

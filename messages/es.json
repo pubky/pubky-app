@@ -2,7 +2,8 @@
   "Language": {
     "title": "Idioma",
     "description": "Elige el idioma de la aplicación.",
-    "select": "Seleccionar idioma"
+    "select": "Seleccionar idioma",
+    "saveFailed": "No se pudo guardar el idioma. Comprueba la conexión e inténtalo de nuevo."
   },
   "SettingsMenu": {
     "title": "Configuración",
@@ -282,7 +283,12 @@
   "Header": {
     "profile": "Perfil",
     "joinPubky": "Unirse a Pubky",
-    "signIn": "Iniciar sesión"
+    "signIn": "Iniciar sesión",
+    "createAccount": "Crear cuenta",
+    "identityKeys": "Claves de identidad",
+    "experience": "Experiencia",
+    "signedOut": "Sesión cerrada",
+    "migrationUpdate": "Actualización"
   },
   "HeaderPublicContent": {
     "github": "GitHub",
@@ -426,7 +432,8 @@
     "aboutSocialGraphStatus": "Acerca del estado de la red de contactos",
     "socialGraphStatus": "Estado de la red de contactos",
     "showsHowEstablishedAnAccountIsInPubky": "Indica hasta qué punto una cuenta está integrada en la red de contactos de Pubky. Se calcula a partir de las relaciones entre cuentas y se actualiza a diario.",
-    "thisIsNotAnEndorsementOrGuaranteeThat": "Este indicador no avala la cuenta ni garantiza que sea de confianza."
+    "thisIsNotAnEndorsementOrGuaranteeThat": "Este indicador no avala la cuenta ni garantiza que sea de confianza.",
+    "statusDetail": "<strong>{label}</strong>: {description}"
   },
   "PostAttachmentsGenericFiles": {
     "previewFile": "Vista previa del archivo"
@@ -584,7 +591,8 @@
     "pubkyIsBuiltForSelfSovereignDecentralizedSocial": "Pubky te permite interactuar en una red descentralizada y mantener el control de tu identidad. Algunas diferencias:\n\n- Tú eres el algoritmo: elige lo que ves mediante etiquetas semánticas y tu propia selección de contenido.\n- No necesitas correo electrónico ni teléfono: tu identidad es tu clave pública.\n- Tú controlas tu red de contactos mediante etiquetas y modelos de confianza.\n- Es una aplicación web progresiva que respeta tu privacidad.",
     "howDoesPubkyDifferFromNostr": "¿En qué se diferencia Pubky de Nostr?",
     "pubkyUsesEd25519KeysForCompatibilityAndAvoids": "Pubky utiliza claves Ed25519 por compatibilidad. Para localizar datos y resolver identidades sin depender de servidores de retransmisión centralizados, utiliza una tabla hash distribuida (DHT).",
-    "faq": "Preguntas frecuentes"
+    "faq": "Preguntas frecuentes",
+    "privacyBrowserJit": "Algunos navegadores centrados en la seguridad y la privacidad, como Vanadium o Tor, desactivan de forma predeterminada la compilación en tiempo de ejecución (JIT) de JavaScript. Esto impide que Pubky App funcione correctamente.\n\nPara activarla, ve a Ajustes > Configuración de sitios > JavaScript JIT > Permitido."
   },
   "SettingsInfo": {
     "termsOfServicePrivacy": "Condiciones de servicio y privacidad",
@@ -657,10 +665,10 @@
     "youVeReachedTheEnd": "¡Has llegado al final! 🎉"
   },
   "TimelineError": {
-    "errorLoadingMorePosts": "Error al cargar más publicaciones:"
+    "message": "Error al cargar más publicaciones: {message}"
   },
   "TimelineErrorState": {
-    "error": "Error:"
+    "message": "Error: {message}"
   },
   "TimelineLoadMore": {
     "loadMore": "Cargar más"
@@ -781,7 +789,8 @@
     "createNewPost": "Crear nueva publicación",
     "startWriting": "Comienza a escribir",
     "chooseHowToAddPostsToYourCollection": "Elige cómo agregar publicaciones a tu colección.",
-    "thereAreSeveralWaysToAddPostsTo": "Hay varias formas de añadir publicaciones a tu colección."
+    "thereAreSeveralWaysToAddPostsTo": "Hay varias formas de añadir publicaciones a tu colección.",
+    "you": "Tú"
   },
   "DialogCollectionForm": {
     "cards": "Tarjetas",
@@ -1041,12 +1050,14 @@
     "googlePlay": "Google Play",
     "downloadPubkyRing": "Descargar Pubky Ring",
     "scanTheQrWithYourMobileCameraTo": "Escanea el código QR con la cámara de tu móvil para descargar Pubky Ring desde la App Store.",
-    "appPreview": "Vista previa de la aplicación"
+    "appPreview": "Vista previa de la aplicación",
+    "scanGooglePlay": "Escanea el código QR con la cámara del móvil para descargar Pubky Ring desde Google Play."
   },
   "DialogEditPost": {
-    "dialog": "diálogo",
     "editArticle": "Editar artículo",
-    "editPost": "Editar publicación"
+    "editPost": "Editar publicación",
+    "articleDialog": "Cuadro de edición del artículo",
+    "postDialog": "Cuadro de edición de la publicación"
   },
   "DialogFeedbackContent": {
     "provideFeedback": "Enviar comentarios",
@@ -1067,15 +1078,8 @@
     "gotIt": "Entendido"
   },
   "DialogLocksAuth": {
-    "scanThisQrWith": "Escanea este código QR con",
-    "use": "Usar",
     "pubkyRing": "Pubky Ring",
-    "or": "o",
     "bitkit": "Bitkit",
-    "toAuthorizeLocksServerToManageYourData": "para autorizar al servidor de Locks a gestionar tus datos. Usa la misma identidad de Pubky con la que has iniciado sesión.",
-    "scanThisQrWithYour": "Escanea este código QR con tu billetera",
-    "walletToReconnectPayments": "para volver a conectar los pagos.",
-    "walletToEnablePayments": "para activar los pagos.",
     "theLockServerIsUnavailableRightNowPlease": "El servidor de Locks no está disponible en este momento. Por favor, inténtalo de nuevo más tarde.",
     "lockServerAuthorization": "Autorización del servidor de Locks",
     "bitkitPayoutAccountReconnect": "Reconectar la cuenta de pago de Bitkit",
@@ -1104,7 +1108,11 @@
     "incompleteReconnect": "Tu cartera Bitkit no terminó de reconectarse. Aprueba la solicitud en Bitkit en un plazo de 5 minutos.",
     "connectionError": "No se pudo conectar tu cartera Bitkit.",
     "checkError": "No se pudo comprobar tu cartera Bitkit.",
-    "authorizeError": "No se pudo autorizar el Lock Server."
+    "authorizeError": "No se pudo autorizar el Lock Server.",
+    "authorizeByQr": "Escanea este código QR con <ring>Pubky Ring</ring> o <bitkit>Bitkit</bitkit> para autorizar al servidor de Locks a gestionar tus datos. Usa la misma identidad de Pubky con la que has iniciado sesión.",
+    "authorizeByApp": "Usa <ring>Pubky Ring</ring> o <bitkit>Bitkit</bitkit> para autorizar al servidor de Locks a gestionar tus datos. Usa la misma identidad de Pubky con la que has iniciado sesión.",
+    "reconnectWalletQr": "Escanea este código QR con tu billetera <bitkit>Bitkit</bitkit> para volver a conectar los pagos.",
+    "enableWalletQr": "Escanea este código QR con tu billetera <bitkit>Bitkit</bitkit> para activar los pagos."
   },
   "DialogReply": {
     "reply": "Responder",
@@ -1116,7 +1124,16 @@
     "whatSortOfIssueAreYouReporting": "¿Qué problema quieres denunciar?",
     "issueTypes": "Tipos de problemas",
     "cancel": "Cancelar",
-    "continue": "Continuar"
+    "continue": "Continuar",
+    "personal-info": "Divulgación de datos personales",
+    "hate-speech": "Discurso de odio o amenazas",
+    "harassment": "Acoso u hostigamiento dirigido",
+    "child-abuse": "Abuso o explotación sexual infantil",
+    "terrorism": "Promoción del terrorismo",
+    "violence": "Violencia gráfica o delictiva",
+    "illegal-sales": "Ventas ilegales o actividades delictivas",
+    "sexual-content": "Contenido sexual no consentido o delictivo",
+    "copyright": "Infracción de derechos de autor"
   },
   "DialogReportPostReasonStep": {
     "reportPost": "Denunciar publicación",
@@ -1153,7 +1170,8 @@
   },
   "FeedbackCard": {
     "feedback": "Comentarios",
-    "whatDoYouThinkAboutPubky": "¿Qué piensas de Pubky?"
+    "whatDoYouThinkAboutPubky": "¿Qué piensas de Pubky?",
+    "yourName": "Tu nombre"
   },
   "FollowBestMatchesForm": {
     "followYourBestMatches": "Sigue a personas afines",
@@ -1284,7 +1302,19 @@
   },
   "NotificationGroupItem": {
     "hide": "Ocultar",
-    "show": "Mostrar"
+    "show": "Mostrar",
+    "deletedPost": "eliminó {count, number} publicaciones con las que interactuaste",
+    "deletedCollection": "eliminó {count, number} colecciones con las que interactuaste",
+    "deletedLong": "eliminó {count, number} artículos con los que interactuaste",
+    "editedPost": "editó {count, number} publicaciones con las que interactuaste",
+    "editedCollection": "actualizó {count, number} colecciones",
+    "editedLong": "actualizó {count, number} artículos",
+    "showPost": "Mostrar las {count, number} publicaciones que editó {name}",
+    "showCollection": "Mostrar las {count, number} colecciones que actualizó {name}",
+    "showLong": "Mostrar los {count, number} artículos que actualizó {name}",
+    "hidePost": "Ocultar las publicaciones que editó {name}",
+    "hideCollection": "Ocultar las colecciones que actualizó {name}",
+    "hideLong": "Ocultar los artículos que actualizó {name}"
   },
   "NotificationItem": {
     "youFollowEachOther": "(se siguen mutuamente)"
@@ -1320,7 +1350,8 @@
     "title": "Título",
     "dropFilesHere": "Suelta los archivos aquí",
     "writeAShortAnnouncementToTeaseYourContent": "Escribe un anuncio corto para dar un adelanto de tu contenido.",
-    "lengthAttachmentsWithBrokenReferencesWereRemovedFrom": "{length} archivos adjuntos con referencias rotas fueron eliminados del artículo."
+    "lengthAttachmentsWithBrokenReferencesWereRemovedFrom": "{length} archivos adjuntos con referencias rotas fueron eliminados del artículo.",
+    "lockFileLimits": "El contenido bloqueado admite hasta {count} archivos de {size} cada uno."
   },
   "PostInputActionBar": {
     "addEmoji": "Agregar emoji",
@@ -1328,7 +1359,8 @@
     "addArticle": "Agregar artículo",
     "exitFullscreen": "Salir de pantalla completa",
     "enterFullscreen": "Entrar a pantalla completa",
-    "lockContent": "Bloquear el contenido"
+    "lockContent": "Bloquear el contenido",
+    "posting": "Publicando…"
   },
   "PostMenuActions": {
     "postActions": "Acciones de publicación",
@@ -1479,13 +1511,16 @@
     "howWeShareAppStoresRich": "<b>Con las tiendas de aplicaciones.</b> Apple y Google distribuyen la aplicación móvil de Pubky. Cuando usted la descarga, estas empresas tratan su información de acuerdo con sus respectivas políticas de privacidad."
   },
   "ProfileFollowers": {
-    "followers": "Seguidores"
+    "followers": "Seguidores",
+    "withCount": "Seguidores ({count, number})"
   },
   "ProfileFollowing": {
-    "following": "Siguiendo"
+    "following": "Siguiendo",
+    "withCount": "Siguiendo ({count, number})"
   },
   "ProfileFriends": {
-    "friends": "Amigos"
+    "friends": "Amigos",
+    "withCount": "Amigos ({count, number})"
   },
   "ProfileMenuActions": {
     "profileActions": "Acciones del perfil"
@@ -1501,10 +1536,13 @@
     "link": "Enlace",
     "profileActions": "Acciones del perfil",
     "followersCount": "{count} SEGUIDORES",
-    "textStatus": "Estado: {text}"
+    "textStatus": "Estado: {text}",
+    "unfollowingProgress": "Dejando de seguir…",
+    "followingProgress": "Siguiendo…",
+    "loading": "Cargando…"
   },
   "ProfileTagged": {
-    "tagged": "Etiquetado ("
+    "taggedCount": "Etiquetado ({count, number})"
   },
   "ProfileUnlocked": {
     "couldnTLoadYourUnlockedContentTryAgain": "No se pudo cargar el contenido desbloqueado. Vuelve a intentarlo más tarde.",
@@ -1541,9 +1579,6 @@
     "generating": "Generando…",
     "clickToReload": "Haz clic para volver a cargar",
     "authorizeConfigure": "Autorizar y configurar",
-    "authorize": "Autorizar",
-    "withKeychain": "con el llavero.",
-    "scanQr": "Escanear código QR",
     "namePhoneScanningAQrCode": "Teléfono que escanea un código QR con {name}",
     "tapBelowToOpenKeychainnameAndAutomaticallyConfigure": "Toca abajo para abrir {keychainName} y configurar automáticamente tu pubky.",
     "useKeychainnameAndFollowTheInstructionsBelow": "Usa {keychainName} y sigue las instrucciones a continuación.",
@@ -1557,7 +1592,9 @@
     "authorizeApp": "Autoriza el acceso en la aplicación",
     "openBitkit": "Abre Bitkit",
     "tapScan": "Toca el icono de escaneo",
-    "authorizeBitkit": "Autoriza el acceso en Bitkit"
+    "authorizeBitkit": "Autoriza el acceso en Bitkit",
+    "authorizeTitle": "Autoriza el acceso <accent>con tu llavero.</accent>",
+    "scanTitle": "Escanea el código QR <accent>con tu llavero.</accent>"
   },
   "SearchContentTags": {
     "tags": "Etiquetas"
@@ -1572,11 +1609,7 @@
     "showMore": "Mostrar más"
   },
   "SessionUpgradePanel": {
-    "use": "Usa",
     "pubkyRing": "Pubky Ring",
-    "or": "o",
-    "bitkit": "Bitkit",
-    "toAuthorizePubkyAppToAccessYourPrivate": "para autorizar a Pubky.app a acceder a tus datos privados de Locks.",
     "authorizationLinkCopied": "Enlace de autorización copiado",
     "couldNotCopyToClipboard": "No se pudo copiar al portapapeles",
     "reloadAuthorizationQrCode": "Volver a cargar el código QR de autorización",
@@ -1586,7 +1619,8 @@
     "clickToReload": "Haz clic para volver a cargar",
     "continueWithPubkyRing": "Continuar con Pubky Ring",
     "openingBitkit": "Abriendo Bitkit…",
-    "continueWithBitkit": "Continuar con Bitkit"
+    "continueWithBitkit": "Continuar con Bitkit",
+    "authorizePrivateData": "Usa <ring>Pubky Ring</ring> o <bitkit>Bitkit</bitkit> para autorizar a Pubky.app a acceder a tus datos privados de Locks."
   },
   "AppearanceSettings": {
     "interface": "Interfaz",
@@ -2016,32 +2050,27 @@
     "couldnTVerifyInviteCode": "No se pudo verificar el código de invitación"
   },
   "Join": {
-    "letSJoin": "Únete a",
-    "pubky": "Pubky.",
     "howWouldYouLikeToCreateYourPubky": "¿Cómo te gustaría crear tu pubky?",
-    "limePubkyKeyringRepresentingKeysYouControl": "Llavero verde lima de Pubky que representa las claves que controlas"
+    "limePubkyKeyringRepresentingKeysYouControl": "Llavero verde lima de Pubky que representa las claves que controlas",
+    "title": "Únete a <accent>Pubky.</accent>"
   },
   "LandingBrokenSection": {
     "theProblem": "El problema",
-    "theWebIs": "La web está",
-    "broken": "rota",
     "centralizedPlatformsControlYourIdentityYourDataAnd": "Las plataformas centralizadas controlan tu identidad, tus datos y tu alcance.",
     "theyOwnYou": "Son dueños de ti",
     "theyHookYouOnCheapContentAndDopamin": "Te enganchan con contenido barato y dopamina. El acceso puede revocarse en cualquier momento.",
     "theyTrapYou": "Te atrapan",
     "postsProfilesAndRelationshipsAreLocke": "Publicaciones, perfiles y relaciones quedan encerrados en silos que hacen difícil marcharse.",
     "theyLimitYou": "Te limitan",
-    "algorithmsDecideWhoHearsYouWhatSprea": "Los algoritmos deciden quién te escucha, qué se difunde y qué desaparece en el vacío."
+    "algorithmsDecideWhoHearsYouWhatSprea": "Los algoritmos deciden quién te escucha, qué se difunde y qué desaparece en el vacío.",
+    "title": "La web está <accent>rota</accent>."
   },
   "LandingFinalSection": {
-    "enterThe": "Entra en la",
-    "freedomWeb": "web libre",
-    "joinNow": "Únete ahora"
+    "joinNow": "Únete ahora",
+    "title": "Entra en la <line><accent>web libre</accent>.</line>"
   },
   "LandingFreedomSection": {
     "builtForFreedom": "Creado para la libertad",
-    "youAre": "Tú eres",
-    "theAlgorithm": "el algoritmo",
     "nobodyFeedsYouCreateShapeAndExperienceThe": "Tú decides lo que ves. Crea, dale forma a la web y disfrútala a tu manera.",
     "slideNavigation": "Navegación de diapositivas",
     "nextSlide": "Siguiente diapositiva",
@@ -2059,12 +2088,11 @@
     "sellYourContent": "Vende tu contenido",
     "putAPriceOnYourContentWithPubkyLoc": "Ponle un precio a tu contenido con Pubky Locks. Quien quiera verlo puede pagar para desbloquearlo.",
     "makeALiving": "Gánate la vida",
-    "sellProductsOnPubkyMarketTurnYourKe": "Vende productos en Pubky Market. Convierte tu clave en una tienda y conecta directamente con los compradores."
+    "sellProductsOnPubkyMarketTurnYourKe": "Vende productos en Pubky Market. Convierte tu clave en una tienda y conecta directamente con los compradores.",
+    "title": "Tú eres <accent>el algoritmo</accent>."
   },
   "LandingHowItWorksSection": {
     "theSolution": "La solución",
-    "pubky": "Pubky",
-    "isDifferent": "es diferente.",
     "itPutsYouBackInControlOfYour": "Te devuelve el control de tu vida digital.",
     "youAreYourKeys": "Tú eres tus claves",
     "accountsArePoweredByCryptographicKeys": "Las cuentas funcionan con claves criptográficas. Sin servidor central, sin guardianes.",
@@ -2073,7 +2101,8 @@
     "socialButPersonal": "Social, pero personal",
     "youAreInChargeOfYourFeedContentAnd": "Tú estás a cargo de tu feed, contenido y conexiones. Tú eliges tu experiencia.",
     "aPortableIdentity": "Una identidad portátil",
-    "moveBetweenAppsWithoutStartingOverYo": "Muévete entre apps sin empezar de nuevo. Tu identidad, tus datos y tus amigos siguen siendo tuyos."
+    "moveBetweenAppsWithoutStartingOverYo": "Muévete entre apps sin empezar de nuevo. Tu identidad, tus datos y tus amigos siguen siendo tuyos.",
+    "title": "<accent>Pubky</accent> es diferente."
   },
   "LandingScrollCue": {
     "scrollToTop": "Volver arriba",
@@ -2168,7 +2197,9 @@
     "couldNotSubmitFeedbackTryAgain": "No se pudieron enviar tus comentarios. Vuelve a intentarlo."
   },
   "useFollowAll": {
-    "failedToFollowSuggestedPeople": "No se pudo seguir a las personas sugeridas"
+    "failedToFollowSuggestedPeople": "No se pudo seguir a las personas sugeridas",
+    "followingCount": "Ahora sigues a {count, plural, one {# persona} other {# personas}}",
+    "partial": "Has empezado a seguir a {followed, number} de {attempted, plural, one {# persona} other {# personas}}. Intentos fallidos: {failed, number}."
   },
   "useFollowUser": {
     "userUnfollowed": "Has dejado de seguir a este usuario",
@@ -2602,11 +2633,6 @@
     "signatureIsRequired": "Añade tu firma",
     "collectionTitleIsRequired": "El título de la colección es obligatorio.",
     "enterAPositiveAmountInSatsOrUsdWith": "Introduce un importe positivo en sats o USD con un máximo de dos decimales.",
-    "expectedA52CharacterZBase32Pubky": "Se esperaba un pubky de 52 caracteres en formato z-base-32",
-    "expectedTrueOrFalse": "Se esperaba «true» o «false»",
-    "expectedAPositiveInteger": "Se espera un número entero positivo",
-    "expectedANumberBetween0And1": "Se espera un número entre 0 y 1",
-    "e2eLocksStubUrlMustNotBeSetIn": "La URL del simulador de Locks para pruebas E2E debe quedar sin configurar en producción",
     "nameMin": "El nombre debe tener al menos {count} caracteres",
     "nameMax": "El nombre no puede superar los {count} caracteres",
     "bioMax": "La biografía no puede superar los {count} caracteres",
@@ -2860,5 +2886,40 @@
     "animated-webp": "Esta imagen WebP animada supera el límite de {maxSize} y no se puede comprimir. Usa un archivo más pequeño.",
     "svg": "Tras la limpieza, este SVG supera el límite de {maxSize}. Usa un archivo más pequeño.",
     "raster": "No se pudo comprimir la imagen por debajo de {maxSize}. Usa una imagen más pequeña o de menor resolución."
+  },
+  "PostPageHeader": {
+    "postBy": "<label>Publicación de </label><author>{name}</author>",
+    "replyBy": "<label>Respuesta de </label><author>{name}</author>"
+  },
+  "Offline": {
+    "title": "Sin conexión - Pubky App",
+    "heading": "No tienes conexión",
+    "detail": "Comprueba tu conexión y vuelve a intentarlo.",
+    "retry": "Reintentar"
+  },
+  "SearchValidation": {
+    "min": "La búsqueda debe tener al menos {limit, number} caracteres",
+    "max": "La búsqueda admite hasta {limit, number} caracteres",
+    "terms": "La búsqueda admite hasta {limit, number} términos"
+  },
+  "PostPreview": {
+    "content": "Contenido bloqueado",
+    "article": "Artículo bloqueado",
+    "image": "Imagen bloqueada",
+    "video": "Vídeo bloqueado",
+    "file": "Archivo bloqueado",
+    "deleted": "El autor ha eliminado esta publicación."
+  },
+  "ActionErrors": {
+    "forbidden": "No tienes permiso para realizar esta acción.",
+    "deletedProfile": "No se puede actualizar el estado de un perfil eliminado",
+    "validation": "Comprueba tus datos e inténtalo de nuevo.",
+    "rateLimited": "Demasiadas solicitudes. Inténtalo de nuevo más tarde.",
+    "collectionFull": "Esta colección ha alcanzado el límite de elementos."
+  },
+  "SocialPreview": {
+    "post": "Vista previa de la publicación en Pubky",
+    "profile": "Vista previa del perfil en Pubky",
+    "collection": "Vista previa de la colección en Pubky"
   }
 }

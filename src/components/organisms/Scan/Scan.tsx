@@ -168,17 +168,9 @@ export const ScanHeader = ({ isMobile, keychainName }: { isMobile: boolean; keyc
   return (
     <PageHeader>
       <PageTitle size="large">
-        {isMobile ? (
-          <>
-            {ui('authorize') + ' '}
-            <span className="block text-brand">{ui('withKeychain')}</span>
-          </>
-        ) : (
-          <>
-            {ui('scanQr') + ' '}
-            <span className="text-brand">{ui('withKeychain')}</span>
-          </>
-        )}
+        {ui.rich(isMobile ? 'authorizeTitle' : 'scanTitle', {
+          accent: (chunks) => <span className={isMobile ? 'block text-brand' : 'text-brand'}>{chunks}</span>,
+        })}
       </PageTitle>
       <PageSubtitle>
         {isMobile

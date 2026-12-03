@@ -14,7 +14,11 @@ export function isLanguage(value: string | undefined): value is Language {
   return value !== undefined && Object.hasOwn(LANGUAGES, value);
 }
 
-export function resolveLanguage(preference: string | undefined, acceptLanguage: string | null): Language {
+export function resolveLanguage(
+  preference: string | undefined,
+  acceptLanguage: string | null,
+  fallback?: string,
+): Language {
   if (isLanguage(preference)) return preference;
   const candidates = (acceptLanguage ?? '')
     .split(',')
@@ -25,7 +29,7 @@ export function resolveLanguage(preference: string | undefined, acceptLanguage: 
     .filter(({ weight }) => weight > 0 && weight <= 1)
     .sort((a, b) => b.weight - a.weight);
 
-  for (const { tag } of candidates) {
+  for (const { tag } of [...candidates, { tag: fallback?.replaceAll('_', '-').toLowerCase() ?? '' }]) {
     const exact = Object.keys(LANGUAGES).find((code) => code.toLowerCase() === tag);
     if (isLanguage(exact)) return exact;
     const [base] = tag.split('-');

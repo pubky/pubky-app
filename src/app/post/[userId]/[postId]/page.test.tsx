@@ -132,8 +132,12 @@ describe('generateMetadata', () => {
     expect(metadata.title).toBe('Alice on Pubky');
     expect(metadata.description).toBe('hello world');
     // Dynamic opengraph-image/twitter-image supply the image; no static one here.
-    expect(metadata.openGraph).not.toHaveProperty('images');
-    expect(metadata.twitter).not.toHaveProperty('images');
+    expect(metadata.openGraph).toHaveProperty('images', [
+      expect.objectContaining({ url: expect.stringMatching(/opengraph-image$/), alt: 'Pubky post preview' }),
+    ]);
+    expect(metadata.twitter).toHaveProperty('images', [
+      expect.objectContaining({ url: expect.stringMatching(/twitter-image$/), alt: 'Pubky post preview' }),
+    ]);
   });
 
   it('swaps raw pubky mentions in the description for display names, like the app renders them', async () => {

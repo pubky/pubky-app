@@ -1,7 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
-import { LANGUAGE_COOKIE } from '@/i18n/locales';
 import portuguese from '../../../../messages/pt-PT.json';
 import { GuestLanguageMenu } from './GuestLanguageMenu';
 
@@ -10,11 +9,12 @@ const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
 
 afterEach(() => {
-  document.cookie = `${LANGUAGE_COOKIE}=; Path=/; Max-Age=0`;
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
-it.each([false, true])('changes the guest language in place (footer: %s)', (footer) => {
+it.each([false, true])('changes the guest language in place (footer: %s)', async (footer) => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
   render(
     <NextIntlClientProvider locale="pt-PT" messages={portuguese} timeZone="UTC">
       <GuestLanguageMenu footer={footer} />
@@ -25,7 +25,7 @@ it.each([false, true])('changes the guest language in place (footer: %s)', (foot
   fireEvent.keyDown(trigger, { key: 'ArrowDown' });
   expect(screen.getByRole('menuitemradio', { name: 'Português (Portugal)' })).toBeChecked();
   fireEvent.click(screen.getByRole('menuitemradio', { name: 'Português (Brasil)' }));
-  expect(document.cookie).toContain(`${LANGUAGE_COOKIE}=pt-BR`);
-  expect(refresh).toHaveBeenCalledOnce();
+  expect(fetch).toHaveBeenCalledWith('/api/language', expect.objectContaining({ body: JSON.stringify('pt-BR') }));
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   expect(screen.queryByRole('menu')).not.toBeInTheDocument();
 });

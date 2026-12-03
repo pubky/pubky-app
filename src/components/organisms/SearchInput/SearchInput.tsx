@@ -24,6 +24,7 @@ import { SearchInputProps } from './SearchInput.types';
 
 export function SearchInput({ autoFocus = false }: SearchInputProps) {
   const ui = useTranslations('SearchInput');
+  const validationText = useTranslations('SearchValidation');
   const router = useRouter();
   const navigate = useShopNavigation();
   const pathname = usePathname();
@@ -37,7 +38,7 @@ export function SearchInput({ autoFocus = false }: SearchInputProps) {
   const submitContentSearch = (value: string): void => {
     const validation = validateContentSearchQuery(value);
     if (!validation.isValid) {
-      toast({ variant: 'error', description: validation.message });
+      toast({ variant: 'error', description: validationText(validation.reason, { limit: validation.limit }) });
       return;
     }
 
