@@ -12,6 +12,7 @@ import type {
   StoreChange,
 } from './crawler.types';
 import type { Domain } from './domain.types';
+import type { MainThread } from './mainThread';
 import type { LogEntry, LogEntryOf } from './runtime.log';
 import type { IndexStore } from './store.types';
 import type { IndexerTransport } from './transport.types';
@@ -296,6 +297,8 @@ export interface RuntimeDiagnostics {
   missing: MissingUser[];
   /** This tab's log, oldest first. */
   log: LogEntry[];
+  /** The page's long tasks over the last 5 minutes, whatever ran them; `null` where the browser does not report them. */
+  mainThread: MainThread | null;
 }
 
 export interface RuntimeParams<D> {

@@ -20,6 +20,7 @@ import {
 } from './crawler.types';
 import { IndexerAbortedError, IndexerError, IndexerNotStartedError } from './indexer.errors';
 import { INDEX_FILE_VERSION } from './indexFile';
+import { mainThread, watchMainThread } from './mainThread';
 import { coalesced } from './notify';
 import { createEventLog, type LogEntryOf } from './runtime.log';
 import { createEnsured, createRequestQueue, type QueuedRequest, type Settled, type Task } from './runtime.queue';
@@ -221,6 +222,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   const { store, domain, now } = params;
   const schedule = params.schedule ?? timerSchedule;
   const coordination = params.coordination ?? null;
+  // A tester's diagnostics then say how the page's main thread fared while the index ran.
+  watchMainThread();
   const options = { ...DEFAULT_RUNTIME_OPTIONS, ...params.options };
   const log = createEventLog(now);
   const meter = createActivityMeter(now, () => scheduleReport());
@@ -1270,6 +1273,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       homeservers: report().homeservers,
       missing: report().missing,
       log: log.entries(),
+      mainThread: mainThread(),
     }),
   };
 }
