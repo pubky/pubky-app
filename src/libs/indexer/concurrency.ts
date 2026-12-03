@@ -67,6 +67,16 @@ export async function yieldIfSpent(): Promise<void> {
   if (sliceSpent()) await yieldToBrowser();
 }
 
+/** `items.filter(keep)` a slice at a time, for lists as long as every file a first read leaves to fetch. */
+export async function filterInSlices<T>(items: readonly T[], keep: (item: T) => boolean): Promise<T[]> {
+  const kept: T[] = [];
+  for (const item of items) {
+    if (keep(item)) kept.push(item);
+    await yieldIfSpent();
+  }
+  return kept;
+}
+
 export function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw new IndexerAbortedError({ cause: signal.reason });
 }

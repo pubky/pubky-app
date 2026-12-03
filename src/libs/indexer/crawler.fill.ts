@@ -1,4 +1,4 @@
-import { mapLimit, timerSchedule, yieldIfSpent, yieldToBrowser } from './concurrency';
+import { filterInSlices, mapLimit, timerSchedule, yieldIfSpent, yieldToBrowser } from './concurrency';
 import { contextOf, type OperationContext } from './crawler.context';
 import type { Facts } from './crawler.facts';
 import type { Requests } from './crawler.request';
@@ -141,16 +141,28 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
    * is read by nothing until an eviction drops it, and its files would fail for good.
    */
   async function listed(): Promise<UnfilledRecord<D>[]> {
-    const needed = (await store.readUnfilled()).filter(({ record }) => domain.needsBody(record.path) !== null);
+    const needed = await filterInSlices(
+      await store.readUnfilled(),
+      ({ record }) => domain.needsBody(record.path) !== null,
+    );
     const held = await readHeld(
       store,
       needed.map(({ scope }) => scope.author),
     );
     const served = needed.filter(({ scope }) => held.get(scope.author)?.heldOn === scope.homeserver);
     const readsBy = await readsOfAll(served.map(({ scope }) => scope));
-    const items = served.filter(({ scope, record }) => readsBy.get(readsKey(scope))?.(record.path) ?? true);
-    const keys = new Set(items.map(keyOf));
-    for (const key of absent.keys()) if (!keys.has(key)) absent.delete(key);
+    const items = await filterInSlices(
+      served,
+      ({ scope, record }) => readsBy.get(readsKey(scope))?.(record.path) ?? true,
+    );
+    if (absent.size > 0) {
+      const keys = new Set<string>();
+      for (const item of items) {
+        keys.add(keyOf(item));
+        await yieldIfSpent();
+      }
+      for (const key of absent.keys()) if (!keys.has(key)) absent.delete(key);
+    }
     return items;
   }
 
@@ -190,9 +202,15 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
         do {
           again = false;
           // History is a backfill's to fetch.
-          last = (await listed()).filter((item) => !historyOf(item));
+          last = await filterInSlices(await listed(), (item) => !historyOf(item));
+          // Named a slice at a time, then queued in one go: the queue takes them newest first, all of them.
+          const keys: string[] = [];
           for (const item of last) {
-            const key = keyOf(item);
+            keys.push(keyOf(item));
+            await yieldIfSpent();
+          }
+          for (const [i, item] of last.entries()) {
+            const key = keys[i];
             if (listedKeys.has(key) || (absent.get(key)?.retryAt ?? 0) > now()) continue;
             listedKeys.add(key);
             // A file that answered 404 before was tried: asking again counts nothing a person waits on.
@@ -405,14 +423,16 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     const id = scopeId(scope);
     const timeOf = ({ record }: UnfilledRecord<D>) => domain.timeOfPath(record.path) ?? BigInt(0);
     const from = fromMs === null ? null : BigInt(Math.floor(fromMs)) * BigInt(1000);
-    const items = (await listed())
-      .filter(
+    const items = (
+      await filterInSlices(
+        await listed(),
         (item) =>
           scopeId(item.scope) === id &&
           historyOf(item) &&
           (from === null || timeOf(item) >= from) &&
           (absent.get(keyOf(item))?.retryAt ?? 0) <= now(),
       )
+    )
       .sort((a, b) => (timeOf(a) > timeOf(b) ? -1 : timeOf(a) < timeOf(b) ? 1 : 0))
       .slice(0, limit);
     const got: Array<{ item: UnfilledRecord<D>; data: D }> = [];

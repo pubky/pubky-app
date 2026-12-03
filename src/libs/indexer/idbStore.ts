@@ -1,4 +1,5 @@
 import Dexie from 'dexie';
+import { yieldIfSpent } from './concurrency';
 import type { Coverage, Cursor, Entry, MergedRuns, RecordEntry } from './indexer.types';
 import type { BulkScopeReader } from './readScopes';
 import {
@@ -533,29 +534,43 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
     exportRuns: async (scope) => runsOfScope(scope, await readScope(scope)),
     exportScopes,
     listScopes: async () => (await scopes.toArray()).map(scopeOf),
-    readUnfilled: () =>
-      db.transaction('r', [unfilled, scopes, homeserverStates], async () => {
-        const [keys, rows] = await Promise.all([unfilled.toCollection().primaryKeys(), unfilled.toArray()]);
-        const ids = [...new Set(keys.map(([id]) => id))];
-        const owners = new Map(
-          (await scopes.bulkGet(ids)).flatMap((row) => (row === undefined ? [] : [[row.id, row]])),
-        );
-        const homeservers = [...new Set([...owners.values()].map(({ homeserver }) => homeserver))];
-        const states = await homeserverStates.bulkGet(homeservers);
-        const epochs = new Map(
-          homeservers.map((homeserver, i) => [homeserver, homeserverStateOf(states[i]?.state).epoch]),
-        );
-        return keys.flatMap(([id, path], i): UnfilledRecord<D>[] => {
-          const owner = owners.get(id);
-          if (owner === undefined) return [];
+    readUnfilled: async () => {
+      const { keys, rows, owners, epochs } = await db.transaction(
+        'r',
+        [unfilled, scopes, homeserverStates],
+        async () => {
+          const [keys, rows] = await Promise.all([unfilled.toCollection().primaryKeys(), unfilled.toArray()]);
+          const ids = [...new Set(keys.map(([id]) => id))];
+          const owners = new Map(
+            (await scopes.bulkGet(ids)).flatMap((row) => (row === undefined ? [] : [[row.id, row]])),
+          );
+          const homeservers = [...new Set([...owners.values()].map(({ homeserver }) => homeserver))];
+          const states = await homeserverStates.bulkGet(homeservers);
+          const epochs = new Map(
+            homeservers.map((homeserver, i) => [homeserver, homeserverStateOf(states[i]?.state).epoch]),
+          );
+          return { keys, rows, owners, epochs };
+        },
+      );
+      // Made outside the transaction, a slice at a time: a first read leaves tens of thousands of them.
+      const out: UnfilledRecord<D>[] = [];
+      for (let i = 0; i < keys.length; i += 1) {
+        const [id, path] = keys[i];
+        const owner = owners.get(id);
+        if (owner !== undefined) {
           const [cursor, hash] = rows[i];
           const record: RecordEntry<D> =
             hash === undefined ? { kind: 'record', path, cursor } : { kind: 'record', path, cursor, hash };
-          return [
-            { scope: scopeOf(owner), record, epoch: epochs.get(owner.homeserver) ?? EMPTY_HOMESERVER_STATE.epoch },
-          ];
-        });
-      }),
+          out.push({
+            scope: scopeOf(owner),
+            record,
+            epoch: epochs.get(owner.homeserver) ?? EMPTY_HOMESERVER_STATE.epoch,
+          });
+        }
+        await yieldIfSpent();
+      }
+      return out;
+    },
     readUserHomeserver: async (user) => (await userHomeservers.get(user))?.value ?? null,
     readUserHomeservers: async (users) => {
       const rows = await userHomeservers.bulkGet([...users]);
