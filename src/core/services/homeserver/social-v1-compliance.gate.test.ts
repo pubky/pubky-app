@@ -280,7 +280,7 @@ describe('social v1 compliance gate', () => {
     expect(others).toEqual([]);
     expect(folder.endsWith('/')).toBe(true);
     expect(inside.some((file) => legacyTree.test(withoutComments(readFileSync(join(ROOT, file), 'utf8'))))).toBe(true);
-    expect(allowedPatterns(`${folder}legacyTree.ts`)).toEqual(['legacyTree', 'blobs']);
+    expect(allowedPatterns(`${folder}legacyMedia.ts`)).toEqual(['legacyTree', 'blobs']);
     expect(allowedPatterns(`${folder.slice(0, -1)}.ts`)).toEqual([]);
     expect(allowedPatterns(`${folder.slice(0, -1)}-other/reader.ts`)).toEqual([]);
     expect(allowedPatterns('src/libs/indexer/social/social.domain.ts')).toEqual([]);
