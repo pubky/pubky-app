@@ -1,12 +1,12 @@
 /**
  * Pinakes API shapes, hand-written from `GET <pinakes>/v1/openapi.json` (components `Card`,
  * `ResourceDetail` = `Card` + `Details`, `AlsoOn`, `OpenIn`, `GroupRef`, `GroupDetail`,
- * `SearchResponse`, `Facets`, `TypeFacet`, `Point`, `VenueRef`, `OccurrenceKey`).
+ * `SearchResponse`, `Facets`, `TypeFacet`, `Point`, `VenueRef`, `OccurrenceKey`, `OccurrencePage`).
  *
  * `Card.credits` (`Credit`) is optional: not every Pinakes deployment sends it yet.
  *
  * Only the fields the app reads are typed; the API carries more (`bbox`, `from`, `maybe_same`,
- * ...). Fields the schema lists as required are required here; every other field is
+ * `embed`, ...). Fields the schema lists as required are required here; every other field is
  * optional and nullable, as the schema declares it ("Absent values are null").
  * The captured responses in `./fixtures` are checked against these types in `pinakes.test.ts`.
  */
@@ -462,6 +462,12 @@ export interface TPinakesGroupDetail {
   members: TPinakesCard[];
   /** The type most members have. */
   type?: string | null;
+}
+
+/** `OccurrencePage`: `GET /v1/resources/{id}/occurrences`, one card per calendar instance, by start. */
+export interface TPinakesOccurrencePage {
+  items: TPinakesCard[];
+  cursor?: string | null;
 }
 
 /** `TypeFacet`: one card type and where it sits in schema.org. */

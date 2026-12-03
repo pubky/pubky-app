@@ -3019,7 +3019,9 @@
     "accepted": "Aceite",
     "published": "Publicado",
     "work": "Obra",
-    "source": "Fonte"
+    "source": "Fonte",
+    "otherDatesCount": "Outras datas · {count}",
+    "otherDatesCountNextDay": "Outras datas · {count} · próxima: {day}"
   },
   "ResourceCardFrame": {
     "openInName": "Abrir em {name}",
@@ -3239,7 +3241,9 @@
     "replyToThisExternalResourceNotAvailableWhileWriting": "Responder a este recurso externo: indisponível enquanto escreve uma publicação",
     "replyToThisExternalResourceCount": "Responder a este recurso externo ({count, plural, one {# resposta} other {# respostas}})",
     "replyToThisExternalResourceNotAvailableWhileWritingCount": "Responder a este recurso externo: indisponível enquanto escreve uma publicação ({count, plural, one {# resposta} other {# respostas}})",
-    "labelCount": "{label} ({count})"
+    "labelCount": "{label} ({count})",
+    "thisDate": "Esta data",
+    "allDates": "Todas as datas"
   },
   "ResourceMoreMenu": {
     "titleCopied": "Título copiado",
@@ -3285,7 +3289,9 @@
     "countHereTotalAcrossServicesAndOnThisDate": "{label}, {count, number} aqui, {total, number} em todos os serviços e nesta data",
     "countHereAtLeastTotalAcrossServicesAndOnThisDate": "{label}, {count, number} aqui, pelo menos {total, number} em todos os serviços e nesta data",
     "countHereTotalAcrossServicesAndOnAllDates": "{label}, {count, number} aqui, {total, number} em todos os serviços e em todas as datas",
-    "countHereAtLeastTotalAcrossServicesAndOnAllDates": "{label}, {count, number} aqui, pelo menos {total, number} em todos os serviços e em todas as datas"
+    "countHereAtLeastTotalAcrossServicesAndOnAllDates": "{label}, {count, number} aqui, pelo menos {total, number} em todos os serviços e em todas as datas",
+    "onThisDate": "Nesta data",
+    "onAllDates": "Em todas as datas"
   },
   "ResourceDetails": {
     "externalResource": "Recurso externo",
@@ -3698,7 +3704,11 @@
     "removeInACollection": "Remover filtro: Numa coleção",
     "removeTag": "Remover {tag}",
     "yourNetworkIsLarge": "A sua rede é grande: estes resultados vêm de parte dela.",
-    "searchIsUnavailableRightNow": "A pesquisa está indisponível de momento: a mostrar os recursos etiquetados mais recentemente."
+    "searchIsUnavailableRightNow": "A pesquisa está indisponível de momento: a mostrar os recursos etiquetados mais recentemente.",
+    "agenda": "Agenda",
+    "list": "Lista",
+    "view": "Vista",
+    "map": "Mapa"
   },
   "SearchResources": {
     "externalResources": "Recursos externos",
@@ -3712,5 +3722,91 @@
     "tryAgain": "Tentar novamente",
     "noExternalResourcesFound": "Nenhum recurso externo encontrado",
     "externalResources": "Recursos externos"
+  },
+  "MapAttribution": {
+    "dataFromOpenStreetMap": "Dados do OpenStreetMap"
+  },
+  "SearchResourceMap": {
+    "placesHere": "{count, plural, one {# lugar aqui} other {# lugares aqui}}",
+    "eventsHere": "{count, plural, one {# evento aqui} other {# eventos aqui}}",
+    "noneOfThePlacesHasALocation": "{count, plural, one {O único lugar carregado até agora não tem localização.} other {Nenhum dos # lugares carregados até agora tem localização.}}",
+    "noneOfTheEventsHasALocation": "{count, plural, one {O único evento carregado até agora não tem localização.} other {Nenhum dos # eventos carregados até agora tem localização.}}",
+    "mapOfPlaces": "{count, plural, one {Mapa de # lugar} other {Mapa de # lugares}}",
+    "mapOfEvents": "{count, plural, one {Mapa de # evento} other {Mapa de # eventos}}",
+    "showingTheFirstPlaces": "{count, plural, one {A mostrar o primeiro lugar. Refine a pesquisa para ver outros no mapa.} other {A mostrar os primeiros # lugares. Refine a pesquisa para ver outros no mapa.}}",
+    "showingTheFirstEvents": "{count, plural, one {A mostrar o primeiro evento. Refine a pesquisa para ver outros no mapa.} other {A mostrar os primeiros # eventos. Refine a pesquisa para ver outros no mapa.}}",
+    "showingAllPlaces": "{count, plural, one {A mostrar o único lugar.} other {A mostrar todos os # lugares.}}",
+    "showingAllEvents": "{count, plural, one {A mostrar o único evento.} other {A mostrar todos os # eventos.}}",
+    "showingThePlacesLoadedSoFar": "{count, plural, one {A mostrar o # lugar carregado até agora.} other {A mostrar os # lugares carregados até agora.}}",
+    "showingTheEventsLoadedSoFar": "{count, plural, one {A mostrar o # evento carregado até agora.} other {A mostrar os # eventos carregados até agora.}}",
+    "countHaveNoLocation": "{count, plural, one {# não tem localização e não está no mapa.} other {# não têm localização e não estão no mapa.}}",
+    "placesSelected": "{count, plural, one {# lugar selecionado} other {# lugares selecionados}}",
+    "eventsSelected": "{count, plural, one {# evento selecionado} other {# eventos selecionados}}",
+    "pubkyMapsIsComing": "O Pubky Maps está a chegar.",
+    "eventsOnPubkyAreComing": "Os eventos no Pubky estão a chegar.",
+    "loadMoreResults": "Carregar mais resultados",
+    "loadingMoreResults": "A carregar mais resultados",
+    "tryAgain": "Tentar novamente",
+    "selectedOnTheMap": "Selecionados no mapa",
+    "selectAPinToSeeItsCard": "Selecione um marcador para ver o respetivo cartão."
+  },
+  "SearchEventAgenda": {
+    "tryAgain": "Tentar novamente",
+    "events": "Eventos",
+    "eventsOnPubkyAreComing": "Os eventos no Pubky estão a chegar.",
+    "dateNotKnown": "Data desconhecida",
+    "repeats": "Repete-se",
+    "moreFromThisFeed": "Mais deste feed"
+  },
+  "ResourceMap": {
+    "mapUnavailable": "Mapa indisponível",
+    "interactWithTheMap": "Interagir com o mapa",
+    "map": "Mapa",
+    "useCtrlScrollToZoomTheMap": "Use Ctrl + deslocamento para ampliar o mapa",
+    "useCommandScrollToZoomTheMap": "Use ⌘ + deslocamento para ampliar o mapa",
+    "useTwoFingersToMoveTheMap": "Use dois dedos para mover o mapa"
+  },
+  "ResourceLocation": {
+    "mapOfName": "Mapa de {name}"
+  },
+  "ResourceMapsMenu": {
+    "openInMaps": "Abrir em Mapas",
+    "defaultMapsApp": "Aplicação de mapas predefinida",
+    "copyCoordinates": "Copiar coordenadas",
+    "copyAddress": "Copiar morada",
+    "coordinatesCopied": "Coordenadas copiadas",
+    "addressCopied": "Morada copiada"
+  },
+  "ResourceTagScope": {
+    "thisDate": "Esta data",
+    "allDates": "Todas as datas",
+    "showTagsForThisDate": "Mostrar etiquetas desta data",
+    "showTagsForAllDates": "Mostrar etiquetas de todas as datas",
+    "tagsForThisDateOrForAllDatesCurrent": "Etiquetas desta data ou de todas as datas: {current}",
+    "labelShown": "{label} (em exibição)"
+  },
+  "ResourceNearby": {
+    "nearbyPlacesCouldNotBeLoaded": "Não foi possível carregar os lugares nas proximidades.",
+    "noOtherPlacesNearbyYet": "Ainda não há outros lugares nas proximidades.",
+    "nearby": "Nas proximidades",
+    "pubkyMapsIsComing": "O Pubky Maps está a chegar."
+  },
+  "ResourceOccurrencesList": {
+    "datesCouldNotBeLoaded": "Não foi possível carregar as datas",
+    "noUpcomingDates": "Não há próximas datas",
+    "loadingMoreDates": "A carregar mais datas",
+    "showMoreDates": "Mostrar mais datas",
+    "upcomingDates": "Próximas datas",
+    "tryAgain": "Tentar novamente",
+    "moreDatesCouldNotBeLoadedTryAgain": "Não foi possível carregar mais datas. Tente novamente."
+  },
+  "ResourceOtherDatesList": {
+    "otherDates": "Outras datas",
+    "otherDatesCouldNotBeLoaded": "Não foi possível carregar as outras datas",
+    "moreFromName": "Mais de {name}",
+    "tryAgain": "Tentar novamente",
+    "loadingMoreDates": "A carregar mais datas",
+    "showMoreDates": "Mostrar mais datas",
+    "moreDatesCouldNotBeLoadedTryAgain": "Não foi possível carregar mais datas. Tente novamente."
   }
 }
