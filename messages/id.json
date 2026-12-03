@@ -964,11 +964,33 @@
     "filterByHowPeopleAreTagged": "Filter berdasarkan tag yang diberikan pada profil pengguna.",
     "profileTag": "tag profil",
     "deleteFeed": "Hapus linimasa",
-    "saveFeed": "Simpan linimasa"
+    "saveFeed": "Simpan linimasa",
+    "externalResources": "Sumber daya eksternal",
+    "type": "Jenis",
+    "selectAType": "Pilih jenis",
+    "allTypes": "Semua jenis",
+    "filters": "Filter",
+    "tags": "Tag",
+    "filterByWhatExternalResourcesAreTaggedWith": "Saring berdasarkan tag sumber daya eksternal.",
+    "kindMoreKinds": "Jenis: Jenis lainnya",
+    "whenValue": "Kapan: {value}",
+    "whenFromTo": "Kapan: {from} – {to}",
+    "whenFrom": "Kapan: Mulai {from}",
+    "whenUntil": "Kapan: Hingga {to}",
+    "wherePlaceRadius": "Di mana: {place} · {radius}",
+    "categoryValue": "Kategori: {value}",
+    "serviceNames": "Layanan: {names}",
+    "service": "Layanan:",
+    "identifierValue": "Pengenal: {value}",
+    "remoteValue": "Jarak jauh: {value}",
+    "postingsValue": "Lowongan: {value}",
+    "ingredientsValue": "Bahan: {value}"
   },
   "CustomFeedFilters": {
     "filterOnContentTags": "Filter berdasarkan tag konten",
-    "profileTags": "Tag profil"
+    "profileTags": "Tag profil",
+    "filterOnTags": "Filter berdasarkan tag",
+    "type": "Jenis"
   },
   "DialogAddLink": {
     "addLink": "Tambah tautan",
@@ -3695,7 +3717,8 @@
     "anyCategory": "Kategori mana pun",
     "postings": "Lowongan",
     "firstDay": "Hari pertama",
-    "lastDay": "Hari terakhir"
+    "lastDay": "Hari terakhir",
+    "removeLabelLoading": "Hapus {label} (memuat)"
   },
   "SearchResourceResults": {
     "sharedByName": "Dibagikan oleh {name}",
