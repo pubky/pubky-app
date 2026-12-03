@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { UseResourceModerationResult } from '@/hooks/useResourceModeration/useResourceModeration.types';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import type { EmbedResourceKind } from '../Provider.types';
@@ -41,6 +42,7 @@ interface HarnessProps {
   canOpen?: boolean;
   pending?: boolean;
   onFailed?: () => void;
+  moderation?: UseResourceModerationResult;
 }
 
 function Harness({
@@ -53,6 +55,7 @@ function Harness({
   canOpen,
   pending = false,
   onFailed = () => {},
+  moderation,
 }: HarnessProps) {
   const press = usePostPress(card, link, {
     kind,
@@ -62,6 +65,7 @@ function Harness({
     failed,
     onFailed,
     canOpen,
+    moderation,
     renderEmbed: ({ onError }) => (
       <button type="button" data-testid="platform-embed" onClick={onError}>
         The platform’s embed
@@ -216,6 +220,23 @@ describe('usePostPress', () => {
     expect(state()).toMatchObject({ fromCard: 'false', pressInCard: 'false' });
     fireEvent.click(screen.getByRole('button', { name: 'Show on x.com' }));
     expect(state().open).toBe('true');
+  });
+
+  it('holds the pill by the resource’s moderation: its place while the tags are read, a reveal while moderated', () => {
+    const reveal = vi.fn();
+    const { rerender } = render(<Harness card={VIDEO_POST} moderation={{ status: 'pending', reveal }} />);
+    expect(screen.getByTestId('show-embed-placeholder')).toBeInTheDocument();
+    expect(screen.queryByTestId('show-embed')).not.toBeInTheDocument();
+
+    rerender(<Harness card={VIDEO_POST} moderation={{ status: 'blurred', reveal }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show moderated content' }));
+    expect(reveal).toHaveBeenCalledOnce();
+    // The reveal opens nothing and reads nothing from the platform.
+    expect(state().open).toBe('false');
+    expect(xPost.prefetched).toEqual([]);
+
+    rerender(<Harness card={VIDEO_POST} moderation={{ status: 'clear', reveal }} />);
+    expect(screen.getByRole('button', { name: 'Play on x.com' })).toBeInTheDocument();
   });
 
   it('opens nothing while the card shows something else in the embed’s place', () => {
