@@ -698,7 +698,8 @@ else an X post's MP4 from `/api/tweet/<id>`, else the site's own post frame ther
 own post; a quoted post without a link of its own shows its still alone). The player stands in the whole grid's
 place: in a post of several media, Close above it shows the grid again, the focus back on the video's still. A
 content warning holds the text and media
-until a press (Mastodon's look and the app's post look alike), and so does `sensitive` media; the app's post look
+until a press (Mastodon's look and the app's post look alike; a quoted post's own holds the quoted text and media in
+its box), and so does `sensitive` media; the app's post look
 has no press for media, so it shows no card image for a sensitive post or one behind a content warning (`hidesPostMedia`,
 read from Pinakes' `post` itself). A `post` with no text of its own keeps both flags: the card's own text stands in
 behind its warning, and a post with no text at all shows its type's icon in its image's place. Each look is keyed by
