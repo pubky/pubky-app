@@ -79,7 +79,7 @@ class HomegateService {
 
 Differentiate transient errors (`SERVICE_UNAVAILABLE`, `NETWORK_ERROR`) from fatal ones for smarter retries.
 
-Pubky SDK (`@synonymdev/pubky`) errors are mapped by their `name` in `src/core/services/homeserver/error.utils.ts`: `InvalidInput` → Validation, `AuthenticationError` (or HTTP 401) → Auth `SESSION_EXPIRED`, `PkarrError` (PKARR lookup failed, absence not proven) → Network `CONNECTION_FAILED` (retryable). Anything else falls through to `httpStatusCodeToError`.
+Pubky SDK (`@synonymdev/pubky`) errors are mapped by their `name` in `src/core/services/homeserver/error.utils.ts`: `InvalidInput` → Validation, `AuthenticationError` (or HTTP 401) → Auth `SESSION_EXPIRED`, `PkarrError` (PKARR lookup failed, absence not proven) → Network `CONNECTION_FAILED` (retryable). For a `RequestError` with no HTTP status, the browser SDK can report a rejected fetch with the nonspecific reason `Other`. The SDK's structured `Connection` reason or its exact 0.18.0 browser send-error message maps to Network `CONNECTION_FAILED` without an HTTP status. This says nothing about whether the device is offline or whether a write reached the server. The real-SDK storage contract covers both an unanswered write and a received 500. Other errors fall through to `httpStatusCodeToError`.
 
 #### Non-reporting availability probes
 
