@@ -68,6 +68,12 @@ const PERMANENT: Record<string, { patterns: readonly PatternName[]; reason: stri
       'the local index answers that same `POST v0/files/by_ids` from the 0.x File records it reads; the route goes ' +
       'when the call in `file.api.ts` does',
   },
+  'src/libs/indexer/social/legacy/legacyTree.ts': {
+    patterns: ['nexusV0'],
+    reason:
+      "the central index answers `epoch: 'v0'` in the details of a user it reads through the 0.x tree; the local " +
+      'index answers the same for an author it reads there',
+  },
   'src/config/app-files.ts': {
     patterns: ['legacyTree'],
     reason:

@@ -371,7 +371,7 @@ function olderSamples(
   for (const [path, record] of activity) {
     if (tree.owns(path)) continue;
     const micros = domain.timeOfPath(path);
-    if (micros !== null) samples.push({ cursor: record.cursor, ms: Number(micros / 1000n) });
+    if (micros !== null) samples.push({ cursor: record.cursor, ms: Math.floor(Number(micros) / 1000) });
   }
   return samples;
 }
