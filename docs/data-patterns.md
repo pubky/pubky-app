@@ -444,7 +444,7 @@ file_details       — File attachment metadata, keyed `owner:hash` for v1 media
 bookmarks          — The owner's bookmarks (composite post id, `created_at` in ms): the source of truth for the private `/priv/social/v1/bookmarks/{base64url(target)}.json` objects Nexus never sees; hydrated by a LIST at bootstrap (one GET per new filename for its time), which also deletes rows the listing no longer names and rewrites the one local stream `timeline:bookmarks:all` (ADR-0028)
 hot_tags           — Trending tag snapshots
 feeds              — Custom feed definitions: the owner's private `/priv/social/v1/feeds/{id}.json` objects, id = hash of the filter (reach, layout, sort, content, tags, domain_tags), kinds as the data model spells them (`note`/`article`); hydrated by a LIST at bootstrap, which also deletes rows the listing no longer names
-moderation         — Content moderation state
+moderation         — Content moderation state: a post (`author:postId`), a profile (pubky) or a resource (`ModerationType.RESOURCE`, its URI as tagged); `is_blurred: false` keeps the viewer's reveal
 locks              — Cached lock descriptors and readable post metadata
 ```
 
@@ -553,6 +553,64 @@ loads every split before the file's first test.
 While the four looks load, the post's own footprint holds a look's place (`ResourcePostSkeleton`, drawn from what the
 post already tells: the author's row, the text's lines, the media's box in the shape the look gives it), through a
 `Suspense` around the look, since a `loading` option is given nothing of the post.
+
+**Moderated resources.** A resource is moderated as a post is: its Nexus resource tags (the rows its footer shows, the
+same shared read on the same link and spellings) carry a label of `getModeratedTags()` set by `getModerationId()`
+(`detectModerationFromTags`). `useResourceModeration` keeps the answer as a moderation record
+(`ModerationType.RESOURCE`, keyed by the URI the tags are read on; no new table, no `DB_VERSION` change): written
+blurred once the tags carry the label and no record exists (an earlier reveal, `is_blurred: false`, stays), removed
+once they are read without it (`ModerationController.syncResource`), and only where the stored record and the tags
+disagree, so a card whose record already agrees opens no write. Cards of one resource read its tags on different links
+(a card with the card's other links, a link in a post's text on the written link alone, the resource page by link on
+any Nexus), so the record keeps the narrowest read that found the label (`scope`: its links, and whether they were
+read by link; a member that is not indexed) and only a read that covers it removes the record
+(`coversModerationResourceScope`). A narrower read without the label proves nothing: it removes nothing and shows what
+the record says, so a text link stays blurred beside its card and two cards never write and remove the record in turn;
+a read asks for the removal once while it stays without the label. The label is cleared by the surface that found it,
+or a wider one, the next time it reads the tags. Detection sees what Nexus returns: the first `RESOURCE_TAGS_LIMIT`
+labels and their listed taggers, as for posts; an answer at that limit (`isAtReadLimit`) without the label removes no
+record. Its media is `pending` while the tags and the record are read (with a moderation id and moderated labels
+configured), then `clear` or `blurred`; with no moderation id, or the viewer's "blur censored" off (`shouldBlur`), it
+is `clear` at once, and a failed tag read is `clear` unless a record says otherwise. Pending or blurred, nothing of
+the media is asked for (no image, no `/api/image`, no player, no map): `ResourceMediaBlurred` holds its place (a
+neutral fill; blurred, the shared `ModerationBlurOverlay` with "Content moderated.", named "Show moderated content"),
+and a tap reveals it on every card of the resource (`ModerationController.revealResource`, which writes the revealed
+record when none is stored yet) and moves the focus to the media (`useResourceMediaReveal`). Pending, the place keeps
+the media's own size where it is known and is left out where it is not (an image file link keeps its preview's
+skeleton), so nothing jumps; blurred, an unknown size takes a fixed one. A control whose press only reveals (a
+moderated resource's Play pill, an episode's Play) shows the overlay's eye in Play's place. The title, type, source
+and footer stay. A pubky.app file card (`ResourceFileCard`) reads its tags once on screen, as its footer does; its
+image, video or audio is held this way, and media that fails to load (a blob this Nexus does not have) shows as the
+file tile, never as a broken image or a dead player. The press of a post's platform embed and of an image file link
+(`usePostPress`, `ImageFileLinkCard`) is held like a player: its pill's place while the tags are read; blurred, a
+post's pill only reveals, and an image file's blurred place is the tap that shows it.
+
+Every other resource surface reads the same answer from the footer's tags (`useResourceLinkModeration` on
+`getResourceTarget`'s link and spellings, `spellingsByUri` on the resource page, as its footer), once on screen and
+once its Pinakes card is read, so the card's spellings join that one read. The composer's preview is on screen as any
+other: its tags are read there too, so a press never waits for a read that does not start. Two cases make one read
+more: a card read slower than `PINAKES_SLOW_READ_MS`, where the link's own card shows and its media waits for its tags
+alone, not for Pinakes (the spellings join when the card arrives), and a series date's card, whose footer reads the
+date's own links. The answer reaches the media below through `ResourceModerationProvider` (`ResourcePreview`, the card
+`GenericResourcePreview` loads; `NativeEmbedResource`; a text link's card in `EmbedOnPress` and `GenericLinkPreview`;
+`ResourceInstanceCard`; the resource page's large card and link card); a `GenericPreview` with none above reads its
+own link once its preview is read and on screen, and nothing for a website preview with no image (it has nothing to
+hold), so nothing while the preview is still read either. Without Pinakes a link in a post has no resource
+around it, and its plain preview and a platform link's card read no tags for it: they show at once, as before, and are
+not blurred. The media reads it with `useResourceMediaModeration` / `ResourceMediaGate` at its own footprint: a card's
+thumbnail (icon only) and its image under the text, a link card's preview image and loaded player (an audio's at its
+bar's height), a website preview's image (beside its link, never inside it), a post look's media (the author's picture
+shows as the initial), a drawn player (`ResourcePlayerFacade`: no Play until revealed, then the press as before), the
+post press (the press row's own height), an audio's cover, a place's map, an image file link (`ImageFilePreview`), a
+site's post or video frame behind a press. While pending, a Play or Show pill's place is held
+(`PlayOnPillPlaceholder`, so the header does not move); blurred, the pill only reveals (`ModeratedPlayOnPill`, "Show
+moderated content", so a card with no image still has something to tap) and is the pill itself once revealed, on a
+platform link's own card too (`NativeEmbedLinkCard`), so a press never opens a held slot; nothing is read from the
+site before. A media file link's player place shows blurred and a tap there is the press (the player loads in that
+place, `MediaPreview`); an episode's Play is `aria-disabled` while pending and reveals before it streams (no player,
+so no cover in the dock). `useCardPlayer`'s `held` keeps a switch pick from loading a player before the reveal. A
+moderated post hides its link previews with its content (`PostContentBlurred`); an unmoderated post's moderated link
+is held by the link's own check.
 
 **Card images.** A Pinakes card's images, a link preview's and the visual timeline's YouTube thumbnails never load
 from their host in the viewer's browser: every one goes through the app's `/api/image` (`getResourceImageUrl`,
