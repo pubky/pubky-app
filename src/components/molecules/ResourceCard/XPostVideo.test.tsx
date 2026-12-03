@@ -51,7 +51,7 @@ describe('XPostVideo', () => {
     const frame = box.querySelector('iframe')!;
     expect(frame).not.toHaveAttribute('src');
     expect(frame).not.toHaveAttribute('sandbox');
-    expect(frame).toHaveAttribute('allow', 'autoplay; fullscreen');
+    expect(frame).toHaveAttribute('allow', 'autoplay; fullscreen; picture-in-picture');
     const doc = frame.getAttribute('srcdoc') ?? '';
     expect(doc).toContain('<meta name="referrer" content="no-referrer">');
     expect(doc).toContain(`src="${MP4.replace('&', '&amp;')}"`);

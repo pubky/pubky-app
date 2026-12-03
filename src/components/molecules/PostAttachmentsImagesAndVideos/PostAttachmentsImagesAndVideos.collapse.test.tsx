@@ -32,6 +32,11 @@ const image = (n: number): AttachmentConstructed => ({
   urls: { main: `blob:house-${n}`, feed: `blob:house-${n}` },
 });
 const images = (count: number) => Array.from({ length: count }, (_, i) => image(i + 1));
+const video = (n: number): AttachmentConstructed => ({
+  type: 'video/mp4',
+  name: `clip-${n}.mp4`,
+  urls: { main: `blob:clip-${n}`, feed: `blob:clip-${n}` },
+});
 
 /** The grid's tiles, in order: each image sits in its own preview trigger. */
 const tiles = () => screen.getAllByRole('img').map((img) => img.closest('button') as HTMLElement);
@@ -107,6 +112,17 @@ describe('PostAttachmentsImagesAndVideos - collapsed media row (#2868)', () => {
     await user.click(screen.getByRole('button', { name: 'Show more' }));
 
     expect(onCardClick).not.toHaveBeenCalled();
+  });
+
+  it('lays out a video by its box: the collapse and the grid span land on the box, the video fills it', () => {
+    render(<PostAttachmentsImagesAndVideos imagesAndVideos={[image(1), video(1), video(2)]} collapsible />);
+
+    const [second, third] = screen.getAllByTestId('video-box');
+    expect(second).toHaveClass('relative', 'h-52', 'w-full', 'sm:last:odd:col-span-2', 'max-sm:hidden');
+    expect(third).toHaveClass('hidden', 'sm:last:odd:col-span-2');
+    const inner = within(second).getByTestId('video');
+    expect(inner).toHaveClass('block', 'h-full', 'w-full');
+    expect(inner).not.toHaveClass('max-sm:hidden');
   });
 
   it('shows no toggle for a single tile', () => {
