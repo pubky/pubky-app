@@ -149,6 +149,24 @@ describe('usePauseMediaOutsideViewport', () => {
     expect(postMessage).not.toHaveBeenCalled();
   });
 
+  it('leaves a video in its picture-in-picture window playing, and pauses the rest', () => {
+    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+    const { container } = render(<MediaEmbed />);
+    markNativeMediaAsPlaying(container);
+    const video = container.querySelector('video')!;
+    Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, value: video });
+
+    try {
+      intersectionCallback?.([{ isIntersecting: false } as IntersectionObserverEntry]);
+
+      expect(pause).toHaveBeenCalledTimes(1);
+      expect(pause.mock.contexts[0]).toBe(container.querySelector('audio'));
+    } finally {
+      delete (document as { pictureInPictureElement?: unknown }).pictureInPictureElement;
+    }
+  });
+
   it('stops the other media when a post’s media starts: one media plays on the page', () => {
     vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
