@@ -22,6 +22,7 @@ import { Typography } from '@/atoms/Typography/Typography';
 import { useShareUrl } from '@/hooks/useShareUrl/useShareUrl';
 import { prefetchXPost } from '@/hooks/useXPost/useXPost';
 import { Bluesky, Instagram, Mastodon, XTwitter } from '@/icons';
+import type { MediaSessionInfo } from '@/libs/utils/mediaSession';
 import { cn } from '@/libs/utils/utils';
 import { PostAttachmentsImagesAndVideos } from '@/molecules/PostAttachmentsImagesAndVideos/PostAttachmentsImagesAndVideos';
 import { ResourceMediaBlurred, useResourceMediaReveal } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
@@ -362,6 +363,25 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
   );
 }
 
+/** How long a post's text may be as its video's title in the browser's media session. */
+const SESSION_TITLE_MAX = 120;
+
+/**
+ * What the browser's media session (lock screen, media notification) shows of a post's video: the post's
+ * text (shortened) as its title, else "Video" (also for a post the card cannot tell), its author, the network's name, and the video's `still` and
+ * the author's avatar, both on the app's image route.
+ */
+export function getPostVideoSession(
+  post: Pick<TResourcePost, 'text' | 'authorName' | 'handle' | 'avatar'> | null,
+  still: string | null | undefined,
+  siteName: string | null,
+): MediaSessionInfo {
+  const text = post?.text?.replace(/\s+/g, ' ').trim() ?? '';
+  const title = text.length > SESSION_TITLE_MAX ? `${text.slice(0, SESSION_TITLE_MAX - 1).trimEnd()}…` : text;
+  const author = [post?.authorName?.trim(), post?.handle ? `@${post.handle}` : null].filter(Boolean).join(' ');
+  return { title: title || 'Video', artist: author || null, album: siteName, artwork: [still, post?.avatar] };
+}
+
 /**
  * A post's video, after the viewer's press: its file in the app's player (`XPostVideo`: a frame of its own
  * that sends no Referer), an X post's MP4 read by the app's server when Pinakes gives none (`XPostPlayer`);
@@ -398,10 +418,19 @@ function PostVideoPlayer({
       />
     ) : null);
   const aspect = media.width && media.height ? media.width / media.height : null;
+  const mediaSession = getPostVideoSession(post, media.src, siteName);
   if (media.videoUrl) {
-    return <XPostVideo src={media.videoUrl} aspect={aspect} anyHost={network !== 'x'} fallback={fallback} />;
+    return (
+      <XPostVideo
+        src={media.videoUrl}
+        aspect={aspect}
+        anyHost={network !== 'x'}
+        fallback={fallback}
+        mediaSession={mediaSession}
+      />
+    );
   }
-  if (network === 'x') return <XPostPlayer link={post.url} fallback={fallback} />;
+  if (network === 'x') return <XPostPlayer link={post.url} fallback={fallback} mediaSession={mediaSession} />;
   return <>{fallback()}</>;
 }
 

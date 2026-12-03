@@ -226,18 +226,28 @@ function getFileName(url: string): string {
  * same pill closes it, back to the card. While the file's tags are read, Play's place is held (the header
  * does not move). A moderated file has no Play: its player's place shows blurred (`ResourceLinkCard`'s
  * gate), and a tap there is the press, the player loading in that place once it is revealed, the focus
- * moving to it.
+ * moving to it. Playing, it is the browser's media session (the file's name and site); a video offers the
+ * app's picture-in-picture control once it has played.
  */
 function MediaPreview({ url, type }: { url: string; type: 'video' | 'audio' }) {
   const [isOpen, setIsOpen] = useState(false);
   const { status } = useResourceMediaModeration();
   const site = getLinkHost(url) ?? url;
   const name = getFileName(url);
+  // The lock screen and the media notification name it as the card does: the file's name and site.
+  const mediaSession = { title: name, artist: site };
   const player =
     type === 'video' ? (
-      <Video src={url} autoPlay className="w-full cursor-auto object-contain" />
+      <Video
+        src={url}
+        autoPlay
+        mediaSession={mediaSession}
+        pictureInPicture
+        boxClassName="w-full"
+        className="w-full cursor-auto object-contain"
+      />
     ) : (
-      <Audio src={url} autoPlay className="cursor-auto" />
+      <Audio src={url} autoPlay mediaSession={mediaSession} className="cursor-auto" />
     );
   return (
     <Container overrideDefaults className="min-w-0" data-testid="media-preview" data-type={type}>

@@ -2,9 +2,12 @@
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Container } from '@/atoms/Container/Container';
+import { PictureInPictureButton } from '@/atoms/PictureInPictureButton/PictureInPictureButton';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
+import { useMediaSession } from '@/hooks/useMediaSession/useMediaSession';
 import { reportMediaStart, useMediaBox } from '@/hooks/useOnePlayer/useOnePlayer';
 import { useXPost } from '@/hooks/useXPost/useXPost';
+import { claimMediaSession, type MediaSessionInfo } from '@/libs/utils/mediaSession';
 import { getXPostId, getXPostVideo } from '@/pipes/x-post/x-post';
 
 /** How long the video may take to have any data before X's own post takes its place. */
@@ -56,6 +59,11 @@ interface XPostVideoProps {
   aspect?: number | null;
   /** What shows instead when the video does not load (X's own post). */
   fallback: () => ReactNode;
+  /**
+   * What the browser's media session shows while it plays (the post's text, its author, the network, its
+   * still on the app's image route).
+   */
+  mediaSession?: MediaSessionInfo | null;
 }
 
 /**
@@ -65,13 +73,19 @@ interface XPostVideoProps {
  * nothing is asked from X's video host before the press. Like any media of the page it is the one that
  * plays: its start stops the others (`reportMediaStart` with the frame), and it pauses when other media
  * starts (`useMediaBox`). A video that errs, or has no data within `X_POST_VIDEO_START_MS`, gives way to
- * X's own post in the same place (`fallback`), never a dead player.
+ * X's own post in the same place (`fallback`), never a dead player. Once it plays, the app's
+ * picture-in-picture control shows in its corner where the browser offers it (`PictureInPictureButton`; the
+ * press reaches the same-origin frame's video), and it is the browser's media session (`mediaSession`).
  */
-export function XPostVideo({ src, aspect, fallback, anyHost = false }: XPostVideoProps) {
+export function XPostVideo({ src, aspect, fallback, anyHost = false, mediaSession }: XPostVideoProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const isFailed = failed === src;
+  // The frame's video once it has played: the picture-in-picture control and the media session follow it.
+  // Kept per `src`, and let go when it fails: a new or failed video is not the one that played.
+  const [played, setPlayed] = useState<{ src: string; video: HTMLVideoElement } | null>(null);
+  const playedVideo = !isFailed && played?.src === src ? played.video : null;
   // Only an MP4 on X's video host, as `getXPostVideo` validates and normalizes it, goes into the frame;
   // another network's video only as an `https` address without credentials (`getPostVideoHref`).
   const href = anyHost
@@ -80,6 +94,7 @@ export function XPostVideo({ src, aspect, fallback, anyHost = false }: XPostVide
   const innerVideo = () => frameRef.current?.contentDocument?.querySelector('video') ?? null;
 
   useMediaBox(boxRef, { onStop: () => innerVideo()?.pause() });
+  useMediaSession(playedVideo, mediaSession);
 
   useEffect(() => {
     if (isFailed) return;
@@ -99,9 +114,15 @@ export function XPostVideo({ src, aspect, fallback, anyHost = false }: XPostVide
       setFailed(src);
       return;
     }
-    video.addEventListener('play', () => reportMediaStart(frame));
+    // Its start stops the others and takes the browser's media session (what it shows: `useMediaSession`).
+    const onStart = () => {
+      reportMediaStart(frame);
+      claimMediaSession(video);
+      setPlayed({ src, video });
+    };
+    video.addEventListener('play', onStart);
     video.addEventListener('error', () => setFailed(src));
-    if (!video.paused) reportMediaStart(frame);
+    if (!video.paused) onStart();
     // Started by the press that opened it (the page's activation reaches its same-origin frame).
     else video.play().catch(() => {});
   };
@@ -113,19 +134,20 @@ export function XPostVideo({ src, aspect, fallback, anyHost = false }: XPostVide
       ref={boxRef}
       data-testid="x-post-video"
       data-src={src}
-      className="w-full overflow-hidden rounded-md bg-black"
+      className="relative w-full overflow-hidden rounded-md bg-black"
       style={{ aspectRatio: String(aspect ?? DEFAULT_ASPECT) }}
     >
       <iframe
         ref={frameRef}
         title="Video of the post"
         srcDoc={getVideoDocument(href)}
-        allow="autoplay; fullscreen"
+        allow="autoplay; fullscreen; picture-in-picture"
         allowFullScreen
         referrerPolicy="no-referrer"
         onLoad={onLoad}
         className="block size-full border-0"
       />
+      <PictureInPictureButton video={playedVideo} />
     </Container>
   );
 }
@@ -141,16 +163,23 @@ export function XPostPlayer({
   link,
   src,
   fallback,
+  mediaSession,
 }: {
   link: string;
   /** The MP4 the card carries (`getXPostVideo`), when it does. */
   src?: string | null;
   fallback: () => ReactNode;
+  /** What the browser's media session shows while it plays (`XPostVideo`). */
+  mediaSession?: MediaSessionInfo | null;
 }) {
   const { post, pending } = useXPost(getXPostId(link));
   const video = src ?? post?.video ?? null;
   if (!video && pending) {
     return <Skeleton className="aspect-video w-full rounded-md" data-testid="x-post-video-loading" />;
   }
-  return video ? <XPostVideo src={video} aspect={post?.videoAspect} fallback={fallback} /> : <>{fallback()}</>;
+  return video ? (
+    <XPostVideo src={video} aspect={post?.videoAspect} fallback={fallback} mediaSession={mediaSession} />
+  ) : (
+    <>{fallback()}</>
+  );
 }

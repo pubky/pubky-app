@@ -1,7 +1,8 @@
 'use client';
 
-import { useId, useRef } from 'react';
+import { useEffect, useEffectEvent, useId, useRef } from 'react';
 import { Container } from '@/atoms/Container/Container';
+import { type MediaQueue, setMediaQueue } from '@/libs/utils/mediaSession';
 import { RESOURCE_REVEAL_LABEL } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
 import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import type { PostActionSurface } from '@/organisms/PostActionsBar/PostActionButton';
@@ -35,6 +36,13 @@ interface ResourceAudioPlayerProps {
   featured?: boolean;
   /** What the row's Play button sits on (`ResourceActions`' `surface`). */
   surface?: PostActionSurface;
+  /**
+   * The list it is played from (a show's episodes): while its audio has the browser's media session, the
+   * session's previous and next track play the row before and after it (`setMediaQueue`).
+   */
+  queue?: MediaQueue;
+  /** Hands its list the way to start this row's player, for the neighbours' previous and next track. */
+  onStartable?: (start: (() => void) | undefined) => void;
   'data-testid'?: string;
 }
 
@@ -47,7 +55,8 @@ interface ResourceAudioPlayerProps {
  * pages, docks while it plays and its card is away, and one media plays at a time. Paused in the
  * card it stays there, and Close in the dock unloads it. A card of the same on the next page shows
  * the playing one (`usePlaysElsewhere`). A moderated resource's Play reveals it first; nothing streams
- * before (`useResourceMediaModeration`).
+ * before (`useResourceMediaModeration`). Played from a list (`queue`: a show's episodes), the browser's media
+ * session's previous and next track play the rows around it.
  */
 export function ResourceAudioPlayer({
   src,
@@ -62,6 +71,8 @@ export function ResourceAudioPlayer({
   image,
   featured = false,
   surface,
+  queue,
+  onStartable,
   'data-testid': dataTestId,
 }: ResourceAudioPlayerProps) {
   const owner = `${useId()}|${resource}`;
@@ -76,6 +87,31 @@ export function ResourceAudioPlayer({
   // player (nor its cover in the dock) loads: its Play reveals it, and plays once it is shown. While the
   // resource's tags are read Play does nothing, and says so (`playDisabled`).
   const { status, reveal } = useResourceMediaModeration();
+
+  // Started from the media session by a neighbour's previous/next track: as by its Play, without moving
+  // the focus. Offered to its list only while it may play (a moderated one is never started that way, and no
+  // dead previous/next is offered for it).
+  const startFromList = useEffectEvent(() => {
+    if (status === 'clear') player.play(target);
+  });
+  const handOver = useEffectEvent((start: (() => void) | undefined) => onStartable?.(start));
+  const startable = status === 'clear';
+  useEffect(() => {
+    if (!startable) return;
+    handOver(() => startFromList());
+    return () => handOver(undefined);
+  }, [startable]);
+  const previous = useEffectEvent(() => queue?.previous?.());
+  const next = useEffectEvent(() => queue?.next?.());
+  const hasPrevious = Boolean(queue?.previous);
+  const hasNext = Boolean(queue?.next);
+  useEffect(() => {
+    if (!hasPrevious && !hasNext) return;
+    return setMediaQueue(target.src, {
+      ...(hasPrevious ? { previous: () => previous() } : {}),
+      ...(hasNext ? { next: () => next() } : {}),
+    });
+  }, [target.src, hasPrevious, hasNext]);
 
   return (
     <Container overrideDefaults data-testid={dataTestId} className="flex min-w-0 flex-col gap-2">

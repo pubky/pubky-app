@@ -25,6 +25,7 @@ import {
   hasPostVideo,
   showsPostFromCard,
 } from '@/molecules/ResourceCard/ResourcePost';
+import { getPostVideoSession } from '@/molecules/ResourceCard/ResourcePostLooks';
 import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { usePostPreviewImage } from '@/molecules/ResourceCard/usePostPreviewImage';
 import { XPostPlayer } from '@/molecules/ResourceCard/XPostVideo';
@@ -338,6 +339,7 @@ function NativeEmbedChoice({
             link={url}
             src={postVideo}
             fallback={() => loadsEmbed && renderEmbed({ onError: onEmbedError, autoplay: true })}
+            mediaSession={getPostVideoSession(getResourcePost(card), postPreview.image, siteName)}
           />
         </ResourceMediaGate>
       </Container>
