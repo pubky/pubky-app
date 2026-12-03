@@ -1,7 +1,9 @@
 import { convertHmsToSeconds } from '@/libs/utils/utils';
 import { HMS_TIMESTAMP_REGEX } from '@/libs/utils/utils.constants';
 import { extractVimeoVideoId, VIMEO_DOMAINS } from '@/libs/utils/videoUrl';
-import type { EmbedData, EmbedProvider } from '../Provider.types';
+import { PlayerProvider } from '@/molecules/ResourcePlayer/playerCategories';
+import type { EmbedData, EmbedProvider, EmbedRenderOptions } from '../Provider.types';
+import { withAutoplay } from '../Provider.utils';
 import { VideoEmbedFrame } from '../VideoEmbedFrame';
 
 /**
@@ -53,6 +55,9 @@ const extractVideoIdFromEmbedUrl = (embedUrl: string): string => {
  * that is stored as kind `video` is a link this provider plays.
  */
 export const Vimeo: EmbedProvider = {
+  resourceKind: 'video',
+  player: PlayerProvider.VIMEO,
+
   /**
    * List of supported Vimeo domains
    */
@@ -78,13 +83,14 @@ export const Vimeo: EmbedProvider = {
    * Render Vimeo iframe embed with responsive aspect ratio wrapper
    * Following Vimeo's official embed pattern
    */
-  renderEmbed: (embedData: EmbedData) => {
+  renderEmbed: (embedData: EmbedData, options?: EmbedRenderOptions) => {
     // Type guard: ensure we have a URL type
     if (embedData.type !== 'url') return null;
 
     const embedUrl = embedData.value;
     const videoId = extractVideoIdFromEmbedUrl(embedUrl);
+    const src = options?.autoplay ? withAutoplay(embedUrl) : embedUrl;
 
-    return <VideoEmbedFrame provider="Vimeo" src={embedUrl} videoId={videoId} />;
+    return <VideoEmbedFrame provider="Vimeo" src={src} videoId={videoId} />;
   },
 };

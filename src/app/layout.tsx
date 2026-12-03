@@ -9,6 +9,7 @@ import { clientMessages } from '@/i18n/clientMessages';
 import { LanguageSync } from '@/i18n/LanguageSync';
 import { localizedMetadata } from '@/i18n/metadata';
 import { RootContainer } from '@/molecules/ContainerRoot/ContainerRoot';
+import { PlayerHost } from '@/molecules/ResourcePlayer/PlayerHost';
 import { StructuredData } from '@/molecules/StructuredData/StructuredData';
 import { Toaster } from '@/molecules/Toaster/Toaster';
 import { AppShell } from '@/organisms/AppShell/AppShell';
@@ -67,7 +68,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <PwaManager />
               <Toaster />
               <ErrorBoundaryProvider>
-                <AppShell>{children}</AppShell>
+                {/* Keeps the playing player through every navigation, over its card or in the dock. */}
+                <PlayerHost>
+                  <AppShell>{children}</AppShell>
+                </PlayerHost>
               </ErrorBoundaryProvider>
             </GlobalErrorHandlerProvider>
           </ServiceWorkerRegistrationProvider>

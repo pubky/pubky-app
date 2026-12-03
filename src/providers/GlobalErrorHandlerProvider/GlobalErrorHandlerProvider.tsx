@@ -6,6 +6,7 @@ import { Logger } from '@/libs/logger/logger';
 import { isFacebookNavigationBridgeError } from '@/libs/observability/facebook-navigation-error';
 import {
   BROWSER_INJECTED_ERROR_PATTERNS,
+  BROWSER_NOTICE_PATTERNS,
   WEBASSEMBLY_MISSING_ERROR_PATTERN,
 } from '@/libs/observability/sentry.constants';
 import { toast } from '@/molecules/Toaster/toast';
@@ -71,6 +72,14 @@ export function GlobalErrorHandlerProvider({ children }: GlobalErrorHandlerProvi
         event.colno === 0 &&
         SOURCELESS_BROWSER_ERROR_MESSAGES.has(event.message)
       ) {
+        return;
+      }
+      // A browser notice, not a failure (see BROWSER_NOTICE_PATTERNS): logged at debug level, never toasted.
+      if (!event.error && BROWSER_NOTICE_PATTERNS.some((pattern) => pattern.test(event.message ?? ''))) {
+        Logger.debug('[GlobalErrorHandlerProvider] browser notice', {
+          message: event.message,
+          filename: event.filename,
+        });
         return;
       }
       notifyError(event.error ?? event.message, 'window.error', {

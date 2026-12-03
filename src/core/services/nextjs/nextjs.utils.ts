@@ -1,3 +1,4 @@
+import { APP_VERSION } from '@/config/app';
 import { ServerErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
@@ -183,10 +184,10 @@ export type TCappedBytesReadResult =
 
 /**
  * Reads a response body as bytes, at most `maxBytes`: the one byte cap of the server reads of another
- * host's file (`fetchGuardedImage` for icons and images). The cap is enforced by counting the streamed
- * bytes, whatever the headers said, and the read stops at the first byte past it. It has no deadline of
- * its own: the caller's fetch signal bounds the time, and a read it aborts is `body_unreadable`. Failures
- * are returned as data, as `readResponseBody`'s.
+ * host's file (`fetchGuardedImage` for icons and images, `NextJsXPostService` for X's answer). The cap is
+ * enforced by counting the streamed bytes, whatever the headers said, and the read stops at the first byte
+ * past it. It has no deadline of its own: the caller's fetch signal bounds the time, and a read it aborts
+ * is `body_unreadable`. Failures are returned as data, as `readResponseBody`'s.
  */
 export async function readCappedBytes(response: Response, maxBytes: number): Promise<TCappedBytesReadResult> {
   const reader = response.body?.getReader();
@@ -242,3 +243,10 @@ export async function normalizeImageUrl(image: string, baseUrl: string): Promise
 
   return imageUrl.toString();
 }
+
+/**
+ * How the app's server names itself to a fixed partner host it reads on viewers' behalf (X's
+ * syndication host for `/api/x-post`): the app and its version, and where
+ * it lives. `PubkyApp`, not the site's name followed by a slash, which reads as a 0.x namespace path.
+ */
+export const APP_USER_AGENT = `PubkyApp/${APP_VERSION} (+https://pubky.app)`;

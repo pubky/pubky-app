@@ -3015,7 +3015,8 @@
     "source": "Fonte"
   },
   "ResourceCardFrame": {
-    "openInName": "Abrir em {name}"
+    "openInName": "Abrir em {name}",
+    "typeOpenTheResourcePage": "{type}: abrir a página do recurso"
   },
   "ResourceCardMedia": {
     "viewImageName": "Ver imagem: {name}"
@@ -3426,7 +3427,7 @@
   "Media": {
     "linksAndMedia": "Links e mídia",
     "linkCardsAreNotAvailableHereSoThere": "Os cartões de link não estão disponíveis aqui, então não há nada para configurar.",
-    "chooseHowTheLinksPeopleShareShowOnPubky": "Escolha como os links que as pessoas compartilham são exibidos no Pubky."
+    "chooseHowTheMusicVideosAndPostsThat": "Escolha como as músicas, os vídeos e as publicações dos links que as pessoas compartilham são exibidos e reproduzidos no Pubky."
   },
   "MediaLanguageList": {
     "wikipediaLanguages": "Idiomas da Wikipedia",
@@ -3437,5 +3438,106 @@
     "add": "Adicionar",
     "moveName": "Mover {name}",
     "removeName": "Remover {name}"
+  },
+  "ResourceEmbedFrame": {
+    "link": "Link"
+  },
+  "ResourcePost": {
+    "video": "Vídeo"
+  },
+  "PostContentWarning": {
+    "showMore": "Mostrar mais",
+    "showLess": "Mostrar menos"
+  },
+  "XPostVideo": {
+    "videoOfThePost": "Vídeo da publicação"
+  },
+  "ResourceEpisodes": {
+    "episode": "Episódio",
+    "latestEpisodes": "Episódios mais recentes",
+    "allEpisodes": "Todos os episódios"
+  },
+  "NativeEmbed": {
+    "closeTheServiceVideo": "Fechar o vídeo de {service}",
+    "playOnService": "Reproduzir em {service}",
+    "closeTheServicePost": "Fechar a publicação de {service}",
+    "showOnService": "Mostrar em {service}"
+  },
+  "NativeEmbedLinkCard": {
+    "video": "Vídeo",
+    "post": "Publicação",
+    "play": "Reproduzir",
+    "show": "Mostrar"
+  },
+  "PlayerCategories": {
+    "music": "Música",
+    "podcasts": "Podcasts",
+    "video": "Vídeo"
+  },
+  "PlayerHost": {
+    "closeTheServicePlayer": "Fechar o player de {service}",
+    "backToTitle": "Voltar para {title}",
+    "playerDockTitle": "Player fixado: {title}",
+    "goToThePlayerTitle": "Ir para o player: {title}"
+  },
+  "ResourcePlayerControls": {
+    "showTheLinkCardInsteadOfAPlayer": "Mostrar o cartão do link em vez de um player",
+    "card": "Cartão",
+    "chooseService": "Escolher serviço",
+    "labelChooseAnotherService": "{label}: escolher outro serviço"
+  },
+  "ResourcePlayerFrame": {
+    "serviceEmbedTitle": "Conteúdo incorporado de {service}: {title}",
+    "servicePlayerTitle": "Player de {service}: {title}",
+    "loadingTheServiceEmbed": "Carregando o conteúdo incorporado de {service}",
+    "loadingTheServicePlayer": "Carregando o player de {service}",
+    "pressPlayInTheServicePlayerToStart": "Pressione reproduzir no player de {service} para começar.",
+    "serviceHasNotAnsweredOpenInService": "{service} não respondeu. <link>Abrir em {service}</link>"
+  },
+  "ResourcePlayerFacade": {
+    "showTheServicePlayer": "Mostrar o player de {service}",
+    "playTitleOnService": "Reproduzir {title} em {service}"
+  },
+  "ResourceAudioControls": {
+    "seekInTitle": "Posição da reprodução em {title}",
+    "timeOfLength": "{time} de {length}",
+    "timeOfUnknownLength": "{time} de duração desconhecida",
+    "backSeconds": "Voltar {seconds, plural, one {# segundo} other {# segundos}}",
+    "pauseTitle": "Pausar {title}",
+    "playTitle": "Reproduzir {title}",
+    "forwardSeconds": "Avançar {seconds, plural, one {# segundo} other {# segundos}}",
+    "speed": "Velocidade: {speed}",
+    "playbackSpeed": "Velocidade de reprodução"
+  },
+  "ResourceAudioPlayer": {
+    "playTitle": "Reproduzir {title}"
+  },
+  "ResourcePostPress": {
+    "showPostFromSiteName": "Mostrar publicação de {siteName}",
+    "showPost": "Mostrar publicação"
+  },
+  "ResourceEpisodesSection": {
+    "episodes": "Episódios",
+    "filterEpisodes": "Filtrar episódios",
+    "episodesCouldNotBeLoaded": "Não foi possível carregar os episódios.",
+    "tryAgain": "Tentar novamente",
+    "noEpisodeTitlesMatchQuery": "Nenhum título de episódio corresponde a “{query}”.",
+    "noEpisodesYet": "Nenhum episódio ainda.",
+    "episodesMatchingQuery": "Episódios que correspondem a {query}",
+    "allEpisodes": "Todos os episódios",
+    "moreEpisodesCouldNotBeLoaded": "Não foi possível carregar mais episódios.",
+    "loadMore": "Carregar mais",
+    "episode": "Episódio",
+    "olderEpisodesOnService": "Episódios mais antigos em {service}",
+    "tagsOnTitle": "Tags de {title}"
+  },
+  "MediaSettings": {
+    "players": "Players",
+    "cardsPlayOnTheFirstOfTheseServices": "Os cartões são reproduzidos no primeiro destes serviços em que estão disponíveis; os removidos nunca são usados. Até você reordená-los, um link é reproduzido primeiro no próprio serviço, e um podcast no player integrado."
+  },
+  "MediaPlayerList": {
+    "builtInPlayer": "Player integrado",
+    "cardNoPlayer": "Cartão (sem player)",
+    "addAPlayerToCategory": "Adicionar um player a {category}"
   }
 }

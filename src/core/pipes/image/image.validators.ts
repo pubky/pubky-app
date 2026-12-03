@@ -3,6 +3,8 @@ import { isResolvableLink } from '@/pipes/resource/resource.search';
 
 /** The longest image address the route takes: a card's image URL is far shorter. */
 export const IMAGE_SRC_MAX_LENGTH = 4096;
+/** The longest episode title the route searches a show's episodes for. */
+export const IMAGE_EPISODE_MAX_LENGTH = 200;
 
 /**
  * An image address as the image route compares and reads it (`URL.href`), or `null` when it is no
@@ -71,5 +73,16 @@ export class ImageValidators {
     if (!id || !YOUTUBE_ID.test(id)) return null;
     const size = YOUTUBE_THUMBNAIL_VARIANTS.find((value) => value === variant);
     return size ? { id, variant: size } : null;
+  }
+
+  /**
+   * An episode's title (`episode`, optional): the words a show's episodes are searched for when the
+   * image is an episode's art the show's card does not list. `undefined` when absent, `null` when
+   * empty or longer than `IMAGE_EPISODE_MAX_LENGTH`.
+   */
+  static validateEpisode(value: string | null | undefined): string | null | undefined {
+    if (value === null || value === undefined) return undefined;
+    const episode = value.trim();
+    return episode && episode.length <= IMAGE_EPISODE_MAX_LENGTH ? episode : null;
   }
 }
