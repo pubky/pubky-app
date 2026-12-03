@@ -13,7 +13,8 @@ import {
   userKey,
 } from './social.author';
 import { type AuthorChange, combine, type Combined, patchCombined } from './social.combine';
-import type { AuthorRecords, FileData, Membership, PostData, TagData, UserData } from './social.types';
+import { socialV1Tree } from './social.domain';
+import type { AuthorRecords, FileData, Membership, PostData, SocialTree, TagData, UserData } from './social.types';
 
 /** A logical post: its newest live version. */
 export interface SocialPost {
@@ -100,6 +101,8 @@ export interface SocialView {
   following(user: string): readonly string[];
   /** The members who follow the user. */
   followers(user: string): readonly string[];
+  /** The tree the user's own records are read through, `null` for a user nothing is loaded of. */
+  treeOf(user: string): SocialTree | null;
   /** Users followed back. */
   friends(user: string): readonly string[];
   post(author: string, postId: string): SocialPost | null;
@@ -247,6 +250,10 @@ function stateOf(
     profile: (user) => parts.get(user)?.profile ?? null,
     following,
     followers,
+    treeOf: (user) => {
+      const part = parts.get(user);
+      return part === undefined ? null : (part.records.tree ?? socialV1Tree);
+    },
     friends,
     post: (author, postId) => parts.get(author)?.byId.get(postId) ?? null,
     postsBy,

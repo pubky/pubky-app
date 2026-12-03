@@ -1,5 +1,5 @@
 import { buildTag, buildUri } from 'pubky-social-specs';
-import { canonicalUri } from '../social.domain';
+import { canonicalUri, socialV1Tree } from '../social.domain';
 import type { PostData, UserData } from '../social.types';
 import type { SocialPost, SocialView, TagGroup } from '../social.view';
 import { limitOf, skipOf, UNBOUNDED } from './params';
@@ -141,8 +141,11 @@ export function postViewJson(
   };
 }
 
-/** A profile carries no time of its own: `indexed_at` is the estimated time of its write, 0 when unknown. */
-export function userDetailsJson(user: string, profile: UserData, indexedAt: number): UserDetailsJson {
+/**
+ * A profile carries no time of its own: `indexed_at` is the estimated time of its write, 0 when unknown. `epoch` names
+ * the tree it was read through.
+ */
+export function userDetailsJson(user: string, profile: UserData, indexedAt: number, epoch: string): UserDetailsJson {
   return {
     name: profile.name,
     bio: profile.bio,
@@ -152,9 +155,11 @@ export function userDetailsJson(user: string, profile: UserData, indexedAt: numb
     image: profile.image,
     indexed_at: indexedAt,
     deleted: false,
-    epoch: 'v1',
+    epoch,
   };
 }
+
+export const epochOf = (view: SocialView, user: string): string => (view.treeOf(user) ?? socialV1Tree).epoch;
 
 export function userCountsJson(view: SocialView, user: string): UserCountsJson {
   const counts = view.userCounts(user);
@@ -181,7 +186,7 @@ export function userViewJson(
   const profile = view.profile(user);
   if (profile === null) return null;
   return {
-    details: userDetailsJson(user, profile, view.profileAtMs(user) ?? 0),
+    details: userDetailsJson(user, profile, view.profileAtMs(user) ?? 0, epochOf(view, user)),
     counts: userCountsJson(view, user),
     tags: tagDetailsJson(view.tagsOnUser(user), userUri(user), viewer, tagPage),
     relationship: {

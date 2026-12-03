@@ -363,6 +363,7 @@ function parseKey(author: string, path: string): SocialRecordKey | null {
 /** The social v1 public tree. */
 export const socialV1Tree: SocialTree = Object.freeze({
   id: 'v1',
+  epoch: 'v1',
   graphPaths: Object.freeze([FOLLOWS_PREFIX, PROFILE_PATH]),
   activityPaths: Object.freeze([POSTS_PREFIX, TAGS_PREFIX]),
   profilePath: PROFILE_PATH,

@@ -129,6 +129,19 @@ describe('createSocialIndexer with the older tree', () => {
     expect(view.postsBy(BRAN).map(({ postId, data }) => [postId, data.content])).toEqual([[posts.b1.id, 'Old hello']]);
   });
 
+  it('names the tree each user is read through in their details, as the central index does', async () => {
+    const { indexerOf } = world();
+    const indexer = indexerOf(true);
+    indexer.start(ALICE);
+    await indexer.whenSynced();
+    const epochOf = async (user: string) =>
+      ((await indexer.request({ url: `/v1/user/${user}/details`, method: 'GET' })).json as { epoch: string }).epoch;
+
+    expect(await epochOf(ALICE)).toBe('v1');
+    expect(await epochOf(BRAN)).toBe('v0');
+    expect(await epochOf(CLEO)).toBe('v1');
+  });
+
   it('resolves references across trees to the same post', async () => {
     const { time, indexerOf, posts } = world();
     const indexer = indexerOf(true);

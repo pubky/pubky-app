@@ -97,6 +97,8 @@ export type SocialRecordKey =
 export interface SocialTree {
   /** Names the tree in the ids of the groups that read it beside another. */
   id: string;
+  /** How the central index names a user read through this tree, in their details. */
+  epoch: string;
   /** Path prefixes of the follows and the profile, read in full. */
   graphPaths: readonly string[];
   /** Path prefixes of the posts and tags, read within the window. */

@@ -269,6 +269,7 @@ export function readLegacyFileRecord(author: string, path: string, bytes: Uint8A
 /** The older public tree: a profile, follows by key, one file per post, tags by id and file records by id. */
 export const legacySocialTree: SocialTree = Object.freeze({
   id: 'legacy',
+  epoch: 'v0',
   graphPaths: Object.freeze([FOLLOWS_PREFIX, PROFILE_PATH]),
   activityPaths: Object.freeze([POSTS_PREFIX, TAGS_PREFIX, FILES_PREFIX]),
   profilePath: PROFILE_PATH,

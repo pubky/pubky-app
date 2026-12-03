@@ -32,6 +32,7 @@ import {
   withMore,
 } from './queries.types';
 import {
+  epochOf,
   tagDetailsJson,
   tagPageOf,
   type TagPageParams,
@@ -85,7 +86,10 @@ const INDEXED_AT_NOTE = 'indexed_at estimated from homeserver event order';
 /** The profile, as its author wrote it. */
 export function userDetails(view: SocialView, { user_id }: UserRef): Answer<UserDetailsJson> {
   const profile = profileOrNotFound(view, 'user/details', user_id);
-  return exact(userDetailsJson(user_id, profile, view.profileAtMs(user_id) ?? 0), INDEXED_AT_NOTE);
+  return exact(
+    userDetailsJson(user_id, profile, view.profileAtMs(user_id) ?? 0, epochOf(view, user_id)),
+    INDEXED_AT_NOTE,
+  );
 }
 
 /**
