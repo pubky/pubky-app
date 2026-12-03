@@ -254,8 +254,14 @@ describe('the state in words', () => {
     expect(missingReason({ ...missing, reason: 'homeserverFailing' }, false)).toBe(
       'Their new homeserver is not answering. Showing what the one before served',
     );
-    const { previous: _previous, ...left } = missing;
-    expect(missingReason({ ...left, reason: 'homeserverFailing' }, false)).toBe('Their homeserver is not answering');
+    const unread: MissingUser = {
+      user: 'carol',
+      reason: 'homeserverFailing',
+      homeserver: 'hs3',
+      error: null,
+      triedAt: NOW,
+    };
+    expect(missingReason(unread, false)).toBe('Their homeserver is not answering');
   });
 
   it('says who reads only when it is not this tab', () => {

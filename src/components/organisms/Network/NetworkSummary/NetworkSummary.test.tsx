@@ -260,8 +260,8 @@ describe('NetworkSummary', () => {
       'Partial, your homeserver holds none of your data',
     );
     const reason = screen.getByTestId('network-summary-reason');
-    expect(reason).toHaveTextContent(/^Your pubky now points to the homeserver \S+, which holds none of your data\./);
-    expect(reason).toHaveTextContent(/What shows is what your previous homeserver \S+ served\./);
+    expect(reason.textContent).toMatch(/^Your pubky now points to the homeserver \S+, which holds none of your data\./);
+    expect(reason.textContent).toMatch(/What shows is what your previous homeserver \S+ served\./);
     expect(reason).toHaveTextContent('What you post now goes there, and it does not know this sign-in.');
     expect(screen.queryByText(/This device holds everything/)).not.toBeInTheDocument();
     expect(screen.queryByTestId('network-summary-missing')).not.toBeInTheDocument();
