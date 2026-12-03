@@ -85,13 +85,18 @@ describe('userDetails and userCounts', () => {
     });
   });
 
-  it('calls a profile a tombstone proves deleted not found, even for a user outside the scope', () => {
+  it('serves a profile a tombstone proves deleted as the central index does, even for a user outside the scope', () => {
     const referenced = withAuthor(records, BRAN, { membership: 'referenced', graph: new Map() });
     const deleted = withAuthor(referenced, BRAN, { deleted: { posts: new Set(), profile: true } });
 
-    expect(notFound(() => userDetails(buildSocialView(deleted), { user_id: BRAN }))).toMatchObject({
-      known: true,
-      more: [],
+    expect(userDetails(buildSocialView(deleted), { user_id: BRAN }).data).toMatchObject({
+      id: BRAN,
+      name: '',
+      bio: null,
+      links: [],
+      status: null,
+      image: null,
+      deleted: true,
     });
     expect(notFound(() => userDetails(buildSocialView(referenced), { user_id: BRAN }))).toMatchObject({
       known: false,

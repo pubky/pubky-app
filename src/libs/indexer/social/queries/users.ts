@@ -1,3 +1,4 @@
+import type { UserData } from '../social.types';
 import type { SocialView } from '../social.view';
 import { inScope, isCrawled, REACHES, reachOf } from './graph';
 import {
@@ -83,13 +84,15 @@ export interface UserStreamParams {
 
 const INDEXED_AT_NOTE = 'indexed_at estimated from homeserver event order';
 
-/** The profile, as its author wrote it. */
+/** A profile its author deleted, as the central index keeps it: empty fields under the deleted flag. */
+const DELETED_PROFILE: UserData = { type: 'user', name: '', bio: null, image: null, links: [], status: null };
+
+/** The profile, as its author wrote it, or deleted. */
 export function userDetails(view: SocialView, { user_id }: UserRef): Answer<UserDetailsJson> {
-  const profile = profileOrNotFound(view, 'user/details', user_id);
-  return exact(
-    userDetailsJson(user_id, profile, view.profileAtMs(user_id) ?? 0, epochOf(view, user_id)),
-    INDEXED_AT_NOTE,
-  );
+  const deleted = view.profile(user_id) === null && view.profileDeleted(user_id);
+  const profile = deleted ? DELETED_PROFILE : profileOrNotFound(view, 'user/details', user_id);
+  const json = userDetailsJson(user_id, profile, view.profileAtMs(user_id) ?? 0, epochOf(view, user_id));
+  return exact(deleted ? { ...json, deleted: true } : json, INDEXED_AT_NOTE);
 }
 
 /**
