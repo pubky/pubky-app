@@ -1011,12 +1011,22 @@ export function BlueskyPostLook({ post, isLarge, renderPostEmbed, siteName }: Po
 /**
  * A quoted post in a box of its own (Mastodon, Bluesky): picture, name, handle, text, media. The outer
  * post's own frame is not the quoted one's, so a video of it that cannot play here links to its own post.
+ * Its own content warning holds its text and media until a press, as the outer post's does its own.
  */
 function QuotedBox({
   post,
   network,
   siteName,
 }: { post: TResourcePost; network: TPostNetwork } & Pick<PostLookProps, 'siteName'>) {
+  const textClass = 'text-(length:--post-text-base) leading-5';
+  const content = (
+    <>
+      <PostText post={post} testId="resource-card-post-quoted-text" className={textClass} />
+      {post.media.length > 0 && (
+        <PostMedia post={post} network={network} className="mt-1 rounded-lg" siteName={siteName} />
+      )}
+    </>
+  );
   return (
     <Container
       overrideDefaults
@@ -1031,13 +1041,12 @@ function QuotedBox({
         <span className="truncate font-semibold">{post.authorName ?? post.handle}</span>
         {post.handle && <span className="truncate text-muted-foreground">@{post.handle}</span>}
       </Container>
-      <PostText
-        post={post}
-        testId="resource-card-post-quoted-text"
-        className="text-(length:--post-text-base) leading-5"
-      />
-      {post.media.length > 0 && (
-        <PostMedia post={post} network={network} className="mt-1 rounded-lg" siteName={siteName} />
+      {post.contentWarning ? (
+        <PostContentWarning warning={post.contentWarning} textClassName={textClass}>
+          {content}
+        </PostContentWarning>
+      ) : (
+        content
       )}
     </Container>
   );

@@ -135,6 +135,23 @@ describe('getResourcePost', () => {
     );
   });
 
+  it('keeps a quoted post’s own content warning and sensitive mark, apart from the outer post’s', () => {
+    const uri = 'https://mastodon.social/@Gargron/1';
+    const post = getResourcePost({
+      ...X_POST,
+      uri,
+      embed: null,
+      post: {
+        network: 'mastodon',
+        url: uri,
+        text: 'outer',
+        quoted: { network: 'mastodon', text: 'quoted', content_warning: ' Spoilers ', sensitive: true },
+      },
+    });
+    expect(post).toMatchObject({ contentWarning: null, sensitive: false });
+    expect(post?.quoted).toMatchObject({ contentWarning: 'Spoilers', sensitive: true });
+  });
+
   it('gives a quoted post without its own link none, never the outer post’s', () => {
     const uri = 'https://x.com/jack/status/20';
     const post = getResourcePost({

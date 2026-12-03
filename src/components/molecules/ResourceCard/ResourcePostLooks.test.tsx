@@ -201,6 +201,27 @@ describe('ResourcePostLooks', () => {
     expect(within(lightbox).getByText('3/5')).toBeInTheDocument();
   });
 
+  it.each(['mastodon', 'bluesky'] as const)(
+    'keeps a quoted %s post’s text and media behind its own content warning until the press',
+    (network) => {
+      const quoted = post({ network, text: 'the quoted one', contentWarning: 'Spoilers', media: [photo('q')] });
+      renderLook(network, { quoted });
+
+      const box = within(screen.getByTestId('resource-card-post-quoted'));
+      expect(box.getByTestId('resource-card-post-warning')).toHaveTextContent('Spoilers');
+      expect(box.queryByTestId('resource-card-post-quoted-text')).not.toBeInTheDocument();
+      expect(box.queryByTestId('resource-card-post-media')).not.toBeInTheDocument();
+      expect(document.querySelector('img[src="/api/image?src=q"]')).toBeNull();
+      // The outer post has no warning of its own: its text shows.
+      expect(screen.getByTestId('resource-card-title')).toHaveTextContent('line one');
+
+      fireEvent.click(box.getByRole('button', { name: 'Show more' }));
+
+      expect(box.getByTestId('resource-card-post-quoted-text')).toHaveTextContent('the quoted one');
+      expect(box.getByRole('button', { name: 'Photo q' })).toBeInTheDocument();
+    },
+  );
+
   it.each(NETWORKS.filter((network) => network !== 'instagram'))(
     'closes a video played in a %s post of several media, back to its other media, the focus on its still',
     (network) => {
