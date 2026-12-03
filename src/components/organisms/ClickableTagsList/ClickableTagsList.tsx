@@ -61,6 +61,7 @@ export function ClickableTagsList({
   onAddButtonClick,
   getTagProps,
   renderTagPopover,
+  trailingContent,
 }: ClickableTagsListProps) {
   // State for add mode input visibility
   const [isAdding, setIsAdding] = React.useState(addMode ? false : showInput);
@@ -176,6 +177,8 @@ export function ClickableTagsList({
             />
           </PostTagPopoverWrapper>
         ))}
+
+        {trailingContent}
 
         {/* Add tag input / add button switch with shared animation */}
         {(hasInput || hasAddButton) && (

@@ -1,12 +1,18 @@
 'use client';
 
+import { type ReactNode, Suspense } from 'react';
+import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
+import { Container } from '@/atoms/Container/Container';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
+import { CONTENT_AREA_STACK_CLASS } from '@/config/layoutClasses';
 import { useCustomStreamId } from '@/hooks/useCustomStreamId/useCustomStreamId';
 import { useFeedLayoutResolution } from '@/hooks/useFeedLayoutResolution/useFeedLayoutResolution';
+import { useHomeResourceFeed } from '@/hooks/useHomeResourceFeed/useHomeResourceFeed';
 import { useHotStreamId } from '@/hooks/useHotStreamId/useHotStreamId';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { useProfilePostsFilter } from '@/hooks/useProfilePostsFilter/useProfilePostsFilter';
+import { useSearchCriteria } from '@/hooks/useSearchCriteria/useSearchCriteria';
 import { useSearchReach } from '@/hooks/useSearchReach/useSearchReach';
 import { useSearchStreamId } from '@/hooks/useSearchStreamId/useSearchStreamId';
 import { useStreamIdFromFilters } from '@/hooks/useStreamIdFromFilters/useStreamIdFromFilters';
@@ -32,12 +38,43 @@ import { useProfileContext } from '@/providers/ProfileProvider/ProfileProvider';
 import { StreamSource } from '@/services/nexus/stream/posts/postStream.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useHomeStore } from '@/stores/home/home.store';
-import { CONTENT, LAYOUT, REACH } from '@/stores/home/home.types';
+import { CONTENT, LAYOUT, type LayoutType, REACH } from '@/stores/home/home.types';
 import { TimelineFeedWithStream } from '../TimelineFeedContent/TimelineFeedContent';
 import type { HomeTimelineFeedProps, TimelineFeedProps } from './TimelineFeed.types';
 import { resolveVisualFeedContent } from './TimelineFeedVisual.helpers';
 
 export { useTimelineFeedContext } from './TimelineFeedContext';
+
+/**
+ * A feed of external resources (Home's, the External resources tab of Search) is drawn only
+ * once it is picked, so its code (the list, the cards) loads on demand: a feed of posts
+ * never fetches it. No `loading` here: `ResourceFeedFallback` holds the place.
+ */
+const SearchResourceResults = dynamic(() =>
+  import('@/organisms/SearchResources/SearchResourceResults').then((module) => module.SearchResourceResults),
+);
+
+/** A resource feed while its code loads: the timeline's loading rows, in the list's own column. */
+function ResourceFeedFallback() {
+  return (
+    <Container className={CONTENT_AREA_STACK_CLASS}>
+      <TimelineLoading />
+    </Container>
+  );
+}
+
+/**
+ * A feed's external resources under what the feed puts above its list (`header`: the composer). The header is
+ * mounted once, outside the `Suspense` and the list: what is typed in it stays when the list's code arrives.
+ */
+function ResourceFeedStack({ header, children }: { header?: ReactNode; children: ReactNode }) {
+  return (
+    <Container className={CONTENT_AREA_STACK_CLASS}>
+      {header}
+      <Suspense fallback={<ResourceFeedFallback />}>{children}</Suspense>
+    </Container>
+  );
+}
 
 /**
  * TimelineFeed
@@ -103,6 +140,11 @@ function HomeTimelineFeed({
   useSyncInteractiveVisualContent(resolvedContent);
   const streamId = useStreamIdFromFilters(resolvedContent);
   const tagsLayout = getTagsLayoutForSurfaceLayout(layoutResolution.effectiveLayout);
+
+  // Every external resource in the Home reach and sort (Home has no tag filter)
+  if (resolvedContent === CONTENT.RESOURCES) {
+    return <HomeResourceTimelineFeed layout={layoutResolution.effectiveLayout}>{children}</HomeResourceTimelineFeed>;
+  }
 
   return (
     <TimelineFeedWithStream
@@ -302,7 +344,20 @@ function SearchTimelineFeed({ children }: { children?: TimelineFeedProps['childr
   });
   useSyncInteractiveVisualContent(resolvedContent);
   const streamId = useSearchStreamId(resolvedContent);
+  const criteria = useSearchCriteria();
   const tagsLayout = getTagsLayoutForSurfaceLayout(layoutResolution.effectiveLayout);
+
+  // The External resources tab: the resource search of the box, with its own controls
+  if (resolvedContent === CONTENT.RESOURCES) {
+    return (
+      <Suspense fallback={<ResourceFeedFallback />}>
+        <SearchResourceResults
+          key={`${currentUserPubky ?? 'public'}:${JSON.stringify(criteria)}`}
+          layout={layoutResolution.effectiveLayout}
+        />
+      </Suspense>
+    );
+  }
 
   return (
     // useStreamPagination resets in place on a stream change; the key only covers a viewer swap.
@@ -321,5 +376,21 @@ function SearchTimelineFeed({ children }: { children?: TimelineFeedProps['childr
     >
       {children}
     </TimelineFeedWithStream>
+  );
+}
+
+function HomeResourceTimelineFeed({
+  layout,
+  children,
+}: {
+  layout: LayoutType;
+  children?: TimelineFeedProps['children'];
+}) {
+  // Every external resource in the Home reach and sort, with the filter panel's filters (in the URL)
+  const feed = useHomeResourceFeed();
+  return (
+    <ResourceFeedStack header={children}>
+      <SearchResourceResults layout={layout} feed={feed} />
+    </ResourceFeedStack>
   );
 }

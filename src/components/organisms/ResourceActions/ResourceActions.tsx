@@ -78,6 +78,8 @@ interface ResourceActionsProps {
   isOnScreen?: boolean;
   /** The resource page's tags on the same thing's other links (`mergeOtherLinkTags`), in the tag list. */
   otherTagList?: readonly TMergedTag[];
+  /** Whether `otherTagList` is still being read (the page's group, then its links' tags). */
+  isOtherTagListLoading?: boolean;
   /**
    * The Pinakes card a post's (or a collection's) card is closed by: the tags on its other links join
    * the tag list as on the resource page (`getOtherLinks`: its tagged Also on entries, and the members'
@@ -85,6 +87,11 @@ interface ResourceActionsProps {
    * `by_ids` batch. Its tags are still read and written on `uri` and `spellings` alone.
    */
   card?: TPinakesResourceDetail | null;
+  /**
+   * The labels a catalogue gives the resource (Pinakes `labels`, on a card built from a catalogue):
+   * the tag bar offers them as suggested tags. Defaults to `card`'s.
+   */
+  labels?: readonly string[] | null;
   /**
    * A pill that shows the platform's own embed (an X post's "Show on <site>"): on its own line above
    * the footer, so the footer's tags and buttons are the post's, never squeezed by it. A service's
@@ -129,7 +136,9 @@ export function ResourceActions({
   extraMenuContent,
   isOnScreen = true,
   otherTagList,
+  isOtherTagListLoading = false,
   card,
+  labels = card?.labels,
   playOn,
   size = 'default',
   replyCount,
@@ -205,6 +214,9 @@ export function ResourceActions({
           isExpanded={isTagsExpanded}
           uri={uri}
           otherTags={otherTags}
+          // The labels are not offered while the other links' tags are read (they would take the suggestions'
+          // places under a tap)
+          suggestedLabels={isOtherTagListLoading || otherLinkTags.isLoading ? undefined : labels}
         />
         {/*
           The post's action row (`PostActionsBar`'s classes). Beside the tags (from md) it keeps its

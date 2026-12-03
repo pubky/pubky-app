@@ -247,6 +247,8 @@ function ResourceKnown({
       linkUrl={getResourceLinks(card, writtenUri).linkUrl}
       title={card.name || null}
       otherTagList={otherTags}
+      isOtherTagListLoading={(Boolean(card.group) && isGroupLoading) || otherLinkTags.isLoading}
+      labels={card.labels}
       playOn={postEmbed?.showPost}
       size="large"
       replyCount={replies.replyCount}

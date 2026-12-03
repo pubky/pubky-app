@@ -342,6 +342,12 @@ export interface TPinakesCard {
   open_in: TPinakesOpenIn[];
   /** On a `related` search row only (absent elsewhere and on older instances): why it is listed. */
   because?: TPinakesBecause | null;
+  /**
+   * The labels the card's catalogue gives it, valid tag labels kept apart from people's tags (a
+   * catalogue card nobody shared, a link built from one; `[]` on other search rows): offered as
+   * suggested tags. Absent on other cards and from an older Pinakes.
+   */
+  labels?: string[] | null;
   /** The referenced links that resolve to this card, most referenced first (at most 5). */
   refs: string[];
   /** How many public collection posts hold the card's link. */
@@ -431,12 +437,35 @@ export interface TPinakesTypeFacet {
   count: number;
 }
 
+/** `TagFacet`: one tag label and how many resources of the search carry it. */
+export interface TPinakesTagFacet {
+  label: string;
+  count: number;
+}
+
+/** `HostFacet`: one service (as `host=` takes it), the name cards show for it, and its links. */
+export interface TPinakesHostFacet {
+  host: string;
+  site: string;
+  count: number;
+}
+
+/** `CategoryFacet`: one category (as `category=` takes it: OpenStreetMap's `amenity/cafe`) and its links. */
+export interface TPinakesCategoryFacet {
+  category: string;
+  count: number;
+}
+
 /** `SearchResponse`: `GET /v1/search` (without `cluster`). */
 export interface TPinakesSearchResponse {
   items: TPinakesCard[];
   cursor?: string | null;
   reach_truncated: boolean;
+  /** Counts over the whole filtered set, with `facet=type,tags` (and `host`, `category`). */
   facets?: {
     type?: TPinakesTypeFacet[] | null;
+    tags?: TPinakesTagFacet[] | null;
+    host?: TPinakesHostFacet[] | null;
+    category?: TPinakesCategoryFacet[] | null;
   } | null;
 }
