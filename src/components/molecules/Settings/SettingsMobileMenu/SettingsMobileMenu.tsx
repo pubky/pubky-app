@@ -2,6 +2,8 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { SETTINGS_ROUTES } from '@/app/routes';
+import { isPinakesConfigured } from '@/config/pinakes';
 import { MobileTabBar } from '../../MobileTabBar/MobileTabBar';
 import type { MobileTabBarItem } from '../../MobileTabBar/MobileTabBar.types';
 import { SETTINGS_MOBILE_ITEMS } from './SettingsMobileMenu.constants';
@@ -26,7 +28,9 @@ export function SettingsMobileMenu() {
   const pathname = usePathname();
   const router = useRouter();
 
-  const items: MobileTabBarItem[] = SETTINGS_MOBILE_ITEMS.map((item) => ({
+  // Links & Media holds the settings of external resource cards: none without Pinakes.
+  const shown = SETTINGS_MOBILE_ITEMS.filter((item) => item.path !== SETTINGS_ROUTES.MEDIA || isPinakesConfigured());
+  const items: MobileTabBarItem[] = shown.map((item) => ({
     key: item.path,
     icon: item.icon,
     label: t(item.id),

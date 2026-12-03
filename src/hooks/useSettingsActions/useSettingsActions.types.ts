@@ -19,6 +19,8 @@ export interface UseSettingsActionsResult {
   setHideSearch: (hideSearch: boolean) => Promise<void>;
   /** Updates never show posts preference and syncs to homeserver */
   setNeverShowPosts: (neverShowPosts: boolean) => Promise<void>;
+  /** Updates the Wikipedia languages (`media.languages`) and syncs to homeserver */
+  setLanguages: (languages: string[]) => Promise<void>;
   /** Error message if the action failed */
   error: string | null;
 }

@@ -13,7 +13,8 @@
     "privacySafety": "Gizlilik ve güvenlik",
     "mutedUsers": "Sessize alınan kullanıcılar",
     "help": "Yardım",
-    "language": "Dil"
+    "language": "Dil",
+    "media": "Bağlantılar ve medya"
   },
   "RouteError": {
     "somethingWentWrong": "Bir hata oluştu",
@@ -3000,7 +3001,13 @@
     "more": "Daha fazla",
     "playTitle": "Oynat: {title}",
     "preview": "Önizleme",
-    "archived": "Arşivlendi"
+    "archived": "Arşivlendi",
+    "matchedByTitleAndLength": "Başlık ve süreye göre eşleştirildi",
+    "archivedDate": "Arşivlendi: {date}",
+    "foundViaSource": "{source} aracılığıyla bulundu",
+    "foundAutomatically": "Otomatik olarak bulundu",
+    "qualifierFoundViaSource": "{qualifier} · {source} aracılığıyla bulundu",
+    "qualifierFoundAutomatically": "{qualifier} · otomatik olarak bulundu"
   },
   "ResourceCardFrame": {
     "openInName": "{name} üzerinde aç"
@@ -3372,5 +3379,57 @@
   "CollectionReorderResource": {
     "profile": "Profil",
     "profileKey": "Profil · {key}"
+  },
+  "ResourceAlsoOn": {
+    "alsoOn": "Ayrıca şurada"
+  },
+  "ResourceAlsoOnLanguages": {
+    "changeNameLanguage": "{name} dilini değiştir",
+    "nameLanguage": "{name} dili"
+  },
+  "ResourceListRow": {
+    "textTags": "{count, plural, other {{text} etiket}}",
+    "textComments": "{count, plural, other {{text} yorum}}",
+    "textPosts": "{count, plural, other {{text} gönderi}}",
+    "openInName": "{name} üzerinde aç"
+  },
+  "ResourceAlsoOnLanguagesRow": {
+    "nameLanguageLanguage": "{name} dili: {language}"
+  },
+  "ResourceAlsoOnList": {
+    "alsoOn": "Ayrıca şurada",
+    "theSameThingOnOtherServices": "Aynısı diğer hizmetlerde",
+    "showLess": "Daha az göster",
+    "showCountMore": "{count, number} tane daha göster",
+    "sharedOnPubky": "Pubky’de paylaşıldı",
+    "foundViaSource": "{source} aracılığıyla bulundu",
+    "foundAutomatically": "Otomatik olarak bulundu"
+  },
+  "ResourceSection": {
+    "titleCount": "{title} · {count}"
+  },
+  "ResourceSimilarBecause": {
+    "peopleWhoTaggedThisAlsoTaggedName": "Bunu etiketleyen {count, plural, other {# kişi}} şunu da etiketledi: {name}. Kimler olduğunu göster",
+    "peopleWhoTaggedThisAlsoTaggedNameTopTags": "Bunu etiketleyen {count, plural, other {# kişi}} şunu da etiketledi: {name}. En çok kullanılan etiketleri: {tags}. Kimler olduğunu göster",
+    "whoTaggedThisAndName": "Bunu ve şunu etiketleyenler: {name}"
+  },
+  "ResourceSimilarList": {
+    "similar": "Benzerler",
+    "peopleWhoTaggedThisAlsoTagged": "Bunu etiketleyenler şunları da etiketledi",
+    "similarLinksCouldNotBeLoaded": "Benzer bağlantılar yüklenemedi"
+  },
+  "Media": {
+    "linksAndMedia": "Bağlantılar ve medya",
+    "linkCardsAreNotAvailableHereSoThere": "Bağlantı kartları burada kullanılamıyor, bu yüzden ayarlanacak bir şey yok.",
+    "chooseHowTheLinksPeopleShareShowOnPubky": "İnsanların paylaştığı bağlantıların Pubky’de nasıl gösterileceğini seçin."
+  },
+  "MediaLanguageList": {
+    "wikipediaLanguages": "Wikipedia dilleri",
+    "wikipediaAndOtherWikisOpenInTheFirst": "Wikipedia ve diğer vikiler, bu dillerden sahip oldukları ilkinde açılır. Siz bir dil ekleyene kadar tarayıcınızın dilleri kullanılır.",
+    "addAWikipediaLanguage": "Wikipedia dili ekle"
+  },
+  "MediaRankedList": {
+    "add": "Ekle",
+    "moveName": "Taşı: {name}"
   }
 }

@@ -13,7 +13,8 @@
     "privacySafety": "Privacidad y seguridad",
     "mutedUsers": "Usuarios silenciados",
     "help": "Ayuda",
-    "language": "Idioma"
+    "language": "Idioma",
+    "media": "Enlaces y multimedia"
   },
   "RouteError": {
     "somethingWentWrong": "Se ha producido un error",
@@ -3000,7 +3001,13 @@
     "more": "Más",
     "playTitle": "Reproducir {title}",
     "preview": "Vista previa",
-    "archived": "Archivado"
+    "archived": "Archivado",
+    "matchedByTitleAndLength": "Coincidencia por título y duración",
+    "archivedDate": "Archivado el {date}",
+    "foundViaSource": "Encontrado a través de {source}",
+    "foundAutomatically": "Encontrado automáticamente",
+    "qualifierFoundViaSource": "{qualifier} · encontrado a través de {source}",
+    "qualifierFoundAutomatically": "{qualifier} · encontrado automáticamente"
   },
   "ResourceCardFrame": {
     "openInName": "Abrir en {name}"
@@ -3372,5 +3379,57 @@
   "CollectionReorderResource": {
     "profile": "Perfil",
     "profileKey": "Perfil · {key}"
+  },
+  "ResourceAlsoOn": {
+    "alsoOn": "También en"
+  },
+  "ResourceAlsoOnLanguages": {
+    "changeNameLanguage": "Cambiar el idioma de {name}",
+    "nameLanguage": "Idioma de {name}"
+  },
+  "ResourceListRow": {
+    "textTags": "{count, plural, one {{text} etiqueta} other {{text} etiquetas}}",
+    "textComments": "{count, plural, one {{text} comentario} other {{text} comentarios}}",
+    "textPosts": "{count, plural, one {{text} publicación} other {{text} publicaciones}}",
+    "openInName": "Abrir en {name}"
+  },
+  "ResourceAlsoOnLanguagesRow": {
+    "nameLanguageLanguage": "Idioma de {name}: {language}"
+  },
+  "ResourceAlsoOnList": {
+    "alsoOn": "También en",
+    "theSameThingOnOtherServices": "Lo mismo en otros servicios",
+    "showLess": "Mostrar menos",
+    "showCountMore": "Mostrar {count, number} más",
+    "sharedOnPubky": "Compartido en Pubky",
+    "foundViaSource": "Encontrado a través de {source}",
+    "foundAutomatically": "Encontrado automáticamente"
+  },
+  "ResourceSection": {
+    "titleCount": "{title} · {count}"
+  },
+  "ResourceSimilarBecause": {
+    "peopleWhoTaggedThisAlsoTaggedName": "{count, plural, one {# persona que etiquetó esto también etiquetó} other {# personas que etiquetaron esto también etiquetaron}} {name}. Mostrar quiénes",
+    "peopleWhoTaggedThisAlsoTaggedNameTopTags": "{count, plural, one {# persona que etiquetó esto también etiquetó} other {# personas que etiquetaron esto también etiquetaron}} {name}. Sus etiquetas principales: {tags}. Mostrar quiénes",
+    "whoTaggedThisAndName": "Quiénes etiquetaron esto y {name}"
+  },
+  "ResourceSimilarList": {
+    "similar": "Similares",
+    "peopleWhoTaggedThisAlsoTagged": "Quienes etiquetaron esto también etiquetaron",
+    "similarLinksCouldNotBeLoaded": "No se pudieron cargar los enlaces similares"
+  },
+  "Media": {
+    "linksAndMedia": "Enlaces y multimedia",
+    "linkCardsAreNotAvailableHereSoThere": "Las tarjetas de enlaces no están disponibles aquí, así que no hay nada que configurar.",
+    "chooseHowTheLinksPeopleShareShowOnPubky": "Elige cómo se muestran en Pubky los enlaces que la gente comparte."
+  },
+  "MediaLanguageList": {
+    "wikipediaLanguages": "Idiomas de Wikipedia",
+    "wikipediaAndOtherWikisOpenInTheFirst": "Wikipedia y otros wikis se abren en el primero de estos idiomas que tengan. Hasta que añadas uno, se usan los idiomas de tu navegador.",
+    "addAWikipediaLanguage": "Añadir un idioma de Wikipedia"
+  },
+  "MediaRankedList": {
+    "add": "Añadir",
+    "moveName": "Mover {name}"
   }
 }
