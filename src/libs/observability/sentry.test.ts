@@ -607,6 +607,192 @@ describe('Shop listing metadata expected-error policy', () => {
   );
 });
 
+describe('Pinakes card transport expected-error policy', () => {
+  const PINAKES_URL = 'https://pinakes.example';
+  const LINK = 'https://example.com/post-link?token=secret';
+
+  /** A fresh PinakesService on the capture-enabled module graph, configured to read Pinakes. */
+  async function importPinakesService() {
+    vi.doMock('@/config/pinakes', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('@/config/pinakes')>()),
+      getPinakesUrl: () => PINAKES_URL,
+    }));
+    const { PinakesService } = await import('@/services/pinakes/pinakes');
+    return PinakesService;
+  }
+
+  it.each([
+    { name: 'connection failure', rejection: () => new TypeError('Failed to fetch') },
+    { name: 'DNS failure', rejection: () => new TypeError('getaddrinfo ENOTFOUND') },
+    { name: 'transport timeout', rejection: () => new DOMException('signal timed out', 'TimeoutError') },
+  ])('rejects a card read without capturing a $name, retry included', async ({ rejection }) => {
+    await withEnabledSentryCapture(async ({ captureException }) => {
+      const PinakesService = await importPinakesService();
+      const { safeFetch: fetchWithErrors } = await import('@/libs/error/error.http');
+      const { AppError: PipelineAppError } = await import('@/libs/error/error');
+      const { getSentryInitBase: initBase } = await import('./sentry');
+      vi.useFakeTimers();
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(rejection());
+      try {
+        // Real service → safeFetch → Err → captureAppError, with the production capture gate enabled.
+        const result = PinakesService.fetchCardByUri(LINK);
+        const assertion = expect(result).rejects.toBeInstanceOf(PipelineAppError);
+        await vi.runAllTimersAsync();
+        await assertion;
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+        expect(captureException).not.toHaveBeenCalled();
+
+        // The same real pipeline error, to verify the SDK/global-handler policy too.
+        const error: unknown = await fetchWithErrors(LINK, {}, ErrorService.Pinakes, 'fetchRelated').catch(
+          (error: unknown) => error,
+        );
+        expect(error).toBeInstanceOf(PipelineAppError);
+        if (!(error instanceof PipelineAppError)) return;
+        expect(shouldDropAppErrorFromSentry(error)).toBe(true);
+        expect(initBase().beforeSend!({ type: undefined }, { originalException: error })).toBeNull();
+        expect(captureException).not.toHaveBeenCalled();
+      } finally {
+        fetchSpy.mockRestore();
+        vi.useRealTimers();
+        vi.doUnmock('@/config/pinakes');
+      }
+    });
+  });
+
+  it('keeps a Pinakes 500 reportable', async () => {
+    await withEnabledSentryCapture(async ({ captureException }) => {
+      const PinakesService = await importPinakesService();
+      vi.useFakeTimers();
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(() => Promise.resolve(new Response('{"error":"internal"}', { status: 500 })));
+      try {
+        const result = PinakesService.fetchCardByUri(LINK).catch((error: unknown) => error);
+        await vi.runAllTimersAsync();
+        const error = await result;
+        expect(error).toMatchObject({
+          category: ErrorCategory.Server,
+          service: ErrorService.Pinakes,
+          operation: 'fetchCardByUri',
+        });
+        expect(captureException).toHaveBeenCalledWith(error);
+      } finally {
+        fetchSpy.mockRestore();
+        vi.useRealTimers();
+        vi.doUnmock('@/config/pinakes');
+      }
+    });
+  });
+
+  it('keeps a connection failure of another service reportable', async () => {
+    await withEnabledSentryCapture(async ({ captureException }) => {
+      const { safeFetch: fetchWithErrors } = await import('@/libs/error/error.http');
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+      try {
+        const error: unknown = await fetchWithErrors(LINK, {}, ErrorService.Nexus, 'fetchCardByUri').catch(
+          (error: unknown) => error,
+        );
+        expect(error).toMatchObject({ category: ErrorCategory.Network, service: ErrorService.Nexus });
+        expect(captureException).toHaveBeenCalledExactlyOnceWith(error);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+  });
+});
+
+describe('Nexus resource tags transport expected-error policy', () => {
+  const LINK = 'https://example.com/post-link?token=secret';
+  const VIEWER = 'o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo';
+
+  it.each([
+    { name: 'connection failure', rejection: () => new TypeError('Failed to fetch'), read: 'by-uri' },
+    {
+      name: 'transport timeout',
+      rejection: () => new DOMException('signal timed out', 'TimeoutError'),
+      read: 'by-uri',
+    },
+    { name: 'connection failure', rejection: () => new TypeError('Failed to fetch'), read: 'by_ids' },
+    {
+      name: 'transport timeout',
+      rejection: () => new DOMException('signal timed out', 'TimeoutError'),
+      read: 'by_ids',
+    },
+  ])('rejects a $read tag read without capturing a $name, retries included', async ({ rejection, read }) => {
+    await withEnabledSentryCapture(async ({ captureException }) => {
+      const { NexusResourceService } = await import('@/services/nexus/resource/resource');
+      // `by-uri`: a Nexus without `by_ids`; `by_ids`: the batch fails first, then each link's `by-uri`.
+      NexusResourceService.clearBatch({ byIdsMissing: read === 'by-uri' });
+      const { AppError: PipelineAppError } = await import('@/libs/error/error');
+      const { getSentryInitBase: initBase } = await import('./sentry');
+      vi.useFakeTimers();
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(rejection());
+      try {
+        // Real service → safeFetch → Err → captureAppError, with the production capture gate enabled.
+        const result = NexusResourceService.fetchTagsByUri({ uri: LINK, viewerId: VIEWER }).catch(
+          (error: unknown) => error,
+        );
+        await vi.runAllTimersAsync();
+        const error = await result;
+        expect(error).toBeInstanceOf(PipelineAppError);
+        if (!(error instanceof PipelineAppError)) return;
+        expect(error).toMatchObject({ service: ErrorService.Nexus, operation: 'fetchResourceTagsByUri' });
+        // What the rule keeps out of telemetry: the post's link and the viewer in the request.
+        expect(String(error.context?.url)).toContain(encodeURIComponent(LINK));
+        const isBatched = fetchSpy.mock.calls.some(([url]) => String(url).includes('/v1/stream/resources/by_ids'));
+        expect(isBatched).toBe(read === 'by_ids');
+        expect(fetchSpy.mock.calls.length).toBeGreaterThan(1);
+        expect(captureException).not.toHaveBeenCalled();
+        expect(shouldDropAppErrorFromSentry(error)).toBe(true);
+        expect(initBase().beforeSend!({ type: undefined }, { originalException: error })).toBeNull();
+      } finally {
+        fetchSpy.mockRestore();
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  it('keeps a Nexus 500 on the tag read reportable', async () => {
+    await withEnabledSentryCapture(async ({ captureException }) => {
+      const { NexusResourceService } = await import('@/services/nexus/resource/resource');
+      vi.useFakeTimers();
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(() => Promise.resolve(new Response('{"error":"internal"}', { status: 500 })));
+      try {
+        const result = NexusResourceService.fetchTagsByUri({ uri: LINK }).catch((error: unknown) => error);
+        await vi.runAllTimersAsync();
+        const error = await result;
+        expect(error).toMatchObject({
+          category: ErrorCategory.Server,
+          service: ErrorService.Nexus,
+          operation: 'fetchResourceTagsByUri',
+        });
+        expect(captureException).toHaveBeenCalledWith(error);
+      } finally {
+        fetchSpy.mockRestore();
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  it('keeps a connection failure of another Nexus operation reportable', async () => {
+    await withEnabledSentryCapture(async ({ captureException }) => {
+      const { safeFetch: fetchWithErrors } = await import('@/libs/error/error.http');
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+      try {
+        const error: unknown = await fetchWithErrors(LINK, {}, ErrorService.Nexus, 'fetchPostTags').catch(
+          (error: unknown) => error,
+        );
+        expect(error).toMatchObject({ category: ErrorCategory.Network, service: ErrorService.Nexus });
+        expect(captureException).toHaveBeenCalledTimes(1);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+  });
+});
+
 describe('once-per-error-chain capture', () => {
   const localParams = { service: ErrorService.Local, operation: 'findById' } as const;
   const wrapperParams = { service: ErrorService.Local, operation: 'unblurModeration' } as const;

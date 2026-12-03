@@ -4,6 +4,7 @@ import { useOgMetadata } from '@/hooks/useOgMetadata/useOgMetadata';
 import { asInvalid } from '@/test-utils/type-assertions';
 import type { EmbedData } from '../../Providers/Provider.types';
 import { GenericPreview } from './GenericPreview';
+import { GenericResourcePreview } from './GenericResourcePreview';
 import { Generic } from './ProviderGeneric';
 
 // Mock the hooks module
@@ -149,6 +150,30 @@ describe('ProviderGeneric', () => {
       expect(result).toBeTruthy();
       expect(typeof result).toBe('object');
     });
+
+    it('keeps the generic website preview for a link that is only in the text', () => {
+      const result = Generic.renderEmbed({ type: 'url', value: 'https://example.com' }, { isComposing: true });
+
+      expect(result).toMatchObject({ type: GenericPreview, props: { url: 'https://example.com' } });
+    });
+
+    it('renders the external resource preview for the link a post embeds', () => {
+      const result = Generic.renderEmbed({ type: 'url', value: 'https://example.com' }, { isPostEmbed: true });
+
+      expect(result).toMatchObject({
+        type: GenericResourcePreview,
+        props: { url: 'https://example.com', isComposing: undefined },
+      });
+    });
+
+    it('passes the composer flag to the external resource preview of an embed', () => {
+      const result = Generic.renderEmbed(
+        { type: 'url', value: 'https://example.com' },
+        { isPostEmbed: true, isComposing: true },
+      );
+
+      expect(result).toMatchObject({ type: GenericResourcePreview, props: { isComposing: true } });
+    });
   });
 });
 
@@ -255,88 +280,5 @@ describe('GenericPreview', () => {
     });
   });
 
-  describe('image type rendering', () => {
-    it('renders image preview for image type', () => {
-      const imageUrl = 'https://example.com/photo.jpg';
-      mockUseOgMetadata.mockReturnValue({
-        metadata: {
-          url: imageUrl,
-          title: null,
-          image: null,
-          type: 'image',
-        },
-        isLoading: false,
-        error: null,
-      });
-
-      render(<GenericPreview url={imageUrl} />);
-
-      const image = screen.getByAltText('Image preview');
-      expect(image).toBeInTheDocument();
-      expect(image).toHaveAttribute('src', imageUrl);
-    });
-
-    it('wraps image in a link to the original URL', () => {
-      const imageUrl = 'https://example.com/photo.png';
-      mockUseOgMetadata.mockReturnValue({
-        metadata: {
-          url: imageUrl,
-          title: null,
-          image: null,
-          type: 'image',
-        },
-        isLoading: false,
-        error: null,
-      });
-
-      render(<GenericPreview url={imageUrl} />);
-
-      const link = screen.getByRole('link');
-      expect(link).toHaveAttribute('href', imageUrl);
-    });
-  });
-
-  describe('video type rendering', () => {
-    it('renders video element for video type', () => {
-      const videoUrl = 'https://example.com/video.mp4';
-      mockUseOgMetadata.mockReturnValue({
-        metadata: {
-          url: videoUrl,
-          title: null,
-          image: null,
-          type: 'video',
-        },
-        isLoading: false,
-        error: null,
-      });
-
-      render(<GenericPreview url={videoUrl} />);
-
-      const video = document.querySelector('video');
-      expect(video).toBeInTheDocument();
-      expect(video).toHaveAttribute('src', videoUrl);
-    });
-  });
-
-  describe('audio type rendering', () => {
-    it('renders audio element for audio type', () => {
-      const audioUrl = 'https://example.com/audio.mp3';
-      mockUseOgMetadata.mockReturnValue({
-        metadata: {
-          url: audioUrl,
-          title: null,
-          image: null,
-          type: 'audio',
-        },
-        isLoading: false,
-        error: null,
-      });
-
-      render(<GenericPreview url={audioUrl} />);
-
-      const audio = document.querySelector('audio');
-      expect(audio).toBeInTheDocument();
-      expect(audio).toHaveAttribute('src', audioUrl);
-    });
-  });
+  // Links to an image, video or audio file show as finished cards: `GenericPreview.test.tsx`.
 });

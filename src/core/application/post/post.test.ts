@@ -631,6 +631,110 @@ describe('Post Application', () => {
       });
     });
 
+    describe('the embedded link', () => {
+      const LINK = 'https://tidal.com/track/3524506';
+      const OTHER = 'https://luma.com/376whqyw';
+      const linked = buildPost(OWNER, { content: `${LINK} ${OTHER}`, embed: LINK });
+      const linkedId = `${OWNER}:${linked.id}`;
+      const relationships = { id: linkedId, replied: null, reposted: null, embedded: LINK, mentioned: [] };
+
+      it('writes the new embed in the next version, and projects and converges the row onto it', async () => {
+        storeVersions(linked);
+        const { readDetailsSpy, editSpy, putBlobSpy } = setupEditSpies();
+        readDetailsSpy.mockResolvedValue({ ...originalRow, id: linkedId, lock: null });
+        vi.spyOn(LocalPostService, 'readRelationships').mockResolvedValue(relationships);
+
+        await PostApplication.commitEdit({
+          compositePostId: linkedId,
+          edit: { content: `${LINK} ${OTHER}`, embed: OTHER },
+        });
+
+        expect(lastPut(putBlobSpy).post.embed).toBe(OTHER);
+        expect(editSpy).toHaveBeenNthCalledWith(
+          1,
+          expect.objectContaining({ compositePostId: linkedId, embed: OTHER }),
+        );
+        expect(editSpy).toHaveBeenNthCalledWith(
+          2,
+          expect.objectContaining({ compositePostId: linkedId, embed: OTHER }),
+        );
+      });
+
+      it('drops the embed with null', async () => {
+        storeVersions(linked);
+        const { readDetailsSpy, putBlobSpy } = setupEditSpies();
+        readDetailsSpy.mockResolvedValue({ ...originalRow, id: linkedId, lock: null });
+        vi.spyOn(LocalPostService, 'readRelationships').mockResolvedValue(relationships);
+
+        await PostApplication.commitEdit({
+          compositePostId: linkedId,
+          edit: { content: `${LINK} ${OTHER}`, embed: null },
+        });
+
+        expect(lastPut(putBlobSpy).post.embed).toBeNull();
+      });
+
+      it('keeps the stored embed and leaves the relationships alone when the edit carries none', async () => {
+        storeVersions(linked);
+        const { readDetailsSpy, editSpy, putBlobSpy } = setupEditSpies();
+        readDetailsSpy.mockResolvedValue({ ...originalRow, id: linkedId, lock: null });
+        const readRelationshipsSpy = vi.spyOn(LocalPostService, 'readRelationships');
+
+        await PostApplication.commitEdit({ compositePostId: linkedId, edit: { content: 'Edited' } });
+
+        expect(lastPut(putBlobSpy).post.embed).toBe(LINK);
+        expect(readRelationshipsSpy).not.toHaveBeenCalled();
+        expect(editSpy.mock.calls.every(([params]) => params.embed === undefined)).toBe(true);
+      });
+
+      it('puts the embed the row had back when the PUT fails', async () => {
+        storeVersions(linked);
+        const { readDetailsSpy, editSpy, putBlobSpy } = setupEditSpies();
+        readDetailsSpy.mockResolvedValue({ ...originalRow, id: linkedId, lock: null });
+        // A post created on this device holds its web embed in `reposted`
+        vi.spyOn(LocalPostService, 'readRelationships').mockResolvedValue({
+          ...relationships,
+          reposted: LINK,
+          embedded: null,
+        });
+        putBlobSpy.mockRejectedValue(new Error('Homeserver sync failed'));
+
+        await expect(
+          PostApplication.commitEdit({ compositePostId: linkedId, edit: { content: 'x', embed: OTHER } }),
+        ).rejects.toThrow('Homeserver sync failed');
+
+        expect(editSpy).toHaveBeenLastCalledWith(expect.objectContaining({ compositePostId: linkedId, embed: LINK }));
+      });
+
+      it('switches a stored URI of another scheme, and puts it back when the PUT fails', async () => {
+        const ISBN = 'isbn:9780141036144';
+        const booked = buildPost(OWNER, { content: `${LINK} ${ISBN}`, embed: ISBN });
+        const bookedId = `${OWNER}:${booked.id}`;
+        storeVersions(booked);
+        const { readDetailsSpy, editSpy, putBlobSpy } = setupEditSpies();
+        readDetailsSpy.mockResolvedValue({ ...originalRow, id: bookedId, lock: null });
+        vi.spyOn(LocalPostService, 'readRelationships').mockResolvedValue({
+          ...relationships,
+          id: bookedId,
+          embedded: ISBN,
+        });
+
+        await PostApplication.commitEdit({
+          compositePostId: bookedId,
+          edit: { content: `${LINK} ${ISBN}`, embed: LINK },
+        });
+
+        expect(lastPut(putBlobSpy).post.embed).toBe(LINK);
+        expect(editSpy).toHaveBeenLastCalledWith(expect.objectContaining({ compositePostId: bookedId, embed: LINK }));
+
+        putBlobSpy.mockRejectedValue(new Error('Homeserver sync failed'));
+        await expect(
+          PostApplication.commitEdit({ compositePostId: bookedId, edit: { content: 'x', embed: null } }),
+        ).rejects.toThrow('Homeserver sync failed');
+        expect(editSpy).toHaveBeenLastCalledWith(expect.objectContaining({ compositePostId: bookedId, embed: ISBN }));
+      });
+    });
+
     it('edits the newest version when the post was edited before, not its first one', async () => {
       const second = editPost(OWNER, head.url, { ...head.object, content: 'second' });
       storeVersions(head, second);
@@ -815,6 +919,41 @@ describe('Post Application', () => {
           kind: originalRow.kind,
         });
         expect(fileDeleteSpy).not.toHaveBeenCalled();
+      });
+
+      it('keeps the new files and puts the embed the row had back when an edit of both fails its PUT', async () => {
+        const LINK = 'https://tidal.com/track/3524506';
+        const OTHER = 'https://luma.com/376whqyw';
+        storeVersions(
+          buildPost(OWNER, {
+            kind: 'image',
+            content: `pics ${LINK} ${OTHER}`,
+            embed: LINK,
+            attachments: [{ uri: kept }],
+          }),
+        );
+        const { editSpy, putBlobSpy, fileCreateSpy, fileDeleteSpy } = setupEditSpies();
+        vi.spyOn(LocalPostService, 'readRelationships').mockResolvedValue({
+          id: compositePostId,
+          replied: null,
+          reposted: null,
+          embedded: LINK,
+          mentioned: [],
+        });
+        putBlobSpy.mockRejectedValue(new Error('PUT failed'));
+
+        await expect(
+          PostApplication.commitEdit({
+            compositePostId,
+            edit: { attachmentUris: [kept, added.media.url], embed: OTHER },
+            fileAttachments: [added],
+          }),
+        ).rejects.toThrow('PUT failed');
+
+        expect(fileCreateSpy).toHaveBeenCalledWith({ fileAttachments: [added] });
+        expect(fileDeleteSpy).not.toHaveBeenCalled();
+        expect(editSpy).toHaveBeenNthCalledWith(1, expect.objectContaining({ compositePostId, embed: OTHER }));
+        expect(editSpy).toHaveBeenLastCalledWith(expect.objectContaining({ compositePostId, embed: LINK }));
       });
 
       it('should skip the local edit and delete no media when file upload fails', async () => {
