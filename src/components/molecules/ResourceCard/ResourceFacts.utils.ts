@@ -741,7 +741,7 @@ export function getBlockedNote(
 }
 
 /** OpenStreetMap at a point, zoomed to a street. */
-function getMapUrl(point: { lat: number; lon: number }): string {
+export function getMapUrl(point: { lat: number; lon: number }): string {
   const lat = point.lat.toFixed(5);
   const lon = point.lon.toFixed(5);
   return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=17/${lat}/${lon}`;

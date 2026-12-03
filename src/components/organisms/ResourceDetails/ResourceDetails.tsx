@@ -8,6 +8,7 @@ import { Link } from '@/atoms/Link/Link';
 import { PageHeader } from '@/atoms/PageHeader/PageHeader';
 import { Typography } from '@/atoms/Typography/Typography';
 import { isPinakesConfigured } from '@/config/pinakes';
+import { useEventFeed } from '@/hooks/useEventFeed/useEventFeed';
 import { useOtherLinkTags } from '@/hooks/useOtherLinkTags/useOtherLinkTags';
 import { usePinakesGroup } from '@/hooks/usePinakesGroup/usePinakesGroup';
 import type { UsePinakesQueryResult } from '@/hooks/usePinakesQuery/usePinakesQuery.types';
@@ -19,8 +20,10 @@ import { parseUrlForLinkEmbed } from '@/molecules/PostLinkEmbeds/PostLinkEmbeds.
 import { chooseNativeEmbed, getNativeEmbedCard } from '@/molecules/PostLinkEmbeds/Providers/Native/nativeEmbed.utils';
 import { usePostPress } from '@/molecules/PostLinkEmbeds/Providers/Native/usePostPress';
 import { ResourceCard } from '@/molecules/ResourceCard/ResourceCard';
+import { ResourceFamily } from '@/molecules/ResourceCard/ResourceCard.types';
 import {
   getHttpUrl,
+  getResourceFamily,
   getResourceLinks,
   getResourceTagsLabel,
   getResourceTarget,
@@ -37,6 +40,7 @@ import { DialogNewPost } from '@/organisms/DialogNewPost/DialogNewPost';
 import { DialogReply } from '@/organisms/DialogReply/DialogReply';
 import { ResourceActions } from '@/organisms/ResourceActions/ResourceActions';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import { ResourceNearby } from './ResourceNearby';
 import { getOtherLinks, getOwnLinkUris, mergeOtherLinkTags } from './ResourceOtherTags.utils';
 import { ResourceReplies } from './ResourceReplies';
 
@@ -58,7 +62,7 @@ interface ResourceDetailsProps {
 
 /**
  * The resource page's body, where a post's page has the post: the heading, then the link's large
- * card with a post's footer. Without a card (Pinakes does not know the link or is not configured),
+ * card with a post's footer, and under a place's card the places around it (`ResourceNearby`). Without a card (Pinakes does not know the link or is not configured),
  * the link's own preview takes its place, with the same footer; when Pinakes cannot be read, it
  * says so and offers the plain link. While Pinakes reads a link it did not know (`resolve`: until it
  * answers, up to about two minutes while a pending card settles), the loading card holds its place, as on the first read; the link's preview shows only
@@ -145,7 +149,13 @@ function ResourceBody({ uri, read, onRetry, replies }: ResourceDetailsProps) {
     // identifier); its other links are its spellings.
     const target = getResourceTarget(card, uri);
     threadUri = target.uri;
-    body = <ResourceKnown card={card} uri={uri} target={target} replies={replies} dialogs={dialogs} />;
+    body = (
+      <>
+        <ResourceKnown card={card} uri={uri} target={target} replies={replies} dialogs={dialogs} />
+        {/* A place's page: the places around it (nothing for any other card) */}
+        <ResourceNearby card={card} />
+      </>
+    );
   }
   // The thread and the composers are rendered once, past the body, so a card that replaces the
   // loading card or the link's own preview (a resolve answering) keeps the thread and a half-typed
@@ -214,6 +224,8 @@ function ResourceKnown({
   const otherLinks = card.group && isGroupLoading ? [] : getOtherLinks(card, group?.members, ownUris);
   const otherLinkTags = useOtherLinkTags(otherLinks);
   const otherTags = mergeOtherLinkTags(otherLinkTags.reads);
+  // A series date's feed (its group, read above): the footer's tags switch between this date and all dates
+  const { feed } = useEventFeed(getResourceFamily(card) === ResourceFamily.EVENT ? card : null);
   // An X post as a post from its card, X's own embed behind its press, as in a post (`usePostEmbed`).
   const postEmbed = usePostEmbed(card, uri);
   // Embed or card, as in a post (`useCardPlayer`): the page's own link's player (drawn until a press)
@@ -249,6 +261,7 @@ function ResourceKnown({
       otherTagList={otherTags}
       isOtherTagListLoading={(Boolean(card.group) && isGroupLoading) || otherLinkTags.isLoading}
       labels={card.labels}
+      eventFeed={feed}
       playOn={postEmbed?.showPost}
       size="large"
       replyCount={replies.replyCount}
