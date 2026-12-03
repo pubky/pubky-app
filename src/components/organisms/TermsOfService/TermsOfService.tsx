@@ -125,13 +125,7 @@ function getSections(t: ReturnType<typeof useTranslations>): LegalSection[] {
         <>
           <LegalParagraph>{t('cryptographicKeysText2')}</LegalParagraph>
           <LegalParagraph>{t('cryptographicKeysText3')}</LegalParagraph>
-          <LegalParagraph>
-            <strong>{t('cryptographicKeysText4')}</strong> {t('cryptographicKeysText5')}
-            <br />
-            <strong>{t('cryptographicKeysText6')}</strong> {t('cryptographicKeysText7')}
-            <br />
-            <strong>{t('cryptographicKeysText8')}</strong> {t('cryptographicKeysText9')}
-          </LegalParagraph>
+          <LegalParagraph>{t('legacyKeyRecovery')}</LegalParagraph>
           <LegalParagraph>
             <strong>{t('cryptographicKeysText10')}</strong>
           </LegalParagraph>
@@ -447,20 +441,43 @@ function getSections(t: ReturnType<typeof useTranslations>): LegalSection[] {
       ),
     },
     {
-      id: 'progressive-web-application',
-      title: t('progressiveWebApplicationText1'),
+      id: 'pubky-app',
+      title: t('pubkyAppTitle'),
       content: (
         <>
-          <LegalParagraph italic>{t('progressiveWebApplicationText2')}</LegalParagraph>
+          <LegalParagraph italic>{t('pubkyAppIntro')}</LegalParagraph>
         </>
       ),
       subsections: [
         {
-          id: 'progressive-web-application-requirements',
-          title: t('progressiveWebApplicationRequirementsText1'),
+          id: 'web-and-mobile-applications',
+          title: t('webAndMobileTitle'),
           content: (
             <>
-              <LegalParagraph>{t('progressiveWebApplicationRequirementsText2')}</LegalParagraph>
+              <LegalParagraph>{t('webAndMobileRequirements')}</LegalParagraph>
+              <LegalParagraph>{t('appStoreUpgrades')}</LegalParagraph>
+            </>
+          ),
+        },
+        {
+          id: 'apple-app-store',
+          title: t('appleAppStoreTitle'),
+          content: (
+            <>
+              <LegalParagraph>{t('appleAppStoreIntro')}</LegalParagraph>
+              <LegalList>
+                <li>{t('appleContract')}</li>
+                <li>{t('appleLicence')}</li>
+                <li>{t('appleSupport')}</li>
+                <li>{t('appleWarranty')}</li>
+                <li>{t('appleClaims')}</li>
+                <li>{t('appleExport')}</li>
+                <li>{t('appleThirdPartyTerms')}</li>
+                <li>{t('appleBeneficiaries')}</li>
+              </LegalList>
+              <LegalParagraph>
+                {t.rich('appleContactRich', { email: (text) => <LegalLink href={EMAIL_URL}>{text}</LegalLink> })}
+              </LegalParagraph>
             </>
           ),
         },
@@ -674,7 +691,7 @@ export function TermsOfService() {
   return (
     <LegalDocument
       title={ui.rich('termsTitle', { accent: (text) => <span className="text-brand">{text}</span> })}
-      effectiveDate="2026-10-22"
+      effectiveDate="2026-11-18"
       preamble={getPreamble(ui)}
       sections={getSections(ui)}
     />

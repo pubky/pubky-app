@@ -169,6 +169,7 @@ function getSections(t: ReturnType<typeof useTranslations>): LegalSection[] {
                 <li>{t('localStorageText8')}</li>
               </LegalList>
               <LegalParagraph>{t('localStorageText9')}</LegalParagraph>
+              <LegalParagraph>{t('localStorageMobile')}</LegalParagraph>
             </>
           ),
         },
@@ -192,6 +193,7 @@ function getSections(t: ReturnType<typeof useTranslations>): LegalSection[] {
             <li>
               <strong>{t('howWeUseText11')}</strong>
             </li>
+            <li>{t.rich('howWeShareAppStoresRich', { b: (text) => <strong>{text}</strong> })}</li>
           </LegalList>
         </>
       ),
@@ -360,7 +362,7 @@ export function PrivacyPolicy() {
   return (
     <LegalDocument
       title={ui.rich('privacyTitle', { accent: (text) => <span className="text-brand">{text}</span> })}
-      effectiveDate="2026-01-29"
+      effectiveDate="2026-11-18"
       sections={getSections(ui)}
     />
   );
