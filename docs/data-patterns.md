@@ -539,7 +539,8 @@ helpers (`ResourceCard.utils`, `src/libs/post/linkRules.ts` and its data, which 
 link loads `EmbedOnPress` (the link's own card and its Play, also without Pinakes) or, as a post's embed with Pinakes,
 `NativeEmbedResource`; the link's Pinakes card (`EmbedOnPressCard`) loads only once Pinakes has one. The four networks'
 looks (`ResourcePostLooks`) load for a post of one of them only. A feed of external resources (`SearchResourceResults`:
-Home's, Search's External resources tab, a search of filters alone under Visual) loads when it is first picked, the
+Home's, a saved feed's, Search's External resources tab, a search of filters alone under Visual)
+loads when it is first picked, the
 timeline's loading rows holding its place; what a feed puts above its list (the composer) is mounted once, outside the
 split (in the feed's own frame, `TimelineFeedWithStream`), so what is typed there stays when the list arrives. Search's External
 resources section on the All tab (`SearchResources`) loads with the first search that renders it, with nothing in its
@@ -1089,6 +1090,32 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   kind alone still lists nothing. Without Pinakes no kind is browsed and there is no agenda, map or view to choose
   (`isResourceFiltersSearch`, `useResourceResultsView`, `SearchResourceResults`): only Pinakes lists places and
   events, and the stream that stands in for it carries no kind.
+
+**Saved feeds of external resources.** A custom feed lists external resources when its `target` is `resources` (the
+dialog's Content "External resources"; `useCustomFeedForm` sends `posts` otherwise). `FeedNormalizer.to` stores its
+schema.org types where a post feed keeps its post kind (`content`, comma-joined, sorted, `null` for every type) and
+its saved search filters in `filters` (`TFeedResourceFilters`, each a string); the data model refuses profile tags on
+it, and `CustomFeedDialog` drops them. A post feed keeps the id and the bytes it always had (no `target` is written);
+the resources feed of the same filter has its own, and its types and filters each give another (the place's name alone
+does not). The local row (`FeedModelSchema`) gains `target`, `resource_types` and `resource_filters`, absent on a post
+feed and not indexed, so `DB_VERSION` is unchanged; its `content` is `null`. Such a feed has no post stream
+(`buildFeedStreamId` is `null`, `StreamCoordinator` polls nothing): `CustomTimelineFeed` runs it as a resource search
+with its tags, reach and sort (`toCustomResourceFeedSearch`). Opening it first puts its saved types and filters into
+the page's URL as search filters (`useSeedCustomResourceFeed`, `toFeedResourceParams`; what the URL already sets wins)
+and searches once they are there (`useCustomResourceFeed`'s `isReady`, the `customResourceFeed` store); the panel
+(`CustomFeedFilters`) then changes the URL only, and Edit feed saves what the page shows (`withPageResourceFilters`).
+Until the filters are there, and while the list's code (`SearchResourceResults`) loads, the feed shows the timeline's
+loading rows: `CustomResourceTimelineFeed` renders its children (the composer) once, above one `Suspense` for the
+rows (`ResourceFeedStack`), which both states and the list share, so the composer is never remounted
+and what is typed in it stays.
+On load, a feed whose target the data model does not know is skipped and the rest are kept
+(`FeedApplication.fetchFeeds`). Without Pinakes a feed that saved a type or a filter has no source and says it is not
+available (`needsIndex`: what it saved is what it lists, so nothing is dropped as a panel pick is), while a feed of
+tags alone lists from the Nexus stream; no saved filter is put into the URL there (none applies) and the feed is
+ready at once (`useSeedCustomResourceFeed`). The dialog then offers All types only: it shows no Type and no saved
+filter (`CustomFeedDialog`), a feed created there takes no filter from the page (`useCustomFeedForm`), and one saved
+with a type or a filter keeps it when edited. This needs a `pubky-social-specs` build with the feed target
+(`KnownFeedTarget`, `feedResourceTypes`): `package.json` pins a git commit, the released `1.0.0-rc.2` having none.
 
 ## The App's Own Players: Picture-in-Picture and the Media Session
 
