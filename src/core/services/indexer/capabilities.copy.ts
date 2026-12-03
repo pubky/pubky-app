@@ -21,7 +21,10 @@ export const CAPABILITY_COPY: Record<CapabilityId, CapabilityCopy> = {
   'feed.wot': { name: 'My network feed', line: 'My network needs a wider Reach.', action: CHANGE_REACH },
   'feed.tagged_as': { name: 'Tagged as feeds', line: 'Tagged as needs a wider Reach.', action: CHANGE_REACH },
   replies: { name: 'Replies', line: 'Replies from your network only.' },
-  notifications: { name: 'Notifications', line: 'Notifications from your network only.' },
+  notifications: {
+    name: 'Notifications',
+    line: 'Notifications from your network and the history this device has read. Undone tags and follows are not listed.',
+  },
   followers: { name: 'Followers', line: 'Followers from your network only.' },
   friends: { name: 'Friends', line: 'Friends from your network only.' },
   'search.posts': { name: 'Search', line: 'Posts from your network only, newest first.' },
