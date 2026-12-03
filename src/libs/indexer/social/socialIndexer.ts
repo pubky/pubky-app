@@ -27,7 +27,7 @@ import type { IndexerTransport } from '../transport.types';
 import { createNexusRouter, type NexusRequest, type NexusResponse, type NexusRouter } from './nexusRouter';
 import { createSocialQueries } from './queries/socialQueries';
 import { userCountsJson } from './queries/wire';
-import type { AuthorPart } from './social.author';
+import { type AuthorPart, authorPartOf } from './social.author';
 import { usersTouched } from './social.combine';
 import { createSocialDomain, SOCIAL_ACTIVITY, type SocialDomain } from './social.domain';
 import { authorRecords, type Loaded, type RecordsBefore } from './social.records';
@@ -216,6 +216,9 @@ export interface SocialIndexer {
 }
 
 const V1_DOMAIN = createSocialDomain();
+
+/** Activity paths an author's part is made of per task when derived whole. */
+const DERIVE_PATHS = 500;
 
 /** The leaf scope holding a user's profile alone, with social v1 alone. */
 export const profileLeaf = (user: string): LeafRequest => V1_DOMAIN.profileLeaf(user);
@@ -686,6 +689,26 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     return made.records;
   }
 
+  /**
+   * The part of the records, made from the part before when there is one, else a slice of activity paths at a time:
+   * a part composes by paths, so an author of thousands of records read whole never takes one long task.
+   */
+  async function derivePart(made: AuthorRecords): Promise<void> {
+    const before = partsBefore.get(made);
+    if (before !== undefined || made.membership === 'referenced' || made.activity.size <= DERIVE_PATHS) {
+      partOf(made, before);
+      return;
+    }
+    const paths = [...made.activity.keys()];
+    let part = authorPartOf({ ...made, activity: new Map() });
+    for (let i = 0; i + DERIVE_PATHS < paths.length; i += DERIVE_PATHS) {
+      part = authorPartOf(made, { part, activity: paths.slice(i, i + DERIVE_PATHS) });
+      await yieldIfSpent();
+    }
+    const last = paths.length - (((paths.length - 1) % DERIVE_PATHS) + 1);
+    partOf(made, { part, activity: paths.slice(last) });
+  }
+
   /** The view of the records, updated from the current state for the authors whose records changed. */
   function viewOf(records: readonly AuthorRecords[], clocks: Clocks): SocialState {
     const nowMs = now();
@@ -738,7 +761,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       // Derived now, so the state built after has only the combining left, in slices.
       const made = recordsOf(author, entry);
       records.push(made);
-      partOf(made, partsBefore.get(made));
+      await derivePart(made);
       await yieldIfSpent();
     }
     const clocks = new Map<string, readonly TimeSample[]>();
