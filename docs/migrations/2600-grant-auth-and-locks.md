@@ -183,7 +183,7 @@ remain visible. `modifiedAt` is milliseconds since epoch, or null.
 
 ## Rollout communication
 
-Existing cookie users must sign in again. Browser-key users had until December 18, 2026 to export their key to Pubky
+Existing cookie users must sign in again. Browser-key users had until January 11, 2027 to export their key to Pubky
 Ring from Backup (#3236); the app then deleted the keys still stored in the browser. A recovery phrase or encrypted file
 saved earlier can still be imported into Pubky Ring.
 Whether and how to announce this change before release is a separate product decision.
