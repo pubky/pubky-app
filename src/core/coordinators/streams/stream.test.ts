@@ -6,6 +6,7 @@ import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import type { PollingServiceConfig } from '@/coordinators/base/coordinators.types';
 import { StreamCoordinator } from '@/coordinators/streams/stream';
 import type { StreamCoordinatorConfig } from '@/coordinators/streams/stream.types';
+import { Logger } from '@/libs/logger/logger';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import type { Pubky } from '@/models/models.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -1264,6 +1265,37 @@ describe('StreamCoordinator', () => {
       coordinator.stop();
       vi.advanceTimersByTime(5_000);
       expect(getOrFetchStreamSliceSpy.mock.calls.length).toBe(callCount);
+    });
+  });
+
+  describe("Home's External resources", () => {
+    it('does not poll or warn: it lists no posts', async () => {
+      const warnSpy = vi.spyOn(Logger, 'warn');
+      const { getOrFetchStreamSliceSpy, coordinator } = setupIntegrationTest({
+        homeStore: { content: CONTENT.RESOURCES },
+      });
+      coordinator.configure({ pollOnStart: true, intervalMs: 1_000 } as Partial<CoordinatorConfigWithBase>);
+      coordinator.setRoute(APP_ROUTES.HOME);
+      coordinator.start();
+
+      await flushPromises();
+      vi.advanceTimersByTime(3_000);
+      await flushPromises();
+
+      expect(getOrFetchStreamSliceSpy).not.toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalledWith('Cannot poll: invalid stream ID');
+    });
+
+    it('still warns while the home store is not hydrated', async () => {
+      const warnSpy = vi.spyOn(Logger, 'warn');
+      const { coordinator } = setupIntegrationTest({ homeStore: { content: CONTENT.RESOURCES, hasHydrated: false } });
+      coordinator.configure({ pollOnStart: true, intervalMs: 1_000 } as Partial<CoordinatorConfigWithBase>);
+      coordinator.setRoute(APP_ROUTES.HOME);
+      coordinator.start();
+
+      await flushPromises();
+
+      expect(warnSpy).toHaveBeenCalledWith('Cannot poll: invalid stream ID');
     });
   });
 

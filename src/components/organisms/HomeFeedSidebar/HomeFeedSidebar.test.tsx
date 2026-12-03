@@ -82,6 +82,23 @@ const {
   mockCurrentUserPubky: { value: 'viewer-pubky' as string | null },
 }));
 
+// The code splits (`next/dynamic`) are loaded before the first test: the assertions read what a split shows.
+vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).nextDynamicMock);
+
+// Whether the configured Pinakes serves My network (`wot_2`)
+const reachSet = vi.hoisted(() => ({ served: false }));
+// Whether a Pinakes is configured; on unless a case turns it off
+const pinakes = vi.hoisted(() => ({ configured: true }));
+vi.mock('@/config/pinakes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/pinakes')>()),
+  isPinakesConfigured: () => pinakes.configured,
+  isPinakesReachSetServed: () => reachSet.served,
+}));
+beforeEach(() => {
+  reachSet.served = false;
+  pinakes.configured = true;
+});
+
 // Mock useHomeStore; getState() reads the same state so handlers see it too
 vi.mock('@/stores/home/home.store', () => ({
   useHomeStore: Object.assign(
@@ -118,6 +135,14 @@ vi.mock('@/atoms/Container/Container', () => {
     ),
   };
 });
+
+// Search's External resources filters have their own tests: here only where and on which feed they show
+const mockResourceFilters = vi.hoisted(() =>
+  vi.fn((_props: { feed?: unknown }) => <div data-testid="resource-filters" />),
+);
+vi.mock('@/organisms/SearchResources/SearchResourceFilters', () => ({
+  SearchResourceFilters: (props: { feed?: unknown }) => mockResourceFilters(props),
+}));
 
 // Mock Molecules
 vi.mock('@/molecules/Filters/FilterContent/FilterContent', () => {
@@ -238,7 +263,7 @@ describe('HomeFeedSidebar', () => {
 
     expect(screen.getByTestId('filter-content')).toHaveAttribute(
       'data-disabled-tabs',
-      'short,long,collections,links,files,locks',
+      'short,long,collections,links,files,locks,resources',
     );
   });
 
@@ -394,6 +419,111 @@ describe('HomeFeedSidebar', () => {
   });
 });
 
+describe('HomeFeedSidebar - External resources', () => {
+  const resourceState = () => ({
+    ...mockUseHomeStore(),
+    reach: 'following',
+    sort: 'total_engagement',
+    taggedAsActive: false,
+    profileTags: ['bitcoiner'],
+    content: CONTENT.RESOURCES,
+  });
+
+  it('keeps Following, gives Search’s filters in place of Sort, and leaves out My network, Me, Tagged as and Visual with no note', () => {
+    mockUseHomeStore.mockReturnValue(resourceState());
+    mockFilterSort.mockClear();
+
+    render(<HomeFeedSidebar allowVisualLayout feedVariant={TIMELINE_FEED_VARIANT.HOME} />);
+
+    expect(mockFilterReach).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        selectedTab: REACH.FOLLOWING,
+        hiddenTabs: [REACH.NETWORK, TAGGED_AS_FILTER_KEY, REACH.ME],
+        profileTagsDisabled: true,
+      }),
+    );
+    expect(mockFilterReach.mock.lastCall![0]).not.toHaveProperty('subtitle');
+    // Search's filters on the Home feed (its reach, its sort the order without one picked), with their own Sort
+    expect(mockResourceFilters).toHaveBeenLastCalledWith({
+      feed: { tags: [], reach: 'following', sort: 'total_engagement' },
+    });
+    expect(mockFilterSort).not.toHaveBeenCalled();
+    expect(mockFilterLayout).toHaveBeenLastCalledWith(expect.objectContaining({ showVisual: false }));
+    expect(mockFilterLayout.mock.lastCall![0]).not.toHaveProperty('subtitle');
+    expect(mockFilterContent).toHaveBeenLastCalledWith(expect.objectContaining({ selectedTab: CONTENT.RESOURCES }));
+  });
+
+  it('lists My network for External resources where Pinakes serves it, still not Me or Tagged as', () => {
+    reachSet.served = true;
+    mockUseHomeStore.mockReturnValue(resourceState());
+
+    render(<HomeFeedSidebar allowVisualLayout />);
+
+    expect(mockFilterReach).toHaveBeenLastCalledWith(
+      expect.objectContaining({ hiddenTabs: [TAGGED_AS_FILTER_KEY, REACH.ME] }),
+    );
+  });
+
+  it('lists All alone without Pinakes, whose stream is from everyone, with no filters and still no Sort', () => {
+    pinakes.configured = false;
+    mockUseHomeStore.mockReturnValue(resourceState());
+    mockResourceFilters.mockClear();
+
+    render(<HomeFeedSidebar allowVisualLayout />);
+
+    // The stream takes no filter: Search's filters are not rendered at all (their code is never asked for)
+    expect(mockResourceFilters).not.toHaveBeenCalled();
+
+    expect(mockFilterReach).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        hiddenTabs: [REACH.FOLLOWING, REACH.FRIENDS, REACH.NETWORK, TAGGED_AS_FILTER_KEY, REACH.ME],
+      }),
+    );
+    expect(mockFilterSort).not.toHaveBeenCalled();
+  });
+
+  it('hands a Me reach, which is not applied to external resources, to the reach filter as a hidden one', () => {
+    mockUseHomeStore.mockReturnValue({ ...resourceState(), reach: REACH.ME, taggedAsActive: false });
+
+    render(<HomeFeedSidebar allowVisualLayout />);
+
+    const { selectedTab, hiddenTabs } = mockFilterReach.mock.lastCall![0] as {
+      selectedTab?: string;
+      hiddenTabs?: string[];
+    };
+    expect(hiddenTabs).toContain(selectedTab);
+  });
+
+  it('leaves the post filters as they are for post content', () => {
+    mockResourceFilters.mockClear();
+    render(<HomeFeedSidebar allowVisualLayout feedVariant={TIMELINE_FEED_VARIANT.HOME} />);
+    expect(mockResourceFilters).not.toHaveBeenCalled();
+
+    expect(mockFilterReach).toHaveBeenLastCalledWith(
+      expect.objectContaining({ selectedTab: REACH.FOLLOWING, hiddenTabs: undefined }),
+    );
+    expect(mockFilterLayout).toHaveBeenLastCalledWith(expect.objectContaining({ showVisual: true }));
+  });
+
+  it('disables External resources while Visual is active, as other non-media content', () => {
+    mockUseHomeStore.mockReturnValue(resourceState());
+    mockUseFeedLayoutResolution.mockReturnValue({
+      requestedLayout: 'visual',
+      effectiveLayout: 'visual',
+      isVisualRequested: true,
+      isVisualActive: true,
+      isPhoneViewport: false,
+    });
+
+    render(<HomeFeedSidebar allowVisualLayout />);
+
+    const { disabledTabs, selectedTab } = mockFilterContent.mock.lastCall![0];
+    expect(disabledTabs).toContain(CONTENT.RESOURCES);
+    expect(selectedTab).toBe(CONTENT.ALL);
+    expect(mockFilterReach).toHaveBeenLastCalledWith(expect.objectContaining({ hiddenTabs: undefined }));
+  });
+});
+
 describe('HomeFeedSidebar - scroll to top on stream change', () => {
   // The real store, so every filter action applies its actual semantics
   // (Reach clears Tagged as, a duplicate profile tag is a no-op, ...).
@@ -437,6 +567,33 @@ describe('HomeFeedSidebar - scroll to top on stream change', () => {
     act(() => lastProps(mockFilterReach)?.onTabChange?.(REACH.FRIENDS));
 
     expect(realHomeStore.getState().reach).toBe(REACH.FRIENDS);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('scrolls to the top when Reach changes the External resources list, which has no post stream', () => {
+    realHomeStore.setState({ content: CONTENT.RESOURCES });
+    render(<HomeFeedSidebar />);
+
+    act(() => lastProps(mockFilterReach)?.onTabChange?.(REACH.FRIENDS));
+    expect(realHomeStore.getState().reach).toBe(REACH.FRIENDS);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+
+    // The same reach again keeps the list where it is
+    act(() => lastProps(mockFilterReach)?.onTabChange?.(REACH.FRIENDS));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('scrolls to the top when the sort that orders the External resources list changes', () => {
+    realHomeStore.setState({ content: CONTENT.RESOURCES });
+    // Home's own panel has the list's Sort (in the URL) in place of this one: asserted where both show
+    render(<HomeFeedSidebar feedVariant={TIMELINE_FEED_VARIANT.SEARCH} />);
+
+    act(() => lastProps(mockFilterSort)?.onTabChange?.(SORT.ENGAGEMENT));
+    expect(realHomeStore.getState().sort).toBe(SORT.ENGAGEMENT);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+
+    // The same sort again keeps the list where it is
+    act(() => lastProps(mockFilterSort)?.onTabChange?.(SORT.ENGAGEMENT));
     expect(scrollTo).toHaveBeenCalledTimes(1);
   });
 
