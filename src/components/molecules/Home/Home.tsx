@@ -9,6 +9,7 @@ import { Heading } from '@/atoms/Heading/Heading';
 import { Image } from '@/atoms/Image/Image';
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
+import { getPassportUrl, isPassportAppleEnabled } from '@/config/network';
 import { useJoinRoute } from '@/hooks/useJoinRoute/useJoinRoute';
 import { usePassportAuth } from '@/hooks/usePassportAuth/usePassportAuth';
 import { usePassportEligibility } from '@/hooks/usePassportEligibility/usePassportEligibility';
@@ -55,11 +56,52 @@ export const HomeActions = () => {
   );
 };
 
+/** `path` on the Passport origin, or `null` when the configured Passport URL is not an http(s) URL. */
+function passportPageUrl(passportUrl: string, path: string): string | null {
+  try {
+    const url = new URL(path, passportUrl);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The Pubky Passport terms sentence of the landing legal line, linking Passport's own Terms of Service and
+ * Privacy Policy on the configured Passport origin. Shown only while the Passport button is Google-only: with
+ * Apple sign-in on (`PUBKY_RUNTIME_PASSPORT_APPLE`), Passport shows its own terms in its sign-in screen. Renders
+ * nothing either when no Passport is configured or when its URL is not an http(s) URL.
+ */
+const PassportTermsNotice = () => {
+  const t = useTranslations('AccountLegalCopy');
+  const passportUrl = isPassportAppleEnabled() ? undefined : getPassportUrl();
+  const termsUrl = passportUrl ? passportPageUrl(passportUrl, '/terms-of-service') : null;
+  const privacyUrl = passportUrl ? passportPageUrl(passportUrl, '/privacy-policy') : null;
+  if (!termsUrl || !privacyUrl) return null;
+  return (
+    <>
+      {t.rich('passportGoogle', {
+        terms: (label) => (
+          <Link href={termsUrl} target="_blank">
+            {label}
+          </Link>
+        ),
+        privacy: (label) => (
+          <Link href={privacyUrl} target="_blank">
+            {label}
+          </Link>
+        ),
+      })}{' '}
+    </>
+  );
+};
+
 export const HomeFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => {
   return (
     <Container className={cn('flex-1 flex-col items-start justify-end gap-1', className)} {...props}>
       <FooterLinks className="[&_a]:no-underline">
-        <AccountAgreement joining /> <PubkyAttribution linkClassName="font-semibold" />
+        <AccountAgreement joining /> <PassportTermsNotice />
+        <PubkyAttribution linkClassName="font-semibold" />
       </FooterLinks>
       <Container className="mt-2 flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
         <HomeBrandFooter />

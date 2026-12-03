@@ -1941,7 +1941,6 @@
     "pleaseTryAgainToFinishSigningOutSecurely": "Vuelve a intentarlo para terminar de cerrar la sesión de forma segura.",
     "weCouldnTReachYourHomeserver": "No se pudo conectar con tu servidor personal",
     "yourAccountStaysOnThisDeviceCheckYour": "Tu cuenta sigue en este dispositivo. Comprueba la conexión y vuelve a intentarlo para continuar con la actualización.",
-    "pubkyAppMovedToANewDataFormat2": "Pubky.app usa un nuevo formato de datos. Copiaremos tus publicaciones, etiquetas, cuentas que sigues y archivos multimedia al nuevo formato. Puede tardar unos minutos o algo más si tienes muchos archivos. Mantén esta pestaña abierta y conserva la conexión hasta que termine.",
     "anotherTabIsUpdatingYourAccount": "Otra pestaña está actualizando tu cuenta",
     "keepThatTabOpenThisPageContinuesWhen": "Mantén abierta esa pestaña. Esta página continuará cuando termine la actualización.",
     "yourHomeserverIsOutOfSpace": "Tu servidor personal se ha quedado sin espacio",
@@ -1950,12 +1949,10 @@
     "updatingYourAccount": "Actualizando tu cuenta",
     "copyingYourPostsTagsFollowsAndMediaTo": "Estamos copiando tus publicaciones, etiquetas, cuentas que sigues y contenido multimedia al nuevo formato. No cierres esta pestaña.",
     "aboutValue1MoreIsNeededForYourMedia": "Se necesita aproximadamente {value1} más de espacio para tu contenido multimedia. Libera espacio o contacta con quien administra tu servidor personal y vuelve a intentarlo.",
-    "outGrant": "Pubky.app cambió de formato de datos. Vuelve a iniciar sesión para conceder los nuevos permisos. Tus datos se actualizarán justo después.",
-    "outScopes": "Pubky.app cambió de formato de datos y tu sesión anterior no tenía los nuevos permisos. Vuelve a iniciar sesión para concederlos. Tus datos se actualizarán justo después.",
     "outExpired": "Tu sesión terminó durante la actualización. Inicia sesión para continuar donde se interrumpió.",
     "restore": "No se pudo restaurar tu sesión. Vuelve a iniciar sesión para reanudar la actualización.",
-    "endingGrant": "Pubky.app cambió de formato de datos. Estamos cerrando tu sesión para que vuelvas a entrar y concedas los nuevos permisos. Tus datos se actualizarán justo después.",
-    "endingScopes": "Pubky.app cambió de formato de datos y tu sesión anterior no tenía los nuevos permisos. Estamos cerrando tu sesión para que vuelvas a entrar y los concedas. Tus datos se actualizarán justo después.",
+    "endingGrant": "Pubky.app cambió de formato de datos. Estamos cerrando tu sesión para que vuelvas a entrar y concedas los nuevos permisos.",
+    "endingScopes": "Pubky.app cambió de formato de datos y tu sesión anterior no tenía los nuevos permisos. Estamos cerrando tu sesión para que vuelvas a entrar y los concedas.",
     "endingExpired": "Tu sesión caducó durante la actualización. Estamos cerrándola para que puedas volver a entrar y continuar donde se interrumpió.",
     "unreachable": "No pudimos acceder a parte de tus datos en tu servidor personal",
     "retryData": "No se perdió ningún dato. Vuelve a intentarlo para continuar donde se interrumpió.",
@@ -1971,7 +1968,16 @@
     "signIn": "Iniciar sesión",
     "signOut": "Cerrar sesión",
     "continue": "Continuar",
-    "unexpected": "Se ha producido un error"
+    "unexpected": "Se ha producido un error",
+    "signInToUpdate": "Vuelve a iniciar sesión para aprobar los permisos actualizados. Después, inicia la actualización automática de tu cuenta.",
+    "updateTitle": "Actualiza <accent>tu cuenta.</accent>",
+    "readyTitle": "Todo listo para actualizar <accent>tu cuenta.</accent>",
+    "transfer": "Transferiremos automáticamente tus publicaciones, etiquetas, cuentas que sigues y archivos multimedia.",
+    "duration": "El proceso puede tardar unos minutos, o más si tienes muchos archivos multimedia.",
+    "stayConnected": "Mantén esta pestaña abierta y la conexión a internet hasta que termine la actualización.",
+    "backToHome": "Volver al inicio",
+    "signInAgain": "Volver a iniciar sesión",
+    "startUpdate": "Iniciar actualización"
   },
   "Hot": {
     "trendingPosts": "Publicaciones en tendencia"
@@ -2654,7 +2660,8 @@
   "AccountLegalCopy": {
     "creating": "Al crear una cuenta de Pubky, aceptas las <terms>Condiciones de servicio</terms> y la <privacy>Política de privacidad</privacy> y confirmas que <age>tienes más de 18 años</age>.",
     "joining": "Al unirte, continuar o crear una cuenta de Pubky, aceptas las <terms>Condiciones de servicio</terms> y la <privacy>Política de privacidad</privacy> y confirmas que <age>tienes más de 18 años</age>.",
-    "attribution": "Pubky utiliza <protocol>Pubky Protocol</protocol> y es un desarrollo de {entity}. ©2026. Todos los derechos reservados."
+    "attribution": "Pubky utiliza <protocol>Pubky Protocol</protocol> y es un desarrollo de {entity}. ©2026. Todos los derechos reservados.",
+    "passportGoogle": "Al iniciar sesión con Google, aceptas las <terms>Condiciones de servicio</terms> y la <privacy>Política de privacidad</privacy> de Pubky Passport."
   },
   "HotMobileMenu": {
     "tags": "Etiquetas",

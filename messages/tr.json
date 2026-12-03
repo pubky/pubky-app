@@ -1941,7 +1941,6 @@
     "pleaseTryAgainToFinishSigningOutSecurely": "Güvenli çıkışı tamamlamak için tekrar deneyin.",
     "weCouldnTReachYourHomeserver": "Ana sunucunuza ulaşılamadı",
     "yourAccountStaysOnThisDeviceCheckYour": "Hesabınız bu cihazda kalır. Bağlantınızı kontrol ettikten sonra güncellemeye devam etmek için tekrar deneyin.",
-    "pubkyAppMovedToANewDataFormat2": "Pubky.app yeni bir veri biçimine geçti. Gönderileriniz, etiketleriniz, takip ettiğiniz hesaplar ve medya dosyalarınız yeni biçime kopyalanacak. Bu işlem birkaç dakika sürebilir. Medya dosyalarınız çoksa daha uzun sürebilir. İşlem tamamlanana kadar bu sekmeyi açık tutun ve internet bağlantınızı kesmeyin.",
     "anotherTabIsUpdatingYourAccount": "Hesabınız başka bir sekmede güncelleniyor",
     "keepThatTabOpenThisPageContinuesWhen": "O sekmeyi açık tutun. Güncelleme bittiğinde bu sayfada işlem otomatik olarak devam edecek.",
     "yourHomeserverIsOutOfSpace": "Ana sunucunuzda yer kalmadı",
@@ -1950,12 +1949,10 @@
     "updatingYourAccount": "Hesabınız güncelleniyor",
     "copyingYourPostsTagsFollowsAndMediaTo": "Gönderileriniz, etiketleriniz, takip ettiğiniz hesaplar ve medya dosyalarınız yeni biçime kopyalanıyor. Bu sekmeyi kapatmayın.",
     "aboutValue1MoreIsNeededForYourMedia": "Medya dosyalarınız için yaklaşık {value1} ek alan gerekiyor. Yer açın veya ana sunucunuzun yöneticisiyle iletişime geçin, ardından tekrar deneyin.",
-    "outGrant": "Pubky.app yeni bir veri biçimine geçti. Yeni izinleri vermek için tekrar giriş yapın. Hemen ardından verileriniz güncellenecek.",
-    "outScopes": "Pubky.app yeni bir veri biçimine geçti. Önceki oturumunuzda gerekli yeni izinler yoktu. İzinleri vermek için tekrar giriş yapın. Hemen ardından verileriniz güncellenecek.",
     "outExpired": "Güncelleme sırasında oturumunuz sona erdi. Kaldığınız yerden devam etmek için giriş yapın.",
     "restore": "Oturumunuz geri yüklenemedi. Güncellemeye kaldığı yerden devam etmek için tekrar giriş yapın.",
-    "endingGrant": "Pubky.app yeni bir veri biçimine geçti. Tekrar giriş yapıp yeni izinleri verebilmeniz için oturumunuz kapatılıyor. Hemen ardından verileriniz güncellenecek.",
-    "endingScopes": "Pubky.app yeni bir veri biçimine geçti. Önceki oturumunuzda gerekli yeni izinler yoktu. Tekrar giriş yapıp bu izinleri verebilmeniz için oturumunuz kapatılıyor. Hemen ardından verileriniz güncellenecek.",
+    "endingGrant": "Pubky.app yeni bir veri biçimine geçti. Tekrar giriş yapıp yeni izinleri verebilmeniz için oturumunuz kapatılıyor.",
+    "endingScopes": "Pubky.app yeni bir veri biçimine geçti. Önceki oturumunuzda gerekli yeni izinler yoktu. Tekrar giriş yapıp bu izinleri verebilmeniz için oturumunuz kapatılıyor.",
     "endingExpired": "Güncelleme sırasında oturumunuzun süresi doldu. Tekrar giriş yapıp kaldığınız yerden devam edebilmeniz için oturumunuz kapatılıyor.",
     "unreachable": "Bazı verilerinizi almak için ana sunucunuza ulaşılamadı",
     "retryData": "Hiçbir veri kaybolmadı. Kaldığınız yerden devam etmek için tekrar deneyin.",
@@ -1971,7 +1968,16 @@
     "signIn": "Oturum aç",
     "signOut": "Oturumu kapat",
     "continue": "Devam et",
-    "unexpected": "Bir hata oluştu"
+    "unexpected": "Bir hata oluştu",
+    "signInToUpdate": "Güncellenen izinleri onaylamak için tekrar giriş yapın. Ardından otomatik hesap güncellemesini başlatın.",
+    "updateTitle": "<accent>Hesabınızı</accent> güncelleyin.",
+    "readyTitle": "<accent>Hesabınız</accent> güncellenmeye hazır.",
+    "transfer": "Gönderileriniz, etiketleriniz, takip ettiğiniz hesaplar ve medya dosyalarınız otomatik olarak aktarılacak.",
+    "duration": "Bu işlem birkaç dakika sürebilir. Çok sayıda medya dosyanız varsa daha uzun sürebilir.",
+    "stayConnected": "İşlem bitene kadar bu sekmeyi açık tutun ve internet bağlantınızı kesmeyin.",
+    "backToHome": "Ana sayfaya dön",
+    "signInAgain": "Tekrar giriş yap",
+    "startUpdate": "Güncellemeyi başlat"
   },
   "Hot": {
     "trendingPosts": "Öne çıkan gönderiler"
@@ -2654,7 +2660,8 @@
   "AccountLegalCopy": {
     "creating": "Pubky hesabı oluşturarak <terms>Hizmet Koşulları</terms> ile <privacy>Gizlilik Politikası</privacy>’nı kabul ettiğinizi ve <age>18 yaşından büyük olduğunuzu</age> onaylarsınız.",
     "joining": "Katılarak, devam ederek veya Pubky hesabı oluşturarak <terms>Hizmet Koşulları</terms> ile <privacy>Gizlilik Politikası</privacy>’nı kabul ettiğinizi ve <age>18 yaşından büyük olduğunuzu</age> onaylarsınız.",
-    "attribution": "Pubky, <protocol>Pubky Protocol</protocol> altyapısını kullanır ve {entity} tarafından geliştirilmiştir. ©2026. Tüm hakları saklıdır."
+    "attribution": "Pubky, <protocol>Pubky Protocol</protocol> altyapısını kullanır ve {entity} tarafından geliştirilmiştir. ©2026. Tüm hakları saklıdır.",
+    "passportGoogle": "Google ile giriş yaptığınızda Pubky Passport <terms>Hizmet Koşulları</terms> ve <privacy>Gizlilik Politikası</privacy>’nı kabul etmiş olursunuz."
   },
   "HotMobileMenu": {
     "tags": "Etiketler",

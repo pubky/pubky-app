@@ -2,12 +2,16 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { LogOut } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { AUTH_ROUTES, ROOT_ROUTES } from '@/app/routes';
+import { Card } from '@/atoms/Card/Card';
 import { Container } from '@/atoms/Container/Container';
+import { Image } from '@/atoms/Image/Image';
 import { PageHeader } from '@/atoms/PageHeader/PageHeader';
 import { PageSubtitle } from '@/atoms/PageSubtitle/PageSubtitle';
 import { Spinner } from '@/atoms/Spinner/Spinner';
+import { Typography } from '@/atoms/Typography/Typography';
 import { CONTENT_GUTTER_CLASS } from '@/config/layoutClasses';
 import { AuthController } from '@/controllers/auth/auth';
 import { SocialMigrationController } from '@/controllers/social-migration/social-migration';
@@ -44,8 +48,8 @@ import type {
 const NAV_CLASSNAME = 'pb-0 lg:pb-6';
 
 const SIGNED_OUT_COPY: Record<SocialMigrationSignedOutNotice['reason'], string> = {
-  'pre-migration-grant': 'outGrant',
-  'missing-scopes': 'outScopes',
+  'pre-migration-grant': 'signInToUpdate',
+  'missing-scopes': 'signInToUpdate',
   'session-expired': 'outExpired',
 };
 
@@ -83,7 +87,15 @@ function describeNeedBytes(needBytes: number | undefined, locale: string): strin
   return megabytes.format(Math.max(1, Math.ceil((needBytes ?? 0) / 100_000) / 10));
 }
 
-function Screen({ title, subtitle, children }: { title: string; subtitle?: string; children?: React.ReactNode }) {
+function Screen({
+  title,
+  subtitle,
+  children,
+}: {
+  title: React.ReactNode;
+  subtitle?: string;
+  children?: React.ReactNode;
+}) {
   return (
     <Container size="container">
       <PageHeader>
@@ -92,6 +104,15 @@ function Screen({ title, subtitle, children }: { title: string; subtitle?: strin
       </PageHeader>
       {children}
     </Container>
+  );
+}
+
+function UpdateCard({ src, children }: { src: string; children?: React.ReactNode }) {
+  return (
+    <Card className="items-center rounded-md p-6 text-center shadow-none lg:p-12">
+      <Image src={src} alt="" width={192} height={192} className="size-32 lg:size-48" />
+      {children}
+    </Card>
   );
 }
 
@@ -269,18 +290,24 @@ export function SocialMigration() {
     );
   } else if (!hasAccount || (failedRestore && restoreStatus === 'reauth-required')) {
     // The notice explains a forced sign-out; without one, a lost grant explains itself and a guest gets the default.
-    const subtitle = notice
-      ? SIGNED_OUT_COPY[notice.reason]
-      : hasAccount
-        ? 'restore'
-        : SIGNED_OUT_COPY['pre-migration-grant'];
+    const signInReason = notice?.reason ?? (hasAccount ? undefined : 'pre-migration-grant');
+    const needsPermissions = signInReason === 'pre-migration-grant' || signInReason === 'missing-scopes';
     content = (
       <>
-        <Screen title={productText('yourAccountNeedsAnUpdate')} subtitle={ui(subtitle)} />
+        <Screen
+          title={
+            needsPermissions
+              ? ui.rich('updateTitle', { accent: (words) => <span className="text-brand">{words}</span> })
+              : productText('yourAccountNeedsAnUpdate')
+          }
+          subtitle={signInReason ? ui(SIGNED_OUT_COPY[signInReason]) : ui('restore')}
+        >
+          {needsPermissions && <UpdateCard src="/images/account-update-sign-in.webp" />}
+        </Screen>
         <Navigation
           id="social-migration-signed-out-navigation"
-          backText={ui('homepage')}
-          continueText={ui('signIn')}
+          backText={ui(needsPermissions ? 'backToHome' : 'homepage')}
+          continueText={ui(needsPermissions ? 'signInAgain' : 'signIn')}
           onHandleBackButton={onHome}
           onHandleContinueButton={onSignIn}
         />
@@ -302,11 +329,23 @@ export function SocialMigration() {
   } else if (stage === 'confirm') {
     content = (
       <>
-        <Screen title={productText('yourAccountNeedsAnUpdate')} subtitle={ui('pubkyAppMovedToANewDataFormat2')} />
+        <Screen
+          title={ui.rich('readyTitle', { accent: (words) => <span className="text-brand">{words}</span> })}
+          subtitle={ui('transfer')}
+        >
+          <UpdateCard src="/images/account-update-transfer.webp">
+            <Typography size="sm" className="text-muted-foreground">
+              {ui('duration')}
+              <br />
+              {ui('stayConnected')}
+            </Typography>
+          </UpdateCard>
+        </Screen>
         <Navigation
           id="social-migration-confirm-navigation"
           backText={ui('signOut')}
-          continueText={ui('continue')}
+          backIcon={LogOut}
+          continueText={ui('startUpdate')}
           onHandleBackButton={onSignOut}
           onHandleContinueButton={() => SocialMigrationController.confirm()}
         />

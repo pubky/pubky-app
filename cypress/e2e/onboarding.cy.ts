@@ -1235,10 +1235,12 @@ describe('Onboarding', () => {
 
     cy.location('pathname').should('eq', '/migration');
     cy.get('[data-testid="social-migration"]')
-      .should('contain.text', 'Your account needs an update')
-      .and('contain.text', 'did not include the new permissions');
-    cy.get('#social-migration-signed-out-navigation-continue-btn').should('be.visible').and('contain.text', 'Sign in');
-    cy.get('#social-migration-signed-out-navigation-back-btn').should('be.visible').and('contain.text', 'Homepage');
+      .should('contain.text', 'Update your account.')
+      .and('contain.text', 'Sign in again to approve updated permissions.');
+    cy.get('#social-migration-signed-out-navigation-continue-btn')
+      .should('be.visible')
+      .and('contain.text', 'Sign in again');
+    cy.get('#social-migration-signed-out-navigation-back-btn').should('be.visible').and('contain.text', 'Back to home');
 
     // Leaving settles the notice: the landing page shows as a guest and the tab is not sent back
     cy.get('#social-migration-signed-out-navigation-back-btn').click();

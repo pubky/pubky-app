@@ -1941,7 +1941,6 @@
     "pleaseTryAgainToFinishSigningOutSecurely": "Tente novamente para sair com segurança.",
     "weCouldnTReachYourHomeserver": "Não foi possível acessar seu homeserver",
     "yourAccountStaysOnThisDeviceCheckYour": "Sua conta continua neste dispositivo. Verifique a conexão e tente novamente para continuar a atualização.",
-    "pubkyAppMovedToANewDataFormat2": "O Pubky.app passou a usar um novo formato de dados. Vamos copiar suas publicações, tags, contas que você segue e arquivos de mídia para esse formato. Isso pode levar alguns minutos ou mais, se houver muitos arquivos de mídia. Mantenha esta aba aberta e a conexão ativa até o fim da atualização.",
     "anotherTabIsUpdatingYourAccount": "Sua conta está sendo atualizada em outra aba",
     "keepThatTabOpenThisPageContinuesWhen": "Mantenha a outra aba aberta. Esta página continuará automaticamente quando a atualização terminar.",
     "yourHomeserverIsOutOfSpace": "Seu homeserver está sem espaço",
@@ -1950,12 +1949,10 @@
     "updatingYourAccount": "Atualizando sua conta",
     "copyingYourPostsTagsFollowsAndMediaTo": "Copiando suas publicações, tags, contas que você segue e arquivos de mídia para o novo formato. Não feche esta aba.",
     "aboutValue1MoreIsNeededForYourMedia": "Faltam cerca de {value1} de espaço para seus arquivos de mídia. Libere espaço ou entre em contato com o operador do seu homeserver e tente novamente.",
-    "outGrant": "O Pubky.app mudou o formato dos dados. Entre novamente para conceder as novas permissões. Seus dados serão atualizados em seguida.",
-    "outScopes": "O Pubky.app mudou o formato dos dados e sua sessão anterior não tinha as novas permissões. Entre novamente para concedê-las. Seus dados serão atualizados em seguida.",
     "outExpired": "Sua sessão terminou durante a atualização. Entre para continuar de onde parou.",
     "restore": "Não foi possível restaurar sua sessão. Entre novamente para retomar a atualização.",
-    "endingGrant": "O Pubky.app mudou o formato dos dados. Estamos encerrando sua sessão para que você entre novamente e conceda as novas permissões. Seus dados serão atualizados em seguida.",
-    "endingScopes": "O Pubky.app mudou o formato dos dados e sua sessão anterior não tinha as novas permissões. Estamos encerrando sua sessão para que você entre novamente e conceda essas permissões. Seus dados serão atualizados em seguida.",
+    "endingGrant": "O Pubky.app mudou o formato dos dados. Estamos encerrando sua sessão para que você entre novamente e conceda as novas permissões.",
+    "endingScopes": "O Pubky.app mudou o formato dos dados e sua sessão anterior não tinha as novas permissões. Estamos encerrando sua sessão para que você entre novamente e conceda essas permissões.",
     "endingExpired": "Sua sessão expirou durante a atualização. Estamos encerrando a sessão para que você entre novamente e continue de onde parou.",
     "unreachable": "Não foi possível acessar seu servidor para obter parte dos seus dados",
     "retryData": "Nenhum dado foi perdido. Tente novamente para continuar de onde parou.",
@@ -1971,7 +1968,16 @@
     "signIn": "Fazer login",
     "signOut": "Sair",
     "continue": "Continuar",
-    "unexpected": "Algo deu errado"
+    "unexpected": "Algo deu errado",
+    "signInToUpdate": "Entre novamente para aprovar as permissões atualizadas. Depois, inicie a atualização automática da sua conta.",
+    "updateTitle": "Atualize <accent>sua conta.</accent>",
+    "readyTitle": "Tudo pronto para atualizar <accent>sua conta.</accent>",
+    "transfer": "Vamos transferir automaticamente suas publicações, tags, contas que você segue e arquivos de mídia.",
+    "duration": "O processo pode levar alguns minutos, ou mais se você tiver muitos arquivos de mídia.",
+    "stayConnected": "Mantenha esta aba aberta e a conexão com a internet até o fim da atualização.",
+    "backToHome": "Voltar ao início",
+    "signInAgain": "Entrar novamente",
+    "startUpdate": "Iniciar atualização"
   },
   "Hot": {
     "trendingPosts": "Publicações em alta"
@@ -2654,7 +2660,8 @@
   "AccountLegalCopy": {
     "creating": "Ao criar uma conta no Pubky, você aceita os <terms>Termos de Serviço</terms> e a <privacy>Política de Privacidade</privacy> e confirma que <age>tem mais de 18 anos</age>.",
     "joining": "Ao entrar, continuar ou criar uma conta no Pubky, você aceita os <terms>Termos de Serviço</terms> e a <privacy>Política de Privacidade</privacy> e confirma que <age>tem mais de 18 anos</age>.",
-    "attribution": "O Pubky usa o <protocol>Pubky Protocol</protocol> e foi desenvolvido por {entity}. ©2026. Todos os direitos reservados."
+    "attribution": "O Pubky usa o <protocol>Pubky Protocol</protocol> e foi desenvolvido por {entity}. ©2026. Todos os direitos reservados.",
+    "passportGoogle": "Ao entrar com o Google, você concorda com os <terms>Termos de Serviço</terms> e a <privacy>Política de Privacidade</privacy> do Pubky Passport."
   },
   "HotMobileMenu": {
     "tags": "Tags",

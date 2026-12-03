@@ -190,7 +190,7 @@ Cypress.Commands.add(
       cy.location('pathname').should('eq', '/migration');
       cy.get('[data-testid="social-migration"]', extendedTimeout()).should(
         'contain.text',
-        'Your account needs an update',
+        'Ready to update your account.',
       );
       cy.get(CONFIRM_CONTINUE_BUTTON).should('be.visible');
       // A spec that checks what happened before the user agreed (nothing written yet) does so from here

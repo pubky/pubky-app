@@ -1941,7 +1941,6 @@
     "pleaseTryAgainToFinishSigningOutSecurely": "Please try again to finish signing out securely.",
     "weCouldnTReachYourHomeserver": "We couldn't reach your homeserver",
     "yourAccountStaysOnThisDeviceCheckYour": "Your account stays on this device. Check your connection, then retry to continue the update.",
-    "pubkyAppMovedToANewDataFormat2": "Pubky.app moved to a new data format. We will copy your posts, tags, follows and media to it. This can take a few minutes, longer if you have a lot of media. Keep this tab open and stay connected until it finishes.",
     "anotherTabIsUpdatingYourAccount": "Another tab is updating your account",
     "keepThatTabOpenThisPageContinuesWhen": "Keep that tab open. This page continues when it finishes.",
     "yourHomeserverIsOutOfSpace": "Your homeserver is out of space",
@@ -1950,12 +1949,10 @@
     "updatingYourAccount": "Updating your account",
     "copyingYourPostsTagsFollowsAndMediaTo": "Copying your posts, tags, follows and media to the new format. Do not close this tab.",
     "aboutValue1MoreIsNeededForYourMedia": "About {value1} more is needed for your media. Free up space or contact your homeserver operator, then retry.",
-    "outGrant": "Pubky.app moved to a new data format. Sign in again to grant the new permissions; your data is upgraded right after.",
-    "outScopes": "Pubky.app moved to a new data format and your previous session did not include the new permissions. Sign in again to grant them; your data is upgraded right after.",
     "outExpired": "Your session ended during the update. Sign in to continue where it stopped.",
     "restore": "Your session could not be restored. Sign in again to continue the update where it stopped.",
-    "endingGrant": "Pubky.app moved to a new data format. We are signing you out so you can sign in again and grant the new permissions. Your data is upgraded right after.",
-    "endingScopes": "Pubky.app moved to a new data format and your previous session did not include the new permissions. We are signing you out so you can sign in again and grant them. Your data is upgraded right after.",
+    "endingGrant": "Pubky.app moved to a new data format. We are signing you out so you can sign in again and grant the new permissions.",
+    "endingScopes": "Pubky.app moved to a new data format and your previous session did not include the new permissions. We are signing you out so you can sign in again and grant them.",
     "endingExpired": "Your session ended during the update. We are signing you out so you can sign in again and continue where it stopped.",
     "unreachable": "We could not reach your homeserver for some of your data",
     "retryData": "Nothing was lost. Retry to continue where it stopped.",
@@ -1971,7 +1968,16 @@
     "signIn": "Sign in",
     "signOut": "Sign out",
     "continue": "Continue",
-    "unexpected": "Something went wrong"
+    "unexpected": "Something went wrong",
+    "signInToUpdate": "Sign in again to approve updated permissions. Then start the automatic account update.",
+    "updateTitle": "Update <accent>your account.</accent>",
+    "readyTitle": "Ready to update <accent>your account.</accent>",
+    "transfer": "We’ll automatically transfer your posts, tags, follows, and media.",
+    "duration": "This process may take a few minutes, or longer if you have lots of media.",
+    "stayConnected": "Keep this tab open and stay connected until it’s done.",
+    "backToHome": "Back to home",
+    "signInAgain": "Sign in again",
+    "startUpdate": "Start update"
   },
   "Hot": {
     "trendingPosts": "Trending posts"
@@ -2654,7 +2660,8 @@
   "AccountLegalCopy": {
     "creating": "By creating a Pubky account, you agree to the <terms>Terms of Service</terms>, <privacy>Privacy Policy</privacy>, and confirm you are <age>over 18 years old.</age>",
     "joining": "By joining, continuing, or creating a Pubky account, you agree to the <terms>Terms of Service</terms>, <privacy>Privacy Policy</privacy>, and confirm you are <age>over 18 years old.</age>",
-    "attribution": "Pubky is powered by <protocol>Pubky Protocol</protocol> and was built by {entity} ©2026. All rights reserved."
+    "attribution": "Pubky is powered by <protocol>Pubky Protocol</protocol> and was built by {entity} ©2026. All rights reserved.",
+    "passportGoogle": "By using Google sign-in, you agree to the Pubky Passport <terms>Terms of Service</terms> and <privacy>Privacy Policy</privacy>."
   },
   "HotMobileMenu": {
     "tags": "Tags",

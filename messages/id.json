@@ -1941,7 +1941,6 @@
     "pleaseTryAgainToFinishSigningOutSecurely": "Coba lagi untuk keluar dengan aman.",
     "weCouldnTReachYourHomeserver": "Homeserver Anda tidak dapat dihubungi",
     "yourAccountStaysOnThisDeviceCheckYour": "Akun Anda tetap tersimpan di perangkat ini. Periksa koneksi Anda, lalu coba lagi untuk melanjutkan pembaruan.",
-    "pubkyAppMovedToANewDataFormat2": "Pubky.app telah beralih ke format data baru. Kami akan menyalin postingan, tag, daftar akun yang Anda ikuti, dan media Anda ke format tersebut. Proses ini dapat memakan waktu beberapa menit, atau lebih lama jika Anda memiliki banyak media. Biarkan tab ini terbuka dan tetap terhubung sampai proses selesai.",
     "anotherTabIsUpdatingYourAccount": "Tab lain sedang memperbarui akun Anda",
     "keepThatTabOpenThisPageContinuesWhen": "Biarkan tab tersebut terbuka. Halaman ini akan melanjutkan proses setelah pembaruan selesai.",
     "yourHomeserverIsOutOfSpace": "Ruang penyimpanan homeserver Anda penuh",
@@ -1950,12 +1949,10 @@
     "updatingYourAccount": "Memperbarui akun Anda",
     "copyingYourPostsTagsFollowsAndMediaTo": "Menyalin postingan, tag, daftar akun yang Anda ikuti, dan media Anda ke format baru. Jangan tutup tab ini.",
     "aboutValue1MoreIsNeededForYourMedia": "Media Anda memerlukan sekitar {value1} ruang tambahan. Kosongkan ruang penyimpanan atau hubungi pengelola homeserver Anda, lalu coba lagi.",
-    "outGrant": "Pubky.app beralih ke format data baru. Masuk lagi untuk memberikan izin baru. Data Anda akan langsung diperbarui.",
-    "outScopes": "Pubky.app beralih ke format data baru. Sesi sebelumnya belum memiliki izin baru yang diperlukan. Masuk lagi untuk memberikan izin tersebut. Data Anda akan langsung diperbarui.",
     "outExpired": "Sesi Anda berakhir saat pembaruan berlangsung. Masuk untuk melanjutkan dari titik terakhir.",
     "restore": "Sesi Anda tidak dapat dipulihkan. Masuk lagi untuk melanjutkan pembaruan dari titik terakhir.",
-    "endingGrant": "Pubky.app beralih ke format data baru. Sesi Anda sedang diakhiri agar Anda bisa masuk lagi dan memberikan izin baru. Data Anda akan langsung diperbarui.",
-    "endingScopes": "Pubky.app beralih ke format data baru. Sesi sebelumnya belum memiliki izin baru yang diperlukan. Sesi Anda sedang diakhiri agar Anda bisa masuk lagi dan memberikan izin tersebut. Data Anda akan langsung diperbarui.",
+    "endingGrant": "Pubky.app beralih ke format data baru. Sesi Anda sedang diakhiri agar Anda bisa masuk lagi dan memberikan izin baru.",
+    "endingScopes": "Pubky.app beralih ke format data baru. Sesi sebelumnya belum memiliki izin baru yang diperlukan. Sesi Anda sedang diakhiri agar Anda bisa masuk lagi dan memberikan izin tersebut.",
     "endingExpired": "Sesi Anda kedaluwarsa saat pembaruan berlangsung. Sesi sedang diakhiri agar Anda bisa masuk lagi dan melanjutkan dari titik terakhir.",
     "unreachable": "Sebagian data Anda tidak dapat diambil karena server pribadi tidak dapat dijangkau",
     "retryData": "Tidak ada data yang hilang. Coba lagi untuk melanjutkan dari titik terakhir.",
@@ -1971,7 +1968,16 @@
     "signIn": "Masuk",
     "signOut": "Keluar",
     "continue": "Lanjutkan",
-    "unexpected": "Terjadi kesalahan"
+    "unexpected": "Terjadi kesalahan",
+    "signInToUpdate": "Masuk kembali untuk menyetujui izin yang diperbarui. Setelah itu, mulai pembaruan akun otomatis.",
+    "updateTitle": "Perbarui <accent>akun Anda.</accent>",
+    "readyTitle": "<accent>Akun Anda</accent> siap diperbarui.",
+    "transfer": "Kami akan otomatis memindahkan postingan, tag, akun yang Anda ikuti, dan media Anda.",
+    "duration": "Proses ini dapat memakan waktu beberapa menit, atau lebih lama jika Anda memiliki banyak media.",
+    "stayConnected": "Biarkan tab ini terbuka dan tetap terhubung ke internet hingga proses selesai.",
+    "backToHome": "Kembali ke beranda",
+    "signInAgain": "Masuk kembali",
+    "startUpdate": "Mulai pembaruan"
   },
   "Hot": {
     "trendingPosts": "Postingan populer"
@@ -2654,7 +2660,8 @@
   "AccountLegalCopy": {
     "creating": "Dengan membuat akun Pubky, Anda menyetujui <terms>Ketentuan Layanan</terms> dan <privacy>Kebijakan Privasi</privacy> serta menyatakan bahwa Anda <age>berusia di atas 18 tahun</age>.",
     "joining": "Dengan bergabung, melanjutkan, atau membuat akun Pubky, Anda menyetujui <terms>Ketentuan Layanan</terms> dan <privacy>Kebijakan Privasi</privacy> serta menyatakan bahwa Anda <age>berusia di atas 18 tahun</age>.",
-    "attribution": "Pubky menggunakan <protocol>Pubky Protocol</protocol> dan dikembangkan oleh {entity}. ©2026. Hak cipta dilindungi."
+    "attribution": "Pubky menggunakan <protocol>Pubky Protocol</protocol> dan dikembangkan oleh {entity}. ©2026. Hak cipta dilindungi.",
+    "passportGoogle": "Dengan masuk melalui Google, Anda menyetujui <terms>Ketentuan Layanan</terms> dan <privacy>Kebijakan Privasi</privacy> Pubky Passport."
   },
   "HotMobileMenu": {
     "tags": "Tag",

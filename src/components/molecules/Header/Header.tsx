@@ -95,7 +95,7 @@ type NavigationButtonProps = {
 const NavigationButton = ({ href, icon: Icon, label, isActive, dataCy, isFeedRoute }: NavigationButtonProps) => {
   const button = (
     <Button
-      className={cn('h-12 w-12 backdrop-blur-md', isActive ? '' : 'border bg-glass')}
+      className={cn('h-12 w-12 backdrop-blur-md', isActive ? '' : 'border border-border bg-glass light:shadow-none')}
       variant="secondary"
       size="icon"
       aria-label={label}
@@ -199,7 +199,7 @@ export function HeaderExploreNavigationButtons({
           <Button
             variant="secondary"
             size="icon"
-            className="h-12 w-12 border bg-glass"
+            className="h-12 w-12 border border-border bg-glass light:shadow-none"
             onClick={() => setShowSignInDialog(true)}
             aria-label={ui('joinPubky')}
             data-testid="header-explore-join-button"
