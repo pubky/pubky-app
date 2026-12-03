@@ -9,7 +9,7 @@ const STALE_TIME_MS = 5 * 60 * 1000;
 /**
  * Pinakes API Query Client
  *
- * Caches card and group reads. A card is a read of an external page that changes rarely,
+ * Caches card, related and group reads. A card is a read of an external page that changes rarely,
  * and the same link can render in many posts of one feed, so reads stay fresh for five minutes:
  * scrolling a feed back and forth asks Pinakes once per link, well inside its per-IP budget
  * (120 requests a minute by default, `/v1/info`).

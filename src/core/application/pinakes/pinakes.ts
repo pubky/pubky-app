@@ -1,7 +1,7 @@
 import { withNormalizedCredits } from '@/pipes/pinakes/pinakes.credits';
 import { getRecheckDelay, isUnsettledCard } from '@/pipes/pinakes/pinakes.recheck';
 import { isPinakesBusy, PinakesService, type TPinakesBusy } from '@/services/pinakes/pinakes';
-import type { TPinakesGroupDetail, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import type { TPinakesCard, TPinakesGroupDetail, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 
 /**
  * External resource cards from Pinakes. Network only: a card enriches a link the way its Open
@@ -39,6 +39,12 @@ export class PinakesApplication {
     const normalized = withNormalizedCredits(card);
     if (!isUnsettledCard(normalized)) PinakesService.seedCardByUri(uri, normalized);
     return normalized;
+  }
+
+  /** What the people who tagged the resource also referenced. */
+  static async fetchRelated(id: string, limit: number): Promise<TPinakesCard[]> {
+    const cards = await PinakesService.fetchRelated(id, limit);
+    return cards.map(withNormalizedCredits);
   }
 
   /** A group's member cards, or `null` when the group is gone (or Pinakes is not configured). */

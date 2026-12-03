@@ -44,6 +44,11 @@ const ui = createTranslator({
 });
 
 // The helpers that say a `ResourceCard` message, with the English messages and the test's locale.
+const getAlsoOnNote = (
+  entry: Parameters<typeof localizedAlsoOnNote>[0],
+  locale = 'en-US',
+  options: Parameters<typeof localizedAlsoOnNote>[2] = {},
+) => localizedAlsoOnNote(entry, locale, options, ui);
 const getEventStatusNote = (
   eventStatus: Parameters<typeof localizedEventStatusNote>[0],
   lifecycle: Parameters<typeof localizedEventStatusNote>[1],
