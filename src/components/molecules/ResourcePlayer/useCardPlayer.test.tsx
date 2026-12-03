@@ -961,6 +961,12 @@ describe('useCardPlayer, a song', () => {
       );
     }
 
+    it('starts a video where its link as written says (`t=`), not at its beginning', () => {
+      render(<Song card={YOUTUBE_SONG} href={`${YOUTUBE_SONG.uri}&t=1m30s`} testId="youtube" />);
+
+      expect(new URL(frameOf('youtube').getAttribute('src') ?? '').searchParams.get('start')).toBe('90');
+    });
+
     it('keeps what plays when a post’s frame is pressed: a post or map frame is no player', () => {
       vi.useFakeTimers();
       render(

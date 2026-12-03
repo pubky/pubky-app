@@ -2,6 +2,8 @@ import { getServiceName } from '@/libs/favicon/favicon';
 import { inferMediaKindFromUrl } from '@/libs/file/inlineMediaKind';
 import { extractVimeoVideoId, extractYouTubeVideoId } from '@/libs/utils/videoUrl';
 import { VIDEO_EMBED_PROPS } from '@/molecules/PostLinkEmbeds/Providers/Provider.constants';
+import { Vimeo } from '@/molecules/PostLinkEmbeds/Providers/Vimeo/ProviderVimeo';
+import { Youtube } from '@/molecules/PostLinkEmbeds/Providers/Youtube/ProviderYoutube';
 import { isMaybeAlsoOn } from '@/molecules/ResourceCard/ResourceCard.utils';
 import type { TPinakesCard, TPinakesEmbed, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import {
@@ -855,16 +857,41 @@ export function getOwnPlayer(card: TOwnLinks, href?: string | null): PlayerTarge
 }
 
 /**
- * The frame of a card's own link, maps included (`getOwnPlayer`). With Pinakes'
- * `embed`, "Open in" opens the link as written when it is a web link, else the card's first.
+ * `target` starting where `link` says (YouTube's `t=`, Vimeo's `#t=`): the start the platform's own embed
+ * of that link has (`parseEmbed`: YouTube's `start`, Vimeo's `#t=`), put into the player's address when
+ * both play the same video. Neither the address built from a link (`getPlayerTarget`) nor Pinakes' `embed`
+ * carries it.
+ */
+function withLinkedStart(target: PlayerTarget | null, link: string): PlayerTarget | null {
+  const platform =
+    target?.provider === PlayerProvider.YOUTUBE ? Youtube : target?.provider === PlayerProvider.VIMEO ? Vimeo : null;
+  const own = platform?.parseEmbed(link);
+  if (!target || own?.type !== 'url') return target;
+  const from = new URL(own.value);
+  const src = new URL(target.src);
+  if (from.origin !== src.origin || from.pathname !== src.pathname) return target;
+  const start = from.searchParams.get('start');
+  if (!start && !from.hash) return target;
+  if (start) src.searchParams.set('start', start);
+  if (from.hash) src.hash = from.hash;
+  return { ...target, src: src.href };
+}
+
+/**
+ * The frame of a card's own link, maps included (`getOwnPlayer`), starting where the link says
+ * (`withLinkedStart`). With Pinakes' `embed`, "Open in" opens the link as written when it is a web
+ * link, else the card's first.
  */
 function getOwnTarget(card: TOwnLinks, href?: string | null): PlayerTarget | null {
-  if (card.embed === undefined) return getPlayerTarget(getOwnLink(card, href));
+  if (card.embed === undefined) {
+    const own = getOwnLink(card, href);
+    return withLinkedStart(getPlayerTarget(own), own);
+  }
   const links = [...(href ? [href] : []), card.uri, ...(card.aliases ?? [])];
   const web = links.filter((value) => /^https?:\/\//i.test(value));
   // No frame from Pinakes: a spelling that is a plain audio file plays in the app's audio player.
   const link = (card.embed === null ? web.find((value) => audioFile(value)) : undefined) ?? web[0] ?? card.uri;
-  return getLinkTarget(link, card.embed, card.site);
+  return withLinkedStart(getLinkTarget(link, card.embed, card.site), link);
 }
 
 /**

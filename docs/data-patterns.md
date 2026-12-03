@@ -644,7 +644,9 @@ data in its place (`useCardPlayer`'s `embed` → `ResourcePlayerFacade`): the pl
 audio player's own height), the cover or still through `/api/image`, the title, the card's summary line and the
 service's mark, one button named "Play <title> on <service>". A press on it (click, tap, Enter, Space) loads the
 service's player in its place with autoplay, as the page's player; there is no separate Play and no dialog: the press
-is the consent. The header holds only the service switch (Card, then the services): picking a service loads its player
+is the consent. A YouTube link's `t=` and a Vimeo link's `#t=` stay in that player's address, read as the platform's
+own embed reads them (`withLinkedStart`), so a video shared at a moment starts there. The header holds only the service
+switch (Card, then the services): picking a service loads its player
 at once, started (the pick is the press), and Card shows the card and unloads the player. A player let go (other
 media started, the dock closed it) gives way to its drawing again. A generic link, a podcast that plays in its card,
 and a card whose Card ranks first show the card as before. A map or document frame that is the link's own, and the
