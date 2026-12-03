@@ -48,6 +48,7 @@ import { HomeserverUnreachableError, IndexerError, InvalidIndexInputError, RateL
 import type { Coverage, Cursor, Run } from './indexer.types';
 import { readForward } from './paging';
 import { type HopWork, scopeProgressOf } from './progress';
+import { readScopesOf } from './readScopes';
 import { entryBytes, retention, type SizedScope } from './retention';
 import { foldEvents } from './run';
 import { isLogName, isMarkEvent, isVerifiable, sameMembers, scopeId, scopeOf, visitKey } from './store.helpers';
@@ -584,7 +585,17 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
 
   /** The homeserver of each user, `null` for one unresolved, who is added to the operation's `unresolved`. */
   async function resolveAll(ctx: OperationContext, users: readonly string[]) {
-    const resolved = await mapLimit(users, LOOKUP_CONCURRENCY, (user) => resolve(ctx, user));
+    // A resolution still fresh needs no lookup: read for all of them at once rather than one store read each.
+    const stored = await store.readUserHomeservers(users);
+    throwIfAborted(ctx.signal);
+    const fresh = (user: string) => {
+      const known = stored.get(user);
+      return known !== undefined && now() - known.resolvedAt < HOMESERVER_TTL_MS ? known.homeserver : null;
+    };
+    const resolved = await mapLimit(users, LOOKUP_CONCURRENCY, (user) => {
+      const known = fresh(user);
+      return known === null ? resolve(ctx, user) : Promise.resolve(known);
+    });
     const homeserverOf = new Map<string, string | null>();
     users.forEach((user, i) => {
       const homeserver = resolved[i];
@@ -615,10 +626,11 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   ): Promise<string[]> {
     const next: string[] = [];
     const held = await readHeld(store, frontier);
-    for (const user of frontier) {
+    const graphs = frontier.flatMap((user) => {
       const homeserver = held.get(user)?.heldOn ?? null;
-      if (homeserver === null) continue;
-      const { live, entries } = await store.readScope({ author: user, homeserver, group: scopeGroupId });
+      return homeserver === null ? [] : [{ author: user, homeserver, group: scopeGroupId }];
+    });
+    for (const { live, entries } of await readScopesOf(store, graphs)) {
       for (const link of domain.linksOf(live, entries)) {
         if (members.size >= options.maxUsers) return next;
         if (members.has(link) || skipped.has(link)) continue;
