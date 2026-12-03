@@ -20,6 +20,7 @@ vi.mock('@/hooks/useFollowingCount/useFollowingCount', () => ({
 
 vi.mock('@/hooks/useLocalIndexFacts/useLocalIndexFacts', () => ({
   useLocalIndexFirstRead: () => false,
+  useLocalIndexOwnMissing: () => null,
 }));
 
 vi.mock('@/models/stream/user/userStream.types', () => ({

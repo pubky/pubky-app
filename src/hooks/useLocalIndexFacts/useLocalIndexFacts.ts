@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { hasLocalIndexSource } from '@/config/nexus';
 import { IndexerController } from '@/controllers/indexer/indexer';
-import { isFirstRead, type RuntimeStatus, tagsArriving } from '@/libs/indexer';
+import { isFirstRead, type MissingReason, type RuntimeStatus, tagsArriving } from '@/libs/indexer';
 import type { IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
-import { useLocalIndexStatus } from '../useLocalIndexStatus/useLocalIndexStatus';
+import { selectSeedMissing, useLocalIndexStatus } from '../useLocalIndexStatus/useLocalIndexStatus';
 import { useNetworkStatus } from '../useNetworkStatus/useNetworkStatus';
 
 /** Facts read from the view follow its changes at most this often: each read walks the members. */
@@ -107,6 +107,11 @@ export function useTagsArriving(): boolean {
 /** Whether the signed-in account's index runs its first read; false with Nexus as the source. */
 export function useLocalIndexFirstRead(): boolean {
   return useLocalIndexStatus(selectFirstRead);
+}
+
+/** Why the last sync could not read the account's own data, `null` when it did (`selectSeedMissing`). */
+export function useLocalIndexOwnMissing(): MissingReason | null {
+  return useLocalIndexStatus(selectSeedMissing);
 }
 
 /** Calls `run` after the local index changes, at most once per `ARRIVAL_THROTTLE_MS`, while `enabled`. */

@@ -6,7 +6,7 @@ import { UsersRound } from 'lucide-react';
 import { APP_ROUTES, getUserProfileUrl } from '@/app/routes';
 import { useCapability } from '@/hooks/useCapability/useCapability';
 import { useFollowingCount } from '@/hooks/useFollowingCount/useFollowingCount';
-import { useLocalIndexFirstRead } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
+import { useLocalIndexFirstRead, useLocalIndexOwnMissing } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useUserStream } from '@/hooks/useUserStream/useUserStream';
 import {
@@ -57,6 +57,7 @@ export function WhoToFollowSidebar() {
   const rankings = useCapability('rankings');
   const { followingCount } = useFollowingCount();
   const firstRead = useLocalIndexFirstRead();
+  const ownMissing = useLocalIndexOwnMissing();
   // Suggestions come from the follows a first read brings: the list, which stays mounted, reads them once it ends
   const firstReadRef = useRef(firstRead);
   useEffect(() => {
@@ -91,7 +92,7 @@ export function WhoToFollowSidebar() {
         }).map((_, index) => <CompactUserListItemSkeleton key={`who-to-follow-skeleton-${index}`} />)
       ) : visibleUsers.length === 0 && rankings?.tag ? (
         <p className="text-sm text-muted-foreground" data-testid="who-to-follow-empty-local">
-          {suggestionsEmptyLine({ following: followingCount, firstRead })}
+          {suggestionsEmptyLine({ following: followingCount, firstRead, ownMissing })}
         </p>
       ) : (
         visibleUsers.map((user) => (

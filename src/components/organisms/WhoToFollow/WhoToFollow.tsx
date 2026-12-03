@@ -5,7 +5,7 @@ import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useCapabilityTag } from '@/hooks/useCapability/useCapability';
 import { useFollowingCount } from '@/hooks/useFollowingCount/useFollowingCount';
-import { useLocalIndexFirstRead } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
+import { useLocalIndexFirstRead, useLocalIndexOwnMissing } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
 import { useUserStream } from '@/hooks/useUserStream/useUserStream';
 import { WHO_TO_FOLLOW_PAGE_SIZE } from '@/hooks/useUserStream/useUserStream.constants';
 import { useWhoToFollowFollowPreservation } from '@/hooks/useWhoToFollowFollowPreservation/useWhoToFollowFollowPreservation';
@@ -31,6 +31,7 @@ export function WhoToFollow() {
   const localScope = useCapabilityTag('rankings') !== undefined;
   const { followingCount } = useFollowingCount();
   const firstRead = useLocalIndexFirstRead();
+  const ownMissing = useLocalIndexOwnMissing();
   const { preservedFollowedUserIds, handleFollowClick, isUserLoading } = useWhoToFollowFollowPreservation();
   const { users, isLoading, isLoadingMore } = useUserStream({
     streamId: UserStreamTypes.RECOMMENDED,
@@ -72,7 +73,7 @@ export function WhoToFollow() {
           </Typography>
           {localScope ? (
             <Typography className="text-center text-base leading-6 font-medium text-secondary-foreground">
-              {suggestionsEmptyLine({ following: followingCount, firstRead })}
+              {suggestionsEmptyLine({ following: followingCount, firstRead, ownMissing })}
               {followingCount === 0 && (
                 <>
                   <br />

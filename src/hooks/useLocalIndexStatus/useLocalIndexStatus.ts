@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { IndexerController } from '@/controllers/indexer/indexer';
-import type { RuntimeStatus } from '@/libs/indexer';
+import type { MissingReason, RuntimeStatus } from '@/libs/indexer';
 import type { IndexerStatus } from '@/services/indexer/indexer.types';
 
 /**
@@ -21,3 +21,7 @@ export function useLocalIndexStatus<T>(select: (status: IndexerStatus | null) =>
 /** Whether the signed-in account's index is still on its first sync, so its feeds may still be filling in. */
 export const selectFirstSyncPending = (status: RuntimeStatus | null): boolean =>
   status !== null && status.seed !== null && status.firstSyncPending;
+
+/** Why the last sync could not read the account's own data, `null` when it did or no index runs. */
+export const selectSeedMissing = (status: RuntimeStatus | null): MissingReason | null =>
+  status?.seedMissing?.reason ?? null;

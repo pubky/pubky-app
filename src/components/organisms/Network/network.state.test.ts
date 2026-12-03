@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { MissingUser, StepCount } from '@/libs/indexer';
 import type { LocalUserFacts } from '@/services/indexer/indexer.types';
 import { indexerStatusOf } from '@/test-utils/indexer';
+import { shortKey } from './network.format';
 import {
   arrivingLine,
   feedEndLine,
   firstRunStages,
   missingNames,
+  missingReason,
   monitorDetail,
   networkSentence,
   profileNote,
@@ -17,6 +19,7 @@ import {
   stageLine,
   stageOf,
   STATE_WORDS,
+  stateOf,
   stateReason,
 } from './network.state';
 
@@ -206,6 +209,53 @@ describe('the state in words', () => {
     expect(monitorDetail('paused', indexerStatusOf({ held: true }), NOW)).toBe('By you');
     expect(stateReason('offline', status, true)).toMatch(/^The last sync reached no homeserver/);
     expect(stateReason('paused', indexerStatusOf({ state: 'stopped' }), true)).toBe('The index stopped in this tab.');
+  });
+
+  it('says the account’s own homeserver holds none of its data, naming both homeservers, never up to date', () => {
+    const now = 'oqhyge5tk4n9wh99mf8j6d7kk7r9q14ahsnaahee45bd9dgbhuoo';
+    const before = '8um71us3fyw6h8wbcxb5ar3rwusy1a6u49956ikzojg3gcwd1dty';
+    const seedMissing: MissingUser = {
+      user: 'i77dybuortug6ypkf1r3tj9z3h8aq6xzga15dwef3fmaaohq8wqo',
+      reason: 'notOnHomeserver',
+      homeserver: now,
+      previous: before,
+      error: null,
+      triedAt: NOW,
+    };
+    const status = indexerStatusOf({ asOf: NOW, missingUsers: 1, seedMissing });
+
+    expect(stateOf(status, true)).toBe('partial');
+    expect(monitorDetail('partial', status, NOW)).toBe('Your homeserver');
+    expect(networkSentence('partial', status, NOW)).toBe('Partial, your homeserver holds none of your data');
+    const reason = stateReason('partial', status, true);
+    expect(reason).toContain(
+      `Your pubky now points to the homeserver ${shortKey(now)}, which holds none of your data.`,
+    );
+    expect(reason).toContain(`What shows is what your previous homeserver ${shortKey(before)} served.`);
+    expect(reason).toContain('What you post now goes there, and it does not know this sign-in.');
+
+    const failing = indexerStatusOf({ missingUsers: 1, seedMissing: { ...seedMissing, reason: 'homeserverFailing' } });
+    expect(networkSentence('partial', failing, NOW)).toBe('Partial, your homeserver is not answering');
+    expect(stateReason('partial', failing, true)).toMatch(/which is not answering\. What shows is what your previous/);
+  });
+
+  it('says why a person’s new homeserver shows what the one before served', () => {
+    const missing: MissingUser = {
+      user: 'carol',
+      reason: 'notOnHomeserver',
+      homeserver: 'hs3',
+      previous: 'hs2',
+      error: null,
+      triedAt: NOW,
+    };
+    expect(missingReason(missing, false)).toBe(
+      'Their new homeserver holds none of their data. Showing what the one before served',
+    );
+    expect(missingReason({ ...missing, reason: 'homeserverFailing' }, false)).toBe(
+      'Their new homeserver is not answering. Showing what the one before served',
+    );
+    const { previous: _previous, ...left } = missing;
+    expect(missingReason({ ...left, reason: 'homeserverFailing' }, false)).toBe('Their homeserver is not answering');
   });
 
   it('says who reads only when it is not this tab', () => {

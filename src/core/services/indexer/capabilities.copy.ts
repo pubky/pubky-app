@@ -1,3 +1,4 @@
+import type { MissingReason } from '@/libs/indexer';
 import type { CapabilityClass, CapabilityId } from '@/libs/indexer/social';
 
 /** The words of one feature: `name` in the What works list (`null` when that list leaves it out), `line` in its note. */
@@ -63,11 +64,37 @@ export const CAPABILITY_CLASS_COPY: Record<CapabilityClass, { title: string; lin
   unavailable: { title: 'Not available', line: null },
 };
 
+/** Why the account's own data could not be read, in one sentence: the seed's reason of the last sync. */
+export function ownDataLine(reason: MissingReason): string {
+  switch (reason) {
+    case 'notOnHomeserver':
+      return 'Your pubky now points to a homeserver that holds none of your data.';
+    case 'homeserverFailing':
+      return 'Your homeserver is not answering.';
+    case 'noPacket':
+      return 'There is no record of where your data lives.';
+    case 'lookupFailed':
+    case 'lookupRefused':
+      return 'Where your data lives could not be looked up yet.';
+  }
+}
+
 /**
- * Who to follow with nothing to suggest, true for the state: the network is still arriving (whom the reader follows
- * too, during a first read), the reader follows nobody, or the people they follow follow nobody new.
+ * Who to follow with nothing to suggest, true for the state: the account's own follows could not be read, the network
+ * is still arriving (whom the reader follows too, during a first read), the reader follows nobody, or the people they
+ * follow follow nobody new.
  */
-export function suggestionsEmptyLine({ following, firstRead }: { following: number; firstRead: boolean }): string {
+export function suggestionsEmptyLine({
+  following,
+  firstRead,
+  ownMissing = null,
+}: {
+  following: number;
+  firstRead: boolean;
+  /** The seed's reason of the last sync (`seedMissing`), `null` when it read them. */
+  ownMissing?: MissingReason | null;
+}): string {
+  if (ownMissing !== null) return `${ownDataLine(ownMissing)} Suggestions come from whom you follow once that is read.`;
   if (firstRead) return 'Suggestions show up as your network arrives.';
   if (following === 0) return 'Follow someone to see who they follow.';
   return 'No suggestions yet. They come from who the people you follow follow.';

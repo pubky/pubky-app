@@ -1,12 +1,22 @@
 import { describe, expect, it } from 'vitest';
+import type { MissingReason } from '@/libs/indexer';
 import { CAPABILITY_IDS } from '@/libs/indexer/social';
 import {
   CAPABILITY_CLASS_COPY,
   CAPABILITY_COPY,
   CAPABILITY_TAG,
+  ownDataLine,
   suggestionsEmptyLine,
   WHAT_WORKS,
 } from './capabilities.copy';
+
+const OWN_REASONS: MissingReason[] = [
+  'noPacket',
+  'lookupFailed',
+  'lookupRefused',
+  'homeserverFailing',
+  'notOnHomeserver',
+];
 
 /** Words that name the machinery rather than what a person sees. */
 const BANNED = /\b(indexer|index|nexus|global|hops?|crawl\w*|scope|sync\w*)\b/i;
@@ -26,6 +36,8 @@ const everyText = (): string[] => [
   WHAT_WORKS.link,
   WHAT_WORKS.description,
   ...[0, 2].flatMap((following) => [true, false].map((firstRead) => suggestionsEmptyLine({ following, firstRead }))),
+  ...OWN_REASONS.map(ownDataLine),
+  ...OWN_REASONS.map((ownMissing) => suggestionsEmptyLine({ following: 0, firstRead: false, ownMissing })),
 ];
 
 describe('capability copy', () => {
@@ -53,6 +65,14 @@ describe('capability copy', () => {
     expect(suggestionsEmptyLine({ following: 0, firstRead: true })).toMatch(/arrives/);
     expect(suggestionsEmptyLine({ following: 2, firstRead: true })).toMatch(/arrives/);
     expect(suggestionsEmptyLine({ following: 2, firstRead: false })).toMatch(/^No suggestions yet/);
+  });
+
+  it('never asks to follow someone when the account’s own follows could not be read', () => {
+    for (const ownMissing of OWN_REASONS) {
+      const line = suggestionsEmptyLine({ following: 0, firstRead: false, ownMissing });
+      expect(line).not.toMatch(/Follow someone/);
+      expect(line.startsWith(ownDataLine(ownMissing))).toBe(true);
+    }
   });
 
   it('ends every note line as a sentence', () => {

@@ -5,8 +5,10 @@ import {
   indexState,
   isFirstOnDevice,
   isFirstRead,
+  type MissingReason,
   type MissingUser,
 } from '@/libs/indexer';
+import { ownDataLine } from '@/services/indexer/capabilities.copy';
 import type { IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
 import { keptDays } from './network.controls';
 import { formatAgo, formatBytes, formatCount, formatRelative, hopLabel, plural, shortKey } from './network.format';
@@ -138,6 +140,7 @@ export function monitorDetail(state: IndexState, status: IndexerStatus, nowMs: n
     case 'upToDate':
       return status.asOf === null ? 'Your network' : formatAgo(status.asOf, nowMs);
     case 'partial':
+      if (status.seedMissing !== null) return 'Your homeserver';
       return status.missingUsers > 0 ? `${formatCount(status.missingUsers)} missing` : 'Files missing';
     case 'offline':
       return 'This device';
@@ -152,6 +155,15 @@ export function monitorDetail(state: IndexState, status: IndexerStatus, nowMs: n
 
 /** Starting as the tab opens what this device read before, rather than as a first read finds the seed's people. */
 const opening = (status: IndexerStatus): boolean => !status.answering && !isFirstRead(status);
+
+/** The sentence's detail when the account's own data is what the last sync could not read. */
+const OWN_DETAIL: Record<MissingReason, string> = {
+  notOnHomeserver: 'your homeserver holds none of your data',
+  homeserverFailing: 'your homeserver is not answering',
+  noPacket: 'no record of where your data lives',
+  lookupFailed: 'your record could not be looked up',
+  lookupRefused: 'your record could not be looked up',
+};
 
 /** What follows the word in the sentence: the monitor's line, in full. */
 function sentenceDetail(state: IndexState, status: IndexerStatus, nowMs: number): string | null {
@@ -168,6 +180,7 @@ function sentenceDetail(state: IndexState, status: IndexerStatus, nowMs: number)
     case 'upToDate':
       return status.asOf === null ? null : formatRelative(status.asOf, nowMs);
     case 'partial':
+      if (status.seedMissing !== null) return OWN_DETAIL[status.seedMissing.reason];
       return status.missingUsers > 0 ? `${plural(status.missingUsers, 'person', 'people')} missing` : 'files missing';
     case 'offline':
       return 'showing what is on this device';
@@ -253,6 +266,7 @@ export function stateReason(state: IndexState, status: IndexerStatus, online: bo
     case 'upToDate':
       return 'This device holds everything your network published, as of the last check. The next one runs within a minute.';
     case 'partial':
+      if (status.seedMissing !== null) return ownReason(status.seedMissing);
       return status.missingUsers > 0
         ? 'Some people could not be read: their homeserver did not answer, or there is no record of where their data lives. Retrying every minute.'
         : 'Some files of posts or tags could not be fetched yet. Retrying after the next sync.';
@@ -269,6 +283,26 @@ export function stateReason(state: IndexState, status: IndexerStatus, online: bo
         : `The last sync failed: ${status.lastError.message}. It tries again within a minute.`;
     case 'outdated':
       return 'A newer version of the app opened in another tab, so this tab stopped reading. Reload it to keep reading.';
+  }
+}
+
+/**
+ * Why the account's own data could not be read, naming the homeserver its pubky points to and the one whose data still
+ * shows, and where what it writes now goes: to the homeserver the pubky points to, which holds no session of it.
+ */
+function ownReason(missing: MissingUser): string {
+  const at = missing.homeserver === null ? 'a homeserver' : `the homeserver ${shortKey(missing.homeserver)}`;
+  const shown =
+    missing.previous === undefined
+      ? 'Nothing of yours shows until it can be read.'
+      : `What shows is what your previous homeserver ${shortKey(missing.previous)} served.`;
+  switch (missing.reason) {
+    case 'notOnHomeserver':
+      return `Your pubky now points to ${at}, which holds none of your data. ${shown} What you post now goes there, and it does not know this sign-in.`;
+    case 'homeserverFailing':
+      return `Your pubky points to ${at}, which is not answering. ${shown} Retrying every minute.`;
+    default:
+      return `${ownDataLine(missing.reason)} ${shown} Retrying every minute.`;
   }
 }
 
@@ -355,7 +389,11 @@ export function missingReason(missing: MissingUser, packetsUnverifiable: boolean
     case 'lookupRefused':
       return 'The lookup relays asked to wait, tried again soon';
     case 'homeserverFailing':
-      return 'Their homeserver is not answering';
+      return missing.previous === undefined
+        ? 'Their homeserver is not answering'
+        : 'Their new homeserver is not answering. Showing what the one before served';
+    case 'notOnHomeserver':
+      return 'Their new homeserver holds none of their data. Showing what the one before served';
   }
 }
 
