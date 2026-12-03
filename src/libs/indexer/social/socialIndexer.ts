@@ -2,7 +2,7 @@ import type { Activity } from '../activity';
 import { timerSchedule, yieldToBrowser } from '../concurrency';
 import type { HomeserverFacts, MissingUser } from '../crawler.facts';
 import { DEFAULT_CRAWLER_OPTIONS, type LeafRequest } from '../crawler.types';
-import { atWindowCap, heldOf } from '../crawler.window';
+import { atWindowCap, heldAt, type HeldDates, heldDatesOf } from '../crawler.window';
 import { CURSOR_ZERO } from '../cursor';
 import { heldOnOf, readHeld } from '../held';
 import { windowStartOf } from '../history';
@@ -563,6 +563,24 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     startMs: number;
   }
 
+  /** Per merged activity scope read, what its top range holds for any window start: a rebuild reads it, not its paths. */
+  const datesHeld = new WeakMap<MergedRuns<SocialData>, HeldDates>();
+  function heldDates(activity: MergedRuns<SocialData>): HeldDates {
+    let known = datesHeld.get(activity);
+    if (known === undefined) {
+      const { trusted } = activity;
+      known = heldDatesOf(
+        domain,
+        activityGroup,
+        [...activity.entries.values()].flatMap(({ cursor, path }) =>
+          trusted !== null && cursor > trusted.tail ? [path] : [],
+        ),
+      );
+      datesHeld.set(activity, known);
+    }
+    return known;
+  }
+
   /** A referenced author brings only their graph, for the profile. */
   function load(
     { snapshot, startMs }: BuildInput,
@@ -578,16 +596,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const activity =
       membership === 'referenced' ? NOTHING : snapshot.served({ author, homeserver, group: activityGroup });
     const failing = (snapshot.state(homeserver)?.failure ?? null) !== null;
-    const { trusted } = activity;
-    const held = heldOf(
-      domain,
-      activityGroup,
-      [...activity.entries.values()].flatMap(({ cursor, path }) =>
-        trusted !== null && cursor > trusted.tail ? [path] : [],
-      ),
-      startMs,
-    );
-    const capped = atWindowCap(held, crawlerOptions);
+    const capped = atWindowCap(heldAt(heldDates(activity), startMs), crawlerOptions);
     loaded.set(author, { homeserver, membership, hop, graph, activity, leaves: [], failing, capped });
   }
 

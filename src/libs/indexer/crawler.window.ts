@@ -32,16 +32,48 @@ interface Held {
 const NOTHING_HELD: Held = Object.freeze({ rendered: 0, paths: 0 });
 const NO_CAP: Held = Object.freeze({ rendered: Infinity, paths: Infinity });
 
-/** What a user's window of the group, starting at `startMs`, holds of these paths: history renders nothing of it. */
-export function heldOf<D>(domain: Domain<D>, group: string, paths: Iterable<string>, startMs: number): Held {
-  let rendered = 0;
+/**
+ * What a window holds of these paths, for any start: how many, the render ones no date of their path makes history, and
+ * the dates (ms) of the other render ones, sorted. `heldAt` counts it for a start without going through the paths.
+ */
+export interface HeldDates {
+  paths: number;
+  undated: number;
+  dated: readonly number[];
+}
+
+export function heldDatesOf<D>(domain: Domain<D>, group: string, paths: Iterable<string>): HeldDates {
+  const windowed = domain.groups.some(({ id, history }) => id === group && history === 'window');
   let count = 0;
+  let undated = 0;
+  const dated: number[] = [];
   for (const path of paths) {
     count += 1;
-    if (domain.needsBody(path) === 'render' && !isHistory(domain, group, path, startMs)) rendered += 1;
+    if (domain.needsBody(path) !== 'render') continue;
+    const micros = windowed ? domain.timeOfPath(path) : null;
+    if (micros === null) undated += 1;
+    else dated.push(Number(micros / MICROS_PER_MS));
   }
-  return { rendered, paths: count };
+  return { paths: count, undated, dated: dated.sort((a, b) => a - b) };
 }
+
+/** What a window starting at `startMs` holds of them: history renders nothing of it (`isHistory`). */
+export function heldAt({ paths, undated, dated }: HeldDates, startMs: number): Held {
+  let low = 0;
+  let high = dated.length;
+  // The first date the window holds; one before the start in whole microseconds is history.
+  const start = Math.floor(startMs);
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (dated[middle] < start) low = middle + 1;
+    else high = middle;
+  }
+  return { rendered: undated + dated.length - low, paths };
+}
+
+/** What a user's window of the group, starting at `startMs`, holds of these paths: history renders nothing of it. */
+export const heldOf = <D>(domain: Domain<D>, group: string, paths: Iterable<string>, startMs: number): Held =>
+  heldAt(heldDatesOf(domain, group, paths), startMs);
 
 /** Whether a window holding this is at one of the caps, so a sync reads it no further back. */
 export const atWindowCap = (held: Held, options: Pick<CrawlerOptions, 'windowMaxEntries' | 'windowMaxPaths'>) =>
