@@ -37,8 +37,11 @@ export const PASSKEY_LEGACY_DISABLE_STORAGE_KEY = 'pubky-ring-passkey-disabled';
 export const PASSKEY_HINT_QUERY_PARAM = 'pkh';
 export const PASSKEY_HINT_QUERY_VALUE = '1';
 
-/** Bounded timeout for the detached post-sign-in passkey-ready hint GET and DELETE requests. */
+/** Bounded overall timeout for the detached post-sign-in passkey-ready hint GET (including 404 retries) and DELETE. */
 export const PASSKEY_HINT_READ_TIMEOUT_MS = 2_000;
+
+/** Delay between bounded GET retries when the hint returns 404 (Ring POST may land just after sign-in resolves). */
+export const PASSKEY_HINT_RETRY_DELAY_MS = 250;
 
 /** Query parameter that turns off immediate UI mode (`uiMode: 'immediate'`) for non-production device testing. */
 export const PASSKEY_IMMEDIATE_QUERY = 'ringImmediate';

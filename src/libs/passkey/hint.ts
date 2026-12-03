@@ -3,6 +3,7 @@ import {
   PASSKEY_HINT_QUERY_PARAM,
   PASSKEY_HINT_QUERY_VALUE,
   PASSKEY_HINT_READ_TIMEOUT_MS,
+  PASSKEY_HINT_RETRY_DELAY_MS,
 } from '@/config/passkey';
 import { base64UrlDecode, base64UrlEncode } from './envelope';
 import {
@@ -25,6 +26,7 @@ const HINT_VERSION = 1;
 const HINT_SECRET_LENGTH = 32;
 export const PASSKEY_HINT_BODY_LENGTH = 31;
 const MAX_HINT_RESPONSE_BYTES = 1_024;
+const MAX_HINT_READ_ATTEMPTS = 8;
 
 const encoder = new TextEncoder();
 const HINT_CHANNEL_PREFIX = encoder.encode(`${HINT_DOMAIN}/channel`);
@@ -182,6 +184,23 @@ export async function openPasskeyReadyHint(secret: Uint8Array, body: Uint8Array)
   }
 }
 
+const waitForRetry = (delayMs: number, signal: AbortSignal): Promise<boolean> =>
+  new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve(false);
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(!signal.aborted);
+    }, delayMs);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+
 const deleteHintBestEffort = (url: string, timeoutMs: number, fetchImpl: typeof fetch): void => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -192,24 +211,27 @@ const deleteHintBestEffort = (url: string, timeoutMs: number, fetchImpl: typeof 
 };
 
 /**
- * Performs a single bounded, best-effort GET of the hint channel (`redirect: 'error'`), decrypts
- * the 31-byte body, and sends a best-effort DELETE when a valid hint was decrypted.
- * Never throws and never logs sensitive material.
+ * Performs a bounded, best-effort GET of the hint channel (`redirect: 'error'`), retrying briefly
+ * on HTTP 404 within the single overall timeout budget in case Ring's POST lands shortly after the
+ * main auth response, decrypts the 31-byte body, and sends a best-effort DELETE when a valid hint
+ * was decrypted. Never throws and never logs sensitive material.
  */
 export async function readPasskeyReadyHint({
   secret,
   relay,
   timeoutMs = PASSKEY_HINT_READ_TIMEOUT_MS,
+  retryDelayMs = PASSKEY_HINT_RETRY_DELAY_MS,
   signal,
   fetchImpl = fetch,
 }: {
   secret: Uint8Array;
   relay: string;
   timeoutMs?: number;
+  retryDelayMs?: number;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 }): Promise<boolean | null> {
-  if (signal?.aborted) return null;
+  if (signal?.aborted || timeoutMs <= 0) return null;
   if (secret.length !== HINT_SECRET_LENGTH || !isAllowedHintRelayUrl(relay)) return null;
 
   const channel = await passkeyReadyHintChannel(secret);
@@ -217,25 +239,42 @@ export async function readPasskeyReadyHint({
   const controller = new AbortController();
   const onAbort = () => controller.abort();
   signal?.addEventListener('abort', onAbort, { once: true });
+  const deadline = Date.now() + timeoutMs;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetchImpl(url, {
-      method: 'GET',
-      redirect: 'error',
-      signal: controller.signal,
-    });
-    if (!response.ok || response.redirected) return null;
-    const contentLengthHeader = response.headers.get('content-length');
-    if (contentLengthHeader !== null) {
-      const contentLength = Number(contentLengthHeader);
-      if (Number.isFinite(contentLength) && contentLength > MAX_HINT_RESPONSE_BYTES) return null;
+    for (let attempt = 0; attempt < MAX_HINT_READ_ATTEMPTS; attempt += 1) {
+      if (controller.signal.aborted) return null;
+      const response = await fetchImpl(url, {
+        method: 'GET',
+        redirect: 'error',
+        signal: controller.signal,
+      });
+      if (response.redirected) return null;
+      if (response.status === 404) {
+        if (attempt + 1 >= MAX_HINT_READ_ATTEMPTS) return null;
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) return null;
+        const delay = Math.max(0, Math.min(retryDelayMs, remaining));
+        // Stop instead of waiting right up to the deadline with no budget left for another GET.
+        if (delay >= remaining) return null;
+        const canContinue = await waitForRetry(delay, controller.signal);
+        if (!canContinue) return null;
+        continue;
+      }
+      if (!response.ok) return null;
+      const contentLengthHeader = response.headers.get('content-length');
+      if (contentLengthHeader !== null) {
+        const contentLength = Number(contentLengthHeader);
+        if (Number.isFinite(contentLength) && contentLength > MAX_HINT_RESPONSE_BYTES) return null;
+      }
+      const body = new Uint8Array(await response.arrayBuffer());
+      const ready = await openPasskeyReadyHint(secret, body);
+      if (ready !== null) {
+        deleteHintBestEffort(url, timeoutMs, fetchImpl);
+      }
+      return ready;
     }
-    const body = new Uint8Array(await response.arrayBuffer());
-    const ready = await openPasskeyReadyHint(secret, body);
-    if (ready !== null) {
-      deleteHintBestEffort(url, timeoutMs, fetchImpl);
-    }
-    return ready;
+    return null;
   } catch {
     return null;
   } finally {
@@ -254,11 +293,13 @@ export async function probePasskeyReadyHint({
   authorizationUrl,
   relay,
   timeoutMs = PASSKEY_HINT_READ_TIMEOUT_MS,
+  retryDelayMs = PASSKEY_HINT_RETRY_DELAY_MS,
   fetchImpl = fetch,
 }: {
   authorizationUrl: string;
   relay: string;
   timeoutMs?: number;
+  retryDelayMs?: number;
   fetchImpl?: typeof fetch;
 }): Promise<boolean | null> {
   try {
@@ -268,7 +309,7 @@ export async function probePasskeyReadyHint({
     const secret = extractPasskeyHintSecret(authorizationUrl, relay);
     if (!secret) return null;
     try {
-      const ready = await readPasskeyReadyHint({ secret, relay, timeoutMs, fetchImpl });
+      const ready = await readPasskeyReadyHint({ secret, relay, timeoutMs, retryDelayMs, fetchImpl });
       if (ready === true && readPasskeyState() === 'unset') {
         writePasskeyState('ready');
       }
