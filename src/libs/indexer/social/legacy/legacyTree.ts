@@ -221,7 +221,9 @@ function tagData(json: Fields): TagData | null {
   if (uri === null || label === null) return null;
   const target = legacyTargetOf(uri);
   // The older tree's writer stored labels trimmed and lowercased.
-  return { type: 'tag', uri: canonicalUri(target), target, label: label.trim().toLowerCase() };
+  const tag: TagData = { type: 'tag', uri: canonicalUri(target), target, label: label.trim().toLowerCase() };
+  if (isInteger(json.created_at)) tag.createdAt = json.created_at;
+  return tag;
 }
 
 /** The author's own blob a record's `src` names, spelled canonically; `null` for anything else. */

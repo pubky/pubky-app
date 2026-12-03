@@ -64,6 +64,8 @@ export interface TagData {
   uri: string;
   target: SocialTarget;
   label: string;
+  /** When its writer says it was made, in microseconds; a move keeps it. Absent from data reduced before it was kept. */
+  createdAt?: number;
 }
 
 /** A file's description, in a tree that keeps one beside the bytes. */

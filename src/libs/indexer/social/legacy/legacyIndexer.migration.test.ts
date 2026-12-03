@@ -7,6 +7,7 @@
 import { buildFollow, buildPost, buildTag, buildUri, buildUser } from 'pubky-social-specs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeNetwork } from '../../fakeNetwork';
+import { encodeJson } from '../../fakeNetwork';
 import { createMemoryStore } from '../../memoryStore';
 import { fakeTime } from '../../runtime.fixtures';
 import type { IndexerTransport } from '../../transport.types';
@@ -59,8 +60,16 @@ function world({ minute = 0 } = {}) {
   for (const [i, copy] of copies.entries())
     network.put(CLEO, legacyPath.post(copy.id), legacyPost({ content: `cleo ${i}` }));
   network.put(CLEO, legacyPath.tag('T0'), legacyTag(legacyPostUri(CLEO, c0.id), 'mine'));
-  // She followed alice back once her posts were written.
+  // She followed alice back once her posts were written, and tagged alice's post, saying when.
   network.put(CLEO, legacyPath.follow(ALICE), legacyFollow());
+  const a0 = at(minute + 5, () => buildPost(ALICE, { content: 'alice' }));
+  put(ALICE, a0);
+  const taggedAt = (T0 + (minute + 13) * MINUTE_MS) * 1000;
+  network.put(
+    CLEO,
+    legacyPath.tag('T1'),
+    encodeJson({ uri: legacyPostUri(ALICE, a0.id), label: 'nice', created_at: taggedAt }),
+  );
 
   const reply = at(minute + 20, () => buildPost(BRAN, { content: 'answer', parent: buildUri(CLEO, 'post', c1.id) }));
   const repost = at(minute + 21, () => buildPost(BRAN, { content: '', embed: buildUri(CLEO, 'post', c2.id) }));
@@ -75,6 +84,13 @@ function world({ minute = 0 } = {}) {
       put(CLEO, buildFollow(CLEO, ALICE));
       for (const copy of copies) put(CLEO, copy);
       put(CLEO, buildTag(CLEO, buildUri(CLEO, 'post', c0.id), 'mine'));
+      // The copy keeps the date the tag was first written.
+      const copy = buildTag(CLEO, buildUri(ALICE, 'post', a0.id), 'nice');
+      network.put(
+        CLEO,
+        copy.path,
+        encodeJson({ uri: buildUri(ALICE, 'post', a0.id), label: 'nice', created_at: taggedAt }),
+      );
     });
 
   const time = fakeTime(T0 + minute * MINUTE_MS + DAY_MS);
@@ -91,7 +107,7 @@ function world({ minute = 0 } = {}) {
     made.push(indexer);
     return indexer;
   };
-  return { network, time, indexerOf, move, posts: { c0, c1, c2, reply, repost } };
+  return { network, time, indexerOf, move, taggedAtMs: taggedAt / 1000, posts: { c0, c1, c2, reply, repost } };
 }
 
 async function postView(indexer: SocialIndexer, author: string, id: string): Promise<PostView> {
@@ -148,8 +164,8 @@ describe('a person who moves to social v1 while the viewer reads them', () => {
     expect((await postView(indexer, CLEO, posts.c0.id)).details.uri).toBe(buildUri(CLEO, 'post', posts.c0.id));
   });
 
-  it('dates her follows by when she wrote them first, not by when the move copied them', async () => {
-    const { time, indexerOf, move } = world();
+  it('dates her follows by when she wrote them first and her tags by when they say, not by when the move copied them', async () => {
+    const { time, indexerOf, move, taggedAtMs } = world();
     const indexer = indexerOf();
     indexer.start(ALICE);
     await indexer.whenSynced();
@@ -157,10 +173,13 @@ describe('a person who moves to social v1 while the viewer reads them', () => {
     const notified = async () =>
       (await indexer.request({ url: `/v1/user/${ALICE}/notifications`, method: 'GET' })).json as Array<{
         timestamp: number;
-        body: { type: string; followed_by?: string };
+        body: { type: string; followed_by?: string; tagged_by?: string };
       }>;
-    const before = (await notified()).filter(({ body }) => body.followed_by === CLEO);
-    expect(before.map(({ body }) => body.type)).toEqual(['new_friend']);
+    const fromCleo = async () =>
+      (await notified()).filter(({ body }) => body.followed_by === CLEO || body.tagged_by === CLEO);
+    const before = await fromCleo();
+    expect(before.map(({ body }) => body.type).sort()).toEqual(['new_friend', 'tag_post']);
+    expect(before.find(({ body }) => body.type === 'tag_post')?.timestamp).toBe(taggedAtMs);
 
     move();
     const synced = indexer.refresh();
@@ -168,7 +187,7 @@ describe('a person who moves to social v1 while the viewer reads them', () => {
     await synced;
     await time.advance(DEBOUNCE);
 
-    expect((await notified()).filter(({ body }) => body.followed_by === CLEO)).toEqual(before);
+    expect(await fromCleo()).toEqual(before);
   });
 
   it('shows each record once when the move lands inside the first read', async () => {

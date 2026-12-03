@@ -209,6 +209,7 @@ describe('legacySocialTree reduce', () => {
       uri: buildUri(BRAN, 'post', p1),
       target: { kind: 'post', author: BRAN, postId: p1 },
       label: 'rust',
+      createdAt: 1,
     });
     expect(reduce(legacyPath.tag('T2'), legacyTag(legacyUserUri(BRAN), 'friend'))).toMatchObject({
       uri: buildUri(BRAN, 'user'),

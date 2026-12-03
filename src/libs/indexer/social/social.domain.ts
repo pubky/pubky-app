@@ -151,9 +151,9 @@ function postData(post: Post, postId: string, editId: string): PostData | null {
   };
 }
 
-function tagData(uri: string, label: string): TagData {
+function tagData(uri: string, label: string, createdAt: number): TagData {
   const target = targetOf(uri);
-  return { type: 'tag', uri: canonicalUri(target), target, label };
+  return { type: 'tag', uri: canonicalUri(target), target, label, createdAt };
 }
 
 /** The URI a target is spelled with everywhere, so every spelling of one target compares equal. */
@@ -178,7 +178,7 @@ function reduce(author: string, path: string, bytes: Uint8Array): SocialData | n
   }
   if (at.kind === 'tag') {
     const read = tryDecodeObject(url, bytes, 'tag');
-    return read.ok ? tagData(read.value.uri, read.value.label) : null;
+    return read.ok ? tagData(read.value.uri, read.value.label, read.value.created_at) : null;
   }
   return null;
 }
@@ -259,7 +259,7 @@ const POST_FIELDS = [
   'items',
   'layout',
 ];
-const TAG_FIELDS = ['type', 'uri', 'target', 'label'];
+const TAG_FIELDS = ['type', 'uri', 'target', 'label', 'createdAt'];
 const FILE_FIELDS = ['type', 'name', 'contentType', 'size', 'src', 'createdAt'];
 
 function isUserData(value: Fields): value is Fields & UserData {
@@ -301,7 +301,8 @@ function isTagData(value: Fields): value is Fields & TagData {
     value.type === 'tag' &&
     isText(value.label) &&
     isTarget(value.target) &&
-    value.uri === canonicalUri(value.target)
+    value.uri === canonicalUri(value.target) &&
+    (value.createdAt === undefined || Number.isSafeInteger(value.createdAt))
   );
 }
 

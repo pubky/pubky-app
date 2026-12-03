@@ -30,7 +30,8 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   match the event's hash, for a domain that checks one (`matchesHash`).
 - An author who wrote both trees is read through one (`SocialDomain.treeOf`), social v1 once it holds their profile.
   A move copies records, so a follow of theirs dates from its first write in either tree, and the dated writes of both
-  trees place their homeserver's clock.
+  trees place their homeserver's clock. A tag dates from the time its file gives, which a move keeps, unless that lies
+  past the reader's clock.
 - Members come only from the graphs stored where their users' records are served from. A member leaves only when such
   a graph no longer links them, or when the graph that did is not stored, as after a restore no read brought back: then
   the sync reports the read it misses.

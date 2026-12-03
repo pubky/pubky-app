@@ -152,24 +152,30 @@ describe('reduce', () => {
     const onPost = tagWrite(BRAN, 0);
     const onUser = tagWrite(ALICE, 0);
     const onWeb = tagWrite(ALICE, 1);
+    // The date its writer gave it.
+    const createdAt = ({ body }: { body: Uint8Array }) =>
+      (JSON.parse(new TextDecoder().decode(body)) as { created_at: number }).created_at;
 
     expect(domain.reduce(BRAN, onPost.path, onPost.body)).toEqual({
       type: 'tag',
       uri: buildUri(ALICE, 'post', posts.a1.id),
       target: { kind: 'post', author: ALICE, postId: posts.a1.id },
       label: 'rust',
+      createdAt: createdAt(onPost),
     });
     expect(domain.reduce(ALICE, onUser.path, onUser.body)).toEqual({
       type: 'tag',
       uri: buildUri(BRAN, 'user'),
       target: { kind: 'user', author: BRAN },
       label: 'friend',
+      createdAt: createdAt(onUser),
     });
     expect(domain.reduce(ALICE, onWeb.path, onWeb.body)).toEqual({
       type: 'tag',
       uri: 'https://example.com/',
       target: { kind: 'other', uri: 'https://example.com/' },
       label: 'web',
+      createdAt: createdAt(onWeb),
     });
   });
 

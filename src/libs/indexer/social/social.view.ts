@@ -216,13 +216,22 @@ function stateOf(
     const part = parts.get(author);
     return part === undefined ? null : estimateMs(tableOf(part.records.homeserver), cursor);
   };
+  /**
+   * When a tag was made: the date its file gives, as a post's id gives one, unless past the reader's clock; else the
+   * estimated time of its write.
+   */
+  const tagTime = (tagger: string, data: TagData, cursor: Cursor): number | null => {
+    const ms = data.createdAt === undefined ? null : Math.floor(data.createdAt / 1000);
+    return ms !== null && isOnTime({ cursor, ms }, nowMs) ? ms : timeOf(tagger, cursor);
+  };
   /** Tags with their times, made on first use: the times depend on every author of the homeserver. */
   const given = new Map<string, readonly SocialTag[]>();
   const tagsBy = (user: string): readonly SocialTag[] => {
     const known = given.get(user);
     if (known !== undefined) return known;
     const tags = parts.get(user)?.tags ?? NONE;
-    const dated = tags.length === 0 ? NONE : tags.map(({ data, cursor }) => ({ ...data, atMs: timeOf(user, cursor) }));
+    const dated =
+      tags.length === 0 ? NONE : tags.map(({ data, cursor }) => ({ ...data, atMs: tagTime(user, data, cursor) }));
     given.set(user, dated);
     return dated;
   };

@@ -264,12 +264,12 @@ describe('buildSocialView time estimates', () => {
     expect(view.timeOf('stranger', BigInt(13))).toBeNull();
   });
 
-  it('dates follows, tags and profiles by their cursors', () => {
+  it('dates follows and profiles by their cursors, and tags by the date their files give', () => {
     expect(view.followedAtMs(CLEO, DION)).toBe(minute(1));
     expect(view.followedAtMs(DION, CLEO)).toBeNull();
     expect(view.profileAtMs(ALICE)).toBe(minute(1));
     expect(view.profileAtMs(DION)).toBeNull();
-    expect(view.tagsBy(ALICE).map(({ atMs }) => atMs)).toEqual([minute(12), minute(12)]);
+    expect(view.tagsBy(ALICE).map(({ atMs }) => atMs)).toEqual([minute(13), minute(13)]);
   });
 
   it('knows nothing of the time on a homeserver with no post, whatever the others hold', () => {
@@ -347,7 +347,9 @@ describe('buildSocialView time estimates', () => {
 
     expect(timed.timeOf(ALICE, BigInt(3))).toBe(minute(25));
     expect(timed.timeOf(ALICE, BigInt(5))).toBe(minute(35));
-    expect(timed.tagsBy(ALICE)[0].atMs).toBe(minute(40));
+    expect(timed.timeOf(ALICE, BigInt(7))).toBe(minute(40));
+    // The tag says when it was made.
+    expect(timed.tagsBy(ALICE)[0].atMs).toBe(minute(41));
   });
 
   it('counts a profile write and a follow on the graph clock', () => {

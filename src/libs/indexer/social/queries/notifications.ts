@@ -39,7 +39,7 @@ function followOf(view: SocialView, seed: string, follower: string): Notificatio
 
 /**
  * Everything the seed's scope says happened to the seed, newest first. Only events by authors in scope are known;
- * follows and tags carry their estimated time.
+ * follows carry their estimated time, tags the time their files give.
  */
 function notificationsOf(view: SocialView, seed: string): NotificationJson[] {
   const found: NotificationJson[] = [];
@@ -128,9 +128,6 @@ export function notifications(
   return scoped(
     page(listed, skip, limit),
     'notifications',
-    noteOf(
-      'events by authors in the scope; follow and tag times estimated from homeserver event order',
-      scopeMergeNote(view),
-    ),
+    noteOf('events by authors in the scope; follow times estimated from homeserver event order', scopeMergeNote(view)),
   );
 }
