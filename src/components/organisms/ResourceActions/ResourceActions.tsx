@@ -1,0 +1,252 @@
+'use client';
+
+import { useId, useState } from 'react';
+import { MessageCircle, Tag } from 'lucide-react';
+import { Container } from '@/atoms/Container/Container';
+import { useOtherLinkTags } from '@/hooks/useOtherLinkTags/useOtherLinkTags';
+import type { TMergedTag } from '@/hooks/useOtherLinkTags/useOtherLinkTags.types';
+import { usePinakesGroup } from '@/hooks/usePinakesGroup/usePinakesGroup';
+import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { useResourceCounts } from '@/hooks/useResourceCounts/useResourceCounts';
+import { useResourceTags } from '@/hooks/useResourceTags/useResourceTags';
+import { isExternalParentUri } from '@/libs/post/externalParent';
+import { cn } from '@/libs/utils/utils';
+import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
+import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
+import { DialogReply } from '@/organisms/DialogReply/DialogReply';
+import { PostActionButton } from '@/organisms/PostActionsBar/PostActionButton';
+import { getOtherLinks, getOwnLinkUris, mergeOtherLinkTags } from '@/organisms/ResourceDetails/ResourceOtherTags.utils';
+import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import { ResourceMoreMenu } from './ResourceMoreMenu';
+import { ResourcePostButton } from './ResourcePostButton';
+import { ResourceSavePicker } from './ResourceSavePicker';
+import { ResourceTagBar } from './ResourceTagBar';
+
+const REPLY_LABEL = 'Reply to this external resource';
+const CANNOT_REPLY_LABEL = 'Replies to this external resource are not supported';
+const WRITING_REPLY_LABEL = `${REPLY_LABEL}: not available while writing a post`;
+
+interface ResourceActionsProps {
+  /**
+   * The external resource's link: what is bookmarked, collected, tagged and replied to, the link
+   * `getResourceTarget` picks: the link as written, folded the way every writer stores it, card or
+   * not; for an identifier, a web link of its card.
+   */
+  uri: string;
+  /**
+   * Other spellings of `uri` (the card's link and page, the link as written, its refs and aliases): Nexus
+   * keeps each apart, so their tags, counts, bookmarks and collections are read along and shown as
+   * the link's own. Writes go to `uri`; a removal goes to the spelling it is on.
+   */
+  spellings?: readonly string[];
+  /**
+   * Read the spellings' tags on a Nexus without `by_ids` too, one `by-uri` each (the resource page);
+   * a card in a feed reads them only in a `by_ids` batch.
+   */
+  spellingsByUri?: boolean;
+  /**
+   * The web link "Post about this" puts in the composer, when `uri` is not one; `null` when the
+   * resource has none (the button is disabled). Defaults to `uri`.
+   */
+  postUri?: string | null;
+  /** How many public collections hold the link (Pinakes), when Nexus does not count them. */
+  collectionsCount?: number | null;
+  /** The page thread's reply count (`useResourceReplies`); else Nexus' count read with the tags. */
+  replyCount?: number;
+  /**
+   * Called with a reply's id once the footer's own Reply dialog wrote it: the page's thread shows it
+   * at once. Not called with `onReply`: the owner's dialog reports its replies itself.
+   */
+  onReplySubmitted?: (replyId: string) => void;
+  /**
+   * Opens the Reply dialog on `uri` where its owner renders it, as a post's page owns its dialogs
+   * (`usePostReplyRepostDialogs`): the resource page, whose cards replace each other while it loads.
+   * Without it the footer opens its own.
+   */
+  onReply?: (uri: string) => void;
+  /** Opens Post about this's composer on `postUri` where its owner renders it, as `onReply`. */
+  onPost?: (postUri: string) => void;
+  /** Names what is tagged ("Tags on this video"): the tag list's name and the Tags button's tooltip. */
+  tagsLabel: string;
+  /** The link's web address (`getResourceLinks().linkUrl`) for the ⋯ menu; `null` for a non-web URI. */
+  linkUrl?: string | null;
+  /** The card's title for the ⋯ menu's "Copy title"; absent when the card has none. */
+  title?: string | null;
+  /** Whether the card is on screen: the tags are read from the first time it is. */
+  isOnScreen?: boolean;
+  /** The resource page's tags on the same thing's other links (`mergeOtherLinkTags`), in the tag list. */
+  otherTagList?: readonly TMergedTag[];
+  /**
+   * The Pinakes card a post's (or a collection's) card is closed by: the tags on its other links join
+   * the tag list as on the resource page (`getOtherLinks`: its tagged Also on entries, and the members'
+   * refs when the page already read its group, never asked here), read with its own tags, only in their
+   * `by_ids` batch. Its tags are still read and written on `uri` and `spellings` alone.
+   */
+  card?: TPinakesResourceDetail | null;
+  /** `large`: under the resource page's large card, with its padding and the post's pills. */
+  size?: 'default' | 'large';
+}
+
+/**
+ * What closes an external resource card, in a post or atop its page: the post's own footer. The tags
+ * and "+" on the left; on the right, in the post's order and in its buttons: Tags, Reply (a post
+ * whose `parent` is the resource's URI), Post about this, Save and ⋯. Like the post's, the tags show only a few until
+ * expanded; on a phone the buttons go under the tags. The pills are the post's own on the post
+ * card's surface (the large card, `ResourceSurfaceProvider` `card`: a collection's item, a card in a
+ * quoted post), else `surface="muted"` (`bg-card` pills) on a card inside a post.
+ *
+ * Counts show as a post's do, 0 included: the tag labels Nexus returned (`20+` at the read limit),
+ * the replies and embeds Nexus counts (read with the tags), the public collections, else Pinakes'
+ * count. No number while they are read or when the configured Nexus does not serve that count.
+ *
+ * On the resource page, the tags on the same thing's other links join the tag list (`otherTagList`); on
+ * a card in a feed, those of its `card`'s other links, read by the footer itself.
+ *
+ * Inside a post being written (the composer's preview, the Reply and Repost dialogs: `navigable`
+ * false), Reply and Post about this would open another composer over it: they show disabled, with
+ * their counts. Tags, Save and ⋯ work as anywhere.
+ *
+ * The zone is all controls, so a click on it never counts as a click through the card.
+ */
+export function ResourceActions({
+  uri,
+  spellings,
+  spellingsByUri,
+  postUri = uri,
+  collectionsCount,
+  tagsLabel,
+  linkUrl = null,
+  title,
+  isOnScreen = true,
+  otherTagList,
+  card,
+  size = 'default',
+  replyCount,
+  onReplySubmitted,
+  onReply,
+  onPost,
+}: ResourceActionsProps) {
+  const { requireAuth } = useRequireAuth();
+  const isWriting = !useIsPostPreviewNavigable();
+  // Once read, the tags stay while the card scrolls out of view.
+  const [hasBeenOnScreen, setHasBeenOnScreen] = useState(isOnScreen);
+  if (isOnScreen && !hasBeenOnScreen) setHasBeenOnScreen(true);
+  const resourceTags = useResourceTags(uri, { enabled: hasBeenOnScreen, spellings, spellingsByUri });
+  // A card's other links, as on the resource page, read with its own tags in their `by_ids` batch; the
+  // members' refs join once a group another reader already read is found.
+  const { data: group } = usePinakesGroup(card?.group?.id, { cachedOnly: true });
+  const otherLinks =
+    card && hasBeenOnScreen
+      ? getOtherLinks(card, group?.members, new Set([...getOwnLinkUris(card, uri, uri), ...(spellings ?? [])]))
+      : [];
+  const otherLinkTags = useOtherLinkTags(otherLinks, { byIdsOnly: true });
+  const otherTags = otherTagList ?? mergeOtherLinkTags(otherLinkTags.reads);
+  // Read with the tags (one answer): no request of its own.
+  const counts = useResourceCounts(uri, { spellings });
+  // 0 for a link Nexus has no record of; no number while read or for a count Nexus does not serve.
+  const countOf = (key: 'replies' | 'embeds') => (counts === null ? 0 : counts?.[key]);
+  const replies = replyCount ?? countOf('replies');
+  const embeds = countOf('embeds');
+  const collections = counts?.collections ?? collectionsCount;
+  const [isTagsExpanded, setIsTagsExpanded] = useState(false);
+  const [isReplying, setIsReplying] = useState(false);
+  const tagsId = useId();
+  const tagCount = resourceTags.isLoading || resourceTags.isError ? undefined : resourceTags.tags.length;
+  const tagCountText = tagCount === undefined ? undefined : `${tagCount}${resourceTags.isAtReadLimit ? '+' : ''}`;
+  const tagsButtonLabel = tagCountText === undefined ? tagsLabel : `${tagsLabel} (${tagCountText})`;
+  const isLarge = size === 'large';
+  const onCard = useResourceSurface() === 'card';
+  const surface = isLarge || onCard ? 'default' : 'muted';
+  // A reply's `parent` must be a URI the app writes (a web link or a known identifier scheme).
+  const canReply = isExternalParentUri(uri);
+  const replyLabel = !canReply ? CANNOT_REPLY_LABEL : isWriting ? WRITING_REPLY_LABEL : REPLY_LABEL;
+
+  return (
+    <Container
+      overrideDefaults
+      data-resource-controls
+      data-testid="resource-actions"
+      data-size={size}
+      className={cn('@container/resource-actions flex min-w-0 flex-col gap-3', isLarge ? 'px-6 py-4' : 'px-4 py-3')}
+    >
+      {/*
+        The post footer's layout (`PostInlineTagsActions`), also staying stacked in a narrow grid cell.
+        Beside the expanded tags the buttons sit at the bottom, as beside the post's tags panel.
+      */}
+      <Container
+        overrideDefaults
+        data-testid="resource-footer"
+        className={cn(
+          'flex min-w-0 flex-col items-start gap-3 md:flex-row md:justify-between md:gap-4',
+          '@max-xl/grid:flex-col! @max-xl/grid:items-start! @max-xl/grid:gap-3!',
+          isTagsExpanded ? 'md:items-end' : 'md:items-start',
+        )}
+      >
+        <ResourceTagBar
+          resourceTags={resourceTags}
+          label={tagsLabel}
+          id={tagsId}
+          isExpanded={isTagsExpanded}
+          uri={uri}
+          otherTags={otherTags}
+        />
+        {/*
+          The post's action row (`PostActionsBar`'s classes). Beside the tags (from md) it keeps its
+          width and one row, the tags wrap instead; stacked in a narrow grid cell it may wrap again.
+        */}
+        <Container
+          overrideDefaults
+          data-testid="resource-action-row"
+          className={cn(
+            'flex flex-wrap gap-2 md:shrink-0 md:flex-nowrap @max-xl/grid:flex-wrap!',
+            // On a narrow card (a phone, a quoted post) the buttons close up, so ⋯ stays on their row. A card in a
+            // post on a phone (the body is at least 375 px wide) gets the 2xs step, with room for counts.
+            '@max-sm/resource-actions:gap-1.5 @max-sm/resource-actions:[&>*]:px-2.5!',
+            '@max-2xs/resource-actions:gap-1 @max-2xs/resource-actions:[&>*]:gap-1! @max-2xs/resource-actions:[&>*]:px-2!',
+            '@max-action-row-tight/resource-actions:[&>*]:px-1.5!',
+            '@max-action-row-tiny/resource-actions:gap-0.5',
+            '@max-action-row-min/resource-actions:[&>*]:gap-0.5! @max-action-row-min/resource-actions:[&>*]:px-1!',
+          )}
+        >
+          <PostActionButton
+            icon={Tag}
+            surface={surface}
+            count={tagCountText}
+            ariaLabel={tagsButtonLabel}
+            title={tagsButtonLabel}
+            aria-expanded={isTagsExpanded}
+            aria-controls={tagsId}
+            // Like the post's Tags button: showing the tags is a read, the input asks to sign in itself.
+            onClick={() => setIsTagsExpanded((isExpanded) => !isExpanded)}
+            data-testid="resource-tags-button"
+          />
+          <PostActionButton
+            icon={MessageCircle}
+            surface={surface}
+            count={canReply ? replies : undefined}
+            ariaLabel={
+              canReply && replies !== undefined
+                ? `${replyLabel} (${replies} ${replies === 1 ? 'reply' : 'replies'})`
+                : replyLabel
+            }
+            title={replyLabel}
+            disabled={!canReply || isWriting}
+            onClick={() => requireAuth(() => (onReply ? onReply(uri) : setIsReplying(true)))}
+            data-testid="resource-reply-button"
+          />
+          <ResourcePostButton uri={postUri} count={embeds} surface={surface} isWriting={isWriting} onPost={onPost} />
+          <ResourceSavePicker uri={uri} spellings={spellings} collectionsCount={collections} surface={surface} />
+          <ResourceMoreMenu uri={uri} linkUrl={linkUrl} title={title} surface={surface} />
+        </Container>
+      </Container>
+      {isReplying && (
+        <DialogReply
+          resourceUri={uri}
+          open={isReplying}
+          onOpenChangeAction={setIsReplying}
+          onReplySubmitted={onReplySubmitted}
+        />
+      )}
+    </Container>
+  );
+}

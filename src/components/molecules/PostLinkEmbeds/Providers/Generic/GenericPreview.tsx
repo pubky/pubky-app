@@ -1,14 +1,26 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { Globe } from 'lucide-react';
-import { Audio } from '@/atoms/Audio/Audio';
 import { Container } from '@/atoms/Container/Container';
 import { Image } from '@/atoms/Image/Image';
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
-import { Video } from '@/atoms/Video/Video';
 import { useOgMetadata } from '@/hooks/useOgMetadata/useOgMetadata';
+import { getLinkImageUrl } from '@/libs/image/resourceImage';
 import { GenericPreviewSkeleton } from './GenericPreview.skeleton';
+
+/**
+ * A link straight to a file shows as its file's card (`GenericFilePreview`), with or without Pinakes. Only such
+ * a link needs the card's code, so it loads on demand: a website's preview never fetches it. The preview's
+ * skeleton holds the place, as it does while the link's metadata is read.
+ */
+const ImageFilePreview = dynamic(() => import('./GenericFilePreview').then((module) => module.ImageFilePreview), {
+  loading: GenericPreviewSkeleton,
+});
+const MediaPreview = dynamic(() => import('./GenericFilePreview').then((module) => module.MediaPreview), {
+  loading: GenericPreviewSkeleton,
+});
 
 interface GenericPreviewProps {
   url: string;
@@ -27,14 +39,8 @@ export function GenericPreview({ url }: GenericPreviewProps) {
     return null;
   }
   const { url: displayUrl, title, image, type } = metadata;
-  if (type === 'image')
-    return (
-      <Link overrideDefaults href={url}>
-        <Image src={url} alt="Image preview" className="w-full rounded-md object-contain" />
-      </Link>
-    );
-  if (type === 'video') return <Video src={url} className="w-full cursor-auto object-contain" />;
-  if (type === 'audio') return <Audio src={url} className="cursor-auto" />;
+  if (type === 'image') return <ImageFilePreview url={url} />;
+  if (type === 'video' || type === 'audio') return <MediaPreview url={url} type={type} />;
   return (
     <Link data-testid="generic-website-preview" href={url}>
       <Container className="justify-between gap-6 rounded-md bg-embed p-6 lg:flex-row @max-xl/grid:flex-col!">
@@ -59,7 +65,8 @@ export function GenericPreview({ url }: GenericPreviewProps) {
 
         {image && (
           <Image
-            src={image}
+            // From the app's image route: the preview's image only, never asked from its host.
+            src={getLinkImageUrl(url, image) ?? ''}
             alt="Website social image"
             width={180}
             height={100}

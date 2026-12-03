@@ -1,4 +1,10 @@
-import { TagKind, type TCreateTagListInput, type TDeleteTagInput } from '@/application/tag/tag.types';
+import {
+  TagKind,
+  type TCreateResourceTagInput,
+  type TCreateTagListInput,
+  type TDeleteResourceTagInput,
+  type TDeleteTagInput,
+} from '@/application/tag/tag.types';
 import { createTagMutationId } from '@/application/tag/tag.utils';
 import type { TTagEventParams } from '@/controllers/tag/tag.types';
 import { AppError } from '@/libs/error/error';
@@ -8,16 +14,22 @@ import { ErrorService } from '@/libs/error/error.types';
 import { isAppError } from '@/libs/error/error.utils';
 import { HttpMethod } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
+import { canonicalizeTagLabel } from '@/libs/utils/utils';
 import { TagNormalizer } from '@/pipes/tag/tag.normalizer';
+import { mergeResourceTags, type TResourceViewerTag } from '@/pipes/tag/tag.resource';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { LocalPostTagService } from '@/services/local/tag/post/tag.post';
 import type { TLocalTagParams, TViewerTagMutationsParams } from '@/services/local/tag/tag.types';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
 import { LocalUserTagService } from '@/services/local/tag/user/tag.user';
+import type { NexusTag } from '@/services/nexus/nexus.types';
 import { NexusPostService } from '@/services/nexus/post/post';
+import { NexusResourceService } from '@/services/nexus/resource/resource';
 import { NexusUserService } from '@/services/nexus/user/user';
 
 type TLocalTagService = typeof LocalPostTagService | typeof LocalUserTagService;
+/** An external resource's tags for the viewer, with the other spellings of its link read along. */
+type TResourceTagsRead = { uri: string; viewerId?: string | null; spellings?: readonly string[] };
 type TTagWrite = Pick<TLocalTagParams, 'taggerId' | 'taggedId' | 'label' | 'mutationId' | 'tagUri'>;
 
 /** Optimistic writes and conditional compensation share their operation ID in IndexedDB. */
@@ -103,6 +115,137 @@ export class TagApplication {
       throw error;
     }
     await LocalTagCacheService.completeMutation(entity, { mutationId: write.mutationId, isCurrent });
+  }
+
+  /**
+   * The tags on an external resource (a web link), `[]` when nobody tagged it. Network only. With
+   * `spellings`, the link's other spellings are read in the same `by_ids` batch and their tags
+   * merged into its own (`mergeResourceTags`). On a Nexus without `by_ids` they are read (one
+   * `by-uri` each) only with `spellingsByUri`, else the link is read alone. A spelling whose read
+   * failed (the service reported it) counts with its last answer, or is left out without one, and
+   * the read fails only when every read did.
+   *
+   * With `byIdsOnly` (another link of a card in a feed), the link is read only in the `by_ids` batch,
+   * with the links asked at the same moment (`NexusResourceService.fetchBatchedTags`); where the batch
+   * cannot answer it (a Nexus without `by_ids`), nothing else is asked and it has no tags.
+   */
+  static async fetchResourceTags({
+    uri,
+    viewerId,
+    fresh,
+    spellings = [],
+    spellingsByUri = false,
+    byIdsOnly = false,
+  }: TResourceTagsRead & { fresh?: boolean; spellingsByUri?: boolean; byIdsOnly?: boolean }): Promise<NexusTag[]> {
+    if (byIdsOnly) return (await NexusResourceService.fetchBatchedTags({ uri, viewerId })) ?? [];
+    const read = (link: string) =>
+      NexusResourceService.fetchTagsByUri({ uri: link, viewerId, ...(fresh ? { fresh } : {}) });
+    const own = read(uri);
+    if (spellings.length === 0) return own;
+    if (!spellingsByUri) {
+      // The link's own read finds out whether Nexus serves `by_ids`.
+      if (!NexusResourceService.isByIdsServed()) await own.catch(() => {});
+      if (!NexusResourceService.isByIdsServed()) return own;
+    }
+    const links = [uri, ...spellings];
+    const reads = await Promise.allSettled([own, ...spellings.map(read)]);
+    const answers = reads.flatMap((result, index) => {
+      if (result.status === 'fulfilled') return [result.value];
+      const last = NexusResourceService.getCachedTags({ uri: links[index], viewerId });
+      return last ? [last] : [];
+    });
+    if (answers.length === 0) throw (reads[0] as PromiseRejectedResult).reason;
+    return mergeResourceTags(answers);
+  }
+
+  /** Whether a tag write of the viewer's on the link or a spelling is still missing from Nexus' answers. */
+  static hasUnconfirmedResourceTags({ uri, viewerId, spellings = [] }: TResourceTagsRead): boolean {
+    return [uri, ...spellings].some((link) => NexusResourceService.hasUnconfirmedTags({ uri: link, viewerId }));
+  }
+
+  /**
+   * Every later change of the shared answer `fetchResourceTags` reads; returns the unsubscribe. With
+   * `spellings`, a change of any spelling's answer, merged with the other answers read (a spelling
+   * whose read failed has none and is left out).
+   */
+  static subscribeResourceTags(
+    { uri, viewerId, spellings = [] }: TResourceTagsRead,
+    listener: (tags: NexusTag[]) => void,
+  ): () => void {
+    if (spellings.length === 0) return NexusResourceService.subscribeTags({ uri, viewerId }, listener);
+    const links = [uri, ...spellings];
+    const onChange = () => {
+      const answers = links
+        .map((link) => NexusResourceService.getCachedTags({ uri: link, viewerId }))
+        .filter((tags): tags is NexusTag[] => tags !== undefined);
+      listener(mergeResourceTags(answers));
+    };
+    const unsubscribes = links.map((link) => NexusResourceService.subscribeTags({ uri: link, viewerId }, onChange));
+    return () => unsubscribes.forEach((unsubscribe) => unsubscribe());
+  }
+
+  /**
+   * The links among `uris` the viewer's tag `label` is on, by the answers already read, each with the
+   * tag file Nexus reports there: removing the tag deletes it on each spelling it was written to.
+   */
+  static getViewerResourceTagLinks({
+    uris,
+    viewerId,
+    label,
+  }: {
+    uris: readonly string[];
+    viewerId: string;
+    label: string;
+  }): { uri: string; tagUri: string | null }[] {
+    const key = canonicalizeTagLabel(label);
+    return uris.flatMap((uri) => {
+      const tag = NexusResourceService.getCachedTags({ uri, viewerId })?.find(
+        (entry) => entry.relationship && canonicalizeTagLabel(entry.label) === key,
+      );
+      return tag ? [{ uri, tagUri: tag.tag_uri ?? null }] : [];
+    });
+  }
+
+  /**
+   * Tag an external resource. There is no local tag table for web links, so the write goes
+   * straight to the homeserver; once it is accepted the shared Nexus answer for the link takes the
+   * tag, since Nexus indexes it with a delay. A failed write changes nothing.
+   */
+  static async commitCreateResource(
+    { tagUrl, tagBody, isCurrent }: TCreateResourceTagInput,
+    viewerTag: TResourceViewerTag & { uri: string },
+  ) {
+    if (isCurrent && !isCurrent()) return;
+    await HomeserverService.putBlob({ url: tagUrl, blob: tagBody });
+    NexusResourceService.applyViewerTag({ ...viewerTag, tagUri: tagUrl }, true);
+  }
+
+  /**
+   * Remove the viewer's tag from an external resource: one DELETE of the resolved tag file (an
+   * already absent file is the state a delete wants), then the shared Nexus answer drops it.
+   */
+  static async commitDeleteResource(
+    { tagUri, alsoTagUri, isCurrent, canWrite }: TDeleteResourceTagInput,
+    viewerTag: TResourceViewerTag & { uri: string },
+  ) {
+    if (isCurrent && !isCurrent()) return;
+    // The second file first (usually already absent): a failure on the file Nexus reports then leaves
+    // the tag as it was, which the caller's rollback shows.
+    const files = alsoTagUri && alsoTagUri !== tagUri ? [alsoTagUri, tagUri] : [tagUri];
+    if (!files.every((file) => canWrite(file))) {
+      throw Err.auth(AuthErrorCode.FORBIDDEN, 'The session cannot write the app folder of this tag', {
+        service: ErrorService.Local,
+        operation: 'commitDeleteResource',
+        context: { taggerId: viewerTag.viewerId },
+      });
+    }
+    for (const file of files) {
+      // An absent file is already deleted (the second one usually is).
+      await HomeserverService.request({ method: HttpMethod.DELETE, url: file }).catch((error: unknown) => {
+        if (!(error instanceof AppError && error.code === ClientErrorCode.NOT_FOUND)) throw error;
+      });
+    }
+    NexusResourceService.applyViewerTag(viewerTag, false);
   }
 
   /**

@@ -1,0 +1,93 @@
+'use client';
+
+import { useState } from 'react';
+import { Ellipsis, FileText, Link, Share2 } from 'lucide-react';
+import { getResourceRoute } from '@/app/routes';
+import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
+import { useShareUrl } from '@/hooks/useShareUrl/useShareUrl';
+import { PostActionButton, type PostActionSurface } from '@/organisms/PostActionsBar/PostActionButton';
+import {
+  PostMenuActionList,
+  type PostMenuActionListItem,
+} from '@/organisms/PostMenuActions/PostMenuActionList/PostMenuActionList';
+import { PostMenuShell } from '@/organisms/PostMenuActions/PostMenuShell/PostMenuShell';
+
+interface ResourceMoreMenuProps {
+  /** The external resource's link exactly as written: copied when it has no web link. */
+  uri: string;
+  /** Its web link (`getResourceLinks().linkUrl`), copied; `null` for a non-web URI. */
+  linkUrl: string | null;
+  /** The card's title, copied by "Copy title"; no item without one. */
+  title?: string | null;
+  /** What the row sits on: `muted` on a card in a post, `default` on the page's large card. */
+  surface?: PostActionSurface;
+}
+
+/**
+ * The ⋯ of an external resource card: the post's More button and menu (a dropdown, a bottom sheet
+ * on a phone) with what fits a link: copy its link, copy the link to its page (as the post menu's
+ * "Copy link to post"), copy its title. The card's header already opens the
+ * link on its site, so the menu does not. Every item only reads, so the menu opens signed out too.
+ */
+export function ResourceMoreMenu({ uri, linkUrl, title, surface = 'muted' }: ResourceMoreMenuProps) {
+  const [open, setOpen] = useState(false);
+  const { shareUrl: copyLink } = useShareUrl({ successTitle: 'Link copied to clipboard' });
+  const { copyToClipboard: copyTitle } = useCopyToClipboard({ successTitle: 'Title copied' });
+  const closeMenu = () => setOpen(false);
+
+  const items: PostMenuActionListItem[] = [
+    {
+      id: 'copy-link',
+      label: 'Copy link',
+      icon: Link,
+      onClick: async () => {
+        // useShareUrl reports its own success/failure toasts and never throws.
+        await copyLink(linkUrl ?? uri);
+      },
+    },
+    {
+      id: 'copy-page-link',
+      label: 'Copy link to page',
+      icon: Share2,
+      onClick: async () => {
+        // The resource's page on this app, as "Copy link to post" gives the post's.
+        await copyLink(`${window.location.origin}${getResourceRoute(uri)}`);
+      },
+    },
+  ];
+  if (title) {
+    items.push({
+      id: 'copy-title',
+      label: 'Copy title',
+      icon: FileText,
+      onClick: async () => {
+        await copyTitle(title);
+      },
+    });
+  }
+
+  return (
+    <PostMenuShell
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <PostActionButton
+          icon={Ellipsis}
+          surface={surface}
+          ariaLabel="More options"
+          data-testid="resource-more-button"
+        />
+      }
+      title={'External resource actions'}
+    >
+      {(variant) => (
+        <PostMenuActionList
+          items={items}
+          variant={variant}
+          onActionComplete={closeMenu}
+          dataCyPrefix="resource-menu-action"
+        />
+      )}
+    </PostMenuShell>
+  );
+}

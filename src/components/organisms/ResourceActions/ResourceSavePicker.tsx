@@ -1,0 +1,78 @@
+'use client';
+
+import { useState } from 'react';
+import { useResourceBookmark } from '@/hooks/useResourceBookmark/useResourceBookmark';
+import { useResourceSaveTargets } from '@/hooks/useResourceSaveTargets/useResourceSaveTargets';
+import type { PostActionSurface } from '@/organisms/PostActionsBar/PostActionButton';
+import {
+  postActionsButtonVariants,
+  postActionsCountVariants,
+} from '@/organisms/PostActionsBar/PostActionsBar.variants';
+import { SavePickerShell, type SaveTriggerIconState } from '@/organisms/PostSavePicker/PostSavePicker';
+
+interface ResourceSavePickerProps {
+  /** The external resource's link exactly as written: the collection item's `uri`. */
+  uri: string;
+  /**
+   * How many public collections hold the link (Pinakes `card.collections`); no number shows when it
+   * is absent or 0.
+   */
+  collectionsCount?: number | null;
+  /** What the row sits on: `muted` on a card in a post, `default` on the page's large card. */
+  surface?: PostActionSurface;
+  /** Other spellings of the link (`getResourceTarget`): a bookmark or collection of one is the link's. */
+  spellings?: readonly string[];
+}
+
+/**
+ * Saves an external resource the way a post's save picker saves a post: the viewer's private
+ * bookmark, their own collections and "New collection", behind the same trigger. The trigger is
+ * `saved` (brand) when the viewer holds the link in a collection of their own (or, while open, has
+ * bookmarked it), `collected` when only public collections hold it, and shows how many public
+ * collections hold it. The bookmark has no local row, so it is read only while the picker is open.
+ * Signed out, it asks to sign in.
+ */
+export function ResourceSavePicker({ uri, collectionsCount, surface = 'muted', spellings }: ResourceSavePickerProps) {
+  const [open, setOpen] = useState(false);
+  const targets = useResourceSaveTargets(uri, { isPickerOpen: open, spellings });
+  const bookmark = useResourceBookmark(uri, { active: open, spellings });
+  const count = collectionsCount && collectionsCount > 0 ? collectionsCount : null;
+  const isSaved = bookmark.isBookmarked || targets.collections.some((collection) => collection.isSaved);
+  const triggerIconState: SaveTriggerIconState = isSaved ? 'saved' : count ? 'collected' : 'default';
+
+  return (
+    <SavePickerShell
+      open={open}
+      onOpenChange={setOpen}
+      title={'Save link'}
+      triggerIconState={triggerIconState}
+      count={count ?? 0}
+      triggerProps={{
+        className: postActionsButtonVariants({ variant: 'default', surface }),
+        'aria-label': count
+          ? `Save link (in ${count} public ${count === 1 ? 'collection' : 'collections'})`
+          : 'Save link',
+        'data-testid': 'resource-collections-button',
+      }}
+      countProps={{
+        className: postActionsCountVariants({ variant: 'default' }),
+        'data-testid': 'resource-collections-count',
+      }}
+      content={{
+        isBookmarked: bookmark.isBookmarked,
+        isBookmarkBusy: bookmark.isLoading || bookmark.isToggling,
+        toggleBookmark: bookmark.toggle,
+        collections: targets.collections,
+        isCollectionsLoading: targets.isCollectionsLoading,
+        isCreatingCollection: targets.isCreatingCollection,
+        hasMoreCollections: targets.hasMoreCollections,
+        isCollectionsLoadingMore: targets.isCollectionsLoadingMore,
+        loadMoreCollections: targets.loadMoreCollections,
+        otherCollectionIds: [],
+        isOtherCollectionsLoading: false,
+        toggleCollection: targets.toggleCollection,
+        createCollectionWithPost: targets.createCollectionWithItem,
+      }}
+    />
+  );
+}

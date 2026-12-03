@@ -257,6 +257,20 @@ export class CollectionPostContent {
     });
   }
 
+  /** Whether `uri` can be a collection item: a web link or a Pubky object. */
+  static isItemUri(uri: string): boolean {
+    return isValidCollectionItemUri(uri.trim());
+  }
+
+  /**
+   * The spelling of an item a collection stores: the first of `spellings` a collection can hold
+   * (`isItemUri`), else the first as it is (an `isbn:` card nobody wrote a web link for, which the
+   * write then refuses).
+   */
+  static pickItemUri(spellings: readonly string[]): string {
+    return spellings.find((uri) => this.isItemUri(uri)) ?? spellings[0];
+  }
+
   /** Removes the item any of `spellings` names. Returns the same reference when none is present. */
   static removeItem(collection: CollectionContent, spellings: readonly string[]): CollectionContent {
     const trimmed = spellings.map((uri) => uri.trim());

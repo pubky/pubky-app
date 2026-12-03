@@ -98,6 +98,12 @@ body:has([data-slot='shop-route']) {
   --radius-2xl: 1.5rem;
   --radius-3xl: 2rem;
   --radius-4xl: 3rem;
+  /* Container widths where a card's or a quoted post's action row closes up, so ⋯ stays on its row
+     (`@max-action-row-narrow:`; `ResourceActions`, `PostPreviewCard`). */
+  --container-action-row-narrow: 17rem;
+  --container-action-row-tight: 14.5rem;
+  --container-action-row-tiny: 13.75rem;
+  --container-action-row-min: 13.5rem;
   --breakpoint-xsm: 23.4375rem;
   --shadow-2xs: 0 1px 0 0 rgba(5, 5, 10, 0.2);
   --shadow-xs: 0 1px 2px 0 rgba(5, 5, 10, 0.2);

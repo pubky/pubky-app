@@ -57,7 +57,7 @@ type SavePickerLayout = 'dropdown' | 'sheet';
  *   loaded so far reads as `collected` until the picker pages it in.
  * - `default`: nothing curates it.
  */
-type SaveTriggerIconState = 'default' | 'saved' | 'collected';
+export type SaveTriggerIconState = 'default' | 'saved' | 'collected';
 
 type SaveTargetIconProps = {
   isSaved: boolean;
@@ -79,6 +79,23 @@ type SavePickerContentProps = {
   toggleBookmark: () => Promise<boolean>;
   toggleCollection: (collectionId: string) => Promise<boolean>;
   createCollectionWithPost: (name: string) => Promise<boolean>;
+};
+
+type SavePickerShellProps = {
+  /** Whether the picker is open: its owner reads the save targets only while it is. */
+  open: boolean;
+  /** Opening has passed the sign-in check; closing is passed on as is. */
+  onOpenChange: (open: boolean) => void;
+  /** What is saved ("Save post"): the phone sheet's title. */
+  title: string;
+  triggerIconState: SaveTriggerIconState;
+  /** How many collections hold the target: shown next to the trigger icon when above 0. */
+  count: number;
+  /** The trigger button's class, accessible name and test id. */
+  triggerProps: { className: string; 'aria-label': string; 'data-cy'?: string; 'data-testid'?: string };
+  /** The count's class and test id. */
+  countProps: { className: string; 'data-cy'?: string; 'data-testid'?: string };
+  content: Omit<SavePickerContentProps, 'layout'>;
 };
 
 function SaveTargetIcon({ isSaved, isBusy }: SaveTargetIconProps) {
@@ -458,8 +475,6 @@ export function PostSavePicker({
   buttonClassName,
   countClassName = postActionsCountVariants({ variant: 'default' }),
 }: PostSavePickerProps) {
-  const isMobile = useIsMobile();
-  const { requireAuth } = useRequireAuth();
   const feed = useTimelineFeedContext();
   const feedVariant = feed?.variant;
   const feedCollectionId = feed?.collectionId;
@@ -508,20 +523,57 @@ export function PostSavePicker({
     removePosts(postId);
   }, [postId, removePosts, shouldRemoveFromBookmarksFeed]);
 
+  return (
+    <SavePickerShell
+      open={open}
+      onOpenChange={setOpen}
+      title={'Save post'}
+      triggerIconState={triggerIconState}
+      count={collectionsCount}
+      triggerProps={{
+        className: buttonClassName,
+        'aria-label': hasCollections ? `Save post (${collectionsCount})` : 'Save post',
+        'data-cy': 'post-bookmark-btn',
+      }}
+      countProps={{ className: countClassName, 'data-cy': 'post-save-collections-count' }}
+      content={{ ...saveTargets, isBookmarkBusy }}
+    />
+  );
+}
+
+/**
+ * A save picker's trigger and what it opens: the library icon with the collections count, a
+ * dropdown on desktop and a bottom sheet on a phone around `SavePickerContent`, behind the sign-in
+ * check. A post's picker and an external resource card's (`ResourceSavePicker`) differ only in
+ * their save targets.
+ */
+export function SavePickerShell({
+  open,
+  onOpenChange,
+  title,
+  triggerIconState,
+  count,
+  triggerProps,
+  countProps,
+  content,
+}: SavePickerShellProps) {
+  const isMobile = useIsMobile();
+  const { requireAuth } = useRequireAuth();
+  const hasCount = count > 0;
+
   const trigger = (
     <Button
       variant="secondary"
       size="sm"
+      {...triggerProps}
       // With a count the trigger grows like its siblings in `PostActionsBar`; without one
       // `w-10` keeps the icon-only trigger the same width as those icon + count buttons.
-      className={cn(buttonClassName, !hasCollections && 'w-10')}
-      aria-label={hasCollections ? `Save post (${collectionsCount})` : 'Save post'}
-      data-cy="post-bookmark-btn"
+      className={cn(triggerProps.className, !hasCount && 'w-10')}
     >
       <SaveTriggerIcon state={triggerIconState} />
-      {hasCollections && (
-        <Typography as="span" overrideDefaults className={countClassName} data-cy="post-save-collections-count">
-          {collectionsCount}
+      {hasCount && (
+        <Typography as="span" overrideDefaults {...countProps}>
+          {count}
         </Typography>
       )}
     </Button>
@@ -529,14 +581,12 @@ export function PostSavePicker({
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
-      setOpen(false);
+      onOpenChange(false);
       return;
     }
 
-    requireAuth(() => setOpen(true));
+    requireAuth(() => onOpenChange(true));
   };
-
-  const contentProps = { ...saveTargets, isBookmarkBusy };
 
   if (isMobile) {
     return (
@@ -551,10 +601,10 @@ export function PostSavePicker({
           className="flex max-h-dvh flex-col gap-0 rounded-t-xl border-border bg-popover"
         >
           <SheetHeader>
-            <SheetTitle>{'Save post'}</SheetTitle>
+            <SheetTitle>{title}</SheetTitle>
           </SheetHeader>
           <Container overrideDefaults className="min-h-0 flex-1 overflow-y-auto">
-            <SavePickerContent layout="sheet" {...contentProps} />
+            <SavePickerContent layout="sheet" {...content} />
           </Container>
         </SheetContent>
       </Sheet>
@@ -569,7 +619,7 @@ export function PostSavePicker({
         align="end"
         className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-70 overflow-y-auto"
       >
-        <SavePickerContent layout="dropdown" {...contentProps} />
+        <SavePickerContent layout="dropdown" {...content} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
