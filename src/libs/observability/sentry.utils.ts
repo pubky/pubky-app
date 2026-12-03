@@ -154,9 +154,9 @@ const APP_ERROR_DROP_RULES: AppErrorDropRule[] = [
     reason:
       'The shared homeserver SSE subscribe (mute list and notification last_read) drops routinely (homeserver ' +
       'deploys, idle timeouts, mobile backgrounding) and HomeserverEventStreamCoordinator reconnects with backoff ' +
-      'by design. Connection and PKARR lookup failures are tagged as network errors. Server failures on the ' +
-      'same subscribe operation also use this rule (PUBKY-APP-11/1Y/6G/CX). Auth and validation failures ' +
-      'on subscribe and failures on every other Homeserver ' +
+      'by design. Connection failures (PUBKY-APP-11/1Y/6G/CX) and PKARR lookup failures are tagged as network ' +
+      'errors. Server failures on the same subscribe operation also use this rule. Auth and validation ' +
+      'failures on subscribe and failures on every other Homeserver ' +
       'operation stay reportable, and the coordinator reports a persistent outage once via its own operation ' +
       "('homeserverEventStreamExhausted') after HOMESERVER_EVENT_STREAM_FAILURE_ALERT_THRESHOLD.",
     matches: (error) =>

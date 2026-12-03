@@ -352,7 +352,7 @@ describe('pinned SDK 0.18.0 storage path contract', () => {
 });
 
 describe('pinned SDK 0.18.0 transport error contract', () => {
-  it('reports an unanswered storage write as a connection failure without replaying it', async () => {
+  it('reports an unanswered unfenced PUT as a connection failure after one request', async () => {
     answer = () => {
       throw new TypeError('Failed to fetch');
     };
@@ -365,6 +365,40 @@ describe('pinned SDK 0.18.0 transport error contract', () => {
     expect(failure).toMatchObject({ category: ErrorCategory.Network, code: NetworkErrorCode.CONNECTION_FAILED });
     expect(failure).not.toHaveProperty('context.statusCode');
     expect(sent('PUT')).toHaveLength(1);
+  });
+
+  it('rereads the current value before each fenced PUT and reports the final connection failure', async () => {
+    const target = url('/pub/social/v1/profile.json');
+    const bodies: unknown[] = [];
+    answer = async ({ method }, raw) => {
+      // A concurrent edit changes the bio between passes. Each write must preserve the value it just read.
+      if (method === 'GET') return json({ bio: `edit ${sent('GET').length}` });
+      bodies.push(await raw.json());
+      throw new TypeError('Failed to fetch');
+    };
+
+    const fence = HomeserverService.createWriteFence();
+    const failure = await retryHomeserverWriteAfterReread(fence, async () => {
+      const response = await HomeserverService.get(target);
+      const profile = await response.json();
+      await HomeserverService.request({
+        method: HttpMethod.PUT,
+        url: target,
+        bodyJson: { ...profile, name: 'Ada' },
+        fence,
+      });
+    }).catch((error: unknown) => error);
+
+    expect(storage.map(({ method }) => method)).toEqual(['GET', 'PUT', 'GET', 'PUT', 'GET', 'PUT']);
+    expect(bodies).toEqual([
+      { bio: 'edit 1', name: 'Ada' },
+      { bio: 'edit 2', name: 'Ada' },
+      { bio: 'edit 3', name: 'Ada' },
+    ]);
+    expect(failure).toMatchObject({ category: ErrorCategory.Network, code: NetworkErrorCode.CONNECTION_FAILED });
+    expect(failure).not.toHaveProperty('context.statusCode');
+    expect(refreshes).toBe(0);
+    expect(sessionFailures).not.toHaveBeenCalled();
   });
 
   it('keeps an unanswered private read distinct from a missing file or a server error', async () => {

@@ -62,7 +62,22 @@ export const isPubkyErrorLike = (error: unknown): error is { name: string; messa
   );
 };
 
-/** SDK 0.18.0 labels a rejected browser fetch "Other"; the message distinguishes a failure to send. */
+const UNANSWERED_REQUEST_REASON = 'unanswered_request';
+
+/** Distinguishes a failed SDK request from a PKARR lookup, which also uses CONNECTION_FAILED. */
+export function isUnansweredHomeserverRequest(error: unknown): boolean {
+  return (
+    error instanceof AppError &&
+    error.service === ErrorService.Homeserver &&
+    error.code === NetworkErrorCode.CONNECTION_FAILED &&
+    error.context?.reason === UNANSWERED_REQUEST_REASON
+  );
+}
+
+/**
+ * SDK 0.18.0 can report a rejected browser fetch as "Other". Its exact send-error message
+ * identifies that case. Timeout and TlsVerification keep their existing classification.
+ */
 function isSdkConnectionFailure(error: { name: string; message: string; data?: unknown }): boolean {
   if (error.name !== PUBKY_ERROR_NAMES.REQUEST_ERROR) return false;
   const data = error.data;
@@ -200,7 +215,7 @@ export const handleError = ({
       throw Err.network(NetworkErrorCode.CONNECTION_FAILED, error.message, {
         service: ErrorService.Homeserver,
         operation: (additionalContext.operation as string | undefined) ?? 'unknown',
-        context: { endpoint: additionalContext.url ?? 'unknown' },
+        context: { endpoint: additionalContext.url ?? 'unknown', reason: UNANSWERED_REQUEST_REASON },
       });
     }
     return handleTypedError({
