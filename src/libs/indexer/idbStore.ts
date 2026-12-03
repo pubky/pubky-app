@@ -68,8 +68,11 @@ type UnfilledRow = [cursor: Cursor, hash?: string];
 /** Rows one read request brings at most: about 10 ms of structured cloning on a laptop. */
 const READ_PAGE = 1000;
 
-/** Rows a commit puts in one turn: about 5 ms of cloning on a laptop, far below a 50 ms long task. */
-const WRITE_SLICE = 256;
+/** Rows a commit puts in one turn: about 1 ms of cloning on a laptop, under a long task on a slow phone too. */
+const WRITE_SLICE = 64;
+
+/** Small rows a request reads at most, where each row is a few hundred bytes cloned with its object overhead. */
+const KEY_PAGE = 100;
 
 /** The meta row holding the stamp of the last commit that changed a scope. */
 const STAMP_KEY = 'store.stamp';
@@ -657,8 +660,15 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
     },
     readUserHomeserver: async (user) => (await userHomeservers.get(user))?.value ?? null,
     readUserHomeservers: async (users) => {
-      const rows = await userHomeservers.bulkGet([...users]);
-      return new Map(rows.flatMap((row) => (row === undefined ? [] : [[row.user, row.value]])));
+      // A page of keys a request: every member's resolution is read at each rebuild.
+      const asked = [...users];
+      const out = new Map<string, UserHomeserver>();
+      for (let i = 0; i < asked.length; i += KEY_PAGE) {
+        for (const row of await userHomeservers.bulkGet(asked.slice(i, i + KEY_PAGE))) {
+          if (row !== undefined) out.set(row.user, row.value);
+        }
+      }
+      return out;
     },
     readHomeserverState: async (homeserver) => homeserverStateOf((await homeserverStates.get(homeserver))?.state),
     readScopeMembers: async (seed) => (await scopeMembers.get(seed))?.members ?? new Map<string, number>(),

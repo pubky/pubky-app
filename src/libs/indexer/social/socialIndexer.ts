@@ -569,6 +569,30 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     return known;
   }
 
+  /** Whether a scope has fewer entries than either cap, so it holds fewer paths and renders than it: never at one. */
+  const belowCaps = (activity: MergedRuns<SocialData>) =>
+    activity.entries.size < Math.min(crawlerOptions.windowMaxEntries, crawlerOptions.windowMaxPaths);
+
+  /**
+   * Counts a large scope's held dates ahead of the loads, a slice of paths at a time when nothing counted before it
+   * gives a start, so that `load` finds them made.
+   */
+  async function countHeldDates(activity: MergedRuns<SocialData>): Promise<void> {
+    if (belowCaps(activity) || datesHeld.has(activity)) return;
+    const delta = deltas.get(activity);
+    if (delta !== undefined && datesHeld.has(delta.from)) return;
+    const { trusted } = activity;
+    const paths = [...activity.entries].flatMap(([path, entry]) =>
+      trusted !== null && entry.cursor > trusted.tail ? [path] : [],
+    );
+    let held = heldDatesOf(domain, activityGroup, []);
+    for (let i = 0; i < paths.length; i += DERIVE_PATHS) {
+      held = patchHeldDates(domain, activityGroup, held, [], paths.slice(i, i + DERIVE_PATHS));
+      await yieldIfSpent();
+    }
+    datesHeld.set(activity, held);
+  }
+
   /** A referenced author brings only their graph, for the profile. */
   function load(
     { snapshot, startMs }: BuildInput,
@@ -584,9 +608,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const activity =
       membership === 'referenced' ? NOTHING : snapshot.served({ author, homeserver, group: activityGroup });
     const failing = (snapshot.state(homeserver)?.failure ?? null) !== null;
-    // A scope with fewer entries than either cap holds fewer paths and renders than it: no need to count them.
-    const small = activity.entries.size < Math.min(crawlerOptions.windowMaxEntries, crawlerOptions.windowMaxPaths);
-    const capped = !small && atWindowCap(heldAt(heldDates(activity), startMs), crawlerOptions);
+    const capped = !belowCaps(activity) && atWindowCap(heldAt(heldDates(activity), startMs), crawlerOptions);
     loaded.set(author, { homeserver, membership, hop, graph, activity, leaves: [], failing, capped });
   }
 
@@ -762,6 +784,10 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     await yieldToBrowser();
     const input: BuildInput = { snapshot, startMs: windowStartMs() };
     const loaded = new Map<string, Loaded>();
+    for (const [author] of hops) {
+      const homeserver = snapshot.homeserverOf(author);
+      if (homeserver !== null) await countHeldDates(snapshot.served({ author, homeserver, group: activityGroup }));
+    }
     for (const [author, hop] of hops) {
       load(input, loaded, author, 'member', hop);
       await yieldIfSpent();
