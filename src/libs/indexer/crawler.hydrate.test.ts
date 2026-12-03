@@ -15,6 +15,7 @@ import {
 } from './crawler.fixtures';
 import type { HydrateResult } from './crawler.types';
 import { FakeNetwork } from './fakeNetwork';
+import { HomeserverUnreachableError } from './indexer.errors';
 import type { Entry, Run } from './indexer.types';
 import { createMemoryStore } from './memoryStore';
 import type { IndexStore } from './store.types';
@@ -28,7 +29,7 @@ const dataless = (run: Run<Post>): Run<Post> => ({
 });
 
 /** alice's three posts, synced by one device and copied without data into another device's store. */
-async function setup() {
+async function setup(homeserverConcurrency = 1) {
   const network = new FakeNetwork().addHomeserver('hs1').addUser('alice', 'hs1');
   const paths = [1, 2, 3].map((k) => postPath(k * HOUR_MS));
   for (const path of paths) network.putJson('alice', path, { text: path });
@@ -58,7 +59,7 @@ async function setup() {
     sleep: async (ms) => {
       clock.now += ms;
     },
-    options: { homeserverConcurrency: 1 },
+    options: { homeserverConcurrency },
   });
   return { network, paths, synced, store, crawler, fetched, clock };
 }
@@ -137,6 +138,24 @@ describe('createCrawler hydrate', () => {
     expect(await store.readUnfilled()).toHaveLength(3);
     network.setDown('hs1', false);
     expect(await crawler.hydrate()).toMatchObject({ fetched: 0, remaining: 3, failedHomeservers: ['hs1'] });
+  });
+
+  it('fails a file that keeps failing while its homeserver answers the others alone, fetching the rest', async () => {
+    // Requests run side by side, so the others answer while the one fails.
+    const { network, paths, store, crawler, fetched } = await setup(3);
+    const transport = network.getPublic.bind(network);
+    network.getPublic = async (request) => {
+      if (request.path === paths[1]) throw new HomeserverUnreachableError('hs1');
+      return transport(request);
+    };
+
+    const result = await crawler.hydrate();
+
+    // The other two files are in; the failing one stays listed, asked again later, its homeserver not failed.
+    expect(result).toMatchObject({ fetched: 2, remaining: 1 });
+    expect((await store.readUnfilled()).map(({ record }) => record.path)).toEqual([paths[1]]);
+    expect(fetched.filter((path) => path !== paths[1])).toHaveLength(2);
+    expect((await store.readHomeserverState('hs1')).failure).toBeNull();
   });
 
   it('takes a file over the size cap off the list for good, failing nothing', async () => {

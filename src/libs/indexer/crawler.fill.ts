@@ -7,6 +7,7 @@ import type { Domain } from './domain.types';
 import { createHeap, type Heap } from './heap';
 import { readHeld } from './held';
 import { isHistory } from './history';
+import { HomeserverUnreachableError } from './indexer.errors';
 import type { Run } from './indexer.types';
 import { leavesFiles, scopeId, scopeOf } from './store.helpers';
 import type { IndexStore, ScopeKey, StoreBatch, UnfilledRecord } from './store.types';
@@ -381,7 +382,19 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
 
     async function fill(item: UnfilledRecord<D>): Promise<void> {
       const { scope, record } = item;
-      const body = await bodyOf(ctx, scope.homeserver, scope.author, record);
+      const startedAt = now();
+      let body: Awaited<ReturnType<typeof bodyOf>>;
+      try {
+        body = await bodyOf(ctx, scope.homeserver, scope.author, record);
+      } catch (error) {
+        // While its homeserver answers the others, a file that keeps failing costs that file: it stays listed and is
+        // asked again later, as one that answered 404. A homeserver that answers nothing fails as a whole.
+        if (!(error instanceof HomeserverUnreachableError) || !facts.answeredSince(scope.homeserver, startedAt)) {
+          throw error;
+        }
+        noteAbsent(item);
+        return;
+      }
       if (body.kind === 'absent') {
         const counts = absences.get(scope.homeserver) ?? { missing: 0, mismatched: 0 };
         if (body.mismatch) counts.mismatched += 1;
