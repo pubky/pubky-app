@@ -464,6 +464,20 @@ describe('runtimeEnvInputSchemaWithDefaults', () => {
     expect(runtimeEnvInputSchemaWithDefaults.parse({ passportUrl: '   ' }).passportUrl).toBeUndefined();
   });
 
+  it('treats a blank Nexus or CDN URL as unset in lenient mode, so local-only dev still parses', () => {
+    const blank = runtimeEnvInputSchemaWithDefaults.parse({ nexusUrl: '', cdnUrl: '   ', indexerSources: 'local' });
+    expect(blank.nexusUrl).toBe(NETWORK_RUNTIME_DEFAULTS.nexusUrl);
+    expect(blank.cdnUrl).toBe(NETWORK_RUNTIME_DEFAULTS.cdnUrl);
+    expect(blank.indexerSources).toEqual(['local']);
+  });
+
+  it('honors a provided Nexus URL and rejects a malformed one in lenient mode', () => {
+    expect(runtimeEnvInputSchemaWithDefaults.parse({ nexusUrl: 'https://nexus.example.com' }).nexusUrl).toBe(
+      'https://nexus.example.com',
+    );
+    expect(() => runtimeEnvInputSchemaWithDefaults.parse({ nexusUrl: 'not-a-url' })).toThrow();
+  });
+
   it('keeps passportApple off by default in strict and lenient mode', () => {
     expect(runtimeEnvInputSchemaWithDefaults.parse({}).passportApple).toBe(false);
     expect(runtimeEnvInputSchema.parse(VALID_ENV_INPUT).passportApple).toBe(false);
