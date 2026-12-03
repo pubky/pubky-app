@@ -1,6 +1,5 @@
 'use client';
 
-import { useMemo } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocale, useTranslations } from 'next-intl';
 import type { FieldValues, Resolver } from 'react-hook-form';
@@ -29,14 +28,13 @@ export function useLocalizedFormResolver<Input extends FieldValues, Output>(
 ): Resolver<Input, unknown, Output> {
   const locale = useLocale();
   const t = useTranslations('Validation');
-  return useMemo(() => {
-    if (!Object.hasOwn(localeErrors, locale)) return zodResolver(schema);
-    const dictionary = localeErrors[locale as keyof typeof localeErrors];
-    const resolve = zodResolver(schema, { error: dictionary.localeError });
-    return async (values, context, options) => {
-      const result = await resolve(values, context, options);
-      localizeFieldErrors(result.errors, t);
-      return result;
-    };
-  }, [locale, schema, t]);
+
+  if (!Object.hasOwn(localeErrors, locale)) return zodResolver(schema);
+  const dictionary = localeErrors[locale as keyof typeof localeErrors];
+  const resolve = zodResolver(schema, { error: dictionary.localeError });
+  return async (values, context, options) => {
+    const result = await resolve(values, context, options);
+    localizeFieldErrors(result.errors, t);
+    return result;
+  };
 }

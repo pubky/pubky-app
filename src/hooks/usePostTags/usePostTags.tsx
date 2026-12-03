@@ -123,7 +123,7 @@ export function usePostTags(postId: string | null | undefined, options: UsePostT
 
   const primaryTags = record?.tags ?? EMPTY_TAGS;
   const mergeTags = secondaryPostId ? (mergeRecord?.tags ?? EMPTY_TAGS) : EMPTY_TAGS;
-  const localTags = useMemo(() => mergePostTagLists(primaryTags, mergeTags), [primaryTags, mergeTags]);
+  const localTags = mergePostTagLists(primaryTags, mergeTags);
   const primaryHasMore =
     !!record && !record.cache?.exhausted && !!postCounts && primaryTags.length < postCounts.unique_tags;
   const mergeHasMore =

@@ -2,8 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LANGUAGE_COOKIE } from '@/i18n/locales';
-import portuguese from '../../../../../messages/pt-PT.json';
-import { LanguageSelector } from './LanguageSelector';
+import portuguese from '../../../../messages/pt-PT.json';
+import { LanguagePicker } from './LanguagePicker';
 
 vi.unmock('next-intl');
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -20,7 +20,7 @@ describe('Language selector in Settings', () => {
     vi.stubGlobal('BroadcastChannel', undefined);
     render(
       <NextIntlClientProvider locale="pt-PT" messages={portuguese} timeZone="UTC">
-        <LanguageSelector />
+        <LanguagePicker />
       </NextIntlClientProvider>,
     );
     const trigger = screen.getByRole('combobox', { name: 'Selecionar idioma' });
