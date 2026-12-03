@@ -60,6 +60,8 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
   const facts = summaryFacts(state, status, nowMs, homeservers);
   const busy = syncing || isSyncReading(state, status);
   const retryable = missing.length > 0 && !status.held;
+  // The reason already says why the account's own data is missing.
+  const others = missing.filter(({ user }) => user !== status.seed);
   return (
     <div className="flex w-full flex-col gap-4" data-testid="network-summary" data-state={state}>
       <div className="flex flex-col gap-1.5">
@@ -73,9 +75,9 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
         <p className="text-sm leading-5 text-secondary-foreground" data-testid="network-summary-reason">
           {stateReason(state, status, online)}
         </p>
-        {missing.length > 0 && (
+        {others.length > 0 && (
           <p className="text-sm leading-5 text-secondary-foreground" data-testid="network-summary-missing">
-            {`Could not read ${missingNames(missing, (user) => names.get(user) ?? null)}.`}
+            {`Could not read ${missingNames(others, (user) => names.get(user) ?? null)}.`}
           </p>
         )}
         {reader !== null && (

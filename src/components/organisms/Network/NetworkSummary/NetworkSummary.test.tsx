@@ -243,6 +243,30 @@ describe('NetworkSummary', () => {
     expect(screen.getByTestId('network-summary-actions')).toHaveClass('grid-cols-3');
   });
 
+  it('says the account’s own homeserver holds none of its data, naming both, and lists only the others', () => {
+    const own: MissingUser = {
+      user: 'viewer-pubky',
+      reason: 'notOnHomeserver',
+      homeserver: 'oqhyge5tk4n9wh99mf8j6d7kk7r9q14ahsnaahee45bd9dgbhuoo',
+      previous: '8um71us3fyw6h8wbcxb5ar3rwusy1a6u49956ikzojg3gcwd1dty',
+      error: null,
+      triedAt: NOW,
+    };
+    fake.missing = [own];
+    summaryOf({ missingUsers: 1, seedMissing: own });
+
+    expect(screen.getByTestId('network-summary')).toHaveAttribute('data-state', 'partial');
+    expect(screen.getByTestId('network-summary-sentence')).toHaveTextContent(
+      'Partial, your homeserver holds none of your data',
+    );
+    const reason = screen.getByTestId('network-summary-reason');
+    expect(reason).toHaveTextContent(/^Your pubky now points to the homeserver \S+, which holds none of your data\./);
+    expect(reason).toHaveTextContent(/What shows is what your previous homeserver \S+ served\./);
+    expect(reason).toHaveTextContent('What you post now goes there, and it does not know this sign-in.');
+    expect(screen.queryByText(/This device holds everything/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('network-summary-missing')).not.toBeInTheDocument();
+  });
+
   it('tries the people it could not read again, named apart from a whole sync', async () => {
     fake.missing = [{ user: 'bob' } as MissingUser];
     summaryOf({ missingUsers: 1, unresolvedUsers: ['bob'] });
