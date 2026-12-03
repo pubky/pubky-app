@@ -1,13 +1,13 @@
 import {
   type AuthorPart,
   compareNewest,
+  compareTags,
   compareText,
   type EdgeKind,
   forEachEdge,
   NONE,
   targetKey,
 } from './social.author';
-import type { TagData } from './social.types';
 import type { SocialPost } from './social.view';
 
 /** Lists of posts by the key of what they point at, newest first. */
@@ -125,9 +125,63 @@ function sortedIndex(list: readonly string[], item: string): number {
   return low;
 }
 
+/** What is in `a` and not `b` and the other way, of two lists sorted by `compare`; an item is one object or none. */
+export function diffSorted<T>(
+  a: readonly T[],
+  b: readonly T[],
+  compare: (x: T, y: T) => number,
+): { gone: T[]; came: T[] } {
+  const gone: T[] = [];
+  const came: T[] = [];
+  if (a === b) return { gone, came };
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i += 1;
+      j += 1;
+      continue;
+    }
+    const order = compare(a[i], b[j]);
+    if (order <= 0) gone.push(a[i++]);
+    if (order >= 0) came.push(b[j++]);
+  }
+  while (i < a.length) gone.push(a[i++]);
+  while (j < b.length) came.push(b[j++]);
+  return { gone, came };
+}
+
+/** The target key and label pairs whose tags the author has or lacks after the change and not before. */
+function taggings(before: AuthorPart | undefined, after: AuthorPart | undefined) {
+  const was = before?.index.tagCounts ?? NO_COUNTS;
+  const now = after?.index.tagCounts ?? NO_COUNTS;
+  const gone: string[] = [];
+  const came: string[] = [];
+  if (was === now) return { gone, came };
+  for (const key of was.keys()) if (!now.has(key)) gone.push(key);
+  for (const key of now.keys()) if (!was.has(key)) came.push(key);
+  return { gone, came };
+}
+
+const NO_COUNTS: ReadonlyMap<string, number> = new Map();
+
+/** The users whose counts a change of the part can move: the author, whom they follow or tag that changed. */
+export function usersTouched(before: AuthorPart | undefined, after: AuthorPart | undefined): Set<string> {
+  const users = new Set<string>();
+  const part = before ?? after;
+  if (part !== undefined) users.add(part.records.author);
+  const member = (p: AuthorPart | undefined) => (isMember(p) ? p : undefined);
+  const follows = diffSorted(member(before)?.following ?? NONE, member(after)?.following ?? NONE, compareText);
+  for (const user of [...follows.gone, ...follows.came]) users.add(user);
+  const tagged = diffSorted(member(before)?.tags ?? NONE, member(after)?.tags ?? NONE, compareTags);
+  for (const { data } of [...tagged.gone, ...tagged.came])
+    if (data.target.kind === 'user') users.add(data.target.author);
+  return users;
+}
+
 /**
- * The reverse edges after the changes: each changed author's old contributions are taken out and the new ones put
- * in, every other author's left as they are. Gives what `combine` gives over the parts after the changes.
+ * The reverse edges after the changes: what each changed author's part changed, follows, tags and posts, is taken out
+ * or put in, every other author's left as they are. Gives what `combine` gives over the parts after the changes.
  */
 export function patchCombined(previous: Combined, changes: readonly AuthorChange[]): Combined {
   const followers = copyOnWrite(previous.followers, (list): string[] => [...list]);
@@ -136,65 +190,67 @@ export function patchCombined(previous: Combined, changes: readonly AuthorChange
     (byLabel) => new Map([...byLabel].map(([label, taggers]): [string, Set<string>] => [label, new Set(taggers)])),
   );
   const edges = edgeMaps((kind) => new Map(previous.edges[kind]));
-
-  const removeTagger = ({ target, label }: TagData, author: string) => {
-    const key = targetKey(target);
-    const byLabel = key === null ? undefined : tagsOn.writable(key);
-    const taggers = byLabel?.get(label);
-    if (key === null || byLabel === undefined || taggers === undefined) return;
-    taggers.delete(author);
-    if (taggers.size === 0) byLabel.delete(label);
-    if (byLabel.size === 0) tagsOn.delete(key);
-  };
-  const addTagger = ({ target, label }: TagData, author: string) => {
-    const key = targetKey(target);
-    if (key === null) return;
-    let byLabel = tagsOn.writable(key);
-    if (byLabel === undefined) {
-      byLabel = new Map<string, Set<string>>();
-      tagsOn.set(key, byLabel);
-    }
-    const taggers = byLabel.get(label);
-    if (taggers === undefined) byLabel.set(label, new Set([author]));
-    else taggers.add(author);
+  const splitKey = (pair: string) => {
+    const at = pair.indexOf('\u0000');
+    return { key: pair.slice(0, at), label: pair.slice(at + 1) };
   };
 
   for (const { before, after } of changes) {
     const part = before ?? after;
     if (part === undefined) continue;
     const { author } = part.records;
+    const was = isMember(before) ? before : undefined;
+    const now = isMember(after) ? after : undefined;
+    const follows = diffSorted(was?.following ?? NONE, now?.following ?? NONE, compareText);
+    for (const followee of follows.gone) {
+      const list = followers.writable(followee);
+      const at = list === undefined ? -1 : list.indexOf(author);
+      if (list === undefined || at === -1) continue;
+      list.splice(at, 1);
+      if (list.length === 0) followers.delete(followee);
+    }
+    for (const followee of follows.came) {
+      const list = followers.writable(followee);
+      if (list === undefined) followers.set(followee, [author]);
+      else list.splice(sortedIndex(list, author), 0, author);
+    }
+    const tags = taggings(was, now);
+    for (const pair of tags.gone) {
+      const { key, label } = splitKey(pair);
+      const byLabel = tagsOn.writable(key);
+      const taggers = byLabel?.get(label);
+      if (byLabel === undefined || taggers === undefined) continue;
+      taggers.delete(author);
+      if (taggers.size === 0) byLabel.delete(label);
+      if (byLabel.size === 0) tagsOn.delete(key);
+    }
+    for (const pair of tags.came) {
+      const { key, label } = splitKey(pair);
+      let byLabel = tagsOn.writable(key);
+      if (byLabel === undefined) {
+        byLabel = new Map<string, Set<string>>();
+        tagsOn.set(key, byLabel);
+      }
+      const taggers = byLabel.get(label);
+      if (taggers === undefined) byLabel.set(label, new Set([author]));
+      else taggers.add(author);
+    }
+    const posts = diffSorted(was?.posts ?? NONE, now?.posts ?? NONE, compareNewest);
+    const gone = new Set(posts.gone);
     const touched = edgeMaps(() => new Set<string>());
     const added = edgeMaps(() => new Map<string, SocialPost[]>());
-    if (isMember(before)) {
-      for (const followee of before.following) {
-        const list = followers.writable(followee);
-        const at = list === undefined ? -1 : list.indexOf(author);
-        if (list === undefined || at === -1) continue;
-        list.splice(at, 1);
-        if (list.length === 0) followers.delete(followee);
-      }
-      for (const { data } of before.tags) removeTagger(data, author);
-      for (const post of before.posts) forEachEdge(post, (kind, key) => touched[kind].add(key));
-    }
-    if (isMember(after)) {
-      for (const followee of after.following) {
-        const list = followers.writable(followee);
-        if (list === undefined) followers.set(followee, [author]);
-        else list.splice(sortedIndex(list, author), 0, author);
-      }
-      for (const { data } of after.tags) addTagger(data, author);
-      // The stream is newest first, so each key's list of added posts is too.
-      for (const post of after.posts) {
-        forEachEdge(post, (kind, key) => {
-          touched[kind].add(key);
-          push(added[kind], key, post);
-        });
-      }
+    for (const post of posts.gone) forEachEdge(post, (kind, key) => touched[kind].add(key));
+    // The came posts are newest first, so each key's list of added posts is too.
+    for (const post of posts.came) {
+      forEachEdge(post, (kind, key) => {
+        touched[kind].add(key);
+        push(added[kind], key, post);
+      });
     }
     for (const kind of EDGE_KINDS) {
       const lists = edges[kind];
       for (const key of touched[kind]) {
-        const kept = (lists.get(key) ?? NONE).filter((post) => post.author !== author);
+        const kept = (lists.get(key) ?? NONE).filter((post) => !gone.has(post));
         const list = merge(kept, added[kind].get(key) ?? NONE);
         if (list.length === 0) lists.delete(key);
         else lists.set(key, list);

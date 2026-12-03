@@ -1,17 +1,16 @@
 import type { Activity } from '../activity';
-import { timerSchedule, yieldToBrowser } from '../concurrency';
+import { timerSchedule, yieldIfSpent, yieldToBrowser } from '../concurrency';
 import type { HomeserverFacts, MissingUser } from '../crawler.facts';
 import { DEFAULT_CRAWLER_OPTIONS, type LeafRequest } from '../crawler.types';
-import { atWindowCap, heldAt, type HeldDates, heldDatesOf } from '../crawler.window';
-import { CURSOR_ZERO } from '../cursor';
+import { atWindowCap, heldAt, type HeldDates, heldDatesOf, patchHeldDates } from '../crawler.window';
 import { heldOnOf, readHeld } from '../held';
 import { windowStartOf } from '../history';
 import { createIndexerRuntime, statusJson, USER_VISIT } from '../indexer';
 import { IndexerNotStartedError } from '../indexer.errors';
-import type { Cursor, Entry, MergedRuns, RecordEntry } from '../indexer.types';
+import type { MergedRuns } from '../indexer.types';
 import type { ViewedStatus } from '../indexState';
 import { coalesced } from '../notify';
-import { readScopesOf } from '../readScopes';
+import { followWrites, readScopesOf } from '../readScopes';
 import type { LogEntry } from '../runtime.log';
 import type { Coordination, RuntimeDiagnostics, RuntimeOptions, RuntimeStatus, Schedule } from '../runtime.types';
 import { scopeId } from '../store.helpers';
@@ -20,6 +19,7 @@ import {
   type HomeserverState,
   type IndexStore,
   type ScopeKey,
+  type ScopeWrite,
   type Visit,
 } from '../store.types';
 import type { TimeSample } from '../timeTable';
@@ -27,9 +27,12 @@ import type { IndexerTransport } from '../transport.types';
 import { createNexusRouter, type NexusRequest, type NexusResponse, type NexusRouter } from './nexusRouter';
 import { createSocialQueries } from './queries/socialQueries';
 import { userCountsJson } from './queries/wire';
+import type { AuthorPart } from './social.author';
+import { usersTouched } from './social.combine';
 import { createSocialDomain, SOCIAL_ACTIVITY, type SocialDomain } from './social.domain';
+import { authorRecords, type Loaded, type RecordsBefore } from './social.records';
 import { type SocialStats, socialStats, type SocialStatsSummary, summaryOf } from './social.stats';
-import type { AuthorRecords, GroupHistory, Membership, SocialData, SocialTree } from './social.types';
+import type { AuthorRecords, Membership, SocialData, SocialTree } from './social.types';
 import { findViewMismatch, ViewMismatchError } from './social.verify';
 import {
   buildSocialState,
@@ -212,9 +215,6 @@ export interface SocialIndexer {
   diagnostics(): Promise<SocialDiagnostics>;
 }
 
-/** Main thread time a rebuild spends deriving authors before it lets other tasks run. */
-const DERIVE_SLICE_MS = 10;
-
 const V1_DOMAIN = createSocialDomain();
 
 /** The leaf scope holding a user's profile alone, with social v1 alone. */
@@ -236,16 +236,6 @@ const NOTHING: MergedRuns<SocialData> = { entries: new Map(), live: new Map(), c
 
 const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
 
-const historyOf = ({ trusted }: MergedRuns<SocialData>, held: boolean): GroupHistory => ({
-  complete: trusted !== null && trusted.tail === CURSOR_ZERO,
-  tail: trusted === null ? null : trusted.tail,
-  held,
-});
-
-/** Whether the entry lies in the scope's trusted range, where no later event can hide in a gap. */
-const isTrusted = ({ trusted }: MergedRuns<SocialData>, { cursor }: Entry<SocialData>): boolean =>
-  trusted !== null && cursor > trusted.tail && cursor <= trusted.head;
-
 /**
  * Whether two reads of a scope serve the same: the same trusted tail and the same entries, each at the same cursor and
  * with or without its data. Data at a cursor is that event's file, so it never differs once there.
@@ -266,43 +256,6 @@ function sameServed(a: MergedRuns<SocialData>, b: MergedRuns<SocialData>): boole
   return true;
 }
 
-/** The posts whose every version's newest entry over these scopes of one author is a trusted tombstone. */
-function deletedPosts(tree: SocialTree, author: string, scopes: readonly MergedRuns<SocialData>[]): Set<string> {
-  const newest = new Map<string, { cursor: Cursor; proof: boolean }>();
-  for (const scope of scopes) {
-    for (const [path, entry] of scope.entries) {
-      const proof = entry.kind === 'tombstone' && isTrusted(scope, entry);
-      const known = newest.get(path);
-      // One event seen by two scopes proves what the more trusted one says.
-      if (known !== undefined && known.cursor === entry.cursor) known.proof = known.proof || proof;
-      else if (known === undefined || entry.cursor > known.cursor) newest.set(path, { cursor: entry.cursor, proof });
-    }
-  }
-  const verdicts = new Map<string, boolean>();
-  for (const [path, { proof }] of newest) {
-    if (!path.startsWith(tree.postsPrefix)) continue;
-    const key = tree.keyOf(author, path);
-    if (key === null || key.kind !== 'post') continue;
-    verdicts.set(key.postId, (verdicts.get(key.postId) ?? true) && proof);
-  }
-  return new Set([...verdicts].flatMap(([postId, deleted]) => (deleted ? [postId] : [])));
-}
-
-/** What the store holds for one author of the view. */
-interface Loaded {
-  homeserver: string;
-  membership: Membership;
-  hop: number | null;
-  graph: MergedRuns<SocialData>;
-  activity: MergedRuns<SocialData>;
-  /** The leaf scopes of the author's visited posts and files. */
-  leaves: MergedRuns<SocialData>[];
-  /** Whether their homeserver failed the last read of it. */
-  failing: boolean;
-  /** Whether their activity window is at a cap. */
-  capped: boolean;
-}
-
 /** What an author's records are made of: the same inputs make the same records. */
 const inputsOf = ({
   homeserver,
@@ -317,88 +270,6 @@ const inputsOf = ({
 
 const sameInputs = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length === b.length && a.every((input, i) => input === b[i]);
-
-/** The records the tree owns, the same map when it is the only tree read. */
-function ownRecords(
-  domain: SocialDomain,
-  tree: SocialTree,
-  records: ReadonlyMap<string, RecordEntry<SocialData>>,
-): ReadonlyMap<string, RecordEntry<SocialData>> {
-  return domain.trees.length === 1 ? records : new Map([...records].filter(([path]) => tree.owns(path)));
-}
-
-function authorRecords(domain: SocialDomain, author: string, loaded: Loaded): AuthorRecords {
-  const { homeserver, membership, hop, graph, activity, leaves, failing, capped } = loaded;
-  const tree = domain.treeOf([graph.entries, activity.entries, ...leaves.map(({ entries }) => entries)]);
-  const loose = new Map<string, RecordEntry<SocialData>>();
-  for (const leaf of leaves) {
-    for (const [path, record] of leaf.live) {
-      const stored = activity.entries.get(path);
-      if (stored === undefined || record.cursor > stored.cursor) loose.set(path, record);
-    }
-  }
-  const profile = graph.entries.get(tree.profilePath);
-  const records: AuthorRecords = {
-    author,
-    homeserver,
-    membership,
-    hop,
-    graph: ownRecords(domain, tree, graph.live),
-    activity: ownRecords(domain, tree, activity.live),
-    loose: ownRecords(domain, tree, loose),
-    deleted: {
-      posts: deletedPosts(tree, author, [activity, ...leaves]),
-      profile: profile !== undefined && profile.kind === 'tombstone' && isTrusted(graph, profile),
-    },
-    history: { graph: historyOf(graph, failing), activity: historyOf(activity, failing || capped) },
-  };
-  if (domain.trees.length > 1) {
-    records.tree = tree;
-    const since = followedSince(domain, tree, graph.live);
-    if (since.size > 0) records.followedSince = since;
-    const samples = olderSamples(domain, tree, activity.live);
-    if (samples.length > 0) records.olderSamples = samples;
-  }
-  return records;
-}
-
-function olderSamples(
-  domain: SocialDomain,
-  tree: SocialTree,
-  activity: ReadonlyMap<string, RecordEntry<SocialData>>,
-): TimeSample[] {
-  const samples: TimeSample[] = [];
-  for (const [path, record] of activity) {
-    if (tree.owns(path)) continue;
-    const micros = domain.timeOfPath(path);
-    if (micros !== null) samples.push({ cursor: record.cursor, ms: Math.floor(Number(micros) / 1000) });
-  }
-  return samples;
-}
-
-/** The earliest write of each follow of `tree` that another tree of the author holds as well, when it is earlier. */
-function followedSince(
-  domain: SocialDomain,
-  tree: SocialTree,
-  graph: ReadonlyMap<string, RecordEntry<SocialData>>,
-): Map<string, Cursor> {
-  const own = new Map<string, Cursor>();
-  const older = new Map<string, Cursor>();
-  for (const [path, record] of graph) {
-    const owner = domain.trees.find((other) => other.owns(path));
-    const followee = owner?.followeeOf(path) ?? null;
-    if (followee === null) continue;
-    const at = owner === tree ? own : older;
-    const known = at.get(followee);
-    if (known === undefined || record.cursor < known) at.set(followee, record.cursor);
-  }
-  const since = new Map<string, Cursor>();
-  for (const [followee, cursor] of older) {
-    const current = own.get(followee);
-    if (current !== undefined && cursor < current) since.set(followee, cursor);
-  }
-  return since;
-}
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -419,24 +290,25 @@ function kindsOf(
   return KIND_ORDER.filter((kind) => kinds.has(kind));
 }
 
-/** The users whose counts these authors' records can change, as `userCounts` answers them, that differ now. */
-async function countsChangedOf(before: SocialView, after: SocialView, authors: ReadonlySet<string>): Promise<string[]> {
+/**
+ * The users whose counts these authors' records can change, as `userCounts` answers them, that differ now: the authors,
+ * and whom what they follow or tag that changed names.
+ */
+async function countsChangedOf(
+  before: SocialState,
+  after: SocialState,
+  authors: ReadonlySet<string>,
+): Promise<string[]> {
   const candidates = new Set<string>();
   for (const author of authors) {
+    for (const user of usersTouched(before.parts.get(author), after.parts.get(author))) candidates.add(user);
     candidates.add(author);
-    for (const view of [before, after]) {
-      for (const user of view.following(author)) candidates.add(user);
-      for (const { target } of view.tagsBy(author)) if (target.kind === 'user') candidates.add(target.author);
-    }
   }
   const countsOf = (view: SocialView, user: string) => JSON.stringify(userCountsJson(view, user));
   const changed: string[] = [];
-  let sliceStart = performance.now();
   for (const user of candidates) {
-    if (countsOf(before, user) !== countsOf(after, user)) changed.push(user);
-    if (performance.now() - sliceStart < DERIVE_SLICE_MS) continue;
-    await yieldToBrowser();
-    sliceStart = performance.now();
+    if (countsOf(before.view, user) !== countsOf(after.view, user)) changed.push(user);
+    await yieldIfSpent();
   }
   return changed;
 }
@@ -476,7 +348,9 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
    * Each author's records with what they were made of. Reused while the inputs are the same objects, which lets the
    * view update only the authors whose records changed.
    */
-  const built = new Map<string, { inputs: readonly unknown[]; records: AuthorRecords }>();
+  const built = new Map<string, { inputs: readonly unknown[]; loaded: Loaded; records: AuthorRecords }>();
+  /** Per records made from those before, the part of those and the activity paths that changed since. */
+  const partsBefore = new WeakMap<AuthorRecords, { part: AuthorPart; activity: ReadonlySet<string> }>();
   /** A failed verification is a bug: it is never cleared. */
   let mismatch: ViewMismatchError | null = null;
   let currentMemberships = new Map<string, Membership>();
@@ -495,6 +369,26 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
    * entries or the data of one, stamps it higher, so a scope whose stamp is the same holds the same.
    */
   const cache = new Map<string, { merged: MergedRuns<SocialData>; stamp: number }>();
+  /** By scope id, the writes heard of since the scope was read into the cache (`ScopeWrite`). */
+  const heard = new Map<string, ScopeWrite[]>();
+  /** Per merged scope the cache made from another by its writes, that one and the paths that changed. */
+  const deltas = new WeakMap<MergedRuns<SocialData>, { from: MergedRuns<SocialData>; changed: ReadonlySet<string> }>();
+
+  /**
+   * The paths the heard writes of the scope wrote from stamp `from` on, one after another as far as they go, and the
+   * stamp they reach; `null` when they do not reach `at` or later, as when a commit was not heard of.
+   */
+  function writesSince(id: string, from: number, at: number): { paths: Set<string>; to: number } | null {
+    const writes = heard.get(id) ?? [];
+    const paths = new Set<string>();
+    let to = from;
+    for (let next = writes.find((write) => write.from === to); next !== undefined;) {
+      for (const path of next.paths) paths.add(path);
+      to = next.to;
+      next = writes.find((write) => write.from === to);
+    }
+    return to >= at && to > from ? { paths, to } : null;
+  }
   let pendingAuthors = new Set<string>();
   /** Whether posts or tags changed since the last rebuild. */
   let pendingActivity = false;
@@ -581,18 +475,41 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const stale = [...asked].filter(
       ([id]) => exported.stamps.has(id) && cache.get(id)?.stamp !== exported.stamps.get(id),
     );
+    // A scope whose every write since the cached read was heard is read by those writes' paths; any other whole.
+    const whole: Array<[string, ScopeKey]> = [];
+    await Promise.all(
+      stale.map(async ([id, scope]) => {
+        const known = cache.get(id);
+        const chain = writesSince(id, known?.stamp ?? 0, exported.stamps.get(id) ?? 0);
+        const read = chain === null ? null : await store.readPaths(scope, [...chain.paths]);
+        if (chain === null || read === null || read.stamp !== chain.to) {
+          whole.push([id, scope]);
+          return;
+        }
+        const { merged, changed } = followWrites(known?.merged ?? NOTHING, read);
+        if (known !== undefined && merged !== known.merged) deltas.set(merged, { from: known.merged, changed });
+        cache.set(id, { merged, stamp: read.stamp });
+      }),
+    );
     const read = await readScopesOf(
       store,
-      stale.map(([, scope]) => scope),
+      whole.map(([, scope]) => scope),
     );
-    stale.forEach(([id], i) => {
+    whole.forEach(([id], i) => {
       const known = cache.get(id)?.merged;
       // A sync moves every scope's head; one that read nothing new keeps its object, and so the author's records.
       const merged = known !== undefined && sameServed(known, read[i]) ? known : read[i];
       cache.set(id, { merged, stamp: exported.stamps.get(id) ?? 0 });
     });
-    // What no build asks for any more, or the store no longer holds, leaves the cache.
+    // What no build asks for any more, or the store no longer holds, leaves the cache, and so do the writes heard of it.
     for (const id of cache.keys()) if (!exported.stamps.has(id)) cache.delete(id);
+    for (const [id, writes] of heard) {
+      // A scope asked for and not stored yet keeps the writes that make it.
+      const stamp = cache.get(id)?.stamp ?? (asked.has(id) ? 0 : undefined);
+      const later = stamp === undefined ? [] : writes.filter(({ to }) => to > stamp);
+      if (later.length === 0) heard.delete(id);
+      else heard.set(id, later);
+    }
     return {
       homeserverOf: resolvedOf,
       served: (scope: ScopeKey): MergedRuns<SocialData> => cache.get(scopeId(scope))?.merged ?? NOTHING,
@@ -612,17 +529,30 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   const datesHeld = new WeakMap<MergedRuns<SocialData>, HeldDates>();
   function heldDates(activity: MergedRuns<SocialData>): HeldDates {
     let known = datesHeld.get(activity);
-    if (known === undefined) {
-      const { trusted } = activity;
+    if (known !== undefined) return known;
+    const inTop = (scope: MergedRuns<SocialData>, path: string) => {
+      const entry = scope.entries.get(path);
+      return entry !== undefined && scope.trusted !== null && entry.cursor > scope.trusted.tail;
+    };
+    const delta = deltas.get(activity);
+    const before = delta === undefined ? undefined : datesHeld.get(delta.from);
+    if (delta !== undefined && before !== undefined) {
+      const changed = [...delta.changed];
+      known = patchHeldDates(
+        domain,
+        activityGroup,
+        before,
+        changed.filter((path) => inTop(delta.from, path)),
+        changed.filter((path) => inTop(activity, path)),
+      );
+    } else {
       known = heldDatesOf(
         domain,
         activityGroup,
-        [...activity.entries.values()].flatMap(({ cursor, path }) =>
-          trusted !== null && cursor > trusted.tail ? [path] : [],
-        ),
+        [...activity.entries.keys()].filter((path) => inTop(activity, path)),
       );
-      datesHeld.set(activity, known);
     }
+    datesHeld.set(activity, known);
     return known;
   }
 
@@ -734,9 +664,24 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const inputs = inputsOf(loaded);
     const known = built.get(author);
     if (known !== undefined && sameInputs(known.inputs, inputs)) return known.records;
-    const records = authorRecords(domain, author, loaded);
-    built.set(author, { inputs, records });
-    return records;
+    // Made from the records before by the activity paths that changed, when those are known.
+    const delta = deltas.get(loaded.activity);
+    const activity =
+      known === undefined
+        ? null
+        : known.loaded.activity === loaded.activity
+          ? new Set<string>()
+          : delta?.from === known.loaded.activity
+            ? delta.changed
+            : null;
+    const before: RecordsBefore | undefined =
+      known === undefined || activity === null ? undefined : { loaded: known.loaded, records: known.records, activity };
+    const made = authorRecords(domain, author, loaded, before);
+    if (known !== undefined && made.activity !== null) {
+      partsBefore.set(made.records, { part: partOf(known.records), activity: made.activity });
+    }
+    built.set(author, { inputs, loaded, records: made.records });
+    return made.records;
   }
 
   /** The view of the records, updated from the current state for the authors whose records changed. */
@@ -784,14 +729,12 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     addProfiles(input, loaded, profiles);
     for (const author of built.keys()) if (!loaded.has(author)) built.delete(author);
     const records: AuthorRecords[] = [];
-    let sliceStart = performance.now();
     for (const [author, entry] of loaded) {
-      // Derived now, so the state built after has only the combining left; a slice per task keeps each task short.
-      records.push(recordsOf(author, entry));
-      partOf(records[records.length - 1]);
-      if (performance.now() - sliceStart < DERIVE_SLICE_MS) continue;
-      await yieldToBrowser();
-      sliceStart = performance.now();
+      // Derived now, so the state built after has only the combining left, in slices.
+      const made = recordsOf(author, entry);
+      records.push(made);
+      partOf(made, partsBefore.get(made));
+      await yieldIfSpent();
     }
     const clocks = new Map<string, readonly TimeSample[]>();
     for (const { homeserver } of loaded.values()) {
@@ -834,7 +777,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
           membersChanged = membersChanged || membership === 'member';
         }
         const kinds = kindsOf(current, view, changed, activity || membersChanged, membersChanged);
-        const previous = current;
+        const previous = state;
         state = next;
         current = view;
         currentMemberships = memberships;
@@ -851,7 +794,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
         } else if (recovered) emitStatus();
         if (afterFirst) markSynced();
         if (changed.size > 0) {
-          const counts = await countsChangedOf(previous, view, changed);
+          const counts = await countsChangedOf(previous, next, changed);
           const change: SocialChange = { authors: [...changed], membersChanged, kinds, counts };
           for (const listener of listeners) listener(change);
         }
@@ -889,6 +832,12 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
 
   runtime.onChange((change) => {
     pendingForgotten.push(...(change.forgotten ?? []));
+    for (const write of change.written ?? []) {
+      const id = scopeId(write.scope);
+      const writes = heard.get(id);
+      if (writes === undefined) heard.set(id, [write]);
+      else writes.push(write);
+    }
     for (const scope of change.scopes) {
       if (scope.group !== graphGroup && scope.group !== profileGroup) pendingActivity = true;
     }

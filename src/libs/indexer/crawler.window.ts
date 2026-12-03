@@ -44,18 +44,54 @@ export interface HeldDates {
 }
 
 export function heldDatesOf<D>(domain: Domain<D>, group: string, paths: Iterable<string>): HeldDates {
+  return patchHeldDates(domain, group, { paths: 0, undated: 0, dated: [] }, [], paths);
+}
+
+/** What `held` holds less the paths `gone` and with the paths `came`, as `heldDatesOf` counts them. */
+export function patchHeldDates<D>(
+  domain: Domain<D>,
+  group: string,
+  held: HeldDates,
+  gone: Iterable<string>,
+  came: Iterable<string>,
+): HeldDates {
   const windowed = domain.groups.some(({ id, history }) => id === group && history === 'window');
-  let count = 0;
-  let undated = 0;
-  const dated: number[] = [];
-  for (const path of paths) {
-    count += 1;
-    if (domain.needsBody(path) !== 'render') continue;
-    const micros = windowed ? domain.timeOfPath(path) : null;
-    if (micros === null) undated += 1;
-    else dated.push(Number(micros / MICROS_PER_MS));
+  let count = held.paths;
+  let undated = held.undated;
+  const out: number[] = [];
+  const left: number[] = [];
+  const each = (paths: Iterable<string>, by: number, dates: number[]) => {
+    for (const path of paths) {
+      count += by;
+      if (domain.needsBody(path) !== 'render') continue;
+      const micros = windowed ? domain.timeOfPath(path) : null;
+      if (micros === null) undated += by;
+      else dates.push(Number(micros / MICROS_PER_MS));
+    }
+  };
+  each(gone, -1, out);
+  each(came, 1, left);
+  if (out.length === 0 && left.length === 0) return { paths: count, undated, dated: held.dated };
+  const dated = [...held.dated];
+  for (const ms of out.sort((a, b) => a - b)) {
+    const at = firstAtOrAfter(dated, ms);
+    if (dated[at] === ms) dated.splice(at, 1);
   }
-  return { paths: count, undated, dated: dated.sort((a, b) => a - b) };
+  const sorted = left.length * 8 > dated.length ? [...dated, ...left].sort((a, b) => a - b) : dated;
+  if (sorted === dated) for (const ms of left) dated.splice(firstAtOrAfter(dated, ms), 0, ms);
+  return { paths: count, undated, dated: sorted };
+}
+
+/** The index of the first date at or after `ms` in the sorted dates. */
+function firstAtOrAfter(dated: readonly number[], ms: number): number {
+  let low = 0;
+  let high = dated.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (dated[middle] < ms) low = middle + 1;
+    else high = middle;
+  }
+  return low;
 }
 
 /** What a window starting at `startMs` holds of them: history renders nothing of it (`isHistory`). */

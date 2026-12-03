@@ -201,7 +201,7 @@ function stateOf(
     // The stored clock holds the writes the crawl read and did not keep, such as those below the window.
     const samples: TimeSample[] = [...(clocks.get(homeserver) ?? [])];
     for (const part of parts.values()) {
-      if (part.records.homeserver === homeserver) for (const sample of part.samples) samples.push(sample);
+      if (part.records.homeserver === homeserver) for (const sample of part.samples.values()) samples.push(sample);
     }
     const table = buildTimeTable(samples, nowMs);
     const until = samples.reduce(
@@ -340,10 +340,10 @@ const derived = new WeakMap<AuthorRecords, AuthorPart>();
  * The author's part, derived once per records object: a caller may derive the parts of many authors ahead, a slice at
  * a time, and the state built from them after reuses them.
  */
-export function partOf(records: AuthorRecords): AuthorPart {
+export function partOf(records: AuthorRecords, before?: { part: AuthorPart; activity: Iterable<string> }): AuthorPart {
   const known = derived.get(records);
   if (known !== undefined) return known;
-  const part = authorPartOf(records);
+  const part = authorPartOf(records, before);
   derived.set(records, part);
   return part;
 }
@@ -394,8 +394,12 @@ const sameSamples = (a: AuthorPart | undefined, b: AuthorPart | undefined): bool
   a !== undefined &&
   b !== undefined &&
   a.records.homeserver === b.records.homeserver &&
-  a.samples.length === b.samples.length &&
-  a.samples.every(({ cursor, ms }, i) => cursor === b.samples[i].cursor && ms === b.samples[i].ms);
+  (a.samples === b.samples ||
+    (a.samples.size === b.samples.size &&
+      [...a.samples].every(([key, { cursor, ms }]) => {
+        const other = b.samples.get(key);
+        return other !== undefined && other.cursor === cursor && other.ms === ms;
+      })));
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -443,8 +447,7 @@ export function updateSocialState(
     if (after !== undefined) stale.add(after.records.homeserver);
   }
   const tables = new Map([...previous.tables].filter(([homeserver]) => !stale.has(homeserver)));
-  // Past about an eighth of the authors, combining everyone again costs less than patching.
-  const combined =
-    changes.length * 8 > parts.size ? combine(parts.values()) : patchCombined(previous.combined, changes);
+  // A patch costs what the changed authors' records changed, so it costs no more than combining all from nothing.
+  const combined = previous.parts.size === 0 ? combine(parts.values()) : patchCombined(previous.combined, changes);
   return stateOf(parts, combined, tables, clocks, nowMs, previous.windowDays, keptFromMs);
 }
