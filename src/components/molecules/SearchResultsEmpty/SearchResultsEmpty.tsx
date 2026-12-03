@@ -7,6 +7,8 @@ import { IllustratedEmptyState } from '../IllustratedEmptyState/IllustratedEmpty
 
 interface SearchResultsEmptyProps {
   isCollections: boolean;
+  /** External resources, which a reach does not narrow. */
+  isResources?: boolean;
   /** Offered while a narrower reach than All is selected. */
   onSearchAll?: () => void;
 }
@@ -14,16 +16,22 @@ interface SearchResultsEmptyProps {
 /**
  * SearchResultsEmpty
  *
- * Shown when a settled search returns no posts (or collections) for the current criteria.
+ * Shown when a settled search returns no posts (or collections, or external resources) for the current criteria.
  */
-export function SearchResultsEmpty({ isCollections, onSearchAll }: SearchResultsEmptyProps) {
+export function SearchResultsEmpty({ isCollections, isResources = false, onSearchAll }: SearchResultsEmptyProps) {
   const ui = useTranslations('SearchResultsEmpty');
   return (
     <IllustratedEmptyState
       imageSrc="/images/tagged-empty-state.webp"
       imageAlt=""
       icon={Search}
-      title={isCollections ? ui('noCollectionsMatchYourSearch') : ui('noPostsMatchYourSearch')}
+      title={
+        isResources
+          ? ui('noExternalResourcesMatchYourSearch')
+          : isCollections
+            ? ui('noCollectionsMatchYourSearch')
+            : ui('noPostsMatchYourSearch')
+      }
       subtitle={onSearchAll ? ui('trySearchingInAll') : ui('tryDifferentSearchTermsOrFilters')}
     >
       {onSearchAll && <Button onClick={onSearchAll}>{ui('searchInAll')}</Button>}
