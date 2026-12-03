@@ -80,6 +80,12 @@ describe('local index: a new device starts from the saved copy', () => {
       expect(Number($value.text().replace(/\D/g, '')), 'saved files read at start').to.be.greaterThan(0);
     });
     savedCopyValue('Files refused').should('have.text', '0');
+    // Clearing renders the page again with its counters folded away
+    cy.get('[data-testid="network-advanced-toggle"]')
+      .filter(':visible')
+      .then(($toggle) => {
+        if ($toggle.attr('aria-expanded') !== 'true') cy.wrap($toggle).click();
+      });
     localIndexStat('First sync', FIRST_SYNC_TIMEOUT).should('have.text', 'Done');
     goToHomePage();
     expectTimelineContains(NETWORK_TEXTS.bobNote);
