@@ -1,6 +1,7 @@
 import type { KnownPostKind } from 'pubky-social-specs';
 import type { BodyNeed } from '../domain.types';
 import type { Cursor, RecordEntry } from '../indexer.types';
+import type { TimeSample } from '../timeTable';
 
 /** What a reference points at: a post, a user, or anything outside the social tree, kept as written. */
 export type SocialTarget =
@@ -163,6 +164,13 @@ export interface AuthorRecords {
   graph: ReadonlyMap<string, RecordEntry<SocialData>>;
   /** Ignored for a `referenced` author. */
   activity: ReadonlyMap<string, RecordEntry<SocialData>>;
+  /**
+   * For a follow of `graph` an older tree of the author also holds, the cursor of that older write: a move copies
+   * records, so the follow stands since its first write in any tree.
+   */
+  followedSince?: ReadonlyMap<string, Cursor>;
+  /** The dated writes of the author's other trees: real events of the homeserver's log, so they place its clock too. */
+  olderSamples?: readonly TimeSample[];
   /** Versions of posts loaded one at a time: resolvable by key, never in the author's stream nor in any edge. */
   loose?: ReadonlyMap<string, RecordEntry<SocialData>>;
   deleted?: Deletions;

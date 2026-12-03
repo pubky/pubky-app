@@ -156,11 +156,14 @@ export function authorPartOf(records: AuthorRecords): AuthorPart {
   }
   samplesOf(tree, author, records.activity, samples);
   samplesOf(tree, author, loose, samples);
+  samples.push(...(records.olderSamples ?? []));
   filesInto(tree, author, records.activity, files);
   const follows: Array<[string, Cursor]> = [];
   for (const [path, record] of records.graph) {
     const followee = tree.followeeOf(path);
-    if (followee !== null) follows.push([followee, record.cursor]);
+    if (followee === null) continue;
+    const since = records.followedSince?.get(followee);
+    follows.push([followee, since !== undefined && since < record.cursor ? since : record.cursor]);
   }
   follows.sort(([a, x], [b, y]) => compareCursors(y, x) || compareText(a, b));
   const following = follows.map(([followee]) => followee);

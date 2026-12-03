@@ -352,8 +352,52 @@ function authorRecords(domain: SocialDomain, author: string, loaded: Loaded): Au
     },
     history: { graph: historyOf(graph, failing), activity: historyOf(activity, failing || capped) },
   };
-  if (domain.trees.length > 1) records.tree = tree;
+  if (domain.trees.length > 1) {
+    records.tree = tree;
+    const since = followedSince(domain, tree, graph.live);
+    if (since.size > 0) records.followedSince = since;
+    const samples = olderSamples(domain, tree, activity.live);
+    if (samples.length > 0) records.olderSamples = samples;
+  }
   return records;
+}
+
+function olderSamples(
+  domain: SocialDomain,
+  tree: SocialTree,
+  activity: ReadonlyMap<string, RecordEntry<SocialData>>,
+): TimeSample[] {
+  const samples: TimeSample[] = [];
+  for (const [path, record] of activity) {
+    if (tree.owns(path)) continue;
+    const micros = domain.timeOfPath(path);
+    if (micros !== null) samples.push({ cursor: record.cursor, ms: Number(micros / 1000n) });
+  }
+  return samples;
+}
+
+/** The earliest write of each follow of `tree` that another tree of the author holds as well, when it is earlier. */
+function followedSince(
+  domain: SocialDomain,
+  tree: SocialTree,
+  graph: ReadonlyMap<string, RecordEntry<SocialData>>,
+): Map<string, Cursor> {
+  const own = new Map<string, Cursor>();
+  const older = new Map<string, Cursor>();
+  for (const [path, record] of graph) {
+    const owner = domain.trees.find((other) => other.owns(path));
+    const followee = owner?.followeeOf(path) ?? null;
+    if (followee === null) continue;
+    const at = owner === tree ? own : older;
+    const known = at.get(followee);
+    if (known === undefined || record.cursor < known) at.set(followee, record.cursor);
+  }
+  const since = new Map<string, Cursor>();
+  for (const [followee, cursor] of older) {
+    const current = own.get(followee);
+    if (current !== undefined && cursor < current) since.set(followee, cursor);
+  }
+  return since;
 }
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);

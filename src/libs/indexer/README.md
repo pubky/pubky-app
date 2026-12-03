@@ -28,6 +28,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   records replace the old ones, which the next eviction drops.
 - A record's file is read on the homeserver whose log named the record, and becomes its data only when its bytes
   match the event's hash, for a domain that checks one (`matchesHash`).
+- An author who wrote both trees is read through one (`SocialDomain.treeOf`), social v1 once it holds their profile.
+  A move copies records, so a follow of theirs dates from its first write in either tree, and the dated writes of both
+  trees place their homeserver's clock.
 - Members come only from the graphs stored where their users' records are served from. A member leaves only when such
   a graph no longer links them, or when the graph that did is not stored, as after a restore no read brought back: then
   the sync reports the read it misses.
