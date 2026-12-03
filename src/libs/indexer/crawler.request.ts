@@ -16,7 +16,7 @@ import type { RecordEntry, Run } from './indexer.types';
 import type { ReadPage } from './paging';
 import { markOf } from './store.helpers';
 import type { IndexStore } from './store.types';
-import type { TimeSample } from './timeTable';
+import { isOnTime, type TimeSample } from './timeTable';
 import type { AuthoredStreamEvent, IndexerTransport } from './transport.types';
 
 const BACKOFF_BASE_MS = 60 * 1000;
@@ -207,10 +207,13 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
       if (newest !== null && (known === undefined || newest.cursor > known.cursor)) {
         ctx.highWater.set(homeserver, markOf(newest));
       }
-      // Only a write dates its cursor: a delete of an old path can happen any time later.
-      const dated = events.flatMap(({ type, path, cursor, author }): TimeSample[] => {
+      // Only a write dates its cursor: a delete of an old path can happen any time later. A date ahead of the read
+      // stays out for good, so it never counts once its time has passed.
+      const readMs = now();
+      const dated = events.flatMap(({ type, path, cursor }): TimeSample[] => {
         const time = type === 'PUT' ? domain.timeOfPath(path) : null;
-        return time === null ? [] : [{ cursor, ms: Number(time / MICROS_PER_MS), writer: author }];
+        const sample = time === null ? null : { cursor, ms: Number(time / MICROS_PER_MS) };
+        return sample === null || !isOnTime(sample, readMs) ? [] : [sample];
       });
       for (const into of [ctx.clocks, ctx.unsaved]) {
         const known = into.get(homeserver);

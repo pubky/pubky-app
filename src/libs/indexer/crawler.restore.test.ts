@@ -124,8 +124,8 @@ describe('operations racing over one homeserver', () => {
     const { network, store, crawlerOf } = harness({ sliceLimit: 4 });
     network.addHomeserver('hs1').addUser('alice', 'hs1');
     for (let i = 0; i < 10; i += 1) {
-      network.putJson('alice', postPath(3 * DAY_MS + i), { text: 'gone' });
-      network.del('alice', postPath(3 * DAY_MS + i));
+      network.putJson('alice', postPath(70 * DAY_MS + i), { text: 'gone' });
+      network.del('alice', postPath(70 * DAY_MS + i));
     }
     Array.from({ length: 10 }, (_, i) => network.putJson('alice', postPath((60 - i) * DAY_MS), { i }));
     network.putJson('alice', postPath(2 * DAY_MS), { text: 'recent' });

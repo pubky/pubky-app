@@ -130,13 +130,12 @@ describe('syncLeaf', () => {
   it('loads a post older than the window into its own scope, then only its delta', async () => {
     const { network, store, crawler } = twoCircles();
     const old = postPath(40 * DAY_MS);
-    // Three old posts in a row end alice's window: one alone could be a copy of an old post.
-    network.putJson('alice', postPath(42 * DAY_MS), { text: 'older' });
-    network.putJson('alice', postPath(41 * DAY_MS), { text: 'older' });
     network.putJson('alice', old, { text: 'old' });
     network.putJson('alice', postPath(DAY_MS / 2), { text: 'recent' });
     await crawler.syncScope('alice');
-    expect((await served(store, 'alice', 'hs1', ACTIVITY)).has(old)).toBe(false);
+    // Written after posts dated a day ago, it lies inside the window's read: history, whose file the window leaves.
+    const window = await servedData(store, 'alice', 'hs1', ACTIVITY);
+    expect(window.has(old) && window.get(old) === undefined).toBe(true);
     const changes: StoreChange[] = [];
     crawler.onCommit((change) => changes.push(change));
 
@@ -269,9 +268,9 @@ describe('onCommit', () => {
     crawler.onCommit((change) => changes.push(change));
 
     await crawler.backfill('alice', ACTIVITY, 1);
-    // The page's events, then the files of its posts older than the window.
+    // Written after posts dated a day ago, the old posts were read with the window: the backfill fetches their files.
     const backfilled = { scopes: [{ author: 'alice', homeserver: 'hs1', group: ACTIVITY }], seeds: [] };
-    expect(changes).toEqual([backfilled, backfilled]);
+    expect(changes).toEqual([backfilled]);
 
     changes.length = 0;
     // The delete makes the rebuilt log shorter, so the newest cursor goes backwards.

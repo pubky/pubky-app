@@ -291,8 +291,8 @@ describe('buildSocialView time estimates', () => {
         : entry,
     );
     const clock = (top: number) => [
-      { cursor: BigInt(5), ms: minute(1), writer: 'someone' },
-      { cursor: BigInt(top), ms: minute(16), writer: 'another' },
+      { cursor: BigInt(5), ms: minute(1) },
+      { cursor: BigInt(top), ms: minute(16) },
     ];
     const state = buildSocialState(moved, new Map([['hs2', clock(20)]]));
     const updated = updateSocialState(state, moved, new Map([['hs2', clock(29)]]));
@@ -315,7 +315,8 @@ describe('buildSocialView time estimates', () => {
         [BRAN, 1],
       ]),
     );
-    const before = buildSocialState(records, undefined, minute(25));
+    // Past the skew a clock may run ahead by.
+    const before = buildSocialState(records, undefined, minute(24));
     const after = updateSocialState(before, records, undefined, minute(31));
 
     expect(before.view.timeOf(ALICE, BigInt(2))).toBe(minute(15));

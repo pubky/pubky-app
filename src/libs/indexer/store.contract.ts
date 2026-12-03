@@ -503,7 +503,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         userHomeservers: [{ user: 'alice', value: { homeserver: 'hs1', signedAt: 3, resolvedAt: 5 } }],
         homeserverStates: [
           { homeserver: 'hs1', patch: { highWater: mark(4, 'alice') } },
-          { homeserver: 'hs2', patch: { clock: [{ cursor: c(3), ms: 3, writer: 'alice' }] } },
+          { homeserver: 'hs2', patch: { clock: [{ cursor: c(3), ms: 3 }] } },
         ],
         scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }],
       };
@@ -682,18 +682,14 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
     it('merges clock samples into the stored clock, which a deletion empties', async () => {
       const store = fresh();
       const HOUR = 60 * 60 * 1000;
-      const sample = (cursor: number, hours: number, writer: string) => ({
-        cursor: c(cursor),
-        ms: hours * HOUR,
-        writer,
-      });
+      const sample = (cursor: number, hours: number) => ({ cursor: c(cursor), ms: hours * HOUR });
 
       await store.commit({
-        homeserverStates: [{ homeserver: 'hs1', patch: { clock: [sample(10, 1, 'alice'), sample(30, 3, 'bob')] } }],
+        homeserverStates: [{ homeserver: 'hs1', patch: { clock: [sample(10, 1), sample(30, 3)] } }],
       });
       await store.commit({
         homeserverStates: [
-          { homeserver: 'hs1', patch: { clock: [sample(20, 2, 'carol'), sample(25, 0, 'dave')] } },
+          { homeserver: 'hs1', patch: { clock: [sample(20, 2), sample(25, 0), sample(26, 2)] } },
           { homeserver: 'hs1', patch: { highWater: mark(30, 'bob') } },
         ],
       });
@@ -705,8 +701,8 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         ...EMPTY_HOMESERVER_STATE,
         highWater: mark(30, 'bob'),
         failure: { failures: 1, retryAt: 60 },
-        // The backdated sample breaks the order of the three others.
-        clock: [sample(10, 1, 'alice'), sample(20, 2, 'carol'), sample(30, 3, 'bob')],
+        // Per hour the sample at the lowest cursor, a backdated one included: the table built from it leaves that out.
+        clock: [sample(10, 1), sample(20, 2), sample(25, 0), sample(30, 3)],
       });
       await store.commit({ deleteHomeservers: [{ homeserver: 'hs1', epoch: 'r5.a' }] });
       expect((await store.readHomeserverState('hs1')).clock).toEqual([]);

@@ -286,7 +286,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   });
   const { reader, tryHomeserver, attachBodies, send } = requests;
   const fill = createFill<D>({ store, domain, now, options, windowStart, requests, markFailed, commit, facts });
-  const { syncWindow, syncNewest, readSlice } = createWindowReads<D>({
+  const { syncWindow, settleWindow, syncNewest, readSlice } = createWindowReads<D>({
     store,
     domain,
     now,
@@ -958,6 +958,9 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
         await Promise.all(windows);
       }
       if (errors.length > 0) throw errors[0];
+      // Each hop's reads dated more of the logs: a window read before them that no longer reaches its start reads on
+      // before the sync ends, so it never ends on a window it has not read.
+      await eachHomeserver(grouped(reached), (homeserver, users) => settleWindow(ctx, homeserver, users));
       return members;
     };
     // Nobody waits for it: the requests of an operation someone waits for go first at each homeserver.

@@ -102,15 +102,16 @@ describe('history: records older than the window', () => {
     fetched.length = 0;
     const reads = network.reads.length;
 
-    // The copies are older than where the read stream ends: the slice below it first, then the newest ten of both.
-    expect(await crawler.backfill('mover', ACTIVITY, 1)).toMatchObject({ pages: 1, events: 10, files: 10 });
-    expect(new Set(fetched)).toEqual(new Set(older.slice(0, 10)));
+    // The read stream ends at quiet's day 31, the newest write dated before the window start: of the history stored
+    // above it, only the post of day 30 is as late as that end.
+    expect(await crawler.backfill('mover', ACTIVITY, 1)).toMatchObject({ pages: 1, events: 0, files: 1 });
+    expect(fetched).toEqual([older[0]]);
     fetched.length = 0;
-    // The next ones lie above where the stream read ends now, as the clock places it: their files alone, newest first.
+    // Then the slice below it, and the newest ten of everything older, copies and originals alike, newest first.
     const next = await crawler.backfill('mover', ACTIVITY, 1);
-    expect(next).toMatchObject({ pages: 1, events: 0 });
-    expect(next.files).toBeGreaterThan(0);
-    expect(new Set(fetched)).toEqual(new Set(older.slice(10, 10 + next.files)));
+    expect(next).toMatchObject({ pages: 1, files: 10 });
+    expect(next.events).toBeGreaterThan(0);
+    expect(new Set(fetched)).toEqual(new Set(older.slice(1, 11)));
     expect(network.reads.slice(reads).filter(({ reverse, limit }) => reverse && limit === 10)).toHaveLength(1);
   });
 

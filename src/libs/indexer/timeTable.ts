@@ -1,100 +1,42 @@
 import type { Cursor } from './indexer.types';
 
-/** One write of a homeserver whose time is known: its cursor, the time its path claims, and who wrote it. */
+/** One write of a homeserver whose path claims its time: its cursor and that time. */
 export interface TimeSample {
   cursor: Cursor;
   ms: number;
-  writer: string;
 }
 
 const HOUR_MS = 60 * 60 * 1000;
-/** Samples a stored clock keeps, the newest: at one an hour, far more than any window. */
-const CLOCK_MAX_SAMPLES = 2000;
+/**
+ * How far past the reader's clock a date still counts. A date past it was claimed by a clock running ahead, as no write
+ * the reader can see happened after its own now; within it, the writer's clock or the reader's may be off. Keeping a
+ * date a few minutes ahead can only raise the envelope, which reads more and never less.
+ */
+export const CLOCK_SKEW_MS = 5 * 60 * 1000;
+/** Hours a stored clock keeps, the newest: 83 days, more than any window. */
+const CLOCK_MAX_HOURS = 2000;
 
-const compareSamples = (a: TimeSample, b: TimeSample): number =>
+const byCursor = (a: TimeSample, b: TimeSample): number =>
   a.cursor < b.cursor ? -1 : a.cursor > b.cursor ? 1 : a.ms - b.ms;
 
-/** Prefix maximum over time ranks of the chains' scores; on a tie the chain ending at the later time wins. */
-function bestTree(size: number, sorted: readonly TimeSample[], score: readonly number[]) {
-  const tree = new Array<number>(size + 1).fill(-1);
-  const better = (i: number, j: number) =>
-    j === -1 || score[i] > score[j] || (score[i] === score[j] && sorted[i].ms > sorted[j].ms);
-  return {
-    best(rank: number): number {
-      let found = -1;
-      for (let at = rank + 1; at > 0; at -= at & -at) if (tree[at] !== -1 && better(tree[at], found)) found = tree[at];
-      return found;
-    },
-    add(rank: number, i: number, touched?: number[]) {
-      for (let at = rank + 1; at <= size; at += at & -at) {
-        if (!better(i, tree[at])) continue;
-        tree[at] = i;
-        touched?.push(at);
-      }
-    },
-    clear(touched: readonly number[]) {
-      for (const at of touched) tree[at] = -1;
-    },
-  };
-}
+/** Whether a sample read at `nowMs` counts: one dated past it, beyond the skew, was claimed by a clock running ahead. */
+export const isOnTime = (sample: TimeSample, nowMs: number): boolean => sample.ms <= nowMs + CLOCK_SKEW_MS;
 
 /**
- * The samples of one homeserver sorted by cursor, keeping the subsequence whose time never decreases that most
- * writers agree on. Cursors grow with time, so a sample that breaks the order lied about its time: a backdated or
- * future-dated id, a version written again later, a copy of an old post. One writer's samples in a row, with no other
- * writer's between them, count as one claim: a burst of edits or a move of hundreds of old posts comes from one clock,
- * so it weighs as much as one write of anyone else. Between as many claims the table that ends later wins, since
- * backdating a burst is common and dating one ahead is not, and assuming the log newer only makes a window read
- * more; then the one with more samples. A sample dated after `nowMs`, when it was read at the latest, is a lie.
- * Any other lie at either end of the table cannot be told from the truth.
+ * The lower envelope of a homeserver's write times: of the samples sorted by cursor, each one dated later than every
+ * sample below it. A write cannot happen before the time its path claims, on an honest clock, and cursors grow with
+ * time, so the log at a cursor is at least as late as the latest date at or below it. A date proves nothing in the
+ * other direction: a copy, an edit or a backdated id carries an old date at a new cursor, so it never raises the
+ * envelope, and no number of them lowers it: one honest sample below a burst outweighs the whole burst. A sample not
+ * on time at `nowMs` is left out.
  */
 export function buildTimeTable(samples: Iterable<TimeSample>, nowMs = Number.POSITIVE_INFINITY): TimeSample[] {
-  const sorted: TimeSample[] = [];
-  // One cursor is one event.
-  for (const sample of [...samples].sort(compareSamples)) {
-    if (sample.ms > nowMs) continue;
-    if (sorted.length === 0 || sorted[sorted.length - 1].cursor !== sample.cursor) sorted.push(sample);
+  const sorted = [...samples].filter((sample) => isOnTime(sample, nowMs)).sort(byCursor);
+  const table: TimeSample[] = [];
+  for (const sample of sorted) {
+    if (table.length === 0 || sample.ms > table[table.length - 1].ms) table.push(sample);
   }
-  const times = [...new Set(sorted.map(({ ms }) => ms))].sort((a, b) => a - b);
-  const rankOf = new Map(times.map((ms, rank) => [ms, rank]));
-  const rank = (i: number) => rankOf.get(sorted[i].ms) ?? 0;
-  // Claims first, then samples.
-  const claim = sorted.length + 1;
-  const score: number[] = [];
-  const previous: number[] = [];
-  const all = bestTree(times.length, sorted, score);
-  const run = bestTree(times.length, sorted, score);
-  for (let start = 0; start < sorted.length;) {
-    let stop = start;
-    while (stop < sorted.length && sorted[stop].writer === sorted[start].writer) stop += 1;
-    // A sample extends a chain within its run at no new claim, or any chain from before the run as a new one.
-    const touched: number[] = [];
-    for (let i = start; i < stop; i += 1) {
-      const before = all.best(rank(i));
-      const within = run.best(rank(i));
-      const fromBefore = (before === -1 ? 0 : score[before]) + claim + 1;
-      const fromWithin = within === -1 ? -1 : score[within] + 1;
-      score[i] = Math.max(fromBefore, fromWithin);
-      previous[i] = fromWithin > fromBefore ? within : before;
-      run.add(rank(i), i, touched);
-    }
-    run.clear(touched);
-    for (let i = start; i < stop; i += 1) all.add(rank(i), i);
-    start = stop;
-  }
-  let last = -1;
-  for (let i = 0; i < sorted.length; i += 1) {
-    const claims = Math.floor(score[i] / claim);
-    const lastClaims = last === -1 ? -1 : Math.floor(score[last] / claim);
-    const later =
-      last !== -1 &&
-      claims === lastClaims &&
-      (sorted[i].ms > sorted[last].ms || (sorted[i].ms === sorted[last].ms && score[i] > score[last]));
-    if (claims > lastClaims || later) last = i;
-  }
-  const kept: TimeSample[] = [];
-  for (let i = last; i !== -1; i = previous[i]) kept.push(sorted[i]);
-  return kept.reverse();
+  return table;
 }
 
 /**
@@ -119,9 +61,10 @@ export function estimateMs(table: readonly TimeSample[], cursor: Cursor): number
 }
 
 /**
- * The cursor the table places at `ms`, the inverse of `estimateMs`: interpolated between the newest sample older
- * than `ms` and the next one, the newest sample's cursor when every sample is older. `null` while no sample is older:
- * what was written at `ms` may then lie below everything the table knows.
+ * Where the part of the log written from `ms` on begins: the cursor of the envelope's newest sample dated before `ms`,
+ * `null` while none is, as what was written at `ms` may then lie below everything the table knows. Every write at or
+ * after `ms` lies above it as long as that sample was written when it says: nothing is assumed of the writes between
+ * it and the next sample, so they are read whole. Its error reads more, by the writes between it and the true start.
  */
 export function cursorAt(table: readonly TimeSample[], ms: number): Cursor | null {
   let low = 0;
@@ -131,23 +74,24 @@ export function cursorAt(table: readonly TimeSample[], ms: number): Cursor | nul
     if (table[middle].ms < ms) low = middle + 1;
     else high = middle;
   }
-  if (low === 0) return null;
-  const below = table[low - 1];
-  if (low === table.length) return below.cursor;
-  const above = table[low];
-  const fraction = (ms - below.ms) / (above.ms - below.ms);
-  return below.cursor + BigInt(Math.floor(Number(above.cursor - below.cursor) * fraction));
+  return low === 0 ? null : table[low - 1].cursor;
 }
 
 /**
- * The table of a stored clock and new samples, thinned to the first sample of each hour, the last kept too, and to
- * the newest `CLOCK_MAX_SAMPLES`: enough to place a cursor near the window to the hour, small enough to store.
+ * A stored clock with new samples: per hour of the dates, the sample at the lowest cursor, the one that bounds the
+ * envelope from below, for the newest `CLOCK_MAX_HOURS` hours. Its envelope is never an hour below the one of every
+ * sample, and what it leaves out (a later cursor of an hour kept, an hour older than those kept) only lowers it.
  */
 export function mergeClock(stored: readonly TimeSample[], added: readonly TimeSample[]): TimeSample[] {
-  // No time of reading here: whoever reads the clock drops what it dates after then.
-  const table = buildTimeTable([...stored, ...added]);
-  const hourOf = (i: number) => Math.floor(table[i].ms / HOUR_MS);
-  return table
-    .filter((_, i) => i === 0 || i === table.length - 1 || hourOf(i) !== hourOf(i - 1))
-    .slice(-CLOCK_MAX_SAMPLES);
+  const byHour = new Map<number, TimeSample>();
+  for (const { cursor, ms } of [...stored, ...added]) {
+    const hour = Math.floor(ms / HOUR_MS);
+    const kept = byHour.get(hour);
+    if (kept === undefined || byCursor({ cursor, ms }, kept) < 0) byHour.set(hour, { cursor, ms });
+  }
+  return [...byHour]
+    .sort(([a], [b]) => b - a)
+    .slice(0, CLOCK_MAX_HOURS)
+    .map(([, sample]) => sample)
+    .sort(byCursor);
 }

@@ -121,7 +121,7 @@ function samplesOf(
 ): void {
   for (const [path, record] of records) {
     const key = tree.keyOf(author, path);
-    if (key !== null && key.kind === 'post') into.push({ cursor: record.cursor, ms: msOf(key.editId), writer: author });
+    if (key !== null && key.kind === 'post') into.push({ cursor: record.cursor, ms: msOf(key.editId) });
   }
 }
 

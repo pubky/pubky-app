@@ -20,7 +20,7 @@ import {
 } from './savedIndex.plan';
 import { fullGroupsOf, leavesFiles, markKey, scopeId, scopeOf } from './store.helpers';
 import type { HighWater, IndexStore, MarkVerdict, ReadAt, ScopeKey, StoreBatch } from './store.types';
-import type { TimeSample } from './timeTable';
+import { isOnTime, type TimeSample } from './timeTable';
 
 /** Microseconds per millisecond, the unit a domain dates a path in and the one a clock keeps. */
 const MICROS_PER_MS = BigInt(1000);
@@ -196,9 +196,10 @@ export function createApplier<D>({ store, domain, seed, now, windowDays, verifyM
     for (const run of kept.flatMap(({ runs }) => runs)) {
       for (const entry of run.entries) {
         const time = entry.kind === 'record' ? domain.timeOfPath(entry.path) : null;
-        if (time === null) continue;
+        const sample = time === null ? null : { cursor: entry.cursor, ms: Number(time / MICROS_PER_MS) };
+        if (sample === null || !isOnTime(sample, now())) continue;
         const samples = clocks.get(run.homeserver) ?? [];
-        samples.push({ cursor: entry.cursor, ms: Number(time / MICROS_PER_MS), writer: run.author });
+        samples.push(sample);
         clocks.set(run.homeserver, samples);
       }
     }

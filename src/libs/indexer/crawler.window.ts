@@ -18,8 +18,10 @@ import type { Coverage, Cursor, Run } from './indexer.types';
 import { foldEvents } from './run';
 import { scopeOf } from './store.helpers';
 import type { Continuation, IndexStore, ScopeKey, StoreBatch } from './store.types';
-import { buildTimeTable, cursorAt, estimateMs, type TimeSample } from './timeTable';
+import { buildTimeTable, cursorAt, estimateMs, isOnTime, type TimeSample } from './timeTable';
 import type { AuthoredStreamEvent } from './transport.types';
+
+const MICROS_PER_MS = BigInt(1000);
 
 /** Paths of one user's window: those that render before they show, and all of them. */
 interface Held {
@@ -119,6 +121,8 @@ export interface WindowReads {
     onDepth?: (users: readonly string[], depth: number) => void,
     onFiles?: (users: readonly string[], added: number, tried: number) => void,
   ): Promise<void>;
+  /** Reads on the windows of the users that no longer reach the cutoff, as after reads of later hops. */
+  settleWindow(ctx: OperationContext, homeserver: string, users: readonly string[]): Promise<void>;
   syncNewest(ctx: OperationContext, homeserver: string, users: readonly string[]): Promise<void>;
   readSlice(ctx: OperationContext, scope: ScopeKey, group: PathGroup, below: Cursor | null): Promise<number>;
 }
@@ -139,9 +143,85 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
 
   const windowStartMs = deps.windowStart;
 
+  /** Per operation and homeserver, every cutoff placed: a read that stopped at one stopped for it. */
+  const placed = new WeakMap<OperationContext, Map<string, Set<Cursor>>>();
   /** The cursor the homeserver's clock places at the start of the window, `null` while it may lie below all it knows. */
-  const cutoffOf = (ctx: OperationContext, homeserver: string): Cursor | null =>
-    cursorAt(tableOf(ctx, homeserver), windowStartMs());
+  function cutoffOf(ctx: OperationContext, homeserver: string): Cursor | null {
+    const cutoff = cursorAt(tableOf(ctx, homeserver), windowStartMs());
+    if (cutoff === null) return null;
+    const byHomeserver = placed.get(ctx) ?? new Map<string, Set<Cursor>>();
+    placed.set(ctx, byHomeserver);
+    const cutoffs = byHomeserver.get(homeserver) ?? new Set<Cursor>();
+    byHomeserver.set(homeserver, cutoffs.add(cutoff));
+    return cutoff;
+  }
+  /** Whether the read of a range with this tail stopped at a cutoff the operation placed on the homeserver before. */
+  const stoppedAtCutoff = (ctx: OperationContext, homeserver: string, tail: Cursor) =>
+    placed.get(ctx)?.get(homeserver)?.has(tail) ?? false;
+
+  /**
+   * The users whose top range of the group does not reach the cutoff and who are at no cap, each to read on below its
+   * tail. With `asked`, only those whose read stopped at an earlier cutoff, and not at the tail they were last asked
+   * to read below: a read that stopped for another reason, as an answer that proved nothing, waits for the next sync.
+   */
+  async function shortOf(
+    ctx: OperationContext,
+    homeserver: string,
+    group: PathGroup,
+    users: readonly string[],
+    asked?: ReadonlyMap<string, Cursor>,
+  ): Promise<Map<string, WindowBound>> {
+    const startMs = windowStartMs();
+    const cutoff = cutoffOf(ctx, homeserver);
+    const short = new Map<string, WindowBound>();
+    for (const user of users) {
+      const scope = { author: user, homeserver, group: group.id };
+      const tail = topTailOf(await store.readCoverage(scope));
+      if (tail === null || tail === CURSOR_ZERO || (cutoff !== null && tail <= cutoff)) continue;
+      if (asked !== undefined && (asked.get(user) === tail || !stoppedAtCutoff(ctx, homeserver, tail))) continue;
+      const { entries } = await store.readScope(scope);
+      const held = heldOf(
+        domain,
+        group.id,
+        [...entries.values()].flatMap(({ cursor, path }) => (cursor > tail ? [path] : [])),
+        startMs,
+      );
+      if (!atWindowCap(held, options)) short.set(user, { top: tail, floor: null, held });
+    }
+    return short;
+  }
+
+  /**
+   * Reads newest first the users `below` holds, and on below the tails of those whose window the cutoff, moving down
+   * as the read dates more of the log, no longer finds read, until it finds every one read. Only the first read is
+   * told to `onRead`.
+   */
+  async function readDown(
+    ctx: OperationContext,
+    homeserver: string,
+    group: PathGroup,
+    users: readonly string[],
+    below: ReadonlyMap<string, WindowBound>,
+    callbacks: Pick<NewestFirstPlan, 'onRead' | 'onDepth' | 'onFiles'>,
+  ) {
+    const plan = {
+      limit: options.pageLimit,
+      pages: Infinity,
+      cutoff: () => cutoffOf(ctx, homeserver),
+      cap: { rendered: options.windowMaxEntries, paths: options.windowMaxPaths },
+    };
+    await readNewestFirst(ctx, homeserver, group, below, { ...plan, ...callbacks });
+    const asked = new Map<string, Cursor>();
+    for (let short = await shortOf(ctx, homeserver, group, users, asked); short.size > 0;) {
+      for (const [user, { top }] of short) if (top !== null) asked.set(user, top);
+      await readNewestFirst(ctx, homeserver, group, short, {
+        ...plan,
+        onDepth: callbacks.onDepth,
+        onFiles: callbacks.onFiles,
+      });
+      short = await shortOf(ctx, homeserver, group, users, asked);
+    }
+  }
 
   /**
    * Keeps each user's windowed groups covered from their newest event down to the cutoff, the cursor the homeserver's
@@ -166,39 +246,31 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       for (const group of windowGroups) {
         const startMs = windowStartMs();
         const forward: string[] = [];
-        const below = new Map<string, WindowBound>();
+        const fresh = new Map<string, WindowBound>();
         for (const user of users) {
           const head = headOf(await store.readCoverage({ author: user, homeserver, group: group.id }));
           // A clock with no sample yet says nothing: catching up is what the user's stored history asks for.
           if (head !== null && (estimateMs(tableOf(ctx, homeserver), head) ?? startMs) >= startMs) forward.push(user);
-          else below.set(user, { top: null, floor: head, held: NOTHING_HELD });
+          else fresh.set(user, { top: null, floor: head, held: NOTHING_HELD });
         }
         await syncGroup(ctx, homeserver, group, forward, fromHead);
-        const cutoff = cutoffOf(ctx, homeserver);
-        for (const user of forward) {
-          const scope = { author: user, homeserver, group: group.id };
-          const tail = topTailOf(await store.readCoverage(scope));
-          if (tail === null || tail === CURSOR_ZERO || (cutoff !== null && tail <= cutoff)) continue;
-          const { entries } = await store.readScope(scope);
-          const held = heldOf(
-            domain,
-            group.id,
-            [...entries.values()].flatMap(({ cursor, path }) => (cursor > tail ? [path] : [])),
-            startMs,
-          );
-          if (!atWindowCap(held, options)) below.set(user, { top: tail, floor: null, held });
-        }
+        const below = new Map([...fresh, ...(await shortOf(ctx, homeserver, group, forward))]);
         // Caught up from their head with nothing older to read: their window is read.
         onRead?.(forward.filter((user) => !below.has(user)));
-        await readNewestFirst(ctx, homeserver, group, below, {
-          limit: options.pageLimit,
-          pages: Infinity,
-          cutoff: () => cutoffOf(ctx, homeserver),
-          cap: { rendered: options.windowMaxEntries, paths: options.windowMaxPaths },
-          onRead,
-          onDepth,
-          onFiles,
-        });
+        await readDown(ctx, homeserver, group, users, below, { onRead, onDepth, onFiles });
+      }
+    });
+  }
+
+  /**
+   * Reads on the windows of the users that no longer reach the cutoff: reads of other users since theirs dated more of
+   * the log, and the window starts lower than it did when they were read.
+   */
+  async function settleWindow(ctx: OperationContext, homeserver: string, users: readonly string[]) {
+    if (windowGroups.length === 0) return;
+    await onHomeserver(ctx, homeserver, async () => {
+      for (const group of windowGroups) {
+        await readDown(ctx, homeserver, group, users, await shortOf(ctx, homeserver, group, users, new Map()), {});
       }
     });
   }
@@ -235,6 +307,10 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       /** Per user, the paths read, and how many of them render before they show. */
       paths: Map<string, Set<string>>;
       rendered: Map<string, number>;
+      /** Per user, the lowest event kept. */
+      lowest: Map<string, Cursor>;
+      /** Users whose last dated record read lies inside the window: their own dates say it goes on below. */
+      dating: Set<string>;
       /** Read and not committed yet. */
       events: AuthoredStreamEvent[];
       /** Every event of the users still reading above it is read. */
@@ -246,18 +322,34 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       batch.reading.delete(user);
       batch.ends.set(user, cursor);
     };
-    /** Where the user's read stops once everything above it is read: the higher of the cutoff and their floor. */
-    const stopOf = (user: string, cutoff: Cursor | null): Cursor | null => {
+    /**
+     * Where the user's read stops once everything above it is read: their floor, and the cutoff unless their last
+     * dated record read lies inside the window. The cutoff stands on the envelope of every date read, which a backdated
+     * burst cannot lower; it is wrong only where nothing dated is known below such a burst, and a person whose own
+     * dates are still in the window then reads on through it, the dates found below it placing the cutoff again.
+     */
+    const stopOf = (batch: Batch, user: string, cutoff: Cursor | null): Cursor | null => {
       const floor = bounds.get(user)?.floor ?? null;
-      return floor === null ? cutoff : cutoff === null || floor > cutoff ? floor : cutoff;
+      const at = batch.dating.has(user) ? null : cutoff;
+      return floor === null ? at : at === null || floor > at ? floor : at;
     };
+    /** Ends the user at their stop, or at `reached` when they kept events below it, all read down to `reached`. */
+    const stopAt = (batch: Batch, user: string, stop: Cursor, reached: Cursor) =>
+      end(batch, user, (batch.lowest.get(user) ?? stop + ONE) <= stop ? reached : stop);
     /** Stops the users whose reads everything above their stop is read for. */
     const settle = (batch: Batch) => {
       const cutoff = plan.cutoff();
       for (const user of [...batch.reading]) {
-        const stop = stopOf(user, cutoff);
-        if (stop !== null && batch.low <= stop) end(batch, user, stop);
+        const stop = stopOf(batch, user, cutoff);
+        if (stop !== null && batch.low <= stop) stopAt(batch, user, stop, batch.low);
       }
+    };
+    /** Whether the event is a write its path dates inside the window, outside it, or neither (`null`). */
+    const datedIn = (event: AuthoredStreamEvent): boolean | null => {
+      const micros = event.type === 'PUT' ? domain.timeOfPath(event.path) : null;
+      if (micros === null) return null;
+      const sample = { cursor: event.cursor, ms: Number(micros / MICROS_PER_MS) };
+      return isOnTime(sample, now()) ? sample.ms >= startMs : null;
     };
     /**
      * Takes in a page of the users still reading. Any page holds all their events down to its lowest cursor; a full one
@@ -270,9 +362,12 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       for (const event of [...page].sort((a, b) => (a.cursor > b.cursor ? -1 : 1))) {
         const user = event.author;
         if (!batch.reading.has(user)) continue;
-        const stop = stopOf(user, cutoff);
+        const inside = datedIn(event);
+        if (inside === true) batch.dating.add(user);
+        else if (inside === false) batch.dating.delete(user);
+        const stop = stopOf(batch, user, cutoff);
         if (stop !== null && event.cursor <= stop) {
-          end(batch, user, stop);
+          stopAt(batch, user, stop, event.cursor);
           continue;
         }
         const paths = batch.paths.get(user) ?? new Set<string>();
@@ -291,6 +386,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
           if (renders) batch.rendered.set(user, rendered + 1);
         }
         batch.events.push(event);
+        batch.lowest.set(user, event.cursor);
       }
       const lowest = lowestOf(page);
       if (lowest !== null) batch.low = lowest - ONE;
@@ -316,7 +412,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     const prove = async (batch: Batch) => {
       const cutoff = plan.cutoff();
       const users = [...batch.reading];
-      const stops = new Map(users.map((user): [string, Cursor] => [user, stopOf(user, cutoff) ?? CURSOR_ZERO]));
+      const stops = new Map(users.map((user): [string, Cursor] => [user, stopOf(batch, user, cutoff) ?? CURSOR_ZERO]));
       const [first] = await reader(
         ctx,
         homeserver,
@@ -332,7 +428,8 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       for (const user of users) {
         const top = batch.tops.get(user);
         const read = top !== undefined && top < batch.low ? top : batch.low;
-        end(batch, user, first !== undefined && first.cursor > read ? (stops.get(user) ?? CURSOR_ZERO) : read);
+        if (first !== undefined && first.cursor > read) stopAt(batch, user, stops.get(user) ?? CURSOR_ZERO, read);
+        else end(batch, user, read);
       }
     };
     const readFirst = async (users: Array<[string, WindowBound]>): Promise<Batch> => {
@@ -354,6 +451,8 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
         ends: new Map(),
         paths: new Map(),
         rendered: new Map(),
+        lowest: new Map(),
+        dating: new Set(),
         events: [],
         // Nothing read yet: every user's range starts at their top.
         low: [...tops.values()].reduce((high, top) => (top > high ? top : high), CURSOR_ZERO),
@@ -571,5 +670,5 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       { limit: options.sliceLimit, pages: 1, cutoff: () => null, cap: NO_CAP },
     );
 
-  return { syncWindow, syncNewest, readSlice };
+  return { syncWindow, settleWindow, syncNewest, readSlice };
 }

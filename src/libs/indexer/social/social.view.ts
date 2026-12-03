@@ -1,7 +1,7 @@
 import type { KnownPostKind } from 'pubky-social-specs';
 import { windowStartOf } from '../history';
 import type { Cursor } from '../indexer.types';
-import { buildTimeTable, estimateMs, type TimeSample } from '../timeTable';
+import { buildTimeTable, CLOCK_SKEW_MS, estimateMs, isOnTime, type TimeSample } from '../timeTable';
 import {
   type AuthorPart,
   authorPartOf,
@@ -147,8 +147,7 @@ export interface SocialState {
   readonly parts: ReadonlyMap<string, AuthorPart>;
   readonly combined: Combined;
   /**
-   * Each homeserver's time table, built on first use, until the time of its earliest sample dated after `nowMs`, which
-   * it leaves out until then.
+   * Each homeserver's time table, built on first use, until its earliest sample not on time at `nowMs` comes on time.
    */
   readonly tables: Map<string, Table>;
   /** Each homeserver's stored clock, which its table is built from with the loaded records' samples. */
@@ -202,7 +201,11 @@ function stateOf(
       if (part.records.homeserver === homeserver) for (const sample of part.samples) samples.push(sample);
     }
     const table = buildTimeTable(samples, nowMs);
-    const until = samples.reduce((first, { ms }) => (ms > nowMs && ms < first ? ms : first), Number.POSITIVE_INFINITY);
+    const until = samples.reduce(
+      (first, sample) =>
+        !isOnTime(sample, nowMs) && sample.ms - CLOCK_SKEW_MS < first ? sample.ms - CLOCK_SKEW_MS : first,
+      Number.POSITIVE_INFINITY,
+    );
     tables.set(homeserver, { table, until });
     return table;
   };
@@ -369,7 +372,7 @@ const sameClock = (a: readonly TimeSample[] | undefined, b: readonly TimeSample[
   (a !== undefined &&
     b !== undefined &&
     a.length === b.length &&
-    a.every(({ cursor, ms, writer }, i) => cursor === b[i].cursor && ms === b[i].ms && writer === b[i].writer));
+    a.every(({ cursor, ms }, i) => cursor === b[i].cursor && ms === b[i].ms));
 
 const sameSamples = (a: AuthorPart | undefined, b: AuthorPart | undefined): boolean =>
   a !== undefined &&

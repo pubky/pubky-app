@@ -509,13 +509,16 @@ describe('syncScope window', () => {
     network.putJson('alice', postPath(DAY_MS), { text: 'back' });
 
     await crawler.syncScope('alice');
-    // alice's own hop was read while the clock knew only her two posts, so the next sync reads her down to the start.
-    expect((await coverageOf(store, ['alice']))[0][0].tail).toBeGreaterThan(start);
+    // alice's own hop was read while the clock knew only her two posts: the window started at the older one, reading
+    // everything above it, as nothing said where between them the start lies.
+    expect((await coverageOf(store, ['alice']))[0][0].tail).toBeLessThan(start);
     await crawler.syncScope('alice');
 
     expect([...(await servedData(store, 'alice', 'hs1', ACTIVITY)).values()]).toEqual([{ text: 'back' }]);
     expect([...(await servedData(store, 'bob', 'hs1', ACTIVITY)).values()]).toEqual([{ text: 'inside' }]);
-    for (const [range] of await coverageOf(store, ['alice', 'bob'])) expect(range.tail).toBe(start);
+    const [[alice], [bob]] = await coverageOf(store, ['alice', 'bob']);
+    expect(alice.tail).toBeLessThan(start);
+    expect(bob.tail).toBe(start);
   });
 
   it('dates the clock by writes only, never by a later delete of an old post', async () => {
@@ -594,7 +597,10 @@ describe('syncScope window', () => {
 
     await crawler.syncScope('alice');
 
-    for (const [range] of await coverageOf(store, ['u1', 'u2', 'late'])) expect(range.tail).toBe(start);
+    const [[u1], [u2], [late]] = await coverageOf(store, ['u1', 'u2', 'late']);
+    expect([u1.tail, late.tail]).toEqual([start, start]);
+    // Every write of u2 is dated inside the window: nothing says where their window ends but their stream start.
+    expect(u2.tail).toBe(CURSOR_ZERO);
     expect((await served(store, 'late', 'hs1', ACTIVITY)).size).toBe(20);
   });
 
@@ -654,16 +660,18 @@ describe('syncScope window', () => {
     let start = CURSOR_ZERO;
     for (let day = 1; day <= 59; day += 1) {
       const cursor = network.putJson(day % 2 === 0 ? 'alice' : 'bob', postPath(-day * DAY_MS), { text: `${day}` });
-      if (day === 30) start = cursor;
+      // The newest write dated before the window start.
+      if (day === 29) start = cursor;
     }
     const mark = network.reads.length;
     await crawler.syncScope('alice');
 
     const [alice, bob] = await coverageOf(store, ['alice', 'bob']);
-    expect(alice).toEqual([before, { tail: start, head: expect.anything() }]);
+    // alice's hop was read before bob's, while the clock knew only her own posts: her window starts at her day 28.
+    expect(alice).toEqual([before, { tail: start - BigInt(1), head: expect.anything() }]);
     expect(bob[bob.length - 1].tail).toBe(start);
-    // Only the range above the gap is served: the posts of the last 30 days.
-    expect((await served(store, 'alice', 'hs1', ACTIVITY)).size).toBe(14);
+    // Only the range above the gap is served: the posts of the last 30 days, the one dated at the start included.
+    expect((await served(store, 'alice', 'hs1', ACTIVITY)).size).toBe(15);
     expect(forwardEvents(network, mark, 'alice') + forwardEvents(network, mark, 'bob')).toBe(0);
   });
 

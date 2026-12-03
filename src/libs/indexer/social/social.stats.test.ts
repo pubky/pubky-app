@@ -164,8 +164,10 @@ describe('SocialIndexer.stats', () => {
     const alice = stats.persons.find(({ user }) => user === ALICE);
     expect(alice?.records).toMatchObject({ older: 1, waiting: 0 });
     expect(alice?.state).toBe('ok');
-    // Served from where the read stream ends, inside the window: the copy is below it.
-    expect(indexer.view().historyOf(ALICE).sinceMs).toBeGreaterThanOrEqual(T0 + DAY_MS / 2);
+    // Served from where the read stream ends, at the newest write dated before the window start: the copy is older.
+    const { sinceMs } = indexer.view().historyOf(ALICE);
+    expect(sinceMs).toBeLessThan(T0 + DAY_MS / 2);
+    expect(sinceMs).toBeGreaterThan(T0 + 5 * 60 * 1000);
   });
 
   it('marks a member whose homeserver fails, and one with no homeserver, as unreachable', async () => {
