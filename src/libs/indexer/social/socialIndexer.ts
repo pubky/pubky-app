@@ -10,7 +10,7 @@ import { IndexerNotStartedError } from '../indexer.errors';
 import type { MergedRuns } from '../indexer.types';
 import type { ViewedStatus } from '../indexState';
 import { coalesced } from '../notify';
-import { followWrites, readScopesOf } from '../readScopes';
+import { followWrites, readPathsOf, readScopesOf } from '../readScopes';
 import type { LogEntry } from '../runtime.log';
 import type { Coordination, RuntimeDiagnostics, RuntimeOptions, RuntimeStatus, Schedule } from '../runtime.types';
 import { scopeId } from '../store.helpers';
@@ -480,20 +480,25 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     );
     // A scope whose every write since the cached read was heard is read by those writes' paths; any other whole.
     const whole: Array<[string, ScopeKey]> = [];
-    await Promise.all(
-      stale.map(async ([id, scope]) => {
-        const known = cache.get(id);
-        const chain = writesSince(id, known?.stamp ?? 0, exported.stamps.get(id) ?? 0);
-        const read = chain === null ? null : await store.readPaths(scope, [...chain.paths]);
-        if (chain === null || read === null || read.stamp !== chain.to) {
-          whole.push([id, scope]);
-          return;
-        }
-        const { merged, changed } = followWrites(known?.merged ?? NOTHING, read);
-        if (known !== undefined && merged !== known.merged) deltas.set(merged, { from: known.merged, changed });
-        cache.set(id, { merged, stamp: read.stamp });
-      }),
-    );
+    const followed: Array<{ id: string; scope: ScopeKey; to: number; paths: string[] }> = [];
+    for (const [id, scope] of stale) {
+      const chain = writesSince(id, cache.get(id)?.stamp ?? 0, exported.stamps.get(id) ?? 0);
+      if (chain === null) whole.push([id, scope]);
+      else followed.push({ id, scope, to: chain.to, paths: [...chain.paths] });
+    }
+    const reads = await readPathsOf(store, followed);
+    for (const [i, { id, scope, to }] of followed.entries()) {
+      const read = reads[i];
+      if (read === null || read.stamp !== to) {
+        whole.push([id, scope]);
+        continue;
+      }
+      const known = cache.get(id);
+      const { merged, changed } = followWrites(known?.merged ?? NOTHING, read);
+      if (known !== undefined && merged !== known.merged) deltas.set(merged, { from: known.merged, changed });
+      cache.set(id, { merged, stamp: read.stamp });
+      await yieldIfSpent();
+    }
     const read = await readScopesOf(
       store,
       whole.map(([, scope]) => scope),

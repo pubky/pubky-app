@@ -6,6 +6,24 @@ import type { IndexStore, ScopeKey, ScopePaths } from './store.types';
 export interface BulkScopeReader<D> {
   /** What `readScope` gives for each scope, in the order asked. */
   readScopes(scopes: readonly ScopeKey[]): Promise<MergedRuns<D>[]>;
+  /** What `readPaths` gives for each scope and its paths, in the order asked, in one read. */
+  readPathsOf(
+    asked: ReadonlyArray<{ scope: ScopeKey; paths: readonly string[] }>,
+  ): Promise<Array<ScopePaths<D> | null>>;
+}
+
+/** Each scope's paths as `readPaths` reads them, in one bulk read when the store has one. */
+export async function readPathsOf<D>(
+  store: IndexStore<D> & Partial<BulkScopeReader<D>>,
+  asked: ReadonlyArray<{ scope: ScopeKey; paths: readonly string[] }>,
+): Promise<Array<ScopePaths<D> | null>> {
+  if (store.readPathsOf !== undefined) return store.readPathsOf(asked);
+  const read: Array<ScopePaths<D> | null> = [];
+  for (const { scope, paths } of asked) {
+    read.push(await store.readPaths(scope, paths));
+    await yieldIfSpent();
+  }
+  return read;
 }
 
 /** Each scope as `readScope` reads it, in one bulk read when the store has one. */

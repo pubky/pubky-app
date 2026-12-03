@@ -519,6 +519,29 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
       };
     });
 
+  // One transaction, the rows of all the scopes in one query and the entries of all their paths in one more.
+  const readPathsOf = (asked: ReadonlyArray<{ scope: ScopeKey; paths: readonly string[] }>) =>
+    db.transaction('r', [scopes, paths], async (): Promise<Array<ScopePaths<D> | null>> => {
+      const rows = await scopeRows(asked.map(({ scope }) => scope));
+      const keys = asked.flatMap(({ paths: named }, i) => {
+        const row = rows[i];
+        return row === undefined ? [] : named.map((path): PathKey => [row.id, path]);
+      });
+      const values = keys.length === 0 ? [] : await paths.bulkGet(keys);
+      let at = 0;
+      return asked.map(({ paths: named }, i) => {
+        const row = rows[i];
+        if (row === undefined) return null;
+        const entries = new Map<string, Entry<D> | undefined>();
+        for (const path of named) {
+          const value = values[at];
+          at += 1;
+          entries.set(path, value === undefined ? undefined : unpackEntry(path, value));
+        }
+        return { stamp: row.stamp, coverage: row.coverage.map(({ tail, head }) => ({ tail, head })), entries };
+      });
+    });
+
   const readScope = (scope: ScopeKey) =>
     db.transaction('r', [scopes, paths], async () => stateOf(await scopeRow(scope)));
 
@@ -563,6 +586,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
     readScope,
     readScopes,
     readPaths,
+    readPathsOf,
     readCoverage: async (scope) => (await scopeRow(scope))?.coverage ?? [],
     exportRuns: async (scope) => runsOfScope(scope, await readScope(scope)),
     exportScopes,
