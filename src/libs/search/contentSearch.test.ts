@@ -32,11 +32,11 @@ describe('content search query validation', () => {
   });
 
   it.each([
-    ['b', `Search must be at least ${CONTENT_SEARCH_QUERY_MIN_LENGTH} characters`],
-    ['1234567890123456789012345678901', `Search can be max ${CONTENT_SEARCH_QUERY_MAX_LENGTH} characters`],
-    ['one two three four five', `Search can contain up to ${CONTENT_SEARCH_QUERY_MAX_TERMS} terms`],
-  ])('rejects %s with the matching Nexus constraint', (query, message) => {
-    expect(validateContentSearchQuery(query)).toEqual({ isValid: false, message });
+    ['b', 'min', CONTENT_SEARCH_QUERY_MIN_LENGTH],
+    ['1234567890123456789012345678901', 'max', CONTENT_SEARCH_QUERY_MAX_LENGTH],
+    ['one two three four five', 'terms', CONTENT_SEARCH_QUERY_MAX_TERMS],
+  ])('rejects %s with the matching Nexus constraint', (query, reason, limit) => {
+    expect(validateContentSearchQuery(query)).toEqual({ isValid: false, reason, limit });
   });
 
   it('counts characters as code points, not UTF-16 units', () => {
@@ -44,7 +44,8 @@ describe('content search query validation', () => {
     // sneak past the minimum)…
     expect(validateContentSearchQuery('😀')).toEqual({
       isValid: false,
-      message: `Search must be at least ${CONTENT_SEARCH_QUERY_MIN_LENGTH} characters`,
+      reason: 'min',
+      limit: CONTENT_SEARCH_QUERY_MIN_LENGTH,
     });
     // …and sixteen emojis (32 UTF-16 units) are sixteen characters, well
     // under the 30-character maximum.
@@ -61,14 +62,16 @@ describe('content search query validation', () => {
     const query = `${'a'.repeat(CONTENT_SEARCH_QUERY_MAX_LENGTH - 1)}İ`;
     expect(validateContentSearchQuery(query)).toEqual({
       isValid: false,
-      message: `Search can be max ${CONTENT_SEARCH_QUERY_MAX_LENGTH} characters`,
+      reason: 'max',
+      limit: CONTENT_SEARCH_QUERY_MAX_LENGTH,
     });
     expect(validateContentSearchQuery(query.slice(1))).toEqual({ isValid: true, query: query.slice(1) });
 
     // A lone `İ` is one typed character, even though its key is two.
     expect(validateContentSearchQuery('İ')).toEqual({
       isValid: false,
-      message: `Search must be at least ${CONTENT_SEARCH_QUERY_MIN_LENGTH} characters`,
+      reason: 'min',
+      limit: CONTENT_SEARCH_QUERY_MIN_LENGTH,
     });
     expect(validateContentSearchQuery('İa')).toEqual({ isValid: true, query: 'İa' });
   });

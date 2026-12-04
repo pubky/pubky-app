@@ -19,7 +19,9 @@ import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useOnboardingStore } from '@/stores/onboarding/onboarding.store';
 import { mockSession } from '@/test-utils/pubky';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import { asOpaque } from '@/test-utils/type-assertions';
+import spanish from '../../../messages/es.json';
 import { usePassportAuth } from './usePassportAuth';
 import type { PassportAttemptSettledEvent } from './usePassportAuth.types';
 
@@ -328,6 +330,8 @@ describe('usePassportAuth', () => {
     const onAttemptSettled = vi.fn();
     const hook = renderHook(() => usePassportAuth({ onAttemptSettled }));
     await startAttempt(hook);
+    switchTestTranslationsToSpanish();
+    hook.rerender();
 
     await act(async () => {
       deliver(listeners, { origin: PASSPORT_ORIGIN, source: popup, data: passportOutcome('cancel') });
@@ -335,7 +339,10 @@ describe('usePassportAuth', () => {
 
     expect(popup.postMessage).toHaveBeenCalledTimes(1);
     expect(flow.cancelAuthFlow).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(toast)).toHaveBeenCalledWith({ variant: 'error', description: 'Google sign-in was cancelled.' });
+    expect(vi.mocked(toast)).toHaveBeenCalledWith({
+      variant: 'error',
+      description: spanish.usePassportAuth.cancelled.replace('{provider}', 'Google'),
+    });
     expect(onAttemptSettled).toHaveBeenCalledWith({ attemptId: attemptIds[0], result: 'failed' });
   });
 

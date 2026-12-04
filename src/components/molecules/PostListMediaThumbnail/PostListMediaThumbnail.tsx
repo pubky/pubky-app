@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Image } from '@/atoms/Image/Image';
 import { Video } from '@/atoms/Video/Video';
@@ -13,6 +14,7 @@ interface PostListMediaThumbnailProps {
 }
 
 export function PostListMediaThumbnail({ postId }: PostListMediaThumbnailProps) {
+  const ui = useTranslations('PostListMediaThumbnail');
   const { mediaItems } = usePostAttachmentsMedia(postId);
 
   const previewIndex = mediaItems.findIndex(
@@ -37,7 +39,7 @@ export function PostListMediaThumbnail({ postId }: PostListMediaThumbnailProps) 
         <Button
           overrideDefaults
           type="button"
-          aria-label="Open media preview"
+          aria-label={ui('openMediaPreview')}
           className={cn('relative shrink-0 cursor-pointer overflow-hidden', 'hidden h-10 w-[71px] rounded-sm md:block')}
           onClick={(event) => {
             event.stopPropagation();

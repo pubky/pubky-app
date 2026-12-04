@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useTranslations } from 'next-intl';
 import { TagKind } from '@/application/tag/tag.types';
 import { PostController } from '@/controllers/post/post';
 import { TagController } from '@/controllers/tag/tag';
@@ -58,6 +59,8 @@ export function mergePostTagLists(primary: NexusTag[], secondary: NexusTag[]): N
  * writes are reverted back out of IndexedDB.
  */
 export function usePostTags(postId: string | null | undefined, options: UsePostTagsOptions = {}): UsePostTagsResult {
+  const ui = useTranslations('TagActions');
+  const product = useTranslations('ProductCopy');
   const { viewerId: customViewerId, mergePostId } = options;
 
   // selectCurrentUserPubky() throws an error when user is not authenticated;
@@ -210,14 +213,14 @@ export function usePostTags(postId: string | null | undefined, options: UsePostT
       if (!(await waitForAuth(label.toLowerCase()))) return { success: false };
       if (viewRevision.current !== revision) return { success: false };
 
-      if (!label) return { success: false, error: 'Tag label cannot be empty' };
-      if (!postId) return { success: false, error: 'Post ID is required' };
-      if (!viewerId) return { success: false, error: 'You must be logged in to add tags' };
+      if (!label) return { success: false, error: ui('empty') };
+      if (!postId) return { success: false, error: ui('postRequired') };
+      if (!viewerId) return { success: false, error: ui('signIn') };
 
       // Check if user already tagged
       const existingTag = allTags.find((t) => t.label.toLowerCase() === label.toLowerCase());
       if (existingTag?.relationship) {
-        return { success: false, error: 'You have already added this tag' };
+        return { success: false, error: ui('duplicate') };
       }
 
       try {
@@ -245,12 +248,15 @@ export function usePostTags(postId: string | null | undefined, options: UsePostT
       } catch (error) {
         // Only the prompt for a session the homeserver ended outlives the view (issue #2957, see the helper).
         const viewClosed = viewRevision.current !== revision;
-        showTagWriteErrorToast(error, 'Could not add tag', { viewClosed });
+        showTagWriteErrorToast(error, ui('addFailed'), {
+          viewClosed,
+          sessionExpiredMessage: product('sessionExpiredPleaseSignIn'),
+        });
         if (viewClosed) return { success: false };
-        return { success: false, error: 'Failed to add tag' };
+        return { success: false, error: ui('failed') };
       }
     },
-    [postId, viewerId, allTags, waitForAuth],
+    [postId, viewerId, allTags, waitForAuth, ui, product],
   );
 
   const handleTagToggle = useCallback(
@@ -327,10 +333,13 @@ export function usePostTags(postId: string | null | undefined, options: UsePostT
             return next;
           });
         }
-        showTagWriteErrorToast(error, userIsTagger ? 'Could not remove tag' : 'Could not add tag', { viewClosed });
+        showTagWriteErrorToast(error, userIsTagger ? ui('removeFailed') : ui('addFailed'), {
+          viewClosed,
+          sessionExpiredMessage: product('sessionExpiredPleaseSignIn'),
+        });
       }
     },
-    [postId, viewerId, allTags, tagOrder, waitForAuth],
+    [postId, viewerId, allTags, tagOrder, waitForAuth, ui, product],
   );
 
   return {

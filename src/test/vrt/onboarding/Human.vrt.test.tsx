@@ -119,7 +119,7 @@ describe('Human (onboarding) — visual regression', () => {
       status: 'ready',
     });
     vi.mocked(AuthController.verifySignupToken).mockReset().mockResolvedValue('valid');
-    vi.mocked(useLnVerificationInfo).mockReturnValue({ available: true, amountSat: 1000 });
+    vi.mocked(useLnVerificationInfo).mockReturnValue({ info: { available: true, amountSat: 1000 }, retry: vi.fn() });
     vi.mocked(useSmsVerificationInfo).mockReturnValue({ available: true });
   });
 
@@ -157,7 +157,7 @@ describe('Human (onboarding) — visual regression', () => {
     ['desktop', VRT_VIEWPORT_DESKTOP],
     ['mobile', VRT_VIEWPORT_MOBILE],
   ] as const)('renders the geo-blocked payment option on %s', async (name, viewport) => {
-    vi.mocked(useLnVerificationInfo).mockReturnValue({ available: false });
+    vi.mocked(useLnVerificationInfo).mockReturnValue({ info: { available: false }, retry: vi.fn() });
     const screen = await renderForVRT(<HumanWithHeader />, { viewport });
     if (name === 'desktop') {
       await expect.element(screen.getByRole('status')).toHaveTextContent('Not available in your country');
@@ -171,8 +171,19 @@ describe('Human (onboarding) — visual regression', () => {
     await matchVrtFrameScreenshot(`onboarding-human-geoblocked-${name}`);
   });
 
+  it.each([
+    ['desktop', VRT_VIEWPORT_DESKTOP],
+    ['mobile', VRT_VIEWPORT_MOBILE],
+  ] as const)('can retry the payment availability check on %s', async (_name, viewport) => {
+    const retry = vi.fn();
+    vi.mocked(useLnVerificationInfo).mockReturnValue({ info: { available: false, error: true }, retry });
+    const screen = await renderForVRT(<HumanWithHeader />, { viewport });
+    await screen.getByRole('button', { name: 'Retry payment check' }).click();
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
   it('explains the blocked payment on tap at the Figma mobile width', async () => {
-    vi.mocked(useLnVerificationInfo).mockReturnValue({ available: false });
+    vi.mocked(useLnVerificationInfo).mockReturnValue({ info: { available: false }, retry: vi.fn() });
     const screen = await renderForVRT(<HumanWithHeader />, { viewport: { width: 375, height: 812 } });
     await screen.getByRole('button', { name: 'Why Bitcoin payment is unavailable' }).click();
     await expect.element(page.getByRole('dialog', { name: 'Not available in your country' })).toBeVisible();

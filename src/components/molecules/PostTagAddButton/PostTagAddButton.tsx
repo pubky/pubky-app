@@ -1,9 +1,11 @@
 import { Plus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { cn } from '@/libs/utils/utils';
 import type { PostTagAddButtonProps } from './PostTagAddButton.types';
 
 export function PostTagAddButton({ onClick, className, disabled, variant = 'dashed' }: PostTagAddButtonProps) {
+  const ui = useTranslations('PostTagAddButton');
   return (
     <Button
       data-cy="post-tag-add-button"
@@ -26,7 +28,7 @@ export function PostTagAddButton({ onClick, className, disabled, variant = 'dash
         disabled && 'cursor-not-allowed opacity-50',
         className,
       )}
-      aria-label="Add new tag"
+      aria-label={ui('addNewTag')}
     >
       <Plus
         className="pointer-events-none absolute top-1/2 left-1/2 size-4 -translate-x-1/2 -translate-y-1/2 opacity-[0.32]"

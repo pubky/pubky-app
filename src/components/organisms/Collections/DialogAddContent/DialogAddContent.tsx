@@ -3,6 +3,7 @@
 import { type ComponentPropsWithoutRef, type ComponentRef, forwardRef, type SyntheticEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Activity, ClipboardPaste, Library, MessageCircle, Plus, Repeat, SquarePlus, UserRound } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES, PROFILE_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Card, CardFooter, CardHeader, CardTitle } from '@/atoms/Card/Card';
@@ -34,20 +35,21 @@ type DialogAddContentTriggerProps = ComponentPropsWithoutRef<typeof Button> & Pi
 
 const DialogAddContentHeroTrigger = forwardRef<ComponentRef<typeof Button>, DialogAddContentTriggerProps>(
   function DialogAddContentHeroTrigger({ dataCy, ...props }, ref) {
+    const ui = useTranslations('DialogAddContent');
     return (
       <Button
         ref={ref}
         variant="secondary"
         size="icon"
         type="button"
-        aria-label={'Add Post'}
+        aria-label={ui('addPost')}
         data-cy={dataCy}
         className="lg:h-8 lg:w-auto lg:gap-1.5 lg:px-3.5 lg:text-xs"
         {...props}
       >
         <SquarePlus className="size-4" />
         <Typography as="span" overrideDefaults className="hidden lg:inline">
-          {'Add Post'}
+          {ui('addPost')}
         </Typography>
       </Button>
     );
@@ -56,19 +58,20 @@ const DialogAddContentHeroTrigger = forwardRef<ComponentRef<typeof Button>, Dial
 
 const DialogAddContentGridTrigger = forwardRef<ComponentRef<typeof Button>, DialogAddContentTriggerProps>(
   function DialogAddContentGridTrigger({ dataCy, ...props }, ref) {
+    const ui = useTranslations('DialogAddContent');
     return (
       <Button
         ref={ref}
         overrideDefaults
         type="button"
-        aria-label={'Add Post'}
+        aria-label={ui('addPost')}
         data-cy={dataCy}
         className={GRID_DASHED_CTA_TRIGGER_CLASS}
         {...props}
       >
         <Plus className="size-3 shrink-0" />
         <Typography as="span" overrideDefaults className="text-sm font-bold">
-          {'Add Post'}
+          {ui('addPost')}
         </Typography>
       </Button>
     );
@@ -77,19 +80,20 @@ const DialogAddContentGridTrigger = forwardRef<ComponentRef<typeof Button>, Dial
 
 const DialogAddContentListTrigger = forwardRef<ComponentRef<typeof Button>, DialogAddContentTriggerProps>(
   function DialogAddContentListTrigger({ dataCy, ...props }, ref) {
+    const ui = useTranslations('DialogAddContent');
     return (
       <Button
         ref={ref}
         overrideDefaults
         type="button"
-        aria-label={'Add Post'}
+        aria-label={ui('addPost')}
         data-cy={dataCy}
         className="flex h-16 w-full cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-input text-foreground transition-colors outline-none hover:border-foreground focus:outline-none focus-visible:ring-0 focus-visible:outline-none"
         {...props}
       >
         <Plus className="size-3 shrink-0" />
         <Typography as="span" overrideDefaults className="text-sm font-bold">
-          {'Add Post'}
+          {ui('addPost')}
         </Typography>
       </Button>
     );
@@ -176,10 +180,11 @@ function FeedInstructionCard({
   onOpenFeed: () => void;
   onSelectFromPosts: () => void;
 }) {
+  const ui = useTranslations('DialogAddContent');
   return (
     <Card className="min-w-0 gap-4 overflow-hidden rounded-md py-6 shadow-sm">
       <CardHeader className="px-6">
-        <CardTitle className="text-base leading-none font-bold text-card-foreground">{'Add from feed'}</CardTitle>
+        <CardTitle className="text-base leading-none font-bold text-card-foreground">{ui('addFromFeed')}</CardTitle>
       </CardHeader>
       <CardFooter className="px-6">
         <Container overrideDefaults className="flex w-full flex-wrap items-center justify-between gap-2">
@@ -190,7 +195,7 @@ function FeedInstructionCard({
               emphasis="muted"
               onClick={onOpenFeed}
               dataCy="add-content-feed-reply-pill"
-              ariaLabel={'Add from feed'}
+              ariaLabel={ui('addFromFeed')}
             />
             <ActionPill
               icon={Repeat}
@@ -198,21 +203,21 @@ function FeedInstructionCard({
               emphasis="muted"
               onClick={onOpenFeed}
               dataCy="add-content-feed-repost-pill"
-              ariaLabel={'Add from feed'}
+              ariaLabel={ui('addFromFeed')}
             />
             <ActionPill
               icon={Library}
               emphasis="highlighted"
               onClick={onOpenFeed}
               dataCy="add-content-feed-save-pill"
-              ariaLabel={'Add from feed'}
+              ariaLabel={ui('addFromFeed')}
             />
           </Container>
           <Container overrideDefaults className="flex items-center gap-2">
-            <ActionPill icon={Activity} label={'Feed'} onClick={onOpenFeed} dataCy="add-content-feed-button" />
+            <ActionPill icon={Activity} label={ui('feed')} onClick={onOpenFeed} dataCy="add-content-feed-button" />
             <ActionPill
               icon={UserRound}
-              label={'My posts'}
+              label={ui('myPosts')}
               onClick={onSelectFromPosts}
               dataCy="add-content-my-posts-button"
             />
@@ -224,10 +229,12 @@ function FeedInstructionCard({
 }
 
 function UrlPasteCard({ addContentForm }: { addContentForm: ReturnType<typeof useAddContentForm> }) {
+  const commonText = useTranslations('InterfaceText');
+  const ui = useTranslations('DialogAddContent');
   return (
     <Card className="min-w-0 gap-4 overflow-hidden rounded-md py-6 shadow-sm">
       <CardHeader className="px-6">
-        <CardTitle className="text-base leading-none font-bold text-card-foreground">{'Paste post url'}</CardTitle>
+        <CardTitle className="text-base leading-none font-bold text-card-foreground">{ui('pastePostUrl')}</CardTitle>
       </CardHeader>
       <CardFooter className="flex-col items-stretch px-6">
         <ControlledInputField
@@ -238,11 +245,11 @@ function UrlPasteCard({ addContentForm }: { addContentForm: ReturnType<typeof us
           size="md"
           disabled={addContentForm.isPending}
           loading={addContentForm.isPending}
-          loadingText={'Adding...'}
+          loadingText={ui('adding')}
           onPaste={addContentForm.handlePaste}
           icon={<ClipboardPaste className="size-4" />}
           iconPosition="right"
-          iconAriaLabel="Paste"
+          iconAriaLabel={commonText('paste')}
           onClickIcon={() => void addContentForm.pasteFromClipboard()}
           iconClassName="mr-0 size-6 shrink-0 rounded-full text-foreground hover:bg-accent/50 hover:text-accent-foreground"
           className="mb-0 h-auto gap-3 border-input px-6 py-4 font-medium shadow-xs has-[input[aria-invalid=true]]:border-red-500 light:shadow-none"
@@ -255,14 +262,15 @@ function UrlPasteCard({ addContentForm }: { addContentForm: ReturnType<typeof us
 }
 
 function CreatePostCard({ onCreatePost }: { onCreatePost: () => void }) {
+  const ui = useTranslations('DialogAddContent');
   const { currentUserPubky, userDetails } = useCurrentUserProfile();
   const avatarUrl = useAvatarUrl(userDetails);
-  const displayName = userDetails?.name ?? currentUserPubky ?? 'You';
+  const displayName = userDetails?.name ?? currentUserPubky ?? ui('you');
 
   return (
     <Card className="min-w-0 gap-4 overflow-hidden rounded-md py-6 shadow-sm">
       <CardHeader className="px-6">
-        <CardTitle className="text-base leading-none font-bold text-card-foreground">{'Create new post'}</CardTitle>
+        <CardTitle className="text-base leading-none font-bold text-card-foreground">{ui('createNewPost')}</CardTitle>
       </CardHeader>
       <CardFooter className="flex-col items-stretch px-6">
         <Button
@@ -280,7 +288,7 @@ function CreatePostCard({ onCreatePost }: { onCreatePost: () => void }) {
             alt={displayName}
           />
           <Typography overrideDefaults className="min-w-0 flex-1 truncate text-base font-medium text-input">
-            {'Start writing'}
+            {ui('startWriting')}
           </Typography>
         </Button>
       </CardFooter>
@@ -301,6 +309,7 @@ function DialogAddContentBody({
   onOpenFeed: () => void;
   onSelectFromPosts: () => void;
 }) {
+  const ui = useTranslations('DialogAddContent');
   const addContentForm = useAddContentForm({
     target,
     onSuccess,
@@ -314,10 +323,10 @@ function DialogAddContentBody({
   return (
     <form onSubmit={handleSubmit} className="flex w-full flex-col gap-6">
       <DialogHeader className="pr-0">
-        <DialogTitle>{'Add Post'}</DialogTitle>
+        <DialogTitle>{ui('addPost')}</DialogTitle>
         <DialogDescription className="text-muted-foreground">
-          <span className="sm:hidden">{'Choose how to add posts to your collection.'}</span>
-          <span className="hidden sm:inline">{'There are several ways to add posts to your collection.'}</span>
+          <span className="sm:hidden">{ui('chooseHowToAddPostsToYourCollection')}</span>
+          <span className="hidden sm:inline">{ui('thereAreSeveralWaysToAddPostsTo')}</span>
         </DialogDescription>
       </DialogHeader>
       <Container overrideDefaults data-cy="add-content-options" className="flex w-full flex-col gap-3">
@@ -335,6 +344,7 @@ export function DialogAddContent({
   target = { type: 'bookmarks' },
   triggerVariant = 'hero',
 }: DialogAddContentProps) {
+  const dialogAddContentText = useTranslations('DialogAddContent');
   const [open, setOpen] = useState(false);
   const { requireAuth } = useRequireAuth();
   const handleOpenChange = (nextOpen: boolean) => {
@@ -382,7 +392,7 @@ export function DialogAddContent({
         <DialogTrigger asChild>{trigger}</DialogTrigger>
         <DialogContent
           className="flex w-xl flex-col border-border bg-popover shadow-2xl outline-none focus:outline-none focus-visible:outline-none"
-          hiddenTitle={'Add Post'}
+          hiddenTitle={dialogAddContentText('addPost')}
         >
           <DialogAddContentBody
             target={target}

@@ -4,10 +4,6 @@ import { useReducedMotion } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST_THREAD_CONNECTOR_VARIANTS } from '@/atoms/PostThreadConnector/PostThreadConnector.constants';
 import { POST_MAX_CHARACTER_LENGTH } from '@/config/posts';
-import {
-  MAX_CHARACTERS_TOAST_DESCRIPTION,
-  MAX_CHARACTERS_TOAST_TITLE,
-} from '@/hooks/useCharacterLimitWarning/useCharacterLimitWarning';
 import { useEnterSubmit } from '@/hooks/useEnterSubmit/useEnterSubmit';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import type { ExistingAttachment } from '@/hooks/usePost/usePost.types';
@@ -19,6 +15,7 @@ import { PostHeader } from '@/organisms/PostHeader/PostHeader';
 import { PostMainLayoutProvider } from '@/organisms/PostMain/PostMainLayoutContext';
 import type { NexusUserDetails } from '@/services/nexus/nexus.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
+import { englishTranslations } from '@/test-utils/english-messages';
 import { mockGrantReference } from '@/test-utils/pubky';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { PostInputActionBar } from '../PostInputActionBar/PostInputActionBar';
@@ -813,8 +810,8 @@ describe('PostInput', () => {
     expect(postHeader).toHaveAttribute('data-max', POST_MAX_CHARACTER_LENGTH.toString());
     expect(toast).toHaveBeenCalledWith({
       variant: 'warning',
-      title: MAX_CHARACTERS_TOAST_TITLE,
-      description: MAX_CHARACTERS_TOAST_DESCRIPTION,
+      title: englishTranslations('ProductCopy')('maxCharacters'),
+      description: englishTranslations('ProductCopy')('youVeReachedTheMaximumLengthForThisPost'),
     });
   });
 

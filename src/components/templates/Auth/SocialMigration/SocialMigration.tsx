@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LogOut } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
 import { AUTH_ROUTES, ROOT_ROUTES } from '@/app/routes';
 import { Card } from '@/atoms/Card/Card';
 import { Container } from '@/atoms/Container/Container';
@@ -42,27 +43,17 @@ import type {
 // Same bottom-inset rule as the logout page: `.onboarding-nav` supplies the mobile inset.
 const NAV_CLASSNAME = 'pb-0 lg:pb-6';
 
-const UPDATE_TITLE = 'Your account needs an update';
-const SIGN_IN_TO_UPDATE_COPY = 'Sign in again to approve updated permissions. Then start the automatic account update.';
-
 const SIGNED_OUT_COPY: Record<SocialMigrationSignedOutNotice['reason'], string> = {
-  'pre-migration-grant': SIGN_IN_TO_UPDATE_COPY,
-  'missing-scopes': SIGN_IN_TO_UPDATE_COPY,
-  'session-expired': 'Your session ended during the update. Sign in to continue where it stopped.',
+  'pre-migration-grant': 'signInToUpdate',
+  'missing-scopes': 'signInToUpdate',
+  'session-expired': 'outExpired',
 };
-
-/** A restore that failed with no gate behind it (the grant is gone): nothing about permissions is known here. */
-const RESTORE_SIGN_IN_COPY =
-  'Your session could not be restored. Sign in again to continue the update where it stopped.';
 
 /** While the forced sign-out runs; the same reasons as the explanation that follows it. */
 const SIGNING_OUT_COPY: Record<SocialMigrationReauthReason, string> = {
-  'pre-migration-grant':
-    'Pubky.app moved to a new data format. We are signing you out so you can sign in again and grant the new permissions.',
-  'missing-scopes':
-    'Pubky.app moved to a new data format and your previous session did not include the new permissions. We are signing you out so you can sign in again and grant them.',
-  'session-expired':
-    'Your session ended during the update. We are signing you out so you can sign in again and continue where it stopped.',
+  'pre-migration-grant': 'endingGrant',
+  'missing-scopes': 'endingScopes',
+  'session-expired': 'endingExpired',
 };
 
 const isReauthReason = (reason: SocialMigrationReason | undefined): reason is SocialMigrationReauthReason =>
@@ -76,20 +67,19 @@ const BLOCKED_COPY: Record<
   }
 > = {
   incomplete: {
-    title: 'We could not reach your homeserver for some of your data',
-    body: 'Nothing was lost. Retry to continue where it stopped.',
+    title: 'unreachable',
+    body: 'retryData',
   },
   'homeserver-unsupported': {
-    title: 'Your homeserver needs an upgrade',
-    body: 'It does not support private storage yet, which the update needs. Ask its operator to upgrade, then retry.',
+    title: 'upgradeServer',
+    body: 'upgradeServerBody',
   },
-  unexpected: { title: 'Something went wrong', body: 'Retry, or sign out and try again later.' },
+  unexpected: { title: 'unexpected', body: 'retryLater' },
 };
 
-const megabytes = new Intl.NumberFormat('en-US', { style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 });
-
 /** Bytes as "about N MB" for the quota screen; never under one megabyte, so the number stays readable. */
-function describeNeedBytes(needBytes: number | undefined): string {
+function describeNeedBytes(needBytes: number | undefined, locale: string): string {
+  const megabytes = new Intl.NumberFormat(locale, { style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 });
   return megabytes.format(Math.max(1, Math.ceil((needBytes ?? 0) / 100_000) / 10));
 }
 
@@ -150,6 +140,9 @@ function Waiting({ title, subtitle }: { title: string; subtitle?: string }) {
  * signed out here (D2).
  */
 export function SocialMigration() {
+  const locale = useLocale();
+  const productText = useTranslations('ProductCopy');
+  const ui = useTranslations('SocialMigration');
   const router = useRouter();
   const stage = useSocialMigrationStore((state) => state.stage);
   const reason = useSocialMigrationStore((state) => state.reason);
@@ -245,30 +238,32 @@ export function SocialMigration() {
       if (isWrongEnvironmentHomeserverError(error))
         toast({
           variant: 'error',
-          description: 'This key is linked to a different homeserver. Use a staging account on this site.',
+          description: ui('thisKeyIsLinkedToADifferentHomeserver'),
         });
     });
   };
 
   let content: React.ReactNode;
   if (!isHydrated) {
-    content = <Waiting title={UPDATE_TITLE} subtitle="Checking your account." />;
+    content = <Waiting title={productText('yourAccountNeedsAnUpdate')} subtitle={ui('checkingYourAccount')} />;
   } else if (hasAccount && logoutFailed && !isLoggingOut && (stage === 'idle' || isReauth)) {
     // The failed logout reset the gate to idle; a run the gate starts after it shows its own screen instead.
     content = (
       <>
-        <Screen title="We couldn't sign you out yet" subtitle="Please try again to finish signing out securely." />
+        <Screen title={ui('weCouldnTSignYouOutYet')} subtitle={ui('pleaseTryAgainToFinishSigningOutSecurely')} />
         <Navigation
           id="social-migration-logout-error-navigation"
-          backText="Homepage"
-          continueText="Retry"
+          backText={ui('homepage')}
+          continueText={ui('retry')}
           onHandleBackButton={onHomeHeld}
           onHandleContinueButton={onRetryLogout}
         />
       </>
     );
   } else if ((isReauth && hasAccount) || isLoggingOut) {
-    content = <Waiting title={UPDATE_TITLE} subtitle={SIGNING_OUT_COPY[signingOutReason]} />;
+    content = (
+      <Waiting title={productText('yourAccountNeedsAnUpdate')} subtitle={ui(SIGNING_OUT_COPY[signingOutReason])} />
+    );
   } else if (!hasAccount || (failedRestore && restoreStatus === 'reauth-required')) {
     // The notice explains a forced sign-out; without one, a lost grant explains itself and a guest gets the default.
     const signInReason = notice?.reason ?? (hasAccount ? undefined : 'pre-migration-grant');
@@ -277,22 +272,18 @@ export function SocialMigration() {
       <>
         <Screen
           title={
-            needsPermissions ? (
-              <>
-                Update <span className="text-brand">your account.</span>
-              </>
-            ) : (
-              UPDATE_TITLE
-            )
+            needsPermissions
+              ? ui.rich('updateTitle', { accent: (words) => <span className="text-brand">{words}</span> })
+              : productText('yourAccountNeedsAnUpdate')
           }
-          subtitle={signInReason ? SIGNED_OUT_COPY[signInReason] : RESTORE_SIGN_IN_COPY}
+          subtitle={signInReason ? ui(SIGNED_OUT_COPY[signInReason]) : ui('restore')}
         >
           {needsPermissions && <UpdateCard src="/images/account-update-sign-in.webp" />}
         </Screen>
         <Navigation
           id="social-migration-signed-out-navigation"
-          backText={needsPermissions ? 'Back to home' : 'Homepage'}
-          continueText={needsPermissions ? 'Sign in again' : 'Sign in'}
+          backText={ui(needsPermissions ? 'backToHome' : 'homepage')}
+          continueText={ui(needsPermissions ? 'signInAgain' : 'signIn')}
           onHandleBackButton={onHome}
           onHandleContinueButton={onSignIn}
         />
@@ -301,14 +292,11 @@ export function SocialMigration() {
   } else if (failedRestore) {
     content = (
       <>
-        <Screen
-          title="We couldn't reach your homeserver"
-          subtitle="Your account stays on this device. Check your connection, then retry to continue the update."
-        />
+        <Screen title={ui('weCouldnTReachYourHomeserver')} subtitle={ui('yourAccountStaysOnThisDeviceCheckYour')} />
         <Navigation
           id="social-migration-restore-error-navigation"
-          backText="Homepage"
-          continueText="Retry"
+          backText={ui('homepage')}
+          continueText={ui('retry')}
           onHandleBackButton={onHome}
           onHandleContinueButton={onRetryRestore}
         />
@@ -318,26 +306,22 @@ export function SocialMigration() {
     content = (
       <>
         <Screen
-          title={
-            <>
-              Ready to update <span className="text-brand">your account.</span>
-            </>
-          }
-          subtitle="We’ll automatically transfer your posts, tags, follows, and media."
+          title={ui.rich('readyTitle', { accent: (words) => <span className="text-brand">{words}</span> })}
+          subtitle={ui('transfer')}
         >
           <UpdateCard src="/images/account-update-transfer.webp">
             <Typography size="sm" className="text-muted-foreground">
-              This process may take a few minutes, or longer if you have lots of media.
+              {ui('duration')}
               <br />
-              Keep this tab open and stay connected until it’s done.
+              {ui('stayConnected')}
             </Typography>
           </UpdateCard>
         </Screen>
         <Navigation
           id="social-migration-confirm-navigation"
-          backText="Sign out"
+          backText={ui('signOut')}
           backIcon={LogOut}
-          continueText="Start update"
+          continueText={ui('startUpdate')}
           onHandleBackButton={onSignOut}
           onHandleContinueButton={() => SocialMigrationController.confirm()}
         />
@@ -345,22 +329,19 @@ export function SocialMigration() {
     );
   } else if (stage === 'waiting-for-tab') {
     content = (
-      <Waiting
-        title="Another tab is updating your account"
-        subtitle="Keep that tab open. This page continues when it finishes."
-      />
+      <Waiting title={ui('anotherTabIsUpdatingYourAccount')} subtitle={ui('keepThatTabOpenThisPageContinuesWhen')} />
     );
   } else if (stage === 'blocked' && reason === 'quota') {
     content = (
       <>
         <Screen
-          title="Your homeserver is out of space"
-          subtitle={`About ${describeNeedBytes(needBytes)} more is needed for your media. Free up space or contact your homeserver operator, then retry.`}
+          title={ui('yourHomeserverIsOutOfSpace')}
+          subtitle={ui('aboutValue1MoreIsNeededForYourMedia', { value1: String(describeNeedBytes(needBytes, locale)) })}
         />
         <Navigation
           id="social-migration-blocked-navigation"
-          backText="Sign out"
-          continueText="Retry"
+          backText={ui('signOut')}
+          continueText={ui('retry')}
           onHandleBackButton={onSignOut}
           onHandleContinueButton={() => SocialMigrationController.retry()}
         />
@@ -370,11 +351,11 @@ export function SocialMigration() {
     const copy = BLOCKED_COPY[reason === 'incomplete' || reason === 'homeserver-unsupported' ? reason : 'unexpected'];
     content = (
       <>
-        <Screen title={copy.title} subtitle={copy.body} />
+        <Screen title={ui(copy.title)} subtitle={ui(copy.body)} />
         <Navigation
           id="social-migration-blocked-navigation"
-          backText="Sign out"
-          continueText="Retry"
+          backText={ui('signOut')}
+          continueText={ui('retry')}
           onHandleBackButton={onSignOut}
           onHandleContinueButton={() => SocialMigrationController.retry()}
         />
@@ -384,33 +365,29 @@ export function SocialMigration() {
     const skipped = socialMigrationSkippedTotal(summary);
     const { profileImage, profileLinks } = summary.dropped;
     const sentences = [
-      skipped > 0 && `Some items could not be carried over: ${skipped} skipped.`,
+      skipped > 0 && ui('skipped', { count: skipped }),
       profileImage > 0 && profileLinks > 0
-        ? `Your profile picture and ${profileLinks} profile ${profileLinks === 1 ? 'link' : 'links'} need to be set again in Settings.`
+        ? ui('pictureLinks', { count: profileLinks })
         : profileImage > 0
-          ? 'Your profile picture needs to be set again in Settings.'
-          : profileLinks > 0 &&
-            `${profileLinks} profile ${profileLinks === 1 ? 'link needs' : 'links need'} to be set again in Settings.`,
+          ? ui('picture')
+          : profileLinks > 0 && ui('links', { count: profileLinks }),
     ].filter((sentence): sentence is string => typeof sentence === 'string');
     content = (
       <>
-        <Screen title="Your account is up to date" subtitle={sentences.join(' ')} />
+        <Screen title={ui('yourAccountIsUpToDate')} subtitle={sentences.join(' ')} />
         <Navigation
           id="social-migration-summary-navigation"
           hiddenBackButton
-          continueText="Continue"
+          continueText={ui('continue')}
           onHandleContinueButton={() => SocialMigrationController.acknowledge()}
         />
       </>
     );
   } else if (isChecking) {
-    content = <Waiting title="Checking your account" />;
+    content = <Waiting title={ui('checkingYourAccount2')} />;
   } else {
     content = (
-      <Screen
-        title="Updating your account"
-        subtitle="Copying your posts, tags, follows and media to the new format. Do not close this tab."
-      >
+      <Screen title={ui('updatingYourAccount')} subtitle={ui('copyingYourPostsTagsFollowsAndMediaTo')}>
         <ContentCard layout="column">
           <SocialMigrationProgress phase={phase} pass={pass} done={done} total={total} resumedFrom={resumedFrom} />
         </ContentCard>

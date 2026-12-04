@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/atoms/Dialog/Dialog';
@@ -27,6 +28,7 @@ interface LocksPermissionNoticeProps {
  * `useSessionNeedsUpgrade()` is true, so the button always has something to open.
  */
 export function LocksPermissionNotice({ className }: LocksPermissionNoticeProps) {
+  const ui = useTranslations('LocksPermissionNotice');
   const [isOpen, setIsOpen] = useState(false);
   const needsUpgrade = useSessionNeedsUpgrade();
 
@@ -41,7 +43,7 @@ export function LocksPermissionNotice({ className }: LocksPermissionNoticeProps)
       onAuxClick={stopCardPropagation}
     >
       <Typography overrideDefaults className="text-base font-medium text-muted-foreground">
-        {'Pubky.app needs your permission to read your Locks data on your homeserver.'}
+        {ui('pubkyAppNeedsYourPermissionToReadYour')}
       </Typography>
       {/* Wraps instead of overflowing in a repost preview, whose column is narrower than the label. */}
       <Button
@@ -50,7 +52,7 @@ export function LocksPermissionNotice({ className }: LocksPermissionNoticeProps)
         className="w-fit text-center whitespace-normal"
         onClick={() => setIsOpen(true)}
       >
-        {'Authorize with Pubky Ring or Bitkit'}
+        {ui('authorizeWithPubkyRingOrBitkit')}
       </Button>
       <Dialog open={isOpen && needsUpgrade} onOpenChange={setIsOpen}>
         <DialogContent
@@ -61,7 +63,7 @@ export function LocksPermissionNotice({ className }: LocksPermissionNoticeProps)
           onClick={(e) => e.stopPropagation()}
         >
           <DialogHeader className="gap-6">
-            <DialogTitle>{'Enable Locks'}</DialogTitle>
+            <DialogTitle>{ui('enableLocks')}</DialogTitle>
             <DialogDescription className={LOCKS_DIALOG_DESCRIPTION_CLASSNAME}>
               <SessionUpgradeDescription />
             </DialogDescription>

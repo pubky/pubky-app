@@ -8,6 +8,7 @@ import { PostController } from '@/controllers/post/post';
 import { useCreateLockContent } from '@/hooks/useCreateLockContent/useCreateLockContent';
 import { usePaidUnlockAvailability } from '@/hooks/usePaidUnlockAvailability/usePaidUnlockAvailability';
 import { useSessionNeedsUpgrade } from '@/hooks/useSessionNeedsUpgrade/useSessionNeedsUpgrade';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { Logger } from '@/libs/logger/logger';
 import { buildArticleContent } from '@/libs/post/articleContent';
 import { getLockContentDisplay } from '@/libs/post/lockContentKind';
@@ -61,6 +62,7 @@ export function usePostInputLock({
   onPublished,
   onNormalSubmit,
 }: UsePostInputLockOptions): UsePostInputLockReturn {
+  const ui = useAsyncTranslations('usePostInputLock');
   const [lockEnabled, setLockEnabled] = useState(false);
   const [isLockDialogOpen, setIsLockDialogOpen] = useState(false);
   const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
@@ -308,7 +310,7 @@ export function usePostInputLock({
       return;
     }
     if (result.status === 'failed') {
-      toast({ variant: 'error', description: result.description ?? 'Something went wrong. Try again.' });
+      toast({ variant: 'error', description: result.description ?? ui('somethingWentWrongTryAgain') });
       return;
     }
 

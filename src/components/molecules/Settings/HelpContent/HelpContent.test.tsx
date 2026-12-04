@@ -88,4 +88,12 @@ describe('HelpContent', () => {
 
     expect(screen.getByText(/Pubky App no longer keeps keys that were created in the browser/)).toBeInTheDocument();
   });
+
+  it('directs account restoration to Pubky Ring without referencing a browser-key backup banner', () => {
+    render(<HelpContent />);
+    fireEvent.click(screen.getByRole('button', { name: 'How can I restore my account?' }));
+
+    const answer = screen.getByText(/Import that backup into Pubky Ring, then sign in with Pubky Ring\./);
+    expect(answer.textContent).not.toMatch(/backup banner|deletes keys stored in the browser/i);
+  });
 });

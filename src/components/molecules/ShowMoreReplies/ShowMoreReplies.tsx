@@ -1,5 +1,7 @@
 'use client';
+
 import { CirclePlus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { PostThreadSpacer } from '@/atoms/PostThreadSpacer/PostThreadSpacer';
@@ -26,8 +28,8 @@ interface ShowMoreRepliesProps {
  */
 export function ShowMoreReplies({ count, onClick, isLast = false }: ShowMoreRepliesProps) {
   const connectorVariant = isLast ? 'last' : 'regular';
-  // toLocaleString matches the grouped number the ICU plural `#` placeholder produced.
-  const moreRepliesLabel = `${count.toLocaleString('en-US')} more ${count === 1 ? 'reply' : 'replies'}`;
+  const t = useTranslations('ShowMoreReplies');
+  const moreRepliesLabel = t('remaining', { count });
   return (
     <Container overrideDefaults>
       <PostThreadSpacer />

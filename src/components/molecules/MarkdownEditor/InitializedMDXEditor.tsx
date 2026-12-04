@@ -32,11 +32,13 @@ import {
   UndoRedo,
 } from '@mdxeditor/editor';
 import { AlertTriangle, Smile, Type } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Input } from '@/atoms/Input/Input';
 import { Textarea } from '@/atoms/Textarea/Textarea';
 import { Typography } from '@/atoms/Typography/Typography';
+import { ARTICLE_INLINE_SUPPORTED_FILE_TYPES } from '@/config/attachmentMimeTypes';
 import {
   ARTICLE_INLINE_ACCEPT_STRING_BY_KIND,
   ARTICLE_INLINE_SUPPORTED_MIME_TYPES,
@@ -50,7 +52,7 @@ import { cn } from '@/libs/utils/utils';
 import { toast } from '@/molecules/Toaster/toast';
 import { FileVariant } from '@/services/nexus/file/file.types';
 import { EmojiPickerDialog } from '../EmojiPickerDialog/EmojiPickerDialog';
-import { CODE_BLOCK_LANGUAGES, INLINE_MEDIA_KIND_UI } from './InitializedMDXEditor.constants';
+import { CODE_BLOCK_LANGUAGES, INLINE_MEDIA_ICONS } from './InitializedMDXEditor.constants';
 import { sanitizeCodeBlockLanguages } from './InitializedMDXEditor.utils';
 import { inlineMediaPlugin } from './inlineMediaPlugin';
 import { InsertInlineMediaButton } from './InsertInlineMediaButton';
@@ -95,6 +97,11 @@ export default function InitializedMDXEditor({
   editorRef: ForwardedRef<MDXEditorMethods> | null;
   inlineMedia?: MarkdownEditorInlineMedia;
 } & MDXEditorProps) {
+  const controls = useTranslations('EditorControls');
+  const mediaText = useTranslations('EditorMedia');
+  const uploads = useTranslations('useInlineMediaUpload');
+  const inputText = useTranslations('usePostInput');
+  const ui = useTranslations('InitializedMDXEditor');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [maxLengthWarning, setMaxLengthWarning] = useState<null | 'approaching' | 'reached'>(null);
   const [mode, setMode] = useState<EditorMode>('richtext');
@@ -220,7 +227,7 @@ export default function InitializedMDXEditor({
     const next = current.slice(0, offset) + snippet + current.slice(offset);
     if (next.length > ARTICLE_MAX_CHARACTER_LENGTH) {
       // The staged files hold nothing but a preview each; the session releases them unreferenced
-      toast({ variant: 'error', description: 'Not enough space left in the article for the file.' });
+      toast({ variant: 'error', description: ui('notEnoughSpaceLeftInTheArticleFor') });
       return;
     }
 
@@ -236,7 +243,7 @@ export default function InitializedMDXEditor({
     // button inserts its own kind, as the rich-text dialog does
     const files = chosen.filter((file) => getInlineMediaKindFromMime(file.type) === kind);
     if (files.length < chosen.length) {
-      toast({ variant: 'error', description: INLINE_MEDIA_KIND_UI[kind].wrongFile });
+      toast({ variant: 'error', description: mediaText(`${kind}_wrongFile`) });
     }
     void uploadAndInsertInMarkdownMode(files);
   };
@@ -284,13 +291,13 @@ export default function InitializedMDXEditor({
           overrideDefaults
           className="flex min-h-10.75 cursor-auto flex-wrap items-center gap-0.5 rounded-md border bg-background px-1 py-1.5"
           role="toolbar"
-          aria-label={'Markdown editing toolbar'}
+          aria-label={ui('markdownEditingToolbar')}
           data-testid="markdown-toolbar"
         >
           <Button
             variant="ghost"
             size="icon"
-            title={'Emoji'}
+            title={ui('emoji')}
             onClick={() => setShowEmojiPicker(true)}
             disabled={readOnly}
             className="size-7 cursor-default rounded disabled:pointer-events-auto disabled:opacity-100"
@@ -302,13 +309,13 @@ export default function InitializedMDXEditor({
           {/* One insert button per media kind, each with its own hidden picker */}
           {inlineMedia &&
             INLINE_MEDIA_KINDS.map((kind) => {
-              const { label, Icon } = INLINE_MEDIA_KIND_UI[kind];
+              const Icon = INLINE_MEDIA_ICONS[kind];
               return (
                 <Fragment key={kind}>
                   <Button
                     variant="ghost"
                     size="icon"
-                    title={label}
+                    title={mediaText(`${kind}_label`)}
                     onClick={() => markdownMediaInputRefs.current[kind]?.click()}
                     disabled={readOnly}
                     className="size-7 cursor-default rounded disabled:pointer-events-auto disabled:opacity-100"
@@ -334,7 +341,7 @@ export default function InitializedMDXEditor({
           <Button
             variant="ghost"
             size="icon"
-            title={'Rich Text'}
+            title={ui('richText')}
             onClick={switchToRichTextMode}
             disabled={readOnly}
             className="size-7 cursor-default rounded disabled:pointer-events-auto disabled:opacity-100"
@@ -351,7 +358,7 @@ export default function InitializedMDXEditor({
           onPaste={handleMarkdownTextareaPaste}
           onDrop={handleMarkdownTextareaDrop}
           readOnly={readOnly}
-          placeholder={'Start writing your masterpiece'}
+          placeholder={ui('startWritingYourMasterpiece')}
           maxLength={ARTICLE_MAX_CHARACTER_LENGTH}
           variant="inline"
           className="max-h-[60dvh] min-h-11 rounded-none pt-4 font-normal text-foreground placeholder:text-muted-foreground/70"
@@ -373,7 +380,14 @@ export default function InitializedMDXEditor({
         <MDXEditor
           readOnly={readOnly}
           overlayContainer={overlayContainer}
-          placeholder={'Start writing your masterpiece'}
+          translation={(key, fallback, values) => {
+            const message = key.replaceAll('.', '_');
+            if (controls.has(message)) return controls(message, values);
+            return fallback.replace(/\{\{([^{}]+)\}\}/g, (placeholder, name: string) =>
+              values && Object.hasOwn(values, name) ? String(values[name]) : placeholder,
+            );
+          }}
+          placeholder={ui('startWritingYourMasterpiece')}
           className="dark-theme cursor-auto"
           // leading-6, font-medium and text-secondary-foreground mirror PostText's
           // article body text so the editor previews the published spacing (WYSIWYG).
@@ -402,10 +416,10 @@ export default function InitializedMDXEditor({
                   )}
                   <CodeToggle />
                   <InsertCodeBlock />
-                  <ButtonWithTooltip title={'Emoji'} onClick={() => setShowEmojiPicker(true)}>
+                  <ButtonWithTooltip title={ui('emoji')} onClick={() => setShowEmojiPicker(true)}>
                     <Smile className="size-6" />
                   </ButtonWithTooltip>
-                  <ButtonWithTooltip title={'Markdown'} onClick={switchToMarkdownMode}>
+                  <ButtonWithTooltip title={ui('markdown')} onClick={switchToMarkdownMode}>
                     <MarkdownMark className="size-6" />
                   </ButtonWithTooltip>
                 </>
@@ -423,7 +437,7 @@ export default function InitializedMDXEditor({
               defaultCodeBlockLanguage: 'plaintext',
             }),
             codeMirrorPlugin({
-              codeBlockLanguages: CODE_BLOCK_LANGUAGES,
+              codeBlockLanguages: { ...CODE_BLOCK_LANGUAGES, plaintext: controls('plainText') },
               codeMirrorExtensions: [oneDark],
             }),
             maxLengthPlugin(ARTICLE_MAX_CHARACTER_LENGTH),
@@ -442,6 +456,8 @@ export default function InitializedMDXEditor({
                   // Video, audio and PDF nodes: claims the image-syntax nodes whose
                   // file type the composer knows is not an image (see the plugin)
                   inlineMediaPlugin({
+                    unsupportedFile: uploads('unsupported', { types: ARTICLE_INLINE_SUPPORTED_FILE_TYPES }),
+                    insertFailed: inputText('couldNotInsertTheFileTryAgain'),
                     getMediaType: inlineMedia.getMediaType,
                     getMediaName: inlineMedia.getMediaName,
                     getPreviewUrl: resolvePreview,
