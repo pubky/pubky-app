@@ -361,8 +361,6 @@
     "weReEndingYourSessionSecurely": "Kami sedang mengakhiri sesi Anda dengan aman.",
     "weCouldnTSignYouOutYet": "Kami belum dapat mengeluarkan Anda",
     "pleaseTryAgainToFinishSigningOutSecurely": "Silakan coba lagi untuk menyelesaikan proses keluar dengan aman.",
-    "backUpYourKeyBeforeSigningOut": "Cadangkan kunci Anda sebelum keluar",
-    "yourRecoveryKeyIsOnlySavedInThis": "Kunci pemulihan Anda hanya disimpan di peramban ini, dan Pubky App masuk menggunakan Pubky Ring. Ekspor ke Pubky Ring sebelum Anda keluar. Jika Anda sudah memiliki cadangan, pilih Selesai untuk konfirmasi dan keluar.",
     "yourAccountChanged": "Akun Anda berubah",
     "signOutWasCanceledBecauseAnotherTabUpdated": "Proses keluar dibatalkan karena sesi Anda diperbarui di tab lain.",
     "title": "Sampai <accent>jumpa!</accent>"
@@ -570,7 +568,7 @@
     "firstCreateYourKeypairInThePubkyRing": "Pertama, buat pasangan kunci Anda di aplikasi Pubky Ring. Kemudian kunjungi aplikasi web Pubky dan masuk menggunakan pasangan kunci yang sama. Aplikasi-aplikasi tersebut terhubung melalui identitas kriptografi Anda.",
     "whyDoesLoginSometimesFailWhenUsingThe": "Mengapa proses masuk terkadang gagal saat menggunakan PWA di Android?",
     "howCanIRestoreMyAccount": "Bagaimana cara memulihkan akun saya?",
-    "ifYouSignedUpWithPubkyRingSign": "Jika Anda mendaftar dengan Pubky Ring, masuklah dengan Pubky Ring untuk memulihkan akun Anda.\n\nJika kunci Anda dibuat di peramban dengan versi Pubky App sebelumnya, Anda diminta untuk mencadangkannya menggunakan salah satu dari berikut ini:\n\n- File pemulihan (.pkarr)\n- Frasa pemulihan (mnemonic)\n- Kode QR\n\nImpor cadangan tersebut ke Pubky Ring, lalu masuk dengan Pubky Ring. Jika Anda belum membuat cadangan, pilih Cadangkan pada pemberitahuan pencadangan untuk mengekspor kunci ke Pubky Ring atau menyimpan frasa pemulihan atau file terenkripsi. Pada {date, date, long}, Pubky App akan menghapus kunci yang tersimpan di peramban.",
+    "ifYouSignedUpWithPubkyRingSign": "Jika Anda mendaftar dengan Pubky Ring, masuklah dengan Pubky Ring untuk memulihkan akun Anda.\n\nJika kunci Anda dibuat di peramban dengan versi Pubky App sebelumnya, Anda diminta untuk mencadangkannya menggunakan salah satu dari berikut ini:\n\n- File pemulihan (.pkarr)\n- Frasa pemulihan (mnemonic)\n- Kode QR\n\nImpor cadangan tersebut ke Pubky Ring, lalu masuk dengan Pubky Ring.",
     "canIRestoreMyPubkyAccountOnAnother": "Bagaimana cara memulihkan akun Pubky saya di perangkat lain?",
     "yesSignInWithPubkyRingOnThe": "Ya. Masuk dengan Pubky Ring pada perangkat baru. Jika Anda hanya memiliki berkas .pkarr atau frasa pemulihan, impor terlebih dahulu ke Pubky Ring.",
     "canIConvertASeedPhraseIntoA": "Apakah frasa pemulihan dapat diubah menjadi file .pkarr nantinya?",
@@ -580,7 +578,7 @@
     "iDownloadedATxtFileInsteadOfA": "Saya mengunduh berkas .txt alih-alih cadangan .pkarr. Apa yang harus saya lakukan?",
     "thisHappensIfYouChoseTheMnemonicSeed": "Ini terjadi jika Anda memilih cadangan berupa frasa pemulihan (mnemonik). Impor frasa tersebut ke Pubky Ring, lalu masuk dengan Pubky Ring.",
     "iMissedDownloadingTheRecoveryFileCanI": "Saya lupa mengunduh file pemulihan. Bisakah saya mencadangkannya lagi?",
-    "currentlyBackupsCanOnlyBeCreatedOnceVia": "Saat ini, cadangan hanya dapat dibuat satu kali melalui aplikasi web. Hal ini dapat berubah pada pembaruan mendatang.",
+    "currentlyBackupsCanOnlyBeCreatedOnceVia": "Tidak. Pubky App tidak lagi menyimpan kunci yang dibuat di peramban, sehingga tidak dapat membuat cadangan lain. Jika Anda masih memiliki frasa pemulihan atau file .pkarr, impor ke Pubky Ring.",
     "howCanIUpdateMyProfileInformation": "Bagaimana cara memperbarui informasi profil saya?",
     "clickYourAvatarTopRightCornerThenClick": "Klik avatar Anda (sudut kanan atas), lalu klik \"Edit\" untuk memperbarui info profil Anda.",
     "howCanIDeleteMyPost": "Bagaimana cara menghapus postingan saya?",
@@ -701,19 +699,9 @@
     "whoTaggedExpandedList": "Daftar lengkap pengguna yang memberi tag",
     "retryLoadingTaggers": "Muat ulang daftar pengguna yang memberi tag"
   },
-  "WordSlot": {
-    "word": "kata",
-    "clickToRemoveThisWord": "Klik untuk menghapus kata ini"
-  },
   "ActiveUsers": {
     "activeUsers": "Pengguna aktif",
     "noUsersToShow": "Tak ada pengguna yang ditampilkan"
-  },
-  "AlertBackup": {
-    "backUpNow": "Cadangkan sekarang",
-    "backUpYourKeyToPubkyRing": "Cadangkan kunci Anda ke Pubky Ring!",
-    "exportYourKeyToPubkyRingUsingBackup": "Ekspor kunci Anda ke Pubky Ring menggunakan Cadangkan, lalu masuk dengan Pubky Ring untuk mengakses akun Anda kembali. Jika Anda sudah menyimpan frasa pemulihan atau file terenkripsi, impor ke Pubky Ring sebagai gantinya.",
-    "browserKeyDeletionWarning": "Pada {date, date, long}, Pubky App akan menghapus kunci yang tersimpan di peramban ini. Sebelum tanggal tersebut, ekspor kunci ke Pubky Ring atau simpan frasa pemulihan atau file terenkripsi untuk diimpor nanti. Tanpa cadangan, Anda tidak akan bisa memulihkan akun mana pun yang bergantung pada kunci ini."
   },
   "AlertInstall": {
     "installPubky": "Instal Pubky",
@@ -958,68 +946,6 @@
     "ageMinimum18": "Usia minimum: 18 tahun",
     "youCanOnlyUsePubkyIfYouAre": "Anda hanya dapat menggunakan Pubky jika Anda berusia lebih dari 18 tahun."
   },
-  "DialogBackup": {
-    "backup": "Cadangkan",
-    "backUpYourPubky": "Cadangkan pubky Anda",
-    "pubkyAppNowSignsInWithPubkyRing": "Kini Anda masuk ke Pubky App melalui Pubky Ring. Pada {date, date, long}, Pubky App akan menghapus seed rahasia yang tersimpan di peramban ini. Agar tetap dapat mengakses akun, ekspor seed tersebut ke Pubky Ring atau simpan frasa pemulihan atau file terenkripsi untuk diimpor ke Pubky Ring nanti. Anda dapat memilih lebih dari satu opsi.",
-    "recoveryPhrase": "Frasa pemulihan",
-    "downloadEncryptedFile": "Unduh file terenkripsi",
-    "exportToPubkyRing": "Ekspor ke Pubky Ring",
-    "note": "Catatan",
-    "folder": "Folder",
-    "keys": "Kunci"
-  },
-  "DialogBackupEncrypted": {
-    "backupAsEncryptedFile": "Cadangkan sebagai file terenkripsi",
-    "encryptYourRecoveryFileBelowWithASecure": "Lindungi file pemulihan Anda dengan kata sandi yang kuat. Unduh file tersebut, lalu simpan di komputer atau layanan penyimpanan cloud Anda.",
-    "neverShareThisFileWithAnyone": "Jangan pernah berbagi file ini dengan siapa pun.",
-    "neverShareThisFileAndPasswordWithAnyone": "Jangan pernah bagikan berkas dan kata sandi ini kepada siapa pun.",
-    "password": "KATA SANDI",
-    "enterAStrongPassword": "Masukkan kata sandi yang kuat",
-    "repeatPassword": "ULANGI KATA SANDI",
-    "repeatYourPassword": "Ulangi kata sandi Anda",
-    "passwordsDoNotMatch": "Kata sandi tidak cocok",
-    "downloadFile": "Unduh file",
-    "cancel": "Batal",
-    "backupComplete": "Pencadangan selesai",
-    "importYourEncryptedFileIntoPubkyRingTo": "Impor file terenkripsi Anda ke Pubky Ring untuk masuk ke akun Anda nanti.",
-    "backupComplete2": "Pencadangan selesai",
-    "finish": "Selesai",
-    "continue": "Lanjutkan",
-    "passphraseAdvice": "Untuk keamanan yang lebih baik, sebaiknya gunakan <guide>frasa sandi</guide> dengan panjang <length>lebih dari 16 karakter</length>.",
-    "veryWeak": "Sangat lemah",
-    "weak": "Lemah",
-    "moderate": "Sedang",
-    "strong": "Kuat",
-    "veryStrong": "Sangat kuat"
-  },
-  "DialogBackupExport": {
-    "continue": "Lanjutkan",
-    "appPreview": "Pratinjau aplikasi",
-    "pubkyRing": "Pubky Ring",
-    "appStore": "App Store",
-    "googlePlay": "Google Play",
-    "importToPubkyRing": "Impor ke Pubky Ring",
-    "importRecoveryPhrase": "Impor frasa pemulihan",
-    "pubkyRingExport": "Ekspor Pubky Ring"
-  },
-  "DialogBackupPhrase": {
-    "continue": "Lanjutkan",
-    "backupRecoveryPhrase": "Cadangkan frasa pemulihan",
-    "useTheRecoveryPhraseBelowToRecoverYour": "Gunakan frasa pemulihan di bawah ini untuk memulihkan akun Anda di lain waktu. Tuliskan 12 kata ini dalam urutan yang benar dan simpan di tempat yang aman.",
-    "writeDownThese12WordsInTheCorrect": "Tuliskan 12 kata ini dalam urutan yang benar dan simpan di tempat yang aman.",
-    "neverShareThisRecoveryPhraseWithAnyone": "Jangan bagikan frasa pemulihan ini kepada siapa pun.",
-    "cancel": "Batal",
-    "revealRecoveryPhrase": "Tunjukkan frasa pemulihan",
-    "confirmRecoveryPhrase": "Konfirmasikan frasa pemulihan",
-    "hideRecoveryPhrase": "Sembunyikan frasa pemulihan",
-    "clickOrTapThe12WordsInThe": "Klik atau ketuk 12 kata sesuai urutannya, atau masukkan kata-katanya secara manual.",
-    "back": "Kembali",
-    "validate": "Validasi",
-    "backupComplete": "Pencadangan selesai",
-    "importYourRecoveryPhraseIntoPubkyRingTo": "Impor frasa pemulihan Anda ke Pubky Ring untuk masuk ke akun Anda nanti.",
-    "finish": "Selesai"
-  },
   "DialogCheckLink": {
     "doubleCheckThisLink": "Periksa kembali tautan ini",
     "theLinkIsTakingYouToAnotherSite": "Tautan ini akan membawa Anda ke situs lain:",
@@ -1027,14 +953,6 @@
     "donTShowThisAgain": "Jangan tampilkan ini lagi",
     "cancel": "Batal",
     "continue": "Lanjutkan"
-  },
-  "DialogConfirmBackup": {
-    "done": "Selesai",
-    "allBackedUp": "Semua sudah dicadangkan?",
-    "pleaseConfirmThatYouHaveExportedYourKey": "Pastikan Anda telah mengekspor kunci ke Pubky Ring atau menyimpan frasa pemulihan atau file terenkripsi. Demi keamanan, seed rahasia akan dihapus dari browser. Selanjutnya, gunakan Pubky Ring untuk masuk. Jika Anda menyimpan frasa atau file, impor terlebih dahulu ke Pubky Ring.",
-    "afterConfirmingYourSeedWillBeDeletedFrom": "Setelah konfirmasi, seed Anda akan dihapus dari browser (!)",
-    "backupMethods": "Metode pencadangan",
-    "confirmDeleteSeed": "Konfirmasi (hapus seed)"
   },
   "DialogCropImage": {
     "croppedImage": "Hasil potongan gambar",
@@ -1991,8 +1909,6 @@
   "SocialMigration": {
     "thisKeyIsLinkedToADifferentHomeserver": "Kunci ini terhubung ke homeserver lain. Gunakan akun dari lingkungan staging untuk situs ini.",
     "checkingYourAccount": "Memeriksa akun Anda.",
-    "backUpYourKeyBeforeContinuing": "Cadangkan kunci Anda sebelum melanjutkan",
-    "pubkyAppMovedToANewDataFormat": "Pubky.app telah beralih ke format data baru. Anda perlu masuk kembali dengan izin yang baru. Kunci pemulihan Anda masih tersimpan hanya di browser ini. Cadangkan kunci tersebut terlebih dahulu. Jika sudah memiliki cadangan, pilih Selesai untuk mengonfirmasi dan keluar.",
     "weCouldnTSignYouOutYet": "Anda belum dapat keluar",
     "pleaseTryAgainToFinishSigningOutSecurely": "Coba lagi untuk keluar dengan aman.",
     "weCouldnTReachYourHomeserver": "Homeserver Anda tidak dapat dihubungi",

@@ -9,7 +9,6 @@ import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
 import { Typography } from '@/atoms/Typography/Typography';
-import { BROWSER_KEY_DELETION_DATE } from '@/config/auth';
 import { DialogFeedback } from '@/organisms/DialogFeedback/DialogFeedback';
 import { FAQAccordion } from '../../FAQAccordion/FAQAccordion';
 import type { FAQAccordionItem } from '../../FAQAccordion/FAQAccordion.types';
@@ -53,7 +52,7 @@ export function HelpContent() {
         {
           id: '3',
           question: ui('howCanIRestoreMyAccount'),
-          answer: ui('ifYouSignedUpWithPubkyRingSign', { date: BROWSER_KEY_DELETION_DATE }),
+          answer: ui('ifYouSignedUpWithPubkyRingSign'),
         },
         {
           id: '4',

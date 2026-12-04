@@ -1,7 +1,8 @@
 import { AuthController } from '@/controllers/auth/auth';
 import type { ActiveSessionFailure } from '@/libs/auth/session.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
-import { AUTH_PERSIST_KEY } from '@/stores/persistedKeys';
+import { useOnboardingStore } from '@/stores/onboarding/onboarding.store';
+import { AUTH_PERSIST_KEY, ONBOARDING_PERSIST_KEY } from '@/stores/persistedKeys';
 
 const AUTO_RECOVERY_COOLDOWN_MS = 10_000;
 
@@ -45,6 +46,7 @@ export class AuthCoordinator {
   private synchronize = (event: StorageEvent) => {
     if (event.key === AUTH_PERSIST_KEY || event.key === null)
       void AuthController.syncSessionFromStorage().catch(() => {});
+    if (event.key === ONBOARDING_PERSIST_KEY || event.key === null) AuthController.syncOnboardingFromStorage();
   };
 
   private recover = () => {
@@ -131,6 +133,7 @@ export class AuthCoordinator {
     // RouteGuardProvider, and another tab may have signed in or out meanwhile, or the network may have come back after a
     // temporary restore failure. A hydrated store adopts what was persisted since, then retries a failure that is still
     // temporary; one still hydrating reads storage itself.
+    if (useOnboardingStore.getState().hasHydrated) AuthController.syncOnboardingFromStorage();
     if (useAuthStore.getState().hasHydrated)
       void AuthController.syncSessionFromStorage()
         .catch(() => {})

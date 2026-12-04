@@ -149,6 +149,7 @@ vi.mock('@/controllers/auth/auth', () => ({
     retireLegacyCookieSessions: mocks.retireLegacyCookieSessions,
     syncRemovedSession: mocks.syncRemovedSession,
     syncSessionFromStorage: vi.fn().mockResolvedValue(undefined),
+    syncOnboardingFromStorage: vi.fn(),
   },
 }));
 vi.mock('@/controllers/migration/migration', () => ({

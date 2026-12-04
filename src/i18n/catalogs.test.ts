@@ -1,8 +1,8 @@
 import { type MessageFormatElement, parse, TYPE } from '@formatjs/icu-messageformat-parser';
 import { renderHook } from '@testing-library/react';
+import * as intl from 'next-intl';
 import { createTranslator, useTranslations } from 'next-intl';
-import { describe, expect, it } from 'vitest';
-import { BROWSER_KEY_DELETION_DATE } from '@/config/auth';
+import { describe, expect, it, vi } from 'vitest';
 import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import english from '../../messages/en-US.json';
 import spanish from '../../messages/es.json';
@@ -71,29 +71,13 @@ describe('published catalogs', () => {
   });
 
   it('uses the production time zone after switching a hook test to Spanish', () => {
+    const createTranslatorSpy = vi.spyOn(intl, 'createTranslator');
     switchTestTranslationsToSpanish();
-    const { result } = renderHook(() => useTranslations('AlertBackup'));
-    expect(result.current('browserKeyDeletionWarning', { date: BROWSER_KEY_DELETION_DATE })).toContain(
-      '11 de enero de 2027',
-    );
+    const { result } = renderHook(() => useTranslations('HelpContent'));
+    expect(result.current('currentlyBackupsCanOnlyBeCreatedOnceVia')).toContain('Pubky Ring');
+    expect(createTranslatorSpy).toHaveBeenCalledWith(expect.objectContaining({ locale: 'es', timeZone: 'UTC' }));
+    createTranslatorSpy.mockRestore();
   });
-
-  it.each(Object.entries(catalogs))(
-    'shows the browser key deletion date in %s on all three backup surfaces',
-    (locale, messages) => {
-      const t = createTranslator({ locale, messages, timeZone: 'UTC' });
-      const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(
-        BROWSER_KEY_DELETION_DATE,
-      );
-      for (const key of [
-        'AlertBackup.browserKeyDeletionWarning',
-        'DialogBackup.pubkyAppNowSignsInWithPubkyRing',
-        'HelpContent.ifYouSignedUpWithPubkyRingSign',
-      ] as const) {
-        expect(t(key, { date: BROWSER_KEY_DELETION_DATE })).toContain(date);
-      }
-    },
-  );
 
   it.each(Object.entries(catalogs))(
     'has every English message and preserves its ICU arguments in %s',
