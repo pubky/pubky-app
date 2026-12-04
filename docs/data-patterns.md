@@ -733,7 +733,12 @@ card has no Play for YouTube, in a post's embed, a link in a post's text and on 
 opened before the card was read closes (`isPlayerRemoved`, `getPlatformPlayer`). A service removed while it plays
 stops too: once it leaves the Players of the kind its card follows, the page's player is let go, in the dock and in
 its card (`useCloseRemovedPlayer` in `PlayerHost`, `useCardPlayer`), the card then showing what comes next as its
-drawing, or itself, with nothing loaded in its place, and an open embed of the platform closes with it. Keeping the
+drawing, or itself, with nothing loaded in its place, and an open embed of the platform closes with it. What the
+removal closes is forgotten, not hidden: the press on the card (`usePostPress`'s `blocked`), an embed opened before
+the card was read, a player loaded in a preview. Put back while the post is still on the page (the settings synced
+after a sign-in, another tab), the service does not load again by itself: it needs a new press. Ranking a kind's
+services anew loads nothing by itself either: what plays keeps its place while its service is kept, and a player
+only shown (a preview's, paused) gives way to the drawing of the service now first, or to the card. Keeping the
 service, or removing it from another kind, closes nothing: the kind's removed list decides, as it does for loading
 (`isPlayerRemovedFrom`). The Players are part of `media` (`playerOrder`, `hiddenPlayers`, `players`), so an older
 build's settings write drops them with it (see `media` above): once this build takes that file at a settings sync,

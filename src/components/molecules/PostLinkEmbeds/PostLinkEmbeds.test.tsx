@@ -1533,6 +1533,25 @@ describe('PostLinkEmbeds', () => {
       expect(screen.getByTestId('YouTube video player')).toBeInTheDocument();
     });
 
+    it.each([
+      ['the post’s embed', { url: VIDEO }],
+      ['a link in the text', { content: `see ${VIDEO}` }],
+    ])('closes an open embed once YouTube is removed; put back, it waits for a new press, as %s', (_, props) => {
+      viewport.isVisible = true;
+      vi.mocked(isPinakesConfigured).mockReturnValue(true);
+      render(<PostLinkEmbeds {...props} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Play on YouTube' }));
+      expect(screen.getByTestId('YouTube video player')).toBeInTheDocument();
+
+      act(() => hide(['youtube']));
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(screen.queryByRole('button', { name: /^(Play|Close) / })).not.toBeInTheDocument();
+
+      act(() => hide([]));
+      expect(screen.getByRole('button', { name: 'Play on YouTube' })).toHaveAttribute('aria-expanded', 'false');
+      expectNoThirdPartyLoads();
+    });
+
     describe('YouTube removed from Music, kept in Video', () => {
       /** The YouTube link as Pinakes types a song, known on no other service. */
       const SONG: TPinakesResourceDetail = {
@@ -1629,6 +1648,37 @@ describe('PostLinkEmbeds', () => {
           expect(document.querySelector('iframe')).toBeNull();
           expect(screen.getByTestId('resource-card')).toHaveTextContent(SONG.name!);
           expect(screen.queryByRole('button', { name: /^(Play|Close) / })).not.toBeInTheDocument();
+
+          // Put back, it does not load again by itself: the song's drawn player waits for a press.
+          act(() => useSettingsStore.setState({ media: defaultMediaPreferences }));
+          expect(screen.getByTestId('player-facade')).toBeInTheDocument();
+          expect(screen.queryByRole('button', { name: /^Close / })).not.toBeInTheDocument();
+          expectNoThirdPartyLoads();
+        },
+      );
+
+      it.each(SURFACES.filter(([, props]) => !('url' in props && props.url.startsWith('http:'))))(
+        'keeps an embed opened from the card’s Play on closed once YouTube is put back in Music, as %s',
+        (_, props) => {
+          useSettingsStore.setState({ media: defaultMediaPreferences });
+          // Gone upstream: the card player has nothing to play, the card offers YouTube's own embed.
+          givenCard({ ...SONG, status: 'missing' });
+          render(<PostLinkEmbeds {...props} />);
+          fireEvent.click(screen.getByRole('button', { name: 'Play on YouTube' }));
+          expect(screen.getByTestId('YouTube video player')).toBeInTheDocument();
+
+          act(() =>
+            useSettingsStore.setState({
+              media: { ...defaultMediaPreferences, players: { music: { order: [], hidden: ['youtube'] } } },
+            }),
+          );
+          expect(document.querySelector('iframe')).toBeNull();
+          expect(screen.queryByRole('button', { name: /^(Play|Close) / })).not.toBeInTheDocument();
+
+          // Put back while the post is still there: its Play on is offered again, closed.
+          act(() => useSettingsStore.setState({ media: defaultMediaPreferences }));
+          expect(screen.getByRole('button', { name: 'Play on YouTube' })).toHaveAttribute('aria-expanded', 'false');
+          expectNoThirdPartyLoads();
         },
       );
     });

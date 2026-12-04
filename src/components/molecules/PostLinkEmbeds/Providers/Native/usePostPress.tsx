@@ -23,7 +23,11 @@ interface UsePostPressOptions {
   postPreview: TPostPreviewImage;
   /** Our card shows (not the link's own preview): the post, or its press, is inside it. */
   inCard: boolean;
-  /** Nothing to press here: a card player's own controls stand there, or a post is being written. */
+  /**
+   * Nothing to press here: a card player's own controls stand there, a post is being written, or the
+   * viewer removed the platform from Players. A press made before is forgotten: what it opened does not
+   * load again by itself once there is something to press again.
+   */
   blocked?: boolean;
   /** The platform could not show its embed (a deleted post): nothing to press any more. */
   failed: boolean;
@@ -81,6 +85,11 @@ export function usePostPress(
   // nothing asked from its site.
   const isPostFromCard = isPost && inCard && card !== null && showsPostFromCard(card, postPreview.image);
   const canPress = card !== null && !blocked && !failed && !isPostFromCard;
+  // A press does not outlive its place: with nothing to press here (`blocked`: the platform removed from
+  // Players, a card player standing there) it is forgotten, so nothing loads from the platform again
+  // without a new press once the pill is back. Set while rendering, as `useCardPlayer` lets go of a
+  // removed player: the render that follows has nothing left to forget.
+  if (blocked && isPressed) setIsPressed(false);
   // A post our card cannot tell, without a video: no pill; the press inside the card loads the post in
   // its place (`ResourcePostPress`).
   const pressInCard = isPost && inCard && canPress && !hasVideo;

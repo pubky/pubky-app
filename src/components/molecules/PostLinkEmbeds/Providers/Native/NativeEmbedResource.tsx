@@ -161,13 +161,11 @@ function NativeEmbedChoice({
   const { hiddenPlayers } = getCategoryPlayers(media, getPlayerCategory(card, videoProvider));
   // A service the viewer removed never plays: with the video's platform removed from the Players of the
   // card's kind (YouTube from Music, a YouTube link typed as a song), its embed is not offered either,
-  // and one opened before the card was read closes.
+  // and one opened before the card was read closes for good: put back in Players, it does not load again
+  // by itself (the press on our card is forgotten the same way, `usePostPress`'s `blocked`).
   const platformRemoved = isPlayerRemoved(media, card, videoProvider);
-  const choice = chooseNativeEmbed({
-    hasCard: card !== null,
-    embedFailed: failed,
-    engaged: openedWithoutCard && !platformRemoved,
-  });
+  if (platformRemoved && openedWithoutCard) setOpenedWithoutCard(false);
+  const choice = chooseNativeEmbed({ hasCard: card !== null, embedFailed: failed, engaged: openedWithoutCard });
   const showsCard = choice === 'card' && card !== null;
   const isVideo = kind === 'video';
   // A video the card player has a player for shows it, or our card, with the switch; any other link

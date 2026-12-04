@@ -191,6 +191,25 @@ describe('usePostPress', () => {
     expect(screen.getByTestId('player')).toBeEmptyDOMElement();
   });
 
+  it.each([
+    ['from the pill', VIDEO_POST, 'Play on x.com'],
+    ['inside the card', UNTOLD, 'Show post from x.com'],
+  ])('forgets a press %s once there is nothing to press: back, it opens nothing by itself', (_case, card, name) => {
+    const { rerender } = render(<Harness card={card} />);
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(screen.getByTestId('platform-embed')).toBeInTheDocument();
+
+    rerender(<Harness card={card} blocked />);
+    expect(state().open).toBe('false');
+    expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
+
+    rerender(<Harness card={card} />);
+    expect(state().open).toBe('false');
+    expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
+    // The same press is offered again, closed.
+    expect(screen.getByRole('button', { name })).toBeInTheDocument();
+  });
+
   it('keeps the pill without our card (the link’s own body takes the embed) and no press in the card', () => {
     render(<Harness card={UNTOLD} inCard={false} />);
 

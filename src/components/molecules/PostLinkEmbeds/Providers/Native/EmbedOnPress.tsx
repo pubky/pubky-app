@@ -79,8 +79,10 @@ function EmbedOnPressChoice({ isOnScreen, ...props }: EmbedOnPressProps & { isOn
   const platformRemoved = props.kind === 'video' && isPlayerRemoved(media, card, getPlatformPlayer(props.link));
   // The embed opened before a card was read: a card read later keeps the embed that plays.
   const [openedWithoutCard, setOpenedWithoutCard] = useState(false);
+  // Closed for good by the removal: put back in Players, the platform's embed waits for a new press.
+  if (platformRemoved && openedWithoutCard) setOpenedWithoutCard(false);
   if (isReading && !isSlow) return <ResourceCardSkeleton />;
-  if (!card || (openedWithoutCard && !platformRemoved)) {
+  if (!card || openedWithoutCard) {
     return <NativeEmbedLinkCard {...props} onOpen={setOpenedWithoutCard} />;
   }
   return <EmbedOnPressCard {...props} card={card} platformRemoved={platformRemoved} />;
