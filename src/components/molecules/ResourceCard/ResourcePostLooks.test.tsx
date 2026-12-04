@@ -166,15 +166,70 @@ describe('ResourcePostLooks', () => {
     expect(box).not.toHaveClass('rounded-full');
   });
 
-  it('keeps a Mastodon post’s text behind its content warning until the press', () => {
-    renderLook('mastodon', { contentWarning: 'Spoilers' });
+  it.each(NETWORKS)(
+    'keeps a %s post’s text, media and quoted post behind its content warning until the press',
+    (network) => {
+      // Instagram's look draws no quoted post.
+      const quoted = network === 'instagram' ? null : post({ network, text: 'the quoted one' });
+      renderLook(network, { contentWarning: 'Spoilers', media: [photo('a')], quoted });
 
-    expect(screen.getByText('Spoilers')).toBeInTheDocument();
-    expect(screen.queryByTestId('resource-card-title')).not.toBeInTheDocument();
+      expect(screen.getByTestId('resource-card-post-warning')).toHaveTextContent('Spoilers');
+      expect(screen.queryByTestId('resource-card-title')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('resource-card-post-media')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('resource-card-post-quoted')).not.toBeInTheDocument();
+      // None of it is in the page, so none of its media is asked for.
+      expect(screen.getByTestId('resource-card-post')).not.toHaveTextContent('line one');
+      expect(document.querySelector('img[src="/api/image?src=a"]')).toBeNull();
+      // Who wrote it stays.
+      expect(screen.getByTestId('resource-card-post-author')).toHaveTextContent('someone');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+
+      expect(screen.getByTestId('resource-card-title')).toHaveTextContent('line one');
+      expect(screen.getByRole('button', { name: 'Photo a' })).toBeInTheDocument();
+      if (quoted) expect(screen.getByTestId('resource-card-post-quoted')).toHaveTextContent('the quoted one');
+    },
+  );
+
+  it('leaves the rows between an Instagram post’s media and caption out of its content warning', () => {
+    renderLook('instagram', { contentWarning: 'Spoilers', media: [photo('a')] });
+    const rows = () => [
+      screen.getByRole('link', { name: 'View more on Instagram' }),
+      screen.getByRole('link', { name: 'Like on Instagram' }),
+      screen.getByRole('link', { name: 'Comment on Instagram' }),
+      screen.getByRole('link', { name: 'Share' }),
+      screen.getByRole('link', { name: 'Save' }),
+      screen.getByTestId('resource-card-post-counts'),
+    ];
+
+    // The link out, the actions and the likes are not the warned content: they show before the press.
+    const warning = screen.getByTestId('resource-card-post-warning');
+    for (const row of rows()) expect(warning.compareDocumentPosition(row)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByTestId('resource-card-post-counts')).toHaveTextContent('3,600 likes');
+    // The media and the caption are: neither is in the page.
+    expect(screen.queryByTestId('resource-card-post-media')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('resource-card-post-caption')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
 
+    // Once shown, the rows stand between the media and the caption as in a post without a warning, each once.
+    const media = screen.getByTestId('resource-card-post-media');
+    const caption = screen.getByTestId('resource-card-post-caption');
+    for (const row of rows()) {
+      expect(media.compareDocumentPosition(row)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(row.compareDocumentPosition(caption)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+  });
+
+  it.each(NETWORKS)('draws a %s post without a content warning with nothing to press before it', (network) => {
+    const quoted = network === 'instagram' ? null : post({ network, text: 'the quoted one', media: [photo('q')] });
+    renderLook(network, { media: [photo('a')], quoted });
+
+    expect(screen.queryByTestId('resource-card-post-warning')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
     expect(screen.getByTestId('resource-card-title')).toHaveTextContent('line one');
+    expect(screen.getByRole('button', { name: 'Photo a' })).toBeInTheDocument();
+    if (quoted) expect(screen.getByRole('button', { name: 'Photo q' })).toBeInTheDocument();
   });
 
   it('opens the lightbox of an Instagram post on every photo of it, though the look draws the first alone', () => {
@@ -255,7 +310,7 @@ describe('ResourcePostLooks', () => {
     expect(screen.queryByRole('button', { name: /^Close the/ })).not.toBeInTheDocument();
   });
 
-  it.each(['mastodon', 'bluesky'] as const)(
+  it.each(['x', 'mastodon', 'bluesky'] as const)(
     'keeps a quoted %s post’s text and media behind its own content warning until the press',
     (network) => {
       const quoted = post({ network, text: 'the quoted one', contentWarning: 'Spoilers', media: [photo('q')] });

@@ -573,6 +573,8 @@ export function XPostLook({ post, isLarge, renderPostEmbed, siteName }: PostLook
   const counts = post.counts;
   const action =
     'flex h-8 items-center gap-2.5 text-(length:--post-text-sm) leading-4 font-bold text-muted-foreground hover:underline @max-post-narrow:gap-2';
+  const text =
+    'text-(length:--post-text-2xl) leading-6 font-normal @max-post-narrow:text-(length:--post-text-sm) @max-post-narrow:leading-4.75';
   return (
     <Container
       overrideDefaults
@@ -616,33 +618,34 @@ export function XPostLook({ post, isLarge, renderPostEmbed, siteName }: PostLook
           <XTwitter size={25} className="text-foreground" />
         </PostMark>
       </Container>
-      <PostText
-        post={post}
-        isLarge={isLarge}
-        className="mt-3 text-(length:--post-text-2xl) leading-6 font-normal @max-post-narrow:text-(length:--post-text-sm) @max-post-narrow:leading-4.75"
-      />
-      {post.media.length > 0 && (
-        <Container overrideDefaults className="mt-3">
-          <PostMedia
-            post={post}
-            network="x"
-            className="rounded-lg border border-input"
-            renderPostEmbed={renderPostEmbed}
-            siteName={siteName}
-          />
-        </Container>
-      )}
-      {post.quoted && (
-        <Container
-          key={post.quoted.url}
-          overrideDefaults
-          data-testid="resource-card-post-quoted"
-          className="mt-3 flex min-w-0 flex-col overflow-hidden rounded-lg border border-input"
-        >
-          <Container overrideDefaults className="flex min-w-0 flex-col p-3">
+      {/* Behind a content warning, the text, media and quoted post wait for the viewer's press. */}
+      <PostContentWarning warning={post.contentWarning} className="mt-3" textClassName={text}>
+        <PostText post={post} isLarge={isLarge} className={cn('mt-3', text)} />
+        {post.media.length > 0 && (
+          <Container overrideDefaults className="mt-3">
+            <PostMedia
+              post={post}
+              network="x"
+              className="rounded-lg border border-input"
+              renderPostEmbed={renderPostEmbed}
+              siteName={siteName}
+            />
+          </Container>
+        )}
+        {post.quoted && (
+          <Container
+            key={post.quoted.url}
+            overrideDefaults
+            data-testid="resource-card-post-quoted"
+            className="mt-3 flex min-w-0 flex-col overflow-hidden rounded-lg border border-input"
+          >
+            {/* The box's padding is on its parts: its own warning holds the text and the media under it alike. */}
             <Container
               overrideDefaults
-              className="flex min-w-0 items-center gap-1 text-(length:--post-text-base) leading-5"
+              className={cn(
+                'flex min-w-0 items-center gap-1 px-3 pt-3 text-(length:--post-text-base) leading-5',
+                !post.quoted.text && !post.quoted.contentWarning && 'pb-3',
+              )}
             >
               <PostAvatar post={post.quoted} className="size-5 text-(length:--post-text-2xs)" />
               {/* As X: the handle gives way first; the name (its mark right after it) only when it alone is too long. */}
@@ -659,16 +662,22 @@ export function XPostLook({ post, isLarge, renderPostEmbed, siteName }: PostLook
                 )}
               </span>
             </Container>
-            <PostText
-              post={post.quoted}
-              testId="resource-card-post-quoted-text"
-              className="mt-1 text-(length:--post-text-base) leading-5"
-            />
+            <PostContentWarning
+              warning={post.quoted.contentWarning}
+              className="px-3 pt-1 pb-3"
+              textClassName="text-(length:--post-text-base) leading-5"
+            >
+              <PostText
+                post={post.quoted}
+                testId="resource-card-post-quoted-text"
+                className="px-3 pt-1 pb-3 text-(length:--post-text-base) leading-5"
+              />
+              {/* The outer post's own frame is not the quoted one's: its video falls back to its own link. */}
+              {post.quoted.media.length > 0 && <PostMedia post={post.quoted} network="x" siteName={siteName} />}
+            </PostContentWarning>
           </Container>
-          {/* The outer post's own frame is not the quoted one's: its video falls back to its own link. */}
-          {post.quoted.media.length > 0 && <PostMedia post={post.quoted} network="x" siteName={siteName} />}
-        </Container>
-      )}
+        )}
+      </PostContentWarning>
       <Container overrideDefaults className="mt-2 flex min-h-5 items-center justify-between">
         {post.published && (
           <Link
@@ -820,17 +829,13 @@ export function MastodonPostLook({ post, isLarge, renderPostEmbed, siteName }: P
         </PostMark>
       </Container>
       {/* Behind a content warning, the text and media wait for the viewer's press, as on Mastodon. */}
-      {post.contentWarning ? (
-        <PostContentWarning
-          warning={post.contentWarning}
-          className="mt-2"
-          textClassName="text-(length:--post-text-xl) leading-6.5 font-normal"
-        >
-          {content}
-        </PostContentWarning>
-      ) : (
-        content
-      )}
+      <PostContentWarning
+        warning={post.contentWarning}
+        className="mt-2"
+        textClassName="text-(length:--post-text-xl) leading-6.5 font-normal"
+      >
+        {content}
+      </PostContentWarning>
       <Container
         overrideDefaults
         data-resource-controls
@@ -932,6 +937,8 @@ function BlueskyVerified() {
 export function BlueskyPostLook({ post, isLarge, renderPostEmbed, siteName }: PostLookProps) {
   const counts = post.counts;
   const count = 'flex items-center gap-1 text-(length:--post-text-base) leading-5 font-semibold text-(--post-count)';
+  const text =
+    'text-(length:--post-text-xl) leading-6.25 font-normal @max-post-narrow:text-(length:--post-text-md) @max-post-narrow:leading-5.5';
   return (
     <Container
       overrideDefaults
@@ -972,23 +979,22 @@ export function BlueskyPostLook({ post, isLarge, renderPostEmbed, siteName }: Po
           )}
         </Container>
       </Container>
-      <PostText
-        post={post}
-        isLarge={isLarge}
-        className="mt-4.5 text-(length:--post-text-xl) leading-6.25 font-normal @max-post-narrow:text-(length:--post-text-md) @max-post-narrow:leading-5.5"
-      />
-      {post.media.length > 0 && (
-        <Container overrideDefaults className="mt-4">
-          <PostMedia
-            post={post}
-            network="bluesky"
-            className="rounded-lg"
-            renderPostEmbed={renderPostEmbed}
-            siteName={siteName}
-          />
-        </Container>
-      )}
-      {post.quoted && <QuotedBox key={post.quoted.url} post={post.quoted} network="bluesky" siteName={siteName} />}
+      {/* Behind a content warning, the text, media and quoted post wait for the viewer's press. */}
+      <PostContentWarning warning={post.contentWarning} className="mt-4.5" textClassName={text}>
+        <PostText post={post} isLarge={isLarge} className={cn('mt-4.5', text)} />
+        {post.media.length > 0 && (
+          <Container overrideDefaults className="mt-4">
+            <PostMedia
+              post={post}
+              network="bluesky"
+              className="rounded-lg"
+              renderPostEmbed={renderPostEmbed}
+              siteName={siteName}
+            />
+          </Container>
+        )}
+        {post.quoted && <QuotedBox key={post.quoted.url} post={post.quoted} network="bluesky" siteName={siteName} />}
+      </PostContentWarning>
       {counts && (
         <Container overrideDefaults className="mt-4 flex items-center gap-3" data-testid="resource-card-post-counts">
           <span className={count}>
@@ -1065,13 +1071,9 @@ function QuotedBox({
         <span className="truncate font-semibold">{post.authorName ?? post.handle}</span>
         {post.handle && <span className="truncate text-muted-foreground">@{post.handle}</span>}
       </Container>
-      {post.contentWarning ? (
-        <PostContentWarning warning={post.contentWarning} textClassName={textClass}>
-          {content}
-        </PostContentWarning>
-      ) : (
-        content
-      )}
+      <PostContentWarning warning={post.contentWarning} textClassName={textClass}>
+        {content}
+      </PostContentWarning>
     </Container>
   );
 }
@@ -1085,6 +1087,39 @@ function QuotedBox({
 export function InstagramPostLook({ post, isLarge, renderPostEmbed, siteName }: PostLookProps) {
   const name = post.handle ?? post.authorName;
   const icon = 'size-6 text-foreground';
+  // The rows between the media and the caption: not the warned content, so a content warning leaves them.
+  const rows = (
+    <>
+      <Link
+        href={post.url}
+        {...OUT}
+        overrideDefaults
+        data-resource-controls
+        className="border-b border-input px-3 py-2.5 text-(length:--post-text-sm) font-semibold text-(--post-brand) hover:underline"
+      >
+        View more on Instagram
+      </Link>
+      <Container overrideDefaults data-resource-controls className="flex items-center gap-4 px-3 pt-3">
+        <Link href={post.url} {...OUT} overrideDefaults aria-label="Like on Instagram">
+          <Heart className={icon} aria-hidden="true" />
+        </Link>
+        <Link href={post.url} {...OUT} overrideDefaults aria-label="Comment on Instagram">
+          <MessageCircle className={cn(icon, '-scale-x-100')} aria-hidden="true" />
+        </Link>
+        <Link href={post.url} {...OUT} overrideDefaults aria-label="Share">
+          <Send className={icon} aria-hidden="true" />
+        </Link>
+        <Link href={post.url} {...OUT} overrideDefaults className="ml-auto" aria-label="Save">
+          <Bookmark className={icon} aria-hidden="true" />
+        </Link>
+      </Container>
+      {post.counts?.likes != null && (
+        <span className="px-3 pt-2 text-(length:--post-text-sm) font-semibold" data-testid="resource-card-post-counts">
+          {new Intl.NumberFormat('en-US').format(post.counts.likes)} {post.counts.likes === 1 ? 'like' : 'likes'}
+        </span>
+      )}
+    </>
+  );
   return (
     <Container
       overrideDefaults
@@ -1116,52 +1151,33 @@ export function InstagramPostLook({ post, isLarge, renderPostEmbed, siteName }: 
           </Link>
         )}
       </Container>
-      {post.media.length > 0 && (
-        <PostMedia post={post} network="instagram" renderPostEmbed={renderPostEmbed} siteName={siteName} />
-      )}
-      <Link
-        href={post.url}
-        {...OUT}
-        overrideDefaults
-        data-resource-controls
-        className="border-b border-input px-3 py-2.5 text-(length:--post-text-sm) font-semibold text-(--post-brand) hover:underline"
+      {/* Behind a content warning, the media and the caption wait for the press; the rows between them show meanwhile. */}
+      <PostContentWarning
+        warning={post.contentWarning}
+        className="px-3 pb-3"
+        textClassName="text-(length:--post-text-sm) leading-4.5"
+        whileClosed={rows}
       >
-        View more on Instagram
-      </Link>
-      <Container overrideDefaults data-resource-controls className="flex items-center gap-4 px-3 pt-3">
-        <Link href={post.url} {...OUT} overrideDefaults aria-label="Like on Instagram">
-          <Heart className={icon} aria-hidden="true" />
-        </Link>
-        <Link href={post.url} {...OUT} overrideDefaults aria-label="Comment on Instagram">
-          <MessageCircle className={cn(icon, '-scale-x-100')} aria-hidden="true" />
-        </Link>
-        <Link href={post.url} {...OUT} overrideDefaults aria-label="Share">
-          <Send className={icon} aria-hidden="true" />
-        </Link>
-        <Link href={post.url} {...OUT} overrideDefaults className="ml-auto" aria-label="Save">
-          <Bookmark className={icon} aria-hidden="true" />
-        </Link>
-      </Container>
-      {post.counts?.likes != null && (
-        <span className="px-3 pt-2 text-(length:--post-text-sm) font-semibold" data-testid="resource-card-post-counts">
-          {new Intl.NumberFormat('en-US').format(post.counts.likes)} {post.counts.likes === 1 ? 'like' : 'likes'}
-        </span>
-      )}
-      {post.text && (
-        // The clamp is the box's: on the text itself it would make it a block under the username.
-        <Container
-          overrideDefaults
-          data-testid="resource-card-post-caption"
-          className={cn('px-3 pt-1 text-(length:--post-text-sm) leading-4.5', !isLarge && 'line-clamp-3')}
-        >
-          {name && <span className="mr-1 font-semibold">{name}</span>}
-          <PostText
-            post={post}
-            isLarge={isLarge}
-            className="inline text-(length:--post-text-sm) leading-4.5 font-normal"
-          />
-        </Container>
-      )}
+        {post.media.length > 0 && (
+          <PostMedia post={post} network="instagram" renderPostEmbed={renderPostEmbed} siteName={siteName} />
+        )}
+        {rows}
+        {post.text && (
+          // The clamp is the box's: on the text itself it would make it a block under the username.
+          <Container
+            overrideDefaults
+            data-testid="resource-card-post-caption"
+            className={cn('px-3 pt-1 text-(length:--post-text-sm) leading-4.5', !isLarge && 'line-clamp-3')}
+          >
+            {name && <span className="mr-1 font-semibold">{name}</span>}
+            <PostText
+              post={post}
+              isLarge={isLarge}
+              className="inline text-(length:--post-text-sm) leading-4.5 font-normal"
+            />
+          </Container>
+        )}
+      </PostContentWarning>
       {post.counts?.replies ? (
         <Link
           href={post.url}

@@ -674,8 +674,10 @@ else an X post's MP4 from `/api/x-post`, else the site's own post frame there (a
 own post; a quoted post without a link of its own shows its still alone). The player stands in the whole grid's
 place: in a post of several media, Close above it shows the grid again, the focus back on the video's still. A
 content warning holds the text and media
-until a press (Mastodon's look and the app's post look alike; a quoted post's own holds the quoted text and media in
-its box), and so does `sensitive` media; the app's post look
+until a press (every network's look and the app's post look alike, through the one `PostContentWarning` gate, though
+Pinakes sends one only for Mastodon today; a quoted post's own holds the quoted text and media in its box, X's inline
+one too; the rows Instagram draws between its media and its caption, the link out, the actions and the likes, are not
+the warned content and stay), and so does `sensitive` media; the app's post look
 has no press for media, so it shows no card image for a sensitive post. Each look is keyed by its post, so no press
 carries over to the next post drawn in its place. When it carries no video, or its look draws the video's still
 (`showsPostFromCard`, `hasLookVideo`), there is nothing else to press; a card without `post` that carries one keeps its
