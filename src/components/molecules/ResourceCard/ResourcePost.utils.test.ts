@@ -33,6 +33,13 @@ describe('getPostNetwork', () => {
   });
 });
 
+describe('getPostNetwork: a host that is a name every object has', () => {
+  it.each(['constructor', '__proto__'])('keeps a post on the host `%s` on no network', (host) => {
+    expect(getPostNetwork({ uri: `https://${host}/a/1`, embed: null })).toBe('other');
+    expect(getPostNetwork({ uri: 'https://social.example/a/1', embed: null, site: host })).toBe('other');
+  });
+});
+
 describe('post text', () => {
   it('finds the links of a text without entities, without a sentence’s end', () => {
     expect(findTextLinks('see https://a.example/x?y=1. and (http://b.example)')).toEqual([

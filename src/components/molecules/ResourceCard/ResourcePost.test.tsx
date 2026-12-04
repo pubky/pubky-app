@@ -690,6 +690,28 @@ describe('ResourcePost', () => {
     expect(screen.getByTestId('resource-card-post-date')).toHaveTextContent('Nov 20, 2026');
   });
 
+  it('draws a post from a host named as every object’s `constructor` in the app’s own look', () => {
+    const uri = 'https://constructor/alice/1';
+    const told = getResourcePost({
+      ...X_POST,
+      embed: null,
+      uri,
+      site: 'constructor',
+      post: {
+        network: 'forum',
+        url: uri,
+        author: { name: 'Alice Example', handle: 'alice' },
+        text: 'hello from a small host',
+      },
+    });
+    expect(told?.network).toBe('other');
+    expect(hasNetworkLook(told)).toBe(false);
+
+    render(<ResourcePost post={told!} href="/resource?uri=x" />);
+    expect(screen.getByTestId('resource-card-post')).not.toHaveAttribute('data-network');
+    expect(screen.getByTestId('resource-card-title')).toHaveTextContent('hello from a small host');
+  });
+
   it('keeps an app-look post behind its content warning until the press, as Mastodon’s look does', () => {
     render(<ResourcePost post={post({ network: 'other', contentWarning: 'Spoilers' })} href="/resource?uri=x" />);
 

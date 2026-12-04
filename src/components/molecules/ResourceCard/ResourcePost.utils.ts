@@ -64,7 +64,8 @@ export function getPostNetwork(card: TPostCard): TPostNetwork {
       ?.trim()
       .toLowerCase()
       .replace(/^www\./, '');
-    if (host && NETWORK_HOSTS[host]) return NETWORK_HOSTS[host];
+    // An own key only: a host named `constructor` is no network's.
+    if (host && Object.hasOwn(NETWORK_HOSTS, host)) return NETWORK_HOSTS[host];
   }
   return getFact(card, 'activitypub_id') ? 'mastodon' : 'other';
 }
