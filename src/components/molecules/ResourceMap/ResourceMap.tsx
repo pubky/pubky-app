@@ -40,6 +40,7 @@ export type TResourceMapMarker = {
   bounds?: TResourceMapBounds;
 };
 
+// exported for tests
 export interface ResourceMapProps {
   /** The pins; a map without any is not rendered. */
   markers: TResourceMapMarker[];

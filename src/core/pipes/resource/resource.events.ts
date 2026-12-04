@@ -253,6 +253,7 @@ function getDayIn(time: number, timeZone: string): string {
  * an all-day event's is (never in the viewer's zone, which would move an event to another day
  * without saying so). `null` without a start.
  */
+// exported for tests
 export function getEventDayKey(event: Pick<TEventInstance, 'start' | 'tz' | 'all_day'>): string | null {
   const start = parseTime(event.start);
   if (start === null) return null;
