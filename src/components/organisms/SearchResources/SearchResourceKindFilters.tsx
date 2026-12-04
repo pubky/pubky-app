@@ -52,6 +52,7 @@ import { ResourceSourceIcon } from '@/molecules/ResourceCard/ResourceSourceIcon'
 import {
   getResourceCategoryLabel,
   getResourceServices,
+  isResourceSearchDay,
   parseResourceIdentifier,
   parseResourceIngredient,
   RESOURCE_SEARCH_MAX_HOSTS,
@@ -185,6 +186,43 @@ function SectionInput({
         {error ?? ''}
       </span>
     </form>
+  );
+}
+
+/**
+ * A day of the Events date range. What is typed is the input's own draft: a browser reports every
+ * keystroke of a typed date (`0002-12-04` on the way to `2026-12-04`) and the URL keeps real days
+ * only, so a value read back from it would reset the input mid-typing. The filter takes the draft
+ * once it is a real day, or empty; a day the URL gets from elsewhere shows in the input. A draft that
+ * is neither (the filter still holds the last real day) marks the input invalid.
+ */
+function DayInput({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string | null;
+  onChange: (day: string | null) => void;
+}) {
+  const [draft, setDraft] = useState(value ?? '');
+  const [seeded, setSeeded] = useState(value);
+  if (seeded !== value) {
+    setSeeded(value);
+    setDraft(value ?? '');
+  }
+  return (
+    <Input
+      type="date"
+      aria-label={label}
+      aria-invalid={draft !== '' && !isResourceSearchDay(draft) ? true : undefined}
+      value={draft}
+      onChange={(event) => {
+        const day = event.target.value;
+        setDraft(day);
+        if (day === '' || isResourceSearchDay(day)) onChange(day || null);
+      }}
+    />
   );
 }
 
@@ -620,18 +658,12 @@ export function SearchResourceKindFilters({
           itemExtras={{
             dates: filters.when === 'dates' && (
               <Container overrideDefaults className="flex flex-col gap-2 py-1" data-testid="search-resource-dates">
-                <Input
-                  type="date"
-                  aria-label="First day"
-                  value={filters.dateFrom ?? ''}
-                  onChange={(event) => setFilters({ dateFrom: event.target.value || null })}
+                <DayInput
+                  label="First day"
+                  value={filters.dateFrom}
+                  onChange={(dateFrom) => setFilters({ dateFrom })}
                 />
-                <Input
-                  type="date"
-                  aria-label="Last day"
-                  value={filters.dateTo ?? ''}
-                  onChange={(event) => setFilters({ dateTo: event.target.value || null })}
-                />
+                <DayInput label="Last day" value={filters.dateTo} onChange={(dateTo) => setFilters({ dateTo })} />
               </Container>
             ),
           }}
