@@ -16,11 +16,12 @@ import { useRouter } from 'next/navigation';
 import { ArrowUp, X } from 'lucide-react';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
-import { onMediaStop } from '@/hooks/useOnePlayer/useOnePlayer';
+import { onMediaStop, stopOtherMedia } from '@/hooks/useOnePlayer/useOnePlayer';
 import { KEEP_PLAYING_ATTRIBUTE } from '@/hooks/usePauseMediaOutsideViewport/usePauseMediaOutsideViewport';
 import { usePostNavigation } from '@/hooks/usePostNavigation/usePostNavigation';
 import { pauseMedia } from '@/libs/utils/mediaPlayback';
 import { cn } from '@/libs/utils/utils';
+import { useAuthStore } from '@/stores/auth/auth.store';
 import type { PlayerProviderName, PlayerTarget } from './resourcePlayer.utils';
 import { type ActivePlayer, getPagePlayer, useCloseRemovedPlayer, usePagePlayer } from './useResourcePlayer';
 
@@ -329,7 +330,7 @@ const frameId = (id: string) => `hosted-player-${id}`;
  * height), and the playing one goes to the dock when no card of it is on screen (scrolled away, a
  * post open over the feed, another page). Any other frame hidden with its card is unloaded until the
  * card shows again. A frame whose card is gone is let go once it no longer plays; a full page load
- * still stops it.
+ * still stops it, and so does the session's account signing out or changing.
  */
 export function PlayerHost({ children }: { children: ReactNode }) {
   const [store] = useState(() => new PlayerHostStore());
@@ -453,6 +454,16 @@ export function PlayerHost({ children }: { children: ReactNode }) {
       }),
     [store],
   );
+  // What plays belongs to the session it started in: once that account signs out or gives way to another
+  // (no page load in between), every media stops and the page's player closes, so none plays on into the
+  // next session under the last one's title. Signing in from signed out keeps what plays.
+  const viewer = useAuthStore((state) => state.currentUserPubky);
+  const lastViewer = useRef(viewer);
+  useEffect(() => {
+    const before = lastViewer.current;
+    lastViewer.current = viewer;
+    if (before !== null && before !== viewer) stopOtherMedia(null);
+  }, [viewer]);
 
   const playing = findPlaying(store.players, active);
   return (
