@@ -1,13 +1,13 @@
 import { limits } from 'pubky-social-specs';
 import {
   RESOURCE_FEED_SUB_KINDS,
-  RESOURCE_KIND_IDENTIFIERS,
   RESOURCE_KINDS,
   RESOURCE_MORE_KINDS,
   RESOURCE_SEARCH_DEFAULT_RADIUS_KM,
   type TResourceKindSection,
 } from '@/config/pinakes';
 import {
+  getResourceKindIdentifiers,
   getResourceKindSections,
   parseResourceSearchFilters,
   pickResourceKind,
@@ -147,7 +147,7 @@ export function toFeedResourceFilters(filters: TResourceSearchFilters): TFeedRes
   // The specs keep the hosts deduplicated and sorted by code point (hosts are ASCII)
   if (has('service') && filters.hosts.length > 0) out.host = [...new Set(filters.hosts)].sort().join(',');
   // An identifier only in a namespace the kind takes, as the search sends it
-  const namespaces = RESOURCE_KIND_IDENTIFIERS[filters.kind ?? ''] ?? [];
+  const namespaces = getResourceKindIdentifiers(filters.kind);
   if (has('identifier') && filters.key && parseResourceIdentifier(filters.key, namespaces) === filters.key) {
     out.key = filters.key;
   }

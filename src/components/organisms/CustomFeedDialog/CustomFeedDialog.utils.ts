@@ -109,9 +109,13 @@ export function getFeedResourceFilterRows(
     row('ingredients', 'Ingredients', { label: filters.ingredients.split(',').join(', '), icon: ChefHat });
   }
   if (filters.sort) {
-    const sort = toOption(SORT_OPTIONS, SEARCH_SORTS[filters.sort] ?? filters.sort, ArrowDownUp);
+    // Own keys only: a stored value such as `constructor` reads as any value the panel has no option for
+    const key = Object.hasOwn(SEARCH_SORTS, filters.sort) ? SEARCH_SORTS[filters.sort] : filters.sort;
+    const sort = toOption(SORT_OPTIONS, key, ArrowDownUp);
     const window = filters.window ?? RESOURCE_SEARCH_TRENDING_WINDOW;
-    const windowLabel = WINDOW_LABELS[window as TResourceTrendingWindow] ?? window;
+    const windowLabel = Object.hasOwn(WINDOW_LABELS, window)
+      ? WINDOW_LABELS[window as TResourceTrendingWindow]
+      : window;
     row('sort', 'Sort', filters.sort === 'trending' ? { ...sort, label: `${sort.label} · ${windowLabel}` } : sort);
   }
   if (filters.rows) row('rows', 'Rows', toOption(ROWS_ITEMS, filters.rows, List));

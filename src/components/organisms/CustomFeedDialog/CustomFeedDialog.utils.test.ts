@@ -1,3 +1,4 @@
+import { ArrowDownUp } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
 import { ROWS_ITEMS } from '@/organisms/SearchResources/SearchResourceFilters';
 import { POSTINGS_ITEMS, WHEN_ITEMS } from '@/organisms/SearchResources/SearchResourceKindFilters';
@@ -110,6 +111,29 @@ describe('getFeedResourceFilterRows', () => {
     ];
     expect(getFeedResourceFilterRows(filters, facets, true)).toEqual([
       { name: 'host', label: 'Service: Amazon Music', icon: expect.anything(), isLoading: true },
+    ]);
+  });
+
+  // A saved value is looked up by a table's own keys: one named as a built-in property of every object
+  // is a value the panel has no option for, as any other
+  it.each(['constructor', '__proto__', 'toString'])(
+    'reads a saved order or Trending window named %s as spelled, with the section’s icon',
+    (name) => {
+      expect(labels({ sort: 'soonest' })).toEqual([{ name: 'sort', label: 'Sort: soonest' }]);
+      expect(getFeedResourceFilterRows({ sort: name })).toEqual([
+        { name: 'sort', label: `Sort: ${name}`, icon: ArrowDownUp },
+      ]);
+      expect(labels({ sort: 'trending', window: '90d' })).toEqual([{ name: 'sort', label: 'Sort: Trending · 90d' }]);
+      expect(labels({ sort: 'trending', window: name })).toEqual([{ name: 'sort', label: `Sort: Trending · ${name}` }]);
+    },
+  );
+
+  it.each(['constructor', '__proto__', 'toString'])('reads every other saved value named %s as spelled', (name) => {
+    expect(labels({ when: name, key: name, remote: name, rows: name })).toEqual([
+      { name: 'when', label: `When: ${name}` },
+      { name: 'key', label: `Identifier: ${name}` },
+      { name: 'remote', label: `Remote: ${name}` },
+      { name: 'rows', label: `Rows: ${name}` },
     ]);
   });
 

@@ -668,7 +668,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
                         )}
                         {RESOURCE_TYPE_OPTIONS.map((option) => {
                           // Its kind's icon, as the Kind filter shows it
-                          const Icon = KIND_ICONS[option.kindId] ?? Shapes;
+                          const Icon = Object.hasOwn(KIND_ICONS, option.kindId) ? KIND_ICONS[option.kindId] : Shapes;
                           return (
                             <SelectItem
                               key={option.value}
