@@ -3571,6 +3571,10 @@
     "reposts": "{count, plural, other {posting ulang}}",
     "viewAllCountComments": "Lihat semua {count, number} komentar",
     "addAComment": "Tambahkan komentar...",
-    "viewProfile": "Lihat profil"
+    "viewProfile": "Lihat profil",
+    "viewMoreOnNetwork": "Lihat selengkapnya di {network}",
+    "commentOnNetwork": "Komentari di {network}",
+    "save": "Simpan",
+    "countLikes": "{count, number} suka"
   }
 }
