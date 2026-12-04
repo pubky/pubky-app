@@ -40,6 +40,28 @@ const FEED = {
   uri: 'https://www.meetup.com/bitcoin-meetup-switzerland/events/ical/',
 };
 
+/** A weekly event's link: its page's, and the link every one of its dates in the feed carries. */
+const WEEKLY_LINK = 'https://cal.example/weekly';
+const WEEKLY_STARTS = ['2026-11-17T18:00:00Z', '2026-11-24T18:00:00Z', '2026-12-01T18:00:00Z'];
+/** One date of the weekly event in its feed: the event's link, its own instance. */
+const weeklyDate = (start: string): TPinakesCard => ({
+  ...HOLIDAYS[0],
+  uri: WEEKLY_LINK,
+  name: 'Weekly meetup',
+  start,
+  occurrence: { ...HOLIDAYS[0].occurrence!, uid: 'weekly@example', recurrence_id: start },
+});
+/** The weekly event's own page, in no group: its link is the one all its dates carry. */
+const weeklyPage = (start: string | null): TPinakesCard => ({
+  ...CONCERT,
+  id: 'a'.repeat(32),
+  uri: WEEKLY_LINK,
+  refs: [WEEKLY_LINK],
+  name: 'Weekly meetup',
+  start,
+  group: null,
+});
+
 describe('getResourceInstanceKey', () => {
   it('tells a calendar’s occurrences apart though they share the feed’s id and link', () => {
     const keys = HOLIDAYS.map(getResourceInstanceKey);
@@ -110,6 +132,24 @@ describe('mergeResourceInstances', () => {
     expect(mergeResourceInstances([], [row, { ...dec9, group: null }])).toEqual([row]);
   });
 
+  it('folds only the date at the page’s moment into a page whose link all dates of a repeating event carry', () => {
+    const [nov17, nov24, dec1] = WEEKLY_STARTS.map(weeklyDate);
+    const page = weeklyPage(WEEKLY_STARTS[1]);
+
+    expect(mergeResourceInstances([], [nov17, page, nov24, dec1])).toEqual([nov17, page, dec1]);
+    // The page on a later page of results: it takes its date's place, the other dates stay
+    expect(mergeResourceInstances([nov17, nov24, dec1], [page])).toEqual([nov17, page, dec1]);
+  });
+
+  it('keeps every date of a repeating event beside its page when none is at the page’s moment', () => {
+    const dates = WEEKLY_STARTS.map(weeklyDate);
+    const earlier = weeklyPage('2026-11-10T18:00:00Z');
+    const undated = weeklyPage(null);
+
+    expect(mergeResourceInstances([], [earlier, ...dates])).toEqual([earlier, ...dates]);
+    expect(mergeResourceInstances([], [...dates, undated])).toEqual([...dates, undated]);
+  });
+
   it('keeps a feed’s date whose page is not listed, and a page that has no date in the list', () => {
     const [, , , jan6] = MEETUP_DATES;
 
@@ -153,6 +193,23 @@ describe('isSameEventDate', () => {
 
     expect(isSameEventDate(MEETUP_DATE, { ...dec9, group: null })).toBe(true);
     expect(isSameEventDate(MEETUP_DATE, nov25)).toBe(false);
+  });
+
+  it('matches a page to a feed’s date that carries its link only at the page’s moment, however it is spelled', () => {
+    const [nov17, nov24] = WEEKLY_STARTS.map(weeklyDate);
+    const page = weeklyPage('2026-11-24T19:00:00+01:00');
+
+    expect(isSameEventDate(page, nov24)).toBe(true);
+    expect(isSameEventDate(page, nov17)).toBe(false);
+    expect(isSameEventDate(nov24, page)).toBe(true);
+    expect(isSameEventDate(nov17, page)).toBe(false);
+    expect(isSameEventDate(weeklyPage(null), nov24)).toBe(false);
+  });
+
+  it('matches two pages by a link alone, whatever their starts', () => {
+    const page = weeklyPage(WEEKLY_STARTS[0]);
+
+    expect(isSameEventDate(page, { ...page, id: 'b'.repeat(32), start: WEEKLY_STARTS[1] })).toBe(true);
   });
 });
 
@@ -264,6 +321,21 @@ describe('splitFeedDates', () => {
 
     expect(splitFeedDates(first, HOLIDAYS)).toEqual({ sameName: [], others: rest });
     expect(splitFeedDates(dates[0], dates)).toEqual({ sameName: dates.slice(1), others: [] });
+  });
+
+  it('leaves only the date at the page’s moment out for a page whose link all dates of its repeating event carry', () => {
+    const [nov17, nov24, dec1] = WEEKLY_STARTS.map(weeklyDate);
+
+    expect(splitFeedDates(weeklyPage(WEEKLY_STARTS[1]), [nov17, nov24, dec1])).toEqual({
+      sameName: [nov17, dec1],
+      others: [],
+    });
+    // A page of no date in the list (an earlier one) leaves none out
+    expect(splitFeedDates(weeklyPage('2026-11-10T18:00:00Z'), [nov17, nov24, dec1]).sameName).toEqual([
+      nov17,
+      nov24,
+      dec1,
+    ]);
   });
 
   it('puts the feed’s events of another name apart, names compared trimmed and case-folded', () => {

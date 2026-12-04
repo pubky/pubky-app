@@ -936,7 +936,10 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
   `getResourceInstanceKey` (`uid`, `recurrence_id`, `start`) and never merged or read by their link (that read answers
   the calendar): the search hook keeps them with `cards: true`, `useEventInstances` reads details only for events that
   are no occurrence, and `ResourceInstanceCard` renders a row from its own card. A list of links (`uris`) cannot carry
-  them, so the agenda (`SearchEventAgenda`) and the results map (`SearchResourceMap`) read `cards`.
+  them, so the agenda (`SearchEventAgenda`) and the results map (`SearchResourceMap`) read `cards`. A date page and
+  the feed's date of it show once, as the page (`mergeResourceInstances`, `isSameEventDate`): the two share a group,
+  or the date carries one of the page's links and starts at the page's moment. A link alone never says so: every
+  date of a repeating event carries the event's link, and the event's page is one of them at most.
 - What `useEventInstances` reads is kept for the row as it was read (its whole contents, not its id alone) and only
   while the list has that row: a row that comes again with another start, point, name or status, or a list that comes
   again after another, is read again through the cards' cache, and an answer asked for an earlier row or list is
