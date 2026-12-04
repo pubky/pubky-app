@@ -353,9 +353,13 @@ describe('SearchResourceMap', () => {
     expect(screen.queryByTestId('resource-map')).toBeNull();
   });
 
-  it('says so when nothing matches, and when the search failed, with a way to try again', () => {
+  it('shows search’s own empty state when nothing matches, and a way to try again when the search failed', () => {
     const { rerender } = render(<SearchResourceMap searchKey="places" kind="place" search={search({ cards: [] })} />);
-    expect(screen.getByTestId('search-map-empty')).toHaveTextContent('No places found');
+    // The one empty state of search (`SearchResultsEmpty`), as the list of the same search shows it
+    expect(screen.getByTestId('search-map-empty')).toHaveTextContent('No external resources match your search');
+    expect(screen.getByTestId('search-map-empty')).toHaveTextContent('Try different search terms or filters.');
+    expect(screen.queryByText('No places found')).toBeNull();
+    expect(screen.queryByTestId('resource-map')).toBeNull();
 
     const retry = vi.fn();
     rerender(
