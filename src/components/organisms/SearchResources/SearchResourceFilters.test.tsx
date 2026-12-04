@@ -290,6 +290,19 @@ describe('SearchResourceFilters', () => {
       expect(chip).toHaveTextContent(`${words.many}3`);
     });
 
+    it('draws a kind id that names no kind with the generic icon, never something an object inherits by that name', () => {
+      const typeFacet = facet('MusicRecording', ['CreativeWork'], 3);
+      mocks.query.mockReturnValue(
+        queryResult('', {
+          filters: { ...parseResourceSearchFilters(null), kind: 'constructor' },
+          typeFacets: [typeFacet],
+        }),
+      );
+
+      expect(() => render(<SearchResourceFilters />)).not.toThrow();
+      expect(radios('filter-resource-kind-radiogroup')).toContain('More kinds *');
+    });
+
     it('names a type the table does not have as its card does', () => {
       const typeFacet = facet('BitcoinBlock', [], 3);
       mocks.query.mockReturnValue(queryResult('kind=more', { typeFacets: [typeFacet] }));

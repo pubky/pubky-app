@@ -1,14 +1,10 @@
 'use client';
 
-import {
-  isPinakesConfigured,
-  RESOURCE_KIND_IDENTIFIERS,
-  RESOURCE_MORE_KINDS,
-  type TResourceKindSection,
-} from '@/config/pinakes';
+import { isPinakesConfigured, RESOURCE_MORE_KINDS, type TResourceKindSection } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import { useResourceSearch } from '@/hooks/useResourceSearch/useResourceSearch';
 import {
+  getResourceKindIdentifiers,
   getResourceKindSections,
   isResourceFiltersSearch,
   parseResourceSearchFilters,
@@ -142,7 +138,7 @@ function getKindFilters(
   now: Date,
 ): Partial<TResourceQuery> {
   const has = (section: TResourceKindSection) => sections.includes(section);
-  const namespaces = RESOURCE_KIND_IDENTIFIERS[filters.kind ?? ''] ?? [];
+  const namespaces = getResourceKindIdentifiers(filters.kind);
   return {
     ...(has('when')
       ? getResourceEventRange(filters.when ?? 'upcoming', now, { from: filters.dateFrom, to: filters.dateTo })

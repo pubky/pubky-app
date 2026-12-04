@@ -125,7 +125,7 @@ function TypeSection({
   onChange: (types: string[]) => void;
 }) {
   const headerId = React.useId();
-  const icon = KIND_ICONS[kind] ?? Shapes;
+  const icon = Object.hasOwn(KIND_ICONS, kind) ? KIND_ICONS[kind] : Shapes;
   const isFull = picked.length >= RESOURCE_SEARCH_MAX_TYPES;
   return (
     <FilterRoot data-testid="filter-resource-type">
@@ -211,7 +211,7 @@ function ResourceFilterSections({ feed }: { feed?: TResourceFeedSearch }) {
     ...shownKinds.map((kind) => ({
       key: kind.id,
       label: RESOURCE_KINDS.find(({ id }) => id === kind.id)?.label ?? 'More kinds',
-      icon: KIND_ICONS[kind.id] ?? Shapes,
+      icon: Object.hasOwn(KIND_ICONS, kind.id) ? KIND_ICONS[kind.id] : Shapes,
       ...('count' in kind ? { count: kind.count } : {}),
     })),
   ];

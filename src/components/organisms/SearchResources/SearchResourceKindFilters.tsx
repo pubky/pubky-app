@@ -36,7 +36,6 @@ import {
 import { Input } from '@/atoms/Input/Input';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import {
-  RESOURCE_KIND_IDENTIFIERS,
   RESOURCE_SEARCH_DEFAULT_RADIUS_KM,
   RESOURCE_SEARCH_FACETS_SHOWN,
   RESOURCE_SEARCH_MAX_INGREDIENTS,
@@ -45,7 +44,10 @@ import {
   type TResourceKindSection,
 } from '@/config/pinakes';
 import { useResourcePlaces } from '@/hooks/useResourcePlaces/useResourcePlaces';
-import { useResourceSearchFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
+import {
+  getResourceKindIdentifiers,
+  useResourceSearchFilters,
+} from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import { FilterRadioGroup } from '@/molecules/Filters/FilterRadioGroup/FilterRadioGroup';
 import type { FilterListItem } from '@/molecules/Filters/Filters.types';
 import { ResourceSourceIcon } from '@/molecules/ResourceCard/ResourceSourceIcon';
@@ -647,7 +649,7 @@ export function SearchResourceKindFilters({
 }: SearchResourceKindFiltersProps) {
   const { filters, setFilters } = useResourceSearchFilters();
   const has = (section: TResourceKindSection) => sections.includes(section);
-  const namespaces = RESOURCE_KIND_IDENTIFIERS[filters.kind ?? ''] ?? [];
+  const namespaces = getResourceKindIdentifiers(filters.kind);
 
   return (
     <>

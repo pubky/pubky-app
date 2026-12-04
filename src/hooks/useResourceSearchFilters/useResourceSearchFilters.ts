@@ -10,6 +10,7 @@ import {
   RESOURCE_SEARCH_DEFAULT_RADIUS_KM,
   RESOURCE_SEARCH_MAX_INGREDIENTS,
   RESOURCE_TRENDING_WINDOWS,
+  type TResourceIdentifier,
   type TResourceKindSection,
 } from '@/config/pinakes';
 import { canonicalizeTagLabel, isPubkyIdentifier, stripPubkyPrefix } from '@/libs/utils/utils';
@@ -145,9 +146,13 @@ const SECTION_FILTERS: Record<TResourceKindSection, (keyof TResourceSearchFilter
   ingredients: ['ingredients'],
 };
 
-/** The kind-only sections a kind (or none, or More kinds) has. */
+/** The kind-only sections a kind has; none for no kind, More kinds, or an id that names no kind. */
 export const getResourceKindSections = (kind: string | null): readonly TResourceKindSection[] =>
-  (kind && RESOURCE_KIND_SECTIONS[kind]) || [];
+  kind !== null && Object.hasOwn(RESOURCE_KIND_SECTIONS, kind) ? RESOURCE_KIND_SECTIONS[kind] : [];
+
+/** The identifiers a kind's Identifier box takes; none for no kind, More kinds, or an id that names no kind. */
+export const getResourceKindIdentifiers = (kind: string | null): readonly TResourceIdentifier[] =>
+  kind !== null && Object.hasOwn(RESOURCE_KIND_IDENTIFIERS, kind) ? RESOURCE_KIND_IDENTIFIERS[kind] : [];
 
 /**
  * The patch that picks `kind`: its sub-kinds start over, and every filter set is cleared unless both
@@ -163,8 +168,7 @@ export function pickResourceKind(
   const had = new Set(getResourceKindSections(filters.kind));
   const keeps = new Set(getResourceKindSections(kind).filter((section) => had.has(section)));
   const sameIdentifiers =
-    JSON.stringify(RESOURCE_KIND_IDENTIFIERS[filters.kind ?? ''] ?? []) ===
-    JSON.stringify(RESOURCE_KIND_IDENTIFIERS[kind ?? ''] ?? []);
+    JSON.stringify(getResourceKindIdentifiers(filters.kind)) === JSON.stringify(getResourceKindIdentifiers(kind));
   const sections = Object.entries(SECTION_FILTERS) as [TResourceKindSection, (keyof TResourceSearchFilters)[]][];
   for (const [section, names] of sections) {
     if (keeps.has(section) && (section !== 'identifier' || sameIdentifiers)) continue;

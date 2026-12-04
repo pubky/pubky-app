@@ -2,6 +2,8 @@ import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearResourceSearchFilters,
+  getResourceKindIdentifiers,
+  getResourceKindSections,
   getResourceSearchUrl,
   hasResourceSearchFilters,
   isResourceFiltersSearch,
@@ -407,5 +409,28 @@ describe('getResourceSearchUrl', () => {
       parseResourceSearchFilters(new URL(getResourceSearchUrl({ inCollection: COLLECTION }), 'https://x').searchParams)
         .inCollection,
     ).toBe(COLLECTION);
+  });
+});
+
+describe('a kind’s own sections and identifiers', () => {
+  it('gives a kind its sections and identifiers', () => {
+    expect(getResourceKindSections('event')).toEqual(['when', 'where']);
+    expect(getResourceKindIdentifiers('book')).toEqual(['isbn']);
+    expect(getResourceKindIdentifiers('music')).toEqual(['isrc', 'upc', 'mbid']);
+  });
+
+  // An id that names no kind is no key of the tables, whatever an object inherits by that name
+  it.each([null, '', 'more', 'unknown', 'constructor', 'toString', 'hasOwnProperty', '__proto__'])(
+    'gives none for %s, an id that names no kind',
+    (kind) => {
+      expect(getResourceKindSections(kind)).toEqual([]);
+      expect(getResourceKindIdentifiers(kind)).toEqual([]);
+    },
+  );
+
+  it('picks a kind by an inherited name as one with no section of its own', () => {
+    const filters = parseResourceSearchFilters(new URLSearchParams('kind=book&id=isbn:9783161484100'));
+
+    expect(pickResourceKind(filters, 'constructor')).toEqual({ kind: 'constructor', types: [], key: null });
   });
 });
