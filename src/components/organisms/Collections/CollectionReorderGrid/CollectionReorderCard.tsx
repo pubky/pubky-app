@@ -4,10 +4,12 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Card } from '@/atoms/Card/Card';
 import { Container } from '@/atoms/Container/Container';
+import { isResourceItemUri } from '@/libs/pubkyApp/pubkyAppTarget';
 import { cn } from '@/libs/utils/utils';
 import { PostUnavailable } from '@/molecules/PostUnavailable/PostUnavailable';
 import { PostMain } from '@/organisms/PostMain/PostMain';
 import type { CollectionReorderCardProps } from './CollectionReorderGrid.types';
+import { CollectionReorderResource } from './CollectionReorderResource';
 
 /**
  * CollectionReorderCard
@@ -21,8 +23,10 @@ import type { CollectionReorderCardProps } from './CollectionReorderGrid.types';
  * Cell markup mirrors `TimelineCardsPosts` (`@container/grid`,
  * `[&>*:first-child]:flex-1`) plus the design's white dashed border. Deleted /
  * missing posts render through `PostMain`'s own `PostDeleted` / `PostMissing`
- * branches and stay draggable; entries whose URI cannot be converted to a
- * composite post id fall back to a bare `PostMissing` card so they keep their
+ * branches and stay draggable; an item that is no post (a web link, a file, a
+ * profile: `isResourceItemUri`) is a row naming it (`CollectionReorderResource`),
+ * dragged like a post; any other entry whose URI cannot be converted to a
+ * composite post id falls back to a bare `PostMissing` card so it keeps its
  * slot in the draft.
  */
 export function CollectionReorderCard({ entry, disabled = false }: CollectionReorderCardProps) {
@@ -52,6 +56,8 @@ export function CollectionReorderCard({ entry, disabled = false }: CollectionReo
       <Container inert overrideDefaults className="pointer-events-none flex min-w-0 flex-col [&>*:first-child]:flex-1">
         {entry.postId ? (
           <PostMain postId={entry.postId} isReply={false} isNavigable={false} />
+        ) : isResourceItemUri(entry.uri) ? (
+          <CollectionReorderResource uri={entry.uri} />
         ) : (
           <Card className="min-w-0 flex-1 justify-center gap-0 rounded-md py-2">
             <PostUnavailable message={'Post not found.'} />

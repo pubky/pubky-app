@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { isPinakesConfigured } from '@/config/pinakes';
 import type { ReorderDraftEntry } from '@/hooks/useReorderCollection/useReorderCollection.types';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { CollectionReorderGrid } from './CollectionReorderGrid';
@@ -57,10 +58,40 @@ describe('CollectionReorderGrid', () => {
     expect(inertWrapper).toHaveClass('pointer-events-none');
   });
 
+  it('names each link of a collection that holds links next to a post, in draft order', () => {
+    // No Pinakes here (`PUBKY_RUNTIME_PINAKES_URL` unset): the link's own text names it.
+    expect(isPinakesConfigured()).toBe(false);
+    const mixed: ReorderDraftEntry[] = [
+      { uri: 'https://example.org/articles/one', postId: null },
+      entries[0],
+      { uri: 'https://example.org/articles/two', postId: null },
+    ];
+    render(<CollectionReorderGrid entries={mixed} onMove={vi.fn()} />);
+
+    const cells = Array.from(document.querySelectorAll('[data-cy="collection-reorder-card"]'));
+    expect(cells).toHaveLength(3);
+    expect(cells[0]).toHaveTextContent('example.org/articles/one');
+    expect(cells[1]).toContainElement(screen.getByTestId('post-author_a:post_a'));
+    expect(cells[2]).toHaveTextContent('example.org/articles/two');
+    // A link is no missing post.
+    expect(screen.queryByText('Post not found.')).not.toBeInTheDocument();
+  });
+
+  it('reports a link dropped onto a post to onMove like any other item', () => {
+    const onMove = vi.fn();
+    const link = 'https://example.org/articles/one';
+    render(<CollectionReorderGrid entries={[{ uri: link, postId: null }, ...entries]} onMove={onMove} />);
+
+    capturedDnd.onDragEnd?.({ active: { id: link }, over: { id: entries[1].uri } });
+
+    expect(onMove).toHaveBeenCalledWith(link, entries[1].uri);
+  });
+
   it('renders the missing-post fallback for entries without a composite post id', () => {
     const withUnconvertible: ReorderDraftEntry[] = [
       ...entries,
-      { uri: 'https://example.com/not-a-post', postId: null },
+      // A Pubky address that names nothing a collection lists.
+      { uri: 'pubky://author_a/pub/pubky.app/tags/tag_a', postId: null },
     ];
     render(<CollectionReorderGrid entries={withUnconvertible} onMove={vi.fn()} />);
 
@@ -68,6 +99,7 @@ describe('CollectionReorderGrid', () => {
     expect(cells).toHaveLength(3);
     // The unconvertible entry keeps its cell but renders no PostMain.
     expect(screen.queryByTestId('post-null')).not.toBeInTheDocument();
+    expect(cells[2]).toHaveTextContent('Post not found.');
   });
 
   it('exposes the cells as keyboard-sortable buttons via dnd-kit attributes', () => {

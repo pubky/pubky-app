@@ -509,7 +509,9 @@ own too (`useResourceCounts`): the resource page settles on what the other spell
 - Collection item: `PostController.commitUpdateCollectionResource`, the same edit as a post item. A collection
   holds web links and Pubky objects only: a canonical link of another scheme (`isbn:`) gives way to the first
   spelling that is a web link (`CollectionPostContent.pickItemUri`), for an item added to a collection and for
-  "New collection" alike.
+  "New collection" alike. In reorder mode an item that is no post is a row that names it
+  (`CollectionReorderResource`: the name Pinakes has for it, else the link as written, over its site; a file by its
+  file name), dragged and saved like a post (`commitReorderCollectionItems`), never a missing post.
 - Reply: `PostController.commitCreate({ parentUri })` → the post's `parent` is the resource's URI as written,
   checked by `PostValidators.validateExternalParentUri` (a web link or `isbn:`/`doi:`/`osm:`/`geo:`/`urn:`), never
   with `parentPostId`. The footer's Reply button uses the same rule (`isExternalParentUri`,

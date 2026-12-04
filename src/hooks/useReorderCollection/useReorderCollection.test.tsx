@@ -96,6 +96,26 @@ describe('useReorderCollection', () => {
     ]);
   });
 
+  it('saves a link moved among posts at its new place, through the same commit as a post', async () => {
+    const link = 'https://example.org/articles/one';
+    const { result } = renderReorderHook([uriA, link, uriC]);
+
+    act(() => result.current.enterReorder());
+    expect(result.current.draftEntries).toEqual([
+      { uri: uriA, postId: 'author_a:post_a' },
+      { uri: link, postId: null },
+      { uri: uriC, postId: 'author_c:post_c' },
+    ]);
+    act(() => result.current.moveItem(link, uriC));
+    await act(async () => result.current.saveOrder());
+
+    expect(PostController.commitReorderCollectionItems).toHaveBeenCalledWith({
+      collectionId,
+      items: [uriA, uriC, link],
+    });
+    expect(result.current.isReorderMode).toBe(false);
+  });
+
   it('moveItem places the dragged URI at the target index', () => {
     const { result } = renderReorderHook();
 
