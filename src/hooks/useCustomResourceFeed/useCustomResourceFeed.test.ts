@@ -113,6 +113,18 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
     });
   });
 
+  it('is ready with the feed’s own sort, which a feed created on its page starts with', () => {
+    const popular: FeedModelSchema = { ...FEED, sort: 'popularity' };
+    current.feed = popular;
+    open('/feed/feed-1');
+    const { rerender } = renderPage(popular);
+    expect(useCustomResourceFeedStore.getState().readyFeedSort).toBeNull();
+
+    reportUrl();
+    rerender();
+    expect(useCustomResourceFeedStore.getState()).toMatchObject({ readyFeedId: 'feed-1', readyFeedSort: 'popularity' });
+  });
+
   it('is ready however Next spells the URL it reports', () => {
     open('/feed/feed-1');
     const { result, rerender } = renderPage();

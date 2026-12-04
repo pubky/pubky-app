@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { zodResolver } from '@hookform/resolvers/zod';
-import type { KnownFeedTarget } from 'pubky-social-specs';
+import type { KnownFeedSort, KnownFeedTarget } from 'pubky-social-specs';
 import { useForm, type UseFormReturn } from 'react-hook-form';
 import { APP_ROUTES } from '@/app/routes';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
@@ -16,6 +16,7 @@ import { toast } from '@/molecules/Toaster/toast';
 import { useCustomResourceFeedStore } from '@/stores/customResourceFeed/customResourceFeed.store';
 import { useHomeStore } from '@/stores/home/home.store';
 import { CONTENT } from '@/stores/home/home.types';
+import { homeSortToPubkySort } from '@/utils/pubky-app-spec-feed-mappers';
 import {
   CUSTOM_FEED_CONTENT_ALL,
   CUSTOM_FEED_CONTENT_RESOURCES,
@@ -43,10 +44,21 @@ type UseCustomFeedFormResult = {
   deleteFeed: () => Promise<boolean>;
 };
 
-/** The form's values: the feed's (a new one's defaults), with the page's External resources filters (`pageSearch`). */
-function getFormValues(feed: FeedModelSchema | undefined, pageSearch: string | null): CustomFeedFormData {
-  const values = feed ? customFeedFormValuesFromFeed(feed) : customFeedFormDefaults;
-  return pageSearch !== null ? withPageResourceFilters(values, new URLSearchParams(pageSearch)) : values;
+/**
+ * The form's values: the feed's (a new one's defaults), with the page's External resources filters
+ * (`pageSearch`). A new feed that takes them starts in the order the page lists them in without one
+ * picked (`pageSort`), which the URL's own order then replaces: it opens as the page it was saved on.
+ */
+function getFormValues(
+  feed: FeedModelSchema | undefined,
+  pageSearch: string | null,
+  pageSort: KnownFeedSort | null,
+): CustomFeedFormData {
+  if (pageSearch === null) return feed ? customFeedFormValuesFromFeed(feed) : customFeedFormDefaults;
+  const values = feed
+    ? customFeedFormValuesFromFeed(feed)
+    : { ...customFeedFormDefaults, sort: pageSort ?? customFeedFormDefaults.sort };
+  return withPageResourceFilters(values, new URLSearchParams(pageSearch));
 }
 
 /**
@@ -97,10 +109,21 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
   // A post feed edited keeps its own values
   const takesPage = mode === 'create' || feed.target === 'resources';
   const pageFilters = takesPage ? pageSearch : null;
+  // The order the page lists its resources in without one in its URL: Home's own sort, or the sort of
+  // the feed on screen. Without Pinakes it is the stream's, Recent, whatever either says
+  const homeSort = useHomeStore((state) => state.sort);
+  const readyFeedSort = useCustomResourceFeedStore((state) => state.readyFeedSort);
+  const pageSort = !canFilter
+    ? null
+    : pathname === APP_ROUTES.HOME
+      ? (homeSortToPubkySort(homeSort) ?? null)
+      : pathname === `${APP_ROUTES.FEED}/${readyFeedId}`
+        ? readyFeedSort
+        : null;
 
   const form = useForm<CustomFeedFormData>({
     resolver: zodResolver(customFeedFormSchema),
-    defaultValues: getFormValues(feed, pageFilters),
+    defaultValues: getFormValues(feed, pageFilters, pageSort),
     mode: 'onChange',
   });
 
@@ -114,8 +137,8 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
   // `defaultValues` and this effect never runs for it.
   useEffect(() => {
     if (open) return;
-    form.reset(getFormValues(feed, pageFilters));
-  }, [open, feed, form, pageFilters]);
+    form.reset(getFormValues(feed, pageFilters, pageSort));
+  }, [open, feed, form, pageFilters, pageSort]);
 
   const submit = async (): Promise<boolean> => {
     if (inFlightRef.current) return false;

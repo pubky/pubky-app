@@ -1104,6 +1104,9 @@ with its tags, reach and sort (`toCustomResourceFeedSearch`). Opening it first p
 the page's URL as search filters (`useSeedCustomResourceFeed`, `toFeedResourceParams`; what the URL already sets wins)
 and searches once they are there (`useCustomResourceFeed`'s `isReady`, the `customResourceFeed` store); the panel
 (`CustomFeedFilters`) then changes the URL only, and Edit feed saves what the page shows (`withPageResourceFilters`).
+A feed created on Home's External resources or on a saved feed's page takes the page's filters the same way, and
+starts in the order the page lists them in, which no URL parameter holds: Home's own sort, or the open feed's
+(`readyFeedSort` in the `customResourceFeed` store); an order the URL picks replaces it.
 The feed stores types, not the Kind they were picked under: the app's own lists (`RESOURCE_KINDS`,
 `RESOURCE_FEED_SUB_KINDS`) give most types their kind, and for a sub-kind the Type filter found in the index
 (`BusinessEvent` under Events) the feed first asks the index for the type's path (`getResourceTypesQuery`,

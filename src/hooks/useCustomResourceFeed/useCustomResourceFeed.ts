@@ -67,8 +67,9 @@ export function useCustomResourceFeed(): { feed: TResourceFeedSearch | null; isR
  * Puts a custom feed's saved types and filters in its page's URL once it opens, under what the URL
  * already sets (a shared link's filters win, and one it holds as empty stays cleared), then marks it
  * ready (`useCustomResourceFeed`) with the parameters the feed saved, which the panel then keeps as
- * empty when cleared. Leaving the page forgets it, so the feed opens as saved the next time. Without
- * Pinakes the URL is left as it is and the feed is ready at once: none of them applies there.
+ * empty when cleared, and with its own sort, which a feed created on its page starts with. Leaving
+ * the page forgets it, so the feed opens as saved the next time. Without Pinakes the URL is left as
+ * it is and the feed is ready at once: none of them applies there.
  *
  * Types the app's own lists do not have (a sub-kind the Type filter found in the index, `BusinessEvent`
  * under Events) are first asked of the index (`getResourceTypesQuery`): its type paths say their kind,
@@ -86,6 +87,7 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
   const reset = useCustomResourceFeedStore((state) => state.reset);
   const resourceTypes = feed.resource_types;
   const resourceFilters = feed.resource_filters;
+  const sort = feed.sort;
   const unlisted =
     isPinakesConfigured() && resourceTypes?.length && !toKindAndTypes(resourceTypes) && hasUnlistedType(resourceTypes)
       ? resourceTypes
@@ -99,7 +101,7 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
     if (id === feed.id || pending?.feedId === feed.id) return;
     // Without Pinakes none of them applies (`useSearchResourceQuery` reads none): none is written, ready at once
     if (!isPinakesConfigured()) {
-      ready(feed.id);
+      ready(feed.id, [], sort);
       return;
     }
     // Nothing is written until the index said the kind of the types it is asked for
@@ -112,18 +114,30 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
     if (target !== new URLSearchParams(window.location.search).toString()) replaceSearch(target);
     // Ready at once only when Next already reports them (a link with every one, a remount)
     const written = merged.toString();
-    if (holdsParams(searchParams, written)) ready(feed.id, [...saved.keys()]);
+    if (holdsParams(searchParams, written)) ready(feed.id, [...saved.keys()], sort);
     else write(feed.id, written, [...saved.keys()]);
-  }, [id, pending, feed.id, resourceTypes, resourceFilters, isReadingKind, indexKind, searchParams, write, ready]);
+  }, [
+    id,
+    pending,
+    feed.id,
+    resourceTypes,
+    resourceFilters,
+    sort,
+    isReadingKind,
+    indexKind,
+    searchParams,
+    write,
+    ready,
+  ]);
 
   // Ready once the page's URL reads as this feed's filters were written: the panel and the list then
   // search the same filters
   const isWritten = pending?.feedId === feed.id && holdsParams(searchParams, pending.search);
   useEffect(() => {
     if (id !== feed.id && isWritten) {
-      ready(feed.id, [...toFeedResourceParams(resourceTypes, resourceFilters, indexKind).keys()]);
+      ready(feed.id, [...toFeedResourceParams(resourceTypes, resourceFilters, indexKind).keys()], sort);
     }
-  }, [id, isWritten, feed.id, resourceTypes, resourceFilters, indexKind, ready]);
+  }, [id, isWritten, feed.id, resourceTypes, resourceFilters, sort, indexKind, ready]);
 
   useEffect(() => reset, [feed.id, reset]);
 }
