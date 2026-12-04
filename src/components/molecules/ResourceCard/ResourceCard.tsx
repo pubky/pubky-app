@@ -306,6 +306,12 @@ export function ResourceCard({
 
         {showBody(
           <Container overrideDefaults className="flex min-w-0 flex-col gap-3">
+            {/* A look with no text has no heading: the page keeps the card's name as its one, for screen readers. */}
+            {postLook && isLarge && !postLook.text && (
+              <Typography as="h2" overrideDefaults className="sr-only">
+                {title}
+              </Typography>
+            )}
             {postLook && (
               <ResourcePost
                 post={postLook}
