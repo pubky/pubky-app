@@ -25,6 +25,23 @@ describe('useCustomResourceFeedStore', () => {
     expect(useCustomResourceFeedStore.getState().savedParams).toEqual([]);
   });
 
+  it('keeps the ready feed’s own sort until another feed is written or the page is left', () => {
+    const { write, ready, reset } = useCustomResourceFeedStore.getState();
+    expect(useCustomResourceFeedStore.getState().readyFeedSort).toBeNull();
+    ready('feed-1', [], 'popularity');
+    expect(useCustomResourceFeedStore.getState().readyFeedSort).toBe('popularity');
+    // None given: none kept from the feed before
+    ready('feed-2');
+    expect(useCustomResourceFeedStore.getState().readyFeedSort).toBeNull();
+
+    ready('feed-1', [], 'recent');
+    write('feed-2', 'when=week');
+    expect(useCustomResourceFeedStore.getState().readyFeedSort).toBeNull();
+    ready('feed-2', ['when'], 'popularity');
+    reset();
+    expect(useCustomResourceFeedStore.getState().readyFeedSort).toBeNull();
+  });
+
   it('holds a written feed as pending, not ready, until it is ready', () => {
     const { write, ready } = useCustomResourceFeedStore.getState();
     write('feed-1', 'when=week');

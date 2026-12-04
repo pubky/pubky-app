@@ -10,7 +10,7 @@ import { useAuthStore } from '@/stores/auth/auth.store';
 import { authInitialState } from '@/stores/auth/auth.types';
 import { useCustomResourceFeedStore } from '@/stores/customResourceFeed/customResourceFeed.store';
 import { useHomeStore } from '@/stores/home/home.store';
-import { CONTENT } from '@/stores/home/home.types';
+import { CONTENT, SORT } from '@/stores/home/home.types';
 import { mockSession } from '@/test-utils/pubky';
 import { useCustomFeedForm } from './useCustomFeedForm';
 import {
@@ -106,7 +106,7 @@ describe('useCustomFeedForm', () => {
     mocks.pathname = APP_ROUTES.HOME;
     mocks.search = '';
     useCustomResourceFeedStore.getState().reset();
-    useHomeStore.setState({ content: CONTENT.ALL });
+    useHomeStore.setState({ content: CONTENT.ALL, sort: SORT.TIMELINE });
     useAuthStore.setState({
       ...authInitialState,
       currentUserPubky: 'user',
@@ -163,6 +163,77 @@ describe('useCustomFeedForm', () => {
       useHomeStore.setState({ content: CONTENT.ALL });
       const posts = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
       expect(posts.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.CONTENT)).toBe(CUSTOM_FEED_CONTENT_ALL);
+    });
+
+    it('starts a feed created on Home in Home’s own order, which no URL parameter holds', async () => {
+      mocks.commitCreate.mockResolvedValue({ id: 'new-feed', name: 'My Feed' });
+      // Home lists its External resources by Popularity: its own Sort, not a filter in the URL
+      useHomeStore.setState({ content: CONTENT.RESOURCES, sort: SORT.ENGAGEMENT });
+      const { result } = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      expect(result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.SORT)).toBe('popularity');
+      await fillValidForm(result.current.form);
+      await act(async () => {
+        await result.current.submit();
+      });
+      expect(mocks.commitCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ target: 'resources', sort: 'popularity' }),
+      );
+
+      // With a kind's filters in the URL too
+      mocks.search = 'kind=music&service=open.spotify.com';
+      const filtered = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      expect(filtered.result.current.form.getValues()).toMatchObject({
+        [CUSTOM_FEED_FORM_FIELDS.SORT]: 'popularity',
+        [CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS]: { host: 'open.spotify.com' },
+      });
+
+      // The order the URL picks is the one on screen: it wins, and another one (Trending) is a saved
+      // filter over the page's own
+      mocks.search = 'sort=recent';
+      const recent = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      expect(recent.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.SORT)).toBe('recent');
+      mocks.search = 'sort=trending';
+      const trending = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      expect(trending.result.current.form.getValues()).toMatchObject({
+        [CUSTOM_FEED_FORM_FIELDS.SORT]: 'popularity',
+        [CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS]: { sort: 'trending' },
+      });
+
+      // Home's posts by Popularity: a post feed starts as it always did
+      mocks.search = '';
+      useHomeStore.setState({ content: CONTENT.ALL });
+      const posts = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      expect(posts.result.current.form.getValues()).toMatchObject({
+        [CUSTOM_FEED_FORM_FIELDS.CONTENT]: CUSTOM_FEED_CONTENT_ALL,
+        [CUSTOM_FEED_FORM_FIELDS.SORT]: 'recent',
+      });
+    });
+
+    it('starts a feed created on a custom resources feed’s page in that feed’s order', () => {
+      const feed = createFeed({ target: 'resources', sort: 'popularity', tags: ['music'] });
+      mocks.pathname = `${APP_ROUTES.FEED}/${feed.id}`;
+      // Home's own sort is not this page's
+      useHomeStore.setState({ sort: SORT.TIMELINE });
+      useCustomResourceFeedStore.getState().ready(feed.id, [], feed.sort);
+      const { result } = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      expect(result.current.form.getValues()).toMatchObject({
+        [CUSTOM_FEED_FORM_FIELDS.CONTENT]: CUSTOM_FEED_CONTENT_RESOURCES,
+        [CUSTOM_FEED_FORM_FIELDS.SORT]: 'popularity',
+      });
+
+      // The feed on screen, edited, keeps its own sort whatever Home's is
+      useHomeStore.setState({ sort: SORT.ENGAGEMENT });
+      const own = createFeed({ target: 'resources', sort: 'recent', tags: ['music'] });
+      useCustomResourceFeedStore.getState().ready(own.id, [], own.sort);
+      const edited = renderHook(() => useCustomFeedForm({ mode: 'edit', feed: own, open: true }));
+      expect(edited.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.SORT)).toBe('recent');
+
+      // Another feed's page (not ready, or a post feed's): the new feed's defaults
+      useHomeStore.setState({ sort: SORT.TIMELINE });
+      mocks.pathname = `${APP_ROUTES.FEED}/another-feed`;
+      mocks.search = 'kind=music';
+      const elsewhere = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      expect(elsewhere.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.SORT)).toBe('recent');
     });
 
     it('starts a feed created on a custom resources feed’s page as one, with no filter in the URL', async () => {
@@ -465,6 +536,22 @@ describe('useCustomFeedForm', () => {
           [CUSTOM_FEED_FORM_FIELDS.CONTENT]: CUSTOM_FEED_CONTENT_RESOURCES,
           [CUSTOM_FEED_FORM_FIELDS.RESOURCE_TYPES]: CUSTOM_FEED_RESOURCE_TYPES_ALL,
           [CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS]: null,
+        });
+      });
+
+      it('starts a feed created there in the stream’s order, Recent, whatever the page’s own sort says', () => {
+        // Only Pinakes ranks by Popularity: the list on screen is the stream's, the latest first
+        useHomeStore.setState({ content: CONTENT.RESOURCES, sort: SORT.ENGAGEMENT });
+        const home = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+        expect(home.result.current.form.getValues(CUSTOM_FEED_FORM_FIELDS.SORT)).toBe('recent');
+
+        const feed = createFeed({ target: 'resources', sort: 'popularity', tags: ['music'] });
+        mocks.pathname = `${APP_ROUTES.FEED}/${feed.id}`;
+        useCustomResourceFeedStore.getState().ready(feed.id, [], feed.sort);
+        const page = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+        expect(page.result.current.form.getValues()).toMatchObject({
+          [CUSTOM_FEED_FORM_FIELDS.CONTENT]: CUSTOM_FEED_CONTENT_RESOURCES,
+          [CUSTOM_FEED_FORM_FIELDS.SORT]: 'recent',
         });
       });
 
