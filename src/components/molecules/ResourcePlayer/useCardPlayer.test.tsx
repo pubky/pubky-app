@@ -11,6 +11,7 @@ import { defaultMediaPreferences } from '@/stores/settings/settings.types';
 import { expectNoThirdPartyLoads } from '@/test-utils/third-party';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { useCardPlayer } from './useCardPlayer';
+import { getPagePlayer } from './useResourcePlayer';
 
 beforeEach(() => useSettingsStore.setState({ media: defaultMediaPreferences }));
 
@@ -434,6 +435,35 @@ describe('useCardPlayer, a song', () => {
 
     expect(screen.queryByTestId('resource-player-frame')).not.toBeInTheDocument();
     expect(screen.queryByTestId('embed-player')).not.toBeInTheDocument();
+    expect(screen.getByText(musicFixture.name!)).toBeInTheDocument();
+  });
+
+  it('lets go the player of a service removed from Players while it plays: what comes next is drawn, not loaded', () => {
+    render(<Song card={SONG} />);
+    fireEvent.click(within(openSwitch()).getAllByTestId('play-on-row')[1]);
+    const tidal = screen.getByTestId('resource-player-frame');
+    expect(tidal).toHaveAttribute('src', 'https://embed.tidal.com/tracks/490851477?hideOverlays=true');
+    expect(getPagePlayer()?.provider).toBe('tidal');
+
+    // Another service removed: it plays on, the same frame.
+    act(() => setMedia({ hiddenPlayers: ['youtube'] }));
+    expect(screen.getByTestId('resource-player-frame')).toBe(tidal);
+    expect(getPagePlayer()?.provider).toBe('tidal');
+
+    act(() => setMedia({ hiddenPlayers: ['youtube', 'tidal'] }));
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(getPagePlayer()).toBeNull();
+    expect(drawnIn()).toHaveAccessibleName(playOn('Spotify'));
+  });
+
+  it('shows the card of a song whose own service is removed from Players while it plays', () => {
+    render(<Song card={SONG} />);
+    frameOf();
+    expect(getPagePlayer()?.provider).toBe('spotify');
+
+    act(() => setMedia({ players: { music: { order: [], hidden: ['spotify'] } } }));
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(getPagePlayer()).toBeNull();
     expect(screen.getByText(musicFixture.name!)).toBeInTheDocument();
   });
 
