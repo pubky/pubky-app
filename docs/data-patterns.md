@@ -619,7 +619,14 @@ page only) is what the people who tagged the resource also tagged (`GET /v1/sear
 `usePinakesRelated`), gone once read with none. A row with shared taggers says why (`ResourceSimilarBecause`): their
 avatars, opening who they are, and the row's top tag (`topTags`), which searches it. The languages are set in
 Settings, Links and Media (`MediaLanguageList`; none: the browser's) and kept as `languages` of `MediaPreferences`, in
-the `media` object of the synced settings (`SettingsController.setLanguages`, `normalizeMediaPreferences`). Without
+the `media` object of the synced settings (`SettingsController.setLanguages`, `normalizeMediaPreferences`). `media` is
+a top-level key of settings.json, and a build from before it (a cached PWA, another client on the account) writes the
+file without it: `SettingsNormalizer.to` writes only the keys it knows, and `from` ignores the others. So any setting
+saved from such a build drops `media`, and when that file is the newer one at a settings sync
+(`SettingsApplication.initializeSettings`) this build takes it whole: everything in `media` is back at its default
+(the languages: the browser's), without a notice. An unknown key inside `privacy` or `notifications` is kept only when
+the older build last loaded the file (its store spreads the nested object it read and writes that back);
+`moderationBot` needed an explicit carry-over for that reason (`SettingsApplication.commitUpdate`). Without
 Pinakes (`isPinakesConfigured`), `SettingsMenu` and `SettingsMobileMenu` leave the page out.
 
 A card whose site refused Pinakes' read never reads its link's own preview (that page is a sign-in wall, its
