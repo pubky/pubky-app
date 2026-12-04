@@ -6,8 +6,11 @@ import { Container } from '@/atoms/Container/Container';
 import { isPinakesConfigured, PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
+import { getPlatformPlayer } from '@/molecules/PostLinkEmbeds/PostLinkEmbeds.utils';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
 import { AnimatedHeight } from '@/molecules/ResourcePlayer/AnimatedHeight';
+import { isPlayerRemoved } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
+import { useSettingsStore } from '@/stores/settings/settings.store';
 import { useSlowRead } from '../Generic/useSlowRead';
 import type { EmbedResourceKind } from '../Provider.types';
 import { getNativeEmbedCard } from './nativeEmbed.utils';
@@ -70,9 +73,15 @@ function EmbedOnPressChoice({ isOnScreen, ...props }: EmbedOnPressProps & { isOn
   const card = getNativeEmbedCard(data);
   const isReading = isLoading || (Boolean(isResolving) && !card);
   const isSlow = useSlowRead(props.link, isReading, PINAKES_SLOW_READ_MS);
+  // A service the viewer removed never plays: with the video's platform removed from the Players of the
+  // card's kind (YouTube from Music, a YouTube link typed as a song), the card offers no Play for it.
+  const media = useSettingsStore((state) => state.media);
+  const platformRemoved = props.kind === 'video' && isPlayerRemoved(media, card, getPlatformPlayer(props.link));
   // The embed opened before a card was read: a card read later keeps the embed that plays.
   const [openedWithoutCard, setOpenedWithoutCard] = useState(false);
   if (isReading && !isSlow) return <ResourceCardSkeleton />;
-  if (!card || openedWithoutCard) return <NativeEmbedLinkCard {...props} onOpen={setOpenedWithoutCard} />;
-  return <EmbedOnPressCard {...props} card={card} />;
+  if (!card || (openedWithoutCard && !platformRemoved)) {
+    return <NativeEmbedLinkCard {...props} onOpen={setOpenedWithoutCard} />;
+  }
+  return <EmbedOnPressCard {...props} card={card} platformRemoved={platformRemoved} />;
 }

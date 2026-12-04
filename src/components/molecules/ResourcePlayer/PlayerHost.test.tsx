@@ -7,7 +7,7 @@ import { ResourceEpisodes } from '@/molecules/ResourceCard/ResourceEpisodes';
 import musicFixture from '@/services/pinakes/fixtures/by-uri.music-recording.json';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { useSettingsStore } from '@/stores/settings/settings.store';
-import { defaultMediaPreferences } from '@/stores/settings/settings.types';
+import { defaultMediaPreferences, type MediaPreferences } from '@/stores/settings/settings.types';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { PlayerFrom, PlayerHost } from './PlayerHost';
 import { useCardPlayer } from './useCardPlayer';
@@ -705,6 +705,117 @@ describe('PlayerHost', () => {
       scroll();
       expect(episodeDock()).toBeNull();
       expect(audios()).toEqual([audio]);
+    });
+  });
+
+  describe('when the viewer changes Players while a player plays', () => {
+    const setMedia = (media: Partial<MediaPreferences>) =>
+      act(() => useSettingsStore.setState({ media: { ...defaultMediaPreferences, ...media } }));
+    /** The song plays, then another page (Settings): no card of it, the player in the dock. */
+    const dockSong = () => {
+      const { rerender } = render(
+        <PlayerHost>
+          <Song key="feed" testId="feed" />
+        </PlayerHost>,
+      );
+      const [frame] = load();
+      press(frame);
+      rerender(
+        <PlayerHost>
+          <p key="settings">Links and Media</p>
+        </PlayerHost>,
+      );
+      expect(dock()).toContainElement(frame);
+      return frame;
+    };
+
+    it.each<[string, Partial<MediaPreferences>]>([
+      ['its kind’s own Players', { players: { music: { order: [], hidden: ['spotify'] } } }],
+      ['the Players every kind falls back to', { hiddenPlayers: ['spotify'] }],
+    ])(
+      'closes the docked player once its service is removed from %s: the dock is gone, its frame unloaded',
+      (_, media) => {
+        dockSong();
+
+        setMedia(media);
+        expect(dock()).toBeNull();
+        expect(frames()).toEqual([]);
+        expect(document.querySelector('[data-keep-playing]')).toBeNull();
+      },
+    );
+
+    it.each<[string, Partial<MediaPreferences>]>([
+      ['its service is removed from another kind', { players: { video: { order: [], hidden: ['spotify'] } } }],
+      [
+        'its service is removed from the fallback list its kind no longer uses',
+        { hiddenPlayers: ['spotify'], players: { music: { order: [], hidden: [] } } },
+      ],
+      ['another service is removed from its kind', { players: { music: { order: [], hidden: ['deezer'] } } }],
+      [
+        'its kind’s services are ranked anew',
+        { players: { music: { order: ['card', 'tidal', 'spotify'], hidden: [] } } },
+      ],
+    ])('keeps the docked player playing when %s', (_, media) => {
+      const frame = dockSong();
+
+      setMedia(media);
+      expect(dock()).toContainElement(frame);
+      expect(frames()).toEqual([frame]);
+    });
+
+    it('unloads it in its card too: the card’s next service is drawn in its place, nothing loaded before a press', () => {
+      // A song on Spotify (its own link) and on TIDAL, which the viewer ranks first.
+      const card = { ...SONG, also_on: [{ id: 't', uri: 'https://tidal.com/track/490851477', site: 'TIDAL' }] };
+      setMedia({ playerOrder: ['tidal', 'spotify'] });
+      render(
+        <PlayerHost>
+          <Song card={card} testId="feed" />
+        </PlayerHost>,
+      );
+      const facade = () => within(screen.getByTestId('feed')).getByTestId('player-facade');
+      const [frame] = load();
+      expect(frame).toHaveAttribute('src', expect.stringContaining('embed.tidal.com'));
+      press(frame);
+
+      setMedia({ playerOrder: ['tidal', 'spotify'], hiddenPlayers: ['tidal'] });
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(dock()).toBeNull();
+      expect(facade()).toHaveAttribute('data-provider', 'spotify');
+
+      // Put back, it does not load again by itself.
+      setMedia({ playerOrder: ['tidal', 'spotify'] });
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(facade()).toHaveAttribute('data-provider', 'tidal');
+    });
+
+    it('shows the card of a link whose own service is removed while it plays, its frame unloaded', () => {
+      const card = { ...SONG, also_on: [{ id: 't', uri: 'https://tidal.com/track/490851477', site: 'TIDAL' }] };
+      render(
+        <PlayerHost>
+          <Song card={card} testId="feed" />
+        </PlayerHost>,
+      );
+      press(load()[0]);
+
+      setMedia({ players: { music: { order: [], hidden: ['spotify'] } } });
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(dock()).toBeNull();
+      // Its card shows (a link on no service kept counts as generic), TIDAL in its switch: no player drawn.
+      expect(screen.getByTestId('feed')).toBeEmptyDOMElement();
+    });
+
+    it('leaves a card with no other service without a player', () => {
+      render(
+        <PlayerHost>
+          <Song testId="feed" />
+        </PlayerHost>,
+      );
+      press(load()[0]);
+
+      setMedia({ hiddenPlayers: ['spotify'] });
+      expect(frames()).toEqual([]);
+      expect(dock()).toBeNull();
+      expect(screen.getByTestId('feed')).toBeEmptyDOMElement();
     });
   });
 });
