@@ -2,7 +2,8 @@
 
 Captured from a Pinakes instance (`api_shape` 2) on 2026-11-04. Each file is the response body exactly as
 served (`curl -sS -o <file> '<url>'`), unmodified and unformatted, except the `*.enriched.json`
-files, which are not captures (see _Enriched fixtures_ below); `.prettierignore` keeps
+files, which are not captures (see _Enriched fixtures_ below), and two captures with made-up ids (see
+_Edited captures_ below); `.prettierignore` keeps
 Prettier off them. They are typed against `../pinakes.types.ts` in `../pinakes.test.ts`, so a
 schema drift in a re-capture fails the typecheck.
 
@@ -58,6 +59,18 @@ Pinakes sends no `credits` yet. Each `by-uri.mb-<name>.enriched.json` is the cap
 | `by-uri.mb-artist-sparse.enriched.json` | `credits: []` only: nothing found, a sparse card.                                                                                                                                                                                   |
 | `by-uri.mb-recording.enriched.json`     | `description` (Wikipedia _Bohemian Rhapsody_, the work's article) with `subject` = the MusicBrainz work `41c94a08-a551-3c86-bb17-d9a52e3a618b`; `image` (Commons, US vinyl label, author Queen, `public-domain`, no `license_url`). |
 | `by-uri.mb-group.enriched.json`         | `description` (Wikipedia _Daft Punk_); `image` (Commons _Daft Punk in 2013.jpg_, author Sony Music Entertainment, CC-BY-4.0).                                                                                                       |
+
+## Edited captures
+
+Two captures are edited so that no fixture points at a private person's account or post
+(`docs/development-workflow.md`, _People and names_). A re-capture makes the same replacements before
+it is committed:
+
+- `by-uri.pubky.json`: the deck author's public key is replaced with a made-up key in `uri`, `image`,
+  `refs` and `open_in`, and the card's `id` is made up. The rest is as served.
+- `by-uri.instagram-blocked.json`: the post's shortcode is replaced with `EXAMPLE0000` in `uri`, `refs`
+  and `aliases`, the `hvrq` value of its share link is made up, and so is the card's `id`. The rest is as
+  served.
 
 To re-capture, run the same requests against a Pinakes instance and update the date above; do not
 edit the bodies by hand.
