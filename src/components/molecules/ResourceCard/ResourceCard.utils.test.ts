@@ -628,6 +628,14 @@ describe('getAlsoOnNote', () => {
     );
   });
 
+  it('shows a qualifier named like a built-in object property as written', () => {
+    const link = { uri: 'https://example.com/a' };
+    expect(getAlsoOnNote({ ...link, kind: 'constructor' })).toBe('Constructor');
+    expect(getAlsoOnNote({ ...link, kind: 'toString', derived: true, via: 'x' })).toBe('ToString · found via x');
+    expect(getAlsoOnNote({ ...link, kind: '__proto__' })).toBe('__proto__');
+    expect(getAlsoOnNote({ ...link, kind: 'pdf' })).toBe('PDF');
+  });
+
   it('says how a match by metadata was found with its source, never as a qualifier shown on its own', () => {
     const maybe = { uri: 'https://music.apple.com/song/1', derived: true, via: 'itunes_song', kind: ' Maybe ' };
     expect(getAlsoOnNote(maybe)).toBe('Matched by title and length · found via itunes_song');

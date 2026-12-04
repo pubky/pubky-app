@@ -481,7 +481,9 @@ export function getAlsoOnNote(
       at ? `Archived ${createDateFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(at)}` : 'Archived',
     );
   } else if (kind) {
-    parts.push(KIND_LABELS[kind.toLowerCase()] ?? kind);
+    // Own keys only: a `kind` such as `constructor` is no documented one.
+    const lower = kind.toLowerCase();
+    parts.push(Object.hasOwn(KIND_LABELS, lower) ? KIND_LABELS[lower] : kind);
   }
   if (entry.derived && withSource) {
     const via = entry.via?.trim();
