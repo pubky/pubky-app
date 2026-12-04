@@ -29,6 +29,87 @@ const setGeolocation = (getCurrentPosition: Geolocation['getCurrentPosition'] | 
     configurable: true,
   });
 
+describe('SearchResourceKindFilters: Dates', () => {
+  const renderDates = () =>
+    render(<SearchResourceKindFilters sections={['when']} hostFacets={null} categoryFacets={null} />);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.search = 'kind=event&when=dates';
+  });
+
+  it.each([
+    ['First day', 'dateFrom'],
+    ['Last day', 'dateTo'],
+  ])('takes a %s typed digit by digit: the input keeps what is typed and only a real day is written', (label, name) => {
+    renderDates();
+    const input = screen.getByLabelText(label);
+
+    // What a browser reports after the first digit of the year: no day the search takes
+    fireEvent.change(input, { target: { value: '0002-12-04' } });
+    expect(input).toHaveValue('0002-12-04');
+    expect(mocks.setFilters).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: '2026-12-04' } });
+    expect(input).toHaveValue('2026-12-04');
+    expect(mocks.setFilters).toHaveBeenCalledTimes(1);
+    expect(mocks.setFilters).toHaveBeenLastCalledWith({ [name]: '2026-12-04' });
+
+    fireEvent.change(input, { target: { value: '' } });
+    expect(mocks.setFilters).toHaveBeenLastCalledWith({ [name]: null });
+  });
+
+  it('marks the input invalid only while what is typed is neither empty nor a real day', () => {
+    mocks.search = 'kind=event&when=dates&from=2026-12-04';
+    const { rerender } = renderDates();
+    const input = screen.getByLabelText('First day');
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByLabelText('Last day')).not.toHaveAttribute('aria-invalid');
+
+    // The year typed again stops short, or takes a fifth digit: the filter keeps the last real day
+    fireEvent.change(input, { target: { value: '0202-12-04' } });
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Last day')).not.toHaveAttribute('aria-invalid');
+    fireEvent.change(input, { target: { value: '20262-12-04' } });
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(mocks.setFilters).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: '2026-12-05' } });
+    expect(input).not.toHaveAttribute('aria-invalid');
+
+    fireEvent.change(input, { target: { value: '0202-12-04' } });
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(input, { target: { value: '' } });
+    expect(input).not.toHaveAttribute('aria-invalid');
+
+    // A day from the URL replaces an invalid draft and its mark
+    fireEvent.change(input, { target: { value: '0202-12-04' } });
+    mocks.search = 'kind=event&when=dates&from=2026-12-24';
+    rerender(<SearchResourceKindFilters sections={['when']} hostFacets={null} categoryFacets={null} />);
+    expect(input).toHaveValue('2026-12-24');
+    expect(input).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('shows a day the URL changes from outside, also over a draft', () => {
+    mocks.search = 'kind=event&when=dates&from=2026-12-04';
+    const { rerender } = renderDates();
+    const input = screen.getByLabelText('First day');
+    expect(input).toHaveValue('2026-12-04');
+    fireEvent.change(input, { target: { value: '0202-12-04' } });
+    expect(input).toHaveValue('0202-12-04');
+
+    mocks.search = 'kind=event&when=dates&from=2026-12-24&to=2026-12-26';
+    rerender(<SearchResourceKindFilters sections={['when']} hostFacets={null} categoryFacets={null} />);
+    expect(input).toHaveValue('2026-12-24');
+    expect(screen.getByLabelText('Last day')).toHaveValue('2026-12-26');
+
+    mocks.search = 'kind=event&when=dates';
+    rerender(<SearchResourceKindFilters sections={['when']} hostFacets={null} categoryFacets={null} />);
+    expect(input).toHaveValue('');
+    expect(screen.getByLabelText('Last day')).toHaveValue('');
+  });
+});
+
 describe('SearchResourceKindFilters: Where', () => {
   beforeEach(() => {
     vi.clearAllMocks();

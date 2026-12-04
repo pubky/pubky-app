@@ -3669,7 +3669,9 @@
     "when": "When",
     "category": "Category",
     "anyCategory": "Any category",
-    "postings": "Postings"
+    "postings": "Postings",
+    "firstDay": "First day",
+    "lastDay": "Last day"
   },
   "SearchResourceResults": {
     "sharedByName": "Shared by {name}",

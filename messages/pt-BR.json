@@ -3669,7 +3669,9 @@
     "when": "Quando",
     "category": "Categoria",
     "anyCategory": "Qualquer categoria",
-    "postings": "Vagas"
+    "postings": "Vagas",
+    "firstDay": "Primeiro dia",
+    "lastDay": "Último dia"
   },
   "SearchResourceResults": {
     "sharedByName": "Compartilhado por {name}",
