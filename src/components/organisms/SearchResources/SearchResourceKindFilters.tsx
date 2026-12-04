@@ -693,7 +693,10 @@ export function SearchResourceKindFilters({
         />
       )}
       {has('service') && <ServiceSection facets={hostFacets} loading={hostFacetsLoading} />}
-      {has('identifier') && namespaces.length > 0 && <IdentifierSection namespaces={namespaces} />}
+      {/* Keyed by kind, as Where: another kind's identifiers start with an empty box and no error */}
+      {has('identifier') && namespaces.length > 0 && (
+        <IdentifierSection key={filters.kind ?? ''} namespaces={namespaces} />
+      )}
       {has('jobs') && (
         <>
           <FilterRadioGroup<'any' | 'yes' | 'no'>
