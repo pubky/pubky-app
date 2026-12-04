@@ -745,7 +745,14 @@ player's id, which is the `provider` of Pinakes' `embed`, never by a host, and t
 switch and in "Play on". Pinakes lists no players to name them from, and this page holds no card. A frame the app
 does not list is named as any service is (`getServiceName`: the `site` Pinakes sends, else the frame's host), a plain
 audio file by its host, and a post's press by its card's site. A link none of these names is named by its host alone
-(`getLinkServiceName`), never as written: a link may carry a username and password.
+(`getLinkServiceName`), never as written: a link may carry a username and password. A frame Pinakes names for a listed
+service loads only from that service's own embed host (`EMBED_ORIGINS`): for any other address the player built from
+the link stands in (`getPlayerTarget`), or none, so a mapping slip never frames another page under a service's name. A
+frame of a provider the app does not list (a post, a map, a document) keeps the `https:` host Pinakes names.
+`EMBED_ORIGINS` is the card player's table only (`resourcePlayer.utils.ts`): its nine link parsers and its start
+commands build from it. A post's own YouTube and Vimeo embeds (`ProviderYoutube`, `ProviderVimeo`) and the page's
+pause (`getFramePlayer` in `mediaPlayback.ts`) name their hosts themselves; a test holds them to the same ones
+(`resourcePlayer.utils.test.ts`).
 
 **The player host and the dock.** `PlayerHost` is mounted once at the root (`src/app/layout.tsx`) and keeps the frame
 of every card's player: the card keeps an empty slot of the frame's height (`PlayerSlot`) and the host lays the frame

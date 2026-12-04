@@ -37,6 +37,25 @@ export const PROVIDER_SITES: Record<ListedPlayer, string> = {
   [PlayerProvider.APPLE_PODCASTS]: 'https://podcasts.apple.com/',
 };
 
+/**
+ * Each listed service's embed origin: where the card player's own parser builds its frame address
+ * (`LINK_PARSERS`) and sends its start command (`PLAYER_COMMANDS`), and the only origin a frame Pinakes
+ * names for that service may have (`getEmbedTarget`). It covers this module only: a post's own YouTube
+ * and Vimeo embeds (`ProviderYoutube`, `ProviderVimeo`) and the page's pause (`getFramePlayer` in
+ * `mediaPlayback.ts`) name their hosts themselves, the same ones (`resourcePlayer.utils.test.ts`).
+ */
+const EMBED_ORIGINS: Record<ListedPlayer, string> = {
+  [PlayerProvider.YOUTUBE]: 'https://www.youtube-nocookie.com',
+  [PlayerProvider.VIMEO]: 'https://player.vimeo.com',
+  [PlayerProvider.SPOTIFY]: 'https://open.spotify.com',
+  [PlayerProvider.SOUNDCLOUD]: 'https://w.soundcloud.com',
+  [PlayerProvider.MIXCLOUD]: 'https://www.mixcloud.com',
+  [PlayerProvider.TIDAL]: 'https://embed.tidal.com',
+  [PlayerProvider.DEEZER]: 'https://widget.deezer.com',
+  [PlayerProvider.APPLE_MUSIC]: 'https://embed.music.apple.com',
+  [PlayerProvider.APPLE_PODCASTS]: 'https://embed.podcasts.apple.com',
+};
+
 /** Each kind's name and the services its Players list, in their default order. */
 export const PLAYER_CATEGORIES: Record<PlayerCategory, { name: string; services: readonly ListedPlayer[] }> = {
   [PlayerCategory.MUSIC]: {
@@ -320,7 +339,7 @@ function youtube(value: string): PlayerTarget | null {
       ...base,
       ...common,
       link: `https://www.youtube.com/playlist?list=${list}`,
-      src: `https://www.youtube-nocookie.com/embed/videoseries?list=${list}&enablejsapi=1&autoplay=1&rel=0`,
+      src: `${EMBED_ORIGINS.youtube}/embed/videoseries?list=${list}&enablejsapi=1&autoplay=1&rel=0`,
     };
   }
   // A channel (an artist's, from MusicBrainz) plays its uploads: YouTube's playlist `UU` + the id.
@@ -330,7 +349,7 @@ function youtube(value: string): PlayerTarget | null {
       ...base,
       ...common,
       link: `https://www.youtube.com/channel/UC${channel[1]}`,
-      src: `https://www.youtube-nocookie.com/embed/videoseries?list=UU${channel[1]}&enablejsapi=1&autoplay=1&rel=0`,
+      src: `${EMBED_ORIGINS.youtube}/embed/videoseries?list=UU${channel[1]}&enablejsapi=1&autoplay=1&rel=0`,
     };
   }
   const id = extractYouTubeVideoId(url.href);
@@ -339,7 +358,7 @@ function youtube(value: string): PlayerTarget | null {
     ...base,
     ...common,
     link: `https://www.youtube.com/watch?v=${id}`,
-    src: `https://www.youtube-nocookie.com/embed/${id}?enablejsapi=1&autoplay=1&rel=0`,
+    src: `${EMBED_ORIGINS.youtube}/embed/${id}?enablejsapi=1&autoplay=1&rel=0`,
   };
 }
 
@@ -351,7 +370,7 @@ function vimeo(value: string): PlayerTarget | null {
     provider: PlayerProvider.VIMEO,
     name: PROVIDER_NAMES.vimeo,
     link: `https://vimeo.com/${id}`,
-    src: `https://player.vimeo.com/video/${id}?autoplay=1&dnt=1`,
+    src: `${EMBED_ORIGINS.vimeo}/video/${id}?autoplay=1&dnt=1`,
     element: 'iframe',
     layout: { kind: 'video' },
     allow: VIDEO_EMBED_PROPS.allow,
@@ -372,7 +391,7 @@ function spotify(value: string): PlayerTarget | null {
     provider: PlayerProvider.SPOTIFY,
     name: PROVIDER_NAMES.spotify,
     link: `https://open.spotify.com/${kind}/${id}`,
-    src: `https://open.spotify.com/embed/${kind}/${id}`,
+    src: `${EMBED_ORIGINS.spotify}/embed/${kind}/${id}`,
     element: 'iframe',
     // Spotify's documented heights: compact for one track or episode, the list for the rest.
     // In the dock, Spotify's 80 px compact player.
@@ -381,7 +400,7 @@ function spotify(value: string): PlayerTarget | null {
     autoplay: true,
     // Spotify's iFrame API command (`EmbedController.play()`), spoken to our own frame: no Spotify
     // script runs in the page. The embed posts `{ type: 'ready' }` when it can take it.
-    start: { origin: 'https://open.spotify.com', message: { command: 'play' }, readyType: 'ready' },
+    start: { origin: EMBED_ORIGINS.spotify, message: { command: 'play' }, readyType: 'ready' },
   };
 }
 
@@ -441,7 +460,7 @@ function soundcloud(value: string): PlayerTarget | null {
     provider: PlayerProvider.SOUNDCLOUD,
     name: PROVIDER_NAMES.soundcloud,
     link,
-    src: `https://w.soundcloud.com/player/?url=${encodeURIComponent(link)}&auto_play=true&visual=false&show_teaser=false`,
+    src: `${EMBED_ORIGINS.soundcloud}/player/?url=${encodeURIComponent(link)}&auto_play=true&visual=false&show_teaser=false`,
     element: 'iframe',
     // A set or profile shows its list; the dock uses the one-track widget's height.
     layout: { kind: 'audio', height: sets || !slug ? 450 : 166, dockHeight: 166 },
@@ -471,7 +490,7 @@ function mixcloud(value: string): PlayerTarget | null {
     provider: PlayerProvider.MIXCLOUD,
     name: PROVIDER_NAMES.mixcloud,
     link,
-    src: `https://www.mixcloud.com/widget/iframe/?feed=${encodeURIComponent(link)}&hide_cover=1&autoplay=1`,
+    src: `${EMBED_ORIGINS.mixcloud}/widget/iframe/?feed=${encodeURIComponent(link)}&hide_cover=1&autoplay=1`,
     element: 'iframe',
     layout: { kind: 'audio', height: 120 },
     allow: VIDEO_EMBED_PROPS.allow,
@@ -495,7 +514,7 @@ function tidal(value: string): PlayerTarget | null {
     link: `https://tidal.com/browse/${kind}/${id}`,
     // `hideOverlays`: TIDAL's plain player (what its Slack embeds use): no ⋯ menu, and no Sign up / Log in
     // panel over it when a preview ends. Not for a video, which would lose its fullscreen button too.
-    src: `https://embed.tidal.com/${kind}s/${id}${kind === 'video' ? '' : '?hideOverlays=true'}`,
+    src: `${EMBED_ORIGINS.tidal}/${kind}s/${id}${kind === 'video' ? '' : '?hideOverlays=true'}`,
     element: 'iframe',
     // TIDAL's oEmbed heights: 120 for a track, 275 for an album or playlist.
     layout:
@@ -504,7 +523,7 @@ function tidal(value: string): PlayerTarget | null {
     autoplay: true,
     // Asks TIDAL's embed to play with `{"commandName":"play"}`, what its own embed script sends. It
     // posts no ready message, so this goes once it has loaded.
-    start: { origin: 'https://embed.tidal.com', message: JSON.stringify({ commandName: 'play' }) },
+    start: { origin: EMBED_ORIGINS.tidal, message: JSON.stringify({ commandName: 'play' }) },
   };
 }
 
@@ -524,7 +543,7 @@ function deezer(value: string): PlayerTarget | null {
     provider: PlayerProvider.DEEZER,
     name: PROVIDER_NAMES.deezer,
     link: `https://www.deezer.com/${kind}/${id}`,
-    src: `https://widget.deezer.com/widget/dark/${kind}/${id}${kind === 'artist' ? '/top_tracks' : ''}`,
+    src: `${EMBED_ORIGINS.deezer}/widget/dark/${kind}/${id}${kind === 'artist' ? '/top_tracks' : ''}`,
     element: 'iframe',
     // The widget's own sizes: one track compact, a list at its default height.
     layout: { kind: 'audio', height: kind === 'track' ? 150 : 300, dockHeight: 150 },
@@ -574,7 +593,7 @@ function appleMusic(value: string): PlayerTarget | null {
     provider: PlayerProvider.APPLE_MUSIC,
     name: PROVIDER_NAMES[PlayerProvider.APPLE_MUSIC],
     link: `https://music.apple.com/${storefront}/${kind}/${id}`,
-    src: `https://embed.music.apple.com/${storefront}/${kind}/${id}`,
+    src: `${EMBED_ORIGINS[PlayerProvider.APPLE_MUSIC]}/${storefront}/${kind}/${id}`,
     element: 'iframe',
     // Apple's embed code: 175 px for one song, 450 px for a list.
     layout: { kind: 'audio', height: kind === 'song' ? 175 : 450, dockHeight: 175 },
@@ -599,8 +618,8 @@ function applePodcasts(value: string): PlayerTarget | null {
     name: PROVIDER_NAMES[PlayerProvider.APPLE_PODCASTS],
     link: `https://podcasts.apple.com/${storefront}/podcast/id${show}${isEpisode ? `?i=${episode}` : ''}`,
     src: isEpisode
-      ? `https://embed.podcasts.apple.com/${storefront}/episode/${episode}`
-      : `https://embed.podcasts.apple.com/${storefront}/podcast/${show}`,
+      ? `${EMBED_ORIGINS[PlayerProvider.APPLE_PODCASTS]}/${storefront}/episode/${episode}`
+      : `${EMBED_ORIGINS[PlayerProvider.APPLE_PODCASTS]}/${storefront}/podcast/${show}`,
     element: 'iframe',
     // A show's embed is its header only now, no episode list (175 px at every width, 2026-11-10).
     layout: { kind: 'audio', height: 175, dockHeight: 175 },
@@ -679,13 +698,13 @@ const PLAYER_COMMANDS: Partial<Record<ListedPlayer, { start?: PlayerStart; dockH
   // Spotify's iFrame API command (`EmbedController.play()`), spoken to our own frame: no Spotify
   // script runs in the page. The embed posts `{ type: 'ready' }` when it can take it.
   [PlayerProvider.SPOTIFY]: {
-    start: { origin: 'https://open.spotify.com', message: { command: 'play' }, readyType: 'ready' },
+    start: { origin: EMBED_ORIGINS.spotify, message: { command: 'play' }, readyType: 'ready' },
     dockHeight: 80,
   },
   [PlayerProvider.SOUNDCLOUD]: { dockHeight: 166 },
   // What TIDAL's own embed script sends. It posts no ready message, so this goes once it has loaded.
   [PlayerProvider.TIDAL]: {
-    start: { origin: 'https://embed.tidal.com', message: JSON.stringify({ commandName: 'play' }) },
+    start: { origin: EMBED_ORIGINS.tidal, message: JSON.stringify({ commandName: 'play' }) },
     dockHeight: 120,
   },
   [PlayerProvider.DEEZER]: { dockHeight: 150 },
@@ -772,7 +791,9 @@ export function readFrameHeight(
  * Play (`getUpFrontTarget` takes it off again), plus TIDAL's `hideOverlays` (not for a video).
  * `link` is what "Open in" opens; `site` (Pinakes' name of the link's site) names a service the app
  * does not list, else its frame's host does (`getServiceName`). `null` for an address that is not
- * `https:`, and for X's posts.
+ * `https:`, and for X's posts. A listed service's frame must be on that service's embed host
+ * (`EMBED_ORIGINS`): for any other address the link's own player stands in (`getPlayerTarget`), or none.
+ * A frame of a provider the app does not list (a post, a map, a document) keeps Pinakes' host.
  */
 export function getEmbedTarget(embed: TPinakesEmbed, link: string, site?: string | null): PlayerTarget | null {
   if (OWN_RENDERERS.has(embed.provider)) return null;
@@ -787,6 +808,10 @@ export function getEmbedTarget(embed: TPinakesEmbed, link: string, site?: string
   const ownHost = typeof window === 'undefined' ? null : window.location.hostname;
   if (src.protocol !== 'https:' || src.username || src.password || src.port || src.hostname === ownHost) return null;
   const listed = isListedPlayer(embed.provider) ? embed.provider : null;
+  // A listed service's frame is on that service's own embed host, where the parser here builds it too:
+  // any other address is never framed under its name, start command or dock height. The player the app
+  // builds from the link itself stands in, if it has one.
+  if (listed && src.origin !== EMBED_ORIGINS[listed]) return getPlayerTarget(link);
   const commands = listed ? PLAYER_COMMANDS[listed] : undefined;
   const [param, value] = embed.autoplay_param?.split('=') ?? [];
   const startsByParam = (AUTOPLAY_PARAMS as readonly string[]).includes(param ?? '') && Boolean(value);
