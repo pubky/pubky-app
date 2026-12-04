@@ -35,6 +35,19 @@ describe('useResourcePlaces', () => {
     expect(result.current).toEqual({ places: [], loading: false, failed: false });
   });
 
+  it.each(['https://alice:hunter2', 'cafe https://alice', 'HTTP://x'])(
+    'asks nothing for %s, a link being typed that may still get its username and password',
+    async (name) => {
+      const fetch = vi.spyOn(ResourceController, 'fetchPlaces').mockResolvedValue([ZURICH]);
+      const { result } = renderHook(() => useResourcePlaces(name));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(PINAKES_SEARCH_DEBOUNCE_MS * 2);
+      });
+      expect(fetch).not.toHaveBeenCalled();
+      expect(result.current).toEqual({ places: [], loading: false, failed: false });
+    },
+  );
+
   it('asks once the name is still, and drops an answer for an older name', async () => {
     let answer: (places: (typeof ZURICH)[]) => void = () => {};
     const fetch = vi
