@@ -1,4 +1,5 @@
 import { getResourceImageUrl } from '@/libs/image/resourceImage';
+import { getLinkRanges } from '@/libs/post/postLinkUrl';
 import type { TPinakesCard, TPinakesPost, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { getHttpUrl, getLinkHost } from './ResourceCard.utils';
 import { formatCompactCount, getFact } from './ResourceFacts.utils';
@@ -88,14 +89,15 @@ export function getPostCounts(card: TPostCard): TResourcePostCounts | null {
   return Object.values(counts).some((value) => value !== null) ? counts : null;
 }
 
-/** A URL in plain text: up to the next space, without a closing bracket or a sentence's end. */
-const TEXT_URL = /https?:\/\/[^\s<>"]+[^\s<>"'.,;:!?)\]}]/g;
-
-/** The links in a text without `entities` (`https://…`), so they still lead somewhere. */
+/**
+ * The links in a text without `entities`, so they still lead somewhere: those written with their scheme
+ * (`https://…`), found as the app finds a link in a post's text (`getLinkRanges`: a closing bracket the link
+ * opens is its own, `/wiki/Foo_(bar)`; one that closes the text around it, and a sentence's end, are not).
+ */
 export function findTextLinks(text: string): TResourcePostEntity[] {
-  return [...text.matchAll(TEXT_URL)].flatMap((match) => {
-    const href = getHttpUrl(match[0]);
-    return href && match.index !== undefined ? [{ start: match.index, end: match.index + match[0].length, href }] : [];
+  return getLinkRanges(text).flatMap(({ index, lastIndex, url }) => {
+    const href = /^https?:\/\//i.test(text.slice(index, lastIndex)) ? getHttpUrl(url) : null;
+    return href ? [{ start: index, end: lastIndex, href }] : [];
   });
 }
 
