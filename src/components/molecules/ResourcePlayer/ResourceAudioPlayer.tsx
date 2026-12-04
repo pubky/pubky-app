@@ -17,6 +17,12 @@ interface ResourceAudioPlayerProps {
   src: string;
   /** What plays, by its link (the episode's): a card of the same on the next page shows the same player. */
   resource: string;
+  /**
+   * The resource whose moderation is around the row (`useResourceMediaModeration`) when it is not `resource`:
+   * the show's, for an episode's row in its card or on its page. Blurred, such a row unloads only what that
+   * moderation let play, never the episode playing from its own card; the episode's own blurred card unloads both.
+   */
+  moderatedBy?: string;
   /** Its name, the row's title. */
   title: string;
   /** The row's title is for screen readers only: a card whose own heading names it (an episode's card). */
@@ -54,6 +60,7 @@ interface ResourceAudioPlayerProps {
 export function ResourceAudioPlayer({
   src,
   resource,
+  moderatedBy = resource,
   title,
   hideTitle = false,
   date,
@@ -86,11 +93,13 @@ export function ResourceAudioPlayer({
     if (isLetGo) player.close();
   }, [isLetGo, player]);
   const isOpen = player.current !== null && !isLetGo;
-  // Played from another card: blurred here, it is unloaded too rather than shown in this row or the dock.
+  // Played from another card: blurred here, this row takes no frame of it, and it is unloaded too rather than
+  // left in the dock, where the same moderation let it play (`moderatedBy`: another card of the show) or this
+  // one is its own (the episode's card, whoever started it). A show's row leaves the episode's own card's alone.
   const match = `${resource}|${target.provider}`;
   const playsElsewhere = usePlaysElsewhere(match, owner) && hosted;
   const isHeld = playsElsewhere && status === 'blurred';
-  useCloseElsewhere(match, isHeld);
+  useCloseElsewhere(match, isHeld, moderatedBy);
   const shown = (playsElsewhere && !isHeld) || isOpen;
 
   return (
@@ -101,7 +110,7 @@ export function ResourceAudioPlayer({
           title={title}
           onClose={player.close}
           dockable={isOpen && !player.paused && !preview}
-          pagePlayer={hosted ? { owner, resource } : undefined}
+          pagePlayer={hosted ? { owner, resource, moderatedBy } : undefined}
         >
           {/* Played from another card: the host lays that player over this one's place. */}
           {isOpen && (

@@ -638,7 +638,12 @@ blurred loses its content: a card's player or post frame gives way to its drawin
 either. The same holds for a card that would take another card's playing frame of the resource in its slot
 (`usePlaysElsewhere`: that card is gone or hidden, the frame over this card or in the dock): blurred and not revealed,
 it takes none and closes the page's player of it (`useCloseElsewhere`, as the dock's Close), so a song played from a
-card that read no label does not play on over, or docked beside, the resource page that reads one. A frame in the dock
+card that read no label does not play on over, or docked beside, the resource page that reads one. It closes a player
+the same moderation let play (`moderatedBy`: the card's resource, the show for an episode's row), and a player of the
+resource its own moderation is read for, whoever started it: another card of a blurred show closes what the show's
+row started, and an episode's blurred card or page closes the episode also when an unlabelled show's row started it.
+What a blurred show's row leaves playing is an episode started from the episode's own card, whose moderation is the
+episode's: the row takes no frame of it and shows its reveal alone. A frame in the dock
 with no card of its resource on the page plays on until Close: nothing there reads its tags. Only `blurred` unloads,
 and `blurred` is a settled answer (`pending` until the record and the reveal under the own link are read; a stored
 record answers before the tags), so tags or a record that are only read (a card just mounted, the card's other links

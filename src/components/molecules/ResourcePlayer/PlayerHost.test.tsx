@@ -18,6 +18,7 @@ import { useSettingsStore } from '@/stores/settings/settings.store';
 import { defaultMediaPreferences, type MediaPreferences } from '@/stores/settings/settings.types';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { PlayerFrom, PlayerHost } from './PlayerHost';
+import { ResourceAudioPlayer } from './ResourceAudioPlayer';
 import { useCardPlayer } from './useCardPlayer';
 import { getPagePlayer } from './useResourcePlayer';
 
@@ -907,6 +908,137 @@ describe('PlayerHost', () => {
       expect(getPagePlayer()).toBeNull();
       expect(
         within(screen.getByTestId('show-again')).getByRole('button', { name: 'Show moderated content' }),
+      ).toBeInTheDocument();
+    });
+
+    /** The episode's own card: its audio row is the episode's, under the episode's moderation. */
+    const EpisodeCard = ({ status = 'clear' }: { status?: TResourceModerationStatus }) => (
+      <ResourceModerationProvider value={{ status, reveal: () => {} }}>
+        <section data-testid="episode-card">
+          <ResourceAudioPlayer src={EPISODE.stream.url} resource={EPISODE.uri} title={EPISODE.name} />
+        </section>
+      </ResourceModerationProvider>
+    );
+
+    describe('played from the episode’s own card, which its own moderation holds', () => {
+      const show = (status: TResourceModerationStatus) => (
+        <ResourceModerationProvider key="show" value={{ status, reveal: () => {} }}>
+          <Episodes testId="show" />
+        </ResourceModerationProvider>
+      );
+
+      it('plays on when a blurred show’s card listing it mounts: that row only reveals, and takes no frame', () => {
+        const { rerender } = render(
+          <PlayerHost>
+            <EpisodeCard key="episode" />
+          </PlayerHost>,
+        );
+        fireEvent.click(screen.getByRole('button', { name: `Play ${EPISODE.name}` }));
+        const [audio] = audios();
+        fireEvent.play(audio);
+
+        // The post with the episode's card is left for the show's page, whose tags carry the moderator's label.
+        rerender(<PlayerHost>{show('blurred')}</PlayerHost>);
+
+        // The unmoderated episode is not the show's to close: it plays on, in the dock, the same element.
+        expect(audios()).toEqual([audio]);
+        expect(getPagePlayer()).not.toBeNull();
+        expect(episodeDock()).toContainElement(audio);
+        // The show's row shows nothing of it before a reveal.
+        const row = within(screen.getByTestId('show'));
+        expect(row.getByRole('button', { name: 'Show moderated content' })).toBeInTheDocument();
+        expect(row.queryByTestId('player-dock-slot')).toBeNull();
+        expect(screen.getByTestId('show').querySelector('audio')).toBeNull();
+      });
+
+      it('takes the playing frame in the row of an unmoderated show’s card', () => {
+        const { rerender } = render(
+          <PlayerHost>
+            <EpisodeCard key="episode" />
+          </PlayerHost>,
+        );
+        fireEvent.click(screen.getByRole('button', { name: `Play ${EPISODE.name}` }));
+        const [audio] = audios();
+        fireEvent.play(audio);
+
+        rerender(<PlayerHost>{show('clear')}</PlayerHost>);
+
+        expect(audios()).toEqual([audio]);
+        expect(episodeDock()).toBeNull();
+        expect(within(screen.getByTestId('show')).getByTestId('player-dock-slot')).toHaveAttribute(
+          'aria-owns',
+          audio.closest('[data-testid="hosted-player"]')!.id,
+        );
+      });
+
+      it('is unloaded once its own card is blurred, as any card’s player', () => {
+        const { rerender } = render(
+          <PlayerHost>
+            <EpisodeCard key="episode" />
+          </PlayerHost>,
+        );
+        fireEvent.click(screen.getByRole('button', { name: `Play ${EPISODE.name}` }));
+        expect(audios()).toHaveLength(1);
+
+        rerender(
+          <PlayerHost>
+            <EpisodeCard key="episode" status="blurred" />
+          </PlayerHost>,
+        );
+
+        expect(audios()).toEqual([]);
+        expect(getPagePlayer()).toBeNull();
+      });
+    });
+
+    it('unloads a blurred show’s own playing episode, started from that card before the label was known', () => {
+      const card = (status: TResourceModerationStatus) => (
+        <PlayerHost>
+          <ResourceModerationProvider key="show" value={{ status, reveal: () => {} }}>
+            <Episodes testId="show" />
+          </ResourceModerationProvider>
+        </PlayerHost>
+      );
+      const { rerender } = render(card('clear'));
+      fireEvent.click(screen.getByRole('button', { name: `Play ${EPISODE.name}` }));
+      const [audio] = audios();
+      fireEvent.play(audio);
+
+      rerender(card('blurred'));
+
+      expect(audios()).toEqual([]);
+      expect(episodeDock()).toBeNull();
+      expect(getPagePlayer()).toBeNull();
+      expect(
+        within(screen.getByTestId('show')).getByRole('button', { name: 'Show moderated content' }),
+      ).toBeInTheDocument();
+    });
+
+    it('unloads an episode an unmoderated show’s row started once the episode’s own blurred card mounts', () => {
+      const { rerender } = render(
+        <PlayerHost>
+          <ResourceModerationProvider key="show" value={{ status: 'clear', reveal: () => {} }}>
+            <Episodes testId="show" />
+          </ResourceModerationProvider>
+        </PlayerHost>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: `Play ${EPISODE.name}` }));
+      const [audio] = audios();
+      fireEvent.play(audio);
+
+      // The show's page is left for the episode's own, whose tags carry the moderator's label: the show's
+      // moderation let it play, but the blurred card's is the playing episode's own.
+      rerender(
+        <PlayerHost>
+          <EpisodeCard key="episode" status="blurred" />
+        </PlayerHost>,
+      );
+
+      expect(audios()).toEqual([]);
+      expect(episodeDock()).toBeNull();
+      expect(getPagePlayer()).toBeNull();
+      expect(
+        within(screen.getByTestId('episode-card')).getByRole('button', { name: 'Show moderated content' }),
       ).toBeInTheDocument();
     });
 
