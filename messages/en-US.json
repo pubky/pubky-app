@@ -3575,6 +3575,7 @@
     "viewMoreOnNetwork": "View more on {network}",
     "commentOnNetwork": "Comment on {network}",
     "save": "Save",
-    "countLikes": "{count, plural, one {# like} other {# likes}}"
+    "countLikes": "{count, plural, one {# like} other {# likes}}",
+    "verifiedAccount": "Verified account"
   }
 }
