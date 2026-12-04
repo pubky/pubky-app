@@ -349,6 +349,7 @@ export function useCardPlayer(
       <DrawnOrPlaying
         key={`${card.uri}|${selected.provider}`}
         match={`${pagePlayer.resource}|${selected.provider}`}
+        resource={pagePlayer.resource}
         owner={owner}
         playing={() => embedPlayer(true)}
       >
@@ -399,11 +400,14 @@ interface EmbedPlayerProps {
  */
 function DrawnOrPlaying({
   match,
+  resource,
   owner,
   playing,
   children,
 }: {
   match: string;
+  /** The card's resource, the one its moderation is read for. */
+  resource: string;
   owner: string;
   playing: () => ReactNode;
   children: ReactNode;
@@ -411,7 +415,7 @@ function DrawnOrPlaying({
   const playsElsewhere = usePlaysElsewhere(match, owner);
   const isBlurred = useResourceMediaModeration().status === 'blurred';
   const isHeld = playsElsewhere && isBlurred;
-  useCloseElsewhere(match, isHeld);
+  useCloseElsewhere(match, isHeld, resource);
   return playsElsewhere && !isHeld ? playing() : children;
 }
 
