@@ -98,8 +98,9 @@ const isRefused = (error: unknown) => isAppError(error) && error.context?.status
  * asked once it has been still for `PINAKES_SEARCH_DEBOUNCE_MS`, so flipping filters spends little of
  * Pinakes' per-minute budget. Each link shows once. A next page Pinakes refuses starts the search
  * over from its first page, once; then the error stands, with `retry`. A search started over reads
- * past the cache, and only that one: the next query is answered from the cache again. Kept per query:
- * a page that comes back for another one is dropped.
+ * past the cache, and only that one: the next query is answered from the cache again. Kept per read
+ * of a query: a page that comes back for another query is dropped, and so is one of an earlier read
+ * of this query (left and come back to, or started over), which would skip the pages in between.
  *
  * @param query - The search; `null` reads nothing
  */
@@ -114,9 +115,10 @@ export function useResourceSearch(
   const attempt = restarts.queryKey === queryKey ? restarts.count : 0;
   const key = JSON.stringify([queryKey, attempt]);
   const [state, setState] = useState<TLoaded>(() => initialState(key, isEnabled));
-  // The query being read now, whether a next page is on its way, where it starts, and whether
-  // this query already started over after a refused page. Set with each page, before any later read.
-  const currentKey = useRef(key);
+  // The read going on now (one per effect run, ended by its cleanup: a query that comes back is a new
+  // one), whether a next page is on its way, where it starts, and whether this query already started
+  // over after a refused page. Set with each page, before any later read.
+  const currentRun = useRef<{ key: string } | null>(null);
   const isLoadingMore = useRef(false);
   const next = useRef<TResourceSearchCursor | null>(null);
   const hasRestarted = useRef(false);
@@ -129,10 +131,11 @@ export function useResourceSearch(
       hasRestarted.current = false;
       setRestarts((prev) => (prev.count === 0 ? prev : { queryKey, count: 0 }));
     }
-    currentKey.current = key;
     isLoadingMore.current = false;
     next.current = null;
     if (query === null) return;
+    const run = { key };
+    currentRun.current = run;
     const timer = setTimeout(() => {
       // A search started over (after a refused cursor, or Try again) reads past the cache
       const fresh = attempt > 0;
@@ -144,7 +147,7 @@ export function useResourceSearch(
         ...(latestOnFailure ? { latestOnFailure } : {}),
       }).then(
         (page) => {
-          if (currentKey.current !== key) return;
+          if (currentRun.current !== run) return;
           next.current = page.next;
           setState({
             ...initialState(key, true),
@@ -162,12 +165,15 @@ export function useResourceSearch(
           });
         },
         (error: unknown) => {
-          if (currentKey.current !== key) return;
+          if (currentRun.current !== run) return;
           setState({ ...initialState(key, true), error: errorMessage(error), hasMore: false, loading: false });
         },
       );
     }, PINAKES_SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      currentRun.current = null;
+    };
     // `key` spells the query, `limit`, `facets` and the attempt: an equal query object reads nothing again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
@@ -175,14 +181,17 @@ export function useResourceSearch(
   const current = state.key === key ? state : initialState(key, isEnabled);
 
   async function loadMore() {
+    const run = currentRun.current;
     const cursor = next.current;
     if (query === null || current.loading || !current.hasMore || !cursor || isLoadingMore.current) return;
+    // Asked from another query's render: its page would move this read's cursor
+    if (run?.key !== key) return;
     const readKey = key;
     isLoadingMore.current = true;
     setState((prev) => (prev.key === readKey ? { ...prev, loadingMore: true } : prev));
     try {
       const page = await ResourceController.fetchSearchPage({ query, cursor, limit });
-      if (currentKey.current !== readKey) return;
+      if (currentRun.current !== run) return;
       next.current = page.next;
       setState((prev) =>
         prev.key === readKey
@@ -196,7 +205,7 @@ export function useResourceSearch(
           : prev,
       );
     } catch (error) {
-      if (currentKey.current !== readKey) return;
+      if (currentRun.current !== run) return;
       if (isRefused(error) && !hasRestarted.current) {
         hasRestarted.current = true;
         startOver();
@@ -207,7 +216,7 @@ export function useResourceSearch(
         prev.key === readKey ? { ...prev, error: message, hasMore: false, loadingMore: false } : prev,
       );
     } finally {
-      if (currentKey.current === readKey) isLoadingMore.current = false;
+      if (currentRun.current === run) isLoadingMore.current = false;
     }
   }
 
