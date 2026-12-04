@@ -26,6 +26,7 @@ import {
   getResourceFamily,
   getResourceLinks,
   getResourceListNote,
+  getResourceOwnLink,
   getResourceStatus,
   getResourceTagsLabel,
   getResourceTarget,
@@ -905,6 +906,24 @@ describe('getResourceTarget', () => {
   it('reads at most MAX_LINK_SPELLINGS other spellings', () => {
     const refs = Array.from({ length: MAX_LINK_SPELLINGS + 5 }, (_, index) => `${TIDAL}?s=${index}`);
     expect(getResourceTarget({ uri: TIDAL, refs }, TIDAL).spellings).toHaveLength(MAX_LINK_SPELLINGS);
+  });
+});
+
+describe('getResourceOwnLink', () => {
+  const TIDAL = 'https://tidal.com/track/3524506';
+  const ISBN = 'isbn:9780140328721';
+  const BOOK = 'https://openlibrary.org/isbn/9780140328721';
+
+  it('is the link the card’s own page acts on, whatever link a post wrote for it', () => {
+    const card = { uri: TIDAL, refs: [`${TIDAL}/u`] };
+    expect(getResourceOwnLink(card)).toBe(TIDAL);
+    expect(getResourceOwnLink(card)).toBe(getResourceTarget(card, card.uri).uri);
+    // An identifier's card: the web link its page acts on, not the identifier.
+    expect(getResourceOwnLink({ uri: ISBN, refs: [BOOK] })).toBe(BOOK);
+  });
+
+  it('is null without a card', () => {
+    expect(getResourceOwnLink(null)).toBeNull();
   });
 });
 

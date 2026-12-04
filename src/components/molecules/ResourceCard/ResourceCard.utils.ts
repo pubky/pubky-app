@@ -351,6 +351,15 @@ export function getResourceTarget(
   return { uri, spellings: spellings.slice(0, MAX_LINK_SPELLINGS) };
 }
 
+/**
+ * The link a card's own page acts on: `getResourceTarget`'s `uri` for the card's own link, where its
+ * title leads. A moderation reveal is shared through it (`useResourceModeration`'s `own`): a card on the
+ * link as a post wrote it keeps and reads the reveal there too. `null` without a card.
+ */
+export function getResourceOwnLink(card: Parameters<typeof getResourceTarget>[0]): string | null {
+  return card ? getResourceTarget(card, card.uri).uri : null;
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function parseDate(value: string | null | undefined): Date | null {

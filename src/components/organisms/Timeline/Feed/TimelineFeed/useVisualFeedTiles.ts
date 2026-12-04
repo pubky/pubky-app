@@ -212,7 +212,7 @@ function buildLinkVideoTile(post: EnrichedPostDetails): VisualTile | null {
   return {
     id: `${post.id}:link:${url}`,
     postId: post.id,
-    linkVideo: { provider: match.provider, hostLabel: getUrlHostLabel(url) ?? '' },
+    linkVideo: { provider: match.provider, hostLabel: getUrlHostLabel(url) ?? '', link: url },
     attachmentId: '',
     attachmentName: '',
     contentType: '',

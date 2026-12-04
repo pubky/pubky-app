@@ -21,6 +21,10 @@ const mocks = vi.hoisted(() => ({
 
 // The code splits (`next/dynamic`) are loaded before the first test: the assertions read what a split shows.
 vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).nextDynamicMock);
+// Moderation has its own tests (`useResourceModeration`, `*.moderation.test.tsx`): here every resource is clear.
+vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
+  useResourceLinkModeration: () => ({ status: 'clear', reveal: () => {} }),
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 // Without Pinakes unless a test configures it, as in the app with no Pinakes origin.
 vi.mock('@/config/pinakes', async (importOriginal) => ({

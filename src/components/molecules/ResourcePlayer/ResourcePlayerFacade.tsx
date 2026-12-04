@@ -11,6 +11,8 @@ import { getResourceSummary } from '@/molecules/ResourceCard/ResourceFacts.utils
 import { ResourceSourceIcon } from '@/molecules/ResourceCard/ResourceSourceIcon';
 import { getResourceTypeIcon } from '@/molecules/ResourceCard/ResourceTypeIcon';
 import { useCardImage } from '@/molecules/ResourceCard/useCardImage';
+import { ResourceMediaBlurred, useResourceMediaReveal } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
+import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { getMinFrameWidth, type PlayerTarget } from './resourcePlayer.utils';
 import { useFitScale } from './ResourcePlayerFrame';
@@ -41,7 +43,8 @@ export interface ResourcePlayerFacadeProps {
  * and the service's mark over it; audio its cover, title, the card's summary line (artist, length,
  * album) and the service's mark. The whole drawing is one button ("Play <title> on <service>"; a
  * preview "Show the <service> player"): a press, Enter or Space loads the real player in its place,
- * started where the service allows.
+ * started where the service allows. A moderated resource (`useResourceMediaModeration`) is drawn blurred in the
+ * same box, with no image and no Play: its tap reveals the drawing, whose press then loads the player as before.
  */
 export function ResourcePlayerFacade({ card, target, title, preview = false, onPlay }: ResourcePlayerFacadeProps) {
   const boxRef = useRef<HTMLDivElement>(null);
@@ -59,7 +62,31 @@ export function ResourcePlayerFacade({ card, target, title, preview = false, onP
   const summary = isVideo || height < SUMMARY_HEIGHT ? null : getResourceSummary(card);
   const style: CSSProperties = isVideo ? { aspectRatio: String(layout.aspect ?? 16 / 9) } : { height };
 
+  // Revealed from its blurred place, the focus moves to the drawing's press.
+  const pressRef = useRef<HTMLButtonElement>(null);
+  const moderation = useResourceMediaReveal(useResourceMediaModeration(), pressRef);
   const mark = <FacadeMark link={target.link} name={target.name} />;
+
+  if (moderation.status !== 'clear') {
+    return (
+      <div
+        ref={(node) => {
+          boxRef.current = node;
+          viewportRef(node);
+        }}
+        className="min-w-0"
+      >
+        <div style={style} className={cn('w-full', isVideo && 'max-h-[80vh]')}>
+          <ResourceMediaBlurred
+            status={moderation.status}
+            onReveal={moderation.reveal}
+            compact={!isVideo && compact}
+            className="size-full rounded-lg"
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -70,6 +97,7 @@ export function ResourcePlayerFacade({ card, target, title, preview = false, onP
       className="min-w-0"
     >
       <button
+        ref={pressRef}
         type="button"
         aria-label={label}
         onClick={onPlay}

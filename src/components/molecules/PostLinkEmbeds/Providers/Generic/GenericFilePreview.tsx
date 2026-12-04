@@ -21,6 +21,9 @@ import {
   getResourceStatus,
 } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceLinkCard } from '@/molecules/ResourceCard/ResourceLinkCard';
+import { ResourceMediaBlurred, useResourceMediaReveal } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
+import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
+import { PlayOnPillPlaceholder } from '@/molecules/ResourcePlayer/ResourcePlayerControls';
 import { PinakesStatus } from '@/services/pinakes/pinakes.types';
 import { GenericPreviewSkeleton } from './GenericPreview.skeleton';
 import { useSlowRead } from './useSlowRead';
@@ -51,19 +54,35 @@ function ImageFileCard({ url, isOnScreen }: { url: string; isOnScreen: boolean }
   const isReading = isLoading || Boolean(isResolving);
   const isSlow = useSlowRead(url, isReading, PINAKES_SLOW_READ_MS);
   const [failures, setFailures] = useState(0);
+  const moderation = useResourceMediaReveal<HTMLImageElement>(useResourceMediaModeration());
   // A settled card's image: the route serves no image of a card Pinakes is still reading.
   const image = data && getResourceStatus(data.status) !== PinakesStatus.PENDING ? getHttpUrl(data.image) : null;
   const routeImage = data && image && isFileImage(image, url, data.uri) ? getResourceImageUrl(data.uri, image) : null;
   if (isReading && !isSlow) return <GenericPreviewSkeleton />;
+  // The link card holds its own image back (`ResourceMediaGate`), and the image its press shows.
   if (!routeImage || failures > 1) return <ImageFileLinkCard url={url} />;
+  // A moderated image waits for a tap at the preview's width, with nothing asked from the image route; while
+  // its tags are read the skeleton stays, as while its card was read, so its place does not close and open.
+  if (moderation.status === 'pending') return <GenericPreviewSkeleton />;
+  if (moderation.status === 'blurred') {
+    return (
+      <ResourceMediaBlurred
+        status={moderation.status}
+        onReveal={moderation.reveal}
+        className="aspect-video w-full"
+        data-testid="image-file-blurred"
+      />
+    );
+  }
   return (
     <Link overrideDefaults href={url}>
       <Image
         src={failures > 0 ? getImageRetryUrl(routeImage) : routeImage}
         alt="Image preview"
         data-testid="image-file-preview"
+        {...moderation.mediaProps}
         onError={() => setFailures((count) => count + 1)}
-        className="w-full rounded-md object-contain"
+        className="w-full rounded-md object-contain outline-none"
       />
     </Link>
   );
@@ -89,6 +108,7 @@ function isFileImage(image: string, url: string, cardUri: string): boolean {
 function ImageFileLinkCard({ url }: { url: string }) {
   const [isOpen, setIsOpen] = useState(false);
   const [hasFailed, setHasFailed] = useState(false);
+  const { status } = useResourceMediaModeration();
   const site = getLinkHost(url) ?? url;
   const name = getFileName(url);
   const card = (
@@ -98,16 +118,22 @@ function ImageFileLinkCard({ url }: { url: string }) {
       typeLabel="Image"
       keepFrame
       headerControl={
-        <PlayOnPill
-          uri={url}
-          isOpen={isOpen}
-          label={isOpen ? `Close ${name}` : `Show ${name} from ${site}`}
-          text="Show"
-          aria-expanded={isOpen}
-          onClick={() => setIsOpen(!isOpen)}
-          data-testid="show-image"
-        />
+        status === 'pending' ? (
+          <PlayOnPillPlaceholder uri={url} />
+        ) : status === 'clear' ? (
+          <PlayOnPill
+            uri={url}
+            isOpen={isOpen}
+            label={isOpen ? `Close ${name}` : `Show ${name} from ${site}`}
+            text="Show"
+            aria-expanded={isOpen}
+            onClick={() => setIsOpen(!isOpen)}
+            data-testid="show-image"
+          />
+        ) : undefined
       }
+      // The reveal from the blurred place shows the image there, as Show would.
+      onRevealPlayer={() => setIsOpen(true)}
       player={
         isOpen ? (
           <Image
@@ -121,6 +147,9 @@ function ImageFileLinkCard({ url }: { url: string }) {
             }}
             className="w-full rounded-md object-contain"
           />
+        ) : status === 'blurred' ? (
+          // Moderated: its blurred place stands where the image will show (the card's `ResourceMediaGate`).
+          <Container overrideDefaults className="min-w-0" />
         ) : undefined
       }
     />
@@ -145,10 +174,14 @@ function getFileName(url: string): string {
  * A video or audio file the link is: the link as a finished card from the app's origin
  * (`ResourceLinkCard`: the file's kind, site and name) with Play in its header; nothing is asked
  * from the file's site until that press, which loads the player inside the card, started by it. The
- * same pill closes it, back to the card.
+ * same pill closes it, back to the card. While the file's tags are read, Play's place is held (the header
+ * does not move). A moderated file has no Play: its player's place shows blurred (`ResourceLinkCard`'s
+ * gate), and a tap there is the press, the player loading in that place once it is revealed, the focus
+ * moving to it.
  */
 export function MediaPreview({ url, type }: { url: string; type: 'video' | 'audio' }) {
   const [isOpen, setIsOpen] = useState(false);
+  const { status } = useResourceMediaModeration();
   const site = getLinkHost(url) ?? url;
   const name = getFileName(url);
   const player =
@@ -165,20 +198,27 @@ export function MediaPreview({ url, type }: { url: string; type: 'video' | 'audi
         typeLabel={type === 'video' ? 'Video' : 'Audio'}
         keepFrame
         headerControl={
-          <PlayOnPill
-            uri={url}
-            isOpen={isOpen}
-            label={isOpen ? `Close ${name}` : `Play ${name} on ${site}`}
-            text="Play"
-            aria-expanded={isOpen}
-            onClick={() => setIsOpen(!isOpen)}
-            data-testid="show-embed"
-          />
+          status === 'pending' ? (
+            <PlayOnPillPlaceholder uri={url} />
+          ) : status === 'clear' ? (
+            <PlayOnPill
+              uri={url}
+              isOpen={isOpen}
+              label={isOpen ? `Close ${name}` : `Play ${name} on ${site}`}
+              text="Play"
+              aria-expanded={isOpen}
+              onClick={() => setIsOpen(!isOpen)}
+              data-testid="show-embed"
+            />
+          ) : undefined
         }
+        isAudioPlayer={type === 'audio'}
+        // The reveal from the blurred place opens the player there, as Play would.
+        onRevealPlayer={() => setIsOpen(true)}
         player={
-          isOpen ? (
+          isOpen || status === 'blurred' ? (
             <Container overrideDefaults data-testid="media-preview-player" className="min-w-0">
-              {player}
+              {isOpen && player}
             </Container>
           ) : undefined
         }

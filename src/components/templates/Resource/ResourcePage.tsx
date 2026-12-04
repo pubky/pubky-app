@@ -7,11 +7,12 @@ import { isPinakesConfigured } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import { useResourceReplies } from '@/hooks/useResourceReplies/useResourceReplies';
 import { isPubkyAppAddress } from '@/libs/pubkyApp/pubkyAppTarget';
-import { getResourceTarget } from '@/molecules/ResourceCard/ResourceCard.utils';
+import { getResourceOwnLink, getResourceTarget } from '@/molecules/ResourceCard/ResourceCard.utils';
+import { ResourceModerationScope } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { PostPageLayout } from '@/organisms/PostPageShell/PostPageLayout';
 import { ResourceDetails } from '@/organisms/ResourceDetails/ResourceDetails';
 import { getThreadUri } from '@/organisms/ResourceDetails/ResourceDetails.utils';
-import { ResourceEpisodesSection } from '@/organisms/ResourceDetails/ResourceEpisodesSection';
+import { isPodcastShow, ResourceEpisodesSection } from '@/organisms/ResourceDetails/ResourceEpisodesSection';
 import { ResourceSidebar } from '@/organisms/ResourceDetails/ResourceSidebar';
 
 interface ResourcePageProps {
@@ -24,7 +25,8 @@ interface ResourcePageProps {
  * ({@link PostPageLayout}): the resource's card where the post stands, its sidebar cards (Also on,
  * Similar) above the post page's Participants and Feedback. Below `lg` they follow the card inline,
  * since the mobile header's right button is "Join Pubky" for visitors. A podcast show's episodes
- * come last (`ResourceEpisodesSection`), since their list reads on as it scrolls.
+ * come last (`ResourceEpisodesSection`), since their list reads on as it scrolls; they are under the
+ * show's moderation, as its card is (`ResourceModerationScope`).
  *
  * A link Pinakes does not know is sent to be read when its page opens (`POST /v1/resolve`): the page
  * shows the card's skeleton and the thread meanwhile, the card once Pinakes has read it, and the link
@@ -51,7 +53,8 @@ function ResourcePageRead({ uri, onRetry }: ResourcePageProps & { onRetry: () =>
   // One read of the replies for the thread under the card and the Participants panel.
   const threadUri = getThreadUri(uri, read, isPinakesConfigured());
   // The thread is on the link to act on; the replies to its other spellings are its own too.
-  const spellings = uri ? getResourceTarget(card, uri).spellings : undefined;
+  const target = uri ? getResourceTarget(card, uri) : null;
+  const spellings = target?.spellings;
   const replies = useResourceReplies(threadUri, { spellings });
   // The right column's copy has the Feedback card and the page's one `#other-dates` anchor
   const sidebar = (isRightColumn: boolean) => (
@@ -78,8 +81,19 @@ function ResourcePageRead({ uri, onRetry }: ResourcePageProps & { onRetry: () =>
           {sidebar(false)}
         </Container>
       )}
-      {/* A show's episodes, last: the list reads on as it scrolls, as a feed */}
-      <ResourceEpisodesSection card={card} />
+      {/* A show's episodes, last: the list reads on as it scrolls, as a feed. Its rows are held by the
+          show's moderation, as the card's latest episodes are: the footer's tags again (the same link,
+          spellings and reads, so one shared read) and the same stored record and reveal. */}
+      {card && target && isPodcastShow(card) && (
+        <ResourceModerationScope
+          uri={target.uri}
+          spellings={target.spellings}
+          spellingsByUri
+          own={getResourceOwnLink(card)}
+        >
+          <ResourceEpisodesSection card={card} />
+        </ResourceModerationScope>
+      )}
     </PostPageLayout>
   );
 }

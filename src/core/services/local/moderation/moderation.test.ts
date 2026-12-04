@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '@/database/franky/franky';
 import { ModerationModel } from '@/models/moderation/moderation';
+import { toModerationResourceScope } from '@/models/moderation/moderation.helpers';
 import { ModerationType } from '@/models/moderation/moderation.schema';
 import { LocalModerationService } from '@/services/local/moderation/moderation';
 
@@ -208,6 +209,157 @@ describe('LocalModerationService', () => {
 
       expect(results).toHaveLength(1);
       expect(results[0].id).toBe('author:post1');
+    });
+  });
+
+  describe('syncResource', () => {
+    const uri = 'pubky://owner/pub/social/v1/files/FILE1.png';
+    const scope = toModerationResourceScope(uri);
+
+    it('should write a blurred resource record when moderated and none exists', async () => {
+      await LocalModerationService.syncResource(uri, true, scope);
+
+      const record = await ModerationModel.table.get(uri);
+      expect(record).toMatchObject({ id: uri, type: ModerationType.RESOURCE, is_blurred: true });
+    });
+
+    it('should keep the viewer reveal of an existing record', async () => {
+      await LocalModerationService.syncResource(uri, true, scope);
+      await LocalModerationService.setUnBlur(uri);
+
+      await LocalModerationService.syncResource(uri, true, scope);
+
+      const record = await ModerationModel.table.get(uri);
+      expect(record!.is_blurred).toBe(false);
+    });
+
+    it('should remove the resource record once its tags no longer carry the moderator tag', async () => {
+      await LocalModerationService.syncResource(uri, true, scope);
+
+      await LocalModerationService.syncResource(uri, false, scope);
+
+      expect(await ModerationModel.table.get(uri)).toBeUndefined();
+    });
+
+    it('should never remove a record of another type under the same id', async () => {
+      await ModerationModel.upsert({ id: 'author:post1', type: ModerationType.POST, is_blurred: true, created_at: 1 });
+
+      await LocalModerationService.syncResource('author:post1', false, scope);
+
+      expect(await ModerationModel.table.get('author:post1')).toBeTruthy();
+    });
+
+    it('should keep the record when a read of fewer links comes back without the tag', async () => {
+      const alias = 'https://example.com/alias';
+      const wide = toModerationResourceScope(uri, [alias]);
+      await LocalModerationService.syncResource(uri, true, wide);
+
+      await LocalModerationService.syncResource(uri, false, scope);
+      expect(await ModerationModel.table.get(uri)).toMatchObject({ is_blurred: true, scope: wide });
+
+      // A read that covers it removes it
+      await LocalModerationService.syncResource(
+        uri,
+        false,
+        toModerationResourceScope(uri, [alias, 'https://b.example/']),
+      );
+      expect(await ModerationModel.table.get(uri)).toBeUndefined();
+    });
+
+    it('should keep a record found by link when the same links are read without it by ids only', async () => {
+      const alias = 'https://example.com/alias';
+      const byLink = toModerationResourceScope(uri, [alias], true);
+      await LocalModerationService.syncResource(uri, true, byLink);
+
+      await LocalModerationService.syncResource(uri, false, toModerationResourceScope(uri, [alias]));
+      expect(await ModerationModel.table.get(uri)).toMatchObject({ scope: byLink });
+
+      await LocalModerationService.syncResource(uri, false, byLink);
+      expect(await ModerationModel.table.get(uri)).toBeUndefined();
+    });
+
+    it('should keep the narrowest read that found the tag, so every read that covers it can clear it', async () => {
+      const wide = toModerationResourceScope(uri, ['https://example.com/alias'], true);
+      await LocalModerationService.syncResource(uri, true, wide);
+      await LocalModerationService.setUnBlur(uri);
+
+      await LocalModerationService.syncResource(uri, true, scope);
+      // A wider or unrelated finder changes nothing
+      await LocalModerationService.syncResource(uri, true, wide);
+
+      expect(await ModerationModel.table.get(uri)).toMatchObject({ is_blurred: false, scope });
+      await LocalModerationService.syncResource(uri, false, scope);
+      expect(await ModerationModel.table.get(uri)).toBeUndefined();
+    });
+
+    it('should write nothing for a resource that is not moderated', async () => {
+      await LocalModerationService.syncResource(uri, false, scope);
+
+      expect(await ModerationModel.table.get(uri)).toBeUndefined();
+    });
+  });
+
+  describe('revealResource', () => {
+    const uri = 'https://example.com/a.jpg';
+    const scope = toModerationResourceScope(uri);
+
+    it('should write a revealed resource record when none exists yet', async () => {
+      await LocalModerationService.revealResource(uri);
+
+      expect(await ModerationModel.table.get(uri)).toMatchObject({
+        id: uri,
+        type: ModerationType.RESOURCE,
+        is_blurred: false,
+      });
+    });
+
+    it('should keep the reveal once the moderated tags are synced after it, with the read that found them', async () => {
+      await LocalModerationService.revealResource(uri);
+      expect((await ModerationModel.table.get(uri))!.scope).toBeUndefined();
+
+      await LocalModerationService.syncResource(uri, true, scope);
+
+      expect(await ModerationModel.table.get(uri)).toMatchObject({ is_blurred: false, scope });
+    });
+
+    it('should let any read without the tag remove a reveal no read backed', async () => {
+      await LocalModerationService.revealResource(uri);
+
+      await LocalModerationService.syncResource(uri, false, scope);
+
+      expect(await ModerationModel.table.get(uri)).toBeUndefined();
+    });
+
+    it('should un-blur an existing record', async () => {
+      await LocalModerationService.syncResource(uri, true, scope);
+
+      await LocalModerationService.revealResource(uri);
+
+      expect(await ModerationModel.table.get(uri)).toMatchObject({ type: ModerationType.RESOURCE, is_blurred: false });
+    });
+
+    it('should keep the reveal under the resource’s own link too, a stored record keeping its read', async () => {
+      const own = 'https://example.com/a';
+      const ownScope = toModerationResourceScope(own);
+      await LocalModerationService.syncResource(own, true, ownScope);
+
+      await LocalModerationService.revealResource(uri, own);
+
+      expect(await ModerationModel.table.get(uri)).toMatchObject({ type: ModerationType.RESOURCE, is_blurred: false });
+      expect(await ModerationModel.table.get(own)).toMatchObject({ is_blurred: false, scope: ownScope });
+      expect(await ModerationModel.table.count()).toBe(2);
+    });
+
+    it('should write the own link’s record when there is none, and one record when it is the link itself', async () => {
+      const own = 'https://example.com/a';
+
+      await LocalModerationService.revealResource(uri, own);
+      expect(await ModerationModel.table.get(own)).toMatchObject({ type: ModerationType.RESOURCE, is_blurred: false });
+      expect(await ModerationModel.table.count()).toBe(2);
+
+      await ModerationModel.table.clear();
+      await LocalModerationService.revealResource(uri, uri);
+      expect(await ModerationModel.table.count()).toBe(1);
     });
   });
 });

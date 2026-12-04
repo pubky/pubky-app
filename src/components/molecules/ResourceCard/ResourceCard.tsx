@@ -26,6 +26,7 @@ import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPrevi
 import { getLocationRowText, isLocationRow, ResourceLocation } from '@/molecules/ResourceMap/ResourceLocation';
 import { useResourceLocationVariant } from '@/molecules/ResourceMap/ResourceLocationContext';
 import { getMapsDestination } from '@/molecules/ResourceMap/ResourceMap.utils';
+import { ResourceMediaGate } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import { ResourceAudioPlayer } from '@/molecules/ResourcePlayer/ResourceAudioPlayer';
 import { showsEmbedImage } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
 import { PinakesStatus, type TPinakesCredit } from '@/services/pinakes/pinakes.types';
@@ -548,10 +549,13 @@ export function ResourceCard({
             />
           </Container>
         )}
-        {/* A recording's public preview: the browser's own player, marked as a preview. */}
+        {/* A recording's public preview: the browser's own player, marked as a preview. A moderated
+            recording's waits for a tap in the bar's place, no audio element (nor its address) before. */}
         {streamUrl && card.stream?.preview && (
           <Container overrideDefaults data-resource-controls className="flex flex-col gap-1">
-            <Audio src={streamUrl} preload="none" data-testid="resource-card-audio" aria-label={`Play ${title}`} />
+            <ResourceMediaGate compact className="h-14 w-full" data-testid="resource-card-preview-blurred">
+              <Audio src={streamUrl} preload="none" data-testid="resource-card-audio" aria-label={`Play ${title}`} />
+            </ResourceMediaGate>
             <Typography size="xs" className="font-normal text-muted-foreground">
               Preview
             </Typography>

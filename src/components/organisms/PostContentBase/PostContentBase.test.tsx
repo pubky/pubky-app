@@ -249,6 +249,19 @@ describe('PostContentBase', () => {
     expect(mockPostAttachments).not.toHaveBeenCalled();
   });
 
+  it('hides a moderated post’s link previews with its content: none of its links is previewed', () => {
+    const link = 'https://upload.wikimedia.org/wikipedia/commons/9/90/Wiki_nude_calendar.jpg';
+    mockUsePostDetails.mockReturnValue({
+      postDetails: createMockPostDetails({ content: `Calendar ${link}`, is_blurred: true }),
+      isLoading: false,
+    });
+
+    render(<PostContentBase postId="post-123" embedUrl={link} />);
+
+    expect(screen.getByTestId('post-content-blurred')).toBeInTheDocument();
+    expect(vi.mocked(PostLinkEmbeds)).not.toHaveBeenCalled();
+  });
+
   it('renders normal content when is_blurred is false', () => {
     mockUsePostDetails.mockReturnValue({
       postDetails: createMockPostDetails({ content: 'Test content', is_blurred: false }),

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getResourceRoute } from '@/app/routes';
 import type { NexusFileDetails } from '@/services/nexus/nexus.types';
@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   card: vi.fn(),
   files: vi.fn(),
   push: vi.fn(),
+  tags: vi.fn(),
   userDetails: { name: 'Sandbox 01', image: null } as { name: string; image: null } | undefined,
 }));
 
@@ -21,6 +22,8 @@ vi.mock('@/hooks/useUserDetails/useUserDetails', () => ({
   useUserDetails: () => ({ userDetails: mocks.userDetails, isLoading: false }),
 }));
 vi.mock('@/hooks/useAvatarUrl/useAvatarUrl', () => ({ useAvatarUrl: () => undefined }));
+// The file's tags, as its footer reads them (`useResourceModeration`'s input): read, none moderated.
+vi.mock('@/hooks/useResourceTags/useResourceTags', () => ({ useResourceTags: mocks.tags }));
 // On screen (jsdom has no layout).
 vi.mock('@/hooks/useViewportObserver/useViewportObserver', () => ({
   useViewportObserver: () => ({ ref: () => {}, isVisible: true }),
@@ -92,6 +95,8 @@ describe('ResourceItem, a pubky.app object', () => {
     mocks.card.mockReturnValue({ data: null, isLoading: false, isError: false });
     mocks.files.mockReset();
     mocks.push.mockReset();
+    mocks.tags.mockReset();
+    mocks.tags.mockReturnValue({ tags: [], isLoading: false, isError: false });
     mocks.userDetails = { name: 'Sandbox 01', image: null };
     useAuthStore.setState({ currentUserPubky: null });
   });
@@ -136,12 +141,12 @@ describe('ResourceItem, a pubky.app object', () => {
     expect(screen.getByTestId('item')).not.toHaveClass('bg-card');
   });
 
-  it('shows an image file inline, its size in the largest unit', () => {
+  it('shows an image file inline, its size in the largest unit', async () => {
     mocks.files.mockReturnValue({ files: [PICTURE], isLoading: false });
     render(<ResourceItem uri={IMAGE_FILE} />);
 
     const card = screen.getByTestId('resource-file-card');
-    expect(within(card).getByAltText('picture-0.png')).toBeInTheDocument();
+    expect(await within(card).findByAltText('picture-0.png')).toBeInTheDocument();
     expect(within(card).getByTestId('resource-file-card-details')).toHaveTextContent('image/png · 48.2 KB');
     expect(within(card).queryByRole('link', { name: 'Preview file' })).not.toBeInTheDocument();
   });
@@ -149,11 +154,13 @@ describe('ResourceItem, a pubky.app object', () => {
   it.each([
     ['an audio file in the app’s audio player', SONG, 'audio', 'audio/mpeg · 3 MB'],
     ['a video file inline', CLIP, 'video', 'video/mp4 · 12 MB'],
-  ])('shows %s', (_, file, tag, details) => {
+  ])('shows %s', async (_, file, tag, details) => {
     mocks.files.mockReturnValue({ files: [file], isLoading: false });
     const { container } = render(<ResourceItem uri={file.uri} />);
 
-    expect(container.querySelector(tag)).toHaveAttribute('src', `https://cdn.test/${file.id}/main`);
+    await waitFor(() =>
+      expect(container.querySelector(tag)).toHaveAttribute('src', `https://cdn.test/${file.id}/main`),
+    );
     expect(screen.getByTestId('resource-file-card-details')).toHaveTextContent(details);
     expect(screen.queryByRole('link', { name: 'Preview file' })).not.toBeInTheDocument();
   });
@@ -179,11 +186,11 @@ describe('ResourceItem, a pubky.app object', () => {
     expect(mocks.push).toHaveBeenCalledWith(getResourceRoute(TEXT_FILE));
   });
 
-  it('keeps an image, its lightbox’s trigger, among the card’s own controls', () => {
+  it('keeps an image, its lightbox’s trigger, among the card’s own controls', async () => {
     mocks.files.mockReturnValue({ files: [PICTURE], isLoading: false });
     render(<ResourceItem uri={IMAGE_FILE} />);
 
-    expect(screen.getByAltText('picture-0.png').closest('[data-resource-controls]')).not.toBeNull();
+    expect((await screen.findByAltText('picture-0.png')).closest('[data-resource-controls]')).not.toBeNull();
   });
 
   it('reads the file by the URI Nexus keys, and shows a row without a type as the file tile', () => {
@@ -278,6 +285,7 @@ describe('ResourceItem, a pubky.app object', () => {
 
 describe('ResourceFileCard, large', () => {
   beforeEach(() => {
+    mocks.tags.mockReturnValue({ tags: [], isLoading: false, isError: false });
     mocks.userDetails = { name: 'Sandbox 01', image: null };
   });
 

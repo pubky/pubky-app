@@ -2,8 +2,8 @@
 
 import { type ReactNode, useState } from 'react';
 import { Container } from '@/atoms/Container/Container';
+import type { UseResourceModerationResult } from '@/hooks/useResourceModeration/useResourceModeration.types';
 import { prefetchXPost } from '@/hooks/useXPost/useXPost';
-import { PlayOnPill } from '@/molecules/ResourceCard/PlayOnPill';
 import { getResourceLinks } from '@/molecules/ResourceCard/ResourceCard.utils';
 import {
   getResourcePost,
@@ -13,7 +13,11 @@ import {
 } from '@/molecules/ResourceCard/ResourcePost';
 import type { TPostPreviewImage } from '@/molecules/ResourceCard/usePostPreviewImage';
 import { XPostPlayer } from '@/molecules/ResourceCard/XPostVideo';
-import { PlayOnPillPlaceholder } from '@/molecules/ResourcePlayer/ResourcePlayerControls';
+import {
+  ResourceMediaGate,
+  useResourceMediaModeration,
+} from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
+import { ModeratedPlayOnPill, PlayOnPillPlaceholder } from '@/molecules/ResourcePlayer/ResourcePlayerControls';
 import { ResourcePostPress } from '@/molecules/ResourcePlayer/ResourcePostPress';
 import type { PostActionSurface } from '@/organisms/PostActionsBar/PostActionButton';
 import { getXPostVideo } from '@/pipes/x-post/x-post';
@@ -42,6 +46,11 @@ interface UsePostPressOptions {
   canOpen?: boolean;
   /** What the pill sits on (`ResourceActions`' `surface`). */
   surface?: PostActionSurface;
+  /**
+   * The resource's moderation, which holds the pill (`ModeratedPlayOnPill`: its place while the tags are
+   * read, a pill that only reveals the media while moderated); without it, the one of the scope above.
+   */
+  moderation?: UseResourceModerationResult;
   /** The platform's own embed, loaded only by the press; `onError` when the platform cannot show it. */
   renderEmbed: (options: { onError: () => void }) => ReactNode;
 }
@@ -57,7 +66,8 @@ interface UsePostPressOptions {
  *   (`ResourcePostPress`), the post loading in its place;
  * - a post with a video, or a video, has the pill ("Play on <site>", "Show on <site>"), which loads
  *   the platform's embed inside the card and closes it again. Reaching for the pill starts reading an
- *   X post (`prefetchXPost`), so its video is known by the press.
+ *   X post (`prefetchXPost`), so its video is known by the press. The pill is held by the resource's moderation
+ *   (`ModeratedPlayOnPill`), and what it opens waits behind its blurred place (`ResourceMediaGate`).
  *
  * What a press opens is an X post's video in the app's own player, else the platform's embed
  * (`XPostPlayer` over `renderEmbed`). An embed the platform cannot show closes and leaves the card
@@ -80,10 +90,12 @@ export function usePostPress(
     onFailed,
     canOpen = true,
     surface,
+    moderation,
     renderEmbed,
   }: UsePostPressOptions,
 ) {
   const [isPressed, setIsPressed] = useState(false);
+  const scoped = useResourceMediaModeration();
   const isPost = kind === 'post';
   // An X post shows its video by its link preview's still (`hasPostVideo`).
   const hasVideo = card !== null && hasPostVideo(card, postPreview.image);
@@ -109,7 +121,8 @@ export function usePostPress(
     isPostFromCard && postPreview.pending && !blocked && !failed && !(card && hasNetworkLook(getResourcePost(card))) ? (
       <PlayOnPillPlaceholder uri={link} surface={surface} />
     ) : hasPill ? (
-      <PlayOnPill
+      <ModeratedPlayOnPill
+        moderation={moderation ?? scoped}
         uri={link}
         isOpen={isPressed}
         label={getShowPostLabel(siteName ?? getLinkServiceName(link), isPressed, kind === 'video' || hasVideo)}
@@ -130,8 +143,11 @@ export function usePostPress(
   };
   const embed = isOpen ? (
     <Container overrideDefaults className="min-w-0" data-testid="native-embed-body">
-      {/* An X post's video the app's server read plays in the app's player, else the site's post shows. */}
-      <XPostPlayer link={link} src={getXPostVideo(card)} fallback={() => renderEmbed({ onError })} />
+      {/* An X post's video the app's server read plays in the app's player, else the site's post shows;
+          a moderated one waits for a tap. */}
+      <ResourceMediaGate className="aspect-video w-full">
+        <XPostPlayer link={link} src={getXPostVideo(card)} fallback={() => renderEmbed({ onError })} />
+      </ResourceMediaGate>
     </Container>
   ) : undefined;
   const player = pressInCard ? (

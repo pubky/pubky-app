@@ -1,8 +1,17 @@
+import { db } from '@/database/franky/franky';
 import { DatabaseErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { ModerationModel } from '@/models/moderation/moderation';
-import type { ModerationModelSchema, ModerationType } from '@/models/moderation/moderation.schema';
+import {
+  coversModerationResourceScope,
+  isNarrowerModerationResourceScope,
+} from '@/models/moderation/moderation.helpers';
+import {
+  type ModerationModelSchema,
+  type ModerationResourceScope,
+  ModerationType,
+} from '@/models/moderation/moderation.schema';
 
 export class LocalModerationService {
   private constructor() {}
@@ -21,6 +30,81 @@ export class LocalModerationService {
       throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to unblur item', {
         service: ErrorService.Local,
         operation: 'setUnBlur',
+        context: { id },
+        cause: error,
+      });
+    }
+  }
+
+  /**
+   * Keeps a resource's record in step with its tags as one read (`scope`) just gave them. With the
+   * moderator's tag on it: a record is written (blurred) when none exists, so a reveal the viewer made
+   * earlier (`is_blurred: false`) stays, and the record keeps the narrowest read that found the tag.
+   * Without it: the record is removed only when this read covers the one that found the tag
+   * (`coversModerationResourceScope`); a narrower read (a text link's own, next to its card's with the
+   * card's other links) proves nothing and removes nothing, so two cards of one resource never write and
+   * remove the same record in turn. A record of another type under the same id is never touched.
+   */
+  static async syncResource(id: string, isModerated: boolean, scope: ModerationResourceScope): Promise<void> {
+    try {
+      // Read and write in one transaction, so two cards of the same resource never both write.
+      await db.transaction('rw', [ModerationModel.table], async () => {
+        const record = await ModerationModel.findById(id);
+        if (record && record.type !== ModerationType.RESOURCE) return;
+        if (isModerated) {
+          if (!record) {
+            await ModerationModel.create({
+              id,
+              type: ModerationType.RESOURCE,
+              is_blurred: true,
+              created_at: Date.now(),
+              scope,
+            });
+          } else if (!record.scope || isNarrowerModerationResourceScope(scope, record.scope)) {
+            await ModerationModel.update(id, { scope });
+          }
+        } else if (record && coversModerationResourceScope(scope, record.scope)) {
+          await ModerationModel.deleteById(id);
+        }
+      });
+    } catch (error) {
+      throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to sync resource moderation', {
+        service: ErrorService.Local,
+        operation: 'syncResource',
+        context: { id, isModerated },
+        cause: error,
+      });
+    }
+  }
+
+  /**
+   * The viewer's reveal of a resource: its record keeps `is_blurred: false`, written when there is none
+   * yet (a tap before the tags' answer was stored), so the next sync keeps it revealed. A record of
+   * another type under the same id is only un-blurred. The reveal is the resource's: the same is kept
+   * under `own`, the resource's own link where the card reads another, so the resource page, which reads
+   * that link, is revealed too. No other link is written: a link a card only reads along keeps its own.
+   */
+  static async revealResource(id: string, own?: string | null): Promise<void> {
+    try {
+      await db.transaction('rw', [ModerationModel.table], async () => {
+        for (const link of new Set(own ? [id, own] : [id])) {
+          const record = await ModerationModel.findById(link);
+          if (record) {
+            await ModerationModel.update(link, { is_blurred: false });
+          } else {
+            await ModerationModel.create({
+              id: link,
+              type: ModerationType.RESOURCE,
+              is_blurred: false,
+              created_at: Date.now(),
+            });
+          }
+        }
+      });
+    } catch (error) {
+      throw Err.database(DatabaseErrorCode.WRITE_FAILED, 'Failed to reveal resource', {
+        service: ErrorService.Local,
+        operation: 'revealResource',
         context: { id },
         cause: error,
       });

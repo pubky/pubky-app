@@ -1,0 +1,189 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { detectModerationFromTags } from '@/application/moderation/moderation.utils';
+import { getModeratedTags, getModerationId } from '@/config/moderation';
+import { ModerationController } from '@/controllers/moderation/moderation';
+import {
+  coversModerationResourceScope,
+  isNarrowerModerationResourceScope,
+  toModerationResourceScope,
+} from '@/models/moderation/moderation.helpers';
+import type { ModerationResourceScope } from '@/models/moderation/moderation.schema';
+import { useSettingsStore } from '@/stores/settings/settings.store';
+import type {
+  TResourceModerationRead,
+  TResourceModerationStatus,
+  TResourceModerationTags,
+  UseResourceModerationResult,
+} from './useResourceModeration.types';
+
+/** The read's scope back from the one value effects follow (`scopeKey`). */
+const parseScope = (key: string): ModerationResourceScope => JSON.parse(key) as ModerationResourceScope;
+
+/** A moderation id and moderated labels are configured: without them no resource is moderated, nor its tags read for it. */
+export function isResourceModerationConfigured(): boolean {
+  return Boolean(getModerationId()) && getModeratedTags().length > 0;
+}
+
+/**
+ * Whether an external resource or a pubky.app file is moderated, as a post is: its Nexus resource tags
+ * (the rows its footer shows, `useResourceTags`, on the same link and spellings, so no read of its own)
+ * carry a moderated label (`getModeratedTags`) set by the moderation id (`detectModerationFromTags`).
+ *
+ * The answer is kept as the post's is, a moderation record (`ModerationType.RESOURCE`) keyed by `uri`:
+ * written (blurred) once the tags carry the label and none exists, so an earlier reveal stays revealed;
+ * removed once they no longer do. Only a record that disagrees with the tags is written, so a card whose
+ * record already says what its tags say opens no write. A full answer (`isAtReadLimit`) without the label
+ * removes nothing: the label may be past the labels Nexus returned. The record is followed reactively, so
+ * a reveal on one card shows on every card of the resource; a reveal writes the record itself
+ * (`revealResource`), so a tap before its first write stays revealed.
+ *
+ * A reveal is the resource's, not one link's: it is written under `uri` and the resource's own link
+ * (`own`, the link its page reads) and read from both, so a card on the link as a post wrote it and the
+ * resource page show the same. A reveal found on `own` is kept on `uri` too, for the cards that read
+ * `uri` alone. No other link read along carries a reveal: two links that only share a spelling keep
+ * their own. The reveal under `own` is removed with the record, where the read that removes it covers it.
+ *
+ * Cards of one resource read its tags on different links: a card with the card's other links, a link in
+ * a post's text on the written link alone, the resource page by link on any Nexus. The record keeps the
+ * narrowest read that found the label (`scope`), and only a read that covers it says the label is gone
+ * (`coversModerationResourceScope`): a narrower read without the label keeps the record, shows what it
+ * says, and removes nothing, so two cards never write and remove the record in turn. A read asks for the
+ * removal once while it stays without the label, so reads that disagree for a while settle too.
+ *
+ * `pending` while the tags are not read yet and no record says more, so a card asks for none of its
+ * media before it knows; with no moderation id or no moderated labels configured, or the viewer's
+ * "blur censored" off (`shouldBlur`), it is `clear` at once. A failed tag read is `clear` unless a
+ * record says otherwise. `pending` too while the record, or the reveal under `own`, is not read yet,
+ * whatever the tags say: `blurred` is a settled answer, so a resource the viewer revealed is never
+ * `blurred` for a moment when a card of it mounts (what is loaded for it is unloaded on `blurred`).
+ *
+ * A settled `clear` stays while the same link's tags or stored answers are read again (the card's
+ * spellings or own link arrived, the viewer signed in or out): what a clear link loaded is never held
+ * again for a re-read, and only a read that finds the label, or a record of it, moves it to `blurred`.
+ * The kept answer is the link's: media of it that first shows during the re-read (a card that arrives
+ * after the link's own card showed) shows under it too, until the read settles, and is blurred then if
+ * the label is found. Another `uri` starts again, `pending`; so does a `blurred` link whose own link
+ * arrives (the reveal there is read first).
+ *
+ * @param uri - The URI the tags are read on (`getResourceTarget`'s `uri`; a file's URI as tagged); `null` is `clear`
+ * @param tags - Its tags (`useResourceTags`); `isLoading` while they are read
+ * @param read - What that read covers besides `uri`: the spellings read along, and `spellingsByUri`;
+ *   and the resource's own link (`own`)
+ */
+export function useResourceModeration(
+  uri: string | null,
+  tags: TResourceModerationTags,
+  { spellings, spellingsByUri = false, own = null }: TResourceModerationRead = {},
+): UseResourceModerationResult {
+  const blurCensored = useSettingsStore((state) => state.privacy.blurCensored);
+  const isOn = Boolean(uri) && isResourceModerationConfigured();
+  // What this read covers; as one value too, so effects follow its content, not the spellings array's identity.
+  const scope = uri ? toModerationResourceScope(uri, spellings, spellingsByUri) : null;
+  const scopeKey = JSON.stringify(scope);
+  // The resource's own link, where this card reads its tags on another: a reveal is shared through it.
+  const ownLink = own && own !== uri ? own : null;
+  // A tap shows the media at once, before the record's write is read back.
+  const [revealedUri, setRevealedUri] = useState<string | null>(null);
+  const isRead = !tags.isLoading && !tags.isError;
+  const detected = isOn && isRead ? detectModerationFromTags(tags.tags) : null;
+  // Read without the label: proof it is gone, unless the answer was cut at Nexus' limit.
+  const isCleared = detected === false && !tags.isAtReadLimit;
+
+  // The stored record, tagged with its `uri`, and whether the resource was revealed on its own link
+  // (tagged with it): Dexie keeps the last answer while the next one is read.
+  const stored = useLiveQuery(async () => {
+    if (!isOn || !uri) return { uri, own: ownLink, record: null, isRevealedOnOwn: false };
+    try {
+      // Both reads are issued at once, in the live query's own turn: a read issued after another has come
+      // back may not be observed (docs/local-first.md, "a dependent read"), and the reveal would not follow.
+      const [record, onOwn] = await Promise.all([
+        ModerationController.getResourceRecord(uri),
+        ownLink ? ModerationController.getResourceRecord(ownLink) : null,
+      ]);
+      return { uri, own: ownLink, record, isRevealedOnOwn: onOwn?.is_blurred === false };
+    } catch {
+      // Reported by the service (`Err.*`): read as no record.
+      return { uri, own: ownLink, record: null, isRevealedOnOwn: false };
+    }
+  }, [isOn, uri, ownLink]);
+  // `undefined` until the record of this `uri` was read.
+  const record = stored?.uri === uri ? stored.record : undefined;
+  const isRevealedOnOwn = stored?.uri === uri && stored.own === ownLink && stored.isRevealedOnOwn;
+  // The record and the reveal under the own link are both read: only then is a blur known.
+  const isStored = stored?.uri === uri && stored.own === ownLink;
+  // This read covers the one that found the label: without the label here, it is gone.
+  const isCovered = Boolean(record && scope && coversModerationResourceScope(scope, record.scope));
+
+  // The record follows the tags as last read, written only where the two disagree. With the label: written
+  // when there is none, or to keep the narrowest read that found it (a failed write was reported and is
+  // tried on the next read).
+  const needsRecord =
+    detected === true &&
+    record !== undefined &&
+    scope !== null &&
+    (record === null || !record.scope || isNarrowerModerationResourceScope(scope, record.scope));
+  useEffect(() => {
+    if (!uri || !needsRecord) return;
+    ModerationController.syncResource(uri, true, parseScope(scopeKey)).catch(() => {});
+  }, [uri, needsRecord, scopeKey]);
+  // Without the label, on a read that covers the record's: removed, asked once while this read stays
+  // without it. A card whose older answer still has the label may write it again; this read then leaves it.
+  // The reveal kept under the resource's own link goes with it, so a label set again later blurs again;
+  // a record a wider read wrote there (the page's, by link) is that read's to remove.
+  const needsRemoval = isCleared && isCovered;
+  const removedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isCleared) removedFor.current = null;
+    if (!uri || !needsRemoval || removedFor.current === scopeKey) return;
+    removedFor.current = scopeKey;
+    ModerationController.syncResource(uri, false, parseScope(scopeKey)).catch(() => {});
+    if (ownLink) ModerationController.syncResource(ownLink, false, parseScope(scopeKey)).catch(() => {});
+  }, [uri, ownLink, isCleared, needsRemoval, scopeKey]);
+
+  // A reveal made on the resource's own link is kept on this one too: a card that reads this link
+  // alone (a link in a post's text) follows it.
+  const needsReveal = isRevealedOnOwn && record?.is_blurred === true;
+  useEffect(() => {
+    if (uri && needsReveal) ModerationController.revealResource(uri).catch(() => {});
+  }, [uri, needsReveal]);
+  // And the other way: a reveal made on this link before the resource's own link was known (its card
+  // not read yet) is kept on the own link too, so the resource's page follows it.
+  const needsOwnReveal =
+    ownLink !== null && stored?.own === ownLink && !isRevealedOnOwn && record?.is_blurred === false;
+  useEffect(() => {
+    if (ownLink && needsOwnReveal) ModerationController.revealResource(ownLink).catch(() => {});
+  }, [ownLink, needsOwnReveal]);
+
+  const reveal = () => {
+    if (!uri) return;
+    setRevealedUri(uri);
+    ModerationController.revealResource(uri, ownLink).catch(() => {});
+  };
+
+  // What the tags and the stored answers say now; `pending` while either is being read.
+  const found = ((): TResourceModerationStatus => {
+    if (!isOn || revealedUri === uri || isRevealedOnOwn) return 'clear';
+    // Blurred once the stored answers are read: until then a reveal may still be found.
+    const blurred = isStored ? 'blurred' : 'pending';
+    if (detected) return record && !record.is_blurred ? 'clear' : blurred;
+    // Read without the label on at least the links it was found on: gone, whatever the record still says.
+    if (isCleared && isCovered) return 'clear';
+    // The tags are not read (yet, or the read failed), cut without the label, or read on fewer links than
+    // the label was found on: the record says what is known.
+    if (record) return record.is_blurred ? blurred : 'clear';
+    if (record === undefined) return 'pending';
+    return isRead || tags.isError ? 'clear' : 'pending';
+  })();
+  // A link found clear stays clear while its tags or its stored answers are read again (the card's other
+  // links arrived, the viewer signed in or out), so what it loaded is not taken away and put back: only a
+  // read that finds the label, or a record of it, blurs it. Another link starts again, pending.
+  const [clearUri, setClearUri] = useState<string | null>(null);
+  const known = found === 'pending' && clearUri === uri ? 'clear' : found;
+  const nextClearUri = isOn && known === 'clear' ? uri : null;
+  if (clearUri !== nextClearUri) setClearUri(nextClearUri);
+
+  return { status: blurCensored ? known : 'clear', reveal };
+}

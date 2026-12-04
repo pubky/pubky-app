@@ -58,6 +58,8 @@ export function ResourceEpisodeRow({ episode, audioUrl, show, featured = false, 
     <ResourceAudioPlayer
       src={audioUrl}
       resource={episode.uri || audioUrl}
+      // The moderation around a row is its show's, not the episode's own.
+      moderatedBy={show.uri}
       title={episode.name?.trim() || 'Episode'}
       date={formatFactDate(episode.published)}
       length={formatDuration(episode.stream?.duration_s)}

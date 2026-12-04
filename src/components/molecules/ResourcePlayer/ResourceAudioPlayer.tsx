@@ -1,10 +1,12 @@
 'use client';
 
-import { useId, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { Container } from '@/atoms/Container/Container';
 import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
+import { RESOURCE_REVEAL_LABEL } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
+import { useResourceMediaModeration } from '@/molecules/ResourceMediaBlurred/ResourceModerationContext';
 import type { PostActionSurface } from '@/organisms/PostActionsBar/PostActionButton';
-import { usePlayerHost, usePlaysElsewhere } from './PlayerHost';
+import { useCloseElsewhere, usePlayerHost, usePlaysElsewhere } from './PlayerHost';
 import { getAudioPlayer } from './resourcePlayer.utils';
 import { PlayerDock, PlayStandIn } from './ResourcePlayerControls';
 import { ResourcePlayerFrame } from './ResourcePlayerFrame';
@@ -15,6 +17,12 @@ interface ResourceAudioPlayerProps {
   src: string;
   /** What plays, by its link (the episode's): a card of the same on the next page shows the same player. */
   resource: string;
+  /**
+   * The resource whose moderation is around the row (`useResourceMediaModeration`) when it is not `resource`:
+   * the show's, for an episode's row in its card or on its page. Blurred, such a row unloads only what that
+   * moderation let play, never the episode playing from its own card; the episode's own blurred card unloads both.
+   */
+  moderatedBy?: string;
   /** Its name, the row's title. */
   title: string;
   /** The row's title is for screen readers only: a card whose own heading names it (an episode's card). */
@@ -46,11 +54,13 @@ interface ResourceAudioPlayerProps {
  * written, `useIsPostPreviewNavigable`: there it plays in its row only, as a card's player does), so it plays on across
  * pages, docks while it plays and its card is away, and one media plays at a time. Paused in the
  * card it stays there, and Close in the dock unloads it. A card of the same on the next page shows
- * the playing one (`usePlaysElsewhere`).
+ * the playing one (`usePlaysElsewhere`). A moderated resource's Play reveals it first; nothing streams
+ * before (`useResourceMediaModeration`).
  */
 export function ResourceAudioPlayer({
   src,
   resource,
+  moderatedBy = resource,
   title,
   hideTitle = false,
   date,
@@ -72,9 +82,25 @@ export function ResourceAudioPlayer({
   const preview = !useIsPostPreviewNavigable();
   const hosted = usePlayerHost() !== null && !preview;
   const player = useResourcePlayer(owner, [target], { hosted });
-  const isOpen = player.current !== null;
-  const playsElsewhere = usePlaysElsewhere(`${resource}|${target.provider}`, owner) && hosted;
-  const shown = playsElsewhere || isOpen;
+  // A moderated resource's audio (`useResourceMediaModeration`) streams nothing before the reveal, so no
+  // player (nor its cover in the dock) loads: its Play reveals it, and plays once it is shown. While the
+  // resource's tags are read Play does nothing, and says so (`playDisabled`).
+  const { status, reveal } = useResourceMediaModeration();
+  // Blurred while its audio was loaded (the moderator's tag was not known at the press): the audio is
+  // unloaded and the row comes back. Tags that are only read again (pending) unload nothing.
+  const isLetGo = status === 'blurred' && player.current !== null;
+  useEffect(() => {
+    if (isLetGo) player.close();
+  }, [isLetGo, player]);
+  const isOpen = player.current !== null && !isLetGo;
+  // Played from another card: blurred here, this row takes no frame of it, and it is unloaded too rather than
+  // left in the dock, where the same moderation let it play (`moderatedBy`: another card of the show) or this
+  // one is its own (the episode's card, whoever started it). A show's row leaves the episode's own card's alone.
+  const match = `${resource}|${target.provider}`;
+  const playsElsewhere = usePlaysElsewhere(match, owner) && hosted;
+  const isHeld = playsElsewhere && status === 'blurred';
+  useCloseElsewhere(match, isHeld, moderatedBy);
+  const shown = (playsElsewhere && !isHeld) || isOpen;
 
   return (
     <Container overrideDefaults data-testid={dataTestId} className="flex min-w-0 flex-col gap-2">
@@ -84,7 +110,7 @@ export function ResourceAudioPlayer({
           title={title}
           onClose={player.close}
           dockable={isOpen && !player.paused && !preview}
-          pagePlayer={hosted ? { owner, resource } : undefined}
+          pagePlayer={hosted ? { owner, resource, moderatedBy } : undefined}
         >
           {/* Played from another card: the host lays that player over this one's place. */}
           {isOpen && (
@@ -105,11 +131,15 @@ export function ResourceAudioPlayer({
         </PlayerDock>
       ) : (
         <PlayStandIn
-          label={`Play ${title}`}
+          label={status === 'blurred' ? RESOURCE_REVEAL_LABEL : `Play ${title}`}
+          playDisabled={status === 'pending'}
+          revealsMedia={status === 'blurred'}
           title={title}
           hideTitle={hideTitle}
           detail={[date, length].filter(Boolean).join(' · ')}
           onPlay={() => {
+            if (status === 'blurred') reveal();
+            if (status !== 'clear') return;
             pressed.current = true;
             player.play(target);
           }}

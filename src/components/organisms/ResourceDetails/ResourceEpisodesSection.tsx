@@ -54,6 +54,11 @@ export function getOlderEpisodesLink(
   return links.find((link) => OLDER_EPISODES_HOSTS.includes(getLinkHost(link.url) ?? '')) ?? links[0] ?? null;
 }
 
+/** A podcast show by its type; a card read before Pinakes typed it, by its latest episodes. */
+export function isPodcastShow(card: Pick<TPinakesResourceDetail, 'type' | 'type_path' | 'episodes'>): boolean {
+  return (card.type || card.type_path?.at(-1)) === 'PodcastSeries' || Boolean(card.episodes?.length);
+}
+
 /**
  * A podcast show's page: "Episodes", the episodes Pinakes keeps from the show's feed, newest first,
  * the next page read as the list scrolls to its end (`useShowEpisodes`, as the app's feeds do), and
@@ -64,11 +69,11 @@ export function getOlderEpisodesLink(
  * Try again. When the show's feed lists older episodes than Pinakes keeps (`truncated`), the list ends
  * with a row opening the show on its own service for them (`getOlderEpisodesLink`). Nothing for a card
  * that is no show. The section carries the page's `#episodes` anchor (a show card's "All episodes")
- * and is scrolled to once its first episodes show.
+ * and is scrolled to once its first episodes show. Its rows follow the moderation around the section (the
+ * show's, `ResourcePage`), as the show card's latest episodes do: a moderated show's rows only reveal.
  */
 export function ResourceEpisodesSection({ card }: { card: TPinakesResourceDetail | null | undefined }) {
-  // A podcast show by its type; a card read before Pinakes typed it, by its latest episodes
-  const isShow = (card?.type || card?.type_path?.at(-1)) === 'PodcastSeries' || Boolean(card?.episodes?.length);
+  const isShow = card ? isPodcastShow(card) : false;
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
   useEffect(() => {
