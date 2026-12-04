@@ -7,6 +7,7 @@ import { isResolvableLink } from '@/pipes/resource/resource.search';
 import { pinakesCardStaleTime, pinakesQueryClient } from './pinakes.query-client';
 import type {
   TPinakesCard,
+  TPinakesEpisodePage,
   TPinakesGroupDetail,
   TPinakesResourceDetail,
   TPinakesSearchResponse,
@@ -27,7 +28,7 @@ const ACCEPTED = 202;
 const QUIET_RESOLVE_STATUSES: ReadonlySet<number> = new Set([400, 404, 405, 429, 503]);
 
 /**
- * What the image route's reads (`readCardForImage`, `readGroupForImage`)
+ * What the image route's reads (`readCardForImage`, `readGroupForImage`, `readEpisodesForImage`)
  * answer when Pinakes says it is busy (429) or fails (5xx): an expected answer for a server reading on
  * behalf of many viewers, so it is no error and nothing is reported. `retryAfterMs`: its `Retry-After`.
  */
@@ -94,6 +95,41 @@ export class PinakesService {
       url: `${base}${RESOURCES_PATH}/${encodeURIComponent(id)}`,
       endpoint: `${base}${RESOURCES_PATH}/{id}`,
       operation: 'fetchCardById',
+    });
+  }
+
+  /**
+   * One page of a podcast show's episodes (`GET /v1/resources/{id}/episodes`), newest first: the
+   * episodes Pinakes keeps from the show's feed, or those whose title matches `q`.
+   *
+   * @param id - Pinakes resource ID of the show (`card.id`)
+   * @param options.limit - Episodes to ask for (1-20)
+   * @param options.offset - Where the page starts: the page before's `next_offset`; the first page without
+   * @param options.q - Words the episode titles are searched for (case-insensitive); none lists all
+   * @returns The page, or `null` when Pinakes does not know the resource (404) or is not configured
+   * @throws AppError when Pinakes fails or refuses the page
+   */
+  static async fetchEpisodes(
+    id: string,
+    { limit, offset, q }: { limit: number; offset?: number | null; q?: string | null },
+  ): Promise<TPinakesEpisodePage | null> {
+    const base = getPinakesBaseUrl();
+    if (!base) return null;
+
+    const endpoint = `${base}${RESOURCES_PATH}/${encodeURIComponent(id)}/episodes`;
+    const query = new URLSearchParams({
+      limit: String(limit),
+      ...(q ? { q } : {}),
+      ...(offset ? { offset: String(offset) } : {}),
+    }).toString();
+    return pinakesQueryClient.fetchQuery({
+      queryKey: ['pinakes', 'episodes', id, query],
+      queryFn: () =>
+        fetchPinakesOrNull<TPinakesEpisodePage>({
+          url: `${endpoint}?${query}`,
+          endpoint: `${base}${RESOURCES_PATH}/{id}/episodes`,
+          operation: 'fetchEpisodes',
+        }),
     });
   }
 
@@ -248,6 +284,24 @@ export class PinakesService {
   }
 
   /**
+   * A show's episodes whose title matches `q` for the server's image route
+   * (`GET /v1/resources/{id}/episodes`, the page a show's episode list reads), as `readCardForImage`.
+   *
+   * @returns The page, `null` when Pinakes does not know the show or is not configured, or `TPinakesBusy`
+   * @throws AppError when Pinakes fails otherwise
+   */
+  static async readEpisodesForImage(id: string, q: string): Promise<TPinakesEpisodePage | null | TPinakesBusy> {
+    const base = getPinakesBaseUrl();
+    if (!base) return null;
+    const endpoint = `${base}${RESOURCES_PATH}/${encodeURIComponent(id)}/episodes`;
+    return fetchPinakesQuietly<TPinakesEpisodePage>({
+      url: `${endpoint}?${new URLSearchParams({ limit: String(EPISODES_FOR_IMAGE_LIMIT), q })}`,
+      endpoint: `${base}${RESOURCES_PATH}/{id}/episodes`,
+      operation: 'readEpisodesForImage',
+    });
+  }
+
+  /**
    * A group another reader already read (`fetchGroup`, the resource page), without asking Pinakes:
    * `undefined` when it was not read, `null` when Pinakes answered that it no longer exists.
    */
@@ -271,6 +325,9 @@ function groupKey(id: string): readonly unknown[] {
 function byUriKey(uri: string): readonly unknown[] {
   return ['pinakes', 'by-uri', uri];
 }
+
+/** Episodes one image route read asks for: the most Pinakes' episodes route gives at once. */
+const EPISODES_FOR_IMAGE_LIMIT = 20;
 
 /**
  * `fetchPinakesOrNull` for the server's image route, whose reads a caller chooses: a 429 or a server

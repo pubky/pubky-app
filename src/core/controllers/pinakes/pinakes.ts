@@ -1,6 +1,11 @@
 import { PinakesApplication } from '@/application/pinakes/pinakes';
 import type { TPinakesBusy } from '@/services/pinakes/pinakes';
-import type { TPinakesCard, TPinakesGroupDetail, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import type {
+  TPinakesCard,
+  TPinakesEpisodePage,
+  TPinakesGroupDetail,
+  TPinakesResourceDetail,
+} from '@/services/pinakes/pinakes.types';
 
 /**
  * Entry point for external resource cards (Pinakes). Every method is network only (`fetch*`);
@@ -28,9 +33,34 @@ export class PinakesController {
    * budget is used up for now or it fails (429, 5xx, no answer), or `null` when Pinakes refused the link.
    *
    * @param params.uri - The link as written in the post
+   * @param params.poll - Read a `pending` answer again by its ID until it settles (default); off for a
+   *   link read on view, whose card read is re-read while on screen
    */
-  static resolveCard({ uri }: { uri: string }): Promise<TPinakesResourceDetail | TPinakesBusy | null> {
-    return PinakesApplication.resolveCard(uri);
+  static resolveCard({
+    uri,
+    poll,
+  }: {
+    uri: string;
+    poll?: boolean;
+  }): Promise<TPinakesResourceDetail | TPinakesBusy | null> {
+    return PinakesApplication.resolveCard(uri, { poll });
+  }
+
+  /**
+   * Has Pinakes read a link it does not know as its box comes near the screen (`POST /v1/resolve`
+   * from the viewer's browser, never polled): once per link per page load, two links at once at most,
+   * none while Pinakes is busy (`PinakesApplication.subscribeResolveOnView`).
+   *
+   * @param params.uri - The link as written in the post
+   * @param params.joined - A resolve of the link already in flight (the composer's), waited for instead
+   * @param listener - Told the card Pinakes read, or `null`
+   * @returns Unsubscribes: nothing more is told, and an ask still waiting its turn is not sent
+   */
+  static subscribeResolveOnView(
+    { uri, joined }: { uri: string; joined?: Promise<TPinakesResourceDetail | null> },
+    listener: (card: TPinakesResourceDetail | null) => void,
+  ): () => void {
+    return PinakesApplication.subscribeResolveOnView(uri, listener, { joined });
   }
 
   /**
@@ -43,6 +73,30 @@ export class PinakesController {
    */
   static fetchRelated({ id, limit }: { id: string; limit: number }): Promise<TPinakesCard[]> {
     return PinakesApplication.fetchRelated(id, limit);
+  }
+
+  /**
+   * One page of a podcast show's episodes, newest first, or those whose title matches `q`.
+   *
+   * @param params.id - Pinakes resource ID of the show (`card.id`)
+   * @param params.limit - Episodes to ask for (1-20)
+   * @param params.offset - Where the page starts: the page before's `next_offset`
+   * @param params.q - Words to search the episode titles for
+   * @returns The page; empty, with no `next_offset`, when Pinakes does not know the show
+   * @throws AppError when Pinakes fails or refuses the page
+   */
+  static fetchEpisodes({
+    id,
+    limit,
+    offset,
+    q,
+  }: {
+    id: string;
+    limit: number;
+    offset?: number | null;
+    q?: string | null;
+  }): Promise<TPinakesEpisodePage> {
+    return PinakesApplication.fetchEpisodes(id, { limit, offset, q });
   }
 
   /**

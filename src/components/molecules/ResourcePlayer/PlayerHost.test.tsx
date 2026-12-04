@@ -1,0 +1,946 @@
+import { StrictMode, useInsertionEffect } from 'react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PostPreviewNavigableProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
+import { getPlayableEpisodes } from '@/molecules/ResourceCard/ResourceCard.utils';
+import { ResourceEpisodes } from '@/molecules/ResourceCard/ResourceEpisodes';
+import musicFixture from '@/services/pinakes/fixtures/by-uri.music-recording.json';
+import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import { useAuthStore } from '@/stores/auth/auth.store';
+import { useSettingsStore } from '@/stores/settings/settings.store';
+import { defaultMediaPreferences, type MediaPreferences } from '@/stores/settings/settings.types';
+import { asOpaque } from '@/test-utils/type-assertions';
+import { PlayerFrom, PlayerHost } from './PlayerHost';
+import { useCardPlayer } from './useCardPlayer';
+
+beforeEach(() => useSettingsStore.setState({ media: defaultMediaPreferences }));
+
+const push = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+
+const SONG: TPinakesResourceDetail = { ...musicFixture, also_on: [] };
+const OTHER_SONG: TPinakesResourceDetail = {
+  ...SONG,
+  id: 'another-song',
+  name: 'Instant Crush',
+  uri: 'https://open.spotify.com/track/69kOkLUCkxIZYexIgSG8rq',
+};
+
+function Song({
+  card = SONG,
+  href = card.uri,
+  testId,
+  preview,
+}: {
+  card?: TPinakesResourceDetail;
+  href?: string;
+  testId: string;
+  preview?: boolean;
+}) {
+  const { embed } = useCardPlayer(card, href, undefined, { preview });
+  return <section data-testid={testId}>{embed}</section>;
+}
+
+/**
+ * A page: cards inside `[data-hidden]` are laid out nowhere (a feed behind an open post), cards
+ * inside `[data-offscreen]` far below the viewport; any other at the top of the screen.
+ */
+function layOut() {
+  vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) {
+    return asOpaque<DOMRectList>(this.closest('[data-hidden]') ? [] : [{}]);
+  });
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const top = this.matches('[data-testid="player-host"]') ? 0 : this.closest('[data-offscreen]') ? 5000 : 100;
+    const height = this.matches('[data-testid="player-host"]') ? 0 : 80;
+    return { top, bottom: top + height, left: 0, right: 400, width: 400, height, x: 0, y: top } as DOMRect;
+  });
+}
+
+const frames = () => screen.queryAllByTestId('resource-player-frame');
+/**
+ * The viewer's press on the player the app draws in the card `testId` (else the page's first): that
+ * service's player loads in its place, started, as the page's player. The frames on the page after it.
+ */
+const load = (testId?: string) => {
+  const scope = testId ? within(screen.getByTestId(testId)) : screen;
+  fireEvent.click(scope.getAllByTestId('player-facade')[0]);
+  return frames();
+};
+const slotOf = (testId: string) => within(screen.getByTestId(testId)).getByTestId('player-dock-slot');
+const dock = () => screen.queryByRole('complementary', { name: `Player dock: ${SONG.name}` });
+
+/** A press inside a player's frame: the pointer is over it, then the frame takes the focus. */
+const press = (frame: HTMLElement) =>
+  act(() => {
+    fireEvent.mouseOver(frame);
+    frame.focus();
+    window.dispatchEvent(new Event('blur'));
+    vi.advanceTimersByTime(1);
+  });
+
+/** Spotify's own word from inside its frame (`playback_update`): it plays or was paused. */
+const tell = (frame: HTMLElement, payload: { isPaused: boolean }) =>
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: 'https://open.spotify.com',
+        source: (frame as HTMLIFrameElement).contentWindow,
+        data: { type: 'playback_update', payload },
+      }),
+    );
+  });
+
+/** A scroll: the host places its frames again at the next frame. */
+const scroll = () =>
+  act(() => {
+    window.dispatchEvent(new Event('scroll'));
+    vi.advanceTimersByTime(20);
+  });
+
+describe('PlayerHost', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    layOut();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    push.mockReset();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('lays each card’s player over the card, in the host, not in the card', () => {
+    render(
+      <PlayerHost>
+        <Song testId="feed" />
+      </PlayerHost>,
+    );
+
+    const [frame] = load();
+    expect(screen.getByTestId('feed')).not.toContainElement(frame);
+    expect(screen.getByTestId('player-host')).toContainElement(frame);
+    const box = frame.closest<HTMLElement>('[data-testid="hosted-player"]')!;
+    expect(box).toHaveStyle({ top: '100px', left: '0px', width: '400px' });
+    // Assistive technology reads it in the card.
+    expect(slotOf('feed')).toHaveAttribute('aria-owns', box.id);
+  });
+
+  it('takes the keyboard from the card into its player laid over it, which sits at the end of the page', () => {
+    render(
+      <PlayerHost>
+        <Song testId="feed" />
+      </PlayerHost>,
+    );
+
+    const [frame] = load();
+    const into = within(slotOf('feed')).getByRole('button', { name: /^Go to the player: / });
+    // Reached by Tab or Shift+Tab, it keeps the focus: nothing moves on focus alone.
+    act(() => into.focus());
+    expect(document.activeElement).toBe(into);
+
+    // Pressed (Enter or Space press it as a click): into the player.
+    fireEvent.click(into);
+    expect(document.activeElement).toBe(frame);
+  });
+
+  it('keeps the same playing frame across pages: the dock with no card, then the next card of the same link', () => {
+    const { rerender } = render(
+      <PlayerHost>
+        <Song key="feed" testId="feed" />
+      </PlayerHost>,
+    );
+    const [frame] = load();
+    press(frame);
+    expect(frame.closest('[data-keep-playing]')).not.toBeNull();
+    expect(dock()).toBeNull();
+
+    // Another page: the card is gone, its frame plays on in the dock.
+    rerender(
+      <PlayerHost>
+        <p key="profile">Profile</p>
+      </PlayerHost>,
+    );
+    expect(dock()).toContainElement(frame);
+    expect(frames()).toEqual([frame]);
+
+    // The feed again: its new card of the same link takes the playing frame instead of loading its own.
+    rerender(
+      <PlayerHost>
+        <Song key="feed-again" testId="feed-again" />
+      </PlayerHost>,
+    );
+    expect(dock()).toBeNull();
+    expect(frames()).toEqual([frame]);
+    expect(frame.closest('[data-keep-playing]')).not.toBeNull();
+    expect(slotOf('feed-again')).toHaveAttribute('aria-owns', frame.closest('[data-testid="hosted-player"]')!.id);
+  });
+
+  it('shows a player that docked before its frame had loaded once that frame loads, its card gone', () => {
+    const { rerender } = render(
+      <PlayerHost>
+        <Song key="feed" testId="feed" />
+      </PlayerHost>,
+    );
+    const [frame] = load();
+    const region = frame.closest('[data-player-region]')!;
+    expect(region).toHaveAttribute('data-load', 'loading');
+
+    // Another page before the service has answered: the frame loads on in the dock, its card gone.
+    rerender(
+      <PlayerHost>
+        <p key="hot">Hot</p>
+      </PlayerHost>,
+    );
+    expect(dock()).toContainElement(frame);
+    expect(region).toHaveAttribute('data-load', 'loading');
+    expect(within(dock()!).getByTestId('resource-player-placeholder')).toBeInTheDocument();
+
+    // The frame's own load shows it: no card is left to hear it.
+    act(() => frame.dispatchEvent(new Event('load')));
+    expect(frames()).toEqual([frame]);
+    expect(region).toHaveAttribute('data-load', 'ready');
+    expect(region).toHaveAttribute('aria-busy', 'false');
+    expect(frame).toHaveClass('opacity-100');
+    expect(screen.queryByTestId('resource-player-placeholder')).toBeNull();
+  });
+
+  it('lays the playing frame over the next card of the same link, never a second one', () => {
+    const { rerender } = render(
+      <PlayerHost>
+        <Song key="feed" testId="feed" />
+      </PlayerHost>,
+    );
+    // Drawn by the app until a press: nothing loaded.
+    expect(frames()).toEqual([]);
+    fireEvent.click(within(screen.getByTestId('feed')).getByTestId('player-facade'));
+    const [frame] = frames();
+    expect(frame.getAttribute('src')).toContain('open.spotify.com/embed/');
+
+    // Its post opened: the new card of the same link shows the playing frame, not its drawing nor a frame of its own.
+    rerender(
+      <PlayerHost>
+        <Song key="post" testId="post" />
+      </PlayerHost>,
+    );
+    expect(within(screen.getByTestId('post')).queryByTestId('player-facade')).not.toBeInTheDocument();
+    expect(frames()).toEqual([frame]);
+    expect(slotOf('post')).toHaveAttribute('aria-owns', frame.closest('[data-testid="hosted-player"]')!.id);
+
+    // Another page, the frame in the dock, closed there: a card of the link shows its drawing again, nothing loaded.
+    rerender(
+      <PlayerHost>
+        <p key="profile">Profile</p>
+      </PlayerHost>,
+    );
+    expect(dock()).toContainElement(frame);
+    fireEvent.click(screen.getByTestId('player-dock-close'));
+    rerender(
+      <PlayerHost>
+        <Song key="feed-again" testId="feed-again" />
+      </PlayerHost>,
+    );
+    expect(frames()).toEqual([]);
+    expect(within(screen.getByTestId('feed-again')).getByTestId('player-facade')).toBeInTheDocument();
+  });
+
+  it('lays the playing frame over the open post’s card of the same link while the feed is hidden, and back', () => {
+    const page = (postOpen: boolean) => (
+      <PlayerHost>
+        <div data-testid="feed" data-hidden={postOpen || undefined}>
+          <Song testId="feed-card" />
+        </div>
+        {postOpen && <Song testId="post-card" />}
+      </PlayerHost>
+    );
+    const { rerender } = render(page(false));
+    const [frame] = load();
+    press(frame);
+
+    rerender(page(true));
+    expect(frames()).toEqual([frame]);
+    expect(dock()).toBeNull();
+    const box = frame.closest('[data-testid="hosted-player"]')!;
+    expect(slotOf('post-card')).toHaveAttribute('aria-owns', box.id);
+
+    rerender(page(false));
+    expect(frames()).toEqual([frame]);
+    expect(slotOf('feed-card')).toHaveAttribute('aria-owns', box.id);
+    expect(frame.closest('[data-keep-playing]')).not.toBeNull();
+  });
+
+  it('gives the playing frame to a card of the same link written in another spelling', () => {
+    const { rerender } = render(
+      <PlayerHost>
+        <Song key="feed" testId="feed" />
+      </PlayerHost>,
+    );
+    const [frame] = load();
+    press(frame);
+
+    // Another post's link to the same song, spelled as shared: the card's own link is the player's.
+    rerender(
+      <PlayerHost>
+        <Song key="post" href={`${SONG.uri}?si=0123456789abcdef`} testId="post" />
+      </PlayerHost>,
+    );
+    expect(frames()).toEqual([frame]);
+    expect(slotOf('post')).toHaveAttribute('aria-owns', frame.closest('[data-testid="hosted-player"]')!.id);
+  });
+
+  it('never gives the playing frame to a card of another link, which loads its own', () => {
+    const { rerender } = render(
+      <PlayerHost>
+        <Song key="feed" testId="feed" />
+      </PlayerHost>,
+    );
+    const [frame] = load();
+    press(frame);
+
+    rerender(
+      <PlayerHost>
+        <Song key="other" card={OTHER_SONG} testId="other" />
+      </PlayerHost>,
+    );
+    expect(dock()).toContainElement(frame);
+    // The other link's card draws its own player: nothing of it loaded, the playing frame stays in the dock.
+    expect(frames()).toEqual([frame]);
+    const other = load('other').find((element) => element !== frame)!;
+    expect(other).toHaveAttribute(
+      'src',
+      expect.stringContaining('https://open.spotify.com/embed/track/69kOkLUCkxIZYexIgSG8rq'),
+    );
+  });
+
+  it('closes from the dock: the frame of a card that is gone is unloaded', () => {
+    const { rerender } = render(
+      <PlayerHost>
+        <Song key="feed" testId="feed" />
+      </PlayerHost>,
+    );
+    press(load()[0]);
+    rerender(<PlayerHost>{null}</PlayerHost>);
+
+    fireEvent.click(within(dock()!).getByRole('button', { name: 'Close the Spotify player' }));
+    expect(frames()).toEqual([]);
+    expect(dock()).toBeNull();
+    expect(document.querySelector('[data-keep-playing]')).toBeNull();
+  });
+
+  describe('when the session’s account changes', () => {
+    afterEach(() => useAuthStore.setState({ currentUserPubky: null }));
+
+    it.each([
+      ['signs out', null],
+      ['gives way to another account', 'another-viewer'],
+    ])('closes the docked player once the account %s: the dock is gone, its frame unloaded', (_, next) => {
+      useAuthStore.setState({ currentUserPubky: 'viewer' });
+      const { rerender } = render(
+        <PlayerHost>
+          <Song key="feed" testId="feed" />
+        </PlayerHost>,
+      );
+      press(load()[0]);
+      // The sign-out page: no card of it, the player in the dock.
+      rerender(
+        <PlayerHost>
+          <p key="logout">Signed out</p>
+        </PlayerHost>,
+      );
+      expect(dock()).not.toBeNull();
+
+      act(() => useAuthStore.setState({ currentUserPubky: next }));
+      expect(dock()).toBeNull();
+      expect(frames()).toEqual([]);
+      expect(document.querySelector('[data-keep-playing]')).toBeNull();
+    });
+
+    it('gives a card still on the page its drawing back, its frame unloaded', () => {
+      useAuthStore.setState({ currentUserPubky: 'viewer' });
+      render(
+        <PlayerHost>
+          <Song testId="feed" />
+        </PlayerHost>,
+      );
+      press(load()[0]);
+
+      act(() => useAuthStore.setState({ currentUserPubky: null }));
+      expect(frames()).toEqual([]);
+      expect(within(screen.getByTestId('feed')).getByTestId('player-facade')).toBeInTheDocument();
+    });
+
+    it('keeps what a signed-out viewer plays when they sign in', () => {
+      const { rerender } = render(
+        <PlayerHost>
+          <Song key="feed" testId="feed" />
+        </PlayerHost>,
+      );
+      const [frame] = load();
+      press(frame);
+      rerender(
+        <PlayerHost>
+          <p key="sign-in">Sign in</p>
+        </PlayerHost>,
+      );
+
+      act(() => useAuthStore.setState({ currentUserPubky: 'viewer' }));
+      expect(dock()).toContainElement(frame);
+    });
+  });
+
+  it('still plays one media at a time: another player starting stops and unloads the docked one', () => {
+    const { rerender } = render(
+      <PlayerHost>
+        <Song key="feed" testId="feed" />
+      </PlayerHost>,
+    );
+    const [first] = load();
+    press(first);
+    rerender(
+      <PlayerHost>
+        <Song key="other" card={OTHER_SONG} testId="other" />
+      </PlayerHost>,
+    );
+    const second = load('other').find((element) => element !== first)!;
+
+    press(second);
+    expect(first).not.toBeInTheDocument();
+    expect(dock()).toBeNull();
+    expect(Array.from(document.querySelectorAll('[data-keep-playing]'))).toEqual([
+      second.closest('[data-keep-playing]'),
+    ]);
+  });
+
+  it('docks the playing frame when its card scrolls away, with Back scrolling to the card', () => {
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+    const page = (away: boolean) => (
+      <PlayerHost>
+        <div data-offscreen={away || undefined}>
+          <Song testId="feed" />
+        </div>
+      </PlayerHost>
+    );
+    const { rerender } = render(page(false));
+    const [frame] = load();
+    press(frame);
+
+    rerender(page(true));
+    act(() => {
+      window.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(20);
+    });
+    expect(dock()).toContainElement(frame);
+    expect(slotOf('feed')).toHaveAttribute('data-docked', 'true');
+    fireEvent.click(within(dock()!).getByRole('button', { name: `Back to ${SONG.name}` }));
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('leads Back to the page the card was first shown on once no card of it is on the page', () => {
+    // The router sets the new address in an insertion effect, after the new page has rendered.
+    function Navigated({ to }: { to: string }) {
+      useInsertionEffect(() => window.history.replaceState(null, '', to), [to]);
+      return null;
+    }
+    window.history.replaceState(null, '', '/home');
+    const { rerender } = render(
+      <PlayerHost>
+        <Navigated to="/resource?uri=x" />
+        <Song key="resource" testId="resource" />
+      </PlayerHost>,
+    );
+    press(load()[0]);
+    window.history.replaceState(null, '', '/settings');
+    rerender(<PlayerHost>{null}</PlayerHost>);
+
+    fireEvent.click(within(dock()!).getByRole('button', { name: `Back to ${SONG.name}` }));
+    expect(push).toHaveBeenCalledWith('/resource?uri=x');
+  });
+
+  it('leads Back to the card’s post when it is in one, and to the top when that post is the page', () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    window.history.replaceState(null, '', '/home');
+    const { rerender } = render(
+      <PlayerHost>
+        <PlayerFrom key="post" postId="pk:1">
+          <Song testId="feed" />
+        </PlayerFrom>
+      </PlayerHost>,
+    );
+    press(load()[0]);
+    rerender(<PlayerHost>{null}</PlayerHost>);
+
+    fireEvent.click(within(dock()!).getByRole('button', { name: `Back to ${SONG.name}` }));
+    expect(push).toHaveBeenCalledWith('/post/pk/1');
+
+    window.history.replaceState(null, '', '/post/pk/1');
+    fireEvent.click(within(dock()!).getByRole('button', { name: `Back to ${SONG.name}` }));
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+  });
+
+  it('unloads the page’s player when its card shows another resource in place', () => {
+    const { rerender } = render(
+      <PlayerHost>
+        <Song key="feed" testId="feed" />
+      </PlayerHost>,
+    );
+    const [first] = load();
+    press(first);
+
+    rerender(
+      <PlayerHost>
+        <Song key="feed" card={OTHER_SONG} testId="feed" />
+      </PlayerHost>,
+    );
+    expect(first).not.toBeInTheDocument();
+    expect(dock()).toBeNull();
+    // The other resource's player is drawn again, nothing loaded until a press.
+    expect(frames()).toEqual([]);
+    expect(within(screen.getByTestId('feed')).getByTestId('player-facade')).toBeInTheDocument();
+  });
+
+  it('keeps the frame, once, in StrictMode’s double effects', () => {
+    const { rerender } = render(
+      <StrictMode>
+        <PlayerHost>
+          <Song key="feed" testId="feed" />
+        </PlayerHost>
+      </StrictMode>,
+    );
+    const [frame] = load();
+    expect(frames()).toHaveLength(1);
+    press(frame);
+
+    rerender(
+      <StrictMode>
+        <PlayerHost>{null}</PlayerHost>
+      </StrictMode>,
+    );
+    expect(dock()).toContainElement(frame);
+  });
+
+  it('keeps a preview’s player (the composer) in place', () => {
+    render(
+      <PlayerHost>
+        <Song testId="composer" preview />
+      </PlayerHost>,
+    );
+
+    expect(screen.getByTestId('composer')).toContainElement(load()[0]);
+  });
+
+  it('never docks a player paused in its card: it stays over its card off screen, and docks once played on', () => {
+    const page = (away: boolean) => (
+      <PlayerHost>
+        <div data-offscreen={away || undefined}>
+          <Song key="feed" testId="feed" />
+        </div>
+      </PlayerHost>
+    );
+    const { rerender } = render(page(false));
+    const [frame] = load();
+    const box = frame.closest('[data-testid="hosted-player"]')!;
+    press(frame);
+    tell(frame, { isPaused: true });
+
+    rerender(page(true));
+    scroll();
+    expect(dock()).toBeNull();
+    expect(slotOf('feed')).not.toHaveAttribute('data-docked');
+    expect(slotOf('feed')).toHaveAttribute('aria-owns', box.id);
+    expect(frames()).toEqual([frame]);
+
+    tell(frame, { isPaused: false });
+    scroll();
+    expect(dock()).toContainElement(frame);
+  });
+
+  it('keeps a player paused in its card hidden with it behind an open post, and closes it once its card is gone', () => {
+    const page = (postOpen: boolean, shown = true) => (
+      <PlayerHost>
+        <div data-hidden={postOpen || undefined}>{shown && <Song key="feed" testId="feed" />}</div>
+      </PlayerHost>
+    );
+    const { rerender } = render(page(false));
+    const [frame] = load();
+    const box = frame.closest('[data-testid="hosted-player"]')!;
+    press(frame);
+    tell(frame, { isPaused: true });
+
+    rerender(page(true));
+    scroll();
+    expect(dock()).toBeNull();
+    expect(frames()).toEqual([frame]);
+    expect(box).toHaveClass('hidden');
+
+    rerender(page(false));
+    scroll();
+    expect(box).not.toHaveClass('hidden');
+
+    // Another page: nothing would show it, so it is closed and unloaded.
+    rerender(page(false, false));
+    expect(dock()).toBeNull();
+    expect(frames()).toEqual([]);
+    expect(document.querySelector('[data-keep-playing]')).toBeNull();
+  });
+
+  it('keeps a player paused in the dock in the dock, where Close still unloads it', () => {
+    const { rerender } = render(
+      <PlayerHost>
+        <Song key="feed" testId="feed" />
+      </PlayerHost>,
+    );
+    const [frame] = load();
+    press(frame);
+    rerender(<PlayerHost>{null}</PlayerHost>);
+    expect(dock()).toContainElement(frame);
+
+    tell(frame, { isPaused: true });
+    scroll();
+    expect(dock()).toContainElement(frame);
+    fireEvent.click(within(dock()!).getByRole('button', { name: 'Close the Spotify player' }));
+    expect(frames()).toEqual([]);
+    expect(dock()).toBeNull();
+  });
+
+  describe('a show’s episode', () => {
+    const EPISODE = {
+      uri: 'https://darknetdiaries.com/episode/181/',
+      name: '181: Ricky',
+      guid: 'guid-181',
+      published: '2026-10-20T08:00:00Z',
+      stream: { url: 'https://cdn.example.com/ep181.mp3', type: 'audio/mpeg', duration_s: 4815, preview: false },
+    };
+    const Episodes = ({ testId }: { testId: string }) => (
+      <section data-testid={testId}>
+        <ResourceEpisodes
+          episodes={getPlayableEpisodes({ episodes: [EPISODE] })}
+          show={{ uri: 'https://darknetdiaries.com/', name: 'Darknet Diaries' }}
+        />
+      </section>
+    );
+    const audios = () => Array.from(document.querySelectorAll('audio'));
+    const episodeDock = () => screen.queryByRole('complementary', { name: `Player dock: ${EPISODE.name}` });
+
+    it('loads nothing before Play, then plays in the host and on across pages in the same element, Close unloading it', () => {
+      const { rerender } = render(
+        <PlayerHost>
+          <Episodes key="show" testId="show" />
+        </PlayerHost>,
+      );
+      expect(audios()).toEqual([]);
+      expect(screen.getByText('Oct 20, 2026 · 1:20:15')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: `Play ${EPISODE.name}` }));
+      const [audio] = audios();
+      expect(audio).toHaveAttribute('src', EPISODE.stream.url);
+      expect(screen.getByTestId('player-host')).toContainElement(audio);
+      expect(audio.closest('[data-keep-playing]')).not.toBeNull();
+
+      // Another page: it plays on in the dock, the same element.
+      rerender(<PlayerHost>{null}</PlayerHost>);
+      expect(episodeDock()).toContainElement(audio);
+
+      // A card of the same show again: its row shows the playing one, loads no second.
+      rerender(
+        <PlayerHost>
+          <Episodes key="show-again" testId="show-again" />
+        </PlayerHost>,
+      );
+      expect(episodeDock()).toBeNull();
+      expect(audios()).toEqual([audio]);
+      expect(within(screen.getByTestId('show-again')).queryByRole('button', { name: /^Play / })).toBeNull();
+
+      rerender(<PlayerHost>{null}</PlayerHost>);
+      fireEvent.click(within(episodeDock()!).getByRole('button', { name: /^Close the / }));
+      expect(audios()).toEqual([]);
+      expect(episodeDock()).toBeNull();
+    });
+
+    it('says an episode that docked before its file had answered is loaded once its metadata arrives', () => {
+      const { rerender } = render(
+        <PlayerHost>
+          <Episodes key="show" testId="show" />
+        </PlayerHost>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: `Play ${EPISODE.name}` }));
+      const [audio] = audios();
+      const region = audio.closest('[data-player-region]')!;
+
+      rerender(<PlayerHost>{null}</PlayerHost>);
+      expect(episodeDock()).toContainElement(audio);
+      expect(region).toHaveAttribute('data-load', 'loading');
+
+      act(() => audio.dispatchEvent(new Event('loadedmetadata')));
+      expect(region).toHaveAttribute('data-load', 'ready');
+      expect(region).toHaveAttribute('aria-busy', 'false');
+    });
+
+    it.each([
+      ['in its card', false],
+      ['docked before its file had answered, its card gone', true],
+    ])('offers the page of an episode whose file fails, %s: its loading ends', (_case, docks) => {
+      const { rerender } = render(
+        <PlayerHost>
+          <Episodes key="show" testId="show" />
+        </PlayerHost>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: `Play ${EPISODE.name}` }));
+      const [audio] = audios();
+      const region = audio.closest('[data-player-region]')!;
+      if (docks) {
+        rerender(<PlayerHost>{null}</PlayerHost>);
+        expect(episodeDock()).toContainElement(audio);
+      }
+      expect(region).toHaveAttribute('data-load', 'loading');
+
+      // No card is left to tell the docked one that its file has not answered: the file's own error does.
+      act(() => audio.dispatchEvent(new Event('error')));
+      expect(audios()).toEqual([audio]);
+      expect(region).toHaveAttribute('data-load', 'slow');
+      expect(region).toHaveAttribute('aria-busy', 'false');
+      const player = within(region.closest<HTMLElement>('[data-testid="resource-player"]')!);
+      expect(player.getByTestId('resource-player-status')).toHaveTextContent('has not answered');
+      expect(player.getByTestId('resource-player-status')).not.toHaveTextContent('Loading');
+      expect(player.getByTestId('resource-audio-controls')).toBeInTheDocument();
+    });
+
+    it('shows the playing one in one card of the same show on the next page; the other keeps its Play', () => {
+      const { rerender } = render(
+        <PlayerHost>
+          <Episodes key="show" testId="show" />
+        </PlayerHost>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: `Play ${EPISODE.name}` }));
+      const [audio] = audios();
+
+      rerender(
+        <PlayerHost>
+          <Episodes key="first" testId="first" />
+          <Episodes key="second" testId="second" />
+        </PlayerHost>,
+      );
+      expect(audios()).toEqual([audio]);
+      expect(episodeDock()).toBeNull();
+      const playing = ['first', 'second'].filter(
+        (id) => within(screen.getByTestId(id)).queryByRole('button', { name: `Play ${EPISODE.name}` }) === null,
+      );
+      expect(playing).toHaveLength(1);
+      // The host lays the playing one over that row.
+      expect(slotOf(playing[0])).toHaveAttribute('aria-owns', audio.closest('[data-testid="hosted-player"]')!.id);
+    });
+
+    it('keeps one played in a post being written in its row: never the host’s, gone with its dialog', () => {
+      const { rerender } = render(
+        <PlayerHost>
+          <PostPreviewNavigableProvider navigable={false}>
+            <Episodes key="draft" testId="draft" />
+          </PostPreviewNavigableProvider>
+        </PlayerHost>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: `Play ${EPISODE.name}` }));
+      const [audio] = audios();
+      expect(screen.getByTestId('draft')).toContainElement(audio);
+      expect(audio.closest('[data-keep-playing]')).toBeNull();
+      fireEvent.play(audio);
+
+      // The dialog closes: nothing plays on, nothing docks.
+      rerender(<PlayerHost>{null}</PlayerHost>);
+      expect(audios()).toEqual([]);
+      expect(episodeDock()).toBeNull();
+    });
+
+    it('shows a draft’s row as its own while the same episode plays from the page behind it', () => {
+      render(
+        <PlayerHost>
+          <div data-hidden>
+            <Episodes key="feed" testId="feed" />
+          </div>
+          <PostPreviewNavigableProvider navigable={false}>
+            <Episodes key="draft" testId="draft" />
+          </PostPreviewNavigableProvider>
+        </PlayerHost>,
+      );
+      fireEvent.click(within(screen.getByTestId('feed')).getByRole('button', { name: `Play ${EPISODE.name}` }));
+      scroll();
+
+      // The page's player is in the dock; the draft keeps its Play and no slot of the host's.
+      expect(episodeDock()).not.toBeNull();
+      expect(within(screen.getByTestId('draft')).getByRole('button', { name: `Play ${EPISODE.name}` })).toBeVisible();
+      expect(within(screen.getByTestId('draft')).queryByTestId('player-dock-slot')).toBeNull();
+    });
+
+    it('stays in its card once paused there, and stops a service’s player when it starts', () => {
+      const page = (away: boolean) => (
+        <PlayerHost>
+          <Song key="song" testId="song" />
+          <div data-offscreen={away || undefined}>
+            <Episodes key="show" testId="show" />
+          </div>
+        </PlayerHost>
+      );
+      const { rerender } = render(page(false));
+      const [song] = load('song');
+      press(song);
+
+      fireEvent.click(screen.getByRole('button', { name: `Play ${EPISODE.name}` }));
+      const [audio] = audios();
+      fireEvent.play(audio);
+      expect(song.closest('[data-keep-playing]')).toBeNull();
+
+      fireEvent.pause(audio);
+      rerender(page(true));
+      scroll();
+      expect(episodeDock()).toBeNull();
+      expect(audios()).toEqual([audio]);
+    });
+  });
+
+  describe('when the viewer changes Players while a player plays', () => {
+    const setMedia = (media: Partial<MediaPreferences>) =>
+      act(() => useSettingsStore.setState({ media: { ...defaultMediaPreferences, ...media } }));
+    /** The song plays, then another page (Settings): no card of it, the player in the dock. */
+    const dockSong = () => {
+      const { rerender } = render(
+        <PlayerHost>
+          <Song key="feed" testId="feed" />
+        </PlayerHost>,
+      );
+      const [frame] = load();
+      press(frame);
+      rerender(
+        <PlayerHost>
+          <p key="settings">Links and Media</p>
+        </PlayerHost>,
+      );
+      expect(dock()).toContainElement(frame);
+      return frame;
+    };
+
+    it.each<[string, Partial<MediaPreferences>]>([
+      ['its kind’s own Players', { players: { music: { order: [], hidden: ['spotify'] } } }],
+      ['the Players every kind falls back to', { hiddenPlayers: ['spotify'] }],
+    ])(
+      'closes the docked player once its service is removed from %s: the dock is gone, its frame unloaded',
+      (_, media) => {
+        dockSong();
+
+        setMedia(media);
+        expect(dock()).toBeNull();
+        expect(frames()).toEqual([]);
+        expect(document.querySelector('[data-keep-playing]')).toBeNull();
+      },
+    );
+
+    it.each<[string, Partial<MediaPreferences>]>([
+      ['its service is removed from another kind', { players: { video: { order: [], hidden: ['spotify'] } } }],
+      [
+        'its service is removed from the fallback list its kind no longer uses',
+        { hiddenPlayers: ['spotify'], players: { music: { order: [], hidden: [] } } },
+      ],
+      ['another service is removed from its kind', { players: { music: { order: [], hidden: ['deezer'] } } }],
+      [
+        'its kind’s services are ranked anew',
+        { players: { music: { order: ['card', 'tidal', 'spotify'], hidden: [] } } },
+      ],
+    ])('keeps the docked player playing when %s', (_, media) => {
+      const frame = dockSong();
+
+      setMedia(media);
+      expect(dock()).toContainElement(frame);
+      expect(frames()).toEqual([frame]);
+    });
+
+    it('unloads it in its card too: the card’s next service is drawn in its place, nothing loaded before a press', () => {
+      // A song on Spotify (its own link) and on TIDAL, which the viewer ranks first.
+      const card = { ...SONG, also_on: [{ id: 't', uri: 'https://tidal.com/track/490851477', site: 'TIDAL' }] };
+      setMedia({ playerOrder: ['tidal', 'spotify'] });
+      render(
+        <PlayerHost>
+          <Song card={card} testId="feed" />
+        </PlayerHost>,
+      );
+      const facade = () => within(screen.getByTestId('feed')).getByTestId('player-facade');
+      const [frame] = load();
+      expect(frame).toHaveAttribute('src', expect.stringContaining('embed.tidal.com'));
+      press(frame);
+
+      setMedia({ playerOrder: ['tidal', 'spotify'], hiddenPlayers: ['tidal'] });
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(dock()).toBeNull();
+      expect(facade()).toHaveAttribute('data-provider', 'spotify');
+
+      // Put back, it does not load again by itself.
+      setMedia({ playerOrder: ['tidal', 'spotify'] });
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(facade()).toHaveAttribute('data-provider', 'tidal');
+    });
+
+    it('keeps it playing over its card when its kind’s services are ranked anew: no other service loads by itself', () => {
+      // A song on Spotify (its own link) and on TIDAL.
+      const card = { ...SONG, also_on: [{ id: 't', uri: 'https://tidal.com/track/490851477', site: 'TIDAL' }] };
+      render(
+        <PlayerHost>
+          <Song card={card} testId="feed" />
+          <Song card={OTHER_SONG} testId="other" />
+        </PlayerHost>,
+      );
+      const [frame] = load('feed');
+      expect(frame).toHaveAttribute('src', expect.stringContaining('open.spotify.com'));
+      press(frame);
+      const box = frame.closest<HTMLElement>('[data-testid="hosted-player"]')!;
+
+      // TIDAL first, then Card (no player) first: what plays stays over its card, the one frame on the page.
+      for (const playerOrder of [
+        ['tidal', 'spotify'],
+        ['card', 'tidal', 'spotify'],
+        ['tidal', 'spotify'],
+      ]) {
+        setMedia({ playerOrder });
+        expect(frames()).toEqual([frame]);
+        expect(dock()).toBeNull();
+        expect(slotOf('feed')).toHaveAttribute('aria-owns', box.id);
+        expect(box).toHaveAttribute('data-keep-playing');
+      }
+
+      // Another song's player is pressed: this one is let go, and the service now first is drawn, not loaded.
+      const other = load('other').find((element) => element !== frame)!;
+      press(other);
+      expect(frames()).toEqual([other]);
+      expect(within(screen.getByTestId('feed')).getByTestId('player-facade')).toHaveAttribute('data-provider', 'tidal');
+    });
+
+    it('shows the card of a link whose own service is removed while it plays, its frame unloaded', () => {
+      const card = { ...SONG, also_on: [{ id: 't', uri: 'https://tidal.com/track/490851477', site: 'TIDAL' }] };
+      render(
+        <PlayerHost>
+          <Song card={card} testId="feed" />
+        </PlayerHost>,
+      );
+      press(load()[0]);
+
+      setMedia({ players: { music: { order: [], hidden: ['spotify'] } } });
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(dock()).toBeNull();
+      // Its card shows (a link on no service kept counts as generic), TIDAL in its switch: no player drawn.
+      expect(screen.getByTestId('feed')).toBeEmptyDOMElement();
+    });
+
+    it('leaves a card with no other service without a player', () => {
+      render(
+        <PlayerHost>
+          <Song testId="feed" />
+        </PlayerHost>,
+      );
+      press(load()[0]);
+
+      setMedia({ hiddenPlayers: ['spotify'] });
+      expect(frames()).toEqual([]);
+      expect(dock()).toBeNull();
+      expect(screen.getByTestId('feed')).toBeEmptyDOMElement();
+    });
+  });
+});

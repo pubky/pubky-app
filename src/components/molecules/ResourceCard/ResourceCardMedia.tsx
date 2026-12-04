@@ -20,6 +20,44 @@ interface ResourceCardMediaProps {
   onImageError: (imageUrl: string) => void;
 }
 
+/**
+ * An image that stands in for an embed (`showsEmbedImage`), under the card's text where the embed stands, shown as a
+ * post shows its one image (`PostAttachmentsImagesAndVideos`): whole, in its own shape up to the post's height, and a
+ * tap opens the same lightbox, with pinch and double-tap zoom. A press on the image never opens the resource page
+ * (`data-resource-controls`). Never wider than the image itself, so a small one is not blown up.
+ */
+export function ResourceCardMedia({ imageUrl, name, dimmed, onImageError }: ResourceCardMediaProps) {
+  const [loaded, setLoaded] = useState<{ url: string; width: number } | null>(null);
+  const naturalWidth = loaded?.url === imageUrl ? loaded.width : null;
+  return (
+    <Container
+      overrideDefaults
+      data-testid="resource-card-image"
+      // An image's `load` and `error` do not bubble in the DOM, but React's do: the post's image reports here.
+      onLoad={(event) => {
+        const image = getOwnImage(event);
+        if (image && image.naturalWidth > 0) setLoaded({ url: imageUrl, width: image.naturalWidth });
+      }}
+      onError={(event) => {
+        if (getOwnImage(event)) onImageError(imageUrl);
+      }}
+      // At most as wide as a post's media, in the middle of a wide card (a feed's Wide layout, the page).
+      className={cn('mx-auto w-full max-w-2xl', dimmed && 'opacity-60')}
+    >
+      {/* The image's own box, in the middle: a press in it is the image's, beside it the card's. */}
+      <Container
+        overrideDefaults
+        data-resource-controls
+        data-testid="resource-card-image-fit"
+        className="mx-auto"
+        style={naturalWidth ? { maxWidth: naturalWidth } : undefined}
+      >
+        <PostAttachmentsImagesAndVideos imagesAndVideos={[{ type: 'image/*', name, urls: { main: imageUrl } }]} />
+      </Container>
+    </Container>
+  );
+}
+
 /** From this width-to-height ratio on, a loaded image shows as a 16:9 thumbnail instead of a square. */
 const WIDE_RATIO = 1.4;
 
@@ -36,7 +74,7 @@ interface ResourceCardCoverProps extends ResourceCardMediaProps {
 }
 
 /**
- * A card's own image: its own, a group member's or its
+ * A card's own image, not one that stands in for an embed (`showsEmbedImage`): its own, a group member's or its
  * link's preview (an event's, an article's, a cover, a photo). Small, left of the card's text: a 16:9 thumbnail when
  * the loaded image is wide (`WIDE_RATIO`), a square when it is upright or is to stay `square`, and by its type
  * (`wideByType`) before it loads; aligned to the top so a tall text column never stretches it. A tap opens it in the

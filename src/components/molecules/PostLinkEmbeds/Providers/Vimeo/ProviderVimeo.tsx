@@ -3,8 +3,10 @@ import { Iframe } from '@/atoms/Iframe/Iframe';
 import { convertHmsToSeconds } from '@/libs/utils/utils';
 import { HMS_TIMESTAMP_REGEX } from '@/libs/utils/utils.constants';
 import { extractVimeoVideoId, VIMEO_DOMAINS } from '@/libs/utils/videoUrl';
+import { PlayerProvider } from '@/molecules/ResourcePlayer/playerCategories';
 import { VIDEO_EMBED_PROPS } from '../Provider.constants';
-import type { EmbedData, EmbedProvider } from '../Provider.types';
+import type { EmbedData, EmbedProvider, EmbedRenderOptions } from '../Provider.types';
+import { withAutoplay } from '../Provider.utils';
 
 /**
  * Extract timestamp from Vimeo URL
@@ -48,6 +50,16 @@ const extractVideoIdFromEmbedUrl = (embedUrl: string): string => {
 };
 
 /**
+ * The embed address with Vimeo's tracking off (`dnt=1`), its `#t=` kept: what the card player's frame of
+ * the same video loads, so whether Vimeo tracks never depends on whether the link has a card.
+ */
+const withDoNotTrack = (embedUrl: string): string => {
+  const url = new URL(embedUrl);
+  url.searchParams.set('dnt', '1');
+  return url.toString();
+};
+
+/**
  * Vimeo embed provider
  * Implements the standard EmbedProvider interface
  *
@@ -55,6 +67,9 @@ const extractVideoIdFromEmbedUrl = (embedUrl: string): string => {
  * that is stored as kind `video` is a link this provider plays.
  */
 export const Vimeo: EmbedProvider = {
+  resourceKind: 'video',
+  player: PlayerProvider.VIMEO,
+
   /**
    * List of supported Vimeo domains
    */
@@ -80,19 +95,20 @@ export const Vimeo: EmbedProvider = {
    * Render Vimeo iframe embed with responsive aspect ratio wrapper
    * Following Vimeo's official embed pattern
    */
-  renderEmbed: (embedData: EmbedData) => {
+  renderEmbed: (embedData: EmbedData, options?: EmbedRenderOptions) => {
     // Type guard: ensure we have a URL type
     if (embedData.type !== 'url') return null;
 
     const embedUrl = embedData.value;
     const videoId = extractVideoIdFromEmbedUrl(embedUrl);
+    const src = withDoNotTrack(options?.autoplay ? withAutoplay(embedUrl) : embedUrl);
 
     return (
       <Container data-testid="vimeo-aspect-ratio-wrapper" className="relative pt-[56.25%]">
         <Iframe
           {...VIDEO_EMBED_PROPS}
           sandbox={`${VIDEO_EMBED_PROPS.sandbox} allow-popups-to-escape-sandbox`}
-          src={embedUrl}
+          src={src}
           title={`Vimeo video ${videoId}`}
           data-testid="Vimeo video player"
           height="auto"

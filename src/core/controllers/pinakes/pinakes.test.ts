@@ -12,6 +12,7 @@ vi.mock('@/application/pinakes/pinakes', () => ({
     fetchGroup: vi.fn(),
     getCachedGroup: vi.fn(),
     resolveCard: vi.fn(),
+    subscribeResolveOnView: vi.fn(),
   },
 }));
 
@@ -69,10 +70,20 @@ describe('PinakesController', () => {
     expect(PinakesApplication.fetchCardByUri).toHaveBeenCalledWith(videoFixture.uri, { fresh: true });
   });
 
+  it('subscribeResolveOnView passes the link, a joined resolve and the listener through, and returns the unsubscribe', () => {
+    const release = vi.fn();
+    vi.mocked(PinakesApplication.subscribeResolveOnView).mockReturnValue(release);
+    const listener = vi.fn();
+    const joined = Promise.resolve(null);
+
+    expect(PinakesController.subscribeResolveOnView({ uri: videoFixture.uri, joined }, listener)).toBe(release);
+    expect(PinakesApplication.subscribeResolveOnView).toHaveBeenCalledWith(videoFixture.uri, listener, { joined });
+  });
+
   it('resolveCard passes the link through and returns the card', async () => {
     vi.mocked(PinakesApplication.resolveCard).mockResolvedValue(videoFixture);
 
     await expect(PinakesController.resolveCard({ uri: videoFixture.uri })).resolves.toBe(videoFixture);
-    expect(PinakesApplication.resolveCard).toHaveBeenCalledWith(videoFixture.uri);
+    expect(PinakesApplication.resolveCard).toHaveBeenCalledWith(videoFixture.uri, { poll: undefined });
   });
 });

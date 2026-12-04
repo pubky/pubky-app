@@ -555,10 +555,15 @@ describe('reads for the server’s image route', () => {
     expect(pinakesQueryClient.getQueryCache().getAll()).toHaveLength(0);
   });
 
-  it('reads a group past the shared cache', async () => {
+  it('reads a group and a show’s episodes by title, past the shared cache', async () => {
     mockFetch.mockImplementationOnce(async () => capturedResponse('group.video'));
     await expect(PinakesService.readGroupForImage(groupFixture.id)).resolves.toEqual(GROUP_FIXTURE);
     expect(requestedUrl().pathname).toBe(`/v1/groups/${groupFixture.id}`);
+
+    mockFetch.mockImplementationOnce(async () => new Response(JSON.stringify({ items: [] }), { status: 200 }));
+    await PinakesService.readEpisodesForImage('show', '12: Old');
+    expect(requestedUrl(1).pathname).toBe('/v1/resources/show/episodes');
+    expect(requestedUrl(1).searchParams.get('q')).toBe('12: Old');
     expect(PinakesService.getCachedGroup(groupFixture.id)).toBeUndefined();
   });
 
@@ -600,6 +605,7 @@ describe('reads for the server’s image route', () => {
     mocks.pinakesUrl = undefined;
     await expect(PinakesService.readCardForImage(musicRecordingFixture.uri)).resolves.toBeNull();
     await expect(PinakesService.readGroupForImage(groupFixture.id)).resolves.toBeNull();
+    await expect(PinakesService.readEpisodesForImage('show', 'x')).resolves.toBeNull();
     expect(mockFetch).not.toHaveBeenCalled();
   });
 });

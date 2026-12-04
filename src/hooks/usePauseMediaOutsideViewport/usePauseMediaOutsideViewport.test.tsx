@@ -1,5 +1,6 @@
-import { render, waitFor } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { onMediaStop } from '@/hooks/useOnePlayer/useOnePlayer';
 import { usePauseMediaOutsideViewport } from './usePauseMediaOutsideViewport';
 
 let intersectionCallback: ((entries: IntersectionObserverEntry[]) => void) | null = null;
@@ -119,5 +120,44 @@ describe('usePauseMediaOutsideViewport', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(pause.mock.instances).not.toContain(video);
+  });
+
+  it('leaves media in a box marked to keep playing (a docked player) alone', () => {
+    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+    const KeptEmbed = () => {
+      const ref = usePauseMediaOutsideViewport();
+      return (
+        <div ref={ref}>
+          <div data-keep-playing="true">
+            <audio data-testid="kept" />
+            <iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ" title="Docked" />
+          </div>
+          <audio data-testid="other" />
+        </div>
+      );
+    };
+    const { container } = render(<KeptEmbed />);
+    const docked = container.querySelector<HTMLIFrameElement>('iframe[title="Docked"]')!;
+    const postMessage = vi.fn();
+    Object.defineProperty(docked, 'contentWindow', { configurable: true, value: { postMessage } });
+
+    intersectionCallback?.([{ isIntersecting: false } as IntersectionObserverEntry]);
+
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(pause.mock.contexts[0]).toBe(container.querySelector('[data-testid="other"]'));
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it('stops the other media when a post’s media starts: one media plays on the page', () => {
+    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+    const stopped = vi.fn();
+    const unsubscribe = onMediaStop(stopped);
+    const { container } = render(<MediaEmbed />);
+
+    fireEvent.play(container.querySelector('video')!);
+    unsubscribe();
+    expect(stopped).toHaveBeenCalledTimes(1);
   });
 });

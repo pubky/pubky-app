@@ -175,7 +175,7 @@ const taggerLookups = () => mocks.enrichedInputs.filter((tags) => tags.length > 
 function TagBar({
   isExpanded = false,
   ...other
-}: { isExpanded?: boolean } & Pick<React.ComponentProps<typeof ResourceTagBar>, 'otherTags' | 'uri'>) {
+}: { isExpanded?: boolean } & Pick<React.ComponentProps<typeof ResourceTagBar>, 'otherTags' | 'uri' | 'inline'>) {
   return (
     <ResourceTagBar
       resourceTags={{
@@ -389,6 +389,18 @@ describe('ResourceTagBar', () => {
     const bar = screen.getByTestId('resource-tag-bar');
     expect(within(bar).getAllByRole('button')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Add new tag' })).toBeInTheDocument();
+  });
+
+  it('shows inline the same chips, right-aligned from sm up, with no "+"', () => {
+    mocks.tags = MANY_TAGS;
+    render(<TagBar inline />);
+
+    expect(chipLabels()).toEqual(['music1', '80s1', 'rickroll1']);
+    // The post's tag list row, inside the bar.
+    expect(screen.getByTestId('resource-tag-bar').querySelector('[data-cy="clickable-tags-list"]')).toHaveClass(
+      'sm:justify-end',
+    );
+    expect(screen.queryByRole('button', { name: 'Add new tag' })).not.toBeInTheDocument();
   });
 
   it('toggles the viewer’s tag on a click', () => {

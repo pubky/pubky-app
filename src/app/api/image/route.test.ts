@@ -35,6 +35,18 @@ beforeEach(() => {
   mockYouTubeFetch.mockReset();
 });
 
+describe('GET /api/image?xpost=', () => {
+  it('is no mode any more: an X post’s images are its Pinakes card’s (`?uri=`), nothing is read', async () => {
+    const response = await GET(
+      request(`?${new URLSearchParams({ xpost: '123', src: 'https://pbs.twimg.com/media/photo.jpg' })}`),
+    );
+
+    expect(response.status).toBe(400);
+    expect(mockApplicationFetch).not.toHaveBeenCalled();
+    expect(mockLinkFetch).not.toHaveBeenCalled();
+  });
+});
+
 describe('GET /api/image', () => {
   it('serves the card’s image from the app’s origin as an image only', async () => {
     mockApplicationFetch.mockResolvedValueOnce({ body: JPEG.buffer, contentType: 'image/jpeg' });
@@ -42,7 +54,7 @@ describe('GET /api/image', () => {
     const response = await GET(request(valid));
 
     expect(response.status).toBe(200);
-    expect(mockApplicationFetch).toHaveBeenCalledWith(URI, SRC, { og: false });
+    expect(mockApplicationFetch).toHaveBeenCalledWith(URI, SRC, { episode: undefined, og: false });
     expect(response.headers.get('content-type')).toBe('image/jpeg');
     expect(response.headers.get('content-length')).toBe(String(JPEG.byteLength));
     expectSafeHeaders(response);
@@ -52,10 +64,16 @@ describe('GET /api/image', () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(JPEG);
   });
 
+  it('names an episode’s title to the card’s read', async () => {
+    mockApplicationFetch.mockResolvedValueOnce(null);
+    await GET(request(`?${new URLSearchParams({ uri: URI, src: SRC, episode: ' 12: Old ' })}`));
+    expect(mockApplicationFetch).toHaveBeenCalledWith(URI, SRC, { episode: '12: Old', og: false });
+  });
+
   it('asks for a card’s own preview image with og=1', async () => {
     mockApplicationFetch.mockResolvedValueOnce(null);
     await GET(request(`?${new URLSearchParams({ uri: URI, og: '1', src: SRC })}`));
-    expect(mockApplicationFetch).toHaveBeenCalledWith(URI, SRC, { og: true });
+    expect(mockApplicationFetch).toHaveBeenCalledWith(URI, SRC, { episode: undefined, og: true });
   });
 
   it('serves a YouTube thumbnail by its video ID and a listed size', async () => {
@@ -115,6 +133,7 @@ describe('GET /api/image', () => {
     ['a url parameter', `?${new URLSearchParams({ url: SRC })}`],
     ['both a resource and a link', `?${new URLSearchParams({ uri: URI, link: URI, src: SRC })}`],
     ['a link that is no web link', `?${new URLSearchParams({ link: 'file:///etc/passwd', src: SRC })}`],
+    ['an empty episode', `?${new URLSearchParams({ uri: URI, src: SRC, episode: ' ' })}`],
     ['another og value', `?${new URLSearchParams({ uri: URI, src: SRC, og: 'yes' })}`],
     ['a YouTube ID that is no ID', '?youtube=../../evil&variant=hq720'],
     ['an unlisted YouTube size', '?youtube=dQw4w9WgXcQ&variant=maxresdefault'],

@@ -26,7 +26,7 @@ interface ResourceCardFrameProps extends Omit<
   /**
    * The resource's page (`getResourceRoute`) a click on the card itself opens, as its title does,
    * or `null` for a card with no click-through. Keyboard users reach the same page through the
-   * title. The card's header and body show the pointer, its
+   * title (in `ResourceEmbedFrame`, the type). The card's header and body show the pointer, its
    * bottom zone of actions and tags does not.
    */
   clickThroughUrl: string | null;
@@ -102,13 +102,21 @@ export function ResourceCardFrame({ clickThroughUrl, className, children, ...pro
 interface ResourceCardHeaderProps {
   /** The type in plain words, top left; nothing for an untyped link. */
   typeLabel: string | null;
+  /**
+   * Where the type links (the resource's page), for a card with no title to carry that link (a
+   * platform embed in `ResourceEmbedFrame`); plain text otherwise.
+   */
+  typeHref?: string;
   /** The URI the source names, for its icon (the card's own link when web). */
   sourceUri: string;
   /** Where the source links: the link as written, `http(s)` only. */
   href: string | null;
   /** The site's name (`card.site`, else the host without `www.`); never the full link. */
   siteName: string | null;
-  /** A control next to the type (a file link's Show or Play, `GenericPreview`). */
+  /**
+   * A control next to the type (a file link's Show or Play, `GenericPreview`; a card's embed/card switch,
+   * `useCardPlayer`'s `switcher`).
+   */
   control?: ReactNode;
   /** What stands on the right in place of the site (a pubky.app file's owner, `ResourceFileCard`). */
   source?: ReactNode;
@@ -118,17 +126,40 @@ interface ResourceCardHeaderProps {
  * The type line on the left and the source on the right: the site's icon and name, linking out, or
  * what the card gives in its place (`source`).
  */
-export function ResourceCardHeader({ typeLabel, sourceUri, href, siteName, control, source }: ResourceCardHeaderProps) {
-  // Never cut short: on a narrow card the type wraps instead (on a phone the link
-  // shows its icon only, so it rarely has to).
+export function ResourceCardHeader({
+  typeLabel,
+  typeHref,
+  sourceUri,
+  href,
+  siteName,
+  control,
+  source,
+}: ResourceCardHeaderProps) {
+  const navigable = useIsPostPreviewNavigable();
+  // Never cut short: on a narrow card the type wraps instead (on a phone the switch and the link
+  // show their icons only, so it rarely has to).
   const typeClassName = 'min-w-0 text-xs font-medium tracking-wide text-muted-foreground uppercase';
   return (
     <Container overrideDefaults className="flex min-w-0 items-center justify-between gap-3">
-      {typeLabel && (
-        <Typography as="span" overrideDefaults data-testid="resource-card-type" className={typeClassName}>
-          {typeLabel}
-        </Typography>
-      )}
+      {typeLabel &&
+        (typeHref ? (
+          // Where links may not navigate (the composer), in a new tab, as the card's title does.
+          <Link
+            href={typeHref}
+            target={navigable ? undefined : '_blank'}
+            rel={navigable ? undefined : 'noopener noreferrer'}
+            overrideDefaults
+            aria-label={`${typeLabel}: open the resource page`}
+            data-testid="resource-card-type"
+            className={cn(typeClassName, 'hover:text-brand')}
+          >
+            {typeLabel}
+          </Link>
+        ) : (
+          <Typography as="span" overrideDefaults data-testid="resource-card-type" className={typeClassName}>
+            {typeLabel}
+          </Typography>
+        ))}
       {control && (
         // Its own controls: a press never opens the resource page.
         <Container overrideDefaults data-resource-controls className="flex min-w-0 shrink-0 items-center">

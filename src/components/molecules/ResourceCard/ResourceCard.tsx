@@ -21,6 +21,8 @@ import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
 import { cn } from '@/libs/utils/utils';
 import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
+import { ResourceAudioPlayer } from '@/molecules/ResourcePlayer/ResourceAudioPlayer';
+import { showsEmbedImage } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
 import { PinakesStatus, type TPinakesCredit } from '@/services/pinakes/pinakes.types';
 import { ResourceArrowText } from './ResourceArrowText';
 import { type ResourceCardProps, ResourceFamily } from './ResourceCard.types';
@@ -31,6 +33,7 @@ import {
   getEpisodeShow,
   getEventStatusNote,
   getHttpUrl,
+  getPlayableEpisodes,
   getResourceFamily,
   getResourceLinks,
   getResourceStatus,
@@ -39,15 +42,25 @@ import {
   hasWideImage,
 } from './ResourceCard.utils';
 import { CARD_MUTED_TEXT, ResourceCardFrame, ResourceCardHeader } from './ResourceCardFrame';
-import { ResourceCardCover, ResourceCardTypeTile } from './ResourceCardMedia';
+import { ResourceCardCover, ResourceCardMedia, ResourceCardTypeTile } from './ResourceCardMedia';
 import { ResourceChainBody, ResourceChainCopy, ResourceChainLines } from './ResourceChain';
 import { getChainView } from './ResourceChain.utils';
 import { ResourceCredits } from './ResourceCredits';
 import { getCardAttribution, getMapDataCredit, getShownCredits } from './ResourceCredits.utils';
+import { ResourceEpisodes } from './ResourceEpisodes';
 import { ResourceFactList } from './ResourceFactList';
-import { getBlockedNote, getResourceDetailRows, getResourceSummary, isBlockedCard } from './ResourceFacts.utils';
+import {
+  formatDuration,
+  getBlockedNote,
+  getResourceDetailRows,
+  getResourceSummary,
+  isBlockedCard,
+} from './ResourceFacts.utils';
+import { getResourcePost, hasPostVideo, RESOURCE_POST_FACTS, ResourcePost } from './ResourcePost';
+import { useResourceSurface } from './ResourceSurfaceContext';
 import { getResourceTypeIcon } from './ResourceTypeIcon';
 import { useCardImage } from './useCardImage';
+import { usePostPreviewImage } from './usePostPreviewImage';
 
 /** What a card that is not `ok` says about itself. Only `missing` has a documented meaning (`/llms.txt`). */
 const STATUS_NOTES: Readonly<
@@ -74,22 +87,38 @@ const DETAIL_ICON_SIZE = 14;
  * One card for every external resource Pinakes knows, in the frame of an embedded post: the type
  * and source on top, then the title with the card's image as a small thumbnail left of it
  * (`ResourceCardCover`; the type's icon when there is no image), a summary line of the type's facts
- * (`getResourceSummary`) and the description. An event leads with its dates, venue,
- * organizer and attendance; a recording's public preview (an audio `stream` marked `preview`)
- * plays. A sparse card fills a missing
+ * (`getResourceSummary`) and the description. An image that stands in for an embed
+ * (`showsEmbedImage`: a video's, the still of a post's video) shows under them instead, as a post shows one
+ * (`ResourceCardMedia`). An event leads with its dates, venue,
+ * organizer and attendance; a card with an audio `stream` (an episode, or a recording's preview)
+ * plays it, and a show its latest episodes (`ResourceEpisodes`). A sparse card fills a missing
  * description or image from a general database in its
  * group (`useResourceFallback`), then a missing title or image from the link's OpenGraph data
  * (never for a link whose site refused Pinakes' read, `isBlockedCard`: that page is a sign-in wall).
  *
  * The title opens the resource's page (in a new tab where links may not navigate), and so does a
  * click on the card outside its controls (`ResourceCardFrame`); a tap on the image opens it in the
- * post's lightbox. The header's source is the one link out (none on a `missing` card). The `large`
- * card heads the resource page, lists every fact under "Details", with one plain line in place of a
- * refused read's `blocked` fact (`getBlockedNote`),
+ * post's lightbox. The header's source is the one link out (none on a `missing` card). A player or
+ * embed in the body (`isBodyReplaced`) is its own set of controls, as the episode's audio is, and
+ * takes the image's place too. An embed loaded inside the card (`player`: an X post's, after its press)
+ * sits under the text instead of a video's image under it, and the card stays. The `large`
+ * card heads the resource page, lists every fact under "Details" (not while an X post's embed is its body,
+ * `isBodyReplaced`), with one plain line in place of a refused read's `blocked` fact (`getBlockedNote`),
  * and is no click-through.
  * Only `http(s)` values become links, images or audio.
  */
-export function ResourceCard({ card, href, actions, size = 'default', isOnScreen = true }: ResourceCardProps) {
+export function ResourceCard({
+  card,
+  href,
+  actions,
+  size = 'default',
+  isOnScreen = true,
+  renderBody,
+  isBodyReplaced = false,
+  headerControl,
+  player,
+  asPost = false,
+}: ResourceCardProps) {
   const navigable = useIsPostPreviewNavigable();
   const [expanded, setExpanded] = useState(false);
   const [wasOnScreen, setWasOnScreen] = useState(isOnScreen);
@@ -102,6 +131,8 @@ export function ResourceCard({ card, href, actions, size = 'default', isOnScreen
   const typeLabel = getResourceTypeLabel(card);
   const { linkUrl, sourceUri, siteName } = getResourceLinks(card, href);
   const isLarge = size === 'large';
+  // The large card and a collection's item stand on the post card's surface: their pills are the post's.
+  const onCard = useResourceSurface() === 'card';
   // A `missing` card's own link is gone upstream: neither the card, its heading nor its source
   // send the viewer there.
   const titleUrl = isMissing ? null : linkUrl;
@@ -126,6 +157,24 @@ export function ResourceCard({ card, href, actions, size = 'default', isOnScreen
   const title = card.name?.trim() || og?.title?.trim() || getDisplayLink(href || card.uri);
   const shownDescription = description ?? fallback.description?.value ?? null;
 
+  // A social post shows as a post, from its card's data alone.
+  const post = asPost ? getResourcePost(card) : null;
+  // An image that stands in for an embed (a video's, the still of a post's video) shows large under the
+  // text; every other one, a post's photo too, is a small thumbnail beside it. A post's video is told as its
+  // card's callers tell it (`hasPostVideo` with its link preview's image, read only for a card with no image of
+  // its own): the preview the card read for its image or title (`og`), or, for a card that read none (it shows
+  // a group member's image under its own title), its own read of it.
+  const readsNoOg = usableCardImage !== null && Boolean(card.name?.trim());
+  // A post from Pinakes' `post` names its own media: no preview is read for it.
+  const postPreview = usePostPreviewImage(card, post !== null && !post.fromPost && canFillIn && readsNoOg);
+  const isEmbedImage = showsEmbedImage(card, {
+    href,
+    isPostVideo: post !== null && hasPostVideo(card, getHttpUrl(card.image) ? null : (postPreview.image ?? og?.image)),
+  });
+  // The app's post look has no press for media, so the card's image (which may be that media) is not shown
+  // beside a post with sensitive media or behind a content warning.
+  const hidesImage = post !== null && (post.sensitive || post.contentWarning !== null);
+
   // A Bitcoin or Lightning card shows its lines, with links to what it names, instead of a summary.
   const chain = getChainView(card);
   const summary = chain ? null : getResourceSummary(card);
@@ -146,8 +195,10 @@ export function ResourceCard({ card, href, actions, size = 'default', isOnScreen
   // card; another source's credit stays on the card.
   const cardAttribution = getCardAttribution(card.attribution);
   const mapCredit = isLarge ? getMapDataCredit(card.attribution) : null;
-  // A recording's public preview plays.
+  // Any audio `stream` plays: an episode's enclosure or a recording's public preview.
   const streamUrl = card.stream && card.stream.type?.startsWith('audio/') ? getHttpUrl(card.stream.url) : null;
+  // A show plays its latest episodes, each in the same player.
+  const episodes = getPlayableEpisodes(card);
   // An episode names its show, linked to the show's page.
   const show = getEpisodeShow(card);
 
@@ -157,9 +208,14 @@ export function ResourceCard({ card, href, actions, size = 'default', isOnScreen
       (credit): credit is TPinakesCredit => credit != null,
     ),
   ];
-  const detailRows = isLarge
-    ? getResourceDetailRows(card, { withDates: !isEvent }).filter((row) => !chain?.shownFacts.includes(row.key))
-    : [];
+  // An X post's embed in the large card's body (`isBodyReplaced`) shows who wrote it and when.
+  const detailRows =
+    isLarge && !isBodyReplaced
+      ? getResourceDetailRows(card, { withDates: !isEvent }).filter(
+          // A post's own lines already say who wrote it and when.
+          (row) => !chain?.shownFacts.includes(row.key) && !(post && RESOURCE_POST_FACTS.includes(row.key)),
+        )
+      : [];
   const isLongDescription = isLarge && (shownDescription?.length ?? 0) > LONG_DESCRIPTION_CHARS;
   const clampOnPhone = isLongDescription && !expanded;
 
@@ -199,12 +255,26 @@ export function ResourceCard({ card, href, actions, size = 'default', isOnScreen
       heading
     );
 
+  // A click on or around a player or embed in the body never opens the page. The wrapper stays
+  // mounted, so opening or closing a player never remounts what the body renders.
+  const showBody = (body: React.ReactNode) => (
+    <Container
+      overrideDefaults
+      data-resource-controls={isBodyReplaced || undefined}
+      className={cn('min-w-0', isBodyReplaced && 'cursor-auto')}
+    >
+      {(renderBody ?? keepBody)(body)}
+    </Container>
+  );
+
   return (
     <ResourceCardFrame
       clickThroughUrl={clickThroughUrl}
       // The large card stands where a post stands on its page, on the post card's surface.
       className={cn(isLarge && 'bg-card text-card-foreground shadow-sm')}
       data-testid="resource-card"
+      // The card's root, for a control in it that hands the focus back to the card (`ResourcePostPress`).
+      data-resource-card
       data-status={status}
       data-family={family}
       data-size={size}
@@ -218,145 +288,201 @@ export function ResourceCard({ card, href, actions, size = 'default', isOnScreen
           clickThroughUrl && 'cursor-pointer',
         )}
       >
-        <ResourceCardHeader typeLabel={typeLabel} sourceUri={sourceUri} href={titleUrl} siteName={siteName} />
+        <ResourceCardHeader
+          typeLabel={typeLabel}
+          sourceUri={sourceUri}
+          href={titleUrl}
+          siteName={siteName}
+          control={headerControl}
+        />
 
-        <Container overrideDefaults className="flex min-w-0 flex-col gap-3">
-          <Container overrideDefaults className="flex min-w-0 gap-4">
-            {/* Left of the text: the card's image, small, or without one the type's icon. */}
-            {!shownImageSrc && <ResourceCardTypeTile typeIcon={getResourceTypeIcon(card)} isLarge={isLarge} />}
-            {shownImageSrc && (
-              <ResourceCardCover
-                imageUrl={shownImageSrc}
-                name={title}
-                isLarge={isLarge}
-                wideByType={hasWideImage(card)}
-                square={youTubeSrc !== null && hasCoverArt(card)}
-                dimmed={isMissing}
-                onImageError={onShownImageError}
-              />
-            )}
-
-            <Container className="min-w-0 flex-1 gap-1.5">
-              {statusNote && (
-                <Badge variant="secondary" data-testid="resource-card-status" className="max-w-full whitespace-normal">
-                  <statusNote.icon aria-hidden="true" />
-                  {statusNote.text}
-                </Badge>
+        {showBody(
+          <Container overrideDefaults className="flex min-w-0 flex-col gap-3">
+            <Container overrideDefaults className="flex min-w-0 gap-4">
+              {/* Left of the text: the card's image, small, or without one the type's icon. */}
+              {!shownImageSrc && !post && (
+                <ResourceCardTypeTile typeIcon={getResourceTypeIcon(card)} isLarge={isLarge} />
               )}
-              {isLarge ? (
-                withCopy(
-                  <Typography
-                    as="h2"
-                    overrideDefaults
-                    dir="auto"
-                    className={cn(
-                      'text-xl font-bold wrap-anywhere text-foreground sm:text-2xl',
-                      isMissing && 'text-foreground/70',
-                    )}
-                  >
-                    {/* Not a link: the header's "Open in <site>" is the one way to the same place. */}
-                    <span data-testid="resource-card-title" title={shownTitle === title ? undefined : title}>
-                      {shownTitle}
-                    </span>
-                  </Typography>,
-                )
+              {shownImageSrc && !isEmbedImage && !hidesImage && (
+                <ResourceCardCover
+                  imageUrl={shownImageSrc}
+                  name={title}
+                  isLarge={isLarge}
+                  wideByType={hasWideImage(card)}
+                  square={youTubeSrc !== null && hasCoverArt(card)}
+                  dimmed={isMissing}
+                  onImageError={onShownImageError}
+                />
+              )}
+
+              {post ? (
+                <ResourcePost post={post} href={smallTitleUrl} linkTarget={titleTarget} isLarge={isLarge} />
               ) : (
-                <Link
-                  href={smallTitleUrl}
-                  target={titleTarget}
-                  rel={titleTarget ? 'noopener noreferrer' : undefined}
-                  overrideDefaults
-                  dir="auto"
-                  data-testid="resource-card-title"
-                  className="line-clamp-3 text-base font-bold wrap-anywhere text-foreground hover:text-brand"
-                >
-                  {shownTitle}
-                </Link>
-              )}
-
-              {show && (
-                <Typography
-                  size="sm"
-                  dir="auto"
-                  data-testid="resource-card-show"
-                  className="font-medium text-foreground/90"
-                >
-                  From{' '}
-                  <Link
-                    href={getResourceRoute(show.uri)}
-                    target={titleTarget}
-                    rel={titleTarget ? 'noopener noreferrer' : undefined}
-                    overrideDefaults
-                    className="font-bold wrap-anywhere hover:text-brand"
-                  >
-                    {show.name || getDisplayLink(show.uri)}
-                  </Link>
-                </Typography>
-              )}
-
-              {summary && (
-                <Typography
-                  size="sm"
-                  dir="auto"
-                  data-testid="resource-card-summary"
-                  className="line-clamp-2 font-medium wrap-anywhere text-foreground/90"
-                >
-                  <ResourceArrowText text={summary} />
-                </Typography>
-              )}
-
-              {chain && <ResourceChainLines view={chain} isLarge={isLarge} target={titleTarget} />}
-
-              {/* An event leads with when and where. */}
-              {eventDetails}
-
-              {shownDescription && (
-                <Typography
-                  size="sm"
-                  dir="auto"
-                  id={descriptionId}
-                  data-testid="resource-card-description"
-                  data-borrowed={description ? undefined : 'true'}
-                  className={cn(
-                    'font-normal wrap-anywhere text-muted-foreground',
-                    !isLarge && 'line-clamp-2',
-                    clampOnPhone && 'max-sm:line-clamp-6',
+                <Container className="min-w-0 flex-1 gap-1.5">
+                  {statusNote && (
+                    <Badge
+                      variant="secondary"
+                      data-testid="resource-card-status"
+                      className="max-w-full whitespace-normal"
+                    >
+                      <statusNote.icon aria-hidden="true" />
+                      {statusNote.text}
+                    </Badge>
                   )}
-                >
-                  {shownDescription}
-                </Typography>
-              )}
-              {isLongDescription && (
-                <Button
-                  type="button"
-                  variant={ButtonVariant.GHOST}
-                  data-testid="resource-card-more"
-                  aria-expanded={expanded}
-                  aria-controls={descriptionId}
-                  onClick={() => setExpanded((value) => !value)}
-                  className="h-auto w-fit p-0 text-sm font-medium text-foreground hover:bg-transparent hover:text-brand sm:hidden"
-                >
-                  {expanded ? 'Less' : 'More'}
-                </Button>
-              )}
+                  {isLarge ? (
+                    withCopy(
+                      <Typography
+                        as="h2"
+                        overrideDefaults
+                        dir="auto"
+                        className={cn(
+                          'text-xl font-bold wrap-anywhere text-foreground sm:text-2xl',
+                          isMissing && 'text-foreground/70',
+                        )}
+                      >
+                        {/* Not a link: the header's "Open in <site>" is the one way to the same place. */}
+                        <span data-testid="resource-card-title" title={shownTitle === title ? undefined : title}>
+                          {shownTitle}
+                        </span>
+                      </Typography>,
+                    )
+                  ) : (
+                    <Link
+                      href={smallTitleUrl}
+                      target={titleTarget}
+                      rel={titleTarget ? 'noopener noreferrer' : undefined}
+                      overrideDefaults
+                      dir="auto"
+                      data-testid="resource-card-title"
+                      className="line-clamp-3 text-base font-bold wrap-anywhere text-foreground hover:text-brand"
+                    >
+                      {shownTitle}
+                    </Link>
+                  )}
 
-              {point && <ResourceDetail icon={MapPin} text={point} testId="resource-card-point" />}
-              {eventStatusNote && (
-                <ResourceDetail icon={CircleAlert} text={eventStatusNote} testId="resource-card-event-status" />
-              )}
-              {cardAttribution && (
-                <Typography
-                  size="xs"
-                  data-testid="resource-card-attribution"
-                  className="font-normal wrap-anywhere text-muted-foreground"
-                >
-                  {cardAttribution}
-                </Typography>
+                  {show && (
+                    <Typography
+                      size="sm"
+                      dir="auto"
+                      data-testid="resource-card-show"
+                      className="font-medium text-foreground/90"
+                    >
+                      From{' '}
+                      <Link
+                        href={getResourceRoute(show.uri)}
+                        target={titleTarget}
+                        rel={titleTarget ? 'noopener noreferrer' : undefined}
+                        overrideDefaults
+                        className="font-bold wrap-anywhere hover:text-brand"
+                      >
+                        {show.name || getDisplayLink(show.uri)}
+                      </Link>
+                    </Typography>
+                  )}
+
+                  {summary && (
+                    <Typography
+                      size="sm"
+                      dir="auto"
+                      data-testid="resource-card-summary"
+                      className="line-clamp-2 font-medium wrap-anywhere text-foreground/90"
+                    >
+                      <ResourceArrowText text={summary} />
+                    </Typography>
+                  )}
+
+                  {chain && <ResourceChainLines view={chain} isLarge={isLarge} target={titleTarget} />}
+
+                  {/* An event leads with when and where. */}
+                  {eventDetails}
+
+                  {shownDescription && (
+                    <Typography
+                      size="sm"
+                      dir="auto"
+                      id={descriptionId}
+                      data-testid="resource-card-description"
+                      data-borrowed={description ? undefined : 'true'}
+                      className={cn(
+                        'font-normal wrap-anywhere text-muted-foreground',
+                        !isLarge && 'line-clamp-2',
+                        clampOnPhone && 'max-sm:line-clamp-6',
+                      )}
+                    >
+                      {shownDescription}
+                    </Typography>
+                  )}
+                  {isLongDescription && (
+                    <Button
+                      type="button"
+                      variant={ButtonVariant.GHOST}
+                      data-testid="resource-card-more"
+                      aria-expanded={expanded}
+                      aria-controls={descriptionId}
+                      onClick={() => setExpanded((value) => !value)}
+                      className="h-auto w-fit p-0 text-sm font-medium text-foreground hover:bg-transparent hover:text-brand sm:hidden"
+                    >
+                      {expanded ? 'Less' : 'More'}
+                    </Button>
+                  )}
+
+                  {point && <ResourceDetail icon={MapPin} text={point} testId="resource-card-point" />}
+                  {eventStatusNote && (
+                    <ResourceDetail icon={CircleAlert} text={eventStatusNote} testId="resource-card-event-status" />
+                  )}
+                  {cardAttribution && (
+                    <Typography
+                      size="xs"
+                      data-testid="resource-card-attribution"
+                      className="font-normal wrap-anywhere text-muted-foreground"
+                    >
+                      {cardAttribution}
+                    </Typography>
+                  )}
+                </Container>
               )}
             </Container>
-          </Container>
-        </Container>
+            {player ? (
+              // A player loaded in the card: its own controls, never a click-through.
+              <Container
+                overrideDefaults
+                data-resource-controls
+                data-testid="resource-card-player"
+                className="min-w-0 cursor-auto"
+              >
+                {player}
+              </Container>
+            ) : (
+              shownImageSrc &&
+              isEmbedImage &&
+              !hidesImage && (
+                <ResourceCardMedia
+                  imageUrl={shownImageSrc}
+                  name={title}
+                  dimmed={isMissing}
+                  onImageError={onShownImageError}
+                />
+              )
+            )}
+          </Container>,
+        )}
 
+        {/* An episode's whole audio plays in the app's player, Play beside its date and length. */}
+        {streamUrl && !card.stream?.preview && (
+          <Container overrideDefaults data-resource-controls className="min-w-0">
+            <ResourceAudioPlayer
+              src={streamUrl}
+              resource={card.uri}
+              title={title}
+              hideTitle
+              length={formatDuration(card.stream?.duration_s)}
+              from={show?.name ?? null}
+              image={shownImageSrc}
+              surface={isLarge || onCard ? 'default' : 'muted'}
+              data-testid="resource-card-audio"
+            />
+          </Container>
+        )}
         {/* A recording's public preview: the browser's own player, marked as a preview. */}
         {streamUrl && card.stream?.preview && (
           <Container overrideDefaults data-resource-controls className="flex flex-col gap-1">
@@ -367,9 +493,18 @@ export function ResourceCard({ card, href, actions, size = 'default', isOnScreen
           </Container>
         )}
 
-        {isLarge && chain && <ResourceChainBody view={chain} target={titleTarget} />}
+        {episodes.length > 0 && (
+          <ResourceEpisodes
+            episodes={episodes}
+            show={{ uri: card.uri, name: card.name, image: getHttpUrl(card.image) }}
+            surface={isLarge || onCard ? 'default' : 'muted'}
+          />
+        )}
+        {isLarge && chain && !isBodyReplaced && <ResourceChainBody view={chain} target={titleTarget} />}
 
-        {isLarge && <ResourceFactList rows={detailRows} note={getBlockedNote(card, siteName)} />}
+        {isLarge && (
+          <ResourceFactList rows={detailRows} note={isBodyReplaced ? null : getBlockedNote(card, siteName)} />
+        )}
 
         <ResourceCredits
           credits={mapCredit ? [...credits, mapCredit] : credits}
@@ -416,4 +551,8 @@ function ResourceDetail({
       </Typography>
     </Container>
   );
+}
+
+function keepBody(body: React.ReactNode): React.ReactNode {
+  return body;
 }

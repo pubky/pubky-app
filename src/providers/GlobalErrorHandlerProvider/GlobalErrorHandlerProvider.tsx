@@ -4,7 +4,7 @@ import { INLINE_MEDIA_UPLOAD_REJECTION_NAME } from '@/hooks/useInlineMediaUpload
 import { getErrorMessage } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
 import { isFacebookNavigationBridgeError } from '@/libs/observability/facebook-navigation-error';
-import { BROWSER_INJECTED_ERROR_PATTERNS } from '@/libs/observability/sentry.constants';
+import { BROWSER_INJECTED_ERROR_PATTERNS, BROWSER_NOTICE_PATTERNS } from '@/libs/observability/sentry.constants';
 import { toast } from '@/molecules/Toaster/toast';
 
 interface GlobalErrorHandlerProviderProps {
@@ -66,6 +66,14 @@ export function GlobalErrorHandlerProvider({ children }: GlobalErrorHandlerProvi
         event.colno === 0 &&
         SOURCELESS_BROWSER_ERROR_MESSAGES.has(event.message)
       ) {
+        return;
+      }
+      // A browser notice, not a failure (see BROWSER_NOTICE_PATTERNS): logged at debug level, never toasted.
+      if (!event.error && BROWSER_NOTICE_PATTERNS.some((pattern) => pattern.test(event.message ?? ''))) {
+        Logger.debug('[GlobalErrorHandlerProvider] browser notice', {
+          message: event.message,
+          filename: event.filename,
+        });
         return;
       }
       notifyError(event.error ?? event.message, 'window.error', {

@@ -168,7 +168,7 @@ describe('SettingsNormalizer', () => {
           ...defaultPrivacyPreferences,
           blurCensored: false,
         },
-        media: { languages: ['de', 'fr'] },
+        media: { playerOrder: ['tidal', 'spotify'], hiddenPlayers: ['youtube'] },
         updatedAt: 1700000000000,
         version: 2,
       };
@@ -177,7 +177,10 @@ describe('SettingsNormalizer', () => {
 
       expect(result.notifications.follow).toBe(false);
       expect(result.privacy.blurCensored).toBe(false);
-      expect(result.media).toEqual({ languages: ['de', 'fr'] });
+      expect(result.media).toEqual({
+        playerOrder: ['tidal', 'spotify'],
+        hiddenPlayers: ['youtube'],
+      });
       expect(result.muted).toEqual([]); // Muted is not synced, always empty from homeserver
       expect(result.updatedAt).toBe(1700000000000);
       expect(result.version).toBe(2);
@@ -234,7 +237,39 @@ describe('SettingsNormalizer', () => {
     });
 
     it('fills the media defaults a file written before them lacks', () => {
-      expect(SettingsNormalizer.from({}).media).toEqual(defaultMediaPreferences);
+      expect(SettingsNormalizer.from({ media: { playerOrder: [] } }).media).toEqual(defaultMediaPreferences);
+    });
+
+    it('ignores what is no list of ids', () => {
+      const broken = asInvalid<{ playerOrder: string[] }>({ playerOrder: 'tidal', hiddenPlayers: [3, 'vimeo'] });
+      expect(SettingsNormalizer.from({ media: broken }).media).toEqual({
+        ...defaultMediaPreferences,
+        hiddenPlayers: ['vimeo'],
+      });
+    });
+
+    it('keeps the ids of players a later version adds, so they round-trip', () => {
+      const media = { playerOrder: ['bandcamp', 'tidal'], hiddenPlayers: ['audius'], autoplayTrailers: true };
+
+      expect(SettingsNormalizer.from({ media }).media).toEqual(media);
+    });
+
+    it('keeps each kind’s players, dropping malformed ones, so they round-trip', () => {
+      const players = {
+        podcasts: { order: ['card', 'spotify'], hidden: ['youtube'] },
+        books: { order: [], hidden: [] },
+      };
+      const media = { ...defaultMediaPreferences, players };
+
+      expect(SettingsNormalizer.from({ media }).media).toEqual(media);
+      expect(
+        SettingsNormalizer.from({
+          media: asInvalid<typeof media>({ ...media, players: { ...players, music: { order: 1 } } }),
+        }).media,
+      ).toEqual(media);
+      expect(SettingsNormalizer.from({ media: asInvalid<typeof media>({ players: [] }) }).media).toEqual(
+        defaultMediaPreferences,
+      );
     });
 
     it('keeps the Wikipedia languages in their order, dropping non-strings, empty strings and repeats', () => {
@@ -273,11 +308,23 @@ describe('SettingsNormalizer', () => {
   });
 
   describe('round-trip conversion', () => {
+    it('should keep the links and media preferences', () => {
+      const media = { playerOrder: ['tidal', 'spotify'], hiddenPlayers: ['youtube', 'vimeo'] };
+      const original = createMockSettingsState({ media });
+      const restored = SettingsNormalizer.from(SettingsNormalizer.to(original, TEST_PUBKY.USER_1).settings);
+
+      expect(restored.media).toEqual(media);
+    });
+
     it('should write the Wikipedia languages into settings.json under media and read them back', () => {
       const media = { ...defaultMediaPreferences, languages: ['de', 'fr'] };
       const { settings } = SettingsNormalizer.to(createMockSettingsState({ media }), TEST_PUBKY.USER_1);
 
-      expect(JSON.parse(JSON.stringify(settings)).media).toEqual({ languages: ['de', 'fr'] });
+      expect(JSON.parse(JSON.stringify(settings)).media).toEqual({
+        playerOrder: [],
+        hiddenPlayers: [],
+        languages: ['de', 'fr'],
+      });
       expect(SettingsNormalizer.from(settings).media).toEqual(media);
     });
 

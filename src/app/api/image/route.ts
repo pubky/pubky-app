@@ -7,7 +7,7 @@ import { respondToServedFileError, respondWithoutServedFile, respondWithServedFi
  * link previews and the visual timeline show their images without the viewer's browser asking the
  * image's host (`getResourceImageUrl`, `getCardPreviewImageUrl`, `getLinkImageUrl`,
  * `getYouTubeThumbnailUrl`). Takes what carries the image and one image of it:
- * `?uri=<card link>&src=<image>` (with `&og=1` for a
+ * `?uri=<card link>&src=<image>` (with `&episode=<title>` for a show's episode art, or `&og=1` for a
  * card's own preview image when it has none), `?link=<link with no card>&src=<its og:image>` (the page
  * `/api/og-metadata` reads anyway), or `?youtube=<video id>&variant=hq720|mqdefault` (`i.ytimg.com`
  * only). The image is read only when that settled card, or that page's preview, carries it
@@ -33,6 +33,7 @@ export async function GET(request: NextRequest) {
       uri: searchParams.get('uri'),
       link: searchParams.get('link'),
       src: searchParams.get('src'),
+      episode: searchParams.get('episode'),
       og: searchParams.get('og'),
       youtube: searchParams.get('youtube'),
       variant: searchParams.get('variant'),

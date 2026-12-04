@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getResourceRoute } from '@/app/routes';
 import type { EnrichedPostDetails } from '@/application/moderation/moderation.types';
@@ -15,6 +15,7 @@ import { POST_INPUT_VARIANT } from '@/organisms/PostInput/PostInput.constants';
 import type { NexusTag } from '@/services/nexus/nexus.types';
 import articleFixture from '@/services/pinakes/fixtures/by-uri.article.json';
 import bookFixture from '@/services/pinakes/fixtures/by-uri.book.json';
+import musicFixture from '@/services/pinakes/fixtures/by-uri.music-recording.json';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { useSettingsStore } from '@/stores/settings/settings.store';
@@ -25,8 +26,8 @@ beforeEach(() => useSettingsStore.setState({ media: defaultMediaPreferences }));
 /**
  * A post's external resource where the post is shown inside another surface: a quote in the feed, the
  * Repost dialog's original post, the new-post and edit composers. The real render path runs end to
- * end (PostContent → PostPreviewCard → PostContentBase → PostLinkEmbeds → the Generic
- * provider → the resource frame → ResourceActions, ResourceTagBar and TagInput; PostInput and
+ * end (PostContent → PostPreviewCard → PostContentBase → PostLinkEmbeds → the Native and Generic
+ * providers → the resource frame → ResourceActions, ResourceTagBar and TagInput; PostInput and
  * DialogRepost for the composers). Only IO is replaced: post rows, Pinakes cards, the resource's
  * tags and counts, the quoted post's own tags, counts and save targets, auth, controllers and the
  * editor-heavy composer leaves.
@@ -120,6 +121,9 @@ vi.mock('@/hooks/useViewportObserver/useViewportObserver', () => ({
 }));
 vi.mock('@/hooks/useOgMetadata/useOgMetadata', () => ({
   useOgMetadata: () => ({ metadata: null, isLoading: false, error: null }),
+}));
+vi.mock('@/molecules/ResourcePlayer/AnimatedHeight', () => ({
+  AnimatedHeight: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock('@/hooks/useResourceTags/useResourceTags', () => ({
   useResourceTags: (uri: string) => {
@@ -252,10 +256,21 @@ const VIDEO_CARD: TPinakesResourceDetail = {
 const ARTICLE_WRITTEN = 'https://en.m.wikipedia.org/wiki/Bitcoin';
 const ARTICLE_CARD: TPinakesResourceDetail = { ...articleFixture, refs: [articleFixture.uri, ARTICLE_WRITTEN] };
 
-// How many third-party frames the resource loads: none.
+// How many third-party frames the resource loads before a press: none, for every kind of resource.
 const RESOURCES = [
+  { name: 'a video (Native provider)', written: VIDEO_WRITTEN, card: VIDEO_CARD, frames: 0 },
   { name: 'a web article (Generic provider)', written: ARTICLE_WRITTEN, card: ARTICLE_CARD, frames: 0 },
 ];
+// A song on Spotify, also on TIDAL and YouTube (players) and Apple Music: its player drawn, with a switch.
+const SONG_WRITTEN = musicFixture.uri;
+const SONG_CARD: TPinakesResourceDetail = {
+  ...musicFixture,
+  also_on: [
+    { id: 'a', uri: 'https://music.apple.com/song/1624945512', site: 'Apple Music' },
+    { id: 't', uri: 'https://tidal.com/track/490851477', site: 'TIDAL' },
+    { id: 'y', uri: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', site: 'YouTube' },
+  ],
+};
 
 const SHORT_TAGS: NexusTag[] = ['punk', 'rock', '2000s', 'video', 'band', 'live', 'cover'].map((label) => ({
   label,
@@ -293,9 +308,11 @@ const quoteCard = () => {
   expect(cards).toHaveLength(1);
   return cards[0];
 };
-/** The resource's box: the Generic provider's. */
+/** The resource's box: the Native provider's, or the Generic one's. */
 const resourceIn = (container: HTMLElement) => {
-  const box = container.querySelector<HTMLElement>('[data-testid="resource-preview"]');
+  const box = container.querySelector<HTMLElement>(
+    '[data-testid="native-embed-resource"], [data-testid="resource-preview"]',
+  );
   if (!box) throw new Error('No external resource rendered');
   return box;
 };
@@ -326,6 +343,20 @@ const addResourceTag = async (resource: HTMLElement, label: string) => {
 const iframes = () => document.querySelectorAll('iframe');
 /** Rendered under the app root's tooltip provider. */
 const show = (ui: ReactElement) => render(ui, { wrapper: TooltipProvider });
+/**
+ * A press inside a player's frame (the pointer is over it, it takes the focus, the page blurs), as
+ * `useFramePress` reads it.
+ */
+const pressInside = async (frame: HTMLElement) => {
+  act(() => {
+    fireEvent.mouseOver(frame);
+    frame.focus();
+    window.dispatchEvent(new Event('blur'));
+  });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+};
+/** A player that may dock once it scrolls away (`PlayerDock`'s keep-playing mark). */
+const dockablePlayer = () => document.querySelector('[data-keep-playing]');
 /**
  * Inside a post being written (a composer's preview, a dialog's original), Reply and "Post about
  * this" would open another composer over it: shown disabled, with their counts, opening nothing.
@@ -383,7 +414,7 @@ describe('PostLinkEmbeds - an external resource inside a post preview (integrati
 
         const quote = quoteCard();
         const resource = resourceIn(quote);
-        const frame = within(resource).getByTestId('resource-card');
+        const frame = within(resource).getByTestId(/^resource-(card|embed-frame)$/);
         // The footer belongs to the resource's own frame, not to the quote or the outer post
         expect(within(frame).getByTestId('resource-actions')).toBeInTheDocument();
         expect(within(frame).getByTestId('resource-tag-bar')).toBeInTheDocument();
@@ -428,6 +459,51 @@ describe('PostLinkEmbeds - an external resource inside a post preview (integrati
     });
   });
 
+  describe('outer post → quoted post → song (Generic provider)', () => {
+    it('draws the song’s player, its switch and its footer, as its own post does, loading nothing', () => {
+      givenQuoteOfResource(SONG_WRITTEN, SONG_CARD);
+      show(<PostContent postId={OUTER} />);
+
+      const quote = quoteCard();
+      const frame = within(resourceIn(quote)).getByTestId('resource-embed-frame');
+      expect(within(frame).getByRole('button', { name: `Play ${SONG_CARD.name} on Spotify` })).toHaveAttribute(
+        'data-testid',
+        'player-facade',
+      );
+      expect(within(frame).getByRole('button', { name: /choose another service$/ })).toBeInTheDocument();
+      expect(within(frame).getByTestId('resource-actions')).toBeInTheDocument();
+      expect(new Set(mocks.tagUris)).toEqual(new Set([SONG_CARD.uri]));
+      expect(iframes()).toHaveLength(0);
+
+      // The quote's own surface still opens the quoted post
+      fireEvent.click(quote);
+      expect(mocks.navigateToPost).toHaveBeenCalledWith(QUOTED);
+    });
+
+    it('lets a feed quote’s pressed player dock, as in its own post', async () => {
+      givenQuoteOfResource(SONG_WRITTEN, SONG_CARD);
+      show(<PostContent postId={OUTER} />);
+
+      const resource = resourceIn(quoteCard());
+      fireEvent.click(within(resource).getByTestId('player-facade'));
+      await pressInside(within(resource).getByTestId('resource-player-frame'));
+      expect(dockablePlayer()).not.toBeNull();
+    });
+
+    it('never docks the player of the Repost dialog’s original, also once pressed', async () => {
+      givenQuoteOfResource(SONG_WRITTEN, SONG_CARD);
+      show(<DialogRepost postId={QUOTED} open onOpenChangeAction={vi.fn()} />);
+
+      const resource = resourceIn(quoteCard());
+      // A post being written previews the player: its drawing shows it, paused, on the press.
+      fireEvent.click(within(resource).getByRole('button', { name: 'Show the Spotify player' }));
+      const player = within(resource).getByTestId('resource-player-frame');
+      expect(player).toHaveAttribute('src', 'https://open.spotify.com/embed/track/1YQWosTIljIvxAgHWTp7KP');
+      await pressInside(player);
+      expect(dockablePlayer()).toBeNull();
+    });
+  });
+
   describe('outer post → quoted post → quoted post', () => {
     const givenQuoteOfQuote = () => {
       const linkedUrl = `${window.location.origin}/post/${QUOTED_AUTHOR}/0034LINKED001`;
@@ -448,6 +524,7 @@ describe('PostLinkEmbeds - an external resource inside a post preview (integrati
       expect(mocks.postDetailsIds).not.toContain(BURIED);
       expect(mocks.postDetailsIds).not.toContain(LINKED);
       // The buried post's resource is not promoted into the visible quote
+      expect(screen.queryByTestId('native-embed-resource')).not.toBeInTheDocument();
       expect(screen.queryByTestId('resource-actions')).not.toBeInTheDocument();
       expect(iframes()).toHaveLength(0);
     };
@@ -762,6 +839,30 @@ describe('PostLinkEmbeds - an external resource inside a post preview (integrati
       show(<DialogRepost postId={QUOTED} open onOpenChangeAction={vi.fn()} />);
 
       expectReadsFreeWritesGated(resourceIn(quoteCard()));
+    });
+  });
+
+  describe('nothing third-party before a press, for every viewer', () => {
+    it.each([
+      { name: 'with a card', card: VIDEO_CARD },
+      { name: 'without a card', card: null },
+    ])('loads no third-party frame for a quoted video $name', ({ card }) => {
+      givenQuoteOfResource(VIDEO_WRITTEN, card);
+      show(<PostContent postId={OUTER} />);
+
+      quoteCard();
+      expect(iframes()).toHaveLength(0);
+    });
+
+    it.each([
+      { name: 'with a card', card: VIDEO_CARD },
+      { name: 'without a card', card: null },
+    ])('loads no third-party frame for a post’s own video $name', ({ card }) => {
+      givenQuoteOfResource(VIDEO_WRITTEN, card);
+      show(<PostContent postId={QUOTED} />);
+
+      expect(screen.getByTestId('native-embed-resource')).toBeInTheDocument();
+      expect(iframes()).toHaveLength(0);
     });
   });
 });

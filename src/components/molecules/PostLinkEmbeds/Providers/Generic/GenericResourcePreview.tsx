@@ -7,10 +7,11 @@ import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObse
 import { fileNameFromUrl, inferMediaKindFromUrl } from '@/libs/file/inlineMediaKind';
 import { getHttpUrl } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import { AnimatedHeight } from '@/molecules/ResourcePlayer/AnimatedHeight';
 import { GenericPreview } from './GenericPreview';
 
 /**
- * The card and its footer are drawn only with Pinakes configured, so their code loads on demand:
+ * The card, its player and its footer are drawn only with Pinakes configured, so their code loads on demand:
  * an app without Pinakes, a link straight to a file, and a page with no post that embeds a link, never fetch it.
  * The card's skeleton holds the place, as it does while the card is read: the skeleton, with the frame's header
  * it draws and the card's link helpers (`ResourceCard.utils`), stays in the first load.
@@ -55,8 +56,9 @@ export interface GenericResourcePreviewProps {
  * in a feed).
  *
  * Inside a quoted or reposted post (`PostPreviewCard`) the resource shows as in its own post: the
- * same card, with its footer. While composing, and in the Reply and Repost dialogs (a
- * post being written), its footer tags and saves the resource before the
+ * same card or player, with its footer. While composing, and in the Reply and Repost dialogs (a
+ * post being written: `navigable` false), it previews: no card player opens and a song's player
+ * never docks (`useCardPlayer`'s `preview`), while its footer tags and saves the resource before the
  * post is sent. The frame keeps its clicks and keys to itself (`ResourceCardFrame`), so they never
  * open the quoted post or reach the composer.
  *
@@ -64,13 +66,21 @@ export interface GenericResourcePreviewProps {
  * URI that is not web, such as `isbn:`, renders nothing); a direct media file keeps it too: its file's
  * card, the file loading on its press.
  *
+ * Embed or card (`useCardPlayer`): a link on a service with a player (a Spotify track or artist
+ * page) shows that service's player as the app draws it, in the resource frame (`ResourceEmbedFrame`);
+ * a generic link Pinakes knows on such services (a MusicBrainz or Wikipedia page) shows our card.
+ * Either has the embed/card switch in its header when there is a choice (Card, then the services),
+ * and no Play on in its action row; in a post, the composer and a collection alike. Nothing loads
+ * from the service until the viewer's press on the drawing or pick in the switch, which loads its
+ * player in place; it never docks in a post being written.
+ *
  * A link Pinakes does not know yet (a post published seconds ago) is read again while the preview
  * is on screen (`usePinakesCard`'s `recheck`), and its card replaces the link's own preview in the
  * same box once Pinakes has read it, with no loading state in between. In the composer, Pinakes is
  * asked to read such a link right away (`resolve`) instead of re-reading it, so the published post
  * shows its card at once, and still has its own re-reads if Pinakes had not read it yet. While that
  * read is in flight, the composer's preview and the published post's show the skeleton (at most
- * `PINAKES_SLOW_READ_MS`).
+ * `PINAKES_SLOW_READ_MS`). Outside the composer the box grows smoothly to the card (`AnimatedHeight`).
  */
 export function GenericResourcePreview(props: GenericResourcePreviewProps) {
   const { ref, isVisible } = useViewportObserver({ rootMargin: '0px' });
@@ -81,7 +91,9 @@ export function GenericResourcePreview(props: GenericResourcePreviewProps) {
   const preview = hasCard ? <ResourcePreview {...props} isOnScreen={isVisible} /> : plain;
   return (
     <Container overrideDefaults ref={ref} className="min-w-0" data-testid="resource-preview">
-      {preview}
+      {/* The composer measures and snaps its own height as its content grows; elsewhere the box grows smoothly
+          when the card replaces the link's own preview, or a player opens. */}
+      {props.isComposing ? preview : <AnimatedHeight>{preview}</AnimatedHeight>}
     </Container>
   );
 }

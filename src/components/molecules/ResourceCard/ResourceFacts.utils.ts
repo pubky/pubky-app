@@ -55,11 +55,26 @@ export function humanizeValue(value: string): string {
   return capitalize(lower);
 }
 
-/** `369` seconds → `6:09`, `5100` → `1:25:00`. `null` for anything but a positive number. */
-export function formatDuration(seconds: string | number | null | undefined): string | null {
+/**
+ * `369` seconds → `6:09`, `5100` → `1:25:00`: a length, rounded, `null` for anything but a positive
+ * number. With `elapsed`, a player's clock instead: the whole seconds passed, `0:00` for none and for
+ * no number.
+ */
+export function formatDuration(seconds: number, options: { elapsed: true }): string;
+export function formatDuration(seconds: string | number | null | undefined): string | null;
+export function formatDuration(
+  seconds: string | number | null | undefined,
+  options?: { elapsed: true },
+): string | null {
   const total = typeof seconds === 'number' ? seconds : toNumber(seconds ?? null);
-  if (total === null || total <= 0) return null;
-  const rounded = Math.round(total);
+  let rounded: number;
+  if (options?.elapsed) {
+    rounded = total !== null && Number.isFinite(total) ? Math.max(0, Math.floor(total)) : 0;
+  } else if (total === null || total <= 0) {
+    return null;
+  } else {
+    rounded = Math.round(total);
+  }
   const hours = Math.floor(rounded / 3600);
   const minutes = Math.floor((rounded % 3600) / 60);
   const secs = rounded % 60;

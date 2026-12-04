@@ -1,0 +1,66 @@
+'use client';
+
+import type { ReactNode } from 'react';
+import { getResourceRoute } from '@/app/routes';
+import { Container } from '@/atoms/Container/Container';
+import { cn } from '@/libs/utils/utils';
+import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import { getHttpUrl, getLinkHost, getResourceLinks, getResourceTypeLabel } from './ResourceCard.utils';
+import { CARD_MUTED_TEXT, ResourceCardFrame, ResourceCardHeader } from './ResourceCardFrame';
+
+interface ResourceEmbedFrameProps {
+  /** The link as written: what the source opens and the tags and actions are on. */
+  url: string;
+  /** The link's Pinakes card: its type opens the resource page, its site names the source. */
+  card: TPinakesResourceDetail;
+  /** The resource's footer (`ResourceActions`). */
+  actions: ReactNode;
+  /**
+   * The app's drawing of a service's player until the viewer's press (`ResourcePlayerFacade`), then
+   * the service's player (a video, a music player, a map); none: the frame is its header and footer.
+   */
+  children?: ReactNode;
+  /** A control in the header, next to the type: a card's embed/card switch (`useCardPlayer`'s `switcher`). */
+  headerControl?: ReactNode;
+}
+
+/**
+ * A platform's own embed, as the platform makes it, in the resource card's frame: the header's type
+ * and a click on the header open the resource page, its source the link; the footer is the
+ * resource's tags and actions. A card that names no type is a "Link".
+ * The embed and the space around it are its own set of controls, never a click-through.
+ */
+export function ResourceEmbedFrame({ url, card, actions, children, headerControl }: ResourceEmbedFrameProps) {
+  const links = getResourceLinks(card, url);
+  const typeLabel = getResourceTypeLabel(card) ?? 'Link';
+  const href = links.linkUrl ?? getHttpUrl(url);
+  const pageUrl = getResourceRoute(card.uri);
+
+  return (
+    <ResourceCardFrame clickThroughUrl={pageUrl} data-testid="resource-embed-frame">
+      <Container overrideDefaults className={cn('flex min-w-0 flex-col', CARD_MUTED_TEXT)}>
+        <Container overrideDefaults className="min-w-0 cursor-pointer p-4 pb-3">
+          <ResourceCardHeader
+            typeLabel={typeLabel}
+            typeHref={pageUrl}
+            sourceUri={links.sourceUri}
+            href={href}
+            siteName={links.siteName ?? getLinkHost(href)}
+            control={headerControl}
+          />
+        </Container>
+        {children ? (
+          <Container
+            overrideDefaults
+            data-resource-controls
+            className="min-w-0 px-4 pb-4"
+            data-testid="resource-embed-body"
+          >
+            {children}
+          </Container>
+        ) : null}
+      </Container>
+      {actions}
+    </ResourceCardFrame>
+  );
+}

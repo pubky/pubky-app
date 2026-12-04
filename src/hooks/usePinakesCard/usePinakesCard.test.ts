@@ -5,11 +5,20 @@ import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
 import { PinakesStatus } from '@/services/pinakes/pinakes.types';
 import { PINAKES_RESOLVE_DEBOUNCE_MS, usePinakesCard } from './usePinakesCard';
 
-const mocks = vi.hoisted(() => ({ configured: true, fetchCardByUri: vi.fn(), resolveCard: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  configured: true,
+  fetchCardByUri: vi.fn(),
+  resolveCard: vi.fn(),
+  subscribeResolveOnView: vi.fn(),
+}));
 
 vi.mock('@/config/pinakes', () => ({ isPinakesConfigured: () => mocks.configured }));
 vi.mock('@/controllers/pinakes/pinakes', () => ({
-  PinakesController: { fetchCardByUri: mocks.fetchCardByUri, resolveCard: mocks.resolveCard },
+  PinakesController: {
+    fetchCardByUri: mocks.fetchCardByUri,
+    resolveCard: mocks.resolveCard,
+    subscribeResolveOnView: mocks.subscribeResolveOnView,
+  },
 }));
 
 describe('usePinakesCard', () => {
@@ -326,6 +335,89 @@ describe('usePinakesCard', () => {
       expect(fresh(unknown)).toBe(0);
       expect(fresh(pending)).toBeGreaterThan(0);
     });
+  });
+});
+
+describe('usePinakesCard resolveOnView', () => {
+  let n = 0;
+  // Each test its own links.
+  const link = (name: string) => `https://www.youtube.com/watch?v=view${n}${name}`;
+  type Listener = (card: typeof videoFixture | null) => void;
+  /** The listeners subscribed, by link, and what was released. */
+  const subscribed = new Map<string, Listener>();
+  const release = vi.fn();
+
+  beforeEach(() => {
+    n += 1;
+    vi.clearAllMocks();
+    mocks.configured = true;
+    subscribed.clear();
+    mocks.fetchCardByUri.mockResolvedValue(null);
+    mocks.subscribeResolveOnView.mockImplementation(({ uri }: { uri: string }, listener: Listener) => {
+      subscribed.set(uri, listener);
+      return () => release(uri);
+    });
+  });
+
+  it('has Pinakes read a link it does not know on view, waiting for it, and shows the card it read', async () => {
+    const uri = link('a');
+
+    const { result } = renderHook(() => usePinakesCard(uri, { recheck: true, resolveOnView: true }));
+
+    // The queue, the pause and the attempts are the application's (`subscribeResolveOnView`).
+    await waitFor(() => expect(subscribed.has(uri)).toBe(true));
+    expect(mocks.subscribeResolveOnView).toHaveBeenCalledWith({ uri, joined: undefined }, expect.any(Function));
+    expect(mocks.resolveCard).not.toHaveBeenCalled();
+    expect(result.current.isResolving).toBe(true);
+    await act(async () => subscribed.get(uri)!(videoFixture));
+    expect(result.current).toEqual({ data: videoFixture, isLoading: false, isError: false });
+  });
+
+  it('keeps no card once Pinakes answered none, and is no longer resolving', async () => {
+    const uri = link('none');
+
+    const { result } = renderHook(() => usePinakesCard(uri, { resolveOnView: true }));
+    await waitFor(() => expect(subscribed.has(uri)).toBe(true));
+    await act(async () => subscribed.get(uri)!(null));
+
+    expect(result.current).toEqual({ data: null, isLoading: false, isError: false });
+  });
+
+  it('releases its ask when the preview is gone (a link typed on, a box scrolled past)', async () => {
+    const uri = link('gone');
+
+    const { unmount } = renderHook(() => usePinakesCard(uri, { resolveOnView: true }));
+    await waitFor(() => expect(subscribed.has(uri)).toBe(true));
+    expect(release).not.toHaveBeenCalled();
+    unmount();
+
+    expect(release).toHaveBeenCalledWith(uri);
+  });
+
+  it('never asks about a pubky link, a link that is not http(s), nor a link Pinakes knows', async () => {
+    mocks.fetchCardByUri.mockImplementation(async ({ uri }: { uri: string }) =>
+      uri.includes('known') ? videoFixture : null,
+    );
+
+    for (const uri of [
+      'pubky://o1gg96ewuojmopcjbz8895478wdtxtzzuxnfjjz8o8e77csa1ngo/pub/pubky.app/posts/0034A0X7NJ52G',
+      'isbn:9780141036144',
+      link('known'),
+    ]) {
+      const { result } = renderHook(() => usePinakesCard(uri, { resolveOnView: true }));
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+    }
+
+    expect(mocks.subscribeResolveOnView).not.toHaveBeenCalled();
+    expect(mocks.resolveCard).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing without resolveOnView', async () => {
+    const { result } = renderHook(() => usePinakesCard(link('off'), { recheck: false }));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(mocks.subscribeResolveOnView).not.toHaveBeenCalled();
+    expect(mocks.resolveCard).not.toHaveBeenCalled();
   });
 });
 

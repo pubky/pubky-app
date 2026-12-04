@@ -15,7 +15,7 @@ export function Media() {
       title={'Links and Media'}
       description={
         isAvailable
-          ? 'Choose how the links people share show on Pubky.'
+          ? 'Choose how the music, videos and posts that people link to show and play on Pubky.'
           : 'Link cards are not available here, so there is nothing to set.'
       }
       wrapChildren={isAvailable}

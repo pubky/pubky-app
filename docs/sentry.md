@@ -108,6 +108,20 @@ and timeout errors of that operation only: `safeFetch` puts the full request in 
 carries the post's link and the viewer. Its HTTP errors, which name the endpoint
 without the query, and every other Nexus operation remain reportable.
 
+The `/api/x-post` route's read of an X post (`NextJsXPostService`, `nextjs-server` / `fetchXPost`) never throws: X
+failing answers the route's 502 and the post keeps its way out to X. The failure is reported all the same, with no drop
+rule: no answer (`safeFetch`: a failed connection, or the 6 s deadline, which `AbortSignal.timeout` rejects as a
+`TimeoutError` and `safeFetch` maps to a Network code; its context carries X's address with the post's ID, which is
+public, and nothing of the viewer's) and a 429 or 5xx (`httpResponseToError`, built but not thrown, naming X's address
+without the post; the first 429 a minute, `rate-limit-repeat-reports`). What `safeFetch` covers ends when the headers
+arrive: a 200 whose body is no post's JSON (`not JSON`, `not an object`: a challenge or HTML page) or cannot be read
+whole (`body_too_large`, or `body_unreadable` for a body broken off or cut by the same deadline) is reported by the
+service itself, a Server `INVALID_RESPONSE` built but not thrown, with X's address without the post, the status and
+that reason in its context, and nothing of X's body. X having no such post (a 404, any other client error, a JSON
+object that is no post) is a state and builds no error. `XPostApplication` asks X nothing for 30 s after a
+failed read (`X_POST_PAUSE_MS`), so an outage reports at most the reads in flight between two pauses
+(`X_POST_MAX_IN_FLIGHT`), never one per request.
+
 The `/api/og-metadata` fallback paths use `Logger.warn`, which is currently platform/server logging. Sentry Logs are disabled in this app, so
 these warnings are not Sentry aggregate events unless logging infrastructure is enabled separately.
 

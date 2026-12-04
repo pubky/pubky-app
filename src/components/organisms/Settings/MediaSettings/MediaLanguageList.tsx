@@ -20,13 +20,13 @@ function toItem(lang: string): MediaRankedItem {
   return { id: lang, name: getLanguageName(lang), lang: getLanguageTag(lang) };
 }
 
-/** A row: as an Add entry, after the app's languages icon. */
+/** A row: as an Add entry, after the app's languages icon, so the names line up with the Players'. */
 function toRow(lang: string): MediaRankedItem {
   return { ...toItem(lang), icon: <Languages className="size-4 shrink-0" aria-hidden="true" /> };
 }
 
 /**
- * The Wikipedia languages of Links & Media, ranked (`MediaRankedList`): a service in
+ * The Wikipedia languages of Links & Media, ranked as the Players (`MediaRankedList`): a service in
  * several languages opens in the first of these it has, and its language switch lists only these
  * (`useAlsoOnEdition`). Add offers every Wikipedia language not in the list, by its own name (by
  * its code after those, where the browser has no name), in a menu that scrolls (and jumps to a typed

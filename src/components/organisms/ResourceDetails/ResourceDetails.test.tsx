@@ -6,14 +6,22 @@ import type { UsePinakesQueryResult } from '@/hooks/usePinakesQuery/usePinakesQu
 import { usePinakesRelated } from '@/hooks/usePinakesRelated/usePinakesRelated';
 import { getResourceImageUrl } from '@/libs/image/resourceImage';
 import bookFixture from '@/services/pinakes/fixtures/by-uri.book.json';
+import instagramBlockedFixture from '@/services/pinakes/fixtures/by-uri.instagram-blocked.json';
 import mbGroupEnrichedFixture from '@/services/pinakes/fixtures/by-uri.mb-group.enriched.json';
+import mbRecordingEnrichedFixture from '@/services/pinakes/fixtures/by-uri.mb-recording.enriched.json';
 import missingFixture from '@/services/pinakes/fixtures/by-uri.missing.json';
 import placeFixture from '@/services/pinakes/fixtures/by-uri.place.json';
+import podcastFixture from '@/services/pinakes/fixtures/by-uri.podcast.json';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
 import groupFixture from '@/services/pinakes/fixtures/group.video.json';
 import relatedFixture from '@/services/pinakes/fixtures/search.related.json';
 import type { TPinakesCard, TPinakesGroupDetail, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import { useSettingsStore } from '@/stores/settings/settings.store';
+import { defaultMediaPreferences } from '@/stores/settings/settings.types';
+import { expectNoThirdPartyLoads } from '@/test-utils/third-party';
 import { ResourceDetails } from './ResourceDetails';
+
+beforeEach(() => useSettingsStore.setState({ media: defaultMediaPreferences }));
 
 const mocks = vi.hoisted(() => ({
   configured: true,
@@ -29,6 +37,14 @@ vi.mock('@/hooks/useOtherLinkTags/useOtherLinkTags', () => ({
   },
 }));
 
+// X's embed (react-tweet) loads nothing here: `tweet.state` is what X answers.
+const tweet = vi.hoisted(() => ({ state: { data: null as unknown, error: null as unknown, isLoading: false } }));
+vi.mock('react-tweet', () => ({
+  useTweet: () => tweet.state,
+  EmbeddedTweet: () => <div data-testid="twitter-tweet" />,
+  TweetSkeleton: () => <div data-testid="twitter-tweet-skeleton" />,
+  TweetNotFound: () => <div data-testid="twitter-tweet-not-found" />,
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/config/pinakes', () => ({ isPinakesConfigured: () => mocks.configured, PINAKES_RELATED_LIMIT: 5 }));
 vi.mock('@/hooks/usePinakesGroup/usePinakesGroup', () => ({ usePinakesGroup: vi.fn() }));
@@ -50,6 +66,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
     title,
     extraMenuContent,
     otherTagList,
+    playOn,
     size,
     replyCount,
     onReply,
@@ -65,6 +82,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
     title?: string | null;
     extraMenuContent?: unknown;
     otherTagList?: readonly { label: string }[];
+    playOn?: React.ReactNode;
     size?: string;
     replyCount?: number;
     onReply?: (uri: string) => void;
@@ -84,6 +102,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
       data-extra-menu={extraMenuContent ? 'yes' : 'no'}
       data-size={size}
     >
+      {playOn}
       <div data-testid="resource-other-tag-list" data-labels={otherTagList?.map((tag) => tag.label).join(',')} />
       <button type="button" data-testid="reply-button-stub" onClick={() => onReply?.(uri)}>
         Reply
@@ -165,6 +184,34 @@ const ORDINARY_VIDEO: TPinakesResourceDetail = {
 const GROUP: TPinakesGroupDetail = groupFixture;
 const RELATED: TPinakesCard[] = relatedFixture.items;
 const NOT_KNOWN = 'https://example.com/pinakes-does-not-know-this-link-1104';
+const X_URL = 'https://x.com/aliceexample/status/2119000000000000000';
+/** An X post the card cannot tell as a post (Pinakes types it a video): its embed comes from Show on. */
+const xVideoPost = (card: TPinakesResourceDetail): TPinakesResourceDetail => ({
+  ...card,
+  type: 'VideoObject',
+  type_path: ['Thing', 'CreativeWork', 'MediaObject', 'VideoObject'],
+});
+
+const X_POST: TPinakesResourceDetail = {
+  ...VIDEO,
+  uri: X_URL,
+  refs: [X_URL],
+  aliases: [],
+  name: 'a short example post',
+  description: 'a short example post pic.twitter.com/Example',
+  site: 'x.com',
+  type: 'SocialMediaPosting',
+  type_path: ['Thing', 'CreativeWork', 'Article', 'SocialMediaPosting'],
+  image: null,
+  facts: { author: 'aliceexample', author_name: 'Alice Example', published: '2026-11-09' },
+  group: null,
+  also_on: [],
+};
+const X_POST_WITH_ALSO_ON: TPinakesResourceDetail = {
+  ...X_POST,
+  also_on: [{ ...VIDEO.also_on[0], uri: 'https://bsky.app/profile/someone/post/3abc', site: 'Bluesky' }],
+};
+
 const settled = <T,>(data: T) => ({ data, isLoading: false, isError: false });
 const otherLinks = (): { uri: string; name: string }[] => mocks.otherLinks ?? [];
 const LOADING = { data: undefined, isLoading: true, isError: false };
@@ -187,6 +234,26 @@ const pageReplies = () => ({
 const renderDetails = (uri: string | null) =>
   render(<ResourceDetails uri={uri} read={read} onRetry={onRetry} replies={pageReplies()} />);
 
+// The app's server read of an X post (`useXPost`): none unless a test gives one.
+const xPostRead = vi.hoisted(() => ({
+  prefetched: [] as string[],
+  post: null as import('@/pipes/x-post/x-post').TXPost | null,
+  pending: false,
+  ids: [] as (string | null)[],
+}));
+vi.mock('@/hooks/useXPost/useXPost', () => ({
+  prefetchXPost: (link: string) => xPostRead.prefetched.push(link),
+  useXPost: (id: string | null) => {
+    xPostRead.ids.push(id);
+    return id ? { post: xPostRead.post, pending: xPostRead.pending } : { post: null, pending: false };
+  },
+}));
+beforeEach(() => {
+  xPostRead.post = null;
+  xPostRead.pending = false;
+  xPostRead.ids = [];
+});
+
 describe('ResourceDetails', () => {
   const mockGroup = vi.mocked(usePinakesGroup);
   const mockRelated = vi.mocked(usePinakesRelated);
@@ -199,6 +266,7 @@ describe('ResourceDetails', () => {
     read = settled(VIDEO);
     mockGroup.mockReturnValue(settled(GROUP));
     mockRelated.mockReturnValue(settled(RELATED));
+    tweet.state = { data: { id_str: '2119000000000000000' }, error: null, isLoading: false };
   });
 
   describe('when the link is known', () => {
@@ -343,6 +411,178 @@ describe('ResourceDetails', () => {
       expect(lines[1]).toMatch(/^Image: /);
     });
 
+    it('shows a song’s generic link as its card first; a service picked in the header switch plays in place of its image and text, with its details, sources and footer', () => {
+      read = settled(mbRecordingEnrichedFixture);
+      renderDetails(mbRecordingEnrichedFixture.uri);
+
+      const card = screen.getByTestId('resource-card');
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(within(card).getByTestId('resource-card-title')).toBeInTheDocument();
+      expect(within(card).queryByRole('button', { name: /^Play on/ })).not.toBeInTheDocument();
+      const header = within(card).getByTestId('resource-card-source').parentElement!;
+      const switchButton = within(header).getByRole('button', { name: 'Card: choose another service' });
+      fireEvent.pointerDown(switchButton, { button: 0, ctrlKey: false });
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Spotify' }));
+
+      const player = within(card).getByTestId('resource-player-frame');
+      expect(player).toHaveAttribute('src', 'https://open.spotify.com/embed/track/2OBofMJx94NryV2SK8p8Zf');
+      expect(within(card).queryByRole('button', { name: /^Play on/ })).not.toBeInTheDocument();
+      // No second card beside the player: no image, title link or description.
+      expect(within(card).queryByTestId('resource-card-image')).not.toBeInTheDocument();
+      expect(within(card).queryByTestId('resource-card-title')).not.toBeInTheDocument();
+      expect(within(card).queryByTestId('resource-card-description')).not.toBeInTheDocument();
+      // The page keeps its heading for screen readers, and everything outside the body.
+      expect(within(card).getByRole('heading', { level: 2, name: mbRecordingEnrichedFixture.name })).toHaveClass(
+        'sr-only',
+      );
+      expect(within(card).getByRole('region', { name: 'Sources' })).toBeInTheDocument();
+      expect(within(card).getByRole('region', { name: 'Details' })).toBeInTheDocument();
+      expect(within(card).getByTestId('resource-actions')).toBeInTheDocument();
+    });
+
+    it('draws a video’s player in place of its image and text, its other services in the switch in the header', () => {
+      read = settled(ORDINARY_VIDEO);
+      renderDetails(VIDEO.uri);
+
+      const card = screen.getByTestId('resource-card');
+      expect(within(card).getByTestId('player-facade')).toHaveAccessibleName(`Play ${VIDEO.name} on YouTube`);
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(within(card).queryByTestId('resource-card-title')).not.toBeInTheDocument();
+      expect(within(card).queryByRole('button', { name: /^Play on/ })).not.toBeInTheDocument();
+      expect(within(card).getByRole('heading', { level: 2, name: VIDEO.name! })).toHaveClass('sr-only');
+      // The switch sits in the card's header, beside "Open in YouTube".
+      const header = within(card).getByTestId('resource-card-source').parentElement!;
+      expect(within(header).getByRole('button', { name: 'YouTube: choose another service' })).toBeInTheDocument();
+    });
+
+    it('offers no Play for a YouTube link typed as a song once YouTube is removed from Music, kept in Video', () => {
+      useSettingsStore.setState({
+        media: { ...defaultMediaPreferences, players: { music: { order: [], hidden: ['youtube'] } } },
+      });
+      read = settled({
+        ...VIDEO,
+        type: 'MusicRecording',
+        type_path: ['Thing', 'CreativeWork', 'MusicRecording'],
+        also_on: [],
+      });
+      renderDetails(VIDEO.uri);
+
+      const card = screen.getByTestId('resource-card');
+      expect(within(card).queryByTestId('player-facade')).not.toBeInTheDocument();
+      expect(within(card).queryByRole('button', { name: /^Play / })).not.toBeInTheDocument();
+      expect(document.querySelector('iframe')).toBeNull();
+    });
+
+    it('shows a song as its card, with the switch in its header, with Card (no player) first in Players', () => {
+      useSettingsStore.setState({ media: { ...defaultMediaPreferences, playerOrder: ['card'] } });
+      read = settled(mbRecordingEnrichedFixture);
+      renderDetails(mbRecordingEnrichedFixture.uri);
+
+      const card = screen.getByTestId('resource-card');
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(within(card).getByRole('heading', { level: 2, name: mbRecordingEnrichedFixture.name })).not.toHaveClass(
+        'sr-only',
+      );
+      expect(within(card).getByRole('button', { name: 'Card: choose another service' })).toBeInTheDocument();
+      expect(within(card).queryByRole('button', { name: /^Play on/ })).not.toBeInTheDocument();
+    });
+
+    describe('a podcast show with its latest episodes', () => {
+      const episodes = [1, 2].map((n) => ({
+        uri: `https://example.org/episode/${n}`,
+        name: `Episode ${n}`,
+        guid: `guid-${n}`,
+        stream: { url: `https://example.org/ep${n}.mp3`, type: 'audio/mpeg', preview: false },
+      }));
+      const pick = (card: HTMLElement, from: string, name: string) => {
+        fireEvent.pointerDown(within(card).getByRole('button', { name: `${from}: choose another service` }), {
+          button: 0,
+          ctrlKey: false,
+        });
+        fireEvent.click(screen.getByRole('menuitem', { name }));
+      };
+
+      it('shows them in its card; a service’s player picked in the switch replaces them, Card brings them back', () => {
+        read = settled({ ...podcastFixture, episodes });
+        renderDetails(podcastFixture.uri);
+
+        const card = screen.getByTestId('resource-card');
+        expect(document.querySelector('iframe')).toBeNull();
+        expect(within(card).getAllByTestId('resource-card-episode-audio')).toHaveLength(2);
+        pick(card, 'Card', 'Apple Podcasts');
+
+        expect(within(card).getByTestId('resource-player-frame')).toHaveAttribute(
+          'src',
+          'https://embed.podcasts.apple.com/us/podcast/173001861',
+        );
+        expect(within(card).queryByTestId('resource-card-episodes')).not.toBeInTheDocument();
+
+        fireEvent.pointerDown(within(card).getByRole('button', { name: 'Apple Podcasts: choose another service' }), {
+          button: 0,
+          ctrlKey: false,
+        });
+        fireEvent.click(screen.getByTestId('play-on-card'));
+        expect(document.querySelector('iframe')).toBeNull();
+        expect(within(card).getAllByTestId('resource-card-episode-audio')).toHaveLength(2);
+      });
+
+      it('loads a service picked in the switch at once, Card brings them back', () => {
+        read = settled({ ...podcastFixture, episodes });
+        renderDetails(podcastFixture.uri);
+
+        const card = screen.getByTestId('resource-card');
+        expect(document.querySelector('iframe')).toBeNull();
+        expect(within(card).getAllByTestId('resource-card-episode-audio')).toHaveLength(2);
+        expectNoThirdPartyLoads();
+        // The pick is the press: the player loads in place of the episodes, started, with no dialog.
+        pick(card, 'Card', 'Apple Podcasts');
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(within(card).getByTestId('resource-player-frame').getAttribute('src')).toMatch(
+          /^https:\/\/embed\.podcasts\.apple\.com\/us\/podcast\/173001861/,
+        );
+        expect(within(card).queryByTestId('resource-card-episodes')).not.toBeInTheDocument();
+
+        pick(card, 'Apple Podcasts', 'Show the link card instead of a player');
+        expect(document.querySelector('iframe')).toBeNull();
+        expect(within(card).getAllByTestId('resource-card-episode-audio')).toHaveLength(2);
+      });
+    });
+
+    it('plays a song on the service of the link the page was opened with', () => {
+      read = settled(mbRecordingEnrichedFixture);
+      renderDetails('https://tidal.com/track/534050211');
+
+      fireEvent.click(screen.getByRole('button', { name: `Play ${mbRecordingEnrichedFixture.name} on TIDAL` }));
+      expect(screen.getByTestId('resource-player-frame')).toHaveAttribute(
+        'src',
+        expect.stringContaining('https://embed.tidal.com/tracks/534050211?hideOverlays=true'),
+      );
+    });
+
+    it('draws the page’s player in the large card’s body, loading nothing, and loads it there on a press', () => {
+      read = settled(mbRecordingEnrichedFixture);
+      renderDetails('https://tidal.com/track/534050211');
+
+      const card = screen.getByTestId('resource-card');
+      // The page keeps the title as its heading; the body is the player's drawing, one button.
+      expect(
+        within(card).getByRole('heading', { level: 2, name: mbRecordingEnrichedFixture.name }),
+      ).toBeInTheDocument();
+      const facade = within(card).getByTestId('player-facade');
+      expect(facade).toHaveAccessibleName(`Play ${mbRecordingEnrichedFixture.name} on TIDAL`);
+      expect(document.querySelector('iframe')).toBeNull();
+      expectNoThirdPartyLoads();
+      fireEvent.click(facade);
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(document.querySelectorAll('iframe')).toHaveLength(1);
+      expect(within(card).getByTestId('resource-player-frame')).toHaveAttribute(
+        'src',
+        expect.stringMatching(/^https:\/\/embed\.tidal\.com\/tracks\/534050211\?/),
+      );
+    });
+
     it('names OpenStreetMap once under Sources on a place’s page, not on its card', () => {
       read = settled(placeFixture);
       renderDetails(placeFixture.uri);
@@ -430,6 +670,146 @@ describe('ResourceDetails', () => {
     renderDetails(uri);
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('External resource');
+  });
+
+  describe('an X post', () => {
+    beforeEach(() => mockGroup.mockReturnValue(settled(null)));
+
+    describe('one Pinakes cannot tell', () => {
+      it('draws an X post neither Pinakes nor the app’s server could tell as the press inside its card, no pill', () => {
+        // The card of the link's shape alone ("Post on x.com"): no text of the post, no author.
+        read = settled({ ...X_POST, name: 'Post on x.com', description: null, facts: {} });
+        renderDetails(X_URL);
+
+        expect(screen.queryByTestId('resource-card-post')).toBeNull();
+        expect(screen.queryByTestId('show-embed')).toBeNull();
+        expect(screen.queryByTestId('twitter-tweet')).toBeNull();
+        const press = within(screen.getByTestId('resource-card-player')).getByTestId('post-press');
+        expect(press).toHaveAccessibleName('Show post from x.com');
+
+        fireEvent.click(press);
+        expect(within(screen.getByTestId('resource-card-player')).getByTestId('twitter-tweet')).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('post-press-close'));
+        expect(screen.queryByTestId('twitter-tweet')).toBeNull();
+        expect(screen.getByTestId('post-press')).toBeInTheDocument();
+      });
+
+      it('shows an X link Pinakes has no card for as its own preview: the app’s server reads no post', () => {
+        read = settled(null);
+        renderDetails(X_URL);
+
+        const unknown = screen.getByTestId('resource-unknown');
+        expect(within(unknown).queryByTestId('resource-card-post')).toBeNull();
+        expect(within(unknown).getByTestId('resource-link-card')).toBeInTheDocument();
+        expect(xPostRead.ids.every((id) => id === null)).toBe(true);
+      });
+    });
+
+    it('shows an X post from its card’s data at once, never X’s embed', () => {
+      read = settled(X_POST_WITH_ALSO_ON);
+      renderDetails(X_URL);
+
+      const post = screen.getByTestId('resource-card-post');
+      expect(within(post).getByTestId('resource-card-post-author')).toHaveTextContent('Alice Example@aliceexample');
+      // The page's heading, not a link to the page itself.
+      expect(within(post).getByRole('heading', { level: 2 })).toHaveTextContent(X_POST.description!);
+      expect(within(post).queryByRole('link')).toBeNull();
+      expect(within(post).getByTestId('resource-card-post-date')).toHaveTextContent('Nov 9, 2026');
+      // Who wrote it and when are not said again under Details.
+      expect(screen.queryByTestId('resource-facts')?.textContent ?? '').not.toMatch(/aliceexample|Nov 9, 2026/);
+      expect(screen.queryByTestId('show-embed')).toBeNull();
+      expect(screen.queryByTestId('twitter-tweet')).toBeNull();
+      // While its link preview, which may name a video, is read, the pill's place is held, invisible.
+      expect(within(screen.getByTestId('resource-actions')).getByTestId('show-embed-placeholder')).toHaveClass(
+        'invisible',
+      );
+      expectNoThirdPartyLoads();
+    });
+
+    it('shows our card with Play on <site> for a video post, X’s embed only from there', () => {
+      read = settled(xVideoPost(X_POST_WITH_ALSO_ON));
+      renderDetails(X_URL);
+
+      expect(screen.getByTestId('resource-card-title')).toHaveTextContent(X_POST.name!);
+      expect(screen.getByTestId('resource-facts')).toBeInTheDocument();
+      expect(screen.queryByTestId('twitter-tweet')).toBeNull();
+
+      const show = within(screen.getByTestId('resource-actions')).getByTestId('show-embed');
+      expect(show).toHaveAccessibleName('Play on x.com');
+      fireEvent.click(show);
+      // The post loads inside the card, under its text: the card, its title and Details stay.
+      expect(
+        within(within(screen.getByTestId('resource-card-player')).getByTestId('native-embed-body')).getByTestId(
+          'twitter-tweet',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('resource-card-title')).toHaveTextContent(X_POST.name!);
+      expect(screen.getByTestId('resource-facts')).toBeInTheDocument();
+      expect(screen.getByTestId('show-embed')).toHaveAccessibleName('Close the x.com video');
+
+      fireEvent.click(screen.getByTestId('show-embed'));
+      expect(screen.getByTestId('resource-card-title')).toBeInTheDocument();
+      expect(screen.queryByTestId('twitter-tweet')).toBeNull();
+    });
+
+    it('shows our card with Show on 𝕏', () => {
+      read = settled(xVideoPost(X_POST));
+      renderDetails(X_URL);
+
+      expect(screen.getByTestId('resource-card-title')).toHaveTextContent(X_POST.name!);
+      expect(screen.getByTestId('resource-facts')).toBeInTheDocument();
+      expect(screen.queryByTestId('twitter-tweet')).toBeNull();
+      fireEvent.click(within(screen.getByTestId('resource-actions')).getByTestId('show-embed'));
+      expect(within(screen.getByTestId('native-embed-body')).getByTestId('twitter-tweet')).toBeInTheDocument();
+    });
+
+    it('waits for Show on before loading X’s embed for a card Pinakes is still reading', () => {
+      read = settled({ ...X_POST, status: 'pending', name: null, description: null });
+      renderDetails(X_URL);
+
+      expect(screen.queryByTestId('native-embed-body')).toBeNull();
+      expect(screen.queryByTestId('twitter-tweet')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Show on x.com' }));
+      expect(within(screen.getByTestId('native-embed-body')).getByTestId('twitter-tweet')).toBeInTheDocument();
+    });
+
+    it('goes back to our card, without Show on, when X cannot show the post it was asked to, its other services in the switch', () => {
+      tweet.state = { data: null, error: new Error('gone'), isLoading: false };
+      read = settled(
+        xVideoPost({
+          ...X_POST,
+          also_on: [{ id: 'yt', uri: 'https://www.youtube.com/watch?v=Om61naQC8is', site: 'YouTube' }],
+        }),
+      );
+      renderDetails(X_URL);
+
+      fireEvent.click(screen.getByTestId('show-embed'));
+      expect(screen.getByTestId('resource-card-title')).toHaveTextContent(X_POST.name!);
+      expect(screen.queryByTestId('native-embed-body')).toBeNull();
+      expect(screen.queryByTestId('show-embed')).toBeNull();
+      // The card's player takes over: its other service in the switch (Card first), loaded when picked.
+      expect(screen.queryByRole('button', { name: /^Play on/ })).toBeNull();
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Card: choose another service' }), {
+        button: 0,
+        ctrlKey: false,
+      });
+      fireEvent.click(screen.getByRole('menuitem', { name: 'YouTube' }));
+      expect(screen.getByTestId('resource-player-frame')).toHaveAttribute(
+        'src',
+        expect.stringContaining('https://www.youtube-nocookie.com/embed/'),
+      );
+      expect(screen.queryByTestId('native-embed-body')).toBeNull();
+    });
+
+    it('draws a video’s player, with no X embed and no switch for a video on one service', () => {
+      read = settled({ ...VIDEO, also_on: [] });
+      renderDetails(VIDEO.uri);
+
+      expect(screen.getByTestId('player-facade')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /choose another service$/ })).toBeNull();
+      expect(screen.queryByTestId('native-embed-body')).toBeNull();
+      expect(screen.queryByTestId('show-embed')).toBeNull();
+    });
   });
 
   it('names the loading card for screen readers', () => {
@@ -793,6 +1173,47 @@ describe('ResourceDetails', () => {
     renderDetails(null);
 
     expect(screen.getByText('No link to show')).toBeInTheDocument();
+  });
+
+  describe('a post whose site refused Pinakes’ read, with the embed Pinakes names for it', () => {
+    const BLOCKED_POST: TPinakesResourceDetail = {
+      ...instagramBlockedFixture,
+      embed: {
+        provider: 'instagram',
+        kind: 'post',
+        src: 'https://www.instagram.com/p/EXAMPLE0000/embed/captioned/',
+        height: null,
+        aspect: null,
+        allow: [],
+        autoplay_param: null,
+      },
+    };
+    beforeEach(() => {
+      mockGroup.mockReturnValue(settled(null));
+    });
+
+    it('heads the page with the card, its plain Details line and the press inside it; nothing loaded before it', () => {
+      read = settled(BLOCKED_POST);
+      renderDetails(BLOCKED_POST.uri);
+
+      const card = screen.getByTestId('resource-card');
+      expect(within(card).getByTestId('resource-card-title')).toHaveTextContent('Post on instagram.com');
+      expect(within(card).getByTestId('resource-facts-note')).toHaveTextContent(
+        "instagram.com didn't share this post's details.",
+      );
+      expect(within(card).queryAllByTestId('resource-fact')).toHaveLength(0);
+      expect(screen.queryByTestId('show-embed')).toBeNull();
+      expect(screen.queryByTestId('player-switch')).toBeNull();
+      expect(vi.mocked(useOgMetadata)).not.toHaveBeenCalledWith(expect.any(String));
+      expectNoThirdPartyLoads();
+
+      fireEvent.click(within(within(card).getByTestId('resource-card-player')).getByTestId('post-press'));
+      expect(within(card).getByTestId('resource-player-frame')).toHaveAttribute('src', BLOCKED_POST.embed?.src);
+      // The card stays, its Details line too.
+      expect(within(card).getByTestId('resource-facts-note')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Close the instagram.com post' }));
+      expect(document.querySelector('iframe')).toBeNull();
+    });
   });
 
   describe('a pubky.app file', () => {

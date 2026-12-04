@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { isPinakesConfigured } from '@/config/pinakes';
 import { useOgMetadata } from '@/hooks/useOgMetadata/useOgMetadata';
 import { asInvalid } from '@/test-utils/type-assertions';
 import type { EmbedData } from '../../Providers/Provider.types';
@@ -7,6 +8,17 @@ import { GenericPreview } from './GenericPreview';
 import { GenericResourcePreview } from './GenericResourcePreview';
 import { Generic } from './ProviderGeneric';
 
+// The code splits (`next/dynamic`) are loaded before the first test: the assertions read what a split shows.
+vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).nextDynamicMock);
+vi.mock('@/config/pinakes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/pinakes')>()),
+  isPinakesConfigured: vi.fn(() => false),
+}));
+vi.mock('./GenericLinkPreview', () => ({
+  GenericLinkPreview: ({ url, isComposing }: { url: string; isComposing?: boolean }) => (
+    <div data-testid="generic-link-preview" data-url={url} data-composing={String(isComposing)} />
+  ),
+}));
 // Mock the hooks module
 vi.mock('@/hooks/useOgMetadata/useOgMetadata', () => ({
   useOgMetadata: vi.fn(),
@@ -16,6 +28,7 @@ vi.mock('@/hooks/useOgMetadata/useOgMetadata', () => ({
 describe('ProviderGeneric', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(isPinakesConfigured).mockReturnValue(false);
   });
 
   describe('domains', () => {
@@ -154,7 +167,17 @@ describe('ProviderGeneric', () => {
     it('keeps the generic website preview for a link that is only in the text', () => {
       const result = Generic.renderEmbed({ type: 'url', value: 'https://example.com' }, { isComposing: true });
 
+      // Without Pinakes: the preview itself, the text link's card (and its code) never asked for.
       expect(result).toMatchObject({ type: GenericPreview, props: { url: 'https://example.com' } });
+    });
+
+    it('shows a text link through its card when it says nothing, with Pinakes configured', () => {
+      vi.mocked(isPinakesConfigured).mockReturnValue(true);
+
+      render(<>{Generic.renderEmbed({ type: 'url', value: 'https://example.com' }, { isComposing: true })}</>);
+
+      expect(screen.getByTestId('generic-link-preview')).toHaveAttribute('data-url', 'https://example.com');
+      expect(screen.getByTestId('generic-link-preview')).toHaveAttribute('data-composing', 'true');
     });
 
     it('renders the external resource preview for the link a post embeds', () => {

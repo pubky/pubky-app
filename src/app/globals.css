@@ -105,6 +105,10 @@ body:has([data-slot='shop-route']) {
   --container-action-row-tiny: 13.75rem;
   --container-action-row-min: 13.5rem;
   --breakpoint-xsm: 23.4375rem;
+  /* Container widths where the audio player's skip buttons drop their numbers, then the speed its chevron
+     (`@max-audio-narrow:`, `ResourceAudioControls`). */
+  --container-audio-narrow: 12rem;
+  --container-audio-tiny: 10rem;
   --shadow-2xs: 0 1px 0 0 rgba(5, 5, 10, 0.2);
   --shadow-xs: 0 1px 2px 0 rgba(5, 5, 10, 0.2);
   --shadow-sm: 0 1px 3px 0 rgba(5, 5, 10, 0.25), 0 1px 2px 0px rgba(5, 5, 10, 0.25);

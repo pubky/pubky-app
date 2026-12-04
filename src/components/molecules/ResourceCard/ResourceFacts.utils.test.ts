@@ -37,6 +37,17 @@ describe('formatters', () => {
   });
 
   it.each([
+    [0, '0:00'],
+    [4, '0:04'],
+    [65.9, '1:05'],
+    [3723, '1:02:03'],
+    [Number.NaN, '0:00'],
+    [-3, '0:00'],
+  ])('reads %s s elapsed as %s on a player’s clock', (seconds, text) => {
+    expect(formatDuration(seconds, { elapsed: true })).toBe(text);
+  });
+
+  it.each([
     ['120', '2 h'],
     ['90', '1 h 30 min'],
     ['45', '45 min'],

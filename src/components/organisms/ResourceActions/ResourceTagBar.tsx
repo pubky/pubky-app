@@ -44,6 +44,11 @@ interface ResourceTagBarProps {
    * as secondary chips.
    */
   otherTags?: readonly TMergedTag[];
+  /**
+   * The tags at the end of an item's row (a show's episode list): the chips alone (the post's tag
+   * budget), right-aligned from `sm` up, with no "+": the item is tagged on its own page.
+   */
+  inline?: boolean;
 }
 
 /**
@@ -61,8 +66,18 @@ interface ResourceTagBarProps {
  * the same way with nobody here yet ("0 (3)"): a press adds the tag here. Such a tag's detail
  * (hover, or its taggers once expanded) lists each person once, the people who tagged this link
  * first, each with the icons of the links they tagged.
+ *
+ * Inline (`inline`), at the end of an item's row, it shows the same chips and no "+".
  */
-export function ResourceTagBar({ resourceTags, label, id, uri, isExpanded, otherTags = [] }: ResourceTagBarProps) {
+export function ResourceTagBar({
+  resourceTags,
+  label,
+  id,
+  uri,
+  isExpanded,
+  otherTags = [],
+  inline = false,
+}: ResourceTagBarProps) {
   const { isAuthenticated, requireAuth } = useRequireAuth();
   const viewerId = useAuthStore((state) => state.currentUserPubky);
   // As on the post: expanding must not pop the phone's keyboard, only "+" focuses the input there.
@@ -189,8 +204,9 @@ export function ResourceTagBar({ resourceTags, label, id, uri, isExpanded, other
         tags={listTags}
         maxTagLength={POST_TAGS_MAX_LENGTH}
         maxTotalChars={POST_TAGS_MAX_TOTAL_CHARS}
-        showAddButton
-        addMode
+        showAddButton={!inline}
+        addMode={!inline}
+        className={inline ? 'sm:justify-end' : undefined}
         onTagClick={(tag) => pressTag(chipOf(tag))}
         onTagAdd={addTag}
         getTagProps={(tag) => {

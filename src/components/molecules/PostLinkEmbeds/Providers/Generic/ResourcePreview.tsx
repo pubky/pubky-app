@@ -2,6 +2,7 @@
 
 import { PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
+import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { ResourceAlsoOn } from '@/molecules/ResourceCard/ResourceAlsoOn';
 import { getMenuAlsoOn } from '@/molecules/ResourceCard/ResourceAlsoOn.utils';
 import { ResourceCard } from '@/molecules/ResourceCard/ResourceCard';
@@ -12,8 +13,11 @@ import {
   getResourceTagsLabel,
   getResourceTarget,
 } from '@/molecules/ResourceCard/ResourceCard.utils';
+import { ResourceEmbedFrame } from '@/molecules/ResourceCard/ResourceEmbedFrame';
 import { ResourceLinkCard } from '@/molecules/ResourceCard/ResourceLinkCard';
+import { useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import { useCardPlayer } from '@/molecules/ResourcePlayer/useCardPlayer';
 import { ResourceActions } from '@/organisms/ResourceActions/ResourceActions';
 import { PinakesStatus, type TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import type { GenericResourcePreviewProps } from './GenericResourcePreview';
@@ -30,8 +34,8 @@ function hasNothingToShow(card: TPinakesResourceDetail): boolean {
 }
 
 /**
- * What `GenericResourcePreview` shows with Pinakes configured, inside its box: the link's card or
- * the link's own preview, with the post's footer. In its own file so its code (the card, the
+ * What `GenericResourcePreview` shows with Pinakes configured, inside its box: the link's card, its player or
+ * the link's own preview, with the post's footer. In its own file so its code (the card, the players, the
  * footer) loads on demand. Never rendered without Pinakes, nor for a link straight to a file: those
  * keep the plain `GenericPreview` there.
  */
@@ -40,6 +44,12 @@ export function ResourcePreview({
   isComposing = false,
   isOnScreen,
 }: GenericResourcePreviewProps & { isOnScreen: boolean }) {
+  // A card that is the item itself (a collection's) or sits in a quoted post stands on the post
+  // card's surface: its player's pills are the post's own, as its footer's (`ResourceActions`).
+  const actionSurface = useResourceSurface() === 'card' ? 'default' : undefined;
+  const navigable = useIsPostPreviewNavigable();
+  // A post being written (the composer, the Reply and Repost dialogs) previews the resource.
+  const isPreview = isComposing || !navigable;
   // The composer has Pinakes read the link (`resolve`) and never re-reads it: a link's re-reads are
   // once per page load, kept for the post once it is published.
   const {
@@ -51,9 +61,13 @@ export function ResourcePreview({
     resolve: isComposing,
   });
   // While Pinakes reads a link it did not know (the composer's resolve, which a post just published
-  // waits for too), the skeleton holds the place as for the first read.
+  // waits for too), the skeleton holds the place as for the first read, as a native embed's does.
   const isReading = isLoading || Boolean(isResolving);
   const isSlow = useSlowRead(url, isReading, PINAKES_SLOW_READ_MS);
+  // Embed or card, with the switch; in a post being written a player previews (`preview`).
+  const { embed, switcher, player } = useCardPlayer(card && !hasNothingToShow(card) ? card : null, url, actionSurface, {
+    preview: isPreview,
+  });
 
   if (isReading && !isSlow) return <ResourceCardSkeleton withActions />;
 
@@ -86,5 +100,25 @@ export function ResourcePreview({
     />
   );
   if (!shownCard) return <ResourceLinkCard url={url} actions={actions} />;
-  return <ResourceCard card={shownCard} href={url} actions={actions} isOnScreen={isOnScreen} />;
+  // A service's player: in the resource frame, the switch in its header.
+  if (embed) {
+    return (
+      <ResourceEmbedFrame url={url} card={shownCard} actions={actions} headerControl={switcher}>
+        {embed}
+      </ResourceEmbedFrame>
+    );
+  }
+  // The card, the switch in its header; a post it cannot show from its data, its press inside it.
+  return (
+    <ResourceCard
+      card={shownCard}
+      href={url}
+      actions={actions}
+      isOnScreen={isOnScreen}
+      headerControl={switcher}
+      player={player}
+      // A social post shows as a post, from its card's data.
+      asPost
+    />
+  );
 }
