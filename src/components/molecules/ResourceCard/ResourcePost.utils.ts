@@ -174,6 +174,17 @@ export function getShownPostMedia(network: TPostNetwork, media: readonly TResour
   return media.slice(0, network === 'instagram' ? 1 : 4);
 }
 
+/**
+ * Width to height of one media tile alone, held between a network's bounds (unknown: 16:9 for a video,
+ * `null` for a photo, which then draws in its own shape).
+ */
+export function getSingleAspect(media: TResourcePostMedia, network: TPostNetwork): number | null {
+  const [low, high] = network === 'instagram' ? [0.8, 1.91] : [0.75, 2];
+  if (media.width && media.height) return Math.min(high, Math.max(low, media.width / media.height));
+  if (network === 'instagram') return 1;
+  return media.kind === 'photo' ? null : 16 / 9;
+}
+
 /** Whether a published value carries a time (`2026-11-09T16:33:00Z`), not only a day (`2026-11-09`). */
 function hasTime(value: string | null | undefined): boolean {
   return /\dT\d{2}:\d{2}/.test(value ?? '');
