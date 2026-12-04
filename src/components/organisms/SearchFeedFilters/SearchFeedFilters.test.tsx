@@ -7,6 +7,7 @@ import { SearchFeedFilters } from './SearchFeedFilters';
 const mocks = vi.hoisted(() => ({
   searchParams: new URLSearchParams(),
   isPhoneViewport: false,
+  isVisualActive: false,
   viewer: 'viewer-pubky' as string | null,
   homeState: {
     layout: 'columns',
@@ -45,8 +46,8 @@ vi.mock('@/hooks/useFeedLayoutResolution/useFeedLayoutResolution', () => ({
   useFeedLayoutResolution: () => ({
     requestedLayout: 'columns',
     effectiveLayout: 'columns',
-    isVisualRequested: false,
-    isVisualActive: false,
+    isVisualRequested: mocks.isVisualActive,
+    isVisualActive: mocks.isVisualActive,
     isPhoneViewport: mocks.isPhoneViewport,
   }),
 }));
@@ -80,6 +81,7 @@ describe('SearchFeedFilters', () => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     mocks.searchParams = new URLSearchParams({ tags: 'bitcoin' });
     mocks.isPhoneViewport = false;
+    mocks.isVisualActive = false;
     mocks.homeState.content = 'all';
     mocks.viewer = 'viewer-pubky';
     reachSet.served = false;
@@ -201,6 +203,25 @@ describe('SearchFeedFilters', () => {
     ]);
     expect(screen.getByTestId('filter-sort-radiogroup')).toBeInTheDocument();
     expect(screen.queryByTestId('search-resource-filters')).not.toBeInTheDocument();
+  });
+
+  it('keeps the External resources filters of a tag search under Visual, where the page lists them', () => {
+    mocks.isVisualActive = true;
+    mocks.searchParams = new URLSearchParams('tags=bitcoin&kind=music');
+    render(<SearchFeedFilters variant="sidebar" />);
+
+    expect(screen.getByTestId('search-resource-filters')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'My network' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('filter-sort-radiogroup')).not.toBeInTheDocument();
+  });
+
+  it('shows the post filters of a tag search under Visual without External resources filters', () => {
+    mocks.isVisualActive = true;
+    render(<SearchFeedFilters variant="sidebar" />);
+
+    expect(screen.queryByTestId('search-resource-filters')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'My network' })).toBeInTheDocument();
+    expect(screen.getByTestId('filter-sort-radiogroup')).toBeInTheDocument();
   });
 
   it('shows no External resources filters for posts', () => {

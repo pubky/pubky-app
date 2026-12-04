@@ -39,7 +39,7 @@ type SearchFeedFiltersProps = {
 
 export function SearchFeedFilters({ variant }: SearchFeedFiltersProps) {
   const criteria = useSearchCriteria();
-  const { isFiltersSearch: hasFiltersSearch } = useResourceSearchFilters();
+  const { hasFilters, isFiltersSearch: hasFiltersSearch } = useResourceSearchFilters();
   // Only Pinakes searches by filters alone: without it the page has no search (`Search`)
   const isFiltersSearch = isPinakesConfigured() && hasFiltersSearch;
   const { reach, setReach } = useSearchReach();
@@ -48,10 +48,12 @@ export function SearchFeedFilters({ variant }: SearchFeedFiltersProps) {
   const content = useHomeStore((state) => state.content);
   const { isVisualActive } = useFeedLayoutResolution(TIMELINE_FEED_VARIANT.SEARCH);
   // A link or identifier search, and filters alone (shared by, in a collection), list external
-  // resources only, whatever the Content filter or layout
+  // resources only, whatever the Content filter or layout; so does a search whose URL carries the
+  // tab's filters under Visual, which has no such tab (`Search`)
   const isResourceContent =
     criteria.mode === 'resource' ||
     (criteria.mode === 'none' && isFiltersSearch) ||
+    (isVisualActive && isPinakesConfigured() && hasFilters) ||
     resolveVisualFeedContent({ content, variant: TIMELINE_FEED_VARIANT.SEARCH, isVisualActive }) === CONTENT.RESOURCES;
   const resourceHiddenReaches = isPinakesReachSetServed()
     ? undefined
