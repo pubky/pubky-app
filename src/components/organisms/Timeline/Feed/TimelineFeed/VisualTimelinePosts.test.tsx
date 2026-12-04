@@ -2,6 +2,8 @@ import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIMELINE_MAX_UNPRODUCTIVE_AUTO_LOADS } from '@/config/feed';
+import * as moderationConfig from '@/config/moderation';
+import { PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { TtlCoordinator } from '@/coordinators/ttl/ttl';
 import type { VisualLinkVideo, VisualPlaceholderKind, VisualRow, VisualTile } from './TimelineFeedVisual.types';
 import { VisualTimelinePosts } from './VisualTimelinePosts';
@@ -16,7 +18,14 @@ const {
   mockUseRemoveDeletedPost,
   mockClickableTagsList,
   mockUserDetailsRef,
+  mockIsPinakesConfigured,
+  mockUsePinakesCard,
+  mockUseResourceLinkModeration,
 } = vi.hoisted(() => ({
+  // Without Pinakes (as these tests run unless one says otherwise) a link tile reads nothing for its link.
+  mockIsPinakesConfigured: vi.fn(() => false),
+  mockUsePinakesCard: vi.fn(),
+  mockUseResourceLinkModeration: vi.fn(),
   mockNavigateToPost: vi.fn(),
   mockUserDetailsRef: {
     current: { id: 'author', name: 'Author', image: null, status: 'vacationing' } as {
@@ -40,6 +49,20 @@ const {
       Tags
     </div>
   )),
+}));
+
+vi.mock('@/config/pinakes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/pinakes')>()),
+  isPinakesConfigured: mockIsPinakesConfigured,
+}));
+
+vi.mock('@/hooks/usePinakesCard/usePinakesCard', () => ({
+  usePinakesCard: mockUsePinakesCard,
+}));
+
+// The moderation read has its own tests (`useResourceModeration`): here what a link tile asks it, and is given.
+vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
+  useResourceLinkModeration: mockUseResourceLinkModeration,
 }));
 
 vi.mock('./useVisualFeedTiles', () => ({
@@ -341,6 +364,9 @@ describe('VisualTimelinePosts', () => {
     vi.clearAllMocks();
     mockUseIsTouchDevice.mockReturnValue(false);
     mockUseOgMetadata.mockReturnValue({ metadata: null, isLoading: false, error: null });
+    mockIsPinakesConfigured.mockReturnValue(false);
+    mockUsePinakesCard.mockReturnValue({ data: null, isLoading: false, isError: false });
+    mockUseResourceLinkModeration.mockReturnValue({ status: 'clear', reveal: vi.fn() });
     mockUseRemoveDeletedPost.mockReturnValue({
       canRemove: false,
       isRemoving: false,
@@ -1570,15 +1596,19 @@ describe('VisualTimelinePosts', () => {
       fireEvent.load(image);
     }
 
+    const FILE_LINK = 'https://cdn.example.com/clip.mp4';
+    const YOUTUBE_LINK = 'https://youtu.be/dQw4w9WgXcQ';
+    const VIMEO_LINK = 'https://vimeo.com/76979871';
+
     const fileTile = () =>
       createLinkVideoTile(
-        { provider: 'file', hostLabel: 'cdn.example.com' },
-        { previewSrc: 'https://cdn.example.com/clip.mp4', mainSrc: 'https://cdn.example.com/clip.mp4' },
+        { provider: 'file', hostLabel: 'cdn.example.com', link: FILE_LINK },
+        { previewSrc: FILE_LINK, mainSrc: FILE_LINK },
       );
 
     const youtubeTile = () =>
       createLinkVideoTile(
-        { provider: 'youtube', hostLabel: 'youtu.be' },
+        { provider: 'youtube', hostLabel: 'youtu.be', link: YOUTUBE_LINK },
         { previewSrc: YOUTUBE_HQ720, mainSrc: YOUTUBE_MQDEFAULT },
       );
 
@@ -1620,7 +1650,7 @@ describe('VisualTimelinePosts', () => {
 
       it('leaves attachment video tiles as they were: opaque, no card, still mounted after an error', () => {
         const tile = renderTile({
-          ...createLinkVideoTile({ provider: 'file', hostLabel: '' }),
+          ...createLinkVideoTile({ provider: 'file', hostLabel: '', link: FILE_LINK }),
           linkVideo: undefined,
           attachmentId: 'file-video',
           attachmentName: 'clip.mp4',
@@ -1698,7 +1728,7 @@ describe('VisualTimelinePosts', () => {
     });
 
     it('shows only the fallback card for a Vimeo link', () => {
-      const tile = renderTile(createLinkVideoTile({ provider: 'vimeo', hostLabel: 'vimeo.com' }));
+      const tile = renderTile(createLinkVideoTile({ provider: 'vimeo', hostLabel: 'vimeo.com', link: VIMEO_LINK }));
 
       expect(screen.getByTestId('visual-tile-link-video-fallback')).toHaveTextContent('vimeo.com');
       expect(tile.querySelector('img')).toBeNull();
@@ -1730,7 +1760,7 @@ describe('VisualTimelinePosts', () => {
     });
 
     it('omits the host line when the host cannot be read', () => {
-      renderTile(createLinkVideoTile({ provider: 'vimeo', hostLabel: '' }));
+      renderTile(createLinkVideoTile({ provider: 'vimeo', hostLabel: '', link: VIMEO_LINK }));
 
       const fallback = screen.getByTestId('visual-tile-link-video-fallback');
       expect(fallback.querySelector('svg')).toBeInTheDocument();
@@ -1752,8 +1782,174 @@ describe('VisualTimelinePosts', () => {
       expect(mockUseOgMetadata).not.toHaveBeenCalled();
     });
 
+    describe('a link the moderator tagged (with Pinakes, as its card in List and Cards)', () => {
+      /** The link's moderation as the tile is given it; what the tile asked is in the mock's calls. */
+      const moderation = { status: 'clear' as 'pending' | 'clear' | 'blurred', reveal: vi.fn() };
+      const lastAsked = () => mockUseResourceLinkModeration.mock.calls.at(-1);
+
+      beforeEach(() => {
+        moderation.status = 'clear';
+        moderation.reveal = vi.fn();
+        mockIsPinakesConfigured.mockReturnValue(true);
+        mockUseResourceLinkModeration.mockImplementation(() => ({ ...moderation }));
+        vi.spyOn(moderationConfig, 'getModerationId').mockReturnValue('moderator-pubky');
+        vi.spyOn(moderationConfig, 'getModeratedTags').mockReturnValue(['nudity']);
+      });
+      afterEach(() => {
+        vi.mocked(moderationConfig.getModerationId).mockRestore();
+        vi.mocked(moderationConfig.getModeratedTags).mockRestore();
+      });
+
+      it('holds a YouTube tile’s thumbnail while the link’s tags are read: the card stays, nothing is asked for', () => {
+        moderation.status = 'pending';
+        const tile = renderTile(youtubeTile());
+
+        expect(tile.querySelector('img')).toBeNull();
+        expect(tile.innerHTML).not.toContain('i.ytimg.com');
+        expect(screen.getByTestId('visual-tile-link-video-fallback')).toHaveTextContent('youtu.be');
+        // The post's own text and actions are not the link's media: they stay.
+        expect(screen.getByTestId('visual-overlay-content-stack')).toBeInTheDocument();
+        expect(screen.queryByTestId('resource-media-blurred')).not.toBeInTheDocument();
+      });
+
+      it('blurs a YouTube tile as a moderated post’s: no thumbnail, no hover overlay, and a tap that only reveals', () => {
+        moderation.status = 'blurred';
+        const tile = renderTile(youtubeTile());
+
+        expect(tile.querySelector('img')).toBeNull();
+        expect(tile.innerHTML).not.toContain('i.ytimg.com');
+        expect(screen.queryByTestId('visual-tile-link-video-fallback')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('visual-overlay-content-stack')).not.toBeInTheDocument();
+        const blurred = screen.getByRole('button', { name: 'Show moderated content' });
+        expect(blurred).toHaveClass('absolute', 'inset-0', 'rounded-none');
+        expect(blurred).toHaveTextContent('Content moderated.');
+
+        fireEvent.click(blurred);
+
+        expect(moderation.reveal).toHaveBeenCalledOnce();
+        expect(mockNavigateToPost).not.toHaveBeenCalled();
+      });
+
+      it('shows the thumbnail and the overlay again once revealed, the focus on the media', () => {
+        moderation.status = 'blurred';
+        const tile = youtubeTile();
+        mockUseVisualFeedTiles.mockReturnValue({
+          rows: [{ key: 'row-link', cells: [{ key: 'cell-link', size: 'wide', tile }] }],
+          tail: [],
+          tiles: [tile],
+          hasPendingSnapshot: false,
+          hasPendingTiles: false,
+          hasPendingFiles: false,
+          hasPendingPostDetails: false,
+        });
+        const feed = () => (
+          <VisualTimelinePosts
+            postIds={[tile.postId]}
+            loading={false}
+            loadingMore={false}
+            error={null}
+            hasMore={false}
+            loadMore={vi.fn()}
+          />
+        );
+        const { rerender } = render(feed());
+        fireEvent.click(screen.getByRole('button', { name: 'Show moderated content' }));
+
+        // The hook's answer after the reveal.
+        moderation.status = 'clear';
+        rerender(feed());
+
+        const image = screen.getByLabelText(`Open post ${tile.postId}`).querySelector('img');
+        expect(image).toHaveAttribute('src', YOUTUBE_HQ720);
+        expect(screen.getByTestId('visual-tile-link-video-fallback')).toBeInTheDocument();
+        expect(screen.getByTestId('visual-overlay-content-stack')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Show moderated content' })).not.toBeInTheDocument();
+        expect(document.activeElement).toContainElement(image);
+      });
+
+      it.each(['pending', 'blurred'] as const)(
+        'never asks the server about a file link, nor mounts its player, while it is %s',
+        (status) => {
+          moderation.status = status;
+          mockUseOgMetadata.mockReturnValue({
+            metadata: { url: FILE_LINK, title: null, image: null, type: 'video' },
+            isLoading: false,
+            error: null,
+          });
+          const tile = renderTile(fileTile());
+
+          expect(mockUseOgMetadata).not.toHaveBeenCalled();
+          expect(tile.querySelector('video')).toBeNull();
+          expect(tile.innerHTML).not.toContain(FILE_LINK);
+        },
+      );
+
+      it('reads a file link’s tags on the link as written alone, once the tile is on screen, with no Pinakes read', () => {
+        renderTile(fileTile());
+
+        expect(lastAsked()).toEqual([FILE_LINK, { spellings: [], own: null, isOnScreen: true }]);
+        expect(mockUsePinakesCard).not.toHaveBeenCalledWith(FILE_LINK);
+      });
+
+      it('reads a YouTube link’s tags with its Pinakes card’s other links, as its card in a post does', () => {
+        const watch = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+        mockUsePinakesCard.mockReturnValue({
+          data: { uri: watch, name: 'A video', refs: [watch, YOUTUBE_LINK], aliases: [], open_in: [], status: 'ok' },
+          isLoading: false,
+          isError: false,
+        });
+        renderTile(youtubeTile());
+
+        // The card as Pinakes knows it: nothing is sent to be read, nor read again.
+        expect(mockUsePinakesCard).toHaveBeenLastCalledWith(YOUTUBE_LINK);
+        expect(lastAsked()).toEqual([YOUTUBE_LINK, { spellings: [watch], own: watch, isOnScreen: true }]);
+      });
+
+      describe('while Pinakes reads the card', () => {
+        beforeEach(() => vi.useFakeTimers());
+        afterEach(() => vi.useRealTimers());
+
+        it('waits for a YouTube link’s card before its tags are read, but not for a slow one', () => {
+          mockUsePinakesCard.mockReturnValue({ data: undefined, isLoading: true, isError: false });
+          renderTile(youtubeTile());
+          expect(lastAsked()).toEqual([YOUTUBE_LINK, { spellings: [], own: null, isOnScreen: false }]);
+
+          act(() => vi.advanceTimersByTime(PINAKES_SLOW_READ_MS));
+
+          expect(lastAsked()).toEqual([YOUTUBE_LINK, { spellings: [], own: null, isOnScreen: true }]);
+        });
+      });
+
+      it('reads nothing for a Vimeo tile: it has no media to hold', () => {
+        moderation.status = 'pending';
+        renderTile(createLinkVideoTile({ provider: 'vimeo', hostLabel: 'vimeo.com', link: VIMEO_LINK }));
+
+        expect(lastAsked()?.[0]).toBeNull();
+        expect(mockUsePinakesCard).toHaveBeenLastCalledWith(null);
+      });
+
+      it('reads nothing for the link of a moderated post: the post’s own blurred place stands', () => {
+        renderTile({ ...youtubeTile(), isBlurred: true });
+
+        expect(mockUseResourceLinkModeration).not.toHaveBeenCalled();
+        expect(mockUsePinakesCard).not.toHaveBeenCalled();
+      });
+    });
+
+    it('reads nothing for a link tile without Pinakes: its thumbnail shows at once, as before', () => {
+      mockUseResourceLinkModeration.mockImplementation((uri: string | null) => ({
+        status: uri ? 'pending' : 'clear',
+        reveal: vi.fn(),
+      }));
+      const tile = renderTile(youtubeTile());
+
+      expect(mockUseResourceLinkModeration.mock.calls.every(([uri]) => uri === null)).toBe(true);
+      expect(mockUsePinakesCard).toHaveBeenLastCalledWith(null);
+      expect(tile.querySelector('img')).toHaveAttribute('src', YOUTUBE_HQ720);
+    });
+
     it('keeps the post overlay and opens the post like any media tile', () => {
-      const tile = renderTile(createLinkVideoTile({ provider: 'vimeo', hostLabel: 'vimeo.com' }));
+      const tile = renderTile(createLinkVideoTile({ provider: 'vimeo', hostLabel: 'vimeo.com', link: VIMEO_LINK }));
 
       expect(screen.getByTestId('visual-overlay-content-stack')).toBeInTheDocument();
 

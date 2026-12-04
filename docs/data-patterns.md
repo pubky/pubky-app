@@ -621,7 +621,17 @@ site before. A media file link's player place shows blurred and a tap there is t
 place, `MediaPreview`); an episode's Play is `aria-disabled` while pending and reveals before it streams (no player,
 so no cover in the dock). `useCardPlayer`'s `held` keeps a switch pick from loading a player before the reveal. A
 moderated post hides its link previews with its content (`PostContentBlurred`); an unmoderated post's moderated link
-is held by the link's own check. A player the viewer loaded before the moderator's tag was known (another card's wider
+is held by the link's own check. The Visual layout holds it too: a link video tile (a post with no media of its own
+whose link is a YouTube video or a video file) keeps its thumbnail or file behind the link's moderation
+(`useVisualLinkModeration`), read as its card reads it in List and Cards: a YouTube link on `getResourceTarget`'s link
+with its Pinakes card's other links and own link (the card as Pinakes knows it, read once the tile is near the screen,
+nothing sent to be read; a read slower than `PINAKES_SLOW_READ_MS` is not waited for), a video file on the link as
+written alone. That is the link's one shared Nexus read, and for YouTube one cached Pinakes read. Pending, the tile
+keeps its fallback card (the play icon and the host) and asks for nothing (no `/api/image`, no preview of the file, no
+file); blurred, the whole tile is the blurred place, as a moderated post's tile is (no hover overlay), and a tap
+reveals it, on its cards too, without opening the post. A Vimeo tile has no media to hold and reads nothing, and
+without Pinakes, or with no moderation configured, no tile does. A player the viewer loaded before the moderator's tag
+was known (another card's wider
 read found it, a failed tag read answered later) is unloaded once the resource is blurred, as a post that becomes
 blurred loses its content: a card's player or post frame gives way to its drawing or press (`useCardPlayer`'s
 `EmbedPlayer`), an episode's audio to its row (`ResourceAudioPlayer`), and it is the page's player no more, in the dock

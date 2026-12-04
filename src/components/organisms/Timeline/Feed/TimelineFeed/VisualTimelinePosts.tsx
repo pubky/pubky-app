@@ -28,6 +28,7 @@ import { PostHeaderUserInfo } from '@/molecules/PostHeaderUserInfo/PostHeaderUse
 import { PostText } from '@/molecules/PostText/PostText';
 import { truncateAtWordBoundary } from '@/molecules/PostText/PostText.utils';
 import { PostUnavailable } from '@/molecules/PostUnavailable/PostUnavailable';
+import { ResourceMediaBlurred, useResourceMediaReveal } from '@/molecules/ResourceMediaBlurred/ResourceMediaBlurred';
 import { TimelineEndMessage } from '@/molecules/Timeline/TimelineEndMessage';
 import { TimelineError } from '@/molecules/Timeline/TimelineError';
 import { TimelineErrorState } from '@/molecules/Timeline/TimelineErrorState';
@@ -44,6 +45,7 @@ import {
   VISUAL_TILE_COLUMN_SPANS,
 } from './TimelineFeedVisual.helpers';
 import { useVisualFeedTiles } from './useVisualFeedTiles';
+import { useVisualLinkModeration } from './useVisualLinkModeration';
 import { VisualTimelinePostsSkeleton } from './VisualTimelinePosts.skeleton';
 import type {
   VisualTileImageProps,
@@ -226,22 +228,50 @@ function VisualTileLinkVideoFile({ tile, onMediaError }: VisualTileLinkVideoFile
  * Media for a post whose video is a link: the fallback card first, then the
  * YouTube thumbnail or the video file on top of it. Vimeo has no thumbnail
  * without an API request, so it keeps the card.
+ *
+ * The thumbnail or file is the link's media, so it waits for the link's moderation, read as the List and
+ * Cards layouts read it (`useVisualLinkModeration`): while the tags are read the card stays and nothing is
+ * asked for (no thumbnail from the image route, no preview of the file, no file); a link the moderator
+ * tagged shows blurred as a moderated post's tile does, the whole tile and no hover overlay, and a tap
+ * reveals it (never opening the post), on its cards too. Revealed from there, the focus moves to the media.
  */
-function VisualTileLinkVideo({ tile, linkVideo }: VisualTileLinkVideoProps) {
+function VisualTileLinkVideo({ tile, linkVideo, isOnScreen, overlay }: VisualTileLinkVideoProps) {
   const [hasMediaFailed, setHasMediaFailed] = React.useState(false);
+  const { status, reveal, mediaProps } = useResourceMediaReveal(
+    useVisualLinkModeration(tile.mainSrc ? linkVideo : null, isOnScreen),
+  );
 
   const handleMediaFailed = () => {
     setHasMediaFailed(true);
   };
 
-  return (
+  if (status === 'blurred') {
+    return (
+      <ResourceMediaBlurred status={status} onReveal={reveal} className="absolute inset-0 size-full rounded-none" />
+    );
+  }
+
+  const media = (
     <>
       <VisualTileLinkVideoFallback hostLabel={linkVideo.hostLabel} />
-      {hasMediaFailed || !tile.mainSrc ? null : linkVideo.provider === 'youtube' ? (
+      {status !== 'clear' || hasMediaFailed || !tile.mainSrc ? null : linkVideo.provider === 'youtube' ? (
         <VisualTileYouTubeThumbnail tile={tile} onUnavailable={handleMediaFailed} />
       ) : (
         <VisualTileLinkVideoFile tile={tile} onMediaError={handleMediaFailed} />
       )}
+    </>
+  );
+
+  return (
+    <>
+      {mediaProps.tabIndex === undefined ? (
+        media
+      ) : (
+        <Container overrideDefaults {...mediaProps} className="absolute inset-0 outline-none">
+          {media}
+        </Container>
+      )}
+      {overlay}
     </>
   );
 }
@@ -345,9 +375,18 @@ function VisualTimelineTileOverlay({ tile, size, onReplyClick, onRepostClick }: 
 }
 
 function VisualTimelineTile({ tile, size, onNavigate }: VisualTimelineTileProps) {
-  const { ref } = useTtlSubscription({ type: 'post', id: tile.postId });
+  const { ref, isVisible } = useTtlSubscription({ type: 'post', id: tile.postId });
   const isTouchDevice = useIsTouchDevice();
   const { openReplyDialog, openRepostDialog, dialogs } = usePostReplyRepostDialogs(tile.postId);
+  // The post's text and actions on hover; a link video tile leaves it out while its link is blurred.
+  const overlay = isTouchDevice ? null : (
+    <VisualTimelineTileOverlay
+      tile={tile}
+      size={size}
+      onReplyClick={openReplyDialog}
+      onRepostClick={openRepostDialog}
+    />
+  );
 
   const handleNavigate = () => {
     onNavigate(tile.postId);
@@ -378,21 +417,13 @@ function VisualTimelineTile({ tile, size, onNavigate }: VisualTimelineTileProps)
         {tile.isBlurred ? (
           <PostContentBlurred postId={tile.postId} className="h-full rounded-none" />
         ) : tile.linkVideo ? (
-          <VisualTileLinkVideo tile={tile} linkVideo={tile.linkVideo} />
-        ) : tile.mediaKind === 'video' ? (
-          <VisualTileVideo tile={tile} />
+          <VisualTileLinkVideo tile={tile} linkVideo={tile.linkVideo} isOnScreen={isVisible} overlay={overlay} />
         ) : (
-          <VisualTileImage tile={tile} />
+          <>
+            {tile.mediaKind === 'video' ? <VisualTileVideo tile={tile} /> : <VisualTileImage tile={tile} />}
+            {overlay}
+          </>
         )}
-
-        {!isTouchDevice && !tile.isBlurred ? (
-          <VisualTimelineTileOverlay
-            tile={tile}
-            size={size}
-            onReplyClick={openReplyDialog}
-            onRepostClick={openRepostDialog}
-          />
-        ) : null}
       </Container>
 
       {dialogs}
