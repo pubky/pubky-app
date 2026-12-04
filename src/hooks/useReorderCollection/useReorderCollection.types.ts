@@ -1,7 +1,7 @@
 export interface ReorderDraftEntry {
-  /** Envelope item URI (`pubky://…`) — the stable sortable id. */
+  /** Envelope item URI (a post's `pubky://…`, a web link) — the stable sortable id. */
   uri: string;
-  /** Composite `author:postId` for rendering, or `null` when the URI cannot be converted. */
+  /** Composite `author:postId` for rendering, or `null` for an item that is no post (a web link, a file). */
   postId: string | null;
 }
 
