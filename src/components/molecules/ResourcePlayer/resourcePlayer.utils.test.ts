@@ -16,6 +16,7 @@ import {
   isCardFirst,
   isCardFirstFor,
   isPlayable,
+  isPlayerRemoved,
   readFrameHeight,
   showsEmbedImage,
 } from './resourcePlayer.utils';
@@ -595,6 +596,32 @@ describe('getPlayerCategory', () => {
     expect(getPlayerCategory(card(null), PlayerProvider.APPLE_PODCASTS)).toBe(PlayerCategory.PODCASTS);
     expect(getPlayerCategory(card('Person'), PlayerProvider.TIDAL)).toBe(PlayerCategory.MUSIC);
     expect(getPlayerCategory(null)).toBe(PlayerCategory.MUSIC);
+  });
+});
+
+describe('isPlayerRemoved', () => {
+  const media = {
+    playerOrder: [],
+    hiddenPlayers: ['vimeo'],
+    players: { music: { order: [], hidden: ['youtube'] } },
+  };
+  const card = (type: string | null) => ({ type, type_path: [] });
+
+  it('reads the Players of the card’s kind, not of the service’s own', () => {
+    // YouTube removed from Music and kept in Video: a YouTube link typed as a song never plays there.
+    expect(isPlayerRemoved(media, card('MusicRecording'), PlayerProvider.YOUTUBE)).toBe(true);
+    expect(isPlayerRemoved(media, card('VideoObject'), PlayerProvider.YOUTUBE)).toBe(false);
+  });
+
+  it('falls back to the service’s own kind for a card without one, and without a card', () => {
+    expect(isPlayerRemoved(media, card('WebPage'), PlayerProvider.YOUTUBE)).toBe(false);
+    expect(isPlayerRemoved(media, null, PlayerProvider.YOUTUBE)).toBe(false);
+    // A kind with no list of its own uses the ones every kind falls back to.
+    expect(isPlayerRemoved(media, null, PlayerProvider.VIMEO)).toBe(true);
+  });
+
+  it('is never so for a link on no service', () => {
+    expect(isPlayerRemoved(media, card('MusicRecording'), undefined)).toBe(false);
   });
 });
 

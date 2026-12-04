@@ -2,6 +2,8 @@
 
 import { type RefObject, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
 import { onMediaStop, stopOtherMedia } from '@/hooks/useOnePlayer/useOnePlayer';
+import { useSettingsStore } from '@/stores/settings/settings.store';
+import { isPlayerRemovedFrom, type PlayerCategory } from './playerCategories';
 import type { PlayerProviderName, PlayerTarget } from './resourcePlayer.utils';
 
 /**
@@ -9,9 +11,15 @@ import type { PlayerProviderName, PlayerTarget } from './resourcePlayer.utils';
  * replaces it, so the card that held it unmounts its frame: two services can never play together,
  * whatever their APIs allow. Any other media starting on the page stops it too (`useOnePlayer`).
  * `paused`: the viewer paused it, or it ended, as far as the player tells (`useMediaBox`'s
- * `onPause`): paused in its card, it does not go to the dock (`PlayerHost`).
+ * `onPause`): paused in its card, it does not go to the dock (`PlayerHost`). `category`: the kind
+ * whose Players its card follows; its service removed from them, it is let go (`useCloseRemovedPlayer`).
  */
-export type ActivePlayer = { owner: string; provider: PlayerProviderName; paused?: boolean } | null;
+export type ActivePlayer = {
+  owner: string;
+  provider: PlayerProviderName;
+  paused?: boolean;
+  category?: PlayerCategory;
+} | null;
 
 let active: ActivePlayer = null;
 const listeners = new Set<() => void>();
@@ -36,6 +44,19 @@ export function getPagePlayer(): ActivePlayer {
 
 export function usePagePlayer(): ActivePlayer {
   return useSyncExternalStore(subscribe, getPagePlayer, () => null);
+}
+
+/**
+ * A service the viewer removed never plays: once the service of the page's player leaves the Players
+ * of the kind it plays under (Settings, Links & Media), the player is let go, so its frame unloads, in
+ * the dock too. For the app's player host (`PlayerHost`), which outlives the cards. A service kept
+ * there, or removed from another kind, plays on.
+ */
+export function useCloseRemovedPlayer(): void {
+  const media = useSettingsStore((state) => state.media);
+  useEffect(() => {
+    if (active?.category && isPlayerRemovedFrom(media, active.category, active.provider)) setActive(null);
+  }, [media]);
 }
 
 /** Milliseconds after which a frame that has not loaded offers the service's page instead. */
@@ -66,11 +87,13 @@ export interface ResourcePlayerState {
  * A card's player: which of its services is open, and whether its frame has loaded. `owner` is the
  * card's place on the page (unique per rendered card); `targets` its playable services. `hosted`:
  * the app's player host keeps the frame (`PlayerHost`), so the player plays on once the card is gone.
+ * `category`: the kind whose Players the card follows (`ActivePlayer`'s `category`); none for the app's
+ * own audio player, a plain file being no service to remove.
  */
 export function useResourcePlayer(
   owner: string,
   targets: PlayerTarget[],
-  { hosted = false }: { hosted?: boolean } = {},
+  { hosted = false, category }: { hosted?: boolean; category?: PlayerCategory } = {},
 ): ResourcePlayerState {
   const snapshot = usePagePlayer();
   const provider = snapshot?.owner === owner ? snapshot.provider : null;
@@ -111,7 +134,7 @@ export function useResourcePlayer(
 
   const play = (target: PlayerTarget, keep: Element | null = null) => {
     stopOtherMedia(keep);
-    setActive({ owner, provider: target.provider });
+    setActive({ owner, provider: target.provider, category });
   };
   const pause = () => {
     if (active?.owner === owner) setActive({ ...active, paused: true });

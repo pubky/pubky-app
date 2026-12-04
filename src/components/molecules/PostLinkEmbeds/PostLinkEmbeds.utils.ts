@@ -81,3 +81,11 @@ export const parseUrlForLinkEmbed = (
     return { embed: null, provider: null };
   }
 };
+
+/**
+ * The card player's service whose platform embeds `url` in a post (`EmbedProvider.player`: YouTube, Vimeo),
+ * read as a post's embed is: also for an `http:` link, which the card player takes no player from.
+ * `undefined` for any other link.
+ */
+export const getPlatformPlayer = (url: string | null): EmbedProvider['player'] =>
+  parseUrlForLinkEmbed(url, false).provider?.player;

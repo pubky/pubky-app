@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isPinakesConfigured } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
@@ -171,9 +171,10 @@ const viewport = vi.hoisted(() => ({ isVisible: false }));
 vi.mock('@/hooks/useViewportObserver/useViewportObserver', () => ({
   useViewportObserver: () => ({ ref: () => {}, isVisible: viewport.isVisible }),
 }));
-// The card's action row and tag bar have their own tests; here only whether they render matters.
+// The card's action row and tag bar have their own tests; here only whether they render matters, and the
+// Play on / Show on they are given.
 vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
-  ResourceActions: () => <div data-testid="resource-actions" />,
+  ResourceActions: ({ playOn }: { playOn?: React.ReactNode }) => <div data-testid="resource-actions">{playOn}</div>,
 }));
 
 // Mock PostPreviewCard to avoid pulling in local-first data hooks
@@ -1514,6 +1515,106 @@ describe('PostLinkEmbeds', () => {
       hide(['vimeo']);
       renderLoaded(<PostLinkEmbeds content={`see ${VIDEO}`} />);
       expect(screen.getByTestId('YouTube video player')).toBeInTheDocument();
+    });
+
+    describe('YouTube removed from Music, kept in Video', () => {
+      /** The YouTube link as Pinakes types a song, known on no other service. */
+      const SONG: TPinakesResourceDetail = {
+        ...videoFixture,
+        type: 'MusicRecording',
+        type_path: ['Thing', 'CreativeWork', 'MusicRecording'],
+        also_on: [],
+      };
+      const AS_VIDEO: TPinakesResourceDetail = { ...videoFixture, also_on: [] };
+      const givenCard = (data: TPinakesResourceDetail) =>
+        vi.mocked(usePinakesCard).mockReturnValue({ data, isLoading: false, isError: false });
+      const SURFACES = [
+        ['the post’s embed', { url: VIDEO }],
+        ['the post’s embed written with http:', { url: VIDEO.replace('https:', 'http:') }],
+        ['a link in the text', { content: `see ${VIDEO}` }],
+      ] as const;
+
+      beforeEach(() => {
+        viewport.isVisible = true;
+        vi.mocked(isPinakesConfigured).mockReturnValue(true);
+        useSettingsStore.setState({
+          media: { ...defaultMediaPreferences, players: { music: { order: [], hidden: ['youtube'] } } },
+        });
+      });
+
+      it.each(SURFACES)(
+        'offers no Play for the link typed as a song, as %s: its card, nothing from YouTube',
+        (_, props) => {
+          givenCard(SONG);
+          render(<PostLinkEmbeds {...props} />);
+
+          expect(screen.getByTestId('resource-card')).toHaveTextContent(SONG.name!);
+          expect(screen.queryByRole('button', { name: /^Play / })).not.toBeInTheDocument();
+          expect(screen.queryByTestId('show-embed')).not.toBeInTheDocument();
+          expect(screen.queryByTestId('player-facade')).not.toBeInTheDocument();
+          expectNoThirdPartyLoads();
+        },
+      );
+
+      it.each(SURFACES)('still plays the same link typed as a video, as %s', (_, props) => {
+        givenCard(AS_VIDEO);
+        render(<PostLinkEmbeds {...props} />);
+
+        expect(document.querySelector('iframe')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /^Play .*on YouTube$/ }));
+        expect(document.querySelectorAll('iframe')).toHaveLength(1);
+        expect(document.querySelector('iframe')?.getAttribute('src')).toContain(
+          'youtube-nocookie.com/embed/dQw4w9WgXcQ',
+        );
+      });
+
+      it.each(SURFACES.filter(([, props]) => !('url' in props && props.url.startsWith('http:'))))(
+        'closes an embed opened before the card was read once the card types the link as a song, as %s',
+        (_, props) => {
+          vi.mocked(usePinakesCard).mockReturnValue({ data: null, isLoading: false, isError: false });
+          const { rerender } = render(<PostLinkEmbeds {...props} />);
+          fireEvent.click(screen.getByRole('button', { name: 'Play on YouTube' }));
+          expect(screen.getByTestId('YouTube video player')).toBeInTheDocument();
+
+          givenCard(SONG);
+          rerender(<PostLinkEmbeds {...props} />);
+          expect(document.querySelector('iframe')).toBeNull();
+          expect(screen.getByTestId('resource-card')).toHaveTextContent(SONG.name!);
+          expect(screen.queryByRole('button', { name: /^(Play|Close) / })).not.toBeInTheDocument();
+        },
+      );
+
+      it.each(SURFACES.filter(([, props]) => !('url' in props && props.url.startsWith('http:'))))(
+        'closes an open embed once YouTube is removed from Music while it plays, as %s',
+        (_, props) => {
+          // YouTube is still in Music's Players: the embed opened before the card was read is kept.
+          useSettingsStore.setState({ media: defaultMediaPreferences });
+          vi.mocked(usePinakesCard).mockReturnValue({ data: null, isLoading: false, isError: false });
+          const { rerender } = render(<PostLinkEmbeds {...props} />);
+          fireEvent.click(screen.getByRole('button', { name: 'Play on YouTube' }));
+          const player = screen.getByTestId('YouTube video player');
+          givenCard(SONG);
+          rerender(<PostLinkEmbeds {...props} />);
+          expect(screen.getByTestId('YouTube video player')).toBe(player);
+
+          // Vimeo removed from Music, YouTube kept: it plays on.
+          act(() =>
+            useSettingsStore.setState({
+              media: { ...defaultMediaPreferences, players: { music: { order: [], hidden: ['vimeo'] } } },
+            }),
+          );
+          expect(screen.getByTestId('YouTube video player')).toBe(player);
+
+          act(() =>
+            useSettingsStore.setState({
+              media: { ...defaultMediaPreferences, players: { music: { order: [], hidden: ['youtube'] } } },
+            }),
+          );
+          expect(document.querySelector('iframe')).toBeNull();
+          expect(screen.getByTestId('resource-card')).toHaveTextContent(SONG.name!);
+          expect(screen.queryByRole('button', { name: /^(Play|Close) / })).not.toBeInTheDocument();
+        },
+      );
     });
   });
 });

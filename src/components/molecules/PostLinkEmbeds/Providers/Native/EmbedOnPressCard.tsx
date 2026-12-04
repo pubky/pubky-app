@@ -29,7 +29,12 @@ export function EmbedOnPressCard({
   isComposing = false,
   renderEmbed,
   card,
-}: EmbedOnPressProps & { card: TPinakesResourceDetail }) {
+  platformRemoved = false,
+}: EmbedOnPressProps & {
+  card: TPinakesResourceDetail;
+  /** The video's platform is removed from the Players of the card's kind (`isPlayerRemoved`): no Play for it. */
+  platformRemoved?: boolean;
+}) {
   const [failed, setFailed] = useState(false);
   const navigable = useIsPostPreviewNavigable();
   const surface = useResourceSurface() === 'card' ? 'default' : undefined;
@@ -41,12 +46,12 @@ export function EmbedOnPressCard({
     previewImage: postPreview.image,
   });
   // The post as a post from the card, its press inside the card, or the pill: never beside a card
-  // player's own controls.
+  // player's own controls, nor for a platform the viewer removed.
   const press = usePostPress(card, link, {
     kind,
     postPreview,
     inCard: true,
-    blocked: Boolean(player.switcher),
+    blocked: Boolean(player.switcher) || platformRemoved,
     failed,
     onFailed: () => setFailed(true),
     surface,

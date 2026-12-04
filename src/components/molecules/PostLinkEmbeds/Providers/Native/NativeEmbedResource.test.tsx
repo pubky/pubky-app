@@ -5,6 +5,7 @@ import { PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import { PostPreviewNavigableProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { ResourceSurfaceProvider } from '@/molecules/ResourceCard/ResourceSurfaceContext';
+import { getPagePlayer } from '@/molecules/ResourcePlayer/useResourcePlayer';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { useSettingsStore } from '@/stores/settings/settings.store';
@@ -810,6 +811,137 @@ describe('NativeEmbedResource', () => {
         'data-uri',
         SONG.uri,
       );
+    });
+
+    describe('with YouTube removed from Music and kept in Video', () => {
+      /** The song known on no other service. */
+      const SONG_ALONE: TPinakesResourceDetail = { ...SONG, also_on: [] };
+
+      beforeEach(() =>
+        useSettingsStore.setState({
+          media: { ...defaultMediaPreferences, players: { music: { order: [], hidden: ['youtube'] } } },
+        }),
+      );
+      afterEach(() => useSettingsStore.setState({ media: defaultMediaPreferences }));
+
+      it.each([VIDEO_URL, VIDEO_URL.replace('https:', 'http:')])(
+        'shows the song as its card with no Play, and loads nothing from YouTube (%s)',
+        (url) => {
+          mockCard(SONG_ALONE);
+          render(<NativeEmbedResource url={url} kind="video" renderEmbed={embed} />);
+
+          expect(screen.getByTestId('resource-card')).toHaveTextContent(SONG.name!);
+          // Neither the drawn player nor the footer's Play on YouTube.
+          expect(screen.queryByTestId('player-facade')).not.toBeInTheDocument();
+          expect(screen.queryByTestId('show-embed')).not.toBeInTheDocument();
+          expect(screen.queryByRole('button', { name: /^Play / })).not.toBeInTheDocument();
+          expect(embed).not.toHaveBeenCalled();
+          expectNoThirdPartyLoads();
+        },
+      );
+
+      it('keeps the song’s other services in the card’s switch, YouTube not among them', () => {
+        mockCard(SONG);
+        render(<NativeEmbedResource url={VIDEO_URL} kind="video" renderEmbed={embed} />);
+
+        expect(screen.getByTestId('resource-card')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Card: choose another service' })).toBeInTheDocument();
+        expect(screen.queryByTestId('show-embed')).not.toBeInTheDocument();
+        expect(embed).not.toHaveBeenCalled();
+        expectNoThirdPartyLoads();
+      });
+
+      it('still plays the same link typed as a video: its drawn player, YouTube’s frame on the press', () => {
+        mockCard(VIDEO_ALONE);
+        render(<NativeEmbedResource url={VIDEO_URL} kind="video" renderEmbed={embed} />);
+
+        fireEvent.click(screen.getByRole('button', { name: `Play ${videoFixture.name} on YouTube` }));
+        expect(screen.getByTestId('resource-player-frame').getAttribute('src')).toContain(
+          'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
+        );
+      });
+
+      it('closes an embed opened before the card was read once the card types the link as a song', () => {
+        mockCard(null);
+        const { rerender } = render(<NativeEmbedResource url={VIDEO_URL} kind="video" renderEmbed={embed} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Play on YouTube' }));
+        expect(screen.getByTestId('platform-embed')).toBeInTheDocument();
+
+        mockCard(SONG_ALONE);
+        rerender(<NativeEmbedResource url={VIDEO_URL} kind="video" renderEmbed={embed} />);
+        expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
+        expect(screen.getByTestId('resource-card')).toBeInTheDocument();
+        expect(screen.queryByTestId('show-embed')).not.toBeInTheDocument();
+      });
+    });
+
+    describe('when Players change while YouTube plays in the song’s card', () => {
+      /** The song known on no other service. */
+      const SONG_ALONE: TPinakesResourceDetail = { ...SONG, also_on: [] };
+      /** Gone upstream: the card player has nothing to play, the card offers YouTube’s own embed. */
+      const SONG_GONE: TPinakesResourceDetail = { ...SONG_ALONE, status: 'missing' };
+      const setPlayers = (players: Record<string, { order: string[]; hidden: string[] }>) =>
+        act(() => useSettingsStore.setState({ media: { ...defaultMediaPreferences, players } }));
+      const REMOVED = { music: { order: [], hidden: ['youtube'] } };
+      const REMOVED_ELSEWHERE = { video: { order: [], hidden: ['youtube'] }, music: { order: [], hidden: ['vimeo'] } };
+
+      beforeEach(() => useSettingsStore.setState({ media: defaultMediaPreferences }));
+      afterEach(() => useSettingsStore.setState({ media: defaultMediaPreferences }));
+
+      it('unloads the card’s player once YouTube is removed from Music: the card, with no Play', () => {
+        mockCard(SONG_ALONE);
+        render(<NativeEmbedResource url={VIDEO_URL} kind="video" renderEmbed={embed} />);
+        fireEvent.click(screen.getByRole('button', { name: `Play ${videoFixture.name} on YouTube` }));
+        const frame = screen.getByTestId('resource-player-frame');
+        expect(getPagePlayer()?.provider).toBe('youtube');
+
+        // Removed from another kind, or another service from Music: it plays on.
+        setPlayers(REMOVED_ELSEWHERE);
+        expect(screen.getByTestId('resource-player-frame')).toBe(frame);
+        expect(getPagePlayer()?.provider).toBe('youtube');
+
+        setPlayers(REMOVED);
+        expect(document.querySelector('iframe')).toBeNull();
+        // Let go as the page's player too: nothing of it is left to dock or to come back.
+        expect(getPagePlayer()).toBeNull();
+        expect(screen.getByTestId('resource-card')).toHaveTextContent(SONG.name!);
+        expect(screen.queryByRole('button', { name: /^Play / })).not.toBeInTheDocument();
+        expect(embed).not.toHaveBeenCalled();
+      });
+
+      it('unloads YouTube’s own embed opened from the card’s Play on once YouTube is removed from Music', () => {
+        mockCard(SONG_GONE);
+        render(<NativeEmbedResource url={VIDEO_URL} kind="video" renderEmbed={embed} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Play on YouTube' }));
+        const player = screen.getByTestId('platform-embed');
+
+        setPlayers(REMOVED_ELSEWHERE);
+        expect(screen.getByTestId('platform-embed')).toBe(player);
+
+        setPlayers(REMOVED);
+        expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
+        expect(screen.getByTestId('resource-card')).toBeInTheDocument();
+        expect(screen.queryByTestId('show-embed')).not.toBeInTheDocument();
+      });
+
+      it('unloads an embed opened before the card was read once YouTube is removed from Music', () => {
+        mockCard(null);
+        const { rerender } = render(<NativeEmbedResource url={VIDEO_URL} kind="video" renderEmbed={embed} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Play on YouTube' }));
+        const player = screen.getByTestId('platform-embed');
+        mockCard(SONG_ALONE);
+        rerender(<NativeEmbedResource url={VIDEO_URL} kind="video" renderEmbed={embed} />);
+        expect(screen.getByTestId('platform-embed')).toBe(player);
+
+        setPlayers(REMOVED_ELSEWHERE);
+        expect(screen.getByTestId('platform-embed')).toBe(player);
+
+        setPlayers(REMOVED);
+        expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
+        expect(screen.getByTestId('resource-card')).toBeInTheDocument();
+        expect(screen.queryByTestId('show-embed')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /^Play / })).not.toBeInTheDocument();
+      });
     });
 
     describe('nothing third-party before a press', () => {

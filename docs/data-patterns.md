@@ -727,7 +727,15 @@ whose first service ranks below it shows as its card, the services in its switch
 built-in player and comes first until moved: a show's latest episodes and an episode's audio play in the card
 (`playsInCard`). A removed service loads no player and no embed: a YouTube or Vimeo link whose player was removed from
 Video shows as any link does, the resource card or the link's own preview (`PostLinkEmbeds`); not without Pinakes,
-where the settings menus leave the page out and a removed player could not be put back. Removing every service is
+where the settings menus leave the page out and a removed player could not be put back. A link's card decides its
+kind, so a YouTube link Pinakes types as a song follows Music: with YouTube removed from Music and kept in Video its
+card has no Play for YouTube, in a post's embed, a link in a post's text and on the resource page alike, and an embed
+opened before the card was read closes (`isPlayerRemoved`, `getPlatformPlayer`). A service removed while it plays
+stops too: once it leaves the Players of the kind its card follows, the page's player is let go, in the dock and in
+its card (`useCloseRemovedPlayer` in `PlayerHost`, `useCardPlayer`), the card then showing what comes next as its
+drawing, or itself, with nothing loaded in its place, and an open embed of the platform closes with it. Keeping the
+service, or removing it from another kind, closes nothing: the kind's removed list decides, as it does for loading
+(`isPlayerRemovedFrom`). Removing every service is
 allowed: then no card loads a player. An id this version does not play (a later version's) keeps its place, and so do
 kinds of `players` a later version adds. The services' ids, the kinds and `getCategoryPlayers` are their own module
 (`ResourcePlayer/playerCategories.ts`), which imports no card or player code: every post reads them (`PostLinkEmbeds`,

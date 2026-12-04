@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { PINAKES_SLOW_READ_MS } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
+import { getPlatformPlayer } from '@/molecules/PostLinkEmbeds/PostLinkEmbeds.utils';
 import { useIsPostPreviewNavigable } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { ResourceAlsoOn } from '@/molecules/ResourceCard/ResourceAlsoOn';
 import { getMenuAlsoOn } from '@/molecules/ResourceCard/ResourceAlsoOn.utils';
@@ -22,9 +23,9 @@ import { AnimatedHeight } from '@/molecules/ResourcePlayer/AnimatedHeight';
 import { getCategoryPlayers } from '@/molecules/ResourcePlayer/playerCategories';
 import {
   getPlayerCategory,
-  getPlayerTarget,
   getPlayerTargets,
   isPlayable,
+  isPlayerRemoved,
 } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
 import { useCardPlayer } from '@/molecules/ResourcePlayer/useCardPlayer';
 import { ResourceActions } from '@/organisms/ResourceActions/ResourceActions';
@@ -154,15 +155,25 @@ function NativeEmbedChoice({
 
   const card = pinakesCard;
   const alsoOn = pinakesCard ? getMenuAlsoOn(pinakesCard, url) : null;
-  const videoProvider = kind === 'video' ? getPlayerTarget(url)?.provider : undefined;
+  // The video's own platform (YouTube, Vimeo), as a post's embed reads it: also of an `http:` link.
+  const videoProvider = kind === 'video' ? getPlatformPlayer(url) : undefined;
   // The Players of its kind (`getPlayerCategory`: by the card's type, else Video for a video, else Music).
   const { hiddenPlayers } = getCategoryPlayers(media, getPlayerCategory(card, videoProvider));
-  const choice = chooseNativeEmbed({ hasCard: card !== null, embedFailed: failed, engaged: openedWithoutCard });
+  // A service the viewer removed never plays: with the video's platform removed from the Players of the
+  // card's kind (YouTube from Music, a YouTube link typed as a song), its embed is not offered either,
+  // and one opened before the card was read closes.
+  const platformRemoved = isPlayerRemoved(media, card, videoProvider);
+  const choice = chooseNativeEmbed({
+    hasCard: card !== null,
+    embedFailed: failed,
+    engaged: openedWithoutCard && !platformRemoved,
+  });
   const showsCard = choice === 'card' && card !== null;
   const isVideo = kind === 'video';
   // A video the card player has a player for shows it, or our card, with the switch; any other link
   // (an `http:` video, one gone upstream with nothing else to play or on no service kept in
-  // Players, an X post) offers the platform's embed.
+  // Players, an X post) offers the platform's embed, unless that platform is removed (`platformRemoved`):
+  // the card then has no Play, as when it is removed from Video.
   const hasCardPlayer =
     isVideo &&
     card !== null &&
@@ -196,7 +207,7 @@ function NativeEmbedChoice({
     kind,
     postPreview,
     inCard: showsCard,
-    blocked: !showsCard || hasCardPlayer || isComposing,
+    blocked: !showsCard || hasCardPlayer || isComposing || platformRemoved,
     failed,
     onFailed: () => {
       setFailed(true);

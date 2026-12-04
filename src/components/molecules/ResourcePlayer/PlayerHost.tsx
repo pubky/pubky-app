@@ -22,7 +22,7 @@ import { usePostNavigation } from '@/hooks/usePostNavigation/usePostNavigation';
 import { pauseMedia } from '@/libs/utils/mediaPlayback';
 import { cn } from '@/libs/utils/utils';
 import type { PlayerProviderName, PlayerTarget } from './resourcePlayer.utils';
-import { type ActivePlayer, getPagePlayer, usePagePlayer } from './useResourcePlayer';
+import { type ActivePlayer, getPagePlayer, useCloseRemovedPlayer, usePagePlayer } from './useResourcePlayer';
 
 /**
  * The dock's box: small, fixed above the phone's bottom bar and left of the new-post button (Fab:
@@ -335,6 +335,8 @@ export function PlayerHost({ children }: { children: ReactNode }) {
   const [store] = useState(() => new PlayerHostStore());
   useSyncExternalStore(store.subscribe, store.getLayout, store.getLayout);
   const active = usePagePlayer();
+  // Its service removed from Players while it plays, the page's player is let go: the host outlives its card.
+  useCloseRemovedPlayer();
   const router = useRouter();
   const { getPostHref } = usePostNavigation();
   const layerRef = useRef<HTMLDivElement>(null);

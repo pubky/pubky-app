@@ -455,6 +455,24 @@ describe('ResourceDetails', () => {
       expect(within(header).getByRole('button', { name: 'YouTube: choose another service' })).toBeInTheDocument();
     });
 
+    it('offers no Play for a YouTube link typed as a song once YouTube is removed from Music, kept in Video', () => {
+      useSettingsStore.setState({
+        media: { ...defaultMediaPreferences, players: { music: { order: [], hidden: ['youtube'] } } },
+      });
+      read = settled({
+        ...VIDEO,
+        type: 'MusicRecording',
+        type_path: ['Thing', 'CreativeWork', 'MusicRecording'],
+        also_on: [],
+      });
+      renderDetails(VIDEO.uri);
+
+      const card = screen.getByTestId('resource-card');
+      expect(within(card).queryByTestId('player-facade')).not.toBeInTheDocument();
+      expect(within(card).queryByRole('button', { name: /^Play / })).not.toBeInTheDocument();
+      expect(document.querySelector('iframe')).toBeNull();
+    });
+
     it('shows a song as its card, with the switch in its header, with Card (no player) first in Players', () => {
       useSettingsStore.setState({ media: { ...defaultMediaPreferences, playerOrder: ['card'] } });
       read = settled(mbRecordingEnrichedFixture);

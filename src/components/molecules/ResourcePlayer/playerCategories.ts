@@ -88,3 +88,16 @@ export function getCategoryPlayers(
   const ranked = isRankedOrder(media.playerOrder) ? media.playerOrder.filter((id) => id !== CARD_PLAYER) : [];
   return { playerOrder: [CARD_PLAYER, ...ranked], hiddenPlayers: media.hiddenPlayers };
 }
+
+/**
+ * Whether the viewer removed `provider` from one kind's Players. A removed service never plays: no
+ * player or embed loads from it (`isPlayerRemoved`, by a card's kind), and one that plays is let go
+ * (`useCloseRemovedPlayer`, `useCardPlayer`).
+ */
+export function isPlayerRemovedFrom(
+  media: Pick<MediaPreferences, 'playerOrder' | 'hiddenPlayers' | 'players'>,
+  category: PlayerCategory,
+  provider: string,
+): boolean {
+  return getCategoryPlayers(media, category).hiddenPlayers.includes(provider);
+}

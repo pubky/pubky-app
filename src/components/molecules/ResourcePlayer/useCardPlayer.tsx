@@ -22,7 +22,7 @@ import { type PagePlayer, PlayerDock, PlayerSwitch } from './ResourcePlayerContr
 import { ResourcePlayerFacade } from './ResourcePlayerFacade';
 import { ResourcePlayerFrame } from './ResourcePlayerFrame';
 import { ResourcePostPress } from './ResourcePostPress';
-import { type ResourcePlayerState, useResourcePlayer } from './useResourcePlayer';
+import { type ResourcePlayerState, usePagePlayer, useResourcePlayer } from './useResourcePlayer';
 
 export interface CardPlayer {
   /**
@@ -150,10 +150,17 @@ export function useCardPlayer(
   const linked = own !== null && targets.some((target) => target.provider === own.provider);
   // The app's player host keeps the frame of any player but a preview's: it plays on across pages.
   const hosted = usePlayerHost() !== null && !preview;
-  const player = useResourcePlayer(owner, targets, { hosted });
+  const player = useResourcePlayer(owner, targets, { hosted, category });
+  // A service the viewer removed never plays: removed from the card's Players (`players`, the list its
+  // services are read by) while it plays here, its player is let go and the card shows what comes next as
+  // its drawing, so nothing loads in its place before a press. Once the card is gone, the app's player
+  // host lets it go (`useCloseRemovedPlayer`).
+  const playing = usePagePlayer();
+  const isRemoved = playing?.owner === owner && players.hiddenPlayers.includes(playing.provider);
+  if (isRemoved && optedIn !== null) setOptedIn(null);
   // A player plays only once the viewer loaded it (`optedIn`): a claim without that (another resource
   // in this place) is let go.
-  const isLetGo = optedIn !== card?.uri && player.current !== null;
+  const isLetGo = isRemoved || (optedIn !== card?.uri && player.current !== null);
   useEffect(() => {
     if (isLetGo) player.close();
   }, [isLetGo, player]);

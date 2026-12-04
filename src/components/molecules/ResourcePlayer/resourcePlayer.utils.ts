@@ -9,6 +9,7 @@ import type { TPinakesCard, TPinakesEmbed, TPinakesResourceDetail } from '@/serv
 import {
   CARD_PLAYER,
   isListedPlayer,
+  isPlayerRemovedFrom,
   isRankedOrder,
   type ListedPlayer,
   PlayerCategory,
@@ -161,6 +162,22 @@ export function getPlayerList(
  */
 function isPlayerShown(provider: PlayerProviderName, hiddenPlayers: readonly string[] = []): boolean {
   return !hiddenPlayers.includes(provider);
+}
+
+/**
+ * Whether the viewer removed `provider` from the Players of the card's kind (`getPlayerCategory`: its
+ * type's, else the service's own kind). A removed service never plays: it offers no player
+ * (`getPlayerTargets`), and a link on it loads no embed of its platform either, also where the card puts
+ * the link in another kind than the service's own (a YouTube link Pinakes types as a song, YouTube
+ * removed from Music and kept in Video).
+ */
+export function isPlayerRemoved(
+  media: Parameters<typeof isPlayerRemovedFrom>[0],
+  card: Pick<TPinakesCard, 'type' | 'type_path'> | null,
+  provider: PlayerProviderName | undefined,
+): boolean {
+  if (!provider) return false;
+  return isPlayerRemovedFrom(media, getPlayerCategory(card, provider), provider);
 }
 
 /** A row of the Players list: a service, or Card (no player), which is never removed. */
