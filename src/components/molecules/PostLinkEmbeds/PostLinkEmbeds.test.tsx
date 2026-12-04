@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isPinakesConfigured } from '@/config/pinakes';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import { PostPreviewNestingProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
+import { getPlayerTarget } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
 import articleFixture from '@/services/pinakes/fixtures/by-uri.article.json';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
@@ -694,7 +695,7 @@ describe('PostLinkEmbeds', () => {
 
       const iframe = screen.getByTestId('Vimeo video player');
       expect(iframe).toBeInTheDocument();
-      expect(iframe).toHaveAttribute('src', withAutoplay('https://player.vimeo.com/video/123456789'));
+      expect(iframe).toHaveAttribute('src', 'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1');
     });
 
     it('renders Vimeo embed for www.vimeo.com URL', () => {
@@ -702,7 +703,7 @@ describe('PostLinkEmbeds', () => {
 
       const iframe = screen.getByTestId('Vimeo video player');
       expect(iframe).toBeInTheDocument();
-      expect(iframe).toHaveAttribute('src', withAutoplay('https://player.vimeo.com/video/123456789'));
+      expect(iframe).toHaveAttribute('src', 'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1');
     });
 
     it('renders Vimeo embed for player.vimeo.com URL', () => {
@@ -710,7 +711,7 @@ describe('PostLinkEmbeds', () => {
 
       const iframe = screen.getByTestId('Vimeo video player');
       expect(iframe).toBeInTheDocument();
-      expect(iframe).toHaveAttribute('src', withAutoplay('https://player.vimeo.com/video/123456789'));
+      expect(iframe).toHaveAttribute('src', 'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1');
     });
 
     it('renders Vimeo embed for channels URL', () => {
@@ -718,7 +719,7 @@ describe('PostLinkEmbeds', () => {
 
       const iframe = screen.getByTestId('Vimeo video player');
       expect(iframe).toBeInTheDocument();
-      expect(iframe).toHaveAttribute('src', withAutoplay('https://player.vimeo.com/video/123456789'));
+      expect(iframe).toHaveAttribute('src', 'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1');
     });
 
     it('renders Vimeo embed for groups URL', () => {
@@ -726,7 +727,7 @@ describe('PostLinkEmbeds', () => {
 
       const iframe = screen.getByTestId('Vimeo video player');
       expect(iframe).toBeInTheDocument();
-      expect(iframe).toHaveAttribute('src', withAutoplay('https://player.vimeo.com/video/123456789'));
+      expect(iframe).toHaveAttribute('src', 'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1');
     });
 
     it('renders Vimeo embed for album URL', () => {
@@ -734,7 +735,7 @@ describe('PostLinkEmbeds', () => {
 
       const iframe = screen.getByTestId('Vimeo video player');
       expect(iframe).toBeInTheDocument();
-      expect(iframe).toHaveAttribute('src', withAutoplay('https://player.vimeo.com/video/123456789'));
+      expect(iframe).toHaveAttribute('src', 'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1');
     });
 
     it('renders Vimeo embed for short video IDs', () => {
@@ -742,7 +743,7 @@ describe('PostLinkEmbeds', () => {
 
       const iframe = screen.getByTestId('Vimeo video player');
       expect(iframe).toBeInTheDocument();
-      expect(iframe).toHaveAttribute('src', withAutoplay('https://player.vimeo.com/video/123456'));
+      expect(iframe).toHaveAttribute('src', 'https://player.vimeo.com/video/123456?autoplay=1&dnt=1');
     });
 
     it('renders Vimeo embed for long video IDs', () => {
@@ -750,7 +751,7 @@ describe('PostLinkEmbeds', () => {
 
       const iframe = screen.getByTestId('Vimeo video player');
       expect(iframe).toBeInTheDocument();
-      expect(iframe).toHaveAttribute('src', withAutoplay('https://player.vimeo.com/video/1234567890'));
+      expect(iframe).toHaveAttribute('src', 'https://player.vimeo.com/video/1234567890?autoplay=1&dnt=1');
     });
 
     it('handles Vimeo URL with timestamp in seconds format', () => {
@@ -758,7 +759,7 @@ describe('PostLinkEmbeds', () => {
 
       const iframe = screen.getByTestId('Vimeo video player');
       expect(iframe).toBeInTheDocument();
-      expect(iframe).toHaveAttribute('src', withAutoplay('https://player.vimeo.com/video/123456789#t=30s'));
+      expect(iframe).toHaveAttribute('src', 'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1#t=30s');
     });
 
     it('handles Vimeo URL with timestamp in m/s format', () => {
@@ -766,7 +767,7 @@ describe('PostLinkEmbeds', () => {
 
       const iframe = screen.getByTestId('Vimeo video player');
       expect(iframe).toBeInTheDocument();
-      expect(iframe).toHaveAttribute('src', withAutoplay('https://player.vimeo.com/video/123456789#t=150s'));
+      expect(iframe).toHaveAttribute('src', 'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1#t=150s');
     });
 
     it('handles Vimeo URL with timestamp in h/m/s format', () => {
@@ -774,7 +775,7 @@ describe('PostLinkEmbeds', () => {
 
       const iframe = screen.getByTestId('Vimeo video player');
       expect(iframe).toBeInTheDocument();
-      expect(iframe).toHaveAttribute('src', withAutoplay('https://player.vimeo.com/video/123456789#t=3723s'));
+      expect(iframe).toHaveAttribute('src', 'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1#t=3723s');
     });
 
     it('handles Vimeo URL with timestamp minutes only', () => {
@@ -782,7 +783,7 @@ describe('PostLinkEmbeds', () => {
 
       const iframe = screen.getByTestId('Vimeo video player');
       expect(iframe).toBeInTheDocument();
-      expect(iframe).toHaveAttribute('src', withAutoplay('https://player.vimeo.com/video/123456789#t=300s'));
+      expect(iframe).toHaveAttribute('src', 'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1#t=300s');
     });
 
     it('handles Vimeo URL with timestamp hours only', () => {
@@ -790,7 +791,7 @@ describe('PostLinkEmbeds', () => {
 
       const iframe = screen.getByTestId('Vimeo video player');
       expect(iframe).toBeInTheDocument();
-      expect(iframe).toHaveAttribute('src', withAutoplay('https://player.vimeo.com/video/123456789#t=3600s'));
+      expect(iframe).toHaveAttribute('src', 'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1#t=3600s');
     });
 
     it('does not render embed for Vimeo video ID with non-numeric characters', () => {
@@ -810,11 +811,26 @@ describe('PostLinkEmbeds', () => {
 
       const iframe = screen.getByTestId('Vimeo video player');
       expect(iframe).toBeInTheDocument();
-      expect(iframe).toHaveAttribute('src', withAutoplay('https://player.vimeo.com/video/123456789'));
+      expect(iframe).toHaveAttribute('src', 'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1');
     });
   });
 
   describe('Vimeo iframe attributes', () => {
+    it('loads Vimeo with its tracking off, as the card player’s frame of the same video, also at a timestamp', () => {
+      const { unmount } = renderLoaded(<PostLinkEmbeds content="https://vimeo.com/76979871" />);
+      const src = screen.getByTestId('Vimeo video player').getAttribute('src')!;
+      expect(new URL(src).searchParams.get('dnt')).toBe('1');
+      // The same address the card player builds for the link (`getPlayerTarget`).
+      expect(src).toBe(getPlayerTarget('https://vimeo.com/76979871')?.src);
+      unmount();
+
+      renderLoaded(<PostLinkEmbeds content="https://vimeo.com/76979871#t=1m30s" />);
+      expect(screen.getByTestId('Vimeo video player')).toHaveAttribute(
+        'src',
+        'https://player.vimeo.com/video/76979871?autoplay=1&dnt=1#t=90s',
+      );
+    });
+
     it('sets correct iframe attributes for Vimeo embed', () => {
       renderLoaded(<PostLinkEmbeds content="https://vimeo.com/123456789" />);
 

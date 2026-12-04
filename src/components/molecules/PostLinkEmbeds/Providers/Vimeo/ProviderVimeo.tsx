@@ -48,6 +48,16 @@ const extractVideoIdFromEmbedUrl = (embedUrl: string): string => {
 };
 
 /**
+ * The embed address with Vimeo's tracking off (`dnt=1`), its `#t=` kept: what the card player's frame of
+ * the same video loads, so whether Vimeo tracks never depends on whether the link has a card.
+ */
+const withDoNotTrack = (embedUrl: string): string => {
+  const url = new URL(embedUrl);
+  url.searchParams.set('dnt', '1');
+  return url.toString();
+};
+
+/**
  * Vimeo embed provider
  * Implements the standard EmbedProvider interface
  *
@@ -89,7 +99,7 @@ export const Vimeo: EmbedProvider = {
 
     const embedUrl = embedData.value;
     const videoId = extractVideoIdFromEmbedUrl(embedUrl);
-    const src = options?.autoplay ? withAutoplay(embedUrl) : embedUrl;
+    const src = withDoNotTrack(options?.autoplay ? withAutoplay(embedUrl) : embedUrl);
 
     return <VideoEmbedFrame provider="Vimeo" src={src} videoId={videoId} />;
   },
