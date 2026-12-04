@@ -85,4 +85,52 @@ describe('Video: the media session and the browser’s picture-in-picture', () =
     rerender(<Video src="/v.mp4" data-testid="v" pauseVideo />);
     expect(pause).toHaveBeenCalledTimes(1);
   });
+
+  it('pauses once it leaves its picture-in-picture window while its place still asks it to', () => {
+    const { rerender } = render(<Video src="/v.mp4" data-testid="v" pauseVideo={false} />);
+    const video = screen.getByTestId('v') as HTMLVideoElement;
+    Object.defineProperty(video, 'paused', { configurable: true, value: false });
+    const pause = vi.spyOn(video, 'pause').mockImplementation(() => {});
+
+    // The lightbox opens over it, its slide is no longer the shown one: the pause is skipped in its window.
+    Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, value: video });
+    rerender(<Video src="/v.mp4" data-testid="v" pauseVideo />);
+    expect(pause).not.toHaveBeenCalled();
+
+    // "Back to tab": it leaves its window and plays on, in the page.
+    Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, value: null });
+    fireEvent(video, new Event('leavepictureinpicture'));
+    expect(pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('pauses a video its place holds paused that was started in its window, once it leaves it', () => {
+    render(<Video src="/v.mp4" data-testid="v" pauseVideo />);
+    const video = screen.getByTestId('v') as HTMLVideoElement;
+    const pause = vi.spyOn(video, 'pause').mockImplementation(() => {});
+
+    // Started from its window's own play, where the viewer watches it.
+    Object.defineProperty(video, 'paused', { configurable: true, value: false });
+    fireEvent(video, new Event('leavepictureinpicture'));
+
+    expect(pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('plays on when it leaves its window and nothing asks it to pause', () => {
+    const { rerender } = render(<Video src="/v.mp4" data-testid="v" />);
+    const video = screen.getByTestId('v') as HTMLVideoElement;
+    Object.defineProperty(video, 'paused', { configurable: true, value: false });
+    const pause = vi.spyOn(video, 'pause').mockImplementation(() => {});
+
+    fireEvent(video, new Event('leavepictureinpicture'));
+    expect(pause).not.toHaveBeenCalled();
+
+    // Its place asked while it was in its window, and no longer does when it leaves it.
+    Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, value: video });
+    rerender(<Video src="/v.mp4" data-testid="v" pauseVideo />);
+    rerender(<Video src="/v.mp4" data-testid="v" pauseVideo={false} />);
+    Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, value: null });
+    fireEvent(video, new Event('leavepictureinpicture'));
+
+    expect(pause).not.toHaveBeenCalled();
+  });
 });
