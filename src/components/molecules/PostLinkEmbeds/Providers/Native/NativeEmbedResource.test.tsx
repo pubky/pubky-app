@@ -687,6 +687,38 @@ describe('NativeEmbedResource', () => {
         useSettingsStore.setState({ media: defaultMediaPreferences });
       }
     });
+
+    it('forgets the press once a card player stands in its place: the embed does not load again by itself', () => {
+      // Gone upstream and also on Spotify, which the viewer removed from Players: only YouTube's embed is left.
+      const hide = (hiddenPlayers: string[]) =>
+        act(() => useSettingsStore.setState({ media: { ...defaultMediaPreferences, hiddenPlayers } }));
+      try {
+        useSettingsStore.setState({ media: { ...defaultMediaPreferences, hiddenPlayers: ['spotify'] } });
+        mockCard({
+          ...videoFixture,
+          status: 'missing',
+          also_on: videoFixture.also_on.filter((entry) => entry.site === 'Spotify'),
+        });
+        render(<NativeEmbedResource url={VIDEO_URL} kind="video" renderEmbed={embed} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Play on YouTube' }));
+        expect(screen.getByTestId('platform-embed')).toBeInTheDocument();
+
+        // Spotify put back: the card has a player of its own, its switch stands where Play on was.
+        hide([]);
+        expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /choose another service$/ })).toBeInTheDocument();
+        expect(screen.queryByTestId('show-embed')).not.toBeInTheDocument();
+
+        // Removed again: Play on is back, closed, and nothing loaded from YouTube without a press.
+        embed.mockClear();
+        hide(['spotify']);
+        expect(screen.getByRole('button', { name: 'Play on YouTube' })).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
+        expect(embed).not.toHaveBeenCalled();
+      } finally {
+        useSettingsStore.setState({ media: defaultMediaPreferences });
+      }
+    });
   });
 
   it('offers the platform embed of a video whose other services are all removed from Players', () => {
@@ -922,6 +954,13 @@ describe('NativeEmbedResource', () => {
         expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
         expect(screen.getByTestId('resource-card')).toBeInTheDocument();
         expect(screen.queryByTestId('show-embed')).not.toBeInTheDocument();
+
+        // Put back, it does not load again by itself: the card offers its Play on, closed.
+        embed.mockClear();
+        setPlayers({});
+        expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
+        expect(embed).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Play on YouTube' })).toHaveAttribute('aria-expanded', 'false');
       });
 
       it('unloads an embed opened before the card was read once YouTube is removed from Music', () => {
@@ -941,6 +980,14 @@ describe('NativeEmbedResource', () => {
         expect(screen.getByTestId('resource-card')).toBeInTheDocument();
         expect(screen.queryByTestId('show-embed')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /^Play / })).not.toBeInTheDocument();
+
+        // Put back, it does not load again by itself: the song's drawn player waits for a press.
+        embed.mockClear();
+        setPlayers({});
+        expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
+        expect(embed).not.toHaveBeenCalled();
+        expect(screen.getByTestId('player-facade')).toBeInTheDocument();
+        expectNoThirdPartyLoads();
       });
     });
 

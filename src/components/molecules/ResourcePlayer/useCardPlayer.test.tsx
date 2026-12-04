@@ -467,6 +467,113 @@ describe('useCardPlayer, a song', () => {
     expect(screen.getByText(musicFixture.name!)).toBeInTheDocument();
   });
 
+  describe('a player loaded in a preview (the composer), which is never the page’s player', () => {
+    it('unloads it once its service is removed from Players; put back, it does not load again by itself', () => {
+      render(<Song card={SONG} preview />);
+      fireEvent.click(screen.getByRole('button', { name: 'Show the Spotify player' }));
+      const spotify = screen.getByTestId('resource-player-frame');
+      expect(getPagePlayer()).toBeNull();
+
+      // Another service removed: it stays, the same frame.
+      act(() => setMedia({ players: { music: { order: [], hidden: ['tidal'] } } }));
+      expect(screen.getByTestId('resource-player-frame')).toBe(spotify);
+
+      act(() => setMedia({ players: { music: { order: [], hidden: ['spotify'] } } }));
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(screen.getByText(musicFixture.name!)).toBeInTheDocument();
+
+      act(() => setMedia({}));
+      expect(screen.getByRole('button', { name: 'Show the Spotify player' })).toBeInTheDocument();
+      expectNoThirdPartyLoads();
+    });
+
+    it('draws what comes next when a picked service is removed, and the pick again once it is put back', () => {
+      render(<Song card={SONG} preview />);
+      fireEvent.click(within(openSwitch()).getAllByTestId('play-on-row')[1]);
+      expect(screen.getByTestId('resource-player-frame').getAttribute('src')).toContain('embed.tidal.com');
+
+      act(() => setMedia({ hiddenPlayers: ['tidal'] }));
+      expect(screen.getByRole('button', { name: 'Show the Spotify player' })).toBeInTheDocument();
+      expectNoThirdPartyLoads();
+
+      act(() => setMedia({}));
+      expect(screen.getByRole('button', { name: 'Show the TIDAL player' })).toBeInTheDocument();
+      expectNoThirdPartyLoads();
+    });
+  });
+
+  describe('when Players are ranked anew under a loaded player (another tab, a sync after sign-in, a reset)', () => {
+    it('gives a preview’s loaded player way to the drawing of the service now first; ranked back, nothing loads', () => {
+      render(<Song card={SONG} preview />);
+      fireEvent.click(screen.getByRole('button', { name: 'Show the Spotify player' }));
+      const spotify = screen.getByTestId('resource-player-frame');
+      expect(spotify.getAttribute('src')).toContain('open.spotify.com');
+
+      // Its service still first: it stays, the same frame.
+      act(() => setMedia({ playerOrder: ['spotify', 'tidal'] }));
+      expect(screen.getAllByTestId('resource-player-frame')).toEqual([spotify]);
+
+      // Another service first: that one is drawn, not loaded.
+      act(() => setMedia({ playerOrder: ['tidal', 'spotify'] }));
+      expect(screen.getByRole('button', { name: 'Show the TIDAL player' })).toBeInTheDocument();
+      expectNoThirdPartyLoads();
+
+      act(() => setMedia({}));
+      expect(screen.getByRole('button', { name: 'Show the Spotify player' })).toBeInTheDocument();
+      expectNoThirdPartyLoads();
+    });
+
+    it('shows the card once Card (no player) ranks above a preview’s loaded service; ranked back, nothing loads', () => {
+      render(<Song card={SONG} preview />);
+      fireEvent.click(screen.getByRole('button', { name: 'Show the Spotify player' }));
+      expect(screen.getByTestId('resource-player-frame')).toBeInTheDocument();
+
+      act(() => setMedia({ playerOrder: ['card'] }));
+      expect(screen.getByText(musicFixture.name!)).toBeInTheDocument();
+      expectNoThirdPartyLoads();
+
+      act(() => setMedia({}));
+      expect(screen.getByRole('button', { name: 'Show the Spotify player' })).toBeInTheDocument();
+      expectNoThirdPartyLoads();
+    });
+
+    it('still loads a service picked after the order changed: the pick is the press', () => {
+      render(<Song card={SONG} preview />);
+      fireEvent.click(screen.getByRole('button', { name: 'Show the Spotify player' }));
+      act(() => setMedia({ playerOrder: ['tidal', 'spotify'] }));
+      expectNoThirdPartyLoads();
+
+      const rows = within(openSwitch()).getAllByTestId('play-on-row');
+      expect(rows.map((row) => row.textContent)).toEqual(['TIDAL', 'Spotify', 'YouTube']);
+      fireEvent.click(rows[1]);
+      expect(screen.getByTestId('resource-player-frame').getAttribute('src')).toContain('open.spotify.com');
+      expect(screen.getAllByTestId('resource-player-frame')).toHaveLength(1);
+    });
+
+    it('keeps what plays in its place, the same frame, and draws the service now first once it is let go', () => {
+      render(
+        <>
+          <Song card={SONG} testId="first" />
+          <Song card={SONG_ALONE} testId="second" />
+        </>,
+      );
+      const spotify = frameOf('first');
+      expect(getPagePlayer()?.provider).toBe('spotify');
+
+      act(() => setMedia({ playerOrder: ['card', 'tidal', 'spotify'] }));
+      expect(screen.getAllByTestId('resource-player-frame')).toEqual([spotify]);
+      act(() => setMedia({ playerOrder: ['tidal', 'spotify'] }));
+      expect(screen.getAllByTestId('resource-player-frame')).toEqual([spotify]);
+      expect(getPagePlayer()?.provider).toBe('spotify');
+      expect(within(screen.getByTestId('first')).getByTestId('player-switch')).toHaveTextContent('Spotify');
+
+      // Another song's player is pressed: this one is let go, and the order the viewer set shows.
+      const other = frameOf('second');
+      expect(screen.getAllByTestId('resource-player-frame')).toEqual([other]);
+      expect(drawnIn('first')).toHaveAccessibleName(playOn('TIDAL'));
+    });
+  });
+
   it('has no switch for a song on one service: nothing to choose', () => {
     render(<Song card={SONG_ALONE} />);
 
