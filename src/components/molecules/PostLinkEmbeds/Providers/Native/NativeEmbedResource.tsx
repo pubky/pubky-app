@@ -282,7 +282,8 @@ function NativeEmbedChoice({
       player={press.player}
       // A post shows from the card's data in its network's look at once; a video in it plays on its press.
       asPost
-      renderPostEmbed={() => (loadsEmbed ? renderEmbed({ onError: onEmbedError, autoplay: true }) : null)}
+      // None once it failed (X cannot show the post): the look falls back to its link out.
+      renderPostEmbed={() => (loadsEmbed && !failed ? renderEmbed({ onError: onEmbedError, autoplay: true }) : null)}
     />
   );
 }

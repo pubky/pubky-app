@@ -698,7 +698,9 @@ plays in the app's own player inside the post (`XPostVideo`: an MP4, on X's `vid
 https file Pinakes names for another network, in a same-origin frame whose document sends no Referer, as X's video
 host refuses another site's; the page's own referrer policy is untouched; a page-wide Content-Security-Policy added
 later must allow those `media-src` hosts and the frame's inline style); one with no MP4 (a live broadcast), or a
-video that errs or has no data within 8 s, loads the site's post there instead. A post whose card has no post text (`getResourcePost` is `null`:
+video that errs or has no data within 8 s, loads the site's post there instead, and once the site cannot show it
+either (a deleted or protected post) the link out to the post stands there ("Watch on X"), on the resource page, in a
+post's embed and in a text link's card alike. A post whose card has no post text (`getResourcePost` is `null`:
 Pinakes could not read it, its name is the link's shape alone such as "Post on instagram.com", the host of its link or
 its site, or the site refused the read, `facts.blocked`) but whose own link has a post frame (Pinakes' `embed` of kind `post`, any site: Instagram,
 Mastodon, an X post the server could not read either) shows its card, and in it, under its text, the press where the

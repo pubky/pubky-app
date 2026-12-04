@@ -1377,6 +1377,28 @@ describe('NativeEmbedResource: an X post’s video and a link Pinakes is still r
     rerender(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={embed} />);
     expect(within(screen.getByTestId('resource-card-post-video')).getByTestId('platform-embed')).toBeInTheDocument();
   });
+
+  it('falls back from a look’s video to X’s post, and to the link out once X cannot show the post', () => {
+    mockCard({ ...POST_CARD, image: STILL, post: VIDEO_POST });
+    // A video Pinakes names no file for, and the app's X read finds none either.
+    xPostRead.post = { ...SERVER_POST, video: null };
+    let fail: () => void = () => {};
+    const failing = vi.fn<RenderNativeEmbed>(({ onError }) => {
+      fail = onError;
+      return <div data-testid="platform-embed" />;
+    });
+    render(<NativeEmbedResource url={POST_URL} kind="post" renderEmbed={failing} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Play the video of the post/ }));
+    expect(within(screen.getByTestId('resource-card-post-video')).getByTestId('platform-embed')).toBeInTheDocument();
+    expect(screen.queryByTestId('resource-card-post-watch')).not.toBeInTheDocument();
+
+    // X cannot show the post: its embed is not kept in the video's place, the way out to X is.
+    act(() => fail());
+    expect(screen.queryByTestId('platform-embed')).not.toBeInTheDocument();
+    expect(screen.getByTestId('resource-card-post-watch')).toHaveAttribute('href', POST_URL);
+    expect(screen.getByTestId('resource-card-post')).toHaveTextContent('A video post');
+  });
 });
 
 describe('NativeEmbedResource: an X post Pinakes cannot tell', () => {
