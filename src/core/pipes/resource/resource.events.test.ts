@@ -426,8 +426,6 @@ describe('hasSameSummary', () => {
   });
 });
 
-const lifecycleText = englishTranslations('EventLifecycle');
-
 describe('getEventLifecycleLabel', () => {
   it.each([
     ['cancelled', 'Cancelled'],
