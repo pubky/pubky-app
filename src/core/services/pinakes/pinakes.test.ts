@@ -547,6 +547,32 @@ describe('PinakesService.search', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['q', 'https://alice:hunter2@example.invalid/private/report'],
+    ['q', 'see https://alice@example.invalid'],
+    ['key', 'doi:10.1000/https://alice:hunter2@example.invalid'],
+    ['tags', 'music,https://alice:hunter2@example.invalid'],
+    ['category', 'amenity/https://alice:hunter2@example.invalid'],
+  ])('never sends a search whose %s holds a link with a username or password (%s)', async (name, value) => {
+    mockFetch.mockResolvedValue(new Response(JSON.stringify(PAGE), { status: 200 }));
+
+    await expect(PinakesService.search({ [name]: value, sort: 'activity', limit: '10' })).resolves.toBeNull();
+    await expect(PinakesService.search({ [name]: value, limit: '10' }, { fresh: true })).resolves.toBeNull();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['q', 'alice@example.invalid'],
+    ['q', 'https://example.invalid/@alice'],
+    ['tags', 'music,@alice'],
+    ['key', 'doi:10.1038/nature12373'],
+  ])('sends a search whose %s holds no such link (%s)', async (name, value) => {
+    mockFetch.mockResolvedValue(new Response(JSON.stringify(PAGE), { status: 200 }));
+
+    await expect(PinakesService.search({ [name]: value, limit: '10' })).resolves.toEqual(PAGE);
+    expect(requestedUrl().searchParams.get(name)).toBe(value);
+  });
+
   it('fails as an AppError with the status when Pinakes refuses the query, without asking again', async () => {
     mockFetch.mockResolvedValue(new Response('{"error":"invalid cursor"}', { status: 400 }));
 

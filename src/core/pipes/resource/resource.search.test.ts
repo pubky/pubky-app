@@ -268,6 +268,10 @@ describe('isNexusRepresentable', () => {
     ['types left out', { sort: 'recent' as const, excludeTypes: ['Event'] }],
     ['an author', { sort: 'recent' as const, author: VIEWER }],
     ['a collection', { sort: 'recent' as const, inCollection: 'pubky://a/pub/social/v1/posts/1' }],
+    [
+      'a tag that holds a link with a username or password, never sent',
+      { sort: 'recent' as const, input: { kind: 'tags' as const, tags: ['music', 'https://alice:pw@example.com'] } },
+    ],
   ])('does not hold with %s', (_, overrides) => {
     expect(isNexusRepresentable(query(overrides))).toBe(false);
   });

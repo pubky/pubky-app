@@ -242,6 +242,19 @@ describe('ResourceController.fetchSearchPage', () => {
     expect(mocks.search).toHaveBeenCalledWith(query, { limit: 10, cursor: undefined, facets: false, fresh: true });
   });
 
+  it('asks no source for tags that hold a link with a username or password', async () => {
+    // What `PinakesService.search` answers for them
+    mocks.search.mockResolvedValue(null);
+
+    await expect(
+      ResourceController.fetchSearchPage({
+        query: recentTags({ input: { kind: 'tags', tags: ['https://alice:hunter2@example.com/private'] } }),
+        limit: 10,
+      }),
+    ).resolves.toEqual({ source: 'unavailable', uris: [], next: null });
+    expect(mocks.stream).not.toHaveBeenCalled();
+  });
+
   it('without Pinakes, answers from the stream when it can and says so when it cannot', async () => {
     mocks.search.mockResolvedValue(null);
     mocks.stream.mockResolvedValue({ uris: [], reachedEnd: true });

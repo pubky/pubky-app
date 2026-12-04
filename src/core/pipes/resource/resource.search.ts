@@ -261,11 +261,13 @@ export function buildResourceSearchParams(
 /**
  * Whether Nexus' resource stream can answer `query` as Pinakes would, for when Pinakes fails: every
  * resource or any of some tags, the latest tagged first, from everyone. Anything else has no
- * fallback: the stream would ignore the filter and answer more than was asked.
+ * fallback: the stream would ignore the filter and answer more than was asked. Nor has a tag that
+ * holds a link with a username or password (`hasCredentialLink`): no source is sent one.
  */
 export function isNexusRepresentable(query: TResourceQuery): boolean {
   const { input } = query;
-  const isTagsOnly = input.kind === 'all' || (input.kind === 'tags' && input.match !== 'all');
+  const isTagsOnly =
+    input.kind === 'all' || (input.kind === 'tags' && input.match !== 'all' && !input.tags.some(hasCredentialLink));
   return (
     isTagsOnly &&
     !query.types?.length &&
