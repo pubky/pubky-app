@@ -140,6 +140,42 @@ describe('useResourceSearch', () => {
     expect(result.current.error).toBeNull();
   });
 
+  it.each([
+    ['Try again', false],
+    ['a search started over after a refused cursor', true],
+  ])('reads another query from the cache again after %s', async (_name, isRefusal) => {
+    if (isRefusal) {
+      mocks.fetchSearchPage.mockResolvedValueOnce(page(['a'], 'stale')).mockRejectedValueOnce(appError(400));
+    } else {
+      mocks.fetchSearchPage.mockRejectedValueOnce(appError(503));
+    }
+    mocks.fetchSearchPage.mockResolvedValue(page(['a'], null));
+    const { result, rerender } = renderHook(({ tags }) => useResourceSearch(query(tags)), {
+      initialProps: { tags: ['music'] },
+    });
+    if (isRefusal) {
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      await act(() => result.current.loadMore());
+    } else {
+      await waitFor(() => expect(result.current.error).toBe('Pinakes answered 503'));
+      act(() => result.current.retry());
+    }
+    await waitFor(() =>
+      expect(mocks.fetchSearchPage).toHaveBeenLastCalledWith(expect.objectContaining({ fresh: true })),
+    );
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const asked = mocks.fetchSearchPage.mock.calls.length;
+
+    // Another query, and the first one again: neither was started over
+    rerender({ tags: ['video'] });
+    await waitFor(() => expect(mocks.fetchSearchPage).toHaveBeenCalledTimes(asked + 1));
+    expect(mocks.fetchSearchPage).toHaveBeenLastCalledWith({ query: query(['video']), limit: 10, facets: false });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    rerender({ tags: ['music'] });
+    await waitFor(() => expect(mocks.fetchSearchPage).toHaveBeenCalledTimes(asked + 2));
+    expect(mocks.fetchSearchPage).toHaveBeenLastCalledWith({ query: query(['music']), limit: 10, facets: false });
+  });
+
   it('says so when no source can answer the query', async () => {
     mocks.fetchSearchPage.mockResolvedValueOnce({ source: 'unavailable', uris: [], next: null });
     const { result } = renderHook(() => useResourceSearch(query(['music'])));
