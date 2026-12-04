@@ -633,7 +633,15 @@ with no card of its resource on the page plays on until Close: nothing there rea
 and `blurred` is a settled answer (`pending` until the record and the reveal under the own link are read; a stored
 record answers before the tags), so tags or a record that are only read (a card just mounted, the card's other links
 arrived) unload nothing and
-a revealed resource plays on through every navigation.
+a revealed resource plays on through every navigation. `pending` is a link's first answer: a link found `clear` stays
+`clear` while its tags or its stored answers are read again (the card's other links or own link arrived, the viewer
+signed in or out), so the places that hold their media while `pending` (`ResourceMediaGate`, a card's image, a file
+card's media) never take away and load again what a clear link shows or plays; only a read that finds the label, or a
+record of it, moves it to `blurred`. The kept answer is the link's, not one element's: media of the same link that
+first shows while its tags are read again (the cover, drawn player or X post's photos of a card that arrives after the
+link's own card showed, on a Pinakes read slower than `PINAKES_SLOW_READ_MS`) shows under the last answer until the
+read settles, and is blurred then if the label is found. Another link starts `pending` again, and so does a `blurred`
+link whose own link arrives, until the reveal there is read.
 
 **Card images.** A Pinakes card's images, a link preview's and the visual timeline's YouTube thumbnails never load
 from their host in the viewer's browser: every one goes through the app's `/api/image` (`getResourceImageUrl`,

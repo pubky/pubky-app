@@ -60,6 +60,14 @@ export function isResourceModerationConfigured(): boolean {
  * whatever the tags say: `blurred` is a settled answer, so a resource the viewer revealed is never
  * `blurred` for a moment when a card of it mounts (what is loaded for it is unloaded on `blurred`).
  *
+ * A settled `clear` stays while the same link's tags or stored answers are read again (the card's
+ * spellings or own link arrived, the viewer signed in or out): what a clear link loaded is never held
+ * again for a re-read, and only a read that finds the label, or a record of it, moves it to `blurred`.
+ * The kept answer is the link's: media of it that first shows during the re-read (a card that arrives
+ * after the link's own card showed) shows under it too, until the read settles, and is blurred then if
+ * the label is found. Another `uri` starts again, `pending`; so does a `blurred` link whose own link
+ * arrives (the reveal there is read first).
+ *
  * @param uri - The URI the tags are read on (`getResourceTarget`'s `uri`; a file's URI as tagged); `null` is `clear`
  * @param tags - Its tags (`useResourceTags`); `isLoading` while they are read
  * @param read - What that read covers besides `uri`: the spellings read along, and `spellingsByUri`;
@@ -151,8 +159,9 @@ export function useResourceModeration(
     ModerationController.revealResource(uri, ownLink).catch(() => {});
   };
 
-  const status = ((): TResourceModerationStatus => {
-    if (!isOn || !blurCensored || revealedUri === uri || isRevealedOnOwn) return 'clear';
+  // What the tags and the stored answers say now; `pending` while either is being read.
+  const found = ((): TResourceModerationStatus => {
+    if (!isOn || revealedUri === uri || isRevealedOnOwn) return 'clear';
     // Blurred once the stored answers are read: until then a reveal may still be found.
     const blurred = isStored ? 'blurred' : 'pending';
     if (detected) return record && !record.is_blurred ? 'clear' : blurred;
@@ -164,6 +173,13 @@ export function useResourceModeration(
     if (record === undefined) return 'pending';
     return isRead || tags.isError ? 'clear' : 'pending';
   })();
+  // A link found clear stays clear while its tags or its stored answers are read again (the card's other
+  // links arrived, the viewer signed in or out), so what it loaded is not taken away and put back: only a
+  // read that finds the label, or a record of it, blurs it. Another link starts again, pending.
+  const [clearUri, setClearUri] = useState<string | null>(null);
+  const known = found === 'pending' && clearUri === uri ? 'clear' : found;
+  const nextClearUri = isOn && known === 'clear' ? uri : null;
+  if (clearUri !== nextClearUri) setClearUri(nextClearUri);
 
-  return { status, reveal };
+  return { status: blurCensored ? known : 'clear', reveal };
 }
