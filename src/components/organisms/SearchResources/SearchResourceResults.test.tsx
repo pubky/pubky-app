@@ -403,6 +403,21 @@ describe('SearchResourceResults', () => {
       expect(screen.getByTestId('resource-feed')).toBeInTheDocument();
     });
 
+    it.each(['constructor', 'toString', 'hasOwnProperty', '__proto__'])(
+      'reads a kind that is none but names a built-in property (%s) as any other search: the list, no view, no map',
+      (kind) => {
+        mocks.view = 'map';
+        // Handed over as it is: the address's own reading (`parseResourceSearchFilters`) drops an unknown kind
+        mocks.query.mockReturnValue(queryResult('', { filters: { ...parseResourceSearchFilters(null), kind } }));
+        render(<SearchResourceResults layout={LAYOUT.COLUMNS} />);
+
+        expect(screen.queryByRole('group', { name: 'View' })).toBeNull();
+        expect(screen.queryByTestId('results-map')).toBeNull();
+        expect(screen.getByTestId('resource-feed')).toBeInTheDocument();
+        expect(mocks.search).toHaveBeenLastCalledWith(null, { facets: true });
+      },
+    );
+
     it('keeps a searched link’s card and what is related to it a list, though Events is picked', () => {
       mocks.query.mockReturnValue(queryResult('kind=event', { url: 'https://luma.com/376whqyw' }));
       render(<SearchResourceResults layout={LAYOUT.COLUMNS} />);

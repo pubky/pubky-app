@@ -71,7 +71,10 @@ export function SearchResourceResults({ layout, feed }: { layout: LayoutType; fe
   const { view, setView } = useResourceResultsView();
   // Events and Places of Search have an agenda and a map, which read the rows' own cards; only Pinakes
   // lists them, so without it there is neither
-  const mapped = !feed && !url && isPinakesConfigured() ? (MAPPED_KINDS[filters.kind ?? ''] ?? null) : null;
+  // Own keys only: a kind such as `constructor` must not read a built-in property of the object
+  const kind = filters.kind ?? '';
+  const mapped =
+    !feed && !url && isPinakesConfigured() && Object.hasOwn(MAPPED_KINDS, kind) ? MAPPED_KINDS[kind] : null;
   const read = useResourceSearch(query, { facets: true, ...(mapped ? { cards: true } : {}) });
   // Picked sub-kinds wait for the index's types: the list is loading, not empty; when those cannot be
   // read, they have nothing to search: the read's failure, with its retry
