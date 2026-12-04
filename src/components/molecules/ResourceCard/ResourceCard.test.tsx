@@ -616,6 +616,48 @@ describe('ResourceCard', () => {
       expect(screen.queryByTestId('resource-card-image-fit')).not.toBeInTheDocument();
     });
 
+    it('names the page’s one heading from the card for a post with media and no text, read by screen readers only', () => {
+      const uri = 'https://www.instagram.com/p/abc/';
+      const post: TPinakesResourceDetail = {
+        ...ARTICLE,
+        uri,
+        type: 'SocialMediaPosting',
+        type_path: ['Thing', 'CreativeWork', 'Article', 'SocialMediaPosting'],
+        name: 'Photo by Alice Example',
+        description: null,
+        post: {
+          network: 'instagram',
+          url: uri,
+          author: { handle: 'alice' },
+          media: [{ kind: 'photo', url: 'https://cdn.example/a.jpg', width: 4, height: 5 }],
+        },
+      };
+      const { unmount } = render(<ResourceCard card={post} size="large" asPost />);
+
+      // The look is the card's whole body and has no text to be its heading.
+      expect(screen.getByTestId('resource-card-post')).toHaveAttribute('data-network', 'instagram');
+      expect(screen.queryByTestId('resource-card-title')).not.toBeInTheDocument();
+      const headings = screen.getAllByRole('heading', { level: 2 });
+      expect(headings).toHaveLength(1);
+      expect(headings[0]).toHaveTextContent('Photo by Alice Example');
+      expect(headings[0]).toHaveClass('sr-only');
+      unmount();
+
+      // A post with text keeps its text as the one heading; a feed card has none.
+      const { unmount: unmountCaptioned } = render(
+        <ResourceCard
+          card={{ ...post, post: { ...post.post, network: 'instagram', text: 'a caption' } }}
+          size="large"
+          asPost
+        />,
+      );
+      expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
+      expect(screen.getByRole('heading', { level: 2 })).toBe(screen.getByTestId('resource-card-title'));
+      unmountCaptioned();
+      render(<ResourceCard card={post} href={uri} asPost />);
+      expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    });
+
     it('shows no card image beside a sensitive post in the app’s post look', () => {
       const post: TPinakesResourceDetail = {
         ...ARTICLE,
