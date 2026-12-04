@@ -1,4 +1,4 @@
-import { type ComponentType, lazy, useEffect } from 'react';
+import { type ComponentType, lazy, type ReactNode, useEffect } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
@@ -46,13 +46,19 @@ vi.mock('@/hooks/useFeedLayoutResolution/useFeedLayoutResolution', () => ({
   }),
 }));
 vi.mock('@/hooks/useStreamIdFromFilters/useStreamIdFromFilters', () => ({
-  useStreamIdFromFilters: () => undefined,
+  useStreamIdFromFilters: () => 'timeline:all:all',
 }));
 vi.mock('@/molecules/Timeline/TimelineLoading', () => ({
   TimelineLoading: () => <div data-testid="timeline-loading" />,
 }));
+// The feed's frame: what the feed puts above its list (the composer), then its posts or the list in their place
 vi.mock('../TimelineFeedContent/TimelineFeedContent', () => ({
-  TimelineFeedWithStream: () => <div data-testid="timeline-posts" />,
+  TimelineFeedWithStream: ({ children, list }: { children?: ReactNode; list?: ReactNode }) => (
+    <div data-testid="timeline-frame">
+      {children}
+      {list ?? <div data-testid="timeline-posts" />}
+    </div>
+  ),
 }));
 
 const composer = vi.hoisted(() => ({ mounts: 0 }));
