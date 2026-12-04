@@ -10,21 +10,49 @@ import { ResourceAudioArt } from '@/molecules/ResourcePlayer/ResourceAudioArt';
 import { getPlayerTarget } from '@/molecules/ResourcePlayer/resourcePlayer.utils';
 import { FACADE_ROW_CLASS, ResourcePlayerFacade } from '@/molecules/ResourcePlayer/ResourcePlayerFacade';
 import { ResourcePostPress } from '@/molecules/ResourcePlayer/ResourcePostPress';
+import { ResourceEpisodesSection } from '@/organisms/ResourceDetails/ResourceEpisodesSection';
 import articleFixture from '@/services/pinakes/fixtures/by-uri.article.json';
 import musicFixture from '@/services/pinakes/fixtures/by-uri.music-recording.json';
 import placeFixture from '@/services/pinakes/fixtures/by-uri.place.json';
 import podcastFixture from '@/services/pinakes/fixtures/by-uri.podcast.json';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
-import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import type { TPinakesEpisode, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { ResourceModerationProvider } from './ResourceModerationContext';
 
-const mocks = vi.hoisted(() => ({ og: vi.fn() }));
+const mocks = vi.hoisted(() => ({ og: vi.fn(), episodes: [] as unknown[] }));
 
 // The code splits (`next/dynamic`) are loaded before the first test: the assertions read what a split shows.
 vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).nextDynamicMock);
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/hooks/useOgMetadata/useOgMetadata', () => ({ useOgMetadata: mocks.og }));
+// A show page's Episodes section: its list, its rows' tags and its scroll have their own tests.
+vi.mock('@/hooks/useShowEpisodes/useShowEpisodes', () => ({
+  useShowEpisodes: () => ({
+    episodes: mocks.episodes,
+    isLoading: false,
+    isError: false,
+    hasMore: false,
+    isTruncated: false,
+    isLoadingMore: false,
+    isMoreError: false,
+    loadMore: async () => {},
+    retry: () => {},
+  }),
+}));
+vi.mock('@/hooks/useResourceTags/useResourceTags', () => ({
+  useResourceTags: () => ({
+    tags: [],
+    isLoading: false,
+    isAtReadLimit: false,
+    isError: false,
+    addTag: vi.fn(),
+    toggleTag: vi.fn(),
+  }),
+}));
+vi.mock('@/hooks/useInfiniteScroll/useInfiniteScroll', () => ({
+  useInfiniteScroll: () => ({ sentinelRef: () => undefined, isStalled: false, resumeAutoLoad: () => {} }),
+}));
 // The map itself has its own tests: here only whether it is drawn.
 vi.mock('@/molecules/ResourceMap/ResourceMap', () => ({
   ResourceMap: () => <div data-testid="resource-map" />,
@@ -67,6 +95,17 @@ const EPISODE: TPinakesResourceDetail = {
   type_path: ['Thing', 'CreativeWork', 'Episode', 'PodcastEpisode'],
   stream: { url: 'https://example.org/episode.mp3', type: 'audio/mpeg', preview: false, duration_s: 2728 },
 };
+
+const SHOW: TPinakesResourceDetail = podcastFixture;
+/** The episodes its page lists (`ResourceEpisodesSection`), the second with art of its own. */
+const SHOW_EPISODES: TPinakesEpisode[] = [1, 2].map((n) => ({
+  uri: `https://example.org/show/episode-${n}`,
+  name: `Episode ${n}`,
+  guid: `guid-${n}`,
+  image: n === 2 ? 'https://example.org/show/episode-2.jpg' : null,
+  published: '2026-11-10T23:52:44Z',
+  stream: { url: `https://example.org/show/${n}.mp3`, type: 'audio/mpeg', duration_s: 1800, preview: false },
+}));
 
 /** A music recording with a public preview: the browser's own audio player under its cover. */
 const PREVIEW: TPinakesResourceDetail = {
@@ -126,6 +165,7 @@ describe('a moderated resource’s media', () => {
   let fetchSpy: MockInstance<typeof fetch>;
   beforeEach(() => {
     mocks.og.mockReturnValue({ metadata: null, isLoading: false, error: null });
+    mocks.episodes = [];
     fetchSpy = vi.spyOn(globalThis, 'fetch');
   });
   afterEach(() => {
@@ -368,6 +408,45 @@ describe('a moderated resource’s media', () => {
     expect(play).toHaveAttribute('aria-disabled', 'true');
     expect(play).not.toBeDisabled();
     fireEvent.click(play);
+
+    expectNoMedia();
+  });
+
+  it('holds every row of a show page’s Episodes section: a row only reveals, then its Play streams', () => {
+    mocks.episodes = SHOW_EPISODES;
+    render(
+      <Moderated>
+        <ResourceEpisodesSection card={SHOW} />
+      </Moderated>,
+    );
+    const rows = screen.getAllByTestId('resource-episode');
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(within(row).queryByRole('button', { name: /^Play / })).not.toBeInTheDocument();
+      expect(within(row).getByRole('button', { name: 'Show moderated content' })).toBeInTheDocument();
+    }
+    expectNoMedia();
+
+    fireEvent.click(within(rows[0]).getByRole('button', { name: 'Show moderated content' }));
+
+    // Revealed, every row: nothing streamed, no cover asked for, until a Play.
+    expectNoMedia();
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Play Episode 2' }));
+    expect(screen.getByTestId('resource-player-audio')).toHaveAttribute('src', 'https://example.org/show/2.mp3');
+  });
+
+  it('does nothing on a Play of a show page’s Episodes section while the show’s tags are read', () => {
+    mocks.episodes = SHOW_EPISODES;
+    render(
+      <Moderated status="pending">
+        <ResourceEpisodesSection card={SHOW} />
+      </Moderated>,
+    );
+
+    for (const play of screen.getAllByRole('button', { name: /^Play Episode/ })) {
+      expect(play).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(play);
+    }
 
     expectNoMedia();
   });

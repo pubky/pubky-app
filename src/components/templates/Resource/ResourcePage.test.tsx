@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MOBILE_FAB_CLEARANCE_CLASS } from '@/config/layoutClasses';
 import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import type { UsePinakesQueryResult } from '@/hooks/usePinakesQuery/usePinakesQuery.types';
+import podcastFixture from '@/services/pinakes/fixtures/by-uri.podcast.json';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
-import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import type { TPinakesEpisode, TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { ResourcePage } from './ResourcePage';
 
 const mocks = vi.hoisted(() => ({
@@ -16,7 +17,51 @@ const mocks = vi.hoisted(() => ({
   repliesSpellings: undefined as readonly string[] | undefined,
 }));
 
+// Moderation has its own tests (`useResourceModeration`): here what the page asks it, and what it is given.
+const moderation = vi.hoisted(() => ({
+  status: 'clear' as 'pending' | 'clear' | 'blurred',
+  asked: [] as { uri: string | null; spellings?: readonly string[]; spellingsByUri?: boolean; own?: string | null }[],
+  reveal: vi.fn(),
+}));
+const showEpisodes = vi.hoisted(() => ({ list: [] as unknown[] }));
+
 vi.mock('@/config/pinakes', () => ({ isPinakesConfigured: () => true }));
+vi.mock('@/hooks/useResourceModeration/useResourceLinkModeration', () => ({
+  useResourceLinkModeration: (
+    uri: string | null,
+    options: { spellings?: readonly string[]; spellingsByUri?: boolean; own?: string | null } = {},
+  ) => {
+    moderation.asked.push({ uri, ...options });
+    return { status: moderation.status, reveal: moderation.reveal };
+  },
+}));
+// The Episodes section's own reads (its list, its rows' tags, its scroll) have their tests: here a settled list.
+vi.mock('@/hooks/useShowEpisodes/useShowEpisodes', () => ({
+  useShowEpisodes: () => ({
+    episodes: showEpisodes.list,
+    isLoading: false,
+    isError: false,
+    hasMore: false,
+    isTruncated: false,
+    isLoadingMore: false,
+    isMoreError: false,
+    loadMore: async () => {},
+    retry: () => {},
+  }),
+}));
+vi.mock('@/hooks/useResourceTags/useResourceTags', () => ({
+  useResourceTags: () => ({
+    tags: [],
+    isLoading: false,
+    isAtReadLimit: false,
+    isError: false,
+    addTag: vi.fn(),
+    toggleTag: vi.fn(),
+  }),
+}));
+vi.mock('@/hooks/useInfiniteScroll/useInfiniteScroll', () => ({
+  useInfiniteScroll: () => ({ sentinelRef: () => undefined, isStalled: false, resumeAutoLoad: () => {} }),
+}));
 vi.mock('@/controllers/pinakes/pinakes', () => ({
   PinakesController: { fetchCardByUri: mocks.fetchCardByUri, resolveCard: mocks.resolveCard },
 }));
@@ -108,6 +153,18 @@ vi.mock('@/organisms/ResourceDetails/ResourceSidebar', () => ({
 }));
 
 const VIDEO: TPinakesResourceDetail = videoFixture;
+/** A podcast show, with another link people wrote for it. */
+const SHOW: TPinakesResourceDetail = {
+  ...podcastFixture,
+  refs: [podcastFixture.uri, 'https://example.org/show/feed.xml'],
+};
+const EPISODES: TPinakesEpisode[] = [1, 2].map((n) => ({
+  uri: `https://example.org/show/episode-${n}`,
+  name: `Episode ${n}`,
+  guid: `guid-${n}`,
+  published: '2026-11-10T23:52:44Z',
+  stream: { url: `https://media.example.org/${n}.mp3`, type: 'audio/mpeg', duration_s: 1800, preview: false },
+}));
 
 describe('ResourcePage', () => {
   const mockCard = vi.mocked(usePinakesCard);
@@ -290,6 +347,67 @@ describe('ResourcePage', () => {
     const drawer = within(screen.getByTestId('right-drawer')).getByTestId('resource-sidebar-stub');
     expect(drawer).toHaveAttribute('data-people', share);
     expect(drawer).toHaveAttribute('data-spellings', VIDEO.uri);
+  });
+
+  describe('a show’s Episodes section', () => {
+    beforeEach(() => {
+      showEpisodes.list = EPISODES;
+      mockCard.mockReturnValue({ data: SHOW, isLoading: false, isError: false });
+    });
+    afterEach(() => {
+      moderation.status = 'clear';
+      moderation.asked = [];
+      showEpisodes.list = [];
+    });
+
+    it('is held by the show’s moderation, read as the page’s card reads it: a row only reveals, none plays', () => {
+      moderation.status = 'blurred';
+      render(<ResourcePage uri={SHOW.uri} />);
+
+      // The footer's read: the page's link, the card's other links by link too, the reveal under its own link.
+      expect(moderation.asked).toContainEqual(
+        expect.objectContaining({
+          uri: SHOW.uri,
+          spellings: ['https://example.org/show/feed.xml'],
+          spellingsByUri: true,
+          own: SHOW.uri,
+        }),
+      );
+      const rows = within(screen.getByTestId('resource-episodes')).getAllByTestId('resource-episode');
+      expect(rows).toHaveLength(2);
+      for (const row of rows) {
+        expect(within(row).queryByRole('button', { name: /^Play / })).not.toBeInTheDocument();
+        fireEvent.click(within(row).getByRole('button', { name: 'Show moderated content' }));
+      }
+      expect(moderation.reveal).toHaveBeenCalledTimes(2);
+      expect(document.querySelector('audio')).toBeNull();
+    });
+
+    it('says a row’s Play does nothing yet while the show’s tags are read', () => {
+      moderation.status = 'pending';
+      render(<ResourcePage uri={SHOW.uri} />);
+
+      const play = screen.getByRole('button', { name: 'Play Episode 1' });
+      expect(play).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(play);
+      expect(document.querySelector('audio')).toBeNull();
+    });
+
+    it('plays a row of an unmoderated show from its Play', () => {
+      render(<ResourcePage uri={SHOW.uri} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Play Episode 1' }));
+
+      expect(screen.getByTestId('resource-player-audio')).toHaveAttribute('src', 'https://media.example.org/1.mp3');
+    });
+
+    it('reads no moderation for a card that is no show: it has no Episodes section', () => {
+      mockCard.mockReturnValue({ data: VIDEO, isLoading: false, isError: false });
+      render(<ResourcePage uri={VIDEO.uri} />);
+
+      expect(screen.queryByTestId('resource-episodes')).not.toBeInTheDocument();
+      expect(moderation.asked).toEqual([]);
+    });
   });
 
   it('names the tab after the resource, and gives the route’s title back on leaving', () => {
