@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpMethod, JSON_HEADERS } from '@/libs/http/http.types';
 import { toast } from '@/molecules/Toaster/toast';
 import { REPORT_ISSUE_TYPES, REPORT_REASON_MAX_LENGTH } from '@/pipes/report/report.constants';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
+import spanish from '../../../messages/es.json';
 import { useReportPost } from './useReportPost';
 import { REPORT_API_ENDPOINT, REPORT_POST_STEPS } from './useReportPost.constants';
 
@@ -258,9 +260,17 @@ describe('useReportPost', () => {
       });
     });
 
-    it('should show toast when submission fails', async () => {
+    it.each([
+      [429, spanish.ActionErrors.rateLimited],
+      [400, spanish.useReportPost.couldNotSubmitReportTryAgain],
+      [403, spanish.useReportPost.couldNotSubmitReportTryAgain],
+      [422, spanish.useReportPost.couldNotSubmitReportTryAgain],
+      [503, spanish.useReportPost.couldNotSubmitReportTryAgain],
+    ])('shows the appropriate report-service error for HTTP %i', async (status, expected) => {
+      switchTestTranslationsToSpanish();
       (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
         ok: false,
+        status,
         json: async () => ({ error: 'Server error' }),
       } as Response);
 
@@ -289,7 +299,7 @@ describe('useReportPost', () => {
       expect(vi.mocked(toast)).toHaveBeenCalledWith(
         expect.objectContaining({
           variant: 'error',
-          description: 'Server error',
+          description: expected,
         }),
       );
     });
@@ -444,7 +454,7 @@ describe('useReportPost', () => {
       expect(vi.mocked(toast)).toHaveBeenCalledWith(
         expect.objectContaining({
           variant: 'error',
-          description: 'Network error',
+          description: 'Could not submit report. Try again.',
         }),
       );
     });

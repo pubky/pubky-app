@@ -6,6 +6,35 @@ import '@/test-utils/native-fetch';
 import { cleanup } from '@testing-library/react';
 import { vi } from 'vitest';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
+import { throwOnIntlError } from '@/test-utils/intl-errors';
+import messages from '../../messages/en-US.json';
+
+vi.mock('next-intl', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('next-intl')>();
+  const formatter = actual.createFormatter({ locale: 'en-US', timeZone: 'UTC' });
+  const makeTranslator = (namespace?: keyof typeof messages) =>
+    actual.createTranslator({ locale: 'en-US', timeZone: 'UTC', messages, namespace, onError: throwOnIntlError });
+  const translators = new Map<string | undefined, ReturnType<typeof makeTranslator>>();
+  return {
+    ...actual,
+    useLocale: () => 'en-US',
+    useFormatter: () => formatter,
+    useTranslations: (namespace?: keyof typeof messages) => {
+      const cached = translators.get(namespace);
+      if (cached) return cached;
+      const t = makeTranslator(namespace);
+      translators.set(namespace, t);
+      return t;
+    },
+  };
+});
+vi.mock('next-intl/server', async () => ({
+  getLocale: async () => 'en-US',
+  getTranslations: async (namespace?: keyof typeof messages) => {
+    const { englishTranslations } = await import('@/test-utils/english-messages');
+    return englishTranslations(namespace);
+  },
+}));
 
 // =============================================================================
 // IMPORTANT: Set environment variables BEFORE importing any app code

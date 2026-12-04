@@ -3,12 +3,13 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/atoms/Dialog/Dialog';
 import { Typography } from '@/atoms/Typography/Typography';
 import { cn } from '@/libs/utils/utils';
-import { REPORT_ISSUE_LABELS, REPORT_ISSUE_TYPE_VALUES, REPORT_ISSUE_TYPES } from '@/pipes/report/report.constants';
+import { REPORT_ISSUE_TYPE_VALUES, REPORT_ISSUE_TYPES } from '@/pipes/report/report.constants';
 import type { ReportIssueType } from '@/pipes/report/report.types';
 import { ISSUE_TYPE_ICONS } from './DialogReportPostIssueStep.constants';
 import type { DialogReportPostIssueStepProps } from './DialogReportPostIssueStep.types';
@@ -18,6 +19,7 @@ export function DialogReportPostIssueStep({
   onCancel,
   onOpenChange,
 }: DialogReportPostIssueStepProps) {
+  const ui = useTranslations('DialogReportPostIssueStep');
   const router = useRouter();
   const [selectedType, setSelectedType] = useState<ReportIssueType | null>(null);
   const handleSelect = (issueType: ReportIssueType) => {
@@ -39,15 +41,15 @@ export function DialogReportPostIssueStep({
   return (
     <>
       <DialogHeader className="pr-0">
-        <DialogTitle>{'Report Post'}</DialogTitle>
-        <DialogDescription className="leading-5">{'What sort of issue are you reporting?'}</DialogDescription>
+        <DialogTitle>{ui('reportPost')}</DialogTitle>
+        <DialogDescription className="leading-5">{ui('whatSortOfIssueAreYouReporting')}</DialogDescription>
       </DialogHeader>
 
-      <Container className="min-w-0 gap-2" role="listbox" aria-label={'Issue types'}>
+      <Container className="min-w-0 gap-2" role="listbox" aria-label={ui('issueTypes')}>
         {REPORT_ISSUE_TYPE_VALUES.map((issueType) => {
           const Icon = ISSUE_TYPE_ICONS[issueType as ReportIssueType];
           const isSelected = selectedType === issueType;
-          const label = REPORT_ISSUE_LABELS[issueType as ReportIssueType];
+          const label = ui(issueType);
           return (
             <Button
               key={issueType}
@@ -78,9 +80,9 @@ export function DialogReportPostIssueStep({
           variant="outline"
           className="border-border bg-glass font-bold"
           onClick={onCancel}
-          aria-label={'Cancel'}
+          aria-label={ui('cancel')}
         >
-          {'Cancel'}
+          {ui('cancel')}
         </Button>
         <Button
           data-cy="report-issue-step-next"
@@ -88,9 +90,9 @@ export function DialogReportPostIssueStep({
           className="font-bold"
           onClick={handleNext}
           disabled={!selectedType}
-          aria-label={'Continue'}
+          aria-label={ui('continue')}
         >
-          {'Continue'}
+          {ui('continue')}
         </Button>
       </DialogFooter>
     </>

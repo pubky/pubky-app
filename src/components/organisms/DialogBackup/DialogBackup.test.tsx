@@ -1,6 +1,5 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { BROWSER_KEY_DELETION_DATE } from '@/config/auth';
 import { DialogBackup } from './DialogBackup';
 
 vi.mock('@/atoms/Dialog/Dialog', () => {
@@ -209,8 +208,6 @@ describe('DialogBackup', () => {
     expect(cards[0]).toHaveTextContent('Export to Pubky Ring');
     expect(cards[1]).toHaveTextContent('Recovery phrase');
     expect(cards[2]).toHaveTextContent('Download encrypted file');
-    expect(
-      screen.getByText(new RegExp(`deletes the secret seed stored in this browser on ${BROWSER_KEY_DELETION_DATE}`)),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/deletes the secret seed stored in this browser on January 11, 2027/)).toBeInTheDocument();
   });
 });

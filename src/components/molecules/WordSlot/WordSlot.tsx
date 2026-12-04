@@ -1,3 +1,4 @@
+import { useTranslations } from 'next-intl';
 import { Badge } from '@/atoms/Badge/Badge';
 import { Container } from '@/atoms/Container/Container';
 import { Input } from '@/atoms/Input/Input';
@@ -5,6 +6,7 @@ import { cn } from '@/libs/utils/utils';
 import type { WordSlotProps } from './WordSlot.types';
 
 export const WordSlot = (props: WordSlotProps) => {
+  const ui = useTranslations('WordSlot');
   const { index, word, isCorrect, isError, onClear } = props;
   const canClear = word !== '';
 
@@ -32,7 +34,7 @@ export const WordSlot = (props: WordSlotProps) => {
     isError && '!text-destructive',
   );
 
-  const title = canClear ? 'Click to remove this word' : '';
+  const title = canClear ? ui('clickToRemoveThisWord') : '';
 
   const handleClick = () => {
     if (canClear) onClear(index);
@@ -46,7 +48,7 @@ export const WordSlot = (props: WordSlotProps) => {
         </Badge>
         <Input
           value={word}
-          placeholder="word"
+          placeholder={ui('word')}
           className={inputColor}
           readOnly
           onClick={(e) => {

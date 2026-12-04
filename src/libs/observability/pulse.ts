@@ -133,8 +133,7 @@ export function initPulse(): PulseInitResult | null {
       consoleLogging: false,
       // The SDK stamps browser-derived fields on every event, all on by default. Spelled out rather than
       // inherited: OS and browser stay because they are what makes a browser-only error actionable and the
-      // banner names them; the language pair goes, because `locale` and `preferred_language` are both
-      // `navigator.language`, the app ships one language and never sets `supportedLanguages`.
+      // banner names them. The SDK's language fields describe browser preferences; leave them disabled.
       deviceInfo: { os: true, browser: true, language: false },
       // The same list Sentry spreads, so the two sinks cannot drift onto different noise policies.
       ignoreErrors: [...OBSERVABILITY_IGNORE_ERRORS],

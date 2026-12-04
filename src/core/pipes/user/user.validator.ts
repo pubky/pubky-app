@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   USER_BIO_MAX_LENGTH,
+  USER_LINK_LABEL_MAX_LENGTH,
   USER_LINK_URL_MAX_LENGTH,
   USER_NAME_MAX_LENGTH,
   USER_NAME_MIN_LENGTH,
@@ -51,6 +52,13 @@ export const profileLinkUrlSchema = z
     abort: true,
   })
   .pipe(z.url({ protocol: /^https?$/, error: 'Invalid URL' }));
+
+export const profileLinkLabelSchema = z
+  .string()
+  .trim()
+  .min(1, 'Label is required')
+  .max(USER_LINK_LABEL_MAX_LENGTH, `Max ${USER_LINK_LABEL_MAX_LENGTH} characters`)
+  .regex(/^[a-zA-Z0-9]+$/, 'Alphanumeric only');
 
 export class UserValidator {
   static check(name: string, bio: string, links: { label: string; url: string }[], avatarFile: File | null) {

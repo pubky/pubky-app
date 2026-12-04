@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { MuteController } from '@/controllers/mute/mute';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { isAppError } from '@/libs/error/error.utils';
@@ -18,6 +19,7 @@ import type { UseMuteUserResult } from './useMuteUser.types';
  * local database updates and homeserver sync.
  */
 export function useMuteUser(active = true): UseMuteUserResult {
+  const ui = useTranslations('useMuteUser');
   const { waitForAuth } = useRequireAuth(active);
   const inFlight = useRef(new Set<Pubky>());
   const { currentUserPubky } = useAuthStore();
@@ -58,7 +60,7 @@ export function useMuteUser(active = true): UseMuteUserResult {
         });
         return true;
       } catch (err) {
-        const errorMessage = isAppError(err) ? err.message : 'Could not update mute status';
+        const errorMessage = isAppError(err) ? err.message : ui('couldNotUpdateMuteStatus');
         setError(errorMessage);
         Logger.error('[useMuteUser] Failed to toggle mute:', err);
         throw err;
@@ -68,7 +70,7 @@ export function useMuteUser(active = true): UseMuteUserResult {
         setLoadingUserId(null);
       }
     },
-    [currentUserPubky, waitForAuth],
+    [currentUserPubky, waitForAuth, ui],
   );
 
   const isUserLoading = useCallback(

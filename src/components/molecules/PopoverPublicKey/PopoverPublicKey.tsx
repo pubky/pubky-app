@@ -1,4 +1,5 @@
 import { CircleHelp } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -7,6 +8,7 @@ import { Typography } from '@/atoms/Typography/Typography';
 import { cn } from '@/libs/utils/utils';
 
 export function PopoverPublicKey({ ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  const ui = useTranslations('PopoverPublicKey');
   return (
     <Popover hover>
       <PopoverTrigger asChild>
@@ -17,11 +19,10 @@ export function PopoverPublicKey({ ...props }: React.HTMLAttributes<HTMLDivEleme
       <PopoverContent className="w-[327px] p-6">
         <Container className="gap-2">
           <Heading level={4} size="sm" className="text-popover-foreground">
-            Why not a normal user @handle?
+            {ui('whyNotANormalUserHandle')}
           </Heading>
           <Typography size="sm" className="leading-light text-sm font-medium text-muted-foreground">
-            This user handle is a cryptographic public key, making it unique and platform-independent. No need for a
-            centralized username registry.
+            {ui('thisUserHandleIsACryptographicPublicKey')}
           </Typography>
         </Container>
       </PopoverContent>

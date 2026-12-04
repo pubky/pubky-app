@@ -52,4 +52,4 @@ export const SHOP_CAPABILITIES = [
  * The day Pubky App stops keeping a key it created in the browser before #3142. The backup prompts show it, and the
  * follow-up cleanup that ships on this day deletes any such key still stored. One month after the production release.
  */
-export const BROWSER_KEY_DELETION_DATE = 'January 11, 2027';
+export const BROWSER_KEY_DELETION_DATE = Date.parse('2027-01-11T00:00:00Z');

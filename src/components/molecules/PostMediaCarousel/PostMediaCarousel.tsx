@@ -2,6 +2,7 @@
 
 import { type MouseEvent, useEffect, useState } from 'react';
 import { ImageOff, Maximize } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import {
   Carousel,
@@ -27,6 +28,7 @@ interface PostMediaCarouselProps {
 
 /** Inline attachment browsing with a frame sized by the first item, shared with the existing lightbox. */
 export function PostMediaCarousel({ media, onOpenPreview, isPreviewOpen }: PostMediaCarouselProps) {
+  const ui = useTranslations('PostMediaCarousel');
   const mediaContainerRef = usePauseMediaOutsideViewport();
   const [api, setApi] = useState<CarouselApi>();
   const [selected, setSelected] = useState(0);
@@ -70,7 +72,7 @@ export function PostMediaCarousel({ media, onOpenPreview, isPreviewOpen }: PostM
       opts={{ loop: media.length > 1, active: media.length > 1 }}
       role="group"
       tabIndex={media.length > 1 ? 0 : -1}
-      aria-label="Post media"
+      aria-label={ui('postMedia')}
       className="-mx-6 min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onClick={(event) => event.stopPropagation()}
       onAuxClick={(event) => event.stopPropagation()}
@@ -91,7 +93,7 @@ export function PostMediaCarousel({ media, onOpenPreview, isPreviewOpen }: PostM
             <CarouselItem
               key={`${item.urls.main}-${index}`}
               className="pl-0"
-              aria-label={`${index + 1} of ${media.length}`}
+              aria-label={ui('value1OfLength', { value1: String(index + 1), length: String(media.length) })}
               aria-hidden={index !== selected}
               inert={index !== selected}
             >
@@ -106,14 +108,14 @@ export function PostMediaCarousel({ media, onOpenPreview, isPreviewOpen }: PostM
                     role="status"
                   >
                     <ImageOff aria-hidden="true" className="size-6" />
-                    <Typography size="sm">Media unavailable</Typography>
+                    <Typography size="sm">{ui('mediaUnavailable')}</Typography>
                     <Button
                       aria-haspopup="dialog"
                       variant="ghost"
                       size="sm"
                       onClick={(event) => onOpenPreview(index, event)}
                     >
-                      Open original
+                      {ui('openOriginal')}
                     </Button>
                   </Container>
                 ) : item.type.startsWith('image') ? (
@@ -121,7 +123,11 @@ export function PostMediaCarousel({ media, onOpenPreview, isPreviewOpen }: PostM
                     overrideDefaults
                     aria-haspopup="dialog"
                     className="absolute inset-0 h-full w-full cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    aria-label={`Open image ${index + 1} of ${media.length}: ${item.name}`}
+                    aria-label={ui('openImageValue1OfLengthName', {
+                      value1: String(index + 1),
+                      length: String(media.length),
+                      name: String(item.name),
+                    })}
                     onClick={(event) => onOpenPreview(index, event)}
                   >
                     <Image
@@ -152,7 +158,10 @@ export function PostMediaCarousel({ media, onOpenPreview, isPreviewOpen }: PostM
                       size="icon"
                       className="absolute top-3 right-3 z-10 size-8"
                       aria-haspopup="dialog"
-                      aria-label={`Open video ${index + 1} of ${media.length}`}
+                      aria-label={ui('openVideoValue1OfLength', {
+                        value1: String(index + 1),
+                        length: String(media.length),
+                      })}
                       onClick={(event) => onOpenPreview(index, event)}
                     >
                       <Maximize className="size-4" />

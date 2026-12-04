@@ -1,5 +1,6 @@
 'use client';
 import { RefreshCw, Wallet } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Image } from '@/atoms/Image/Image';
@@ -14,6 +15,8 @@ import { HumanBitcoinCardSkeleton } from './HumanBitcoinCard.skeleton';
 import type { HumanBitcoinCardProps } from './HumanBitcoinCard.types';
 
 export const HumanBitcoinCard = ({ onClick }: HumanBitcoinCardProps) => {
+  const locale = useLocale();
+  const ui = useTranslations('HumanBitcoinCard');
   const { rate, status: rateStatus } = useBtcRate();
   const satUsdRate = rate?.satUsd;
   const { info: lnInfo, retry } = useLnVerificationInfo();
@@ -28,16 +31,20 @@ export const HumanBitcoinCard = ({ onClick }: HumanBitcoinCardProps) => {
   const isUnavailable = isGeoBlocked || isError;
   // Price when available
   const priceSat = lnInfo?.available ? lnInfo.amountSat : undefined;
-  const formattedPrice = priceSat?.toLocaleString('en-US');
+  const formattedPrice = priceSat?.toLocaleString(locale);
   let usdAmount: string | undefined;
   if (priceSat !== undefined && satUsdRate !== undefined) {
-    usdAmount = (Math.round(satUsdRate * priceSat * 100) / 100).toFixed(2);
+    usdAmount = (Math.round(satUsdRate * priceSat * 100) / 100).toLocaleString(locale, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+      useGrouping: false,
+    });
   } else {
     usdAmount = undefined;
   }
 
   const ActionIcon = isError ? RefreshCw : Wallet;
-  const paymentLabel = usdAmount !== undefined ? `Bitcoin payment ($${usdAmount})` : 'Bitcoin payment';
+  const paymentLabel = usdAmount !== undefined ? ui('bitcoinPaymentUsdamount', { usdAmount }) : ui('bitcoinPayment');
 
   if (isLoading) {
     return <HumanBitcoinCardSkeleton />;
@@ -59,7 +66,7 @@ export const HumanBitcoinCard = ({ onClick }: HumanBitcoinCardProps) => {
           <Image
             priority
             src="/images/bitcoin-payment.webp"
-            alt="Lime Pubky coins representing Bitcoin payments"
+            alt={ui('limePubkyCoinsRepresentingBitcoinPayments')}
             width={192}
             height={192}
             className="size-48"
@@ -68,10 +75,12 @@ export const HumanBitcoinCard = ({ onClick }: HumanBitcoinCardProps) => {
       >
         <Container className="hidden gap-3 lg:flex">
           <Typography as="h3" className="text-xl leading-7 font-bold text-foreground lg:text-2xl lg:leading-8">
-            {'Small payment'}
+            {ui('smallPayment')}
           </Typography>
           <Typography as="p" className="text-xs leading-4 font-medium tracking-widest text-muted-foreground uppercase">
-            {formattedPrice ? `Pay ₿${formattedPrice} for secure verification` : 'Secure verification'}
+            {formattedPrice
+              ? ui('payFormattedpriceForSecureVerification', { formattedPrice: String(formattedPrice) })
+              : ui('secureVerification')}
           </Typography>
         </Container>
 
@@ -84,7 +93,7 @@ export const HumanBitcoinCard = ({ onClick }: HumanBitcoinCardProps) => {
             disabled={!isError && priceSat === undefined}
           >
             <ActionIcon className="size-4" aria-hidden="true" />
-            {isError ? 'Retry payment check' : paymentLabel}
+            {isError ? ui('retryPaymentCheck') : paymentLabel}
             {!isUnavailable && rateStatus === 'loading' && <Skeleton className="h-4 w-8 rounded" />}
           </Button>
           {isUnavailable && (

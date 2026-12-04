@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { Logger } from '@/libs/logger/logger';
 import { parseCollectionContent } from '@/libs/post/collectionContent';
@@ -37,6 +38,8 @@ export function useNotificationPostContent({
   isMissing: boolean;
   isResolving: boolean;
 } {
+  const ui = useTranslations('useNotificationPostContent');
+  const previewText = useTranslations('PostPreview');
   const { postDetails, isLoading } = usePostDetails(compositeId);
 
   const rawContent = postDetails?.content ?? null;
@@ -58,12 +61,15 @@ export function useNotificationPostContent({
   const preview =
     rawContent === null
       ? null
-      : deriveTextPreview({
-          content: rawContent,
-          kind: kind ?? '',
-          lock,
-          deleted: postDetails?.deleted ?? false,
-        });
+      : deriveTextPreview(
+          {
+            content: rawContent,
+            kind: kind ?? '',
+            lock,
+            deleted: postDetails?.deleted ?? false,
+          },
+          previewText,
+        );
 
   // Mentions are resolved on the derived label, not the stored content: a lock announcement's title
   // and teaser are composer text that can carry them. Article titles and collection names never do.
@@ -93,13 +99,11 @@ export function useNotificationPostContent({
   const collectionParseFailed =
     rawContent !== null && kind === 'collection' && !isDeleted && !parseCollectionContent(rawContent);
 
+  const reportParseFailure = useEffectEvent(() => {
+    toast({ variant: 'error', description: ui('couldNotParseCollectionContent') });
+  });
   useEffect(() => {
-    if (collectionParseFailed && notifyOnCollectionParseError) {
-      toast({
-        variant: 'error',
-        description: 'Could not parse collection content',
-      });
-    }
+    if (collectionParseFailed && notifyOnCollectionParseError) reportParseFailure();
   }, [collectionParseFailed, notifyOnCollectionParseError, rawContent]);
 
   // Derive the label for the current post. Because this reads the live query's value

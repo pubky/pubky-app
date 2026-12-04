@@ -2,6 +2,7 @@
 
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Check, Smile } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Input } from '@/atoms/Input/Input';
@@ -10,12 +11,15 @@ import { Typography } from '@/atoms/Typography/Typography';
 import { USER_STATUS_MAX_LENGTH } from '@/config/user';
 import { useEnterSubmit } from '@/hooks/useEnterSubmit/useEnterSubmit';
 import { parseStatus } from '@/libs/status/status';
+import { STATUS_EMOJIS } from '@/libs/status/status.constants';
 import { cn } from '@/libs/utils/utils';
 import { EmojiPickerDialog } from '../../EmojiPickerDialog/EmojiPickerDialog';
 import { STATUS_OPTIONS } from './StatusPickerContent.constants';
 import { StatusPickerContentProps } from './StatusPickerContent.types';
 
 export function StatusPickerContent({ onStatusSelect, currentStatus }: StatusPickerContentProps) {
+  const statusLabel = useTranslations('ProfileStatus');
+  const ui = useTranslations('StatusPickerContent');
   const [customStatus, setCustomStatus] = useState('');
   const [selectedEmoji, setSelectedEmoji] = useState('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -70,18 +74,18 @@ export function StatusPickerContent({ onStatusSelect, currentStatus }: StatusPic
   return (
     <Container className="gap-2">
       {/* Predefined status options */}
-      {STATUS_OPTIONS.map((option) => {
-        const isSelected = !isCustomStatus && currentStatus === option.value;
+      {STATUS_OPTIONS.map((key) => {
+        const isSelected = !isCustomStatus && currentStatus === key;
         return (
           <Button
-            key={option.value}
+            key={key}
             overrideDefaults={true}
-            onClick={() => handlePredefinedStatusClick(option.value)}
+            onClick={() => handlePredefinedStatusClick(key)}
             className={cn('w-full justify-between gap-2 p-0', 'inline-flex cursor-pointer items-center', 'group')}
           >
             <Container overrideDefaults className="flex items-center gap-2">
-              {option.emoji ? (
-                <span>{option.emoji}</span>
+              {STATUS_EMOJIS[key] ? (
+                <span>{STATUS_EMOJIS[key]}</span>
               ) : (
                 <span aria-hidden="true" className="size-4 shrink-0 rounded-full border border-border" />
               )}
@@ -92,7 +96,7 @@ export function StatusPickerContent({ onStatusSelect, currentStatus }: StatusPic
                   isSelected ? 'text-popover-foreground' : 'text-muted-foreground group-hover:text-popover-foreground',
                 )}
               >
-                {option.label}
+                {statusLabel(key)}
               </Typography>
             </Container>
             {isSelected && <Check className="size-5 text-popover-foreground" />}
@@ -102,7 +106,9 @@ export function StatusPickerContent({ onStatusSelect, currentStatus }: StatusPic
 
       {/* Custom Status Section */}
       <Container className="gap-2.5 pt-1 pb-0">
-        <Label className="text-xs leading-5 tracking-[1.2px] text-muted-foreground uppercase">{'Custom Status'}</Label>
+        <Label className="text-xs leading-5 tracking-[1.2px] text-muted-foreground uppercase">
+          {ui('customStatus')}
+        </Label>
         <Container className="gap-3">
           <form
             onSubmit={handleSubmit}
@@ -118,7 +124,7 @@ export function StatusPickerContent({ onStatusSelect, currentStatus }: StatusPic
                   'inline-flex cursor-pointer items-center justify-center',
                   'hover:bg-secondary/80',
                 )}
-                aria-label="Change emoji"
+                aria-label={ui('changeEmoji')}
               >
                 <span className="text-2xl leading-none">{selectedEmoji}</span>
               </Button>
@@ -132,7 +138,7 @@ export function StatusPickerContent({ onStatusSelect, currentStatus }: StatusPic
                   'inline-flex cursor-pointer items-center justify-center',
                   'hover:bg-secondary/80',
                 )}
-                aria-label="Open emoji picker"
+                aria-label={ui('openEmojiPicker')}
               >
                 <Smile className="size-5" strokeWidth={2} />
               </Button>
@@ -141,7 +147,7 @@ export function StatusPickerContent({ onStatusSelect, currentStatus }: StatusPic
               ref={inputRef}
               type="text"
               value={customStatus}
-              placeholder={'Add status'}
+              placeholder={ui('addStatus')}
               maxLength={USER_STATUS_MAX_LENGTH}
               enterKeyHint="done"
               onChange={(e) => setCustomStatus(e.target.value)}

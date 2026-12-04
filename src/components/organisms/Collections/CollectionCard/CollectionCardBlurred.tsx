@@ -1,6 +1,7 @@
 'use client';
 
 import { Library } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import type { Ref } from 'react';
 import { Button } from '@/atoms/Button/Button';
 import { Card, CardContent } from '@/atoms/Card/Card';
@@ -27,6 +28,7 @@ interface CollectionCardBlurredProps {
  * `PostContentBlurred` handles moderated posts.
  */
 export function CollectionCardBlurred({ compositeId, className, ref }: CollectionCardBlurredProps) {
+  const ui = useTranslations('CollectionCardBlurred');
   return (
     <Button
       ref={ref}
@@ -49,7 +51,7 @@ export function CollectionCardBlurred({ compositeId, className, ref }: Collectio
                 overrideDefaults
                 className="min-w-0 flex-1 truncate text-xl leading-7 font-bold text-white"
               >
-                Collection title placeholder
+                {ui('collectionTitlePlaceholder')}
               </Typography>
             </Container>
 
@@ -64,7 +66,7 @@ export function CollectionCardBlurred({ compositeId, className, ref }: Collectio
             overrideDefaults
             className="line-clamp-2 w-full min-w-0 text-base leading-6 font-medium wrap-anywhere text-white"
           >
-            Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore.
+            {ui('loremIpsumDolorSitAmetConsecteturAdipiscingElit')}
           </Typography>
 
           {/* Bottom row: tag chips (left) | action button (right). `mt-auto`
@@ -83,7 +85,7 @@ export function CollectionCardBlurred({ compositeId, className, ref }: Collectio
         </CardContent>
 
         {/* Unblur overlay */}
-        <ModerationBlurOverlay label={'Collection content moderated.'} />
+        <ModerationBlurOverlay label={ui('collectionContentModerated')} />
       </Card>
     </Button>
   );

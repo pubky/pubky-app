@@ -2,6 +2,7 @@
 
 import { type ReactNode, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import {
@@ -68,6 +69,7 @@ export function IconPickerDialog({
   searchPlaceholder,
   emptyMessage,
 }: IconPickerDialogProps) {
+  const ui = useTranslations('IconPickerDialog');
   const { value: resolvedOpen, setValue: setOpen } = useControlledState<boolean>({
     value: open,
     defaultValue: defaultOpen,
@@ -80,9 +82,9 @@ export function IconPickerDialog({
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const resolvedTitle = title ?? 'Choose icon';
-  const resolvedSearchPlaceholder = searchPlaceholder ?? 'Search for icon';
-  const resolvedEmptyMessage = emptyMessage ?? 'No icons found';
+  const resolvedTitle = title ?? ui('chooseIcon');
+  const resolvedSearchPlaceholder = searchPlaceholder ?? ui('searchForIcon');
+  const resolvedEmptyMessage = emptyMessage ?? ui('noIconsFound');
 
   const normalizedQuery = query.trim().toLowerCase().replace(/\s+/g, '-');
   // Deferred so typing stays instant and superseded filter work — and the
@@ -211,7 +213,7 @@ export function IconPickerDialog({
               type="button"
               variant="ghost"
               size="icon"
-              aria-label="Clear search"
+              aria-label={ui('clearSearch')}
               onClick={handleClearQuery}
               className="absolute top-1/2 right-3 size-8 -translate-y-1/2 cursor-pointer text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground"
               data-testid="icon-picker-clear-search"
@@ -222,7 +224,7 @@ export function IconPickerDialog({
         </Container>
 
         <Typography overrideDefaults as="span" role="status" className="sr-only">
-          {isCatalogLoading ? 'Loading icons' : `${filteredIcons.length} icons`}
+          {isCatalogLoading ? ui('loadingIcons') : ui('lengthIcons', { length: String(filteredIcons.length) })}
         </Typography>
 
         <Container

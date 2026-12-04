@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { cn } from '@/libs/utils/utils';
 import { SearchUserSuggestion } from '../SearchUserSuggestion/SearchUserSuggestion';
@@ -87,6 +88,7 @@ function useAnchorRect(anchorRef: MentionPopoverProps['anchorRef']) {
  * Used in PostInput and QuickReply when typing @username or pk:id patterns.
  */
 export function MentionPopover({ users, selectedIndex, onSelect, onHover, anchorRef }: MentionPopoverProps) {
+  const ui = useTranslations('MentionPopover');
   const containerRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLElement | null)[]>([]);
   const anchorRect = useAnchorRect(anchorRef);
@@ -124,7 +126,7 @@ export function MentionPopover({ users, selectedIndex, onSelect, onHover, anchor
     <Container
       ref={containerRef}
       role="listbox"
-      aria-label="User suggestions"
+      aria-label={ui('userSuggestions')}
       data-cy="mention-popover"
       data-testid="mention-popover"
       overrideDefaults

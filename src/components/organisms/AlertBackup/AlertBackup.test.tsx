@@ -1,7 +1,6 @@
 import { Keypair } from '@synonymdev/pubky';
 import { act, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BROWSER_KEY_DELETION_DATE } from '@/config/auth';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { authInitialState } from '@/stores/auth/auth.types';
 import { useOnboardingStore } from '@/stores/onboarding/onboarding.store';
@@ -195,7 +194,7 @@ describe('AlertBackup', () => {
 
     expect(
       screen.getByText(
-        `On ${BROWSER_KEY_DELETION_DATE}, Pubky App deletes the key stored in this browser. Export it to Pubky Ring before then, or save a recovery phrase or encrypted file to import later. Without a backup, you will not be able to recover any account that depends on this key.`,
+        `On January 11, 2027, Pubky App deletes the key stored in this browser. Export it to Pubky Ring before then, or save a recovery phrase or encrypted file to import later. Without a backup, you will not be able to recover any account that depends on this key.`,
       ),
     ).toBeInTheDocument();
   });

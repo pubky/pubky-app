@@ -1,16 +1,16 @@
 import { iconNames } from 'lucide-react/dynamic.js';
 import { limits } from 'pubky-social-specs';
 import { describe, expect, it } from 'vitest';
-import { INTERESTS_FEED_ICON, INTERESTS_FEED_NAME } from '@/config/feed';
+import { INTERESTS_FEED_ICON } from '@/config/feed';
 import { STARTER_PACK_MAX_TAGS } from '@/config/nexus';
 import { customFeedFormDefaults } from '@/hooks/useCustomFeedForm/useCustomFeedForm.types';
 import { buildInterestsFeedParams } from './useCreateInterestsFeed.utils';
 
 describe('buildInterestsFeedParams', () => {
   it('uses the Interests name and icon with the chosen tags as post tags', () => {
-    const params = buildInterestsFeedParams(['bitcoin', 'privacy']);
+    const params = buildInterestsFeedParams(['bitcoin', 'privacy'], 'Interesses');
 
-    expect(params.name).toBe(INTERESTS_FEED_NAME);
+    expect(params.name).toBe('Interesses');
     expect(params.icon).toBe(INTERESTS_FEED_ICON);
     expect(params.tags).toEqual(['bitcoin', 'privacy']);
     expect(params.domain_tags).toEqual([]);
@@ -20,7 +20,7 @@ describe('buildInterestsFeedParams', () => {
   it('keeps the reach at the create-dialog default', () => {
     // Reach is the one default typed out by hand (the form type carries the Tagged-as sentinel),
     // so pin it to the dialog default explicitly; sort and layout are read from it directly.
-    expect(buildInterestsFeedParams(['bitcoin']).reach).toBe('all');
+    expect(buildInterestsFeedParams(['bitcoin'], 'Interesses').reach).toBe('all');
     expect(customFeedFormDefaults.reach).toBe('all');
   });
 

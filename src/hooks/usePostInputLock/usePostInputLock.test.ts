@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PaidUnlockAvailability } from '@/libs/region/paidUnlockAvailability';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
+import spanish from '../../../messages/es.json';
 import { usePostInputLock } from './usePostInputLock';
 import type { TLockDraft } from './usePostInputLock.types';
 
@@ -775,6 +777,25 @@ describe('usePostInputLock', () => {
       await act(async () => result.current.submitOrPublish());
 
       await waitFor(() => expect(mocks.prependPosts).toHaveBeenCalledWith('alice:POST1'));
+    });
+
+    it('uses the new language when a pending lock publish fails', async () => {
+      setUpLocks();
+      const publish = Promise.withResolvers<{ status: 'failed' }>();
+      mocks.publish.mockReturnValueOnce(publish.promise);
+      const { result, rerender } = setup();
+      configureLock(result);
+      const pending = result.current.submitOrPublish();
+      switchTestTranslationsToSpanish();
+      rerender();
+      await act(async () => {
+        publish.resolve({ status: 'failed' });
+        await pending;
+      });
+      expect(mocks.toast).toHaveBeenCalledWith({
+        variant: 'error',
+        description: spanish.usePostInputLock.somethingWentWrongTryAgain,
+      });
     });
 
     it('toasts and keeps the composer on a failed publish', async () => {

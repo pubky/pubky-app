@@ -22,8 +22,8 @@ describe('TermsOfUsePage', () => {
     expect(screen.getByText(/The sole arbitrator must be a legal practitioner in London, England/)).toBeInTheDocument();
   });
 
-  it('describes the page and makes it its own canonical URL', () => {
-    const metadata = generateMetadata();
+  it('describes the page and makes it its own canonical URL', async () => {
+    const metadata = await generateMetadata();
 
     expect(metadata.title).toBe('Terms of Service - Pubky App');
     expect(metadata.description).toMatch(/^The terms and conditions/);

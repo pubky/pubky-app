@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, type ReactNode, useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Spinner } from '@/atoms/Spinner/Spinner';
 import { db, isIndexedDbQuotaError } from '@/database/franky/franky';
@@ -25,6 +26,7 @@ export const DatabaseContext = createContext<DatabaseContextType>({
  * components try to query the database before it's initialized.
  */
 export function DatabaseProvider({ children }: { children: ReactNode }) {
+  const ui = useTranslations('DatabaseProvider');
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
   // Guards against the 'close' event (manually deleteding indexedDB fires this event) that fires during recreateDatabase() → this.close().
@@ -90,9 +92,9 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
   if (error) {
     let description: string | undefined;
     if (isIndexedDbQuotaError(error)) {
-      description = 'Free up space on your device, then try again.';
+      description = ui('freeDeviceSpace');
     } else if (error.code === DatabaseErrorCode.VERSION_CONFLICT) {
-      description = 'Close other Pubky tabs, then retry.';
+      description = ui('closeOtherPubkyTabsThenRetry');
     }
     content = <DatabaseErrorScreen onRetry={retry} description={description} />;
   } else if (!isReady) {

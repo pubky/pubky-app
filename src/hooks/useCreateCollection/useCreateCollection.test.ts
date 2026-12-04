@@ -269,7 +269,10 @@ describe('useCreateCollection', () => {
       await result.current.submit();
     });
 
-    expect(vi.mocked(toast)).toHaveBeenCalledWith({ variant: 'error', description: 'Forbidden' });
+    expect(vi.mocked(toast)).toHaveBeenCalledWith({
+      variant: 'error',
+      description: 'You don’t have permission to do that.',
+    });
     expect(vi.mocked(toast)).not.toHaveBeenCalledWith({
       variant: 'error',
       description: 'Session expired. Please sign in.',

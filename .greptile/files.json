@@ -58,6 +58,11 @@
       "scope": ["src/components/**", "src/app/**", "src/hooks/**"]
     },
     {
+      "path": "docs/localization.md",
+      "description": "Language selection, message catalogs, formatting and translated UI copy",
+      "scope": ["messages/**", "public/offline.html", "src/i18n/**", "src/app/**", "src/components/**", "src/hooks/**"]
+    },
+    {
       "path": "docs/component-testing.md",
       "description": "Unit test rules for UI components",
       "scope": ["src/components/**", "**/*.test.*"]

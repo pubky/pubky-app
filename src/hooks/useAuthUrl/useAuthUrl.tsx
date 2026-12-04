@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AuthController } from '@/controllers/auth/auth';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import {
   isAuthApprovalCapabilityError,
   isAuthApprovalMismatchError,
@@ -18,6 +19,7 @@ const reportedApprovalFailures = new WeakSet<object>();
 
 /** The controller owns approval/adoption so mobile handoff and Strict Mode cannot adopt twice. */
 export function useAuthUrl(options: UseAuthUrlOptions = {}): UseAuthUrlReturn {
+  const ui = useAsyncTranslations('useAuthUrl');
   const autoFetch = options.autoFetch ?? true;
   const type = options.type ?? 'signin';
   const requiredCapabilities = options.type === 'upgrade' ? options.requiredCapabilities : undefined;
@@ -58,18 +60,18 @@ export function useAuthUrl(options: UseAuthUrlOptions = {}): UseAuthUrlReturn {
           reportedApprovalFailures.add(error);
         }
         if (isAppError(error) && error.code === AuthErrorCode.DEVICE_CLOCK_SKEW) {
-          toast({ variant: 'error', description: 'Turn on automatic date and time on this device, then try again.' });
+          toast({ variant: 'error', description: ui('automaticDeviceTime') });
           return;
         }
         toast({
           variant: 'error',
           description: isWrongEnvironmentHomeserverError(error)
-            ? 'This key is linked to a different homeserver. Use a staging account on this site.'
+            ? ui('thisKeyIsLinkedToADifferentHomeserver')
             : isAuthApprovalCapabilityError(error)
-              ? 'Authorization failed. Approve every requested permission and try again.'
+              ? ui('authorizationFailedApproveEveryRequestedPermissionAndTry')
               : type === 'upgrade' || isAuthApprovalMismatchError(error)
-                ? 'Authorization failed. Approve with the key you are signed in with.'
-                : 'Authorization failed. Try again.',
+                ? ui('authorizationFailedApproveWithTheKeyYouAre')
+                : ui('authorizationFailedTryAgain'),
         });
       });
       if (current()) setUrl(flow.authorizationUrl);
@@ -77,7 +79,7 @@ export function useAuthUrl(options: UseAuthUrlOptions = {}): UseAuthUrlReturn {
       if (!current()) return;
       setIsExpired(true);
       if (isAuthFlowCanceledError(error)) return;
-      toast({ variant: 'error', description: 'Could not generate QR. Refresh and try again.' });
+      toast({ variant: 'error', description: ui('couldNotGenerateQrRefreshAndTryAgain') });
     } finally {
       if (current()) setIsLoading(false);
     }
