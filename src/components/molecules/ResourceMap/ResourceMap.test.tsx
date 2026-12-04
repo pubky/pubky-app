@@ -632,6 +632,89 @@ describe('ResourceMap', () => {
       expect(screen.queryByRole('button', { name: 'Interact with the map' })).toBeNull();
     });
 
+    it('stays once drawn when it leaves the screen, so it comes back where the viewer left it', async () => {
+      mocks.state.isVisible = true;
+      const props = { markers: [CAFE, HENRICI], label: 'Map of results', mode: 'explore' as const };
+      const { rerender } = render(<ResourceMap {...props} />);
+      const map = await madeMap();
+      act(() => map.fire('load'));
+
+      // The viewer scrolls down to the cards under the map, and back
+      mocks.state.isVisible = false;
+      rerender(<ResourceMap {...props} />);
+
+      expect(map.removed).toBe(false);
+      expect(screen.getByTestId('resource-map')).toHaveAttribute('data-status', 'ready');
+      expect(screen.getAllByTestId('resource-map-pin')).toHaveLength(2);
+
+      mocks.state.isVisible = true;
+      rerender(<ResourceMap {...props} />);
+      await act(async () => {});
+
+      expect(mocks.state.maps).toHaveLength(1);
+      expect(map.removed).toBe(false);
+      expect(map.fitted).toEqual([]);
+    });
+
+    it('is still made only on screen, and released when it leaves the screen before it is drawn', async () => {
+      const props = { markers: [CAFE, HENRICI], label: 'Map of results', mode: 'explore' as const };
+      const { rerender } = render(<ResourceMap {...props} />);
+      await act(async () => {});
+      expect(mocks.state.maps).toHaveLength(0);
+
+      mocks.state.isVisible = true;
+      rerender(<ResourceMap {...props} />);
+      const map = await madeMap();
+
+      mocks.state.isVisible = false;
+      rerender(<ResourceMap {...props} />);
+
+      expect(map.removed).toBe(true);
+      expect(screen.getByTestId('resource-map')).toHaveAttribute('data-status', 'idle');
+    });
+
+    it('is tried again on its return to the screen after it failed', async () => {
+      mocks.state.isVisible = true;
+      const props = { markers: [CAFE, HENRICI], label: 'Map of results', mode: 'explore' as const };
+      const { rerender } = render(<ResourceMap {...props} />);
+      const map = await madeMap();
+      act(() => map.fire('error', { error: new Error('Failed to fetch') }));
+      await act(async () => {});
+      expect(screen.getByTestId('resource-map-fallback')).toBeInTheDocument();
+
+      mocks.state.isVisible = false;
+      rerender(<ResourceMap {...props} />);
+      expect(screen.getByTestId('resource-map')).toHaveAttribute('data-status', 'idle');
+
+      mocks.state.isVisible = true;
+      rerender(<ResourceMap {...props} />);
+      await waitFor(() => expect(mocks.state.maps).toHaveLength(2));
+      expect(mocks.state.maps[1].removed).toBe(false);
+    });
+
+    it('is released off screen once its WebGL context stays lost, and made again on its return', async () => {
+      mocks.state.isVisible = true;
+      const props = { markers: [CAFE, HENRICI], label: 'Map of results', mode: 'explore' as const };
+      const { rerender } = render(<ResourceMap {...props} />);
+      const map = await madeMap();
+      act(() => map.fire('load'));
+      mocks.state.isVisible = false;
+      rerender(<ResourceMap {...props} />);
+      vi.useFakeTimers();
+
+      act(() => map.fire('webglcontextlost'));
+      await act(async () => vi.advanceTimersByTime(3000));
+      await act(async () => vi.advanceTimersByTime(0));
+
+      expect(map.removed).toBe(true);
+      expect(screen.getByTestId('resource-map')).toHaveAttribute('data-status', 'idle');
+
+      vi.useRealTimers();
+      mocks.state.isVisible = true;
+      rerender(<ResourceMap {...props} />);
+      await waitFor(() => expect(mocks.state.maps).toHaveLength(2));
+    });
+
     it('fits points either side of the antimeridian the short way round, not around the world', async () => {
       mocks.state.isVisible = true;
       const east = { id: 'east', point: { lat: -16.85, lon: 179.95 }, label: 'Taveuni' };

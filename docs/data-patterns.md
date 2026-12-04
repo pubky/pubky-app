@@ -893,7 +893,9 @@ end, a selected pin's card; its `geo:` entry ("Default maps app") shows on Andro
 
 - Nothing loads before a map is on screen (`ResourceMap`: no tile, and no library unless a search's Map button
   started it on hover or focus), and the map is removed when it leaves the screen or its card goes away, so a feed
-  never holds one WebGL context per card. Until the style is read the box shows a loading skeleton; the pins go on
+  never holds one WebGL context per card. A search's map of results (`mode="explore"`, one a page) stays once it
+  is drawn, so scrolling down to the cards under it and back keeps where the viewer moved it; while it loads or
+  after it failed it is released off screen like a card's and made again on its return. Until the style is read the box shows a loading skeleton; the pins go on
   then, before the tiles. Every request of a map (style, TileJSON, tiles, fonts, sprites) goes to the app's own
   `/api/map?p=<path>` (`toPrivateMapRequest` → `toMapRouteUrl`), without credentials or a referrer, so a map is
   drawn at once, with nothing asked from another host. The route reads

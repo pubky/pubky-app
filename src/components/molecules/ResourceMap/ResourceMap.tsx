@@ -82,7 +82,9 @@ const FIT_OPTIONS = { padding: MAP_FIT_PADDING_PX, maxZoom: MAP_FIT_MAX_ZOOM };
  *
  * Nothing is loaded for a map before it is on screen: not a tile, and not the library unless the
  * Map view of a search already asked for it (`loadMapLibrary`). It is removed again when it leaves
- * the screen or its card goes away, so no card off screen holds a WebGL context. Every request goes
+ * the screen or its card goes away, so no card off screen holds a WebGL context; only a drawn map to
+ * explore (`explore`, one a page) stays, so scrolling to the cards under it and back does not reset
+ * where the viewer moved it. Every request goes
  * to the app's own map route, which reads the tile host itself, without credentials or a referrer
  * (`toPrivateMapRequest`): the map is drawn at once, with nothing asked from another host.
  *
@@ -121,7 +123,10 @@ export function ResourceMap({
   const fitKey = JSON.stringify(fitPoints);
   const fitted = useRef(fitKey);
   const hasPoints = fitPoints.length > 0;
-  const shouldLoad = isVisible && hasPoints;
+  // A map to explore stays once drawn (one a page): off screen it keeps where the viewer moved it. One that
+  // still loads or has failed is released there like a card's, and made again when it is back.
+  const isKept = mode === 'explore' && loaded?.key === styleUrl && loaded.status === 'ready';
+  const shouldLoad = hasPoints && (isVisible || isKept);
   const status: TMapStatus = shouldLoad ? (loaded?.key === styleUrl ? loaded.status : 'loading') : 'idle';
   const isReady = status === 'ready';
   const isInteractive = mode === 'explore' || isTapped;
@@ -232,7 +237,8 @@ export function ResourceMap({
       setLoaded(null);
       setIsTapped(false);
     };
-    // The map is made once per time on screen and style; its points are fitted by the effect below
+    // The map is made once per time on screen (a drawn map to explore: once) and style; its points are
+    // fitted by the effect below
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shouldLoad, styleUrl]);
 
