@@ -155,6 +155,18 @@ describe('ResourcePostLooks', () => {
     expect(screen.getByText('?')).toBeInTheDocument();
   });
 
+  it.each([
+    ['x', 'fill-white'],
+    ['bluesky', 'text-(--post-brand)'],
+  ] as const)('marks a verified %s author with the network’s badge, sized by the look', (network, colour) => {
+    renderLook(network, { verified: true });
+
+    const badge = screen.getByRole('img', { name: 'Verified account' });
+    expect(badge.tagName.toLowerCase()).toBe('svg');
+    expect(badge).toHaveClass('size-(--post-verified-size)', colour);
+    expect(within(screen.getByTestId('resource-card-post-author')).getByRole('img')).toBe(badge);
+  });
+
   it('draws the picture’s box round, and square where the network says so', () => {
     const { unmount } = renderLook('x');
     expect(screen.getByTestId('resource-card-post-avatar').parentElement).toHaveClass('rounded-full', 'bg-muted');
@@ -366,6 +378,9 @@ describe('ResourcePostLooks', () => {
     renderLook(network, { media: [{ ...VIDEO, videoUrl }] });
     const play = screen.getByRole('button', { name: 'Play the video of the post by Some One' });
     expect(play.querySelector('img')).toHaveAttribute('src', VIDEO.src);
+    // The network's play glyph over the still: the app's sharp triangle, white.
+    expect(play.querySelector('svg')).toHaveClass('fill-white');
+    expect(play.querySelector('svg path')).toHaveAttribute('d', 'M7 4.5v15l13-7.5z');
     expect(document.querySelector('video')).toBeNull();
     expect(document.querySelector('iframe')).toBeNull();
     expect(screen.queryByTestId('x-post-video')).not.toBeInTheDocument();
