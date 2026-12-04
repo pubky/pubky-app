@@ -21,6 +21,7 @@ import { TimelineLoadMore } from '@/molecules/Timeline/TimelineLoadMore';
 import { TimelineStateWrapper } from '@/molecules/Timeline/TimelineStateWrapper/TimelineStateWrapper';
 import { CollectionCard } from '@/organisms/Collections/CollectionCard/CollectionCard';
 import { PostMain } from '@/organisms/PostMain/PostMain';
+import { useTimelineEntries } from '../TimelineInterleavedItemsContext';
 import { CardsPostSkeleton, CardsPostsSkeleton } from './CardsPosts.skeleton';
 
 interface TimelineCardsPostsProps {
@@ -107,14 +108,19 @@ export function TimelineCardsPosts({
     maxUnproductiveLoads: TIMELINE_MAX_UNPRODUCTIVE_AUTO_LOADS,
   });
 
-  const cardsRef = useCardsLayout(postIds, trailingSlot != null);
+  // The posts, and a collection's other items among them at their saved places: each is a cell of the grid.
+  const entries = useTimelineEntries(postIds);
+  const cardsRef = useCardsLayout(
+    entries.map((entry) => entry.id),
+    trailingSlot != null,
+  );
   const { setCardRef, onListKeyDown } = usePostListKeyboard();
-  const hasGridContent = postIds.length > 0 || trailingSlot != null;
+  const hasGridContent = entries.length > 0 || trailingSlot != null;
   // Beside a trailing slot an empty grid still renders, so a failed load is
   // reported there instead of the empty state.
   const trailingSlotError = postIds.length === 0 && trailingSlot != null ? error : null;
   const showEmptyMessageWithTrailingSlot =
-    postIds.length === 0 && trailingSlot != null && emptyState != null && !trailingSlotError;
+    entries.length === 0 && trailingSlot != null && emptyState != null && !trailingSlotError;
   const showMessageWithTrailingSlot = showEmptyMessageWithTrailingSlot || Boolean(trailingSlotError);
 
   return (
@@ -142,9 +148,22 @@ export function TimelineCardsPosts({
           className={cn('relative grid items-start', GRID_FEED_GAP_CLASS, GRID_FEED_COLUMNS_CLASS)}
           onKeyDown={onListKeyDown}
         >
-          {postIds.map((postId, index) => (
-            <CardsPost key={postId} postId={postId} index={index} totalCount={postIds.length} setCardRef={setCardRef} />
-          ))}
+          {entries.map((entry) =>
+            entry.postId === undefined ? (
+              // A cell of its own, so the layout places a stable element whatever the item draws.
+              <Container key={entry.id} overrideDefaults className="min-w-0">
+                {entry.node}
+              </Container>
+            ) : (
+              <CardsPost
+                key={entry.postId}
+                postId={entry.postId}
+                index={entry.index}
+                totalCount={postIds.length}
+                setCardRef={setCardRef}
+              />
+            ),
+          )}
           {trailingSlot != null ? (
             <Container overrideDefaults className="@container/grid min-h-48 [&>*:first-child]:min-h-48">
               {trailingSlot}
@@ -156,7 +175,7 @@ export function TimelineCardsPosts({
             loading there (empty-but-hasMore chaining rounds). */}
         {postIds.length > 0 && loadingMore && <TimelineLoadingMore />}
 
-        {error && postIds.length > 0 && <TimelineError message={error} />}
+        {error && !trailingSlotError && entries.length > 0 && <TimelineError message={error} />}
 
         {showEndMessage && !hasMore && !loadingMore && postIds.length > 0 && <TimelineEndMessage />}
 
