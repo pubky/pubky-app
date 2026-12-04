@@ -37,8 +37,8 @@ const LIST_TILE_FRAME_CLASS = cn(TILE_FRAME_CLASS, 'only:w-fit');
  */
 export const collapsedTileClass = (index: number) =>
   index >= 2 ? 'hidden' : index === 1 ? 'max-sm:hidden' : undefined;
-// "+N more" badge shown on the last visible tile when media overflows the grid.
-const REMAINING_OVERLAY_CLASS =
+// "+N more" badge shown on the last visible tile when media overflows the grid; a network look's media shares it.
+export const REMAINING_OVERLAY_CLASS =
   'absolute right-3 bottom-3 z-10 flex size-10 items-center justify-center rounded-full border border-secondary-foreground/40 bg-black/80 text-base font-bold text-white shadow-md';
 
 /** Movement under this is still a tap, not a pan. */

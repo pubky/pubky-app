@@ -25,7 +25,10 @@ import { useShareUrl } from '@/hooks/useShareUrl/useShareUrl';
 import { prefetchXPost } from '@/hooks/useXPost/useXPost';
 import { Bluesky, Instagram, Mastodon, XTwitter } from '@/icons';
 import { cn, extractInitials } from '@/libs/utils/utils';
-import { PostAttachmentsImagesAndVideos } from '@/molecules/PostAttachmentsImagesAndVideos/PostAttachmentsImagesAndVideos';
+import {
+  PostAttachmentsImagesAndVideos,
+  REMAINING_OVERLAY_CLASS,
+} from '@/molecules/PostAttachmentsImagesAndVideos/PostAttachmentsImagesAndVideos';
 import { getShowPostLabel } from '@/molecules/PostLinkEmbeds/Providers/Native/nativeEmbed.utils';
 import { PostContentWarning } from './PostContentWarning';
 import { type TResourcePost } from './ResourcePost';
@@ -205,7 +208,9 @@ interface PostMediaProps {
  * A post's photos and videos as its network lays them out: one in its own shape (within the network's
  * bounds), two side by side, three with the first tall, four in a square grid (`getShownPostMedia`). A
  * photo opens the post's lightbox (pinch and double-tap zoom) on itself, every photo of the post in it,
- * also those with no tile (an Instagram post's after its first); a video shows its still with the
+ * also those with no tile (an Instagram post's after its first); where no tile is a photo (an Instagram
+ * post that opens on a video, four videos before a photo) the last tile carries the app's "+N" of a
+ * post's media, which opens it; a video shows its still with the
  * network's play glyph, and the press plays it in the app's player in the media's place
  * (`PostVideoPlayer`); with other media behind the player, Close above it shows them again, as the
  * press of a post's frame closes (`ResourcePostPress`). Nothing is asked from the network before that
@@ -235,11 +240,15 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
       </Container>
     );
   }
+  // The lightbox holds every photo of the post, also those the look draws no tile for.
+  const photos = post.media.filter((media) => media.kind === 'photo' && media.src);
+  // The photos no tile's press leads to: every one of them where no tile drawn is a photo.
+  const unreached = shown.some((media) => photos.includes(media)) ? 0 : photos.length;
   if (playing) {
     return (
       <Container overrideDefaults data-resource-controls data-testid="resource-card-post-video" className={className}>
         {/* The player stands in the whole grid's place: with other media behind it, Close shows them again. */}
-        {shown.length > 1 && (
+        {(shown.length > 1 || unreached > 0) && (
           <Container overrideDefaults className="flex justify-end">
             <Button
               variant="ghost"
@@ -266,8 +275,6 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
       </Container>
     );
   }
-  // The lightbox holds every photo of the post, also those the look draws no tile for.
-  const photos = post.media.filter((media) => media.kind === 'photo' && media.src);
   const alt = (media: TResourcePostMedia) =>
     media.alt ?? `Image of the post by ${post.authorName ?? post.handle ?? siteName}`;
   const single = shown.length === 1 ? getSingleAspect(shown[0], network) : null;
@@ -293,6 +300,19 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
     const tileClass =
       'relative block size-full min-h-0 cursor-pointer overflow-hidden bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring';
     if (isVideo) {
+      // The way to the photos no tile leads to, on the last tile: the "+N" of a post's media
+      // (`PostAttachmentsImagesAndVideos`), which opens the lightbox on the first of them.
+      const more = unreached > 0 && index === shown.length - 1 && (
+        <Button
+          overrideDefaults
+          type="button"
+          aria-label={`Open media carousel with ${unreached} more items`}
+          onClick={(event) => openPreview(0, event)}
+          className={REMAINING_OVERLAY_CLASS}
+        >
+          +{unreached}
+        </Button>
+      );
       // A video with neither its file nor a link of its own (a quoted post without one) has nothing to
       // play: its still alone.
       if (!media.videoUrl && !post.url) {
@@ -303,6 +323,7 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
             className={cn('relative block size-full min-h-0 overflow-hidden bg-muted', span)}
           >
             {image}
+            {more}
           </span>
         );
       }
@@ -320,7 +341,7 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
           // An X video with no file of Pinakes' is read by the app's server: reaching for it starts that read.
           onPointerDown={network === 'x' && !media.videoUrl ? () => prefetchXPost(post.url) : undefined}
           onFocus={network === 'x' && !media.videoUrl ? () => prefetchXPost(post.url) : undefined}
-          className={cn(tileClass, !hasWatchOnX && span)}
+          className={cn(tileClass, !hasWatchOnX && !more && span)}
         >
           {image}
           <span className="absolute inset-0 flex items-center justify-center">
@@ -328,20 +349,23 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
           </span>
         </Button>
       );
-      if (!hasWatchOnX) return play;
+      if (!hasWatchOnX && !more) return play;
       // X's "Watch on X" over its video's still, top right: the post on X, in a new tab.
       return (
         <span key={index} className={cn('relative block size-full min-h-0', span)}>
           {play}
-          <Link
-            href={post.url}
-            {...OUT}
-            overrideDefaults
-            data-resource-controls
-            className="absolute top-3 right-3 rounded-full bg-black/75 px-3 py-1.5 text-(length:--post-text-xs) leading-4 font-bold text-white hover:bg-black/90"
-          >
-            Watch on X
-          </Link>
+          {hasWatchOnX && (
+            <Link
+              href={post.url}
+              {...OUT}
+              overrideDefaults
+              data-resource-controls
+              className="absolute top-3 right-3 rounded-full bg-black/75 px-3 py-1.5 text-(length:--post-text-xs) leading-4 font-bold text-white hover:bg-black/90"
+            >
+              Watch on X
+            </Link>
+          )}
+          {more}
         </span>
       );
     }
@@ -376,7 +400,7 @@ function PostMedia({ post, network, className, renderPostEmbed, siteName }: Post
       {shown.map((media, index) => tile(media, index, openPreview))}
     </Container>
   );
-  if (!shown.some((media) => photos.includes(media))) return grid(() => {});
+  if (photos.length === 0) return grid(() => {});
   return (
     <PostAttachmentsImagesAndVideos
       imagesAndVideos={photos.map((media) => ({

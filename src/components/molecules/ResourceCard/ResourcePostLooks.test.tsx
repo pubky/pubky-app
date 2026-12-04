@@ -201,6 +201,60 @@ describe('ResourcePostLooks', () => {
     expect(within(lightbox).getByText('3/5')).toBeInTheDocument();
   });
 
+  it('reaches the photos of an Instagram post that opens on a video: "+N" on its still, Close back to it', () => {
+    renderLook('instagram', { media: [VIDEO, photo('a'), photo('b')] });
+    // One tile, the video's: no photo's press leads to the lightbox.
+    expect(screen.getByTestId('resource-card-post-media')).toHaveAttribute('data-count', '1');
+    expect(screen.queryByRole('button', { name: /^Photo/ })).not.toBeInTheDocument();
+    const more = screen.getByRole('button', { name: 'Open media carousel with 2 more items' });
+    expect(more).toHaveTextContent('+2');
+
+    // The video plays in the tile's place; Close leads back to the still and its "+2".
+    fireEvent.click(screen.getByRole('button', { name: 'Play the video of the post by Some One' }));
+    expect(screen.getByTestId('x-post-video')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /more items$/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close the Example video' }));
+    expect(screen.queryByTestId('x-post-video')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open media carousel with 2 more items' }));
+    const lightbox = screen.getByRole('dialog');
+    expect(slidesOf(lightbox)).toEqual(['Photo a', 'Photo b']);
+    expect(within(lightbox).getByText('1/2')).toBeInTheDocument();
+    // The press opened the lightbox alone: the video did not start.
+    expect(screen.queryByTestId('x-post-video')).not.toBeInTheDocument();
+  });
+
+  it.each(NETWORKS.filter((network) => network !== 'instagram'))(
+    'reaches the photos of a %s post past its four videos from "+N" on the last tile',
+    (network) => {
+      const videos = [1, 2, 3, 4].map(() => ({ ...VIDEO }));
+      renderLook(network, { media: [...videos, photo('a'), photo('b')] });
+      const tiles = within(screen.getByTestId('resource-card-post-media'));
+      expect(tiles.getAllByRole('button', { name: 'Play the video of the post by Some One' })).toHaveLength(4);
+
+      // One "+N", on the last of the four tiles.
+      const more = tiles.getByRole('button', { name: 'Open media carousel with 2 more items' });
+      const last = tiles.getAllByRole('button', { name: 'Play the video of the post by Some One' })[3];
+      expect(last.parentElement).toContainElement(more);
+      fireEvent.click(more);
+
+      expect(slidesOf(screen.getByRole('dialog'))).toEqual(['Photo a', 'Photo b']);
+    },
+  );
+
+  it('draws no "+N" where a photo’s own tile opens the lightbox, nor for a post of videos alone', () => {
+    const { unmount } = renderLook('mastodon', { media: [VIDEO, photo('a'), photo('b'), photo('c'), photo('d')] });
+    expect(screen.getByRole('button', { name: 'Photo a' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /more items$/ })).not.toBeInTheDocument();
+    unmount();
+
+    renderLook('instagram', { media: [VIDEO, { ...VIDEO }] });
+    expect(screen.queryByRole('button', { name: /more items$/ })).not.toBeInTheDocument();
+    // Nothing is behind the one tile's player: no Close.
+    fireEvent.click(screen.getByRole('button', { name: 'Play the video of the post by Some One' }));
+    expect(screen.queryByRole('button', { name: /^Close the/ })).not.toBeInTheDocument();
+  });
+
   it.each(['mastodon', 'bluesky'] as const)(
     'keeps a quoted %s post’s text and media behind its own content warning until the press',
     (network) => {
