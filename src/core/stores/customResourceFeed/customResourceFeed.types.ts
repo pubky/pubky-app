@@ -1,3 +1,5 @@
+import type { KnownFeedSort } from 'pubky-social-specs';
+
 interface CustomResourceFeedState {
   /**
    * Id of the custom feed of external resources whose page's URL holds its saved types and filters,
@@ -14,6 +16,11 @@ interface CustomResourceFeedState {
    * (`when=`), so a reload, Back or a copied link keeps it cleared instead of seeding it again.
    */
   savedParams: readonly string[];
+  /**
+   * The open feed's own sort, the order of its list without one picked in the URL; `null` on any other
+   * page. A feed created on its page starts with it (`useCustomFeedForm`).
+   */
+  readyFeedSort: KnownFeedSort | null;
 }
 
 interface CustomResourceFeedActions {
@@ -22,8 +29,11 @@ interface CustomResourceFeedActions {
    * `savedParams`: the parameters its saved types and filters set (none by default).
    */
   write: (feedId: string, search: string, savedParams?: readonly string[]) => void;
-  /** The URL holds the feed's saved filters; `savedParams` as for `write`. */
-  ready: (feedId: string, savedParams?: readonly string[]) => void;
+  /**
+   * The URL holds the feed's saved filters; `savedParams` as for `write`, `sort` the feed's own sort
+   * (none by default).
+   */
+  ready: (feedId: string, savedParams?: readonly string[], sort?: KnownFeedSort | null) => void;
   /** No feed's filters are in the URL (its page left). */
   reset: () => void;
 }
@@ -34,6 +44,7 @@ export const customResourceFeedInitialState: CustomResourceFeedState = {
   readyFeedId: null,
   pending: null,
   savedParams: [],
+  readyFeedSort: null,
 };
 
 export enum CustomResourceFeedActionTypes {
