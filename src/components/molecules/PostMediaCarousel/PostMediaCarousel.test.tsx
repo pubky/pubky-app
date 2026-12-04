@@ -121,6 +121,49 @@ describe('PostMediaCarousel', () => {
     },
   );
 
+  it('names a playing video by its file in the browser’s media session', () => {
+    const session = { metadata: null as unknown, playbackState: 'none', setActionHandler: vi.fn() };
+    Object.defineProperty(navigator, 'mediaSession', { configurable: true, value: session });
+    vi.stubGlobal(
+      'MediaMetadata',
+      class {
+        constructor(init: object) {
+          Object.assign(this, init);
+        }
+      },
+    );
+    const { unmount } = render(
+      <PostMediaCarousel
+        media={[{ ...media[0], name: 'clip.mp4', type: 'video/mp4' }, media[1]]}
+        onOpenPreview={vi.fn()}
+        isPreviewOpen={false}
+      />,
+    );
+
+    try {
+      fireEvent.play(screen.getByTestId('video'));
+      expect(session.metadata).toEqual({ title: 'clip.mp4', artist: '', album: '', artwork: [] });
+
+      unmount();
+      expect(session.metadata).toBeNull();
+
+      // An unlocked file's name is made up: the session's actions, no title
+      const unlocked = render(
+        <PostMediaCarousel
+          media={[{ ...media[0], name: 'attachment-0', type: 'video/mp4' }, media[1]]}
+          onOpenPreview={vi.fn()}
+          isPreviewOpen={false}
+        />,
+      );
+      fireEvent.play(screen.getByTestId('video'));
+      expect(session.playbackState).not.toBe('none');
+      expect(session.metadata).toBeNull();
+      unlocked.unmount();
+    } finally {
+      delete (navigator as { mediaSession?: unknown }).mediaSession;
+    }
+  });
+
   it('keeps a single image trigger without a redundant carousel tab stop', () => {
     render(<PostMediaCarousel media={[media[0]]} onOpenPreview={vi.fn()} isPreviewOpen={false} />);
     expect(screen.getByRole('group', { name: 'Post media' })).toHaveAttribute('tabindex', '-1');

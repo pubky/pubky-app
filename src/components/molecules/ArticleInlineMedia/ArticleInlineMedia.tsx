@@ -8,6 +8,7 @@ import { Button } from '@/atoms/Button/Button';
 import { Link } from '@/atoms/Link/Link';
 import { Video } from '@/atoms/Video/Video';
 import { usePauseMediaOutsideViewport } from '@/hooks/usePauseMediaOutsideViewport/usePauseMediaOutsideViewport';
+import { getAttachmentMediaSession } from '@/libs/file/attachmentMediaSession';
 import { cn } from '@/libs/utils/utils';
 import { ArticleInlineImage } from '@/molecules/ArticleInlineImage/ArticleInlineImage';
 import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
@@ -126,6 +127,8 @@ export const ArticleInlineMedia = ({ src, alt, onLinkClick, ...source }: Article
   }
 
   const preload = resolved.external ? 'none' : 'metadata';
+  // The lock screen and the media notification name an attachment by its file; an external file has no name
+  const mediaSession = getAttachmentMediaSession(resolved.name);
 
   // The observed element is the player itself (the hook pauses the media inside its container), so a
   // long article does not keep a scrolled-past player going while any part of it is still on screen
@@ -138,6 +141,7 @@ export const ArticleInlineMedia = ({ src, alt, onLinkClick, ...source }: Article
           playsInline
           preload={preload}
           aria-label={alt || undefined}
+          mediaSession={mediaSession}
           onError={() => setFailed(true)}
           data-testid="article-inline-video"
           className="aspect-video w-full"
@@ -148,6 +152,7 @@ export const ArticleInlineMedia = ({ src, alt, onLinkClick, ...source }: Article
           controls
           preload={preload}
           aria-label={alt || undefined}
+          mediaSession={mediaSession}
           onError={() => setFailed(true)}
           data-testid="article-inline-audio"
         />

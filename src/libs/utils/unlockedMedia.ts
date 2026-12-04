@@ -36,6 +36,12 @@ export async function toDisplayableAttachments(attachments: TUnlockedAttachment[
 }
 
 /**
+ * Whether `name` is one `toUnlockedMedia` made up (`attachment-<n>`): a lock keeps no file names, so it
+ * is no name to show where a file's own is meant (the media session).
+ */
+export const isUnlockedMediaName = (name: string): boolean => /^attachment-\d+$/.test(name);
+
+/**
  * Guarded attachment bytes → object-URL media, matching the creator-preview `localAttachments` shape.
  * Callers own the returned URLs and must `URL.revokeObjectURL` them once the DOM stops using them.
  * Only the kinds a renderer shows (an image but not an SVG, a video, audio, a PDF) get a URL: the post

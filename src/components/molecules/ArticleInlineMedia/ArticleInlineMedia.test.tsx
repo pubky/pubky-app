@@ -273,6 +273,55 @@ describe('ArticleInlineMedia', () => {
     vi.unstubAllGlobals();
   });
 
+  it('names an attachment’s player by its file in the browser’s media session, an external file by nothing', () => {
+    const session = { metadata: null as unknown, playbackState: 'none', setActionHandler: vi.fn() };
+    Object.defineProperty(navigator, 'mediaSession', { configurable: true, value: session });
+    vi.stubGlobal(
+      'MediaMetadata',
+      class {
+        constructor(init: object) {
+          Object.assign(this, init);
+        }
+      },
+    );
+
+    try {
+      // The file's name, not the author's description of it
+      const clip = renderMedia('attachment:1', { alt: 'A clip' });
+      fireEvent.play(screen.getByTestId('article-inline-video'));
+      expect(session.metadata).toEqual({ title: 'clip.mp4', artist: '', album: '', artwork: [] });
+      clip.unmount();
+      expect(session.metadata).toBeNull();
+
+      const song = renderMedia('attachment:2');
+      fireEvent.play(screen.getByTestId('article-inline-audio'));
+      expect(session.metadata).toMatchObject({ title: 'song.wav' });
+      song.unmount();
+
+      // A file on another site has no name here: the session's actions, no title
+      const external = renderMedia('https://example.com/clip.mp4', { alt: 'A clip' });
+      fireEvent.play(screen.getByTestId('article-inline-video'));
+      expect(session.playbackState).not.toBe('none');
+      expect(session.metadata).toBeNull();
+      external.unmount();
+
+      // Nor has an unlocked file: its name is made up
+      const unlocked = render(
+        <ArticleInlineMedia
+          src="attachment:0"
+          localAttachments={[{ type: 'video/mp4', name: 'attachment-0', urls: { main: 'blob:clip' }, slot: 0 }]}
+        />,
+      );
+      fireEvent.play(screen.getByTestId('article-inline-video'));
+      expect(session.playbackState).not.toBe('none');
+      expect(session.metadata).toBeNull();
+      unlocked.unmount();
+    } finally {
+      vi.unstubAllGlobals();
+      delete (navigator as { mediaSession?: unknown }).mediaSession;
+    }
+  });
+
   it('retries a failed player when its source changes', () => {
     const { rerender } = renderMedia('attachment:1');
     fireEvent.error(screen.getByTestId('article-inline-video'));
