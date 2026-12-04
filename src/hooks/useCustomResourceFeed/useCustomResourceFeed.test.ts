@@ -1,9 +1,11 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { customFeedFormDefaults, withPageResourceFilters } from '@/hooks/useCustomFeedForm/useCustomFeedForm.types';
 import { pickResourceKind, useResourceSearchFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import { useSearchResourceQuery } from '@/hooks/useSearchResourceQuery/useSearchResourceQuery';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
-import { getResourceEventRange } from '@/pipes/resource/resource.search';
+import { getResourceEventRange, getResourceTypesQuery, type TResourceQuery } from '@/pipes/resource/resource.search';
+import type { TPinakesTypeFacet } from '@/services/pinakes/pinakes.types';
 import { useCustomResourceFeedStore } from '@/stores/customResourceFeed/customResourceFeed.store';
 import { useCustomResourceFeed, useSeedCustomResourceFeed } from './useCustomResourceFeed';
 
@@ -13,9 +15,15 @@ vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(n
 const current = vi.hoisted(() => ({ feed: undefined as FeedModelSchema | undefined }));
 vi.mock('@/hooks/useCustomFeed/useCustomFeed', () => ({ useCustomFeed: () => current.feed }));
 // The feed's search as the list sends it to Pinakes; the index's types are not read (Pinakes failed)
+// unless a case answers them (`index.read`)
+const NOT_READ = { typeFacets: null as TPinakesTypeFacet[] | null, loading: false };
+const index = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('@/hooks/useResourceSearch/useResourceSearch', () => ({
-  useResourceSearch: () => ({ typeFacets: null, loading: false }),
+  useResourceSearch: (query: TResourceQuery | null, options?: object) => index.read(query, options),
 }));
+beforeEach(() => {
+  index.read.mockReset().mockReturnValue(NOT_READ);
+});
 vi.mock('@/hooks/usePinakesCard/usePinakesCard', () => ({ usePinakesCard: () => ({ data: undefined }) }));
 // Whether a Pinakes is configured; on unless a case turns it off
 const pinakes = vi.hoisted(() => ({ configured: true }));
@@ -350,6 +358,121 @@ describe('useSeedCustomResourceFeed and useCustomResourceFeed', () => {
     rerender();
     expect(result.current.isReady).toBe(true);
     expect(result.current.search).toMatchObject({ kindsFailed: false, query: { types: ['MusicAlbum'] } });
+  });
+
+  describe('a sub-kind only the index lists (the Type filter offers every type it finds)', () => {
+    // Saved on Events with the Type Business events and This week, as the form saves a page
+    const page = withPageResourceFilters(
+      customFeedFormDefaults,
+      new URLSearchParams('kind=event&type=BusinessEvent&when=week'),
+    );
+    const business: FeedModelSchema = {
+      ...FEED,
+      id: 'feed-5',
+      resource_types: page.resource_types.split(','),
+      resource_filters: page.resource_filters,
+    };
+    /** What the index answers when asked for the feed's types: each with its path. */
+    const answerTypes = (answer: typeof NOT_READ) =>
+      index.read.mockImplementation((query: TResourceQuery | null) =>
+        JSON.stringify(query) === JSON.stringify(getResourceTypesQuery(['BusinessEvent'])) ? answer : NOT_READ,
+      );
+    const renderBusiness = () => {
+      current.feed = business;
+      open('/feed/feed-5');
+      return renderHook(() => {
+        useSeedCustomResourceFeed(business);
+        const { feed, isReady } = useCustomResourceFeed();
+        return { isReady, feed, query: useSearchResourceQuery({ feed: feed ?? undefined }).query };
+      });
+    };
+
+    it('opens under the kind it was saved on, with the filters and the order it showed', () => {
+      vi.useFakeTimers({ now: new Date(2026, 10, 12, 10), toFake: ['Date'] });
+      expect(business).toMatchObject({ resource_types: ['BusinessEvent'], resource_filters: { when: 'week' } });
+      // The index is asked for the type first: nothing is written or searched meanwhile
+      answerTypes({ typeFacets: null, loading: true });
+      const { result, rerender } = renderBusiness();
+      expect(index.read).toHaveBeenCalledWith(getResourceTypesQuery(['BusinessEvent']), { limit: 1, facets: true });
+      expect(window.location.search).toBe('');
+      expect(result.current.isReady).toBe(false);
+
+      answerTypes({
+        typeFacets: [{ type: 'BusinessEvent', type_path: ['Thing', 'Event', 'BusinessEvent'], count: 3 }],
+        loading: false,
+      });
+      rerender();
+      expect(addressBar().toString()).toBe('kind=event&type=BusinessEvent&when=week');
+      expect(result.current.isReady).toBe(false);
+
+      reportUrl();
+      rerender();
+      expect(result.current.isReady).toBe(true);
+      expect(useCustomResourceFeedStore.getState().savedParams).toEqual(['kind', 'type', 'when']);
+      expect(result.current.query).toEqual({
+        input: { kind: 'tags', tags: ['concert'] },
+        // Events list soonest first, as the page it was saved on did
+        sort: 'upcoming',
+        reach: 'all',
+        viewer: null,
+        collapse: true,
+        // As saved, without waiting for this search's own types
+        types: ['BusinessEvent'],
+        ...getResourceEventRange('week', new Date()),
+      });
+    });
+
+    it('stays the feed’s own types under no Kind when the index cannot say their kind', () => {
+      // The read failed, or the index has no link of the type any more
+      const { result, rerender } = renderBusiness();
+      expect(addressBar().toString()).toBe('when=week');
+
+      reportUrl();
+      rerender();
+      expect(result.current.isReady).toBe(true);
+      expect(result.current.feed).toMatchObject({ types: ['BusinessEvent'], subKinds: ['BusinessEvent'] });
+      expect(result.current.query).toMatchObject({ types: ['BusinessEvent'], sort: 'recent' });
+      expect(result.current.query).not.toHaveProperty('to');
+    });
+
+    it('asks the index for no type the app’s own lists place, and for none without Pinakes', () => {
+      current.feed = FEED;
+      open('/feed/feed-1');
+      const listed = renderPage();
+      expect(index.read.mock.calls.every(([query]) => query === null)).toBe(true);
+      listed.unmount();
+
+      // Nor for types the lists place in several kinds (another client's feed): the index has no kind
+      // to add, so the feed is ready at once, however long a read would take
+      const severalKinds: FeedModelSchema = {
+        ...FEED,
+        id: 'feed-6',
+        resource_types: ['MusicRecording', 'Event'],
+        resource_filters: null,
+      };
+      index.read.mockImplementation((query: TResourceQuery | null) =>
+        query ? { typeFacets: null, loading: true } : NOT_READ,
+      );
+      current.feed = severalKinds;
+      open('/feed/feed-6');
+      const several = renderPage(severalKinds);
+      expect(index.read.mock.calls.every(([query]) => query === null)).toBe(true);
+      expect(several.result.current).toMatchObject({ isReady: true, feed: { types: ['MusicRecording', 'Event'] } });
+      expect(window.location.search).toBe('');
+      several.unmount();
+      index.read.mockReset().mockReturnValue(NOT_READ);
+
+      pinakes.configured = false;
+      try {
+        index.read.mockClear();
+        const { result } = renderBusiness();
+        expect(index.read.mock.calls.every(([query]) => query === null)).toBe(true);
+        expect(result.current.isReady).toBe(true);
+        expect(window.location.search).toBe('');
+      } finally {
+        pinakes.configured = true;
+      }
+    });
   });
 
   it('opens a feed of More kinds as More kinds, and searches the types it saved to leave out', () => {
