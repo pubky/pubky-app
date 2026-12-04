@@ -41,6 +41,21 @@ describe('post text', () => {
     ]);
   });
 
+  it('keeps a closing bracket the link opens and leaves out one that closes the text around it', () => {
+    const wiki = 'https://en.wikipedia.org/wiki/Foo_(bar)';
+    expect(findTextLinks(`read ${wiki}`)).toEqual([{ start: 5, end: 5 + wiki.length, href: wiki }]);
+    // A link in brackets: the closing one is the sentence's.
+    expect(findTextLinks('a page (https://a.example/x) here')).toEqual([
+      { start: 8, end: 27, href: 'https://a.example/x' },
+    ]);
+    // Both at once: the link keeps its own, the text keeps its own.
+    expect(findTextLinks(`(${wiki}).`)).toEqual([{ start: 1, end: 1 + wiki.length, href: wiki }]);
+  });
+
+  it('links only what is written with `http(s)://`: a bare host or an address is plain text', () => {
+    expect(findTextLinks('visit a.example or www.b.example, mail someone@c.example, ftp://d.example/x')).toEqual([]);
+  });
+
   it('keeps entities that lead somewhere, in order, none overlapping, within the text (UTF-16 offsets)', () => {
     const text = '🌄 hi @a #b https://c.example';
     const entities = getPostEntities(
