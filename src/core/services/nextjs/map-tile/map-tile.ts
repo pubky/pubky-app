@@ -8,9 +8,10 @@ import { APP_USER_AGENT, readCappedBytes } from '../nextjs.utils';
  * 230 KB, a sprite sheet 130 KB, a font range 77 KB, a style 25 KB; the planet's TileJSON is larger
  * (its layer list), about 40 KB. 2 MB serves every one with room.
  */
+// exported for tests
 export const MAP_TILE_MAX_BYTES = 2 * 1024 * 1024;
 /** The whole read of one file, the body included. */
-export const MAP_TILE_TIMEOUT_MS = 8_000;
+const MAP_TILE_TIMEOUT_MS = 8_000;
 /**
  * A read that may pass later: no answer in time (the body included), a failed connection, a redirect, a
  * 429 or a server error.

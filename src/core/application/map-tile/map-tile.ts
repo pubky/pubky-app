@@ -10,12 +10,13 @@ export const MAP_TILE_BUSY = 'busy';
 export const MAP_TILE_UNAVAILABLE = 'unavailable';
 
 /** One map file, `null` when there is none to serve, `MAP_TILE_BUSY` or `MAP_TILE_UNAVAILABLE`. */
+// exported for tests
 export type TMapTileRead = Uint8Array | null | typeof MAP_TILE_BUSY | typeof MAP_TILE_UNAVAILABLE;
 
 /** Files kept in memory at most. */
-export const MAP_TILE_ENTRIES = 2048;
+const MAP_TILE_ENTRIES = 2048;
 /** Bytes of files kept in memory at most, all together (each at most `MAP_TILE_MAX_BYTES`). */
-export const MAP_TILE_CACHE_BYTES = 64 * 1024 * 1024;
+const MAP_TILE_CACHE_BYTES = 64 * 1024 * 1024;
 /**
  * Reads of the host running at once at most. A cold map asks for about 12-16 files at once (style,
  * TileJSON, two sprite files, two or three font ranges, 4-8 tiles: a card's map at 1440x900 or 390x844, a
@@ -23,18 +24,22 @@ export const MAP_TILE_CACHE_BYTES = 64 * 1024 * 1024;
  * this waits for a turn up to `MAP_TILE_WAIT_MS` instead of failing: a map draws no tile again that once
  * failed.
  */
+// exported for tests
 export const MAP_TILE_MAX_IN_FLIGHT = 24;
 /** How long a read waits for its turn before the route answers busy. */
+// exported for tests
 export const MAP_TILE_WAIT_MS = 4_000;
 /** Different files waiting or being read at once at most (a waiting one holds no body). */
-export const MAP_TILE_MAX_PENDING = 256;
+const MAP_TILE_MAX_PENDING = 256;
 /**
  * This server instance's budget of reads of the host, all viewers together: 300 at once (about ten
  * maps drawn), twenty a second after that. Past it a file not kept answers busy.
  */
+// exported for tests
 export const MAP_TILE_BURST = 300;
-export const MAP_TILE_PER_SECOND = 20;
+const MAP_TILE_PER_SECOND = 20;
 /** How long the host is not asked after it failed (it may be limiting the server). */
+// exported for tests
 export const MAP_TILE_PAUSE_MS = 10 * 1000;
 /** How long a file whose address names its version is kept; a style is kept an hour. */
 const IMMUTABLE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -43,13 +48,16 @@ const MUTABLE_TTL_MS = 60 * 60 * 1000;
  * How long a copy's TileJSON is kept: the route tells browsers and the CDN to keep it as long
  * (`/api/map`'s TileJSON cache), so a new tile set is seen everywhere within it.
  */
+// exported for tests
 export const MAP_TILEJSON_TTL_MS = 10 * 60 * 1000;
 /**
  * How long a tile set the TileJSON named stays served after it named another: browsers, the CDN and other
  * instances may still hold the older TileJSON, and a map never asks again for a tile that failed.
  */
+// exported for tests
 export const MAP_TILESET_KEPT_MS = 2 * 24 * 60 * 60 * 1000;
 /** How often at most a copy's TileJSON is read past the cache for a tile set newer than every one seen. */
+// exported for tests
 export const MAP_TILEJSON_REREAD_MS = 60 * 1000;
 /** Tile sets remembered at most, both copies together (OpenFreeMap publishes about one a week). */
 const MAP_TILESETS_KEPT = 8;

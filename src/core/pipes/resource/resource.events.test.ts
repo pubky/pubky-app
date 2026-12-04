@@ -427,8 +427,6 @@ describe('hasSameSummary', () => {
   });
 });
 
-const lifecycleText = englishTranslations('EventLifecycle');
-
 describe('getResourceSearchRow', () => {
   const FEED = 'https://cal.example/%7Euser%40group/basic.ics';
   const date = (uri: string, feedUri = FEED): TPinakesCard => ({
