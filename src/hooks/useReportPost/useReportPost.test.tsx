@@ -260,11 +260,17 @@ describe('useReportPost', () => {
       });
     });
 
-    it('shows the translated rate limit when the report service rejects a submission', async () => {
+    it.each([
+      [429, spanish.ActionErrors.rateLimited],
+      [400, spanish.useReportPost.couldNotSubmitReportTryAgain],
+      [403, spanish.useReportPost.couldNotSubmitReportTryAgain],
+      [422, spanish.useReportPost.couldNotSubmitReportTryAgain],
+      [503, spanish.useReportPost.couldNotSubmitReportTryAgain],
+    ])('shows the appropriate report-service error for HTTP %i', async (status, expected) => {
       switchTestTranslationsToSpanish();
       (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
         ok: false,
-        status: 429,
+        status,
         json: async () => ({ error: 'Server error' }),
       } as Response);
 
@@ -293,7 +299,7 @@ describe('useReportPost', () => {
       expect(vi.mocked(toast)).toHaveBeenCalledWith(
         expect.objectContaining({
           variant: 'error',
-          description: spanish.ActionErrors.rateLimited,
+          description: expected,
         }),
       );
     });

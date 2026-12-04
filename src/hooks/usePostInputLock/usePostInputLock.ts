@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
 import type { TLockConfig } from '@/application/locks/locks.types';
 import { getLockServer, getPaykitServerUrl } from '@/config/network';
 import { LocksController } from '@/controllers/locks/locks';
@@ -9,6 +8,7 @@ import { PostController } from '@/controllers/post/post';
 import { useCreateLockContent } from '@/hooks/useCreateLockContent/useCreateLockContent';
 import { usePaidUnlockAvailability } from '@/hooks/usePaidUnlockAvailability/usePaidUnlockAvailability';
 import { useSessionNeedsUpgrade } from '@/hooks/useSessionNeedsUpgrade/useSessionNeedsUpgrade';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { Logger } from '@/libs/logger/logger';
 import { buildArticleContent } from '@/libs/post/articleContent';
 import { getLockContentDisplay } from '@/libs/post/lockContentKind';
@@ -62,7 +62,7 @@ export function usePostInputLock({
   onPublished,
   onNormalSubmit,
 }: UsePostInputLockOptions): UsePostInputLockReturn {
-  const ui = useTranslations('usePostInputLock');
+  const ui = useAsyncTranslations('usePostInputLock');
   const [lockEnabled, setLockEnabled] = useState(false);
   const [isLockDialogOpen, setIsLockDialogOpen] = useState(false);
   const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);

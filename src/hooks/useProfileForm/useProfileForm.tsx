@@ -12,6 +12,7 @@ import { ProfileController } from '@/controllers/profile/profile';
 import type { TCommitUpdateDetailsParams } from '@/controllers/profile/profile.types';
 import { SocialMigrationController } from '@/controllers/social-migration/social-migration';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { useValidationMessage } from '@/i18n/useValidationMessage';
 import { AppError } from '@/libs/error/error';
 import { isAuthError, isValidationError, requiresLogin } from '@/libs/error/error.utils';
@@ -85,8 +86,8 @@ function getProfileChanges(
 }
 
 export function useProfileForm(props: UseProfileFormProps): UseProfileFormReturn {
-  const imageMessage = useTranslations('ImageUpload');
-  const ui = useTranslations('useProfileForm');
+  const imageMessage = useAsyncTranslations('ImageUpload');
+  const ui = useAsyncTranslations('useProfileForm');
   const fieldMessage = useValidationMessage();
   const submitLabel = useTranslations('ProfileSubmit');
   const { mode, pubky } = props;

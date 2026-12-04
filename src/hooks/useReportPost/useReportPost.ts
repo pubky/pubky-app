@@ -3,9 +3,9 @@
 import { useCallback, useState } from 'react';
 import { POST_ROUTES } from '@/app/routes';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
-import { actionErrorMessage } from '@/i18n/actionErrorMessage';
 import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
-import { postJson } from '@/libs/api/client-request';
+import { ApiResponseError, postJson } from '@/libs/api/client-request';
+import { HttpStatusCode } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
 import { parseCompositeId } from '@/models/models.utils';
 import { toast } from '@/molecules/Toaster/toast';
@@ -73,7 +73,10 @@ export function useReportPost(postId: string): UseReportPostReturn {
       Logger.error('Error submitting report:', err);
       toast({
         variant: 'error',
-        description: actionErrorMessage(err, ui('couldNotSubmitReportTryAgain'), errorText),
+        description:
+          err instanceof ApiResponseError && err.status === HttpStatusCode.TOO_MANY_REQUESTS
+            ? errorText('rateLimited')
+            : ui('couldNotSubmitReportTryAgain'),
       });
     } finally {
       setIsSubmitting(false);

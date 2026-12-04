@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { useTranslations } from 'next-intl';
 import { AuthController } from '@/controllers/auth/auth';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import type { AuthState } from '@/stores/auth/auth.types';
@@ -14,7 +14,7 @@ const canActAsAccount = (state: AuthState): boolean =>
 
 /** Synchronous UI guards preserve browser activation; mutations await waitForAuth before changing data. */
 export function useRequireAuth(active = true, options?: UseRequireAuthOptions): UseRequireAuthResult {
-  const ui = useTranslations('useRequireAuth');
+  const ui = useAsyncTranslations('useRequireAuth');
   const outlivesOwner = options?.outlivesOwner ?? false;
   const isAuthenticated = useAuthStore(canActAsAccount);
   const account = useAuthStore((state) => state.currentUserPubky);

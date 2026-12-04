@@ -1,10 +1,10 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
 import { LocksController } from '@/controllers/locks/locks';
 import { PostController } from '@/controllers/post/post';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import type { AppError } from '@/libs/error/error';
 import { AuthErrorCode, ServerErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
@@ -32,7 +32,7 @@ export function useCreateLockContent({
   announcement,
   lockConfig,
 }: TUseCreateLockContentParams): TUseCreateLockContentReturn {
-  const imageMessage = useTranslations('ImageUpload');
+  const imageMessage = useAsyncTranslations('ImageUpload');
   const { waitForAuth } = useRequireAuth(active);
   const inFlight = useRef(false);
   const [isPublishing, setIsPublishing] = useState(false);

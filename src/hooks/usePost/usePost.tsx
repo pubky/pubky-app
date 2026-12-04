@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
 import { ARTICLE_ATTACHMENT_MAX_FILES } from '@/config/posts';
 import { FileController } from '@/controllers/file/file';
 import { PostController } from '@/controllers/post/post';
@@ -9,6 +8,7 @@ import type { TEditPostAttachments } from '@/controllers/post/post.types';
 import { useInlineMediaUpload } from '@/hooks/useInlineMediaUpload/useInlineMediaUpload';
 import type { InlineMediaLocalEntry } from '@/hooks/useInlineMediaUpload/useInlineMediaUpload.types';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { isAppError, requiresLogin } from '@/libs/error/error.utils';
 import { getImageUploadSizeLimitToastMessage } from '@/libs/image/imageUploadSizeLimit';
 import { Logger } from '@/libs/logger/logger';
@@ -39,7 +39,7 @@ import type {
 /** User-facing copy for each publish-blocking article serialization error. */
 function serializeArticleErrorMessage(
   error: SerializeArticleBodyError,
-  ui: ReturnType<typeof useTranslations<'usePost'>>,
+  ui: ReturnType<typeof useAsyncTranslations>,
 ): string {
   switch (error.code) {
     case 'HAND_TYPED_ATTACHMENT_REF':
@@ -89,9 +89,9 @@ function fileToLocalAttachment(file: File): InlineMediaLocalEntry {
 /** Copy for a body that references a file this composer session does not hold (and, on an edit, the post does not own). */
 
 export function usePost({ keepInlineMedia = false, active = true }: UsePostOptions = {}): UsePostReturn {
-  const productText = useTranslations('ProductCopy');
-  const imageMessage = useTranslations('ImageUpload');
-  const ui = useTranslations('usePost');
+  const productText = useAsyncTranslations('ProductCopy');
+  const imageMessage = useAsyncTranslations('ImageUpload');
+  const ui = useAsyncTranslations('usePost');
   const [content, setContent] = useState('');
   const [tags, setTags] = useState<string[]>([]);
   const [attachments, setAttachments] = useState<File[]>([]);

@@ -1,9 +1,9 @@
 'use client';
 
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
 import { LocksController } from '@/controllers/locks/locks';
 import { useSessionNeedsUpgrade } from '@/hooks/useSessionNeedsUpgrade/useSessionNeedsUpgrade';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { Logger } from '@/libs/logger/logger';
 import { getArticlePreviewSlots } from '@/libs/post/articleInlineMedia';
 import {
@@ -102,7 +102,7 @@ export function useUnlockedContent({
   postId,
   preview = false,
 }: UseUnlockedContentParams): UseUnlockedContentResult {
-  const ui = useTranslations('useUnlockedContent');
+  const ui = useAsyncTranslations('useUnlockedContent');
   const { pubky: authorId } = parseCompositeId(postId);
   const [unlockedPost, setUnlockedPost] = useState<GuardedPost | null>(null);
   const [media, setMedia] = useState<AttachmentConstructed[]>([]);

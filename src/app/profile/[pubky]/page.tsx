@@ -20,9 +20,8 @@ interface DynamicProfilePageProps {
  *
  * Fetches the profile server-side (deduped by the Data Cache with the
  * `opengraph-image` route) to emit a rich title/description plus OpenGraph /
- * Twitter text. The preview image itself is supplied by the dynamic
- * `opengraph-image` / `twitter-image` file convention, so the static images are
- * omitted here (`omitImages`).
+ * Twitter text. The shared preview helper links to the dynamic image routes
+ * with the localized description and the release version.
  *
  * `alternates.canonical` points at `/profile/[pubky]` so search engines and link
  * previewers consolidate the legacy `/profile/[pubky]/posts` URL (which

@@ -23,13 +23,20 @@ export async function localizedMetadata(props: LocalizedMetadataProps) {
     locale: props.locale ?? ogLocales[locale],
   });
   if (!props.preview) return metadata;
-  const t = await getTranslations('SocialPreview');
-  const alt = t(props.preview);
-  const image = { ...OG_SIZE, type: OG_CONTENT_TYPE, alt };
-  const version = '?v=' + encodeURIComponent(APP_VERSION);
+  const images = await localizedPreviewImages(props.preview, props.url);
   return {
     ...metadata,
-    openGraph: { ...metadata.openGraph, images: [{ url: props.url + '/opengraph-image' + version, ...image }] },
-    twitter: { ...metadata.twitter, images: [{ url: props.url + '/twitter-image' + version, ...image }] },
+    openGraph: { ...metadata.openGraph, images: images.openGraph },
+    twitter: { ...metadata.twitter, images: images.twitter },
+  };
+}
+
+export async function localizedPreviewImages(kind: 'post' | 'profile' | 'collection', path: string) {
+  const t = await getTranslations('SocialPreview');
+  const image = { ...OG_SIZE, type: OG_CONTENT_TYPE, alt: t(kind) };
+  const version = '?v=' + encodeURIComponent(APP_VERSION);
+  return {
+    openGraph: [{ url: path + '/opengraph-image' + version, ...image }],
+    twitter: [{ url: path + '/twitter-image' + version, ...image }],
   };
 }
