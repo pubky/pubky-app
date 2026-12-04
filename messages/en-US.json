@@ -3687,7 +3687,8 @@
     "showAll": "Show all"
   },
   "useResourceSearch": {
-    "searchingExternalResourcesIsNotAvailable": "Searching external resources is not available right now."
+    "searchingExternalResourcesIsNotAvailable": "Searching external resources is not available right now.",
+    "anUnknownErrorOccurred": "An unknown error occurred."
   },
   "ResourceTimelineFeed": {
     "tryAgain": "Try again",

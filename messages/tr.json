@@ -3687,7 +3687,8 @@
     "showAll": "Tümünü göster"
   },
   "useResourceSearch": {
-    "searchingExternalResourcesIsNotAvailable": "Harici kaynaklarda arama şu anda kullanılamıyor."
+    "searchingExternalResourcesIsNotAvailable": "Harici kaynaklarda arama şu anda kullanılamıyor.",
+    "anUnknownErrorOccurred": "Bilinmeyen bir hata meydana geldi."
   },
   "ResourceTimelineFeed": {
     "tryAgain": "Tekrar dene",

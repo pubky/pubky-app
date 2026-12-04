@@ -3687,7 +3687,8 @@
     "showAll": "Tampilkan semua"
   },
   "useResourceSearch": {
-    "searchingExternalResourcesIsNotAvailable": "Pencarian sumber daya eksternal sedang tidak tersedia."
+    "searchingExternalResourcesIsNotAvailable": "Pencarian sumber daya eksternal sedang tidak tersedia.",
+    "anUnknownErrorOccurred": "Terjadi kesalahan yang tidak diketahui."
   },
   "ResourceTimelineFeed": {
     "tryAgain": "Coba lagi",
