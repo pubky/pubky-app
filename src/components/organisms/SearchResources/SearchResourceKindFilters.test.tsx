@@ -110,6 +110,47 @@ describe('SearchResourceKindFilters: Dates', () => {
   });
 });
 
+describe('SearchResourceKindFilters: Identifier', () => {
+  const renderIdentifier = () =>
+    render(<SearchResourceKindFilters sections={['identifier']} hostFacets={null} categoryFacets={null} />);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    ['Books', 'kind=book', 'ISBN', 'Papers', 'kind=paper', 'DOI'],
+    ['Music', 'kind=music', 'ISRC, UPC or MBID', 'Books', 'kind=book', 'ISBN'],
+  ])(
+    'starts over from %s to another kind: the text and the error are the old kind’s',
+    (_from, search, names, _to, next, nextNames) => {
+      mocks.search = search;
+      const { rerender } = renderIdentifier();
+      const input = screen.getByLabelText(`Identifier: ${names}`);
+      fireEvent.change(input, { target: { value: 'not one' } });
+      fireEvent.submit(input);
+      expect(input).toHaveValue('not one');
+      expect(screen.getAllByText(`Not a valid ${names}.`).length).toBeGreaterThan(0);
+      expect(mocks.setFilters).not.toHaveBeenCalled();
+
+      mocks.search = next;
+      rerender(<SearchResourceKindFilters sections={['identifier']} hostFacets={null} categoryFacets={null} />);
+      expect(screen.getByLabelText(`Identifier: ${nextNames}`)).toHaveValue('');
+      expect(screen.queryByText(/Not a valid/)).not.toBeInTheDocument();
+    },
+  );
+
+  it('keeps what is typed while the kind stays', () => {
+    mocks.search = 'kind=book';
+    const { rerender } = renderIdentifier();
+    fireEvent.change(screen.getByLabelText('Identifier: ISBN'), { target: { value: '978' } });
+
+    mocks.search = 'kind=book&sort=recent';
+    rerender(<SearchResourceKindFilters sections={['identifier']} hostFacets={null} categoryFacets={null} />);
+    expect(screen.getByLabelText('Identifier: ISBN')).toHaveValue('978');
+  });
+});
+
 describe('SearchResourceKindFilters: Where', () => {
   beforeEach(() => {
     vi.clearAllMocks();
