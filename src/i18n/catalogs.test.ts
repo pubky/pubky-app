@@ -64,6 +64,12 @@ describe('published catalogs', () => {
     expect(argumentsOf(parse(translation), expected)).not.toEqual(expected);
   });
 
+  it('renders a single Turkish suffix apostrophe in the Ring help and download titles', () => {
+    const t = createTranslator({ locale: 'tr', messages: turkish, timeZone: 'UTC' });
+    expect(t('DialogDownloadPubkyRing.downloadPubkyRing')).toBe('Pubky Ring’i indirin');
+    expect(t('HelpContent.howDoIUsePubkyRingWithThe')).toBe('Pubky Ring’i web uygulaması ile nasıl kullanırım?');
+  });
+
   it('uses the production time zone after switching a hook test to Spanish', () => {
     switchTestTranslationsToSpanish();
     const { result } = renderHook(() => useTranslations('AlertBackup'));
@@ -98,6 +104,7 @@ describe('published catalogs', () => {
         for (const [key, source] of Object.entries(messages)) {
           const translation = catalog[section][key];
           expect(translation.trim(), section + '.' + key).not.toBe('');
+          expect(translation, section + '.' + key).not.toMatch(/\p{L}(?:’'|'’)\p{L}/u);
           const sourceFormats = argumentsOf(parse(source));
           expect(argumentsOf(parse(translation), sourceFormats), section + '.' + key).toEqual(sourceFormats);
         }

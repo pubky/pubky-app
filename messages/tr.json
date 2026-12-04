@@ -566,7 +566,7 @@
     "pleaseReadOurTermsCarefully": "Lütfen şartlarımızı dikkatlice okuyun.",
     "termsOfService": "Hizmet koşulları",
     "privacyPolicy": "Gizlilik politikası",
-    "howDoIUsePubkyRingWithThe": "Pubky Ring’'i web uygulaması ile nasıl kullanırım?",
+    "howDoIUsePubkyRingWithThe": "Pubky Ring’i web uygulaması ile nasıl kullanırım?",
     "firstCreateYourKeypairInThePubkyRing": "Öncelikle, Pubky Ring uygulamasında anahtar çiftinizi oluşturun. Ardından Pubky web uygulamasını ziyaret edin ve aynı anahtar çiftiyle oturum açın. Uygulamalar, kriptografik kimliğiniz aracılığıyla birbirine bağlıdır.",
     "whyDoesLoginSometimesFailWhenUsingThe": "Android'de PWA kullanırken oturum açma işlemi neden bazen başarısız oluyor?",
     "howCanIRestoreMyAccount": "Hesabımı nasıl geri yükleyebilirim?",
@@ -1049,7 +1049,7 @@
   "DialogDownloadPubkyRing": {
     "appStore": "App Store",
     "googlePlay": "Google Play",
-    "downloadPubkyRing": "Pubky Ring’'i indirin",
+    "downloadPubkyRing": "Pubky Ring’i indirin",
     "scanTheQrWithYourMobileCameraTo": "Mobil kameranızla QR kodunu tarayarak App Store’dan Pubky Ring’i indirin.",
     "appPreview": "Uygulama önizlemesi",
     "scanGooglePlay": "Pubky Ring’i Google Play’den indirmek için QR kodunu telefonunuzun kamerasıyla tarayın."
