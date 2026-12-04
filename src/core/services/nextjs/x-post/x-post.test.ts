@@ -86,16 +86,39 @@ describe('NextJsXPostService.fetch', () => {
     }
   });
 
-  /** A 200 whose body breaks off after its first bytes, as one the deadline cuts after the headers. */
-  const cutOff = () =>
-    new Response(
+  const timedOut = () => new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+  /**
+   * A 200 whose body breaks off after its first bytes, as one the deadline cuts mid-body: the first read
+   * gives the bytes, the next one fails (an error straight after `enqueue` would drop them unread).
+   */
+  const cutOff = () => {
+    let reads = 0;
+    return new Response(
       new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(new TextEncoder().encode('{"__typename":"Tw'));
-          controller.error(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+        pull(controller) {
+          if (reads++ === 0) controller.enqueue(new TextEncoder().encode('{"__typename":"Tw'));
+          else controller.error(timedOut());
         },
       }),
     );
+  };
+  /** A 200 whose body fails before any byte, as one the deadline cuts right after the headers. */
+  const cutOffAtOnce = () =>
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.error(timedOut());
+        },
+      }),
+    );
+
+  it('reads the first bytes of the body cut off mid-way before it fails: the case below is that one', async () => {
+    const reader = cutOff().body!.getReader();
+
+    const first = await reader.read();
+    expect(new TextDecoder().decode(first.value)).toBe('{"__typename":"Tw');
+    await expect(reader.read()).rejects.toThrow('timeout');
+  });
 
   it.each([
     [
@@ -106,7 +129,9 @@ describe('NextJsXPostService.fetch', () => {
     ['a 200 that is no JSON object', () => json(['not', 'a', 'post']), 'not an object'],
     ['a 200 that is JSON but no object', () => json('ok'), 'not an object'],
     ['an answer larger than the cap', () => new Response(new Uint8Array(X_POST_MAX_BYTES + 1)), 'body_too_large'],
-    ['a body cut off after the headers (the deadline, a broken connection)', cutOff, 'body_unreadable'],
+    // Unreadable, not "not JSON": the bytes that did arrive are never parsed as the answer.
+    ['a body cut off after its first bytes (the deadline, a broken connection)', cutOff, 'body_unreadable'],
+    ['a body that fails before any byte (the deadline right after the headers)', cutOffAtOnce, 'body_unreadable'],
     ['a 200 with no body', () => new Response(null, { status: 200 }), 'body_unreadable'],
   ])('answers failed for %s, reported once with the reason, never throwing', async (_, answer, reason) => {
     fetchMock.mockResolvedValueOnce(answer());
