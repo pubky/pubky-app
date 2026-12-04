@@ -73,7 +73,8 @@ export function EmbedOnPressCard({
       player={press.player}
       // A post shows from the card's data in its network's look at once; a video in it plays on its press.
       asPost
-      renderPostEmbed={renderEmbed}
+      // None once it failed (X cannot show the post): the look falls back to its link out.
+      renderPostEmbed={() => (failed ? null : renderEmbed({ onError: () => setFailed(true) }))}
     />
   );
 }
