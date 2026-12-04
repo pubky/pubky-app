@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Container } from '@/atoms/Container/Container';
 import { TIMELINE_MAX_UNPRODUCTIVE_AUTO_LOADS } from '@/config/feed';
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll/useInfiniteScroll';
@@ -13,6 +13,7 @@ import { TimelineLoadingMore } from '@/molecules/Timeline/TimelineLoadingMore';
 import { TimelineLoadMore } from '@/molecules/Timeline/TimelineLoadMore';
 import { TimelineStateWrapper } from '@/molecules/Timeline/TimelineStateWrapper/TimelineStateWrapper';
 import { TimelineFeedItem } from './FeedItem/TimelineFeedItem';
+import { useTimelineEntries } from './TimelineInterleavedItemsContext';
 
 interface TimelinePostsProps {
   postIds: string[];
@@ -61,12 +62,14 @@ export function TimelinePosts({
 
   const { handlePostKeyDown } = usePostNavigation();
   const { setCardRef, onListKeyDown } = usePostListKeyboard();
-  const hasListContent = postIds.length > 0 || trailingSlot != null;
+  // The posts, and a collection's other items among them at their saved places.
+  const entries = useTimelineEntries(postIds);
+  const hasListContent = entries.length > 0 || trailingSlot != null;
   // Beside a trailing slot an empty list still renders, so a failed load is
   // reported there instead of the empty state.
   const trailingSlotError = postIds.length === 0 && trailingSlot != null ? error : null;
   const showEmptyMessageWithTrailingSlot =
-    postIds.length === 0 && trailingSlot != null && emptyState != null && !trailingSlotError;
+    entries.length === 0 && trailingSlot != null && emptyState != null && !trailingSlotError;
   const showMessageWithTrailingSlot = showEmptyMessageWithTrailingSlot || Boolean(trailingSlotError);
 
   return (
@@ -92,16 +95,20 @@ export function TimelinePosts({
           className="space-y-4"
           onKeyDown={onListKeyDown}
         >
-          {postIds.map((postId, index) => (
-            <TimelineFeedItem
-              key={`main_${postId}`}
-              postId={postId}
-              index={index}
-              totalCount={postIds.length}
-              setCardRef={setCardRef}
-              onPostKeyDown={handlePostKeyDown}
-            />
-          ))}
+          {entries.map((entry) =>
+            entry.postId === undefined ? (
+              <Fragment key={entry.id}>{entry.node}</Fragment>
+            ) : (
+              <TimelineFeedItem
+                key={`main_${entry.postId}`}
+                postId={entry.postId}
+                index={entry.index}
+                totalCount={postIds.length}
+                setCardRef={setCardRef}
+                onPostKeyDown={handlePostKeyDown}
+              />
+            ),
+          )}
 
           {trailingSlot}
 
@@ -109,7 +116,7 @@ export function TimelinePosts({
               the loading representation there (empty-but-hasMore chaining rounds). */}
           {postIds.length > 0 && loadingMore && <TimelineLoadingMore />}
 
-          {error && postIds.length > 0 && <TimelineError message={error} />}
+          {error && !trailingSlotError && entries.length > 0 && <TimelineError message={error} />}
 
           {showEndMessage && !hasMore && !loadingMore && postIds.length > 0 && <TimelineEndMessage />}
 

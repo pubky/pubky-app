@@ -1,3 +1,4 @@
+import { isResourceItemUri } from '@/libs/pubkyApp/pubkyAppTarget';
 import { CompositeIdDomain } from '@/models/models.types';
 import { buildCompositeIdFromPubkyUri } from '@/models/models.utils';
 
@@ -57,4 +58,51 @@ export function collectionItemsToPostIds(envelopeItems: string[] | undefined): s
     }
   }
   return postIds;
+}
+
+/** An item of a collection's feed: a post it shows (`index`: its place among the posts) or another item. */
+export type CollectionFeedItem =
+  { postId: string; index: number; uri?: undefined } | { uri: string; postId?: undefined };
+
+/**
+ * Puts a collection's items that are no posts (`isResourceItemUri`: a web link, an identifier, a
+ * pubky.app file, a profile, another app's object) among the posts its feed shows, each at its saved
+ * place in the envelope's `items`.
+ *
+ * Semantics:
+ *   - the posts keep the feed's own order and membership (`shownPostIds`: muted, removed and not
+ *     yet hydrated members are already left out, a card kept after its removal is still in);
+ *   - an item that is no post follows the nearest shown post saved before it, and leads the feed
+ *     when no shown post is saved before it;
+ *   - a duplicate keeps its first place; an item that names nothing a collection lists is dropped.
+ *
+ * Pure function — safe to call from any layer.
+ */
+export function mergeCollectionItems(
+  shownPostIds: readonly string[],
+  envelopeItems: readonly string[],
+): CollectionFeedItem[] {
+  const shown = new Set(shownPostIds);
+  const leading: string[] = [];
+  const following = new Map<string, string[]>();
+  const seen = new Set<string>();
+  let anchor: string | null = null;
+  for (const uri of envelopeItems) {
+    if (isResourceItemUri(uri)) {
+      if (seen.has(uri)) continue;
+      seen.add(uri);
+      if (anchor === null) leading.push(uri);
+      else following.set(anchor, [...(following.get(anchor) ?? []), uri]);
+      continue;
+    }
+    const postId = buildCompositeIdFromPubkyUri({ uri, domain: CompositeIdDomain.POSTS });
+    if (postId !== null && shown.has(postId)) anchor = postId;
+  }
+  return [
+    ...leading.map((uri) => ({ uri })),
+    ...shownPostIds.flatMap((postId, index) => [
+      { postId, index },
+      ...(following.get(postId) ?? []).map((uri) => ({ uri })),
+    ]),
+  ];
 }

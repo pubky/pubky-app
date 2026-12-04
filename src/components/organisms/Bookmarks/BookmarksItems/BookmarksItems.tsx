@@ -17,8 +17,9 @@ interface BookmarksItemsProps {
 
 /**
  * The viewer's bookmarks: the bookmarked links (external resources, from their homeserver listing)
- * as a collection shows its links (`CollectionResourceItems`) under the hero, then the bookmarked
- * posts' feed. With bookmarked links only, the feed shows nothing for no posts (not "empty").
+ * as items of their own (`CollectionResourceItems`) under the header, then the bookmarked posts'
+ * feed (the bookmarks stream holds posts only, ADR-0028). With bookmarked links only, the feed
+ * shows nothing for no posts (not "empty").
  */
 export function BookmarksItems({ header }: BookmarksItemsProps) {
   const resourceBookmarks = useResourceBookmarks();
