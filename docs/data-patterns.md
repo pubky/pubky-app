@@ -735,7 +735,10 @@ stops too: once it leaves the Players of the kind its card follows, the page's p
 its card (`useCloseRemovedPlayer` in `PlayerHost`, `useCardPlayer`), the card then showing what comes next as its
 drawing, or itself, with nothing loaded in its place, and an open embed of the platform closes with it. Keeping the
 service, or removing it from another kind, closes nothing: the kind's removed list decides, as it does for loading
-(`isPlayerRemovedFrom`). Removing every service is
+(`isPlayerRemovedFrom`). The Players are part of `media` (`playerOrder`, `hiddenPlayers`, `players`), so an older
+build's settings write drops them with it (see `media` above): once this build takes that file at a settings sync,
+every list is back at its default without a notice, and a service the viewer removed is back in Players and plays
+again until they remove it again. Removing every service is
 allowed: then no card loads a player. An id this version does not play (a later version's) keeps its place, and so do
 kinds of `players` a later version adds. The services' ids, the kinds and `getCategoryPlayers` are their own module
 (`ResourcePlayer/playerCategories.ts`), which imports no card or player code: every post reads them (`PostLinkEmbeds`,
