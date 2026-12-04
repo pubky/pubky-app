@@ -1,18 +1,24 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SearchCriteria } from '@/hooks/useSearchCriteria/useSearchCriteria';
-import { CONTENT } from '@/stores/home/home.types';
+import { CONTENT, LAYOUT } from '@/stores/home/home.types';
 import { Search } from './Search';
 
-const { mockUseIsMobile, mockUseSearchCriteria, mockHomeState, mockLayoutResolution, mockResourceFilters } = vi.hoisted(
-  () => ({
-    mockUseIsMobile: vi.fn(() => false),
-    mockUseSearchCriteria: vi.fn((): SearchCriteria => ({ mode: 'tags', tags: ['pubky'] })),
-    mockHomeState: { content: 'all', setContent: vi.fn() },
-    mockLayoutResolution: { isVisualActive: false },
-    mockResourceFilters: { hasFilters: false, isFiltersSearch: false, clearFilters: vi.fn() },
-  }),
-);
+const {
+  mockUseIsMobile,
+  mockUseSearchCriteria,
+  mockHomeState,
+  mockLayoutResolution,
+  mockResourceFilters,
+  mockResourceListMounted,
+} = vi.hoisted(() => ({
+  mockUseIsMobile: vi.fn(() => false),
+  mockUseSearchCriteria: vi.fn((): SearchCriteria => ({ mode: 'tags', tags: ['pubky'] })),
+  mockHomeState: { content: 'all', setContent: vi.fn() },
+  mockLayoutResolution: { isVisualActive: false, effectiveLayout: 'columns' },
+  mockResourceFilters: { hasFilters: false, isFiltersSearch: false, clearFilters: vi.fn() },
+  mockResourceListMounted: vi.fn(),
+}));
 
 // The code splits (`next/dynamic`) are loaded before the first test: the assertions read what a split shows.
 vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).nextDynamicMock);
@@ -52,11 +58,18 @@ vi.mock('@/organisms/SearchPeople/SearchPeople', () => ({
   SearchPeople: () => <div data-testid="search-people">SearchPeople</div>,
 }));
 
-vi.mock('@/organisms/SearchResources/SearchResourceResults', () => ({
-  SearchResourceResults: ({ layout }: { layout: string }) => (
-    <div data-testid="search-resource-results" data-layout={layout} />
-  ),
-}));
+vi.mock('@/organisms/SearchResources/SearchResourceResults', async () => {
+  const { useEffect } = await import('react');
+  return {
+    SearchResourceResults: ({ layout }: { layout: string }) => {
+      // Once per mount: a list that starts over is mounted again
+      useEffect(() => {
+        mockResourceListMounted();
+      }, []);
+      return <div data-testid="search-resource-results" data-layout={layout} />;
+    },
+  };
+});
 vi.mock('@/organisms/SearchResources/SearchResources', () => ({
   SearchResources: () => <div data-testid="search-resources">SearchResources</div>,
 }));
@@ -101,6 +114,18 @@ vi.mock('@/atoms/Container/Container', () => ({
   ),
 }));
 
+// Too long for a post search, so external resources only (`useSearchCriteria`'s `resource` mode)
+const LINK_SEARCH: SearchCriteria = {
+  mode: 'resource',
+  query: 'https://open.spotify.com/track/69kOkLUCkxIZYexIgSG8rq',
+  input: { kind: 'url', url: 'https://open.spotify.com/track/69kOkLUCkxIZYexIgSG8rq' },
+};
+const IDENTIFIER_SEARCH: SearchCriteria = {
+  mode: 'resource',
+  query: 'doi:10.1038/nature14539-and-a-long-suffix',
+  input: { kind: 'key', key: 'doi:10.1038/nature14539-and-a-long-suffix' },
+};
+
 describe('Search', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -108,6 +133,7 @@ describe('Search', () => {
     mockUseSearchCriteria.mockReturnValue({ mode: 'tags', tags: ['pubky'] });
     mockHomeState.content = CONTENT.ALL;
     mockLayoutResolution.isVisualActive = false;
+    mockLayoutResolution.effectiveLayout = LAYOUT.COLUMNS;
     mockResourceFilters.hasFilters = false;
     mockResourceFilters.isFiltersSearch = false;
     pinakes.configured = true;
@@ -207,14 +233,11 @@ describe('Search', () => {
   });
 
   it('shows external resources only for a link no post search takes', () => {
-    mockUseSearchCriteria.mockReturnValue({
-      mode: 'resource',
-      query: 'https://open.spotify.com/track/69kOkLUCkxIZYexIgSG8rq',
-      input: { kind: 'url', url: 'https://open.spotify.com/track/69kOkLUCkxIZYexIgSG8rq' },
-    });
+    mockUseSearchCriteria.mockReturnValue(LINK_SEARCH);
 
     const { rerender } = render(<Search />);
-    expect(screen.getByTestId('search-resources')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'External resources', level: 2 })).toBeInTheDocument();
+    expect(screen.getByTestId('search-resource-results')).toBeInTheDocument();
     expect(screen.queryByTestId('timeline-feed')).not.toBeInTheDocument();
     expect(screen.queryByTestId('search-invalid-query')).not.toBeInTheDocument();
 
@@ -222,6 +245,72 @@ describe('Search', () => {
     rerender(<Search />);
     expect(screen.getByRole('heading', { name: 'External resources', level: 2 })).toBeInTheDocument();
     expect(screen.getByTestId('timeline-feed')).toHaveAttribute('data-variant', 'search');
+    expect(screen.queryByTestId('search-resource-results')).not.toBeInTheDocument();
+  });
+
+  // Nothing else is on the page for such a search: the All tab's section, which is not there with nothing
+  // to list, would leave it blank for no match, a failed read, or no Pinakes to ask
+  describe.each([
+    ['a link', LINK_SEARCH],
+    ['an identifier', IDENTIFIER_SEARCH],
+  ])('%s no post search takes, under a Content other than External resources', (_name, criteria) => {
+    it.each([
+      ['All', CONTENT.ALL, LAYOUT.COLUMNS, false, LAYOUT.COLUMNS],
+      ['All, in cards', CONTENT.ALL, LAYOUT.CARDS, false, LAYOUT.CARDS],
+      ['Posts', CONTENT.SHORT, LAYOUT.COLUMNS, false, LAYOUT.COLUMNS],
+      ['Images', CONTENT.IMAGES, LAYOUT.WIDE, false, LAYOUT.WIDE],
+      ['All under Visual, which has no resource tiles', CONTENT.ALL, LAYOUT.VISUAL, true, LAYOUT.COLUMNS],
+      ['Images under Visual', CONTENT.IMAGES, LAYOUT.VISUAL, true, LAYOUT.COLUMNS],
+      // Visual resolves the tab back to All
+      ['External resources under Visual', CONTENT.RESOURCES, LAYOUT.VISUAL, true, LAYOUT.COLUMNS],
+    ])(
+      'lists the results under their heading, as the tab does, never the section (%s)',
+      (_content, content, effectiveLayout, isVisualActive, layout) => {
+        mockUseSearchCriteria.mockReturnValue(criteria);
+        mockHomeState.content = content;
+        mockLayoutResolution.effectiveLayout = effectiveLayout;
+        mockLayoutResolution.isVisualActive = isVisualActive;
+
+        render(<Search />);
+
+        expect(screen.getByRole('heading', { name: 'External resources', level: 2 })).toBeInTheDocument();
+        expect(screen.getByTestId('search-resource-results')).toHaveAttribute('data-layout', layout);
+        expect(screen.queryByTestId('search-resources')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('timeline-feed')).not.toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'Posts' })).not.toBeInTheDocument();
+        expect(screen.queryByTestId('search-empty-state')).not.toBeInTheDocument();
+        expect(screen.getByTestId('search-input')).toHaveAttribute('data-auto-focus', 'false');
+      },
+    );
+
+    it.each([
+      ['All', false],
+      ['the Visual layout', true],
+    ])('lists them without Pinakes too, where the list says search is not available (%s)', (_name, isVisualActive) => {
+      pinakes.configured = false;
+      mockUseSearchCriteria.mockReturnValue(criteria);
+      mockLayoutResolution.isVisualActive = isVisualActive;
+
+      render(<Search />);
+
+      expect(screen.getByRole('heading', { name: 'External resources', level: 2 })).toBeInTheDocument();
+      expect(screen.getByTestId('search-resource-results')).toHaveAttribute('data-layout', LAYOUT.COLUMNS);
+      expect(screen.queryByTestId('search-resources')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('search-empty-state')).not.toBeInTheDocument();
+      // No tab opens for it
+      expect(mockHomeState.setContent).not.toHaveBeenCalled();
+    });
+  });
+
+  it('starts the list of a link or identifier search over for another search, as the tab does', () => {
+    mockUseSearchCriteria.mockReturnValue(IDENTIFIER_SEARCH);
+    const { rerender } = render(<Search />);
+    rerender(<Search />);
+    expect(mockResourceListMounted).toHaveBeenCalledTimes(1);
+
+    mockUseSearchCriteria.mockReturnValue(LINK_SEARCH);
+    rerender(<Search />);
+    expect(mockResourceListMounted).toHaveBeenCalledTimes(2);
   });
 
   it('renders the bare feed when the content filter is not All', () => {

@@ -544,8 +544,9 @@ timeline's loading rows holding its place; what a feed puts above its list (the 
 split (`TimelineFeed`'s `ResourceFeedStack`), so what is typed there stays when the list arrives. Search's External
 resources section on the All tab (`SearchResources`) loads with the first search that renders it, with nothing in its
 place meanwhile (it shows only with rows to list); that is also without Pinakes, where a tag search lists the stream's
-resources. The filter panel's External resources sections (`SearchResourceFilters`) load only with Pinakes configured,
-once External resources is picked. So a feed of posts, `/search` without a search and a search of another Content fetch
+resources. A search of a link or an identifier alone loads the list under every Content, never the section. The filter
+panel's External resources sections (`SearchResourceFilters`) load only with Pinakes configured, once External
+resources is picked or a link or an identifier is searched. So a feed of posts, `/search` without a search and a tag or text search of another Content fetch
 none of this. `PlayerHost` stays in the root layout (ADR-0032): its frames must be there before a press. A unit
 test that renders through a split mocks `next/dynamic` with `nextDynamicMock` (`src/test-utils/next-dynamic.tsx`), which
 loads every split before the file's first test.
@@ -835,7 +836,10 @@ or Spotify first, the card's own link before its Also on, never a match by metad
 **External resources in feeds and search.** External resources is a Content filter of Home (`CONTENT.RESOURCES`,
 `useHomeResourceFeed`: every resource in the Home reach and sort) and a tab of `/search` (`SearchResourceResults`; the
 All tab previews it, `SearchResources`), both listed by `ResourceTimelineFeed` from `useResourceSearch` →
-`ResourceController.fetchSearchPage`. Pinakes ranks and filters (`PinakesService.search`,
+`ResourceController.fetchSearchPage`. A link or an identifier no post search takes (`useSearchCriteria`'s `resource`
+mode) searches external resources only, so `/search` shows the tab's list for it under every Content (`Search`): the
+link's card with what is related to it, and the list's own empty, failed and not-available states, where the preview,
+which hides with nothing to list, would leave the page blank. Pinakes ranks and filters (`PinakesService.search`,
 `buildResourceSearchParams`). When it fails on a first page, Nexus' resource stream
 (`NexusResourceService.fetchStream`, the latest tagged first, a 404 not retried) answers only what it can carry
 (`isNexusRepresentable`: every resource or any of some tags, Recent, everyone, no other filter), and Search says so;

@@ -22,7 +22,7 @@ vi.mock('@/organisms/SearchResources/SearchResourceResults', () => {
 const { mockUseSearchCriteria, mockHomeState, mockLayoutResolution, mockResourceFilters } = vi.hoisted(() => ({
   mockUseSearchCriteria: vi.fn((): SearchCriteria => ({ mode: 'none' })),
   mockHomeState: { content: 'all', setContent: vi.fn() },
-  mockLayoutResolution: { isVisualActive: false },
+  mockLayoutResolution: { isVisualActive: false, effectiveLayout: 'columns' },
   mockResourceFilters: { hasFilters: false, isFiltersSearch: false, clearFilters: vi.fn() },
 }));
 vi.mock('@/hooks/useResourceSearchFilters/useResourceSearchFilters', () => ({
@@ -137,6 +137,21 @@ describe('Search code split', () => {
     expect(screen.getByTestId('timeline-loading')).toBeInTheDocument();
     expect(await screen.findByTestId('resource-list-code')).toHaveAttribute('data-layout', LAYOUT.COLUMNS);
     expect(screen.queryByTestId('timeline-loading')).not.toBeInTheDocument();
+    expect(loads).toEqual({ section: 1, list: 1 });
+  });
+
+  it('draws a link or identifier search with the list’s code, never the section’s', async () => {
+    mockUseSearchCriteria.mockReturnValue({
+      mode: 'resource',
+      query: 'doi:10.1038/nature14539-and-a-long-suffix',
+      input: { kind: 'key', key: 'doi:10.1038/nature14539-and-a-long-suffix' },
+    });
+
+    render(<Search />);
+
+    expect(await screen.findByTestId('resource-list-code')).toHaveAttribute('data-layout', LAYOUT.COLUMNS);
+    // Both are loaded by now: the section would be drawn at once
+    expect(screen.queryByTestId('resource-section-code')).not.toBeInTheDocument();
     expect(loads).toEqual({ section: 1, list: 1 });
   });
 });

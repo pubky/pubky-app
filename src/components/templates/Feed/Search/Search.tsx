@@ -25,10 +25,11 @@ import { useHomeStore } from '@/stores/home/home.store';
 import { CONTENT, LAYOUT } from '@/stores/home/home.types';
 
 /**
- * What draws external resources here (the All tab's section, the list of a search of filters alone under
- * Visual, and their cards) loads on demand, as the feed's list does in `TimelineFeed`: `/search` fetches it
- * with the first search that renders one, never before. The section is not there until its code is (it has
- * no place to hold: it shows only with rows to list); the timeline's loading rows hold the list's place.
+ * What draws external resources here (the All tab's section, the list of a link or identifier search and of
+ * a search of filters alone under Visual, and their cards) loads on demand, as the feed's list does in
+ * `TimelineFeed`: `/search` fetches it with the first search that renders one, never before. The section is
+ * not there until its code is (it has no place to hold: it shows only with rows to list); the timeline's
+ * loading rows hold the list's place.
  */
 const SearchResources = dynamic(
   () => import('@/organisms/SearchResources/SearchResources').then((module) => module.SearchResources),
@@ -52,7 +53,9 @@ const SearchResourceResults = dynamic(
  * Full-text search shows a Tags row instead (prefix matches of the query
  * terms) as a pivot back to tag search, and the External resources section
  * too. A link or an identifier no post search takes shows external resources
- * only: the link's card first, then what is related to it.
+ * only: the link's card first, then what is related to it. Nothing else is on
+ * the page then, so every Content shows the tab's list, which says when it is
+ * empty, failed or not available (the section would be blank).
  *
  * The External resources tab's filters live in the URL: a search shared with them opens that tab,
  * and leaving the tab for another Content drops them, so a reload stays where the viewer went.
@@ -78,7 +81,7 @@ export function Search() {
   const isFiltersSearch = isPinakesConfigured() && hasFiltersSearch;
   // Same layout resolution the search TimelineFeed uses internally, so the
   // section gating here can never disagree with what the feed actually renders.
-  const { isVisualActive } = useFeedLayoutResolution(TIMELINE_FEED_VARIANT.SEARCH);
+  const { isVisualActive, effectiveLayout } = useFeedLayoutResolution(TIMELINE_FEED_VARIANT.SEARCH);
   const showTagSections = content === CONTENT.ALL && !isVisualActive;
   const isResourceContent =
     resolveVisualFeedContent({ content, variant: TIMELINE_FEED_VARIANT.SEARCH, isVisualActive }) === CONTENT.RESOURCES;
@@ -143,7 +146,16 @@ export function Search() {
         );
       case 'resource':
         // A link or an identifier: external resources only (no post search takes it)
-        return isResourceContent ? resourceResults : <SearchResources />;
+        if (isResourceContent) return resourceResults;
+        // Under another Content it is all the page shows, so the tab's list too, never the All tab's section
+        // (blank with nothing to list): no match, a failed read and no source each say so. Keyed like the
+        // feed's own resource tab (a sign-in or another search starts it over), in columns under Visual
+        return resourceSection(
+          <SearchResourceResults
+            key={`${currentUserPubky ?? 'public'}:${JSON.stringify(criteria)}`}
+            layout={isVisualActive ? LAYOUT.COLUMNS : effectiveLayout}
+          />,
+        );
       case 'invalid':
         return (
           <>

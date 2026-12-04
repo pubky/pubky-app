@@ -149,7 +149,8 @@ export function SearchResourceResults({ layout, feed }: { layout: LayoutType; fe
 
   return (
     <ResourceTimelineFeed
-      search={search}
+      // The searched link's card is on top: it is not listed again among what is related to it
+      search={url ? { ...search, uris: search.uris.filter((uri) => uri !== url) } : search}
       layout={layout}
       leadingItem={url ? <ResourceItem uri={url} data-testid="search-resource-top" /> : undefined}
       emptyState={feed ? undefined : <SearchResultsEmpty isCollections={false} isResources />}
