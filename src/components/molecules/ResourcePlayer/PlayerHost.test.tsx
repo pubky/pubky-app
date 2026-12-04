@@ -6,6 +6,7 @@ import { getPlayableEpisodes } from '@/molecules/ResourceCard/ResourceCard.utils
 import { ResourceEpisodes } from '@/molecules/ResourceCard/ResourceEpisodes';
 import musicFixture from '@/services/pinakes/fixtures/by-uri.music-recording.json';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import { useAuthStore } from '@/stores/auth/auth.store';
 import { useSettingsStore } from '@/stores/settings/settings.store';
 import { defaultMediaPreferences, type MediaPreferences } from '@/stores/settings/settings.types';
 import { asOpaque } from '@/test-utils/type-assertions';
@@ -324,6 +325,67 @@ describe('PlayerHost', () => {
     expect(frames()).toEqual([]);
     expect(dock()).toBeNull();
     expect(document.querySelector('[data-keep-playing]')).toBeNull();
+  });
+
+  describe('when the session’s account changes', () => {
+    afterEach(() => useAuthStore.setState({ currentUserPubky: null }));
+
+    it.each([
+      ['signs out', null],
+      ['gives way to another account', 'another-viewer'],
+    ])('closes the docked player once the account %s: the dock is gone, its frame unloaded', (_, next) => {
+      useAuthStore.setState({ currentUserPubky: 'viewer' });
+      const { rerender } = render(
+        <PlayerHost>
+          <Song key="feed" testId="feed" />
+        </PlayerHost>,
+      );
+      press(load()[0]);
+      // The sign-out page: no card of it, the player in the dock.
+      rerender(
+        <PlayerHost>
+          <p key="logout">Signed out</p>
+        </PlayerHost>,
+      );
+      expect(dock()).not.toBeNull();
+
+      act(() => useAuthStore.setState({ currentUserPubky: next }));
+      expect(dock()).toBeNull();
+      expect(frames()).toEqual([]);
+      expect(document.querySelector('[data-keep-playing]')).toBeNull();
+    });
+
+    it('gives a card still on the page its drawing back, its frame unloaded', () => {
+      useAuthStore.setState({ currentUserPubky: 'viewer' });
+      render(
+        <PlayerHost>
+          <Song testId="feed" />
+        </PlayerHost>,
+      );
+      press(load()[0]);
+
+      act(() => useAuthStore.setState({ currentUserPubky: null }));
+      expect(frames()).toEqual([]);
+      expect(within(screen.getByTestId('feed')).getByTestId('player-facade')).toBeInTheDocument();
+    });
+
+    it('keeps what a signed-out viewer plays when they sign in', () => {
+      const { rerender } = render(
+        <PlayerHost>
+          <Song key="feed" testId="feed" />
+        </PlayerHost>,
+      );
+      const [frame] = load();
+      press(frame);
+      rerender(
+        <PlayerHost>
+          <p key="sign-in">Sign in</p>
+        </PlayerHost>,
+      );
+
+      act(() => useAuthStore.setState({ currentUserPubky: 'viewer' }));
+      expect(dock()).toContainElement(frame);
+    });
   });
 
   it('still plays one media at a time: another player starting stops and unloads the docked one', () => {
