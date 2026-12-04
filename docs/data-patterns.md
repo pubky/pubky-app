@@ -843,7 +843,10 @@ which hides with nothing to list, would leave the page blank. Pinakes ranks and 
 `buildResourceSearchParams`). When it fails on a first page, Nexus' resource stream
 (`NexusResourceService.fetchStream`, the latest tagged first, a 404 not retried) answers only what it can carry
 (`isNexusRepresentable`: every resource or any of some tags, Recent, everyone, no other filter), and Search says so;
-any other query keeps the failure, never an unfiltered list. The filters live in the URL
+any other query keeps the failure, never an unfiltered list. The All tab's preview is an optional section whose order
+nobody picked: when Pinakes fails it lists the stream's latest for the same tags where the stream can carry the rest
+of the search (`latestOnFailure`: any of some tags, everyone), and otherwise is not there, with no toast (its error is
+reported where it is thrown); the tab keeps its own failed state with Try again. The filters live in the URL
 (`useResourceSearchFilters`), so a shared link opens the tab and leaving it drops them (`useResourceFiltersTab`). The
 Visual layout has no such tab and its feed turns it into All: that is not leaving, so the filters stay, `/search`
 lists the search's external resources in columns with its filter panel (`Search`, `SearchFeedFilters`), Home shows

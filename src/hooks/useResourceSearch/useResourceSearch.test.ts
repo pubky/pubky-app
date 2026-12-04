@@ -98,6 +98,15 @@ describe('useResourceSearch', () => {
     expect(mocks.fetchSearchPage).toHaveBeenCalledTimes(1);
   });
 
+  it('asks for the stream’s own order on failure only when told (a preview)', async () => {
+    mocks.fetchSearchPage.mockResolvedValue(page(['a'], null));
+    const q = query(['music']);
+    const { result } = renderHook(() => useResourceSearch(q, { limit: 4, latestOnFailure: true }));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(mocks.fetchSearchPage).toHaveBeenCalledWith({ query: q, limit: 4, facets: false, latestOnFailure: true });
+  });
+
   it('starts over from the first page once when Pinakes refuses a cursor, then shows the error', async () => {
     mocks.fetchSearchPage
       .mockResolvedValueOnce(page(['a'], 'stale'))

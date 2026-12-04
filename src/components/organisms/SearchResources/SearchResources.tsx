@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect } from 'react';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -12,7 +11,6 @@ import { useSearchResourceQuery } from '@/hooks/useSearchResourceQuery/useSearch
 import { ResourceItem } from '@/molecules/ResourceCard/ResourceItem';
 import { ResourceSurfaceProvider } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
-import { toast } from '@/molecules/Toaster/toast';
 import { useHomeStore } from '@/stores/home/home.store';
 import { CONTENT } from '@/stores/home/home.types';
 
@@ -22,27 +20,25 @@ import { CONTENT } from '@/stores/home/home.types';
  * "External resources" section on `/search` in the All tab, beside People, Collections and Posts:
  * the first rows of the same resource search the External resources tab runs (tags, text, or a
  * link's card with what is related to it), one row per thing. "Show all" opens that tab. Renders
- * nothing without a search or matches.
+ * nothing without a search or matches, nor when the read fails: no toast for a section that is not
+ * there. When Pinakes fails on a search the stream can carry (any of some tags, from everyone), the
+ * rows are the stream's, the latest tagged first.
  */
 export function SearchResources() {
   // The box's query as it is: the tab's filters are picked in the tab (and dropped on leaving it)
   const { query, isPending, url } = useSearchResourceQuery({ withFilters: false });
   // Under Visual the External resources tab resolves back to All: there is nowhere to show all
   const { isVisualActive } = useFeedLayoutResolution(TIMELINE_FEED_VARIANT.SEARCH);
-  const read = useResourceSearch(query, { limit: SEARCH_RESOURCES_PREVIEW_COUNT });
-  const { uris, error, hasMore, unavailable } = read;
+  // A preview, whose order nobody picked: when Pinakes fails, the stream's latest for the same tags will do
+  const read = useResourceSearch(query, { limit: SEARCH_RESOURCES_PREVIEW_COUNT, latestOnFailure: true });
+  const { uris, hasMore } = read;
   // A picked kind (from the URL) waits for the index's types: the section is loading, not empty
   const loading = read.loading || isPending;
   const setContent = useHomeStore((state) => state.setContent);
 
-  // A failed read ends the section as an empty one does: say so once. Without a source for the
-  // search (no Pinakes configured) the section is simply not there.
-  useEffect(() => {
-    if (error && !unavailable) {
-      toast({ variant: 'error', description: 'Failed to load external resources. Please try again.' });
-    }
-  }, [error, unavailable]);
-
+  // A failed read ends the section as an empty one does, and says nothing: the section is an optional
+  // enrichment of the search (ADR-0031), its error is reported where it is thrown, and the tab has its
+  // own failed state with Try again.
   const rows = uris.filter((uri) => uri !== url);
   if (!url && ((!query && !isPending) || (!loading && rows.length === 0))) {
     return null;

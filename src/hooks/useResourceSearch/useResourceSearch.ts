@@ -12,6 +12,11 @@ import type { TPinakesCategoryFacet, TPinakesHostFacet, TPinakesTypeFacet } from
 export interface UseResourceSearchOptions {
   /** Rows one page asks for. */
   limit?: number;
+  /**
+   * When Pinakes fails, take the stream's own order (the latest tagged first) where it can carry the
+   * rest of the query: for a preview, whose order nobody picked.
+   */
+  latestOnFailure?: boolean;
   /** Also read the type counts and related tags of the whole result (the External resources tab). */
   facets?: boolean;
 }
@@ -99,7 +104,7 @@ const isRefused = (error: unknown) => isAppError(error) && error.context?.status
  */
 export function useResourceSearch(
   query: TResourceQuery | null,
-  { limit = PINAKES_SEARCH_PAGE_SIZE, facets = false }: UseResourceSearchOptions = {},
+  { limit = PINAKES_SEARCH_PAGE_SIZE, facets = false, latestOnFailure = false }: UseResourceSearchOptions = {},
 ): UseResourceSearchResult {
   const [attempt, setAttempt] = useState(0);
   const isEnabled = query !== null;
@@ -127,7 +132,13 @@ export function useResourceSearch(
     const timer = setTimeout(() => {
       // A search started over (after a refused cursor, or Try again) reads past the cache
       const fresh = attempt > 0;
-      ResourceController.fetchSearchPage({ query, limit, facets, ...(fresh ? { fresh } : {}) }).then(
+      ResourceController.fetchSearchPage({
+        query,
+        limit,
+        facets,
+        ...(fresh ? { fresh } : {}),
+        ...(latestOnFailure ? { latestOnFailure } : {}),
+      }).then(
         (page) => {
           if (currentKey.current !== key) return;
           next.current = page.next;

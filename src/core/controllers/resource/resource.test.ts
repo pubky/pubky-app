@@ -131,6 +131,33 @@ describe('ResourceController.fetchSearchPage', () => {
     expect(mocks.stream).not.toHaveBeenCalled();
   });
 
+  it('answers a preview from the stream in its own order when Pinakes fails, where it can carry the rest', async () => {
+    mocks.search.mockRejectedValue(failure());
+    mocks.stream.mockResolvedValue({ uris: ['https://example.com/a'], reachedEnd: true });
+
+    const page = await ResourceController.fetchSearchPage({
+      query: recentTags({ sort: 'activity' }),
+      limit: 4,
+      latestOnFailure: true,
+    });
+
+    expect(mocks.stream).toHaveBeenCalledWith({ tags: ['music'], viewerId: 'viewer', skip: 0, limit: 4 });
+    expect(page).toEqual({ source: 'nexus', uris: ['https://example.com/a'], next: null });
+  });
+
+  it.each([
+    ['a reach', recentTags({ sort: 'activity', reach: 'following', viewer: 'viewer' })],
+    ['a text', recentTags({ sort: 'relevance', input: { kind: 'text', text: 'daft punk' } })],
+    ['every tag', recentTags({ sort: 'activity', input: { kind: 'tags', tags: ['music', 'live'], match: 'all' } })],
+  ])('keeps a preview’s failure for what the stream cannot carry in any order (%s)', async (_, query) => {
+    mocks.search.mockRejectedValue(failure());
+
+    await expect(ResourceController.fetchSearchPage({ query, limit: 4, latestOnFailure: true })).rejects.toThrow(
+      'Pinakes is down',
+    );
+    expect(mocks.stream).not.toHaveBeenCalled();
+  });
+
   it('keeps the failure of a later Pinakes page', async () => {
     mocks.search.mockRejectedValue(failure());
 
