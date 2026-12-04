@@ -1466,7 +1466,7 @@ describe('PostLinkEmbeds', () => {
       expect(screen.getByTestId('native-embed-resource')).not.toBe(first);
     });
 
-    it('keeps the plain embed for a link only in the text, and without Pinakes', () => {
+    it('keeps the link’s own preview with the platform’s Play for a link only in the text, and without Pinakes', () => {
       vi.mocked(isPinakesConfigured).mockReturnValue(true);
 
       const { unmount: unmountText } = render(<PostLinkEmbeds content={`see ${VIDEO}`} />);

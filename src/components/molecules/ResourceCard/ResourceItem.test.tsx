@@ -371,7 +371,7 @@ describe('ResourceItem', () => {
       expect(screen.queryByTestId('native-embed-resource')).not.toBeInTheDocument();
     });
 
-    it('keeps the card without Pinakes, as a post keeps its plain embed', () => {
+    it('keeps the card without Pinakes, as a post keeps the link’s own preview', () => {
       vi.mocked(isPinakesConfigured).mockReturnValue(false);
       render(<ResourceItem uri={POST_URL} />);
 

@@ -34,9 +34,11 @@ const EmbedOnPress = dynamic(() => import('./Providers/Native/EmbedOnPress').the
  *
  * A post's embed with a platform embed (`resourceKind`: an X post, a YouTube or Vimeo video) shows
  * as that resource too (`NativeEmbedResource`), also in the composer and in a quoted post (only
- * another Pubky post is suppressed there). Without Pinakes, the plain embed. A YouTube or Vimeo link
- * whose player the viewer removed from Players shows as any link does (the resource card, or the
- * link's own preview). A platform embed that is not shown as a resource (a link only in the text, or no
+ * another Pubky post is suppressed there). Without Pinakes, the link's own preview with the platform's
+ * Play (`EmbedOnPress`): its embed waits for the press there too. A YouTube or Vimeo link whose player
+ * the viewer removed from Video's Players shows as any link does (the resource card, or the link's own
+ * preview); removed from the Players of the kind its card gives it, its card has no Play for it
+ * (`isPlayerRemoved`). A platform embed that is not shown as a resource (a link only in the text, or no
  * Pinakes) shows the link's Pinakes card when there is one (Pinakes asked to read the link once it is
  * near the screen), a video's player drawn by the app in its place until a press, else the link's own
  * preview as a card with the platform's Play inside it (`EmbedOnPress`). Nothing loads from the
