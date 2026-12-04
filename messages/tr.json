@@ -3575,6 +3575,7 @@
     "viewMoreOnNetwork": "{network} üzerinde daha fazlasını gör",
     "commentOnNetwork": "{network} üzerinde yorum yap",
     "save": "Kaydet",
-    "countLikes": "{count, number} beğeni"
+    "countLikes": "{count, number} beğeni",
+    "verifiedAccount": "Doğrulanmış hesap"
   }
 }
