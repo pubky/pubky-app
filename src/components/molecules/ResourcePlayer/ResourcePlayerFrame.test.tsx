@@ -178,6 +178,28 @@ describe('ResourcePlayerFrame', () => {
     expect(onLoaded).not.toHaveBeenCalled();
   });
 
+  it('offers the page of a plain audio file that fails at once, whatever its card says, until the file loads', () => {
+    const file = getPlayerTarget('https://example.com/episode.mp3')!;
+    // Its card's state stays as it was: a card gone before the file answered tells nothing more.
+    render(<ResourcePlayerFrame target={file} title="Episode 1" load="loading" onLoaded={() => {}} />);
+    const region = screen.getByRole('region', { name: 'example.com player: Episode 1' });
+    const audio = screen.getByTestId('resource-player-audio');
+    expect(region).toHaveAttribute('data-load', 'loading');
+
+    act(() => audio.dispatchEvent(new Event('error')));
+    expect(region).toHaveAttribute('data-load', 'slow');
+    expect(region).toHaveAttribute('aria-busy', 'false');
+    const status = screen.getByTestId('resource-player-status');
+    expect(status).toHaveTextContent('example.com has not answered.');
+    expect(status).not.toHaveClass('sr-only');
+    expect(screen.getByRole('link', { name: 'Open in example.com' })).toHaveAttribute('href', file.link);
+
+    // The file answers after all (played again): loaded, the notice gone.
+    act(() => audio.dispatchEvent(new Event('loadedmetadata')));
+    expect(region).toHaveAttribute('data-load', 'ready');
+    expect(status).not.toHaveTextContent('has not answered');
+  });
+
   it('rounds its corners as the services do, and shows its own background only until the player has loaded', () => {
     const { rerender } = render(
       <ResourcePlayerFrame target={TIDAL} title="Kind of Blue" load="loading" onLoaded={() => {}} />,

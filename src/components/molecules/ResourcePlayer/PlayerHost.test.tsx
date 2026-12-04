@@ -678,6 +678,35 @@ describe('PlayerHost', () => {
       expect(region).toHaveAttribute('aria-busy', 'false');
     });
 
+    it.each([
+      ['in its card', false],
+      ['docked before its file had answered, its card gone', true],
+    ])('offers the page of an episode whose file fails, %s: its loading ends', (_case, docks) => {
+      const { rerender } = render(
+        <PlayerHost>
+          <Episodes key="show" testId="show" />
+        </PlayerHost>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: `Play ${EPISODE.name}` }));
+      const [audio] = audios();
+      const region = audio.closest('[data-player-region]')!;
+      if (docks) {
+        rerender(<PlayerHost>{null}</PlayerHost>);
+        expect(episodeDock()).toContainElement(audio);
+      }
+      expect(region).toHaveAttribute('data-load', 'loading');
+
+      // No card is left to tell the docked one that its file has not answered: the file's own error does.
+      act(() => audio.dispatchEvent(new Event('error')));
+      expect(audios()).toEqual([audio]);
+      expect(region).toHaveAttribute('data-load', 'slow');
+      expect(region).toHaveAttribute('aria-busy', 'false');
+      const player = within(region.closest<HTMLElement>('[data-testid="resource-player"]')!);
+      expect(player.getByTestId('resource-player-status')).toHaveTextContent('has not answered');
+      expect(player.getByTestId('resource-player-status')).not.toHaveTextContent('Loading');
+      expect(player.getByTestId('resource-audio-controls')).toBeInTheDocument();
+    });
+
     it('shows the playing one in one card of the same show on the next page; the other keeps its Play', () => {
       const { rerender } = render(
         <PlayerHost>

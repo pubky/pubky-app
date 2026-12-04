@@ -163,7 +163,8 @@ export function useFitScale(regionRef: RefObject<HTMLDivElement | null>, minWidt
  * app's own audio player (`ResourceAudioControls`), as tall as its controls. Until a frame loads, a
  * pulsing placeholder of the same size covers it, and only the status line names the service, to
  * screen readers. A frame that has not loaded after a while
- * offers the service's page. One press on our Play starts it: by its `src` or by its start message
+ * offers the service's page, and a file that fails does at once, also in the dock, its card gone.
+ * One press on our Play starts it: by its `src` or by its start message
  * (Spotify, TIDAL). A service that cannot start that way (Mixcloud, Deezer) says a press inside its
  * player is needed, to screen readers only; the card never claims playback. One media plays on the
  * page (`useMediaBox`). A frame that is no player (`target.frame`: a post, a map, a document) is shown
@@ -205,7 +206,11 @@ export function ResourcePlayerFrame({
   // Per round and address: a frame sent to another address in place has not loaded that one yet.
   const ownLoadKey = `${round}|${target.src}`;
   const [ownLoad, setOwnLoad] = useState<string | null>(null);
-  const load: PlayerLoadState = round !== loadedRound ? 'loading' : ownLoad === ownLoadKey ? 'ready' : givenLoad;
+  // A file that fails says so itself too, the same way: its page is offered at once (`slow`), as its
+  // card's clock would after a while, also for a card that is gone and tells nothing more.
+  const [ownError, setOwnError] = useState<string | null>(null);
+  const load: PlayerLoadState =
+    round !== loadedRound ? 'loading' : ownLoad === ownLoadKey ? 'ready' : ownError === ownLoadKey ? 'slow' : givenLoad;
   const markLoaded = () => {
     setLoadedRound(round);
     setOwnLoad(ownLoadKey);
@@ -306,8 +311,11 @@ export function ResourcePlayerFrame({
               onLoaded();
               markLoaded();
             }}
-            // A file that fails keeps the controls (its time at 0:00), not a placeholder that never ends.
-            onError={() => setLoadedRound(round)}
+            // A file that fails keeps the controls (its time at 0:00), not a loading state that never ends.
+            onError={() => {
+              setLoadedRound(round);
+              setOwnError(ownLoadKey);
+            }}
           />
         ) : (
           <Iframe
