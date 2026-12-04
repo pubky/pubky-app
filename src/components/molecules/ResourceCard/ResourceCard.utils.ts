@@ -501,7 +501,11 @@ export function getAlsoOnNote(
       ? ui('archivedDate', { date: createDateFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(at) })
       : ui('archived');
   } else if (kind) {
-    parts.push(KIND_LABELS[kind.toLowerCase()] ?? kind);
+    // Own keys only: a `kind` such as `constructor` is no documented one.
+    const lower = kind.toLowerCase();
+    const label = Object.hasOwn(KIND_LABELS, lower) ? KIND_LABELS[lower] : kind;
+    // As Pinakes wrote it, with a capital: it leads the note.
+    qualifier = label.charAt(0).toUpperCase() + label.slice(1);
   }
   let note = qualifier;
   if (entry.derived && withSource) {
