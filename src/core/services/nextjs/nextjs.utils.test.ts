@@ -285,15 +285,20 @@ describe('readCappedBytes', () => {
   });
 
   it('says a body that fails mid-read or is missing could not be read', async () => {
+    // The first read gives a byte and the next one fails: an error straight after `enqueue` in
+    // `start()` would drop the byte, and the first read would fail with nothing read.
+    let reads = 0;
     const failing = new Response(
       new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(bytes(1));
-          controller.error(new Error('reset'));
+        pull(controller) {
+          if (reads++ === 0) controller.enqueue(bytes(1));
+          else controller.error(new Error('reset'));
         },
       }),
     );
     await expect(readCappedBytes(failing, 10)).resolves.toEqual({ ok: false, reason: 'body_unreadable' });
+    // Asked twice: the byte was read before the failure.
+    expect(reads).toBe(2);
     await expect(readCappedBytes(new Response(null), 10)).resolves.toEqual({ ok: false, reason: 'body_unreadable' });
   });
 });
