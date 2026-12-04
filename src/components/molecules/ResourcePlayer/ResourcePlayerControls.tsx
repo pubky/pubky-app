@@ -352,6 +352,8 @@ export function PlayStandIn({
 export interface PagePlayer {
   owner: string;
   resource: string;
+  /** The resource whose moderation the card reads, when it is not `resource` (`PlayerSlot`). */
+  moderatedBy?: string;
 }
 
 /**
