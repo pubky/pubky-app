@@ -199,9 +199,13 @@ describe('SearchEventAgenda', () => {
     expect(screen.queryByTestId('agenda-day')).toBeNull();
   });
 
-  it('says so when no event matches, and when the search failed, with a way to try again', () => {
+  it('shows search’s own empty state when no event matches, and a way to try again when the search failed', () => {
     const { rerender } = render(<SearchEventAgenda search={search({ cards: [] })} />);
-    expect(screen.getByText('No events found')).toBeInTheDocument();
+    // The one empty state of search (`SearchResultsEmpty`), as every other kind's results show it
+    expect(screen.getByText('No external resources match your search')).toBeInTheDocument();
+    expect(screen.getByText('Try different search terms or filters.')).toBeInTheDocument();
+    expect(screen.queryByText('No events found')).toBeNull();
+    expect(screen.queryByTestId('event-agenda')).toBeNull();
 
     const retry = vi.fn();
     rerender(<SearchEventAgenda search={search({ cards: [], error: 'Pinakes is down', retry })} />);

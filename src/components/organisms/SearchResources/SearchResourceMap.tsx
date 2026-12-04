@@ -14,6 +14,7 @@ import { getDisplayLink } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceItem } from '@/molecules/ResourceCard/ResourceItem';
 import { ResourceLocationProvider } from '@/molecules/ResourceMap/ResourceLocationContext';
 import { ResourceMap, type TResourceMapMarker } from '@/molecules/ResourceMap/ResourceMap';
+import { SearchResultsEmpty } from '@/molecules/SearchResultsEmpty/SearchResultsEmpty';
 import { TimelineError } from '@/molecules/Timeline/TimelineError';
 import { TimelineErrorState } from '@/molecules/Timeline/TimelineErrorState';
 import { ResourceInstanceCard } from '@/organisms/ResourceInstanceCard/ResourceInstanceCard';
@@ -58,6 +59,7 @@ interface SearchResourceMapProps {
  * search (`searchKey`) starts with none. Under the
  * map: how much it shows (at most `MAP_RESULTS_MAX` results), and how many results have no location
  * and so no pin. Every event is its own result, a calendar's occurrences too (`useEventInstances`).
+ * A search nothing matches shows search's own empty state (`SearchResultsEmpty`), as its list does.
  */
 export function SearchResourceMap({ kind, search, searchKey, children }: SearchResourceMapProps) {
   const { cards, loading, loadingMore, error, hasMore, loadMore, retry, unavailable } = search;
@@ -150,13 +152,19 @@ export function SearchResourceMap({ kind, search, searchKey, children }: SearchR
         {retryButton}
       </Container>
     );
+  } else if (rows.length === 0) {
+    // Nothing matches: search's one empty state, as the list of the same search shows it
+    body = (
+      <Container overrideDefaults className="flex flex-col items-center gap-3" data-testid="search-map-empty">
+        <SearchResultsEmpty isCollections={false} isResources />
+        {loadMoreButton}
+      </Container>
+    );
   } else if (located.length === 0) {
     body = (
       <Container overrideDefaults className="flex flex-col items-center gap-3 py-8" data-testid="search-map-empty">
         <Typography size="md" className="text-center text-muted-foreground">
-          {rows.length === 0
-            ? `No ${words.many} found`
-            : `None of the ${count(rows.length)} loaded so far has a location.`}
+          {`None of the ${count(rows.length)} loaded so far has a location.`}
         </Typography>
         {loadMoreButton}
         {moreError}

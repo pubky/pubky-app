@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarOff, Repeat } from 'lucide-react';
+import { Repeat } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { getResourceRoute } from '@/app/routes';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
@@ -14,6 +14,7 @@ import { useInfiniteScroll } from '@/hooks/useInfiniteScroll/useInfiniteScroll';
 import type { UseResourceSearchResult } from '@/hooks/useResourceSearch/useResourceSearch';
 import { ResourceSurfaceProvider } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import { SearchResultsEmpty } from '@/molecules/SearchResultsEmpty/SearchResultsEmpty';
 import { TimelineEndMessage } from '@/molecules/Timeline/TimelineEndMessage';
 import { TimelineError } from '@/molecules/Timeline/TimelineError';
 import { TimelineErrorState } from '@/molecules/Timeline/TimelineErrorState';
@@ -44,8 +45,9 @@ interface SearchEventAgendaProps {
  * lifecycle, else the event's status). Above a calendar occurrence's card: a way to its calendar,
  * whose page lists its dates (they are the calendar's, not other dates of this event, so they are
  * not called that). "Repeats" shows only for an occurrence Pinakes marks as one date of a repeating
- * event; how often it repeats is never guessed. The list has the feeds' loading, empty, error and
- * infinite-scroll states, and one quiet line that events on Pubky are coming: nothing to press.
+ * event; how often it repeats is never guessed. The list has the feeds' loading, error and
+ * infinite-scroll states and search's own empty state (`SearchResultsEmpty`, as every other kind's
+ * results), and one quiet line that events on Pubky are coming: nothing to press.
  */
 export function SearchEventAgenda({ search, children }: SearchEventAgendaProps) {
   const { cards, loading, loadingMore, error, hasMore, loadMore, retry, unavailable } = search;
@@ -96,14 +98,7 @@ export function SearchEventAgenda({ search, children }: SearchEventAgendaProps) 
             {retryButton}
           </Container>
         }
-        emptyComponent={
-          <Container overrideDefaults className="flex flex-col items-center gap-2 py-8" data-testid="agenda-empty">
-            <CalendarOff aria-hidden="true" className="size-6 text-muted-foreground" />
-            <Typography size="md" className="text-muted-foreground">
-              No events found
-            </Typography>
-          </Container>
-        }
+        emptyComponent={<SearchResultsEmpty isCollections={false} isResources />}
       >
         <Container overrideDefaults className="flex flex-col gap-4">
           <Container
