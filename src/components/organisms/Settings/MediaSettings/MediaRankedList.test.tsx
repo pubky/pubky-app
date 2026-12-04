@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Languages } from 'lucide-react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Typography } from '@/atoms/Typography/Typography';
@@ -34,8 +36,30 @@ const language = (id: string, name: string): MediaRankedItem => ({
 const ITEMS = [language('de', 'Deutsch'), language('fr', 'Français'), language('it', 'Italiano')];
 const ADDABLE = [language('es', 'Español'), language('nl', 'Nederlands')];
 
-const renderList = (props: Partial<React.ComponentProps<typeof MediaRankedList>> = {}) =>
-  render(
+const listOf = (props: Partial<React.ComponentProps<typeof MediaRankedList>> = {}) => (
+  <>
+    <Typography as="span" id="languages-label">
+      {LIST}
+    </Typography>
+    <MediaRankedList
+      kind="language"
+      labelId="languages-label"
+      items={ITEMS}
+      addable={ADDABLE}
+      addLabel={ADD}
+      onMove={mockOnMove}
+      onRemove={mockOnRemove}
+      onAdd={mockOnAdd}
+      {...props}
+    />
+  </>
+);
+const renderList = (props: Partial<React.ComponentProps<typeof MediaRankedList>> = {}) => render(listOf(props));
+/** The list as its page keeps it: a removed row is gone and offered under Add. */
+function KeptList({ addable = ADDABLE }: { addable?: MediaRankedItem[] }) {
+  const [items, setItems] = useState(ITEMS);
+  const removed = ITEMS.filter((item) => !items.includes(item));
+  return (
     <>
       <Typography as="span" id="languages-label">
         {LIST}
@@ -43,16 +67,16 @@ const renderList = (props: Partial<React.ComponentProps<typeof MediaRankedList>>
       <MediaRankedList
         kind="language"
         labelId="languages-label"
-        items={ITEMS}
-        addable={ADDABLE}
+        items={items}
+        addable={[...addable, ...removed]}
         addLabel={ADD}
         onMove={mockOnMove}
-        onRemove={mockOnRemove}
+        onRemove={(id) => setItems((kept) => kept.filter((item) => item.id !== id))}
         onAdd={mockOnAdd}
-        {...props}
       />
-    </>,
+    </>
   );
+}
 const rows = () => within(screen.getByRole('list', { name: LIST })).getAllByRole('listitem');
 const openAdd = () => {
   fireEvent.pointerDown(screen.getByRole('button', { name: ADD }), { button: 0, ctrlKey: false });
@@ -112,6 +136,76 @@ describe('MediaRankedList', () => {
     expect(rows()).toHaveLength(3);
     expect(mockOnMove).not.toHaveBeenCalled();
     expect(mockOnAdd).not.toHaveBeenCalled();
+  });
+
+  describe('focus after a remove', () => {
+    const removeButton = (name: string) => screen.getByRole('button', { name: `Remove ${name}` });
+    /** Removes a row as the keyboard does: its ✕ focused, then Enter. */
+    const removeWithKeyboard = async (name: string) => {
+      removeButton(name).focus();
+      await userEvent.setup().keyboard('{Enter}');
+    };
+
+    it('goes to the next row’s ✕', async () => {
+      render(<KeptList />);
+      await removeWithKeyboard('Français');
+
+      expect(rows().map((row) => row.textContent)).toEqual(['Deutsch', 'Italiano']);
+      expect(removeButton('Italiano')).toHaveFocus();
+    });
+
+    it('goes to the previous row’s ✕ when the last row was removed', async () => {
+      render(<KeptList />);
+      await removeWithKeyboard('Italiano');
+
+      expect(removeButton('Français')).toHaveFocus();
+    });
+
+    it('goes to Add once no row is left, also when Add only shows then', async () => {
+      render(<KeptList addable={[]} />);
+      expect(screen.queryByRole('button', { name: ADD })).not.toBeInTheDocument();
+      await removeWithKeyboard('Deutsch');
+      await removeWithKeyboard('Français');
+      expect(removeButton('Italiano')).toHaveFocus();
+      await removeWithKeyboard('Italiano');
+
+      expect(within(screen.getByRole('list', { name: LIST })).queryAllByRole('listitem')).toEqual([]);
+      expect(screen.getByRole('button', { name: ADD })).toHaveFocus();
+    });
+
+    it('stays on the ✕ of a row the list keeps', async () => {
+      renderList();
+      await removeWithKeyboard('Français');
+
+      expect(mockOnRemove).toHaveBeenCalledWith('fr');
+      expect(removeButton('Français')).toHaveFocus();
+    });
+
+    it('leaves focus where the viewer has moved it by the time the row is gone', () => {
+      const { rerender } = renderList();
+      removeButton('Français').focus();
+      fireEvent.click(removeButton('Français'));
+      const handle = screen.getByRole('button', { name: 'Move Deutsch' });
+      handle.focus();
+      rerender(listOf({ items: ITEMS.filter((item) => item.id !== 'fr') }));
+
+      expect(handle).toHaveFocus();
+    });
+
+    it('takes no focus when the ✕ never had it (a mouse press where a click does not focus a button)', () => {
+      render(<KeptList />);
+      fireEvent.click(removeButton('Français'));
+
+      expect(rows().map((row) => row.textContent)).toEqual(['Deutsch', 'Italiano']);
+      expect(document.body).toHaveFocus();
+    });
+
+    it('moves focus on after a mouse press that focused the ✕', async () => {
+      render(<KeptList />);
+      await userEvent.setup().click(removeButton('Français'));
+
+      expect(removeButton('Italiano')).toHaveFocus();
+    });
   });
 
   it('offers what is not in the list under Add, with its icon and its name in its language', () => {
