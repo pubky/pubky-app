@@ -3669,7 +3669,9 @@
     "when": "Ne zaman",
     "category": "Kategori",
     "anyCategory": "Herhangi bir kategori",
-    "postings": "İlanlar"
+    "postings": "İlanlar",
+    "firstDay": "İlk gün",
+    "lastDay": "Son gün"
   },
   "SearchResourceResults": {
     "sharedByName": "Paylaşan: {name}",

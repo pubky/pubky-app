@@ -3669,7 +3669,9 @@
     "when": "Kapan",
     "category": "Kategori",
     "anyCategory": "Kategori mana pun",
-    "postings": "Lowongan"
+    "postings": "Lowongan",
+    "firstDay": "Hari pertama",
+    "lastDay": "Hari terakhir"
   },
   "SearchResourceResults": {
     "sharedByName": "Dibagikan oleh {name}",
