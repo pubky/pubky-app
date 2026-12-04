@@ -52,7 +52,7 @@ through module state keyed by link, and the tags' answer is the one shared answe
 | The link's tags after the viewer's own tag write                        | `useResourceTags`                                                       | `RESOURCE_TAG_REREADS_MS`: 5 s and 15 s after the write | two reads per write; stops early once Nexus shows the write                                                     |
 | The first page of a link's replies that came back for a changed session | `useResourceReplies`                                                    | `STALE_PAGE_RETRY_MS`: 1 s apart                        | `STALE_PAGE_RETRIES` (3) per set of resources                                                                   |
 | A resource search's first page, once its query is still                 | `useResourceSearch`                                                     | `PINAKES_SEARCH_DEBOUNCE_MS`: 250 ms without a change   | one read per settled query; the timer is cleared when the query changes or the list unmounts                    |
-| A resource search started over after a next page is refused (400)       | `useResourceSearch`                                                     | at once, from its first page, past the cache            | once per query; a second refusal stands as the error, with Try again                                            |
+| A resource search started over after a next page is refused (400)       | `useResourceSearch`                                                     | `PINAKES_SEARCH_DEBOUNCE_MS` later, past the cache      | from its first page, once per query; a second refusal stands as the error, with Try again                       |
 | The places Pinakes knows by a typed name (the search's Where)           | `useResourcePlaces`                                                     | `PINAKES_SEARCH_DEBOUNCE_MS`: 250 ms without a change   | one read per settled name of two letters or more; cleared when the name changes or the field unmounts           |
 
 `PinakesApplication.resolveCard` (a link being written into a post, or opened on its page) polls a `pending` answer on
@@ -70,7 +70,13 @@ A read added to this list needs the same properties and a line in the table.
 ## Consequences
 
 - A card replaces a link's plain preview, and a tag bar shows a just-written tag as Nexus has it, without a reload.
-- Timers exist in three hooks. Each is bounded and cleared on unmount, and each hook's tests cover its schedule.
+- Timers exist in six hooks: the five the table names (`usePinakesQuery`, `useResourceTags`, `useResourceReplies`,
+  `useResourceSearch`, `useResourcePlaces`) and `usePinakesCard`, where a link being written must stay as it is for
+  `PINAKES_RESOLVE_DEBOUNCE_MS` before `resolveCard` is asked. One more wait before a Pinakes read sits in a component,
+  not a hook, so it has no row: `ResourceEpisodesSection` holds a show's Filter episodes text for
+  `EPISODES_FILTER_DEBOUNCE_MS` before `useShowEpisodes` reads with it. Each is bounded and cleared on unmount, and each
+  schedule is covered by its hook's tests (the card's re-reads by `usePinakesCard`'s, which drives them; the episodes
+  filter's by the section's).
 - The exception is narrow by construction: a hook that reads Dexie through `useLiveQuery` or `useLocalFirstQuery`
   still may not schedule anything, and TTL stays the only freshness mechanism for stored rows.
 - If Pinakes or Nexus later push such changes (an event stream), the schedules go and this ADR is superseded.
