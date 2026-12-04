@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ServerErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import * as errorReporting from '@/libs/observability/sentry';
 import { shouldDropAppErrorFromSentry } from '@/libs/observability/sentry.utils';
@@ -85,14 +86,42 @@ describe('NextJsXPostService.fetch', () => {
     }
   });
 
+  /** A 200 whose body breaks off after its first bytes, as one the deadline cuts after the headers. */
+  const cutOff = () =>
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"__typename":"Tw'));
+          controller.error(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+        },
+      }),
+    );
+
   it.each([
-    ['a 200 that is a page, not JSON', () => new Response('<html>challenge</html>', { status: 200 })],
-    ['a 200 that is no JSON object', () => json(['not', 'a', 'post'])],
-    ['an answer larger than the cap', () => new Response(new Uint8Array(X_POST_MAX_BYTES + 1))],
-  ])('answers failed for %s, never throwing', async (_, answer) => {
+    [
+      'a 200 that is a page, not JSON',
+      () => new Response('<html>challenge</html>', { status: 200, headers: { 'Content-Type': 'text/html' } }),
+      'not JSON',
+    ],
+    ['a 200 that is no JSON object', () => json(['not', 'a', 'post']), 'not an object'],
+    ['a 200 that is JSON but no object', () => json('ok'), 'not an object'],
+    ['an answer larger than the cap', () => new Response(new Uint8Array(X_POST_MAX_BYTES + 1)), 'body_too_large'],
+    ['a body cut off after the headers (the deadline, a broken connection)', cutOff, 'body_unreadable'],
+    ['a 200 with no body', () => new Response(null, { status: 200 }), 'body_unreadable'],
+  ])('answers failed for %s, reported once with the reason, never throwing', async (_, answer, reason) => {
     fetchMock.mockResolvedValueOnce(answer());
 
     await expect(NextJsXPostService.fetch('20')).resolves.toBe(X_POST_FAILED);
+    // X's address without the post or the query, and nothing of X's answer.
+    expect(capture).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        ...READ,
+        category: ErrorCategory.Server,
+        code: ServerErrorCode.INVALID_RESPONSE,
+        context: { endpoint: ENDPOINT, statusCode: 200, reason },
+      }),
+    );
+    expect(shouldDropAppErrorFromSentry(capture.mock.calls[0][0])).toBe(false);
   });
 
   it.each([

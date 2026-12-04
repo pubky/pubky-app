@@ -1,4 +1,6 @@
 import type { Tweet } from 'react-tweet/api';
+import { ServerErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
 import { httpResponseToError, safeFetch } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
 import { isXPostId } from '@/pipes/x-post/x-post';
@@ -54,6 +56,19 @@ export function getXPostSource(id: string): string {
 }
 
 /**
+ * X answered 200 with a body that is no post's JSON, or that could not be read whole (`reason`): the error is
+ * built to report it, not thrown, naming X's address without the post, as a 429 or 5xx is.
+ */
+function reportUnreadableAnswer(response: Response, reason: string): typeof X_POST_FAILED {
+  Err.server(ServerErrorCode.INVALID_RESPONSE, 'X answered with no readable post', {
+    service: ErrorService.NextJsServer,
+    operation: OPERATION,
+    context: { endpoint: SYNDICATION_URL, statusCode: response.status, reason },
+  });
+  return X_POST_FAILED;
+}
+
+/**
  * Next.js X post service: reads one X post for the `/api/x-post` route from X's syndication host
  * (`cdn.syndication.twimg.com`), at a fixed address made of the post's ID, as `react-tweet`'s server read
  * does. The app names itself (`APP_USER_AGENT`); nothing of the viewer's request is sent: no cookie,
@@ -61,9 +76,11 @@ export function getXPostSource(id: string): string {
  * ends after `X_POST_TIMEOUT_MS`.
  *
  * X not answering or failing is reported as any read's failure is, and answered as a state all the same:
- * no answer (a failed connection, the deadline) by `safeFetch`, a 429 or 5xx by `httpResponseToError`,
- * which names X's address without the post (the first 429 a minute reaches Sentry). X having no such post
- * (a 404, any other client error) is a state handled before any error is built.
+ * no answer until the headers arrive (a failed connection, the deadline) by `safeFetch`, a 429 or 5xx by
+ * `httpResponseToError`, which names X's address without the post (the first 429 a minute reaches
+ * Sentry), and a 200 whose body is no post's JSON or cannot be read whole (a challenge page, a body past
+ * the cap, broken off, or cut by the deadline after the headers) by `reportUnreadableAnswer`, with the
+ * reason. X having no such post (a 404, any other client error) is a state handled before any error is built.
  */
 export class NextJsXPostService {
   private constructor() {}
@@ -105,14 +122,16 @@ export class NextJsXPostService {
       return failed ? X_POST_FAILED : null;
     }
     const body = await readCappedBytes(response, X_POST_MAX_BYTES);
-    if (!body.ok) return X_POST_FAILED;
+    if (!body.ok) return reportUnreadableAnswer(response, body.reason);
     let data: unknown;
     try {
       data = JSON.parse(new TextDecoder().decode(body.bytes));
     } catch {
-      return X_POST_FAILED;
+      return reportUnreadableAnswer(response, 'not JSON');
     }
-    if (typeof data !== 'object' || data === null || Array.isArray(data)) return X_POST_FAILED;
+    if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+      return reportUnreadableAnswer(response, 'not an object');
+    }
     // Anything but a post (an empty answer, a tombstone, another kind) is no post to show: an answer,
     // kept as such, never a failure that would pause X's reads for everyone.
     return '__typename' in data && data.__typename === 'Tweet' ? (data as Tweet) : null;

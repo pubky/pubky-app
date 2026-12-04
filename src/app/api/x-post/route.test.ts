@@ -1,5 +1,8 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ServerErrorCode } from '@/libs/error/error.codes';
+import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
+import * as errorReporting from '@/libs/observability/sentry';
 import { GET } from './route';
 
 const { fetchPost } = vi.hoisted(() => ({ fetchPost: vi.fn() }));
@@ -65,6 +68,58 @@ describe('GET /api/x-post', () => {
     expect(response.status).toBe(status);
     expect(response.headers.get('cache-control')).toBe(cache);
     await expect(response.text()).resolves.toBe('');
+  });
+
+  describe('through the app’s own read of X', () => {
+    const capture = vi.spyOn(errorReporting, 'captureAppError');
+    const actual = () => vi.importActual<typeof import('@/application/x-post/x-post')>('@/application/x-post/x-post');
+    // A failed read pauses X for the whole server: ended, so no other read here meets it.
+    const reset = async () => (await actual()).XPostApplication.clearCache();
+
+    beforeEach(async () => {
+      await reset();
+      capture.mockReset().mockImplementation(() => {});
+      fetchPost.mockImplementation(async (id: string) => (await actual()).XPostApplication.fetchPost(id));
+    });
+    afterEach(async () => {
+      vi.unstubAllGlobals();
+      await reset();
+    });
+
+    it('answers a 200 from X that is a page, not a post, as an uncached 502, and reports it', async () => {
+      const page = () =>
+        new Response('<html><body>Verify you are human</body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        });
+      const fetchX = vi.fn(async () => page());
+      vi.stubGlobal('fetch', fetchX);
+
+      const response = await GET(request('?id=20'));
+
+      expect(response.status).toBe(502);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      await expect(response.text()).resolves.toBe('');
+      expect(capture).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          service: ErrorService.NextJsServer,
+          operation: 'fetchXPost',
+          category: ErrorCategory.Server,
+          code: ServerErrorCode.INVALID_RESPONSE,
+          context: {
+            endpoint: 'https://cdn.syndication.twimg.com/tweet-result',
+            statusCode: 200,
+            reason: 'not JSON',
+          },
+        }),
+      );
+
+      // X is paused after it: the next post asks X nothing and reports nothing more.
+      const next = await GET(request('?id=21'));
+      expect(next.status).toBe(503);
+      expect(fetchX).toHaveBeenCalledTimes(1);
+      expect(capture).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('answers an empty 500 for anything unexpected', async () => {
