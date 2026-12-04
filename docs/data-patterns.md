@@ -542,6 +542,9 @@ looks (`ResourcePostLooks`) load for a post of one of them only.
 `PlayerHost` stays in the root layout (ADR-0032): its frames must be there before a press. A unit
 test that renders through a split mocks `next/dynamic` with `nextDynamicMock` (`src/test-utils/next-dynamic.tsx`), which
 loads every split before the file's first test.
+While the four looks load, the post's own footprint holds a look's place (`ResourcePostSkeleton`, drawn from what the
+post already tells: the author's row, the text's lines, the media's box in the shape the look gives it), through a
+`Suspense` around the look, since a `loading` option is given nothing of the post.
 
 **Card images.** A Pinakes card's images, a link preview's and the visual timeline's YouTube thumbnails never load
 from their host in the viewer's browser: every one goes through the app's `/api/image` (`getResourceImageUrl`,

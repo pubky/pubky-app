@@ -38,6 +38,7 @@ import {
   getLinkText,
   getMastodonHandle,
   getShownPostMedia,
+  getSingleAspect,
   splitPostText,
   type TPostNetwork,
   type TResourcePostMedia,
@@ -172,14 +173,6 @@ function PlayGlyph({ network }: { network: TPostNetwork }) {
       {triangle(30)}
     </span>
   );
-}
-
-/** Width to height of one media tile alone, held between a network's bounds (unknown: 16:9 for a video). */
-function getSingleAspect(media: TResourcePostMedia, network: TPostNetwork): number | null {
-  const [low, high] = network === 'instagram' ? [0.8, 1.91] : [0.75, 2];
-  if (media.width && media.height) return Math.min(high, Math.max(low, media.width / media.height));
-  if (network === 'instagram') return 1;
-  return media.kind === 'photo' ? null : 16 / 9;
 }
 
 const GAPS: Record<TPostNetwork, string> = {

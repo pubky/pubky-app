@@ -1,10 +1,9 @@
 'use client';
 
-import { type ComponentType, type ReactNode } from 'react';
+import { type ComponentType, type ReactNode, Suspense } from 'react';
 import dynamic from 'next/dynamic';
 import { Container } from '@/atoms/Container/Container';
 import { Link } from '@/atoms/Link/Link';
-import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { Typography } from '@/atoms/Typography/Typography';
 import { getResourceImageUrl } from '@/libs/image/resourceImage';
 import { cn } from '@/libs/utils/utils';
@@ -18,6 +17,7 @@ import {
 import { PostContentWarning } from './PostContentWarning';
 import { getHttpUrl, getLinkHost, getNearestTypes, getResourceStatus } from './ResourceCard.utils';
 import { formatFactDate, getFact, isBlockedCard } from './ResourceFacts.utils';
+import { ResourcePostSkeleton } from './ResourcePost.skeleton';
 import {
   findTextLinks,
   getAuthorUrl,
@@ -256,39 +256,19 @@ interface ResourcePostProps {
   siteName?: string | null;
 }
 
-/** Holds a network look's place while its code loads: the lines of a post, as the card's skeleton draws its own. */
-function PostLookSkeleton() {
-  return (
-    <Container
-      overrideDefaults
-      aria-busy="true"
-      data-testid="resource-card-post-loading"
-      className="flex min-w-0 flex-1 flex-col gap-2"
-    >
-      <Skeleton className="h-5 w-48 max-w-full rounded-md bg-foreground/10 motion-reduce:animate-none" />
-      <Skeleton className="h-4 w-full rounded-md bg-foreground/10 motion-reduce:animate-none" />
-      <Skeleton className="h-4 w-32 rounded-md bg-foreground/10 motion-reduce:animate-none" />
-    </Container>
-  );
-}
-
 /**
  * The networks' looks are the largest part of a card and only a post of one of the four networks is drawn in
  * them, so they load on demand (one chunk for the four): a card of anything else, and a post in the app's own
  * look, never fetches it.
+ *
+ * No `loading` option, which is given nothing of the post: `ResourcePost` holds the look's place itself, in
+ * the post's own footprint (`ResourcePostSkeleton`). `ssr` is left on: `ssr: false` makes next/dynamic wrap
+ * the look in a Suspense of its own with nothing in it.
  */
-const XPostLook = dynamic(() => import('./ResourcePostLooks').then((module) => module.XPostLook), {
-  loading: PostLookSkeleton,
-});
-const MastodonPostLook = dynamic(() => import('./ResourcePostLooks').then((module) => module.MastodonPostLook), {
-  loading: PostLookSkeleton,
-});
-const BlueskyPostLook = dynamic(() => import('./ResourcePostLooks').then((module) => module.BlueskyPostLook), {
-  loading: PostLookSkeleton,
-});
-const InstagramPostLook = dynamic(() => import('./ResourcePostLooks').then((module) => module.InstagramPostLook), {
-  loading: PostLookSkeleton,
-});
+const XPostLook = dynamic(() => import('./ResourcePostLooks').then((module) => module.XPostLook));
+const MastodonPostLook = dynamic(() => import('./ResourcePostLooks').then((module) => module.MastodonPostLook));
+const BlueskyPostLook = dynamic(() => import('./ResourcePostLooks').then((module) => module.BlueskyPostLook));
+const InstagramPostLook = dynamic(() => import('./ResourcePostLooks').then((module) => module.InstagramPostLook));
 
 /** The look of each network a post is drawn in; `other` keeps the app's own post look (`AppPostLook`). */
 const NETWORK_LOOKS: Record<Exclude<TPostNetwork, 'other'>, ComponentType<PostLookProps>> = {
@@ -327,13 +307,16 @@ export function ResourcePost({
     return <AppPostLook key={post.url} post={post} href={href} linkTarget={linkTarget} isLarge={isLarge} />;
   const Look = NETWORK_LOOKS[post.network];
   return (
-    <Look
-      key={post.url}
-      post={post}
-      isLarge={isLarge}
-      renderPostEmbed={renderPostEmbed}
-      siteName={NETWORK_NAMES[post.network] ?? siteName ?? 'the site'}
-    />
+    // While the looks' code loads, the post's own footprint holds the look's place.
+    <Suspense fallback={<ResourcePostSkeleton post={post} />}>
+      <Look
+        key={post.url}
+        post={post}
+        isLarge={isLarge}
+        renderPostEmbed={renderPostEmbed}
+        siteName={NETWORK_NAMES[post.network] ?? siteName ?? 'the site'}
+      />
+    </Suspense>
   );
 }
 
