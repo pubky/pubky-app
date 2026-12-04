@@ -134,7 +134,9 @@ export function ResourceCard({ card, href, actions, size = 'default', isOnScreen
   const dates = isEvent ? formatResourceDates(card) : null;
   const venue = isEvent ? card.venue?.name?.trim() || null : null;
   const organizer = isEvent ? getOrganizer(card, venue) : null;
-  const attendance = isEvent ? (ATTENDANCE_LABELS[card.attendance?.trim().toLowerCase() ?? ''] ?? null) : null;
+  const attendanceKey = card.attendance?.trim().toLowerCase() ?? '';
+  const attendance =
+    isEvent && Object.hasOwn(ATTENDANCE_LABELS, attendanceKey) ? ATTENDANCE_LABELS[attendanceKey] : null;
   // Coordinates only for a place or event that has nothing better to say where it is.
   const point =
     family !== ResourceFamily.WEB && !venue && !summary && card.point ? formatResourcePoint(card.point) : null;

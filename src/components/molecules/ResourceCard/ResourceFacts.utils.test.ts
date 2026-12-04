@@ -244,6 +244,35 @@ describe('getResourceSummary', () => {
   });
 });
 
+describe('a type or a fact named like a built-in of every object', () => {
+  it.each(['constructor', '__proto__', 'toString'])('gives a card of type %s no summary line', (type) => {
+    expect(getResourceSummary(card(type, { artist: 'Alice Example' }), LOCALE)).toBeNull();
+    expect(getResourceSummary(card(type, {}, { address: { city: 'Zürich' } }), LOCALE)).toBe('Zürich');
+  });
+
+  it.each(['constructor', '__proto__', 'toString'])('labels the dates of a card of type %s Start and End', (type) => {
+    const rows = getResourceDetailRows(
+      card(type, {}, { start: '2026-03-04T10:00:00Z', end: '2026-03-05T10:00:00Z' }),
+      { withDates: true },
+      LOCALE,
+    );
+
+    expect(rows.map(({ label }) => label)).toEqual(['Start', 'End']);
+  });
+
+  it.each([
+    ['constructor', 'Constructor'],
+    ['__proto__', 'Proto'],
+    ['toString', 'ToString'],
+  ])('reads a fact named %s as any unknown fact', (key, label) => {
+    expect(getFactLabel(key)).toBe(label);
+    const facts: Record<string, string> = JSON.parse(JSON.stringify({ [key]: 'A value; another' }));
+    expect(getResourceFactRows(card('Thing', facts), LOCALE)).toEqual([
+      { key, label, value: 'A value, another', href: null },
+    ]);
+  });
+});
+
 describe('fact rows', () => {
   it('reads a midnight-UTC time as that day, and leaves out a day a date fact names', () => {
     const trial = {

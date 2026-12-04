@@ -62,7 +62,7 @@ interface ResourceSourceIconProps {
 export function ResourceSourceIcon({ uri }: ResourceSourceIconProps) {
   const [failedUrls, setFailedUrls] = useState<readonly string[]>([]);
   const host = getLinkHost(uri);
-  const BrandIcon = host ? BRAND_ICONS[host] : undefined;
+  const BrandIcon = host && Object.hasOwn(BRAND_ICONS, host) ? BRAND_ICONS[host] : undefined;
   if (BrandIcon) {
     return (
       <BrandIcon size={ICON_SIZE} aria-hidden data-testid="resource-source-brand" className="shrink-0 rounded-sm" />

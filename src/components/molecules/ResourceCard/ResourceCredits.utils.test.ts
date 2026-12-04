@@ -151,6 +151,11 @@ describe('getCreditProviderName', () => {
     );
     expect(getCreditProviderName({ provider: 'archive', source_url: 'ark:/13030/tf5p30086k' })).toBe('archive');
   });
+
+  it.each(['constructor', '__proto__', 'toString'])('names a provider called %s as given', (provider) => {
+    expect(getCreditProviderName({ provider, source_url: 'ark:/13030/tf5p30086k' })).toBe(provider);
+    expect(getCreditProviderName({ provider, source_url: 'https://www.discogs.com/artist/1' })).toBe('discogs.com');
+  });
 });
 
 describe('getCreditSubjectLabel', () => {

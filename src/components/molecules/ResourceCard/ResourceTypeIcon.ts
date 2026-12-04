@@ -83,8 +83,7 @@ const TYPE_ICONS: Readonly<Record<string, LucideIcon>> = {
 /** The card's type icon, from its `type` and then `type_path` from the deepest; a globe for any other. */
 export function getResourceTypeIcon(card: Pick<TPinakesCard, 'type' | 'type_path'>): LucideIcon {
   for (const type of getNearestTypes(card)) {
-    const icon = TYPE_ICONS[type];
-    if (icon) return icon;
+    if (Object.hasOwn(TYPE_ICONS, type)) return TYPE_ICONS[type];
   }
   return Globe;
 }

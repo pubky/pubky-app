@@ -74,6 +74,19 @@ describe('ResourceLinkCard', () => {
     );
   });
 
+  it.each(['constructor', '__proto__'])('shows a link whose host is %s as any other link', (host) => {
+    const link = `https://${host}/`;
+    mockUseOgMetadata.mockReturnValue({ metadata: null, isLoading: false, error: null });
+
+    render(<ResourceLinkCard url={link} />);
+
+    expect(screen.getByTestId('resource-link-card-title')).toHaveTextContent(host);
+    expect(screen.getByTestId('resource-card-source')).toHaveTextContent(host);
+    expect(screen.getByTestId('resource-card-source')).toHaveAttribute('href', link);
+    expect(screen.getByTestId('resource-source-favicon')).toBeInTheDocument();
+    expect(screen.queryByTestId('resource-source-brand')).not.toBeInTheDocument();
+  });
+
   it('opens the link’s resource page on a click on the card: only its source opens the link', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     render(<ResourceLinkCard url={URL} />);

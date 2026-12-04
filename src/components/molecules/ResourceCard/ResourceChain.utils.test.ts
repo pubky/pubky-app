@@ -3,6 +3,7 @@ import type { TPinakesRelated } from '@/services/pinakes/pinakes.types';
 import {
   ChainKind,
   formatFeeRate,
+  getChainKind,
   getChainView,
   parseChainRoot,
   shortenChainId,
@@ -69,6 +70,18 @@ describe('parseChainRoot', () => {
     expect(parseChainRoot(`https://mempool.space/tx/${TXID}`)).toBeNull();
     expect(parseChainRoot('btc:wallet/x')).toBeNull();
     expect(parseChainRoot(null)).toBeNull();
+  });
+});
+
+describe('getChainKind', () => {
+  it('reads the kind from the nearest chain type', () => {
+    expect(getChainKind({ type: 'BitcoinBlock', type_path: ['Thing', 'BitcoinBlock'] })).toBe(ChainKind.BLOCK);
+    expect(getChainKind({ type: 'Article', type_path: ['Thing', 'Article'] })).toBeNull();
+  });
+
+  it.each(['constructor', '__proto__', 'toString'])('has no kind for a type named %s', (type) => {
+    expect(getChainKind({ type, type_path: ['Thing', type] })).toBeNull();
+    expect(getChainKind({ type, type_path: ['Thing', 'BitcoinTransaction', type] })).toBe(ChainKind.TX);
   });
 });
 

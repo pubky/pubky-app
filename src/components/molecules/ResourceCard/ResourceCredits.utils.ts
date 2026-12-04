@@ -104,7 +104,8 @@ export function isCreditRequired(credit: Pick<TPinakesCredit, 'license'>): boole
 
 /** A provider by its name; an unknown one by its source's host, else its id as given. */
 export function getCreditProviderName(credit: Pick<TPinakesCredit, 'provider' | 'source_url'>): string {
-  return PROVIDER_NAMES[credit.provider] ?? getLinkHost(credit.source_url) ?? credit.provider;
+  if (Object.hasOwn(PROVIDER_NAMES, credit.provider)) return PROVIDER_NAMES[credit.provider];
+  return getLinkHost(credit.source_url) ?? credit.provider;
 }
 
 /**

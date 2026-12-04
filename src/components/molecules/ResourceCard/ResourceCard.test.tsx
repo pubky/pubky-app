@@ -725,6 +725,41 @@ describe('ResourceCard', () => {
       expect(screen.getByTestId('resource-card-attendance')).toHaveTextContent('Online');
     });
 
+    it.each(['constructor', '__proto__'])(
+      'shows no attendance chip for an event whose attendance is %s',
+      (attendance) => {
+        render(<ResourceCard card={{ ...eventFixture, attendance }} href={eventFixture.uri} />);
+
+        expect(screen.getByTestId('resource-card-dates')).toBeInTheDocument();
+        expect(screen.queryByTestId('resource-card-attendance')).not.toBeInTheDocument();
+      },
+    );
+
+    it.each(['constructor', '__proto__', 'toString'])(
+      'shows a card whose type is %s as a plain web card: the globe, its facts and its dates',
+      (type) => {
+        const odd: TPinakesResourceDetail = {
+          ...ARTICLE,
+          type,
+          type_path: ['Thing', type],
+          image: null,
+          facts: { [type]: 'A value' },
+          start: '2026-03-04T10:00:00Z',
+          credits: [
+            { ...(mbGroupEnrichedFixture.credits ?? [])[0], provider: type, source_url: 'ark:/13030/tf5p30086k' },
+          ],
+        };
+        render(<ResourceCard card={odd} size="large" />);
+
+        expect(card()).toHaveAttribute('data-family', ResourceFamily.WEB);
+        expect(screen.getByTestId('resource-card-type-tile').querySelector('svg')).toHaveClass('lucide-globe');
+        expect(screen.queryByTestId('resource-card-summary')).not.toBeInTheDocument();
+        expect(screen.getByText('Start')).toBeInTheDocument();
+        expect(screen.getByText('A value')).toBeInTheDocument();
+        expect(screen.getByTestId('resource-credit-source')).toHaveTextContent(type);
+      },
+    );
+
     it('leaves out an organizer that only repeats the performer, and an in-person event’s chip', () => {
       const concert = {
         ...eventFixture,

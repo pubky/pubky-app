@@ -118,6 +118,11 @@ describe('getResourceFamily', () => {
   it('falls back to a web card for a type with no known ancestor', () => {
     expect(getResourceFamily({ type: 'Gadget', type_path: [] })).toBe(ResourceFamily.WEB);
   });
+
+  it.each(['constructor', '__proto__', 'toString'])('reads a type named %s as a web card', (type) => {
+    expect(getResourceFamily({ type, type_path: ['Thing', type] })).toBe(ResourceFamily.WEB);
+    expect(getResourceFamily({ type, type_path: ['Thing', 'Event', type] })).toBe(ResourceFamily.EVENT);
+  });
 });
 
 describe('getResourceStatus', () => {

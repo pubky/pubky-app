@@ -136,7 +136,7 @@ type TChainCard = Pick<TPinakesResourceDetail, 'uri' | 'type' | 'type_path' | 'n
 export function getChainKind(card: Pick<TPinakesResourceDetail, 'type' | 'type_path'>): ChainKind | null {
   return (
     getNearestTypes(card)
-      .map((type) => KIND_BY_TYPE[type])
+      .map((type) => (Object.hasOwn(KIND_BY_TYPE, type) ? KIND_BY_TYPE[type] : undefined))
       .find(Boolean) ?? null
   );
 }

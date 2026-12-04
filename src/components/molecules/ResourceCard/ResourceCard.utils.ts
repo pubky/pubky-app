@@ -97,8 +97,7 @@ export function hasWideImage(card: Pick<TPinakesCard, 'type' | 'type_path'>): bo
 export function getResourceFamily(card: Pick<TPinakesCard, 'type' | 'type_path'>): ResourceFamily {
   const path = card.type && card.type_path.at(-1) !== card.type ? [...card.type_path, card.type] : card.type_path;
   for (let index = path.length - 1; index >= 0; index--) {
-    const family = FAMILY_ANCESTORS[path[index]];
-    if (family) return family;
+    if (Object.hasOwn(FAMILY_ANCESTORS, path[index])) return FAMILY_ANCESTORS[path[index]];
   }
   return ResourceFamily.WEB;
 }
