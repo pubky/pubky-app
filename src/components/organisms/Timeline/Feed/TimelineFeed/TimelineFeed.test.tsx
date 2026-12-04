@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
@@ -451,9 +451,49 @@ describe('TimelineFeed', () => {
       useHomeStore.setState({ taggedAsActive: false, profileTags: [] });
     });
 
+    it('keeps what is typed in Home’s composer across All → External resources → All', () => {
+      const composer = { mounts: 0 };
+      /** Stands in for `PostInput`: its draft is local state, lost on a remount, and it posts into the feed. */
+      function Composer() {
+        const [draft, setDraft] = useState('');
+        const feed = useTimelineFeedContext();
+        useEffect(() => {
+          composer.mounts += 1;
+        }, []);
+        return (
+          <input
+            aria-label="New post"
+            data-stream={feed?.streamId}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+        );
+      }
+      render(
+        <TimelineFeed variant={TIMELINE_FEED_VARIANT.HOME}>
+          <Composer />
+        </TimelineFeed>,
+      );
+      fireEvent.change(screen.getByLabelText('New post'), { target: { value: 'A draft' } });
+
+      act(() => useHomeStore.setState({ content: CONTENT.RESOURCES }));
+      expect(screen.getByTestId('search-resource-results')).toBeInTheDocument();
+      expect(screen.queryByTestId('timeline-posts')).not.toBeInTheDocument();
+      expect(mockUseStreamPagination).toHaveBeenLastCalledWith({ streamId: undefined });
+      expect(screen.getByLabelText('New post')).toHaveValue('A draft');
+
+      // On the way back the post stream is read again
+      act(() => useHomeStore.setState({ content: CONTENT.ALL }));
+      expect(mockUseStreamPagination).toHaveBeenLastCalledWith({ streamId: PostStreamTypes.TIMELINE_ALL_ALL });
+      expect(screen.getByTestId('timeline-posts')).toBeInTheDocument();
+      expect(screen.queryByTestId('search-resource-results')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('New post')).toHaveValue('A draft');
+      expect(screen.getByLabelText('New post')).toHaveAttribute('data-stream', PostStreamTypes.TIMELINE_ALL_ALL);
+      expect(composer.mounts).toBe(1);
+    });
+
     it('renders the resource feed for Home with the filter panel’s filters, every resource and the composer, and no post stream', () => {
       useHomeStore.setState({ content: CONTENT.RESOURCES });
-      mockUseStreamIdFromFilters.mockReturnValue(undefined);
 
       render(
         <TimelineFeed variant={TIMELINE_FEED_VARIANT.HOME}>
@@ -469,8 +509,26 @@ describe('TimelineFeed', () => {
       const composer = screen.getByTestId('composer');
       expect(feed).not.toContainElement(composer);
       expect(composer.compareDocumentPosition(feed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // The feed keeps its frame for the composer over the All stream's id, and reads no stream
+      expect(mockUseStreamIdFromFilters).toHaveBeenCalledWith(CONTENT.ALL);
       expect(screen.queryByTestId('timeline-posts')).not.toBeInTheDocument();
-      expect(mockUseStreamPagination).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('new-posts-button')).not.toBeInTheDocument();
+      expect(mockUseStreamPagination).toHaveBeenCalledWith({ streamId: undefined });
+      expect(mockUseStreamPagination).not.toHaveBeenCalledWith({ streamId: PostStreamTypes.TIMELINE_ALL_ALL });
+      expect(mockUsePullToRefresh).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }));
+    });
+
+    it('shows no Tagged as headline over Home’s external resources', () => {
+      useHomeStore.setState({ content: CONTENT.RESOURCES });
+
+      const { rerender } = render(
+        <TimelineFeed variant={TIMELINE_FEED_VARIANT.HOME} persistentHeader={<div data-testid="headline" />} />,
+      );
+      expect(screen.queryByTestId('headline')).not.toBeInTheDocument();
+
+      act(() => useHomeStore.setState({ content: CONTENT.ALL }));
+      rerender(<TimelineFeed variant={TIMELINE_FEED_VARIANT.HOME} persistentHeader={<div data-testid="headline" />} />);
+      expect(screen.getByTestId('headline')).toBeInTheDocument();
     });
 
     it('keeps Links a feed of link posts', () => {
@@ -496,7 +554,6 @@ describe('TimelineFeed', () => {
         taggedAsActive,
         profileTags: taggedAsActive ? ['dev'] : [],
       });
-      mockUseStreamIdFromFilters.mockReturnValue(undefined);
 
       render(<TimelineFeed variant={TIMELINE_FEED_VARIANT.HOME} />);
 

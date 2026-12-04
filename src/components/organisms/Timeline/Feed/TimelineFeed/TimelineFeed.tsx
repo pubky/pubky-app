@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, Suspense } from 'react';
+import { Suspense } from 'react';
 import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
 import { Container } from '@/atoms/Container/Container';
@@ -59,19 +59,6 @@ function ResourceFeedFallback() {
   return (
     <Container className={CONTENT_AREA_STACK_CLASS}>
       <TimelineLoading />
-    </Container>
-  );
-}
-
-/**
- * A feed's external resources under what the feed puts above its list (`header`: the composer). The header is
- * mounted once, outside the `Suspense` and the list: what is typed in it stays when the list's code arrives.
- */
-function ResourceFeedStack({ header, children }: { header?: ReactNode; children: ReactNode }) {
-  return (
-    <Container className={CONTENT_AREA_STACK_CLASS}>
-      {header}
-      <Suspense fallback={<ResourceFeedFallback />}>{children}</Suspense>
     </Container>
   );
 }
@@ -138,13 +125,12 @@ function HomeTimelineFeed({
     isVisualActive: layoutResolution.isVisualActive,
   });
   useSyncInteractiveVisualContent(resolvedContent);
-  const streamId = useStreamIdFromFilters(resolvedContent);
+  // External resources have no post stream. The feed keeps its frame for them (over the All stream's id,
+  // never paginated) and lists them in place of posts: the composer in it is mounted once, so what is typed
+  // stays when the Content switches between a post type and External resources.
+  const isResources = resolvedContent === CONTENT.RESOURCES;
+  const streamId = useStreamIdFromFilters(isResources ? CONTENT.ALL : resolvedContent);
   const tagsLayout = getTagsLayoutForSurfaceLayout(layoutResolution.effectiveLayout);
-
-  // Every external resource in the Home reach and sort (Home has no tag filter)
-  if (resolvedContent === CONTENT.RESOURCES) {
-    return <HomeResourceTimelineFeed layout={layoutResolution.effectiveLayout}>{children}</HomeResourceTimelineFeed>;
-  }
 
   return (
     <TimelineFeedWithStream
@@ -152,7 +138,9 @@ function HomeTimelineFeed({
       variant={TIMELINE_FEED_VARIANT.HOME}
       tagsLayout={tagsLayout}
       layoutResolution={layoutResolution}
-      persistentHeader={persistentHeader}
+      persistentHeader={isResources ? undefined : persistentHeader}
+      // Every external resource in the Home reach and sort (Home has no tag filter)
+      list={isResources ? <HomeResourceTimelineFeed layout={layoutResolution.effectiveLayout} /> : undefined}
     >
       {children}
     </TimelineFeedWithStream>
@@ -379,18 +367,12 @@ function SearchTimelineFeed({ children }: { children?: TimelineFeedProps['childr
   );
 }
 
-function HomeResourceTimelineFeed({
-  layout,
-  children,
-}: {
-  layout: LayoutType;
-  children?: TimelineFeedProps['children'];
-}) {
+function HomeResourceTimelineFeed({ layout }: { layout: LayoutType }) {
   // Every external resource in the Home reach and sort, with the filter panel's filters (in the URL)
   const feed = useHomeResourceFeed();
   return (
-    <ResourceFeedStack header={children}>
+    <Suspense fallback={<ResourceFeedFallback />}>
       <SearchResourceResults layout={layout} feed={feed} />
-    </ResourceFeedStack>
+    </Suspense>
   );
 }

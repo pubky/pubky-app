@@ -541,7 +541,7 @@ link loads `EmbedOnPress` (the link's own card and its Play, also without Pinake
 looks (`ResourcePostLooks`) load for a post of one of them only. A feed of external resources (`SearchResourceResults`:
 Home's, Search's External resources tab, a search of filters alone under Visual) loads when it is first picked, the
 timeline's loading rows holding its place; what a feed puts above its list (the composer) is mounted once, outside the
-split (`TimelineFeed`'s `ResourceFeedStack`), so what is typed there stays when the list arrives. Search's External
+split (in the feed's own frame, `TimelineFeedWithStream`), so what is typed there stays when the list arrives. Search's External
 resources section on the All tab (`SearchResources`) loads with the first search that renders it, with nothing in its
 place meanwhile (it shows only with rows to list); that is also without Pinakes, where a tag search lists the stream's
 resources. A search of a link or an identifier alone loads the list under every Content, never the section. The filter
@@ -836,7 +836,9 @@ or Spotify first, the card's own link before its Also on, never a match by metad
 **External resources in feeds and search.** External resources is a Content filter of Home (`CONTENT.RESOURCES`,
 `useHomeResourceFeed`: every resource in the Home reach and sort) and a tab of `/search` (`SearchResourceResults`; the
 All tab previews it, `SearchResources`), both listed by `ResourceTimelineFeed` from `useResourceSearch` →
-`ResourceController.fetchSearchPage`. A link or an identifier no post search takes (`useSearchCriteria`'s `resource`
+`ResourceController.fetchSearchPage`. Home lists them inside the feed's own frame, in place of its posts
+(`TimelineFeedWithStream`'s `list`): the composer above keeps its place, so a draft survives a switch between a post
+type and External resources, and no post stream is read, polled or refreshed meanwhile. A link or an identifier no post search takes (`useSearchCriteria`'s `resource`
 mode) searches external resources only, so `/search` shows the tab's list for it under every Content (`Search`): the
 link's card with what is related to it, and the list's own empty, failed and not-available states, where the preview,
 which hides with nothing to list, would leave the page blank. Pinakes ranks and filters (`PinakesService.search`,
