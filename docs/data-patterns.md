@@ -1116,13 +1116,18 @@ pressed while the video is in its window, also when the browser's own control pu
 for the window (`requestPictureInPicture`) and a second press brings the video back; the window's own close and the
 video's own pause leave it as the browser does, and `disablePictureInPicture` is never set, so the browser's own
 button (Safari's controls, iOS) keeps working. A video in its window is not paused when its post scrolls off screen
-(`usePauseMediaOutsideViewport`); it still stops when other media starts, and its window closes when its element
-leaves the page (the lightbox closed). There is no Document Picture-in-Picture: the app opens no window of its own.
+(`usePauseMediaOutsideViewport`) or its place asks for a pause (`Video`'s `pauseVideo`: the lightbox opened over a
+grid video, another slide shown, a thumbnail off screen). That pause is only put off: a video that leaves its window
+while the reason still holds (the browser's "Back to tab" brings it back playing) is paused then, on its
+`leavepictureinpicture`; one that leaves it on screen, with nothing asking for a pause, plays on. In its window it
+still stops when other media starts, and its window closes when its element leaves the page (the lightbox closed).
+There is no Document Picture-in-Picture: the app opens no window of its own.
 
 External resources: a post's video in the app's player (`XPostVideo`: an X post's MP4, another network's video
 file) offers the same control over its frame, which allows `picture-in-picture`; the press in the page reaches the
 video in the same-origin frame, since a user's activation passes to same-origin frames. In that window it plays on
-when its card is off screen (its box's own watch pauses it otherwise). Its session is written to the
+when its card is off screen (its box's own watch pauses it otherwise), and pauses when it leaves the window with its
+card still off screen. Its session is written to the
 page's and the frame's `navigator.mediaSession` alike, as the browser shows the session of the top-most frame that
 holds a player. It shows the post's text (up to 120 characters, else "Video"), its author, the network, and the
 video's still and the author's picture through `/api/image` (`getPostVideoSession`); for a video the card's pill
