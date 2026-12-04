@@ -442,7 +442,8 @@ export function parseResourceIdentifier(raw: string, namespaces: readonly TResou
     }
   }
   const prefix = /^([a-z]+):(.+)$/i.exec(value);
-  if (!named && prefix && prefix[1].toLowerCase() in IDENTIFIERS) {
+  // Its own keys only: `constructor:…` names no identifier
+  if (!named && prefix && Object.hasOwn(IDENTIFIERS, prefix[1].toLowerCase())) {
     named = prefix[1].toLowerCase() as TResourceIdentifier;
     value = prefix[2].trim();
   }

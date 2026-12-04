@@ -3622,7 +3622,9 @@
     "tags": "Tags",
     "anyTag": "Qualquer tag",
     "allTags": "Todas as tags",
-    "rows": "Linhas"
+    "rows": "Linhas",
+    "allKinds": "Todos os tipos",
+    "moreKinds": "Mais tipos"
   },
   "SearchResourceKindFilters": {
     "upcoming": "Próximos",

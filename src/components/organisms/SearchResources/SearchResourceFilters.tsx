@@ -134,7 +134,7 @@ function TypeSection({
   const ui = useTranslations('SearchResourceFilters');
   const typeWords = useTranslations('ResourceTypeWords');
   const headerId = React.useId();
-  const icon = KIND_ICONS[kind] ?? Shapes;
+  const icon = Object.hasOwn(KIND_ICONS, kind) ? KIND_ICONS[kind] : Shapes;
   const isFull = picked.length >= RESOURCE_SEARCH_MAX_TYPES;
   return (
     <FilterRoot data-testid="filter-resource-type">
@@ -219,13 +219,16 @@ function ResourceFilterSections({ feed }: { feed?: TResourceFeedSearch }) {
     filters.kind && !kinds.some((kind) => kind.id === filters.kind) ? [...kinds, { id: filters.kind }] : kinds;
 
   const kindItems: FilterListItem[] = [
-    { key: EVERY_KIND, label: 'All kinds', icon: LayoutGrid },
-    ...shownKinds.map((kind) => ({
-      key: kind.id,
-      label: RESOURCE_KINDS.find(({ id }) => id === kind.id)?.label ?? 'More kinds',
-      icon: KIND_ICONS[kind.id] ?? Shapes,
-      ...('count' in kind ? { count: kind.count } : {}),
-    })),
+    { key: EVERY_KIND, label: ui('allKinds'), icon: LayoutGrid },
+    ...shownKinds.map((kind) => {
+      const labelKey = RESOURCE_KINDS.find(({ id }) => id === kind.id)?.labelKey;
+      return {
+        key: kind.id,
+        label: labelKey ? kindText(labelKey) : ui('moreKinds'),
+        icon: Object.hasOwn(KIND_ICONS, kind.id) ? KIND_ICONS[kind.id] : Shapes,
+        ...('count' in kind ? { count: kind.count } : {}),
+      };
+    }),
   ];
 
   return (
