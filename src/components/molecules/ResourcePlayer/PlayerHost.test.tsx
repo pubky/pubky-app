@@ -850,6 +850,40 @@ describe('PlayerHost', () => {
       expect(facade()).toHaveAttribute('data-provider', 'tidal');
     });
 
+    it('keeps it playing over its card when its kind’s services are ranked anew: no other service loads by itself', () => {
+      // A song on Spotify (its own link) and on TIDAL.
+      const card = { ...SONG, also_on: [{ id: 't', uri: 'https://tidal.com/track/490851477', site: 'TIDAL' }] };
+      render(
+        <PlayerHost>
+          <Song card={card} testId="feed" />
+          <Song card={OTHER_SONG} testId="other" />
+        </PlayerHost>,
+      );
+      const [frame] = load('feed');
+      expect(frame).toHaveAttribute('src', expect.stringContaining('open.spotify.com'));
+      press(frame);
+      const box = frame.closest<HTMLElement>('[data-testid="hosted-player"]')!;
+
+      // TIDAL first, then Card (no player) first: what plays stays over its card, the one frame on the page.
+      for (const playerOrder of [
+        ['tidal', 'spotify'],
+        ['card', 'tidal', 'spotify'],
+        ['tidal', 'spotify'],
+      ]) {
+        setMedia({ playerOrder });
+        expect(frames()).toEqual([frame]);
+        expect(dock()).toBeNull();
+        expect(slotOf('feed')).toHaveAttribute('aria-owns', box.id);
+        expect(box).toHaveAttribute('data-keep-playing');
+      }
+
+      // Another song's player is pressed: this one is let go, and the service now first is drawn, not loaded.
+      const other = load('other').find((element) => element !== frame)!;
+      press(other);
+      expect(frames()).toEqual([other]);
+      expect(within(screen.getByTestId('feed')).getByTestId('player-facade')).toHaveAttribute('data-provider', 'tidal');
+    });
+
     it('shows the card of a link whose own service is removed while it plays, its frame unloaded', () => {
       const card = { ...SONG, also_on: [{ id: 't', uri: 'https://tidal.com/track/490851477', site: 'TIDAL' }] };
       render(

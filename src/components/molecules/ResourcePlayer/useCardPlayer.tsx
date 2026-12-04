@@ -124,6 +124,9 @@ export function useCardPlayer(
   // The resource whose player the viewer loaded (a press on its drawing, a pick in the switch): its
   // embed shows instead of the drawing.
   const [optedIn, setOptedIn] = useState<string | null>(null);
+  // The service that press loaded: a player that is not the page's (a preview's, shown paused; a post,
+  // map or document frame) is told from its removal from Players by it, and the press from another service's.
+  const [loaded, setLoaded] = useState<PlayerProviderName | null>(null);
   // Set by a press on the drawing: the player that press loads takes the focus, once (`takeFocus`).
   const pressed = useRef(false);
   const takeFocus = () => {
@@ -154,9 +157,12 @@ export function useCardPlayer(
   // A service the viewer removed never plays: removed from the card's Players (`players`, the list its
   // services are read by) while it plays here, its player is let go and the card shows what comes next as
   // its drawing, so nothing loads in its place before a press. Once the card is gone, the app's player
-  // host lets it go (`useCloseRemovedPlayer`).
+  // host lets it go (`useCloseRemovedPlayer`). A player loaded here that is not the page's (`loaded`) is
+  // unloaded the same way. Put back, the service does not load again by itself.
   const playing = usePagePlayer();
-  const isRemoved = playing?.owner === owner && players.hiddenPlayers.includes(playing.provider);
+  const isRemoved =
+    (playing?.owner === owner && players.hiddenPlayers.includes(playing.provider)) ||
+    (optedIn !== null && loaded !== null && players.hiddenPlayers.includes(loaded));
   if (isRemoved && optedIn !== null) setOptedIn(null);
   // A player plays only once the viewer loaded it (`optedIn`): a claim without that (another resource
   // in this place) is let go.
@@ -181,13 +187,20 @@ export function useCardPlayer(
   const builtIn = playsInCard(card);
   const cardFirst = !linked || isCardFirstFor(category, targets[0].provider, players.playerOrder, builtIn);
   const choice = (picked?.uri === card.uri ? picked.choice : null) ?? (cardFirst ? CARD_PLAYER : null);
-  const selected = choice === CARD_PLAYER ? null : (targets.find((target) => target.provider === choice) ?? targets[0]);
+  const first = choice === CARD_PLAYER ? null : (targets.find((target) => target.provider === choice) ?? targets[0]);
+  // Players ranked anew under a loaded player (another tab, a sync after sign-in, a reset) load nothing by
+  // themselves: what plays here keeps its place while its service is kept, and a player only shown (a
+  // preview's, paused) gives way to the drawing of what is first now. The press stands for the service it
+  // loaded (`loaded`): with another in its place, or the card, it is forgotten, so ranking back loads nothing.
+  const selected = optedIn === card.uri && player.current?.provider === loaded ? player.current : first;
+  if (optedIn !== null && (selected ?? postFrame)?.provider !== loaded) setOptedIn(null);
   // Loads the service's player in the drawing's place: it starts as the page's player; a post, map or
   // document frame is shown, not played; a preview shows it paused.
   const open = (target: PlayerTarget) => {
     // A press on the drawing moves the focus into the player that replaces it (`takeFocus`).
     pressed.current = true;
     setOptedIn(card.uri);
+    setLoaded(target.provider);
     if (!preview && !target.frame) player.play(target);
   };
   const choose = (next: EmbedChoice) => {
@@ -230,7 +243,10 @@ export function useCardPlayer(
           link={postFrame.link}
           siteName={postFrame.name}
           isOpen={optedIn === card.uri}
-          onOpenChange={(isOpen) => setOptedIn(isOpen ? card.uri : null)}
+          onOpenChange={(isOpen) => {
+            setOptedIn(isOpen ? card.uri : null);
+            setLoaded(postFrame.provider);
+          }}
           maxWidth={postFrame.layout.kind === 'audio' ? postFrame.layout.maxWidth : undefined}
         >
           <EmbedPlayer
