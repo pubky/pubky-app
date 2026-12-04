@@ -33,12 +33,23 @@ interface ResourceModerationScopeProps {
   spellings?: readonly string[];
   /** As the footer's: the tags are read once the card is first on screen (one shared read). */
   isOnScreen?: boolean;
+  /** As the resource page's footer: the spellings read on a Nexus without `by_ids` too. */
+  spellingsByUri?: boolean;
+  /** The resource's own link (`getResourceOwnLink`), where a reveal is kept too. */
+  own?: string | null;
   children: ReactNode;
 }
 
 /** `ResourceModerationProvider` with the link's own moderation (`useResourceLinkModeration`). */
-export function ResourceModerationScope({ uri, spellings, isOnScreen = true, children }: ResourceModerationScopeProps) {
-  const moderation = useResourceLinkModeration(uri, { spellings, isOnScreen });
+export function ResourceModerationScope({
+  uri,
+  spellings,
+  isOnScreen = true,
+  spellingsByUri,
+  own,
+  children,
+}: ResourceModerationScopeProps) {
+  const moderation = useResourceLinkModeration(uri, { spellings, isOnScreen, spellingsByUri, own });
   return <ResourceModerationProvider value={moderation}>{children}</ResourceModerationProvider>;
 }
 
