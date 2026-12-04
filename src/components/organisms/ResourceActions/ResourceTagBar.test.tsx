@@ -951,6 +951,82 @@ describe('ResourceTagBar', () => {
       expect(suggestedChips().map((chip) => chip.textContent)).toEqual(['science-fiction+', 'writer+']);
     });
 
+    describe('the focus after a suggestion’s press, which removes the pressed chip', () => {
+      const own = (label: string): NexusTag => ({
+        label,
+        taggers: ['viewer'],
+        taggers_count: 1,
+        relationship: true,
+        tag_uri: null,
+      });
+      const suggestion = (label: string) =>
+        screen.getByRole('button', { name: `${label}, suggested tag, add it here` });
+      /** Presses a suggestion as the keyboard does (the chip holds the focus), then applies the write. */
+      const press = (label: string, rerender: () => void) => {
+        suggestion(label).focus();
+        fireEvent.click(suggestion(label));
+        mocks.tags = [...mocks.tags, own(label)];
+        rerender();
+      };
+
+      it.each([false, true])('moves to the suggestion that took its place (expanded: %s)', async (isExpanded) => {
+        mocks.tags = [];
+        const { rerender } = render(<TagBar isExpanded={isExpanded} suggestedLabels={LABELS} />);
+        if (isExpanded) await screen.findByRole('group', { name: 'Suggested tags' });
+
+        press('science-fiction', () => rerender(<TagBar isExpanded={isExpanded} suggestedLabels={LABELS} />));
+
+        expect(suggestion('humourist')).toHaveFocus();
+      });
+
+      it('moves to the suggestion before it after the last one', () => {
+        mocks.tags = [];
+        const { rerender } = render(<TagBar suggestedLabels={LABELS} />);
+
+        press('writer', () => rerender(<TagBar suggestedLabels={LABELS} />));
+
+        expect(suggestion('humourist')).toHaveFocus();
+      });
+
+      it('moves to the added tag’s own chip once no suggestion is left', () => {
+        mocks.tags = [];
+        const { rerender } = render(<TagBar suggestedLabels={['humourist']} />);
+
+        press('humourist', () => rerender(<TagBar suggestedLabels={['humourist']} />));
+
+        expect(suggestedChips()).toHaveLength(0);
+        expect(screen.getByText('humourist').closest('button')).toHaveFocus();
+      });
+
+      it('moves to the tag input once expanded with no suggestion left, where the tag’s row is no chip', async () => {
+        mocks.tags = [];
+        const { rerender } = render(<TagBar isExpanded suggestedLabels={['humourist']} />);
+        await screen.findByRole('group', { name: 'Suggested tags' });
+
+        press('humourist', () => rerender(<TagBar isExpanded suggestedLabels={['humourist']} />));
+
+        expect(document.body).not.toHaveFocus();
+        expect(screen.getByTestId('resource-tag-bar').contains(document.activeElement)).toBe(true);
+      });
+
+      it('leaves the focus alone when the chip did not hold it, and while the suggestion stays', () => {
+        mocks.tags = [];
+        const { rerender } = render(<TagBar suggestedLabels={LABELS} />);
+
+        // A pointer press that focused nothing
+        fireEvent.click(suggestion('science-fiction'));
+        mocks.tags = [own('science-fiction')];
+        rerender(<TagBar suggestedLabels={LABELS} />);
+        expect(document.body).toHaveFocus();
+
+        // The write has not shown yet: the pressed chip is still there, with the focus
+        suggestion('humourist').focus();
+        fireEvent.click(suggestion('humourist'));
+        rerender(<TagBar suggestedLabels={LABELS} />);
+        expect(suggestion('humourist')).toHaveFocus();
+      });
+    });
+
     describe('a second press right after a suggestion’s', () => {
       let now: MockInstance<typeof Date.now>;
       beforeEach(() => {

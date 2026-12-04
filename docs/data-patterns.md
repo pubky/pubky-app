@@ -879,7 +879,8 @@ an identifier, or `?by=`/`?in=` with a text or tags has no source there, and the
 `?by=`/`?in=` URL alone is no search there, and `/search` shows its empty state, as without them (`Search`,
 `SearchFeedFilters`). A card's tag bar
 offers its catalogue's `labels` as suggested tags (`getSuggestedTags`, `PostTag`'s `suggested` variant, the `Tag`
-atom's "+"): a press adds the viewer's tag.
+atom's "+"): a press adds the viewer's tag. The pressed chip goes with it, so a focus it held moves to the suggestion
+that took its place, else the one before it, else the added tag's chip.
 
 ## Quick Checklist
 

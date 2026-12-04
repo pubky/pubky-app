@@ -1,6 +1,6 @@
 'use client';
 
-import { type MouseEvent, useRef } from 'react';
+import { type MouseEvent, useEffect, useRef } from 'react';
 import { TagKind } from '@/application/tag/tag.types';
 import { Container } from '@/atoms/Container/Container';
 import { POST_TAGS_MAX_LENGTH, POST_TAGS_MAX_TOTAL_CHARS } from '@/config/tags';
@@ -171,6 +171,27 @@ export function ResourceTagBar({
           suggestedLabels,
           barTags.map((tag) => tag.label),
         );
+  // A pressed suggestion becomes the viewer's chip and its own chip goes: one pressed while it held the
+  // focus (the keyboard's press) would leave the focus on nothing. It moves to the suggestion that took
+  // its place, else the one before it, else the added tag's chip, else the bar's first control.
+  const barRef = useRef<HTMLDivElement>(null);
+  const pressedSuggestion = useRef<{ label: string; index: number } | null>(null);
+  useEffect(() => {
+    const pressed = pressedSuggestion.current;
+    const bar = barRef.current;
+    // Still offered: the write has not shown yet, or failed
+    if (!pressed || !bar || suggestions.includes(pressed.label)) return;
+    pressedSuggestion.current = null;
+    // Only a focus that went with the chip: one the viewer moved meanwhile stays where it is
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    const chips = [...bar.querySelectorAll<HTMLElement>('[data-tag-label]')];
+    const offered = chips.filter(isSuggestionChip);
+    const next =
+      offered[Math.min(pressed.index, offered.length - 1)] ??
+      chips.find((chip) => chip.dataset.tagLabel === pressed.label) ??
+      bar.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)');
+    next?.focus();
+  });
   const viewerTags = tags.filter((tag) => tag.relationship);
   // The same chips for the post's tag list, in Nexus' shape. `relationship` is the link's own there: the
   // list's input refuses a typed label only when the viewer holds it here (the chip shows `isViewers`).
@@ -202,9 +223,14 @@ export function ResourceTagBar({
       color={generateRandomColor(suggestion)}
       aria-label={`${suggestion}, suggested tag, add it here`}
       data-testid="resource-suggested-tag"
-      onClick={() =>
+      onClick={({ currentTarget }) =>
         requireAuth(() => {
           suggestionPressedAt.current = Date.now();
+          const offered = [...(barRef.current?.querySelectorAll('[data-tag-label]') ?? [])].filter(isSuggestionChip);
+          pressedSuggestion.current =
+            document.activeElement === currentTarget
+              ? { label: suggestion, index: offered.indexOf(currentTarget) }
+              : null;
           void addTag(suggestion);
         })
       }
@@ -221,6 +247,7 @@ export function ResourceTagBar({
     // too, which the input must not take for this link's. The input stays until the Tags button collapses.
     return (
       <Container
+        ref={barRef}
         id={id}
         role="group"
         aria-label={label}
@@ -272,6 +299,7 @@ export function ResourceTagBar({
   // The post footer's tag list (`ClickableTagsList`) with the post's budget: the chips, then "+" and its input.
   return (
     <Container
+      ref={barRef}
       overrideDefaults
       id={id}
       role="group"
@@ -307,6 +335,9 @@ export function ResourceTagBar({
     </Container>
   );
 }
+
+/** Whether a chip of the bar (`PostTag`) is a suggested tag's. */
+const isSuggestionChip = (chip: Element) => chip instanceof HTMLElement && chip.dataset.variant === 'suggested';
 
 /**
  * A chip's name when its label is on other services: how many here and across them (an own chip),
