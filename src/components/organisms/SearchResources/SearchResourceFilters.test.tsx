@@ -258,6 +258,41 @@ describe('SearchResourceFilters', () => {
       expect(mocks.setFilters).toHaveBeenLastCalledWith({ types: [] });
     });
 
+    it('keeps a custom feed’s saved sub-kinds offered when the search finds none of them, or its types failed', () => {
+      const feed = { tags: ['music'], reach: 'all', sort: 'recent', subKinds: ['MusicAlbum'] };
+      const songs = [facet('MusicRecording', ['CreativeWork'], 70)];
+      mocks.query.mockReturnValue(queryResult('kind=music&type=MusicAlbum', { typeFacets: songs }));
+      const { unmount } = render(<SearchResourceFilters feed={feed} />);
+      expect(rows()).toEqual(['All types', 'Songs, 70 links', 'Albums, 0 links *']);
+      unmount();
+
+      // The kinds failed: the saved sub-kind is still the Type that filters the list
+      mocks.query.mockReturnValue(queryResult('kind=music&type=MusicAlbum', { typeFacets: null }));
+      const { unmount: unmountFailed } = render(<SearchResourceFilters feed={feed} />);
+      expect(rows()).toEqual(['All types', 'Albums, 0 links *']);
+      unmountFailed();
+
+      // Unticked, it can be picked again
+      mocks.query.mockReturnValue(queryResult('kind=music', { typeFacets: songs }));
+      const { unmount: unmountCleared } = render(<SearchResourceFilters feed={feed} />);
+      expect(rows()).toEqual(['All types *', 'Songs, 70 links', 'Albums, 0 links']);
+      fireEvent.click(screen.getByTestId('resource-type-MusicAlbum'));
+      expect(mocks.setFilters).toHaveBeenLastCalledWith({ types: ['MusicAlbum'] });
+      unmountCleared();
+
+      // Not under another kind
+      mocks.query.mockReturnValue(queryResult('kind=event', { typeFacets: null }));
+      render(<SearchResourceFilters feed={feed} />);
+      expect(screen.queryByTestId('filter-resource-type')).not.toBeInTheDocument();
+    });
+
+    it('shows the types picked on a custom feed of sub-kinds under any kind, though the search finds none', () => {
+      const feed = { tags: ['music'], reach: 'all', sort: 'recent', subKinds: ['MusicAlbum'] };
+      mocks.query.mockReturnValue(queryResult('kind=event&type=MusicEvent', { typeFacets: null }));
+      render(<SearchResourceFilters feed={feed} />);
+      expect(rows()).toEqual(['All types', 'Concerts, 0 links *']);
+    });
+
     it('offers only the types the search finds on Search and Home', () => {
       mocks.query.mockReturnValue(
         queryResult('kind=music&type=MusicAlbum', { typeFacets: [facet('MusicRecording', ['CreativeWork'], 70)] }),

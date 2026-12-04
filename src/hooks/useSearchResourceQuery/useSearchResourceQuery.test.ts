@@ -302,6 +302,22 @@ describe('useSearchResourceQuery', () => {
     expect(retry).toHaveBeenCalled();
   });
 
+  it('searches a custom feed of More kinds with the types it saved to leave out', () => {
+    withFilters('kind=more');
+    const feed = { tags: [], reach: REACH.ALL, sort: 'recent', excludeTypes: ['Article', 'Event'] };
+    expect(run({ feed }).query).toMatchObject({ input: { kind: 'all' }, excludeTypes: ['Article', 'Event'] });
+    // A feed of sub-kinds switched to More kinds with a type the index lacks: More kinds whole
+    mocks.kinds.mockReturnValue(kindsRead({ typeFacets: FACETS }));
+    withFilters('kind=more&type=Dataset');
+    expect(
+      run({ feed: { tags: [], reach: REACH.ALL, sort: 'recent', subKinds: ['MusicAlbum'] } }).query?.excludeTypes,
+    ).toEqual(getResourceKindsTypes());
+    // Another kind picked on its panel: that kind's types
+    withFilters('kind=event');
+    expect(run({ feed }).query).toMatchObject({ types: ['Event'] });
+    expect(run({ feed }).query).not.toHaveProperty('excludeTypes');
+  });
+
   it('reads the kinds once per search, whatever the order, the rows or the kind picked', () => {
     mocks.kinds.mockReturnValue(kindsRead({ typeFacets: FACETS }));
     const current = run({ withKinds: true });
@@ -404,7 +420,7 @@ describe('useSearchResourceQuery', () => {
     });
 
     it("sends a filter only with a kind that has its section, an identifier only in the kind's namespaces", () => {
-      // Picked in any order, searched sorted
+      // Picked in any order, searched sorted (as a saved feed keeps them)
       withFilters('kind=music&service=www.deezer.com,open.spotify.com&id=isrc:USQX91300108&remote=yes&near=47.37,8.54');
       const music = run().query;
       expect(music).toMatchObject({
@@ -572,6 +588,43 @@ describe('useSearchResourceQuery with a feed', () => {
     expect(current.query).toMatchObject({ reach, viewer: 'viewer', sort: 'recent' });
   });
 
+  it('sends a custom feed’s types of several kinds while no Kind is picked, and drops them once one is', () => {
+    const feed = { tags: [], reach: REACH.ALL, sort: 'recent', types: ['Event', 'MusicAlbum'] };
+    expect(run({ feed }).query).toMatchObject({ input: { kind: 'all' }, types: ['Event', 'MusicAlbum'] });
+    // No read of the index's types for them
+    expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: true });
+
+    withFilters('kind=place');
+    expect(run({ feed }).query?.types).toEqual(['Place']);
+  });
+
+  it('searches a custom feed’s saved sub-kinds as saved, without waiting for the index’s types', () => {
+    const feed = { tags: [], reach: REACH.ALL, sort: 'recent', subKinds: ['MusicAlbum'] };
+    withFilters('kind=music&type=MusicAlbum');
+    // The index's types are still read (or failed): the feed lists what it saved all the same
+    mocks.kinds.mockReturnValue(kindsRead({ loading: true }));
+    expect(run({ feed })).toMatchObject({ isPending: false, query: { types: ['MusicAlbum'] } });
+    mocks.kinds.mockReturnValue(kindsRead({ typeFacets: null, loading: false }));
+    expect(run({ feed })).toMatchObject({ kindsFailed: false, query: { types: ['MusicAlbum'] } });
+    // FACETS has no MusicAlbum: still the Albums, never the whole of Music
+    mocks.kinds.mockReturnValue(kindsRead({ typeFacets: FACETS }));
+    expect(run({ feed }).query?.types).toEqual(['MusicAlbum']);
+    expect(mocks.kinds).toHaveBeenLastCalledWith(null, { limit: 1, facets: true });
+  });
+
+  it('never widens a custom feed’s picked sub-kinds the index has none of to the whole kind', () => {
+    mocks.kinds.mockReturnValue(kindsRead({ typeFacets: FACETS }));
+    withFilters('kind=music&type=MusicAlbum');
+    // Picked on the panel of a feed of Playlists: the index's types decide, and none of them is listed
+    const current = run({ feed: { tags: [], reach: REACH.ALL, sort: 'recent', subKinds: ['MusicPlaylist'] } });
+    expect(current).toMatchObject({ query: null, isPending: false, kindsFailed: false });
+    // Home's External resources and Search still fall back to the kind
+    const music = ['MusicRecording', 'MusicPlaylist', 'MusicGroup'];
+    expect(run({ feed: { tags: [], reach: REACH.ALL, sort: 'recent' } }).query?.types).toEqual(music);
+    mocks.criteria.mockReturnValue({ mode: 'tags', tags: ['music'] });
+    expect(run().query?.types).toEqual(music);
+  });
+
   it('searches a feed from everyone signed out', () => {
     useAuthStore.setState({ currentUserPubky: null });
     const current = run({ feed: { tags: [], reach: REACH.FOLLOWING, sort: 'timeline' } });
@@ -620,6 +673,19 @@ describe('useSearchResourceQuery without Pinakes', () => {
     expect(tags.query?.input).not.toHaveProperty('match');
     expect(tags.query && isNexusRepresentable(tags.query)).toBe(true);
     expect(tags).toMatchObject({ narrowTags: [], isPending: false, kindsFailed: false });
+  });
+
+  it('has no source for a custom feed’s own types and filters, and lists one of tags alone from the stream', () => {
+    // What the feed saved is what it lists: dropping it would list every resource in its place
+    const saved = run({
+      withKinds: true,
+      feed: { tags: ['concert'], reach: REACH.ALL, sort: 'recent', subKinds: ['MusicEvent'], needsIndex: true },
+    });
+    expect(saved).toMatchObject({ query: null, isPending: false, kindsFailed: true, kindsUnavailable: true });
+
+    const tagsOnly = run({ withKinds: true, feed: { tags: ['concert'], reach: REACH.ALL, sort: 'recent' } });
+    expect(tagsOnly).toMatchObject({ kindsFailed: false, query: { input: { kind: 'tags', tags: ['concert'] } } });
+    expect(tagsOnly.query && isNexusRepresentable(tagsOnly.query)).toBe(true);
   });
 
   it('keeps what the stream cannot answer as asked, so the read says it is not available', () => {

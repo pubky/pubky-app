@@ -64,6 +64,14 @@ vi.mock('@/hooks/usePostDetails/usePostDetails', () => ({
   usePostDetails: mockUsePostDetails,
 }));
 
+// A custom resources feed waits for its saved filters to be in the URL (`useSeedCustomResourceFeed`)
+const mockSeedCustomResourceFeed = vi.hoisted(() => vi.fn());
+const customResourceFeed = vi.hoisted(() => ({ isReady: true }));
+vi.mock('@/hooks/useCustomResourceFeed/useCustomResourceFeed', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useCustomResourceFeed/useCustomResourceFeed')>()),
+  useSeedCustomResourceFeed: mockSeedCustomResourceFeed,
+  useCustomResourceFeed: () => ({ feed: null, isReady: customResourceFeed.isReady }),
+}));
 // Whether the configured Pinakes serves My network (`wot_2`)
 const reachSet = vi.hoisted(() => ({ served: false }));
 vi.mock('@/config/pinakes', async (importOriginal) => ({
@@ -542,6 +550,72 @@ describe('TimelineFeed', () => {
       expect(mockUseStreamPagination).toHaveBeenCalledWith({ streamId: PostStreamTypes.TIMELINE_ALL_LINK });
     });
 
+    it('runs a custom feed of external resources as Search’s list with the panel’s filters, once its saved ones are in the URL', () => {
+      const feed = {
+        id: 'resource-feed',
+        name: 'Music',
+        tags: ['music', 'video'],
+        domain_tags: [],
+        reach: 'following',
+        sort: 'popularity',
+        content: null,
+        target: 'resources',
+        resource_types: ['MusicRecording'],
+        resource_filters: { host: 'open.spotify.com' },
+        layout: 'cards',
+        created_at: 0,
+        updated_at: 0,
+      } as const;
+      mockUseCustomFeed.mockReturnValue({
+        ...feed,
+        tags: [...feed.tags],
+        domain_tags: [],
+        resource_types: ['MusicRecording'],
+      });
+      mockUseCustomStreamId.mockReturnValue(undefined);
+      mockUseFeedLayoutResolution.mockReturnValue({
+        requestedLayout: 'cards',
+        effectiveLayout: 'cards',
+        isCardsActive: true,
+        isVisualRequested: false,
+        isVisualActive: false,
+        isPhoneViewport: false,
+      });
+      customResourceFeed.isReady = false;
+
+      const page = () => (
+        <TimelineFeed variant={TIMELINE_FEED_VARIANT.CUSTOM}>
+          <div data-testid="composer" />
+        </TimelineFeed>
+      );
+      const { rerender } = render(page());
+
+      // Nothing is searched until the saved filters are in the URL: the loading rows, under the composer
+      expect(mockSeedCustomResourceFeed).toHaveBeenCalledWith(expect.objectContaining({ id: 'resource-feed' }));
+      const composer = screen.getByTestId('composer');
+      expect(composer.compareDocumentPosition(screen.getByTestId('timeline-loading'))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      expect(screen.queryByTestId('search-resource-results')).not.toBeInTheDocument();
+
+      customResourceFeed.isReady = true;
+      rerender(page());
+      const list = screen.getByTestId('search-resource-results');
+      // The same composer, above the list and not in it
+      expect(screen.getByTestId('composer')).toBe(composer);
+      expect(composer.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(screen.queryByTestId('timeline-loading')).not.toBeInTheDocument();
+      expect(list).toHaveAttribute('data-layout', 'cards');
+      expect(JSON.parse(list.dataset.feed ?? 'null')).toEqual({
+        tags: ['music', 'video'],
+        reach: 'following',
+        sort: 'popularity',
+        subKinds: ['MusicRecording'],
+        needsIndex: true,
+      });
+      expect(mockUseStreamPagination).not.toHaveBeenCalled();
+    });
+
     it.each([
       [false, 'network'],
       // Tagged as over My network: the filter shows All
@@ -556,6 +630,35 @@ describe('TimelineFeed', () => {
       });
 
       render(<TimelineFeed variant={TIMELINE_FEED_VARIANT.HOME} />);
+
+      expect(JSON.parse(screen.getByTestId('search-resource-results').dataset.feed ?? 'null')).toMatchObject({
+        reach: expected,
+      });
+    });
+
+    it.each([
+      ['following', ['dev'], 'following'],
+      ['wot', [], 'wot'],
+      // Tagged as: the resource search has none
+      ['wot', ['dev'], 'all'],
+    ] as const)('searches a resources feed of reach %s with profile tags %j in %s', (reach, domainTags, expected) => {
+      customResourceFeed.isReady = true;
+      mockUseCustomFeed.mockReturnValue({
+        id: 'resource-feed',
+        name: 'Music',
+        tags: ['music'],
+        domain_tags: [...domainTags],
+        reach,
+        sort: 'recent',
+        content: null,
+        target: 'resources',
+        layout: 'columns',
+        created_at: 0,
+        updated_at: 0,
+      });
+      mockUseCustomStreamId.mockReturnValue(undefined);
+
+      render(<TimelineFeed variant={TIMELINE_FEED_VARIANT.CUSTOM} />);
 
       expect(JSON.parse(screen.getByTestId('search-resource-results').dataset.feed ?? 'null')).toMatchObject({
         reach: expected,

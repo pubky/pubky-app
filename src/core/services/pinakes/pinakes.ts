@@ -268,6 +268,11 @@ export class PinakesService {
     });
   }
 
+  /** The search page `search` read for `params`, without a request; `undefined` when none was read. */
+  static getCachedSearch(params: Record<string, string>): TPinakesSearchResponse | null | undefined {
+    return pinakesQueryClient.getQueryData<TPinakesSearchResponse | null>(searchKey(params));
+  }
+
   /**
    * What the people who tagged a resource also referenced (`GET /v1/search?related=<id>`), ranked
    * by how many of them did. A resource in a group stands for the group, whose members are never

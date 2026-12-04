@@ -41,6 +41,7 @@ import {
   FilterRoot,
 } from '@/atoms/Filter/Filter';
 import { isPinakesConfigured, RESOURCE_KINDS, RESOURCE_MORE_KINDS, RESOURCE_TRENDING_WINDOWS } from '@/config/pinakes';
+import { toKindAndTypes } from '@/hooks/useCustomResourceFeed/useCustomResourceFeed.utils';
 import { useResourceSearch } from '@/hooks/useResourceSearch/useResourceSearch';
 import { pickResourceKind, useResourceSearchFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import {
@@ -70,7 +71,7 @@ function withoutHosts(query: TResourceQuery): TResourceQuery {
 /** The Kind row that clears the kind. */
 const EVERY_KIND = 'all';
 
-const KIND_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+export const KIND_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   music: Music,
   video: Film,
   podcast: Podcast,
@@ -88,7 +89,7 @@ const KIND_ICONS: Record<string, React.ComponentType<{ className?: string }>> = 
   [RESOURCE_MORE_KINDS]: Shapes,
 };
 
-const SORT_ITEMS: Record<TResourceSearchSort, Omit<FilterListItem<TResourceSearchSort>, 'key'>> = {
+export const SORT_ITEMS: Record<TResourceSearchSort, Omit<FilterListItem<TResourceSearchSort>, 'key'>> = {
   relevance: { label: 'Relevance', icon: TextSearch },
   activity: { label: 'Popular', icon: Flame },
   trending: { label: 'Trending', icon: TrendingUp },
@@ -97,13 +98,13 @@ const SORT_ITEMS: Record<TResourceSearchSort, Omit<FilterListItem<TResourceSearc
   distance: { label: 'Nearest', icon: LocateFixed },
 };
 
-const WINDOW_LABELS: Record<TResourceTrendingWindow, string> = {
+export const WINDOW_LABELS: Record<TResourceTrendingWindow, string> = {
   '24h': 'Last 24 hours',
   '7d': 'Last 7 days',
   '30d': 'Last 30 days',
 };
 
-const ROWS_ITEMS: FilterListItem<'group' | 'links'>[] = [
+export const ROWS_ITEMS: FilterListItem<'group' | 'links'>[] = [
   { key: 'group', label: 'One per thing', icon: Layers },
   { key: 'links', label: 'Every link', icon: List },
 ];
@@ -200,7 +201,17 @@ function ResourceFilterSections({ feed }: { feed?: TResourceFeedSearch }) {
   // Any or all of the searched tags, where both apply: related tags picked to narrow the search make
   // every tag match, and all of them works with up to 3 tags; otherwise the one that applies is used
   const showMatch = canMatchAll && narrowTags.length === 0;
-  const subKinds = filters.kind && typeFacets ? getResourceSubKinds(filters.kind, typeFacets) : [];
+  const foundSubKinds = filters.kind && typeFacets ? getResourceSubKinds(filters.kind, typeFacets) : [];
+  // On a custom feed of sub-kinds, its saved ones (under their kind) and the picked types stay offered
+  // when this search finds none of them (or its types failed): they filter the list, so they are seen
+  const savedSubKinds = feed?.subKinds && toKindAndTypes(feed.subKinds)?.kind === filters.kind ? feed.subKinds : [];
+  const keptTypes = feed?.subKinds ? [...savedSubKinds, ...filters.types] : [];
+  const subKinds = [
+    ...foundSubKinds,
+    ...[...new Set(keptTypes)]
+      .filter((type) => !foundSubKinds.some((found) => found.type === type))
+      .map((type) => ({ type, count: 0 })),
+  ];
   const kinds = rollUpResourceKinds(typeFacets ?? []);
   // The picked kind stays offered when this search finds none of it
   const shownKinds =

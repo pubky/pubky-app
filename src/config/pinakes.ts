@@ -134,3 +134,29 @@ export const RESOURCE_SEARCH_FACETS_SHOWN = 12;
 
 /** The windows the Trending order offers (Pinakes takes `1h`–`90d`). */
 export const RESOURCE_TRENDING_WINDOWS = ['24h', '7d', '30d'] as const;
+
+/**
+ * The sub-kinds a custom feed can list instead of a whole kind (the feed dialog's Type), each a
+ * schema.org type Pinakes knows; a kind not listed is offered whole only.
+ */
+export const RESOURCE_FEED_SUB_KINDS: Readonly<Record<string, readonly string[]>> = {
+  music: ['MusicRecording', 'MusicAlbum', 'MusicGroup', 'MusicPlaylist'],
+  video: ['VideoObject', 'Movie', 'TVSeries', 'TVEpisode'],
+  podcast: ['PodcastSeries', 'PodcastEpisode'],
+  event: ['MusicEvent'],
+  place: [
+    'Restaurant',
+    'CafeOrCoffeeShop',
+    'BarOrPub',
+    'Bakery',
+    'Store',
+    'GroceryStore',
+    'Museum',
+    'Hotel',
+    'Park',
+    'City',
+  ],
+  paper: ['ScholarlyArticle', 'Report'],
+  article: ['NewsArticle', 'BlogPosting', 'DiscussionForumPosting'],
+  software: ['SoftwareSourceCode', 'MobileApplication', 'WebApplication', 'VideoGame'],
+};

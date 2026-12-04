@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RESOURCE_KINDS } from '@/config/pinakes';
 import type { Pubky } from '@/models/models.types';
 import {
   buildResourceSearchParams,
@@ -6,11 +7,16 @@ import {
   getRelatedResourceTags,
   getResourceCategoryLabel,
   getResourceEventRange,
+  getResourceFeedTypeOptions,
   getResourceKindOf,
   getResourceKindsTypes,
   getResourceSearchRowUri,
   getResourceServices,
+  getResourceServicesQuery,
   getResourceSubKinds,
+  getResourceTypesKind,
+  getResourceTypesLabel,
+  getResourceTypesQuery,
   hasCredentialLink,
   isNexusRepresentable,
   isResolvableLink,
@@ -18,7 +24,9 @@ import {
   parseResourceIdentifier,
   parseResourceIngredient,
   RESOURCE_SEARCH_MAX_EXCLUDED_TYPES,
+  RESOURCE_SEARCH_MAX_TYPES,
   rollUpResourceKinds,
+  toResourceFeedTypesValue,
   toResourceSearchReach,
   toResourceSearchSort,
   type TResourceQuery,
@@ -322,6 +330,43 @@ describe('the rest of the query', () => {
   });
 });
 
+describe('the types a custom resources feed lists', () => {
+  it('offers each kind of the search, then its sub-kinds, each value once and as the feed stores it', () => {
+    const options = getResourceFeedTypeOptions();
+    expect(options.slice(0, 5)).toEqual([
+      {
+        value: 'MusicGroup,MusicPlaylist,MusicRecording',
+        label: 'Music',
+        kind: 'Music',
+        kindId: 'music',
+        isSubKind: false,
+      },
+      { value: 'MusicRecording', label: 'Songs', kind: 'Music', kindId: 'music', isSubKind: true },
+      { value: 'MusicAlbum', label: 'Albums', kind: 'Music', kindId: 'music', isSubKind: true },
+      { value: 'MusicGroup', label: 'Artists', kind: 'Music', kindId: 'music', isSubKind: true },
+      { value: 'MusicPlaylist', label: 'Playlists', kind: 'Music', kindId: 'music', isSubKind: true },
+    ]);
+    expect(options.filter((option) => !option.isSubKind).map((option) => option.label)).toEqual(
+      RESOURCE_KINDS.map((kind) => kind.label),
+    );
+    expect(new Set(options.map((option) => option.value)).size).toBe(options.length);
+    for (const { value } of options) {
+      const types = value.split(',');
+      expect(types.length).toBeLessThanOrEqual(RESOURCE_SEARCH_MAX_TYPES);
+      expect(toResourceFeedTypesValue(types)).toBe(value);
+      for (const type of types) expect(isResourceTypeName(type), type).toBe(true);
+    }
+  });
+
+  it('reads the types of a feed as the kind they make up, else as each type', () => {
+    expect(getResourceTypesLabel(['MusicRecording', 'MusicGroup', 'MusicPlaylist'])).toBe('Music');
+    expect(getResourceTypesLabel(['Restaurant'])).toBe('Restaurants');
+    expect(getResourceTypesLabel(['MusicAlbum', 'MusicRecording'])).toBe('Albums, Songs');
+    expect(getResourceTypesLabel(['FoodEstablishment'])).toBe('Food establishment');
+    expect(toResourceFeedTypesValue(['Restaurant', 'BarOrPub', 'Restaurant'])).toBe('BarOrPub,Restaurant');
+  });
+});
+
 describe('buildResourceSearchParams with the search filters', () => {
   it('asks for picked types, at most 10', () => {
     expect(buildResourceSearchParams(query({ types: ['Restaurant', 'CafeOrCoffeeShop'] }), { limit: 5 }).type).toBe(
@@ -384,6 +429,28 @@ describe('resource kinds', () => {
     expect(getResourceKindOf(FACETS[5])?.id).toBe('place');
     expect(getResourceKindOf(FACETS[9])?.id).toBe('paper');
     expect(getResourceKindOf(FACETS[10])).toBeNull();
+  });
+
+  it('gives types the kind the index’s paths put every one of them in, a subtype’s path down to the type too', () => {
+    const index = [
+      facet('BusinessEvent', ['Event'], 4),
+      facet('Festival', ['Event'], 2),
+      // No link of `LocalBusiness` itself: its path is the bakery’s, down to it
+      facet('Bakery', ['Organization', 'Place', 'LocalBusiness', 'FoodEstablishment'], 3),
+      facet('Article', ['CreativeWork'], 9),
+      facet('WebPage', ['CreativeWork'], 5),
+    ];
+    expect(getResourceTypesKind(['BusinessEvent'], index)?.id).toBe('event');
+    expect(getResourceTypesKind(['BusinessEvent', 'Festival'], index)?.id).toBe('event');
+    expect(getResourceTypesKind(['LocalBusiness'], index)?.id).toBe('place');
+    // A supertype of a kind’s types is of no kind, whatever lies below it
+    expect(getResourceTypesKind(['CreativeWork'], index)).toBeNull();
+    // Of several kinds, of none, not in the index, or no type at all
+    expect(getResourceTypesKind(['BusinessEvent', 'LocalBusiness'], index)).toBeNull();
+    expect(getResourceTypesKind(['WebPage'], index)).toBeNull();
+    expect(getResourceTypesKind(['BusinessEvent', 'SaleEvent'], index)).toBeNull();
+    expect(getResourceTypesKind(['BusinessEvent'], [])).toBeNull();
+    expect(getResourceTypesKind([], index)).toBeNull();
   });
 
   it('counts the links a search of each kind finds, in order, with More kinds last', () => {
@@ -688,6 +755,28 @@ describe('getResourceServices', () => {
     expect(getResourceServices([{ host: 'netflix.com', site: '', count: 3 }], ['www.netflix.com'])).toEqual([
       { name: 'netflix.com', hosts: ['netflix.com', 'www.netflix.com'], count: 3 },
     ]);
+  });
+});
+
+describe('getResourceServicesQuery', () => {
+  it('searches the links on the services, counted per host, for no viewer', () => {
+    const params = buildResourceSearchParams(getResourceServicesQuery(['open.spotify.com', 'www.deezer.com']), {
+      limit: 1,
+      facets: true,
+    });
+    expect(params).toMatchObject({ host: 'open.spotify.com,www.deezer.com', facet: 'type,tags,host' });
+    expect(params).not.toHaveProperty('viewer');
+    expect(params).not.toHaveProperty('reach');
+  });
+});
+
+describe('getResourceTypesQuery', () => {
+  it('searches the links of the types, counted per type, for no viewer', () => {
+    const params = buildResourceSearchParams(getResourceTypesQuery(['BusinessEvent', 'Festival']), {
+      limit: 1,
+      facets: true,
+    });
+    expect(params).toEqual({ type: 'BusinessEvent,Festival', sort: 'recent', facet: 'type,tags', limit: '1' });
   });
 });
 

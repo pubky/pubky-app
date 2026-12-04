@@ -1,6 +1,7 @@
 import {
   isPinakesReachSetServed,
   type RESOURCE_EVENT_WHEN,
+  RESOURCE_FEED_SUB_KINDS,
   RESOURCE_KINDS,
   RESOURCE_MORE_KINDS,
   RESOURCE_SEARCH_DEFAULT_RADIUS_KM,
@@ -11,6 +12,7 @@ import {
 } from '@/config/pinakes';
 import { getServiceName } from '@/libs/favicon/favicon';
 import type { Pubky } from '@/models/models.types';
+import { getResourceTypePluralWords } from '@/pipes/resource/resource.labels';
 import type {
   TPinakesCard,
   TPinakesHostFacet,
@@ -100,11 +102,11 @@ export type TResourceQuery = {
 /** Tags one Pinakes search takes; `match=all` takes 3. */
 export const RESOURCE_SEARCH_MAX_TAGS = 5;
 export const RESOURCE_SEARCH_MAX_MATCH_ALL_TAGS = 3;
-/** Types one Pinakes search takes. */
+/** Types one Pinakes search takes (and a custom feed lists). */
 export const RESOURCE_SEARCH_MAX_TYPES = 10;
 /** Types one Pinakes search leaves out (`exclude_type`). */
 export const RESOURCE_SEARCH_MAX_EXCLUDED_TYPES = 50;
-/** Hosts one Pinakes search takes. */
+/** Hosts one Pinakes search takes (and a custom feed keeps). */
 export const RESOURCE_SEARCH_MAX_HOSTS = 10;
 /** The window of the Trending order, without one picked. */
 export const RESOURCE_SEARCH_TRENDING_WINDOW: TResourceTrendingWindow = '7d';
@@ -312,6 +314,25 @@ const finds = (type: string, facet: Pick<TPinakesTypeFacet, 'type' | 'type_path'
   facet.type === type || facet.type_path.includes(type);
 
 /**
+ * The kind every one of `types` belongs to by the index's type paths (`facets`: the type facet of a search of
+ * them, `getResourceTypesQuery`), each read as `getResourceKindOf` reads a type: by its own path, which a
+ * subtype's holds down to it. `null` when the index has no link of one, or they are of several kinds or none.
+ */
+export function getResourceTypesKind(
+  types: readonly string[],
+  facets: readonly TPinakesTypeFacet[],
+): TResourceKind | null {
+  const kinds = types.map((type) => {
+    const facet = facets.find((candidate) => finds(type, candidate));
+    if (!facet) return null;
+    const at = facet.type_path.indexOf(type);
+    return getResourceKindOf({ type, type_path: at >= 0 ? facet.type_path.slice(0, at) : facet.type_path });
+  });
+  const [kind = null] = kinds;
+  return kinds.every((other) => other === kind) ? kind : null;
+}
+
+/**
  * The types of the index no kind stands for, as More kinds offers them: without a supertype of a kind's
  * types (`CreativeWork`, `Organization`), since searching for one would find most kinds too.
  */
@@ -357,6 +378,49 @@ export function getResourceSubKinds(
       count: facets.filter((facet) => finds(type, facet)).reduce((sum, facet) => sum + facet.count, 0),
     }))
     .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
+}
+
+/**
+ * One choice of what a custom feed lists: a kind or a sub-kind, `value` its types as the feed stores them;
+ * `kind` is the kind's label, which a sub-kind's reads with for a screen reader, `kindId` the kind's id.
+ */
+type TResourceFeedTypeOption = {
+  value: string;
+  label: string;
+  kind: string;
+  kindId: string;
+  isSubKind: boolean;
+};
+
+/** A feed's types as one value: sorted by code point and joined, as the specs store them in `content`. */
+export const toResourceFeedTypesValue = (types: readonly string[]): string =>
+  [...new Set(types)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join(',');
+
+/** What the feed dialog's Type offers, in the order of the search's kinds: each kind, then its sub-kinds. */
+export function getResourceFeedTypeOptions(): TResourceFeedTypeOption[] {
+  return RESOURCE_KINDS.flatMap((kind) => [
+    {
+      value: toResourceFeedTypesValue(kind.types),
+      label: kind.label,
+      kind: kind.label,
+      kindId: kind.id,
+      isSubKind: false,
+    },
+    ...(RESOURCE_FEED_SUB_KINDS[kind.id] ?? []).map((type) => ({
+      value: type,
+      label: getResourceTypePluralWords(type),
+      kind: kind.label,
+      kindId: kind.id,
+      isSubKind: true,
+    })),
+  ]);
+}
+
+/** How a feed's types read: the kind they make up (`Music`), else each type's label (`Songs, Albums`). */
+export function getResourceTypesLabel(types: readonly string[]): string {
+  const value = toResourceFeedTypesValue(types);
+  const kind = RESOURCE_KINDS.find((candidate) => toResourceFeedTypesValue(candidate.types) === value);
+  return kind ? kind.label : types.map(getResourceTypePluralWords).join(', ');
 }
 
 /** The tag labels a tags facet offers to narrow by, without the ones already searched. */
@@ -581,4 +645,28 @@ export function withKnownHostNames(
 ): TPinakesHostFacet[] {
   const missing = known.filter(({ host }) => hosts.includes(host) && !facets.some((facet) => facet.host === host));
   return [...facets, ...missing.map((facet) => ({ ...facet, count: 0 }))];
+}
+
+/**
+ * The links of `types`, counted per type: Pinakes gives each type's path in that facet, which is where
+ * a saved feed's types the app's own lists do not have get their kind (`getResourceTypesKind`; one small read).
+ */
+export function getResourceTypesQuery(types: readonly string[]): TResourceQuery {
+  return { input: { kind: 'all' }, sort: 'recent', reach: 'all', viewer: null, collapse: false, types };
+}
+
+/**
+ * The links on `hosts`, counted per host: Pinakes names each host's service in that facet, which is
+ * where a saved feed's services get their names (one small read).
+ */
+export function getResourceServicesQuery(hosts: readonly string[]): TResourceQuery {
+  return {
+    input: { kind: 'all' },
+    sort: 'activity',
+    reach: 'all',
+    viewer: null,
+    collapse: false,
+    hosts,
+    extraFacets: ['host'],
+  };
 }

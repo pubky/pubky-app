@@ -1334,6 +1334,24 @@ describe('StreamCoordinator', () => {
       expect(getOrFetchStreamSliceSpy).toHaveBeenCalled();
     });
 
+    it('does not poll a feed of external resources, which has no post stream', async () => {
+      const warnSpy = vi.spyOn(Logger, 'warn');
+      const { getOrFetchStreamSliceSpy, coordinator } = setupIntegrationTest();
+      const feedGetSpy = setupFeedControllerSpy({ ...mockFeed, target: 'resources' });
+      coordinator.configure({ pollOnStart: true, intervalMs: 1_000 } as Partial<CoordinatorConfigWithBase>);
+      coordinator.setRoute('/feed/feed123');
+      coordinator.start();
+
+      await flushPromises();
+      await flushPromises();
+      vi.advanceTimersByTime(5_000);
+      await flushPromises();
+
+      expect(feedGetSpy).toHaveBeenCalledTimes(1);
+      expect(getOrFetchStreamSliceSpy).not.toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalledWith('Cannot poll: invalid stream ID');
+    });
+
     it('does not poll when feed ID is missing from route', async () => {
       const { getOrFetchStreamSliceSpy, coordinator } = setupIntegrationTest();
       const feedGetSpy = setupFeedControllerSpy(mockFeed);

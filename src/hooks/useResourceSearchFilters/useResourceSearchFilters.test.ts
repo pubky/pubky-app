@@ -1,5 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useCustomResourceFeedStore } from '@/stores/customResourceFeed/customResourceFeed.store';
 import {
   clearResourceSearchFilters,
   getResourceKindIdentifiers,
@@ -174,6 +175,17 @@ describe('writeResourceSearchFilters', () => {
     expect(clearResourceSearchFilters(params).toString()).toBe('tags=music');
   });
 
+  it('keeps the parameters `keepEmpty` names as empty at their default, and writes a value over one', () => {
+    const params = new URLSearchParams('tags=concert&kind=event&when=month&near=47.37%2C8.54&sort=recent');
+    const keepEmpty = ['kind', 'when', 'near'];
+    const cleared = writeResourceSearchFilters(params, { when: 'upcoming', sort: null }, { keepEmpty });
+    expect(cleared.toString()).toBe('tags=concert&kind=event&when=&near=47.37%2C8.54');
+    expect(writeResourceSearchFilters(cleared, { when: 'today' }, { keepEmpty }).get('when')).toBe('today');
+    // A named parameter not in the patch is left as it is
+    expect(writeResourceSearchFilters(cleared, { collapse: false }, { keepEmpty }).get('near')).toBe('47.37,8.54');
+    expect(clearResourceSearchFilters(params, { keepEmpty }).toString()).toBe('tags=concert&kind=&when=&near=');
+  });
+
   it('reads every empty parameter as its default', () => {
     const names = [
       'kind',
@@ -231,6 +243,25 @@ describe('useResourceSearchFilters', () => {
     result.current.setFilters({ sort: 'recent' });
     expect(window.location.search).toBe('?tags=music&kind=music&type=MusicGroup&sort=recent');
 
+    result.current.clearFilters();
+    expect(window.location.search).toBe('?tags=music');
+  });
+
+  it('keeps the filters an open custom feed saved as empty once cleared, and deletes the others', () => {
+    window.history.replaceState(null, '', '/feed/feed-1?kind=event&when=month&sort=recent');
+    useCustomResourceFeedStore.getState().ready('feed-1', ['kind', 'when']);
+    const { result } = renderHook(() => useResourceSearchFilters());
+
+    result.current.setFilters({ when: 'upcoming', sort: null });
+    expect(window.location.search).toBe('?kind=event&when=');
+    result.current.clearFilters();
+    expect(window.location.search).toBe('?kind=&when=');
+
+    // Leaving the feed's page: Search and Home delete a filter at its default
+    useCustomResourceFeedStore.getState().reset();
+    window.history.replaceState(null, '', '/search?tags=music&kind=event&when=month');
+    result.current.setFilters({ when: 'upcoming' });
+    expect(window.location.search).toBe('?tags=music&kind=event');
     result.current.clearFilters();
     expect(window.location.search).toBe('?tags=music');
   });
@@ -302,10 +333,10 @@ describe('the kind-only filters', () => {
     expect(hasResourceSearchFilters(new URLSearchParams('when=past'))).toBe(true);
   });
 
-  it('keeps any whole distance (1 to 200 km), not only the panel’s, and writes it back', () => {
+  it('keeps any whole distance the specs take (1 to 200 km), not only the panel’s, and writes it back', () => {
     const read = (radius: string) =>
       parseResourceSearchFilters(new URLSearchParams({ near: '47.37,8.54', radius })).radius;
-    // A shared link's 25 km, and the bounds
+    // Another client's 25 km, and the specs' bounds
     expect(read('25')).toBe(25);
     expect(read('1')).toBe(1);
     expect(read('200')).toBe(200);
@@ -316,7 +347,7 @@ describe('the kind-only filters', () => {
     expect(parseResourceSearchFilters(written).radius).toBe(25);
   });
 
-  it('cuts a long place name in code points, never through a surrogate pair', () => {
+  it('cuts a long place name in code points, as the specs count it, never through a surrogate pair', () => {
     const read = (place: string) =>
       parseResourceSearchFilters(new URLSearchParams({ near: '47.37,8.54', place })).place;
     // 119 letters and an emoji (two UTF-16 units, one code point) are 120 code points: kept whole

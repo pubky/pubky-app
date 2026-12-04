@@ -1,21 +1,32 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { zodResolver } from '@hookform/resolvers/zod';
+import type { KnownFeedSort, KnownFeedTarget } from 'pubky-social-specs';
 import { useForm, type UseFormReturn } from 'react-hook-form';
 import { APP_ROUTES } from '@/app/routes';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
+import { isPinakesConfigured } from '@/config/pinakes';
 import { FeedController } from '@/controllers/feed/feed';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { hasResourceFeedFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
+import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { toast } from '@/molecules/Toaster/toast';
+import { useCustomResourceFeedStore } from '@/stores/customResourceFeed/customResourceFeed.store';
+import { useHomeStore } from '@/stores/home/home.store';
+import { CONTENT } from '@/stores/home/home.types';
+import { homeSortToPubkySort } from '@/utils/pubky-app-spec-feed-mappers';
 import {
   CUSTOM_FEED_CONTENT_ALL,
+  CUSTOM_FEED_CONTENT_RESOURCES,
+  CUSTOM_FEED_RESOURCE_TYPES_ALL,
   type CustomFeedFormData,
   customFeedFormDefaults,
   customFeedFormSchema,
   customFeedFormValuesFromFeed,
   type UseCustomFeedFormParams,
+  withPageResourceFilters,
 } from './useCustomFeedForm.types';
 
 type UseCustomFeedFormResult = {
@@ -32,6 +43,23 @@ type UseCustomFeedFormResult = {
   /** Delete the feed being edited. Resolves `false` in create mode. */
   deleteFeed: () => Promise<boolean>;
 };
+
+/**
+ * The form's values: the feed's (a new one's defaults), with the page's External resources filters
+ * (`pageSearch`). A new feed that takes them starts in the order the page lists them in without one
+ * picked (`pageSort`), which the URL's own order then replaces: it opens as the page it was saved on.
+ */
+function getFormValues(
+  feed: FeedModelSchema | undefined,
+  pageSearch: string | null,
+  pageSort: KnownFeedSort | null,
+): CustomFeedFormData {
+  if (pageSearch === null) return feed ? customFeedFormValuesFromFeed(feed) : customFeedFormDefaults;
+  const values = feed
+    ? customFeedFormValuesFromFeed(feed)
+    : { ...customFeedFormDefaults, sort: pageSort ?? customFeedFormDefaults.sort };
+  return withPageResourceFilters(values, new URLSearchParams(pageSearch));
+}
 
 /**
  * Encapsulates the "create / edit custom feed" form on top of react-hook-form + zod.
@@ -53,10 +81,49 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
   const inFlightRef = useRef(false);
   const pathname = usePathname();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  // The External resources filters on screen: Home's, or a custom resources feed's panel. A feed
+  // created there starts with them; the feed on screen, edited, saves them.
+  const isFiltersPage =
+    mode === 'create'
+      ? pathname === APP_ROUTES.HOME || pathname.startsWith(`${APP_ROUTES.FEED}/`)
+      : pathname === `${APP_ROUTES.FEED}/${feed.id}`;
+  // The feed's own page holds its filters once they are seeded (`useSeedCustomResourceFeed`), even
+  // when the viewer cleared every one
+  const readyFeedId = useCustomResourceFeedStore((state) => state.readyFeedId);
+  const homeContent = useHomeStore((state) => state.content);
+  // Home's External resources, or a custom resources feed's page, lists resources also with no filter in
+  // its URL: a feed created there starts as one
+  const isResourcesPage =
+    (pathname === APP_ROUTES.HOME && homeContent === CONTENT.RESOURCES) ||
+    (readyFeedId !== null && pathname === `${APP_ROUTES.FEED}/${readyFeedId}`);
+  // Without Pinakes no filter applies (`useSearchResourceQuery` reads none), so the page's are not taken: a
+  // feed created on a page of resources is still one, of every type, and the feed on screen, edited, keeps
+  // the types and filters it saved
+  const canFilter = isPinakesConfigured();
+  const hasPageFilters =
+    mode === 'edit'
+      ? canFilter && readyFeedId === feed.id
+      : isResourcesPage || (canFilter && hasResourceFeedFilters(searchParams));
+  const pageSearch = isFiltersPage && hasPageFilters ? (canFilter ? searchParams.toString() : '') : null;
+  // A post feed edited keeps its own values
+  const takesPage = mode === 'create' || feed.target === 'resources';
+  const pageFilters = takesPage ? pageSearch : null;
+  // The order the page lists its resources in without one in its URL: Home's own sort, or the sort of
+  // the feed on screen. Without Pinakes it is the stream's, Recent, whatever either says
+  const homeSort = useHomeStore((state) => state.sort);
+  const readyFeedSort = useCustomResourceFeedStore((state) => state.readyFeedSort);
+  const pageSort = !canFilter
+    ? null
+    : pathname === APP_ROUTES.HOME
+      ? (homeSortToPubkySort(homeSort) ?? null)
+      : pathname === `${APP_ROUTES.FEED}/${readyFeedId}`
+        ? readyFeedSort
+        : null;
 
   const form = useForm<CustomFeedFormData>({
     resolver: zodResolver(customFeedFormSchema),
-    defaultValues: feed ? customFeedFormValuesFromFeed(feed) : customFeedFormDefaults,
+    defaultValues: getFormValues(feed, pageFilters, pageSort),
     mode: 'onChange',
   });
 
@@ -70,8 +137,8 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
   // `defaultValues` and this effect never runs for it.
   useEffect(() => {
     if (open) return;
-    form.reset(feed ? customFeedFormValuesFromFeed(feed) : customFeedFormDefaults);
-  }, [open, feed, form]);
+    form.reset(getFormValues(feed, pageFilters, pageSort));
+  }, [open, feed, form, pageFilters, pageSort]);
 
   const submit = async (): Promise<boolean> => {
     if (inFlightRef.current) return false;
@@ -85,12 +152,24 @@ export function useCustomFeedForm(params: UseCustomFeedFormParams): UseCustomFee
         if (!(await waitForAuth())) return;
         // `null` is the feed record's "no content filter"; the form carries a
         // sentinel instead because a Select cannot hold null as an option value.
+        // External resources is a target, not a post kind: no content filter.
         // Tagged as is a UI-only reach: persist as WoT + the form's domain_tags.
-        const { reach: formReach, content: formContent, ...rest } = data;
+        const {
+          reach: formReach,
+          content: formContent,
+          resource_types: formTypes,
+          resource_filters: formFilters,
+          ...rest
+        } = data;
+        const isResources = formContent === CUSTOM_FEED_CONTENT_RESOURCES;
+        const target: KnownFeedTarget = isResources ? 'resources' : 'posts';
         const changes = {
           ...rest,
           reach: formReach === TAGGED_AS_FILTER_KEY ? 'wot' : formReach,
-          content: formContent === CUSTOM_FEED_CONTENT_ALL ? null : formContent,
+          content: formContent === CUSTOM_FEED_CONTENT_ALL || isResources ? null : formContent,
+          target,
+          resource_types: isResources && formTypes !== CUSTOM_FEED_RESOURCE_TYPES_ALL ? formTypes.split(',') : null,
+          resource_filters: isResources ? formFilters : null,
         };
 
         try {
