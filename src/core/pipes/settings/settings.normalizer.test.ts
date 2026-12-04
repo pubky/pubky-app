@@ -237,9 +237,12 @@ describe('SettingsNormalizer', () => {
       expect(SettingsNormalizer.from({}).media).toEqual(defaultMediaPreferences);
     });
 
-    it('keeps the Wikipedia languages in their order, dropping what is no language code', () => {
+    it('keeps the Wikipedia languages in their order, dropping non-strings, empty strings and repeats', () => {
       const media = { ...defaultMediaPreferences, languages: ['de', 'simple', 'als'] };
       expect(SettingsNormalizer.from({ media }).media).toEqual(media);
+      // The codes are not checked against the Wikipedias: one that none has stays and matches no edition.
+      const unknown = { ...defaultMediaPreferences, languages: ['de', 'no wikipedia'] };
+      expect(SettingsNormalizer.from({ media: unknown }).media).toEqual(unknown);
       expect(
         SettingsNormalizer.from({ media: asInvalid<typeof media>({ languages: ['fr', 3, null, '', 'de', 'fr'] }) })
           .media,
