@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useId } from 'react';
+import { type ReactNode, useEffect, useId, useRef } from 'react';
 import {
   closestCenter,
   DndContext,
@@ -61,7 +61,9 @@ interface MediaRankedListProps {
  * A ranked list of Links & Media: each row has a drag handle (dnd-kit, as the collection reorder
  * grid: mouse, a long press on touch, and the keyboard: Space lifts, arrows move, Space drops) and a
  * remove ✕; Add, in the post menu's style, offers what is not in the list. What a move, remove or
- * add saves is up to the list using it (`MediaLanguageList`).
+ * add saves is up to the list using it (`MediaLanguageList`). Once a row removed from its focused ✕
+ * is gone, focus goes to the next ✕ (the previous one after the last, Add when none is left), not to
+ * the page.
  */
 export function MediaRankedList({
   kind,
@@ -81,6 +83,26 @@ export function MediaRankedList({
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+  const listRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  // The ✕ pressed last while it had focus, and its place among the list's ✕ buttons, until its row is gone.
+  const removedRef = useRef<{ button: HTMLButtonElement; position: number } | null>(null);
+
+  useEffect(() => {
+    const removed = removedRef.current;
+    if (!removed) return;
+    // The list kept the row: nothing to do unless it goes while its ✕ still has focus.
+    if (removed.button.isConnected) {
+      if (document.activeElement !== removed.button) removedRef.current = null;
+      return;
+    }
+    removedRef.current = null;
+    // Unmounting the focused ✕ leaves focus on the page; anywhere else, the viewer has moved it.
+    const active = document.activeElement;
+    if (active?.isConnected && active !== document.body) return;
+    const buttons = getRemoveButtons(listRef.current);
+    (buttons[removed.position] ?? buttons.at(-1) ?? addRef.current)?.focus();
+  }, [items]);
 
   return (
     <>
@@ -94,6 +116,7 @@ export function MediaRankedList({
       >
         <SortableContext items={items.map((item) => item.id)} strategy={verticalListSortingStrategy}>
           <Container
+            ref={listRef}
             overrideDefaults
             role="list"
             aria-labelledby={labelId}
@@ -101,7 +124,19 @@ export function MediaRankedList({
             className="flex w-full flex-col gap-1"
           >
             {items.map((item) => (
-              <MediaRankedRow key={item.id} kind={kind} item={item} onRemove={() => onRemove(item.id)} />
+              <MediaRankedRow
+                key={item.id}
+                kind={kind}
+                item={item}
+                onRemove={(button) => {
+                  // A mouse press in Safari, or in Firefox on macOS, never focused the ✕: no focus to keep.
+                  removedRef.current =
+                    document.activeElement === button
+                      ? { button, position: getRemoveButtons(listRef.current).indexOf(button) }
+                      : null;
+                  onRemove(item.id);
+                }}
+              />
             ))}
           </Container>
         </SortableContext>
@@ -109,7 +144,7 @@ export function MediaRankedList({
       {addable.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="secondary" size="sm" className="rounded-full" aria-label={addLabel}>
+            <Button ref={addRef} variant="secondary" size="sm" className="rounded-full" aria-label={addLabel}>
               <Plus aria-hidden="true" />
               {'Add'}
             </Button>
@@ -140,8 +175,23 @@ export function MediaRankedList({
   );
 }
 
+/** Marks a row's ✕, to find the one that takes focus after a remove. */
+const REMOVE_ATTRIBUTE = 'data-media-remove';
+
+/** The list's ✕ buttons, in the rows' order. */
+function getRemoveButtons(list: HTMLElement | null): HTMLButtonElement[] {
+  return Array.from(list?.querySelectorAll<HTMLButtonElement>(`[${REMOVE_ATTRIBUTE}]`) ?? []);
+}
+
+interface MediaRankedRowProps {
+  kind: string;
+  item: MediaRankedItem;
+  /** The ✕ was pressed; given the button itself. */
+  onRemove: (button: HTMLButtonElement) => void;
+}
+
 /** One ranked row: drag handle, the icon and name, remove ✕. */
-function MediaRankedRow({ kind, item, onRemove }: { kind: string; item: MediaRankedItem; onRemove: () => void }) {
+function MediaRankedRow({ kind, item, onRemove }: MediaRankedRowProps) {
   const { id, name, icon, lang } = item;
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id,
@@ -180,7 +230,8 @@ function MediaRankedRow({ kind, item, onRemove }: { kind: string; item: MediaRan
         variant="ghost"
         size="icon"
         aria-label={`Remove ${name}`}
-        onClick={onRemove}
+        {...{ [REMOVE_ATTRIBUTE]: '' }}
+        onClick={(event) => onRemove(event.currentTarget)}
         className="text-muted-foreground hover:text-foreground"
       >
         <X aria-hidden="true" />
