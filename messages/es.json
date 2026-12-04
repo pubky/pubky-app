@@ -3430,6 +3430,7 @@
   },
   "MediaRankedList": {
     "add": "Añadir",
-    "moveName": "Mover {name}"
+    "moveName": "Mover {name}",
+    "removeName": "Quitar {name}"
   }
 }
