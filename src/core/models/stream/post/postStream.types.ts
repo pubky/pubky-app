@@ -1,7 +1,9 @@
+import { getMaxStreamTags } from '@/libs/runtime-config/runtime-config';
 import { toContentSearchKey } from '@/libs/search/contentSearch';
 import type { Pubky } from '@/models/models.types';
 import { StreamSorting } from '@/services/nexus/nexus.types';
 import { isNexusSearchReach, type NexusSearchReach } from '@/services/nexus/search/search.types';
+import { POST_STREAM_TAG_DELIMITER } from '@/services/nexus/stream/posts/postStream.constants';
 import { StreamKind, StreamSource } from '@/services/nexus/stream/posts/postStream.types';
 
 // Post Stream ID Pattern: sorting:source:kind
@@ -303,14 +305,15 @@ export function isWotStream(streamId: string): streamId is WotStreamId {
 }
 
 /**
- * Web-of-Trust-sourced streams ('My network' `wot`, 'Tagged as' `wot_domain`)
- * never contain the viewer's own posts: Nexus filters them out server-side
- * (`author.id <> observer_id`) and the local create path never writes into
- * these streams. Consumers must not optimistically insert the viewer's own
- * new posts into them (#2308).
+ * The WoT-sourced stream that does not carry the viewer's own new posts:
+ * 'Tagged as' (`wot_domain`) holds them only when the viewer's network tagged
+ * the viewer with a matching label. 'My network' (`wot`), like the other reach
+ * feeds, always includes the viewer's own posts (#2733). Consumers must not
+ * optimistically insert the viewer's own new posts into a 'Tagged as' stream,
+ * or the post flashes and is lost on the next stream reset (#2308).
  */
 export function isViewerExcludedWotStream(streamId: string): boolean {
-  return isWotStream(streamId) || isWotDomainStream(streamId);
+  return isWotDomainStream(streamId);
 }
 
 const POST_STREAM_KIND_SEGMENTS: ReadonlySet<string> = new Set(['all', 'locked', ...Object.values<string>(StreamKind)]);
@@ -363,6 +366,31 @@ export function getPostStreamKind(streamId: string): PostStreamKindSegment | und
   }
 
   return undefined;
+}
+
+/**
+ * The post-tag filter a stream id carries, as Nexus applies it: the first
+ * `getMaxStreamTags()` labels, any one of which a post must carry. Empty for
+ * shapes with no post-tag filter. 'Tagged as' (`wot_domain`) profile tags are
+ * not post tags and are not returned.
+ */
+export function getPostStreamTags(streamId: string): string[] {
+  if (isContentSearchStream(streamId)) return [];
+
+  const parts = streamId.split(':');
+  const [first, second] = parts;
+  if (!Object.values<string>(StreamSorting).includes(first)) return [];
+
+  // `${sorting}:wot_domain:<depth>:<kind>:<domainTags>[:postTags]`
+  // `${sorting}:author:<pubky>:<kind>[:tags]`
+  // `${sorting}:source:<kind>[:tags]`
+  const segment = second === StreamSource.WOT_DOMAIN ? parts[5] : second === StreamSource.AUTHOR ? parts[4] : parts[3];
+  if (!segment) return [];
+
+  return segment
+    .split(POST_STREAM_TAG_DELIMITER)
+    .filter((tag) => tag.length > 0)
+    .slice(0, getMaxStreamTags());
 }
 
 const NO_DEPENDENCY_SCOPES: ReadonlySet<StreamDependencyScope> = new Set();

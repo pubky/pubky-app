@@ -11,6 +11,7 @@ import {
   buildSortedAuthorStreamId,
   buildWotDomainStreamId,
   getPostStreamKind,
+  getPostStreamTags,
   getStreamDependencyScopes,
   isAuthorScopedContentSearchStream,
   isAuthorStreamSkippingMuteFilter,
@@ -408,12 +409,13 @@ describe('isWotStream', () => {
 });
 
 describe('isViewerExcludedWotStream', () => {
-  it('returns true for wot (My network) and wot_domain (Tagged as) streams', () => {
-    expect(isViewerExcludedWotStream('timeline:wot:all')).toBe(true);
+  it('returns true for wot_domain (Tagged as) streams', () => {
     expect(isViewerExcludedWotStream(buildWotDomainStreamId(StreamSorting.TIMELINE, 2, 'all', ['bitcoin']))).toBe(true);
   });
 
   it('returns false for streams that carry the viewer own posts', () => {
+    // My network always includes the viewer's own posts (#2733)
+    expect(isViewerExcludedWotStream('timeline:wot:all')).toBe(false);
     expect(isViewerExcludedWotStream('timeline:all:all')).toBe(false);
     expect(isViewerExcludedWotStream('timeline:following:all')).toBe(false);
     expect(isViewerExcludedWotStream('timeline:friends:short')).toBe(false);
@@ -484,6 +486,34 @@ describe('getPostStreamKind', () => {
   it('returns undefined for invalid kind segments', () => {
     expect(getPostStreamKind('timeline:wot_domain:2:not-a-kind:bitcoin')).toBeUndefined();
     expect(getPostStreamKind('timeline:all:not-a-kind')).toBeUndefined();
+  });
+});
+
+describe('getPostStreamTags', () => {
+  it('returns the post-tag filter of reach, author and wot_domain streams', () => {
+    expect(getPostStreamTags('timeline:wot:all:bitcoin')).toEqual(['bitcoin']);
+    expect(getPostStreamTags('total_engagement:following:image:bitcoin,nostr')).toEqual(['bitcoin', 'nostr']);
+    expect(getPostStreamTags(buildSortedAuthorStreamId(StreamSorting.TIMELINE, TEST_PUBKY, 'all', ['dev']))).toEqual([
+      'dev',
+    ]);
+    expect(getPostStreamTags(buildWotDomainStreamId(StreamSorting.TIMELINE, 2, 'all', ['builder'], ['rust']))).toEqual([
+      'rust',
+    ]);
+  });
+
+  it('returns nothing for streams without a post-tag filter', () => {
+    expect(getPostStreamTags('timeline:wot:all')).toEqual([]);
+    expect(getPostStreamTags(PostStreamTypes.TIMELINE_ALL_ALL)).toEqual([]);
+    expect(getPostStreamTags(buildSortedAuthorStreamId(StreamSorting.TIMELINE, TEST_PUBKY, 'all'))).toEqual([]);
+    // Profile tags of a 'Tagged as' stream are not post tags
+    expect(getPostStreamTags(buildWotDomainStreamId(StreamSorting.TIMELINE, 2, 'all', ['builder']))).toEqual([]);
+    expect(getPostStreamTags(`author:${TEST_PUBKY}`)).toEqual([]);
+    expect(getPostStreamTags(buildPostReplyStreamId(`${TEST_PUBKY}:POST1`))).toEqual([]);
+    expect(getPostStreamTags(buildContentSearchStreamId('bitcoin'))).toEqual([]);
+  });
+
+  it('keeps only the tags Nexus applies', () => {
+    expect(getPostStreamTags('timeline:all:all:a,b,c,d,e,f')).toEqual(['a', 'b', 'c', 'd', 'e']);
   });
 });
 

@@ -1,3 +1,4 @@
+import { canonicalizeTagLabel } from '@/libs/utils/utils';
 import type { Pubky } from '@/models/models.types';
 import type { PostDetailsModelSchema } from '@/models/post/details/postDetails.schema';
 import {
@@ -5,6 +6,7 @@ import {
   buildWotDomainStreamId,
   type ContentSearchKindSegment,
   getPostStreamKind,
+  getPostStreamTags,
   type PostStreamId,
   type PostStreamKindSegment,
 } from '@/models/stream/post/postStream.types';
@@ -254,4 +256,15 @@ export function postBelongsToStream(post: Pick<PostDetailsModelSchema, 'kind' | 
   }
 
   return postContent === streamContent;
+}
+
+/**
+ * Returns whether a post carrying `labels` passes the post-tag filter of a
+ * stream (a custom feed or a tag search). Nexus keeps a post that carries any
+ * one of the stream's tags; streams without a tag filter accept every post.
+ */
+export function postMatchesStreamTags(labels: readonly string[], streamId: string): boolean {
+  const streamTags = getPostStreamTags(streamId).map(canonicalizeTagLabel);
+  if (streamTags.length === 0) return true;
+  return labels.some((label) => streamTags.includes(canonicalizeTagLabel(label)));
 }

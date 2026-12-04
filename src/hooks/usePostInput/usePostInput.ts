@@ -21,6 +21,7 @@ import {
   POST_MAX_CHARACTER_LENGTH,
 } from '@/config/posts';
 import { PostController } from '@/controllers/post/post';
+import { TagCacheController } from '@/controllers/tag/tag-cache';
 import { useAttachmentsMetadata } from '@/hooks/useAttachmentsMetadata/useAttachmentsMetadata';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
 import { useEditAttachments } from '@/hooks/useEditAttachments/useEditAttachments';
@@ -39,11 +40,11 @@ import { parseArticleContent } from '@/libs/post/articleContent';
 import { isArticleCoverContentType, resolveArticleCover, settleArticleSlotZero } from '@/libs/post/articleCover';
 import { collectAttachmentRefIndexes } from '@/libs/post/articleInlineMedia';
 import { isPubkyIdentifier, stripPubkyPrefix } from '@/libs/utils/utils';
-import { isViewerExcludedWotStream } from '@/models/stream/post/postStream.types';
+import { getPostStreamTags, isViewerExcludedWotStream } from '@/models/stream/post/postStream.types';
 import { toast } from '@/molecules/Toaster/toast';
 import { POST_INPUT_PLACEHOLDER, POST_INPUT_VARIANT } from '@/organisms/PostInput/PostInput.constants';
 import { useTimelineFeedContext } from '@/organisms/Timeline/Feed/TimelineFeed/TimelineFeedContext';
-import { postBelongsToStream } from '@/stores/home/home.utils';
+import { postBelongsToStream, postMatchesStreamTags } from '@/stores/home/home.utils';
 import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
 import type { UsePostInputOptions, UsePostInputReturn } from './usePostInput.types';
 
@@ -571,21 +572,30 @@ export function usePostInput({
             }
 
             /*
-              WoT-sourced streams ('My network', 'Tagged as') never contain the
-              viewer's own posts (Nexus excludes them and the local create path
-              never writes into them), so prepending would flash the post and
-              lose it on the next stream reset (#2308). Unlike the kind gate
-              below, this check is NOT mirrored in `NewPostsSection`: unread ids
-              there come from polling the WoT stream itself, so they belong.
+              'Tagged as' streams do not carry the viewer's new post unless the
+              viewer's network tagged the viewer with a matching label, so
+              prepending would flash the post and lose it on the next stream
+              reset (#2308). 'My network' always includes it (#2733). Unlike the
+              kind gate below, this check is NOT mirrored in `NewPostsSection`:
+              unread ids there come from polling the stream itself, so they belong.
             */
             if (isViewerExcludedWotStream(streamId)) {
               return;
             }
 
             const details = await PostController.getDetails({ compositeId: createdPostId });
-            if (!details?.kind || postBelongsToStream(details, streamId)) {
-              await timelineFeed.prependPosts(createdPostId);
+            if (details?.kind && !postBelongsToStream(details, streamId)) {
+              return;
             }
+
+            // A tag-filtered feed (custom feed, tag search) holds only posts carrying one of its tags.
+            if (getPostStreamTags(streamId).length > 0) {
+              const postTags = await TagCacheController.get({ kind: 'post', id: createdPostId });
+              const labels = postTags?.tags.map((tag) => tag.label) ?? [];
+              if (!postMatchesStreamTags(labels, streamId)) return;
+            }
+
+            await timelineFeed.prependPosts(createdPostId);
           } catch (error) {
             Logger.error('[usePostInput] Failed to prepend created post to timeline', {
               error,
