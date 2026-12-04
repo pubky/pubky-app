@@ -1,5 +1,6 @@
 import { Audio } from '@/atoms/Audio/Audio';
 import { Container } from '@/atoms/Container/Container';
+import { getAttachmentMediaSession } from '@/libs/file/attachmentMediaSession';
 import type { AttachmentConstructed } from '@/organisms/PostAttachments/PostAttachments.types';
 
 type PostAttachmentsAudiosProps = {
@@ -16,6 +17,8 @@ export const PostAttachmentsAudios = ({ audios }: PostAttachmentsAudiosProps) =>
             e.stopPropagation();
           }}
           src={a.urls.main}
+          // The lock screen and the media notification name it by its file.
+          mediaSession={getAttachmentMediaSession(a.name)}
           className="cursor-auto"
         />
       ))}
