@@ -200,7 +200,16 @@ export function ResourcePlayerFrame({
   // anew while its card says loaded (the player host unloads a hidden frame, `HostedFrame`).
   const [round, setRound] = useState(0);
   const [loadedRound, setLoadedRound] = useState<number | null>(() => (givenLoad === 'ready' ? null : 0));
-  const load: PlayerLoadState = round === loadedRound ? givenLoad : 'loading';
+  // The frame's own load event says it is ready, whatever its card says: a card gone before its frame
+  // has loaded (the player docks while it loads) no longer hears it. Its card's state only adds `slow`.
+  // Per round and address: a frame sent to another address in place has not loaded that one yet.
+  const ownLoadKey = `${round}|${target.src}`;
+  const [ownLoad, setOwnLoad] = useState<string | null>(null);
+  const load: PlayerLoadState = round !== loadedRound ? 'loading' : ownLoad === ownLoadKey ? 'ready' : givenLoad;
+  const markLoaded = () => {
+    setLoadedRound(round);
+    setOwnLoad(ownLoadKey);
+  };
   useFramePress(
     regionRef,
     () => {
@@ -295,7 +304,7 @@ export function ResourcePlayerFrame({
             takeFocus={takeFocus}
             onLoadedMetadata={() => {
               onLoaded();
-              setLoadedRound(round);
+              markLoaded();
             }}
             // A file that fails keeps the controls (its time at 0:00), not a placeholder that never ends.
             onError={() => setLoadedRound(round)}
@@ -316,7 +325,7 @@ export function ResourcePlayerFrame({
             height="auto"
             onLoad={() => {
               onLoad();
-              setLoadedRound(round);
+              markLoaded();
             }}
             style={fitStyle}
             data-testid="resource-player-frame"

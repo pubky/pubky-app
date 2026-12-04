@@ -109,6 +109,52 @@ describe('ResourcePlayerFrame', () => {
     expect(screen.queryByTestId('resource-player-placeholder')).toBeNull();
   });
 
+  it.each(['loading', 'slow'] as const)(
+    'is loaded once its own frame has loaded, also while its card still says %s (a card gone before the load)',
+    (given) => {
+      // The app's player host keeps the last frame its card rendered: a card gone before the frame's load
+      // never says loaded.
+      render(<ResourcePlayerFrame target={SPOTIFY} title="Get Lucky" load={given} onLoaded={() => {}} />);
+      const frame = screen.getByTestId('resource-player-frame');
+      const region = screen.getByRole('region', { name: 'Spotify player: Get Lucky' });
+      expect(region).toHaveAttribute('data-load', given);
+
+      act(() => frame.dispatchEvent(new Event('load')));
+      expect(region).toHaveAttribute('data-load', 'ready');
+      expect(frame).toHaveClass('opacity-100');
+      expect(screen.queryByTestId('resource-player-placeholder')).toBeNull();
+      expect(screen.getByTestId('resource-player-status')).not.toHaveTextContent('has not answered');
+    },
+  );
+
+  it('is loading again when its address changes in place, until the new address has loaded', () => {
+    const other = { ...SPOTIFY, src: `${SPOTIFY.src}&t=30` };
+    const view = (target: typeof SPOTIFY, load: 'loading' | 'slow') => (
+      <ResourcePlayerFrame target={target} title="Get Lucky" load={load} onLoaded={() => {}} />
+    );
+    const { rerender } = render(view(SPOTIFY, 'loading'));
+    const frame = screen.getByTestId('resource-player-frame');
+    const region = screen.getByRole('region', { name: 'Spotify player: Get Lucky' });
+    act(() => frame.dispatchEvent(new Event('load')));
+    expect(region).toHaveAttribute('data-load', 'ready');
+
+    // The same frame, sent to another address (a card read again): its card's clock starts over.
+    rerender(view(other, 'loading'));
+    expect(screen.getByTestId('resource-player-frame')).toBe(frame);
+    expect(frame).toHaveAttribute('src', other.src);
+    expect(region).toHaveAttribute('data-load', 'loading');
+    expect(screen.getByTestId('resource-player-placeholder')).toBeInTheDocument();
+
+    // The new address has not answered: the service's page is offered, as for the first one.
+    rerender(view(other, 'slow'));
+    expect(region).toHaveAttribute('data-load', 'slow');
+    expect(screen.getByTestId('resource-player-status')).toHaveTextContent('has not answered');
+
+    act(() => frame.dispatchEvent(new Event('load')));
+    expect(region).toHaveAttribute('data-load', 'ready');
+    expect(screen.queryByTestId('resource-player-placeholder')).toBeNull();
+  });
+
   it('says a plain audio file mounted anew is loading until its metadata has loaded', () => {
     const file = getPlayerTarget('https://example.com/episode.mp3')!;
     const onLoaded = vi.fn();

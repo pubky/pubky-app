@@ -175,6 +175,35 @@ describe('PlayerHost', () => {
     expect(slotOf('feed-again')).toHaveAttribute('aria-owns', frame.closest('[data-testid="hosted-player"]')!.id);
   });
 
+  it('shows a player that docked before its frame had loaded once that frame loads, its card gone', () => {
+    const { rerender } = render(
+      <PlayerHost>
+        <Song key="feed" testId="feed" />
+      </PlayerHost>,
+    );
+    const [frame] = load();
+    const region = frame.closest('[data-player-region]')!;
+    expect(region).toHaveAttribute('data-load', 'loading');
+
+    // Another page before the service has answered: the frame loads on in the dock, its card gone.
+    rerender(
+      <PlayerHost>
+        <p key="hot">Hot</p>
+      </PlayerHost>,
+    );
+    expect(dock()).toContainElement(frame);
+    expect(region).toHaveAttribute('data-load', 'loading');
+    expect(within(dock()!).getByTestId('resource-player-placeholder')).toBeInTheDocument();
+
+    // The frame's own load shows it: no card is left to hear it.
+    act(() => frame.dispatchEvent(new Event('load')));
+    expect(frames()).toEqual([frame]);
+    expect(region).toHaveAttribute('data-load', 'ready');
+    expect(region).toHaveAttribute('aria-busy', 'false');
+    expect(frame).toHaveClass('opacity-100');
+    expect(screen.queryByTestId('resource-player-placeholder')).toBeNull();
+  });
+
   it('lays the playing frame over the next card of the same link, never a second one', () => {
     const { rerender } = render(
       <PlayerHost>
@@ -566,6 +595,25 @@ describe('PlayerHost', () => {
       fireEvent.click(within(episodeDock()!).getByRole('button', { name: /^Close the / }));
       expect(audios()).toEqual([]);
       expect(episodeDock()).toBeNull();
+    });
+
+    it('says an episode that docked before its file had answered is loaded once its metadata arrives', () => {
+      const { rerender } = render(
+        <PlayerHost>
+          <Episodes key="show" testId="show" />
+        </PlayerHost>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: `Play ${EPISODE.name}` }));
+      const [audio] = audios();
+      const region = audio.closest('[data-player-region]')!;
+
+      rerender(<PlayerHost>{null}</PlayerHost>);
+      expect(episodeDock()).toContainElement(audio);
+      expect(region).toHaveAttribute('data-load', 'loading');
+
+      act(() => audio.dispatchEvent(new Event('loadedmetadata')));
+      expect(region).toHaveAttribute('data-load', 'ready');
+      expect(region).toHaveAttribute('aria-busy', 'false');
     });
 
     it('shows the playing one in one card of the same show on the next page; the other keeps its Play', () => {
