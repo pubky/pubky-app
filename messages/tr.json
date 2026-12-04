@@ -984,7 +984,11 @@
     "identifierValue": "Tanımlayıcı: {value}",
     "remoteValue": "Uzaktan: {value}",
     "postingsValue": "İlanlar: {value}",
-    "ingredientsValue": "Malzemeler: {value}"
+    "ingredientsValue": "Malzemeler: {value}",
+    "labelInKind": "{label}<hidden>, {kind} içinde</hidden>",
+    "sortValue": "Sıralama: {value}",
+    "sortValueWindow": "Sıralama: {value} · {window}",
+    "rowsValue": "Satırlar: {value}"
   },
   "CustomFeedFilters": {
     "filterOnContentTags": "İçerik Etiketlerine Göre Filtrele",

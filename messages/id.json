@@ -984,7 +984,11 @@
     "identifierValue": "Pengenal: {value}",
     "remoteValue": "Jarak jauh: {value}",
     "postingsValue": "Lowongan: {value}",
-    "ingredientsValue": "Bahan: {value}"
+    "ingredientsValue": "Bahan: {value}",
+    "labelInKind": "{label}<hidden>, dalam {kind}</hidden>",
+    "sortValue": "Urutkan: {value}",
+    "sortValueWindow": "Urutkan: {value} · {window}",
+    "rowsValue": "Baris: {value}"
   },
   "CustomFeedFilters": {
     "filterOnContentTags": "Filter berdasarkan tag konten",

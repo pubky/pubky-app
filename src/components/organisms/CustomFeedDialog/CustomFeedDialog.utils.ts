@@ -142,10 +142,22 @@ export function getFeedResourceFilterRows(
     row('ingredients', ui('ingredientsValue', { value: filters.ingredients.split(',').join(', ') }), ChefHat);
   }
   if (filters.sort) {
-    const sort = toOption(SORT_OPTIONS, SEARCH_SORTS[filters.sort] ?? filters.sort, ArrowDownUp);
+    // Own keys only: a stored value such as `constructor` reads as any value the panel has no option for
+    const key = Object.hasOwn(SEARCH_SORTS, filters.sort) ? SEARCH_SORTS[filters.sort] : filters.sort;
+    const sort = toOption(SORT_OPTIONS, key, ArrowDownUp, panel.filters);
     const window = filters.window ?? RESOURCE_SEARCH_TRENDING_WINDOW;
-    const windowLabel = WINDOW_LABELS[window as TResourceTrendingWindow] ?? window;
-    row('sort', 'Sort', filters.sort === 'trending' ? { ...sort, label: `${sort.label} · ${windowLabel}` } : sort);
+    const windowLabel = Object.hasOwn(WINDOW_LABELS, window)
+      ? panel.filters(WINDOW_LABELS[window as TResourceTrendingWindow])
+      : window;
+    const label =
+      filters.sort === 'trending'
+        ? ui('sortValueWindow', { value: sort.label, window: windowLabel })
+        : ui('sortValue', { value: sort.label });
+    row('sort', label, sort.icon);
+  }
+  if (filters.rows) {
+    const shown = toOption(ROWS_ITEMS, filters.rows, List, panel.filters);
+    row('rows', ui('rowsValue', { value: shown.label }), shown.icon);
   }
   return rows;
 }
