@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ServerErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
+import { isAppError } from '@/libs/error/error.utils';
+import { Logger } from '@/libs/logger/logger';
 import type { TResourceQuery } from '@/pipes/resource/resource.search';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { ResourceController } from './resource';
@@ -156,6 +158,53 @@ describe('ResourceController.fetchSearchPage', () => {
       'Pinakes is down',
     );
     expect(mocks.stream).not.toHaveBeenCalled();
+  });
+
+  it('reports a failure that is no AppError (a Pinakes body without `items`) before the stream stands in', async () => {
+    const report = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+    const broken = new TypeError("Cannot read properties of undefined (reading 'map')");
+    mocks.search.mockRejectedValue(broken);
+    mocks.stream.mockResolvedValue({ uris: ['https://example.com/a'], reachedEnd: true });
+
+    // Reported by the factory that normalises it, then answered by the stream where it can
+    await expect(ResourceController.fetchSearchPage({ query: recentTags(), limit: 10 })).resolves.toMatchObject({
+      source: 'nexus',
+    });
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith('[pinakes:searchResources]', 'Failed to search external resources', undefined);
+
+    // and thrown as an AppError where it cannot
+    const failed = ResourceController.fetchSearchPage({ query: recentTags({ sort: 'activity' }), limit: 10 });
+    await expect(failed).rejects.toMatchObject({
+      service: ErrorService.Pinakes,
+      operation: 'searchResources',
+      code: ServerErrorCode.UNKNOWN_ERROR,
+      cause: broken,
+    });
+    await expect(failed).rejects.toSatisfy(isAppError);
+    report.mockRestore();
+  });
+
+  it('gives the list a fixed sentence for a failure that is no AppError, never the thrown message', async () => {
+    const report = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+    mocks.search.mockRejectedValue(new TypeError("Cannot read properties of undefined (reading 'map')"));
+
+    // The list shows an AppError's message as it is (`useResourceSearch`)
+    const failed = ResourceController.fetchSearchPage({ query: recentTags({ sort: 'activity' }), limit: 10 });
+    await expect(failed).rejects.toHaveProperty('message', 'Failed to search external resources');
+    report.mockRestore();
+  });
+
+  it('reports an AppError once, where it was thrown', async () => {
+    const error = failure();
+    const report = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+    mocks.search.mockRejectedValue(error);
+
+    await expect(
+      ResourceController.fetchSearchPage({ query: recentTags({ sort: 'activity' }), limit: 10 }),
+    ).rejects.toBe(error);
+    expect(report).not.toHaveBeenCalled();
+    report.mockRestore();
   });
 
   it('keeps the failure of a later Pinakes page', async () => {

@@ -2,6 +2,10 @@ import { PinakesApplication } from '@/application/pinakes/pinakes';
 import { ResourceApplication, type TResourceStreamPage } from '@/application/resource/resource';
 import { PostStreamApplication } from '@/application/stream/posts/post';
 import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
+import { ServerErrorCode } from '@/libs/error/error.codes';
+import { Err } from '@/libs/error/error.factories';
+import { ErrorService } from '@/libs/error/error.types';
+import { isAppError } from '@/libs/error/error.utils';
 import {
   getRelatedResourceTags,
   getResourceSearchRowUri,
@@ -135,8 +139,17 @@ export class ResourceController {
     try {
       page = await PinakesApplication.searchResources(query, { limit, cursor: cursor?.cursor, facets, fresh });
     } catch (error) {
-      // The error is reported by its factory; a later page keeps its own source
-      if (cursor || !canStreamAnswer) throw error;
+      // An AppError was reported by its factory; anything else (a body that is no search page) is
+      // reported here, once, before the stream may stand in. Its own message is for the report (it
+      // is the cause): the list shows this fixed one. A later page keeps its own source.
+      const failure = isAppError(error)
+        ? error
+        : Err.server(ServerErrorCode.UNKNOWN_ERROR, 'Failed to search external resources', {
+            service: ErrorService.Pinakes,
+            operation: 'searchResources',
+            cause: error,
+          });
+      if (cursor || !canStreamAnswer) throw failure;
       return this.fetchStreamPage(query, 0, limit);
     }
     if (!page) {
