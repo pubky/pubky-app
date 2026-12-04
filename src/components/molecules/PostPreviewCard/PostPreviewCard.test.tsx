@@ -4,6 +4,7 @@ import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { usePostReplyRepostDialogs } from '@/hooks/usePostReplyRepostDialogs/usePostReplyRepostDialogs';
 import { useRepostInfo } from '@/hooks/useRepostInfo/useRepostInfo';
 import { useTtlSubscription } from '@/hooks/useTtlSubscription/useTtlSubscription';
+import { PostPreviewNavigableProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { ResourceSurfaceProvider, useResourceSurface } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { PostContentBase } from '@/organisms/PostContentBase/PostContentBase';
 import { PostPreviewCard } from './PostPreviewCard';
@@ -588,6 +589,59 @@ describe('PostPreviewCard', () => {
 
       expect(screen.getByTestId('collection-card')).toHaveAttribute('data-navigable', 'false');
       expect(screen.getByTestId('collection-card')).toHaveAttribute('data-presentation', 'embed');
+    });
+  });
+
+  describe('without a navigable prop, on a surface that may not navigate (the composer’s link preview)', () => {
+    const renderOnPlainSurface = (ui: React.ReactElement) =>
+      render(<PostPreviewNavigableProvider navigable={false}>{ui}</PostPreviewNavigableProvider>);
+
+    it('is the plain surface of the dialogs: no way to the post by click, key or link', () => {
+      renderOnPlainSurface(<PostPreviewCard postId="test-post-123" />);
+
+      const card = screen.getByTestId('card');
+      expect(card).not.toHaveAttribute('role');
+      expect(card).not.toHaveAttribute('tabIndex');
+      expect(card).not.toHaveClass('cursor-pointer');
+      expect(screen.queryByTestId('post-preview-link')).not.toBeInTheDocument();
+
+      fireEvent.click(card);
+      fireEvent.keyDown(card, { key: 'Enter' });
+
+      expect(mockNavigateToPost).not.toHaveBeenCalled();
+    });
+
+    it('shows the post’s tags read-only, with no action row and no dialogs', () => {
+      renderOnPlainSurface(<PostPreviewCard postId="test-post-123" />);
+
+      expect(screen.getByTestId('clickable-tags-list')).toHaveAttribute('data-read-only', 'true');
+      expect(screen.queryByTestId('post-inline-tags-actions')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('post-dialogs')).not.toBeInTheDocument();
+    });
+
+    it('keeps the author, mentions and hashtags inside as text, not turning navigation back on', () => {
+      renderOnPlainSurface(<PostPreviewCard postId="test-post-123" />);
+
+      expect(screen.getByTestId('post-header')).toHaveAttribute('data-navigable', 'false');
+      expect(screen.getByTestId('post-content-base')).toHaveAttribute('data-navigable', 'false');
+    });
+
+    it('renders a collection original without its link wrapper', () => {
+      mockUsePostDetails.mockReturnValue(collectionPost);
+
+      renderOnPlainSurface(<PostPreviewCard postId={COLLECTION_COMPOSITE_ID} />);
+
+      expect(screen.getByTestId('collection-card')).toHaveAttribute('data-navigable', 'false');
+    });
+
+    it('follows its own prop when the caller gives one', () => {
+      renderOnPlainSurface(<PostPreviewCard postId="test-post-123" navigable />);
+
+      fireEvent.click(screen.getByTestId('card'));
+
+      expect(mockNavigateToPost).toHaveBeenCalledWith('test-post-123');
+      expect(screen.getByTestId('post-inline-tags-actions')).toBeInTheDocument();
+      expect(screen.getByTestId('post-content-base')).toHaveAttribute('data-navigable', 'true');
     });
   });
 

@@ -11,7 +11,10 @@ import { useRepostInfo } from '@/hooks/useRepostInfo/useRepostInfo';
 import { useTtlSubscription } from '@/hooks/useTtlSubscription/useTtlSubscription';
 import { cn, isPostDeleted } from '@/libs/utils/utils';
 import { parseCompositeId } from '@/models/models.utils';
-import { PostPreviewNestingProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
+import {
+  PostPreviewNestingProvider,
+  useIsPostPreviewNavigable,
+} from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { PostUnavailable } from '@/molecules/PostUnavailable/PostUnavailable';
 import { ResourceSurfaceProvider } from '@/molecules/ResourceCard/ResourceSurfaceContext';
 import { ClickableTagsList } from '@/organisms/ClickableTagsList/ClickableTagsList';
@@ -44,7 +47,9 @@ interface PostPreviewCardProps {
    * click/Enter/Space navigation), a collection original renders without its link
    * wrapper, and the author, mentions and hashtags inside render as text. The Reply and Repost dialogs pass `false`
    * so nothing in the quoted post can change the route behind the open modal.
-   * Feed previews default to `true`.
+   * Left out, the card follows the surface around it (`useIsPostPreviewNavigable`):
+   * `true` in a feed, `false` in the composer's link preview, where the quoted post
+   * is as plain as in the dialogs (read-only tags, no action row, no dialogs).
    */
   navigable?: boolean;
   /**
@@ -105,6 +110,8 @@ interface PostPreviewCardProps {
  * - Share dialog: original post in `PostInput` repost variant (`navigable={false}`)
  * - Reply previews: post being replied to in `DialogReply` (non-collection posts only,
  *   rendered with `navigable={false}` so the modal stays the only surface in play)
+ * - Link previews: a link to a post in `ProviderInApp`; in the composer (`PostPreviewNavigableProvider`
+ *   `navigable={false}`) it is the same plain surface, so the post being written is never left
  *
  * Callers that put the preview on the embed surface (`className="bg-embed"`: `PostContent`,
  * `ProviderInApp`) wrap it in `ResourceSurfaceProvider` `card`, so a resource inside stands on the
@@ -115,9 +122,11 @@ export function PostPreviewCard({
   className,
   interactiveActions = true,
   flush = false,
-  navigable = true,
+  navigable: navigableProp,
   showTagsActions = true,
 }: PostPreviewCardProps) {
+  const isSurfaceNavigable = useIsPostPreviewNavigable();
+  const navigable = navigableProp ?? isSurfaceNavigable;
   const { getPostHref, navigateToPost } = usePostNavigation();
   const { postDetails, isLoading } = usePostDetails(postId);
   const { embedUrl } = useRepostInfo(postId);
