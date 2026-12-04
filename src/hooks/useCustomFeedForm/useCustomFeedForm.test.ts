@@ -338,6 +338,33 @@ describe('useCustomFeedForm', () => {
       expect(mocks.replace).not.toHaveBeenCalled();
     });
 
+    it('saves a sub-kind the Type filter found in the index with its kind’s filters, and keeps them as stored', async () => {
+      // Events, with a Type the app's own lists do not have, and This week
+      mocks.search = 'kind=event&type=BusinessEvent&when=week';
+      mocks.commitCreate.mockResolvedValue({ id: 'new-feed', name: 'My Feed' });
+      const created = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
+      await fillValidForm(created.result.current.form);
+      await act(async () => {
+        await created.result.current.submit();
+      });
+      expect(mocks.commitCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ resource_types: ['BusinessEvent'], resource_filters: { when: 'week' } }),
+      );
+
+      // Its page shows the type under Events again: a rename keeps what is stored, a value the panel
+      // spells otherwise (the default Trending window) included, so the feed keeps its id
+      const filters = { when: 'week', sort: 'trending', window: '7d' };
+      const feed = createFeed({ target: 'resources', resource_types: ['BusinessEvent'], resource_filters: filters });
+      mocks.pathname = `${APP_ROUTES.FEED}/${feed.id}`;
+      mocks.search = 'kind=event&type=BusinessEvent&when=week&sort=trending';
+      useCustomResourceFeedStore.getState().ready(feed.id);
+      const edited = renderHook(() => useCustomFeedForm({ mode: 'edit', feed, open: true }));
+      expect(edited.result.current.form.getValues()).toMatchObject({
+        [CUSTOM_FEED_FORM_FIELDS.RESOURCE_TYPES]: 'BusinessEvent',
+        [CUSTOM_FEED_FORM_FIELDS.RESOURCE_FILTERS]: filters,
+      });
+    });
+
     it('keeps the stored filters on a rename while the page shows them, values the panel spells otherwise included', async () => {
       // Another client's: a radius the panel has no option for, and the default Trending window
       const filters = {

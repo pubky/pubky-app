@@ -4,10 +4,17 @@ import { useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { isPinakesConfigured } from '@/config/pinakes';
 import { useCustomFeed } from '@/hooks/useCustomFeed/useCustomFeed';
+import { useResourceSearch } from '@/hooks/useResourceSearch/useResourceSearch';
 import type { TResourceFeedSearch } from '@/hooks/useSearchResourceQuery/useSearchResourceQuery';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
+import { getResourceTypesKind, getResourceTypesQuery } from '@/pipes/resource/resource.search';
 import { useCustomResourceFeedStore } from '@/stores/customResourceFeed/customResourceFeed.store';
-import { mergeFeedResourceParams, toFeedResourceParams, toKindAndTypes } from './useCustomResourceFeed.utils';
+import {
+  hasUnlistedType,
+  mergeFeedResourceParams,
+  toFeedResourceParams,
+  toKindAndTypes,
+} from './useCustomResourceFeed.utils';
 
 /** Puts `search` in the address bar in place of the current entry (as `useResourceSearchFilters` does). */
 function replaceSearch(search: string) {
@@ -22,12 +29,15 @@ const holdsParams = (params: Pick<URLSearchParams, 'get'>, search: string) =>
 /**
  * A feed of external resources as a feed search (`TResourceFeedSearch`): its tags, reach and sort, its
  * types where the Kind filter cannot hold them (types of several kinds, another client's), its
- * sub-kinds, which are searched as saved, and the types a feed of More kinds leaves out, as saved. A
- * feed that saved any type or filter needs the index (`needsIndex`): only Pinakes applies them.
+ * sub-kinds, which are searched as saved, and the types a feed of More kinds leaves out, as saved. Types
+ * the app's own lists do not have are both: the feed's own while no Kind is picked, and sub-kinds once
+ * the page picks them under their kind (`useSeedCustomResourceFeed`). A feed that saved any type or
+ * filter needs the index (`needsIndex`): only Pinakes applies them.
  */
 export function toCustomResourceFeedSearch(feed: FeedModelSchema): TResourceFeedSearch {
   const kind = toKindAndTypes(feed.resource_types);
   const types = feed.resource_types?.length && !kind ? feed.resource_types : null;
+  const subKinds = kind?.types.length ? kind.types : types;
   const excluded = !feed.resource_types?.length ? feed.resource_filters?.exclude_types : undefined;
   return {
     tags: feed.tags,
@@ -35,7 +45,7 @@ export function toCustomResourceFeedSearch(feed: FeedModelSchema): TResourceFeed
     reach: feed.reach === 'wot' && feed.domain_tags.length > 0 ? 'all' : feed.reach,
     sort: feed.sort,
     ...(types ? { types } : {}),
-    ...(kind?.types.length ? { subKinds: kind.types } : {}),
+    ...(subKinds ? { subKinds } : {}),
     ...(excluded ? { excludeTypes: excluded.split(',') } : {}),
     ...(feed.resource_types?.length || feed.resource_filters ? { needsIndex: true } : {}),
   };
@@ -59,6 +69,13 @@ export function useCustomResourceFeed(): { feed: TResourceFeedSearch | null; isR
  * ready (`useCustomResourceFeed`) with the parameters the feed saved, which the panel then keeps as
  * empty when cleared. Leaving the page forgets it, so the feed opens as saved the next time. Without
  * Pinakes the URL is left as it is and the feed is ready at once: none of them applies there.
+ *
+ * Types the app's own lists do not have (a sub-kind the Type filter found in the index, `BusinessEvent`
+ * under Events) are first asked of the index (`getResourceTypesQuery`): its type paths say their kind,
+ * so the feed opens under the Kind it was saved on, with that kind's filters and order. When the index
+ * cannot say (the read failed, it has no link of them, they are of several kinds) they stay the feed's
+ * own types under no Kind, and a filter of a kind's own is not applied. A feed whose every type the
+ * lists have, in one kind or in several (another client's), asks nothing and is ready without a read.
  */
 export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
   const searchParams = useSearchParams();
@@ -69,6 +86,14 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
   const reset = useCustomResourceFeedStore((state) => state.reset);
   const resourceTypes = feed.resource_types;
   const resourceFilters = feed.resource_filters;
+  const unlisted =
+    isPinakesConfigured() && resourceTypes?.length && !toKindAndTypes(resourceTypes) && hasUnlistedType(resourceTypes)
+      ? resourceTypes
+      : null;
+  const index = useResourceSearch(unlisted ? getResourceTypesQuery(unlisted) : null, { limit: 1, facets: true });
+  const isReadingKind = unlisted !== null && index.loading;
+  const indexKind =
+    unlisted && index.typeFacets ? (getResourceTypesKind(unlisted, index.typeFacets)?.id ?? null) : null;
 
   useEffect(() => {
     if (id === feed.id || pending?.feedId === feed.id) return;
@@ -77,7 +102,9 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
       ready(feed.id);
       return;
     }
-    const saved = toFeedResourceParams(resourceTypes, resourceFilters);
+    // Nothing is written until the index said the kind of the types it is asked for
+    if (isReadingKind) return;
+    const saved = toFeedResourceParams(resourceTypes, resourceFilters, indexKind);
     const merged = mergeFeedResourceParams(saved, new URLSearchParams(window.location.search));
     const next = new URLSearchParams(window.location.search);
     for (const [name, value] of merged) next.set(name, value);
@@ -87,14 +114,16 @@ export function useSeedCustomResourceFeed(feed: FeedModelSchema): void {
     const written = merged.toString();
     if (holdsParams(searchParams, written)) ready(feed.id, [...saved.keys()]);
     else write(feed.id, written, [...saved.keys()]);
-  }, [id, pending, feed.id, resourceTypes, resourceFilters, searchParams, write, ready]);
+  }, [id, pending, feed.id, resourceTypes, resourceFilters, isReadingKind, indexKind, searchParams, write, ready]);
 
   // Ready once the page's URL reads as this feed's filters were written: the panel and the list then
   // search the same filters
   const isWritten = pending?.feedId === feed.id && holdsParams(searchParams, pending.search);
   useEffect(() => {
-    if (id !== feed.id && isWritten) ready(feed.id, [...toFeedResourceParams(resourceTypes, resourceFilters).keys()]);
-  }, [id, isWritten, feed.id, resourceTypes, resourceFilters, ready]);
+    if (id !== feed.id && isWritten) {
+      ready(feed.id, [...toFeedResourceParams(resourceTypes, resourceFilters, indexKind).keys()]);
+    }
+  }, [id, isWritten, feed.id, resourceTypes, resourceFilters, indexKind, ready]);
 
   useEffect(() => reset, [feed.id, reset]);
 }
