@@ -47,6 +47,11 @@ vi.mock('@/hooks/useDefaultHomeReach/useDefaultHomeReach', () => ({
   useDefaultHomeReach: mockUseDefaultHomeReach,
 }));
 
+// The layout the External resources filters of the URL are read under (`useResourceFiltersTab`)
+vi.mock('@/hooks/useFeedLayoutResolution/useFeedLayoutResolution', () => ({
+  useFeedLayoutResolution: () => ({ isVisualActive: false }),
+}));
+
 vi.mock('@/molecules/TaggedAsHeadline/TaggedAsHeadline', () => ({
   TaggedAsHeadline: () => <div data-testid="tagged-as-headline">TaggedAsHeadline</div>,
 }));

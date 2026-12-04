@@ -19,6 +19,7 @@ const {
   mockUseMutedUsers,
   mockUseCopyToClipboard,
   mockUseShareUrl,
+  mockPush,
 } = vi.hoisted(() => ({
   mockIsAppError: vi.fn(),
   mockUseTranslations: vi.fn(),
@@ -29,6 +30,11 @@ const {
   mockUseMutedUsers: vi.fn(),
   mockUseCopyToClipboard: vi.fn(),
   mockUseShareUrl: vi.fn(),
+  mockPush: vi.fn(),
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mockPush }),
 }));
 
 // Mock Hooks
@@ -62,6 +68,13 @@ vi.mock('@/hooks/useShareUrl/useShareUrl', () => ({
 
 // Mock Molecules
 vi.mock('@/molecules/Toaster/toast');
+
+// Whether a Pinakes is configured; on unless a case turns it off
+const pinakes = vi.hoisted(() => ({ configured: true }));
+vi.mock('@/config/pinakes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/pinakes')>()),
+  isPinakesConfigured: () => pinakes.configured,
+}));
 
 vi.mock('@/libs/error/error.utils', async () => {
   const actual = await vi.importActual<typeof import('@/libs/error/error.utils')>('@/libs/error/error.utils');
@@ -98,6 +111,7 @@ describe('useProfileMenuActions', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    pinakes.configured = true;
     useAuthStore.setState({
       ...authInitialState,
       currentUserPubky: 'currentUser123',
@@ -520,8 +534,29 @@ describe('useProfileMenuActions', () => {
         PROFILE_MENU_ACTION_IDS.FOLLOW,
         PROFILE_MENU_ACTION_IDS.COPY_PUBKY,
         PROFILE_MENU_ACTION_IDS.COPY_LINK,
+        PROFILE_MENU_ACTION_IDS.SHARED_LINKS,
         PROFILE_MENU_ACTION_IDS.MUTE,
       ]);
+    });
+  });
+
+  describe('Links shared action', () => {
+    it('opens the search of the links the user shared', async () => {
+      const { result } = renderHook(() => useProfileMenuActions(mockUserId));
+
+      const item = result.current.menuItems.find((entry) => entry.id === PROFILE_MENU_ACTION_IDS.SHARED_LINKS);
+      expect(item?.label).toBe('Links shared by Test User');
+      await act(async () => {
+        await item?.onClick();
+      });
+      expect(mockPush).toHaveBeenCalledWith(`/search?by=${mockUserId}`);
+    });
+
+    it('is not offered without Pinakes: nothing else can search by who shared', () => {
+      pinakes.configured = false;
+      const { result } = renderHook(() => useProfileMenuActions(mockUserId));
+
+      expect(result.current.menuItems.map((entry) => entry.id)).not.toContain(PROFILE_MENU_ACTION_IDS.SHARED_LINKS);
     });
   });
 });

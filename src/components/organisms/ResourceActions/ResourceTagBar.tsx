@@ -1,5 +1,6 @@
 'use client';
 
+import { type MouseEvent, useEffect, useRef } from 'react';
 import { TagKind } from '@/application/tag/tag.types';
 import { Container } from '@/atoms/Container/Container';
 import { POST_TAGS_MAX_LENGTH, POST_TAGS_MAX_TOTAL_CHARS } from '@/config/tags';
@@ -9,7 +10,8 @@ import type { TMergedTag } from '@/hooks/useOtherLinkTags/useOtherLinkTags.types
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import type { UseResourceTagsResult } from '@/hooks/useResourceTags/useResourceTags.types';
 import { useStableValue } from '@/hooks/useStableValue/useStableValue';
-import { canonicalizeTagLabel } from '@/libs/utils/utils';
+import { canonicalizeTagLabel, generateRandomColor, getDisplayTags } from '@/libs/utils/utils';
+import { PostTag } from '@/molecules/PostTag/PostTag';
 import { getLinkHost } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { ResourceSourceIcon } from '@/molecules/ResourceCard/ResourceSourceIcon';
 import type { TaggerWithAvatar, TagWithAvatars } from '@/molecules/TaggedItem/TaggedItem.types';
@@ -20,7 +22,13 @@ import { ClickableTagsList } from '@/organisms/ClickableTagsList/ClickableTagsLi
 import { withResourceViewerListed } from '@/pipes/tag/tag.resource';
 import type { NexusTag } from '@/services/nexus/nexus.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
-import { getTagPeople, MAX_OTHER_TAGS, type TTagPeople, type TTagPerson } from './ResourceTagBar.utils';
+import {
+  getSuggestedTags,
+  getTagPeople,
+  MAX_OTHER_TAGS,
+  type TTagPeople,
+  type TTagPerson,
+} from './ResourceTagBar.utils';
 
 /** The two groups of a tag's detail, for screen readers only. */
 const TAG_PEOPLE_GROUPS = ['Tagged on this link', 'Tagged only on other services'] as const;
@@ -45,11 +53,28 @@ interface ResourceTagBarProps {
    */
   otherTags?: readonly TMergedTag[];
   /**
+   * The labels the card's catalogue gives it (Pinakes `labels`): offered after the people's tags as
+   * suggested tags ("tag +": the look of a tag not here yet, a "+" for its count), without the labels a
+   * chip of the bar shows (its own tags, and the other services' it lists). A press adds the viewer's tag
+   * here as adding one does; it then shows as theirs.
+   */
+  suggestedLabels?: readonly string[] | null;
+  /**
    * The tags at the end of an item's row (a show's episode list): the chips alone (the post's tag
    * budget), right-aligned from `sm` up, with no "+": the item is tagged on its own page.
    */
   inline?: boolean;
 }
+
+/**
+ * How long after a suggestion's press the bar ignores presses: the added tag moves to the front as the
+ * viewer's (or adds a row once expanded), so a quick second tap would land on whatever moved under the
+ * pointer (a chip, a row's taggers or search button).
+ */
+export const SUGGESTION_PRESS_GUARD_MS = 300;
+
+/** Whether a press at `pressedAt` (ms, `Date.now()`) is less than `SUGGESTION_PRESS_GUARD_MS` ago. */
+const isWithinPressGuard = (pressedAt: number) => Date.now() - pressedAt < SUGGESTION_PRESS_GUARD_MS;
 
 /**
  * The tags people put on an external resource, in the post's tag list (`ClickableTagsList`) given the
@@ -67,7 +92,11 @@ interface ResourceTagBarProps {
  * (hover, or its taggers once expanded) lists each person once, the people who tagged this link
  * first, each with the icons of the links they tagged.
  *
- * Inline (`inline`), at the end of an item's row, it shows the same chips and no "+".
+ * A card a catalogue describes (`suggestedLabels`) offers its labels as suggested tags after those:
+ * in the places the tags leave free, and all of them under the tags once expanded. A press adds the
+ * viewer's tag, the same write as the input's.
+ *
+ * Inline (`inline`), at the end of an item's row, it shows the same chips and no "+" (no suggestions).
  */
 export function ResourceTagBar({
   resourceTags,
@@ -76,6 +105,7 @@ export function ResourceTagBar({
   uri,
   isExpanded,
   otherTags = [],
+  suggestedLabels,
   inline = false,
 }: ResourceTagBarProps) {
   const { isAuthenticated, requireAuth } = useRequireAuth();
@@ -83,6 +113,13 @@ export function ResourceTagBar({
   // As on the post: expanding must not pop the phone's keyboard, only "+" focuses the input there.
   const isMobile = useIsMobile();
   const { tags, addTag, toggleTag } = resourceTags;
+  const suggestionPressedAt = useRef(Number.NEGATIVE_INFINITY);
+  // Every press inside the bar, caught before it reaches a chip, a row's buttons or a link.
+  const ignorePressAfterSuggestion = (event: MouseEvent) => {
+    if (!isWithinPressGuard(suggestionPressedAt.current)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
   const elsewhere = new Map(otherTags.map((tag) => [tag.label, tag]));
   const ownLabels = new Set(tags.map((tag) => canonicalizeTagLabel(tag.label)));
   const peopleOf = (tag: Pick<TagWithAvatars, 'label' | 'isSecondary'>): TTagPeople | undefined => {
@@ -125,6 +162,36 @@ export function ResourceTagBar({
         isSecondary: true,
       })),
   ]);
+  // The catalogue's labels no chip shows yet; one the viewer adds becomes their chip and leaves here. Not
+  // while the link's tags are read: they would take the suggestions' places and move them under a tap.
+  const suggestions =
+    inline || resourceTags.isLoading
+      ? []
+      : getSuggestedTags(
+          suggestedLabels,
+          barTags.map((tag) => tag.label),
+        );
+  // A pressed suggestion becomes the viewer's chip and its own chip goes: one pressed while it held the
+  // focus (the keyboard's press) would leave the focus on nothing. It moves to the suggestion that took
+  // its place, else the one before it, else the added tag's chip, else the bar's first control.
+  const barRef = useRef<HTMLDivElement>(null);
+  const pressedSuggestion = useRef<{ label: string; index: number } | null>(null);
+  useEffect(() => {
+    const pressed = pressedSuggestion.current;
+    const bar = barRef.current;
+    // Still offered: the write has not shown yet, or failed
+    if (!pressed || !bar || suggestions.includes(pressed.label)) return;
+    pressedSuggestion.current = null;
+    // Only a focus that went with the chip: one the viewer moved meanwhile stays where it is
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    const chips = [...bar.querySelectorAll<HTMLElement>('[data-tag-label]')];
+    const offered = chips.filter(isSuggestionChip);
+    const next =
+      offered[Math.min(pressed.index, offered.length - 1)] ??
+      chips.find((chip) => chip.dataset.tagLabel === pressed.label) ??
+      bar.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)');
+    next?.focus();
+  });
   const viewerTags = tags.filter((tag) => tag.relationship);
   // The same chips for the post's tag list, in Nexus' shape. `relationship` is the link's own there: the
   // list's input refuses a typed label only when the viewer holds it here (the chip shows `isViewers`).
@@ -147,6 +214,28 @@ export function ResourceTagBar({
       const own = tag.isSecondary ? undefined : tags.find((tagHere) => tagHere.label === tag.label);
       void (own ? toggleTag(own) : addTag(tag.label));
     });
+  // As "+" does: the viewer's tag here, asking to sign in first when signed out.
+  const renderSuggestion = (suggestion: string) => (
+    <PostTag
+      key={`suggested:${suggestion}`}
+      label={suggestion}
+      variant="suggested"
+      color={generateRandomColor(suggestion)}
+      aria-label={`${suggestion}, suggested tag, add it here`}
+      data-testid="resource-suggested-tag"
+      onClick={({ currentTarget }) =>
+        requireAuth(() => {
+          suggestionPressedAt.current = Date.now();
+          const offered = [...(barRef.current?.querySelectorAll('[data-tag-label]') ?? [])].filter(isSuggestionChip);
+          pressedSuggestion.current =
+            document.activeElement === currentTarget
+              ? { label: suggestion, index: offered.indexOf(currentTarget) }
+              : null;
+          void addTag(suggestion);
+        })
+      }
+    />
+  );
   const renderPeople = (tag: TagWithAvatars) => {
     const people = peopleOf(tag);
     return people && <TagPeople people={people} uri={uri} taggers={tag.taggers} />;
@@ -158,11 +247,13 @@ export function ResourceTagBar({
     // too, which the input must not take for this link's. The input stays until the Tags button collapses.
     return (
       <Container
+        ref={barRef}
         id={id}
         role="group"
         aria-label={label}
         data-testid="resource-tag-bar"
         className="min-w-0 flex-1 gap-2"
+        onClickCapture={ignorePressAfterSuggestion}
       >
         <Container overrideDefaults className="flex w-fit max-w-full flex-col gap-2">
           <TagInput
@@ -182,20 +273,40 @@ export function ResourceTagBar({
               <TaggedList tags={enrichedTags} onTagToggle={pressTag} renderExpandedTaggers={renderPeople} />
             </Container>
           )}
+          {suggestions.length > 0 && (
+            <Container
+              overrideDefaults
+              role="group"
+              aria-label="Suggested tags"
+              data-testid="resource-suggested-tags"
+              className="flex flex-wrap gap-2"
+            >
+              {suggestions.map(renderSuggestion)}
+            </Container>
+          )}
         </Container>
       </Container>
     );
   }
+  // The post's budget, the tags first (the list keeps the same ones); the suggestions take the places they
+  // leave free.
+  const displayLabels = getDisplayTags([...barTags.map((tag) => tag.label), ...suggestions], {
+    maxTagLength: POST_TAGS_MAX_LENGTH,
+    maxTotalChars: POST_TAGS_MAX_TOTAL_CHARS,
+  });
+  const visibleSuggestions = suggestions.filter((suggestion) => displayLabels.includes(suggestion));
 
   // The post footer's tag list (`ClickableTagsList`) with the post's budget: the chips, then "+" and its input.
   return (
     <Container
+      ref={barRef}
       overrideDefaults
       id={id}
       role="group"
       aria-label={label}
       data-testid="resource-tag-bar"
       className="min-w-0"
+      onClickCapture={ignorePressAfterSuggestion}
     >
       <ClickableTagsList
         // Not an entity of the app: the list reads nothing, the link's tags and writes are given to it.
@@ -219,10 +330,14 @@ export function ResourceTagBar({
           };
         }}
         renderTagPopover={(tag) => renderPeople(chipOf(tag))}
+        trailingContent={visibleSuggestions.map(renderSuggestion)}
       />
     </Container>
   );
 }
+
+/** Whether a chip of the bar (`PostTag`) is a suggested tag's. */
+const isSuggestionChip = (chip: Element) => chip instanceof HTMLElement && chip.dataset.variant === 'suggested';
 
 /**
  * A chip's name when its label is on other services: how many here and across them (an own chip),

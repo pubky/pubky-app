@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMaxStreamTags } from '@/libs/runtime-config/runtime-config';
+import { toast } from '@/molecules/Toaster/toast';
 import { useTagSearch } from './useTagSearch';
 import { buildSearchUrl } from './useTagSearch.utils';
 
@@ -11,6 +12,8 @@ vi.mock('next/navigation', () => ({
     push: mockPush,
   }),
 }));
+
+vi.mock('@/molecules/Toaster/toast');
 
 // Mock the search store
 const mockSetActiveTags = vi.fn();
@@ -56,6 +59,22 @@ describe('useTagSearch', () => {
   });
 
   describe('addTagToSearch', () => {
+    it('never stores or pushes a tag that holds a link with a username and password', () => {
+      const { result } = renderHook(() => useTagSearch());
+
+      act(() => {
+        result.current.addTagToSearch('https://alice:hunter2@example.com/private', { addToRecent: true });
+      });
+
+      expect(toast).toHaveBeenCalledWith({
+        variant: 'error',
+        description: 'Search cannot hold a link with a username or password',
+      });
+      expect(mockAddTag).not.toHaveBeenCalled();
+      expect(mockSetActiveTags).not.toHaveBeenCalled();
+      expect(mockPush).not.toHaveBeenCalled();
+    });
+
     it('adds tag to existing tags', () => {
       mockActiveTags = ['react'];
       const { result } = renderHook(() => useTagSearch());

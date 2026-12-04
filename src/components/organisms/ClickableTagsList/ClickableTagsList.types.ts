@@ -59,4 +59,6 @@ export interface ClickableTagsListProps {
   getTagProps?: (tag: TagWithAvatars) => Partial<PostTagProps>;
   /** One tag's hover popover in place of the tagger avatars; `undefined` keeps the avatars */
   renderTagPopover?: (tag: TagWithAvatars) => ReactNode;
+  /** Shown in the row after the tags, before the add control (e.g. tags offered to add) */
+  trailingContent?: ReactNode;
 }

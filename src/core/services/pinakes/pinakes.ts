@@ -1,9 +1,14 @@
-import { getPinakesUrl, PINAKES_REQUEST_TIMEOUT_MS, PINAKES_URI_MAX_BYTES } from '@/config/pinakes';
+import {
+  getPinakesUrl,
+  PINAKES_REQUEST_TIMEOUT_MS,
+  PINAKES_SEARCH_STALE_MS,
+  PINAKES_URI_MAX_BYTES,
+} from '@/config/pinakes';
 import { httpResponseToError, safeFetch } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
 import { HttpMethod, HttpStatusCode } from '@/libs/http/http.types';
 import { parseResponseOrThrow, parseRetryAfterHeader } from '@/libs/http/response.utils';
-import { isResolvableLink } from '@/pipes/resource/resource.search';
+import { hasCredentialLink, isResolvableLink } from '@/pipes/resource/resource.search';
 import { pinakesCardStaleTime, pinakesQueryClient } from './pinakes.query-client';
 import type {
   TPinakesCard,
@@ -15,6 +20,8 @@ import type {
 
 const BY_URI_PATH = '/v1/resources/by-uri';
 const SEARCH_PATH = '/v1/search';
+/** The search parameters that carry text someone wrote (the box, a tag, the URL): none is sent with credentials. */
+const SEARCH_TEXT_PARAMS = ['q', 'key', 'tags', 'category'] as const;
 const GROUPS_PATH = '/v1/groups';
 const RESOLVE_PATH = '/v1/resolve';
 const RESOURCES_PATH = '/v1/resources';
@@ -207,6 +214,43 @@ export class PinakesService {
   }
 
   /**
+   * One page of a resource search (`GET /v1/search`): the rows, the cursor of the next page and,
+   * when asked for, the type and tag facets of the whole filtered set. A page is kept briefly, so
+   * views of the same page share one request of Pinakes' per-minute budget.
+   *
+   * @param params - The query parameters (`buildResourceSearchParams`)
+   * @param options.fresh - Ask Pinakes again whatever the cache holds
+   * @returns The page, or `null` when Pinakes is not configured or does not serve search (404). A
+   * search whose text (`q`, `key`, `tags`, `category`) holds a link that carries credentials
+   * (`user:password@`) is never sent, as in `fetchCardByUri`.
+   * @throws AppError when Pinakes fails or refuses the query (an expired cursor is a 400)
+   */
+  static async search(
+    params: Record<string, string>,
+    { fresh = false }: { fresh?: boolean } = {},
+  ): Promise<TPinakesSearchResponse | null> {
+    const base = getPinakesBaseUrl();
+    if (!base || SEARCH_TEXT_PARAMS.some((name) => Object.hasOwn(params, name) && hasCredentialLink(params[name]))) {
+      return null;
+    }
+
+    const query = new URLSearchParams(params).toString();
+    return pinakesQueryClient.fetchQuery({
+      queryKey: searchKey(params),
+      // `fresh`: a search started over (its cursor was refused) asks again, whatever the cache holds
+      staleTime: fresh ? 0 : PINAKES_SEARCH_STALE_MS,
+      // A refused query is answered the same way again: the caller decides (restart, error state)
+      retry: false,
+      queryFn: () =>
+        fetchPinakesOrNull<TPinakesSearchResponse>({
+          url: `${base}${SEARCH_PATH}?${query}`,
+          endpoint: `${base}${SEARCH_PATH}`,
+          operation: 'search',
+        }),
+    });
+  }
+
+  /**
    * What the people who tagged a resource also referenced (`GET /v1/search?related=<id>`), ranked
    * by how many of them did. A resource in a group stands for the group, whose members are never
    * listed.
@@ -319,6 +363,11 @@ function getPinakesBaseUrl(): string | null {
 /** The cache key of a group's read. */
 function groupKey(id: string): readonly unknown[] {
   return ['pinakes', 'group', id];
+}
+
+/** The cache key of a search page read. */
+function searchKey(params: Record<string, string>): readonly unknown[] {
+  return ['pinakes', 'search', new URLSearchParams(params).toString()];
 }
 
 /** The cache key of a link's card read. */

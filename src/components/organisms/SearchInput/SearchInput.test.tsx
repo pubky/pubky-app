@@ -534,6 +534,99 @@ describe('SearchInput', () => {
       expect(setFocus).toHaveBeenCalledWith(false);
     });
 
+    it('searches external resources for a link too long for a post search', () => {
+      const setFocus = vi.fn();
+      const link = 'https://open.spotify.com/track/69kOkLUCkxIZYexIgSG8rq';
+      vi.mocked(useSearchInput).mockReturnValue({
+        inputValue: link,
+        isFocused: true,
+        containerRef: { current: null },
+        inputRef: { current: null },
+        handleInputChange: vi.fn(),
+        handleKeyDown: vi.fn(),
+        handleFocus: vi.fn(),
+        clearInputValue: vi.fn(),
+        setInputValue: vi.fn(),
+        setFocus,
+      });
+
+      render(<SearchInput />);
+      fireEvent.click(screen.getByRole('button', { name: 'Show all results' }));
+
+      expect(vi.mocked(toast)).not.toHaveBeenCalled();
+      expect(mockPush).toHaveBeenCalledWith(`/search?q=${encodeURIComponent(link)}`);
+      expect(setFocus).toHaveBeenCalledWith(false);
+    });
+
+    describe.each([
+      ['long', 'https://alice:hunter2@example.com/private/report'],
+      ['short', 'https://alice:pw@a.io'],
+    ])('a %s link with a username and password', (_length, link) => {
+      const renderWith = (inputValue: string) => {
+        const setInputValue = vi.fn();
+        const setFocus = vi.fn();
+        vi.mocked(useSearchInput).mockReturnValue({
+          inputValue,
+          isFocused: true,
+          containerRef: { current: null },
+          inputRef: { current: null },
+          handleInputChange: vi.fn(),
+          handleKeyDown: vi.fn(),
+          handleFocus: vi.fn(),
+          clearInputValue: vi.fn(),
+          setInputValue,
+          setFocus,
+        });
+        vi.mocked(useSearchStore).mockReturnValue({
+          activeTags: [],
+          setActiveTags: mockSetActiveTags,
+          addActiveTag: mockAddActiveTag,
+          removeActiveTag: mockRemoveActiveTag,
+          recentUsers: [],
+          recentTags: [],
+          // A chip stored before the check existed
+          recentQueries: [{ query: link, searchedAt: 1 }],
+          addUser: mockAddUser,
+          addTag: mockAddTag,
+          addQuery: mockAddQuery,
+          clearRecentSearches: mockClearRecentSearches,
+        });
+        render(<SearchInput />);
+        setInputValue.mockClear();
+        return { setInputValue, setFocus };
+      };
+
+      const expectRefused = (times: number, { setInputValue, setFocus }: ReturnType<typeof renderWith>) => {
+        expect(vi.mocked(toast)).toHaveBeenCalledTimes(times);
+        expect(vi.mocked(toast)).toHaveBeenCalledWith({
+          variant: 'error',
+          description: 'Search cannot hold a link with a username or password',
+        });
+        expect(mockAddQuery).not.toHaveBeenCalled();
+        expect(mockPush).not.toHaveBeenCalled();
+        expect(setInputValue).not.toHaveBeenCalled();
+        expect(setFocus).not.toHaveBeenCalled();
+      };
+
+      it('is never stored or pushed from Enter or Show all results', () => {
+        const mocks = renderWith(link);
+
+        const onEnter = vi.mocked(useSearchInput).mock.calls[0]?.[0]?.onEnter;
+        act(() => onEnter?.(link));
+        fireEvent.click(screen.getByRole('button', { name: 'Show all results' }));
+
+        expectRefused(2, mocks);
+      });
+
+      it('is never stored or pushed from a recent chip', () => {
+        const mocks = renderWith('');
+
+        fireEvent.click(screen.getByTestId(`recent-query-${link}`));
+
+        expectRefused(1, mocks);
+      });
+    });
+
     it('keeps invalid full-text input open and reports the Nexus constraint', () => {
       const clearInputValue = vi.fn();
       const setFocus = vi.fn();
@@ -623,6 +716,35 @@ describe('SearchInput', () => {
       expect(setInputValue).toHaveBeenLastCalledWith('');
       expect(mockPush).not.toHaveBeenCalled();
       expect(setFocus).toHaveBeenCalledWith(false);
+    });
+
+    it('deletes a search of filters alone (the links a user shared) via the X action', () => {
+      const setFocus = vi.fn();
+      mockPathname.mockReturnValue('/search');
+      window.history.replaceState(null, '', '/search?by=hkdrfoddu3rmeucj1mazu4aeg11nxj7uaxybnmots5o9s5hd3t6y');
+      vi.mocked(useSearchCriteria).mockReturnValue({ mode: 'none' });
+      vi.mocked(useSearchInput).mockReturnValue({
+        inputValue: '',
+        isFocused: true,
+        containerRef: { current: null },
+        inputRef: { current: null },
+        handleInputChange: vi.fn(),
+        handleKeyDown: vi.fn(),
+        handleFocus: vi.fn(),
+        clearInputValue: vi.fn(),
+        setInputValue: vi.fn(),
+        setFocus,
+      });
+
+      try {
+        render(<SearchInput />);
+        fireEvent.click(screen.getByRole('button', { name: 'Clear and close search' }));
+
+        expect(mockPush).toHaveBeenCalledWith('/search');
+      } finally {
+        window.history.replaceState(null, '', '/');
+        mockPathname.mockImplementation(() => '/home');
+      }
     });
 
     it('deletes the active search from the bar via the X action', () => {

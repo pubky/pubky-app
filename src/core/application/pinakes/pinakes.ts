@@ -6,12 +6,14 @@ import {
 } from '@/config/pinakes';
 import { withNormalizedCredits } from '@/pipes/pinakes/pinakes.credits';
 import { getRecheckDelay, isUnsettledCard } from '@/pipes/pinakes/pinakes.recheck';
+import { buildResourceSearchParams, type TResourceQuery } from '@/pipes/resource/resource.search';
 import { isPinakesBusy, PinakesService, type TPinakesBusy } from '@/services/pinakes/pinakes';
 import type {
   TPinakesCard,
   TPinakesEpisodePage,
   TPinakesGroupDetail,
   TPinakesResourceDetail,
+  TPinakesSearchResponse,
 } from '@/services/pinakes/pinakes.types';
 
 /**
@@ -154,6 +156,18 @@ export class PinakesApplication {
     });
     PinakesApplication.viewResolves.set(uri, read);
     return read;
+  }
+
+  /**
+   * One page of a resource search, its rows with their credits validated; `null` when Pinakes is not
+   * configured or does not serve search.
+   */
+  static async searchResources(
+    query: TResourceQuery,
+    { fresh, ...options }: { limit: number; cursor?: string | null; facets?: boolean; fresh?: boolean },
+  ): Promise<TPinakesSearchResponse | null> {
+    const page = await PinakesService.search(buildResourceSearchParams(query, options), { fresh });
+    return page ? { ...page, items: page.items.map(withNormalizedCredits) } : null;
   }
 
   /** What the people who tagged the resource also referenced. */
