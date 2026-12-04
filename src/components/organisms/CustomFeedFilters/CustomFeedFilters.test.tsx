@@ -491,6 +491,21 @@ describe('CustomFeedFilters', () => {
       expect(screen.queryByTestId('custom-feed-resource-types')).not.toBeInTheDocument();
     });
 
+    it.each([
+      ['constructor', 'constructor'],
+      ['__proto__', '__proto__'],
+      ['toString', 'to string'],
+    ])('shows a stored type named %s as a type no kind stands for, read as spelled', (name, label) => {
+      seeded.ready = true;
+      mockUseCustomFeed.mockReturnValue({ ...resourceFeed('all'), resource_types: [name] });
+      render(<CustomFeedFilters variant="sidebar" />);
+
+      expect(screen.getByTestId('custom-feed-resource-types')).toHaveTextContent(label);
+      expect(JSON.parse(screen.getByTestId('search-resource-filters').dataset.feed ?? 'null')).toMatchObject({
+        types: [name],
+      });
+    });
+
     it('shows types of several kinds, which the Kind filter cannot hold, as a read-only row', () => {
       seeded.ready = true;
       mockUseCustomFeed.mockReturnValue({ ...resourceFeed('all'), resource_types: ['Book', 'Event'] });

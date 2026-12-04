@@ -118,6 +118,21 @@ describe('a resources feed’s saved filters and the URL', () => {
     expect(read('sort=trending&window=24h')).toEqual({ sort: 'trending', window: '24h' });
   });
 
+  it.each(['constructor', '__proto__', 'toString'])(
+    'reads a kind named %s as a kind it does not know: none of a kind’s own filters, no identifier',
+    (name) => {
+      const filters = parseResourceSearchFilters(new URLSearchParams('kind=book&id=isbn:9780140328721&rows=links'));
+      expect(toFeedResourceFilters(filters)).toEqual({ key: 'isbn:9780140328721', rows: 'links' });
+      expect(toFeedResourceFilters({ ...filters, kind: 'unknown' })).toEqual({ rows: 'links' });
+      expect(toFeedResourceFilters({ ...filters, kind: name })).toEqual({ rows: 'links' });
+      // A type of that name is of no kind: the feed opens with no Kind or Type picked
+      expect(toFeedResourceParams([name], null).toString()).toBe('');
+      expect(keepFeedResourceFilters({ key: 'isbn:9780140328721', rows: 'links' }, ['Book'], [name])).toEqual({
+        rows: 'links',
+      });
+    },
+  );
+
   it('keeps a place name as the specs count it, in code points, and a trimmed category', () => {
     const place = parseResourceSearchFilters(new URLSearchParams('kind=place&near=47.37,8.54'));
     // 120 code points (240 UTF-16 units) is a valid name; 121 is not

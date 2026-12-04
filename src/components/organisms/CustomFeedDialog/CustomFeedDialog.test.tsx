@@ -1707,6 +1707,28 @@ describe('CustomFeedDialog', () => {
       expect(resourceSearch.queries.every((query) => query === null)).toBe(true);
     });
 
+    // A stored value is looked up by a table's own keys: one named as a built-in property of every object
+    // reads as any value the dialog has no option for
+    it.each(['constructor', '__proto__', 'toString'])(
+      'opens a stored feed whose order, window or type is named %s, each read as spelled',
+      (name) => {
+        const stored = (resource_filters: Record<string, string>) =>
+          createMockFeed({ target: 'resources', resource_types: [name], resource_filters, content: null });
+        const { unmount } = render(<CustomFeedDialog mode="edit" open feed={stored({ sort: name })} />);
+
+        expect(screen.getByTestId('resource-filter-row-sort')).toHaveTextContent(`Sort: ${name}`);
+        // A type no option stands for, with the icon of a kind the Kind filter has none for
+        expect(screen.getByTestId('resource-type-select')).toHaveAttribute('data-value', name);
+        const section = within(screen.getByTestId('resource-type-section'));
+        expect(section.getByTestId(`select-item-${name}`).querySelector('svg')).toHaveClass('lucide-shapes');
+        expect(section.getByTestId('select-item-Book').querySelector('svg')).toHaveClass('lucide-book-open');
+        unmount();
+
+        render(<CustomFeedDialog mode="edit" open feed={stored({ sort: 'trending', window: name })} />);
+        expect(screen.getByTestId('resource-filter-row-sort')).toHaveTextContent(`Sort: Trending · ${name}`);
+      },
+    );
+
     it('keeps a feed of the type named ALL, which is no "every type"', async () => {
       mockCommitUpdate.mockResolvedValue(createMockFeed());
       render(

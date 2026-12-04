@@ -984,7 +984,11 @@
     "identifierValue": "Identifier: {value}",
     "remoteValue": "Remote: {value}",
     "postingsValue": "Postings: {value}",
-    "ingredientsValue": "Ingredients: {value}"
+    "ingredientsValue": "Ingredients: {value}",
+    "labelInKind": "{label}<hidden>, in {kind}</hidden>",
+    "sortValue": "Sort: {value}",
+    "sortValueWindow": "Sort: {value} · {window}",
+    "rowsValue": "Rows: {value}"
   },
   "CustomFeedFilters": {
     "filterOnContentTags": "Filter on Content Tags",
