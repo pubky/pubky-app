@@ -3368,5 +3368,8 @@
     "videoGameMany": "Oyunlar",
     "webPageOne": "Web sayfası",
     "webPageMany": "Web sayfaları"
+  },
+  "CollectionReorderResource": {
+    "profile": "Profil"
   }
 }

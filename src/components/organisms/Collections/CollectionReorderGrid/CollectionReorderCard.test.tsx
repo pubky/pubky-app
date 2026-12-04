@@ -19,6 +19,10 @@ vi.mock('@/molecules/PostUnavailable/PostUnavailable', () => ({
   PostUnavailable: ({ message }: { message: string }) => <div data-testid="post-unavailable" data-message={message} />,
 }));
 
+vi.mock('./CollectionReorderResource', () => ({
+  CollectionReorderResource: ({ uri }: { uri: string }) => <div data-testid="reorder-resource" data-uri={uri} />,
+}));
+
 const ENTRY: ReorderDraftEntry = {
   uri: 'pubky://author_a/pub/pubky.app/posts/post_a',
   postId: 'author_a:post_a',
@@ -51,11 +55,25 @@ describe('CollectionReorderCard', () => {
     expect(screen.queryByTestId('post-missing')).not.toBeInTheDocument();
   });
 
-  it('falls back to PostUnavailable when the URI has no composite id', () => {
-    renderCard({ uri: 'https://example.com/not-a-post', postId: null });
+  it('falls back to PostUnavailable when the URI names nothing a collection lists', () => {
+    renderCard({ uri: 'pubky://author_a/pub/pubky.app/tags/tag_a', postId: null });
 
     expect(screen.getByTestId('post-unavailable')).toBeInTheDocument();
+    expect(screen.queryByTestId('reorder-resource')).not.toBeInTheDocument();
     expect(mockPostMainProps).not.toHaveBeenCalled();
+  });
+
+  it('shows a web link as its own row inside the inert drag surface, never as a missing post', () => {
+    renderCard({ uri: 'https://example.org/articles/one', postId: null });
+
+    const row = screen.getByTestId('reorder-resource');
+    expect(row).toHaveAttribute('data-uri', 'https://example.org/articles/one');
+    expect(screen.queryByTestId('post-unavailable')).not.toBeInTheDocument();
+    expect(mockPostMainProps).not.toHaveBeenCalled();
+    // The same drag surface as a post's card: the whole cell is the handle, its content unreachable.
+    const cell = document.querySelector('[data-cy="collection-reorder-card"]');
+    expect(cell).toHaveAttribute('aria-roledescription', 'sortable');
+    expect(cell?.querySelector('[inert]')).toContainElement(row);
   });
 
   it('is a keyboard-focusable drag surface with the design dashed border', () => {

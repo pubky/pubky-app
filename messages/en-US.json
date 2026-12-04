@@ -3368,5 +3368,8 @@
     "videoGameMany": "Games",
     "webPageOne": "Web page",
     "webPageMany": "Web pages"
+  },
+  "CollectionReorderResource": {
+    "profile": "Profile"
   }
 }
