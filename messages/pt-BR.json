@@ -570,7 +570,7 @@
     "firstCreateYourKeypairInThePubkyRing": "Primeiro, crie seu par de chaves no aplicativo Pubky Ring. Depois, visite o aplicativo web do Pubky e faça login usando o mesmo par de chaves. Os aplicativos estão conectados através de sua identidade criptográfica.",
     "whyDoesLoginSometimesFailWhenUsingThe": "Por que o login às vezes falha ao usar o PWA no Android?",
     "howCanIRestoreMyAccount": "Como posso restaurar minha conta?",
-    "ifYouSignedUpWithPubkyRingSign": "Se você se inscreveu com o Pubky Ring, faça login com o Pubky Ring para restaurar sua conta.\n\nSe as suas chaves foram criadas no navegador com uma versão anterior do Pubky App, foi solicitado que você fizesse o backup usando um dos seguintes:\n\n- Arquivo de recuperação (.pkarr)\n- Frase de recuperação (mnemonic)\n- Código QR\n\nImporte esse backup para o Pubky Ring e, em seguida, faça login com o Pubky Ring.",
+    "ifYouSignedUpWithPubkyRingSign": "Se você se inscreveu com o Pubky Ring, faça login com o Pubky Ring para restaurar sua conta.\n\nSe as suas chaves foram criadas no navegador com uma versão anterior do Pubky App, foi solicitado que você fizesse o backup usando um dos seguintes:\n\n- Arquivo de recuperação (.pkarr)\n- Frase de recuperação (mnemonic)\n- Código QR\n\nImporte esse backup para o Pubky Ring e, em seguida, faça login com o Pubky Ring. Se ainda não fez backup, selecione Backup no aviso para exportar sua chave para o Pubky Ring ou salvar uma frase de recuperação ou um arquivo criptografado. Em {date, date, long}, o Pubky App vai excluir as chaves armazenadas no navegador.",
     "canIRestoreMyPubkyAccountOnAnother": "Posso restaurar minha conta Pubky em outro dispositivo?",
     "yesSignInWithPubkyRingOnThe": "Sim. Faça login com o Pubky Ring no novo dispositivo. Se você só tiver um arquivo .pkarr ou uma frase de recuperação, importe-o para o Pubky Ring primeiro.",
     "canIConvertASeedPhraseIntoA": "Posso converter a frase de recuperação num arquivo .pkarr mais tarde?",
@@ -712,7 +712,8 @@
   "AlertBackup": {
     "backUpNow": "Fazer backup agora",
     "backUpYourKeyToPubkyRing": "Faça backup da chave no Pubky Ring",
-    "exportYourKeyToPubkyRingUsingBackup": "Exporte a sua chave para o Pubky Ring com a opção «Backup». Depois, inicie sessão com o Pubky Ring para voltar a acessar a conta. Se já tiver uma frase de recuperação ou um arquivo criptografado, também pode importá-lo para o Pubky Ring."
+    "exportYourKeyToPubkyRingUsingBackup": "Exporte a sua chave para o Pubky Ring com a opção «Backup». Depois, inicie sessão com o Pubky Ring para voltar a acessar a conta. Se já tiver uma frase de recuperação ou um arquivo criptografado, também pode importá-lo para o Pubky Ring.",
+    "browserKeyDeletionWarning": "Em {date, date, long}, o Pubky App vai excluir a chave armazenada neste navegador. Antes dessa data, exporte a chave para o Pubky Ring ou salve uma frase de recuperação ou um arquivo criptografado para importar depois. Sem backup, você não poderá recuperar nenhuma conta que dependa dessa chave."
   },
   "AlertInstall": {
     "installPubky": "Instalar Pubky",
@@ -960,7 +961,7 @@
   "DialogBackup": {
     "backup": "Backup",
     "backUpYourPubky": "Fazer backup da sua pubky",
-    "pubkyAppNowSignsInWithPubkyRing": "Agora você entra no Pubky App pelo Pubky Ring. Para manter o acesso à sua conta, exporte a semente secreta para o Pubky Ring ou salve uma frase de recuperação ou um arquivo criptografado para importar no Pubky Ring depois. Você pode escolher mais de uma opção.",
+    "pubkyAppNowSignsInWithPubkyRing": "Agora você entra no Pubky App pelo Pubky Ring. Em {date, date, long}, o Pubky App vai excluir a semente secreta armazenada neste navegador. Para manter o acesso à sua conta, exporte a semente para o Pubky Ring ou salve uma frase de recuperação ou um arquivo criptografado para importar no Pubky Ring depois. Você pode escolher mais de uma opção.",
     "recoveryPhrase": "Frase de recuperação",
     "downloadEncryptedFile": "Baixar arquivo criptografado",
     "exportToPubkyRing": "Exportar para o Pubky Ring",

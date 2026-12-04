@@ -570,7 +570,7 @@
     "firstCreateYourKeypairInThePubkyRing": "First, create your keypair in the Pubky Ring app. Then visit the Pubky web app and log in using the same keypair. The apps are connected through your cryptographic identity.",
     "whyDoesLoginSometimesFailWhenUsingThe": "Why does login sometimes fail when using the PWA on Android?",
     "howCanIRestoreMyAccount": "How can I restore my account?",
-    "ifYouSignedUpWithPubkyRingSign": "If you signed up with Pubky Ring, sign in with Pubky Ring to restore your account.\n\nIf your keys were created in the browser with an earlier version of Pubky App, you were prompted to back them up using one of the following:\n\n- Recovery file (.pkarr)\n- Recovery phrase (mnemonic)\n- QR code\n\nImport that backup into Pubky Ring, then sign in with Pubky Ring.",
+    "ifYouSignedUpWithPubkyRingSign": "If you signed up with Pubky Ring, sign in with Pubky Ring to restore your account.\n\nIf your keys were created in the browser with an earlier version of Pubky App, you were prompted to back them up using one of the following:\n\n- Recovery file (.pkarr)\n- Recovery phrase (mnemonic)\n- QR code\n\nImport that backup into Pubky Ring, then sign in with Pubky Ring. If you have not backed up yet, use Backup in the backup banner to export your key to Pubky Ring or save a recovery phrase or encrypted file: Pubky App deletes keys stored in the browser on {date, date, long}.",
     "canIRestoreMyPubkyAccountOnAnother": "Can I restore my Pubky account on another device?",
     "yesSignInWithPubkyRingOnThe": "Yes. Sign in with Pubky Ring on the new device. If you only have a .pkarr file or recovery phrase, import it into Pubky Ring first.",
     "canIConvertASeedPhraseIntoA": "Can I convert a seed phrase into a .pkarr file later?",
@@ -712,7 +712,8 @@
   "AlertBackup": {
     "backUpNow": "Back up now",
     "backUpYourKeyToPubkyRing": "Back up your key to Pubky Ring!",
-    "exportYourKeyToPubkyRingUsingBackup": "Export your key to Pubky Ring using Backup, then sign in with Pubky Ring to access your account again. If you already saved a recovery phrase or encrypted file, import it into Pubky Ring instead."
+    "exportYourKeyToPubkyRingUsingBackup": "Export your key to Pubky Ring using Backup, then sign in with Pubky Ring to access your account again. If you already saved a recovery phrase or encrypted file, import it into Pubky Ring instead.",
+    "browserKeyDeletionWarning": "On {date, date, long}, Pubky App deletes the key stored in this browser. Export it to Pubky Ring before then, or save a recovery phrase or encrypted file to import later. Without a backup, you will not be able to recover any account that depends on this key."
   },
   "AlertInstall": {
     "installPubky": "Install Pubky",
@@ -960,7 +961,7 @@
   "DialogBackup": {
     "backup": "Backup",
     "backUpYourPubky": "Back up your pubky",
-    "pubkyAppNowSignsInWithPubkyRing": "Pubky App now signs in with Pubky Ring. Export your secret seed to Pubky Ring to keep your account, or save a recovery phrase or encrypted file you can import into Pubky Ring later. You can choose more than one.",
+    "pubkyAppNowSignsInWithPubkyRing": "Pubky App now signs in with Pubky Ring, and deletes the secret seed stored in this browser on {date, date, long}. Export it to Pubky Ring to keep your account, or save a recovery phrase or encrypted file you can import into Pubky Ring later. You can choose more than one.",
     "recoveryPhrase": "Recovery phrase",
     "downloadEncryptedFile": "Download encrypted file",
     "exportToPubkyRing": "Export to Pubky Ring",

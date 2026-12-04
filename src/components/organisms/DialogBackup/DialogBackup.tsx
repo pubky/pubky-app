@@ -15,6 +15,7 @@ import {
   DialogTrigger,
 } from '@/atoms/Dialog/Dialog';
 import { Typography } from '@/atoms/Typography/Typography';
+import { BROWSER_KEY_DELETION_DATE } from '@/config/auth';
 import { useOnboardingStore } from '@/stores/onboarding/onboarding.store';
 import { DialogBackupEncrypted } from '../DialogBackupEncrypted/DialogBackupEncrypted';
 import { DialogBackupExport } from '../DialogBackupExport/DialogBackupExport';
@@ -76,9 +77,17 @@ export function DialogBackup({ open, onOpenChange }: DialogBackupProps = {}) {
           <DialogTitle id="backup-dialog-title" className="text-xl md:text-2xl">
             {ui('backUpYourPubky')}
           </DialogTitle>
-          <DialogDescription id="backup-dialog-description">{ui('pubkyAppNowSignsInWithPubkyRing')}</DialogDescription>
+          <DialogDescription id="backup-dialog-description">
+            {ui('pubkyAppNowSignsInWithPubkyRing', { date: BROWSER_KEY_DELETION_DATE })}
+          </DialogDescription>
         </DialogHeader>
         <Container className="flex-col gap-3 md:flex-row">
+          <BackupMethodCard
+            title={ui('exportToPubkyRing')}
+            imageSrc="/images/keyring.webp"
+            imageAlt={ui('keys')}
+            dialog={<DialogBackupExport mnemonic={mnemonic} />}
+          />
           <BackupMethodCard
             title={ui('recoveryPhrase')}
             imageSrc="/images/note.webp"
@@ -90,12 +99,6 @@ export function DialogBackup({ open, onOpenChange }: DialogBackupProps = {}) {
             imageSrc="/images/folder.webp"
             imageAlt={ui('folder')}
             dialog={<DialogBackupEncrypted />}
-          />
-          <BackupMethodCard
-            title={ui('exportToPubkyRing')}
-            imageSrc="/images/keyring.webp"
-            imageAlt={ui('keys')}
-            dialog={<DialogBackupExport mnemonic={mnemonic} />}
           />
         </Container>
       </DialogContent>

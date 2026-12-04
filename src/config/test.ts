@@ -13,7 +13,7 @@ vi.mock('next-intl', async (importOriginal) => {
   const actual = await importOriginal<typeof import('next-intl')>();
   const formatter = actual.createFormatter({ locale: 'en-US', timeZone: 'UTC' });
   const makeTranslator = (namespace?: keyof typeof messages) =>
-    actual.createTranslator({ locale: 'en-US', messages, namespace, onError: throwOnIntlError });
+    actual.createTranslator({ locale: 'en-US', timeZone: 'UTC', messages, namespace, onError: throwOnIntlError });
   const translators = new Map<string | undefined, ReturnType<typeof makeTranslator>>();
   return {
     ...actual,

@@ -570,7 +570,7 @@
     "firstCreateYourKeypairInThePubkyRing": "Primeiro, crie o seu par de chaves na aplicação Pubky Ring. Em seguida, visite a aplicação web da Pubky e inicie sessão utilizando o mesmo par de chaves. As aplicações estão ligadas através da sua identidade criptográfica.",
     "whyDoesLoginSometimesFailWhenUsingThe": "Porque é que o início de sessão falha por vezes ao usar a PWA no Android?",
     "howCanIRestoreMyAccount": "Como posso recuperar a minha conta?",
-    "ifYouSignedUpWithPubkyRingSign": "Se se registou com o Pubky Ring, inicie sessão com o Pubky Ring para restaurar a sua conta.\n\nSe as suas chaves foram criadas no navegador com uma versão anterior da Pubky App, foi solicitado que as guardasse utilizando um dos seguintes métodos:\n\n- Ficheiro de recuperação (.pkarr)\n- Frase de recuperação (mnemónica)\n- Código QR\n\nImporte essa cópia de segurança para o Pubky Ring e, em seguida, inicie sessão com o Pubky Ring.",
+    "ifYouSignedUpWithPubkyRingSign": "Se se registou com o Pubky Ring, inicie sessão com o Pubky Ring para restaurar a sua conta.\n\nSe as suas chaves foram criadas no navegador com uma versão anterior da Pubky App, foi solicitado que as guardasse utilizando um dos seguintes métodos:\n\n- Ficheiro de recuperação (.pkarr)\n- Frase de recuperação (mnemónica)\n- Código QR\n\nImporte essa cópia de segurança para o Pubky Ring e, em seguida, inicie sessão com o Pubky Ring. Se ainda não fez uma cópia de segurança, selecione «Cópia de segurança» no aviso para exportar a sua chave para o Pubky Ring ou guardar uma frase de recuperação ou um ficheiro cifrado. A {date, date, long}, a Pubky App irá eliminar as chaves guardadas no navegador.",
     "canIRestoreMyPubkyAccountOnAnother": "Posso restaurar a minha conta Pubky num outro dispositivo?",
     "yesSignInWithPubkyRingOnThe": "Sim. Inicie sessão com o Pubky Ring no novo dispositivo. Se tiver apenas um ficheiro .pkarr ou uma frase de recuperação, importe-os primeiro para o Pubky Ring.",
     "canIConvertASeedPhraseIntoA": "Posso converter a frase de recuperação num ficheiro .pkarr mais tarde?",
@@ -712,7 +712,8 @@
   "AlertBackup": {
     "backUpNow": "Criar cópia de segurança agora",
     "backUpYourKeyToPubkyRing": "Crie uma cópia de segurança da sua chave no Pubky Ring",
-    "exportYourKeyToPubkyRingUsingBackup": "Exporte a sua chave para o Pubky Ring com a opção «Cópia de segurança». Depois, inicie sessão com o Pubky Ring para voltar a aceder à conta. Se já tiver uma frase de recuperação ou um ficheiro cifrado, também pode importá-lo para o Pubky Ring."
+    "exportYourKeyToPubkyRingUsingBackup": "Exporte a sua chave para o Pubky Ring com a opção «Cópia de segurança». Depois, inicie sessão com o Pubky Ring para voltar a aceder à conta. Se já tiver uma frase de recuperação ou um ficheiro cifrado, também pode importá-lo para o Pubky Ring.",
+    "browserKeyDeletionWarning": "A {date, date, long}, a Pubky App irá eliminar a chave guardada neste navegador. Antes dessa data, exporte a chave para o Pubky Ring ou guarde uma frase de recuperação ou um ficheiro cifrado para importar mais tarde. Sem uma cópia de segurança, não poderá recuperar nenhuma conta que dependa desta chave."
   },
   "AlertInstall": {
     "installPubky": "Instalar Pubky",
@@ -960,7 +961,7 @@
   "DialogBackup": {
     "backup": "Cópia de segurança",
     "backUpYourPubky": "Criar cópia de segurança da sua pubky",
-    "pubkyAppNowSignsInWithPubkyRing": "O início de sessão na Pubky App passa a ser feito com o Pubky Ring. Para manter o acesso à sua conta, exporte a semente secreta para o Pubky Ring ou guarde uma frase de recuperação ou um ficheiro cifrado que possa importar mais tarde no Pubky Ring. Pode escolher mais de uma opção.",
+    "pubkyAppNowSignsInWithPubkyRing": "O início de sessão na Pubky App passa a ser feito com o Pubky Ring. A {date, date, long}, a Pubky App irá eliminar a semente secreta guardada neste navegador. Para manter o acesso à sua conta, exporte a semente para o Pubky Ring ou guarde uma frase de recuperação ou um ficheiro cifrado para importar mais tarde no Pubky Ring. Pode escolher mais de uma opção.",
     "recoveryPhrase": "Frase de recuperação",
     "downloadEncryptedFile": "Descarregar ficheiro cifrado",
     "exportToPubkyRing": "Exportar para o Pubky Ring",

@@ -570,7 +570,7 @@
     "firstCreateYourKeypairInThePubkyRing": "Öncelikle, Pubky Ring uygulamasında anahtar çiftinizi oluşturun. Ardından Pubky web uygulamasını ziyaret edin ve aynı anahtar çiftiyle oturum açın. Uygulamalar, kriptografik kimliğiniz aracılığıyla birbirine bağlıdır.",
     "whyDoesLoginSometimesFailWhenUsingThe": "Android'de PWA kullanırken oturum açma işlemi neden bazen başarısız oluyor?",
     "howCanIRestoreMyAccount": "Hesabımı nasıl geri yükleyebilirim?",
-    "ifYouSignedUpWithPubkyRingSign": "Eğer Pubky Ring ile kaydolduysanız, hesabınızı geri yüklemek için Pubky Ring ile oturum açın.\n\nAnahtarlarınız daha önceki bir Pubky App sürümünde tarayıcı üzerinden oluşturulduysa, aşağıdaki yöntemlerden birini kullanarak yedeklemeniz istenmiş olabilir:\n\n- Kurtarma dosyası (.pkarr)\n- Kurtarma ifadesi (mnemonic)\n- QR kodu\n\nBu yedeği Pubky Ring'e içe aktarın, ardından Pubky Ring ile oturum açın.",
+    "ifYouSignedUpWithPubkyRingSign": "Eğer Pubky Ring ile kaydolduysanız, hesabınızı geri yüklemek için Pubky Ring ile oturum açın.\n\nAnahtarlarınız daha önceki bir Pubky App sürümünde tarayıcı üzerinden oluşturulduysa, aşağıdaki yöntemlerden birini kullanarak yedeklemeniz istenmiş olabilir:\n\n- Kurtarma dosyası (.pkarr)\n- Kurtarma ifadesi (mnemonic)\n- QR kodu\n\nBu yedeği Pubky Ring'e içe aktarın, ardından Pubky Ring ile oturum açın. Henüz yedek almadıysanız yedekleme uyarısındaki Yedekleme seçeneğini kullanarak anahtarınızı Pubky Ring’e aktarın veya bir kurtarma ifadesi ya da şifrelenmiş dosya kaydedin. Pubky App, tarayıcıda saklanan anahtarları {date, date, long} tarihinde silecek.",
     "canIRestoreMyPubkyAccountOnAnother": "Pubky hesabımı başka bir cihazda geri yükleyebilir miyim?",
     "yesSignInWithPubkyRingOnThe": "Evet. Yeni cihazda Pubky Ring ile oturum açın. Sadece bir .pkarr dosyanız veya kurtarma ifadeniz varsa, önce bunu Pubky Ring'e içe aktarın.",
     "canIConvertASeedPhraseIntoA": "Bir tohum ifadesini (seed phrase) daha sonra .pkarr dosyasına dönüştürebilir miyim?",
@@ -712,7 +712,8 @@
   "AlertBackup": {
     "backUpNow": "Şimdi yedekle",
     "backUpYourKeyToPubkyRing": "Anahtarınızı Pubky Ring'e yedekleyin!",
-    "exportYourKeyToPubkyRingUsingBackup": "Anahtarınızı Yedekleme kullanarak Pubky Ring'e aktarın, ardından hesabınıza tekrar erişmek için Pubky Ring ile giriş yapın. Eğer zaten bir kurtarma ifadesi veya şifrelenmiş dosya kaydettiyseniz, bunun yerine Pubky Ring'e içe aktarın."
+    "exportYourKeyToPubkyRingUsingBackup": "Anahtarınızı Yedekleme kullanarak Pubky Ring'e aktarın, ardından hesabınıza tekrar erişmek için Pubky Ring ile giriş yapın. Eğer zaten bir kurtarma ifadesi veya şifrelenmiş dosya kaydettiyseniz, bunun yerine Pubky Ring'e içe aktarın.",
+    "browserKeyDeletionWarning": "Pubky App, bu tarayıcıda saklanan anahtarı {date, date, long} tarihinde silecek. Bu tarihten önce anahtarınızı Pubky Ring’e aktarın veya daha sonra içe aktarmak üzere bir kurtarma ifadesi ya da şifrelenmiş dosya kaydedin. Yedeğiniz yoksa bu anahtara bağlı hiçbir hesabı kurtaramazsınız."
   },
   "AlertInstall": {
     "installPubky": "Pubky''yi Kurun",
@@ -960,7 +961,7 @@
   "DialogBackup": {
     "backup": "Yedekleme",
     "backUpYourPubky": "Pubky’nizi yedekleyin",
-    "pubkyAppNowSignsInWithPubkyRing": "Artık Pubky App’te Pubky Ring ile oturum açılıyor. Hesabınıza erişimi korumak için gizli tohumunuzu Pubky Ring’e aktarın veya daha sonra Pubky Ring’e aktarabileceğiniz bir kurtarma ifadesi ya da şifrelenmiş dosya kaydedin. Birden fazla seçenek belirleyebilirsiniz.",
+    "pubkyAppNowSignsInWithPubkyRing": "Artık Pubky App’te Pubky Ring ile oturum açılıyor. Pubky App, bu tarayıcıda saklanan gizli tohumu {date, date, long} tarihinde silecek. Hesabınıza erişimi korumak için gizli tohumu Pubky Ring’e aktarın veya daha sonra Pubky Ring’e aktarmak üzere bir kurtarma ifadesi ya da şifrelenmiş dosya kaydedin. Birden fazla seçenek belirleyebilirsiniz.",
     "recoveryPhrase": "Kurtarma ifadesi",
     "downloadEncryptedFile": "Şifrelenmiş dosyayı indir",
     "exportToPubkyRing": "Pubky Ring’e aktar",

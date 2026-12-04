@@ -570,7 +570,7 @@
     "firstCreateYourKeypairInThePubkyRing": "Primero, crea tu par de claves en la app Pubky Ring. Luego visita la app web de Pubky e inicia sesión usando el mismo par de claves. Las apps están conectadas a través de tu identidad criptográfica.",
     "whyDoesLoginSometimesFailWhenUsingThe": "¿Por qué el inicio de sesión a veces falla al usar la PWA en Android?",
     "howCanIRestoreMyAccount": "¿Cómo puedo restaurar mi cuenta?",
-    "ifYouSignedUpWithPubkyRingSign": "Si te registraste con Pubky Ring, inicia sesión con Pubky Ring para restaurar tu cuenta.\n\nSi creaste tus claves en el navegador con una versión anterior de Pubky App, la aplicación te pidió que guardaras una copia mediante una de estas opciones:\n\n- Archivo de recuperación (.pkarr)\n- Frase de recuperación (mnemónica)\n- Código QR\n\nImporta esa copia de seguridad en Pubky Ring y luego inicia sesión con Pubky Ring.",
+    "ifYouSignedUpWithPubkyRingSign": "Si te registraste con Pubky Ring, inicia sesión con Pubky Ring para restaurar tu cuenta.\n\nSi creaste tus claves en el navegador con una versión anterior de Pubky App, la aplicación te pidió que guardaras una copia mediante una de estas opciones:\n\n- Archivo de recuperación (.pkarr)\n- Frase de recuperación (mnemónica)\n- Código QR\n\nImporta esa copia de seguridad en Pubky Ring y luego inicia sesión con Pubky Ring. Si aún no tienes una copia de seguridad, selecciona «Copia de seguridad» en el aviso para exportar tu clave a Pubky Ring o guardar una frase de recuperación o un archivo cifrado. El {date, date, long}, Pubky App eliminará las claves guardadas en el navegador.",
     "canIRestoreMyPubkyAccountOnAnother": "¿Puedo restaurar mi cuenta de Pubky en otro dispositivo?",
     "yesSignInWithPubkyRingOnThe": "Sí. Inicia sesión con Pubky Ring en el nuevo dispositivo. Si solo tienes un archivo .pkarr o una frase de recuperación, impórtalo primero en Pubky Ring.",
     "canIConvertASeedPhraseIntoA": "¿Puedo convertir una frase semilla en un archivo .pkarr más tarde?",
@@ -712,7 +712,8 @@
   "AlertBackup": {
     "backUpNow": "Hacer una copia de seguridad",
     "backUpYourKeyToPubkyRing": "¡Haz una copia de seguridad de tu clave en Pubky Ring!",
-    "exportYourKeyToPubkyRingUsingBackup": "Exporta tu clave a Pubky Ring usando la copia de seguridad y luego inicia sesión con Pubky Ring para acceder de nuevo a tu cuenta. Si ya guardaste una frase de recuperación o un archivo cifrado, impórtalo en Pubky Ring en su lugar."
+    "exportYourKeyToPubkyRingUsingBackup": "Exporta tu clave a Pubky Ring usando la copia de seguridad y luego inicia sesión con Pubky Ring para acceder de nuevo a tu cuenta. Si ya guardaste una frase de recuperación o un archivo cifrado, impórtalo en Pubky Ring en su lugar.",
+    "browserKeyDeletionWarning": "El {date, date, long}, Pubky App eliminará la clave guardada en este navegador. Antes de esa fecha, expórtala a Pubky Ring o guarda una frase de recuperación o un archivo cifrado para importarlo más adelante. Sin una copia de seguridad, no podrás recuperar ninguna cuenta que dependa de esta clave."
   },
   "AlertInstall": {
     "installPubky": "Instalar Pubky",
@@ -960,7 +961,7 @@
   "DialogBackup": {
     "backup": "Copia de seguridad",
     "backUpYourPubky": "Haz una copia de seguridad de tu identidad de Pubky",
-    "pubkyAppNowSignsInWithPubkyRing": "Ahora se usa Pubky Ring para iniciar sesión en Pubky App. Para conservar el acceso a tu cuenta, exporta tu semilla secreta a Pubky Ring o guarda una frase de recuperación o un archivo cifrado que puedas importar más adelante en Pubky Ring. Puedes elegir más de una opción.",
+    "pubkyAppNowSignsInWithPubkyRing": "Ahora se usa Pubky Ring para iniciar sesión en Pubky App. El {date, date, long}, Pubky App eliminará la semilla secreta guardada en este navegador. Para conservar el acceso a tu cuenta, expórtala a Pubky Ring o guarda una frase de recuperación o un archivo cifrado para importarlo en Pubky Ring más adelante. Puedes elegir más de una opción.",
     "recoveryPhrase": "Frase de recuperación",
     "downloadEncryptedFile": "Descargar archivo cifrado",
     "exportToPubkyRing": "Exportar a Pubky Ring",

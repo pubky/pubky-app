@@ -4,7 +4,7 @@
  * AlertBackup
  *
  * Self-contained component that manages its own visibility state.
- * Shows an alert when user has a secret key that needs to be backed up.
+ * Shows an alert when user has a secret key that needs to be backed up, with the date the browser copy is deleted.
  * Hidden for a guest whose only identity is a stored pubky with no account yet.
  * No props needed - manages its own state internally.
  */
@@ -13,6 +13,7 @@ import { TriangleAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
+import { BROWSER_KEY_DELETION_DATE } from '@/config/auth';
 import { useHasBackupAccount } from '@/hooks/useHasBackupAccount/useHasBackupAccount';
 import { Identity } from '@/libs/identity/identity';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -57,6 +58,9 @@ export const AlertBackup = () => {
       </Container>
       <DialogBackup />
       <DialogConfirmBackup onConfirm={handleDismiss} />
+      <Typography size="sm" className="basis-full text-brand-foreground">
+        {ui('browserKeyDeletionWarning', { date: BROWSER_KEY_DELETION_DATE })}
+      </Typography>
       {needsSignIn && (
         <Typography size="sm" className="basis-full text-brand-foreground">
           {ui('exportYourKeyToPubkyRingUsingBackup')}
