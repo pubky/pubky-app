@@ -113,6 +113,101 @@ describe('PostLinkEmbeds, a platform link written into the composer’s text (`E
     expect(screen.getByRole('button', { name: 'Play on YouTube' })).toBeInTheDocument();
   });
 
+  describe('a card read after the link’s own card settled clear (a slow or late Pinakes read)', () => {
+    /** The video's card with another link people wrote for it: its footer's read gains a spelling. */
+    const SHARE = 'https://youtu.be/dQw4w9WgXcQ';
+    const CARD: TPinakesResourceDetail = { ...VIDEO, refs: [VIDEO.uri, SHARE] };
+    /** Nexus' answer per read, as `useResourceTags` keys them (the viewer, the spellings read along); none while it is read. */
+    let answers: Record<string, NexusTag[]>;
+    let viewer: string;
+    const show = () => render(<PostLinkEmbeds content={`Watch ${VIDEO.uri}`} isComposing />);
+
+    beforeEach(() => {
+      viewer = '';
+      answers = { '|': [] };
+      mocks.tags.mockImplementation((uri: string | null, options?: { enabled?: boolean; spellings?: string[] }) => {
+        const key = `${viewer}|${(options?.spellings ?? []).join(' ')}`;
+        const tags = uri && options?.enabled !== false ? answers[key] : undefined;
+        return { tags: tags ?? [], isLoading: Boolean(uri) && !tags, isError: false, isAtReadLimit: false };
+      });
+    });
+
+    it('keeps a frame playing in the link’s card (`openedWithoutCard`) while the card’s other link joins the tags’ read: the same element, not a new one', async () => {
+      const { rerender } = show();
+      fireEvent.click(await screen.findByRole('button', { name: 'Play on YouTube' }));
+      const frame = document.querySelector('iframe');
+      expect(frame).not.toBeNull();
+
+      // Pinakes answered: the card's other link is read along, and that read is not answered yet.
+      mocks.card.mockReturnValue({ data: CARD, isLoading: false, isError: false });
+      rerender(<PostLinkEmbeds content={`Watch ${VIDEO.uri}`} isComposing />);
+      await act(async () => {});
+
+      expect(mocks.tags.mock.calls.at(-1)?.[1]).toMatchObject({ spellings: [SHARE] });
+      expect(mocks.tags.mock.results.at(-1)?.value).toMatchObject({ isLoading: true });
+      expect(document.querySelector('iframe')).toBe(frame);
+      expect(screen.queryByTestId('resource-media-pending')).not.toBeInTheDocument();
+
+      // Answered without the label: still the frame that plays.
+      answers[`|${SHARE}`] = [];
+      rerender(<PostLinkEmbeds content={`Watch ${VIDEO.uri}`} isComposing />);
+      await act(async () => {});
+      expect(document.querySelector('iframe')).toBe(frame);
+
+      // The viewer signed in: every link's tags are read again for them, this one's not answered yet.
+      viewer = 'viewer-pubky';
+      rerender(<PostLinkEmbeds content={`Watch ${VIDEO.uri}`} isComposing />);
+      await act(async () => {});
+
+      expect(mocks.tags.mock.results.at(-1)?.value).toMatchObject({ isLoading: true });
+      expect(document.querySelector('iframe')).toBe(frame);
+      expect(frame?.isConnected).toBe(true);
+    });
+
+    it('unloads the frame once the read with the card’s other link finds the moderator’s label', async () => {
+      const { rerender } = show();
+      fireEvent.click(await screen.findByRole('button', { name: 'Play on YouTube' }));
+      expect(document.querySelector('iframe')).not.toBeNull();
+
+      mocks.card.mockReturnValue({ data: CARD, isLoading: false, isError: false });
+      answers[`|${SHARE}`] = [NUDITY];
+      rerender(<PostLinkEmbeds content={`Watch ${VIDEO.uri}`} isComposing />);
+
+      expect(await screen.findByTestId('reveal-embed')).toHaveAccessibleName('Show moderated content');
+      expect(document.querySelector('iframe')).toBeNull();
+    });
+
+    // Intended, not a leak: the kept answer is the link's, so it also covers media of the same link that first
+    // shows during the re-read (docs/data-patterns.md, "Moderated resources"). It lasts only until that read settles.
+    it('shows the card’s drawn player, first shown while its other link joins the read, under the link’s last answer; blurred once that read finds the label', async () => {
+      const { rerender } = show();
+      // The link's own card, its tags read without the label; nothing is pressed.
+      expect(await screen.findByRole('button', { name: 'Play on YouTube' })).toBeInTheDocument();
+      expect(screen.queryByTestId('player-facade')).not.toBeInTheDocument();
+
+      // Pinakes answered late: the card takes the link card's place, and its other link's read is not answered yet.
+      mocks.card.mockReturnValue({ data: CARD, isLoading: false, isError: false });
+      rerender(<PostLinkEmbeds content={`Watch ${VIDEO.uri}`} isComposing />);
+      await act(async () => {});
+
+      expect(mocks.tags.mock.calls.at(-1)?.[1]).toMatchObject({ spellings: [SHARE] });
+      expect(mocks.tags.mock.results.at(-1)?.value).toMatchObject({ isLoading: true });
+      // The drawn player is new on the page and shows under the answer the link already has: no held place.
+      expect(screen.getByTestId('player-facade')).toBeInTheDocument();
+      expect(screen.queryByTestId('resource-media-pending')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('resource-media-blurred')).not.toBeInTheDocument();
+      expect(document.querySelector('iframe')).toBeNull();
+
+      // The read with the card's other link settles with the moderator's label: blurred, the drawing gone.
+      answers[`|${SHARE}`] = [NUDITY];
+      rerender(<PostLinkEmbeds content={`Watch ${VIDEO.uri}`} isComposing />);
+
+      expect(await screen.findByTestId('resource-media-blurred')).toBeInTheDocument();
+      expect(screen.queryByTestId('player-facade')).not.toBeInTheDocument();
+      expect(document.querySelector('iframe')).toBeNull();
+    });
+  });
+
   describe('with a Pinakes card (`EmbedOnPressCard`)', () => {
     beforeEach(() => mocks.card.mockReturnValue({ data: VIDEO, isLoading: false, isError: false }));
 

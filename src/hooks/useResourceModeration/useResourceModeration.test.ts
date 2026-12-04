@@ -468,6 +468,116 @@ describe('useResourceModeration', () => {
     });
   });
 
+  describe('a settled answer while the link’s tags are read again', () => {
+    /** Every status the hook answered, in order. */
+    const follow = (initial: { uri: string; tags: TResourceModerationTags; spellings?: string[]; own?: string }) => {
+      const seen: string[] = [];
+      const hook = renderHook(
+        ({ uri, tags, spellings, own }: typeof initial) => {
+          const moderation = useResourceModeration(uri, tags, { spellings, own });
+          seen.push(moderation.status);
+          return moderation;
+        },
+        { initialProps: initial },
+      );
+      return { ...hook, seen };
+    };
+
+    it('stays clear while the tags are read again with a spelling more, then blurs once that read finds the label', async () => {
+      const { result, rerender, seen } = follow({ uri: URI, tags: read([]) });
+      await waitFor(() => expect(result.current.status).toBe('clear'));
+      seen.length = 0;
+
+      // The card's other link arrived: the footer's read starts over on both.
+      rerender({ uri: URI, tags: LOADING, spellings: [ALIAS] });
+      await act(async () => {});
+      expect(result.current.status).toBe('clear');
+
+      // Read again without the label: still clear, never held in between.
+      rerender({ uri: URI, tags: read([]), spellings: [ALIAS] });
+      await act(async () => {});
+      expect(seen).toEqual(seen.map(() => 'clear'));
+
+      // Read again (the viewer signed in): only a read that finds the label blurs it.
+      rerender({ uri: URI, tags: LOADING, spellings: [ALIAS] });
+      await act(async () => {});
+      rerender({ uri: URI, tags: MODERATED, spellings: [ALIAS] });
+      await waitFor(() => expect(result.current.status).toBe('blurred'));
+      expect(seen).not.toContain('pending');
+    });
+
+    it('stays clear while the resource’s own link arrives with the tags read again', async () => {
+      const { result, rerender, seen } = follow({ uri: URI, tags: read([]) });
+      await waitFor(() => expect(result.current.status).toBe('clear'));
+      seen.length = 0;
+
+      rerender({ uri: URI, tags: LOADING, spellings: [ALIAS], own: ALIAS });
+      await act(async () => {});
+      rerender({ uri: URI, tags: read([]), spellings: [ALIAS], own: ALIAS });
+      await act(async () => {});
+
+      expect(seen).toEqual(seen.map(() => 'clear'));
+    });
+
+    it('stays blurred, never a plain place in between, while a blurred link’s tags are read again', async () => {
+      const { result, rerender, seen } = follow({ uri: URI, tags: MODERATED });
+      await waitFor(() => expect(result.current.status).toBe('blurred'));
+      await waitFor(async () => expect(await ModerationModel.table.get(URI)).toBeTruthy());
+      seen.length = 0;
+
+      rerender({ uri: URI, tags: LOADING, spellings: [ALIAS] });
+      await act(async () => {});
+      rerender({ uri: URI, tags: MODERATED, spellings: [ALIAS] });
+      await act(async () => {});
+
+      expect(seen).toEqual(seen.map(() => 'blurred'));
+    });
+
+    it('starts again, pending, for another link', async () => {
+      const other = 'https://example.org/another.jpg';
+      const { result, rerender } = follow({ uri: URI, tags: read([]) });
+      await waitFor(() => expect(result.current.status).toBe('clear'));
+
+      rerender({ uri: other, tags: LOADING });
+      expect(result.current.status).toBe('pending');
+      await act(async () => {});
+      expect(result.current.status).toBe('pending');
+
+      // Back on the first link, whose tags are read anew: its earlier answer is not kept across another link.
+      rerender({ uri: URI, tags: LOADING });
+      await act(async () => {});
+      expect(result.current.status).toBe('pending');
+    });
+
+    it('keeps no answer the tags never gave: blur switched on again before they are read is pending', async () => {
+      useSettingsStore.getState().setBlurCensored(false);
+      const { result } = follow({ uri: URI, tags: LOADING });
+      await act(async () => {});
+      expect(result.current.status).toBe('clear');
+
+      act(() => useSettingsStore.getState().setBlurCensored(true));
+
+      expect(result.current.status).toBe('pending');
+    });
+
+    it('blurs a clear link at once when a record of the label is found while its tags are read again', async () => {
+      const { result, rerender, seen } = follow({ uri: URI, tags: read([]) });
+      await waitFor(() => expect(result.current.status).toBe('clear'));
+      seen.length = 0;
+
+      rerender({ uri: URI, tags: LOADING, spellings: [ALIAS] });
+      await act(async () => {});
+      expect(seen).toEqual(seen.map(() => 'clear'));
+      // Another card's read found the label and stored it.
+      await act(async () => {
+        await ModerationController.syncResource(URI, true, toModerationResourceScope(URI, [ALIAS]));
+      });
+
+      await waitFor(() => expect(result.current.status).toBe('blurred'));
+      expect(seen).not.toContain('pending');
+    });
+  });
+
   it('is clear for no URI', () => {
     const { result } = renderHook(() => useResourceModeration(null, LOADING));
     expect(result.current.status).toBe('clear');
