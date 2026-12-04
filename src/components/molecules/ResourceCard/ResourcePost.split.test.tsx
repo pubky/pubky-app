@@ -1,10 +1,13 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import articleFixture from '@/services/pinakes/fixtures/by-uri.article.json';
 import { ResourceCard } from './ResourceCard';
 import { getResourcePost, ResourcePost, type TResourcePost } from './ResourcePost';
 
-// The real `next/dynamic`: this file pins the code split itself (what is imported, and when).
+// The real `next/dynamic`, the app router's, which the build puts in its place (a bare import resolves to the
+// pages router's, which never suspends): this file pins the code split itself (what is imported, and when, and
+// what holds its place meanwhile).
+vi.mock('next/dynamic', async () => await import('next/dist/api/app-dynamic'));
 const looks = vi.hoisted(() => ({ loads: 0, hold: null as Promise<void> | null }));
 vi.mock('./ResourcePostLooks', async () => {
   looks.loads += 1;
@@ -81,17 +84,28 @@ describe('ResourcePost code split', () => {
     expect(looks.loads).toBe(0);
   });
 
-  it('loads a network’s look on demand, the post’s lines holding its place meanwhile', async () => {
+  it('loads a network’s look on demand, the post’s own footprint holding its place meanwhile', async () => {
     let arrive = () => {};
     looks.hold = new Promise<void>((resolve) => {
       arrive = resolve;
     });
-    const post = postOf({ ...X_CARD, post: { network: 'x', url: X_CARD.uri, text: 'just setting up my twttr' } });
+    const photo = { kind: 'photo', url: 'https://pbs.twimg.com/media/a.jpg', width: 4, height: 3 };
+    const post = postOf({
+      ...X_CARD,
+      post: { network: 'x', url: X_CARD.uri, text: 'just setting up my twttr', media: [photo, photo] },
+    });
 
     render(<ResourcePost post={post} href="/resource?uri=x" />);
 
     try {
-      expect(screen.getByTestId('resource-card-post-loading')).toHaveAttribute('aria-busy', 'true');
+      const skeleton = screen.getByTestId('resource-card-post-loading');
+      expect(skeleton).toHaveAttribute('aria-busy', 'true');
+      // What the post already tells holds the look's place (`ResourcePostSkeleton`): the author's row, the
+      // text's lines and the media's box, with nothing of the post asked for.
+      expect(within(skeleton).getByTestId('resource-card-post-loading-avatar')).toBeInTheDocument();
+      expect(within(skeleton).getAllByTestId('resource-card-post-loading-text')).toHaveLength(2);
+      expect(within(skeleton).getByTestId('resource-card-post-loading-media')).toHaveClass('aspect-video');
+      expect(skeleton.querySelector('img')).toBeNull();
       // Still there for as long as the chunk is on its way, and never the app's own look in between.
       await settle();
       expect(screen.getByTestId('resource-card-post-loading')).toBeInTheDocument();
