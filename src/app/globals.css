@@ -109,6 +109,9 @@ body:has([data-slot='shop-route']) {
      (`@max-audio-narrow:`, `ResourceAudioControls`). */
   --container-audio-narrow: 12rem;
   --container-audio-tiny: 10rem;
+  /* Container widths where X's and Bluesky's embed looks change their layout (`@max-post-narrow:`, `ResourcePostLooks`). */
+  --container-post-narrow: 399px;
+  --container-post-tiny: 219px;
   --shadow-2xs: 0 1px 0 0 rgba(5, 5, 10, 0.2);
   --shadow-xs: 0 1px 2px 0 rgba(5, 5, 10, 0.2);
   --shadow-sm: 0 1px 3px 0 rgba(5, 5, 10, 0.25), 0 1px 2px 0px rgba(5, 5, 10, 0.25);
@@ -595,6 +598,108 @@ body:has([data-slot='shop-route']) {
     --tag-edge: var(--tag-day-edge);
     --tag-label: var(--tag-day-label);
     --tag-count: var(--tag-day-count);
+  }
+
+  /**
+   * Network embed looks (`ResourcePostLooks`): a social post of X, Mastodon, Bluesky or Instagram is drawn as that
+   * network's own embed draws it (owner decision), so the colours, type sizes and fonts below are the networks' fixed
+   * brand values, not app tokens. This block is the one place they live and the one documented exception to the
+   * design-token rule (docs/components.md, "Network embed looks"). The component sets `.post-look` and the network's
+   * class on the look's root and reads everything through token utilities (`bg-background`, `text-muted-foreground`,
+   * `text-(--post-link)`, `text-(length:--post-text-base)`): inside a look the app's colour tokens take the network's
+   * values, `--post-link` is its link colour, `--post-brand` its accent, the rest a colour only that network has.
+   * Dark is X's Dim, Mastodon's web app and Bluesky's black; Instagram is light in both themes, as its embed is.
+   * Nothing else may add a fixed colour or size here.
+   */
+  .post-look {
+    /* The embeds set their type in px: one step per size they use. */
+    --post-text-2xs: 10px;
+    --post-text-xs: 13px;
+    --post-text-sm: 14px;
+    --post-text-base: 15px;
+    --post-text-md: 16px;
+    --post-text-lg: 17px;
+    --post-text-xl: 18px;
+    --post-text-2xl: 20px;
+    --post-text-3xl: 22px;
+    /* The widest an embed is drawn, and the tallest a single photo of unknown shape. */
+    --post-max-width: 550px;
+    --post-media-max-height: 510px;
+  }
+  .post-look-x {
+    --color-background: #15202b;
+    --color-foreground: #f7f9f9;
+    --color-input: #425364;
+    --color-muted-foreground: #8b98a5;
+    --color-muted: #273340;
+    --post-link: #6bc9fb;
+    --post-brand: #1d9bf0;
+    --post-like: #f91880;
+    --post-verified-business: #e2b719;
+    --post-verified-government: #829aab;
+    --post-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    /* X's round play button on a video's still, and its verified badge. */
+    --post-play-size: 67px;
+    --post-verified-size: 19px;
+  }
+  .light .post-look-x {
+    --color-background: #fff;
+    --color-foreground: #0f1419;
+    --color-input: #cfd9de;
+    --color-muted-foreground: #536471;
+    --color-muted: #eff3f4;
+    --post-link: #006fd6;
+  }
+  .post-look-mastodon {
+    --color-background: #191b22;
+    --color-foreground: #fff;
+    --color-input: #393f4f;
+    --color-muted-foreground: #9baec8;
+    --color-muted: #282c37;
+    --post-link: #8c8dff;
+  }
+  .light .post-look-mastodon {
+    --color-background: #fff;
+    --color-foreground: #21212c;
+    --color-input: #e1e1e6;
+    --color-muted-foreground: #4d4d56;
+    --color-muted: #f2f2f5;
+    --post-link: #563acc;
+  }
+  .post-look-bluesky {
+    --color-background: #000;
+    --color-foreground: #e2e8f0;
+    --color-input: #2e4052;
+    --color-muted-foreground: #667b99;
+    --color-muted: #1e2936;
+    --post-link: #208bfe;
+    --post-brand: #006aff;
+    --post-count: #a4b3c5;
+    --post-font: ui-sans-serif, system-ui, sans-serif;
+    --post-verified-size: 15px;
+  }
+  .light .post-look-bluesky {
+    --color-background: #fff;
+    --color-foreground: #000;
+    --color-input: #d4dbe2;
+    --color-muted-foreground: #667b99;
+    --color-muted: #f1f3f5;
+    --post-link: #006aff;
+    --post-count: #3f5268;
+  }
+  .post-look-instagram {
+    --color-background: #fff;
+    --color-foreground: #000;
+    --color-input: #dbdbdb;
+    --color-muted-foreground: #737373;
+    --color-muted: #efefef;
+    --post-link: #00376b;
+    --post-brand: #0095f6;
+    --post-brand-hover: #1877f2;
+    --post-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    /* Instagram's embed is 540px wide at most, with 3px corners. */
+    --post-max-width: 540px;
+    --post-frame-radius: 3px;
   }
 
   /**

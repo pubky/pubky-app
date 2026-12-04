@@ -16,7 +16,8 @@ import { usePostPress } from './usePostPress';
  * A text link's card (`EmbedOnPress`): a video the card player plays (`isPlayable`) shows its player as
  * the app draws it (`useCardPlayer`'s `embed`) in the resource frame, its switch in the header, the
  * service's player loading in its place on a press; a post the card
- * tells from its own data shows as a post at once (`ResourcePost`); one it cannot tell has the press
+ * tells from its own data shows as a post at once, in its network's look (`ResourcePost`), a video in it
+ * playing on the press on its still; one it cannot tell has the press
  * inside the card (`ResourcePostPress`), the post loading in its place, Close beside it; an X post with
  * a video, or a video it cannot play, has the pill (Play on <site>) there, the platform's embed loading
  * inside the card, which stays; the pill closes what it opened (`usePostPress`, the one choice a post's
@@ -70,8 +71,10 @@ export function EmbedOnPressCard({
       href={link}
       headerControl={player.switcher ?? press.pill}
       player={press.player}
-      // A post shows from the card's data, text and image at once; a video in it keeps its press.
+      // A post shows from the card's data in its network's look at once; a video in it plays on its press.
       asPost
+      // None once it failed (X cannot show the post): the look falls back to its link out.
+      renderPostEmbed={() => (failed ? null : renderEmbed({ onError: () => setFailed(true) }))}
     />
   );
 }

@@ -359,6 +359,39 @@ describe('PostLinkEmbeds', () => {
       expect(screen.getByTestId('resource-card-title')).toHaveTextContent('A post on X');
     });
 
+    it('falls back from a look’s video to X’s post, and to the link out when X cannot show the post', () => {
+      // A video Pinakes names no file for, and the app's X read finds none either.
+      const videoPost = {
+        ...X_POST,
+        post: {
+          network: 'x',
+          url: X_LINK,
+          author: { name: 'Alice Example', handle: 'alice' },
+          text: 'A post on X',
+          media: [{ kind: 'video', url: 'https://pbs.twimg.com/media/v.jpg' }],
+        },
+      };
+      givenCard(videoPost);
+      const { unmount } = render(<PostLinkEmbeds content={`See ${X_LINK}`} />);
+
+      fireEvent.click(screen.getByTestId('resource-card-post-play'));
+      expect(within(screen.getByTestId('resource-card-post-video')).getByTestId('twitter-tweet')).toBeInTheDocument();
+      expect(screen.queryByTestId('resource-card-post-watch')).not.toBeInTheDocument();
+      unmount();
+
+      tweet.gone = true;
+      try {
+        render(<PostLinkEmbeds content={`See ${X_LINK}`} />);
+        fireEvent.click(screen.getByTestId('resource-card-post-play'));
+
+        // X's own "not found" never stays in the video's place: the way out to X does.
+        expect(screen.getByTestId('resource-card-post-watch')).toHaveAttribute('href', X_LINK);
+        expect(screen.queryByTestId('twitter-tweet-not-found')).not.toBeInTheDocument();
+      } finally {
+        tweet.gone = false;
+      }
+    });
+
     it('gives the card back when X cannot show the post its Play opened, with nothing left to press', () => {
       tweet.gone = true;
       try {

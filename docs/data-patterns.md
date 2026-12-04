@@ -537,10 +537,14 @@ and renders `GenericPreview` for it, so it loads one split and never the card's.
 the first load: the card's skeleton (`ResourceCardSkeleton`, with the frame's header it draws) and the card's link
 helpers (`ResourceCard.utils`, `src/libs/post/linkRules.ts` and its data, which the composer reads too). A platform's
 link loads `EmbedOnPress` (the link's own card and its Play, also without Pinakes) or, as a post's embed with Pinakes,
-`NativeEmbedResource`; the link's Pinakes card (`EmbedOnPressCard`) loads only once Pinakes has one.
+`NativeEmbedResource`; the link's Pinakes card (`EmbedOnPressCard`) loads only once Pinakes has one. The four networks'
+looks (`ResourcePostLooks`) load for a post of one of them only.
 `PlayerHost` stays in the root layout (ADR-0032): its frames must be there before a press. A unit
 test that renders through a split mocks `next/dynamic` with `nextDynamicMock` (`src/test-utils/next-dynamic.tsx`), which
 loads every split before the file's first test.
+While the four looks load, the post's own footprint holds a look's place (`ResourcePostSkeleton`, drawn from what the
+post already tells: the author's row, the text's lines, the media's box in the shape the look gives it), through a
+`Suspense` around the look, since a `loading` option is given nothing of the post.
 
 **Card images.** A Pinakes card's images, a link preview's and the visual timeline's YouTube thumbnails never load
 from their host in the viewer's browser: every one goes through the app's `/api/image` (`getResourceImageUrl`,
@@ -552,7 +556,8 @@ member's `image` (`GET /v1/groups/{id}`, the image it may borrow), or, with `&ep
 episodes by that title (`GET /v1/resources/{id}/episodes`). With `&og=1` a settled card with no image of its own shows
 its own web link's preview image (`getCardPreviewLink`), so a card never names a page by itself. `?link=<link>&src=`
 is for a link with no card (`ResourceLinkCard`, `GenericPreview`): it serves only that page's `og:image`, the page
-`/api/og-metadata` reads anyway. `?youtube=<video id>&variant=hq720|mqdefault` reads only
+`/api/og-metadata` reads anyway. A social post card's `post` (the author's picture, its photos and video stills, its
+quoted post's) names images of that card too (`getCardImageUrls`). `?youtube=<video id>&variant=hq720|mqdefault` reads only
 `https://i.ytimg.com/vi/<id>/<variant>.jpg`. Anything else is a 404 with no image read; Pinakes unset or not knowing
 the card is a 404, a page or image host failing for now a 502. Images are JPEG, PNG, WebP or GIF by their bytes, at
 most 4 MB, read within 8 s over at most three redirects, each hop address-checked (`fetchGuardedImage`, shared with
@@ -652,12 +657,35 @@ media started, the dock closed it) gives way to its drawing again. A generic lin
 and a card whose Card ranks first show the card as before. A map or document frame that is the link's own, and the
 post frame of a social post whose card has its text (`getResourcePost`), show the card first, the frame in the switch (a post with no text: see
 below). A settled social post shows as a post from the card's own data at once (`getResourcePost`,
-`ResourcePost`), with nothing loaded from its site: from Pinakes' `post` when the card has it, else from the card's
-own fields (author, handle, text, date), in the app's post look, the card's image a small thumbnail beside the text.
-A content warning holds the text until a press; the app's post look has no press for media, so it shows no card image
-for a sensitive post or one behind a content warning. The look is keyed by its post, so no press carries over to the
-next post drawn in its place. When it carries no video (`showsPostFromCard`) there is nothing to press. One with a
-video (a video frame or stream, a
+`ResourcePost`), with nothing loaded from its site: from Pinakes' `post` when the card has it (author with picture,
+name, handle and verified mark, the text with its links, mentions and hashtags, photos, videos, the quoted post one
+level deep, counts, date), else from the card's own fields (author, handle, text, date). An X, Mastodon, Bluesky
+or Instagram post from Pinakes' `post` is drawn in that network's own embed look (`ResourcePostLooks`, `hasNetworkLook`:
+its colours for the app's theme, X's Dim in dark and Instagram's light in both as their embeds are, type sizes,
+corners, marks bundled from Simple Icons, never fetched; the networks' colours and sizes are fixed values set once in
+`globals.css` as `.post-look` classes, the one documented exception to the design tokens, `docs/components.md`); any
+other site's, and any card without `post`, in the app's
+post look as before, the card's image a small thumbnail beside the text. Every image goes through `/api/image`; links
+lead to the network in a new tab. A look draws a post's first four media as tiles, Instagram's its first alone
+(`getShownPostMedia`); a photo opens the post's lightbox on itself, with every photo of the post in it, those without
+a tile too. Where none of the tiles drawn is a photo (an Instagram post that opens on a video, four videos before a
+photo), the last tile carries the "+N" badge a post's own media has (`PostAttachmentsImagesAndVideos`), which opens the
+lightbox, and Close above that tile's playing video leads back to it. A video in a post shows its still and the
+network's play glyph; the press plays
+Pinakes' `video_url` (an MP4; an HLS playlist is not one) in the app's player in the media's place (`XPostVideo`),
+else an X post's MP4 from `/api/x-post`, else the site's own post frame there (a quoted post's video: a link to its
+own post; a quoted post without a link of its own shows its still alone). The player stands in the whole grid's
+place: in a post of several media, Close above it shows the grid again, the focus back on the video's still. A
+content warning holds the text and media
+until a press (every network's look and the app's post look alike, through the one `PostContentWarning` gate, though
+Pinakes sends one only for Mastodon today; a quoted post's own holds the quoted text and media in its box, X's inline
+one too; the rows Instagram draws between its media and its caption, the link out, the actions and the likes, are not
+the warned content and stay), and so does `sensitive` media; the app's post look
+has no press for media, so it shows no card image for a sensitive post. Each look is keyed by its post, so no press
+carries over to the next post drawn in its place. When it carries no video, or its look draws the video's still
+(`showsPostFromCard`, `hasLookVideo`), there is nothing else to press; a card without `post` that carries one keeps its
+press, as before, and so does a post in a network's look whose video only the card names (no still for it among the
+tiles the look draws, `getShownPostMedia`). One with a video (a video frame or stream, a
 `VideoObject` type, or an X video thumbnail as its card or link preview image: `hasPostVideo`) keeps a press: an X
 post "Play on <site>", another site's post its frame in the switch. The press opens the site's post inside the card
 and its video plays there, inside the post (a post's frame
@@ -670,15 +698,17 @@ which answers 404 and reads nothing without a Pinakes, its budget of reads one s
 `PubkyApp/<version>`, nothing of the viewer's, no redirect, 512 KB and 6 s, through `safeFetch`; a 429, a 5xx or no
 answer is reported, never thrown (`docs/sentry.md`); a 200 that is no JSON object is a failure,
 one that is no post none; posts kept an hour in a bounded cache, a per-instance budget, X paused 30 s after a 429, 5xx
-or no answer; `XPostPlayer`, the read starting as the viewer reaches for Play, pointer down or focus). The browser's
+or no answer; `XPostPlayer`, the read starting as the viewer reaches for the still, pointer down or focus). The browser's
 read of that route (`XPostVideoService`, through `safeFetch`) takes the route's 404 as no video and its 502 and 503 as
 a read that may pass later, and builds no error for them; no answer, any other status and a body that is no post are
 thrown and reported as any read's failure is, and the post keeps its way out to X. A video
-plays in the app's own player inside the post (`XPostVideo`: an MP4, on X's `video.twimg.com` at most 720p,
-in a same-origin frame whose document sends no Referer, as X's video
+plays in the app's own player inside the post (`XPostVideo`: an MP4, on X's `video.twimg.com` at most 720p, or any
+https file Pinakes names for another network, in a same-origin frame whose document sends no Referer, as X's video
 host refuses another site's; the page's own referrer policy is untouched; a page-wide Content-Security-Policy added
-later must allow `media-src https://video.twimg.com` and the frame's inline style); one with no MP4 (a live broadcast), or a
-video that errs or has no data within 8 s, loads X's post there instead. A post whose card has no post text (`getResourcePost` is `null`:
+later must allow those `media-src` hosts and the frame's inline style); one with no MP4 (a live broadcast), or a
+video that errs or has no data within 8 s, loads the site's post there instead, and once the site cannot show it
+either (a deleted or protected post) the link out to the post stands there ("Watch on X"), on the resource page, in a
+post's embed and in a text link's card alike. A post whose card has no post text (`getResourcePost` is `null`:
 Pinakes could not read it, its name is the link's shape alone such as "Post on instagram.com", the host of its link or
 its site, or the site refused the read, `facts.blocked`) but whose own link has a post frame (Pinakes' `embed` of kind `post`, any site: Instagram,
 Mastodon, an X post the server could not read either) shows its card, and in it, under its text, the press where the

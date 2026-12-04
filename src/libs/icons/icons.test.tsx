@@ -4,10 +4,12 @@ import {
   AppleMusic,
   Bitkit,
   Blocktank,
+  BlueskyVerifiedBadge,
   BTCIcon,
   Github2,
   LineHorizontal,
   MarkdownMark,
+  PlayTriangle,
   PubkyIcon,
   RoundedCorner,
   Synonym,
@@ -15,6 +17,7 @@ import {
   Tether,
   UsersRound2,
   XTwitter,
+  XVerifiedBadge,
 } from './icons';
 
 describe('Custom Icons', () => {
@@ -632,5 +635,53 @@ describe('Custom Icons', () => {
       expect(first).not.toBe(second);
       expect(small.querySelector('rect')).toHaveAttribute('fill', `url(#${first})`);
     });
+  });
+
+  describe.each([
+    ['XVerifiedBadge', XVerifiedBadge, '0 0 22 22'],
+    ['BlueskyVerifiedBadge', BlueskyVerifiedBadge, '0 0 24 24'],
+    ['PlayTriangle', PlayTriangle, '0 0 24 24'],
+  ])('%s', (_, Icon, viewBox) => {
+    it('renders at 24px by default, and at the given size with the caller’s class and props', () => {
+      const { container } = render(
+        <>
+          <Icon />
+          <Icon size={16} className="custom-class" role="img" aria-label="A mark" />
+        </>,
+      );
+      const [regular, small] = container.querySelectorAll('svg');
+
+      expect(regular).toHaveAttribute('width', '24');
+      expect(regular).toHaveAttribute('height', '24');
+      expect(regular).toHaveAttribute('viewBox', viewBox);
+      expect(small).toHaveAttribute('width', '16');
+      expect(small).toHaveAttribute('height', '16');
+      expect(small).toHaveClass('custom-class');
+      expect(small).toHaveAccessibleName('A mark');
+    });
+  });
+
+  it('draws X’s verified badge and the play triangle as one shape in the caller’s colour', () => {
+    const { container } = render(
+      <>
+        <XVerifiedBadge />
+        <PlayTriangle />
+      </>,
+    );
+
+    for (const svg of container.querySelectorAll('svg')) {
+      expect(svg).toHaveAttribute('fill', 'currentColor');
+      expect(svg.querySelectorAll('path')).toHaveLength(1);
+      expect(svg.querySelector('[fill], [stroke]')).toBeNull();
+    }
+    expect(container.querySelectorAll('svg')[1].querySelector('path')).toHaveAttribute('d', 'M7 4.5v15l13-7.5z');
+  });
+
+  it('draws Bluesky’s verified badge as a round badge in the caller’s colour with a white check', () => {
+    const { container } = render(<BlueskyVerifiedBadge />);
+
+    expect(container.querySelector('circle')).toHaveAttribute('fill', 'currentColor');
+    expect(container.querySelector('path')).toHaveAttribute('stroke', 'white');
+    expect(container.querySelector('path')).not.toHaveAttribute('fill');
   });
 });

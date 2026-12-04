@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -1130,28 +1131,36 @@ describe('useCardPlayer, a song', () => {
 
     it('stops what plays when the video in a post’s frame is pressed, and loads that frame anew when other media starts', () => {
       vi.useFakeTimers();
+      // Told from Pinakes' `post`: drawn in Mastodon's look, its still's press loads the post's frame.
       const VIDEO_TOOT = {
         ...TOOT,
         stream: { url: 'https://files.mastodon.social/a.mp4', type: 'video/mp4', preview: false },
+        post: {
+          network: 'mastodon',
+          text: 'A post',
+          media: [{ kind: 'video', url: 'https://files.mastodon.social/a.jpg' }],
+        },
       };
+      function VideoToot() {
+        const { renderPostEmbed } = useCardPlayer(VIDEO_TOOT, VIDEO_TOOT.uri);
+        return <section data-testid="toot">{renderPostEmbed?.()}</section>;
+      }
       render(
         <>
           <Song card={DEEZER_SONG} href={DEEZER_SONG.uri} testId="deezer" />
-          <Song card={VIDEO_TOOT} testId="toot" />
+          <VideoToot />
         </>,
       );
       fireEvent.click(screen.getByRole('button', { name: playOn('Deezer') }));
       const deezer = frameOf('deezer');
       expect(deezer.closest('[data-keep-playing]')).not.toBeNull();
 
-      // The post's frame is the link's own: the card first, the frame picked in the switch.
-      pickIn('toot');
-      // The menu gives the focus back to its trigger once closed: then the viewer presses in the frame.
+      // The post's own frame, loaded in its video's place by the post's still: the viewer presses in it.
       act(() => vi.advanceTimersByTime(1000));
       const toot = frameOf('toot');
       engage(toot);
 
-      // The post's video plays: Deezer is let go, its drawing back (the menu closes on a later tick: by its test ID).
+      // The post's video plays: Deezer is let go, its drawing back.
       expect(within(screen.getByTestId('deezer')).getByTestId('player-facade')).toHaveAttribute(
         'aria-label',
         playOn('Deezer'),
@@ -1770,6 +1779,8 @@ describe('useCardPlayer, a frame Pinakes names (`embed`)', () => {
       autoplay_param: null,
     },
   };
+  /** A video `post` names among its media: the look draws its still, whose press plays it. */
+  const VIDEO_STILL = { kind: 'video', url: 'https://media.example/a.jpg' };
   const PLACE: TPinakesResourceDetail = {
     ...musicFixture,
     uri: 'https://www.openstreetmap.org/node/240109189',
@@ -1926,6 +1937,73 @@ describe('useCardPlayer, a frame Pinakes names (`embed`)', () => {
     render(
       <Card
         card={{ ...POST, stream: { url: 'https://media.example/a.mp4', type: 'video/mp4', preview: false } }}
+        testId="post"
+      />,
+    );
+
+    expectNoThirdPartyLoads();
+    expect(screen.getByTestId('post')).toHaveAttribute('data-card', 'true');
+    pickIn('post');
+    expect(screen.getByTestId('resource-player-frame')).toHaveAttribute('src', POST.embed?.src);
+  });
+
+  it('gives a post from `post` whose link preview image is an X video still its own frame for the still’s press', () => {
+    function PostWithPreview() {
+      const card = { ...POST, image: null, post: { network: 'mastodon', text: 'A post', media: [VIDEO_STILL] } };
+      const { switcher, renderPostEmbed } = useCardPlayer(card, POST.uri, undefined, {
+        previewImage: 'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/still.jpg',
+      });
+      return (
+        <section data-testid="preview-post">
+          {switcher}
+          {renderPostEmbed?.()}
+        </section>
+      );
+    }
+    render(<PostWithPreview />);
+
+    // Told from the card, its video too: no switch; its own frame is there for the still's press.
+    expect(screen.queryByRole('button', { name: /choose another service$/ })).not.toBeInTheDocument();
+    expect(screen.getByTestId('resource-player-frame')).toHaveAttribute('src', POST.embed?.src);
+  });
+
+  it('gives a post from `post` whose frame carries a video its own frame for the still’s press, nothing loaded before', () => {
+    function VideoPost() {
+      const card = {
+        ...POST,
+        stream: { url: 'https://media.example/a.mp4', type: 'video/mp4', preview: false },
+        post: { network: 'mastodon', text: 'A post', media: [VIDEO_STILL] },
+      };
+      const { switcher, isCard, renderPostEmbed } = useCardPlayer(card, card.uri);
+      const [open, setOpen] = useState(false);
+      return (
+        <section data-testid="post" data-card={String(Boolean(isCard))}>
+          {switcher}
+          <button type="button" onClick={() => setOpen(true)}>
+            still
+          </button>
+          {open && renderPostEmbed?.()}
+        </section>
+      );
+    }
+    render(<VideoPost />);
+
+    expectNoThirdPartyLoads();
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(screen.queryByRole('button', { name: /choose another service$/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'still' }));
+    expect(screen.getByTestId('resource-player-frame')).toHaveAttribute('src', POST.embed?.src);
+  });
+
+  it('keeps the frame in the switch for a post from `post` whose video only the card names: its look has no still', () => {
+    render(
+      <Card
+        card={{
+          ...POST,
+          stream: { url: 'https://media.example/a.mp4', type: 'video/mp4', preview: false },
+          // The look draws the photo alone: nothing in it plays the card's video.
+          post: { network: 'mastodon', text: 'A post', media: [{ kind: 'photo', url: 'https://media.example/a.jpg' }] },
+        }}
         testId="post"
       />,
     );

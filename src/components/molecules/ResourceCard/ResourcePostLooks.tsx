@@ -1,0 +1,1185 @@
+'use client';
+
+import { type MouseEvent, type ReactNode, useState } from 'react';
+import {
+  Bookmark,
+  Heart,
+  Info,
+  Link as LinkIcon,
+  MessageCircle,
+  MessageSquare,
+  MoreHorizontal,
+  RefreshCw,
+  Repeat,
+  Send,
+  Share2,
+  X,
+} from 'lucide-react';
+import { Avatar, AvatarFallback } from '@/atoms/Avatar/Avatar';
+import { Button } from '@/atoms/Button/Button';
+import { Container } from '@/atoms/Container/Container';
+import { DialogTrigger } from '@/atoms/Dialog/Dialog';
+import { Link } from '@/atoms/Link/Link';
+import { Typography } from '@/atoms/Typography/Typography';
+import { useShareUrl } from '@/hooks/useShareUrl/useShareUrl';
+import { prefetchXPost } from '@/hooks/useXPost/useXPost';
+import { Bluesky, BlueskyVerifiedBadge, Instagram, Mastodon, PlayTriangle, XTwitter, XVerifiedBadge } from '@/icons';
+import { cn, extractInitials } from '@/libs/utils/utils';
+import {
+  PostAttachmentsImagesAndVideos,
+  REMAINING_OVERLAY_CLASS,
+} from '@/molecules/PostAttachmentsImagesAndVideos/PostAttachmentsImagesAndVideos';
+import { getShowPostLabel } from '@/molecules/PostLinkEmbeds/Providers/Native/nativeEmbed.utils';
+import { PostContentWarning } from './PostContentWarning';
+import { type TResourcePost } from './ResourcePost';
+import {
+  formatPostCount,
+  formatPostDate,
+  getLinkText,
+  getMastodonHandle,
+  getShownPostMedia,
+  getSingleAspect,
+  splitPostText,
+  type TPostNetwork,
+  type TResourcePostMedia,
+} from './ResourcePost.utils';
+import { XPostPlayer, XPostVideo } from './XPostVideo';
+
+/** What every network's look takes (`ResourcePost`). */
+export interface PostLookProps {
+  post: TResourcePost;
+  /** The resource page: the text is the page's heading (`h2`). */
+  isLarge?: boolean;
+  /**
+   * What shows when a video of the post cannot play in the app's player (no file, it fails to load): the
+   * site's own post, loaded only by that press; without it, a link out to the post.
+   */
+  renderPostEmbed?: () => ReactNode;
+  /** The site's name for that link (`Watch on X`). */
+  siteName: string;
+}
+
+/**
+ * Each network's look: `.post-look` and the network's class (`globals.css`, "Network embed looks") set its own
+ * colours, type sizes and font as CSS variables on the look's root, read by everything in it through the token
+ * utilities. They are the networks' fixed brand values, the one documented exception to the app's design tokens (a
+ * post looks as its network's own embed does): the app's token names (`--color-background`, ...) take the network's
+ * values, `--post-link` is its link colour, `--post-brand` its accent, `--post-text-*` its type sizes.
+ */
+const LOOKS = {
+  x: 'post-look post-look-x',
+  mastodon: 'post-look post-look-mastodon',
+  bluesky: 'post-look post-look-bluesky',
+  instagram: 'post-look post-look-instagram',
+} as const satisfies Record<Exclude<TPostNetwork, 'other'>, string>;
+
+/** Links out to the network open in a new tab and never tell it where the viewer came from. */
+const OUT = { target: '_blank', rel: 'noopener noreferrer nofollow', referrerPolicy: 'no-referrer' } as const;
+
+/** The post's text: its links (`entities`) lead to them; the resource page reads it as its heading. */
+function PostText({
+  post,
+  className,
+  isLarge,
+  testId = 'resource-card-title',
+}: {
+  post: TResourcePost;
+  className: string;
+  isLarge?: boolean;
+  /** A quoted post's text is not the card's title: it names its own. */
+  testId?: string;
+}) {
+  if (!post.text) return null;
+  const runs = splitPostText(post.text, post.entities);
+  return (
+    <Typography
+      as={isLarge ? 'h2' : 'p'}
+      overrideDefaults
+      dir="auto"
+      lang={post.language ?? undefined}
+      data-testid={testId}
+      className={cn('wrap-anywhere whitespace-pre-line', className)}
+    >
+      {runs.map((run, index) =>
+        run.href ? (
+          <Link
+            key={index}
+            href={run.href}
+            {...OUT}
+            overrideDefaults
+            data-resource-controls
+            className="text-(--post-link) hover:underline"
+          >
+            {getLinkText(run.text, post.network)}
+          </Link>
+        ) : (
+          <span key={index}>{run.text}</span>
+        ),
+      )}
+    </Typography>
+  );
+}
+
+/**
+ * The author's picture in the app's `Avatar` box (round, or a square with rounded corners where the network
+ * draws one so), else their initial in its fallback. The picture is a plain lazy `<img>`, not `AvatarImage`:
+ * that one reads the file as soon as it mounts, off screen too, and shows the initial until it has it, while
+ * these pictures come through the image route's budget of reads and are asked for only near the screen.
+ */
+function PostAvatar({ post, className }: { post: TResourcePost; className: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const picture = post.avatar && failed !== post.avatar ? post.avatar : null;
+  return (
+    <Avatar
+      aria-hidden={picture ? undefined : true}
+      className={cn('bg-muted', post.avatarSquare ? 'rounded-xs' : 'rounded-full', className)}
+    >
+      {picture ? (
+        // eslint-disable-next-line @next/next/no-img-element -- the app's own image route, sized by the look
+        <img
+          src={picture}
+          alt=""
+          referrerPolicy="no-referrer"
+          loading="lazy"
+          data-testid="resource-card-post-avatar"
+          onError={() => setFailed(picture)}
+          className="size-full object-cover"
+        />
+      ) : (
+        <AvatarFallback className="border-none font-bold text-muted-foreground">
+          {extractInitials({ name: post.authorName ?? post.handle ?? '?', maxLength: 1 })}
+        </AvatarFallback>
+      )}
+    </Avatar>
+  );
+}
+
+/** A network's play glyph on a video's still. */
+function PlayGlyph({ network }: { network: TPostNetwork }) {
+  const triangle = (size: number) => (
+    <PlayTriangle size={size} aria-hidden="true" className="translate-x-0.5 fill-white" />
+  );
+  if (network === 'x') {
+    return (
+      <span className="flex size-(--post-play-size) items-center justify-center rounded-full border-4 border-white bg-(--post-brand)">
+        {triangle(34)}
+      </span>
+    );
+  }
+  if (network === 'instagram') return <span className="drop-shadow-md">{triangle(56)}</span>;
+  // Mastodon's and Bluesky's: a dark see-through round button with a white triangle.
+  return (
+    <span className="flex size-16 items-center justify-center rounded-full bg-black/60 backdrop-blur-sm">
+      {triangle(30)}
+    </span>
+  );
+}
+
+const GAPS: Record<TPostNetwork, string> = {
+  x: 'gap-0.5',
+  mastodon: 'gap-0.5',
+  bluesky: 'gap-1',
+  instagram: 'gap-0',
+  other: 'gap-1',
+};
+
+/** Opens the post's lightbox on a photo (`PostAttachmentsImagesAndVideos`' `openPreview`). */
+type TOpenPreview = (index: number, event?: MouseEvent) => void;
+
+interface PostMediaProps {
+  post: TResourcePost;
+  network: TPostNetwork;
+  /** The box around the media: the network's corners and border. */
+  className?: string;
+  renderPostEmbed?: () => ReactNode;
+  siteName: string;
+}
+
+/**
+ * A post's photos and videos as its network lays them out: one in its own shape (within the network's
+ * bounds), two side by side, three with the first tall, four in a square grid (`getShownPostMedia`). A
+ * photo opens the post's lightbox (pinch and double-tap zoom) on itself, every photo of the post in it,
+ * also those with no tile (an Instagram post's after its first); where no tile is a photo (an Instagram
+ * post that opens on a video, four videos before a photo) the last tile carries the app's "+N" of a
+ * post's media, which opens it; a video shows its still with the
+ * network's play glyph, and the press plays it in the app's player in the media's place
+ * (`PostVideoPlayer`); with other media behind the player, Close above it shows them again, as the
+ * press of a post's frame closes (`ResourcePostPress`). Nothing is asked from the network before that
+ * press: the stills are the app's image route.
+ */
+function PostMedia({ post, network, className, renderPostEmbed, siteName }: PostMediaProps) {
+  const [playing, setPlaying] = useState<TResourcePostMedia | null>(null);
+  // The video Close just closed: its still takes the focus back as the grid shows again.
+  const [closed, setClosed] = useState<TResourcePostMedia | null>(null);
+  const [revealed, setRevealed] = useState(!post.sensitive);
+  const shown = getShownPostMedia(network, post.media);
+  if (shown.length === 0) return null;
+  // Media marked sensitive waits for a press, none of it asked for before (as the networks hide it).
+  if (!revealed) {
+    return (
+      <Container overrideDefaults data-resource-controls className={cn('w-full overflow-hidden', className)}>
+        <Button
+          overrideDefaults
+          type="button"
+          data-testid="resource-card-post-sensitive"
+          onClick={() => setRevealed(true)}
+          className="flex aspect-video w-full cursor-pointer flex-col items-center justify-center gap-1 bg-muted text-foreground"
+        >
+          <span className="text-(length:--post-text-base) leading-5 font-bold">Sensitive content</span>
+          <span className="text-(length:--post-text-xs) leading-4 text-muted-foreground">Show</span>
+        </Button>
+      </Container>
+    );
+  }
+  // The lightbox holds every photo of the post, also those the look draws no tile for.
+  const photos = post.media.filter((media) => media.kind === 'photo' && media.src);
+  // The photos no tile's press leads to: every one of them where no tile drawn is a photo.
+  const unreached = shown.some((media) => photos.includes(media)) ? 0 : photos.length;
+  if (playing) {
+    return (
+      <Container overrideDefaults data-resource-controls data-testid="resource-card-post-video" className={className}>
+        {/* The player stands in the whole grid's place: with other media behind it, Close shows them again. */}
+        {(shown.length > 1 || unreached > 0) && (
+          <Container overrideDefaults className="flex justify-end">
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={getShowPostLabel(siteName, true, true)}
+              data-testid="resource-card-post-video-close"
+              onClick={() => {
+                setClosed(playing);
+                setPlaying(null);
+              }}
+              className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </Container>
+        )}
+        <PostVideoPlayer
+          post={post}
+          media={playing}
+          network={network}
+          renderPostEmbed={renderPostEmbed}
+          siteName={siteName}
+        />
+      </Container>
+    );
+  }
+  const alt = (media: TResourcePostMedia) =>
+    media.alt ?? `Image of the post by ${post.authorName ?? post.handle ?? siteName}`;
+  const single = shown.length === 1 ? getSingleAspect(shown[0], network) : null;
+  const tile = (media: TResourcePostMedia, index: number, openPreview: TOpenPreview) => {
+    const isVideo = media.kind !== 'photo';
+    const image = media.src ? (
+      // eslint-disable-next-line @next/next/no-img-element -- the app's own image route
+      <img
+        src={media.src}
+        alt={isVideo ? '' : alt(media)}
+        referrerPolicy="no-referrer"
+        loading="lazy"
+        className={cn(
+          'block w-full object-cover',
+          shown.length === 1 && !single ? 'h-auto max-h-(--post-media-max-height)' : 'h-full',
+        )}
+      />
+    ) : (
+      <span className="block size-full bg-black" />
+    );
+    // Three media: the first is tall, on the grid's own item (an X video's is the box around its tile).
+    const span = shown.length === 3 && index === 0 && 'row-span-2';
+    const tileClass =
+      'relative block size-full min-h-0 cursor-pointer overflow-hidden bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring';
+    if (isVideo) {
+      // The way to the photos no tile leads to, on the last tile: the "+N" of a post's media
+      // (`PostAttachmentsImagesAndVideos`), which opens the lightbox on the first of them.
+      const more = unreached > 0 && index === shown.length - 1 && (
+        <Button
+          overrideDefaults
+          type="button"
+          aria-label={`Open media carousel with ${unreached} more items`}
+          onClick={(event) => openPreview(0, event)}
+          className={REMAINING_OVERLAY_CLASS}
+        >
+          +{unreached}
+        </Button>
+      );
+      // A video with neither its file nor a link of its own (a quoted post without one) has nothing to
+      // play: its still alone.
+      if (!media.videoUrl && !post.url) {
+        return (
+          <span
+            key={index}
+            data-testid="resource-card-post-still"
+            className={cn('relative block size-full min-h-0 overflow-hidden bg-muted', span)}
+          >
+            {image}
+            {more}
+          </span>
+        );
+      }
+      const hasWatchOnX = network === 'x' && Boolean(post.url);
+      const play = (
+        <Button
+          key={index}
+          overrideDefaults
+          type="button"
+          aria-label={`Play the video of the post by ${post.authorName ?? post.handle ?? siteName}`}
+          data-testid="resource-card-post-play"
+          // Back from its player (Close): the focus returns to the still it left.
+          autoFocus={media === closed}
+          onClick={() => setPlaying(media)}
+          // An X video with no file of Pinakes' is read by the app's server: reaching for it starts that read.
+          onPointerDown={network === 'x' && !media.videoUrl ? () => prefetchXPost(post.url) : undefined}
+          onFocus={network === 'x' && !media.videoUrl ? () => prefetchXPost(post.url) : undefined}
+          className={cn(tileClass, !hasWatchOnX && !more && span)}
+        >
+          {image}
+          <span className="absolute inset-0 flex items-center justify-center">
+            <PlayGlyph network={network} />
+          </span>
+        </Button>
+      );
+      if (!hasWatchOnX && !more) return play;
+      // X's "Watch on X" over its video's still, top right: the post on X, in a new tab.
+      return (
+        <span key={index} className={cn('relative block size-full min-h-0', span)}>
+          {play}
+          {hasWatchOnX && (
+            <Link
+              href={post.url}
+              {...OUT}
+              overrideDefaults
+              data-resource-controls
+              className="absolute top-3 right-3 rounded-full bg-black/75 px-3 py-1.5 text-(length:--post-text-xs) leading-4 font-bold text-white hover:bg-black/90"
+            >
+              Watch on X
+            </Link>
+          )}
+          {more}
+        </span>
+      );
+    }
+    return (
+      <DialogTrigger asChild key={index}>
+        <Button
+          overrideDefaults
+          type="button"
+          onClick={(event) => openPreview(photos.indexOf(media), event)}
+          className={cn(tileClass, span)}
+        >
+          {image}
+        </Button>
+      </DialogTrigger>
+    );
+  };
+  const grid = (openPreview: TOpenPreview) => (
+    <Container
+      overrideDefaults
+      data-resource-controls
+      data-testid="resource-card-post-media"
+      data-count={shown.length}
+      className={cn(
+        'grid w-full overflow-hidden',
+        GAPS[network],
+        shown.length > 1 && 'aspect-video grid-cols-2',
+        shown.length > 2 && 'grid-rows-2',
+        className,
+      )}
+      style={single ? { aspectRatio: String(single) } : undefined}
+    >
+      {shown.map((media, index) => tile(media, index, openPreview))}
+    </Container>
+  );
+  if (photos.length === 0) return grid(() => {});
+  return (
+    <PostAttachmentsImagesAndVideos
+      imagesAndVideos={photos.map((media) => ({
+        type: 'image/*',
+        name: alt(media),
+        urls: { main: media.src as string },
+        ...(media.width && media.height ? { width: media.width, height: media.height } : {}),
+      }))}
+      renderTrigger={({ openPreview }) => grid(openPreview)}
+    />
+  );
+}
+
+/**
+ * A post's video, after the viewer's press: its file in the app's player (`XPostVideo`: a frame of its own
+ * that sends no Referer), an X post's MP4 read by the app's server when Pinakes gives none (`XPostPlayer`);
+ * a video that cannot play shows the site's own post (`renderPostEmbed`), else a link out to it.
+ */
+function PostVideoPlayer({
+  post,
+  media,
+  network,
+  renderPostEmbed,
+  siteName,
+}: Omit<PostMediaProps, 'className'> & { media: TResourcePostMedia }) {
+  // A post without a link of its own (a quoted one) has no way out: its still stays in the video's place.
+  const fallback = () =>
+    renderPostEmbed?.() ??
+    (post.url ? (
+      <Link
+        href={post.url}
+        {...OUT}
+        overrideDefaults
+        data-testid="resource-card-post-watch"
+        className="flex aspect-video w-full items-center justify-center bg-black text-sm font-bold text-white hover:underline"
+      >
+        Watch on {siteName}
+      </Link>
+    ) : media.src ? (
+      // eslint-disable-next-line @next/next/no-img-element -- the app's own image route
+      <img
+        src={media.src}
+        alt=""
+        referrerPolicy="no-referrer"
+        data-testid="resource-card-post-still"
+        className="block aspect-video w-full bg-black object-contain"
+      />
+    ) : null);
+  const aspect = media.width && media.height ? media.width / media.height : null;
+  if (media.videoUrl) {
+    return <XPostVideo src={media.videoUrl} aspect={aspect} anyHost={network !== 'x'} fallback={fallback} />;
+  }
+  if (network === 'x') return <XPostPlayer link={post.url} fallback={fallback} />;
+  return <>{fallback()}</>;
+}
+
+/** The network's mark, linking out to the post. */
+function PostMark({
+  post,
+  label,
+  children,
+  className,
+}: {
+  post: TResourcePost;
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <Link
+      href={post.url}
+      {...OUT}
+      overrideDefaults
+      aria-label={label}
+      data-resource-controls
+      data-testid="resource-card-post-mark"
+      className={cn('shrink-0', className)}
+    >
+      {children}
+    </Link>
+  );
+}
+
+/** A count beside its icon, when known. */
+function Count({ value, network }: { value: number | null | undefined; network?: TPostNetwork }) {
+  return value == null ? null : <span>{formatPostCount(value, network)}</span>;
+}
+
+/** The author's name as a link to their profile when there is one. */
+function AuthorLink({ post, className, children }: { post: TResourcePost; className?: string; children: ReactNode }) {
+  return post.authorUrl ? (
+    <Link
+      href={post.authorUrl}
+      {...OUT}
+      overrideDefaults
+      data-resource-controls
+      className={cn('hover:underline', className)}
+    >
+      {children}
+    </Link>
+  ) : (
+    <span className={className}>{children}</span>
+  );
+}
+
+/**
+ * X's verified mark: its scalloped badge, white on X's Dim and blue on white for a paid mark (`blue`),
+ * gold for an organisation (`business`), grey for a government (`government`).
+ */
+function XVerified({ type }: { type: string | null }) {
+  const fill =
+    type === 'business'
+      ? 'fill-(--post-verified-business)'
+      : type === 'government'
+        ? 'fill-(--post-verified-government)'
+        : 'fill-white light:fill-(--post-brand)';
+  return (
+    <XVerifiedBadge
+      aria-label="Verified account"
+      role="img"
+      className={cn('ml-0.5 size-(--post-verified-size) shrink-0', fill)}
+    />
+  );
+}
+
+/**
+ * A copy-the-link action (X's "Copy link to post"): copied as the post menu's "Copy link to post" does
+ * (`useShareUrl`: the share sheet on a touch device, its toast on success and on failure).
+ */
+function CopyLink({
+  url,
+  label,
+  className,
+  children,
+  'data-testid': testId,
+}: {
+  url: string;
+  label: string;
+  className: string;
+  children: ReactNode;
+  'data-testid'?: string;
+}) {
+  const { shareUrl: copyLink } = useShareUrl({ successTitle: 'Link copied to clipboard' });
+  return (
+    <Button
+      overrideDefaults
+      type="button"
+      aria-label={label}
+      data-resource-controls
+      data-testid={testId}
+      // useShareUrl reports its own success/failure toasts and never throws.
+      onClick={() => void copyLink(url)}
+      className={className}
+    >
+      {children}
+    </Button>
+  );
+}
+
+/**
+ * An X post as X's own embed draws it, in X's own colours for the app's theme (dark is X's Dim): the author's round picture, name with the
+ * verified mark, handle and Follow, X's mark top right; the text (20px) with its links; the photos and
+ * videos full width with X's 12px corners; a quoted post in its own box; the time and date; likes,
+ * Reply, Copy link to post, and Read N replies. The links lead to X in a new tab.
+ */
+export function XPostLook({ post, isLarge, renderPostEmbed, siteName }: PostLookProps) {
+  const counts = post.counts;
+  const action =
+    'flex h-8 items-center gap-2.5 text-(length:--post-text-sm) leading-4 font-bold text-muted-foreground hover:underline @max-post-narrow:gap-2';
+  const text =
+    'text-(length:--post-text-2xl) leading-6 font-normal @max-post-narrow:text-(length:--post-text-sm) @max-post-narrow:leading-4.75';
+  return (
+    <Container
+      overrideDefaults
+      data-testid="resource-card-post"
+      data-network="x"
+      className={cn(
+        '@container flex w-full max-w-(--post-max-width) min-w-0 flex-col rounded-lg border border-input bg-background px-4 pt-3 pb-1 font-(family-name:--post-font) text-foreground',
+        LOOKS.x,
+      )}
+    >
+      <Container overrideDefaults className="flex min-w-0 items-center gap-1">
+        <PostAvatar post={post} className="m-0.5 size-12 text-xl @max-post-narrow:size-11" />
+        <Container overrideDefaults className="flex min-w-0 flex-1 flex-col" data-testid="resource-card-post-author">
+          <span className="flex min-w-0 items-center text-(length:--post-text-base) leading-5 font-bold @max-post-narrow:text-(length:--post-text-sm)">
+            <AuthorLink post={post} className="truncate">
+              {post.authorName ?? post.handle}
+            </AuthorLink>
+            {post.verified && <XVerified type={post.verifiedType} />}
+          </span>
+          {post.handle && (
+            <span className="flex min-w-0 items-center gap-1 text-(length:--post-text-base) leading-5 text-muted-foreground @max-post-narrow:text-(length:--post-text-sm)">
+              <span className="truncate">@{post.handle}</span>
+              {post.authorUrl && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <Link
+                    href={post.authorUrl}
+                    {...OUT}
+                    overrideDefaults
+                    data-resource-controls
+                    className="font-bold text-(--post-brand) hover:underline"
+                  >
+                    Follow
+                  </Link>
+                </>
+              )}
+            </span>
+          )}
+        </Container>
+        <PostMark post={post} label="View on X" className="self-start pt-0.5">
+          <XTwitter size={25} className="text-foreground" />
+        </PostMark>
+      </Container>
+      {/* Behind a content warning, the text, media and quoted post wait for the viewer's press. */}
+      <PostContentWarning warning={post.contentWarning} className="mt-3" textClassName={text}>
+        <PostText post={post} isLarge={isLarge} className={cn('mt-3', text)} />
+        {post.media.length > 0 && (
+          <Container overrideDefaults className="mt-3">
+            <PostMedia
+              post={post}
+              network="x"
+              className="rounded-lg border border-input"
+              renderPostEmbed={renderPostEmbed}
+              siteName={siteName}
+            />
+          </Container>
+        )}
+        {post.quoted && (
+          <Container
+            key={post.quoted.url}
+            overrideDefaults
+            data-testid="resource-card-post-quoted"
+            className="mt-3 flex min-w-0 flex-col overflow-hidden rounded-lg border border-input"
+          >
+            {/* The box's padding is on its parts: its own warning holds the text and the media under it alike. */}
+            <Container
+              overrideDefaults
+              className={cn(
+                'flex min-w-0 items-center gap-1 px-3 pt-3 text-(length:--post-text-base) leading-5',
+                !post.quoted.text && !post.quoted.contentWarning && 'pb-3',
+              )}
+            >
+              <PostAvatar post={post.quoted} className="size-5 text-(length:--post-text-2xs)" />
+              {/* As X: the handle gives way first; the name (its mark right after it) only when it alone is too long. */}
+              <span className="flex min-w-0 flex-1 items-center gap-1">
+                <span
+                  className="flex max-w-full min-w-0 shrink-0 items-center"
+                  data-testid="resource-card-post-quoted-name"
+                >
+                  <span className="truncate font-bold">{post.quoted.authorName ?? post.quoted.handle}</span>
+                  {post.quoted.verified && <XVerified type={post.quoted.verifiedType} />}
+                </span>
+                {post.quoted.handle && (
+                  <span className="min-w-0 truncate text-muted-foreground">@{post.quoted.handle}</span>
+                )}
+              </span>
+            </Container>
+            <PostContentWarning
+              warning={post.quoted.contentWarning}
+              className="px-3 pt-1 pb-3"
+              textClassName="text-(length:--post-text-base) leading-5"
+            >
+              <PostText
+                post={post.quoted}
+                testId="resource-card-post-quoted-text"
+                className="px-3 pt-1 pb-3 text-(length:--post-text-base) leading-5"
+              />
+              {/* The outer post's own frame is not the quoted one's: its video falls back to its own link. */}
+              {post.quoted.media.length > 0 && <PostMedia post={post.quoted} network="x" siteName={siteName} />}
+            </PostContentWarning>
+          </Container>
+        )}
+      </PostContentWarning>
+      <Container overrideDefaults className="mt-2 flex min-h-5 items-center justify-between">
+        {post.published && (
+          <Link
+            href={post.url}
+            {...OUT}
+            overrideDefaults
+            data-resource-controls
+            data-testid="resource-card-post-date"
+            className="w-fit text-(length:--post-text-base) leading-5 text-muted-foreground hover:underline @max-post-narrow:text-(length:--post-text-sm)"
+          >
+            <time dateTime={post.published}>{formatPostDate(post.published, 'time')}</time>
+          </Link>
+        )}
+        {/* X's own ⓘ beside the date: what an embed of X shares, on X's help. */}
+        <Link
+          href="https://help.x.com/en/x-for-websites-ads-info-and-privacy"
+          {...OUT}
+          overrideDefaults
+          data-resource-controls
+          aria-label="X Ads info and privacy"
+          className="ml-auto text-muted-foreground"
+        >
+          <Info className="size-5" aria-hidden="true" />
+        </Link>
+      </Container>
+      <Container
+        overrideDefaults
+        data-resource-controls
+        className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-6.5 border-t border-input pt-1 @max-post-narrow:gap-x-5.5 @max-post-tiny:gap-x-4"
+      >
+        <Link
+          href={post.url}
+          {...OUT}
+          overrideDefaults
+          className={action}
+          aria-label={
+            counts?.likes != null
+              ? `Like on X, ${formatPostCount(counts.likes, 'x')} ${counts.likes === 1 ? 'like' : 'likes'}`
+              : 'Like on X'
+          }
+        >
+          <Heart className="size-5 fill-(--post-like) text-(--post-like)" aria-hidden="true" />
+          <Count network="x" value={counts?.likes} />
+        </Link>
+        <Link href={post.url} {...OUT} overrideDefaults className={action}>
+          <MessageCircle className="size-5 fill-(--post-brand) text-(--post-brand)" aria-hidden="true" />
+          Reply
+        </Link>
+        <CopyLink
+          url={post.url}
+          label="Copy link to post"
+          className={cn(action, 'max-w-fit min-w-11 grow basis-0 cursor-pointer')}
+          data-testid="resource-card-post-copy-link"
+        >
+          <LinkIcon className="size-5 shrink-0" aria-hidden="true" />
+          {/* X says less where its embed is narrow and cuts this last label short rather than wrap the row; it takes the room
+              the likes and Reply leave, up to its own size, and wraps only where not even its icon and an ellipsis fit. */}
+          <span className="truncate @max-post-narrow:hidden">Copy link to post</span>
+          <span className="hidden truncate @max-post-narrow:inline">Copy link</span>
+        </CopyLink>
+      </Container>
+      <Link
+        href={post.url}
+        {...OUT}
+        overrideDefaults
+        data-resource-controls
+        className="mt-1 mb-3 flex h-8 items-center justify-center rounded-full border border-input text-(length:--post-text-sm) leading-4 font-bold text-(--post-link) hover:bg-(--post-link)/10"
+      >
+        {counts?.replies
+          ? `Read ${formatPostCount(counts.replies, 'x')} ${counts.replies === 1 ? 'reply' : 'replies'}`
+          : 'Read more on X'}
+      </Link>
+    </Container>
+  );
+}
+
+/**
+ * A Mastodon post as Mastodon's embed draws it, in Mastodon's own colours for the app's theme (its embed's light,
+ * its web app's dark): round picture, name • date and the
+ * handle, Mastodon's mark top right; the text (18px); the media; replies, boosts and likes with share,
+ * bookmark and more; a footer with the full date and the counts in words.
+ */
+export function MastodonPostLook({ post, isLarge, renderPostEmbed, siteName }: PostLookProps) {
+  const counts = post.counts;
+  const button =
+    'flex h-8 items-center gap-1 rounded-full px-2 text-(length:--post-text-sm) font-bold text-muted-foreground hover:bg-muted';
+  // Each count in words: the footer's line, and the name of its action (the icon's number alone says too little).
+  const replies =
+    counts?.replies != null
+      ? `${formatPostCount(counts.replies, 'mastodon')} ${counts.replies === 1 ? 'reply' : 'replies'}`
+      : null;
+  const boosts =
+    counts?.reposts != null
+      ? `${formatPostCount(counts.reposts, 'mastodon')} ${counts.reposts === 1 ? 'boost' : 'boosts'}`
+      : null;
+  const likes =
+    counts?.likes != null
+      ? `${formatPostCount(counts.likes, 'mastodon')} ${counts.likes === 1 ? 'like' : 'likes'}`
+      : null;
+  const words = [replies, boosts, likes].filter((value): value is string => value !== null);
+  const content = (
+    <>
+      <PostText post={post} isLarge={isLarge} className="mt-2 text-(length:--post-text-xl) leading-6.5 font-normal" />
+      {post.media.length > 0 && (
+        <Container overrideDefaults className="mt-2">
+          <PostMedia
+            post={post}
+            network="mastodon"
+            className="rounded-lg"
+            renderPostEmbed={renderPostEmbed}
+            siteName={siteName}
+          />
+        </Container>
+      )}
+      {post.quoted && <QuotedBox key={post.quoted.url} post={post.quoted} network="mastodon" siteName={siteName} />}
+    </>
+  );
+  return (
+    <Container
+      overrideDefaults
+      data-testid="resource-card-post"
+      data-network="mastodon"
+      className={cn(
+        'flex w-full max-w-(--post-max-width) min-w-0 flex-col rounded-lg border border-input bg-background p-4 pb-2 text-foreground',
+        LOOKS.mastodon,
+      )}
+    >
+      <Container overrideDefaults className="flex min-w-0 items-start gap-2">
+        <PostAvatar post={post} className="size-10 text-lg" />
+        <Container overrideDefaults className="flex min-w-0 flex-1 flex-col" data-testid="resource-card-post-author">
+          <span className="flex min-w-0 items-baseline gap-1.5 text-(length:--post-text-base) leading-5.5">
+            <AuthorLink post={post} className="truncate font-bold">
+              {post.authorName ?? post.handle}
+            </AuthorLink>
+            {post.published && (
+              <span className="shrink-0 text-muted-foreground">
+                <span aria-hidden="true">•</span> {formatPostDate(post.published, 'day')}
+              </span>
+            )}
+          </span>
+          {post.handle && (
+            <span className="truncate text-(length:--post-text-xs) leading-4.25 text-muted-foreground">
+              @{getMastodonHandle(post.handle, post.url)}
+            </span>
+          )}
+        </Container>
+        <PostMark post={post} label="View on Mastodon">
+          <Mastodon size={40} className="text-muted-foreground/70" aria-hidden="true" />
+        </PostMark>
+      </Container>
+      {/* Behind a content warning, the text and media wait for the viewer's press, as on Mastodon. */}
+      <PostContentWarning
+        warning={post.contentWarning}
+        className="mt-2"
+        textClassName="text-(length:--post-text-xl) leading-6.5 font-normal"
+      >
+        {content}
+      </PostContentWarning>
+      <Container
+        overrideDefaults
+        data-resource-controls
+        className="mt-2 -ml-2 flex min-w-0 flex-wrap items-center gap-0.5"
+      >
+        <Link
+          href={post.url}
+          {...OUT}
+          overrideDefaults
+          className={button}
+          aria-label={replies ? `Reply on Mastodon, ${replies}` : 'Reply on Mastodon'}
+        >
+          <MessageCircle className="size-5" aria-hidden="true" />
+          <Count network="mastodon" value={counts?.replies} />
+        </Link>
+        <Link
+          href={post.url}
+          {...OUT}
+          overrideDefaults
+          className={button}
+          aria-label={boosts ? `Boost on Mastodon, ${boosts}` : 'Boost on Mastodon'}
+        >
+          <RefreshCw className="size-5" aria-hidden="true" />
+          <Count network="mastodon" value={counts?.reposts} />
+        </Link>
+        <Link
+          href={post.url}
+          {...OUT}
+          overrideDefaults
+          className={button}
+          aria-label={likes ? `Like on Mastodon, ${likes}` : 'Like on Mastodon'}
+        >
+          <Heart className="size-5" aria-hidden="true" />
+          <Count network="mastodon" value={counts?.likes} />
+        </Link>
+        <span className="ml-auto flex items-center">
+          <Link href={post.url} {...OUT} overrideDefaults className={cn(button, 'px-1.5')} aria-label="Share">
+            <Share2 className="size-5" aria-hidden="true" />
+          </Link>
+          <Link href={post.url} {...OUT} overrideDefaults className={cn(button, 'px-1.5')} aria-label="Save post">
+            <Bookmark className="size-5" aria-hidden="true" />
+          </Link>
+          <Link href={post.url} {...OUT} overrideDefaults className={cn(button, 'px-1.5')} aria-label="More">
+            <MoreHorizontal className="size-5" aria-hidden="true" />
+          </Link>
+        </span>
+      </Container>
+      {(post.published || words.length > 0) && (
+        <Container
+          overrideDefaults
+          className="-mx-4 mt-2 flex flex-col gap-2 border-t border-input px-4 pt-2 text-(length:--post-text-xs) leading-4.25 text-muted-foreground"
+        >
+          {post.published && (
+            <Link
+              href={post.url}
+              {...OUT}
+              overrideDefaults
+              data-resource-controls
+              data-testid="resource-card-post-date"
+              className="w-fit hover:underline"
+            >
+              <time dateTime={post.published}>{formatPostDate(post.published, 'full')}</time>
+            </Link>
+          )}
+          {words.length > 0 && <span data-testid="resource-card-post-counts">{words.join(' • ')}</span>}
+        </Container>
+      )}
+    </Container>
+  );
+}
+
+/** Bluesky's verified mark: a blue round badge with a check. */
+function BlueskyVerified() {
+  return (
+    <BlueskyVerifiedBadge
+      aria-label="Verified account"
+      role="img"
+      className="ml-0.75 size-(--post-verified-size) shrink-0 text-(--post-brand)"
+    />
+  );
+}
+
+/**
+ * A Bluesky post as Bluesky's embed draws it, in its colours for the app's theme (black or white): the 2px blue frame with its round
+ * corners, round picture, name (with the verified mark), handle and Follow; the text (18px); the media
+ * with 12px corners; likes, replies and reposts; the time and date with Bluesky's mark at the bottom.
+ */
+export function BlueskyPostLook({ post, isLarge, renderPostEmbed, siteName }: PostLookProps) {
+  const counts = post.counts;
+  const count = 'flex items-center gap-1 text-(length:--post-text-base) leading-5 font-semibold text-(--post-count)';
+  const text =
+    'text-(length:--post-text-xl) leading-6.25 font-normal @max-post-narrow:text-(length:--post-text-md) @max-post-narrow:leading-5.5';
+  return (
+    <Container
+      overrideDefaults
+      data-testid="resource-card-post"
+      data-network="bluesky"
+      className={cn(
+        '@container flex w-full max-w-(--post-max-width) min-w-0 flex-col rounded-3xl border-2 border-(--post-brand) bg-background p-5 font-(family-name:--post-font) text-foreground max-sm:rounded-2xl max-sm:p-4',
+        LOOKS.bluesky,
+      )}
+    >
+      <Container overrideDefaults className="flex min-w-0 items-center gap-2.5">
+        <PostAvatar post={post} className="size-10 text-lg" />
+        <Container overrideDefaults className="flex min-w-0 flex-1 flex-col" data-testid="resource-card-post-author">
+          <span className="flex min-w-0 items-center text-(length:--post-text-lg) leading-5 font-semibold @max-post-narrow:text-(length:--post-text-base)">
+            <AuthorLink post={post} className="truncate">
+              {post.authorName ?? post.handle}
+            </AuthorLink>
+            {post.verified && <BlueskyVerified />}
+          </span>
+          {post.handle && (
+            <span className="flex min-w-0 items-center gap-1 text-(length:--post-text-base) leading-5.5 text-muted-foreground">
+              <span className="truncate">@{post.handle}</span>
+              {post.authorUrl && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <Link
+                    href={post.authorUrl}
+                    {...OUT}
+                    overrideDefaults
+                    data-resource-controls
+                    className="text-(--post-brand) hover:underline"
+                  >
+                    Follow
+                  </Link>
+                </>
+              )}
+            </span>
+          )}
+        </Container>
+      </Container>
+      {/* Behind a content warning, the text, media and quoted post wait for the viewer's press. */}
+      <PostContentWarning warning={post.contentWarning} className="mt-4.5" textClassName={text}>
+        <PostText post={post} isLarge={isLarge} className={cn('mt-4.5', text)} />
+        {post.media.length > 0 && (
+          <Container overrideDefaults className="mt-4">
+            <PostMedia
+              post={post}
+              network="bluesky"
+              className="rounded-lg"
+              renderPostEmbed={renderPostEmbed}
+              siteName={siteName}
+            />
+          </Container>
+        )}
+        {post.quoted && <QuotedBox key={post.quoted.url} post={post.quoted} network="bluesky" siteName={siteName} />}
+      </PostContentWarning>
+      {counts && (
+        <Container overrideDefaults className="mt-4 flex items-center gap-3" data-testid="resource-card-post-counts">
+          <span className={count}>
+            <Heart className="size-5.5" aria-hidden="true" />
+            <Count value={counts.likes} />
+            {counts.likes != null && <span className="sr-only"> likes</span>}
+          </span>
+          <span className={count}>
+            <MessageSquare className="size-5.5" aria-hidden="true" />
+            <Count value={counts.replies} />
+            {counts.replies != null && <span className="sr-only"> replies</span>}
+          </span>
+          <span className={count}>
+            <Repeat className="size-5.5" aria-hidden="true" />
+            <Count value={counts.reposts} />
+            {counts.reposts != null && <span className="sr-only"> reposts</span>}
+          </span>
+        </Container>
+      )}
+      <Container overrideDefaults className="mt-2 flex min-w-0 items-center justify-between gap-3">
+        {post.published ? (
+          <Link
+            href={post.url}
+            {...OUT}
+            overrideDefaults
+            data-resource-controls
+            data-testid="resource-card-post-date"
+            className="text-(length:--post-text-base) leading-5.5 text-muted-foreground hover:underline"
+          >
+            <time dateTime={post.published}>{formatPostDate(post.published, 'time')}</time>
+          </Link>
+        ) : (
+          <span />
+        )}
+        <PostMark post={post} label="View on Bluesky" className="flex items-center gap-1.5 text-(--post-brand)">
+          <Bluesky size={28} aria-hidden="true" />
+          <span className="text-(length:--post-text-3xl) leading-7 font-bold tracking-tight">Bluesky</span>
+        </PostMark>
+      </Container>
+    </Container>
+  );
+}
+
+/**
+ * A quoted post in a box of its own (Mastodon, Bluesky): picture, name, handle, text, media. The outer
+ * post's own frame is not the quoted one's, so a video of it that cannot play here links to its own post.
+ * Its own content warning holds its text and media until a press, as the outer post's does its own.
+ */
+function QuotedBox({
+  post,
+  network,
+  siteName,
+}: { post: TResourcePost; network: TPostNetwork } & Pick<PostLookProps, 'siteName'>) {
+  const textClass = 'text-(length:--post-text-base) leading-5';
+  const content = (
+    <>
+      <PostText post={post} testId="resource-card-post-quoted-text" className={textClass} />
+      {post.media.length > 0 && (
+        <PostMedia post={post} network={network} className="mt-1 rounded-lg" siteName={siteName} />
+      )}
+    </>
+  );
+  return (
+    <Container
+      overrideDefaults
+      data-testid="resource-card-post-quoted"
+      className="mt-3 flex min-w-0 flex-col gap-1 rounded-lg border border-input p-3"
+    >
+      <Container
+        overrideDefaults
+        className="flex min-w-0 items-center gap-1.5 text-(length:--post-text-base) leading-5"
+      >
+        <PostAvatar post={post} className="size-5 text-(length:--post-text-2xs)" />
+        <span className="truncate font-semibold">{post.authorName ?? post.handle}</span>
+        {post.handle && <span className="truncate text-muted-foreground">@{post.handle}</span>}
+      </Container>
+      <PostContentWarning warning={post.contentWarning} textClassName={textClass}>
+        {content}
+      </PostContentWarning>
+    </Container>
+  );
+}
+
+/**
+ * An Instagram post as Instagram's embed draws it, light in both themes as that embed is: the header with the round picture,
+ * the username and View profile; the media square (or in its own shape within Instagram's bounds); View
+ * more on Instagram; the action icons; likes; the caption under the username; Add a comment with
+ * Instagram's mark.
+ */
+export function InstagramPostLook({ post, isLarge, renderPostEmbed, siteName }: PostLookProps) {
+  const name = post.handle ?? post.authorName;
+  const icon = 'size-6 text-foreground';
+  // The rows between the media and the caption: not the warned content, so a content warning leaves them.
+  const rows = (
+    <>
+      <Link
+        href={post.url}
+        {...OUT}
+        overrideDefaults
+        data-resource-controls
+        className="border-b border-input px-3 py-2.5 text-(length:--post-text-sm) font-semibold text-(--post-brand) hover:underline"
+      >
+        View more on Instagram
+      </Link>
+      <Container overrideDefaults data-resource-controls className="flex items-center gap-4 px-3 pt-3">
+        <Link href={post.url} {...OUT} overrideDefaults aria-label="Like on Instagram">
+          <Heart className={icon} aria-hidden="true" />
+        </Link>
+        <Link href={post.url} {...OUT} overrideDefaults aria-label="Comment on Instagram">
+          <MessageCircle className={cn(icon, '-scale-x-100')} aria-hidden="true" />
+        </Link>
+        <Link href={post.url} {...OUT} overrideDefaults aria-label="Share">
+          <Send className={icon} aria-hidden="true" />
+        </Link>
+        <Link href={post.url} {...OUT} overrideDefaults className="ml-auto" aria-label="Save">
+          <Bookmark className={icon} aria-hidden="true" />
+        </Link>
+      </Container>
+      {post.counts?.likes != null && (
+        <span className="px-3 pt-2 text-(length:--post-text-sm) font-semibold" data-testid="resource-card-post-counts">
+          {new Intl.NumberFormat('en-US').format(post.counts.likes)} {post.counts.likes === 1 ? 'like' : 'likes'}
+        </span>
+      )}
+    </>
+  );
+  return (
+    <Container
+      overrideDefaults
+      data-testid="resource-card-post"
+      data-network="instagram"
+      className={cn(
+        'flex w-full max-w-(--post-max-width) min-w-0 flex-col overflow-hidden rounded-(--post-frame-radius) border border-input bg-background font-(family-name:--post-font) text-foreground',
+        LOOKS.instagram,
+      )}
+    >
+      <Container
+        overrideDefaults
+        className="flex min-w-0 items-center gap-3 p-3"
+        data-testid="resource-card-post-author"
+      >
+        <PostAvatar post={post} className="size-10 text-lg" />
+        <AuthorLink post={post} className="min-w-0 flex-1 truncate text-(length:--post-text-sm) font-semibold">
+          {name}
+        </AuthorLink>
+        {post.authorUrl && (
+          <Link
+            href={post.authorUrl}
+            {...OUT}
+            overrideDefaults
+            data-resource-controls
+            className="shrink-0 rounded-lg bg-(--post-brand) px-4 py-1.75 text-(length:--post-text-sm) leading-4.5 font-semibold text-white hover:bg-(--post-brand-hover)"
+          >
+            View profile
+          </Link>
+        )}
+      </Container>
+      {/* Behind a content warning, the media and the caption wait for the press; the rows between them show meanwhile. */}
+      <PostContentWarning
+        warning={post.contentWarning}
+        className="px-3 pb-3"
+        textClassName="text-(length:--post-text-sm) leading-4.5"
+        whileClosed={rows}
+      >
+        {post.media.length > 0 && (
+          <PostMedia post={post} network="instagram" renderPostEmbed={renderPostEmbed} siteName={siteName} />
+        )}
+        {rows}
+        {post.text && (
+          // The clamp is the box's: on the text itself it would make it a block under the username.
+          <Container
+            overrideDefaults
+            data-testid="resource-card-post-caption"
+            className={cn('px-3 pt-1 text-(length:--post-text-sm) leading-4.5', !isLarge && 'line-clamp-3')}
+          >
+            {name && <span className="mr-1 font-semibold">{name}</span>}
+            <PostText
+              post={post}
+              isLarge={isLarge}
+              className="inline text-(length:--post-text-sm) leading-4.5 font-normal"
+            />
+          </Container>
+        )}
+      </PostContentWarning>
+      {post.counts?.replies ? (
+        <Link
+          href={post.url}
+          {...OUT}
+          overrideDefaults
+          data-resource-controls
+          className="px-3 pt-1 text-(length:--post-text-sm) text-muted-foreground hover:underline"
+        >
+          View all {new Intl.NumberFormat('en-US').format(post.counts.replies)} comments
+        </Link>
+      ) : null}
+      <Container overrideDefaults className="mt-3 flex items-center justify-between border-t border-input px-3 py-3">
+        <Link
+          href={post.url}
+          {...OUT}
+          overrideDefaults
+          data-resource-controls
+          className="text-(length:--post-text-sm) text-muted-foreground"
+        >
+          Add a comment...
+        </Link>
+        <PostMark post={post} label="View on Instagram">
+          <Instagram size={24} aria-hidden="true" />
+        </PostMark>
+      </Container>
+    </Container>
+  );
+}

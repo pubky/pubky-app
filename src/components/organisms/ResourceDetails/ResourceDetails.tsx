@@ -228,6 +228,7 @@ function ResourceKnown({
     switcher,
     showsPlayer,
     player: postPress,
+    renderPostEmbed: postFrame,
   } = useCardPlayer(showsPost ? null : card, uri, 'default', {
     previewImage: postEmbed?.postImage,
   });
@@ -280,6 +281,7 @@ function ResourceKnown({
         // tell (its press).
         player={postEmbed?.inCard ? postEmbed.embedInCard : postPress}
         asPost
+        renderPostEmbed={postEmbed?.renderPostEmbed ?? postFrame}
       />
     </Container>
   );
@@ -339,6 +341,9 @@ function usePostEmbed(card: TPinakesResourceDetail, uri: string) {
         </>
       )
     : undefined;
+  // The post's own embed, in place of its video when the app's player cannot play it (`ResourcePost`);
+  // none once it failed (X cannot show the post), so the look falls back to its link out.
+  const renderPostEmbed = () => (failed ? null : renderEmbed({ onError: () => setFailed(true) }));
   return {
     showPost: press.pill,
     renderBody,
@@ -348,6 +353,7 @@ function usePostEmbed(card: TPinakesResourceDetail, uri: string) {
     pressInCard: press.pressInCard,
     isPostFromCard: press.isPostFromCard,
     postImage,
+    renderPostEmbed,
   };
 }
 

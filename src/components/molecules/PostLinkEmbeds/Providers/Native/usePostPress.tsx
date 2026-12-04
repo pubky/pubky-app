@@ -5,7 +5,12 @@ import { Container } from '@/atoms/Container/Container';
 import { prefetchXPost } from '@/hooks/useXPost/useXPost';
 import { PlayOnPill } from '@/molecules/ResourceCard/PlayOnPill';
 import { getResourceLinks } from '@/molecules/ResourceCard/ResourceCard.utils';
-import { hasPostVideo, showsPostFromCard } from '@/molecules/ResourceCard/ResourcePost';
+import {
+  getResourcePost,
+  hasNetworkLook,
+  hasPostVideo,
+  showsPostFromCard,
+} from '@/molecules/ResourceCard/ResourcePost';
 import type { TPostPreviewImage } from '@/molecules/ResourceCard/usePostPreviewImage';
 import { XPostPlayer } from '@/molecules/ResourceCard/XPostVideo';
 import { PlayOnPillPlaceholder } from '@/molecules/ResourcePlayer/ResourcePlayerControls';
@@ -45,8 +50,9 @@ interface UsePostPressOptions {
  * The press of a platform's post (or of a video the card player cannot play) on our card, one choice
  * for a post's embed (`NativeEmbedResource`), a link in a post's text (`PostLinkEmbeds`) and the
  * resource page (`ResourceDetails`), with nothing asked from the platform before the viewer's press:
- * - a post the card tells from its own data (`isPostFromCard`) shows as a post at once, with nothing
- *   to press; while its link preview, which may name a video, is read, the pill's place is held;
+ * - a post the card tells from its own data (`isPostFromCard`) shows as a post at once, in its
+ *   network's look, with nothing to press (a video in it plays on its still's press); while the link
+ *   preview of a post without such a look, which may name a video, is read, the pill's place is held;
  * - a post the card cannot tell, without a video (`pressInCard`), has the press inside the card
  *   (`ResourcePostPress`), the post loading in its place;
  * - a post with a video, or a video, has the pill ("Play on <site>", "Show on <site>"), which loads
@@ -98,8 +104,9 @@ export function usePostPress(
   const siteName = card ? getResourceLinks(card, link).siteName : null;
 
   const pill =
-    // Its place is held only where the pill could come.
-    isPostFromCard && postPreview.pending && !blocked && !failed ? (
+    // Its place is held only where the pill is expected: not for a post in its network's look, whose `post`
+    // names its media (a video in it plays from its still; one only the preview names gets its pill late).
+    isPostFromCard && postPreview.pending && !blocked && !failed && !(card && hasNetworkLook(getResourcePost(card))) ? (
       <PlayOnPillPlaceholder uri={link} surface={surface} />
     ) : hasPill ? (
       <PlayOnPill

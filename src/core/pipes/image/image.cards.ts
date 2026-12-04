@@ -2,6 +2,7 @@ import type {
   TPinakesCard,
   TPinakesEpisodePage,
   TPinakesGroupDetail,
+  TPinakesPost,
   TPinakesResourceDetail,
 } from '@/services/pinakes/pinakes.types';
 import { PinakesStatus } from '@/services/pinakes/pinakes.types';
@@ -21,13 +22,34 @@ export function isSettledCard(card: Pick<TPinakesCard, 'status'>): boolean {
 }
 
 /**
- * The images a settled card shows of its own, the only ones the image route reads for it: its
- * `image`, and a show's latest episodes' art (`episodes`). `also_on` entries carry no image. A card
- * Pinakes is still reading (`pending`) has none to serve.
+ * The images a social post names (`TPinakesCard.post`): its author's picture, each photo and each
+ * video's still, and the same of the post it quotes.
  */
-export function getCardImageUrls(card: Pick<TPinakesResourceDetail, 'status' | 'image' | 'episodes'>): string[] {
+function getPostImages(post: TPinakesPost | null | undefined): (string | null | undefined)[] {
+  if (!post) return [];
+  const own = [post.author?.avatar, ...(post.media ?? []).flatMap((media) => [media.url, media.poster])];
+  // A quoted post carries no quoted post of its own (`TPinakesPost.quoted`); one level is read.
+  const quoted = post.quoted
+    ? [post.quoted.author?.avatar, ...(post.quoted.media ?? []).flatMap((media) => [media.url, media.poster])]
+    : [];
+  return [...own, ...quoted];
+}
+
+/**
+ * The images a settled card shows of its own, the only ones the image route reads for it: its
+ * `image`, a show's latest episodes' art (`episodes`), and every image its social post names
+ * (`getPostImages`: the author's picture, photos, video stills, the quoted post's too). `also_on` entries
+ * carry no image. A card Pinakes is still reading (`pending`) has none to serve.
+ */
+export function getCardImageUrls(
+  card: Pick<TPinakesResourceDetail, 'status' | 'image' | 'episodes'> & Partial<Pick<TPinakesResourceDetail, 'post'>>,
+): string[] {
   if (!isSettledCard(card)) return [];
-  return toImageSet([card.image, ...(card.episodes ?? []).map((episode) => episode.image)]);
+  return toImageSet([
+    card.image,
+    ...(card.episodes ?? []).map((episode) => episode.image),
+    ...getPostImages(card.post),
+  ]);
 }
 
 /**
