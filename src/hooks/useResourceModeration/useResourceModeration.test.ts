@@ -369,6 +369,22 @@ describe('useResourceModeration', () => {
       await waitFor(() => expect(page.result.current.status).toBe('clear'));
     });
 
+    it('reads the record and the reveal under the own link together: neither read waits for the other', async () => {
+      // Neither read answers: the second is issued with the first, in the live query's own turn
+      // (docs/local-first.md, "a dependent read"), not once the first has come back.
+      const asked: string[] = [];
+      vi.spyOn(ModerationController, 'getResourceRecord').mockImplementation((id) => {
+        asked.push(id);
+        return new Promise(() => {});
+      });
+
+      renderHook(() => useResourceModeration(WRITTEN, MODERATED, { spellings: [URI], own: URI }));
+      await waitFor(() => expect(asked).toContain(WRITTEN));
+      await settle();
+
+      expect(asked).toEqual([WRITTEN, URI]);
+    });
+
     it('stays blurred for a reveal of another resource', async () => {
       await ModerationModel.upsert({ id: ALIAS, type: ModerationType.RESOURCE, is_blurred: false, created_at: 1 });
       const { result } = renderHook(() => useResourceModeration(WRITTEN, MODERATED, { spellings: [URI], own: URI }));

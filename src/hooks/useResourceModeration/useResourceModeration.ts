@@ -97,8 +97,12 @@ export function useResourceModeration(
   const stored = useLiveQuery(async () => {
     if (!isOn || !uri) return { uri, own: ownLink, record: null, isRevealedOnOwn: false };
     try {
-      const record = await ModerationController.getResourceRecord(uri);
-      const onOwn = ownLink ? await ModerationController.getResourceRecord(ownLink) : null;
+      // Both reads are issued at once, in the live query's own turn: a read issued after another has come
+      // back may not be observed (docs/local-first.md, "a dependent read"), and the reveal would not follow.
+      const [record, onOwn] = await Promise.all([
+        ModerationController.getResourceRecord(uri),
+        ownLink ? ModerationController.getResourceRecord(ownLink) : null,
+      ]);
       return { uri, own: ownLink, record, isRevealedOnOwn: onOwn?.is_blurred === false };
     } catch {
       // Reported by the service (`Err.*`): read as no record.
