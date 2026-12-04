@@ -3622,7 +3622,9 @@
     "tags": "Tag",
     "anyTag": "Tag mana pun",
     "allTags": "Semua tag",
-    "rows": "Baris"
+    "rows": "Baris",
+    "allKinds": "Semua jenis",
+    "moreKinds": "Jenis lainnya"
   },
   "SearchResourceKindFilters": {
     "upcoming": "Mendatang",

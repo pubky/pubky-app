@@ -3622,7 +3622,9 @@
     "tags": "Etiketler",
     "anyTag": "Herhangi bir etiket",
     "allTags": "Tüm etiketler",
-    "rows": "Satırlar"
+    "rows": "Satırlar",
+    "allKinds": "Tüm türler",
+    "moreKinds": "Diğer türler"
   },
   "SearchResourceKindFilters": {
     "upcoming": "Yaklaşan",

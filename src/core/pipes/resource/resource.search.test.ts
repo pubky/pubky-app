@@ -548,6 +548,14 @@ describe('parseResourceIdentifier', () => {
   ] as const)('refuses %s for %j', (raw, namespaces) => {
     expect(parseResourceIdentifier(raw, namespaces)).toBeNull();
   });
+
+  // A prefix names an identifier only when it is one: not by a name every object inherits
+  it.each(['constructor:9783161484100', 'toString:9783161484100', 'hasOwnProperty:10.1038/nature14539'])(
+    'reads %s as no identifier, its prefix being no namespace',
+    (raw) => {
+      expect(parseResourceIdentifier(raw, ['isrc', 'upc', 'mbid', 'isbn', 'doi'])).toBeNull();
+    },
+  );
 });
 
 describe('parseResourceIngredient and getResourceCategoryLabel', () => {

@@ -3622,7 +3622,9 @@
     "tags": "Etiquetas",
     "anyTag": "Cualquier etiqueta",
     "allTags": "Todas las etiquetas",
-    "rows": "Filas"
+    "rows": "Filas",
+    "allKinds": "Todos los tipos",
+    "moreKinds": "Más tipos"
   },
   "SearchResourceKindFilters": {
     "upcoming": "Próximos",

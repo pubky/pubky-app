@@ -3622,7 +3622,9 @@
     "tags": "Tags",
     "anyTag": "Any tag",
     "allTags": "All tags",
-    "rows": "Rows"
+    "rows": "Rows",
+    "allKinds": "All kinds",
+    "moreKinds": "More kinds"
   },
   "SearchResourceKindFilters": {
     "upcoming": "Upcoming",
