@@ -398,13 +398,9 @@ function AppPostLook({
           {post.handle && <span className="truncate text-sm font-medium text-muted-foreground">@{post.handle}</span>}
         </Typography>
       )}
-      {post.contentWarning ? (
-        <PostContentWarning warning={post.contentWarning} textClassName={textClass}>
-          {text}
-        </PostContentWarning>
-      ) : (
-        text
-      )}
+      <PostContentWarning warning={post.contentWarning} textClassName={textClass}>
+        {text}
+      </PostContentWarning>
       {date && (
         <Container overrideDefaults data-testid="resource-card-post-date">
           <PostHeaderTimestamp timeAgo={date} />

@@ -3571,6 +3571,10 @@
     "reposts": "{count, plural, other {yeniden paylaşım}}",
     "viewAllCountComments": "{count, number} yorumun tümünü gör",
     "addAComment": "Yorum ekle...",
-    "viewProfile": "Profili görüntüle"
+    "viewProfile": "Profili görüntüle",
+    "viewMoreOnNetwork": "{network} üzerinde daha fazlasını gör",
+    "commentOnNetwork": "{network} üzerinde yorum yap",
+    "save": "Kaydet",
+    "countLikes": "{count, number} beğeni"
   }
 }

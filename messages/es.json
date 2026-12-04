@@ -3571,6 +3571,10 @@
     "reposts": "{count, plural, one {republicación} other {republicaciones}}",
     "viewAllCountComments": "Ver {count, plural, one {# comentario} other {los # comentarios}}",
     "addAComment": "Añade un comentario...",
-    "viewProfile": "Ver perfil"
+    "viewProfile": "Ver perfil",
+    "viewMoreOnNetwork": "Ver más en {network}",
+    "commentOnNetwork": "Comentar en {network}",
+    "save": "Guardar",
+    "countLikes": "{count, plural, other {# me gusta}}"
   }
 }
