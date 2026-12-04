@@ -111,6 +111,16 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+describe('constructed fixtures', () => {
+  it('say on each related row why it is listed', () => {
+    for (const card of RELATED_BECAUSE_FIXTURE.items) {
+      expect(card.because?.shared).toBeGreaterThan(0);
+      expect(card.because?.taggers.length).toBeGreaterThan(0);
+      expect(card.because?.taggers.length).toBeLessThanOrEqual(3);
+    }
+  });
+});
+
 describe('captured fixtures', () => {
   it('carry the ok, missing and unreachable statuses', () => {
     const statuses = new Set(Object.values(RESOURCE_FIXTURES).map((card) => card.status));
@@ -122,14 +132,6 @@ describe('captured fixtures', () => {
     expect(pubkyFixture.uri).toMatch(/^pubky:\/\//);
     expect(pubkyFixture.image).toMatch(/^pubky:\/\//);
     expect(pubkyFixture.open_in).toEqual([{ client: 'Loopky', url: expect.stringMatching(/^https:\/\//) }]);
-  });
-
-  it('say on each related row why it is listed', () => {
-    for (const card of RELATED_BECAUSE_FIXTURE.items) {
-      expect(card.because?.shared).toBeGreaterThan(0);
-      expect(card.because?.taggers.length).toBeGreaterThan(0);
-      expect(card.because?.taggers.length).toBeLessThanOrEqual(3);
-    }
   });
 
   it.each(Object.keys(ENRICHED_FIXTURES))('add only image, description and credits to the %s capture', (name) => {
