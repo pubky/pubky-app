@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { LEGAL_ROUTES } from '@/app/routes';
+import { BROWSER_KEY_DELETION_DATE } from '@/config/auth';
 import { HelpContent } from './HelpContent';
 
 vi.mock('@/organisms/DialogFeedback/DialogFeedback', () => {
@@ -78,5 +79,14 @@ describe('HelpContent', () => {
     expect(privacy).toHaveAttribute('href', LEGAL_ROUTES.PRIVACY_POLICY);
     expect(privacy).toHaveAttribute('id', 'privacy-btn');
     expect(privacy).toHaveAttribute('data-variant', 'secondary');
+  });
+
+  it('points unbacked users to the backup banner and names the browser-key deletion date', () => {
+    render(<HelpContent />);
+    fireEvent.click(screen.getByRole('button', { name: 'How can I restore my account?' }));
+
+    const answer = screen.getByText(new RegExp(`deletes keys stored in the browser on ${BROWSER_KEY_DELETION_DATE}`));
+    expect(answer).toHaveTextContent('use Backup in the backup banner');
+    expect(answer.textContent).not.toMatch(/home feed/i);
   });
 });
