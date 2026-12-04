@@ -19,8 +19,11 @@ const expectSafeHeaders = (response: Response) => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('respondWithServedFile', () => {
-  it('serves the file as the type given, with its length, the route’s cache and the hardening headers', async () => {
-    const response = respondWithServedFile(PNG.buffer, 'image/png', FILE_CACHE);
+  it.each([
+    ['a buffer', PNG.buffer],
+    ['bytes', PNG],
+  ])('serves %s as the type given, with its length, the route’s cache and the hardening headers', async (_, body) => {
+    const response = respondWithServedFile(body, 'image/png', FILE_CACHE);
 
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toBe('image/png');

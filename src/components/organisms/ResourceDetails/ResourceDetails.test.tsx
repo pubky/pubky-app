@@ -9,6 +9,7 @@ import bookFixture from '@/services/pinakes/fixtures/by-uri.book.json';
 import instagramBlockedFixture from '@/services/pinakes/fixtures/by-uri.instagram-blocked.json';
 import mbGroupEnrichedFixture from '@/services/pinakes/fixtures/by-uri.mb-group.enriched.json';
 import mbRecordingEnrichedFixture from '@/services/pinakes/fixtures/by-uri.mb-recording.enriched.json';
+import meetupDateFixture from '@/services/pinakes/fixtures/by-uri.meetup-date.json';
 import missingFixture from '@/services/pinakes/fixtures/by-uri.missing.json';
 import placeFixture from '@/services/pinakes/fixtures/by-uri.place.json';
 import podcastFixture from '@/services/pinakes/fixtures/by-uri.podcast.json';
@@ -29,10 +30,19 @@ const mocks = vi.hoisted(() => ({
   otherLinks: null as { uri: string; name: string }[] | null,
   // Whether the other links' tags (`useOtherLinkTags`) are still read
   otherLoading: false,
+  // A series date's feed (`useEventFeed`), and the card it was asked for
+  feed: null as null | { id: string; uri: string },
+  feedAsked: [] as unknown[],
 }));
 
 // The code splits (`next/dynamic`) are loaded before the first test: the assertions read what a split shows.
 vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).nextDynamicMock);
+vi.mock('@/hooks/useEventFeed/useEventFeed', () => ({
+  useEventFeed: (card: unknown) => {
+    mocks.feedAsked.push(card);
+    return { feed: card ? mocks.feed : null, isLoading: false };
+  },
+}));
 
 // The second tag group's links are read once by the page; here only which links matters.
 vi.mock('@/hooks/useOtherLinkTags/useOtherLinkTags', () => ({
@@ -73,6 +83,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
     otherTagList,
     labels,
     isOtherTagListLoading,
+    eventFeed,
     playOn,
     size,
     replyCount,
@@ -91,6 +102,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
     otherTagList?: readonly { label: string }[];
     labels?: readonly string[] | null;
     isOtherTagListLoading?: boolean;
+    eventFeed?: { uri: string } | null;
     playOn?: React.ReactNode;
     size?: string;
     replyCount?: number;
@@ -110,6 +122,7 @@ vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
       data-title={title ?? 'none'}
       data-extra-menu={extraMenuContent ? 'yes' : 'no'}
       data-size={size}
+      data-event-feed={eventFeed === undefined ? 'none' : (eventFeed?.uri ?? 'null')}
       data-labels={labels?.join(',') ?? 'none'}
       data-other-tags-loading={String(Boolean(isOtherTagListLoading))}
     >
@@ -184,6 +197,11 @@ vi.mock('./ResourceReplies', () => ({
       <textarea aria-label="Quick reply" data-testid="quick-reply-stub" />
     </div>
   ),
+}));
+
+// Nearby reads the places around a place (its own test covers it): here, that the page asks for it
+vi.mock('./ResourceNearby', () => ({
+  ResourceNearby: ({ card }: { card: { id: string } }) => <div data-testid="resource-nearby-stub" data-id={card.id} />,
 }));
 
 const VIDEO: TPinakesResourceDetail = videoFixture;
@@ -272,6 +290,8 @@ describe('ResourceDetails', () => {
   beforeEach(() => {
     mocks.otherLinks = null;
     mocks.otherLoading = false;
+    mocks.feed = null;
+    mocks.feedAsked = [];
     vi.clearAllMocks();
     mocks.configured = true;
     mocks.replyCount = 2;
@@ -282,6 +302,17 @@ describe('ResourceDetails', () => {
   });
 
   describe('when the link is known', () => {
+    it('hands the footer a series date’s feed, for its tags on this date or all dates', () => {
+      const date: TPinakesResourceDetail = meetupDateFixture;
+      const feed = { id: '51ee469240e25fe6a378dc8d317e3f89', uri: 'https://www.meetup.com/x/events/ical/' };
+      mocks.feed = feed;
+      read = settled(date);
+      renderDetails(date.aliases[0]);
+
+      expect(mocks.feedAsked).toContain(date);
+      expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-event-feed', feed.uri);
+    });
+
     it('opens a catalogue card nobody shared like any card, its labels handed to the footer as suggested tags', () => {
       // by-uri's answer for a catalogue card's link: no refs, no group, no Also on, its catalogue's labels
       const catalogueCard: TPinakesResourceDetail = {
@@ -321,6 +352,13 @@ describe('ResourceDetails', () => {
       mocks.otherLoading = false;
       renderDetails(VIDEO.uri);
       expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-other-tags-loading', 'false');
+    });
+
+    it('looks for no feed for a card that is no event', () => {
+      mocks.feed = { id: 'f', uri: 'https://example.com/feed.ics' };
+      renderDetails(VIDEO.uri);
+
+      expect(screen.getByTestId('resource-actions')).toHaveAttribute('data-event-feed', 'null');
     });
 
     it('reads the card for the page’s link and shows it large, under the page’s heading, opened by its header alone', () => {
@@ -648,6 +686,17 @@ describe('ResourceDetails', () => {
         'href',
         'https://www.openstreetmap.org/copyright',
       );
+    });
+
+    it('puts Nearby for the page’s card between the card and the thread', () => {
+      read = settled(placeFixture);
+      renderDetails(placeFixture.uri);
+
+      const nearby = screen.getByTestId('resource-nearby-stub');
+      expect(nearby).toHaveAttribute('data-id', placeFixture.id);
+      const order = (a: Element, b: Element) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING;
+      expect(order(screen.getByTestId('resource-card'), nearby)).toBeTruthy();
+      expect(order(nearby, screen.getByTestId('resource-replies-stub'))).toBeTruthy();
     });
 
     it('lists no map data on the page of a resource OpenStreetMap does not credit', () => {
@@ -1189,6 +1238,13 @@ describe('ResourceDetails', () => {
       renderDetails(NOT_KNOWN);
 
       expect(screen.getByTestId('resource-replies-stub')).toHaveAttribute('data-uri', NOT_KNOWN);
+    });
+
+    it('has no Nearby: nothing says where an unknown link is', () => {
+      read = settled(null);
+      renderDetails(NOT_KNOWN);
+
+      expect(screen.queryByTestId('resource-nearby-stub')).toBeNull();
     });
 
     it('shows the posts replying to it under the link', () => {

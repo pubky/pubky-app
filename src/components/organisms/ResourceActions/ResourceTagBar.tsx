@@ -1,6 +1,6 @@
 'use client';
 
-import { type MouseEvent, useEffect, useRef } from 'react';
+import { type MouseEvent, type ReactNode, useEffect, useRef } from 'react';
 import { TagKind } from '@/application/tag/tag.types';
 import { Container } from '@/atoms/Container/Container';
 import { POST_TAGS_MAX_LENGTH, POST_TAGS_MAX_TOTAL_CHARS } from '@/config/tags';
@@ -53,6 +53,14 @@ interface ResourceTagBarProps {
    */
   otherTags?: readonly TMergedTag[];
   /**
+   * A series date's other scope among the other links (`ResourceActions`): its links (the feed's on
+   * this date, the date's on all dates) and its name ("all dates", "this date"). A chip whose label is
+   * there says so in its name and hover text ("On all dates"); nothing more shows.
+   */
+  scope?: { name: string; uris: readonly string[] };
+  /** Shown first, before the chips and before the expanded input: the scope's switch. */
+  control?: ReactNode;
+  /**
    * The labels the card's catalogue gives it (Pinakes `labels`): offered after the people's tags as
    * suggested tags ("tag +": the look of a tag not here yet, a "+" for its count), without the labels a
    * chip of the bar shows (its own tags, and the other services' it lists). A press adds the viewer's tag
@@ -65,6 +73,9 @@ interface ResourceTagBarProps {
    */
   inline?: boolean;
 }
+
+/** Where a merged tag is besides the link: on the scope's links only, on them too, or not on them. */
+type TScopeHit = 'only' | 'also' | null;
 
 /**
  * How long after a suggestion's press the bar ignores presses: the added tag moves to the front as the
@@ -105,6 +116,8 @@ export function ResourceTagBar({
   uri,
   isExpanded,
   otherTags = [],
+  scope,
+  control,
   suggestedLabels,
   inline = false,
 }: ResourceTagBarProps) {
@@ -128,6 +141,12 @@ export function ResourceTagBar({
     const own = tag.isSecondary ? undefined : tags.find((tagHere) => tagHere.label === tag.label);
     // The viewer is here when Nexus marks the tag theirs, also when its sample of taggers left them out.
     return getTagPeople(own && withResourceViewerListed([own], viewerId)[0], other);
+  };
+  const scopeUris = new Set(scope?.uris);
+  const scopeHitOf = (tag: Pick<TagWithAvatars, 'label'>): TScopeHit => {
+    const sources = elsewhere.get(canonicalizeTagLabel(tag.label))?.sources ?? [];
+    const inScope = sources.filter((source) => scopeUris.has(source.uri)).length;
+    return inScope === 0 ? null : inScope === sources.length ? 'only' : 'also';
   };
   // Shown as the viewer's when they hold it here or on another link; a write goes by the link's own tag.
   const isViewers = (tag: Pick<NexusTag, 'label' | 'relationship'>) =>
@@ -256,6 +275,7 @@ export function ResourceTagBar({
         onClickCapture={ignorePressAfterSuggestion}
       >
         <Container overrideDefaults className="flex w-fit max-w-full flex-col gap-2">
+          {control}
           <TagInput
             onTagAdd={addTag}
             existingTags={tags}
@@ -322,14 +342,17 @@ export function ResourceTagBar({
         onTagAdd={addTag}
         getTagProps={(tag) => {
           const chip = chipOf(tag);
+          const scopeHit = scope ? scopeHitOf(chip) : null;
           return {
             total: chip.total,
             variant: chip.isSecondary ? 'secondary' : 'default',
             selected: chip.relationship,
-            'aria-label': getChipLabel(chip, peopleOf(chip)),
+            'aria-label': getChipLabel(chip, peopleOf(chip), scope && scopeHit ? { ...scope, hit: scopeHit } : null),
+            title: scope && scopeHit ? `On ${scope.name}` : undefined,
           };
         }}
         renderTagPopover={(tag) => renderPeople(chipOf(tag))}
+        leadingContent={control}
         trailingContent={visibleSuggestions.map(renderSuggestion)}
       />
     </Container>
@@ -342,13 +365,29 @@ const isSuggestionChip = (chip: Element) => chip instanceof HTMLElement && chip.
 /**
  * A chip's name when its label is on other services: how many here and across them (an own chip),
  * or none here, how many elsewhere and that a press adds it here (a secondary chip). Otherwise the
- * post tag's own name.
+ * post tag's own name. A label on a series date's other scope (`scope`, "all dates") names it.
  */
-function getChipLabel(tag: TagWithAvatars, people: TTagPeople | undefined): string | undefined {
+function getChipLabel(
+  tag: TagWithAvatars,
+  people: TTagPeople | undefined,
+  scope: { name: string; hit: Exclude<TScopeHit, null> } | null,
+): string | undefined {
   if (!people) return undefined;
   const atLeast = people.isComplete ? '' : 'at least ';
-  if (tag.isSecondary) return `${tag.label}, 0 here, ${atLeast}${people.total} on other services, add it here`;
-  return `${tag.label}, ${tag.taggers_count} here, ${atLeast}${people.total} across services`;
+  if (tag.isSecondary) {
+    const where = !scope
+      ? 'on other services'
+      : scope.hit === 'only'
+        ? `on ${scope.name}`
+        : `on ${scope.name} and other services`;
+    return `${tag.label}, 0 here, ${atLeast}${people.total} ${where}, add it here`;
+  }
+  const across = !scope
+    ? 'across services'
+    : scope.hit === 'only'
+      ? `with those on ${scope.name}`
+      : `across services and on ${scope.name}`;
+  return `${tag.label}, ${tag.taggers_count} here, ${atLeast}${people.total} ${across}`;
 }
 
 /**

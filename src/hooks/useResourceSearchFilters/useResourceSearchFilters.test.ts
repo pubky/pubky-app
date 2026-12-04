@@ -13,6 +13,13 @@ import {
   writeResourceSearchFilters,
 } from './useResourceSearchFilters';
 
+// Whether a Pinakes is configured; on unless a case turns it off
+const pinakes = vi.hoisted(() => ({ configured: true }));
+vi.mock('@/config/pinakes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/pinakes')>()),
+  isPinakesConfigured: () => pinakes.configured,
+}));
+
 const PK = 'hkdrfoddu3rmeucj1mazu4aeg11nxj7uaxybnmots5o9s5hd3t6y';
 const COLLECTION = `pubky://${PK}/pub/social/v1/posts/0035ZRTMYFEZ2`;
 
@@ -391,11 +398,42 @@ describe('the kind-only filters', () => {
 });
 
 describe('isResourceFiltersSearch', () => {
-  it('takes who shared or which collection as a search of their own, nothing else', () => {
-    const read = (search: string) => isResourceFiltersSearch(parseResourceSearchFilters(new URLSearchParams(search)));
+  const read = (search: string) => isResourceFiltersSearch(parseResourceSearchFilters(new URLSearchParams(search)));
+
+  it('takes who shared or which collection as a search of their own', () => {
     expect(read(`by=${PK}`)).toBe(true);
     expect(read(`in=${encodeURIComponent(COLLECTION)}`)).toBe(true);
-    for (const search of ['', 'kind=event', 'when=past', 'sort=recent', 'rows=links', 'closed=1']) {
+  });
+
+  it('takes Events or Places alone as a search too: the agenda and the map are browsed without a text or a tag', () => {
+    expect(read('kind=event')).toBe(true);
+    expect(read('kind=place')).toBe(true);
+    expect(read('kind=event&when=week&view=map')).toBe(true);
+  });
+
+  it('takes no kind alone as a search without Pinakes: the stream lists no kind, so nothing is browsed', () => {
+    pinakes.configured = false;
+    try {
+      expect(read('kind=event')).toBe(false);
+      expect(read('kind=place&view=map')).toBe(false);
+      // Who shared and which collection stay searches of their own: the read says it is not available
+      expect(read(`by=${PK}`)).toBe(true);
+    } finally {
+      pinakes.configured = true;
+    }
+  });
+
+  it('takes nothing else as one: another kind, or a filter without what it narrows, would list the whole index', () => {
+    for (const search of [
+      '',
+      'kind=music',
+      'kind=book',
+      'kind=more',
+      'when=past',
+      'sort=recent',
+      'rows=links',
+      'closed=1',
+    ]) {
       expect(read(search)).toBe(false);
     }
   });

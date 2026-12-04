@@ -47,7 +47,7 @@ export { useTimelineFeedContext } from './TimelineFeedContext';
 
 /**
  * A feed of external resources (Home's, the External resources tab of Search) is drawn only
- * once it is picked, so its code (the list, the cards) loads on demand: a feed of posts
+ * once it is picked, so its code (the list, the agenda, the map, the cards) loads on demand: a feed of posts
  * never fetches it. No `loading` here: `ResourceFeedFallback` holds the place.
  */
 const SearchResourceResults = dynamic(() =>

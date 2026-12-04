@@ -4,6 +4,9 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { pauseMedia, tellsWhenPlaying } from '@/libs/utils/mediaPlayback';
 import { getResourceStatus, playsInCard } from '@/molecules/ResourceCard/ResourceCard.utils';
 import { getResourcePost, hasPostVideo, showsPostFromCard } from '@/molecules/ResourceCard/ResourcePost';
+import { isLocationRow } from '@/molecules/ResourceMap/ResourceLocation';
+import { useResourceLocationVariant } from '@/molecules/ResourceMap/ResourceLocationContext';
+import { getMapsDestination } from '@/molecules/ResourceMap/ResourceMap.utils';
 import type { PostActionSurface } from '@/organisms/PostActionsBar/PostActionButton';
 import { PinakesStatus, type TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import { useSettingsStore } from '@/stores/settings/settings.store';
@@ -102,7 +105,7 @@ export interface CardPlayerOptions {
  * the picked service's player loads at once and starts; what played stops; Card shows the card and
  * unloads it. Once it plays it is the page's one player and docks at the bottom of the screen when its
  * card scrolls away (`PlayerDock`); let go (other media started, the dock closed it), the player gives
- * way to its drawing again. A post the card tells from its own data is no
+ * way to its drawing again. A post the card tells from its own data and a map the card draws are no
  * choice; a map or document frame that is the link's own shows the card first, the frame in the switch,
  * as does a post frame of a post with text and a video. A post frame that is the link's own, of a post
  * whose card has no post text (`getResourcePost` is `null`: Pinakes could not read it, its name is the
@@ -145,9 +148,16 @@ export function useCardPlayer(
   const players = getCategoryPlayers(media, category);
   // A post the card tells from its own data (`showsPostFromCard`) shows as a post in the card: its
   // site's post frame is no choice.
+  // A place or event whose card draws its own map (`ResourceLocation`): a map service's embed would be a
+  // second map under it, so it is no choice; one with no map drawn (no point, a row) keeps it.
+  const locationVariant = useResourceLocationVariant();
+  const destination = card ? getMapsDestination(card) : null;
+  const drawsOwnMap = destination !== null && !isLocationRow(destination, locationVariant);
   const targets = card
     ? getPlayerTargets(card, { href, players }).filter(
-        (target) => target.frame !== 'post' || !showsPostFromCard(card, previewImage),
+        (target) =>
+          (target.frame !== 'post' || !showsPostFromCard(card, previewImage)) &&
+          !(drawsOwnMap && target.frame === 'map'),
       )
     : [];
   // The link is itself on a service with a player, not gone upstream nor removed from Players: that
