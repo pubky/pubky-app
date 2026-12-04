@@ -10,9 +10,14 @@ import type {
   TStreamIdParams,
 } from '@/controllers/stream/posts/posts.types';
 import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
-import { isAuthorScopedContentSearchStream, isCollectionItemsStream } from '@/models/stream/post/postStream.types';
+import {
+  isAuthorScopedContentSearchStream,
+  isCollectionItemsStream,
+  isOwnPostsMergeStream,
+} from '@/models/stream/post/postStream.types';
 import type { TStreamResult } from '@/services/local/stream/posts/post.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
+import { postBelongsToStream } from '@/stores/home/home.utils';
 
 // -=-=-=-=-=-=-=-=-=-=-=-=-=- POPULARITY STREAMS -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 // If we are in engagement mode, we might not have background live updates. There is no
@@ -129,6 +134,19 @@ export class StreamPostsController {
         postIds: nextPageIds,
         strictReplyClassification: true,
       });
+    }
+    // Reach feeds come from Nexus without the viewer's own posts: merge the locally known
+    // ones in by timestamp on page loads (not head polls). Cursors stay Nexus's (#2733).
+    if (viewerId && streamHead === SKIP_FETCH_NEW_POSTS && isOwnPostsMergeStream(streamId)) {
+      visibleIds = await PostStreamApplication.mergeOwnPosts({
+        streamId,
+        viewerId,
+        pageIds: visibleIds,
+        visiblePostIds,
+        reachedEnd,
+        belongsToStream: (details) => postBelongsToStream(details, streamId),
+      });
+      if (!isCurrent()) return { nextPageIds: [], nextCursor: undefined, reachedEnd: false };
     }
     return { nextPageIds: visibleIds, nextCursor, reachedEnd, lastRawPostId, rawScannedCount };
   }
