@@ -206,6 +206,11 @@ export class TagApplication {
     });
   }
 
+  /** The shared answer `fetchResourceTags` read, without asking Nexus; `undefined` when none was read. */
+  static getCachedResourceTags({ uri, viewerId }: { uri: string; viewerId?: string | null }): NexusTag[] | undefined {
+    return NexusResourceService.getCachedTags({ uri, viewerId });
+  }
+
   /**
    * Tag an external resource. There is no local tag table for web links, so the write goes
    * straight to the homeserver; once it is accepted the shared Nexus answer for the link takes the

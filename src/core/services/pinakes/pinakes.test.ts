@@ -30,6 +30,8 @@ import scholarlyArticleFixture from './fixtures/by-uri.scholarly-article.json';
 import unreachableFixture from './fixtures/by-uri.unreachable.json';
 import videoFixture from './fixtures/by-uri.video.json';
 import groupFixture from './fixtures/group.video.json';
+import relatedBecauseFixture from './fixtures/search.related.because.json';
+import relatedFixture from './fixtures/search.related.json';
 import typeFacetFixture from './fixtures/search.type-facet.json';
 import { isPinakesBusy, PinakesService } from './pinakes';
 import { PINAKES_UNSETTLED_CARD_STALE_TIME_MS, pinakesQueryClient } from './pinakes.query-client';
@@ -81,6 +83,8 @@ const ENRICHED_FIXTURES: Record<string, TPinakesResourceDetail> = {
   'mb-group': mbGroupEnrichedFixture,
 };
 const GROUP_FIXTURE: TPinakesGroupDetail = groupFixture;
+const RELATED_FIXTURE: TPinakesSearchResponse = relatedFixture;
+const RELATED_BECAUSE_FIXTURE: TPinakesSearchResponse = relatedBecauseFixture;
 const TYPE_FACET_FIXTURE: TPinakesSearchResponse = typeFacetFixture;
 
 /** The captured body as served, byte for byte. */
@@ -107,6 +111,16 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+describe('constructed fixtures', () => {
+  it('say on each related row why it is listed', () => {
+    for (const card of RELATED_BECAUSE_FIXTURE.items) {
+      expect(card.because?.shared).toBeGreaterThan(0);
+      expect(card.because?.taggers.length).toBeGreaterThan(0);
+      expect(card.because?.taggers.length).toBeLessThanOrEqual(3);
+    }
+  });
+});
+
 describe('captured fixtures', () => {
   it('carry the ok, missing and unreachable statuses', () => {
     const statuses = new Set(Object.values(RESOURCE_FIXTURES).map((card) => card.status));
@@ -128,7 +142,7 @@ describe('captured fixtures', () => {
   });
 
   it('place every card type in the schema.org tree, root first', () => {
-    for (const card of [...Object.values(RESOURCE_FIXTURES), ...GROUP_FIXTURE.members]) {
+    for (const card of [...Object.values(RESOURCE_FIXTURES), ...GROUP_FIXTURE.members, ...RELATED_FIXTURE.items]) {
       expect(card.type_path[0]).toBe('Thing');
       if (card.type) expect(card.type_path.at(-1)).toBe(card.type);
     }
@@ -455,6 +469,32 @@ describe('PinakesService.fetchCardById', () => {
 
     await expect(PinakesService.fetchCardById('a/b')).resolves.toEqual(videoFixture);
     expect(requestedUrl().pathname).toBe('/v1/resources/a%2Fb');
+  });
+});
+
+describe('PinakesService.fetchRelated', () => {
+  it('returns the related cards Pinakes ranked', async () => {
+    mockFetch.mockResolvedValue(capturedResponse('search.related'));
+
+    await expect(PinakesService.fetchRelated(videoFixture.id, 5)).resolves.toEqual(RELATED_FIXTURE.items);
+
+    const url = requestedUrl();
+    expect(url.pathname).toBe('/v1/search');
+    expect(url.searchParams.get('related')).toBe(videoFixture.id);
+    expect(url.searchParams.get('limit')).toBe('5');
+  });
+
+  it('returns no cards when none are related', async () => {
+    mockFetch.mockResolvedValue(new Response('{"items":[],"cursor":null,"reach_truncated":false}', { status: 200 }));
+
+    await expect(PinakesService.fetchRelated('00000000000000000000000000000000', 5)).resolves.toEqual([]);
+  });
+
+  it('makes no request when Pinakes is not configured', async () => {
+    mocks.pinakesUrl = undefined;
+
+    await expect(PinakesService.fetchRelated(videoFixture.id, 5)).resolves.toEqual([]);
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 });
 

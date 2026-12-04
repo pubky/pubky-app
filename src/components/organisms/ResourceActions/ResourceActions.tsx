@@ -17,7 +17,7 @@ import { DialogReply } from '@/organisms/DialogReply/DialogReply';
 import { PostActionButton } from '@/organisms/PostActionsBar/PostActionButton';
 import { getOtherLinks, getOwnLinkUris, mergeOtherLinkTags } from '@/organisms/ResourceDetails/ResourceOtherTags.utils';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
-import { ResourceMoreMenu } from './ResourceMoreMenu';
+import { type ResourceExtraMenuContent, ResourceMoreMenu } from './ResourceMoreMenu';
 import { ResourcePostButton } from './ResourcePostButton';
 import { ResourceSavePicker } from './ResourceSavePicker';
 import { ResourceTagBar } from './ResourceTagBar';
@@ -72,6 +72,8 @@ interface ResourceActionsProps {
   linkUrl?: string | null;
   /** The card's title for the ⋯ menu's "Copy title"; absent when the card has none. */
   title?: string | null;
+  /** Extra ⋯ menu entries after the card's own (the other services it is on, "Also on"). */
+  extraMenuContent?: ResourceExtraMenuContent;
   /** Whether the card is on screen: the tags are read from the first time it is. */
   isOnScreen?: boolean;
   /** The resource page's tags on the same thing's other links (`mergeOtherLinkTags`), in the tag list. */
@@ -117,6 +119,7 @@ export function ResourceActions({
   tagsLabel,
   linkUrl = null,
   title,
+  extraMenuContent,
   isOnScreen = true,
   otherTagList,
   card,
@@ -236,7 +239,13 @@ export function ResourceActions({
           />
           <ResourcePostButton uri={postUri} count={embeds} surface={surface} isWriting={isWriting} onPost={onPost} />
           <ResourceSavePicker uri={uri} spellings={spellings} collectionsCount={collections} surface={surface} />
-          <ResourceMoreMenu uri={uri} linkUrl={linkUrl} title={title} surface={surface} />
+          <ResourceMoreMenu
+            uri={uri}
+            linkUrl={linkUrl}
+            title={title}
+            extraMenuContent={extraMenuContent}
+            surface={surface}
+          />
         </Container>
       </Container>
       {isReplying && (

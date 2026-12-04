@@ -160,6 +160,21 @@ export const createSettingsActions = (set: ZustandSet<SettingsStore>): SettingsA
     );
   },
 
+  // Links and media actions
+  setLanguages: (languages) => {
+    set(
+      (state) =>
+        withTimestamp({
+          media: {
+            ...state.media,
+            languages,
+          },
+        }),
+      false,
+      SettingsActionTypes.SET_LANGUAGES,
+    );
+  },
+
   // Muted users actions
   addMutedUser: (userId) => {
     set(
@@ -202,6 +217,7 @@ export const createSettingsActions = (set: ZustandSet<SettingsStore>): SettingsA
       {
         notifications: settings.notifications,
         privacy: settings.privacy,
+        media: settings.media,
         muted: settings.muted,
         updatedAt: settings.updatedAt,
         version: settings.version,

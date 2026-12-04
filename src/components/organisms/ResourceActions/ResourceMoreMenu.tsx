@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Ellipsis, FileText, Link, Share2 } from 'lucide-react';
 import { getResourceRoute } from '@/app/routes';
+import type { MenuVariant } from '@/config/ui';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
 import { useShareUrl } from '@/hooks/useShareUrl/useShareUrl';
 import { PostActionButton, type PostActionSurface } from '@/organisms/PostActionsBar/PostActionButton';
@@ -12,6 +13,12 @@ import {
 } from '@/organisms/PostMenuActions/PostMenuActionList/PostMenuActionList';
 import { PostMenuShell } from '@/organisms/PostMenuActions/PostMenuShell/PostMenuShell';
 
+/**
+ * What renders extra ⋯ menu entries after the card's own, in the dropdown or the mobile sheet (the
+ * other services the external resource is on, "Also on").
+ */
+export type ResourceExtraMenuContent = (props: { variant: MenuVariant; closeMenu: () => void }) => ReactNode;
+
 interface ResourceMoreMenuProps {
   /** The external resource's link exactly as written: copied when it has no web link. */
   uri: string;
@@ -19,6 +26,7 @@ interface ResourceMoreMenuProps {
   linkUrl: string | null;
   /** The card's title, copied by "Copy title"; no item without one. */
   title?: string | null;
+  extraMenuContent?: ResourceExtraMenuContent;
   /** What the row sits on: `muted` on a card in a post, `default` on the page's large card. */
   surface?: PostActionSurface;
 }
@@ -26,10 +34,11 @@ interface ResourceMoreMenuProps {
 /**
  * The ⋯ of an external resource card: the post's More button and menu (a dropdown, a bottom sheet
  * on a phone) with what fits a link: copy its link, copy the link to its page (as the post menu's
- * "Copy link to post"), copy its title. The card's header already opens the
+ * "Copy link to post"), copy its title, then the extra entries. The card's header already opens the
  * link on its site, so the menu does not. Every item only reads, so the menu opens signed out too.
+ * Both shells scroll when the extra entries make the menu taller than the screen.
  */
-export function ResourceMoreMenu({ uri, linkUrl, title, surface = 'muted' }: ResourceMoreMenuProps) {
+export function ResourceMoreMenu({ uri, linkUrl, title, extraMenuContent, surface = 'muted' }: ResourceMoreMenuProps) {
   const [open, setOpen] = useState(false);
   const { shareUrl: copyLink } = useShareUrl({ successTitle: 'Link copied to clipboard' });
   const { copyToClipboard: copyTitle } = useCopyToClipboard({ successTitle: 'Title copied' });
@@ -79,14 +88,18 @@ export function ResourceMoreMenu({ uri, linkUrl, title, surface = 'muted' }: Res
         />
       }
       title={'External resource actions'}
+      scrollable
     >
       {(variant) => (
-        <PostMenuActionList
-          items={items}
-          variant={variant}
-          onActionComplete={closeMenu}
-          dataCyPrefix="resource-menu-action"
-        />
+        <>
+          <PostMenuActionList
+            items={items}
+            variant={variant}
+            onActionComplete={closeMenu}
+            dataCyPrefix="resource-menu-action"
+          />
+          {extraMenuContent?.({ variant, closeMenu })}
+        </>
       )}
     </PostMenuShell>
   );

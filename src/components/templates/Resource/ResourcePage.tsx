@@ -20,8 +20,8 @@ interface ResourcePageProps {
 
 /**
  * Template for an external resource's page (`/resource?uri=…`), laid out as a single post's page
- * ({@link PostPageLayout}): the resource's card where the post stands, its sidebar cards
- * above the post page's Participants and Feedback. Below `lg` they follow the card inline,
+ * ({@link PostPageLayout}): the resource's card where the post stands, its sidebar cards (Also on,
+ * Similar) above the post page's Participants and Feedback. Below `lg` they follow the card inline,
  * since the mobile header's right button is "Join Pubky" for visitors.
  *
  * A link Pinakes does not know is sent to be read when its page opens (`POST /v1/resolve`): the page

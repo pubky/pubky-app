@@ -1,7 +1,9 @@
 import { Container } from '@/atoms/Container/Container';
 import { FeedbackCard } from '@/organisms/FeedbackCard/FeedbackCard';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import { ResourceAlsoOnList } from './ResourceAlsoOnList';
 import { ResourceParticipants } from './ResourceParticipants';
+import { ResourceSimilarList } from './ResourceSimilarList';
 
 interface ResourceSidebarProps {
   /** The page's card; while it is read, or when there is none, only the people sections show. */
@@ -17,12 +19,16 @@ interface ResourceSidebarProps {
 }
 
 /**
- * The resource page's sidebar cards: as on a post's page, Participants and the Feedback card.
+ * The resource page's sidebar cards: Also on (the card's other links and its group's other members,
+ * in one list), then Similar, each shown only when it has entries (Similar also while read, or when
+ * it failed); then, as on a post's page, Participants and the Feedback card.
  */
 export function ResourceSidebar({ card, uri, spellings, replyIds = [], showFeedback = false }: ResourceSidebarProps) {
   if (!card && !uri) return null;
   return (
     <Container overrideDefaults data-testid="resource-sidebar" className="flex w-full min-w-0 flex-col gap-6">
+      {card && <ResourceAlsoOnList card={card} />}
+      {card && <ResourceSimilarList id={card.id} />}
       {uri && <ResourceParticipants uri={uri} spellings={spellings} replyIds={replyIds} />}
       {uri && showFeedback && <FeedbackCard />}
     </Container>

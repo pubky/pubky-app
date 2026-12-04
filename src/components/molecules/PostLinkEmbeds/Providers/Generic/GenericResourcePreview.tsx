@@ -48,7 +48,8 @@ export interface GenericResourcePreviewProps {
  * post's own footer (`ResourceActions`: tags, actions and a ⋯ menu that copies the link and the
  * title), which reads the link's tags once the card is first on screen, on the link to act on (the
  * link as written, folded) with the card's link and its other spellings read along (`getResourceTarget`): every
- * spelling's tags, replies and saves show as one. A card that is pending or failed and has no name says less
+ * spelling's tags, replies and saves show as one. A card on other services too (`also_on`) lists
+ * them in the ⋯ menu under "Also on". A card that is pending or failed and has no name says less
  * than the link's own preview, and a failed read, or one slower than `PINAKES_SLOW_READ_MS` until it
  * is read (on demand included), is treated like an unknown link (no error box and no long skeleton
  * in a feed).

@@ -97,6 +97,14 @@ export class TagController {
   }
 
   /**
+   * The tags on an external resource another reader of the link already brought in; nothing is
+   * fetched. `undefined` when the link was not read for this viewer.
+   */
+  static getCachedResourceTags({ uri, viewerId }: TFetchResourceTagsParams) {
+    return TagApplication.getCachedResourceTags({ uri, viewerId });
+  }
+
+  /**
    * Tag an external resource: a social v1 Tag whose `uri` is the link itself.
    *
    * @returns The label as stored (trimmed, ASCII-lowercased) and the tag file written

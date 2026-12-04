@@ -10,6 +10,7 @@ import { useNotificationStore } from '@/stores/notification/notification.store';
 import type { NotificationStore } from '@/stores/notification/notification.types';
 import { useSettingsStore } from '@/stores/settings/settings.store';
 import {
+  defaultMediaPreferences,
   defaultNotificationPreferences,
   defaultPrivacyPreferences,
   type SettingsState,
@@ -38,12 +39,14 @@ const mockStoreActions = {
   setHideActiveFriends: vi.fn(),
   setHideSearch: vi.fn(),
   setNeverShowPosts: vi.fn(),
+  setLanguages: vi.fn(),
   addMutedUser: vi.fn(),
   removeMutedUser: vi.fn(),
   setMutedUsers: vi.fn(),
   clearMutedUsers: vi.fn(),
   notifications: defaultNotificationPreferences,
   privacy: defaultPrivacyPreferences,
+  media: defaultMediaPreferences,
   muted: [] as string[],
   updatedAt: 1000,
   version: 1,
@@ -52,6 +55,7 @@ const mockStoreActions = {
 const mockSettingsState: SettingsState = {
   notifications: defaultNotificationPreferences,
   privacy: defaultPrivacyPreferences,
+  media: defaultMediaPreferences,
   muted: [],
   updatedAt: 1000,
   version: 1,
@@ -174,6 +178,15 @@ describe('SettingsController', () => {
       await SettingsController.setBlurCensored(true);
 
       expect(mockStoreActions.setBlurCensored).toHaveBeenCalledWith(true);
+      expect(commitUpdateSpy).toHaveBeenCalledWith(mockSettingsState, TEST_PUBKY);
+    });
+  });
+
+  describe('setLanguages', () => {
+    it('should update zustand store and sync to homeserver', async () => {
+      await SettingsController.setLanguages(['de', 'fr']);
+
+      expect(mockStoreActions.setLanguages).toHaveBeenCalledWith(['de', 'fr']);
       expect(commitUpdateSpy).toHaveBeenCalledWith(mockSettingsState, TEST_PUBKY);
     });
   });

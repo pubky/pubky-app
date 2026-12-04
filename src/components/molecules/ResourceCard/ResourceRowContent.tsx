@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { cn } from '@/libs/utils/utils';
 import { ResourceSourceIcon } from './ResourceSourceIcon';
 
@@ -10,13 +11,17 @@ interface ResourceRowContentProps {
   name: string;
   /** A second line under the name, or `null` for none. */
   note: string | null;
+  /** Said after the name and note in the row's accessible name only, never shown; `null` or left out for none. */
+  hint?: string | null;
+  /** A last line under the name and note (the counts of an Also on row on the resource page). */
+  counts?: ReactNode;
 }
 
 /**
  * A row of the resource page's lists, styled as a compact participant (`UserListItem`): the icon in
- * an avatar-sized circle, the name in bold, the note in small capitals.
+ * an avatar-sized circle, the name in bold, the note in small capitals, then any counts.
  */
-export function ResourceRowContent({ uri, name, note }: ResourceRowContentProps) {
+export function ResourceRowContent({ uri, name, note, hint, counts }: ResourceRowContentProps) {
   return (
     <>
       <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted">
@@ -31,6 +36,13 @@ export function ResourceRowContent({ uri, name, note }: ResourceRowContentProps)
             <span className={cn('truncate', RESOURCE_ROW_NOTE_CLASS_NAME)}>{note}</span>
           </>
         )}
+        {hint && (
+          <>
+            {' '}
+            <span className="sr-only">{hint}</span>
+          </>
+        )}
+        {counts && <> {counts}</>}
       </span>
     </>
   );
