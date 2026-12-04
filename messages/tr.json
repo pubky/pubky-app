@@ -362,7 +362,7 @@
     "weCouldnTSignYouOutYet": "Henüz oturumunuz kapatılamadı",
     "pleaseTryAgainToFinishSigningOutSecurely": "Lütfen çıkış işlemini güvenli bir şekilde tamamlamak için tekrar deneyin.",
     "backUpYourKeyBeforeSigningOut": "Çıkmadan önce anahtarınızın bir kopyasını oluşturun",
-    "yourRecoveryKeyIsOnlySavedInThis": "Kurtarma anahtarınız yalnızca bu tarayıcıda kaydedilir ve Pubky App, Pubky Ring ile oturum açar. Oturumu kapatmadan önce Pubky Ring'e aktarın. Zaten bir yedeğiniz varsa, onaylamak ve oturumu kapatmak için Bitti'yi seçin.",
+    "yourRecoveryKeyIsOnlySavedInThis": "Kurtarma anahtarınız yalnızca bu tarayıcıda kaydedilir ve Pubky App, Pubky Ring ile oturum açar. Oturumu kapatmadan önce Pubky Ring’e aktarın. Zaten bir yedeğiniz varsa, onaylamak ve oturumu kapatmak için Bitti'yi seçin.",
     "yourAccountChanged": "Hesabınız değişti",
     "signOutWasCanceledBecauseAnotherTabUpdated": "Başka bir sekme oturumunuzu güncellediği için oturum kapatma işlemi iptal edildi.",
     "title": "<accent>Yakında</accent> görüşürüz!"
@@ -566,19 +566,19 @@
     "pleaseReadOurTermsCarefully": "Lütfen şartlarımızı dikkatlice okuyun.",
     "termsOfService": "Hizmet koşulları",
     "privacyPolicy": "Gizlilik politikası",
-    "howDoIUsePubkyRingWithThe": "Pubky Ring''i web uygulaması ile nasıl kullanırım?",
+    "howDoIUsePubkyRingWithThe": "Pubky Ring’'i web uygulaması ile nasıl kullanırım?",
     "firstCreateYourKeypairInThePubkyRing": "Öncelikle, Pubky Ring uygulamasında anahtar çiftinizi oluşturun. Ardından Pubky web uygulamasını ziyaret edin ve aynı anahtar çiftiyle oturum açın. Uygulamalar, kriptografik kimliğiniz aracılığıyla birbirine bağlıdır.",
     "whyDoesLoginSometimesFailWhenUsingThe": "Android'de PWA kullanırken oturum açma işlemi neden bazen başarısız oluyor?",
     "howCanIRestoreMyAccount": "Hesabımı nasıl geri yükleyebilirim?",
-    "ifYouSignedUpWithPubkyRingSign": "Eğer Pubky Ring ile kaydolduysanız, hesabınızı geri yüklemek için Pubky Ring ile oturum açın.\n\nAnahtarlarınız daha önceki bir Pubky App sürümünde tarayıcı üzerinden oluşturulduysa, aşağıdaki yöntemlerden birini kullanarak yedeklemeniz istenmiş olabilir:\n\n- Kurtarma dosyası (.pkarr)\n- Kurtarma ifadesi (mnemonic)\n- QR kodu\n\nBu yedeği Pubky Ring'e içe aktarın, ardından Pubky Ring ile oturum açın. Henüz yedek almadıysanız yedekleme uyarısındaki Yedekleme seçeneğini kullanarak anahtarınızı Pubky Ring’e aktarın veya bir kurtarma ifadesi ya da şifrelenmiş dosya kaydedin. Pubky App, tarayıcıda saklanan anahtarları {date, date, long} tarihinde silecek.",
+    "ifYouSignedUpWithPubkyRingSign": "Eğer Pubky Ring ile kaydolduysanız, hesabınızı geri yüklemek için Pubky Ring ile oturum açın.\n\nAnahtarlarınız daha önceki bir Pubky App sürümünde tarayıcı üzerinden oluşturulduysa, aşağıdaki yöntemlerden birini kullanarak yedeklemeniz istenmiş olabilir:\n\n- Kurtarma dosyası (.pkarr)\n- Kurtarma ifadesi (mnemonic)\n- QR kodu\n\nBu yedeği Pubky Ring’e içe aktarın, ardından Pubky Ring ile oturum açın. Henüz yedek almadıysanız yedekleme uyarısındaki Yedekleme seçeneğini kullanarak anahtarınızı Pubky Ring’e aktarın veya bir kurtarma ifadesi ya da şifrelenmiş dosya kaydedin. Pubky App, tarayıcıda saklanan anahtarları {date, date, long} tarihinde silecek.",
     "canIRestoreMyPubkyAccountOnAnother": "Pubky hesabımı başka bir cihazda geri yükleyebilir miyim?",
-    "yesSignInWithPubkyRingOnThe": "Evet. Yeni cihazda Pubky Ring ile oturum açın. Sadece bir .pkarr dosyanız veya kurtarma ifadeniz varsa, önce bunu Pubky Ring'e içe aktarın.",
+    "yesSignInWithPubkyRingOnThe": "Evet. Yeni cihazda Pubky Ring ile oturum açın. Sadece bir .pkarr dosyanız veya kurtarma ifadeniz varsa, önce bunu Pubky Ring’e içe aktarın.",
     "canIConvertASeedPhraseIntoA": "Bir tohum ifadesini (seed phrase) daha sonra .pkarr dosyasına dönüştürebilir miyim?",
     "notYetThisFunctionalityIsPlannedForA": "Henüz değil. Bu işlevsellik gelecekteki bir güncelleme için planlanıyor.",
     "iBackedUpMyAccountButCanT": "Hesabıma yedekleme yaptım ama dosyaya erişemiyorum. Ne oldu?",
     "someOperatingSystemsMayRenameThePkarrFile": "Bazı işletim sistemleri .pkarr dosyasını yeniden adlandırabilir veya yanlış etiketleyebilir. Dosya uzantısını .pkarr olarak değiştirip yeniden içe aktarmayı deneyin.",
     "iDownloadedATxtFileInsteadOfA": ".pkarr yedeği yerine bir .txt dosyası indirdim. Ne yapmalıyım?",
-    "thisHappensIfYouChoseTheMnemonicSeed": "Bu durum, mnemonic (tohum ifade) yedekleme seçeneğini seçtiğinizde gerçekleşir. Bu kurtarma ifadesini Pubky Ring'e içe aktarın, ardından Pubky Ring ile oturum açın.",
+    "thisHappensIfYouChoseTheMnemonicSeed": "Bu durum, mnemonic (tohum ifade) yedekleme seçeneğini seçtiğinizde gerçekleşir. Bu kurtarma ifadesini Pubky Ring’e içe aktarın, ardından Pubky Ring ile oturum açın.",
     "iMissedDownloadingTheRecoveryFileCanI": "Kurtarma dosyasını indirmeyi unuttum. Tekrar yedekleme yapabilir miyim?",
     "currentlyBackupsCanOnlyBeCreatedOnceVia": "Şu anda yedeklemeler yalnızca web uygulaması üzerinden bir kez oluşturulabilir. Gelecek güncellemelerde bu değişebilir.",
     "howCanIUpdateMyProfileInformation": "Profil bilgimi nasıl güncelleyebilirim?",
@@ -711,8 +711,8 @@
   },
   "AlertBackup": {
     "backUpNow": "Şimdi yedekle",
-    "backUpYourKeyToPubkyRing": "Anahtarınızı Pubky Ring'e yedekleyin!",
-    "exportYourKeyToPubkyRingUsingBackup": "Anahtarınızı Yedekleme kullanarak Pubky Ring'e aktarın, ardından hesabınıza tekrar erişmek için Pubky Ring ile giriş yapın. Eğer zaten bir kurtarma ifadesi veya şifrelenmiş dosya kaydettiyseniz, bunun yerine Pubky Ring'e içe aktarın.",
+    "backUpYourKeyToPubkyRing": "Anahtarınızı Pubky Ring’e yedekleyin!",
+    "exportYourKeyToPubkyRingUsingBackup": "Anahtarınızı Yedekleme kullanarak Pubky Ring’e aktarın, ardından hesabınıza tekrar erişmek için Pubky Ring ile giriş yapın. Eğer zaten bir kurtarma ifadesi veya şifrelenmiş dosya kaydettiyseniz, bunun yerine Pubky Ring’e içe aktarın.",
     "browserKeyDeletionWarning": "Pubky App, bu tarayıcıda saklanan anahtarı {date, date, long} tarihinde silecek. Bu tarihten önce anahtarınızı Pubky Ring’e aktarın veya daha sonra içe aktarmak üzere bir kurtarma ifadesi ya da şifrelenmiş dosya kaydedin. Yedeğiniz yoksa bu anahtara bağlı hiçbir hesabı kurtaramazsınız."
   },
   "AlertInstall": {
@@ -982,7 +982,7 @@
     "downloadFile": "Dosyayı indir",
     "cancel": "İptal",
     "backupComplete": "Yedekleme tamamlandı",
-    "importYourEncryptedFileIntoPubkyRingTo": "Hesabınıza daha sonra giriş yapmak için şifreli dosyanızı Pubky Ring'e aktarın.",
+    "importYourEncryptedFileIntoPubkyRingTo": "Hesabınıza daha sonra giriş yapmak için şifreli dosyanızı Pubky Ring’e aktarın.",
     "backupComplete2": "Yedekleme Tamamlandı",
     "finish": "Bitti",
     "continue": "Devam et",
@@ -999,7 +999,7 @@
     "pubkyRing": "Pubky Ring",
     "appStore": "App Store",
     "googlePlay": "Google Play",
-    "importToPubkyRing": "Pubky Ring'e aktar",
+    "importToPubkyRing": "Pubky Ring’e aktar",
     "importRecoveryPhrase": "Kurtarma ifadesini içe aktar",
     "pubkyRingExport": "Pubky Ring dışa aktarımı"
   },
@@ -1017,7 +1017,7 @@
     "back": "Geri",
     "validate": "Doğrula",
     "backupComplete": "Yedekleme tamamlandı",
-    "importYourRecoveryPhraseIntoPubkyRingTo": "Hesabınıza daha sonra giriş yapmak için kurtarma ifadenizi Pubky Ring'e aktarın.",
+    "importYourRecoveryPhraseIntoPubkyRingTo": "Hesabınıza daha sonra giriş yapmak için kurtarma ifadenizi Pubky Ring’e aktarın.",
     "finish": "Bitti"
   },
   "DialogCheckLink": {
@@ -1031,7 +1031,7 @@
   "DialogConfirmBackup": {
     "done": "Bitti.",
     "allBackedUp": "Hepsi hazır mı?",
-    "pleaseConfirmThatYouHaveExportedYourKey": "Lütfen anahtarınızı Pubky Ring'e aktardığınızı veya bir kurtarma ifadesi ya da şifreli dosya kaydettiğinizi onaylayın. Güvenliğiniz için gizli tohum (seed) tarayıcınızdan silinecektir. Bundan sonra Pubky Ring ile giriş yapacaksınız; bir ifade veya dosyanın önce Pubky Ring'e içe aktarılmış olması gerekir.",
+    "pleaseConfirmThatYouHaveExportedYourKey": "Lütfen anahtarınızı Pubky Ring’e aktardığınızı veya bir kurtarma ifadesi ya da şifreli dosya kaydettiğinizi onaylayın. Güvenliğiniz için gizli tohum (seed) tarayıcınızdan silinecektir. Bundan sonra Pubky Ring ile giriş yapacaksınız; bir ifade veya dosyanın önce Pubky Ring’e içe aktarılmış olması gerekir.",
     "afterConfirmingYourSeedWillBeDeletedFrom": "Onayladıktan sonra, tohumunuz (seed) tarayıcıdan silinecektir (!)",
     "backupMethods": "Yedekleme yöntemleri",
     "confirmDeleteSeed": "Onayla (tohumu sil)"
@@ -1049,7 +1049,7 @@
   "DialogDownloadPubkyRing": {
     "appStore": "App Store",
     "googlePlay": "Google Play",
-    "downloadPubkyRing": "Pubky Ring''i indirin",
+    "downloadPubkyRing": "Pubky Ring’'i indirin",
     "scanTheQrWithYourMobileCameraTo": "Mobil kameranızla QR kodunu tarayarak App Store’dan Pubky Ring’i indirin.",
     "appPreview": "Uygulama önizlemesi",
     "scanGooglePlay": "Pubky Ring’i Google Play’den indirmek için QR kodunu telefonunuzun kamerasıyla tarayın."

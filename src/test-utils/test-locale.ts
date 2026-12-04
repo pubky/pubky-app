@@ -7,7 +7,7 @@ import { throwOnIntlError } from './intl-errors';
 export function switchTestTranslationsToSpanish() {
   const messages: intl.AbstractIntlMessages = spanish;
   const makeTranslator = (namespace?: string) =>
-    intl.createTranslator({ locale: 'es', messages, namespace, onError: throwOnIntlError });
+    intl.createTranslator({ locale: 'es', timeZone: 'UTC', messages, namespace, onError: throwOnIntlError });
   const translators = new Map<string | undefined, ReturnType<typeof makeTranslator>>();
   const spy = vi.spyOn(intl, 'useTranslations').mockImplementation((namespace) => {
     const cached = translators.get(namespace);

@@ -570,7 +570,7 @@
     "firstCreateYourKeypairInThePubkyRing": "Pertama, buat pasangan kunci Anda di aplikasi Pubky Ring. Kemudian kunjungi aplikasi web Pubky dan masuk menggunakan pasangan kunci yang sama. Aplikasi-aplikasi tersebut terhubung melalui identitas kriptografi Anda.",
     "whyDoesLoginSometimesFailWhenUsingThe": "Mengapa proses masuk terkadang gagal saat menggunakan PWA di Android?",
     "howCanIRestoreMyAccount": "Bagaimana cara memulihkan akun saya?",
-    "ifYouSignedUpWithPubkyRingSign": "Jika Anda mendaftar dengan Pubky Ring, masuklah dengan Pubky Ring untuk memulihkan akun Anda.\n\nJika kunci Anda dibuat di peramban dengan versi Pubky App sebelumnya, Anda diminta untuk mencadangkannya menggunakan salah satu dari berikut ini:\n\n- Berkas pemulihan (.pkarr)\n- Frasa pemulihan (mnemonic)\n- Kode QR\n\nImpor cadangan tersebut ke Pubky Ring, lalu masuk dengan Pubky Ring. Jika Anda belum membuat cadangan, pilih Cadangkan pada pemberitahuan pencadangan untuk mengekspor kunci ke Pubky Ring atau menyimpan frasa pemulihan atau file terenkripsi. Pada {date, date, long}, Pubky App akan menghapus kunci yang tersimpan di peramban.",
+    "ifYouSignedUpWithPubkyRingSign": "Jika Anda mendaftar dengan Pubky Ring, masuklah dengan Pubky Ring untuk memulihkan akun Anda.\n\nJika kunci Anda dibuat di peramban dengan versi Pubky App sebelumnya, Anda diminta untuk mencadangkannya menggunakan salah satu dari berikut ini:\n\n- File pemulihan (.pkarr)\n- Frasa pemulihan (mnemonic)\n- Kode QR\n\nImpor cadangan tersebut ke Pubky Ring, lalu masuk dengan Pubky Ring. Jika Anda belum membuat cadangan, pilih Cadangkan pada pemberitahuan pencadangan untuk mengekspor kunci ke Pubky Ring atau menyimpan frasa pemulihan atau file terenkripsi. Pada {date, date, long}, Pubky App akan menghapus kunci yang tersimpan di peramban.",
     "canIRestoreMyPubkyAccountOnAnother": "Bagaimana cara memulihkan akun Pubky saya di perangkat lain?",
     "yesSignInWithPubkyRingOnThe": "Ya. Masuk dengan Pubky Ring pada perangkat baru. Jika Anda hanya memiliki berkas .pkarr atau frasa pemulihan, impor terlebih dahulu ke Pubky Ring.",
     "canIConvertASeedPhraseIntoA": "Apakah frasa pemulihan dapat diubah menjadi file .pkarr nantinya?",
@@ -579,7 +579,7 @@
     "someOperatingSystemsMayRenameThePkarrFile": "Beberapa sistem operasi dapat mengubah nama atau ekstensi file .pkarr. Coba ubah ekstensinya menjadi .pkarr, lalu impor kembali file tersebut.",
     "iDownloadedATxtFileInsteadOfA": "Saya mengunduh berkas .txt alih-alih cadangan .pkarr. Apa yang harus saya lakukan?",
     "thisHappensIfYouChoseTheMnemonicSeed": "Ini terjadi jika Anda memilih cadangan berupa frasa pemulihan (mnemonik). Impor frasa tersebut ke Pubky Ring, lalu masuk dengan Pubky Ring.",
-    "iMissedDownloadingTheRecoveryFileCanI": "Saya lupa mengunduh berkas pemulihan. Bisakah saya mencadangkannya lagi?",
+    "iMissedDownloadingTheRecoveryFileCanI": "Saya lupa mengunduh file pemulihan. Bisakah saya mencadangkannya lagi?",
     "currentlyBackupsCanOnlyBeCreatedOnceVia": "Saat ini, cadangan hanya dapat dibuat satu kali melalui aplikasi web. Hal ini dapat berubah pada pembaruan mendatang.",
     "howCanIUpdateMyProfileInformation": "Bagaimana cara memperbarui informasi profil saya?",
     "clickYourAvatarTopRightCornerThenClick": "Klik avatar Anda (sudut kanan atas), lalu klik \"Edit\" untuk memperbarui info profil Anda.",
@@ -712,7 +712,7 @@
   "AlertBackup": {
     "backUpNow": "Cadangkan sekarang",
     "backUpYourKeyToPubkyRing": "Cadangkan kunci Anda ke Pubky Ring!",
-    "exportYourKeyToPubkyRingUsingBackup": "Ekspor kunci Anda ke Pubky Ring menggunakan Cadangkan, lalu masuk dengan Pubky Ring untuk mengakses akun Anda kembali. Jika Anda sudah menyimpan frasa pemulihan atau berkas terenkripsi, impor ke Pubky Ring sebagai gantinya.",
+    "exportYourKeyToPubkyRingUsingBackup": "Ekspor kunci Anda ke Pubky Ring menggunakan Cadangkan, lalu masuk dengan Pubky Ring untuk mengakses akun Anda kembali. Jika Anda sudah menyimpan frasa pemulihan atau file terenkripsi, impor ke Pubky Ring sebagai gantinya.",
     "browserKeyDeletionWarning": "Pada {date, date, long}, Pubky App akan menghapus kunci yang tersimpan di peramban ini. Sebelum tanggal tersebut, ekspor kunci ke Pubky Ring atau simpan frasa pemulihan atau file terenkripsi untuk diimpor nanti. Tanpa cadangan, Anda tidak akan bisa memulihkan akun mana pun yang bergantung pada kunci ini."
   },
   "AlertInstall": {
@@ -982,7 +982,7 @@
     "downloadFile": "Unduh file",
     "cancel": "Batal",
     "backupComplete": "Pencadangan selesai",
-    "importYourEncryptedFileIntoPubkyRingTo": "Impor berkas terenkripsi Anda ke Pubky Ring untuk masuk ke akun Anda nanti.",
+    "importYourEncryptedFileIntoPubkyRingTo": "Impor file terenkripsi Anda ke Pubky Ring untuk masuk ke akun Anda nanti.",
     "backupComplete2": "Pencadangan selesai",
     "finish": "Selesai",
     "continue": "Lanjutkan",

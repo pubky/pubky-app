@@ -1,7 +1,9 @@
 import { type MessageFormatElement, parse, TYPE } from '@formatjs/icu-messageformat-parser';
-import { createTranslator } from 'next-intl';
+import { renderHook } from '@testing-library/react';
+import { createTranslator, useTranslations } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 import { BROWSER_KEY_DELETION_DATE } from '@/config/auth';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import english from '../../messages/en-US.json';
 import spanish from '../../messages/es.json';
 import indonesian from '../../messages/id.json';
@@ -20,19 +22,56 @@ const catalogs: Record<keyof typeof LANGUAGES, typeof english> = {
   id: indonesian,
 };
 
-function argumentsOf(elements: MessageFormatElement[], names = new Set<string>()): string[] {
+type ArgumentFormats = Map<string, Set<string>>;
+
+function argumentsOf(elements: MessageFormatElement[], source?: ArgumentFormats, result: ArgumentFormats = new Map()) {
   for (const element of elements) {
     if (element.type === TYPE.literal || element.type === TYPE.pound) continue;
-    names.add(element.value);
-    if (element.type === TYPE.tag) argumentsOf(element.children, names);
+    const name = element.value;
+    let format: string = TYPE[element.type];
+    if ('style' in element && element.style) format += ' ' + JSON.stringify(element.style);
+    if (element.type === TYPE.plural) format = `${element.pluralType}:${element.offset}`;
+
+    // A language without a distinct noun form after a count can print a cardinal directly.
+    const sourceFormats = source?.get(name);
+    if (
+      sourceFormats?.size === 1 &&
+      sourceFormats.has('cardinal:0') &&
+      (format === 'argument' || format === 'number')
+    ) {
+      format = 'cardinal:0';
+    }
+    const formats = result.get(name) ?? new Set<string>();
+    formats.add(format);
+    result.set(name, formats);
+    if (element.type === TYPE.tag) argumentsOf(element.children, source, result);
     if (element.type === TYPE.plural || element.type === TYPE.select) {
-      for (const option of Object.values(element.options)) argumentsOf(option.value, names);
+      for (const option of Object.values(element.options)) argumentsOf(option.value, source, result);
     }
   }
-  return [...names].sort();
+  return result;
 }
 
 describe('published catalogs', () => {
+  it.each([
+    ['{value, date, long}', '{value}'],
+    ['{value, date, long}', '{value, number}'],
+    ['{value, date, long}', '{value, date, short}'],
+    ['{value, number, ::percent}', '{value, number}'],
+    ['{value, time, short}', '{value, date, short}'],
+  ])('detects a formatting change from %s to %s', (source, translation) => {
+    const expected = argumentsOf(parse(source));
+    expect(argumentsOf(parse(translation), expected)).not.toEqual(expected);
+  });
+
+  it('uses the production time zone after switching a hook test to Spanish', () => {
+    switchTestTranslationsToSpanish();
+    const { result } = renderHook(() => useTranslations('AlertBackup'));
+    expect(result.current('browserKeyDeletionWarning', { date: BROWSER_KEY_DELETION_DATE })).toContain(
+      '11 de enero de 2027',
+    );
+  });
+
   it.each(Object.entries(catalogs))(
     'shows the browser key deletion date in %s on all three backup surfaces',
     (locale, messages) => {
@@ -59,7 +98,8 @@ describe('published catalogs', () => {
         for (const [key, source] of Object.entries(messages)) {
           const translation = catalog[section][key];
           expect(translation.trim(), section + '.' + key).not.toBe('');
-          expect(argumentsOf(parse(translation)), section + '.' + key).toEqual(argumentsOf(parse(source)));
+          const sourceFormats = argumentsOf(parse(source));
+          expect(argumentsOf(parse(translation), sourceFormats), section + '.' + key).toEqual(sourceFormats);
         }
       }
     },
