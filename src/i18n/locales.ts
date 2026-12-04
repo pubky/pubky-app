@@ -29,7 +29,7 @@ export function resolveLanguage(
     .filter(({ weight }) => weight > 0 && weight <= 1)
     .sort((a, b) => b.weight - a.weight);
 
-  for (const { tag } of [...candidates, { tag: fallback?.replaceAll('_', '-').toLowerCase() ?? '' }]) {
+  for (const { tag } of [...candidates, { tag: fallback?.trim().replaceAll('_', '-').toLowerCase() ?? '' }]) {
     const exact = Object.keys(LANGUAGES).find((code) => code.toLowerCase() === tag);
     if (isLanguage(exact)) return exact;
     const [base] = tag.split('-');

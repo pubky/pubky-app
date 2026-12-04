@@ -5,6 +5,7 @@ describe('language selection', () => {
   it('uses the deployment language when the browser and cookie have no supported preference', () => {
     expect(resolveLanguage(undefined, 'fr', 'es_ES')).toBe('es');
     expect(resolveLanguage(undefined, null, 'pt_PT')).toBe('pt-PT');
+    expect(resolveLanguage(undefined, 'fr', '  pt_PT ')).toBe('pt-PT');
     expect(resolveLanguage('tr', 'es', 'pt_PT')).toBe('tr');
     expect(resolveLanguage(undefined, 'id', 'es_ES')).toBe('id');
   });
