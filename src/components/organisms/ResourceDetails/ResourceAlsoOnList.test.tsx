@@ -148,7 +148,9 @@ describe('ResourceAlsoOnList', () => {
       expect(within(section()).getByRole('heading', { level: 2 })).toHaveTextContent('Also on · 2');
       expect(rows()).toHaveLength(2);
       const [wikipedia] = within(rows()[0]).getAllByRole('link');
-      expect(wikipedia).toHaveAccessibleName('Wikipedia');
+      // The viewer's one language of the two: no select, so the name says which.
+      expect(wikipedia).toHaveAccessibleName('Wikipedia (en)');
+      expect(within(rows()[0]).queryByRole('combobox')).not.toBeInTheDocument();
       expect(wikipedia).toHaveAttribute('href', getResourceRoute(english.uri));
       expect(within(rows()[1]).getAllByRole('link')[0]).toHaveAccessibleName('Spotify');
     });
@@ -237,7 +239,7 @@ describe('ResourceAlsoOnList', () => {
 
         expect(rows()).toHaveLength(1);
         const [wikipedia, out] = within(rows()[0]).getAllByRole('link');
-        expect(wikipedia).toHaveAccessibleName('Wikipedia');
+        expect(wikipedia).toHaveAccessibleName('Wikipedia (en)');
         expect(wikipedia).toHaveAttribute('href', getResourceRoute(english.refs[0]));
         expect(out).toHaveAttribute('href', english.refs[0]);
         expect(mockRowCounts).toHaveBeenLastCalledWith(english.refs[0]);

@@ -11,6 +11,7 @@ import {
 } from '@/molecules/ResourceCard/ResourceAlsoOn.utils';
 import {
   getAlsoOnLink,
+  getAlsoOnName,
   getHttpUrl,
   isMaybeAlsoOn,
   MAYBE_ALSO_ON_NOTE,
@@ -32,7 +33,8 @@ interface ResourceAlsoOnLanguagesRowProps {
  * language (else the largest Wikipedia's), with a `Select` of the languages that changes where the
  * row and its ↗ link. The Select lists the viewer's languages the service has (`useAlsoOnEdition`);
  * with only one of them, the row shows that edition and there is no Select. The language shown is
- * in the row's tooltip, not on a line of its own.
+ * in the row's tooltip, not on a line of its own; with no Select to say it, the row is named as a
+ * service in one language is, by the edition's own name (`Wikipedia (de)`, as in the ⋯ menu).
  */
 export function ResourceAlsoOnLanguagesRow({ name, editions, testId }: ResourceAlsoOnLanguagesRowProps) {
   const { edition, choices, setLang } = useAlsoOnEdition(editions);
@@ -40,6 +42,7 @@ export function ResourceAlsoOnLanguagesRow({ name, editions, testId }: ResourceA
   const uri = getAlsoOnLink(edition.entry);
   // The chosen edition's counts, as its row opens it.
   const counts = useResourceRowCounts(uri);
+  const hasSelect = choices.length > 1;
 
   return (
     <ResourceListRow
@@ -47,15 +50,15 @@ export function ResourceAlsoOnLanguagesRow({ name, editions, testId }: ResourceA
       // The chosen edition's page on Pubky, as every Also on row opens.
       href={getResourceRoute(uri)}
       externalHref={getHttpUrl(uri)}
-      name={name}
+      name={hasSelect ? name : getAlsoOnName(edition.entry)}
       note={getAlsoOnEditionNote(edition)}
       // A match by metadata shows no label: its note is in the tooltip and name only.
       hint={isMaybeAlsoOn(edition.entry) ? MAYBE_ALSO_ON_NOTE : null}
-      source={[getLanguageName(edition.lang), getAlsoOnSource(edition.entry)].filter(Boolean).join(' · ')}
+      source={[hasSelect && getLanguageName(edition.lang), getAlsoOnSource(edition.entry)].filter(Boolean).join(' · ')}
       counts={counts}
       testId={testId}
       trailing={
-        choices.length > 1 && (
+        hasSelect && (
           <Select value={edition.lang} onValueChange={setLang}>
             <SelectTrigger
               size="sm"

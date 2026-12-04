@@ -613,7 +613,8 @@ service's exact one and shows no label: `MAYBE_ALSO_ON_NOTE` is its hover text. 
 (`Wikipedia (de)`) is one row with a language switch (`groupAlsoOn`, `ResourceAlsoOnLanguages`,
 `ResourceAlsoOnLanguagesRow`). `useAlsoOnEdition` orders its editions (`orderAlsoOnLanguages`): those in the viewer's
 `media.languages`, matched as edition codes, else in the browser's languages, else every edition, largest Wikipedia
-first (`LARGEST_WIKIPEDIAS`); the first shows, and fewer than two leave no switch. Similar (`ResourceSimilarList`, the
+first (`LARGEST_WIKIPEDIAS`); the first shows, and fewer than two leave no switch: the row then has that edition's
+own name (`Wikipedia (de)`), on the page as in the menu. Similar (`ResourceSimilarList`, the
 page only) is what the people who tagged the resource also tagged (`GET /v1/search?related=<id>`,
 `usePinakesRelated`), gone once read with none. A row with shared taggers says why (`ResourceSimilarBecause`): their
 avatars, opening who they are, and the row's top tag (`topTags`), which searches it. The languages are set in

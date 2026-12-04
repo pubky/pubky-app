@@ -340,15 +340,17 @@ describe('ResourceSidebar', () => {
         ]);
       });
 
-      it('shows the viewer’s one language the service has with no select', () => {
+      it('shows the viewer’s one language the service has with no select, the language in its name', () => {
         useSettingsStore.setState({ media: { ...defaultMediaPreferences, languages: ['sk', 'it'] } });
         card = PLACE;
         render(<ResourceSidebar card={card} />);
 
-        expect(wikipedia()).toHaveAttribute('title', 'Wikipedia · Italiano (it) · Found via wikidata');
-        expect(wikipedia()).toHaveAttribute('href', getResourceRoute('https://it.wikipedia.org/wiki/Berlino'));
+        // Named as Pinakes names the edition, as a service in one language and the ⋯ menu's row are.
+        const italian = within(section()).getByRole('link', { name: 'Wikipedia (it)' });
+        expect(italian).toHaveAttribute('title', 'Wikipedia (it) · Found via wikidata');
+        expect(italian).toHaveAttribute('href', getResourceRoute('https://it.wikipedia.org/wiki/Berlino'));
         expect(within(section()).queryByRole('combobox')).not.toBeInTheDocument();
-        expect(within(section()).getByRole('link', { name: 'Open in Wikipedia' })).toHaveAttribute(
+        expect(within(section()).getByRole('link', { name: 'Open in Wikipedia (it)' })).toHaveAttribute(
           'href',
           'https://it.wikipedia.org/wiki/Berlino',
         );
