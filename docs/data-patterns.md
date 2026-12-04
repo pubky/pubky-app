@@ -606,8 +606,9 @@ own link once its preview is read and on screen, and nothing for a website previ
 hold), so nothing while the preview is still read either. Without Pinakes a link in a post has no resource
 around it, and its plain preview and a platform link's card read no tags for it: they show at once, as before, and are
 not blurred. The media reads it with `useResourceMediaModeration` / `ResourceMediaGate` at its own footprint: a card's
-thumbnail (icon only) and its image under the text, a link card's preview image and loaded player (an audio's at its
-bar's height), a website preview's image (beside its link, never inside it), a post look's media (the author's picture
+thumbnail (icon only) and its image under the text, a recording's preview audio (the browser's own player, at its
+bar's height), a link card's preview image and loaded player (an audio's at its bar's height), a website preview's
+image (beside its link, never inside it), a post look's media (the author's picture
 shows as the initial), a drawn player (`ResourcePlayerFacade`: no Play until revealed, then the press as before), the
 post press (the press row's own height), an audio's cover, a place's map, an image file link (`ImageFilePreview`), a
 site's post or video frame behind a press. While pending, a Play or Show pill's place is held

@@ -68,6 +68,12 @@ const EPISODE: TPinakesResourceDetail = {
   stream: { url: 'https://example.org/episode.mp3', type: 'audio/mpeg', preview: false, duration_s: 2728 },
 };
 
+/** A music recording with a public preview: the browser's own audio player under its cover. */
+const PREVIEW: TPinakesResourceDetail = {
+  ...SONG,
+  stream: { url: 'https://example.org/preview.mp3', type: 'audio/mpeg', preview: true, duration_s: 30 },
+};
+
 const POST: TResourcePost = {
   network: 'x',
   text: 'a photo',
@@ -376,6 +382,38 @@ describe('a moderated resource’s media', () => {
     expect(
       within(screen.getByTestId('resource-card-audio')).getByRole('button', { name: `Play ${EPISODE.name}` }),
     ).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('holds a recording’s preview audio at its bar’s place: no audio before the reveal', () => {
+    render(
+      <Moderated>
+        <ResourceCard card={PREVIEW} href={PREVIEW.uri} />
+      </Moderated>,
+    );
+
+    expectNoMedia();
+    const bar = screen.getByTestId('resource-card-preview-blurred');
+    expect(bar).toHaveClass('h-14', 'w-full');
+    expect(bar).toHaveAccessibleName('Show moderated content');
+    expect(screen.getByText('Preview')).toBeInTheDocument();
+
+    fireEvent.click(bar);
+
+    const audio = screen.getByTestId('resource-card-audio');
+    expect(audio).toHaveAttribute('src', 'https://example.org/preview.mp3');
+    // Nothing is fetched before its own Play.
+    expect(audio).toHaveAttribute('preload', 'none');
+  });
+
+  it('holds a recording’s preview audio while its tags are read', () => {
+    render(
+      <Moderated status="pending">
+        <ResourceCard card={PREVIEW} href={PREVIEW.uri} />
+      </Moderated>,
+    );
+
+    expectNoMedia();
+    expect(screen.queryByTestId('resource-card-audio')).not.toBeInTheDocument();
   });
 
   it.each([
