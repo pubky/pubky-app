@@ -3812,5 +3812,8 @@
   "ResourceMediaBlurred": {
     "contentModerated": "Content moderated.",
     "showModeratedContent": "Show moderated content"
+  },
+  "PictureInPictureButton": {
+    "pictureInPicture": "Picture in picture"
   }
 }

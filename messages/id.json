@@ -3812,5 +3812,8 @@
   "ResourceMediaBlurred": {
     "contentModerated": "Konten dimoderasi.",
     "showModeratedContent": "Tampilkan konten yang dimoderasi"
+  },
+  "PictureInPictureButton": {
+    "pictureInPicture": "Gambar dalam gambar"
   }
 }
