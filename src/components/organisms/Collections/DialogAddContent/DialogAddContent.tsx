@@ -346,7 +346,8 @@ export function DialogAddContent({
   const timelineFeed = useTimelineFeedContext();
   const saveCreatedPostToTarget = useSaveCreatedPostToTarget();
 
-  // A link added shows from the collection itself (`CollectionResourceItems`), not from the feed.
+  // A link added shows from the saved items themselves (a collection's envelope, the bookmarks listing), not
+  // from an insert in the feed.
   const handleSuccess = async (postId?: string) => {
     if (postId) timelineFeed?.prependOptimisticPosts(postId);
     setOpen(false);

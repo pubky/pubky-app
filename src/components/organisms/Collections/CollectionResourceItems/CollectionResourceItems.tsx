@@ -7,15 +7,17 @@ import { ResourceItem } from '@/molecules/ResourceCard/ResourceItem';
 import { CollectionHiddenItemsNotice } from '@/organisms/Collections/CollectionHiddenItemsNotice/CollectionHiddenItemsNotice';
 
 interface CollectionResourceItemsProps {
-  /** The collection's external resources (items that are no Pubky object), in the collection's order. */
+  /** The external resources (items that are no post), in their saved order. */
   uris: string[];
   /** The layout the viewer sees the collection in: one column for List, two from `lg` otherwise. */
   layout: CollectionLayout;
 }
 
 /**
- * The external resources a collection holds, each as an item of its own (`ResourceItem`). The
- * Visual layout shows media posts only, so there its notice says some items are hidden.
+ * A block of external resources above a feed of posts, each as an item of its own (`ResourceItem`):
+ * the bookmarked links, above the bookmarked posts. A collection's List and Cards layouts draw its
+ * links among its posts instead (`CollectionItems`); its Visual layout shows media posts only, so
+ * there this block is the notice that some items are hidden.
  */
 export function CollectionResourceItems({ uris, layout }: CollectionResourceItemsProps) {
   if (uris.length === 0) return null;

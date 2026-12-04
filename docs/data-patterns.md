@@ -504,14 +504,22 @@ own too (`useResourceCounts`): the resource page settles on what the other spell
   web targets): the Bookmarks page lists the bookmarked links from that listing, and the sidebar's count adds them
   to the posts once both are read (`useBookmarksCollectionSummary`). A bookmarked Pubky object that is no post (a
   pubky.app file saved from its page, a profile, another app's object) is listed with the links
-  (`isResourceItemUri`), as a collection lists such an item (`CollectionItems` → `CollectionResourceItems`): only a
-  post, in any spelling, is left to the posts.
+  (`isResourceItemUri`), as a collection lists such an item: only a post, in any spelling, is left to the posts.
+  The Bookmarks page shows them above the bookmarked posts (`BookmarksItems` → `CollectionResourceItems`).
 - Collection item: `PostController.commitUpdateCollectionResource`, the same edit as a post item. A collection
   holds web links and Pubky objects only: a canonical link of another scheme (`isbn:`) gives way to the first
   spelling that is a web link (`CollectionPostContent.pickItemUri`), for an item added to a collection and for
-  "New collection" alike. In reorder mode an item that is no post is a row that names it
-  (`CollectionReorderResource`: the name Pinakes has for it, else the link as written, over its site; a file by its
-  file name), dragged and saved like a post (`commitReorderCollectionItems`), never a missing post.
+  "New collection" alike. The collection page draws an item that is no post among the posts, at its saved place in
+  the envelope's `items`, in the List and Cards layouts: `CollectionItems` hands the envelope's order and the item's
+  renderer (`ResourceItem`) to the feed's renderers (`TimelineInterleavedItemsProvider`), which merge it with the
+  posts the feed shows (`mergeCollectionItems`: such an item follows the nearest shown post saved before it, so a
+  muted or not yet hydrated post moves nothing else; the posts keep the membership projection's order). The items
+  appear with the feed's posts, after its loading state, and stay when the posts' stream fails. The Visual layout
+  shows media posts only: its notice says such items are hidden. What counts is the layout the feed draws
+  (`resolveFeedLayout`): a phone draws a Visual collection as Cards, with its links among the posts and no notice.
+  In reorder mode an item that is no post is a row
+  that names it (`CollectionReorderResource`: the name Pinakes has for it, else the link as written, over its site;
+  a file by its file name), dragged and saved like a post (`commitReorderCollectionItems`), never a missing post.
 - Reply: `PostController.commitCreate({ parentUri })` → the post's `parent` is the resource's URI as written,
   checked by `PostValidators.validateExternalParentUri` (a web link or `isbn:`/`doi:`/`osm:`/`geo:`/`urn:`), never
   with `parentPostId`. The footer's Reply button uses the same rule (`isExternalParentUri`,
