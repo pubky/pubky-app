@@ -97,8 +97,9 @@ const isRefused = (error: unknown) => isAppError(error) && error.context?.status
  * which falls back to Nexus' resource stream only for a query the stream can carry). The query is
  * asked once it has been still for `PINAKES_SEARCH_DEBOUNCE_MS`, so flipping filters spends little of
  * Pinakes' per-minute budget. Each link shows once. A next page Pinakes refuses starts the search
- * over from its first page, once; then the error stands, with `retry`. Kept per query: a page that
- * comes back for another one is dropped.
+ * over from its first page, once; then the error stands, with `retry`. A search started over reads
+ * past the cache, and only that one: the next query is answered from the cache again. Kept per query:
+ * a page that comes back for another one is dropped.
  *
  * @param query - The search; `null` reads nothing
  */
@@ -106,9 +107,11 @@ export function useResourceSearch(
   query: TResourceQuery | null,
   { limit = PINAKES_SEARCH_PAGE_SIZE, facets = false, latestOnFailure = false }: UseResourceSearchOptions = {},
 ): UseResourceSearchResult {
-  const [attempt, setAttempt] = useState(0);
+  const [restarts, setRestarts] = useState({ queryKey: '', count: 0 });
   const isEnabled = query !== null;
   const queryKey = JSON.stringify([query, limit, facets]);
+  // How often this query was started over: another query starts at 0 again, from the cache
+  const attempt = restarts.queryKey === queryKey ? restarts.count : 0;
   const key = JSON.stringify([queryKey, attempt]);
   const [state, setState] = useState<TLoaded>(() => initialState(key, isEnabled));
   // The query being read now, whether a next page is on its way, where it starts, and whether
@@ -120,10 +123,11 @@ export function useResourceSearch(
   const restartedFor = useRef(queryKey);
 
   useEffect(() => {
-    // Another query may start over once again
+    // Another query may start over once again, and none is remembered as started over once it is left
     if (restartedFor.current !== queryKey) {
       restartedFor.current = queryKey;
       hasRestarted.current = false;
+      setRestarts((prev) => (prev.count === 0 ? prev : { queryKey, count: 0 }));
     }
     currentKey.current = key;
     isLoadingMore.current = false;
@@ -195,7 +199,7 @@ export function useResourceSearch(
       if (currentKey.current !== readKey) return;
       if (isRefused(error) && !hasRestarted.current) {
         hasRestarted.current = true;
-        setAttempt((count) => count + 1);
+        startOver();
         return;
       }
       const message = errorMessage(error);
@@ -207,9 +211,14 @@ export function useResourceSearch(
     }
   }
 
+  /** Reads this query again from its first page, past the cache. */
+  function startOver() {
+    setRestarts((prev) => ({ queryKey, count: (prev.queryKey === queryKey ? prev.count : 0) + 1 }));
+  }
+
   function retry() {
     hasRestarted.current = false;
-    setAttempt((count) => count + 1);
+    startOver();
   }
 
   return {
