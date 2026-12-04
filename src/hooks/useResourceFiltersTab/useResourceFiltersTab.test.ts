@@ -90,6 +90,21 @@ describe('useResourceFiltersTab', () => {
     },
   );
 
+  it('leaves the Content at External resources when the last filter is reset under the Visual layout', () => {
+    layout.isVisualActive = true;
+    url.search = 'kind=music';
+    window.history.replaceState(null, '', '/search?tags=bitcoin&kind=music');
+    const { rerender } = renderHook(() => useResourceFiltersTab());
+    expect(useHomeStore.getState().content).toBe(CONTENT.RESOURCES);
+
+    // All kinds: Search still lists external resources by it (`Search`)
+    url.search = '';
+    window.history.replaceState(null, '', '/search?tags=bitcoin');
+    rerender();
+    expect(useHomeStore.getState().content).toBe(CONTENT.RESOURCES);
+    expect(window.location.search).toBe('?tags=bitcoin');
+  });
+
   it('drops the filters when a post type is picked under the Visual layout', () => {
     layout.isVisualActive = true;
     url.search = 'kind=music';

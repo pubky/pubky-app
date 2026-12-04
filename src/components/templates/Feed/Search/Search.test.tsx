@@ -427,9 +427,67 @@ describe('Search', () => {
     expect(mockResourceFilters.clearFilters).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the posts of a tag search under Visual without Pinakes, whatever filters its URL carries', () => {
+  it.each<[string, SearchCriteria]>([
+    ['a tag search', { mode: 'tags', tags: ['bitcoin'] }],
+    ['a full-text search', { mode: 'content', query: 'bitcoin wallet' }],
+  ])(
+    'keeps the list of %s under Visual when its last External resources filter is reset, as the tab stays',
+    (_name, criteria) => {
+      mockUseSearchCriteria.mockReturnValue(criteria);
+      mockResourceFilters.hasFilters = true;
+      mockLayoutResolution.isVisualActive = true;
+      // The filters opened the tab, and no feed is mounted under the list to turn it into All
+      mockHomeState.content = CONTENT.RESOURCES;
+      const { rerender } = render(<Search />);
+      expect(screen.getByTestId('search-resource-results')).toHaveAttribute('data-layout', 'columns');
+
+      // All kinds: the URL has no filter left
+      mockResourceFilters.hasFilters = false;
+      rerender(<Search />);
+      expect(screen.getByRole('heading', { name: 'External resources', level: 2 })).toBeInTheDocument();
+      expect(screen.getByTestId('search-resource-results')).toHaveAttribute('data-layout', 'columns');
+      expect(screen.queryByTestId('timeline-feed')).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Posts' })).not.toBeInTheDocument();
+      // The same list: resetting a filter does not start it over
+      expect(mockResourceListMounted).toHaveBeenCalledTimes(1);
+
+      // A post type picked there leaves it for the posts
+      mockHomeState.content = CONTENT.IMAGES;
+      rerender(<Search />);
+      expect(screen.getByTestId('timeline-feed')).toBeInTheDocument();
+      expect(screen.queryByTestId('search-resource-results')).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'External resources' })).not.toBeInTheDocument();
+
+      // So does All
+      mockHomeState.content = CONTENT.ALL;
+      rerender(<Search />);
+      expect(screen.getByTestId('timeline-feed')).toBeInTheDocument();
+      expect(screen.queryByTestId('search-resource-results')).not.toBeInTheDocument();
+    },
+  );
+
+  it.each<[string, SearchCriteria]>([
+    ['a tag search', { mode: 'tags', tags: ['bitcoin'] }],
+    ['a full-text search', { mode: 'content', query: 'bitcoin wallet' }],
+  ])('shows the posts of %s opened under Visual with no External resources filter', (_name, criteria) => {
+    mockUseSearchCriteria.mockReturnValue(criteria);
+    mockLayoutResolution.isVisualActive = true;
+
+    render(<Search />);
+
+    expect(screen.getByTestId('timeline-feed')).toBeInTheDocument();
+    expect(screen.queryByTestId('search-resource-results')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'External resources' })).not.toBeInTheDocument();
+    expect(mockHomeState.setContent).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['whatever filters its URL carries', true, CONTENT.ALL],
+    ['whatever Content is stored', false, CONTENT.RESOURCES],
+  ])('shows the posts of a tag search under Visual without Pinakes, %s', (_name, hasFilters, content) => {
     pinakes.configured = false;
-    mockResourceFilters.hasFilters = true;
+    mockResourceFilters.hasFilters = hasFilters;
+    mockHomeState.content = content;
     mockLayoutResolution.isVisualActive = true;
 
     render(<Search />);

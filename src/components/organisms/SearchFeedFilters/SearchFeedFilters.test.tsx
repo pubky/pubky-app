@@ -215,8 +215,30 @@ describe('SearchFeedFilters', () => {
     expect(screen.queryByTestId('filter-sort-radiogroup')).not.toBeInTheDocument();
   });
 
+  it('keeps them under Visual when the last one is reset, while the page still lists External resources', () => {
+    mocks.isVisualActive = true;
+    // The filters opened the tab, and no feed is mounted under the page's list to turn it into All
+    mocks.homeState.content = 'resources';
+    render(<SearchFeedFilters variant="sidebar" />);
+
+    expect(screen.getByTestId('search-resource-filters')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'My network' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('filter-sort-radiogroup')).not.toBeInTheDocument();
+  });
+
   it('shows the post filters of a tag search under Visual without External resources filters', () => {
     mocks.isVisualActive = true;
+    render(<SearchFeedFilters variant="sidebar" />);
+
+    expect(screen.queryByTestId('search-resource-filters')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'My network' })).toBeInTheDocument();
+    expect(screen.getByTestId('filter-sort-radiogroup')).toBeInTheDocument();
+  });
+
+  it('shows the post filters under Visual without Pinakes, whatever Content is stored', () => {
+    pinakes.configured = false;
+    mocks.isVisualActive = true;
+    mocks.homeState.content = 'resources';
     render(<SearchFeedFilters variant="sidebar" />);
 
     expect(screen.queryByTestId('search-resource-filters')).not.toBeInTheDocument();
