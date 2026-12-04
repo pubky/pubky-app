@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getFramePlayer } from '@/libs/utils/mediaPlayback';
 import { Vimeo } from '@/molecules/PostLinkEmbeds/Providers/Vimeo/ProviderVimeo';
 import { Youtube } from '@/molecules/PostLinkEmbeds/Providers/Youtube/ProviderYoutube';
 import musicFixture from '@/services/pinakes/fixtures/by-uri.music-recording.json';
@@ -928,6 +929,29 @@ describe('from Pinakes’ embed', () => {
     expect(target.frame).toBeUndefined();
   });
 
+  // Outside the card player's table of embed hosts: a post's own YouTube and Vimeo embeds and the
+  // page's pause name these hosts themselves. They have to stay the ones the card player frames.
+  it.each([
+    ['YouTube', Youtube, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'],
+    ['Vimeo', Vimeo, 'https://vimeo.com/76979871'],
+  ] as const)('frames a post’s own %s embed on the host the card player frames that link on', (_, provider, link) => {
+    const own = provider.parseEmbed(link);
+    const target = getPlayerTarget(link);
+    expect(own && target).toBeTruthy();
+    if (!own || !target) return;
+    expect(new URL(own.value).origin).toBe(new URL(target.src).origin);
+  });
+
+  it.each([
+    ['youtube', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'],
+    ['vimeo', 'https://vimeo.com/76979871'],
+    ['soundcloud', 'https://soundcloud.com/radiohead/creep'],
+    ['spotify', 'https://open.spotify.com/track/003vvx7Niy0yvhvHt4a68B'],
+  ] as const)('is the %s player the page can pause, at the address the card player frames', (player, link) => {
+    const target = getPlayerTarget(link);
+    expect(target && getFramePlayer(target.src)).toEqual({ player, origin: target && new URL(target.src).origin });
+  });
+
   it('adds the autoplay parameter only for a press on Play: up front, the address the link gave', () => {
     const link = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
     const target = getEmbedTarget(youtube, link);
@@ -1122,6 +1146,49 @@ describe('from Pinakes’ embed', () => {
   it('names one of the app’s players by its id (Pinakes’ `provider`), whatever the link’s site is called', () => {
     expect(getEmbedTarget(youtube, 'https://blog.example/post/', 'A Blog')?.name).toBe(PROVIDER_NAMES.youtube);
     expect(getEmbedTarget(spotify, 'https://open.spotify.com/track/69kOkLUCkxIZYexIgSG8rq')?.name).toBe('Spotify');
+  });
+
+  it('frames each listed service from its own embed host, as Pinakes serves it', () => {
+    const listed = new Set<string>();
+    for (const [link, embed] of ADAPTERS) {
+      const target = getEmbedTarget(embed, link);
+      expect(target).toMatchObject({ provider: embed.provider, link });
+      expect(new URL(target!.src).origin).toBe(new URL(embed.src).origin);
+      listed.add(embed.provider);
+    }
+    // Every service of the Players list has its host pinned.
+    expect([...listed].sort()).toEqual(Object.keys(PROVIDER_NAMES).sort());
+  });
+
+  it('never frames another host under a listed service’s name: the link’s own player stands in, else none', () => {
+    for (const [link, embed] of ADAPTERS) {
+      const own = new URL(embed.src);
+      const foreign = [
+        `https://frames.example${own.pathname}${own.search}`,
+        // A host that only starts or ends like the service's.
+        `https://${own.hostname}.frames.example${own.pathname}`,
+        `https://frames-${own.hostname}${own.pathname}`,
+      ];
+      for (const src of foreign) {
+        // The player the app builds from the link itself, on the service's own host.
+        const target = getEmbedTarget({ ...embed, src }, link);
+        expect(target).toEqual(getPlayerTarget(link));
+        expect(new URL(target!.src).origin).toBe(own.origin);
+        // A link no parser of the app takes gets no frame at all.
+        expect(getEmbedTarget({ ...embed, src }, 'https://blog.example/post/')).toBeNull();
+      }
+    }
+  });
+
+  it('keeps any https host for a frame of a provider the app does not list', () => {
+    const podbean: TPinakesEmbed = { ...spotify, provider: 'podbean', src: 'https://frames.example/player?i=abc' };
+    expect(getEmbedTarget(podbean, 'https://show.podbean.com/e/one/')).toMatchObject({
+      provider: 'podbean',
+      src: 'https://frames.example/player?i=abc',
+    });
+    expect(
+      getEmbedTarget({ ...toot, src: 'https://social.example/@a/1/embed' }, 'https://social.example/@a/1'),
+    ).toMatchObject({ provider: 'mastodon', frame: 'post' });
   });
 
   it('leaves X to its own component, and refuses an address that is not https', () => {
