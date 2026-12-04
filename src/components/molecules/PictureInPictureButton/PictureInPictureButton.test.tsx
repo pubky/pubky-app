@@ -44,17 +44,28 @@ describe('PictureInPictureButton', () => {
     const button = screen.getByRole('button', { name: 'Picture in picture' });
     expect(button).toHaveAttribute('type', 'button');
     expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(button).toHaveAttribute('data-variant', 'secondary');
     expect(button).toHaveAttribute('data-testid', 'picture-in-picture');
     expect(button).toHaveClass('absolute', 'top-2', 'right-2', 'z-10');
     expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('keeps its name and is pressed while the video is in its window', () => {
+  it('keeps its name and is pressed, in the brand variant, while the video is in its window', () => {
     mocks.usePictureInPicture.mockReturnValue(state({ active: true }));
 
-    render(<PictureInPictureButton video={video} />);
+    const { rerender } = render(<PictureInPictureButton video={video} />);
 
-    expect(screen.getByRole('button', { name: 'Picture in picture' })).toHaveAttribute('aria-pressed', 'true');
+    const button = screen.getByRole('button', { name: 'Picture in picture' });
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(button).toHaveAttribute('data-variant', 'brand');
+    // Same place and size in both looks.
+    expect(button).toHaveClass('absolute', 'top-2', 'right-2', 'z-10', 'size-8');
+
+    // Back in the page: the plain look again.
+    mocks.usePictureInPicture.mockReturnValue(state());
+    rerender(<PictureInPictureButton video={video} />);
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(button).toHaveAttribute('data-variant', 'secondary');
   });
 
   it('toggles the window on a press, which opens nothing around it', () => {

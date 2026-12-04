@@ -12,8 +12,9 @@ interface PictureInPictureButtonProps {
 /**
  * The app's picture-in-picture control over one of its own videos, in the corner of the video's box (which
  * is `relative`), as the post media's Open video button: shown once the video has played where the
- * browser offers picture-in-picture (`usePictureInPicture`), pressed while the video is in its window. A
- * press on it opens nothing else (the card or post around it).
+ * browser offers picture-in-picture (`usePictureInPicture`), pressed while the video is in its window, and
+ * looking it: the brand fill then, as the app's toggles switch their `variant`. A press on it opens nothing
+ * else (the card or post around it).
  */
 export function PictureInPictureButton({ video }: PictureInPictureButtonProps) {
   const { shown, active, toggle } = usePictureInPicture(video);
@@ -21,9 +22,9 @@ export function PictureInPictureButton({ video }: PictureInPictureButtonProps) {
   return (
     <Button
       type="button"
-      variant="secondary"
+      variant={active ? 'brand' : 'secondary'}
       size="icon"
-      // One name; `aria-pressed` says whether the video is in its window.
+      // One name; `aria-pressed` says whether the video is in its window, the variant shows it.
       aria-label="Picture in picture"
       aria-pressed={active}
       data-testid="picture-in-picture"

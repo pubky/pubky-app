@@ -1112,7 +1112,8 @@ A video that offers picture-in-picture (the `VideoWithPictureInPicture` molecule
 lightbox; a feed row's thumbnail opens the lightbox) shows the app's
 control in its corner once it has played, where the browser supports `document.pictureInPictureEnabled` (Chromium,
 Safari; Firefox has no such API and keeps its own toggle). The control keeps one name, "Picture in picture", and is
-pressed while the video is in its window, also when the browser's own control put it there. A press asks
+pressed while the video is in its window (`aria-pressed`, and the brand fill instead of the plain one, as the app's
+toggles switch their `variant`), also when the browser's own control put it there. A press asks
 for the window (`requestPictureInPicture`) and a second press brings the video back; the window's own close and the
 video's own pause leave it as the browser does, and `disablePictureInPicture` is never set, so the browser's own
 button (Safari's controls, iOS) keeps working. A video in its window is not paused when its post scrolls off screen
