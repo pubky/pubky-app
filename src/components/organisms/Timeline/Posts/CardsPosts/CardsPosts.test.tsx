@@ -12,6 +12,7 @@ import { PostMain } from '@/organisms/PostMain/PostMain';
 import { VRT_FEED_POSTS } from '@/test/fixtures/feed/posts';
 import { VRT_AUTHOR_PROFILES } from '@/test/fixtures/feed/profiles';
 import { asOpaque } from '@/test-utils/type-assertions';
+import { TimelineInterleavedItemsProvider } from '../TimelineInterleavedItemsContext';
 import { TimelineCardsPosts } from './CardsPosts';
 
 vi.mock('@/hooks/usePostDetails/usePostDetails', () => ({ usePostDetails: vi.fn() }));
@@ -200,6 +201,68 @@ describe('TimelineCardsPosts', () => {
     fireEvent.click(load);
     expect(resume).toHaveBeenCalledOnce();
     expect(screen.getByText(/Could not load more posts/)).toBeInTheDocument();
+  });
+});
+
+describe('TimelineCardsPosts with a collection’s other items', () => {
+  const LINK_ONE = 'https://example.org/articles/one';
+  const LINK_TWO = 'https://example.org/articles/two';
+  const itemUris = [
+    LINK_ONE,
+    'pubky://a/pub/pubky.app/posts/1',
+    LINK_TWO,
+    'pubky://b/pub/pubky.app/posts/2',
+    'pubky://c/pub/pubky.app/posts/3',
+  ];
+  const renderItem = (uri: string) => <div data-testid="link">{uri}</div>;
+
+  beforeEach(() => {
+    vi.mocked(PostMain).mockImplementation(({ postId }) => <div>{postId}</div>);
+  });
+
+  it('draws them as cells of the grid among the posts, each at its saved place', () => {
+    render(
+      <TimelineInterleavedItemsProvider value={{ itemUris, renderItem }}>
+        <TimelineCardsPosts {...props} trailingSlot={<button>Add Post</button>} />
+      </TimelineInterleavedItemsProvider>,
+    );
+
+    const cells = Array.from(screen.getByRole('feed').children);
+    expect(cells.map((cell) => cell.textContent)).toEqual([LINK_ONE, 'a:1', LINK_TWO, 'b:2', 'c:3', 'Add Post']);
+    // The posts keep their own count and keyboard order: a link is no post card.
+    const cards = screen.getAllByRole('article');
+    expect(cards.map((card) => card.getAttribute('aria-posinset'))).toEqual(['1', '2', '3']);
+    expect(cards[0]).toHaveAttribute('aria-setsize', '3');
+    cards[0].focus();
+    fireEvent.keyDown(cards[0], { key: 'ArrowDown' });
+    expect(cards[1]).toHaveFocus();
+  });
+
+  it('shows a collection of links only instead of the empty copy', () => {
+    render(
+      <TimelineInterleavedItemsProvider value={{ itemUris: [LINK_TWO, LINK_ONE], renderItem }}>
+        <TimelineCardsPosts
+          {...props}
+          postIds={[]}
+          emptyState={<p>No saved posts</p>}
+          trailingSlot={<button>Add Post</button>}
+        />
+      </TimelineInterleavedItemsProvider>,
+    );
+
+    expect(screen.getAllByTestId('link').map((link) => link.textContent)).toEqual([LINK_TWO, LINK_ONE]);
+    expect(screen.queryByText('No saved posts')).not.toBeInTheDocument();
+  });
+
+  it('keeps the links and reports a failed load of the posts under them', () => {
+    render(
+      <TimelineInterleavedItemsProvider value={{ itemUris, renderItem }}>
+        <TimelineCardsPosts {...props} postIds={[]} error="Network error" />
+      </TimelineInterleavedItemsProvider>,
+    );
+
+    expect(screen.getAllByTestId('link').map((link) => link.textContent)).toEqual([LINK_ONE, LINK_TWO]);
+    expect(screen.getAllByText(/Network error/)).toHaveLength(1);
   });
 });
 

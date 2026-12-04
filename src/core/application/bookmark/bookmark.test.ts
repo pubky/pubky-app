@@ -300,7 +300,8 @@ describe('BookmarkApplication', () => {
       const web = buildBookmark(owner, 'https://example.com/a');
       const overflow = buildBookmark(owner, `https://example.com/${'a'.repeat(300)}`);
       const profile = buildBookmark(owner, buildUri(author, 'user'));
-      for (const bookmark of [web, overflow, profile]) {
+      const legacyPost = buildBookmark(owner, `pubky://${author}/pub/pubky.app/posts/00360YV6W3NZG`);
+      for (const bookmark of [web, overflow, profile, legacyPost]) {
         await homeserver.session.storage.putBytes(bookmark.path, bookmark.body);
       }
       await homeserver.session.storage.putBytes('/priv/social/v1/bookmarks/notes.txt', new TextEncoder().encode('x'));
@@ -311,8 +312,15 @@ describe('BookmarkApplication', () => {
       expect(homeserver.spies.getBytes).toHaveBeenCalledWith(overflow.url);
       expect(homeserver.spies.getBytes).not.toHaveBeenCalledWith(web.url);
       expect(warn).toHaveBeenCalledWith('Skipping a stored bookmark that bookmarks no post', { url: overflow.url });
+      // A bookmarked link, and a Pubky object that is no post (a profile, a file), is
+      // `fetchResourceBookmarks`' to list: skipped here without a warning.
+      for (const listed of [web, profile]) {
+        expect(warn).not.toHaveBeenCalledWith('Skipping a file in the bookmarks directory that bookmarks no post', {
+          url: listed.url,
+        });
+      }
       expect(warn).toHaveBeenCalledWith('Skipping a file in the bookmarks directory that bookmarks no post', {
-        url: web.url,
+        url: legacyPost.url,
       });
     });
 

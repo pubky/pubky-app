@@ -1,12 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Container } from '@/atoms/Container/Container';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/atoms/DropdownMenu/DropdownMenu';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/atoms/Sheet/Sheet';
-import { MENU_VARIANT } from '@/config/ui';
 import { useDeletePost } from '@/hooks/useDeletePost/useDeletePost';
-import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { DialogConfirmDelete } from '@/molecules/DialogConfirmDelete/DialogConfirmDelete';
@@ -16,9 +11,9 @@ import { DialogEditPost } from '../DialogEditPost/DialogEditPost';
 import { DialogReportPost } from '../DialogReportPost/DialogReportPost';
 import type { PostMenuActionsProps } from './PostMenuActions.types';
 import { PostMenuActionsContent } from './PostMenuActionsContent/PostMenuActionsContent';
+import { PostMenuShell } from './PostMenuShell/PostMenuShell';
 
 export function PostMenuActions({ postId, trigger }: PostMenuActionsProps) {
-  const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const [reportDialogOpen, setReportDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -75,48 +70,20 @@ export function PostMenuActions({ postId, trigger }: PostMenuActionsProps) {
 
   return (
     <>
-      {isMobile ? (
-        <Sheet open={open} onOpenChange={handleOpenChange}>
-          <SheetTrigger asChild>{trigger}</SheetTrigger>
-          <SheetContent side="bottom" onOpenAutoFocus={(e) => e.preventDefault()}>
-            <SheetHeader>
-              <SheetTitle className="sr-only">{'Post Actions'}</SheetTitle>
-            </SheetHeader>
-            <Container overrideDefaults className="flex flex-col gap-2">
-              <PostMenuActionsContent
-                active={open}
-                postId={postId}
-                variant={MENU_VARIANT.SHEET}
-                onActionComplete={closeMenu}
-                onReportClick={handleReportClick}
-                onEditClick={handleEditClick}
-                onDeleteClick={handleDeleteClick}
-                isDeleting={isDeleting}
-              />
-            </Container>
-          </SheetContent>
-        </Sheet>
-      ) : (
-        <DropdownMenu open={open} onOpenChange={handleOpenChange}>
-          <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            className="flex w-56 flex-col gap-2.5"
-            onCloseAutoFocus={(e) => e.preventDefault()}
-          >
-            <PostMenuActionsContent
-              active={open}
-              postId={postId}
-              variant={MENU_VARIANT.DROPDOWN}
-              onActionComplete={closeMenu}
-              onReportClick={handleReportClick}
-              onEditClick={handleEditClick}
-              onDeleteClick={handleDeleteClick}
-              isDeleting={isDeleting}
-            />
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
+      <PostMenuShell open={open} onOpenChange={handleOpenChange} trigger={trigger} title={'Post Actions'}>
+        {(variant) => (
+          <PostMenuActionsContent
+            active={open}
+            postId={postId}
+            variant={variant}
+            onActionComplete={closeMenu}
+            onReportClick={handleReportClick}
+            onEditClick={handleEditClick}
+            onDeleteClick={handleDeleteClick}
+            isDeleting={isDeleting}
+          />
+        )}
+      </PostMenuShell>
       <DialogReportPost open={reportDialogOpen} onOpenChange={setReportDialogOpen} postId={postId} />
       {isCollection ? (
         <DialogEditCollection open={editDialogOpen} onOpenChange={setEditDialogOpen} compositeCollectionId={postId} />

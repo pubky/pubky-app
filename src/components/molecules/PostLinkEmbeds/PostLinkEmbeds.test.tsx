@@ -1,9 +1,15 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isPinakesConfigured } from '@/config/pinakes';
+import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
 import { PostPreviewNestingProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
+import articleFixture from '@/services/pinakes/fixtures/by-uri.article.json';
 import { PostLinkEmbeds } from './PostLinkEmbeds';
 
+// The code splits (`next/dynamic`) are loaded before the first test: the assertions read what a split shows.
+vi.mock('next/dynamic', async () => (await import('@/test-utils/next-dynamic')).nextDynamicMock);
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/atoms/Container/Container', () => {
   return {
     Container: React.forwardRef(function MockContainer(
@@ -117,6 +123,36 @@ vi.mock('./Providers/Generic/GenericPreview', () => ({
   ),
 }));
 
+// No Pinakes card unless a test gives one, as with Pinakes not configured
+vi.mock('@/config/pinakes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/pinakes')>()),
+  isPinakesConfigured: vi.fn(() => false),
+}));
+vi.mock('@/hooks/usePinakesCard/usePinakesCard', () => ({
+  usePinakesCard: vi.fn(() => ({ data: null, isLoading: false, isError: false })),
+}));
+// The link preview reads nothing unless a test gives it an answer.
+const og = vi.hoisted(() => ({
+  metadata: null as null | { url: string; type: 'website'; title: string; image: string },
+  /** The links whose preview was asked for. */
+  asked: [] as string[],
+}));
+vi.mock('@/hooks/useOgMetadata/useOgMetadata', () => ({
+  useOgMetadata: (url: string | null) => {
+    if (url) og.asked.push(url);
+    return { metadata: url ? og.metadata : null, isLoading: false, error: null };
+  },
+}));
+// Off screen unless a test brings the embed near (jsdom has no layout).
+const viewport = vi.hoisted(() => ({ isVisible: false }));
+vi.mock('@/hooks/useViewportObserver/useViewportObserver', () => ({
+  useViewportObserver: () => ({ ref: () => {}, isVisible: viewport.isVisible }),
+}));
+// The card's action row and tag bar have their own tests; here only whether they render matters.
+vi.mock('@/organisms/ResourceActions/ResourceActions', () => ({
+  ResourceActions: () => <div data-testid="resource-actions" />,
+}));
+
 // Mock PostPreviewCard to avoid pulling in local-first data hooks
 vi.mock('@/molecules/PostPreviewCard/PostPreviewCard', () => ({
   PostPreviewCard: ({ postId, className }: { postId: string; className?: string }) => (
@@ -129,6 +165,10 @@ vi.mock('@/molecules/PostPreviewCard/PostPreviewCard', () => ({
 describe('PostLinkEmbeds', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    viewport.isVisible = false;
+    // No Pinakes and no card unless a test gives one (`clearAllMocks` keeps an earlier test's).
+    vi.mocked(isPinakesConfigured).mockReturnValue(false);
+    vi.mocked(usePinakesCard).mockReturnValue({ data: null, isLoading: false, isError: false });
   });
 
   describe('YouTube URL parsing', () => {
@@ -744,6 +784,13 @@ describe('PostLinkEmbeds', () => {
       expect(screen.queryByTestId('generic-preview')).not.toBeInTheDocument();
     });
 
+    it('renders PostPreviewCard for a current-origin post URL a new post embeds (the post it quotes)', () => {
+      render(<PostLinkEmbeds url={`${origin}/post/${pubky}/${postId}`} isComposing />);
+
+      expect(screen.getByTestId('post-preview-card')).toHaveAttribute('data-post-id', `${pubky}:${postId}`);
+      expect(screen.queryByTestId('generic-preview')).not.toBeInTheDocument();
+    });
+
     it('renders PostPreviewCard for a current-origin collection URL', () => {
       render(<PostLinkEmbeds content={`My collection: ${origin}/collections/${pubky}/${postId}`} />);
 
@@ -819,6 +866,26 @@ describe('PostLinkEmbeds', () => {
     });
   });
 
+  describe('Link in the text', () => {
+    afterEach(() => {
+      vi.mocked(isPinakesConfigured).mockReturnValue(false);
+    });
+
+    it('keeps the website preview of a link that is only in the text, also when Pinakes is configured', () => {
+      vi.mocked(isPinakesConfigured).mockReturnValue(true);
+
+      render(<PostLinkEmbeds content="Read https://en.wikipedia.org/wiki/Bitcoin" />);
+
+      expect(screen.getByTestId('generic-preview')).toHaveAttribute(
+        'data-url',
+        'https://en.wikipedia.org/wiki/Bitcoin',
+      );
+      expect(screen.queryByTestId('resource-card')).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Tags on/)).not.toBeInTheDocument();
+      expect(usePinakesCard).not.toHaveBeenCalled();
+    });
+  });
+
   describe('Edge cases', () => {
     it('does not render embed for content without URLs', () => {
       render(<PostLinkEmbeds content="Just some regular text without any links" />);
@@ -867,6 +934,131 @@ describe('PostLinkEmbeds', () => {
 
       // Parent click handler should not be called due to stopPropagation
       expect(handleParentClick).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('url prop', () => {
+    afterEach(() => {
+      vi.mocked(isPinakesConfigured).mockReturnValue(false);
+      vi.mocked(usePinakesCard).mockReturnValue({ data: null, isLoading: false, isError: false });
+    });
+
+    it('embeds the given link instead of the first link of the text', () => {
+      render(<PostLinkEmbeds content="First https://example.com/first" url="https://example.com/embedded" />);
+
+      expect(screen.getByTestId('generic-preview')).toHaveAttribute('data-url', 'https://example.com/embedded');
+    });
+
+    it('embeds the given link without any text', () => {
+      render(<PostLinkEmbeds url="https://www.youtube.com/watch?v=dQw4w9WgXcQ" />);
+
+      expect(screen.getByTestId('YouTube video player')).toBeInTheDocument();
+    });
+
+    it.each(['ws://www.youtube.com/watch?v=dQw4w9WgXcQ', 'intent://x.com/i/status/1'])(
+      'never reads a platform from the host of a URI that is not web: %s',
+      (url) => {
+        vi.mocked(isPinakesConfigured).mockReturnValue(true);
+        render(<PostLinkEmbeds url={url} />);
+
+        expect(screen.queryByTestId('YouTube video player')).not.toBeInTheDocument();
+        expect(screen.getByTestId('resource-preview')).toBeInTheDocument();
+      },
+    );
+
+    it('makes no preview request for a URI that is not web without Pinakes', () => {
+      const { container } = render(<PostLinkEmbeds url="isbn:9780141036144" />);
+
+      expect(screen.queryByTestId('generic-preview')).not.toBeInTheDocument();
+      expect(container.querySelector('a')).toBeNull();
+    });
+
+    it('shows the external resource card of the given link when Pinakes knows it', () => {
+      vi.mocked(isPinakesConfigured).mockReturnValue(true);
+      vi.mocked(usePinakesCard).mockReturnValue({ data: articleFixture, isLoading: false, isError: false });
+
+      render(<PostLinkEmbeds url="https://en.wikipedia.org/wiki/Bitcoin" />);
+
+      expect(usePinakesCard).toHaveBeenCalledWith('https://en.wikipedia.org/wiki/Bitcoin', {
+        recheck: false,
+        resolve: false,
+      });
+      expect(screen.getByTestId('resource-card')).toHaveTextContent(articleFixture.name);
+      expect(screen.getByTestId('resource-actions')).toBeInTheDocument();
+      expect(screen.queryByTestId('generic-preview')).not.toBeInTheDocument();
+    });
+
+    it('keeps the action row and tag bar on the given link’s card while composing', () => {
+      vi.mocked(isPinakesConfigured).mockReturnValue(true);
+      vi.mocked(usePinakesCard).mockReturnValue({ data: articleFixture, isLoading: false, isError: false });
+
+      render(<PostLinkEmbeds url="https://en.wikipedia.org/wiki/Bitcoin" isComposing />);
+
+      const card = screen.getByTestId('resource-card');
+      expect(card).toHaveTextContent(articleFixture.name);
+      expect(within(card).getByTestId('resource-actions')).toBeInTheDocument();
+    });
+
+    it('keeps the website preview of a link that is only in the text, also when Pinakes knows it', () => {
+      vi.mocked(isPinakesConfigured).mockReturnValue(true);
+      vi.mocked(usePinakesCard).mockReturnValue({ data: articleFixture, isLoading: false, isError: false });
+
+      render(<PostLinkEmbeds content="Read https://en.wikipedia.org/wiki/Bitcoin" url={null} />);
+
+      expect(screen.getByTestId('generic-preview')).toHaveAttribute(
+        'data-url',
+        'https://en.wikipedia.org/wiki/Bitcoin',
+      );
+      expect(screen.queryByTestId('resource-card')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('resource-actions')).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Tags on/)).not.toBeInTheDocument();
+      expect(usePinakesCard).not.toHaveBeenCalledWith('https://en.wikipedia.org/wiki/Bitcoin');
+    });
+
+    it('keeps the website preview of a link typed in the composer that is not embedded', () => {
+      vi.mocked(isPinakesConfigured).mockReturnValue(true);
+      vi.mocked(usePinakesCard).mockReturnValue({ data: articleFixture, isLoading: false, isError: false });
+
+      render(<PostLinkEmbeds content="Read https://en.wikipedia.org/wiki/Bitcoin" isComposing />);
+
+      expect(screen.getByTestId('generic-preview')).toHaveAttribute(
+        'data-url',
+        'https://en.wikipedia.org/wiki/Bitcoin',
+      );
+      expect(screen.queryByTestId('resource-card')).not.toBeInTheDocument();
+    });
+
+    it('shows only the embedded link’s card when the text holds another link', () => {
+      vi.mocked(isPinakesConfigured).mockReturnValue(true);
+      vi.mocked(usePinakesCard).mockReturnValue({ data: articleFixture, isLoading: false, isError: false });
+
+      render(
+        <PostLinkEmbeds
+          content="See https://example.com/first and https://en.wikipedia.org/wiki/Bitcoin"
+          url="https://en.wikipedia.org/wiki/Bitcoin"
+        />,
+      );
+
+      expect(screen.getAllByTestId('resource-card')).toHaveLength(1);
+      expect(screen.getByTestId('resource-card')).toHaveTextContent(articleFixture.name);
+      expect(screen.getByTestId('resource-actions')).toBeInTheDocument();
+      expect(screen.queryByTestId('generic-preview')).not.toBeInTheDocument();
+      expect(usePinakesCard).not.toHaveBeenCalledWith('https://example.com/first');
+    });
+
+    it('keeps a provider player for an embedded link', () => {
+      vi.mocked(isPinakesConfigured).mockReturnValue(true);
+
+      render(<PostLinkEmbeds url="https://www.youtube.com/watch?v=dQw4w9WgXcQ" />);
+
+      expect(screen.getByTestId('YouTube video player')).toBeInTheDocument();
+      expect(screen.queryByTestId('resource-card')).not.toBeInTheDocument();
+    });
+
+    it('falls back to the first link of the text when the link is null', () => {
+      render(<PostLinkEmbeds content="First https://example.com/first" url={null} />);
+
+      expect(screen.getByTestId('generic-preview')).toHaveAttribute('data-url', 'https://example.com/first');
     });
   });
 });

@@ -1,11 +1,15 @@
-import type { MouseEvent } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import type { TagKind } from '@/application/tag/tag.types';
+import type { PostTagProps } from '@/molecules/PostTag/PostTag.types';
 import type { TagWithAvatars } from '@/molecules/TaggedItem/TaggedItem.types';
 import type { NexusTag } from '@/services/nexus/nexus.types';
 
 export interface ClickableTagsListProps {
-  /** The ID of the tagged entity (userId or postId) */
-  taggedId: string;
+  /**
+   * The ID of the tagged entity (userId or postId). `null` when what is tagged is no entity of the
+   * app (an external resource): nothing is read, `tags`, `onTagClick` and `onTagAdd` are the list.
+   */
+  taggedId: string | null;
   /** The kind of the tagged entity */
   taggedKind: TagKind;
   /** Optional second entity whose tags merge into the list (read-only; writes go to `taggedId`) */
@@ -51,4 +55,8 @@ export interface ClickableTagsListProps {
   onTagAdd?: (label: string) => void | Promise<unknown>;
   /** Callback when add button is clicked */
   onAddButtonClick?: () => void;
+  /** Props for one tag's chip, over the list's own (e.g. a count across services and its name) */
+  getTagProps?: (tag: TagWithAvatars) => Partial<PostTagProps>;
+  /** One tag's hover popover in place of the tagger avatars; `undefined` keeps the avatars */
+  renderTagPopover?: (tag: TagWithAvatars) => ReactNode;
 }

@@ -1,0 +1,80 @@
+'use client';
+
+import { PINAKES_SLOW_READ_MS } from '@/config/pinakes';
+import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
+import { ResourceCard } from '@/molecules/ResourceCard/ResourceCard';
+import {
+  getHttpUrl,
+  getResourceLinks,
+  getResourceStatus,
+  getResourceTagsLabel,
+  getResourceTarget,
+} from '@/molecules/ResourceCard/ResourceCard.utils';
+import { ResourceLinkCard } from '@/molecules/ResourceCard/ResourceLinkCard';
+import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import { ResourceActions } from '@/organisms/ResourceActions/ResourceActions';
+import { PinakesStatus, type TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import type { GenericResourcePreviewProps } from './GenericResourcePreview';
+import { useSlowRead } from './useSlowRead';
+
+/**
+ * A card with neither details nor a name says less than the link's own preview: a `pending` or
+ * `error` card without a name shows the link's preview instead. A `missing` or `unreachable` card
+ * is still shown, since it tells the viewer something about the link.
+ */
+function hasNothingToShow(card: TPinakesResourceDetail): boolean {
+  const status = getResourceStatus(card.status);
+  return !card.name && (status === PinakesStatus.PENDING || status === PinakesStatus.ERROR);
+}
+
+/**
+ * What `GenericResourcePreview` shows with Pinakes configured, inside its box: the link's card or
+ * the link's own preview, with the post's footer. In its own file so its code (the card, the
+ * footer) loads on demand. Never rendered without Pinakes, nor for a link straight to a file: those
+ * keep the plain `GenericPreview` there.
+ */
+export function ResourcePreview({
+  url,
+  isComposing = false,
+  isOnScreen,
+}: GenericResourcePreviewProps & { isOnScreen: boolean }) {
+  // The composer has Pinakes read the link (`resolve`) and never re-reads it: a link's re-reads are
+  // once per page load, kept for the post once it is published.
+  const {
+    data: card,
+    isLoading,
+    isResolving,
+  } = usePinakesCard(url, {
+    recheck: isOnScreen && !isComposing,
+    resolve: isComposing,
+  });
+  // While Pinakes reads a link it did not know (the composer's resolve, which a post just published
+  // waits for too), the skeleton holds the place as for the first read.
+  const isReading = isLoading || Boolean(isResolving);
+  const isSlow = useSlowRead(url, isReading, PINAKES_SLOW_READ_MS);
+
+  if (isReading && !isSlow) return <ResourceCardSkeleton withActions />;
+
+  // A slow read gives way to the link's own preview; the card takes its place in the same box once read.
+  const shownCard = card && !hasNothingToShow(card) ? card : null;
+  // The ⋯ menu copies what the card links.
+  const linkUrl = shownCard ? getResourceLinks(shownCard, url).linkUrl : getHttpUrl(url);
+  // The footer acts on the link `getResourceTarget` picks (the link as written, folded), card or not;
+  // the card's link and its other spellings read along.
+  const target = getResourceTarget(shownCard, url);
+  const actions = (
+    <ResourceActions
+      uri={target.uri}
+      spellings={target.spellings}
+      postUri={url}
+      collectionsCount={card?.collections}
+      tagsLabel={getResourceTagsLabel(card)}
+      linkUrl={linkUrl}
+      title={shownCard?.name}
+      card={shownCard}
+      isOnScreen={isOnScreen}
+    />
+  );
+  if (!shownCard) return <ResourceLinkCard url={url} actions={actions} />;
+  return <ResourceCard card={shownCard} href={url} actions={actions} isOnScreen={isOnScreen} />;
+}

@@ -1,0 +1,187 @@
+'use client';
+
+import { useState } from 'react';
+import { Audio } from '@/atoms/Audio/Audio';
+import { Container } from '@/atoms/Container/Container';
+import { Image } from '@/atoms/Image/Image';
+import { Link } from '@/atoms/Link/Link';
+import { Typography } from '@/atoms/Typography/Typography';
+import { Video } from '@/atoms/Video/Video';
+import { isPinakesConfigured, PINAKES_SLOW_READ_MS } from '@/config/pinakes';
+import { usePinakesCard } from '@/hooks/usePinakesCard/usePinakesCard';
+import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
+import { fileNameFromUrl } from '@/libs/file/inlineMediaKind';
+import { getImageRetryUrl, getResourceImageUrl } from '@/libs/image/resourceImage';
+import { foldWebLink } from '@/libs/post/externalParent';
+import { PlayOnPill } from '@/molecules/ResourceCard/PlayOnPill';
+import {
+  getDisplayLink,
+  getHttpUrl,
+  getLinkHost,
+  getResourceStatus,
+} from '@/molecules/ResourceCard/ResourceCard.utils';
+import { ResourceLinkCard } from '@/molecules/ResourceCard/ResourceLinkCard';
+import { PinakesStatus } from '@/services/pinakes/pinakes.types';
+import { GenericPreviewSkeleton } from './GenericPreview.skeleton';
+import { useSlowRead } from './useSlowRead';
+
+/**
+ * A link straight to an image file, with nothing asked from its host: when Pinakes has read the link
+ * (an image's card whose image is the file; read again while on screen, `usePinakesCard`'s `recheck`),
+ * the image shows from the app's image route as any card's
+ * (`?uri=<link>&src=<image>`), asked once more after a failed answer. With no card (Pinakes unset
+ * or not reading it), a card whose image is another one (`isFileImage`: a page's preview image is not
+ * the file), or an image the route cannot serve, the link shows as a finished card with
+ * Show in its header (`ImageFileLinkCard`), never as bare text.
+ */
+export function ImageFilePreview({ url }: { url: string }) {
+  const { ref, isVisible } = useViewportObserver({ rootMargin: '0px' });
+  return (
+    <Container overrideDefaults ref={ref} className="min-w-0" data-testid="image-file">
+      <ImageFileCard url={url} isOnScreen={isVisible} />
+    </Container>
+  );
+}
+
+function ImageFileCard({ url, isOnScreen }: { url: string; isOnScreen: boolean }) {
+  const { data, isLoading, isResolving } = usePinakesCard(isPinakesConfigured() ? url : null, {
+    recheck: isOnScreen,
+  });
+  const isReading = isLoading || Boolean(isResolving);
+  const isSlow = useSlowRead(url, isReading, PINAKES_SLOW_READ_MS);
+  const [failures, setFailures] = useState(0);
+  // A settled card's image: the route serves no image of a card Pinakes is still reading.
+  const image = data && getResourceStatus(data.status) !== PinakesStatus.PENDING ? getHttpUrl(data.image) : null;
+  const routeImage = data && image && isFileImage(image, url, data.uri) ? getResourceImageUrl(data.uri, image) : null;
+  if (isReading && !isSlow) return <GenericPreviewSkeleton />;
+  if (!routeImage || failures > 1) return <ImageFileLinkCard url={url} />;
+  return (
+    <Link overrideDefaults href={url}>
+      <Image
+        src={failures > 0 ? getImageRetryUrl(routeImage) : routeImage}
+        alt="Image preview"
+        data-testid="image-file-preview"
+        onError={() => setFailures((count) => count + 1)}
+        className="w-full rounded-md object-contain"
+      />
+    </Link>
+  );
+}
+
+/**
+ * Whether a card's `image` is the file the link is: the link as written, or the card's own link (what
+ * Pinakes read for it: the `https:` form of an `http:` link, where it redirects), as every writer folds
+ * them (`foldWebLink`). Any other image (a page's `og:image`) is not the file's preview.
+ */
+function isFileImage(image: string, url: string, cardUri: string): boolean {
+  const folded = foldWebLink(image);
+  return folded !== null && (folded === foldWebLink(url) || folded === foldWebLink(cardUri));
+}
+
+/**
+ * An image file's link the app's image route has no image for: the link as a finished card from the
+ * app's origin (`ResourceLinkCard`: its kind, site and name) with Show in its header; nothing is asked
+ * from the file's site until that press, which loads the image inside the card, from its own address
+ * and with no referrer. The same pill closes it, back to the card, as it does when the image fails to
+ * load, which a screen reader is told ("Image could not be loaded").
+ */
+function ImageFileLinkCard({ url }: { url: string }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [hasFailed, setHasFailed] = useState(false);
+  const site = getLinkHost(url) ?? url;
+  const name = getFileName(url);
+  const card = (
+    <ResourceLinkCard
+      url={url}
+      title={name}
+      typeLabel="Image"
+      keepFrame
+      headerControl={
+        <PlayOnPill
+          uri={url}
+          isOpen={isOpen}
+          label={isOpen ? `Close ${name}` : `Show ${name} from ${site}`}
+          text="Show"
+          aria-expanded={isOpen}
+          onClick={() => setIsOpen(!isOpen)}
+          data-testid="show-image"
+        />
+      }
+      player={
+        isOpen ? (
+          <Image
+            src={url}
+            alt={name}
+            referrerPolicy="no-referrer"
+            data-testid="image-file-pressed"
+            onError={() => {
+              setIsOpen(false);
+              setHasFailed(true);
+            }}
+            className="w-full rounded-md object-contain"
+          />
+        ) : undefined
+      }
+    />
+  );
+  return (
+    <>
+      {card}
+      {/* Said once the pressed image failed and the card is back; silent again while it is open. */}
+      <Typography as="span" overrideDefaults role="status" className="sr-only">
+        {hasFailed && !isOpen ? 'Image could not be loaded' : ''}
+      </Typography>
+    </>
+  );
+}
+
+/** A file link's name (the media helpers read `https:` links only: an `http:` link's from its `https:` form). */
+function getFileName(url: string): string {
+  return fileNameFromUrl(url.replace(/^http:/i, 'https:')) ?? getDisplayLink(url);
+}
+
+/**
+ * A video or audio file the link is: the link as a finished card from the app's origin
+ * (`ResourceLinkCard`: the file's kind, site and name) with Play in its header; nothing is asked
+ * from the file's site until that press, which loads the player inside the card, started by it. The
+ * same pill closes it, back to the card.
+ */
+export function MediaPreview({ url, type }: { url: string; type: 'video' | 'audio' }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const site = getLinkHost(url) ?? url;
+  const name = getFileName(url);
+  const player =
+    type === 'video' ? (
+      <Video src={url} autoPlay className="w-full cursor-auto object-contain" />
+    ) : (
+      <Audio src={url} autoPlay className="cursor-auto" />
+    );
+  return (
+    <Container overrideDefaults className="min-w-0" data-testid="media-preview" data-type={type}>
+      <ResourceLinkCard
+        url={url}
+        title={name}
+        typeLabel={type === 'video' ? 'Video' : 'Audio'}
+        keepFrame
+        headerControl={
+          <PlayOnPill
+            uri={url}
+            isOpen={isOpen}
+            label={isOpen ? `Close ${name}` : `Play ${name} on ${site}`}
+            text="Play"
+            aria-expanded={isOpen}
+            onClick={() => setIsOpen(!isOpen)}
+            data-testid="show-embed"
+          />
+        }
+        player={
+          isOpen ? (
+            <Container overrideDefaults data-testid="media-preview-player" className="min-w-0">
+              {player}
+            </Container>
+          ) : undefined
+        }
+      />
+    </Container>
+  );
+}

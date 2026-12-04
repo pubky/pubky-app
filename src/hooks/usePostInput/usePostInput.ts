@@ -37,6 +37,8 @@ import { Logger } from '@/libs/logger/logger';
 import { parseArticleContent } from '@/libs/post/articleContent';
 import { isArticleCoverContentType, resolveArticleCover, settleArticleSlotZero } from '@/libs/post/articleCover';
 import { collectAttachmentRefIndexes } from '@/libs/post/articleInlineMedia';
+import { getTrackedLinksAsTyped, type TrackedLink } from '@/libs/post/linkRules';
+import { getComposerEmbedUrl, getComposerEmbedUrls, getEditEmbedSeed } from '@/libs/post/postEmbedUrl';
 import { isPubkyIdentifier, stripPubkyPrefix } from '@/libs/utils/utils';
 import { isViewerExcludedWotStream } from '@/models/stream/post/postStream.types';
 import { toast } from '@/molecules/Toaster/toast';
@@ -101,16 +103,23 @@ function formatAttachmentRejection(
   }
 }
 
+/** An input event of the browser's own undo or redo, which restores text the user already had. */
+function isHistoryInput(event: Event): boolean {
+  return event instanceof InputEvent && (event.inputType === 'historyUndo' || event.inputType === 'historyRedo');
+}
+
 export function usePostInput({
   active = true,
   variant,
   postId,
+  parentUri,
   originalPostId,
   editPostId,
   editLock,
   editAttachmentUris,
   editContent,
   editIsArticle,
+  editEmbedUrl,
   onSuccess,
   placeholder,
   successToastTitle,
@@ -139,6 +148,9 @@ export function usePostInput({
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragCounterRef = useRef(0);
+  // The links with tracking parameters in the text the last undo or redo brought back, as written.
+  // They keep them for as long as that text stays in the content (`handleChange`).
+  const restoredLinksRef = useRef<string[]>([]);
 
   // Hooks
   const { currentUserPubky, userDetails: currentUserDetails } = useCurrentUserProfile();
@@ -168,6 +180,48 @@ export function usePostInput({
   } = usePost({ keepInlineMedia, active });
   const timelineFeed = useTimelineFeedContext();
   const { undoRepost } = useUndoRepost(isCollectionShare, { outlivesOwner: true });
+
+  // A new post embeds one link of its text: the first, or the one the author picks from the card's
+  // Switch menu while the text holds several. The pick holds while the text still has that link, so
+  // typing elsewhere does not move the card; once it is no longer among the links that can be
+  // embedded, the pick is forgotten. The other links are offered only when the first one can be
+  // embedded: a text that opens with a link that can't keeps its plain preview. The author may remove
+  // the embed; the link stays in the text. The removal is kept per link, so a different link is
+  // embedded again. An edit of a note follows the same rules, starting from the post's embed while
+  // the text holds it; `editEmbedUrl` left out (a repost, a reply, an article, a lock, unknown
+  // relationships) keeps the stored embed.
+  const isEmbedEdit = variant === POST_INPUT_VARIANT.EDIT && editEmbedUrl !== undefined;
+  // Seeded once from the mount snapshot, like the edit text
+  const [editEmbedSeed] = useState(() => (isEmbedEdit ? getEditEmbedSeed(editContent ?? '', editEmbedUrl) : null));
+  const openedEmbedUrl = editEmbedSeed?.opened ?? null;
+  const [pickedEmbedUrl, setPickedEmbedUrl] = useState<string | null>(null);
+  const [removedEmbedUrl, setRemovedEmbedUrl] = useState<string | null>(editEmbedSeed?.removed ?? null);
+  // A new post also offers a link to a post on this host, which it embeds as a quote of that post;
+  // an edit can't change which post a post quotes.
+  const embedOptions = { quotesAppPosts: variant === POST_INPUT_VARIANT.POST };
+  const firstEmbedUrl =
+    (variant === POST_INPUT_VARIANT.POST || isEmbedEdit) && !isArticle
+      ? getComposerEmbedUrl(content, embedOptions)
+      : null;
+  const embedUrls = firstEmbedUrl ? getComposerEmbedUrls(content, embedOptions) : [];
+  const isPickInText = pickedEmbedUrl !== null && embedUrls.includes(pickedEmbedUrl);
+  // Forget a pick the text no longer holds (state adjusted while rendering, not in an effect)
+  if (pickedEmbedUrl !== null && !isPickInText) setPickedEmbedUrl(null);
+  const isOpenedInText = openedEmbedUrl !== null && embedUrls.includes(openedEmbedUrl);
+  const selectedEmbedUrl = isPickInText ? pickedEmbedUrl : isOpenedInText ? openedEmbedUrl : firstEmbedUrl;
+  const isEmbedRemoved = selectedEmbedUrl !== null && selectedEmbedUrl === removedEmbedUrl;
+  const embedUrl = isEmbedRemoved ? null : selectedEmbedUrl;
+  const embedChoices = embedUrl !== null && embedUrls.length > 1 ? embedUrls : [];
+  const pickEmbed = (url: string) => {
+    if (embedUrls.includes(url)) setPickedEmbedUrl(url);
+  };
+  const removeEmbed = () => setRemovedEmbedUrl(selectedEmbedUrl);
+  const restoreEmbed = () => setRemovedEmbedUrl(null);
+
+  // A save writes the embed only when it differs from the one the edit opened with, so an edit of the
+  // text alone keeps it. A stored embed the text does not offer opens as none, so a link shown in its
+  // place is saved.
+  const isEmbedChanged = isEmbedEdit && embedUrl !== openedEmbedUrl;
 
   // Article edits show only the cover in the attachment strip — inline media
   // lives in the body. Where the cover is and what each `attachment:{n}` names
@@ -292,6 +346,29 @@ export function usePostInput({
     applyMentionToState(insertion);
   };
 
+  // Replace [start, end) of the textarea's text the way the browser edits it, so the edit is one
+  // undo step. `document.execCommand` is deprecated but is still the only DOM API that both
+  // replaces the current selection and pushes onto the undo stack. `setRangeText` does not create
+  // an undo entry in Chromium, so it is only the fallback for environments without execCommand
+  // (jsdom in tests), with an input event so React syncs its controlled value.
+  const replaceInTextarea = (textarea: HTMLTextAreaElement, start: number, end: number, text: string) => {
+    textarea.focus();
+    textarea.setSelectionRange(start, end);
+
+    if (typeof document !== 'undefined' && typeof document.execCommand === 'function') {
+      try {
+        if (document.execCommand('insertText', false, text)) {
+          return;
+        }
+      } catch {
+        // Some environments stub execCommand with a throwing function; fall through.
+      }
+    }
+
+    textarea.setRangeText(text, start, end, 'end');
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
   // Paste handler for a valid pubky key. Returns true when the paste was handled
   // (the caller should preventDefault), false when the caller should let the
   // native paste run — which is the case when the normalized mention would
@@ -300,12 +377,8 @@ export function usePostInput({
   // Two things have to hold when we do handle it:
   //   1. Selection is honored — the mention replaces [selectionStart, selectionEnd).
   //   2. The edit is undoable — going through the browser's native insertion API
-  //      rather than assigning React state puts the edit on the undo stack.
-  //
-  // `document.execCommand` is deprecated but is still the only DOM API that both
-  // replaces the current selection and pushes onto the undo stack. `setRangeText`
-  // does not create an undo entry in Chromium, so the fallback below is limited
-  // to environments without execCommand (jsdom in tests).
+  //      rather than assigning React state puts the edit on the undo stack
+  //      (`replaceInTextarea`).
   const insertPastedMention = (userId: string): boolean => {
     const textarea = textareaRef.current;
 
@@ -338,24 +411,28 @@ export function usePostInput({
       return false;
     }
 
-    textarea.focus();
-    textarea.setSelectionRange(start, end);
-
-    if (typeof document !== 'undefined' && typeof document.execCommand === 'function') {
-      try {
-        if (document.execCommand('insertText', false, inserted)) {
-          return true;
-        }
-      } catch {
-        // Some environments stub execCommand with a throwing function; fall through.
-      }
-    }
-
-    // Fallback for environments without execCommand: replace the range in the DOM
-    // and dispatch an input event so React syncs its controlled value.
-    textarea.setRangeText(inserted, start, end, 'end');
-    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    replaceInTextarea(textarea, start, end, inserted);
     return true;
+  };
+
+  // Drop the tracking parameters of the links a change just completed (`getTrackedLinksAsTyped`),
+  // after the change has rendered and as an edit of its own, so one undo brings the link back as it
+  // was pasted. Skipped when the text changed again in between.
+  const cleanTrackedLinks = (value: string, caret: number, links: TrackedLink[]) => {
+    const removed = links.reduce((n, l) => (l.index < caret ? n + l.lastIndex - l.index - l.clean.length : n), 0);
+    const nextCaret = caret - removed;
+    requestAnimationFrame(() => {
+      const textarea = textareaRef.current;
+      if (textarea && textarea.value !== value) return;
+      if (textarea) {
+        // Last first, so the earlier ranges stay where they are.
+        for (const link of links) replaceInTextarea(textarea, link.index, link.lastIndex, link.clean);
+        textarea.setSelectionRange(nextCaret, nextCaret);
+      }
+      const clean = links.reduce((text, l) => text.slice(0, l.index) + l.clean + text.slice(l.lastIndex), value);
+      setContent(clean);
+      setCaret(nextCaret);
+    });
   };
   // Mention autocomplete
   const {
@@ -548,11 +625,18 @@ export function usePostInput({
         return;
       }
 
+      setRemovedEmbedUrl(null);
+      setPickedEmbedUrl(null);
+
       if (!isArticle && attachments.length) {
         useLocalFilesStore.getState().setPostAttachments(createdPostId, attachments.map(newFileToLocalAttachment));
       }
 
-      if (variant === POST_INPUT_VARIANT.REPLY) {
+      // A reply to a post joins its thread. A reply to an external resource (its `parent` is no post)
+      // joins no feed either: like Nexus, the local write lists it only in the author's replies, so
+      // it never goes on top of the open timeline; the composer just collapses.
+      const isResourceReply = variant === POST_INPUT_VARIANT.REPLY && parentUri !== undefined;
+      if (variant === POST_INPUT_VARIANT.REPLY && !isResourceReply) {
         onSuccess?.(createdPostId);
         return;
       }
@@ -608,7 +692,11 @@ export function usePostInput({
 
     switch (variant) {
       case POST_INPUT_VARIANT.REPLY:
-        await reply({ postId: postId!, onSuccess: handleSuccess });
+        await reply(
+          parentUri !== undefined
+            ? { parentUri, onSuccess: handleSuccess }
+            : { postId: postId!, onSuccess: handleSuccess },
+        );
         break;
       case POST_INPUT_VARIANT.REPOST:
         await repost({
@@ -627,12 +715,14 @@ export function usePostInput({
           originalCoverUri: editCoverUri,
           preservedAttachmentUris: editPreservedUris,
           article: latestArticle,
+          // The embed the author chose, or null for none; left out, the stored embed stays
+          embedUrl: isEmbedChanged ? embedUrl : undefined,
           onSuccess: handleSuccess,
         });
         break;
       case POST_INPUT_VARIANT.POST:
       default:
-        await post({ article: latestArticle, onSuccess: handleSuccess });
+        await post({ article: latestArticle, embedUrl: embedUrl ?? undefined, onSuccess: handleSuccess });
         break;
     }
   }, [
@@ -643,8 +733,11 @@ export function usePostInput({
     articleTitle,
     variant,
     postId,
+    parentUri,
     originalPostId,
     successToastTitle,
+    embedUrl,
+    isEmbedChanged,
     reply,
     post,
     repost,
@@ -672,10 +765,29 @@ export function usePostInput({
         setContent(value);
         // Typing moves the caret without a selection event; mention detection
         // needs it before the next render (#1959)
-        setCaret(e.target.selectionStart ?? value.length);
+        const caret = e.target.selectionStart ?? value.length;
+        setCaret(caret);
+        // A pasted link, or one a space ends, then loses its tracking parameters, so the user sees
+        // the link the post will carry. What an undo or a redo brings back stays: cleaning it again,
+        // now or at the next space, would take the undo back. Once such a link is gone from the
+        // content (removed, or the composer emptied), entering it again is a new link.
+        if (isHistoryInput(e.nativeEvent)) {
+          // Every tracked link of the restored text: the ones a paste of the whole text would bring.
+          restoredLinksRef.current = getTrackedLinksAsTyped('', value, value.length).map((link) =>
+            value.slice(link.index, link.lastIndex),
+          );
+          return;
+        }
+        const restored = restoredLinksRef.current.filter((link) => content.includes(link));
+        restoredLinksRef.current = restored;
+        const tracked = getTrackedLinksAsTyped(content, value, caret).filter(
+          (link) => !restored.includes(value.slice(link.index, link.lastIndex)),
+        );
+        if (tracked.length > 0) cleanTrackedLinks(value, caret, tracked);
       }
     },
-    [setContent],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanTrackedLinks reads only the ref and stable setters
+    [content, setContent],
   );
 
   // Wrapper to apply validation when emoji is inserted
@@ -1002,6 +1114,9 @@ export function usePostInput({
     serializeArticleForLock,
     getLatestArticle,
     discardPendingArticle,
+    embedUrl,
+    embedChoices,
+    isEmbedRemoved,
 
     // Mention autocomplete state
     mentionUsers,
@@ -1026,6 +1141,9 @@ export function usePostInput({
     handleFilesAdded,
     handleFileClick,
     removeExistingAttachment,
+    removeEmbed,
+    restoreEmbed,
+    pickEmbed,
     handleDragEnter,
     handleDragLeave,
     handleDragOver,

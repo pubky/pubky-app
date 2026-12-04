@@ -173,6 +173,51 @@ export async function readResponseBody(response: Response): Promise<TResponseBod
 }
 
 /**
+ * A body's bytes read under a cap, or why not: past the cap (`body_too_large`: it never comes whole), or
+ * missing, broken off or aborted mid-read (`body_unreadable`: it may come whole another time). Each caller
+ * maps the two to its own answer.
+ */
+export type TCappedBytesReadResult =
+  | { ok: true; bytes: Uint8Array }
+  | { ok: false; reason: Extract<TResponseBodyReadFailure, 'body_too_large' | 'body_unreadable'> };
+
+/**
+ * Reads a response body as bytes, at most `maxBytes`: the one byte cap of the server reads of another
+ * host's file (`fetchGuardedImage` for icons and images). The cap is enforced by counting the streamed
+ * bytes, whatever the headers said, and the read stops at the first byte past it. It has no deadline of
+ * its own: the caller's fetch signal bounds the time, and a read it aborts is `body_unreadable`. Failures
+ * are returned as data, as `readResponseBody`'s.
+ */
+export async function readCappedBytes(response: Response, maxBytes: number): Promise<TCappedBytesReadResult> {
+  const reader = response.body?.getReader();
+  if (!reader) return { ok: false, reason: 'body_unreadable' };
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        reader.cancel().catch(() => {});
+        return { ok: false, reason: 'body_too_large' };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    reader.cancel().catch(() => {});
+    return { ok: false, reason: 'body_unreadable' };
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, bytes };
+}
+
+/**
  * Normalizes a relative image URL to absolute and validates it against SSRF.
  * Returns null if the image URL is invalid, uses a non-HTTP protocol, or resolves to a private IP.
  */

@@ -20,28 +20,37 @@ const mockExistingAttachment = (uri: string): ExistingAttachment => ({
 });
 
 // Hoist mock data and functions
-const { mockCurrentUserId, setMockCurrentUserId, mockPostControllerCreate, mockPostControllerEdit, mockLoggerError } =
-  vi.hoisted(() => {
-    const userId = { current: 'test-user-id' as string | null };
-    const postControllerCreate = vi.fn();
-    const postControllerEdit = vi.fn();
-    const loggerError = vi.fn();
-    return {
-      mockCurrentUserId: userId,
-      setMockCurrentUserId: (value: string | null) => {
-        userId.current = value;
-      },
-      mockPostControllerCreate: postControllerCreate,
-      mockPostControllerEdit: postControllerEdit,
-      mockLoggerError: loggerError,
-    };
-  });
+const {
+  mockCurrentUserId,
+  setMockCurrentUserId,
+  mockPostControllerCreate,
+  mockPostControllerEdit,
+  mockPostControllerGetDetails,
+  mockLoggerError,
+} = vi.hoisted(() => {
+  const userId = { current: 'test-user-id' as string | null };
+  const postControllerCreate = vi.fn();
+  const postControllerEdit = vi.fn();
+  const postControllerGetDetails = vi.fn();
+  const loggerError = vi.fn();
+  return {
+    mockCurrentUserId: userId,
+    setMockCurrentUserId: (value: string | null) => {
+      userId.current = value;
+    },
+    mockPostControllerCreate: postControllerCreate,
+    mockPostControllerEdit: postControllerEdit,
+    mockPostControllerGetDetails: postControllerGetDetails,
+    mockLoggerError: loggerError,
+  };
+});
 
 // Mock dependencies
 vi.mock('@/controllers/post/post', () => ({
   PostController: {
     commitCreate: mockPostControllerCreate,
     commitEdit: mockPostControllerEdit,
+    getDetails: mockPostControllerGetDetails,
   },
 }));
 vi.mock('@/controllers/file/file', () => ({
@@ -400,6 +409,29 @@ describe('usePost', () => {
       expect(result.current.isSubmitting).toBe(false);
     });
 
+    it('replies to an external resource with its URI as the parent', async () => {
+      const { result } = renderHook(() => usePost());
+      const mockOnSuccess = vi.fn();
+
+      act(() => {
+        result.current.setContent('About this page');
+      });
+
+      await act(async () => {
+        await result.current.reply({ parentUri: 'https://example.com/page', onSuccess: mockOnSuccess });
+      });
+
+      expect(mockPostControllerCreate).toHaveBeenCalledWith({
+        parentUri: 'https://example.com/page',
+        content: 'About this page',
+        authorId: 'test-user-id',
+        tags: undefined,
+        attachments: undefined,
+      });
+      expect(mockPostControllerCreate.mock.calls.at(-1)?.[0].parentPostId).toBeUndefined();
+      expect(mockOnSuccess).toHaveBeenCalled();
+    });
+
     it('should handle reply with empty tags array', async () => {
       const { result } = renderHook(() => usePost());
 
@@ -735,6 +767,96 @@ describe('usePost', () => {
       });
       expect(mockOnSuccess).toHaveBeenCalled();
       expect(result.current.isSubmitting).toBe(false);
+    });
+
+    it('passes the embed link to the controller', async () => {
+      const { result } = renderHook(() => usePost());
+
+      act(() => {
+        result.current.setContent('Read https://en.wikipedia.org/wiki/Bitcoin');
+      });
+
+      await act(async () => {
+        await result.current.post({ embedUrl: 'https://en.wikipedia.org/wiki/Bitcoin', onSuccess: vi.fn() });
+      });
+
+      expect(mockPostControllerCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: 'Read https://en.wikipedia.org/wiki/Bitcoin',
+          embedUrl: 'https://en.wikipedia.org/wiki/Bitcoin',
+        }),
+      );
+    });
+
+    describe('a link to a post on the host the app runs on', () => {
+      const AUTHOR = fakeOwner(4);
+      const POST_ID = '00357R34CQ8Q0';
+      const LINK = `${window.location.origin}/post/${AUTHOR}/${POST_ID}`;
+      const publish = async (embedUrl: string) => {
+        const { result } = renderHook(() => usePost());
+        act(() => {
+          result.current.setContent(`Look ${embedUrl}`);
+        });
+        await act(async () => {
+          await result.current.post({ embedUrl, onSuccess: vi.fn() });
+        });
+      };
+
+      it('quotes the post by its reference instead of embedding the web link', async () => {
+        mockPostControllerGetDetails.mockResolvedValueOnce({ id: `${AUTHOR}:${POST_ID}`, content: 'hi' });
+
+        await publish(LINK);
+
+        expect(mockPostControllerGetDetails).toHaveBeenCalledWith({ compositeId: `${AUTHOR}:${POST_ID}` });
+        const params = mockPostControllerCreate.mock.calls[0][0];
+        expect(params).toMatchObject({ content: `Look ${LINK}`, originalPostId: `${AUTHOR}:${POST_ID}` });
+        expect(params.embedUrl).toBeUndefined();
+      });
+
+      it.each([
+        ['not read yet', null],
+        ['deleted by its author', { id: `${AUTHOR}:${POST_ID}`, content: '', deleted: true }],
+      ])('embeds nothing for a post %s: no quote, and never the web link', async (_, details) => {
+        mockPostControllerGetDetails.mockResolvedValueOnce(details);
+
+        await publish(LINK);
+
+        const params = mockPostControllerCreate.mock.calls[0][0];
+        expect(params.originalPostId).toBeUndefined();
+        expect(params.embedUrl).toBeUndefined();
+        expect(params.content).toBe(`Look ${LINK}`);
+      });
+
+      it('publishes nothing when the linked post can not be read, and says so', async () => {
+        mockPostControllerGetDetails.mockRejectedValueOnce(new Error('local database closed'));
+
+        await publish(LINK);
+
+        expect(mockPostControllerCreate).not.toHaveBeenCalled();
+        expect(vi.mocked(toast)).toHaveBeenCalledWith(
+          expect.objectContaining({ variant: 'error', description: 'Could not create post. Try again.' }),
+        );
+      });
+
+      it('embeds nothing for a profile link on this host', async () => {
+        await publish(`${window.location.origin}/profile/${AUTHOR}`);
+
+        const params = mockPostControllerCreate.mock.calls[0][0];
+        expect(params.originalPostId).toBeUndefined();
+        expect(params.embedUrl).toBeUndefined();
+        expect(mockPostControllerGetDetails).not.toHaveBeenCalled();
+      });
+
+      it('embeds a post link on another host as the link it is', async () => {
+        const other = `https://pubky.app/post/${AUTHOR}/${POST_ID}`;
+
+        await publish(other);
+
+        const params = mockPostControllerCreate.mock.calls[0][0];
+        expect(params.embedUrl).toBe(other);
+        expect(params.originalPostId).toBeUndefined();
+        expect(mockPostControllerGetDetails).not.toHaveBeenCalled();
+      });
     });
 
     it('should handle post with empty tags array', async () => {
@@ -1621,6 +1743,27 @@ describe('usePost', () => {
         expect(vi.mocked(toast)).toHaveBeenCalledWith({
           title: 'Post updated',
         });
+      });
+
+      it('passes the chosen embed of a note, or none, to the edit', async () => {
+        const { result } = renderHook(() => usePost());
+        const LINK = 'https://luma.com/376whqyw';
+
+        act(() => {
+          result.current.setContent(`Edited ${LINK}`);
+        });
+        await act(async () => {
+          await result.current.edit({ editPostId: 'test-post-123', embedUrl: LINK });
+        });
+        act(() => {
+          result.current.setContent(`Edited ${LINK}`);
+        });
+        await act(async () => {
+          await result.current.edit({ editPostId: 'test-post-123', embedUrl: null });
+        });
+
+        expect(mockPostControllerEdit).toHaveBeenNthCalledWith(1, expect.objectContaining({ embedUrl: LINK }));
+        expect(mockPostControllerEdit).toHaveBeenNthCalledWith(2, expect.objectContaining({ embedUrl: null }));
       });
 
       it('serializes edited lock title and teaser into the announcement envelope', async () => {

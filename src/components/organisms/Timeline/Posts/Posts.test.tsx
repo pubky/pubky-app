@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIMELINE_MAX_UNPRODUCTIVE_AUTO_LOADS } from '@/config/feed';
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll/useInfiniteScroll';
 import { TimelinePosts } from './Posts';
+import { TimelineInterleavedItemsProvider } from './TimelineInterleavedItemsContext';
 
 // Mock dependencies
 vi.mock('next/navigation');
@@ -715,6 +716,86 @@ describe('TimelinePosts', () => {
         const { isLoading } = mockUseInfiniteScroll.mock.calls[0][0];
         expect(isLoading).toBe(true);
       });
+    });
+  });
+
+  describe('a collection’s other items', () => {
+    const uriOf = (postId: string) => `pubky://${postId.replace(':', '/pub/pubky.app/posts/')}`;
+    const LINK_ONE = 'https://example.org/articles/one';
+    const LINK_TWO = 'https://example.org/articles/two';
+    const renderItem = (uri: string) => <div data-testid="link" data-order={uri} />;
+    const shown = () =>
+      Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="post-"], [data-testid="link"]')).map(
+        (cell) => cell.dataset.order ?? cell.dataset.testid,
+      );
+    const renderFeed = (
+      itemUris: string[],
+      props: Partial<React.ComponentProps<typeof TimelinePosts>> = {},
+      postIds: string[] = mockPostIds,
+    ) =>
+      render(
+        <TimelineInterleavedItemsProvider value={{ itemUris, renderItem }}>
+          <TimelinePosts
+            postIds={postIds}
+            loading={false}
+            loadingMore={false}
+            error={null}
+            hasMore={false}
+            loadMore={vi.fn()}
+            {...props}
+          />
+        </TimelineInterleavedItemsProvider>,
+      );
+
+    it('draws them among the posts, each at its saved place', () => {
+      const [first, second, third] = mockPostIds;
+      renderFeed([LINK_ONE, uriOf(first), uriOf(second), LINK_TWO, uriOf(third)]);
+
+      expect(shown()).toEqual([LINK_ONE, `post-${first}`, `post-${second}`, LINK_TWO, `post-${third}`]);
+      // Cells of the same list as the posts.
+      const feed = screen.getByRole('feed');
+      screen.getAllByTestId('link').forEach((link) => expect(link.parentElement).toBe(feed));
+    });
+
+    it('shows a collection of links only instead of the empty state', () => {
+      renderFeed([LINK_TWO, LINK_ONE], { emptyState: <p>Nothing here</p>, trailingSlot: <button>Add</button> }, []);
+
+      expect(shown()).toEqual([LINK_TWO, LINK_ONE]);
+      expect(screen.queryByText('Nothing here')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('timeline-empty')).not.toBeInTheDocument();
+    });
+
+    it('keeps the links and reports a failed load of the posts under them', () => {
+      renderFeed([LINK_ONE, uriOf(mockPostIds[0])], { error: 'Network error' }, []);
+
+      expect(shown()).toEqual([LINK_ONE]);
+      expect(screen.queryByTestId('timeline-initial-error')).not.toBeInTheDocument();
+      expect(screen.getAllByText(/network error/i)).toHaveLength(1);
+    });
+
+    it('reports a failed load once beside the trailing CTA', () => {
+      renderFeed([LINK_ONE], { error: 'Network error', trailingSlot: <button>Add</button> }, []);
+
+      expect(shown()).toEqual([LINK_ONE]);
+      expect(screen.getAllByText(/network error/i)).toHaveLength(1);
+    });
+
+    it('draws posts alone without a provider, and for a list of posts only', () => {
+      const postsOnly = renderFeed(mockPostIds.map(uriOf));
+      expect(shown()).toEqual(mockPostIds.map((postId) => `post-${postId}`));
+      postsOnly.unmount();
+
+      render(
+        <TimelinePosts
+          postIds={mockPostIds}
+          loading={false}
+          loadingMore={false}
+          error={null}
+          hasMore={false}
+          loadMore={vi.fn()}
+        />,
+      );
+      expect(shown()).toEqual(mockPostIds.map((postId) => `post-${postId}`));
     });
   });
 

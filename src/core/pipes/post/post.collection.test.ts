@@ -525,6 +525,14 @@ describe('CollectionPostContent', () => {
 
       expect(CollectionPostContent.removeItem(collection, ['https://example.com/missing'])).toBe(collection);
     });
+
+    it('picks the first spelling a collection can hold, else the first as it is', () => {
+      const page = 'https://openlibrary.org/isbn/9780141036144';
+
+      expect(CollectionPostContent.pickItemUri(['isbn:9780141036144', page])).toBe(page);
+      expect(CollectionPostContent.pickItemUri([page, 'https://example.com/other'])).toBe(page);
+      expect(CollectionPostContent.pickItemUri(['isbn:9780141036144'])).toBe('isbn:9780141036144');
+    });
   });
 
   describe('reorderItems', () => {

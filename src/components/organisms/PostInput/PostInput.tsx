@@ -34,6 +34,7 @@ import { getComposerDissolveVariants } from '@/libs/motion/composerMotion';
 import { parseArticleContent } from '@/libs/post/articleContent';
 import { resolveArticleCover } from '@/libs/post/articleCover';
 import { deserializeArticleBody } from '@/libs/post/articleInlineMedia';
+import { removeTrackingInText } from '@/libs/post/linkRules';
 import { areLockAttachmentsWithinLimit } from '@/libs/post/lockAttachments';
 import { getLockTeaserMaxLength, isLockTeaserWithinLimit } from '@/libs/post/lockTeaser';
 import { canSubmitPost, cn, getEnforcedCharacterCount, resolveUserDisplayName } from '@/libs/utils/utils';
@@ -62,6 +63,7 @@ import { useAuthStore } from '@/stores/auth/auth.store';
 import { AvatarWithFallback } from '../AvatarWithFallback/AvatarWithFallback';
 import { PostHeader } from '../PostHeader/PostHeader';
 import { PostInputExpandableSection } from '../PostInputExpandableSection/PostInputExpandableSection';
+import { PostInputLinkEmbed } from '../PostInputLinkEmbed/PostInputLinkEmbed';
 import { POST_INPUT_VARIANT } from './PostInput.constants';
 import type { PostInputProps } from './PostInput.types';
 
@@ -79,6 +81,7 @@ export function PostInput({
   id,
   variant,
   postId,
+  parentUri,
   originalPostId,
   editPostId,
   onSuccess,
@@ -96,6 +99,7 @@ export function PostInput({
   editIsArticle,
   editAttachments,
   editLock,
+  editEmbedUrl,
   autoFocusTextarea = false,
   initialContent,
   initialAttachments,
@@ -114,6 +118,7 @@ export function PostInput({
     isArticle: editIsArticle,
     attachments: editAttachments,
     lock: editLock,
+    embedUrl: editEmbedUrl,
   }));
   const isMobile = useIsMobile();
 
@@ -164,6 +169,12 @@ export function PostInput({
     serializeArticleForLock,
     getLatestArticle,
     discardPendingArticle,
+    embedUrl,
+    embedChoices,
+    isEmbedRemoved,
+    removeEmbed,
+    restoreEmbed,
+    pickEmbed,
     // Mention autocomplete
     mentionUsers,
     mentionIsOpen,
@@ -176,12 +187,14 @@ export function PostInput({
     active,
     variant,
     postId,
+    parentUri,
     originalPostId,
     editPostId,
     editLock: editSeed.lock,
     editAttachmentUris: editSeed.attachments,
     editContent: editSeed.content,
     editIsArticle: editSeed.isArticle,
+    editEmbedUrl: editSeed.embedUrl,
     onSuccess,
     placeholder,
     successToastTitle,
@@ -315,6 +328,11 @@ export function PostInput({
 
   const { price: editLockPrice } = useLockFile(editSeed.lock?.lockUrl);
   const isLockMode = isLockEnabled || editSeed.lock != null;
+  // A post shows the link it embeds like a repost shows its original. Once removed, the composer
+  // shows the plain link preview readers still get from the text, under a line that can embed it
+  // again. A lock announcement publishes no embed and keeps the plain link preview.
+  const showsEmbed = !isLockMode && embedUrl !== null;
+  const showsRemovedEmbed = !isLockMode && isEmbedRemoved;
   const activeLockTitle = editSeed.lock ? editLockTitle : lockTitle;
   const activeLockContentKind = editSeed.lock ? editSeed.lock.contentKind : lockContentKind;
 
@@ -419,10 +437,11 @@ export function PostInput({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seeds once per mount from the editSeed snapshot (#2877): editPostId is fixed for the mount and the composer setters are stable
   }, []);
 
-  // Pre-fill content from share target or other external sources
+  // Pre-fill content from share target or other external sources, its links without tracking
+  // parameters (a shared link often carries the sharing app's)
   useEffect(() => {
     if (initialContent && !isEdit) {
-      setContent(initialContent);
+      setContent(removeTrackingInText(initialContent));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only run on mount
   }, []);
@@ -764,6 +783,32 @@ export function PostInput({
                   />
                 )}
 
+                {showsEmbed && embedUrl && (
+                  <PostInputLinkEmbed
+                    url={embedUrl}
+                    choices={embedChoices}
+                    onPick={pickEmbed}
+                    onRemove={() => {
+                      removeEmbed();
+                      // The remove button unmounts with the embed: keep focus in the composer
+                      textareaRef.current?.focus();
+                    }}
+                    disabled={isSubmitting}
+                  />
+                )}
+
+                {showsRemovedEmbed && (
+                  <PostInputLinkEmbed
+                    isRemoved
+                    onRestore={() => {
+                      restoreEmbed();
+                      // The restore button unmounts once the link is embedded again
+                      textareaRef.current?.focus();
+                    }}
+                    disabled={isSubmitting}
+                  />
+                )}
+
                 <AnimatePresence initial={false} mode="popLayout">
                   {isExpanded && (
                     <motion.div
@@ -776,6 +821,7 @@ export function PostInput({
                     >
                       <PostInputExpandableSection
                         content={content}
+                        showLinkPreview={!showsEmbed}
                         tags={tags}
                         isSubmitting={isSubmitting || isPublishingLock}
                         isArticle={isArticle}

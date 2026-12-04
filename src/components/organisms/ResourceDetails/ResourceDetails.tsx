@@ -1,0 +1,377 @@
+'use client';
+
+import { useState } from 'react';
+import { CircleAlert, Link2Off, RotateCw } from 'lucide-react';
+import { Button, ButtonVariant } from '@/atoms/Button/Button';
+import { Container } from '@/atoms/Container/Container';
+import { Link } from '@/atoms/Link/Link';
+import { PageHeader } from '@/atoms/PageHeader/PageHeader';
+import { Typography } from '@/atoms/Typography/Typography';
+import { isPinakesConfigured } from '@/config/pinakes';
+import { useOtherLinkTags } from '@/hooks/useOtherLinkTags/useOtherLinkTags';
+import { usePinakesGroup } from '@/hooks/usePinakesGroup/usePinakesGroup';
+import type { UsePinakesQueryResult } from '@/hooks/usePinakesQuery/usePinakesQuery.types';
+import { usePubkyAppFile } from '@/hooks/usePubkyAppFile/usePubkyAppFile';
+import type { UseResourceRepliesResult } from '@/hooks/useResourceReplies/useResourceReplies';
+import { getPubkyAppTarget } from '@/libs/pubkyApp/pubkyAppTarget';
+import { IllustratedEmptyState } from '@/molecules/IllustratedEmptyState/IllustratedEmptyState';
+import { ResourceCard } from '@/molecules/ResourceCard/ResourceCard';
+import {
+  getHttpUrl,
+  getResourceLinks,
+  getResourceTagsLabel,
+  getResourceTarget,
+  isWritableResourceUri,
+} from '@/molecules/ResourceCard/ResourceCard.utils';
+import { ResourceFileCard } from '@/molecules/ResourceCard/ResourceFileCard';
+import { FILE_TAGS_LABEL, FILE_TYPE_LABEL } from '@/molecules/ResourceCard/ResourceFileCard.utils';
+import { ResourceLinkCard } from '@/molecules/ResourceCard/ResourceLinkCard';
+import { ResourceCardSkeleton } from '@/molecules/ResourceCardSkeleton/ResourceCardSkeleton';
+import { DialogNewPost } from '@/organisms/DialogNewPost/DialogNewPost';
+import { DialogReply } from '@/organisms/DialogReply/DialogReply';
+import { ResourceActions } from '@/organisms/ResourceActions/ResourceActions';
+import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
+import { getOtherLinks, getOwnLinkUris, mergeOtherLinkTags } from './ResourceOtherTags.utils';
+import { ResourceReplies } from './ResourceReplies';
+
+const EMPTY_STATE_IMAGE = '/images/post-not-found-empty-state.webp';
+
+interface ResourceDetailsProps {
+  /** The link the page is for (`?uri=`), as given; `null` when the page was opened without one. */
+  uri: string | null;
+  /**
+   * The page's read of the link's card (`usePinakesCard(uri)`), shared with its sidebar cards;
+   * `isResolving` while Pinakes is asked to read a link it did not know.
+   */
+  read: UsePinakesQueryResult<TPinakesResourceDetail> & { isResolving?: boolean };
+  /** Reads the card again (the page remounts its read: a failed read is not cached). */
+  onRetry: () => void;
+  /** The page's read of the link's replies (`useResourceReplies`), shared with Participants. */
+  replies: UseResourceRepliesResult;
+}
+
+/**
+ * The resource page's body, where a post's page has the post: the heading, then the link's large
+ * card with a post's footer. Without a card (Pinakes does not know the link or is not configured),
+ * the link's own preview takes its place, with the same footer; when Pinakes cannot be read, it
+ * says so and offers the plain link. While Pinakes reads a link it did not know (`resolve`: until it
+ * answers, up to about two minutes while a pending card settles), the loading card holds its place, as on the first read; the link's preview shows only
+ * once Pinakes has refused or given up. When a card replaces the link's preview (a resolve answering),
+ * the footer is a new one (its tags and actions reset); the thread stays when its link is the same,
+ * and so does a reply or a post being written in the page's Reply and Post about this composers.
+ */
+export function ResourceDetails(props: ResourceDetailsProps) {
+  // A pubky.app file's page is the file's: "File" where a post's page names its author.
+  const isFile = props.uri !== null && getPubkyAppTarget(props.uri)?.kind === 'file';
+  return (
+    <>
+      <PageHeading label={isFile ? FILE_TYPE_LABEL : 'External resource'} />
+      <ResourceBody {...props} />
+    </>
+  );
+}
+
+function ResourceBody({ uri, read, onRetry, replies }: ResourceDetailsProps) {
+  // The page's composer, opened from the footer of whichever card shows, one at a time: a reply to
+  // the link, or a new post about it.
+  const [composer, setComposer] = useState<{ kind: 'reply' | 'post'; uri: string } | null>(null);
+  const dialogs: PageDialogs = {
+    onReply: (replyUri) => setComposer({ kind: 'reply', uri: replyUri }),
+    onPost: (postUri) => setComposer({ kind: 'post', uri: postUri }),
+  };
+  const closeComposer = (open: boolean) => {
+    if (!open) setComposer(null);
+  };
+  if (!uri) {
+    return (
+      <ResourceEmptyState
+        icon={Link2Off}
+        title="No link to show"
+        subtitle="This page shows an external resource by its link, and none was given."
+        dataCy="resource-no-link"
+      />
+    );
+  }
+  const { data: card, isLoading, isError } = read;
+  const pubkyApp = getPubkyAppTarget(uri);
+
+  // The thread is on the acted-on link: the one `getResourceTarget` picks (the page's own link folded
+  // without a card); none on the card's first read.
+  let threadUri: string | null = getResourceTarget(null, uri).uri;
+  let body: React.ReactNode;
+  if (pubkyApp?.kind === 'file') {
+    // The app's own file: never read from Pinakes.
+    body = (
+      <ResourceFile uri={uri} fileUri={pubkyApp.uri} ownerId={pubkyApp.ownerId} replies={replies} dialogs={dialogs} />
+    );
+  } else if (isPinakesConfigured() && isLoading) {
+    threadUri = null;
+    body = <ResourceLoading uri={uri} replies={replies} dialogs={dialogs} />;
+  } else if (!isPinakesConfigured()) {
+    // The tags and replies come from Nexus: they show without Pinakes too.
+    body = <ResourceUnknown uri={uri} replies={replies} dialogs={dialogs} />;
+  } else if (isError) {
+    body = (
+      <ResourceEmptyState
+        icon={CircleAlert}
+        title="This external resource could not be loaded"
+        subtitle="Pinakes could not be reached. Try again in a moment."
+        dataCy="resource-error"
+      >
+        <Container overrideDefaults className="flex flex-col items-center gap-3">
+          <Button type="button" variant={ButtonVariant.SECONDARY} onClick={onRetry} data-testid="resource-retry">
+            <RotateCw className="size-4 shrink-0" />
+            Try again
+          </Button>
+          <PlainLink uri={uri} />
+        </Container>
+      </ResourceEmptyState>
+    );
+  } else if (!card) {
+    // Pinakes is reading the link (`resolve`): its card may still come.
+    body = read.isResolving ? (
+      <ResourceLoading uri={uri} replies={replies} dialogs={dialogs} />
+    ) : (
+      <ResourceUnknown uri={uri} replies={replies} dialogs={dialogs} />
+    );
+  } else {
+    // The link to act on (`getResourceTarget`: the page's own link folded, a web link of the card for an
+    // identifier); its other links are its spellings.
+    const target = getResourceTarget(card, uri);
+    threadUri = target.uri;
+    body = <ResourceKnown card={card} uri={uri} target={target} replies={replies} dialogs={dialogs} />;
+  }
+  // The thread and the composers are rendered once, past the body, so a card that replaces the
+  // loading card or the link's own preview (a resolve answering) keeps the thread and a half-typed
+  // quick reply when its link is the same, and a reply or a post being written.
+  return (
+    <>
+      {body}
+      {threadUri && <ResourceReplies key={threadUri} uri={threadUri} replies={replies} />}
+      {/* Once the thread's link is known (past the first read), so the reply joins it at once. */}
+      {composer?.kind === 'reply' && threadUri && (
+        <DialogReply
+          resourceUri={composer.uri}
+          open
+          onOpenChangeAction={closeComposer}
+          onReplySubmitted={replies.addReply}
+        />
+      )}
+      {composer?.kind === 'post' && (
+        <DialogNewPost open onOpenChangeAction={closeComposer} initialContent={composer.uri} />
+      )}
+    </>
+  );
+}
+
+/**
+ * The large card while it is read: what is known without it (the link as its title, a web link's
+ * site, the footer on the link as written, as `ResourceUnknown` has it) and "Loading details...";
+ * skeletons for the rest (the footer's too for a link the app writes only once it has a card, such
+ * as `btc:`). The card or the link's preview that takes its place brings a new footer
+ * (an open menu or a half-typed tag start over); the thread and the page's composers stay.
+ */
+function ResourceLoading({ uri, replies, dialogs }: LinkActionsProps) {
+  return (
+    // A labelled section, so the name is announced (a plain `div` cannot carry one).
+    <Container as="section" data-testid="resource-loading" aria-busy="true" aria-label="Loading external resource">
+      <ResourceCardSkeleton withActions size="large" link={uri} actions={getLinkActions({ uri, replies, dialogs })} />
+    </Container>
+  );
+}
+
+/**
+ * The card, large, closed by a post's footer; the page puts the thread of the posts replying to the
+ * acted-on link (`target.uri`) under it. The other links' tags are read once the group is read (so
+ * the chips do not reorder when it arrives), for the tag bar's one list.
+ */
+function ResourceKnown({
+  card,
+  uri,
+  target,
+  replies,
+  dialogs,
+}: {
+  card: TPinakesResourceDetail;
+  uri: string;
+  target: ReturnType<typeof getResourceTarget>;
+  replies: UseResourceRepliesResult;
+  dialogs: PageDialogs;
+}) {
+  const actionUri = target.uri;
+  // What "Post about this" and the ⋯ menu's link give, as a post's card does: a link people wrote
+  // (the page's own when it is one), else the link acted on.
+  const writtenUri = card.refs.includes(uri) ? uri : (card.refs[0] ?? actionUri);
+  const { data: group, isLoading: isGroupLoading } = usePinakesGroup(card.group?.id);
+  // The link's own spellings (the card's page among them) are its tags, never another link's.
+  const ownUris = new Set([...getOwnLinkUris(card, uri, actionUri), ...target.spellings]);
+  const otherLinks = card.group && isGroupLoading ? [] : getOtherLinks(card, group?.members, ownUris);
+  const otherLinkTags = useOtherLinkTags(otherLinks);
+  const otherTags = mergeOtherLinkTags(otherLinkTags.reads);
+  const actions = (
+    <ResourceActions
+      uri={actionUri}
+      spellings={target.spellings}
+      spellingsByUri
+      postUri={getPostUri(card, writtenUri)}
+      collectionsCount={card.collections}
+      tagsLabel={getResourceTagsLabel(card)}
+      linkUrl={getResourceLinks(card, writtenUri).linkUrl}
+      title={card.name || null}
+      otherTagList={otherTags}
+      size="large"
+      replyCount={replies.replyCount}
+      onReplySubmitted={replies.addReply}
+      {...dialogs}
+    />
+  );
+  return (
+    <Container overrideDefaults data-testid="resource-details" className="min-w-0">
+      <ResourceCard card={card} size="large" actions={actions} />
+    </Container>
+  );
+}
+
+/**
+ * A link Pinakes has no card for (it would not read it, has not yet, or is not configured): the
+ * link's own preview, as a post shows such a link (`ResourceLinkCard`), large, closed by the same
+ * footer as a card, on the link as written: tags and replies are Nexus', by link, and need no card.
+ * A URI the app does not write (`javascript:`, junk, a link with credentials) gets no footer. The
+ * page puts the posts replying to it under it.
+ */
+function ResourceUnknown({ uri, replies, dialogs }: LinkActionsProps) {
+  const actions = getLinkActions({ uri, replies, dialogs });
+  return (
+    <Container overrideDefaults data-testid="resource-unknown" className="min-w-0">
+      <ResourceLinkCard url={uri} size="large" actions={actions} />
+    </Container>
+  );
+}
+
+/**
+ * A pubky.app file (`getPubkyAppTarget`), large, as the file itself (`ResourceFileCard`), closed by
+ * a resource's footer on its URI: Nexus keeps the file's tags as a resource's. A Pubky object takes
+ * no reply (the footer's Reply is off) and has no web link to post about or copy. While its details
+ * are read, the card's skeleton holds the place with the footer; a file Nexus does not know shows
+ * "File" as its title, with its owner and the footer.
+ */
+function ResourceFile({
+  uri,
+  fileUri,
+  ownerId,
+  replies,
+  dialogs,
+}: LinkActionsProps & { fileUri: string; ownerId: string }) {
+  const { file, isLoading } = usePubkyAppFile(fileUri);
+  const actions = (
+    <ResourceActions
+      uri={uri}
+      postUri={null}
+      tagsLabel={FILE_TAGS_LABEL}
+      linkUrl={null}
+      title={file?.name || null}
+      size="large"
+      replyCount={replies.replyCount}
+      onReplySubmitted={replies.addReply}
+      {...dialogs}
+    />
+  );
+  if (isLoading) {
+    return (
+      <Container as="section" data-testid="resource-loading" aria-busy="true" aria-label="Loading file">
+        <ResourceCardSkeleton withActions size="large" actions={actions} />
+      </Container>
+    );
+  }
+  return (
+    <Container overrideDefaults data-testid="resource-file" className="min-w-0">
+      <ResourceFileCard uri={uri} ownerId={ownerId} file={file} size="large" actions={actions} />
+    </Container>
+  );
+}
+
+/** Open the page's composers (`ResourceActions` `onReply`, `onPost`). */
+interface PageDialogs {
+  onReply: (uri: string) => void;
+  onPost: (uri: string) => void;
+}
+
+interface LinkActionsProps {
+  uri: string;
+  replies: UseResourceRepliesResult;
+  dialogs: PageDialogs;
+}
+
+/**
+ * The footer on the link as written, with no card (folded as with one, `getResourceTarget`, its own
+ * spelling read along); none for a URI the app does not write.
+ */
+function getLinkActions({ uri, replies, dialogs }: LinkActionsProps) {
+  const target = getResourceTarget(null, uri);
+  if (!isWritableResourceUri(target.uri)) return undefined;
+  // A link that is not web (`isbn:`, `geo:`) has no web address to post about or copy.
+  const linkUrl = getHttpUrl(uri);
+  return (
+    <ResourceActions
+      uri={target.uri}
+      spellings={target.spellings}
+      postUri={linkUrl}
+      tagsLabel={getResourceTagsLabel(null)}
+      linkUrl={linkUrl}
+      size="large"
+      replyCount={replies.replyCount}
+      onReplySubmitted={replies.addReply}
+      {...dialogs}
+    />
+  );
+}
+
+/**
+ * The web link "Post about this" puts in the composer, which shows a card only for `http(s)`: the
+ * acted-on link, else the first web link of the card, its refs and its Also on entries; `null` for
+ * a resource known only by other schemes (`isbn:`, `doi:`, ...).
+ */
+function getPostUri(card: TPinakesResourceDetail, actionUri: string): string | null {
+  const candidates = [actionUri, card.uri, ...card.refs, ...card.also_on.map((entry) => entry.uri)];
+  for (const candidate of candidates) {
+    const href = getHttpUrl(candidate);
+    if (href) return href;
+  }
+  return null;
+}
+
+function ResourceEmptyState(props: Omit<React.ComponentProps<typeof IllustratedEmptyState>, 'imageSrc' | 'imageAlt'>) {
+  return <IllustratedEmptyState imageSrc={EMPTY_STATE_IMAGE} imageAlt="" {...props} />;
+}
+
+/**
+ * The page's heading, in every state, where a post's page says "Post by <name>" (`PostPageHeader`),
+ * in its size and weight: "External resource", or "File" on a pubky.app file's. The card's title
+ * is the next heading.
+ */
+function PageHeading({ label }: { label: string }) {
+  return (
+    <PageHeader data-testid="resource-page-header" className="pt-0 pb-3">
+      <Typography as="h1" overrideDefaults className="truncate text-2xl leading-8 font-light text-muted-foreground">
+        {label}
+      </Typography>
+    </PageHeader>
+  );
+}
+
+/** The link as written: a link out when it is `http(s)`, else text (`isbn:`, `geo:`, ...). */
+function PlainLink({ uri }: { uri: string }) {
+  const href = getHttpUrl(uri);
+  if (!href) {
+    return (
+      <Typography data-testid="resource-plain-link" className="text-center wrap-anywhere text-muted-foreground">
+        {uri}
+      </Typography>
+    );
+  }
+  return (
+    <Link href={href} data-testid="resource-plain-link" className="text-center wrap-anywhere">
+      {uri}
+    </Link>
+  );
+}

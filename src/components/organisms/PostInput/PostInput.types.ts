@@ -84,16 +84,32 @@ interface PostInputBaseProps {
 
 export type PostInputProps =
   | (PostInputBaseProps & {
-      /** Variant: reply */
+      /** Variant: reply to a post */
       variant: typeof POST_INPUT_VARIANT.REPLY;
       /** Parent post ID (required for replies) */
       postId: string;
+      parentUri?: never;
       originalPostId?: never;
       editPostId?: never;
       editContent?: never;
       editIsArticle?: never;
       editAttachments?: never;
       editLock?: never;
+      editEmbedUrl?: never;
+    })
+  | (PostInputBaseProps & {
+      /** Variant: reply to an external resource */
+      variant: typeof POST_INPUT_VARIANT.REPLY;
+      /** The external resource's URI, written as the reply's `parent` */
+      parentUri: string;
+      postId?: never;
+      originalPostId?: never;
+      editPostId?: never;
+      editContent?: never;
+      editIsArticle?: never;
+      editAttachments?: never;
+      editLock?: never;
+      editEmbedUrl?: never;
     })
   | (PostInputBaseProps & {
       /** Variant: repost */
@@ -101,27 +117,32 @@ export type PostInputProps =
       /** Original post ID (required for reposts) */
       originalPostId: string;
       postId?: never;
+      parentUri?: never;
       editPostId?: never;
       editContent?: never;
       editIsArticle?: never;
       editAttachments?: never;
       editLock?: never;
+      editEmbedUrl?: never;
     })
   | (PostInputBaseProps & {
       /** Variant: new root post */
       variant: typeof POST_INPUT_VARIANT.POST;
       postId?: never;
+      parentUri?: never;
       originalPostId?: never;
       editPostId?: never;
       editContent?: never;
       editIsArticle?: never;
       editAttachments?: never;
       editLock?: never;
+      editEmbedUrl?: never;
     })
   | (PostInputBaseProps & {
       /** Variant: edit post */
       variant: typeof POST_INPUT_VARIANT.EDIT;
       postId?: never;
+      parentUri?: never;
       originalPostId?: never;
       /** Edit post ID (required for edit) */
       editPostId: string;
@@ -146,4 +167,12 @@ export type PostInputProps =
        * `editContent`: the title seeds the lock title field, the URL names the lock file.
        */
       editLock?: EditLock;
+      /**
+       * The web link the post embeds, as stored, or null for none: the edit shows it like the new-post
+       * composer and may embed another link of the text or none; it writes the embed only once it
+       * differs from the one the edit opened with. Left out, the edit leaves the stored embed as it is
+       * (a repost's post, a reply, an article, a lock announcement, unknown relationships). Read once
+       * at mount.
+       */
+      editEmbedUrl?: string | null;
     });

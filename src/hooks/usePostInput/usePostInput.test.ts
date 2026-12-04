@@ -1,4 +1,6 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { createElement, useEffect, useState } from 'react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { fakeOwner } from 'pubky-social-specs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST_SUPPORTED_FILE_TYPES } from '@/config/attachmentMimeTypes';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
@@ -423,6 +425,240 @@ describe('usePostInput', () => {
       });
 
       expect(mockSetContent).toHaveBeenCalledWith(exactLimitText);
+    });
+
+    describe('tracking parameters', () => {
+      const LINK = 'https://open.spotify.com/track/6LgJvl0Xdtc73RJ1mmpotq';
+      const nextFrame = () =>
+        act(async () => {
+          await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+        });
+      const textareaWith = (value: string) => {
+        const textarea = document.createElement('textarea');
+        textarea.value = value;
+        document.body.appendChild(textarea);
+        return textarea;
+      };
+      afterEach(() => {
+        document.body.innerHTML = '';
+      });
+
+      it('drops them from a pasted link after the paste, the caret after the link', async () => {
+        const pasted = `Listen ${LINK}?si=4f1e2d3c&utm_source=copy now`;
+        const caret = pasted.length - ' now'.length;
+        mockContent = 'Listen  now';
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+        const textarea = textareaWith(pasted);
+        result.current.textareaRef.current = textarea;
+
+        act(() => {
+          result.current.handleChange(
+            asOpaque<React.ChangeEvent<HTMLTextAreaElement>>({ target: { value: pasted, selectionStart: caret } }),
+          );
+        });
+        expect(mockSetContent).toHaveBeenLastCalledWith(pasted);
+
+        await nextFrame();
+        expect(textarea.value).toBe(`Listen ${LINK} now`);
+        expect(textarea.selectionStart).toBe(`Listen ${LINK}`.length);
+        expect(mockSetContent).toHaveBeenLastCalledWith(`Listen ${LINK} now`);
+      });
+
+      it('keeps the word a link is pasted in front of', async () => {
+        const pasted = `see ${LINK}?si=XYZhere now`;
+        const caret = `see ${LINK}?si=XYZ`.length;
+        mockContent = 'see here now';
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+        const textarea = textareaWith(pasted);
+        result.current.textareaRef.current = textarea;
+
+        act(() => {
+          result.current.handleChange(
+            asOpaque<React.ChangeEvent<HTMLTextAreaElement>>({ target: { value: pasted, selectionStart: caret } }),
+          );
+        });
+        await nextFrame();
+
+        expect(textarea.value).toBe(pasted);
+        expect(mockSetContent).toHaveBeenLastCalledWith(pasted);
+      });
+
+      it('puts the caret after a cleaned link pasted inside closing punctuation', async () => {
+        const pasted = 'see (https://a.com/?utm_source=x.)';
+        const caret = 'see (https://a.com/?utm_source=x'.length;
+        mockContent = 'see (.)';
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+        const textarea = textareaWith(pasted);
+        result.current.textareaRef.current = textarea;
+
+        act(() => {
+          result.current.handleChange(
+            asOpaque<React.ChangeEvent<HTMLTextAreaElement>>({ target: { value: pasted, selectionStart: caret } }),
+          );
+        });
+        await nextFrame();
+
+        expect(textarea.value).toBe('see (https://a.com/.)');
+        expect(textarea.selectionStart).toBe('see (https://a.com/'.length);
+      });
+
+      it('replaces the link through execCommand so one undo brings it back', async () => {
+        const pasted = `${LINK}?si=4f1e2d3c`;
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+        const textarea = textareaWith(pasted);
+        const setSelectionRange = vi.spyOn(textarea, 'setSelectionRange');
+        result.current.textareaRef.current = textarea;
+        const doc = document as typeof document & {
+          execCommand?: (cmd: string, ui?: boolean, value?: string) => boolean;
+        };
+        const original = doc.execCommand;
+        const execCommand = vi.fn().mockReturnValue(true);
+        doc.execCommand = execCommand;
+
+        try {
+          act(() => {
+            result.current.handleChange(
+              asOpaque<React.ChangeEvent<HTMLTextAreaElement>>({
+                target: { value: pasted, selectionStart: pasted.length },
+              }),
+            );
+          });
+          await nextFrame();
+
+          expect(setSelectionRange).toHaveBeenCalledWith(0, pasted.length);
+          expect(execCommand).toHaveBeenCalledWith('insertText', false, LINK);
+        } finally {
+          if (original === undefined) {
+            Reflect.deleteProperty(doc, 'execCommand');
+          } else {
+            doc.execCommand = original;
+          }
+        }
+      });
+
+      it('keeps a link being typed until a space ends it', async () => {
+        const typed = 'https://example.com/a?utm_source=x';
+        mockContent = typed.slice(0, -1);
+        const { result, rerender } = renderHook(() => usePostInput({ variant: 'post' }));
+
+        act(() => {
+          result.current.handleChange(asOpaque<React.ChangeEvent<HTMLTextAreaElement>>({ target: { value: typed } }));
+        });
+        await nextFrame();
+        expect(mockSetContent).toHaveBeenLastCalledWith(typed);
+
+        mockContent = typed;
+        rerender();
+        act(() => {
+          result.current.handleChange(
+            asOpaque<React.ChangeEvent<HTMLTextAreaElement>>({ target: { value: `${typed} ` } }),
+          );
+        });
+        await nextFrame();
+        expect(mockSetContent).toHaveBeenLastCalledWith('https://example.com/a ');
+      });
+
+      it('leaves the text alone when it changed again before the frame', async () => {
+        const pasted = `${LINK}?si=4f1e2d3c`;
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+        const textarea = textareaWith(`${pasted}x`);
+        result.current.textareaRef.current = textarea;
+
+        act(() => {
+          result.current.handleChange(
+            asOpaque<React.ChangeEvent<HTMLTextAreaElement>>({
+              target: { value: pasted, selectionStart: pasted.length },
+            }),
+          );
+        });
+        await nextFrame();
+
+        expect(textarea.value).toBe(`${pasted}x`);
+        expect(mockSetContent).toHaveBeenLastCalledWith(pasted);
+      });
+
+      // A textarea on the hook holding `previous`. `input` sends it a real input event of that type
+      // that changes its text into `value`, the way the browser reports a paste, a typed character, an
+      // undo or a redo (the caret after the text), and gives the text a frame later; `setContent` is
+      // the composer's content changing (`usePost` is mocked, so the test moves it).
+      const renderComposer = (previous: string) => {
+        mockContent = previous;
+        const Composer = () => {
+          const { textareaRef, handleChange } = usePostInput({ variant: 'post' });
+          return createElement('textarea', { ref: textareaRef, defaultValue: previous, onChange: handleChange });
+        };
+        const { rerender } = render(createElement(Composer));
+        const textarea = screen.getByRole<HTMLTextAreaElement>('textbox');
+        const setContent = (content: string) => {
+          mockContent = content;
+          textarea.value = content;
+          rerender(createElement(Composer));
+        };
+        const input = async (inputType: string, value: string) => {
+          fireEvent.input(textarea, { target: { value }, inputType });
+          await nextFrame();
+          setContent(textarea.value);
+          return textarea.value;
+        };
+        return { input, setContent };
+      };
+      const textAfterInput = (inputType: string, previous: string, value: string) =>
+        renderComposer(previous).input(inputType, value);
+
+      it('drops them from the link a paste input event brought', async () => {
+        const pasted = `Listen ${LINK}?si=4f1e2d3c`;
+
+        expect(await textAfterInput('insertFromPaste', 'Listen ', pasted)).toBe(`Listen ${LINK}`);
+      });
+
+      it.each([
+        ['historyUndo', `Listen ${LINK}`],
+        ['historyRedo', 'Listen '],
+      ])('leaves the link a %s input event brought back as it was', async (inputType, previous) => {
+        const restored = `Listen ${LINK}?si=4f1e2d3c`;
+
+        expect(await textAfterInput(inputType, previous, restored)).toBe(restored);
+        expect(mockSetContent).toHaveBeenLastCalledWith(restored);
+      });
+
+      describe.each([
+        ['historyUndo', `Listen ${LINK}`],
+        ['historyRedo', 'Listen '],
+      ])('after a %s input event brought a link back', (inputType, previous) => {
+        const restored = `Listen ${LINK}?si=4f1e2d3c`;
+        const OTHER = 'https://example.com/a';
+
+        it('keeps it when a space is typed after it', async () => {
+          const { input } = renderComposer(previous);
+          await input(inputType, restored);
+
+          expect(await input('insertText', `${restored} `)).toBe(`${restored} `);
+          expect(await input('insertText', `${restored} n`)).toBe(`${restored} n`);
+        });
+
+        it('still drops them from another link pasted afterwards', async () => {
+          const { input } = renderComposer(previous);
+          await input(inputType, restored);
+
+          expect(await input('insertFromPaste', `${restored} ${OTHER}?utm_source=x`)).toBe(`${restored} ${OTHER}`);
+        });
+
+        it('drops them from the link once it was removed and is pasted again', async () => {
+          const { input } = renderComposer(previous);
+          await input(inputType, restored);
+          await input('deleteContentBackward', 'Listen ');
+
+          expect(await input('insertFromPaste', restored)).toBe(`Listen ${LINK}`);
+        });
+
+        it('drops them from the link pasted after the composer was emptied', async () => {
+          const { input, setContent } = renderComposer(previous);
+          await input(inputType, restored);
+          setContent('');
+
+          expect(await input('insertFromPaste', restored)).toBe(`Listen ${LINK}`);
+        });
+      });
     });
   });
 
@@ -1680,6 +1916,58 @@ describe('usePostInput', () => {
       expect(mockOnSuccess).toHaveBeenCalledWith('created-reply-id');
     });
 
+    it('replies to an external resource with its URI and does NOT prependPosts it (a reply joins no feed)', async () => {
+      mockContent = 'About this book';
+      mockReply.mockImplementation(async ({ onSuccess }) => {
+        onSuccess('created-resource-reply-id');
+      });
+
+      const mockOnSuccess = vi.fn();
+      const { result } = renderHook(() =>
+        usePostInput({
+          variant: 'reply',
+          parentUri: 'isbn:9780131103627',
+          onSuccess: mockOnSuccess,
+        }),
+      );
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      expect(mockReply).toHaveBeenCalledWith({ parentUri: 'isbn:9780131103627', onSuccess: expect.any(Function) });
+      expect(mockReply.mock.calls.at(-1)?.[0]).not.toHaveProperty('postId');
+      // Listed only in the author's replies (as on Nexus), never on top of the home timeline.
+      expect(mockPrependPosts).not.toHaveBeenCalled();
+      expect(mockOnSuccess).toHaveBeenCalledWith('created-resource-reply-id');
+    });
+
+    it.each([
+      TIMELINE_FEED_VARIANT.CUSTOM,
+      TIMELINE_FEED_VARIANT.HOT,
+      TIMELINE_FEED_VARIANT.PROFILE,
+      TIMELINE_FEED_VARIANT.COLLECTION,
+      TIMELINE_FEED_VARIANT.BOOKMARKS,
+    ])('does NOT prependPosts a reply to an external resource on a %s feed', async (feedVariant) => {
+      vi.mocked(useTimelineFeedContext).mockReturnValueOnce({ ...mockTimelineFeedContext, variant: feedVariant });
+      mockContent = 'About this book';
+      mockReply.mockImplementation(async ({ onSuccess }) => {
+        onSuccess('created-resource-reply-id');
+      });
+
+      const mockOnSuccess = vi.fn();
+      const { result } = renderHook(() =>
+        usePostInput({ variant: 'reply', parentUri: 'isbn:9780131103627', onSuccess: mockOnSuccess }),
+      );
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      expect(mockPrependPosts).not.toHaveBeenCalled();
+      expect(mockOnSuccess).toHaveBeenCalledWith('created-resource-reply-id');
+    });
+
     it('calls onSuccess but does NOT prependPosts for edit variant', async () => {
       mockContent = 'Updated post content';
       mockEdit.mockImplementation(async ({ onSuccess }) => {
@@ -2491,6 +2779,526 @@ describe('usePostInput', () => {
 
       expect(result.current.existingAttachments).toBe(mockExistingAttachments);
       expect(result.current.setExistingAttachments).toBe(mockSetExistingAttachments);
+    });
+  });
+
+  describe('link embed', () => {
+    const LINK = 'https://en.wikipedia.org/wiki/Bitcoin';
+
+    it('embeds the first link of a new post', () => {
+      mockContent = `Read ${LINK} and https://luma.com/376whqyw`;
+
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      expect(result.current.embedUrl).toBe(LINK);
+      expect(result.current.isEmbedRemoved).toBe(false);
+    });
+
+    it('embeds the link "Post about this" opens the composer with, its only text', () => {
+      mockContent = 'https://www.openstreetmap.org/node/240109189';
+
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      expect(result.current.embedUrl).toBe('https://www.openstreetmap.org/node/240109189');
+    });
+
+    it('embeds nothing without a link', () => {
+      mockContent = 'No link here';
+
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      expect(result.current.embedUrl).toBeNull();
+      expect(result.current.isEmbedRemoved).toBe(false);
+    });
+
+    it.each([
+      ['reply', { variant: 'reply' as const, postId: 'parent-post-id' }],
+      ['repost', { variant: 'repost' as const, originalPostId: 'original-post-id' }],
+      ['edit that leaves the embed as stored', { variant: 'edit' as const, editPostId: 'post-to-edit-id' }],
+    ])('embeds nothing in a %s', (_name, options) => {
+      mockContent = `Read ${LINK}`;
+
+      const { result } = renderHook(() => usePostInput(options));
+
+      expect(result.current.embedUrl).toBeNull();
+    });
+
+    describe('with a link to a post on the host the app runs on', () => {
+      const APP_AUTHOR = fakeOwner(5);
+      const APP_POST = `${window.location.origin}/post/${APP_AUTHOR}/00357R34CQ8Q0`;
+
+      it('embeds it in a new post, as the text writes it (published as a quote of the post)', async () => {
+        mockContent = `Look ${APP_POST}`;
+
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+        expect(result.current.embedUrl).toBe(APP_POST);
+        await act(async () => {
+          await result.current.handleSubmit();
+        });
+        expect(mockPost).toHaveBeenCalledWith({ embedUrl: APP_POST, onSuccess: expect.any(Function) });
+      });
+
+      it('offers it in the switch with the other links', () => {
+        mockContent = `Read ${LINK} and ${APP_POST}`;
+
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+        expect(result.current.embedChoices).toEqual([LINK, APP_POST]);
+      });
+
+      it('embeds nothing for it in an edit: which post a post quotes is fixed', () => {
+        mockContent = `Look ${APP_POST}`;
+
+        const { result } = renderHook(() =>
+          usePostInput({
+            variant: 'edit',
+            editPostId: 'post-to-edit-id',
+            editContent: mockContent,
+            editEmbedUrl: null,
+          }),
+        );
+
+        expect(result.current.embedUrl).toBeNull();
+        expect(result.current.isEmbedRemoved).toBe(false);
+      });
+
+      it('embeds nothing for a profile link on this host', () => {
+        mockContent = `Meet ${window.location.origin}/profile/${APP_AUTHOR}`;
+
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+        expect(result.current.embedUrl).toBeNull();
+      });
+    });
+
+    it('embeds nothing in an article', () => {
+      mockContent = `Read ${LINK}`;
+      mockIsArticle = true;
+
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      expect(result.current.embedUrl).toBeNull();
+    });
+
+    it('publishes the embed with the post', async () => {
+      mockContent = `Read ${LINK}`;
+
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      expect(mockPost).toHaveBeenCalledWith({ embedUrl: LINK, onSuccess: expect.any(Function) });
+    });
+
+    it('publishes no embed once it is removed, and keeps the link in the text', async () => {
+      mockContent = `Read ${LINK}`;
+
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      act(() => {
+        result.current.removeEmbed();
+      });
+
+      expect(result.current.embedUrl).toBeNull();
+      expect(result.current.isEmbedRemoved).toBe(true);
+      expect(mockSetContent).not.toHaveBeenCalled();
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      expect(mockPost).toHaveBeenCalledWith({ onSuccess: expect.any(Function) });
+      expect(mockPost.mock.calls[0][0].embedUrl).toBeUndefined();
+    });
+
+    it('embeds the removed link again once restored', () => {
+      mockContent = `Read ${LINK}`;
+
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      act(() => {
+        result.current.removeEmbed();
+      });
+      act(() => {
+        result.current.restoreEmbed();
+      });
+
+      expect(result.current.embedUrl).toBe(LINK);
+      expect(result.current.isEmbedRemoved).toBe(false);
+    });
+
+    it('embeds a different first link again after a removal', () => {
+      mockContent = `Read ${LINK}`;
+
+      const { result, rerender } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      act(() => {
+        result.current.removeEmbed();
+      });
+      mockContent = 'Read https://luma.com/376whqyw';
+      rerender();
+
+      expect(result.current.embedUrl).toBe('https://luma.com/376whqyw');
+      expect(result.current.isEmbedRemoved).toBe(false);
+    });
+
+    describe('with several links', () => {
+      const LUMA = 'https://luma.com/376whqyw';
+      const OSM = 'https://www.openstreetmap.org/node/240109189';
+
+      it('starts at the first link when the text writes it with trailing punctuation', () => {
+        mockContent = `(what about https://a.example/x?) or ${LUMA}`;
+
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+        expect(result.current.embedChoices).toHaveLength(2);
+        expect(result.current.embedChoices[0]).toBe(result.current.embedUrl);
+        expect(result.current.embedChoices[1]).toBe(LUMA);
+      });
+
+      it('offers no choice for a single link', () => {
+        mockContent = `Read ${LINK}`;
+
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+        expect(result.current.embedChoices).toEqual([]);
+      });
+
+      it('starts at the first link and lists every link that can be embedded', () => {
+        mockContent = `Read ${LINK}, example.org/plain, ${LUMA} and ${OSM}`;
+
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+        expect(result.current.embedUrl).toBe(LINK);
+        expect(result.current.embedChoices).toEqual([LINK, LUMA, OSM]);
+      });
+
+      it('embeds the link picked from the list, and ignores one the text does not hold', () => {
+        mockContent = `Read ${LINK}, ${LUMA} and ${OSM}`;
+
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+        act(() => result.current.pickEmbed(OSM));
+        expect(result.current.embedUrl).toBe(OSM);
+        expect(result.current.embedChoices).toEqual([LINK, LUMA, OSM]);
+
+        act(() => result.current.pickEmbed('https://elsewhere.example/'));
+        expect(result.current.embedUrl).toBe(OSM);
+      });
+
+      it('publishes the picked link as the embed', async () => {
+        mockContent = `Read ${LINK} and ${LUMA}`;
+
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+        act(() => result.current.pickEmbed(LUMA));
+        await act(async () => {
+          await result.current.handleSubmit();
+        });
+
+        expect(mockPost).toHaveBeenCalledWith({ embedUrl: LUMA, onSuccess: expect.any(Function) });
+      });
+
+      it('keeps the pick while the text holds it, and falls back to the first link once it is gone', () => {
+        mockContent = `Read ${LINK} and ${LUMA}`;
+
+        const { result, rerender } = renderHook(() => usePostInput({ variant: 'post' }));
+
+        act(() => result.current.pickEmbed(LUMA));
+        mockContent = `Now read ${LINK}, ${OSM} and ${LUMA}`;
+        rerender();
+        expect(result.current.embedUrl).toBe(LUMA);
+        expect(result.current.embedChoices).toEqual([LINK, OSM, LUMA]);
+
+        mockContent = `Now read ${LINK} and ${OSM}`;
+        rerender();
+        expect(result.current.embedUrl).toBe(LINK);
+
+        // A link typed again later is not picked again: the pick went with it
+        mockContent = `Now read ${LINK}, ${OSM} and ${LUMA}`;
+        rerender();
+        expect(result.current.embedUrl).toBe(LINK);
+      });
+
+      it('counts two spellings of one link once', () => {
+        mockContent = `Read ${LUMA}#one and ${LUMA}#two`;
+
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+        expect(result.current.embedUrl).toBe(`${LUMA}#one`);
+        expect(result.current.embedChoices).toEqual([]);
+      });
+
+      it('removes and restores the picked link', () => {
+        mockContent = `Read ${LINK} and ${LUMA}`;
+
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+        act(() => result.current.pickEmbed(LUMA));
+        act(() => result.current.removeEmbed());
+        expect(result.current.embedUrl).toBeNull();
+        expect(result.current.embedChoices).toEqual([]);
+        expect(result.current.isEmbedRemoved).toBe(true);
+
+        act(() => result.current.restoreEmbed());
+        expect(result.current.embedUrl).toBe(LUMA);
+      });
+
+      it('offers no other link when the first one cannot be embedded', () => {
+        mockContent = `Read example.org/plain then ${LINK} and ${LUMA}`;
+
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+        expect(result.current.embedUrl).toBeNull();
+        expect(result.current.embedChoices).toEqual([]);
+      });
+    });
+
+    describe('with a URI of another scheme (isbn:, geo:, …)', () => {
+      const ISBN = 'isbn:9780141036144';
+      const GEO = 'geo:47.3769,8.5417';
+
+      it('embeds a URI written first, lists it among the links in text order, and publishes the pick', async () => {
+        mockContent = `Reading ${ISBN}, then ${LINK} at ${GEO}.`;
+
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+        expect(result.current.embedUrl).toBe(ISBN);
+        expect(result.current.embedChoices).toEqual([ISBN, LINK, GEO]);
+
+        act(() => result.current.pickEmbed(GEO));
+        expect(result.current.embedUrl).toBe(GEO);
+        await act(async () => {
+          await result.current.handleSubmit();
+        });
+        expect(mockPost).toHaveBeenCalledWith({ embedUrl: GEO, onSuccess: expect.any(Function) });
+      });
+
+      it('removes and restores a URI embed like a link', () => {
+        mockContent = `Reading ${ISBN}`;
+
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+        act(() => result.current.removeEmbed());
+        expect(result.current.embedUrl).toBeNull();
+        expect(result.current.isEmbedRemoved).toBe(true);
+        act(() => result.current.restoreEmbed());
+        expect(result.current.embedUrl).toBe(ISBN);
+      });
+
+      it('offers no unsafe scheme, mailto: or prose', () => {
+        mockContent = 'javascript:alert(1) mailto:a@b.com at 10:30, Note:this';
+
+        const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+        expect(result.current.embedUrl).toBeNull();
+      });
+
+      it('opens an edit on the stored URI and saves a switch to and from it', async () => {
+        const text = `Read ${LINK} and ${ISBN}`;
+        mockContent = text;
+        const { result } = renderHook(() =>
+          usePostInput({ variant: 'edit', editPostId: 'post-to-edit-id', editContent: text, editEmbedUrl: ISBN }),
+        );
+
+        expect(result.current.embedUrl).toBe(ISBN);
+        expect(result.current.embedChoices).toEqual([LINK, ISBN]);
+        act(() => result.current.pickEmbed(LINK));
+        await act(async () => {
+          await result.current.handleSubmit();
+        });
+        expect(mockEdit).toHaveBeenCalledWith(
+          expect.objectContaining({ editPostId: 'post-to-edit-id', embedUrl: LINK }),
+        );
+      });
+
+      it('saves a switch from a web link to a URI in an edit', async () => {
+        const text = `Read ${LINK} and ${GEO}`;
+        mockContent = text;
+        const { result } = renderHook(() =>
+          usePostInput({ variant: 'edit', editPostId: 'post-to-edit-id', editContent: text, editEmbedUrl: LINK }),
+        );
+
+        act(() => result.current.pickEmbed(GEO));
+        await act(async () => {
+          await result.current.handleSubmit();
+        });
+        expect(mockEdit).toHaveBeenCalledWith(
+          expect.objectContaining({ editPostId: 'post-to-edit-id', embedUrl: GEO }),
+        );
+      });
+    });
+
+    describe('in an edit', () => {
+      const LUMA = 'https://luma.com/376whqyw';
+      const TEXT = `Read ${LINK} and ${LUMA}`;
+      const renderEdit = (options: { editEmbedUrl?: string | null } = {}) =>
+        renderHook(() =>
+          usePostInput({ variant: 'edit', editPostId: 'post-to-edit-id', editContent: TEXT, ...options }),
+        );
+
+      beforeEach(() => {
+        mockContent = TEXT;
+      });
+
+      it('starts from the stored embed, not the first link', () => {
+        const { result } = renderEdit({ editEmbedUrl: LUMA });
+
+        expect(result.current.embedUrl).toBe(LUMA);
+        expect(result.current.embedChoices).toEqual([LINK, LUMA]);
+        expect(result.current.isEmbedRemoved).toBe(false);
+      });
+
+      it('matches the stored embed Nexus serves normalized to the link as the text writes it', () => {
+        mockContent = `Read ${LINK} and ${LUMA}#event`;
+        const { result } = renderHook(() =>
+          usePostInput({
+            variant: 'edit',
+            editPostId: 'post-to-edit-id',
+            editContent: mockContent,
+            editEmbedUrl: LUMA,
+          }),
+        );
+
+        expect(result.current.embedUrl).toBe(`${LUMA}#event`);
+      });
+
+      it('starts with the first link not embedded when the post embeds none', () => {
+        const { result } = renderEdit({ editEmbedUrl: null });
+
+        expect(result.current.embedUrl).toBeNull();
+        expect(result.current.isEmbedRemoved).toBe(true);
+
+        act(() => result.current.restoreEmbed());
+        expect(result.current.embedUrl).toBe(LINK);
+      });
+
+      it('falls back to the first link when the stored embed is no longer in the text', () => {
+        const { result } = renderEdit({ editEmbedUrl: 'https://gone.example/page' });
+
+        expect(result.current.embedUrl).toBe(LINK);
+      });
+
+      it.each([
+        [
+          'switched to another link',
+          (r: { current: ReturnType<typeof usePostInput> }) => r.current.pickEmbed(LINK),
+          LINK,
+        ],
+        ['removed', (r: { current: ReturnType<typeof usePostInput> }) => r.current.removeEmbed(), null],
+      ])('saves the embed %s', async (_name, change, expected) => {
+        const { result } = renderEdit({ editEmbedUrl: LUMA });
+
+        act(() => change(result));
+        await act(async () => {
+          await result.current.handleSubmit();
+        });
+
+        expect(mockEdit).toHaveBeenCalledWith(
+          expect.objectContaining({ editPostId: 'post-to-edit-id', embedUrl: expected }),
+        );
+      });
+
+      it.each([
+        ['left as it is', LUMA, () => {}],
+        [
+          'switched away and back',
+          LUMA,
+          (r: { current: ReturnType<typeof usePostInput> }) => {
+            act(() => r.current.pickEmbed(LINK));
+            act(() => r.current.pickEmbed(LUMA));
+          },
+        ],
+        ['none, with the link not embedded', null, () => {}],
+        // The render offers no link while the first one cannot be embedded
+        ['behind a first link that cannot be embedded', LUMA, () => {}, `see example.com/x and ${LUMA}`],
+      ])('keeps the stored embed when it is %s', async (_name, stored, change, text = TEXT) => {
+        mockContent = text;
+        const { result } = renderHook(() =>
+          usePostInput({ variant: 'edit', editPostId: 'post-to-edit-id', editContent: text, editEmbedUrl: stored }),
+        );
+
+        change(result);
+        await act(async () => {
+          await result.current.handleSubmit();
+        });
+
+        expect(mockEdit).toHaveBeenCalledTimes(1);
+        expect(mockEdit.mock.calls[0][0].embedUrl).toBeUndefined();
+      });
+
+      it.each([
+        ['moves to the next link once the text loses the embedded one', `Read ${LINK}`, LINK],
+        ['is dropped once the text holds no link', 'no links', null],
+      ])('writes the embed that %s', async (_name, text, expected) => {
+        const { result, rerender } = renderEdit({ editEmbedUrl: LUMA });
+
+        mockContent = text;
+        rerender();
+        await act(async () => {
+          await result.current.handleSubmit();
+        });
+
+        expect(mockEdit).toHaveBeenCalledWith(expect.objectContaining({ embedUrl: expected }));
+      });
+
+      it('saves the first link it shows when the stored embed is no longer in the text', async () => {
+        const { result } = renderEdit({ editEmbedUrl: 'https://gone.example/page' });
+
+        await act(async () => {
+          await result.current.handleSubmit();
+        });
+
+        expect(mockEdit).toHaveBeenCalledWith(expect.objectContaining({ embedUrl: LINK }));
+      });
+
+      it('embeds the link again in a post that embeds none', async () => {
+        const { result } = renderEdit({ editEmbedUrl: null });
+
+        act(() => result.current.restoreEmbed());
+        await act(async () => {
+          await result.current.handleSubmit();
+        });
+
+        expect(mockEdit).toHaveBeenCalledWith(expect.objectContaining({ embedUrl: LINK }));
+      });
+
+      it('keeps the seeded pick when the text arrives from an effect in the same commit, as PostInput sets it', () => {
+        mockContent = '';
+        const { result } = renderHook(() => {
+          const [, rerender] = useState(0);
+          const input = usePostInput({
+            variant: 'edit',
+            editPostId: 'post-to-edit-id',
+            editContent: TEXT,
+            editEmbedUrl: LUMA,
+          });
+          // PostInput's mount effect runs after the hook's and sets the text (here the mocked usePost's)
+          useEffect(() => {
+            mockContent = TEXT;
+            rerender(1);
+          }, []);
+          return input;
+        });
+
+        expect(result.current.embedUrl).toBe(LUMA);
+      });
+
+      it('leaves the stored embed alone in a repost or a post whose embed is unknown', async () => {
+        const { result } = renderEdit();
+
+        expect(result.current.embedUrl).toBeNull();
+        expect(result.current.isEmbedRemoved).toBe(false);
+        await act(async () => {
+          await result.current.handleSubmit();
+        });
+
+        expect(mockEdit).toHaveBeenCalledTimes(1);
+        expect(mockEdit.mock.calls[0][0].embedUrl).toBeUndefined();
+      });
     });
   });
 

@@ -1,3 +1,4 @@
+import { getPubkyAppTarget } from '@/libs/pubkyApp/pubkyAppTarget';
 import { isPubkyIdentifier } from '@/libs/utils/utils';
 
 export const ROOT_ROUTES = '/';
@@ -94,6 +95,35 @@ export enum SETTINGS_ROUTES {
 
 export enum POST_ROUTES {
   POST = '/post',
+}
+
+/** The page for one external resource (a link Pinakes reads into a card), by its link: `/resource?uri=…`. */
+export enum RESOURCE_ROUTES {
+  RESOURCE = '/resource',
+}
+
+/**
+ * Builds the URL of an external resource's page (`/resource?uri=…`), the link encoded as a query
+ * value, so any URI (`https:`, `isbn:`, `geo:`, …) round-trips unchanged. A pubky.app post or profile
+ * is no external resource: its URI gives its own page (`getPubkyAppPageRoute`). A pubky.app file keeps
+ * the resource page, which shows it as a file with its tags.
+ */
+export function getResourceRoute(uri: string): string {
+  const ownPage = getPubkyAppPageRoute(uri);
+  if (ownPage) return ownPage;
+  const params = new URLSearchParams({ uri });
+  return `${RESOURCE_ROUTES.RESOURCE}?${params.toString()}`;
+}
+
+/**
+ * The app's own page for a pubky.app post (`/post/<author>/<id>`) or user (`/profile/<key>`), in
+ * either spelling (`getPubkyAppTarget`); `null` for any other URI, a pubky.app file included.
+ */
+export function getPubkyAppPageRoute(uri: string): string | null {
+  const target = getPubkyAppTarget(uri);
+  if (target?.kind === 'post') return `${POST_ROUTES.POST}/${target.authorId}/${target.postId}`;
+  if (target?.kind === 'user') return `${APP_ROUTES.PROFILE}/${target.userId}`;
+  return null;
 }
 
 export enum COPYRIGHT_ROUTES {
@@ -214,6 +244,7 @@ export const HOME_ROUTES = {
  * - /post/[userId]/[postId] - viewing a single post
  * - /profile/[pubky] - viewing another user's profile
  * - /collections/[userId]/[postId] - viewing a single collection
+ * - /resource?uri=… - viewing an external resource (the link is in the query, the path is fixed)
  */
 export function isDynamicPublicRoute(pathname: string): boolean {
   const segments = pathname.split('/').filter(Boolean);
@@ -222,6 +253,7 @@ export function isDynamicPublicRoute(pathname: string): boolean {
     case segments[0] === 'shop':
     case segments[0] === 'invite' && segments.length === 2:
     case segments[0] === 'post' && segments.length === 3:
+    case pathname === RESOURCE_ROUTES.RESOURCE:
     case segments[0] === 'profile' && segments.length === 2 && isPubkyIdentifier(segments[1]):
     case matchSingleCollectionRoute(pathname) !== null:
       return true;

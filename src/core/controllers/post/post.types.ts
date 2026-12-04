@@ -12,8 +12,20 @@ export interface TCreatePostParams {
   attachments?: File[];
   /** An article's cover, written in the envelope (`cover_image`); ignored for any other post. */
   coverImage?: File;
+  /** The Pubky post this post replies to. Never with `parentUri`. */
   parentPostId?: string;
+  /**
+   * An external resource this post replies to (social v1 `parent`, any URI the spec allows; the app
+   * writes a web link or a known identifier scheme, as written). Never with `parentPostId`.
+   */
+  parentUri?: string;
   originalPostId?: string;
+  /**
+   * The external resource the post embeds (social v1 `embed`, an `http(s)` link or another scheme's
+   * URI such as `isbn:…`, stored as written). A post has one embed, so it never comes with
+   * `originalPostId`.
+   */
+  embedUrl?: string;
   /**
    * `pubky://` URL of a Locks lock file. Set only when this post is the public announcement of locked
    * content; the locked content itself never goes through this controller.
@@ -42,6 +54,15 @@ export interface TCreateCollectionParams {
 export interface TUpdateCollectionItemParams {
   collectionId: string;
   postId: string;
+  shouldAdd: boolean;
+}
+
+export interface TUpdateCollectionResourceParams {
+  collectionId: string;
+  /** The external resource's link (`getResourceTarget`): the item's `uri` when a collection can hold it. */
+  uri: string;
+  /** Other spellings of the link (`getResourceTarget`): a removal takes them out too. */
+  spellings?: readonly string[];
   shouldAdd: boolean;
 }
 
@@ -124,6 +145,11 @@ export interface TEditPostParams {
    * `undefined` to keep the stored one. The cover it replaces or clears stays on the homeserver.
    */
   coverImage?: string | null;
+  /**
+   * The external resource the next version embeds, `null` for none, `undefined` to keep the stored `embed`. A
+   * repost's embedded post is never replaced.
+   */
+  embedUrl?: string | null;
 }
 
 export interface TFileAttachmentsParams {
