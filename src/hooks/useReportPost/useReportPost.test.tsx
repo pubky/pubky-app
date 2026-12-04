@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpMethod, JSON_HEADERS } from '@/libs/http/http.types';
 import { toast } from '@/molecules/Toaster/toast';
 import { REPORT_ISSUE_TYPES, REPORT_REASON_MAX_LENGTH } from '@/pipes/report/report.constants';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
+import spanish from '../../../messages/es.json';
 import { useReportPost } from './useReportPost';
 import { REPORT_API_ENDPOINT, REPORT_POST_STEPS } from './useReportPost.constants';
 
@@ -258,9 +260,11 @@ describe('useReportPost', () => {
       });
     });
 
-    it('should show toast when submission fails', async () => {
+    it('shows the translated rate limit when the report service rejects a submission', async () => {
+      switchTestTranslationsToSpanish();
       (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
         ok: false,
+        status: 429,
         json: async () => ({ error: 'Server error' }),
       } as Response);
 
@@ -289,7 +293,7 @@ describe('useReportPost', () => {
       expect(vi.mocked(toast)).toHaveBeenCalledWith(
         expect.objectContaining({
           variant: 'error',
-          description: 'Server error',
+          description: spanish.ActionErrors.rateLimited,
         }),
       );
     });
@@ -444,7 +448,7 @@ describe('useReportPost', () => {
       expect(vi.mocked(toast)).toHaveBeenCalledWith(
         expect.objectContaining({
           variant: 'error',
-          description: 'Network error',
+          description: 'Could not submit report. Try again.',
         }),
       );
     });

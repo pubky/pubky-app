@@ -1,5 +1,6 @@
 import { getLocale, getTranslations } from 'next-intl/server';
-import { OG_SIZE } from '@/libs/og/ogConstants';
+import { APP_VERSION } from '@/config/app';
+import { OG_CONTENT_TYPE, OG_SIZE } from '@/libs/og/ogConstants';
 import { Metadata } from '@/molecules/Metadata/Metadata';
 
 const ogLocales: Record<string, string> = {
@@ -24,9 +25,11 @@ export async function localizedMetadata(props: LocalizedMetadataProps) {
   if (!props.preview) return metadata;
   const t = await getTranslations('SocialPreview');
   const alt = t(props.preview);
+  const image = { ...OG_SIZE, type: OG_CONTENT_TYPE, alt };
+  const version = '?v=' + encodeURIComponent(APP_VERSION);
   return {
     ...metadata,
-    openGraph: { ...metadata.openGraph, images: [{ url: props.url + '/opengraph-image', ...OG_SIZE, alt }] },
-    twitter: { ...metadata.twitter, images: [{ url: props.url + '/twitter-image', ...OG_SIZE, alt }] },
+    openGraph: { ...metadata.openGraph, images: [{ url: props.url + '/opengraph-image' + version, ...image }] },
+    twitter: { ...metadata.twitter, images: [{ url: props.url + '/twitter-image' + version, ...image }] },
   };
 }

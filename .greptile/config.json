@@ -134,7 +134,7 @@
     },
     {
       "id": "toast-static-copy",
-      "rule": "Toast titles, descriptions and action labels must use translated product copy from the catalogs. Flag any user-entered value (feed or tag names, display names, file names, free text) interpolated into toast() copy; bounded values such as config constants, small counts and authored Err.* messages are fine. A successful public Pubky copy shows the exact key in the description. See docs/components.md, Toasts.",
+      "rule": "Toast titles, descriptions and action labels must use translated product copy from the catalogs. Flag any user-entered value (feed or tag names, display names, file names, free text) interpolated into toast() copy; bounded values such as config constants and small counts are fine. Map errors to translated product messages before displaying them. A successful public Pubky copy shows the exact key in the description. See docs/components.md, Toasts.",
       "scope": ["src/**"],
       "severity": "medium"
     },

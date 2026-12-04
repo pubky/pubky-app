@@ -133,10 +133,18 @@ describe('generateMetadata', () => {
     expect(metadata.description).toBe('hello world');
     // Dynamic opengraph-image/twitter-image supply the image; no static one here.
     expect(metadata.openGraph).toHaveProperty('images', [
-      expect.objectContaining({ url: expect.stringMatching(/opengraph-image$/), alt: 'Pubky post preview' }),
+      expect.objectContaining({
+        url: expect.stringMatching(/opengraph-image\?v=0\.0\.0-test$/),
+        type: 'image/png',
+        alt: 'Pubky post preview',
+      }),
     ]);
     expect(metadata.twitter).toHaveProperty('images', [
-      expect.objectContaining({ url: expect.stringMatching(/twitter-image$/), alt: 'Pubky post preview' }),
+      expect.objectContaining({
+        url: expect.stringMatching(/twitter-image\?v=0\.0\.0-test$/),
+        type: 'image/png',
+        alt: 'Pubky post preview',
+      }),
     ]);
   });
 

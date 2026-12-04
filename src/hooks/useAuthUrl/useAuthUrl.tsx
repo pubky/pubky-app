@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
 import { AuthController } from '@/controllers/auth/auth';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import {
   isAuthApprovalCapabilityError,
   isAuthApprovalMismatchError,
@@ -19,7 +19,7 @@ const reportedApprovalFailures = new WeakSet<object>();
 
 /** The controller owns approval/adoption so mobile handoff and Strict Mode cannot adopt twice. */
 export function useAuthUrl(options: UseAuthUrlOptions = {}): UseAuthUrlReturn {
-  const ui = useTranslations('useAuthUrl');
+  const ui = useAsyncTranslations('useAuthUrl');
   const autoFetch = options.autoFetch ?? true;
   const type = options.type ?? 'signin';
   const requiredCapabilities = options.type === 'upgrade' ? options.requiredCapabilities : undefined;

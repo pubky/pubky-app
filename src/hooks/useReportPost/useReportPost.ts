@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
 import { POST_ROUTES } from '@/app/routes';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
+import { actionErrorMessage } from '@/i18n/actionErrorMessage';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { postJson } from '@/libs/api/client-request';
 import { Logger } from '@/libs/logger/logger';
 import { parseCompositeId } from '@/models/models.utils';
@@ -24,7 +25,8 @@ import type { UseReportPostReturn } from './useReportPost.types';
  * @returns Report state and handlers
  */
 export function useReportPost(postId: string): UseReportPostReturn {
-  const ui = useTranslations('useReportPost');
+  const ui = useAsyncTranslations('useReportPost');
+  const errorText = useAsyncTranslations('ActionErrors');
   const { currentUserPubky, userDetails } = useCurrentUserProfile();
   const parsedId = parseCompositeId(postId);
   const postUrl = `${window.location.origin}${POST_ROUTES.POST}/${parsedId.pubky}/${parsedId.id}`;
@@ -71,7 +73,7 @@ export function useReportPost(postId: string): UseReportPostReturn {
       Logger.error('Error submitting report:', err);
       toast({
         variant: 'error',
-        description: err instanceof Error ? err.message : ui('couldNotSubmitReportTryAgain'),
+        description: actionErrorMessage(err, ui('couldNotSubmitReportTryAgain'), errorText),
       });
     } finally {
       setIsSubmitting(false);

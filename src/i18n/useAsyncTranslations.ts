@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 
 /** Translate when an async callback fires, even if it started in a previous locale. */
@@ -10,5 +10,5 @@ export function useAsyncTranslations(namespace?: string) {
   useLayoutEffect(() => {
     current.current = translate;
   }, [translate]);
-  return useCallback((...args: Parameters<typeof translate>) => current.current(...args), []);
+  return (...args: Parameters<typeof translate>) => current.current(...args);
 }

@@ -56,10 +56,18 @@ describe('generateMetadata (collection route)', () => {
     expect(metadata.title).toBe('Alice on Pubky');
     expect(metadata.description).toBe('Art');
     expect(metadata.openGraph).toHaveProperty('images', [
-      expect.objectContaining({ url: expect.stringMatching(/opengraph-image$/), alt: 'Pubky collection preview' }),
+      expect.objectContaining({
+        url: expect.stringMatching(/opengraph-image\?v=0\.0\.0-test$/),
+        type: 'image/png',
+        alt: 'Pubky collection preview',
+      }),
     ]);
     expect(metadata.twitter).toHaveProperty('images', [
-      expect.objectContaining({ url: expect.stringMatching(/twitter-image$/), alt: 'Pubky collection preview' }),
+      expect.objectContaining({
+        url: expect.stringMatching(/twitter-image\?v=0\.0\.0-test$/),
+        type: 'image/png',
+        alt: 'Pubky collection preview',
+      }),
     ]);
   });
 

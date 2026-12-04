@@ -43,8 +43,6 @@ import type { ProfilePageHeaderProps } from './ProfilePageHeader.types';
 // sit in their natural JSX order in a flex row.
 const ACTION_BUTTON_GRID_CELL = 'min-w-0 justify-center lg:order-0';
 
-// Compact notation (e.g. 1.2K, 3M) keeps long follower counts from blowing out the row.
-
 export function ProfilePageHeader({ profile, actions, isOwnProfile = true, userId, stats }: ProfilePageHeaderProps) {
   const format = useFormatter();
   const statusLabel = useTranslations('ProfileStatus');
