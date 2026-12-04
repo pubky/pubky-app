@@ -58,7 +58,8 @@ const SearchResourceResults = dynamic(
  * empty, failed or not available (the section would be blank).
  *
  * The External resources tab's filters live in the URL: a search shared with them opens that tab,
- * and leaving the tab for another Content drops them, so a reload stays where the viewer went.
+ * and leaving the tab for another Content drops them, so a reload stays where the viewer went. Under
+ * the Visual layout, which has no such tab, a search with them lists its external resources in columns.
  * Filters alone, with no text or tags (`/search?by=<pubky>`: the links one user shared; `?in=`: a
  * collection's), are an External resources search of their own; not without Pinakes, where such a URL
  * shows the empty state, as the page without a search.
@@ -75,7 +76,7 @@ export function Search() {
   const isMobile = useIsMobile();
   const content = useHomeStore((state) => state.content);
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
-  const { isFiltersSearch: hasFiltersSearch } = useResourceSearchFilters();
+  const { hasFilters, isFiltersSearch: hasFiltersSearch } = useResourceSearchFilters();
   // Only Pinakes searches by filters alone: without it they search nothing and open no tab
   // (`useResourceFiltersTab`), so the page is the one without a search
   const isFiltersSearch = isPinakesConfigured() && hasFiltersSearch;
@@ -85,6 +86,10 @@ export function Search() {
   const showTagSections = content === CONTENT.ALL && !isVisualActive;
   const isResourceContent =
     resolveVisualFeedContent({ content, variant: TIMELINE_FEED_VARIANT.SEARCH, isVisualActive }) === CONTENT.RESOURCES;
+
+  // Visual has no External resources tab (its feed shows posts), so a search whose URL carries the
+  // tab's filters is listed by the page there, as a link search is
+  const isVisualResourceSearch = isVisualActive && isPinakesConfigured() && hasFilters;
 
   // A search shared with External resources filters opens that tab; leaving it drops them
   useResourceFiltersTab();
@@ -105,11 +110,21 @@ export function Search() {
   );
   // (the feed renders it)
   const resourceResults = resourceSection(feed);
+  // The tab's list drawn by the page, where the feed shows none. Keyed like the feed's own resource tab
+  // (a sign-in or another search starts it over), in columns under Visual (which has no resource tiles)
+  const resourceList = () =>
+    resourceSection(
+      <SearchResourceResults
+        key={`${currentUserPubky ?? 'public'}:${JSON.stringify(criteria)}`}
+        layout={isVisualActive ? LAYOUT.COLUMNS : effectiveLayout}
+      />,
+    );
 
   const renderResults = (): ReactNode => {
     switch (criteria.mode) {
       case 'tags':
         if (isResourceContent) return resourceResults;
+        if (isVisualResourceSearch) return resourceList();
         return showTagSections ? (
           <Container overrideDefaults className="flex w-full flex-col gap-8">
             <SearchPeople />
@@ -131,6 +146,8 @@ export function Search() {
             <SearchContentTags />
             {isResourceContent ? (
               resourceResults
+            ) : isVisualResourceSearch ? (
+              resourceList()
             ) : (
               <>
                 {showTagSections && <SearchResources />}
@@ -148,14 +165,8 @@ export function Search() {
         // A link or an identifier: external resources only (no post search takes it)
         if (isResourceContent) return resourceResults;
         // Under another Content it is all the page shows, so the tab's list too, never the All tab's section
-        // (blank with nothing to list): no match, a failed read and no source each say so. Keyed like the
-        // feed's own resource tab (a sign-in or another search starts it over), in columns under Visual
-        return resourceSection(
-          <SearchResourceResults
-            key={`${currentUserPubky ?? 'public'}:${JSON.stringify(criteria)}`}
-            layout={isVisualActive ? LAYOUT.COLUMNS : effectiveLayout}
-          />,
-        );
+        // (blank with nothing to list): no match, a failed read and no source each say so
+        return resourceList();
       case 'invalid':
         return (
           <>

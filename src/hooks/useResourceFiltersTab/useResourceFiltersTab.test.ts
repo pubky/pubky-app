@@ -13,8 +13,15 @@ vi.mock('@/config/pinakes', async (importOriginal) => ({
   isPinakesConfigured: () => pinakes.configured,
 }));
 
+// The layout of the page's feed; Columns unless a case picks Visual
+const layout = vi.hoisted(() => ({ isVisualActive: false }));
+vi.mock('@/hooks/useFeedLayoutResolution/useFeedLayoutResolution', () => ({
+  useFeedLayoutResolution: () => layout,
+}));
+
 describe('useResourceFiltersTab', () => {
   beforeEach(() => {
+    layout.isVisualActive = false;
     useHomeStore.setState({ content: CONTENT.ALL });
     window.history.replaceState(null, '', '/home');
   });
@@ -59,5 +66,40 @@ describe('useResourceFiltersTab', () => {
     useHomeStore.setState({ content: CONTENT.LINKS });
     rerender();
     expect(window.location.search).toBe('?q=x');
+  });
+
+  it.each([[{ feed: true }], [{}]])(
+    'keeps the filters when the Visual layout turns the tab into All (%o)',
+    (options) => {
+      layout.isVisualActive = true;
+      url.search = 'kind=music';
+      window.history.replaceState(null, '', '/search?tags=bitcoin&kind=music');
+      const { rerender } = renderHook(() => useResourceFiltersTab(options));
+      expect(useHomeStore.getState().content).toBe(CONTENT.RESOURCES);
+
+      // What the feed does under Visual, which has no External resources tab
+      useHomeStore.setState({ content: CONTENT.ALL });
+      rerender();
+      expect(window.location.search).toBe('?tags=bitcoin&kind=music');
+
+      // The filters open the tab again in a layout that has it
+      layout.isVisualActive = false;
+      rerender();
+      expect(useHomeStore.getState().content).toBe(CONTENT.RESOURCES);
+      expect(window.location.search).toBe('?tags=bitcoin&kind=music');
+    },
+  );
+
+  it('drops the filters when a post type is picked under the Visual layout', () => {
+    layout.isVisualActive = true;
+    url.search = 'kind=music';
+    window.history.replaceState(null, '', '/search?tags=bitcoin&kind=music');
+    const { rerender } = renderHook(() => useResourceFiltersTab());
+    useHomeStore.setState({ content: CONTENT.ALL });
+    rerender();
+
+    useHomeStore.setState({ content: CONTENT.IMAGES });
+    rerender();
+    expect(window.location.search).toBe('?tags=bitcoin');
   });
 });

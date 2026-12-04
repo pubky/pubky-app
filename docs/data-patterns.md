@@ -844,7 +844,10 @@ which hides with nothing to list, would leave the page blank. Pinakes ranks and 
 (`NexusResourceService.fetchStream`, the latest tagged first, a 404 not retried) answers only what it can carry
 (`isNexusRepresentable`: every resource or any of some tags, Recent, everyone, no other filter), and Search says so;
 any other query keeps the failure, never an unfiltered list. The filters live in the URL
-(`useResourceSearchFilters`), so a shared link opens the tab and leaving it drops them (`useResourceFiltersTab`). A
+(`useResourceSearchFilters`), so a shared link opens the tab and leaving it drops them (`useResourceFiltersTab`). The
+Visual layout has no such tab and its feed turns it into All: that is not leaving, so the filters stay, `/search`
+lists the search's external resources in columns with its filter panel (`Search`, `SearchFeedFilters`), Home shows
+its posts, and the tab opens again in another layout; a post type picked under Visual drops them. A
 kind stands for schema.org types (`RESOURCE_KINDS`, sent as `type=`, subtypes included). A type's chip says the plural
 of the word its card says, both from one table (`RESOURCE_TYPE_WORDS` in `pipes/resource/resource.labels.ts`: the card
 reads `one` through `getResourceTypeWords`, the chip `many` through `getResourceTypePluralWords`; Song / Songs, Movie /
