@@ -198,6 +198,110 @@ const externalResources = vi.hoisted(() => {
   };
 });
 
+// The Events agenda case: made-up events under the VRT clock (2026-01-01), each row its own card. None has
+// a point, so no card draws a map (WebGL is not captured); the Jan 9 row is a date of a made-up calendar.
+const eventsAgenda = vi.hoisted(() => {
+  const FEED_ID = '000000000000000000000000000000f0';
+  const FEED_LINK = 'https://calendar.example/field-notes.ics';
+  const event = (id: string, uri: string, name: string, description: string, start: string, end: string) => ({
+    id,
+    uri,
+    status: 'ok',
+    type: 'Event',
+    type_path: ['Thing', 'Event'],
+    name,
+    description,
+    image: null,
+    site: 'events.example',
+    point: null,
+    start,
+    end,
+    group: null,
+    also_on: [],
+    open_in: [],
+    refs: [],
+    collections: 0,
+    tz: 'Europe/Zurich',
+  });
+  const cards = [
+    {
+      ...event(
+        '000000000000000000000000000000e1',
+        'https://events.example/golden-hour-listening',
+        'Golden Hour Listening Session',
+        'An evening of slow synths and field recordings, played start to finish.',
+        '2026-01-03T18:00:00Z',
+        '2026-01-03T21:00:00Z',
+      ),
+      venue: { name: 'The Visual Desk Studio' },
+      organizer: { name: 'Signals Collective', url: null },
+    },
+    {
+      ...event(
+        '000000000000000000000000000000e2',
+        'https://events.example/open-synth-night',
+        'Open Synth Night',
+        'Bring a synth, share a patch.',
+        '2026-01-03T20:00:00Z',
+        '2026-01-03T22:30:00Z',
+      ),
+      venue: { name: 'Example Hall' },
+      event_status: 'cancelled',
+    },
+    {
+      ...event(
+        FEED_ID,
+        FEED_LINK,
+        'Field Recording Walk',
+        'A weekly walk with microphones along the river.',
+        '2026-01-09T09:00:00Z',
+        '2026-01-09T11:00:00Z',
+      ),
+      site: 'calendar.example',
+      tz: null,
+      event_status: 'scheduled',
+      occurrence: {
+        feed_id: FEED_ID,
+        feed_uri: FEED_LINK,
+        uid: 'field-walk@calendar.example',
+        recurrence_id: '20260109T090000Z',
+        status: 'scheduled',
+      },
+    },
+    {
+      ...event(
+        '000000000000000000000000000000e3',
+        'https://events.example/patch-notes-workshop',
+        'Patch Notes Workshop',
+        'An introduction to modular patching, streamed for everyone who cannot come.',
+        '2026-01-10T14:00:00Z',
+        '2026-01-10T16:00:00Z',
+      ),
+      venue: { name: 'Example Hall' },
+      attendance: 'mixed',
+    },
+  ];
+  return {
+    cards,
+    search: {
+      uris: [],
+      cards,
+      // The Kind counts of the panel: Events alone
+      typeFacets: [{ type: 'Event', type_path: ['Thing', 'Event'], count: cards.length }],
+      relatedTags: [],
+      hostFacets: null,
+      categoryFacets: null,
+      source: 'pinakes',
+      unavailable: false,
+      reachTruncated: false,
+      loading: false,
+      loadingMore: false,
+      error: null,
+      hasMore: false,
+    },
+  };
+});
+
 // Forces the search suggestions panel open with a typed query for profile results.
 // Empty/tagged leave these defaults so the dropdown stays closed.
 const searchInputUi = vi.hoisted(() => ({
@@ -743,6 +847,28 @@ vi.mock('@/hooks/useResourceCounts/useResourceCounts', async (importOriginal) =>
   return { ...actual, useResourceCounts: () => counts };
 });
 
+// The agenda's rows are events as they are: their details are in the fixtures, never read from Pinakes.
+vi.mock('@/hooks/useEventInstances/useEventInstances', () => ({
+  useEventInstances: (cards: readonly unknown[]) => ({ instances: cards, isLoading: false }),
+}));
+
+// No event card reads its series' other dates: the made-up calendar has no Pinakes to answer.
+vi.mock('@/hooks/useEventDates/useEventDates', () => {
+  const result = {
+    feed: null,
+    sameName: [],
+    others: [],
+    isLoading: false,
+    isError: false,
+    hasMore: false,
+    isLoadingMore: false,
+    isMoreError: false,
+    loadMore: async () => {},
+    retry: () => {},
+  };
+  return { useEventDates: () => result };
+});
+
 // The cards lack images: no link preview is read for them. Every other case keeps the real hook.
 vi.mock('@/hooks/useOgMetadata/useOgMetadata', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/useOgMetadata/useOgMetadata')>();
@@ -1065,5 +1191,40 @@ describe('Search (External resources) — visual regression', () => {
     scrollPanelToKind();
     await expect.element(page.getByTestId('filter-resource-sort-radiogroup').last()).toBeVisible();
     await matchVrtFrameScreenshot('search-resources-drawer-mobile');
+  });
+});
+
+// The Events agenda, as `/search?kind=event` opens it: Agenda picked over Map, the events by day under
+// their date blocks, a cancelled one, and a calendar's repeating date with the way to its calendar.
+describe('Search (Events agenda) — visual regression', () => {
+  let restoreContent = () => {};
+
+  beforeEach(async () => {
+    const { useHomeStore } = await import('@/stores/home/home.store');
+    const { CONTENT } = await import('@/stores/home/home.types');
+    const state = useHomeStore.getState();
+    const previousContent = state.content;
+    state.content = CONTENT.RESOURCES;
+    restoreContent = () => {
+      state.content = previousContent;
+    };
+    navigation.searchParams = new URLSearchParams('kind=event');
+    resourceSearch.result = { ...eventsAgenda.search, loadMore: async () => {}, retry: () => {} };
+  });
+  afterEach(() => restoreContent());
+
+  it('renders the agenda by day at desktop viewport', async () => {
+    const screen = await renderForVRT(<SearchWithLayout />, { viewport: VRT_VIEWPORT_DESKTOP });
+    await expect.element(screen.getByText('Golden Hour Listening Session')).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Agenda' })).toHaveAttribute('aria-pressed', 'true');
+    await expect.element(screen.getByRole('heading', { name: 'Saturday, January 3, 2026' })).toBeInTheDocument();
+    await matchVrtFrameScreenshot('search-events-agenda-desktop');
+  });
+
+  it('renders the agenda by day at mobile viewport', async () => {
+    const screen = await renderForVRT(<SearchWithLayout />, { viewport: VRT_VIEWPORT_MOBILE });
+    await expect.element(screen.getByText('Golden Hour Listening Session')).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Agenda' })).toHaveAttribute('aria-pressed', 'true');
+    await matchVrtFrameScreenshot('search-events-agenda-mobile');
   });
 });
