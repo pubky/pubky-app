@@ -21,7 +21,7 @@ import type { Pubky } from '@/models/models.types';
 import { SearchInputBar } from '@/molecules/SearchInputBar/SearchInputBar';
 import { SearchSuggestions } from '@/molecules/SearchSuggestions/SearchSuggestions';
 import { toast } from '@/molecules/Toaster/toast';
-import { classifyResourceSearchInput } from '@/pipes/resource/resource.search';
+import { classifyResourceSearchInput, hasCredentialLink } from '@/pipes/resource/resource.search';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useSearchStore } from '@/stores/search/search.store';
 import { SearchInputProps } from './SearchInput.types';
@@ -38,6 +38,11 @@ export function SearchInput({ autoFocus = false }: SearchInputProps) {
   const criteria = useSearchCriteria();
 
   const submitContentSearch = (value: string): void => {
+    // A link with a username or password is never stored in recents nor put into the URL
+    if (hasCredentialLink(value)) {
+      toast({ variant: 'error', description: 'Search cannot hold a link with a username or password' });
+      return;
+    }
     const validation = validateContentSearchQuery(value);
     if (!validation.isValid) {
       // A link or an identifier too long for a post search still finds external resources

@@ -857,7 +857,9 @@ one row "netflix.com" that turns both hosts on, each sent as it is (`host=`). A 
 the host has a listed or bundled icon, as on a card (`FAVICON_OVERRIDES`, `BRAND_ICONS`). Reach is All, Following or
 Friends, and My network (`wot_2`) only where `isPinakesReachSetServed` (`toResourceSearchReach`). A page has
 `PINAKES_SEARCH_PAGE_SIZE` rows and is answered from the cache for `PINAKES_SEARCH_STALE_MS`. A link with a username
-or password is never sent (`hasCredentialLink`, `isResolvableLink`). Two entry points open a search of filters alone:
+or password is never sent (`hasCredentialLink`, `isResolvableLink`), and the search bar refuses it with a toast before
+it reaches the recent searches or the URL (`SearchInput`, `useTagSearch`). Two entry points open a search of filters
+alone:
 a profile's menu, "Links shared by <name>" (`useProfileMenuActions` → `getResourceSearchUrl({ author })`,
 `/search?by=`), and a collection that holds links, "Search its links" (`CollectionHero` →
 `getResourceSearchUrl({ inCollection })`, `/search?in=`). Without Pinakes (`isPinakesConfigured`) the stream is the
