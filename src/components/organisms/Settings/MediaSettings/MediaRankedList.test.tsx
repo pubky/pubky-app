@@ -56,9 +56,15 @@ const listOf = (props: Partial<React.ComponentProps<typeof MediaRankedList>> = {
 );
 const renderList = (props: Partial<React.ComponentProps<typeof MediaRankedList>> = {}) => render(listOf(props));
 /** The list as its page keeps it: a removed row is gone and offered under Add. */
-function KeptList({ addable = ADDABLE }: { addable?: MediaRankedItem[] }) {
-  const [items, setItems] = useState(ITEMS);
-  const removed = ITEMS.filter((item) => !items.includes(item));
+function KeptList({
+  addable = ADDABLE,
+  initial = ITEMS,
+}: {
+  addable?: MediaRankedItem[];
+  initial?: MediaRankedItem[];
+}) {
+  const [items, setItems] = useState(initial);
+  const removed = initial.filter((item) => !items.includes(item));
   return (
     <>
       <Typography as="span" id="languages-label">
@@ -205,6 +211,41 @@ describe('MediaRankedList', () => {
       await userEvent.setup().click(removeButton('Français'));
 
       expect(removeButton('Italiano')).toHaveFocus();
+    });
+  });
+
+  describe('focus after a remove beside a row that cannot be removed', () => {
+    const removeButton = (name: string) => screen.getByRole('button', { name: `Remove ${name}` });
+    const removeWithKeyboard = async (name: string) => {
+      removeButton(name).focus();
+      await userEvent.setup().keyboard('{Enter}');
+    };
+    /** A row with no ✕ between two that have one, as Players keeps its Card row. */
+    const FIXED: MediaRankedItem = { ...language('card', 'Card'), isFixed: true };
+    const AROUND_FIXED = [ITEMS[0], FIXED, ITEMS[1]];
+
+    it('goes past the fixed row to the next ✕', async () => {
+      render(<KeptList initial={AROUND_FIXED} />);
+      expect(screen.queryByRole('button', { name: 'Remove Card' })).not.toBeInTheDocument();
+      await removeWithKeyboard('Deutsch');
+
+      expect(rows().map((row) => row.textContent)).toEqual(['Card', 'Français']);
+      expect(removeButton('Français')).toHaveFocus();
+    });
+
+    it('goes back over the fixed row after the last ✕', async () => {
+      render(<KeptList initial={AROUND_FIXED} />);
+      await removeWithKeyboard('Français');
+
+      expect(removeButton('Deutsch')).toHaveFocus();
+    });
+
+    it('goes to Add when only the fixed row is left', async () => {
+      render(<KeptList initial={[FIXED, ITEMS[0]]} />);
+      await removeWithKeyboard('Deutsch');
+
+      expect(rows().map((row) => row.textContent)).toEqual(['Card']);
+      expect(screen.getByRole('button', { name: ADD })).toHaveFocus();
     });
   });
 
