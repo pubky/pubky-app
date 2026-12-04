@@ -59,6 +59,8 @@ around the app and owns every card player's frame.
 ### Neutral ⚠️
 
 - A full page load still stops the player.
+- The session's account signing out or giving way to another stops it too, with every other media (`PlayerHost` reads
+  the auth store's pubky): sign-out is a client-side navigation, and the player must not play on into the next session.
 - Where no `PlayerHost` is mounted (a unit test, a tree outside the app) a card's player is not hosted
   (`usePlayerHost` is `null`).
 
