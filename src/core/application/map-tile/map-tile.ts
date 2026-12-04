@@ -109,18 +109,51 @@ export class MapTileApplication {
       if (!MapTileApplication.isRecentTileset(request.tileset)) {
         // Newer than every set seen: OpenFreeMap may have published it since the TileJSON was kept (another
         // instance, or a browser, read it first). Read it past the cache, at most once a minute per copy.
-        if (
-          !MapTileApplication.isNewerTileset(request.tileset) ||
-          !MapTileApplication.mayReadTileJsonAgain(tileJsonRequest.path)
-        ) {
-          return null;
-        }
-        const fresh = await MapTileApplication.readCached(tileJsonRequest, { maxAgeMs: -1 });
+        if (!MapTileApplication.isNewerTileset(request.tileset)) return null;
+        const fresh = await MapTileApplication.readTileJsonAgain(tileJsonRequest);
         if (isNotNow(fresh)) return fresh;
         if (!MapTileApplication.isRecentTileset(request.tileset)) return null;
       }
     }
     return MapTileApplication.readCached(request);
+  }
+
+  /** Each copy's read of its TileJSON past the cache that is running now. */
+  private static readonly tileJsonReadsAgain = new Map<string, Promise<TMapTileRead>>();
+
+  /** Each copy whose last read of its TileJSON past the cache could not be made, with that read's answer. */
+  private static readonly tileJsonNotReadAgain = new Map<string, TNotNow>();
+
+  /**
+   * The TileJSON `request` names, read past the cache. A map asks for a new set's tiles all at once: they
+   * share the read that is running, so none is answered before it noted the set. Only starting one is
+   * limited (`mayReadTileJsonAgain`): `null` when the copy's last one is too recent. A read that could not
+   * be made now (the host paused or failing, the budget spent, busy) answers so, never with the TileJSON
+   * kept before, and so does the copy until its next read: the set may exist, so its tiles are not missing.
+   */
+  private static readTileJsonAgain(request: TMapTileRequest): Promise<TMapTileRead> {
+    const running = MapTileApplication.tileJsonReadsAgain.get(request.path);
+    if (running) return running;
+    if (!MapTileApplication.mayReadTileJsonAgain(request.path)) {
+      return Promise.resolve(MapTileApplication.tileJsonNotReadAgain.get(request.path) ?? null);
+    }
+    MapTileApplication.tileJsonNotReadAgain.delete(request.path);
+    const read = MapTileApplication.readCached(request, { maxAgeMs: -1, keptAnswers: false })
+      .then((tileJson) => {
+        // Not after `clearCache`.
+        if (isNotNow(tileJson) && MapTileApplication.tileJsonReadsAgain.get(request.path) === read) {
+          MapTileApplication.tileJsonNotReadAgain.set(request.path, tileJson);
+        }
+        return tileJson;
+      })
+      .finally(() => {
+        // A read started after `clearCache` for the same copy keeps its own place.
+        if (MapTileApplication.tileJsonReadsAgain.get(request.path) === read) {
+          MapTileApplication.tileJsonReadsAgain.delete(request.path);
+        }
+      });
+    MapTileApplication.tileJsonReadsAgain.set(request.path, read);
+    return read;
   }
 
   /** When each copy's TileJSON was last read past the cache for a newer tile set (epoch ms). */
@@ -146,25 +179,26 @@ export class MapTileApplication {
     return [...MapTileApplication.tilesets.keys()].every((known) => !known.startsWith(copy) || tileset > known);
   }
 
-  /** One file through the cache (`maxAgeMs`: read again when kept longer than that; `-1` always). */
+  /**
+   * One file through the cache (`maxAgeMs`: read again when kept longer than that; `-1` always). A read
+   * not made now answers with the file kept before, expired or not, unless `keptAnswers` is off.
+   */
   private static async readCached(
     request: TMapTileRequest,
-    { maxAgeMs }: { maxAgeMs?: number } = {},
+    { maxAgeMs, keptAnswers = true }: { maxAgeMs?: number; keptAnswers?: boolean } = {},
   ): Promise<TMapTileRead> {
-    // Not read now: the file kept before, expired or not, answers.
-    const file = await MapTileApplication.files.readOrStale(
-      request.path,
-      async () => {
-        const release = await MapTileApplication.turns.acquire(MAP_TILE_TURN_KEY, MAP_TILE_WAIT_MS);
-        if (!release) return MAP_TILE_BUSY;
-        try {
-          return await MapTileApplication.readHost(request);
-        } finally {
-          release();
-        }
-      },
-      { maxAgeMs },
-    );
+    const load = async () => {
+      const release = await MapTileApplication.turns.acquire(MAP_TILE_TURN_KEY, MAP_TILE_WAIT_MS);
+      if (!release) return MAP_TILE_BUSY;
+      try {
+        return await MapTileApplication.readHost(request);
+      } finally {
+        release();
+      }
+    };
+    const file = keptAnswers
+      ? await MapTileApplication.files.readOrStale(request.path, load, { maxAgeMs })
+      : await MapTileApplication.files.read(request.path, load, { maxAgeMs });
     if (file === BOUNDED_READ_BUSY) return MAP_TILE_BUSY;
     return isNotNow(file) ? file : (file?.bytes ?? null);
   }
@@ -209,6 +243,8 @@ export class MapTileApplication {
     MapTileApplication.turns.clear();
     MapTileApplication.tilesets.clear();
     MapTileApplication.tileJsonReadAgainAt.clear();
+    MapTileApplication.tileJsonReadsAgain.clear();
+    MapTileApplication.tileJsonNotReadAgain.clear();
     MapTileApplication.budget.reset();
   }
 }

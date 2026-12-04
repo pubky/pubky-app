@@ -172,6 +172,118 @@ describe('MapTileApplication', () => {
     expect(tileJsonReads()).toBe(4);
   });
 
+  it('serves every tile of a newer set asked at once, the TileJSON read again once and shared', async () => {
+    const NEWER = '20261129_080022_pt';
+    const tileJsonOf = (set: string) =>
+      new TextEncoder().encode(
+        JSON.stringify({ tiles: [`https://tiles.openfreemap.org/planet/${set}/{z}/{x}/{y}.pbf`] }),
+      );
+    let current = TILESET;
+    vi.mocked(NextJsMapTileService.fetch).mockImplementation(async (request) => {
+      if (request.path !== 'planet') return BYTES;
+      // The host takes a moment, so the other tiles arrive while the TileJSON is being read again.
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return tileJsonOf(current);
+    });
+    const tileJsonReads = () =>
+      vi.mocked(NextJsMapTileService.fetch).mock.calls.filter(([request]) => request.path === 'planet').length;
+    await MapTileApplication.fetchFile(tile(1));
+
+    // Another instance or the CDN handed a map the TileJSON of a set this instance has not seen.
+    current = NEWER;
+    const answers = await Promise.all(
+      Array.from({ length: 8 }, (_, y) => MapTileApplication.fetchFile(tile(y, NEWER))),
+    );
+
+    expect(answers).toEqual(Array.from({ length: 8 }, () => BYTES));
+    expect(tileJsonReads()).toBe(2);
+  });
+
+  it('answers a made-up newer set asked while the TileJSON is read again with no tile and no further read', async () => {
+    const NEWER = '20261129_080022_pt';
+    const tileJsonOf = (set: string) =>
+      new TextEncoder().encode(
+        JSON.stringify({ tiles: [`https://tiles.openfreemap.org/planet/${set}/{z}/{x}/{y}.pbf`] }),
+      );
+    let current = TILESET;
+    vi.mocked(NextJsMapTileService.fetch).mockImplementation(async (request) => {
+      if (request.path !== 'planet') return BYTES;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return tileJsonOf(current);
+    });
+    await MapTileApplication.fetchFile(tile(1));
+
+    current = NEWER;
+    const [real, madeUp] = await Promise.all([
+      MapTileApplication.fetchFile(tile(2, NEWER)),
+      MapTileApplication.fetchFile(tile(3, '20991231_000000_pt')),
+    ]);
+
+    expect(real).toBe(BYTES);
+    expect(madeUp).toBeNull();
+    // The made-up set waited for the running read and started none: the next one within the minute neither.
+    await expect(MapTileApplication.fetchFile(tile(4, '20991231_000001_pt'))).resolves.toBeNull();
+    expect(
+      vi.mocked(NextJsMapTileService.fetch).mock.calls.filter(([request]) => request.path === 'planet'),
+    ).toHaveLength(2);
+    expect(tileReads().map(([request]) => request.path)).toEqual([
+      `planet/${TILESET}/10/536/1.pbf`,
+      `planet/${NEWER}/10/536/2.pbf`,
+    ]);
+  });
+
+  it('answers a newer set as not read now, not as missing, when the TileJSON could not be read again, and reads again a minute later', async () => {
+    vi.useFakeTimers();
+    const NEWER = '20261129_080022_pt';
+    const tileJsonOf = (set: string) =>
+      new TextEncoder().encode(
+        JSON.stringify({ tiles: [`https://tiles.openfreemap.org/planet/${set}/{z}/{x}/{y}.pbf`] }),
+      );
+    let tileJson: Uint8Array | 'failed' = tileJsonOf(TILESET);
+    vi.mocked(NextJsMapTileService.fetch).mockImplementation(async (request) =>
+      request.path === 'planet' ? tileJson : BYTES,
+    );
+    const tileJsonReads = () =>
+      vi.mocked(NextJsMapTileService.fetch).mock.calls.filter(([request]) => request.path === 'planet').length;
+    await MapTileApplication.fetchFile(tile(1));
+
+    // The host fails the read past the cache: the TileJSON kept before cannot say whether the set exists.
+    tileJson = 'failed';
+    await expect(MapTileApplication.fetchFile(tile(2, NEWER))).resolves.toBe(MAP_TILE_UNAVAILABLE);
+    expect(tileJsonReads()).toBe(2);
+    // Within the minute the set's other tiles are answered the same, with nothing read.
+    await expect(MapTileApplication.fetchFile(tile(3, NEWER))).resolves.toBe(MAP_TILE_UNAVAILABLE);
+    expect(tileJsonReads()).toBe(2);
+    expect(tileReads()).toHaveLength(1);
+
+    tileJson = tileJsonOf(NEWER);
+    vi.advanceTimersByTime(MAP_TILEJSON_REREAD_MS);
+    await expect(MapTileApplication.fetchFile(tile(2, NEWER))).resolves.toBe(BYTES);
+    expect(tileJsonReads()).toBe(3);
+    // The set is known now: a made-up newer one within the minute is missing again.
+    await expect(MapTileApplication.fetchFile(tile(4, '20991231_000000_pt'))).resolves.toBeNull();
+    expect(tileJsonReads()).toBe(3);
+  });
+
+  it('answers every tile of a newer set asked at once as busy while the host is not asked', async () => {
+    vi.useFakeTimers();
+    const NEWER = '20261129_080022_pt';
+    host('failed', BYTES);
+    await MapTileApplication.fetchFile(tile(1));
+    const reads = vi.mocked(NextJsMapTileService.fetch).mock.calls.length;
+
+    // The host just failed a tile, so the TileJSON is not read again now.
+    const answers = await Promise.all(
+      Array.from({ length: 3 }, (_, y) => MapTileApplication.fetchFile(tile(y, NEWER))),
+    );
+
+    expect(answers).toEqual([MAP_TILE_BUSY, MAP_TILE_BUSY, MAP_TILE_BUSY]);
+    expect(NextJsMapTileService.fetch).toHaveBeenCalledTimes(reads);
+    // The set the TileJSON names is still served.
+    vi.advanceTimersByTime(MAP_TILE_PAUSE_MS);
+    await expect(MapTileApplication.fetchFile(tile(1))).resolves.toBe(BYTES);
+  });
+
   describe('the backup copy (`backup_planet`)', () => {
     const BACKUP_SET = '20261122_124456_pt';
     const tileJsonOf = (copy: string, set: string) =>
