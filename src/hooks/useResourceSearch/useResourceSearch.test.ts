@@ -202,6 +202,127 @@ describe('useResourceSearch', () => {
     expect(result.current.uris).toEqual(['video']);
   });
 
+  describe('a query left and come back to', () => {
+    type TAnswer = ReturnType<typeof Promise.withResolvers<ReturnType<typeof page>>>;
+
+    /** Music with its second page on its way, then video, then music again with its new first page read. */
+    async function comeBackWithAPageOnItsWay(oldPage: TAnswer) {
+      mocks.fetchSearchPage
+        .mockResolvedValueOnce(page(['a', 'b'], 'old-2'))
+        .mockReturnValueOnce(oldPage.promise)
+        .mockResolvedValueOnce(page(['video'], null))
+        .mockResolvedValueOnce(page(['c', 'd'], 'new-2'));
+      const view = renderHook(({ tags }) => useResourceSearch(query(tags)), { initialProps: { tags: ['music'] } });
+      await waitFor(() => expect(view.result.current.uris).toEqual(['a', 'b']));
+      act(() => void view.result.current.loadMore());
+      await waitFor(() => expect(mocks.fetchSearchPage).toHaveBeenCalledTimes(2));
+      view.rerender({ tags: ['video'] });
+      await waitFor(() => expect(view.result.current.uris).toEqual(['video']));
+      view.rerender({ tags: ['music'] });
+      await waitFor(() => expect(view.result.current.uris).toEqual(['c', 'd']));
+      return view;
+    }
+
+    it('drops a next page of the read it left, and goes on from its new first page', async () => {
+      const oldPage: TAnswer = Promise.withResolvers();
+      const { result } = await comeBackWithAPageOnItsWay(oldPage);
+
+      await act(async () => oldPage.resolve(page(['x', 'y'], 'old-5')));
+      expect(result.current.uris).toEqual(['c', 'd']);
+      expect(result.current.loadingMore).toBe(false);
+
+      mocks.fetchSearchPage.mockResolvedValueOnce(page(['e'], null));
+      await act(() => result.current.loadMore());
+      expect(mocks.fetchSearchPage).toHaveBeenLastCalledWith({
+        query: query(['music']),
+        cursor: { source: 'pinakes', cursor: 'new-2' },
+        limit: 10,
+      });
+      expect(result.current.uris).toEqual(['c', 'd', 'e']);
+    });
+
+    it('drops it also before the new first page is read, after a filter changed and changed back at once', async () => {
+      const oldPage: TAnswer = Promise.withResolvers();
+      const newFirstPage: TAnswer = Promise.withResolvers();
+      mocks.fetchSearchPage
+        .mockResolvedValueOnce(page(['a', 'b'], 'old-2'))
+        .mockReturnValueOnce(oldPage.promise)
+        .mockReturnValueOnce(newFirstPage.promise);
+      const { result, rerender } = renderHook(({ tags }) => useResourceSearch(query(tags)), {
+        initialProps: { tags: ['music'] },
+      });
+      await waitFor(() => expect(result.current.uris).toEqual(['a', 'b']));
+      act(() => void result.current.loadMore());
+      await waitFor(() => expect(mocks.fetchSearchPage).toHaveBeenCalledTimes(2));
+      // Video is never asked: music is back before the search is still
+      rerender({ tags: ['video'] });
+      rerender({ tags: ['music'] });
+      await waitFor(() => expect(mocks.fetchSearchPage).toHaveBeenCalledTimes(3));
+
+      await act(async () => oldPage.resolve(page(['x', 'y'], 'old-3')));
+      expect(result.current.uris).toEqual(['a', 'b']);
+      // Nothing to go on from before the new first page: not the cursor of the read it left
+      await act(() => result.current.loadMore());
+      expect(mocks.fetchSearchPage).toHaveBeenCalledTimes(3);
+
+      await act(async () => newFirstPage.resolve(page(['c', 'd'], 'new-2')));
+      expect(result.current).toMatchObject({ uris: ['c', 'd'], loadingMore: false, hasMore: true });
+    });
+
+    it('keeps the next page it is reading while one of the read it left comes back', async () => {
+      const oldPage: TAnswer = Promise.withResolvers();
+      const newPage: TAnswer = Promise.withResolvers();
+      const { result } = await comeBackWithAPageOnItsWay(oldPage);
+      mocks.fetchSearchPage.mockReturnValueOnce(newPage.promise);
+      act(() => void result.current.loadMore());
+      await waitFor(() => expect(result.current.loadingMore).toBe(true));
+      const asked = mocks.fetchSearchPage.mock.calls.length;
+
+      await act(async () => oldPage.resolve(page(['x', 'y'], 'old-5')));
+      // Still the one read: a second press asks nothing
+      await act(() => result.current.loadMore());
+      expect(mocks.fetchSearchPage).toHaveBeenCalledTimes(asked);
+      expect(result.current).toMatchObject({ uris: ['c', 'd'], loadingMore: true });
+
+      await act(async () => newPage.resolve(page(['e'], null)));
+      expect(result.current).toMatchObject({ uris: ['c', 'd', 'e'], loadingMore: false, hasMore: false });
+    });
+
+    it('does not start over for a next page refused to the read it left', async () => {
+      const oldPage: TAnswer = Promise.withResolvers();
+      const { result } = await comeBackWithAPageOnItsWay(oldPage);
+      const asked = mocks.fetchSearchPage.mock.calls.length;
+
+      await act(async () => oldPage.reject(appError(400)));
+      await act(async () => {});
+      expect(mocks.fetchSearchPage).toHaveBeenCalledTimes(asked);
+      expect(result.current).toMatchObject({ uris: ['c', 'd'], loading: false, error: null, hasMore: true });
+    });
+
+    it('drops a first page of the read it left', async () => {
+      const oldPage: TAnswer = Promise.withResolvers();
+      const newPage: TAnswer = Promise.withResolvers();
+      mocks.fetchSearchPage
+        .mockReturnValueOnce(oldPage.promise)
+        .mockResolvedValueOnce(page(['video'], null))
+        .mockReturnValueOnce(newPage.promise);
+      const { result, rerender } = renderHook(({ tags }) => useResourceSearch(query(tags)), {
+        initialProps: { tags: ['music'] },
+      });
+      await waitFor(() => expect(mocks.fetchSearchPage).toHaveBeenCalledTimes(1));
+      rerender({ tags: ['video'] });
+      await waitFor(() => expect(result.current.uris).toEqual(['video']));
+      rerender({ tags: ['music'] });
+      await waitFor(() => expect(mocks.fetchSearchPage).toHaveBeenCalledTimes(3));
+
+      await act(async () => oldPage.resolve(page(['x', 'y'], 'old-2')));
+      expect(result.current).toMatchObject({ uris: [], loading: true });
+
+      await act(async () => newPage.resolve(page(['c', 'd'], 'new-2')));
+      expect(result.current).toMatchObject({ uris: ['c', 'd'], loading: false });
+    });
+  });
+
   it('reads nothing without a query', () => {
     const { result } = renderHook(() => useResourceSearch(null));
 
