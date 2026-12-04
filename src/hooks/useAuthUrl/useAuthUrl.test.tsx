@@ -6,6 +6,7 @@ import { createAuthApprovalMismatchError } from '@/libs/error/auth-flow-canceled
 import { AuthErrorCode, NetworkErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
+import * as passkeyHint from '@/libs/passkey/hint';
 import * as shopSignIn from '@/libs/shop-embed/sign-in';
 import { copyToClipboard } from '@/libs/utils/utils';
 import { toast } from '@/molecules/Toaster/toast';
@@ -25,16 +26,19 @@ vi.mock('@/libs/utils/utils', async (original) => ({
   ...(await original<typeof import('@/libs/utils/utils')>()),
   copyToClipboard: vi.fn(),
 }));
-function flow(url = 'pubkyauth://grant') {
+function flow(url = 'pubkyauth://grant', relay?: string) {
+  let resolve!: (session: Session) => void;
   let reject!: (error: unknown) => void;
   const value: TGenerateAuthUrlResult = {
     authorizationUrl: url,
-    awaitApproval: new Promise<Session>((_, fail) => {
+    awaitApproval: new Promise<Session>((ok, fail) => {
+      resolve = ok;
       reject = fail;
     }),
     cancelAuthFlow: vi.fn(),
+    ...(relay ? { relay } : {}),
   };
-  return { value, reject };
+  return { value, resolve, reject };
 }
 beforeEach(() => vi.clearAllMocks());
 
@@ -194,6 +198,35 @@ describe('useAuthUrl', () => {
     await result.current.copyAuthUrl();
     expect(copyToClipboard).toHaveBeenCalledWith({ text: 'pubkyauth://grant' });
   });
+  it('resolves fetchUrl with true on success and false on failure, cancellation, or unmount', async () => {
+    vi.mocked(AuthController.getAuthUrl).mockResolvedValueOnce(flow().value);
+    const { result, unmount } = renderHook(() => useAuthUrl({ autoFetch: false }));
+    let ready = false;
+    await act(async () => {
+      ready = await result.current.fetchUrl();
+    });
+    expect(ready).toBe(true);
+
+    vi.mocked(AuthController.getAuthUrl).mockRejectedValueOnce(new Error('offline'));
+    await act(async () => {
+      ready = await result.current.fetchUrl();
+    });
+    expect(ready).toBe(false);
+
+    let resolvePending!: (value: TGenerateAuthUrlResult) => void;
+    vi.mocked(AuthController.getAuthUrl).mockReturnValueOnce(
+      new Promise<TGenerateAuthUrlResult>((resolve) => {
+        resolvePending = resolve;
+      }),
+    );
+    let pendingPromise!: Promise<boolean>;
+    act(() => {
+      pendingPromise = result.current.fetchUrl();
+    });
+    unmount();
+    resolvePending(flow().value);
+    await expect(pendingPromise).resolves.toBe(false);
+  });
 });
 
 it.each(['signin', 'upgrade'] as const)('expires an idle %s QR without a misleading error toast', async (type) => {
@@ -296,4 +329,68 @@ it('asks for the signed-in key when Shop reauthorization is approved with anothe
   } finally {
     identity.mockRestore();
   }
+});
+
+describe('passkey-ready hint probe after sign-in', () => {
+  it('fires detached after sign-in completes without delaying approval or breaking on unmount', async () => {
+    const relay = 'https://httprelay.staging.pubky.app/inbox';
+    const url = 'pubkyauth://signin_grant?relay=https%3A%2F%2Fhttprelay.staging.pubky.app%2Finbox&secret=abc';
+    const pending = flow(url, relay);
+    // Simulate a stalled hint probe that never resolves.
+    const probeSpy = vi.spyOn(passkeyHint, 'probePasskeyReadyHint').mockReturnValue(new Promise(() => undefined));
+    try {
+      vi.mocked(AuthController.getAuthUrl).mockResolvedValue(pending.value);
+      const { result, unmount } = renderHook(() => useAuthUrl());
+      await waitFor(() => expect(result.current.url).toBe(url));
+
+      // Sign-in completes and navigates away (unmounting the sign-in screen).
+      unmount();
+      pending.resolve({} as Session);
+
+      // Primary sign-in awaitApproval resolves immediately without waiting for the stalled hint fetch.
+      await expect(pending.value.awaitApproval).resolves.toBeDefined();
+      await waitFor(() => expect(probeSpy).toHaveBeenCalledExactlyOnceWith({ authorizationUrl: url, relay }));
+    } finally {
+      probeSpy.mockRestore();
+    }
+  });
+
+  it('deduplicates the hint probe across Strict Mode subscribers sharing one auth flow', async () => {
+    const relay = 'https://httprelay.staging.pubky.app/inbox';
+    const pending = flow('pubkyauth://signin_grant?secret=abc', relay);
+    const probeSpy = vi.spyOn(passkeyHint, 'probePasskeyReadyHint').mockResolvedValue(null);
+    try {
+      vi.mocked(AuthController.getAuthUrl).mockResolvedValue(pending.value);
+      const first = renderHook(() => useAuthUrl());
+      const second = renderHook(() => useAuthUrl());
+      await waitFor(() => expect(second.result.current.url).not.toBe(''));
+
+      pending.resolve({} as Session);
+      await waitFor(() => expect(probeSpy).toHaveBeenCalledTimes(1));
+      first.unmount();
+      second.unmount();
+    } finally {
+      probeSpy.mockRestore();
+    }
+  });
+
+  it.each(['signup', 'upgrade'] as const)('does not probe passkey hint after %s approval', async (type) => {
+    const pending = flow();
+    const probeSpy = vi.spyOn(passkeyHint, 'probePasskeyReadyHint').mockResolvedValue(null);
+    try {
+      vi.mocked(AuthController.getSignupAuthUrl).mockResolvedValue(pending.value);
+      vi.mocked(AuthController.getUpgradeAuthUrl).mockResolvedValue(pending.value);
+      const { result } = renderHook(() =>
+        useAuthUrl(type === 'signup' ? { type: 'signup', inviteCode: 'inv' } : { type: 'upgrade' }),
+      );
+      await waitFor(() => expect(result.current.url).not.toBe(''));
+
+      pending.resolve({} as Session);
+      await pending.value.awaitApproval;
+      await Promise.resolve();
+      expect(probeSpy).not.toHaveBeenCalled();
+    } finally {
+      probeSpy.mockRestore();
+    }
+  });
 });

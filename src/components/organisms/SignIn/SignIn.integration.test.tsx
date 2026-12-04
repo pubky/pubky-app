@@ -2,13 +2,15 @@ import type { Session } from '@synonymdev/pubky';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthController } from '@/controllers/auth/auth';
+import * as passkeyHint from '@/libs/passkey/hint';
+import { toast } from '@/molecules/Toaster/toast';
 import type { TGenerateAuthUrlResult } from '@/services/homeserver/homeserver.types';
 import { SignInContent } from './SignIn';
 
 // Keep useMobileAuth, useAuthUrl and the deeplink/platform helpers real so each tap is
 // asserted against the URL the browser is actually sent to.
 vi.mock('@/controllers/auth/auth', () => ({
-  AuthController: { getAuthUrl: vi.fn() },
+  AuthController: { getAuthUrl: vi.fn(), getPasskeyAuthUrl: vi.fn() },
 }));
 vi.mock('@/hooks/usePassportEligibility/usePassportEligibility', () => ({
   usePassportEligibility: () => 'disabled',
@@ -49,6 +51,7 @@ describe('SignInContent Android signer handoff', () => {
   });
 
   afterEach(() => {
+    window.localStorage.clear();
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -76,5 +79,131 @@ describe('SignInContent Android signer handoff', () => {
     await act(async () => fireEvent.click(qr));
 
     expect(writeText).toHaveBeenCalledExactlyOnceWith(GRANT_URL);
+  });
+
+  describe('on a passkey-capable Android device', () => {
+    let getClientCapabilities: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      getClientCapabilities = vi.fn().mockResolvedValue({
+        userVerifyingPlatformAuthenticator: true,
+        hybridTransport: true,
+      });
+      vi.stubGlobal('isSecureContext', true);
+      vi.stubGlobal('location', {
+        href: 'https://pubky.app/sign-in',
+        hostname: 'pubky.app',
+        pathname: '/sign-in',
+        search: '',
+      });
+      vi.stubGlobal('PublicKeyCredential', { getClientCapabilities });
+      vi.stubGlobal('navigator', {
+        userAgent: ANDROID,
+        platform: 'Linux armv8l',
+        maxTouchPoints: 5,
+        clipboard: { writeText },
+        credentials: { get: vi.fn() },
+      });
+    });
+
+    it('uses the deep link with pkh=1 when state is unset, while leaving Bitkit and QR clean', async () => {
+      render(<SignInContent />);
+      await waitFor(() => {
+        expect(getClientCapabilities).toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Continue with Pubky Ring' })).toBeEnabled();
+      });
+      expect(screen.queryByTestId('passkey-ring-button')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Continue with Pubky Ring' }));
+      expect(window.location.href).toBe(
+        `intent://signin_grant?${GRANT_QUERY}&pkh=1#Intent;scheme=pubkyauth;package=to.pubky.ring;end`,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Continue with Bitkit' }));
+      expect(window.location.href).toBe(BITKIT_ANDROID_INTENT_URL);
+
+      const qr = screen.getByRole('button', { name: 'Copy authentication link' });
+      await act(async () => fireEvent.click(qr));
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(GRANT_URL);
+    });
+
+    it('omits pkh=1 when state is disabled', async () => {
+      window.localStorage.setItem('pubky-ring-passkey-state', 'disabled');
+      render(<SignInContent />);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Continue with Pubky Ring' })).toBeEnabled());
+      expect(screen.queryByTestId('passkey-ring-button')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Continue with Pubky Ring' }));
+      expect(window.location.href).toBe(RING_ANDROID_INTENT_URL);
+    });
+
+    it('shows the passkey button when state is ready', async () => {
+      window.localStorage.setItem('pubky-ring-passkey-state', 'ready');
+      render(<SignInContent />);
+      await waitFor(() => expect(screen.getByTestId('passkey-ring-button')).toBeInTheDocument());
+    });
+
+    it('keeps ready on NotAllowedError, then clears ready BEFORE opening Ring with pkh=1 when Open is pressed on the persistent toast', async () => {
+      const credentialsGet = vi
+        .fn()
+        .mockRejectedValueOnce(new DOMException('The operation was not allowed.', 'NotAllowedError'));
+      vi.stubGlobal('navigator', {
+        userAgent: ANDROID,
+        platform: 'Linux armv8l',
+        maxTouchPoints: 5,
+        clipboard: { writeText },
+        credentials: { get: credentialsGet },
+      });
+      const probeSpy = vi.spyOn(passkeyHint, 'probePasskeyReadyHint').mockResolvedValue(null);
+      let resolveFallbackApproval!: (session: Session) => void;
+      const fallbackFlow: TGenerateAuthUrlResult = {
+        authorizationUrl: GRANT_URL,
+        awaitApproval: new Promise<Session>((resolve) => {
+          resolveFallbackApproval = resolve;
+        }),
+        cancelAuthFlow: vi.fn(),
+        relay: 'https://relay.example/inbox/',
+      };
+      vi.mocked(AuthController.getAuthUrl).mockResolvedValueOnce(pendingFlow()).mockResolvedValueOnce(fallbackFlow);
+      vi.mocked(AuthController.getPasskeyAuthUrl).mockResolvedValueOnce(pendingFlow());
+      window.localStorage.setItem('pubky-ring-passkey-state', 'ready');
+
+      render(<SignInContent />);
+      const passkeyButton = await screen.findByTestId('passkey-ring-button');
+      fireEvent.click(passkeyButton);
+
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledWith(
+          expect.objectContaining({
+            variant: 'info',
+            description: 'Passkey not working? Tap to open Pubky Ring',
+            persistent: true,
+            action: expect.objectContaining({ label: 'Open' }),
+          }),
+        ),
+      );
+      // Backing out / NotAllowedError must NOT clear ready.
+      expect(window.localStorage.getItem('pubky-ring-passkey-state')).toBe('ready');
+      expect(screen.getByTestId('passkey-ring-button')).toBeInTheDocument();
+
+      // Pressing Open on the toast clears ready -> unset first, then synchronously opens Ring with pkh=1.
+      const [{ action }] = vi.mocked(toast).mock.calls[0];
+      act(() => action?.onClick());
+
+      expect(window.localStorage.getItem('pubky-ring-passkey-state')).toBeNull();
+      expect(window.location.href).toBe(
+        `intent://signin_grant?${GRANT_QUERY}&pkh=1#Intent;scheme=pubkyauth;package=to.pubky.ring;end`,
+      );
+
+      // When Ring approves that fallback deep link, the detached hint probe runs with the session relay.
+      resolveFallbackApproval({} as Session);
+      await waitFor(() =>
+        expect(probeSpy).toHaveBeenCalledExactlyOnceWith({
+          authorizationUrl: GRANT_URL,
+          relay: 'https://relay.example/inbox/',
+        }),
+      );
+      probeSpy.mockRestore();
+    });
   });
 });

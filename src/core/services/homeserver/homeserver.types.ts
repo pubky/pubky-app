@@ -26,6 +26,13 @@ export type TGenerateAuthUrlResult = {
   cancelAuthFlow: () => void;
   /** Drop resumable material only after the completed session has been persisted. */
   completeAuthFlow?: () => void;
+  /** Validated HTTP relay URL bound to this grant flow session. */
+  relay?: string;
+  /**
+   * In-memory X25519 private key matching `epk` on passkey sign-in attempts, used only to
+   * decrypt best-effort encrypted refusal report UX hints from Pubky Ring. Never persisted.
+   */
+  reportDecryptKey?: Uint8Array;
 };
 
 export type CancelableAuthApproval = {

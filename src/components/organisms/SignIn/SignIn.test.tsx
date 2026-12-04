@@ -1,8 +1,9 @@
 import React from 'react';
 import { Keypair } from '@synonymdev/pubky';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMobileAuth } from '@/hooks/useMobileAuth/useMobileAuth';
+import type { PasskeyAttemptResult } from '@/hooks/usePasskeyAuth/usePasskeyAuth.types';
 import type { PassportAttemptSettledEvent } from '@/hooks/usePassportAuth/usePassportAuth.types';
 import { toast } from '@/molecules/Toaster/toast';
 import type { PassportMethodCardProps } from '@/organisms/PassportMethodCard/PassportMethodCard.types';
@@ -127,17 +128,61 @@ vi.mock('@/hooks/usePassportAuth/usePassportAuth', () => ({
     return { startPassportAuth: passportMocks.startPassportAuth, isPending: passportMocks.isPending };
   },
 }));
+
+// Passkey: unsupported/not-ready by default (the deep-link button); tests opt in per case.
+const passkeyMocks = vi.hoisted(() => ({
+  isSupported: false,
+  isReady: false,
+  shouldRequestHint: false,
+  shouldRequestHintNow: vi.fn(() => false),
+  resetPasskeyReady: vi.fn(),
+  needsTap: false,
+  isPending: false,
+  startPasskeyAuth: vi.fn(),
+  continuePasskeyAuth: vi.fn(),
+  lastOptions: null as { onAttemptSettled?: (result: PasskeyAttemptResult) => void } | null,
+}));
+vi.mock('@/hooks/usePasskeyAuth/usePasskeyAuth', () => ({
+  usePasskeyAuth: (options: typeof passkeyMocks.lastOptions) => {
+    passkeyMocks.lastOptions = options;
+    return {
+      isSupported: passkeyMocks.isSupported,
+      isReady: passkeyMocks.isReady,
+      shouldRequestHint: passkeyMocks.shouldRequestHint,
+      shouldRequestHintNow: passkeyMocks.shouldRequestHintNow,
+      resetPasskeyReady: passkeyMocks.resetPasskeyReady,
+      needsTap: passkeyMocks.needsTap,
+      isPending: passkeyMocks.isPending,
+      startPasskeyAuth: passkeyMocks.startPasskeyAuth,
+      continuePasskeyAuth: passkeyMocks.continuePasskeyAuth,
+    };
+  },
+}));
+
+const resetPasskeyMocks = () => {
+  passkeyMocks.isSupported = false;
+  passkeyMocks.isReady = false;
+  passkeyMocks.shouldRequestHint = false;
+  passkeyMocks.shouldRequestHintNow.mockReset().mockReturnValue(false);
+  passkeyMocks.resetPasskeyReady.mockClear();
+  passkeyMocks.needsTap = false;
+  passkeyMocks.isPending = false;
+  passkeyMocks.lastOptions = null;
+  passkeyMocks.startPasskeyAuth.mockClear();
+  passkeyMocks.continuePasskeyAuth.mockClear();
+};
+
 vi.mock('@/organisms/PassportMethodCard/PassportMethodCard', () => ({
-  PassportMethodCard: ({ onContinue, isPending }: PassportMethodCardProps) => (
+  PassportMethodCard: ({ onContinue, isPending, disabled }: PassportMethodCardProps) => (
     <div data-testid="passport-method-card">
-      <button data-testid="continue-with-google" onClick={onContinue} disabled={isPending}>
+      <button data-testid="continue-with-google" onClick={onContinue} disabled={isPending || disabled}>
         {'Continue with Google'}
       </button>
     </div>
   ),
-  PassportMethodSection: ({ onContinue, isPending }: PassportMethodCardProps) => (
+  PassportMethodSection: ({ onContinue, isPending, disabled }: PassportMethodCardProps) => (
     <div data-testid="passport-method-section">
-      <button data-testid="continue-with-google" onClick={onContinue} disabled={isPending}>
+      <button data-testid="continue-with-google" onClick={onContinue} disabled={isPending || disabled}>
         {'Continue with Google'}
       </button>
     </div>
@@ -618,6 +663,335 @@ describe('SignInContent', () => {
     });
 
     expect(mockFetchUrl).toHaveBeenCalledTimes(1);
+  });
+});
+describe('SignInContent - Pubky Ring passkey', () => {
+  const settle = async (result: PasskeyAttemptResult) => {
+    await act(async () => {
+      passkeyMocks.lastOptions?.onAttemptSettled?.(result);
+    });
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetMockSignInState();
+    resetMobileAuthMock();
+    resetPassportMocks();
+    resetPasskeyMocks();
+    mockFetchUrl.mockResolvedValue(true);
+  });
+
+  afterEach(() => {
+    resetPasskeyMocks();
+    mockFetchUrl.mockReset();
+  });
+
+  it('opens the deep link directly when passkeys are unsupported and does not request the hint', () => {
+    render(<SignInContent />);
+    expect(useMobileAuth).toHaveBeenCalledWith({ requestPasskeyHint: passkeyMocks.shouldRequestHintNow });
+    expect(screen.queryByTestId('passkey-ring-button')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Pubky Ring' }));
+    expect(mockOnAuthorizeClick).toHaveBeenCalledTimes(1);
+    expect(passkeyMocks.startPasskeyAuth).not.toHaveBeenCalled();
+  });
+
+  it('shows the deep-link button and passes the hint getter when supported but state is unset', () => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = false;
+    passkeyMocks.shouldRequestHint = true;
+    passkeyMocks.shouldRequestHintNow.mockReturnValue(true);
+    render(<SignInContent />);
+    expect(useMobileAuth).toHaveBeenCalledWith({ requestPasskeyHint: passkeyMocks.shouldRequestHintNow });
+    expect(screen.queryByTestId('passkey-ring-button')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Pubky Ring' }));
+    expect(mockOnAuthorizeClick).toHaveBeenCalledTimes(1);
+    expect(passkeyMocks.startPasskeyAuth).not.toHaveBeenCalled();
+  });
+
+  it('shows one Ring button that starts the passkey on every tap when state is ready', () => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = true;
+    render(<SignInContent />);
+    expect(useMobileAuth).toHaveBeenCalledWith({ requestPasskeyHint: passkeyMocks.shouldRequestHintNow });
+    expect(screen.queryByText('Open the Pubky Ring app instead')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Continue with Pubky Ring' })).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('passkey-ring-button'));
+    fireEvent.click(screen.getByTestId('passkey-ring-button'));
+    expect(passkeyMocks.startPasskeyAuth).toHaveBeenCalledTimes(2);
+    expect(mockOnAuthorizeClick).not.toHaveBeenCalled();
+  });
+
+  it('continues a prepared request on the second tap Safari asks for', () => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = true;
+    passkeyMocks.needsTap = true;
+    passkeyMocks.isPending = true;
+    render(<SignInContent />);
+    fireEvent.click(screen.getByRole('button', { name: 'Tap to open passkeys' }));
+    expect(passkeyMocks.continuePasskeyAuth).toHaveBeenCalledTimes(1);
+    expect(passkeyMocks.startPasskeyAuth).not.toHaveBeenCalled();
+  });
+
+  it('offers the deep link through a persistent hint toast on passkey-failed and resets ready only when Open is pressed, before opening Ring', async () => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = true;
+    const dismiss = vi.fn();
+    vi.mocked(toast).mockReturnValueOnce({ dismiss });
+    const callOrder: string[] = [];
+    passkeyMocks.resetPasskeyReady.mockImplementation(() => callOrder.push('reset'));
+    mockOnAuthorizeClick.mockImplementation(() => callOrder.push('open'));
+    render(<SignInContent />);
+
+    await settle('passkey-failed');
+
+    expect(mockFetchUrl).toHaveBeenCalledTimes(1);
+    expect(mockOnAuthorizeClick).not.toHaveBeenCalled();
+    expect(passkeyMocks.resetPasskeyReady).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variant: 'info',
+        description: 'Passkey not working? Tap to open Pubky Ring',
+        persistent: true,
+        action: expect.objectContaining({ label: 'Open', altText: 'Open the Pubky Ring app' }),
+      }),
+    );
+
+    const [{ action }] = vi.mocked(toast).mock.calls[0];
+    action?.onClick();
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(passkeyMocks.resetPasskeyReady).toHaveBeenCalledTimes(1);
+    expect(mockOnAuthorizeClick).toHaveBeenCalledTimes(1);
+    expect(callOrder).toEqual(['reset', 'open']);
+  });
+
+  it('dismisses the persistent hint toast on successful sign-in (authUrlResolved or session/superseded) without resetting ready', async () => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = true;
+    const firstDismiss = vi.fn();
+    const secondDismiss = vi.fn();
+    vi.mocked(toast).mockReturnValueOnce({ dismiss: firstDismiss }).mockReturnValueOnce({ dismiss: secondDismiss });
+
+    const { rerender } = render(<SignInContent />);
+    await settle('passkey-failed');
+    expect(firstDismiss).not.toHaveBeenCalled();
+
+    await settle('session');
+    expect(firstDismiss).toHaveBeenCalledTimes(1);
+    expect(passkeyMocks.resetPasskeyReady).not.toHaveBeenCalled();
+
+    await settle('passkey-failed');
+    expect(secondDismiss).not.toHaveBeenCalled();
+
+    mockSignInState.authUrlResolved = true;
+    rerender(<SignInContent />);
+    expect(secondDismiss).toHaveBeenCalledTimes(1);
+    expect(passkeyMocks.resetPasskeyReady).not.toHaveBeenCalled();
+  });
+
+  it('opens the deep link with the handler from the latest render', async () => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = true;
+    const { rerender } = render(<SignInContent />);
+    await settle('passkey-failed');
+
+    const latestAuthorize = vi.fn();
+    vi.mocked(useMobileAuth).mockReturnValue({ ...useMobileAuth(), onAuthorizeClick: latestAuthorize });
+    rerender(<SignInContent />);
+
+    vi.mocked(toast).mock.calls[0][0].action?.onClick();
+    expect(latestAuthorize).toHaveBeenCalledTimes(1);
+    expect(mockOnAuthorizeClick).not.toHaveBeenCalled();
+  });
+
+  it('regenerates the request without the hint when a later step failed', async () => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = true;
+    render(<SignInContent />);
+    await settle('failed');
+    expect(mockFetchUrl).toHaveBeenCalledTimes(1);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it.each(['session', 'superseded'] as const)('leaves the page alone on %s', async (result) => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = true;
+    render(<SignInContent />);
+    await settle(result);
+    expect(mockFetchUrl).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { state: 'waiting', needsTap: false },
+    { state: 'awaiting the Safari second tap', needsTap: true },
+  ])('locks Bitkit, Passport and QR without showing Click to reload while passkey is $state', ({ needsTap }) => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = true;
+    passkeyMocks.isPending = true;
+    passkeyMocks.needsTap = needsTap;
+    passportMocks.eligibility = 'enabled';
+    // Starting passkey cancels useAuthUrl's active flow, which flips url="" and isExpired=true.
+    vi.mocked(useMobileAuth).mockReturnValue({
+      ...useMobileAuth(),
+      url: '',
+      isLoading: false,
+      isExpired: true,
+    });
+
+    render(<SignInContent />);
+
+    const bitkitButton = screen.getByRole('button', { name: 'Continue with Bitkit' });
+    expect(bitkitButton).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Click to reload' })).not.toBeInTheDocument();
+
+    fireEvent.click(bitkitButton);
+    expect(mockOnAuthorizeBitkitClick).not.toHaveBeenCalled();
+    expect(mockFetchUrl).not.toHaveBeenCalled();
+
+    const passportButtons = screen.getAllByTestId('continue-with-google');
+    expect(passportButtons).toHaveLength(2);
+    for (const button of passportButtons) {
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+    }
+    expect(passportMocks.startPassportAuth).not.toHaveBeenCalled();
+
+    expect(screen.getByRole('button', { name: 'Reload sign-in QR code' })).toBeDisabled();
+
+    const ringButton = screen.getByTestId('passkey-ring-button');
+    if (needsTap) {
+      expect(ringButton).toBeEnabled();
+      expect(ringButton).toHaveTextContent('Tap to open passkeys');
+    } else {
+      expect(ringButton).toBeDisabled();
+      expect(ringButton).toHaveTextContent('Waiting for Pubky Ring...');
+    }
+  });
+
+  it('does not show the hint toast when regenerating the Ring URL fails', async () => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = true;
+    mockFetchUrl.mockResolvedValue(false);
+    render(<SignInContent />);
+
+    await settle('passkey-failed');
+
+    expect(mockFetchUrl).toHaveBeenCalledTimes(1);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('does not show the hint toast if the screen unmounts while regenerating the Ring URL', async () => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = true;
+    let resolveFetch!: (ready: boolean) => void;
+    mockFetchUrl.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        resolveFetch = resolve;
+      }),
+    );
+
+    const { unmount } = render(<SignInContent />);
+    await settle('passkey-failed');
+    expect(mockFetchUrl).toHaveBeenCalledTimes(1);
+    expect(toast).not.toHaveBeenCalled();
+
+    unmount();
+    await act(async () => {
+      resolveFetch(true);
+    });
+
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('still regenerates and waits for a ready URL when passkey settles during initial loading', async () => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = true;
+    let resolveFetch!: (ready: boolean) => void;
+    mockFetchUrl.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        resolveFetch = resolve;
+      }),
+    );
+    vi.mocked(useMobileAuth).mockReturnValue({
+      ...useMobileAuth(),
+      url: '',
+      isLoading: true,
+      isExpired: false,
+    });
+
+    render(<SignInContent />);
+    await settle('passkey-failed');
+
+    expect(mockFetchUrl).toHaveBeenCalledTimes(1);
+    expect(toast).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveFetch(true);
+    });
+
+    expect(toast).toHaveBeenCalledTimes(1);
+  });
+
+  it('dismisses any prior hint toast on new passkey attempt, replacement hint, and unmount', async () => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = true;
+    const firstDismiss = vi.fn();
+    const secondDismiss = vi.fn();
+    vi.mocked(toast).mockReturnValueOnce({ dismiss: firstDismiss }).mockReturnValueOnce({ dismiss: secondDismiss });
+
+    const { unmount } = render(<SignInContent />);
+    await settle('passkey-failed');
+    expect(firstDismiss).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('passkey-ring-button'));
+    expect(firstDismiss).toHaveBeenCalledTimes(1);
+    expect(passkeyMocks.startPasskeyAuth).toHaveBeenCalledTimes(1);
+
+    await settle('passkey-failed');
+    expect(secondDismiss).not.toHaveBeenCalled();
+
+    unmount();
+    expect(secondDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels a pending hint toast if a new passkey attempt starts before regeneration resolves', async () => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = true;
+    let resolveFetch!: (ready: boolean) => void;
+    mockFetchUrl.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        resolveFetch = resolve;
+      }),
+    );
+
+    render(<SignInContent />);
+    await settle('passkey-failed');
+
+    fireEvent.click(screen.getByTestId('passkey-ring-button'));
+    await act(async () => {
+      resolveFetch(true);
+    });
+
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('dismisses the hint toast when the button reverts to deep link and is tapped', async () => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = true;
+    const dismiss = vi.fn();
+    vi.mocked(toast).mockReturnValueOnce({ dismiss });
+
+    const { rerender } = render(<SignInContent />);
+    await settle('passkey-failed');
+    expect(dismiss).not.toHaveBeenCalled();
+
+    passkeyMocks.isReady = false;
+    passkeyMocks.shouldRequestHint = true;
+    rerender(<SignInContent />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Pubky Ring' }));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(mockOnAuthorizeClick).toHaveBeenCalledTimes(1);
   });
 });
 describe('SignInContent - Passport enabled', () => {
