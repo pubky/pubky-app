@@ -14,7 +14,9 @@ import {
   getResourceServices,
   getResourceServicesQuery,
   getResourceSubKinds,
+  getResourceTypesKind,
   getResourceTypesLabel,
+  getResourceTypesQuery,
   hasCredentialLink,
   isNexusRepresentable,
   isResolvableLink,
@@ -429,6 +431,28 @@ describe('resource kinds', () => {
     expect(getResourceKindOf(FACETS[10])).toBeNull();
   });
 
+  it('gives types the kind the index’s paths put every one of them in, a subtype’s path down to the type too', () => {
+    const index = [
+      facet('BusinessEvent', ['Event'], 4),
+      facet('Festival', ['Event'], 2),
+      // No link of `LocalBusiness` itself: its path is the bakery’s, down to it
+      facet('Bakery', ['Organization', 'Place', 'LocalBusiness', 'FoodEstablishment'], 3),
+      facet('Article', ['CreativeWork'], 9),
+      facet('WebPage', ['CreativeWork'], 5),
+    ];
+    expect(getResourceTypesKind(['BusinessEvent'], index)?.id).toBe('event');
+    expect(getResourceTypesKind(['BusinessEvent', 'Festival'], index)?.id).toBe('event');
+    expect(getResourceTypesKind(['LocalBusiness'], index)?.id).toBe('place');
+    // A supertype of a kind’s types is of no kind, whatever lies below it
+    expect(getResourceTypesKind(['CreativeWork'], index)).toBeNull();
+    // Of several kinds, of none, not in the index, or no type at all
+    expect(getResourceTypesKind(['BusinessEvent', 'LocalBusiness'], index)).toBeNull();
+    expect(getResourceTypesKind(['WebPage'], index)).toBeNull();
+    expect(getResourceTypesKind(['BusinessEvent', 'SaleEvent'], index)).toBeNull();
+    expect(getResourceTypesKind(['BusinessEvent'], [])).toBeNull();
+    expect(getResourceTypesKind([], index)).toBeNull();
+  });
+
   it('counts the links a search of each kind finds, in order, with More kinds last', () => {
     expect(rollUpResourceKinds(FACETS)).toEqual([
       { id: 'music', count: 122 },
@@ -743,6 +767,16 @@ describe('getResourceServicesQuery', () => {
     expect(params).toMatchObject({ host: 'open.spotify.com,www.deezer.com', facet: 'type,tags,host' });
     expect(params).not.toHaveProperty('viewer');
     expect(params).not.toHaveProperty('reach');
+  });
+});
+
+describe('getResourceTypesQuery', () => {
+  it('searches the links of the types, counted per type, for no viewer', () => {
+    const params = buildResourceSearchParams(getResourceTypesQuery(['BusinessEvent', 'Festival']), {
+      limit: 1,
+      facets: true,
+    });
+    expect(params).toEqual({ type: 'BusinessEvent,Festival', sort: 'recent', facet: 'type,tags', limit: '1' });
   });
 });
 

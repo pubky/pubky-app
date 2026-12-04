@@ -3,9 +3,10 @@ import { Shapes } from 'lucide-react';
 import { Container } from '@/atoms/Container/Container';
 import { Label } from '@/atoms/Label/Label';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
-import { isPinakesReachSetServed } from '@/config/pinakes';
+import { isPinakesConfigured, isPinakesReachSetServed } from '@/config/pinakes';
 import { useCustomFeed } from '@/hooks/useCustomFeed/useCustomFeed';
 import { useCustomResourceFeed } from '@/hooks/useCustomResourceFeed/useCustomResourceFeed';
+import { useResourceSearchFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import { FilterContent } from '@/molecules/Filters/FilterContent/FilterContent';
 import { FilterLayout } from '@/molecules/Filters/FilterLayout/FilterLayout';
 import { FilterRadioGroup } from '@/molecules/Filters/FilterRadioGroup/FilterRadioGroup';
@@ -46,6 +47,7 @@ interface CustomFeedFiltersProps {
 export function CustomFeedFilters({ variant }: CustomFeedFiltersProps) {
   const customFeed = useCustomFeed();
   const { feed: resourceFeed, isReady: isResourceFeedReady } = useCustomResourceFeed();
+  const { filters: resourceFilters } = useResourceSearchFilters();
   const reach: ReachFilterValue | undefined =
     customFeed?.reach === 'wot' && customFeed.domain_tags.length > 0
       ? TAGGED_AS_FILTER_KEY
@@ -100,8 +102,9 @@ export function CustomFeedFilters({ variant }: CustomFeedFiltersProps) {
         </Container>
       ) : null}
 
-      {resourceFeed?.types && (
-        // Types of several kinds (another client's), which the Kind filter cannot show: read-only
+      {resourceFeed?.types && isResourceFeedReady && !(isPinakesConfigured() && resourceFilters.kind) && (
+        // Types of several kinds (another client's), which the Kind filter cannot show: read-only. Not
+        // under a picked Kind, which lists its own (a feed's types the index gave a kind are its Type)
         <FilterRadioGroup
           title="Type"
           items={[{ key: 'types', label: getResourceTypesLabel(resourceFeed.types), icon: Shapes, disabled: true }]}

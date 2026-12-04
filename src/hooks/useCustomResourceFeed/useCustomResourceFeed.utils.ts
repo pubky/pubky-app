@@ -28,9 +28,15 @@ import {
 
 /**
  * The kind and sub-kinds a feed's types are: a whole kind, or types within one; `null` for none, and
- * for types of several kinds (another client's), which the Kind filter cannot show.
+ * for types of several kinds (another client's), which the Kind filter cannot show. A sub-kind the
+ * Type filter found in the index is in none of the app's own lists: such types are of `knownKind`,
+ * where one is known (the kind the index's type paths give them, `getResourceTypesKind`, or the Kind
+ * a page shows them under).
  */
-export function toKindAndTypes(types: readonly string[] | null | undefined): { kind: string; types: string[] } | null {
+export function toKindAndTypes(
+  types: readonly string[] | null | undefined,
+  knownKind: string | null = null,
+): { kind: string; types: string[] } | null {
   if (!types?.length) return null;
   const value = toResourceFeedTypesValue(types);
   const whole = RESOURCE_KINDS.find((kind) => toResourceFeedTypesValue(kind.types) === value);
@@ -38,24 +44,38 @@ export function toKindAndTypes(types: readonly string[] | null | undefined): { k
   const within = RESOURCE_KINDS.find((kind) =>
     types.every((type) => kind.types.includes(type) || RESOURCE_FEED_SUB_KINDS[kind.id]?.includes(type)),
   );
-  return within ? { kind: within.id, types: [...types] } : null;
+  if (within) return { kind: within.id, types: [...types] };
+  return knownKind ? { kind: knownKind, types: [...types] } : null;
 }
 
 /**
+ * Whether one of `types` is in none of the app's own lists (`RESOURCE_KINDS`, `RESOURCE_FEED_SUB_KINDS`):
+ * only such a type can have a kind the lists do not say, which the index is then asked for
+ * (`getResourceTypesKind`). Types the lists have, of one kind or of several, are placed without it.
+ */
+export const hasUnlistedType = (types: readonly string[]): boolean =>
+  types.some(
+    (type) =>
+      !RESOURCE_KINDS.some((kind) => kind.types.includes(type) || RESOURCE_FEED_SUB_KINDS[kind.id]?.includes(type)),
+  );
+
+/**
  * The URL parameters of a saved resources feed: its types as the Kind and Type filters (a feed of every
- * type that leaves some out, `exclude_types`, is More kinds), and its saved filters as the panel spells
- * them, so a feed opens with the filters it was saved with.
+ * type that leaves some out, `exclude_types`, is More kinds; `knownKind` as for `toKindAndTypes`), and
+ * its saved filters as the panel spells them, so a feed opens with the filters it was saved with.
  */
 export function toFeedResourceParams(
   types: readonly string[] | null | undefined,
   filters: TFeedResourceFilters | null | undefined,
+  knownKind: string | null = null,
 ): URLSearchParams {
   const params = new URLSearchParams();
   const set = (name: string, value: string | null | undefined) => {
     if (value) params.set(name, value);
   };
   const f = filters ?? {};
-  const kind = !types?.length && f.exclude_types ? { kind: RESOURCE_MORE_KINDS, types: [] } : toKindAndTypes(types);
+  const kind =
+    !types?.length && f.exclude_types ? { kind: RESOURCE_MORE_KINDS, types: [] } : toKindAndTypes(types, knownKind);
   set(RESOURCE_SEARCH_PARAMS.kind, kind?.kind);
   set(RESOURCE_SEARCH_PARAMS.types, kind?.types.join(','));
   set(RESOURCE_SEARCH_PARAMS.when, f.when ?? (f.from || f.to ? 'dates' : null));
@@ -173,7 +193,8 @@ export function toFeedResourceFilters(filters: TResourceSearchFilters): TFeedRes
 export const parseFeedResourceFilters = (
   types: readonly string[] | null | undefined,
   filters: TFeedResourceFilters | null | undefined,
-): TResourceSearchFilters => parseResourceSearchFilters(toFeedResourceParams(types, filters));
+  knownKind: string | null = null,
+): TResourceSearchFilters => parseResourceSearchFilters(toFeedResourceParams(types, filters, knownKind));
 
 /**
  * The saved filters that still apply once the feed's types are `types`: a filter of a kind's own

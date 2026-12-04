@@ -314,6 +314,25 @@ const finds = (type: string, facet: Pick<TPinakesTypeFacet, 'type' | 'type_path'
   facet.type === type || facet.type_path.includes(type);
 
 /**
+ * The kind every one of `types` belongs to by the index's type paths (`facets`: the type facet of a search of
+ * them, `getResourceTypesQuery`), each read as `getResourceKindOf` reads a type: by its own path, which a
+ * subtype's holds down to it. `null` when the index has no link of one, or they are of several kinds or none.
+ */
+export function getResourceTypesKind(
+  types: readonly string[],
+  facets: readonly TPinakesTypeFacet[],
+): TResourceKind | null {
+  const kinds = types.map((type) => {
+    const facet = facets.find((candidate) => finds(type, candidate));
+    if (!facet) return null;
+    const at = facet.type_path.indexOf(type);
+    return getResourceKindOf({ type, type_path: at >= 0 ? facet.type_path.slice(0, at) : facet.type_path });
+  });
+  const [kind = null] = kinds;
+  return kinds.every((other) => other === kind) ? kind : null;
+}
+
+/**
  * The types of the index no kind stands for, as More kinds offers them: without a supertype of a kind's
  * types (`CreativeWork`, `Organization`), since searching for one would find most kinds too.
  */
@@ -626,6 +645,14 @@ export function withKnownHostNames(
 ): TPinakesHostFacet[] {
   const missing = known.filter(({ host }) => hosts.includes(host) && !facets.some((facet) => facet.host === host));
   return [...facets, ...missing.map((facet) => ({ ...facet, count: 0 }))];
+}
+
+/**
+ * The links of `types`, counted per type: Pinakes gives each type's path in that facet, which is where
+ * a saved feed's types the app's own lists do not have get their kind (`getResourceTypesKind`; one small read).
+ */
+export function getResourceTypesQuery(types: readonly string[]): TResourceQuery {
+  return { input: { kind: 'all' }, sort: 'recent', reach: 'all', viewer: null, collapse: false, types };
 }
 
 /**

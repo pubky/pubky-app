@@ -6,14 +6,20 @@ import { CustomFeedFilters } from './CustomFeedFilters';
 // Mock hooks
 const mockUseCustomFeed = vi.fn();
 
-// Whether the configured Pinakes serves My network (`wot_2`)
-const reachSet = vi.hoisted(() => ({ served: false }));
+// Whether a Pinakes is configured, and whether it serves My network (`wot_2`)
+const reachSet = vi.hoisted(() => ({ served: false, configured: false }));
 vi.mock('@/config/pinakes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/config/pinakes')>()),
+  isPinakesConfigured: () => reachSet.configured,
   isPinakesReachSetServed: () => reachSet.served,
 }));
+// The page's URL, which holds the panel's resource filters
+const nav = vi.hoisted(() => ({ search: '' }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(nav.search) }));
 beforeEach(() => {
   reachSet.served = false;
+  reachSet.configured = false;
+  nav.search = '';
 });
 vi.mock('@/hooks/useCustomFeed/useCustomFeed', () => ({
   useCustomFeed: () => mockUseCustomFeed(),
@@ -517,6 +523,30 @@ describe('CustomFeedFilters', () => {
       expect(JSON.parse(screen.getByTestId('search-resource-filters').dataset.feed ?? 'null')).toMatchObject({
         types: ['Book', 'Event'],
       });
+    });
+
+    it('shows a feed’s own types only once its filters are in the URL, and not under a picked Kind', () => {
+      reachSet.configured = true;
+      // A sub-kind the Type filter found in the index, which the app's own lists do not have
+      mockUseCustomFeed.mockReturnValue({ ...resourceFeed('all'), resource_types: ['BusinessEvent'] });
+      const { rerender } = render(<CustomFeedFilters variant="sidebar" />);
+      // Its kind is still asked of the index: no row that the Kind and Type would replace
+      expect(screen.queryByTestId('custom-feed-resource-types')).not.toBeInTheDocument();
+
+      // Opened under the kind the index gave it: the panel's Kind and Type show it
+      seeded.ready = true;
+      nav.search = 'kind=event&type=BusinessEvent';
+      rerender(<CustomFeedFilters variant="sidebar" />);
+      expect(screen.queryByTestId('custom-feed-resource-types')).not.toBeInTheDocument();
+      expect(JSON.parse(screen.getByTestId('search-resource-filters').dataset.feed ?? 'null')).toMatchObject({
+        types: ['BusinessEvent'],
+        subKinds: ['BusinessEvent'],
+      });
+
+      // All kinds picked, or no kind known for it: the feed's own types are what it lists
+      nav.search = 'kind=';
+      rerender(<CustomFeedFilters variant="sidebar" />);
+      expect(screen.getByTestId('custom-feed-resource-types')).toBeInTheDocument();
     });
 
     it('shows All, with no note, for a stored reach the resource search has none for', () => {

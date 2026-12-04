@@ -179,7 +179,8 @@ export function withPageResourceFilters(
         ? CUSTOM_FEED_RESOURCE_TYPES_ALL
         : getTypesWithoutKind(values.resource_types);
   // The stored filters while the page reads as them, of the same types: a value the panel spells
-  // otherwise (the default Trending window) stays as stored, so a rename keeps the feed's id
+  // otherwise (the default Trending window) stays as stored, so a rename keeps the feed's id; types the
+  // app's own lists do not have are of the Kind the page shows them under
   // A feed of More kinds keeps the types it saved to leave out while the page shows its All types (the
   // list searched is the saved one, whatever this app's kinds are now)
   const storedExclusion = values.resource_filters?.exclude_types;
@@ -192,7 +193,9 @@ export function withPageResourceFilters(
     resourceTypes === values.resource_types &&
     isEqual(
       pageFilters,
-      keepExclusion(toFeedResourceFilters(parseFeedResourceFilters(storedTypes, values.resource_filters))),
+      keepExclusion(
+        toFeedResourceFilters(parseFeedResourceFilters(storedTypes, values.resource_filters, filters.kind)),
+      ),
     );
   return {
     ...values,

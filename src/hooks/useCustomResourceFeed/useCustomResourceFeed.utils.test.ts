@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { parseResourceSearchFilters } from '@/hooks/useResourceSearchFilters/useResourceSearchFilters';
 import { getResourceKindsTypes, toResourceFeedTypesValue } from '@/pipes/resource/resource.search';
 import {
+  hasUnlistedType,
   keepFeedResourceFilters,
   mergeFeedResourceParams,
   parseFeedResourceFilters,
   removeFeedResourceFilter,
   toFeedResourceFilters,
   toFeedResourceParams,
+  toKindAndTypes,
 } from './useCustomResourceFeed.utils';
 
 const EVENT_TYPES = ['Event'];
@@ -44,6 +46,42 @@ describe('a resources feed’s saved filters and the URL', () => {
     expect(
       toFeedResourceParams(null, { from: '2026-11-01', to: '2026-11-30', closed: 'yes', rows: 'links' }).toString(),
     ).toBe('when=dates&from=2026-11-01&to=2026-11-30&closed=1&rows=links');
+  });
+
+  it('opens types the app’s lists do not have under the kind known for them, with that kind’s filters', () => {
+    // A sub-kind the Type filter found in the index: saved as the feed's type, with the kind's own filter
+    const page = parseResourceSearchFilters(new URLSearchParams('kind=event&type=BusinessEvent&when=week'));
+    const saved = toFeedResourceFilters(page);
+    expect(saved).toEqual({ when: 'week' });
+
+    // The lists alone give it no kind, so no Type, and the filter is one of no section
+    expect(toKindAndTypes(['BusinessEvent'])).toBeNull();
+    expect(toFeedResourceParams(['BusinessEvent'], saved).toString()).toBe('when=week');
+    expect(toFeedResourceFilters(parseFeedResourceFilters(['BusinessEvent'], saved))).toBeNull();
+
+    // With the kind the index's type paths give it, it reads back as it was saved
+    expect(toKindAndTypes(['BusinessEvent'], 'event')).toEqual({ kind: 'event', types: ['BusinessEvent'] });
+    expect(toFeedResourceParams(['BusinessEvent'], saved, 'event').toString()).toBe(
+      'kind=event&type=BusinessEvent&when=week',
+    );
+    expect(parseFeedResourceFilters(['BusinessEvent'], saved, 'event')).toEqual(page);
+    expect(toFeedResourceFilters(parseFeedResourceFilters(['BusinessEvent'], saved, 'event'))).toEqual(saved);
+
+    // The app's own lists win: a known kind is not asked for types they place
+    expect(toKindAndTypes(['MusicAlbum'], 'event')).toEqual({ kind: 'music', types: ['MusicAlbum'] });
+    expect(toKindAndTypes(['Event'], 'place')).toEqual({ kind: 'event', types: [] });
+    expect(toKindAndTypes(null, 'event')).toBeNull();
+  });
+
+  it('knows a type none of the app’s lists has: the only ones the index is asked the kind of', () => {
+    expect(hasUnlistedType(['BusinessEvent'])).toBe(true);
+    // Beside a type the lists have, too: the kind has to hold for every one of them
+    expect(hasUnlistedType(['MusicEvent', 'BusinessEvent'])).toBe(true);
+    // A kind's own types and the dialog's sub-kinds are listed, of one kind or of several
+    expect(hasUnlistedType(['Event'])).toBe(false);
+    expect(hasUnlistedType(['MusicAlbum', 'CafeOrCoffeeShop'])).toBe(false);
+    expect(toKindAndTypes(['MusicRecording', 'Event'])).toBeNull();
+    expect(hasUnlistedType(['MusicRecording', 'Event'])).toBe(false);
   });
 
   it('saves what the panel shows, in the specs’ spelling, and reads it back the same', () => {
