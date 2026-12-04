@@ -1,4 +1,5 @@
 import type { VideoHTMLAttributes } from 'react';
+import type { MediaSessionInfo } from '@/libs/utils/mediaSession';
 
 export interface VideoProps extends VideoHTMLAttributes<HTMLVideoElement> {
   /**
@@ -57,4 +58,10 @@ export interface VideoProps extends VideoHTMLAttributes<HTMLVideoElement> {
    * @default false
    */
   pauseVideo?: boolean;
+
+  /**
+   * What the browser's media session (lock screen, media notification) shows while this video has it
+   * (`useMediaSession`); without it the session still gets its actions and position, and no title.
+   */
+  mediaSession?: MediaSessionInfo | null;
 }

@@ -4,13 +4,15 @@ import { type ReactNode, useState } from 'react';
 import { Container } from '@/atoms/Container/Container';
 import type { UseResourceModerationResult } from '@/hooks/useResourceModeration/useResourceModeration.types';
 import { prefetchXPost } from '@/hooks/useXPost/useXPost';
-import { getResourceLinks } from '@/molecules/ResourceCard/ResourceCard.utils';
+import { getCardPreviewImageUrl, getResourceImageUrl } from '@/libs/image/resourceImage';
+import { getHttpUrl, getResourceLinks } from '@/molecules/ResourceCard/ResourceCard.utils';
 import {
   getResourcePost,
   hasNetworkLook,
   hasPostVideo,
   showsPostFromCard,
 } from '@/molecules/ResourceCard/ResourcePost';
+import { getPostVideoSession } from '@/molecules/ResourceCard/ResourcePost.utils';
 import type { TPostPreviewImage } from '@/molecules/ResourceCard/usePostPreviewImage';
 import { XPostPlayer } from '@/molecules/ResourceCard/XPostVideo';
 import {
@@ -114,6 +116,11 @@ export function usePostPress(
   const hasPill = canPress && !pressInCard;
   const isOpen = isPressed && canOpen && (hasPill || pressInCard);
   const siteName = card ? getResourceLinks(card, link).siteName : null;
+  // The video's still for the media session, on the app's image route (the session takes no other address):
+  // the link preview's, read only for a card with no image of its own (`usePostPreviewImage`), else the card's.
+  const still = card
+    ? (getCardPreviewImageUrl(card.uri, postPreview.image) ?? getResourceImageUrl(card.uri, getHttpUrl(card.image)))
+    : null;
 
   const pill =
     // Its place is held only where the pill is expected: not for a post in its network's look, whose `post`
@@ -146,7 +153,12 @@ export function usePostPress(
       {/* An X post's video the app's server read plays in the app's player, else the site's post shows;
           a moderated one waits for a tap. */}
       <ResourceMediaGate className="aspect-video w-full">
-        <XPostPlayer link={link} src={getXPostVideo(card)} fallback={() => renderEmbed({ onError })} />
+        <XPostPlayer
+          link={link}
+          src={getXPostVideo(card)}
+          fallback={() => renderEmbed({ onError })}
+          mediaSession={getPostVideoSession(card ? getResourcePost(card) : null, still, siteName)}
+        />
       </ResourceMediaGate>
     </Container>
   ) : undefined;

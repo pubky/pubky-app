@@ -39,6 +39,7 @@ import {
   formatPostDate,
   getLinkText,
   getMastodonHandle,
+  getPostVideoSession,
   getShownPostMedia,
   getSingleAspect,
   splitPostText,
@@ -466,10 +467,19 @@ function PostVideoPlayer({
       />
     ) : null);
   const aspect = media.width && media.height ? media.width / media.height : null;
+  const mediaSession = getPostVideoSession(post, media.src, siteName);
   if (media.videoUrl) {
-    return <XPostVideo src={media.videoUrl} aspect={aspect} anyHost={network !== 'x'} fallback={fallback} />;
+    return (
+      <XPostVideo
+        src={media.videoUrl}
+        aspect={aspect}
+        anyHost={network !== 'x'}
+        fallback={fallback}
+        mediaSession={mediaSession}
+      />
+    );
   }
-  if (network === 'x') return <XPostPlayer link={post.url} fallback={fallback} />;
+  if (network === 'x') return <XPostPlayer link={post.url} fallback={fallback} mediaSession={mediaSession} />;
   return <>{fallback()}</>;
 }
 

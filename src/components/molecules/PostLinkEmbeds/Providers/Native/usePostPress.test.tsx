@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UseResourceModerationResult } from '@/hooks/useResourceModeration/useResourceModeration.types';
+import { getCardPreviewImageUrl, getResourceImageUrl, isResourceImageUrl } from '@/libs/image/resourceImage';
+import type { MediaSessionInfo } from '@/libs/utils/mediaSession';
 import videoFixture from '@/services/pinakes/fixtures/by-uri.video.json';
 import type { TPinakesResourceDetail } from '@/services/pinakes/pinakes.types';
 import type { EmbedResourceKind } from '../Provider.types';
@@ -11,6 +13,18 @@ vi.mock('@/hooks/useXPost/useXPost', () => ({
   prefetchXPost: (link: string) => xPost.prefetched.push(link),
   useXPost: () => ({ post: null, pending: false }),
 }));
+// The real player, with the media session it is given kept for the assertions below.
+const player = vi.hoisted(() => ({ session: null as MediaSessionInfo | null | undefined }));
+vi.mock(import('@/molecules/ResourceCard/XPostVideo'), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    XPostPlayer: (props) => {
+      player.session = props.mediaSession;
+      return <actual.XPostPlayer {...props} />;
+    },
+  };
+});
 
 const X_LINK = 'https://x.com/user/status/1234567890';
 const X_POST: TPinakesResourceDetail = {
@@ -41,6 +55,8 @@ interface HarnessProps {
   failed?: boolean;
   canOpen?: boolean;
   pending?: boolean;
+  /** The post's link preview image, which `usePostPreviewImage` reads only for a card with no image. */
+  previewImage?: string | null;
   onFailed?: () => void;
   moderation?: UseResourceModerationResult;
 }
@@ -54,12 +70,13 @@ function Harness({
   failed = false,
   canOpen,
   pending = false,
+  previewImage = null,
   onFailed = () => {},
   moderation,
 }: HarnessProps) {
   const press = usePostPress(card, link, {
     kind,
-    postPreview: { image: null, pending },
+    postPreview: { image: previewImage, pending },
     inCard,
     blocked,
     failed,
@@ -90,6 +107,7 @@ const state = () => screen.getByTestId('harness').dataset;
 describe('usePostPress', () => {
   beforeEach(() => {
     xPost.prefetched = [];
+    player.session = undefined;
   });
 
   it('shows a post the card tells with nothing to press, holding the pill’s place while its preview is read', () => {
@@ -237,6 +255,36 @@ describe('usePostPress', () => {
 
     rerender(<Harness card={VIDEO_POST} moderation={{ status: 'clear', reveal }} />);
     expect(screen.getByRole('button', { name: 'Play on x.com' })).toBeInTheDocument();
+  });
+
+  it('gives the media session the video’s still on the app’s image route: the link preview’s, else the card’s own', () => {
+    const still = () => [player.session?.artwork].flat()[0];
+    const image = 'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/still.jpg';
+
+    // A card with no image of its own: its link's preview image.
+    const { unmount } = render(<Harness card={VIDEO_POST} previewImage={image} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Play on x.com' }));
+    expect(still()).toBe(getCardPreviewImageUrl(X_LINK, image));
+    unmount();
+
+    // A card with its own image has no preview read (`usePostPreviewImage`): its own image, never none.
+    render(<Harness card={{ ...VIDEO_POST, image }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Play on x.com' }));
+    expect(still()).toBe(getResourceImageUrl(X_LINK, image));
+    // The session keeps only an address of the image route (`getArtwork`).
+    expect(isResourceImageUrl(still())).toBe(true);
+    expect(player.session).toMatchObject({ title: 'Video', album: 'x.com' });
+  });
+
+  it('gives the media session no still for a card with no image at all, nor one that is not a web address', () => {
+    const { unmount } = render(<Harness card={VIDEO_POST} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Play on x.com' }));
+    expect(player.session?.artwork).toEqual([null, undefined]);
+    unmount();
+
+    render(<Harness card={{ ...VIDEO_POST, image: 'javascript:alert(1)' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Play on x.com' }));
+    expect(player.session?.artwork).toEqual([null, undefined]);
   });
 
   it('opens nothing while the card shows something else in the embed’s place', () => {

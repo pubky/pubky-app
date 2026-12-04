@@ -2,6 +2,7 @@
 
 import { type RefObject, useEffect, useEffectEvent } from 'react';
 import { getFramePlayer, listenToFrame, pauseMedia, readFrameMessage } from '@/libs/utils/mediaPlayback';
+import { noteMediaStart } from '@/libs/utils/mediaSession';
 
 /**
  * A media box on the page (`useMediaBox`): what its media starting does instead of stopping the
@@ -46,8 +47,12 @@ export function onMediaStop(listener: () => void): () => void {
   return () => stopListeners.delete(listener);
 }
 
-/** `media` started: its box's `onStart` where it has one, else every other media stops. */
+/**
+ * `media` started: its box's `onStart` where it has one, else every other media stops. An `<audio>`/`<video>`
+ * of the app's takes the browser's media session; a service's player makes ours let it go (`noteMediaStart`).
+ */
 export function reportMediaStart(media: Element): void {
+  noteMediaStart(media);
   for (const [box, { onStart }] of boxes) {
     if (onStart && box.contains(media)) return onStart(media);
   }

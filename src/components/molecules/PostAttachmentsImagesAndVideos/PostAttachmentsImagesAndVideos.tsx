@@ -13,9 +13,10 @@ import { Container } from '@/atoms/Container/Container';
 import { Dialog, DialogContent, DialogTrigger } from '@/atoms/Dialog/Dialog';
 import { Image } from '@/atoms/Image/Image';
 import { Typography } from '@/atoms/Typography/Typography';
-import { Video } from '@/atoms/Video/Video';
+import { getAttachmentMediaSession } from '@/libs/file/attachmentMediaSession';
 import { getAttachmentPreviewUrl } from '@/libs/file/attachmentPreviewUrl';
 import { cn } from '@/libs/utils/utils';
+import { VideoWithPictureInPicture } from '@/molecules/VideoWithPictureInPicture/VideoWithPictureInPicture';
 import type { AttachmentConstructed } from '@/organisms/PostAttachments/PostAttachments.types';
 import { PostAttachmentsCarouselImage } from '../PostAttachmentsCarouselImage/PostAttachmentsCarouselImage';
 
@@ -209,28 +210,32 @@ export const PostAttachmentsImagesAndVideos = ({
                   overrideDefaults
                   className={cn(LIST_TILE_CLASS, LIST_TILE_FRAME_CLASS, 'only:max-h-[theme(spacing.27)]')}
                 >
-                  <Video
+                  <VideoWithPictureInPicture
                     onClick={(e) => {
                       e.stopPropagation();
                     }}
                     src={media.urls.main}
+                    mediaSession={getAttachmentMediaSession(media.name)}
                     pauseVideo={open}
+                    // The tile stays the frame (its size, the remaining-items badge); the video's box fills it.
+                    boxClassName="h-full w-full"
                     className="h-full w-full cursor-auto object-cover"
                   />
                   {renderRemainingOverlay(i, (e) => openPreview(i, e))}
                 </Container>
               ) : (
-                <Video
+                <VideoWithPictureInPicture
                   key={i}
                   onClick={(e) => {
                     e.stopPropagation();
                   }}
                   src={media.urls.main}
+                  mediaSession={getAttachmentMediaSession(media.name)}
                   pauseVideo={open}
-                  className={cn(
-                    'h-52 w-full max-w-full cursor-auto only:h-auto only:max-h-96 sm:last:odd:col-span-2',
-                    tileCollapseClass(i),
-                  )}
+                  // Its picture-in-picture control in its corner: the grid lays out the video's box, the
+                  // video fills it (as tall as it is, up to 24rem, when it is the post's only media).
+                  boxClassName={cn('h-52 w-full max-w-full only:h-auto sm:last:odd:col-span-2', tileCollapseClass(i))}
+                  className={cn('w-full max-w-full cursor-auto', isOnlyMedia ? 'h-auto max-h-96' : 'h-full')}
                 />
               ),
             )}
@@ -311,9 +316,11 @@ export const PostAttachmentsImagesAndVideos = ({
                       className={total > 1 ? 'h-[calc(75dvh+1.5rem)]' : 'h-[calc(75dvh+3rem)]'}
                     />
                   ) : (
-                    <Video
+                    <VideoWithPictureInPicture
                       src={media.urls.main}
+                      mediaSession={getAttachmentMediaSession(media.name)}
                       pauseVideo={currentIndex !== i}
+                      boxClassName="w-full"
                       className={cn('w-full', total > 1 ? 'max-h-[calc(75dvh+1.5rem)]' : 'max-h-[calc(75dvh+3rem)]')}
                     />
                   )}
