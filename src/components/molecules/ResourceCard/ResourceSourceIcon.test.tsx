@@ -163,4 +163,17 @@ describe('ResourceSourceIcon', () => {
       expect(screen.queryByTestId('resource-source-favicon')).not.toBeInTheDocument();
     },
   );
+
+  it.each(['constructor', '__proto__'])(
+    'asks a host named %s for its favicon like any other, no bundled mark',
+    (host) => {
+      render(<ResourceSourceIcon uri={`https://${host}/`} />);
+
+      expect(screen.queryByTestId('resource-source-brand')).not.toBeInTheDocument();
+      expect(screen.getByTestId('resource-source-favicon')).toHaveAttribute(
+        'src',
+        expect.stringContaining(`/api/favicon?host=${host}`),
+      );
+    },
+  );
 });

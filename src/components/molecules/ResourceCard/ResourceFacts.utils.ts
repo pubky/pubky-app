@@ -530,7 +530,7 @@ export function getResourceSummary(
   const parts = getFact(card, 'artist_type')
     ? ARTIST_SUMMARY
     : (getNearestTypes(card)
-        .map((type) => SUMMARIES[type])
+        .map((type) => (Object.hasOwn(SUMMARIES, type) ? SUMMARIES[type] : undefined))
         .find(Boolean) ?? []);
   const title = card.name?.trim().toLowerCase() ?? '';
   const description = card.description?.trim().toLowerCase() ?? '';
@@ -682,13 +682,22 @@ const HIDDEN_FACTS: ReadonlySet<string> = new Set([
   'blocked',
 ]);
 
+/** A fact's own entry in `FACT_FORMATS`: a key Pinakes sends may be named like anything (`constructor`). */
+function getFactFormat(key: string) {
+  return Object.hasOwn(FACT_FORMATS, key) ? FACT_FORMATS[key] : undefined;
+}
+
 /** Acronyms in fact keys, kept upper case in their label (`isrc` is in `FACT_FORMATS`). */
 const LABEL_ACRONYMS: ReadonlySet<string> = new Set(['id', 'ids', 'url', 'iupac', 'doi', 'pdb', 'sku', 'cik']);
 
-/** A fact key in words: `hiring_organization` → `Hiring organization`, `pdb_ids` → `PDB IDs`. */
-export function getFactLabel(key: string): string {
-  const known = FACT_FORMATS[key]?.label;
-  if (known) return known;
+/**
+ * A fact's label: its message for a fact this app knows (`total_minutes` → `Total time`), else the key
+ * Pinakes sends in words, as written: `hiring_organization` → `Hiring organization`, `page_ids` → `Page IDs`.
+ */
+export function getFactLabel(key: string, ui: TResourceFactsTranslator): string {
+  const known = getFactFormat(key);
+  if (known?.labelKey) return ui(known.labelKey);
+  if (known?.label) return known.label;
   const words = key.split(/[_-]+/).filter(Boolean);
   const label = words
     .map((word, index) => {
@@ -699,16 +708,16 @@ export function getFactLabel(key: string): string {
   return label || key;
 }
 
-function formatFactValue(key: string, value: string, locale?: string): string {
-  const unit = FACT_FORMATS[key]?.unit;
-  const formatted = formatFactValueOnly(key, value, locale);
+function formatFactValue(key: string, value: string, locale: string, ui: TResourceFactsTranslator): string {
+  const unit = getFactFormat(key)?.unit;
+  const formatted = formatFactValueOnly(key, value, locale, ui);
   // Only a number takes the unit: a value written with its own unit, or as words, stays as it is.
   if (!unit || !/\d$/.test(formatted)) return formatted;
   return typeof unit === 'string' ? `${formatted} ${unit}` : unit(formatted, ui);
 }
 
-function formatFactValueOnly(key: string, value: string, locale?: string): string {
-  const format = FACT_FORMATS[key]?.format ?? (value.includes(LIST_SEPARATOR) ? 'list' : 'text');
+function formatFactValueOnly(key: string, value: string, locale: string, ui: TResourceFactsTranslator): string {
+  const format = getFactFormat(key)?.format ?? (value.includes(LIST_SEPARATOR) ? 'list' : 'text');
   switch (format) {
     case 'date':
       return formatFactDate(value, locale) ?? value;
@@ -862,9 +871,10 @@ export function getResourceDetailRows(
       const day = date && !Number.isNaN(date.getTime()) ? date.toISOString().slice(0, 10) : null;
       return factDays.has(shown) || (day !== null && factDates.has(day));
     };
-    const [startLabel, endLabel] = getNearestTypes(card)
-      .map((type) => DATE_LABELS[type])
-      .find(Boolean) ?? ['Start', 'End'];
+    const [startLabel, endLabel] =
+      getNearestTypes(card)
+        .map((type) => (Object.hasOwn(DATE_LABELS, type) ? DATE_LABELS[type] : undefined))
+        .find(Boolean) ?? DEFAULT_DATE_LABELS;
     const start = formatFactDate(card.start, locale);
     const end = formatFactDate(card.end, locale);
     if (start && !isNamed(card.start, start)) {
