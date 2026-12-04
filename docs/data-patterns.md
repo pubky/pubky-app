@@ -852,7 +852,9 @@ reported where it is thrown); the tab keeps its own failed state with Try again.
 (`useResourceSearchFilters`), so a shared link opens the tab and leaving it drops them (`useResourceFiltersTab`). The
 Visual layout has no such tab and its feed turns it into All: that is not leaving, so the filters stay, `/search`
 lists the search's external resources in columns with its filter panel (`Search`, `SearchFeedFilters`), Home shows
-its posts, and the tab opens again in another layout; a post type picked under Visual drops them. A
+its posts, and the tab opens again in another layout; a post type picked under Visual drops them. `/search` mounts no
+feed under that list, so the Content stays External resources there: the list and its panel stay when the last filter
+is reset, as the tab does in another layout, until another Content is picked. A
 kind stands for schema.org types (`RESOURCE_KINDS`, sent as `type=`, subtypes included). A type's chip says the plural
 of the word its card says, both from one table (`RESOURCE_TYPE_WORDS` in `pipes/resource/resource.labels.ts`: the card
 reads `one` through `getResourceTypeWords`, the chip `many` through `getResourceTypePluralWords`; Song / Songs, Movie /

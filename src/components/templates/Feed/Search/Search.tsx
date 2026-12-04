@@ -59,7 +59,8 @@ const SearchResourceResults = dynamic(
  *
  * The External resources tab's filters live in the URL: a search shared with them opens that tab,
  * and leaving the tab for another Content drops them, so a reload stays where the viewer went. Under
- * the Visual layout, which has no such tab, a search with them lists its external resources in columns.
+ * the Visual layout, which has no such tab, a search with them lists its external resources in columns,
+ * and goes on listing them when the last one is reset, until another Content is picked.
  * Filters alone, with no text or tags (`/search?by=<pubky>`: the links one user shared; `?in=`: a
  * collection's), are an External resources search of their own; not without Pinakes, where such a URL
  * shows the empty state, as the page without a search.
@@ -88,8 +89,11 @@ export function Search() {
     resolveVisualFeedContent({ content, variant: TIMELINE_FEED_VARIANT.SEARCH, isVisualActive }) === CONTENT.RESOURCES;
 
   // Visual has no External resources tab (its feed shows posts), so a search whose URL carries the
-  // tab's filters is listed by the page there, as a link search is
-  const isVisualResourceSearch = isVisualActive && isPinakesConfigured() && hasFilters;
+  // tab's filters is listed by the page there, as a link search is. No feed is mounted meanwhile to
+  // turn the tab into All, so the Content stays External resources and keeps the list when the last
+  // filter is reset, as the tab stays in another layout
+  const isVisualResourceSearch =
+    isVisualActive && isPinakesConfigured() && (hasFilters || content === CONTENT.RESOURCES);
 
   // A search shared with External resources filters opens that tab; leaving it drops them
   useResourceFiltersTab();

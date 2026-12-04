@@ -49,11 +49,12 @@ export function SearchFeedFilters({ variant }: SearchFeedFiltersProps) {
   const { isVisualActive } = useFeedLayoutResolution(TIMELINE_FEED_VARIANT.SEARCH);
   // A link or identifier search, and filters alone (shared by, in a collection), list external
   // resources only, whatever the Content filter or layout; so does a search whose URL carries the
-  // tab's filters under Visual, which has no such tab (`Search`)
+  // tab's filters under Visual, which has no such tab, and still does once the last of them is reset,
+  // by the Content they opened (`Search`)
   const isResourceContent =
     criteria.mode === 'resource' ||
     (criteria.mode === 'none' && isFiltersSearch) ||
-    (isVisualActive && isPinakesConfigured() && hasFilters) ||
+    (isVisualActive && isPinakesConfigured() && (hasFilters || content === CONTENT.RESOURCES)) ||
     resolveVisualFeedContent({ content, variant: TIMELINE_FEED_VARIANT.SEARCH, isVisualActive }) === CONTENT.RESOURCES;
   const resourceHiddenReaches = isPinakesReachSetServed()
     ? undefined
