@@ -63,7 +63,8 @@ describe('SearchResources', () => {
   it('shows the first rows of the search, and "Show all" opens the External resources tab', () => {
     render(<SearchResources />);
 
-    expect(mocks.search).toHaveBeenCalledWith(QUERY, { limit: SEARCH_RESOURCES_PREVIEW_COUNT });
+    // A preview: when Pinakes fails, the stream's latest for the same tags will do
+    expect(mocks.search).toHaveBeenCalledWith(QUERY, { limit: SEARCH_RESOURCES_PREVIEW_COUNT, latestOnFailure: true });
     expect(screen.getByRole('heading', { name: 'External resources' })).toBeInTheDocument();
     expect(screen.getAllByTestId('search-resource-item')).toHaveLength(SEARCH_RESOURCES_PREVIEW_COUNT);
     // Each cell of the two-column grid is a grid container, so a card's footer stacks in it
@@ -107,32 +108,38 @@ describe('SearchResources', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('vanishes and says so once when the read fails', () => {
-    mocks.search.mockReturnValue(searchResult({ uris: [], hasMore: false, error: 'Pinakes is down' }));
+  it('shows the stream’s latest, with no toast, when it answered for a failing Pinakes', () => {
+    mocks.search.mockReturnValue(searchResult({ source: 'nexus', hasMore: false }));
 
-    const { container } = render(<SearchResources />);
+    render(<SearchResources />);
 
-    expect(container).toBeEmptyDOMElement();
-    expect(vi.mocked(toast)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(toast)).toHaveBeenCalledWith({
-      variant: 'error',
-      description: 'Failed to load external resources. Please try again.',
-    });
+    expect(screen.getAllByTestId('search-resource-item')).toHaveLength(SEARCH_RESOURCES_PREVIEW_COUNT);
+    expect(screen.getByRole('button', { name: 'Show all' })).toBeInTheDocument();
+    expect(vi.mocked(toast)).not.toHaveBeenCalled();
   });
 
-  it('is simply not there, with no toast, when no source can answer the search', () => {
-    mocks.search.mockReturnValue(
-      searchResult({
-        uris: [],
-        hasMore: false,
-        error: 'Searching external resources is not available right now.',
-        unavailable: true,
-      }),
-    );
+  it.each([
+    ['the read fails', { error: 'Pinakes is down' }],
+    [
+      'no source can answer the search',
+      { error: 'Searching external resources is not available right now.', unavailable: true },
+    ],
+  ])('is simply not there, with no toast, when %s', (_name, overrides) => {
+    mocks.search.mockReturnValue(searchResult({ uris: [], hasMore: false, ...overrides }));
 
     const { container } = render(<SearchResources />);
 
     expect(container).toBeEmptyDOMElement();
+    expect(vi.mocked(toast)).not.toHaveBeenCalled();
+  });
+
+  it('keeps a searched link’s card, with no toast, when what is related to it cannot be read', () => {
+    mocks.query.mockReturnValue({ query: null, url: 'https://example.com/0' });
+    mocks.search.mockReturnValue(searchResult({ uris: [], hasMore: false, error: 'Pinakes is down' }));
+
+    render(<SearchResources />);
+
+    expect(screen.getByTestId('search-resource-top')).toBeInTheDocument();
     expect(vi.mocked(toast)).not.toHaveBeenCalled();
   });
 

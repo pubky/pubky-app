@@ -107,7 +107,8 @@ export class ResourceController {
    * `facets`), each row's card reads its own tags from Nexus. When Pinakes fails on the first page,
    * or is not configured, Nexus' resource stream answers the query if it can carry it (any of some
    * tags, Recent, everyone: `isNexusRepresentable`); otherwise the failure stands, never an
-   * unfiltered list.
+   * unfiltered list. With `latestOnFailure` (a preview, whose order nobody picked) the stream also
+   * answers a query it can carry but for its order, in its own: the latest tagged first.
    *
    * @throws AppError when Pinakes fails and the stream cannot stand in, or the stream fails
    */
@@ -115,31 +116,33 @@ export class ResourceController {
     query,
     cursor = null,
     limit,
+    latestOnFailure = false,
     facets = false,
     fresh = false,
   }: {
     query: TResourceQuery;
     cursor?: TResourceSearchCursor | null;
     limit: number;
+    /** Let the stream answer in its own order (Recent) when Pinakes fails. */
+    latestOnFailure?: boolean;
     facets?: boolean;
     /** Ask Pinakes again whatever its cache holds (a search started over). */
     fresh?: boolean;
   }): Promise<TResourceSearchPage> {
     if (cursor?.source === 'nexus') return this.fetchStreamPage(query, cursor.skip, limit);
+    const canStreamAnswer = isNexusRepresentable(latestOnFailure ? { ...query, sort: 'recent' } : query);
     let page: Awaited<ReturnType<typeof PinakesApplication.searchResources>>;
     try {
       page = await PinakesApplication.searchResources(query, { limit, cursor: cursor?.cursor, facets, fresh });
     } catch (error) {
       // The error is reported by its factory; a later page keeps its own source
-      if (cursor || !isNexusRepresentable(query)) throw error;
+      if (cursor || !canStreamAnswer) throw error;
       return this.fetchStreamPage(query, 0, limit);
     }
     if (!page) {
       // A later page Pinakes no longer serves ends the list; the stream never takes over midway
       if (cursor) return { source: 'pinakes', uris: [], next: null };
-      return isNexusRepresentable(query)
-        ? this.fetchStreamPage(query, 0, limit)
-        : { source: 'unavailable', uris: [], next: null };
+      return canStreamAnswer ? this.fetchStreamPage(query, 0, limit) : { source: 'unavailable', uris: [], next: null };
     }
     const searched = query.input.kind === 'tags' ? query.input.tags : [];
     return {
