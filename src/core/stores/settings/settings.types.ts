@@ -36,7 +36,8 @@ export interface PrivacyPreferences {
 
 /**
  * Links & Media settings, synced as the top-level `media` object of settings.json. Older clients
- * drop unknown top-level keys on write, so `media` resets to its defaults there.
+ * drop unknown top-level keys on write, so a setting saved there drops `media`, and this build
+ * resets it to its defaults at the next sync (docs/data-patterns.md).
  */
 export interface MediaPreferences {
   /**
