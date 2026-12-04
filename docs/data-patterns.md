@@ -1100,8 +1100,13 @@ atoms' `useMediaSession`). Its owner writes the actions play, pause, stop, seek 
 player's own 15 s and 30 s, else 10 s and 30 s), seek to, and previous/next track only where its list gives a queue
 (`setMediaQueue`), and its position on every time update (none for a stream of unknown length). The `metadata`
 (title, who it is by, what it is from, covers) is written only for a player that names it (`mediaSession`: the app's
-audio player, a media file link, a post's video); a post's own attachments name none, so the session shows no title
-or cover for them. Its player closing or unmounting, `stop`, or a service's own player starting
+audio player, a media file link, a post's video, a post's own attachments). A post's own audio or video attachment
+(in the grid, the List tiles, the lightbox, the carousel, an article's inline player) is named by its file's name
+alone, with no author and no cover (`getAttachmentMediaSession`), and the article composer's preview names its files
+as the published article does. A file without a name, an unlocked post's media (its `attachment-<n>` names are made
+up, `isUnlockedMediaName`: a lock keeps no file names), the post composer's attachment previews, the editor's inline
+players and an article's media on another site name none, so the session shows no title for them. Its player
+closing or unmounting, `stop`, or a service's own player starting
 (a YouTube, Vimeo, SoundCloud or Spotify frame) clears metadata, actions and position, and the service's frame keeps
 its own session untouched. A muted video takes nothing. Covers are only addresses of the app's image route
 (`/api/image?…`); any other is dropped, so the browser fetches no third-party artwork for the session. The route

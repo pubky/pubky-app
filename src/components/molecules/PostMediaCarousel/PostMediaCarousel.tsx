@@ -16,6 +16,7 @@ import { Image } from '@/atoms/Image/Image';
 import { Typography } from '@/atoms/Typography/Typography';
 import { Video } from '@/atoms/Video/Video';
 import { usePauseMediaOutsideViewport } from '@/hooks/usePauseMediaOutsideViewport/usePauseMediaOutsideViewport';
+import { getAttachmentMediaSession } from '@/libs/file/attachmentMediaSession';
 import { getAttachmentPreviewUrl } from '@/libs/file/attachmentPreviewUrl';
 import type { AttachmentConstructed } from '@/organisms/PostAttachments/PostAttachments.types';
 
@@ -140,6 +141,7 @@ export function PostMediaCarousel({ media, onOpenPreview, isPreviewOpen }: PostM
                     <Video
                       src={item.urls.main}
                       aria-label={item.name}
+                      mediaSession={getAttachmentMediaSession(item.name)}
                       className="absolute inset-0 h-full w-full rounded-none object-contain"
                       pauseVideo={isPreviewOpen || index !== selected}
                       onLoadedMetadata={(event) =>
