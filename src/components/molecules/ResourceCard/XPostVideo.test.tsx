@@ -92,7 +92,7 @@ describe('XPostVideo', () => {
     expect(pause).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a video in its picture-in-picture window playing once its box is off screen', () => {
+  it('keeps a video in its picture-in-picture window playing off screen, until it leaves that window there', () => {
     const screenWatch = watchScreen();
     render(<XPostVideo src={MP4} fallback={fallback} />);
     const video = loadFrame(screen.getByTestId('x-post-video').querySelector('iframe')!);
@@ -104,10 +104,27 @@ describe('XPostVideo', () => {
     screenWatch.leave();
     expect(pause).not.toHaveBeenCalled();
 
-    // Back from its window, it pauses off screen as before.
+    // "Back to tab": it leaves its window with its box still off screen (the watch has no new word), and pauses.
     inWindow = null;
-    screenWatch.leave();
+    video.dispatchEvent(new Event('leavepictureinpicture'));
     expect(pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a video that leaves its picture-in-picture window play on while its box is on screen', () => {
+    const screenWatch = watchScreen();
+    render(<XPostVideo src={MP4} fallback={fallback} />);
+    const video = loadFrame(screen.getByTestId('x-post-video').querySelector('iframe')!);
+    const pause = vi.spyOn(video, 'pause').mockImplementation(() => {});
+
+    video.dispatchEvent(new Event('leavepictureinpicture'));
+    expect(pause).not.toHaveBeenCalled();
+
+    // Away and back: on screen again, nothing pauses it.
+    screenWatch.leave();
+    screenWatch.enter();
+    pause.mockClear();
+    video.dispatchEvent(new Event('leavepictureinpicture'));
+    expect(pause).not.toHaveBeenCalled();
   });
 
   it('does not start a video whose frame loads once its box is off screen', () => {

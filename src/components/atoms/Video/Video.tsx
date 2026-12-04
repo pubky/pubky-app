@@ -57,15 +57,19 @@ export const Video = forwardRef<HTMLVideoElement, VideoProps>(function Video(
 
   useEffect(() => {
     const videoElement = internalRef.current;
+    if (!pauseVideo || !videoElement) return;
 
-    // A video in its picture-in-picture window is left to that window's own pause.
+    const pause = () => {
+      if (!videoElement.paused) videoElement.pause();
+    };
+    // A video in its picture-in-picture window is left to that window's own pause. Once it leaves the window
+    // (the browser's "Back to tab" plays on in the page) while its place still asks for the pause, it pauses.
     const inWindow =
-      videoElement !== null &&
       (videoElement.ownerDocument as Document & { pictureInPictureElement?: Element | null })
         .pictureInPictureElement === videoElement;
-    if (pauseVideo && videoElement && !videoElement.paused && !inWindow) {
-      videoElement.pause();
-    }
+    if (!inWindow) pause();
+    videoElement.addEventListener('leavepictureinpicture', pause);
+    return () => videoElement.removeEventListener('leavepictureinpicture', pause);
   }, [pauseVideo]);
 
   return (
