@@ -398,6 +398,46 @@ describe('Search', () => {
     expect(screen.queryByTestId('timeline-feed')).not.toBeInTheDocument();
   });
 
+  it.each<[string, SearchCriteria]>([
+    ['a tag search', { mode: 'tags', tags: ['bitcoin'] }],
+    ['a full-text search', { mode: 'content', query: 'bitcoin wallet' }],
+  ])('keeps the External resources filters of %s under the Visual layout, listed in columns', (_name, criteria) => {
+    mockUseSearchCriteria.mockReturnValue(criteria);
+    mockResourceFilters.hasFilters = true;
+    mockLayoutResolution.isVisualActive = true;
+    mockHomeState.content = CONTENT.RESOURCES;
+
+    const { rerender } = render(<Search />);
+
+    expect(screen.getByRole('heading', { name: 'External resources', level: 2 })).toBeInTheDocument();
+    expect(screen.getByTestId('search-resource-results')).toHaveAttribute('data-layout', 'columns');
+    // Not the feed, which shows posts under Visual and turns the tab into All
+    expect(screen.queryByTestId('timeline-feed')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Posts' })).not.toBeInTheDocument();
+
+    // Visual reads the tab as All: that is not the viewer leaving it
+    mockHomeState.content = CONTENT.ALL;
+    rerender(<Search />);
+    expect(mockResourceFilters.clearFilters).not.toHaveBeenCalled();
+    expect(screen.getByTestId('search-resource-results')).toBeInTheDocument();
+
+    // A post type picked there is
+    mockHomeState.content = CONTENT.IMAGES;
+    rerender(<Search />);
+    expect(mockResourceFilters.clearFilters).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the posts of a tag search under Visual without Pinakes, whatever filters its URL carries', () => {
+    pinakes.configured = false;
+    mockResourceFilters.hasFilters = true;
+    mockLayoutResolution.isVisualActive = true;
+
+    render(<Search />);
+
+    expect(screen.getByTestId('timeline-feed')).toBeInTheDocument();
+    expect(screen.queryByTestId('search-resource-results')).not.toBeInTheDocument();
+  });
+
   it.each([
     ['All', CONTENT.ALL, false],
     ['External resources', CONTENT.RESOURCES, false],
