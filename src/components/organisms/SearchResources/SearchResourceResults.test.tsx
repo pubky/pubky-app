@@ -260,6 +260,16 @@ describe('SearchResourceResults', () => {
     expect(screen.getByTestId('search-resource-top')).toBeInTheDocument();
   });
 
+  it('does not list the searched link again among what is related to it', () => {
+    mocks.query.mockReturnValue(queryResult('', { url: 'https://example.com/song', sorts: [] }));
+    mocks.search.mockReturnValue(searchResult({ uris: ['https://example.com/song', 'https://example.com/other'] }));
+    render(<SearchResourceResults layout={LAYOUT.COLUMNS} />);
+
+    expect(mocks.feed).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: expect.objectContaining({ uris: ['https://example.com/other'] }) }),
+    );
+  });
+
   it('lists a feed’s External resources with the panel’s filters, with nothing above the list and no Search controls', () => {
     const feed = { tags: [], reach: 'following', sort: 'timeline' };
     mocks.query.mockReturnValue(queryResult('', { searchedTags: [] }));
