@@ -39,6 +39,75 @@ const failure = () =>
     operation: 'search',
   });
 
+describe('ResourceController.fetchPlaces', () => {
+  const place = (id: string, extra: object = {}) => ({ ...card(`https://example.com/${id}`), id, ...extra });
+
+  beforeEach(() => {
+    mocks.search.mockReset();
+  });
+
+  it('searches Pinakes’ places by the name: a text, Place only, by relevance, from everyone, one row per place', async () => {
+    mocks.search.mockResolvedValue({ items: [], cursor: null, reach_truncated: false });
+
+    await expect(ResourceController.fetchPlaces('Zürich', 5)).resolves.toEqual([]);
+
+    expect(mocks.search).toHaveBeenCalledTimes(1);
+    expect(mocks.search).toHaveBeenCalledWith(
+      {
+        input: { kind: 'text', text: 'Zürich' },
+        types: ['Place'],
+        sort: 'relevance',
+        reach: 'all',
+        viewer: null,
+        collapse: true,
+      },
+      { limit: 5 },
+    );
+  });
+
+  it('gives each place its point, in Pinakes’ order, leaving out a card without one', async () => {
+    mocks.search.mockResolvedValue({
+      items: [
+        place('zh', { name: 'Zürich', point: { lat: 47.37444, lon: 8.54111 } }),
+        place('nowhere', { name: 'Zürich (disambiguation)' }),
+        place('null-point', { name: 'Zürich HB', point: null }),
+        place('zrh', { name: 'Zürich Airport', point: { lat: 47.45806, lon: 8.54806 } }),
+      ],
+      cursor: 'more',
+      reach_truncated: false,
+    });
+
+    await expect(ResourceController.fetchPlaces('zurich', 5)).resolves.toEqual([
+      { id: 'zh', name: 'Zürich', point: { lat: 47.37444, lon: 8.54111 } },
+      { id: 'zrh', name: 'Zürich Airport', point: { lat: 47.45806, lon: 8.54806 } },
+    ]);
+  });
+
+  it.each([
+    ['no name', {}],
+    ['an empty name', { name: '' }],
+  ])('names a place with %s by its link', async (_, extra) => {
+    mocks.search.mockResolvedValue({
+      items: [place('osm', { ...extra, point: { lat: 1, lon: 2 } })],
+      cursor: null,
+      reach_truncated: false,
+    });
+
+    await expect(ResourceController.fetchPlaces('osm', 5)).resolves.toEqual([
+      { id: 'osm', name: 'https://example.com/osm', point: { lat: 1, lon: 2 } },
+    ]);
+  });
+
+  it('offers no place without Pinakes, and lets its failure through', async () => {
+    mocks.search.mockResolvedValue(null);
+    await expect(ResourceController.fetchPlaces('zurich', 5)).resolves.toEqual([]);
+
+    const error = failure();
+    mocks.search.mockRejectedValue(error);
+    await expect(ResourceController.fetchPlaces('zurich', 5)).rejects.toBe(error);
+  });
+});
+
 describe('ResourceController.fetchSearchPage', () => {
   beforeEach(() => {
     mocks.search.mockReset();
