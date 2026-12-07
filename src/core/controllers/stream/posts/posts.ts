@@ -143,6 +143,11 @@ export class StreamPostsController {
     return await PostStreamApplication.readStreamTop({ streamId, limit, viewerId, isCurrent: captureViewerSession() });
   }
 
+  /** Keeps for the new-posts head the posts a read of the stream's top found above what the feed shows. */
+  static async keepNewerPosts(params: { streamId: PostStreamId; postIds: string[] }): Promise<void> {
+    await PostStreamApplication.keepNewerPosts(params);
+  }
+
   /**
    * Warm the local cache for posts referenced by `pubky://` URIs (e.g. a
    * collection envelope's `items`). Converts URIs to composite ids, skips

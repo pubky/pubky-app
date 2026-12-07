@@ -392,7 +392,8 @@ export function useStreamPagination({
   /**
    * Takes in what the source holds now within what the feed shows: posts that landed after they loaded and sort
    * between the newest shown and the last one are placed in order, and below the last once the stream said it ended.
-   * Newer ones stay for the new-posts head, which shows them without moving the reader.
+   * Newer ones go to the new-posts head, which shows them without moving the reader. This is the one read of the
+   * stream's top a local index change makes.
    */
   const follow = useCallback(async () => {
     const shown = postIdsRef.current;
@@ -406,6 +407,7 @@ export function useStreamPagination({
     const tail = top.lastIndexOf(postIdsRef.current[postIdsRef.current.length - 1]);
     const reach = tail === -1 || !hasMore ? top.length : tail;
     const landed = top.slice(head, reach).filter((id) => !shownSet.has(id));
+    await StreamPostsController.keepNewerPosts({ streamId, postIds: top.slice(0, head) });
     if (landed.length > 0) await prependPosts(landed);
   }, [streamId, limit, hasMore, prependPosts]);
 

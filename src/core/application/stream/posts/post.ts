@@ -606,6 +606,17 @@ export class PostStreamApplication {
     return await this.filterStreamPosts({ streamId, postIds: MuteFilter.filterPosts(keys, muted) });
   }
 
+  /**
+   * Keeps for the new-posts head the posts a read of the stream's top found above what the feed shows, those its row
+   * does not hold yet. Their details are in place already: the read fetched them, so no counts move here.
+   */
+  static async keepNewerPosts({ streamId, postIds }: { streamId: PostStreamId; postIds: string[] }): Promise<void> {
+    if (postIds.length === 0) return;
+    const row = new Set((await LocalStreamPostsService.read({ streamId }))?.stream ?? []);
+    const newer = postIds.filter((id) => !row.has(id));
+    if (newer.length > 0) await LocalStreamPostsService.persistUnreadNewStreamChunk({ stream: newer, streamId });
+  }
+
   static async fetchStreamSlice(params: TFetchStreamParams): Promise<TPostStreamChunkResponse> {
     return await this.fetchStreamFromNexus(params);
   }

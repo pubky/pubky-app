@@ -2723,6 +2723,21 @@ describe('PostStreamApplication', () => {
     });
   });
 
+  describe('keepNewerPosts', () => {
+    it('keeps for the new-posts head the posts above the feed its row does not hold yet', async () => {
+      await createStreamWithPosts([`${DEFAULT_AUTHOR}:post-2`, `${DEFAULT_AUTHOR}:post-3`]);
+      await UnreadPostStreamModel.create(streamId, [`${DEFAULT_AUTHOR}:unread-1`]);
+
+      await PostStreamApplication.keepNewerPosts({
+        streamId,
+        postIds: [`${DEFAULT_AUTHOR}:new-0`, `${DEFAULT_AUTHOR}:unread-1`, `${DEFAULT_AUTHOR}:post-2`],
+      });
+
+      const unread = await PostStreamApplication.getUnreadStream({ streamId });
+      expect(unread!.stream).toEqual([`${DEFAULT_AUTHOR}:new-0`, `${DEFAULT_AUTHOR}:unread-1`]);
+    });
+  });
+
   describe('getLocalStream', () => {
     it('should return local stream when it exists', async () => {
       const postIds = Array.from({ length: 5 }, (_, i) => `${DEFAULT_AUTHOR}:post-${i + 1}`);

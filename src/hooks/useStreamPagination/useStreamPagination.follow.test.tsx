@@ -11,6 +11,7 @@ vi.mock('@/controllers/stream/posts/posts', () => ({
     getOrFetchStreamSlice: vi.fn(),
     prepareStreamForInitialLoad: vi.fn(),
     readStreamTop: vi.fn(),
+    keepNewerPosts: vi.fn(),
   },
 }));
 vi.mock('@/utils/sorting', () => ({
@@ -48,6 +49,8 @@ describe('useStreamPagination follow', () => {
 
     // p0 is newer than the feed's newest: the new-posts head shows it. p6 comes with the next page.
     expect(result.current.postIds).toEqual(['p1', 'p2', 'p3', 'p4', 'p5']);
+    expect(StreamPostsController.keepNewerPosts).toHaveBeenCalledExactlyOnceWith({ streamId, postIds: ['p0'] });
+    expect(StreamPostsController.readStreamTop).toHaveBeenCalledOnce();
   });
 
   it('places older ones below the last post once the stream said it ended', async () => {
