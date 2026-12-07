@@ -37,4 +37,6 @@ export interface UseAuthUrlReturn {
   fetchUrl: () => Promise<boolean>;
   /** Copy the auth URL to clipboard */
   copyAuthUrl: () => Promise<void>;
+  /** Record that the active sign-in flow launched Pubky Ring with `pkh=1` so approval probes the hint. */
+  markPasskeyHintLaunched: () => void;
 }

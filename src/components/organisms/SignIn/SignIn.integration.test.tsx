@@ -205,5 +205,103 @@ describe('SignInContent Android signer handoff', () => {
       );
       probeSpy.mockRestore();
     });
+
+    it('probes after a same-device Ring deep-link launch with pkh=1, including across a page reload', async () => {
+      const probeSpy = vi.spyOn(passkeyHint, 'probePasskeyReadyHint').mockResolvedValue(null);
+      let resolveResumed!: (session: Session) => void;
+      const firstFlow: TGenerateAuthUrlResult = {
+        authorizationUrl: GRANT_URL,
+        awaitApproval: new Promise<Session>(() => {}),
+        cancelAuthFlow: vi.fn(),
+        relay: 'https://relay.example/inbox/',
+        flowId: 'flow-reload-ring',
+      };
+      const resumedFlow: TGenerateAuthUrlResult = {
+        authorizationUrl: GRANT_URL,
+        awaitApproval: new Promise<Session>((resolve) => {
+          resolveResumed = resolve;
+        }),
+        cancelAuthFlow: vi.fn(),
+        relay: 'https://relay.example/inbox/',
+        flowId: 'flow-reload-ring',
+      };
+      vi.mocked(AuthController.getAuthUrl).mockResolvedValueOnce(firstFlow).mockResolvedValueOnce(resumedFlow);
+
+      try {
+        const firstRender = render(<SignInContent />);
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Continue with Pubky Ring' })).toBeEnabled());
+
+        fireEvent.click(screen.getByRole('button', { name: 'Continue with Pubky Ring' }));
+        expect(window.location.href).toBe(
+          `intent://signin_grant?${GRANT_QUERY}&pkh=1#Intent;scheme=pubkyauth;package=to.pubky.ring;end`,
+        );
+
+        // Simulate mobile OS evicting/reloading the tab while the user approves in Ring.
+        firstRender.unmount();
+        render(<SignInContent />);
+        await waitFor(() => expect(AuthController.getAuthUrl).toHaveBeenCalledTimes(2));
+
+        resolveResumed({} as Session);
+        await waitFor(() =>
+          expect(probeSpy).toHaveBeenCalledExactlyOnceWith({
+            authorizationUrl: GRANT_URL,
+            relay: 'https://relay.example/inbox/',
+          }),
+        );
+      } finally {
+        probeSpy.mockRestore();
+      }
+    });
+
+    it('does not probe after Bitkit or copied-link approval when Ring was never launched with pkh=1', async () => {
+      const probeSpy = vi.spyOn(passkeyHint, 'probePasskeyReadyHint').mockResolvedValue(null);
+      let resolveBitkit!: (session: Session) => void;
+      let resolveCopied!: (session: Session) => void;
+      vi.mocked(AuthController.getAuthUrl)
+        .mockResolvedValueOnce({
+          authorizationUrl: GRANT_URL,
+          awaitApproval: new Promise<Session>((resolve) => {
+            resolveBitkit = resolve;
+          }),
+          cancelAuthFlow: vi.fn(),
+          relay: 'https://relay.example/inbox/',
+          flowId: 'flow-bitkit',
+        })
+        .mockResolvedValueOnce({
+          authorizationUrl: GRANT_URL,
+          awaitApproval: new Promise<Session>((resolve) => {
+            resolveCopied = resolve;
+          }),
+          cancelAuthFlow: vi.fn(),
+          relay: 'https://relay.example/inbox/',
+          flowId: 'flow-copied',
+        });
+
+      try {
+        const firstRender = render(<SignInContent />);
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Continue with Bitkit' })).toBeEnabled());
+        fireEvent.click(screen.getByRole('button', { name: 'Continue with Bitkit' }));
+        expect(window.location.href).toBe(BITKIT_ANDROID_INTENT_URL);
+
+        resolveBitkit({} as Session);
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(probeSpy).not.toHaveBeenCalled();
+        firstRender.unmount();
+
+        render(<SignInContent />);
+        const qr = await screen.findByRole('button', { name: 'Copy authentication link' });
+        await waitFor(() => expect(qr).toBeEnabled());
+        await act(async () => fireEvent.click(qr));
+        expect(writeText).toHaveBeenCalledWith(GRANT_URL);
+
+        resolveCopied({} as Session);
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(probeSpy).not.toHaveBeenCalled();
+      } finally {
+        probeSpy.mockRestore();
+      }
+    });
   });
 });

@@ -4,6 +4,7 @@ import { useMobileAuth } from './useMobileAuth';
 
 const mockFetchUrl = vi.fn();
 const mockCopyAuthUrl = vi.fn();
+const mockMarkPasskeyHintLaunched = vi.fn();
 const mockUseAuthUrl = vi.fn();
 
 vi.mock('../useAuthUrl/useAuthUrl', () => ({
@@ -41,6 +42,7 @@ describe('useMobileAuth', () => {
     isExpired: false,
     fetchUrl: mockFetchUrl,
     copyAuthUrl: mockCopyAuthUrl,
+    markPasskeyHintLaunched: mockMarkPasskeyHintLaunched,
   };
 
   beforeEach(() => {
@@ -233,27 +235,32 @@ describe('useMobileAuth', () => {
     // QR / copy URL never carries pkh=1.
     expect(result.current.url).toBe(GRANT_URL);
 
-    // Android intent URL for Ring includes pkh=1.
+    // Android intent URL for Ring includes pkh=1 and marks the flow as hint-launched.
     act(() => result.current.onAuthorizeClick());
     expect(window.location.href).toBe(
       `intent://signin_grant?${GRANT_QUERY}&pkh=1#Intent;scheme=pubkyauth;package=to.pubky.ring;end`,
     );
+    expect(mockMarkPasskeyHintLaunched).toHaveBeenCalledTimes(1);
 
-    // Bitkit never gets pkh=1.
+    // Bitkit never gets pkh=1 and never marks the flow as hint-launched.
     act(() => result.current.onAuthorizeBitkitClick());
     expect(window.location.href).toBe(BITKIT_ANDROID_INTENT_URL);
+    expect(mockMarkPasskeyHintLaunched).toHaveBeenCalledTimes(1);
 
     // Android Firefox plain Ring deep link includes pkh=1.
     stubDevice(ANDROID_FIREFOX, 'Linux armv8l', 5);
     act(() => result.current.onAuthorizeClick());
     expect(window.location.href).toBe(`${GRANT_URL}&pkh=1`);
+    expect(mockMarkPasskeyHintLaunched).toHaveBeenCalledTimes(2);
 
     // iOS plain Ring deep link includes pkh=1 while iOS Bitkit stays unmodified.
     stubDevice(IPHONE, 'iPhone', 5);
     act(() => result.current.onAuthorizeClick());
     expect(window.location.href).toBe(`${GRANT_URL}&pkh=1`);
+    expect(mockMarkPasskeyHintLaunched).toHaveBeenCalledTimes(3);
     act(() => result.current.onAuthorizeBitkitClick());
     expect(window.location.href).toBe(BITKIT_IOS_URL);
+    expect(mockMarkPasskeyHintLaunched).toHaveBeenCalledTimes(3);
   });
 
   it('evaluates a requestPasskeyHint getter synchronously at tap time without needing a re-render', () => {
@@ -263,6 +270,7 @@ describe('useMobileAuth', () => {
     expect(mockUseAuthUrl).toHaveBeenCalledWith({});
     act(() => result.current.onAuthorizeClick());
     expect(window.location.href).toBe(RING_ANDROID_INTENT_URL);
+    expect(mockMarkPasskeyHintLaunched).not.toHaveBeenCalled();
 
     // Simulates clearing `ready` -> `unset` immediately before opening the fallback deep link.
     hintEnabled = true;
@@ -270,6 +278,7 @@ describe('useMobileAuth', () => {
     expect(window.location.href).toBe(
       `intent://signin_grant?${GRANT_QUERY}&pkh=1#Intent;scheme=pubkyauth;package=to.pubky.ring;end`,
     );
+    expect(mockMarkPasskeyHintLaunched).toHaveBeenCalledTimes(1);
   });
 
   it('omits pkh=1 on signup and upgrade flows even if requestPasskeyHint is set', () => {
@@ -285,5 +294,6 @@ describe('useMobileAuth', () => {
     const upgrade = renderHook(() => useMobileAuth({ type: 'upgrade', requestPasskeyHint: true }));
     act(() => upgrade.result.current.onAuthorizeClick());
     expect(window.location.href).toBe(RING_ANDROID_INTENT_URL);
+    expect(mockMarkPasskeyHintLaunched).not.toHaveBeenCalled();
   });
 });

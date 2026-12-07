@@ -40,7 +40,9 @@ const stripPasskeyHintOption = (options: UseMobileAuthOptions): UseAuthUrlOption
  * Resets the opening state when the page becomes hidden (app opened successfully).
  */
 export function useMobileAuth(options: UseMobileAuthOptions = {}): UseMobileAuthReturn {
-  const { url, isLoading, isExpired, fetchUrl, copyAuthUrl } = useAuthUrl(stripPasskeyHintOption(options));
+  const { url, isLoading, isExpired, fetchUrl, copyAuthUrl, markPasskeyHintLaunched } = useAuthUrl(
+    stripPasskeyHintOption(options),
+  );
   const requestPasskeyHint = options.requestPasskeyHint;
   const isSignInFlow = (options.type ?? 'signin') === 'signin';
   const [openingSigner, setOpeningSigner] = useState<MobileAuthSigner | null>(null);
@@ -91,7 +93,11 @@ export function useMobileAuth(options: UseMobileAuthOptions = {}): UseMobileAuth
     // Keep `pkh=1` on the same-device Ring sign-in deep link only (never on the QR/copy URL or Bitkit).
     const shouldAppendPasskeyHint =
       typeof requestPasskeyHint === 'function' ? requestPasskeyHint() : requestPasskeyHint === true;
-    const baseUrl = signer === 'ring' && shouldAppendPasskeyHint && isSignInFlow ? appendPasskeyHintFlag(url) : url;
+    const requestedPasskeyHint = signer === 'ring' && shouldAppendPasskeyHint && isSignInFlow;
+    const baseUrl = requestedPasskeyHint ? appendPasskeyHintFlag(url) : url;
+    if (requestedPasskeyHint && baseUrl !== url) {
+      markPasskeyHintLaunched();
+    }
     let targetUrl = baseUrl;
     if (signer === 'bitkit' && isIosDevice()) {
       targetUrl = toBitkitIosAuthUrl(baseUrl);

@@ -41,6 +41,21 @@ export const PASSKEY_LEGACY_DISABLE_STORAGE_KEY = 'pubky-ring-passkey-disabled';
 export const PASSKEY_HINT_QUERY_PARAM = 'pkh';
 export const PASSKEY_HINT_QUERY_VALUE = '1';
 
+/**
+ * Short-lived localStorage map of non-secret grant attempt UUIDs (`flowId -> expiresAtMs`) for
+ * which a same-device Ring sign-in deep link carrying `pkh=1` was launched. Survives page reloads,
+ * mobile OS tab eviction, and cross-tab orphan adoption from `PendingGrantStore` without ever
+ * persisting relay secrets, channels, or URLs.
+ */
+export const PASSKEY_HINT_LAUNCHED_STORAGE_KEY = 'pubky-ring-passkey-hint-launched';
+
+/**
+ * Retention window for `PASSKEY_HINT_LAUNCHED_STORAGE_KEY` entries. Exceeds
+ * `PENDING_GRANT_RESUME_WINDOW_MS` (3 minutes) so a resumed pending grant never loses its marker
+ * before the grant itself expires.
+ */
+export const PASSKEY_HINT_LAUNCHED_TTL_MS = 5 * 60_000;
+
 /** Bounded overall timeout for the detached post-sign-in passkey-ready hint GET (including 404 retries) and DELETE. */
 export const PASSKEY_HINT_READ_TIMEOUT_MS = 2_000;
 

@@ -1,17 +1,25 @@
 import { webcrypto } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PASSKEY_HINT_READ_TIMEOUT_MS, PASSKEY_HINT_RETRY_DELAY_MS, PASSKEY_STATE_STORAGE_KEY } from '@/config/passkey';
+import {
+  PASSKEY_HINT_LAUNCHED_STORAGE_KEY,
+  PASSKEY_HINT_LAUNCHED_TTL_MS,
+  PASSKEY_HINT_READ_TIMEOUT_MS,
+  PASSKEY_HINT_RETRY_DELAY_MS,
+  PASSKEY_STATE_STORAGE_KEY,
+} from '@/config/passkey';
 import { toAndroidAuthIntentUrl } from '@/libs/deeplink/deeplink';
 import { Logger } from '@/libs/logger/logger';
 import vectors from './__fixtures__/vectors.json';
 import {
   appendPasskeyHintFlag,
+  consumePasskeyHintLaunched,
   extractPasskeyHintSecret,
   openPasskeyReadyHint,
   PASSKEY_HINT_BODY_LENGTH,
   passkeyReadyHintChannel,
   probePasskeyReadyHint,
   readPasskeyReadyHint,
+  recordPasskeyHintLaunched,
 } from './hint';
 
 const platformMocks = vi.hoisted(() => ({ ios: false, android: true }));
@@ -504,5 +512,54 @@ describe('probePasskeyReadyHint', () => {
       probePasskeyReadyHint({ authorizationUrl: validSignInUrl, relay: hintRelay, fetchImpl }),
     ).resolves.toBeNull();
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('passkey hint launch markers', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('records and consumes a non-secret flowId marker once and cleans up storage', () => {
+    recordPasskeyHintLaunched('flow-1', 1_000);
+    expect(window.localStorage.getItem(PASSKEY_HINT_LAUNCHED_STORAGE_KEY)).toBe(
+      JSON.stringify({ 'flow-1': 1_000 + PASSKEY_HINT_LAUNCHED_TTL_MS }),
+    );
+
+    expect(consumePasskeyHintLaunched('flow-1', 2_000)).toBe(true);
+    expect(consumePasskeyHintLaunched('flow-1', 2_000)).toBe(false);
+    expect(window.localStorage.getItem(PASSKEY_HINT_LAUNCHED_STORAGE_KEY)).toBeNull();
+  });
+
+  it('prunes expired markers and keeps unrelated live flowIds intact', () => {
+    recordPasskeyHintLaunched('flow-old', 1_000);
+    recordPasskeyHintLaunched('flow-live', 1_000 + PASSKEY_HINT_LAUNCHED_TTL_MS - 10);
+
+    const checkAt = 1_000 + PASSKEY_HINT_LAUNCHED_TTL_MS;
+    expect(consumePasskeyHintLaunched('flow-old', checkAt)).toBe(false);
+    expect(consumePasskeyHintLaunched('flow-live', checkAt)).toBe(true);
+  });
+
+  it('caps retained entries and degrades gracefully on corrupt or throwing storage', () => {
+    for (let i = 0; i < 25; i += 1) {
+      recordPasskeyHintLaunched(`flow-${i}`, 1_000 + i);
+    }
+    const stored = JSON.parse(window.localStorage.getItem(PASSKEY_HINT_LAUNCHED_STORAGE_KEY) ?? '{}');
+    expect(Object.keys(stored)).toHaveLength(20);
+    expect(stored['flow-24']).toBeDefined();
+    expect(stored['flow-0']).toBeUndefined();
+
+    window.localStorage.setItem(PASSKEY_HINT_LAUNCHED_STORAGE_KEY, '{not-json');
+    expect(consumePasskeyHintLaunched('flow-24', 2_000)).toBe(false);
+
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota exceeded');
+    });
+    expect(() => recordPasskeyHintLaunched('flow-new', 2_000)).not.toThrow();
   });
 });

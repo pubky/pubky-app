@@ -1,5 +1,7 @@
 import {
   arePasskeyDebugFlagsEnabled,
+  PASSKEY_HINT_LAUNCHED_STORAGE_KEY,
+  PASSKEY_HINT_LAUNCHED_TTL_MS,
   PASSKEY_HINT_QUERY_PARAM,
   PASSKEY_HINT_QUERY_VALUE,
   PASSKEY_HINT_READ_TIMEOUT_MS,
@@ -27,6 +29,7 @@ const HINT_SECRET_LENGTH = 32;
 export const PASSKEY_HINT_BODY_LENGTH = 31;
 const MAX_HINT_RESPONSE_BYTES = 1_024;
 const MAX_HINT_READ_ATTEMPTS = 8;
+const MAX_LAUNCHED_HINT_ENTRIES = 20;
 
 const encoder = new TextEncoder();
 const HINT_CHANNEL_PREFIX = encoder.encode(`${HINT_DOMAIN}/channel`);
@@ -103,6 +106,68 @@ export function appendPasskeyHintFlag(url: string): string {
   const params = parseSignInQueryStrict(url);
   if (!params || params.has(PASSKEY_HINT_QUERY_PARAM)) return url;
   return `${url}&${PASSKEY_HINT_QUERY_PARAM}=${PASSKEY_HINT_QUERY_VALUE}`;
+}
+
+const readLaunchedHintMap = (now: number): Record<string, number> => {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(PASSKEY_HINT_LAUNCHED_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+    const live: Record<string, number> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === 'number' && Number.isFinite(value) && value > now) {
+        live[key] = value;
+      }
+    }
+    return live;
+  } catch {
+    return {};
+  }
+};
+
+const writeLaunchedHintMap = (entries: Record<string, number>): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    const pairs = Object.entries(entries)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, MAX_LAUNCHED_HINT_ENTRIES);
+    if (pairs.length === 0) {
+      window.localStorage.removeItem(PASSKEY_HINT_LAUNCHED_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(PASSKEY_HINT_LAUNCHED_STORAGE_KEY, JSON.stringify(Object.fromEntries(pairs)));
+    }
+  } catch {
+    // Storage can be unavailable in private modes; in-memory tracking still covers the live tab.
+  }
+};
+
+/**
+ * Synchronously records that a same-device Ring sign-in deep link carrying `pkh=1` was launched
+ * for `flowId`, so a reloaded tab or cross-tab orphan adoption still probes the ready hint when
+ * Ring approves. Stores only the random non-secret `flowId` and expiry timestamp. Never throws.
+ */
+export function recordPasskeyHintLaunched(flowId: string, now = Date.now()): void {
+  if (!flowId) return;
+  const entries = readLaunchedHintMap(now);
+  entries[flowId] = now + PASSKEY_HINT_LAUNCHED_TTL_MS;
+  writeLaunchedHintMap(entries);
+}
+
+/**
+ * Checks whether `pkh=1` was previously launched for `flowId` within the retention window, removing
+ * that entry (and any expired entries) from `localStorage`. Never throws.
+ */
+export function consumePasskeyHintLaunched(flowId: string, now = Date.now()): boolean {
+  if (!flowId) return false;
+  const entries = readLaunchedHintMap(now);
+  const found = Object.hasOwn(entries, flowId);
+  if (found) {
+    delete entries[flowId];
+  }
+  writeLaunchedHintMap(entries);
+  return found;
 }
 
 /**

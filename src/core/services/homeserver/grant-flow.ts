@@ -383,6 +383,7 @@ export class GrantFlowService {
         },
         completeAuthFlow: () => this.discard(owned),
         relay,
+        flowId: owned.id,
         ...(request.passkey ? { reportDecryptKey: extractApprovalKeySecret(serialized) } : {}),
       };
     } catch (error) {

@@ -53,10 +53,12 @@ describe('pending Ring grant flow', () => {
     'saves the actual %s mode before displaying a link and resumes with the matching SDK method',
     async (mode) => {
       const sdk = makeSdk(makeFlow(mode));
-      await GrantFlowService.start(sdk, request);
+      const first = await GrantFlowService.start(sdk, request);
       const record = JSON.parse(sessionStorage.getItem(savedKey)!);
       expect(record.mode).toBe(mode);
-      await GrantFlowService.start(sdk, request);
+      expect(first.flowId).toBe(record.id);
+      const resumed = await GrantFlowService.start(sdk, request);
+      expect(resumed.flowId).toBe(first.flowId);
       expect(sdk.startGrantAuthFlow).toHaveBeenCalledOnce();
       expect(mode === 'delegated' ? sdk.resumeDelegatedGrantAuthFlow : sdk.resumeGrantAuthFlow).toHaveBeenCalledWith(
         `${mode}-state`,

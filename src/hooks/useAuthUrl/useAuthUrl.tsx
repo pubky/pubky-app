@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import type { Session } from '@synonymdev/pubky';
 import { getDefaultHttpRelay } from '@/config/network';
 import { AuthController } from '@/controllers/auth/auth';
 import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
@@ -11,14 +12,21 @@ import {
 } from '@/libs/error/auth-flow-canceled';
 import { AuthErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { isAppError, isWrongEnvironmentHomeserverError } from '@/libs/error/error.utils';
-import { probePasskeyReadyHint } from '@/libs/passkey/hint';
+import { consumePasskeyHintLaunched, probePasskeyReadyHint, recordPasskeyHintLaunched } from '@/libs/passkey/hint';
 import { getShopReauthorizationIdentity } from '@/libs/shop-embed/sign-in';
 import { copyToClipboard } from '@/libs/utils/utils';
 import { toast } from '@/molecules/Toaster/toast';
 import type { UseAuthUrlOptions, UseAuthUrlReturn } from './useAuthUrl.types';
 
 const reportedApprovalFailures = new WeakSet<object>();
+const launchedPasskeyHints = new WeakSet<object>();
 const probedPasskeyHints = new WeakSet<object>();
+
+type ActiveAuthFlow = {
+  url: string;
+  awaitApproval: Promise<Session>;
+  flowId?: string;
+};
 
 /** The controller owns approval/adoption so mobile handoff and Strict Mode cannot adopt twice. */
 export function useAuthUrl(options: UseAuthUrlOptions = {}): UseAuthUrlReturn {
@@ -27,17 +35,18 @@ export function useAuthUrl(options: UseAuthUrlOptions = {}): UseAuthUrlReturn {
   const type = options.type ?? 'signin';
   const requiredCapabilities = options.type === 'upgrade' ? options.requiredCapabilities : undefined;
   const inviteCode = options.type === 'signup' ? options.inviteCode : '';
-  const [url, setUrl] = useState('');
+  const [activeFlow, setActiveFlow] = useState<ActiveAuthFlow | null>(null);
   const [isLoading, setIsLoading] = useState(autoFetch);
   const [isExpired, setIsExpired] = useState(false);
   const requestId = useRef(0);
+  const url = activeFlow?.url ?? '';
 
   async function load(fresh: boolean): Promise<boolean> {
     const id = ++requestId.current;
     const current = () => id === requestId.current;
     setIsLoading(true);
     setIsExpired(false);
-    setUrl('');
+    setActiveFlow(null);
     try {
       const { expectedPubky } = getShopReauthorizationIdentity();
       const flow =
@@ -53,6 +62,9 @@ export function useAuthUrl(options: UseAuthUrlOptions = {}): UseAuthUrlReturn {
         () => {
           if (type !== 'signin') return;
           if (probedPasskeyHints.has(flow.awaitApproval)) return;
+          const launchedInTab = launchedPasskeyHints.has(flow.awaitApproval);
+          const launchedPersisted = flow.flowId ? consumePasskeyHintLaunched(flow.flowId) : false;
+          if (!launchedInTab && !launchedPersisted) return;
           probedPasskeyHints.add(flow.awaitApproval);
           // Detached best-effort UX hint probe: runs after sign-in completes and never blocks navigation.
           void probePasskeyReadyHint({
@@ -62,7 +74,7 @@ export function useAuthUrl(options: UseAuthUrlOptions = {}): UseAuthUrlReturn {
         },
         (error: unknown) => {
           if (current()) {
-            setUrl('');
+            setActiveFlow(null);
             setIsExpired(true);
           }
           if (isAuthFlowCanceledError(error)) return;
@@ -94,7 +106,11 @@ export function useAuthUrl(options: UseAuthUrlOptions = {}): UseAuthUrlReturn {
         },
       );
       if (!current() || !flow.authorizationUrl) return false;
-      setUrl(flow.authorizationUrl);
+      setActiveFlow({
+        url: flow.authorizationUrl,
+        awaitApproval: flow.awaitApproval,
+        flowId: flow.flowId,
+      });
       return true;
     } catch (error) {
       if (!current()) return false;
@@ -126,6 +142,13 @@ export function useAuthUrl(options: UseAuthUrlOptions = {}): UseAuthUrlReturn {
     fetchUrl: () => load(true),
     copyAuthUrl: async () => {
       if (url) await copyToClipboard({ text: url });
+    },
+    markPasskeyHintLaunched: () => {
+      if (type !== 'signin' || !activeFlow) return;
+      launchedPasskeyHints.add(activeFlow.awaitApproval);
+      if (activeFlow.flowId) {
+        recordPasskeyHintLaunched(activeFlow.flowId);
+      }
     },
   };
 }
