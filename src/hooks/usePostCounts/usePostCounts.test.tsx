@@ -12,12 +12,12 @@ vi.mock('@/controllers/post/post', () => ({
   },
 }));
 
-// Mock dexie-react-hooks (same pattern as usePostDetails.test.tsx)
-vi.mock('dexie-react-hooks', () => ({
-  useLiveQuery: (queryFn: () => Promise<unknown>, _deps: unknown[], defaultValue: unknown) => {
-    queryFn();
+// The live read: run it, so the controller call can be asserted, and hand back what the test set.
+vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({
+  useSharedLiveQuery: (key: string | null, read: () => Promise<unknown>) => {
+    if (key !== null) void read();
     const result = mockGetCounts.mock.results[mockGetCounts.mock.results.length - 1];
-    return result?.value == null ? defaultValue : { query: _deps[0], data: result.value };
+    return result?.value == null ? undefined : result.value;
   },
 }));
 

@@ -30,6 +30,7 @@ export function useCurrentUserProfile({ enabled = true }: { enabled?: boolean } 
   const currentUserPubky = useAuthStore(selectAccountUserPubky);
 
   const { data: userDetails } = useLocalFirstQuery<NexusUserDetails>({
+    key: ['user.details', currentUserPubky],
     queryFn: () => UserController.getDetails({ userId: currentUserPubky! }),
     fetchFn: () => UserController.fetchDetails({ userId: currentUserPubky! }),
     deps: [currentUserPubky],

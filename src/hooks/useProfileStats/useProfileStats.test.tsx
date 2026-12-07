@@ -33,15 +33,12 @@ const {
   };
 });
 
-// Mock dexie-react-hooks
-vi.mock('dexie-react-hooks', () => ({
-  useLiveQuery: vi.fn((queryFn, deps) => {
-    // Execute the query function to return mock data
-    if (queryFn) {
-      void queryFn();
-    }
-    return mockUserCounts.current === undefined ? undefined : { query: deps[0], data: mockUserCounts.current };
-  }),
+// The live read: run it, so the controller call can be asserted, and hand back what the test set.
+vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({
+  useSharedLiveQuery: (key: string | null, read: () => Promise<unknown>) => {
+    if (key !== null) void read();
+    return mockUserCounts.current;
+  },
 }));
 
 // Mock useNotifications from direct path (used by useProfileStats)

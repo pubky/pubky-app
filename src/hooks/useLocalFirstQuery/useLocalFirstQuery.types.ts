@@ -5,7 +5,14 @@
  */
 export interface UseLocalFirstQueryParams<T> {
   /**
-   * IndexedDB read function — runs inside `useLiveQuery`.
+   * What `queryFn` reads, as JSON-serializable parts: a name of the read and its inputs, such as
+   * `['post.details', compositeId]`. Every caller with an equal key shares one live query, so two
+   * reads under one key must read the same rows.
+   */
+  key: readonly unknown[];
+
+  /**
+   * IndexedDB read function, run inside the live query of `key`.
    * Must be pure, read-only, and local-only (ADR-0011).
    * Should call a `get*` controller method.
    */
@@ -16,17 +23,17 @@ export interface UseLocalFirstQueryParams<T> {
    * Should call a `fetch*` controller method — network-only, no local read — that
    * fetches from Nexus and persists to IndexedDB.
    * The return value is ignored — the write to IndexedDB is what triggers
-   * `useLiveQuery` to re-fire and pick up the new data.
+   * the live query to re-fire and pick up the new data.
    *
    * The hook skips calling this function when:
-   * - `data === undefined` (useLiveQuery hasn't resolved yet)
+   * - `data === undefined` (the live query hasn't resolved yet)
    * - `data !== null` (cache hit — data already exists locally)
    */
   fetchFn: () => Promise<unknown>;
 
   /**
-   * Dependency array for both `useLiveQuery` and `useEffect`.
-   * When any value changes, both the query and fetch are re-evaluated.
+   * Dependency array of the fetch `useEffect`.
+   * When any value changes, the fetch is re-evaluated.
    */
   deps: readonly unknown[];
 
@@ -50,7 +57,7 @@ export interface UseLocalFirstQueryResult<T> {
 
   /**
    * True while data is not yet available to render. Specifically:
-   * - `useLiveQuery` hasn't resolved yet (`data === undefined`), OR
+   * - the live query hasn't resolved yet (`data === undefined`), OR
    * - Local data is a cache miss (`null`) and `fetchFn` is still in-flight
    *
    * This prevents consumers from seeing `{ data: null, isLoading: false }`

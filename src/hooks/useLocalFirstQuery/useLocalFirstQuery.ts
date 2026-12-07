@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { Logger } from '@/libs/logger/logger';
 import type { UseLocalFirstQueryParams, UseLocalFirstQueryResult } from './useLocalFirstQuery.types';
+import { useSharedLiveQuery } from './useSharedLiveQuery';
 
 /** Whether a local-first read/fetch should run (truthy entity id + optional caller gate). */
 export function isLocalFirstQueryEnabled(entityId: string | null | undefined, optionsEnabled?: boolean): boolean {
@@ -13,19 +13,20 @@ export function isLocalFirstQueryEnabled(entityId: string | null | undefined, op
 /**
  * Shared hook that encapsulates the local-first query pattern (ADR-0011).
  *
- * - `queryFn` runs inside `useLiveQuery` — pure, read-only, local-only IndexedDB read
+ * - `queryFn` runs inside a live query shared by every caller with an equal `key`: a pure, read-only,
+ *   local-only IndexedDB read
  * - `fetchFn` runs inside `useEffect` — calls a `fetch*` controller method that
  *   fetches from Nexus and persists to IndexedDB (network-only, no local read)
  * - The effect skips `fetchFn` when `data` is already available locally (non-null),
  *   avoiding a redundant network call
- * - When `fetchFn` writes to IndexedDB, `useLiveQuery` automatically re-fires and
+ * - When `fetchFn` writes to IndexedDB, the live query automatically re-fires and
  *   picks up the new data
  *
  * This separation ensures Dexie's PSD context is never broken by network calls
  * or retry logic (see ADR-0011 for details).
  *
  * `isLoading` is `true` until both:
- * 1. `useLiveQuery` has resolved at least once (data is no longer `undefined`), AND
+ * 1. The live query has resolved at least once (data is no longer `undefined`), AND
  * 2. If local data is `null` (cache miss), `fetchFn` has settled (resolved or rejected)
  *
  * This prevents consumers from seeing a false `{ data: null, isLoading: false }`
@@ -38,6 +39,7 @@ export function isLocalFirstQueryEnabled(entityId: string | null | undefined, op
  * @example
  * ```tsx
  * const { data, isLoading } = useLocalFirstQuery({
+ *   key: ['post.details', compositeId],
  *   queryFn: () => PostController.getDetails({ compositeId }),
  *   fetchFn: () => PostController.fetch({ compositeId }),
  *   deps: [compositeId],
@@ -46,6 +48,7 @@ export function isLocalFirstQueryEnabled(entityId: string | null | undefined, op
  * ```
  */
 export function useLocalFirstQuery<T>({
+  key,
   queryFn,
   fetchFn,
   deps,
@@ -57,9 +60,8 @@ export function useLocalFirstQuery<T>({
   // "not found" state before the network response arrives.
   const [isFetching, setIsFetching] = useState(false);
 
-  // Dexie retains its previous result while dependencies change. Give each
-  // dependency/enable transition its own identity so neither a stale hit nor a
-  // stale miss can be consumed before the new local read completes.
+  // Each dependency/enable transition gets its own identity, so a fetch that settled for an
+  // earlier one never ends the loading state of a later miss.
   const [query, setQuery] = useState(() => ({ deps: [...deps], enabled }));
   const [settledQuery, setSettledQuery] = useState<typeof query | null>(null);
   if (
@@ -70,31 +72,26 @@ export function useLocalFirstQuery<T>({
     setQuery({ deps: [...deps], enabled });
   }
 
-  // Reactive read from IndexedDB — re-fires whenever the underlying data changes.
-  // Returns `undefined` until the first query resolves (used to derive `isLoading`).
-  // When `enabled` is false, short-circuits to `null` without calling `queryFn`.
-  const snapshot = useLiveQuery(
-    async () => {
-      if (!enabled) return { query, data: null };
-      try {
-        return { query, data: await queryFn() };
-      } catch (error) {
-        Logger.error('[useLocalFirstQuery] queryFn failed', { error });
-        return { query, data: null };
-      }
-    },
-    [query],
-    undefined,
-  );
+  // Reactive read from IndexedDB, shared by every caller with an equal key: `undefined` until
+  // the key's first read resolves, which a new key starts over. When `enabled` is false there
+  // is no read and the data is `null`.
+  const live = useSharedLiveQuery<T | null>(enabled ? JSON.stringify(key) : null, async () => {
+    try {
+      return await queryFn();
+    } catch (error) {
+      Logger.error('[useLocalFirstQuery] queryFn failed', { error });
+      return null;
+    }
+  });
 
-  const data = snapshot?.query === query ? snapshot.data : undefined;
+  const data = enabled ? live : null;
 
   // Fetch arm — ensures data exists in IndexedDB.
   // The controller's `fetch*` method is network-only (no local read) — the
-  // local read is already handled by `useLiveQuery` above.
+  // local read is already handled by the live query above.
   //
   // Early-return logic avoids redundant fetches:
-  // - `data === undefined` → useLiveQuery hasn't resolved yet, wait
+  // - `data === undefined` → the live query hasn't resolved yet, wait
   // - `data !== null` → cache hit, no fetch needed
   // - `data === null` → cache miss, proceed with fetch
   //
@@ -107,7 +104,7 @@ export function useLocalFirstQuery<T>({
       return;
     }
 
-    // Wait for useLiveQuery to resolve before deciding whether to fetch.
+    // Wait for the live query to resolve before deciding whether to fetch.
     // `undefined` means the query hasn't completed its first read yet.
     if (data === undefined) return;
 
@@ -146,7 +143,7 @@ export function useLocalFirstQuery<T>({
   }, [...deps, enabled, data]);
 
   // `isLoading` is true when:
-  // - `useLiveQuery` hasn't resolved yet (`data === undefined`), OR
+  // - the live query hasn't resolved yet (`data === undefined`), OR
   // - local data is a cache miss (`null`) and `fetchFn` is still in-flight
   //
   // When data is found locally (non-null object), `isLoading` is false

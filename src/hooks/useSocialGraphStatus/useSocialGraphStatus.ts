@@ -31,6 +31,7 @@ export function useSocialGraphStatus(userId: string | null | undefined): UseSoci
   const enabled = isLocalFirstQueryEnabled(userId);
 
   const { data, isLoading } = useLocalFirstQuery<TUserSocialGraphStatusResult>({
+    key: ['user.socialGraphStatus', userId],
     queryFn: () => UserController.getSocialGraphStatus({ userId: userId! }),
     fetchFn: () => UserController.fetch({ userId: userId! }),
     deps: [userId],

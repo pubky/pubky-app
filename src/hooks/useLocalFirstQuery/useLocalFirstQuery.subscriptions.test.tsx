@@ -44,11 +44,13 @@ describe('live subscriptions of a mounted component as the local index reports a
       const read = useCallback(() => setReads((n) => n + 1), []);
       useAfterLocalIndexChanges(true, read);
       const post = useLocalFirstQuery({
+        key: ['subscriptions', 'post'],
         queryFn: async () => (await entries.get('post')) ?? null,
         fetchFn: async () => {},
         deps: ['post'],
       });
       const other = useLocalFirstQuery({
+        key: ['subscriptions', 'other'],
         queryFn: async () => (await entries.get('other')) ?? null,
         fetchFn: async () => {},
         deps: ['other'],
@@ -73,6 +75,54 @@ describe('live subscriptions of a mounted component as the local index reports a
       expect(liveSubscriptions()).toBe(before + 2);
     } finally {
       unmount();
+      await waitFor(() => expect(liveSubscriptions()).toBe(before));
+      await db.delete();
+    }
+  });
+
+  it('share one live query among the components reading one key, end with the last of them, and update them all', async () => {
+    const db = new Dexie('local-first-shared-subscriptions');
+    db.version(1).stores({ entries: 'id' });
+    const entries = db.table<{ id: string; n: number }, string>('entries');
+    await entries.bulkPut([
+      { id: 'post', n: 0 },
+      { id: 'other', n: 0 },
+    ]);
+    const before = liveSubscriptions();
+    const useEntry = (id: string) =>
+      useLocalFirstQuery({
+        key: ['entry', id],
+        queryFn: async () => (await entries.get(id)) ?? null,
+        fetchFn: async () => {},
+        deps: [id],
+      }).data;
+    const posts = Array.from({ length: 5 }, () => renderHook(() => useEntry('post')));
+    const other = renderHook(() => useEntry('other'));
+    const mounted = new Set([...posts, other]);
+    const unmount = (hook: (typeof posts)[number]) => {
+      if (mounted.delete(hook)) hook.unmount();
+    };
+    try {
+      await waitFor(() => {
+        for (const { result } of posts) expect(result.current).toEqual({ id: 'post', n: 0 });
+        expect(other.result.current).toEqual({ id: 'other', n: 0 });
+      });
+      expect(liveSubscriptions()).toBe(before + 2);
+
+      await act(async () => {
+        await entries.put({ id: 'post', n: 1 });
+      });
+      await waitFor(() => {
+        for (const { result } of posts) expect(result.current).toEqual({ id: 'post', n: 1 });
+      });
+      expect(other.result.current).toEqual({ id: 'other', n: 0 });
+
+      for (const hook of posts.slice(1)) unmount(hook);
+      expect(liveSubscriptions()).toBe(before + 2);
+      unmount(posts[0]);
+      await waitFor(() => expect(liveSubscriptions()).toBe(before + 1));
+    } finally {
+      for (const hook of [...mounted]) unmount(hook);
       await waitFor(() => expect(liveSubscriptions()).toBe(before));
       await db.delete();
     }

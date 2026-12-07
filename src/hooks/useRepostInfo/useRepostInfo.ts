@@ -48,6 +48,7 @@ export function useRepostInfo(postId: string): UseRepostInfoResult {
 
   // Read relationships via controller using local-first pattern
   const { data: relationships, isLoading } = useLocalFirstQuery<PostRelationshipsModelSchema>({
+    key: ['post.relationships', postId],
     queryFn: () => PostController.getRelationships({ compositeId: postId }),
     fetchFn: () => PostController.fetch({ compositeId: postId }),
     deps: [postId],

@@ -22,6 +22,7 @@ export function useAuthoredCollections(enabled = true, localReadVersion = 0): Us
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
 
   const { data, isLoading } = useLocalFirstQuery<AuthoredCollections>({
+    key: ['post.authoredCollections', currentUserPubky, localReadVersion],
     queryFn: () => PostController.getAuthoredCollections({ authorId: currentUserPubky! }),
     fetchFn: () => PostController.fetchAuthoredCollections({ authorId: currentUserPubky!, viewerId: currentUserPubky }),
     deps: [currentUserPubky, localReadVersion],
