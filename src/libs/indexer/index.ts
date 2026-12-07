@@ -4,7 +4,6 @@
 
 export { type Activity, ACTIVITY_SECONDS, type ActivityCounts, type ActivitySample } from './activity';
 export { browserApis, type BrowserCoordination, createBrowserCoordination } from './browserCoordination';
-export { createCrawler } from './crawler';
 export type { HomeserverFacts, MissingReason, MissingUser } from './crawler.facts';
 export type { Count, Crawler, CrawlerOptions, StepCount, StorageUse, StoreChange } from './crawler.types';
 export type { Domain } from './domain.types';
@@ -21,7 +20,7 @@ export {
   StorageRefusedError,
 } from './indexer.errors';
 export type { Cursor } from './indexer.types';
-export { decodeIndexFile, INDEX_FILE_VERSION } from './indexFile';
+export { INDEX_FILE_VERSION } from './indexFile';
 export { createIndexSealer } from './indexSealer';
 export {
   type IndexState,
@@ -52,8 +51,7 @@ export type {
   SavedIndexStatus,
 } from './runtime.types';
 export { TAB_PROTOCOL } from './runtime.types';
-export { createSavedIndex } from './savedIndex';
-export { deleteSavedIndex, folderOf, hotPath } from './savedIndex.layout';
+export { deleteSavedIndex } from './savedIndex.layout';
 export { STORE_GENERATION, storeName, storeNames } from './store.helpers';
 export type { IndexStore, MarkVerdict, Visit } from './store.types';
 export type { IndexerTransport, IndexFileLock, IndexFiles, ResolvedHomeserver } from './transport.types';

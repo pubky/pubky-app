@@ -216,8 +216,8 @@ them).
   `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256, off unless passed.
 - Errors: `IndexerError` and `InvalidIndexInputError`, `HomeserverUnreachableError` and its `StorageRefusedError`,
   `RateLimitedError`, `IndexerAbortedError`, `IndexerNotStartedError`, `IndexFileLockedError`, `IndexFileLockLostError`.
-- `deleteSavedIndex`: deletes the saved folder under the lock on `hot`. Types in `index.ts`. For tools: `createCrawler`,
-  `createSavedIndex`, `decodeIndexFile`, `folderOf`, `hotPath`, `STORE_GENERATION`, `TAB_PROTOCOL`, `INDEX_FILE_VERSION`.
+- `deleteSavedIndex`: deletes the saved folder under the lock on `hot`. Types in `index.ts`. Versions:
+  `STORE_GENERATION`, `TAB_PROTOCOL`, `INDEX_FILE_VERSION`.
 
 `@/libs/indexer/idb`: `createIdbStore(name, options?)`, the IndexedDB store, options as the memory store's.
 
