@@ -15,18 +15,39 @@ export const timerSchedule: Schedule = (callback, ms) => {
 export const SLICE_MS = 8;
 
 /**
- * When the slice under way started: at the first check of a task, kept until a timer clears it. A timer runs as a task
- * of its own, so the start lasts through the current task and at worst into a later one, which ends a slice early,
- * never late.
+ * When the slice under way started: at the first check of a task, kept until the next task of the scheduler clears
+ * it. That task runs on its own, so the start lasts through the current task and at worst into a later one, which ends
+ * a slice early, never late.
  */
 let sliceStart: number | null = null;
+
+/** Continuations that yielded, resumed in order, one per task. */
+const waiting: Array<() => void> = [];
+let taskPending = false;
+
+/**
+ * Asks for the scheduler's next task, unless one is pending: it ends the slice under way and resumes the first
+ * continuation waiting. One task at a time, so every continuation gets a task of its own even where the host runs due
+ * timers back to back in one turn, as Node does.
+ */
+function askNextTask(): void {
+  if (taskPending) return;
+  taskPending = true;
+  const run = () => {
+    taskPending = false;
+    sliceStart = null;
+    waiting.shift()?.();
+    if (waiting.length > 0) askNextTask();
+  };
+  const { scheduler } = globalThis as { scheduler?: { yield?: () => Promise<void> } };
+  if (typeof scheduler?.yield === 'function') void scheduler.yield().then(run);
+  else setTimeout(run, 0);
+}
 
 function sliceStartedAt(now: number): number {
   if (sliceStart === null) {
     sliceStart = now;
-    setTimeout(() => {
-      sliceStart = null;
-    }, 0);
+    askNextTask();
   }
   return sliceStart;
 }
@@ -38,19 +59,15 @@ const inputPending = (): boolean => {
 };
 
 /**
- * Lets the browser take input and paint before going on: `scheduler.yield` where there is one, which resumes ahead of
- * other tasks, else the next macrotask. Real time: it is about the main thread, whatever clock the caller reads.
+ * Lets the browser take input and paint before going on, in a task of its own: `scheduler.yield` where there is one,
+ * which resumes ahead of other tasks, else the next macrotask. Real time: it is about the main thread, whatever clock
+ * the caller reads.
  */
-export async function yieldToBrowser(): Promise<void> {
-  const { scheduler } = globalThis as { scheduler?: { yield?: () => Promise<void> } };
-  if (typeof scheduler?.yield === 'function') await scheduler.yield();
-  else {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
-  }
-  // A task of its own: its slice starts at its first check.
-  sliceStart = null;
+export function yieldToBrowser(): Promise<void> {
+  return new Promise((resume) => {
+    waiting.push(resume);
+    askNextTask();
+  });
 }
 
 /** Whether the slice is spent: `SLICE_MS` of the thread used by the task under way, or input waiting where it shows. */

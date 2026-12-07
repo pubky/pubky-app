@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { createRequestGate, type Priority, sleep } from './concurrency';
+import { createRequestGate, type Priority, sleep, yieldToBrowser } from './concurrency';
 import { IndexerAbortedError, RateLimitedError } from './indexer.errors';
 import { fakeTime, settle } from './runtime.fixtures';
 
@@ -241,5 +241,34 @@ describe('createRequestGate', () => {
       expect(started.slice(1).map(([name]) => name)).toEqual(['s2', 's3', 's4']);
       expect(started.slice(1).every(([, at]) => at === 60 * 1000)).toBe(true);
     });
+  });
+});
+
+describe('yieldToBrowser', () => {
+  it('resumes the continuations that yielded one per task, even on a host that runs due timers in one turn', async () => {
+    const spin = (ms: number) => {
+      const end = performance.now() + ms;
+      while (performance.now() < end);
+    };
+    // Node runs every due timer in one turn; an immediate runs only between turns.
+    let last = performance.now();
+    let longest = 0;
+    let probing = true;
+    const probe = () => {
+      const now = performance.now();
+      longest = Math.max(longest, now - last);
+      last = now;
+      if (probing) setImmediate(probe);
+    };
+    setImmediate(probe);
+
+    await Promise.all(
+      [1, 2, 3].map(async () => {
+        await yieldToBrowser();
+        spin(20);
+      }),
+    );
+    probing = false;
+    expect(longest).toBeLessThan(40);
   });
 });

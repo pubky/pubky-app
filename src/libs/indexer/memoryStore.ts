@@ -1,3 +1,4 @@
+import { yieldIfSpent } from './concurrency';
 import type { Coverage, Cursor, Entry } from './indexer.types';
 import {
   applyRun,
@@ -267,7 +268,14 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
           out.push({ scope: scopeOf(scope), record: entry, epoch });
         }
       }
-      return structuredClone(out);
+      // Copied a slice at a time, as the IndexedDB store makes them: a first read leaves tens of thousands. A commit
+      // replaces entries, never changes them, so the copies still tell this read.
+      const copies: UnfilledRecord<D>[] = [];
+      for (const item of out) {
+        copies.push(structuredClone(item));
+        await yieldIfSpent();
+      }
+      return copies;
     },
     readUserHomeserver: async (user) => structuredClone(userHomeservers.get(user) ?? null),
     readUserHomeservers: async (users) =>
