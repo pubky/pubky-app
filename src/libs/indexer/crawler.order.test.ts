@@ -50,7 +50,10 @@ function world(after: (day: number, network: FakeNetwork) => void = () => undefi
   return { network, start, top };
 }
 
-type Step = { kind: 'read'; users: string[] } | { kind: 'get'; author: string; path: string } | { kind: 'commit' };
+type Step =
+  | { kind: 'read'; users: string[]; paths: string[] }
+  | { kind: 'get'; author: string; path: string }
+  | { kind: 'commit' };
 
 /** A crawler whose transport and store log, in order, every read, file fetch and commit, keeping the runs committed. */
 function recorded(network: FakeNetwork, options: Partial<CrawlerOptions>, fails = (_path: string) => false) {
@@ -69,7 +72,7 @@ function recorded(network: FakeNetwork, options: Partial<CrawlerOptions>, fails 
   const transport: IndexerTransport = {
     resolveHomeserver: (user) => network.resolveHomeserver(user),
     readEvents: (request) => {
-      steps.push({ kind: 'read', users: request.users.map(({ user }) => user) });
+      steps.push({ kind: 'read', users: request.users.map(({ user }) => user), paths: request.paths });
       return network.readEvents(request);
     },
     getPublic: async (request) => {
@@ -147,6 +150,25 @@ describe('syncScope newest first', () => {
       (step) => isRead(step, HOP2) || (step.kind === 'get' && HOP2.includes(step.author)),
     );
     expect(firstHop2).toBeGreaterThan(hop1Graph);
+  });
+
+  it("reads a hop's graph batches of one homeserver side by side, each page after its batch's last", async () => {
+    const { network } = world();
+    const { crawler, steps, runs } = recorded(network, { hops: 1, batchSize: 2 });
+
+    await crawler.syncScope('alice');
+
+    const graphRead = (users: readonly string[]) =>
+      steps.findIndex(
+        (step) => step.kind === 'read' && step.paths.includes(FOLLOWS) && step.users.every((u) => users.includes(u)),
+      );
+    const firstGraphCommit = Math.min(
+      ...runs.filter(({ run }) => run.group === GRAPH && HOP1.includes(run.author)).map(({ step }) => step),
+    );
+    // The second batch does not wait for the first one's pages, files and commit.
+    expect(graphRead(['u0', 'u1'])).toBeGreaterThan(-1);
+    expect(graphRead(['u2', 'u3'])).toBeGreaterThan(-1);
+    expect(graphRead(['u2', 'u3'])).toBeLessThan(firstGraphCommit);
   });
 
   it("commits a homeserver's batches as one stream, newest first, reading the next page while a page's posts come", async () => {

@@ -87,6 +87,19 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
   return { promise, resolve };
 }
 
+/** Awaits every one, so none runs on past its caller, then rethrows the first failure. */
+async function allOf(works: readonly Promise<void>[]): Promise<void> {
+  const errors: unknown[] = [];
+  await Promise.all(
+    works.map((work) =>
+      work.catch((error: unknown) => {
+        errors.push(error);
+      }),
+    ),
+  );
+  if (errors.length > 0) throw errors[0];
+}
+
 /** The meta key of what the storage limit keeps (`StorageUse`), which every tab and the next session read. */
 export const storageKey = (seed: string) => `storage:${seed}`;
 
@@ -489,7 +502,11 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     );
   }
 
-  /** Crawls the group for the users batch by batch, each from the tail `tailOf` gives for its stored coverage. */
+  /**
+   * Crawls the group for the users in batches, each from the tail `tailOf` gives for its stored coverage. A batch reads
+   * its pages one after another; the batches go side by side, so a hop waits for its longest batch rather than for all
+   * of them in turn, and the gate bounds what is in flight.
+   */
   async function syncGroup(
     ctx: OperationContext,
     homeserver: string,
@@ -499,18 +516,20 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     onRead?: (users: readonly string[]) => void,
     filesAfter?: Promise<void>,
   ) {
-    for (const batch of chunks(users, options.batchSize)) {
-      const heads = new Map<string, Cursor | null>();
-      const tails = new Map<string, Cursor>();
-      const coverages = await coveragesOf(store, homeserver, group.id, batch);
-      for (const user of batch) {
-        const coverage = coverages.get(user) ?? [];
-        heads.set(user, coverage.length === 0 ? null : coverage[coverage.length - 1].head);
-        tails.set(user, tailOf(coverage));
-      }
-      await crawlBatch(ctx, homeserver, group, tails, heads, filesAfter);
-      onRead?.(batch);
-    }
+    await allOf(
+      chunks(users, options.batchSize).map(async (batch) => {
+        const heads = new Map<string, Cursor | null>();
+        const tails = new Map<string, Cursor>();
+        const coverages = await coveragesOf(store, homeserver, group.id, batch);
+        for (const user of batch) {
+          const coverage = coverages.get(user) ?? [];
+          heads.set(user, coverage.length === 0 ? null : coverage[coverage.length - 1].head);
+          tails.set(user, tailOf(coverage));
+        }
+        await crawlBatch(ctx, homeserver, group, tails, heads, filesAfter);
+        onRead?.(batch);
+      }),
+    );
   }
 
   /** Whether the full groups of the users were read whole; `onRead` hears, per group, each batch read. */
@@ -526,20 +545,10 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   }
 
   /** Runs `work` for every homeserver at once, so a slow one holds up none of the others; rethrows after all end. */
-  async function eachHomeserver<T>(
+  const eachHomeserver = <T>(
     byHomeserver: ReadonlyMap<string, T>,
     work: (homeserver: string, items: T) => Promise<void>,
-  ) {
-    const errors: unknown[] = [];
-    await Promise.all(
-      [...byHomeserver].map(([homeserver, items]) =>
-        work(homeserver, items).catch((error: unknown) => {
-          errors.push(error);
-        }),
-      ),
-    );
-    if (errors.length > 0) throw errors[0];
-  }
+  ) => allOf([...byHomeserver].map(([homeserver, items]) => work(homeserver, items)));
 
   /** Per user resolved, the homeserver their records are read from. */
   async function heldOnOfUsers(users: Iterable<string>): Promise<Map<string, string>> {
