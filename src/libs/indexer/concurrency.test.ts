@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { createRequestGate, type Priority, sleep, yieldToBrowser } from './concurrency';
+import { createRequestGate, type Priority, sleep, yieldIfSpent } from './concurrency';
 import { IndexerAbortedError, RateLimitedError } from './indexer.errors';
 import { fakeTime, settle } from './runtime.fixtures';
 
@@ -244,12 +244,8 @@ describe('createRequestGate', () => {
   });
 });
 
-describe('yieldToBrowser', () => {
-  it('resumes the continuations that yielded one per task, even on a host that runs due timers in one turn', async () => {
-    const spin = (ms: number) => {
-      const end = performance.now() + ms;
-      while (performance.now() < end);
-    };
+describe('yieldIfSpent', () => {
+  it('keeps to about a slice per turn while many loops share it, even on a host that runs due timers in one turn', async () => {
     // Node runs every due timer in one turn; an immediate runs only between turns.
     let last = performance.now();
     let longest = 0;
@@ -262,12 +258,17 @@ describe('yieldToBrowser', () => {
     };
     setImmediate(probe);
 
-    await Promise.all(
-      [1, 2, 3].map(async () => {
-        await yieldToBrowser();
-        spin(20);
-      }),
-    );
+    const busy = async () => {
+      const end = performance.now() + 60;
+      while (performance.now() < end) {
+        const step = performance.now() + 1;
+        while (performance.now() < step) {
+          // busy
+        }
+        await yieldIfSpent();
+      }
+    };
+    await Promise.all(Array.from({ length: 10 }, busy));
     probing = false;
     expect(longest).toBeLessThan(40);
   });
