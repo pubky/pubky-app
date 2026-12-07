@@ -1,9 +1,9 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useSharedLiveQuery } from '@/hooks/useLocalFirstQuery/useSharedLiveQuery';
 import { describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/atoms/Tooltip/Tooltip';
+import { useSharedLiveQuery } from '@/hooks/useLocalFirstQuery/useSharedLiveQuery';
 import {
   readServerConfig,
   resetRuntimeConfigForTests,
