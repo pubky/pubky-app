@@ -433,13 +433,16 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     };
     /**
      * Takes in a page of the users still reading. Any page holds all their events down to its lowest cursor; a full one
-     * goes on below it. Whether the page was short with users still reading, whose stream start needs a proof.
+     * goes on below it. Whether the page was short with users still reading, whose stream start needs a proof. A slice
+     * at a time: dating a page's paths costs more than a task may take on a slow phone. The cutoff stays the one read
+     * at the start, and the settle at the end reads it again.
      */
-    const take = (batch: Batch, page: readonly AuthoredStreamEvent[]): boolean => {
+    const take = async (batch: Batch, page: readonly AuthoredStreamEvent[]): Promise<boolean> => {
       taken += page.length;
       batch.pages += 1;
       const cutoff = plan.cutoff();
       for (const event of [...page].sort((a, b) => (a.cursor > b.cursor ? -1 : 1))) {
+        await yieldIfSpent();
         const user = event.author;
         if (!batch.reading.has(user)) continue;
         const inside = datedIn(event);
@@ -538,7 +541,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
         low: [...tops.values()].reduce((high, top) => (top > high ? top : high), CURSOR_ZERO),
         pages: 0,
       };
-      if (take(batch, page)) await prove(batch);
+      if (await take(batch, page)) await prove(batch);
       return batch;
     };
     const readMore = async (batch: Batch) => {
@@ -549,7 +552,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
         }),
         true,
       );
-      if (take(batch, page)) await prove(batch);
+      if (await take(batch, page)) await prove(batch);
     };
     const batches = await Promise.all(chunks([...bounds], options.batchSize).map(readFirst));
     const told = new Set<string>();

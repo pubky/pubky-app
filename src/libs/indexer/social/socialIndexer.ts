@@ -307,6 +307,7 @@ async function countsChangedOf(
   for (const author of authors) {
     for (const user of usersTouched(before.parts.get(author), after.parts.get(author))) candidates.add(user);
     candidates.add(author);
+    await yieldIfSpent();
   }
   const countsOf = (view: SocialView, user: string) => JSON.stringify(userCountsJson(view, user));
   const changed: string[] = [];
@@ -831,6 +832,8 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       pendingActivity = false;
       try {
         const { next, memberships, hasScope } = await buildOnce(forSeed);
+        // Combining the view took the task: comparing it with the one before takes the next.
+        await yieldIfSpent();
         const { view } = next;
         // Started again meanwhile: its own rebuild follows.
         if (generation !== run) continue;
