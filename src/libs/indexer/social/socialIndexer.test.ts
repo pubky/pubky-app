@@ -15,7 +15,7 @@ import { SOCIAL_ACTIVITY, SOCIAL_GRAPH } from './social.domain';
 import { ALICE, at, blake3Hash, BRAN, CLEO, DION, MINUTE_MS, socialNetwork, T0 } from './social.fixtures';
 import type { SocialData } from './social.types';
 import { expectNoViewMismatch } from './social.view.fixtures';
-import { createSocialIndexer, type SocialChange, type SocialIndexer } from './socialIndexer';
+import { createSocialIndexer, type SocialChange } from './socialIndexer';
 
 const DAY_MS = 24 * 60 * MINUTE_MS;
 const DEBOUNCE = 250;
