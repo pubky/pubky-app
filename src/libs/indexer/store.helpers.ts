@@ -38,6 +38,11 @@ export const scopeId = ({ author, homeserver, group }: ScopeKey) => JSON.stringi
 
 export const scopeOf = ({ author, homeserver, group }: ScopeKey): ScopeKey => ({ author, homeserver, group });
 
+/** The scopes of the lists, each once, the last copy of each kept. */
+export const byId = (...lists: ReadonlyArray<readonly ScopeKey[]>): ScopeKey[] => [
+  ...new Map(lists.flat().map((scope): [string, ScopeKey] => [scopeId(scope), scope])).values(),
+];
+
 /** Throws unless every run and cutoff of the batch is valid. */
 export function assertValidBatch<D>(batch: StoreBatch<D>): void {
   for (const { cutoff } of batch.evictions ?? []) {

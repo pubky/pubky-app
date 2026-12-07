@@ -18,7 +18,7 @@ import {
   type StoreChange,
   type UsersOutcome,
 } from './crawler.types';
-import { IndexerAbortedError, IndexerError, IndexerNotStartedError } from './indexer.errors';
+import { asError, IndexerAbortedError, IndexerError, IndexerNotStartedError } from './indexer.errors';
 import { INDEX_FILE_VERSION } from './indexFile';
 import { mainThread, watchMainThread } from './mainThread';
 import { coalesced } from './notify';
@@ -66,8 +66,8 @@ import {
   SYNC_INTERVAL_MS,
   TAB_PROTOCOL,
 } from './runtime.types';
-import { scopeId, STORE_GENERATION } from './store.helpers';
-import type { ScopeKey, Visit } from './store.types';
+import { byId, STORE_GENERATION } from './store.helpers';
+import type { Visit } from './store.types';
 
 const LOCK_PREFIX = 'reader:';
 /** How long a finished `ensureUser` or `ensureLeaf` satisfies the same call again. */
@@ -76,12 +76,6 @@ const ENSURE_TTL_MS = 5 * 60 * 1000;
 const BACKFILL_MIN_INTERVAL_MS = 30 * 1000;
 /** The reading tab tells the others its progress and activity at most once per this period, the last change always. */
 const REPORT_MS = 1000;
-
-const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
-
-const byId = (...lists: ReadonlyArray<readonly ScopeKey[]>): ScopeKey[] => [
-  ...new Map(lists.flat().map((scope): [string, ScopeKey] => [scopeId(scope), scope])).values(),
-];
 
 /** Both changes in one, each scope and seed once. */
 function mergeChanges(a: StoreChange, b: StoreChange): StoreChange {

@@ -6,7 +6,7 @@ import { atWindowCap, heldAt, type HeldDates, heldDatesOf, patchHeldDates } from
 import { heldOnOf, readHeld } from '../held';
 import { windowStartOf } from '../history';
 import { createIndexerRuntime, statusJson, USER_VISIT } from '../indexer';
-import { IndexerNotStartedError } from '../indexer.errors';
+import { asError, IndexerNotStartedError } from '../indexer.errors';
 import type { MergedRuns } from '../indexer.types';
 import type { ViewedStatus } from '../indexState';
 import { coalesced } from '../notify';
@@ -40,6 +40,7 @@ import {
   type Clocks,
   partOf,
   rememberPart,
+  sameList,
   type SocialState,
   type SocialView,
   updateSocialState,
@@ -238,8 +239,6 @@ export const postLeaf = (author: string, postId: string): LeafRequest => V1_DOMA
 
 const NOTHING: MergedRuns<SocialData> = { entries: new Map(), live: new Map(), coverage: [], trusted: null };
 
-const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
-
 /**
  * Whether two reads of a scope serve the same: the same trusted tail and the same entries, each at the same cursor and
  * with or without its data. Data at a cursor is that event's file, so it never differs once there.
@@ -274,8 +273,6 @@ const inputsOf = ({
 
 const sameInputs = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length === b.length && a.every((input, i) => input === b[i]);
-
-const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** The kinds of a change from `before` to `after` for these authors; follows and profiles are compared. */
 function kindsOf(
@@ -390,7 +387,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const writes = heard.get(id) ?? [];
     const paths = new Set<string>();
     let to = from;
-    for (let next = writes.find((write) => write.from === to); next !== undefined;) {
+    for (let next = writes.find((write) => write.from === to); next !== undefined; ) {
       for (const path of next.paths) paths.add(path);
       to = next.to;
       next = writes.find((write) => write.from === to);
@@ -680,7 +677,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
    */
   function pruneExcluded(loaded: Map<string, Loaded>, forSeed: string): void {
     const reached = new Set([forSeed]);
-    for (let frontier = [forSeed]; frontier.length > 0;) {
+    for (let frontier = [forSeed]; frontier.length > 0; ) {
       const next: string[] = [];
       for (const user of frontier) {
         const graph = loaded.get(user)?.graph;

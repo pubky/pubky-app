@@ -42,7 +42,7 @@ export const POSTS_PREFIX = `${SOCIAL_ROOT}posts/`;
 export const TAGS_PREFIX = `${SOCIAL_ROOT}tags/`;
 const JSON_EXT = '.json';
 
-function isTimestampId(id: string): boolean {
+export function isTimestampId(id: string): boolean {
   try {
     idMicros(id);
     return true;
@@ -51,7 +51,7 @@ function isTimestampId(id: string): boolean {
   }
 }
 
-function isPublicKey(key: string): boolean {
+export function isPublicKey(key: string): boolean {
   try {
     parseOwner(key);
     return true;
@@ -186,9 +186,9 @@ function reduce(author: string, path: string, bytes: Uint8Array): SocialData | n
 // A saved index is read back as untrusted JSON: a payload is kept only when it has exactly the shape `reduce` makes for
 // its path, derived fields included.
 
-type Fields = Record<string, unknown>;
+export type Fields = Record<string, unknown>;
 
-const isFields = (value: unknown): value is Fields =>
+export const isFields = (value: unknown): value is Fields =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const hasOnly = (fields: Fields, allowed: readonly string[]) =>
   Object.keys(fields).every((key) => allowed.includes(key));

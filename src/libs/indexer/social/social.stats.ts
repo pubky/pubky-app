@@ -5,6 +5,7 @@ import { entryBytes } from '../retention';
 import { scopeId } from '../store.helpers';
 import type { HomeserverState, ScopeKey, UnfilledRecord, Visit } from '../store.types';
 import { feedSize } from './queries/postStream';
+import { compareText } from './social.author';
 import type { SocialDomain } from './social.domain';
 import type { SocialData } from './social.types';
 import type { SocialView } from './social.view';
@@ -272,8 +273,6 @@ function healthOf({ failure }: HomeserverState, nowMs: number): HomeserverHealth
   if (failure === null) return 'ok';
   return failure.retryAt > nowMs ? 'backingOff' : 'failing';
 }
-
-const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * What the store holds for the seed's scope, per hop, person and homeserver, what is loaded on demand, and how many

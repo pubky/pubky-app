@@ -1,7 +1,7 @@
-import { idMicros, type KnownPostKind, parseOwner, validMimeTypes } from 'pubky-social-specs';
+import { idMicros, type KnownPostKind, validMimeTypes } from 'pubky-social-specs';
 import type { BodyNeed } from '../../domain.types';
 import { parseMentions } from '../mentions';
-import { canonicalUri, reviveAs, targetOf } from '../social.domain';
+import { canonicalUri, type Fields, isFields, isPublicKey, isTimestampId, reviveAs, targetOf } from '../social.domain';
 import type {
   AttachmentData,
   CollectionItemData,
@@ -25,7 +25,7 @@ const PROFILE_PATH = `${LEGACY_ROOT}profile.json`;
 const FOLLOWS_PREFIX = `${LEGACY_ROOT}follows/`;
 const POSTS_PREFIX = `${LEGACY_ROOT}posts/`;
 const TAGS_PREFIX = `${LEGACY_ROOT}tags/`;
-const FILES_PREFIX = `${LEGACY_ROOT}files/`;
+export const FILES_PREFIX = `${LEGACY_ROOT}files/`;
 const BLOBS_PREFIX = `${LEGACY_ROOT}blobs/`;
 
 const KINDS: ReadonlyMap<unknown, KnownPostKind> = new Map<unknown, KnownPostKind>([
@@ -41,10 +41,6 @@ const KINDS: ReadonlyMap<unknown, KnownPostKind> = new Map<unknown, KnownPostKin
 const PROFILE_KEY: SocialRecordKey = Object.freeze({ kind: 'profile' });
 const TAG_KEY: SocialRecordKey = Object.freeze({ kind: 'tag' });
 
-type Fields = Record<string, unknown>;
-
-const isFields = (value: unknown): value is Fields =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 const textOf = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const isInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value);
@@ -55,24 +51,6 @@ function parseJson(text: string): unknown {
     return JSON.parse(text);
   } catch {
     return undefined;
-  }
-}
-
-function isTimestampId(id: string): boolean {
-  try {
-    idMicros(id);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function isPublicKey(key: string): boolean {
-  try {
-    parseOwner(key);
-    return true;
-  } catch {
-    return false;
   }
 }
 

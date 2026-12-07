@@ -51,8 +51,8 @@ import { type HopWork, scopeProgressOf } from './progress';
 import { readScopesOf } from './readScopes';
 import { entryBytes, retention, type SizedScope } from './retention';
 import { foldEvents } from './run';
-import { isLogName, isMarkEvent, isVerifiable, sameMembers, scopeId, scopeOf, visitKey } from './store.helpers';
-import type { Continuation, HighWater, MarkVerdict, ScopeKey, StoreBatch, Visit } from './store.types';
+import { byId, isLogName, isMarkEvent, isVerifiable, sameMembers, scopeId, scopeOf, visitKey } from './store.helpers';
+import type { Continuation, HighWater, MarkVerdict, StoreBatch, Visit } from './store.types';
 import { buildTimeTable, cursorAt, estimateMs } from './timeTable';
 import type { IndexFiles } from './transport.types';
 import { endedVisits, unservedScopes } from './visits';
@@ -75,10 +75,6 @@ const changesServed = (run: Run<unknown>, storedHead: Cursor | null): boolean =>
   run.entries.length > 0 || (storedHead !== null && run.tail !== storedHead);
 
 const endOf = ({ author, group, at }: Visit) => ({ author, group, at });
-
-const byId = (scopes: readonly ScopeKey[]): ScopeKey[] => [
-  ...new Map(scopes.map((scope): [string, ScopeKey] => [scopeId(scope), scope])).values(),
-];
 
 const NO_MEMBERS: ReadonlyMap<string, number> = new Map();
 
@@ -272,7 +268,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     if ((batch.evictions?.length ?? 0) > 0 && removed.length > 0) emit({ kind: 'evicted', scopes: removed.length });
     const filesLeft = fill.noteRuns(batch.applyRuns ?? []);
     const forgot =
-      removed.length === 0 ? change : { ...change, scopes: byId([...change.scopes, ...removed]), forgotten: removed };
+      removed.length === 0 ? change : { ...change, scopes: byId(change.scopes, removed), forgotten: removed };
     // Told even when no served record differs, so a view keeps up with a moved coverage by its writes alone.
     const reported = written.length === 0 ? forgot : { ...forgot, written };
     if (reported.scopes.length === 0 && reported.seeds.length === 0 && written.length === 0) return true;

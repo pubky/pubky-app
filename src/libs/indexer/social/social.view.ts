@@ -406,7 +406,8 @@ const sameSamples = (a: AuthorPart | undefined, b: AuthorPart | undefined): bool
         return other !== undefined && other.cursor === cursor && other.ms === ms;
       })));
 
-const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+export const sameList = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((x, i) => x === b[i]);
 
 /**
  * The state of the records, from `previous` and the authors whose records changed: an author whose `AuthorRecords`
