@@ -274,20 +274,20 @@ merge property over seeded random histories and the paging of `readUnfilled`, as
 
 ## Options
 
-| option                                               | default           | what it bounds                                                                         |
-| ---------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------- |
-| `crawler.hops`                                       | 2                 | link distance from the seed still in scope                                             |
-| `crawler.maxUsers`                                   | 2000              | users in a scope, nearer hops first                                                    |
-| `crawler.windowDays`                                 | 30                | age of the oldest records a windowed group indexes before a backfill                   |
-| `crawler.windowMaxEntries`, `crawler.windowMaxPaths` | 1000, 10000       | `render` records (history aside) and paths of one user a window read takes             |
-| `crawler.batchSize`, `crawler.pageLimit`             | 50, 1000          | users and events per stream request (a homeserver takes no more)                       |
-| `crawler.sliceLimit`                                 | 100               | events per newest-first slice: a backfill step, a window commit                        |
-| `crawler.homeserverConcurrency`                      | 6                 | requests in flight per homeserver; raise it for HTTP/2                                 |
-| `crawler.excluded`                                   | none              | users the crawl skips; changed at runtime with `setExcluded`                           |
-| `crawler.storageLimitBytes`                          | none              | bytes of entries the store keeps (Limit, above)                                        |
-| `savedIndex`, `sealer`                               | false, none       | keep and load the saved index, sealed by `sealer`; needs a store with meta values      |
-| `saveMinIntervalMs`, `loadWaitMs`                    | 60 s, 3 s         | least time between saves after scope syncs; longest a first sync waits for `hot`       |
-| `visitLimits`                                        | user 50, leaf 500 | visits kept per kind, all tabs together; past one the least recently asked ends        |
+| option                                               | default           | what it bounds                                                                    |
+| ---------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------- |
+| `crawler.hops`                                       | 2                 | link distance from the seed still in scope                                        |
+| `crawler.maxUsers`                                   | 2000              | users in a scope, nearer hops first                                               |
+| `crawler.windowDays`                                 | 30                | age of the oldest records a windowed group indexes before a backfill              |
+| `crawler.windowMaxEntries`, `crawler.windowMaxPaths` | 1000, 10000       | `render` records (history aside) and paths of one user a window read takes        |
+| `crawler.batchSize`, `crawler.pageLimit`             | 50, 1000          | users and events per stream request (a homeserver takes no more)                  |
+| `crawler.sliceLimit`                                 | 100               | events per newest-first slice: a backfill step, a window commit                   |
+| `crawler.homeserverConcurrency`                      | 6                 | requests in flight per homeserver; raise it for HTTP/2                            |
+| `crawler.excluded`                                   | none              | users the crawl skips; changed at runtime with `setExcluded`                      |
+| `crawler.storageLimitBytes`                          | none              | bytes of entries the store keeps (Limit, above)                                   |
+| `savedIndex`, `sealer`                               | false, none       | keep and load the saved index, sealed by `sealer`; needs a store with meta values |
+| `saveMinIntervalMs`, `loadWaitMs`                    | 60 s, 3 s         | least time between saves after scope syncs; longest a first sync waits for `hot`  |
+| `visitLimits`                                        | user 50, leaf 500 | visits kept per kind, all tabs together; past one the least recently asked ends   |
 
 The social indexer's visits are of kinds `user`, `post`, `profile` and `file`, kept 50, 500, 500 and 500 by default.
 

@@ -126,11 +126,7 @@ function sortedIndex(list: readonly string[], item: string): number {
 }
 
 /** What is in `a` and not `b` and the other way, of two lists sorted by `compare`; an item is one object or none. */
-function diffSorted<T>(
-  a: readonly T[],
-  b: readonly T[],
-  compare: (x: T, y: T) => number,
-): { gone: T[]; came: T[] } {
+function diffSorted<T>(a: readonly T[], b: readonly T[], compare: (x: T, y: T) => number): { gone: T[]; came: T[] } {
   const gone: T[] = [];
   const came: T[] = [];
   if (a === b) return { gone, came };
