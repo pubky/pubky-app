@@ -5,8 +5,9 @@ import { useDialogKeyboardOrchestrator } from '@/hooks/useDialogKeyboardOrchestr
 import { cn } from '@/libs/utils/utils';
 
 // Shared with buttons placed beside the close button, so they keep its round style.
+// Forced-colors mode drops the box-shadow focus ring, so draw an outline in that mode instead.
 const dialogCornerButtonClassName =
-  'cursor-pointer rounded-full bg-secondary p-2 transition-all duration-300 ease-in-out outline-none hover:bg-secondary/80 focus-visible:bg-transparent focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50';
+  'cursor-pointer rounded-full bg-secondary p-2 transition-all duration-300 ease-in-out outline-none hover:bg-secondary/80 focus-visible:bg-transparent forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50';
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" data-testid="dialog" {...props} />;
