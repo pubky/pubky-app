@@ -1,3 +1,4 @@
+import { yieldIfSpent } from './concurrency';
 import { formatCursor, parseCursor } from './cursor';
 import { type Epoch, isEpoch } from './epoch';
 import { shortHash } from './hash';
@@ -115,9 +116,22 @@ function streams(): { gzip: () => CompressionStream; gunzip: () => Decompression
   return { gzip: () => new CompressionStream('gzip'), gunzip: () => new DecompressionStream('gzip') };
 }
 
-async function transform(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
+/** The bytes of `chunks` through `stream`, read as they come out so a long input never waits on its output. */
+async function transform(
+  chunks: Iterable<Uint8Array<ArrayBuffer>> | AsyncIterable<Uint8Array<ArrayBuffer>>,
+  stream: CompressionStream | DecompressionStream,
+): Promise<Uint8Array> {
   const writer = stream.writable.getWriter();
-  const written = writer.write(new Uint8Array(bytes)).then(() => writer.close());
+  const written = (async () => {
+    try {
+      for await (const chunk of chunks) await writer.write(chunk);
+      await writer.close();
+    } catch (error) {
+      // The read below fails with it instead of waiting for an end that never comes.
+      await writer.abort(error).catch(() => undefined);
+      throw error;
+    }
+  })();
   // A broken input rejects the read below too, which reports it.
   written.catch(() => undefined);
   const reader = stream.readable.getReader();
@@ -150,8 +164,25 @@ function commonPrefix(paths: readonly string[]): string {
   return prefix;
 }
 
-/** The positional JSON value of a model, before compression. */
-function indexFileJson<D>(model: IndexFileModel<D>): unknown[] {
+/** Characters of JSON handed to the compressor at once. */
+const CHUNK_CHARS = 64 * 1024;
+
+function entryJson<D>(entry: Entry<D>, prefix: string): unknown[] {
+  const fields: unknown[] = [entry.path.slice(prefix.length), formatCursor(entry.cursor)];
+  if (entry.kind === 'tombstone') fields.push(TOMBSTONE);
+  else if (entry.data !== undefined) fields.push(RECORD, entry.hash ?? null, entry.data);
+  else {
+    fields.push(RECORD);
+    if (entry.hash !== undefined) fields.push(shortHash(entry.hash));
+  }
+  return fields;
+}
+
+/**
+ * The positional JSON of a model in pieces, a slice of the main thread at a time: a file of every record a first read
+ * stored is one long loop, and one string of all of it would be held whole beside the model.
+ */
+async function* indexFileText<D>(model: IndexFileModel<D>): AsyncGenerator<string> {
   const keys: string[] = [];
   const indexOf = new Map<string, number>();
   const key = (value: string) => {
@@ -170,28 +201,11 @@ function indexFileJson<D>(model: IndexFileModel<D>): unknown[] {
     const { cursor: at, author, event } = highWater;
     return [key(homeserver), epoch, formatCursor(at), key(author), event.type, event.path, event.hash ?? null];
   });
-  const runs = model.runs.map((run) => {
-    const prefix = commonPrefix(run.entries.map(({ path }) => path));
-    const entries = run.entries.map((entry) => {
-      const fields: unknown[] = [entry.path.slice(prefix.length), formatCursor(entry.cursor)];
-      if (entry.kind === 'tombstone') fields.push(TOMBSTONE);
-      else if (entry.data !== undefined) fields.push(RECORD, entry.hash ?? null, entry.data);
-      else {
-        fields.push(RECORD);
-        if (entry.hash !== undefined) fields.push(shortHash(entry.hash));
-      }
-      return fields;
-    });
-    return [
-      key(run.author),
-      key(run.homeserver),
-      run.group,
-      formatCursor(run.tail),
-      formatCursor(run.head),
-      prefix,
-      entries,
-    ];
-  });
+  // Every key goes before the runs that name them.
+  for (const run of model.runs) {
+    key(run.author);
+    key(run.homeserver);
+  }
   const { part } = model;
   const extra =
     part.kind === 'hot'
@@ -204,7 +218,7 @@ function indexFileJson<D>(model: IndexFileModel<D>): unknown[] {
       : part.kind === 'pack'
         ? [part.shards, part.bucket]
         : [part.gen, part.base];
-  return [
+  const head = JSON.stringify([
     INDEX_FILE_VERSION,
     part.kind,
     model.writer,
@@ -215,15 +229,40 @@ function indexFileJson<D>(model: IndexFileModel<D>): unknown[] {
     keys,
     members,
     homeservers,
-    runs,
-    extra,
-  ];
+  ]);
+  let text = `${head.slice(0, -1)},[`;
+  for (const [i, run] of model.runs.entries()) {
+    const prefix = commonPrefix(run.entries.map(({ path }) => path));
+    const top = JSON.stringify([
+      key(run.author),
+      key(run.homeserver),
+      run.group,
+      formatCursor(run.tail),
+      formatCursor(run.head),
+      prefix,
+    ]);
+    text += `${i === 0 ? '' : ','}${top.slice(0, -1)},[`;
+    for (const [j, entry] of run.entries.entries()) {
+      text += `${j === 0 ? '' : ','}${JSON.stringify(entryJson(entry, prefix))}`;
+      if (text.length >= CHUNK_CHARS) {
+        yield text;
+        text = '';
+      }
+      await yieldIfSpent();
+    }
+    text += ']]';
+  }
+  yield `${text}],${JSON.stringify(extra)}]`;
 }
 
 /** The file's bytes: gzip of the UTF-8 JSON. */
 export async function encodeIndexFile<D>(model: IndexFileModel<D>): Promise<Uint8Array> {
   const { gzip } = streams();
-  return transform(new TextEncoder().encode(JSON.stringify(indexFileJson(model))), gzip());
+  const encoder = new TextEncoder();
+  async function* bytes() {
+    for await (const text of indexFileText(model)) yield encoder.encode(text);
+  }
+  return transform(bytes(), gzip());
 }
 
 class Malformed extends Error {}
@@ -447,7 +486,9 @@ export async function decodeIndexFile<D = never>(
   const { gunzip } = streams();
   let top: unknown;
   try {
-    top = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await transform(bytes, gunzip())));
+    top = JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(await transform([new Uint8Array(bytes)], gunzip())),
+    );
   } catch (error) {
     throw new IndexFileError('malformed', 'the index file is not gzipped UTF-8 JSON', { cause: error });
   }

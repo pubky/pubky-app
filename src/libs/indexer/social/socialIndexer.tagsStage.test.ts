@@ -4,7 +4,8 @@
 // members, and a tags stage of 2,300 tag files, most of them one hop-2 bot's. On a phone that stage kept the main
 // thread busy 80% of the time with tasks up to 2.2 s (4x CPU throttle, headless Chrome): every view rebuild asked the
 // runtime for its status once per member, and every status copied the set of files the fill had tried; and the
-// runtime told a whole status for every file request.
+// runtime told a whole status for every file request. Later, at 4x, the save after the first sync encoded every record
+// it read in one 1.5 s task.
 import { buildFollow, buildPost, buildTag, buildUri, buildUser } from 'pubky-social-specs';
 import { describe, expect, it } from 'vitest';
 import { FakeNetwork } from '../fakeNetwork';
@@ -70,6 +71,51 @@ function network() {
     write(BOT, buildTag(BOT, target, `label${i}`));
   }
   return net;
+}
+
+/**
+ * Encoding text costs the clock a tenth of a microsecond a byte, beside real time, so the index ends a slice after so
+ * much of it on any machine; a phone at 4x spends about as long on a byte of a saved file.
+ */
+const MS_PER_BYTE = 0.0001;
+
+/**
+ * Bytes of text encoded in one task, the most of them: the slices the saved index is written in, counted in work, not
+ * in this machine's speed. The clock charges each byte; a task ends at the index's `scheduler.yield`, as in a browser,
+ * or as an answer comes in (`newTask`).
+ */
+function encodedPerTask() {
+  const realNow = performance.now.bind(performance);
+  const realEncode = TextEncoder.prototype.encode;
+  const host = globalThis as { scheduler?: unknown };
+  const realScheduler = host.scheduler;
+  const work = { bytes: 0, inTask: 0, most: 0, yields: 0 };
+  TextEncoder.prototype.encode = function encode(this: TextEncoder, input?: string) {
+    const out = realEncode.call(this, input);
+    work.bytes += out.length;
+    work.inTask += out.length;
+    work.most = Math.max(work.most, work.inTask);
+    return out;
+  };
+  performance.now = () => realNow() + work.bytes * MS_PER_BYTE;
+  const newTask = () => {
+    work.inTask = 0;
+  };
+  host.scheduler = {
+    yield: () => {
+      newTask();
+      work.yields += 1;
+      return new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    },
+  };
+  const restore = () => {
+    TextEncoder.prototype.encode = realEncode;
+    performance.now = realNow;
+    host.scheduler = realScheduler;
+  };
+  return { work, newTask, restore };
 }
 
 describe('the tags stage of a first read the size of a production network', () => {
@@ -138,4 +184,44 @@ describe('the tags stage of a first read the size of a production network', () =
     expect(longestGap, gaps).toBeLessThan(50);
     expect(statusesInFiles).toBeLessThanOrEqual(Math.ceil(seconds * 4) + 2);
   }, 120_000);
+
+  it('encodes no more than a slice of the saved index in one task, the whole first read in its first save', async () => {
+    const net = network();
+    const { work, newTask, restore } = encodedPerTask();
+    // Each answer starts a task of its own, as a fetch's does.
+    const inTasks = answersInTasks();
+    const later = <T>(value: () => Promise<T>) =>
+      inTasks(() => {
+        newTask();
+        return value();
+      });
+    const transport: IndexerTransport = {
+      resolveHomeserver: (user) => later(() => net.resolveHomeserver(user)),
+      readEvents: (request) => later(() => net.readEvents(request)),
+      getPublic: (request) => later(() => net.getPublic(request)),
+      indexFiles: net.indexFiles,
+    };
+    try {
+      const indexer = createSocialIndexer({
+        transport,
+        store: createMemoryStore<SocialData>(),
+        now: () => Date.now(),
+        coordination: null,
+        options: { savedIndex: true, saveMinIntervalMs: 0 },
+      });
+      indexer.start(SEED);
+      await indexer.whenSynced();
+      // The save after the first sync writes every record it read, a fold as the folder has no `hot` yet.
+      while (net.indexFiles.files.size === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      indexer.stop();
+    } finally {
+      restore();
+    }
+    console.log(`${work.bytes} bytes encoded, ${work.yields} yields, at most ${work.most} in one task`);
+    expect([...net.indexFiles.files.keys()].some((path) => path.endsWith('/hot'))).toBe(true);
+    // A slice is 8 ms of the clock, 80,000 bytes, and the piece under way at most.
+    expect(work.most).toBeLessThan(160_000);
+  });
 });

@@ -355,7 +355,7 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
   addition of its new one keep exact, so the view kept by writes equals a full build in any interleaving of commits
   (`socialIndexer.incremental.test.ts`, seeded).
 - **One scheduler.** Every loop of the index over many items (the fill's list, the store's unfilled rows, a rebuild's
-  authors, counts compared) awaits `yieldIfSpent`, which shares one 8 ms slice per task across all of them.
+  authors, counts compared, a saved file's entries as it is encoded) awaits `yieldIfSpent`, which shares one 8 ms slice per task across all of them.
   `socialIndexer.mainThread.test.ts` holds a production-sized first read and a quiet periodic sync to no event loop
   gap over 50 ms in Node (store answers in tasks of their own, as IndexedDB's do), at most 4 statuses and changes a
   second, and a quiet sync to no member's activity read and fewer store calls than members.
