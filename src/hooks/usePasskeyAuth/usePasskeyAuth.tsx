@@ -5,6 +5,7 @@ import type { Session } from '@synonymdev/pubky';
 import { getDefaultHttpRelay } from '@/config/network';
 import { getPasskeyRpId } from '@/config/passkey';
 import { AuthController } from '@/controllers/auth/auth';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import {
   createAuthApprovalMismatchError,
   isAuthApprovalMismatchError,
@@ -48,29 +49,29 @@ type Attempt = {
 };
 
 /**
- * Maps an encrypted refusal report to a user-facing toast message.
+ * Maps an encrypted refusal report to a `usePasskeyAuth` translation key.
  * Refusal reports are treated strictly as untrusted UX hints (never as an auth signal).
  */
-const refusalHintMessage = (reason: PasskeyRefusalReason): string => {
+const refusalHintKey = (reason: PasskeyRefusalReason) => {
   switch (reason) {
     case 'browser_not_allowed':
-      return 'This browser is not supported for Pubky Ring passkey sign-in. Use the deep link instead.';
+      return 'refusalBrowserNotAllowed' as const;
     case 'client_id_mismatch':
     case 'origin_mismatch':
-      return 'Pubky Ring refused because this site does not match the sign-in request.';
+      return 'refusalSiteMismatch' as const;
     case 'expired':
     case 'lifetime':
     case 'replayed':
-      return 'The sign-in request expired. Try again.';
+      return 'refusalExpired' as const;
     case 'unknown_pubky':
     case 'expected_signer_mismatch':
     case 'no_pubkys':
-      return 'The requested identity is not available in Pubky Ring.';
+      return 'refusalIdentityUnavailable' as const;
     case 'secret_unavailable':
     case 'approval_failed':
-      return 'Open Pubky Ring to unlock your key and try again.';
+      return 'refusalUnlockKey' as const;
     default:
-      return 'Pubky Ring refused the sign-in request. Try again.';
+      return 'refusalGeneric' as const;
   }
 };
 
@@ -113,6 +114,7 @@ const isPasskeyStepFailure = (error: unknown): boolean =>
  * the session still comes from the Pubky grant on the relay, exactly as with a QR scan.
  */
 export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyAuthReturn {
+  const ui = useAsyncTranslations('usePasskeyAuth');
   const [isSupported, setIsSupported] = useState(false);
   const [passkeyState, setPasskeyState] = useState<PasskeyReadinessState>('unset');
   const [isPending, setIsPending] = useState(false);
@@ -229,7 +231,7 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
           if (hint === 'browser_not_allowed' || hint === 'ios_too_old') {
             resetReadyToUnset();
           }
-          toast({ variant: 'error', description: refusalHintMessage(hint) });
+          toast({ variant: 'error', description: ui(refusalHintKey(hint)) });
           settle(attempt, 'failed');
           return;
         }
@@ -259,12 +261,12 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
       toast({
         variant: 'error',
         description: isWrongEnvironmentHomeserverError(error)
-          ? 'This account is linked to a different homeserver. Use a staging account on this site.'
+          ? ui('thisAccountIsLinkedToADifferentHomeserver')
           : isAuthApprovalMismatchError(error)
-            ? 'Approve with the account you are signed in with.'
+            ? ui('approveWithTheAccountYouAreSignedIn')
             : error instanceof PasskeyCeremonyError && error.reason === 'mailbox'
-              ? 'Could not reach the Pubky relay. Check your connection and try again.'
-              : 'Passkey sign-in failed. Try again.',
+              ? ui('couldNotReachRelay')
+              : ui('signInFailed'),
       });
       settle(attempt, 'failed');
     }
@@ -350,8 +352,8 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
           variant: 'error',
           description:
             error instanceof PasskeyCeremonyError && error.reason === 'mailbox'
-              ? 'Could not reach the Pubky relay. Check your connection and try again.'
-              : 'Could not start passkey sign-in. Try again.',
+              ? ui('couldNotReachRelay')
+              : ui('couldNotStartSignIn'),
         });
         onAttemptSettledRef.current?.('failed');
       }

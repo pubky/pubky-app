@@ -17,6 +17,7 @@ import type { PasskeyAttemptResult } from '@/hooks/usePasskeyAuth/usePasskeyAuth
 import { usePassportAuth } from '@/hooks/usePassportAuth/usePassportAuth';
 import type { PassportAttemptSettledEvent } from '@/hooks/usePassportAuth/usePassportAuth.types';
 import { usePassportEligibility } from '@/hooks/usePassportEligibility/usePassportEligibility';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { Bitkit, PubkyIcon } from '@/icons';
 import { cn } from '@/libs/utils/utils';
 import { AuthQrCopyButton } from '@/molecules/AuthQrCopyButton/AuthQrCopyButton';
@@ -99,6 +100,7 @@ export const SignInContent = () => {
   const authQrCopyButtonText = useTranslations('AuthQrCopyButton');
   const productText = useTranslations('ProductCopy');
   const ui = useTranslations('SignIn');
+  const asyncUi = useAsyncTranslations('SignIn');
   const {
     url,
     isLoading,
@@ -161,11 +163,11 @@ export const SignInContent = () => {
     dismissPasskeyHint();
     passkeyHintToastRef.current = toast({
       variant: 'info',
-      description: 'Passkey not working? Tap to open Pubky Ring',
+      description: asyncUi('passkeyFallbackDescription'),
       persistent: true,
       action: {
-        label: 'Open',
-        altText: 'Open the Pubky Ring app',
+        label: asyncUi('openPubkyRingAction'),
+        altText: asyncUi('openPubkyRingActionAlt'),
         onClick: () => {
           dismissPasskeyHint();
           // Clear `ready` -> `unset` BEFORE building/opening the deep link so `pkh=1` is appended
@@ -292,13 +294,13 @@ export const SignInContent = () => {
         <>
           <Loader2 className="size-5 animate-spin" />
           <Typography as="span" overrideDefaults aria-live="polite">
-            {isOpeningRing ? 'Opening Pubky Ring...' : 'Waiting for Pubky Ring...'}
+            {isOpeningRing ? ui('openingPubkyRing') : ui('waitingForPubkyRing')}
           </Typography>
         </>
       ) : (
         <>
           <PubkyIcon className="size-5 text-foreground [&_path]:fill-current" aria-hidden="true" />
-          {passkeyNeedsTap ? 'Tap to open passkeys' : 'Continue with Pubky Ring'}
+          {passkeyNeedsTap ? ui('tapToOpenPasskeys') : ui('continueWithPubkyRing')}
         </>
       )}
     </Button>

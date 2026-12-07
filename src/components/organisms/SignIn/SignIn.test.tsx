@@ -11,7 +11,9 @@ import { useAuthStore } from '@/stores/auth/auth.store';
 import { authInitialState } from '@/stores/auth/auth.types';
 import { useOnboardingStore } from '@/stores/onboarding/onboarding.store';
 import { ONBOARDING_PERSIST_KEY } from '@/stores/persistedKeys';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import { asOpaque } from '@/test-utils/type-assertions';
+import spanish from '../../../../messages/es.json';
 import { SignInContent, SignInFooter } from './SignIn';
 
 // Mock Next.js router
@@ -762,6 +764,52 @@ describe('SignInContent - Pubky Ring passkey', () => {
     expect(passkeyMocks.resetPasskeyReady).toHaveBeenCalledTimes(1);
     expect(mockOnAuthorizeClick).toHaveBeenCalledTimes(1);
     expect(callOrder).toEqual(['reset', 'open']);
+  });
+
+  it('localizes passkey button labels and uses the latest locale for the async fallback toast', async () => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = true;
+    let resolveFetch!: (ready: boolean) => void;
+    mockFetchUrl.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        resolveFetch = resolve;
+      }),
+    );
+
+    const { rerender } = render(<SignInContent />);
+    act(() => passkeyMocks.lastOptions?.onAttemptSettled?.('passkey-failed'));
+
+    switchTestTranslationsToSpanish();
+    rerender(<SignInContent />);
+    expect(screen.getByTestId('passkey-ring-button')).toHaveTextContent(spanish.SignIn.continueWithPubkyRing);
+
+    passkeyMocks.isPending = true;
+    rerender(<SignInContent />);
+    expect(screen.getByTestId('passkey-ring-button')).toHaveTextContent(spanish.SignIn.waitingForPubkyRing);
+
+    passkeyMocks.needsTap = true;
+    rerender(<SignInContent />);
+    expect(screen.getByTestId('passkey-ring-button')).toHaveTextContent(spanish.SignIn.tapToOpenPasskeys);
+
+    vi.mocked(useMobileAuth).mockReturnValue({ ...useMobileAuth(), isOpeningRing: true });
+    rerender(<SignInContent />);
+    expect(screen.getByTestId('passkey-ring-button')).toHaveTextContent(spanish.SignIn.openingPubkyRing);
+
+    await act(async () => {
+      resolveFetch(true);
+      await Promise.resolve();
+    });
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variant: 'info',
+        description: spanish.SignIn.passkeyFallbackDescription,
+        persistent: true,
+        action: expect.objectContaining({
+          label: spanish.SignIn.openPubkyRingAction,
+          altText: spanish.SignIn.openPubkyRingActionAlt,
+        }),
+      }),
+    );
   });
 
   it('dismisses the persistent hint toast on successful sign-in (authUrlResolved or session/superseded) without resetting ready', async () => {

@@ -9,6 +9,8 @@ import { PasskeyCeremonyError, type PasskeyClientCapabilities } from '@/libs/pas
 import * as shopSignIn from '@/libs/shop-embed/sign-in';
 import { toast } from '@/molecules/Toaster/toast';
 import { mockRingSession } from '@/test-utils/pubky';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
+import spanish from '../../../messages/es.json';
 import { PASSKEY_APPROVAL_GRACE_MS, usePasskeyAuth } from './usePasskeyAuth';
 
 const mockGetPasskeyAuthUrl = vi.fn();
@@ -742,5 +744,61 @@ describe('usePasskeyAuth', () => {
     expect(result.current.isReady).toBe(false);
     expect(result.current.shouldRequestHint).toBe(false);
     expect(result.current.shouldRequestHintNow()).toBe(false);
+  });
+
+  it.each([
+    ['browser_not_allowed', spanish.usePasskeyAuth.refusalBrowserNotAllowed],
+    ['client_id_mismatch', spanish.usePasskeyAuth.refusalSiteMismatch],
+    ['origin_mismatch', spanish.usePasskeyAuth.refusalSiteMismatch],
+    ['expired', spanish.usePasskeyAuth.refusalExpired],
+    ['lifetime', spanish.usePasskeyAuth.refusalExpired],
+    ['replayed', spanish.usePasskeyAuth.refusalExpired],
+    ['unknown_pubky', spanish.usePasskeyAuth.refusalIdentityUnavailable],
+    ['expected_signer_mismatch', spanish.usePasskeyAuth.refusalIdentityUnavailable],
+    ['no_pubkys', spanish.usePasskeyAuth.refusalIdentityUnavailable],
+    ['secret_unavailable', spanish.usePasskeyAuth.refusalUnlockKey],
+    ['approval_failed', spanish.usePasskeyAuth.refusalUnlockKey],
+    ['malformed', spanish.usePasskeyAuth.refusalGeneric],
+  ] as const)('localizes refusal report %s in the active locale', async (reason, expectedDescription) => {
+    switchTestTranslationsToSpanish();
+    const decryptKey = new Uint8Array(32).fill(7);
+    startFlow(undefined, undefined, decryptKey);
+    mockGetAssertion.mockRejectedValueOnce(new PasskeyCeremonyError('cancelled', 'NotAllowedError'));
+    mockReadRefusalReport.mockResolvedValueOnce(reason);
+    const onAttemptSettled = vi.fn();
+    const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+    act(() => result.current.startPasskeyAuth());
+
+    await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('failed'));
+    expect(toast).toHaveBeenCalledWith({ variant: 'error', description: expectedDescription });
+  });
+
+  it('uses the locale selected after starting passkey auth when an async error toast fires', async () => {
+    let rejectPrepare!: (error: unknown) => void;
+    mockPrepare.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        rejectPrepare = reject;
+      }),
+    );
+    startFlow();
+    const onAttemptSettled = vi.fn();
+    const { result, rerender } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+    act(() => result.current.startPasskeyAuth());
+    await waitFor(() => expect(mockPrepare).toHaveBeenCalled());
+
+    switchTestTranslationsToSpanish();
+    rerender();
+
+    await act(async () => {
+      rejectPrepare(new PasskeyCeremonyError('mailbox', 'relay down'));
+    });
+
+    await waitFor(() => expect(onAttemptSettled).toHaveBeenCalledWith('failed'));
+    expect(toast).toHaveBeenCalledWith({
+      variant: 'error',
+      description: spanish.usePasskeyAuth.couldNotReachRelay,
+    });
   });
 });
