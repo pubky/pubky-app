@@ -1,11 +1,12 @@
 import type { Metadata as NextMetadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { getCollectionRoute } from '@/app/routes';
+import { localizedMetadata } from '@/i18n/metadata';
 import { normalizePostIds } from '@/libs/og/routeIds';
 import { parseCollectionContent } from '@/libs/post/collectionContent';
 import { fetchUserAndPostForMetadata } from '@/libs/post/postMetadata';
 import { isPostDeleted, resolveDisplayName } from '@/libs/utils/utils';
 import { buildCompositeId } from '@/models/models.utils';
-import { Metadata } from '@/molecules/Metadata/Metadata';
 import { Collection } from '@/templates/Collection/Collection';
 
 export interface CollectionPageProps {
@@ -16,6 +17,7 @@ export interface CollectionPageProps {
 }
 
 export async function generateMetadata({ params }: CollectionPageProps): Promise<NextMetadata> {
+  const ui = await getTranslations('RouteCollectionsUserIdPostIdPage');
   try {
     const { userId, postId } = await params;
 
@@ -33,20 +35,20 @@ export async function generateMetadata({ params }: CollectionPageProps): Promise
     const { content } = post;
 
     const description = isPostDeleted(post)
-      ? 'This collection has been deleted by its author.'
+      ? ui('thisCollectionHasBeenDeletedByItsAuthor')
       : (parseCollectionContent(content)?.name ?? content);
 
-    const title = `${username} on Pubky`;
+    const title = ui('usernameOnPubky', { username: String(username) });
 
     // Static OG/Twitter images are omitted so the dynamic `opengraph-image` /
     // `twitter-image` route is the single source of truth for the preview image.
     // `alternates` carries the canonical built from `url` — without it the page
     // would inherit the root layout's site-wide canonical (https://pubky.app).
-    const { openGraph, twitter, alternates } = Metadata({
+    const { openGraph, twitter, alternates } = await localizedMetadata({
       title,
       description,
       url: getCollectionRoute(ids.userId, ids.postId),
-      omitImages: true,
+      preview: 'collection',
     });
 
     return username && description

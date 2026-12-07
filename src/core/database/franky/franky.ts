@@ -57,6 +57,21 @@ const TRANSIENT_INDEXED_DB_ERROR_PATTERNS = [
   'in-progress transaction',
 ];
 
+/** Browsers expose a named quota error; Dexie can wrap it in `inner` and AppError in `cause`. */
+export function isIndexedDbQuotaError(error: unknown): boolean {
+  const pending = [error];
+  const seen = new Set<object>();
+  while (pending.length) {
+    const current = pending.pop();
+    if (!current || typeof current !== 'object' || seen.has(current)) continue;
+    seen.add(current);
+    if ('name' in current && current.name === 'QuotaExceededError') return true;
+    if ('inner' in current) pending.push(current.inner);
+    if ('cause' in current) pending.push(current.cause);
+  }
+  return false;
+}
+
 /**
  * Walks the `cause` chain of a thrown value and reports whether any link looks like a
  * transient IndexedDB failure (as opposed to a deterministic schema/logic error).
@@ -76,8 +91,12 @@ export function isTransientIndexedDbError(error: unknown): boolean {
       typeof (current as { message?: unknown }).message === 'string' ? (current as { message: string }).message : '';
     const haystack = `${name} ${message}`.toLowerCase();
 
-    if (TRANSIENT_INDEXED_DB_ERROR_NAMES.has(name)) return true;
-    if (TRANSIENT_INDEXED_DB_ERROR_PATTERNS.some((pattern) => haystack.includes(pattern))) return true;
+    if (
+      TRANSIENT_INDEXED_DB_ERROR_NAMES.has(name) ||
+      TRANSIENT_INDEXED_DB_ERROR_PATTERNS.some((pattern) => haystack.includes(pattern))
+    ) {
+      return !isIndexedDbQuotaError(error);
+    }
 
     current = (current as { cause?: unknown }).cause;
   }
@@ -215,7 +234,7 @@ export class AppDatabase extends Dexie {
         };
 
         request.onerror = (event) => {
-          if (isMissing) {
+          if (isMissing && !isIndexedDbQuotaError(request.error)) {
             // Our own abort above, not a failure: the database does not exist.
             event.preventDefault();
             resolve(null);
@@ -404,10 +423,8 @@ export class AppDatabase extends Dexie {
       rawVersion = await this.getExistingDbVersion();
       currentVersion = this.normalizeStoredVersion(rawVersion);
     } catch (error) {
-      // A transient WebKit/iOS abort during the native version probe must NOT fall through to a
-      // destructive recreateDatabase(). Re-throw so initialize()'s retry loop can recover the
-      // connection; only genuinely unreadable versions (corruption) self-heal via recreate.
-      if (isTransientIndexedDbError(error)) throw error;
+      // Neither a full disk nor an interrupted connection means the stored version is corrupt.
+      if (isIndexedDbQuotaError(error) || isTransientIndexedDbError(error)) throw error;
 
       Logger.warn('Failed to determine current database version. Recreating database...', {
         error,
@@ -460,8 +477,8 @@ export class AppDatabase extends Dexie {
     try {
       rawVersion = await this.getExistingDbVersionAfterClose();
     } catch (error) {
-      // Transient WebKit/iOS aborts go back to initialize()'s retry loop, as on the start-up path.
-      if (isTransientIndexedDbError(error)) throw error;
+      // Preserve the database under the same conditions as the startup probe.
+      if (isIndexedDbQuotaError(error) || isTransientIndexedDbError(error)) throw error;
 
       probeError = error;
       isUnreadable = true;

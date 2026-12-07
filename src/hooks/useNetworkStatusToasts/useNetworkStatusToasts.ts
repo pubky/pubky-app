@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { useTranslations } from 'next-intl';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus/useNetworkStatus';
 import { toast, type ToastHandle } from '@/molecules/Toaster/toast';
 
@@ -12,6 +13,7 @@ import { toast, type ToastHandle } from '@/molecules/Toaster/toast';
  * with `navigator.onLine`), never a spurious "Back online".
  */
 export function useNetworkStatusToasts() {
+  const ui = useTranslations('useNetworkStatusToasts');
   const isOnline = useNetworkStatus();
   const previousRef = useRef<boolean | null>(null);
   const offlineToastRef = useRef<ToastHandle | null>(null);
@@ -24,8 +26,8 @@ export function useNetworkStatusToasts() {
     if (!isOnline) {
       offlineToastRef.current = toast({
         variant: 'warning',
-        title: "You're offline",
-        description: "Showing what's saved on this device.",
+        title: ui('youReOffline'),
+        description: ui('showingWhatSSavedOnThisDevice'),
       });
       return;
     }
@@ -33,7 +35,7 @@ export function useNetworkStatusToasts() {
     if (previous === false) {
       offlineToastRef.current?.dismiss();
       offlineToastRef.current = null;
-      toast({ variant: 'info', title: 'Back online' });
+      toast({ variant: 'info', title: ui('backOnline') });
     }
-  }, [isOnline]);
+  }, [isOnline, ui]);
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -27,6 +28,7 @@ import type { HotTagsCardsSectionProps } from './HotTagsCardsSection.types';
  * Fetches hot tags based on reach and timeframe filters from the hot store.
  */
 export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
+  const ui = useTranslations('HotTagsCardsSection');
   const router = useRouter();
   const { reach, timeframe } = useHotStore();
   const { isMuted } = useMutedUsers();
@@ -83,9 +85,9 @@ export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
     return (
       <Container overrideDefaults className={cn('flex w-full flex-col gap-2', className)}>
         <Heading level={5} size="lg" className="sr-only font-light text-muted-foreground lg:not-sr-only">
-          {'Hot tags'}
+          {ui('hotTags')}
         </Heading>
-        <Typography className="text-destructive">{'Failed to load tags'}</Typography>
+        <Typography className="text-destructive">{ui('failedToLoadTags')}</Typography>
       </Container>
     );
   }
@@ -94,7 +96,7 @@ export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
     return (
       <Container overrideDefaults className={cn('flex w-full flex-col gap-2', className)}>
         <Heading level={5} size="lg" className="sr-only font-light text-muted-foreground lg:not-sr-only">
-          {'Hot tags'}
+          {ui('hotTags')}
         </Heading>
         <HotTagsCardsSectionSkeleton maxAvatars={maxAvatars} />
       </Container>
@@ -108,10 +110,10 @@ export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
       data-testid="hot-tags-cards-section"
     >
       <Heading level={5} size="lg" className="sr-only font-light text-muted-foreground lg:not-sr-only">
-        {'Hot tags'}
+        {ui('hotTags')}
       </Heading>
       {featuredTags.length === 0 ? (
-        <Typography className="font-light text-muted-foreground">{'No tags to show'}</Typography>
+        <Typography className="font-light text-muted-foreground">{ui('noTagsToShow')}</Typography>
       ) : (
         <Container overrideDefaults className="flex flex-col gap-3 sm:flex-row">
           {featuredTags.map((tag, index) => (

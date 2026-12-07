@@ -1,10 +1,14 @@
-import { Metadata } from '@/molecules/Metadata/Metadata';
+import { getTranslations } from 'next-intl/server';
+import { localizedMetadata } from '@/i18n/metadata';
 import { FollowBestMatches } from '@/templates/Onboarding/FollowBestMatches/FollowBestMatches';
 
-export const metadata = Metadata({
-  title: 'Follow Your Best Matches - Onboarding',
-  description: 'Onboarding follow your best matches page on pubky app.',
-});
+export async function generateMetadata() {
+  const ui = await getTranslations('RouteOnboardingFollowPage');
+  return localizedMetadata({
+    title: ui('followYourBestMatchesOnboarding'),
+    description: ui('onboardingFollowYourBestMatchesPageOnPubky'),
+  });
+}
 
 export default function FollowPage() {
   return <FollowBestMatches />;

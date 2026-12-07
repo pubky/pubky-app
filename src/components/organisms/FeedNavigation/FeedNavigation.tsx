@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Pencil, PlusCircle } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -74,6 +75,8 @@ interface FeedNavigationProps {
 }
 
 export const FeedNavigation = ({ className }: FeedNavigationProps) => {
+  const ui = useTranslations('FeedNavigation');
+  const reachText = useTranslations('FilterReach');
   const pathname = usePathname();
   const { isAuthenticated, requireAuth } = useRequireAuth();
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
@@ -155,7 +158,8 @@ export const FeedNavigation = ({ className }: FeedNavigationProps) => {
   // fallback covers a persisted reach outside the known set (corrupted or
   // rolled-back storage) — better an All tab than a crashed feed page.
   const selectedReach = useSelectedReachFilter();
-  const { label: reachLabel, icon: ReachIcon } = REACH_FILTER_META[selectedReach] ?? REACH_FILTER_META[REACH.ALL];
+  const { labelKey: reachKey, icon: ReachIcon } = REACH_FILTER_META[selectedReach] ?? REACH_FILTER_META[REACH.ALL];
+  const reachLabel = reachText(reachKey);
   const isHomeActive = pathname === APP_ROUTES.HOME;
   const hasCustomFeeds = customFeeds.length > 0;
   // The active content-hug exists so custom-feed tabs can use the freed space.
@@ -265,7 +269,7 @@ export const FeedNavigation = ({ className }: FeedNavigationProps) => {
               <Button
                 overrideDefaults
                 type="button"
-                aria-label={`Edit ${feed.name}`}
+                aria-label={ui('editName', { name: String(feed.name) })}
                 data-cy="feed-navigation-edit-btn"
                 onClick={() => setEditingFeed(feed)}
                 className={cn(FEED_TAB_PENCIL_CLASS, !isActive && 'hidden lg:block')}
@@ -280,27 +284,27 @@ export const FeedNavigation = ({ className }: FeedNavigationProps) => {
           <CustomFeedDialog mode="create">
             <Button
               overrideDefaults
-              aria-label="Create feed"
+              aria-label={ui('createFeed')}
               data-cy="feed-navigation-create-btn"
               className={createFeedButtonClass}
             >
               <PlusCircle className="size-5 shrink-0" />
               <Typography overrideDefaults className={cn(FEED_TAB_LABEL_CLASS, 'hidden lg:inline')}>
-                {'Feed'}
+                {ui('feed')}
               </Typography>
             </Button>
           </CustomFeedDialog>
         ) : (
           <Button
             overrideDefaults
-            aria-label="Create feed"
+            aria-label={ui('createFeed')}
             data-cy="feed-navigation-create-btn"
             className={createFeedButtonClass}
             onClick={() => requireAuth(() => undefined)}
           >
             <PlusCircle className="size-5 shrink-0" />
             <Typography overrideDefaults className={cn(FEED_TAB_LABEL_CLASS, 'hidden lg:inline')}>
-              {'Feed'}
+              {ui('feed')}
             </Typography>
           </Button>
         )}

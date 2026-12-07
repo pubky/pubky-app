@@ -51,6 +51,6 @@ describe('NotificationsEmpty', () => {
     const image = screen.getByTestId('image');
     expect(image).toBeInTheDocument();
     expect(image).toHaveAttribute('data-src', '/images/notifications-empty-state.webp');
-    expect(image).toHaveAttribute('data-alt', 'Notifications - Empty state');
+    expect(image).toHaveAttribute('data-alt', '');
   });
 });

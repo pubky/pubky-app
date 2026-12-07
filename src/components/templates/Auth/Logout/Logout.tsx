@@ -2,6 +2,7 @@
 
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { ROOT_ROUTES } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { PageHeader } from '@/atoms/PageHeader/PageHeader';
@@ -46,6 +47,9 @@ async function handleRouteLogout(setViewState: Dispatch<SetStateAction<LogoutVie
 }
 
 export function Logout() {
+  const interfaceText = useTranslations('InterfaceText');
+  const profilePageHeaderText = useTranslations('ProfilePageHeader');
+  const ui = useTranslations('Logout');
   const router = useRouter();
   const onboardingHasHydrated = useOnboardingStore((state) => state.hasHydrated);
   const authHasHydrated = useAuthStore((state) => state.hasHydrated);
@@ -99,8 +103,8 @@ export function Logout() {
   const renderLoadingState = () => (
     <Container size="container">
       <PageHeader>
-        <PageTitle size="large">{'Signing you out...'}</PageTitle>
-        <PageSubtitle>{"We're ending your session securely."}</PageSubtitle>
+        <PageTitle size="large">{ui('signingYouOut')}</PageTitle>
+        <PageSubtitle>{ui('weReEndingYourSessionSecurely')}</PageSubtitle>
       </PageHeader>
       <ContentCard layout="column">
         <Container className="items-center justify-center gap-4 py-10">
@@ -114,16 +118,16 @@ export function Logout() {
     <>
       <Container size="container">
         <PageHeader>
-          <PageTitle size="large">{"We couldn't sign you out yet"}</PageTitle>
-          <PageSubtitle>{'Please try again to finish signing out securely.'}</PageSubtitle>
+          <PageTitle size="large">{ui('weCouldnTSignYouOutYet')}</PageTitle>
+          <PageSubtitle>{ui('pleaseTryAgainToFinishSigningOutSecurely')}</PageSubtitle>
         </PageHeader>
       </Container>
       <div className="onboarding-nav mt-auto w-full lg:mt-0">
         <ButtonsNavigation
           id="logout-error-navigation"
           className={LOGOUT_NAV_CLASSNAME}
-          backText={'Homepage'}
-          continueText={'Retry'}
+          backText={interfaceText('homepage')}
+          continueText={interfaceText('retry')}
           onHandleBackButton={onHandleHome}
           onHandleContinueButton={onHandleRetry}
         />
@@ -148,11 +152,8 @@ export function Logout() {
       <>
         <Container className="gap-6">
           <PageHeader>
-            <PageTitle size="large">Back up your key before signing out</PageTitle>
-            <PageSubtitle>
-              Your recovery key is only saved in this browser, and Pubky App signs in with Pubky Ring. Export it to
-              Pubky Ring before you sign out. If you already have a backup, choose Done to confirm and sign out.
-            </PageSubtitle>
+            <PageTitle size="large">{ui('backUpYourKeyBeforeSigningOut')}</PageTitle>
+            <PageSubtitle>{ui('yourRecoveryKeyIsOnlySavedInThis')}</PageSubtitle>
           </PageHeader>
           <AlertBackup />
         </Container>
@@ -160,7 +161,7 @@ export function Logout() {
           <ButtonsNavigation
             id="logout-backup-navigation"
             className={LOGOUT_NAV_CLASSNAME}
-            backText="Homepage"
+            backText={interfaceText('homepage')}
             hiddenContinueButton
             onHandleBackButton={onHandleHome}
           />
@@ -170,16 +171,16 @@ export function Logout() {
       <>
         <Container className="gap-6">
           <PageHeader>
-            <PageTitle size="large">Your account changed</PageTitle>
-            <PageSubtitle>Sign-out was canceled because another tab updated your session.</PageSubtitle>
+            <PageTitle size="large">{ui('yourAccountChanged')}</PageTitle>
+            <PageSubtitle>{ui('signOutWasCanceledBecauseAnotherTabUpdated')}</PageSubtitle>
           </PageHeader>
         </Container>
         <div className="onboarding-nav mt-auto w-full lg:mt-0">
           <ButtonsNavigation
             id="logout-canceled-navigation"
             className={LOGOUT_NAV_CLASSNAME}
-            backText="Homepage"
-            continueText="Sign out"
+            backText={interfaceText('homepage')}
+            continueText={profilePageHeaderText('signOut')}
             onHandleBackButton={onHandleHome}
             onHandleContinueButton={onHandleRetry}
           />

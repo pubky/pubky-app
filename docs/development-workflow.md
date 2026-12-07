@@ -141,9 +141,12 @@ These apply to every diff and are what a reviewer (human or Greptile) checks fir
 - **Never reduce visible behaviour to fix a bug** (counts, actions, states, routes, responsive behaviour), and never edit a `src/config/*` limit to make one component pass.
 - **Never edit generated files by hand:** `public/sw.js` (built from `src/sw.ts`), `src/libs/lucide/lucideIcons.{aliases,nodes,tags}.ts` (`lucideIcons.ts` itself is hand-written), `package-lock.json` (let npm write it). CI workflows are hand-maintained but high-risk: change them only when the task is CI.
 
+## User-facing copy
+
+Follow [Translating a feature](localization.md#translating-a-feature) for new or changed interface text. Users choose their language in Settings.
+
 ## Legacy and Removed Patterns
 
-- **i18n is gone** (tracking issue #2305; #2306 made English the only language, #2313 removed the infrastructure and rewrote ~1,000 call sites). New copy is an inline US-English literal at the call site; JSX text with apostrophes stays in a `{'...'}` container. `next-intl`, `messages/`, `src/i18n/`, `useTranslations`, `useFormatter`, `t.rich` must not come back, including as a lookalike "message registry". Duplicated copy across components is accepted. If your branch predates the removal, follow `migrations/2305-i18n-conflict-guide.md` and keep `grep -rn "next-intl\|useTranslations\|@/i18n" src cypress` empty.
 - `isPublicRoute` on `usePublicRoute()` is a legacy alias for `isDynamicPublicRoute` (false on `/home`, which is browsable). Use `isCoreExploreRoute` / `isDynamicPublicRoute` / `isPublicExploreRoute`.
 - `AppError.type` / `statusCode` / `details` still exist on some paths (phase-2 migration of ADR-0015); new code uses `category` + `code` from `Err.*` factories.
 - Some older hooks still hand-roll `useEffect` + `useLiveQuery`; migrate to `useLocalFirstQuery` when you touch one, never copy the old shape.

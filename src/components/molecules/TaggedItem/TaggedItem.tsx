@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { Search } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -27,6 +28,7 @@ export function TaggedItem({
   hasTaggersError,
   onLoadMoreTaggers,
 }: TaggedItemProps) {
+  const ui = useTranslations('TaggedItem');
   const router = useRouter();
   const { requireAuth } = useRequireAuth();
   const visibleTaggers = tag.taggers.slice(0, MAX_VISIBLE_AVATARS);
@@ -75,7 +77,7 @@ export function TaggedItem({
             onClick={handleAvatarGroupClick}
             className="flex cursor-pointer items-center pr-2 transition-opacity hover:opacity-80"
             aria-expanded={isExpanded}
-            aria-label={`Show ${tag.taggers_count} users who tagged`}
+            aria-label={ui('showTaggersCountUsersWhoTagged', { taggers_count: String(tag.taggers_count) })}
           >
             {visibleTaggers.map((tagger, index) => (
               <AvatarWithFallback

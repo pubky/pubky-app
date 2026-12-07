@@ -9,6 +9,8 @@ import { HttpStatusCode } from '@/libs/http/http.types';
 import { STORAGE_QUOTA_REACHED_MESSAGE } from '@/libs/storage/storageQuota';
 import { toast } from '@/molecules/Toaster/toast';
 import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
+import spanish from '../../../messages/es.json';
 import { usePost } from './usePost';
 import type { ExistingAttachment, UsePostOptions } from './usePost.types';
 
@@ -398,6 +400,25 @@ describe('usePost', () => {
       expect(vi.mocked(toast)).toHaveBeenCalledWith({ title: 'Reply posted' });
       expect(mockOnSuccess).toHaveBeenCalled();
       expect(result.current.isSubmitting).toBe(false);
+    });
+
+    it('translates the reply toast when the pending save finishes', async () => {
+      const save = Promise.withResolvers<string>();
+      mockPostControllerCreate.mockReturnValueOnce(save.promise);
+      const { result, rerender } = renderHook(() => usePost());
+      act(() => result.current.setContent('Reply content'));
+      let posting: Promise<unknown>;
+      act(() => {
+        posting = result.current.reply({ postId: 'test-post-123', onSuccess: vi.fn() });
+      });
+      await waitFor(() => expect(mockPostControllerCreate).toHaveBeenCalled());
+      switchTestTranslationsToSpanish();
+      rerender();
+      await act(async () => {
+        save.resolve('created-post-id');
+        await posting;
+      });
+      expect(toast).toHaveBeenCalledWith({ title: spanish.usePost.replyPosted });
     });
 
     it('should handle reply with empty tags array', async () => {

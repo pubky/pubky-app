@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { Expand, Image, Info, Loader2, Lock, LockOpen, Newspaper, Send, Shrink, Smile } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Popover, PopoverContent, PopoverTrigger } from '@/atoms/Popover/Popover';
@@ -13,8 +14,6 @@ import { LocksRegionNotice } from '@/molecules/LocksRegionNotice/LocksRegionNoti
 import type { PostInputActionBarProps } from './PostInputActionBar.types';
 
 const COMMON_BUTTON_PROPS = { variant: 'secondary', size: 'sm' } as const;
-const LOCK_HELP_HEADING = 'Sell your content';
-const LOCK_HELP_INFO = 'Let people pay to unlock the value you create. Add content first, then switch on the lock.';
 
 interface ActionButtonContentProps {
   Icon: React.ComponentType<{
@@ -33,8 +32,9 @@ export function PostInputActionBar({
   onPostClick,
   isPostDisabled = false,
   isSubmitting = false,
-  postButtonLabel = 'Post',
-  postButtonAriaLabel = 'Post',
+  submitMode = 'post',
+  postButtonLabel,
+  postButtonAriaLabel,
   postButtonIcon,
   hideArticleButton,
   isArticle,
@@ -42,11 +42,13 @@ export function PostInputActionBar({
   leadingContent,
   fullscreen,
 }: PostInputActionBarProps) {
+  const productText = useTranslations('ProductCopy');
+  const ui = useTranslations('PostInputActionBar');
   const isMobile = useIsMobile();
-  const getButtonDataCy = (ariaLabel: string) => `post-input-action-bar-${ariaLabel.toLowerCase().replace(' ', '-')}`;
+  const composerText = useTranslations('PostComposer');
   const PostButtonIconComponent = isSubmitting ? Loader2 : (postButtonIcon ?? Send);
-  const postButtonAriaText = isSubmitting ? 'Posting...' : postButtonAriaLabel;
-  const postButtonText = isSubmitting ? 'Posting...' : postButtonLabel;
+  const postButtonText = isSubmitting ? ui('posting') : (postButtonLabel ?? composerText('submitPost'));
+  const postButtonAriaText = isSubmitting ? postButtonText : (postButtonAriaLabel ?? postButtonText);
   const postButtonIconClassName = isSubmitting ? 'animate-spin' : undefined;
   return (
     <Container className="flex w-full flex-wrap items-center gap-x-2 gap-y-4" overrideDefaults>
@@ -54,33 +56,33 @@ export function PostInputActionBar({
         {leadingContent}
         {!isArticle ? (
           <Button
-            data-cy={getButtonDataCy('Add emoji')}
+            data-cy="post-input-action-bar-add-emoji"
             {...COMMON_BUTTON_PROPS}
             onClick={onEmojiClick}
             disabled={!onEmojiClick || isSubmitting}
-            aria-label="Add emoji"
+            aria-label={ui('addEmoji')}
           >
             <ActionButtonContent Icon={Smile} />
           </Button>
         ) : null}
         {!isArticle ? (
           <Button
-            data-cy={getButtonDataCy('Add image')}
+            data-cy="post-input-action-bar-add-image"
             {...COMMON_BUTTON_PROPS}
             onClick={onImageClick}
             disabled={!onImageClick || isSubmitting}
-            aria-label="Add image"
+            aria-label={ui('addImage')}
           >
             <ActionButtonContent Icon={Image} />
           </Button>
         ) : null}
         {!hideArticleButton ? (
           <Button
-            data-cy={getButtonDataCy('Add article')}
+            data-cy="post-input-action-bar-add-article"
             {...COMMON_BUTTON_PROPS}
             onClick={onArticleClick}
             disabled={!onArticleClick || isSubmitting}
-            aria-label="Add article"
+            aria-label={ui('addArticle')}
           >
             <ActionButtonContent Icon={Newspaper} />
           </Button>
@@ -91,7 +93,7 @@ export function PostInputActionBar({
             {...COMMON_BUTTON_PROPS}
             onClick={fullscreen.onToggle}
             disabled={isSubmitting}
-            aria-label={fullscreen.isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+            aria-label={fullscreen.isFullscreen ? ui('exitFullscreen') : ui('enterFullscreen')}
             aria-pressed={fullscreen.isFullscreen}
           >
             <ActionButtonContent Icon={fullscreen.isFullscreen ? Shrink : Expand} />
@@ -112,7 +114,7 @@ export function PostInputActionBar({
               checked={lockSwitch.checked}
               onCheckedChange={lockSwitch.onCheckedChange}
               disabled={isSubmitting || lockSwitch.disabled}
-              aria-label="Lock content"
+              aria-label={ui('lockContent')}
               className="data-[state=unchecked]:bg-accent"
             />
             {lockSwitch.regionNotice ? (
@@ -126,7 +128,7 @@ export function PostInputActionBar({
                     variant="ghost"
                     size="icon"
                     className="size-6 text-muted-foreground"
-                    aria-label={LOCK_HELP_HEADING}
+                    aria-label={productText('sellYourContent')}
                     data-testid="lock-switch-help"
                   >
                     <Info aria-hidden />
@@ -140,14 +142,14 @@ export function PostInputActionBar({
                   className="mx-0 flex flex-col gap-2 p-3"
                 >
                   <Typography overrideDefaults className="text-sm font-bold text-popover-foreground">
-                    {LOCK_HELP_HEADING}
+                    {productText('sellYourContent')}
                   </Typography>
                   <Typography
                     overrideDefaults
                     className="text-sm text-popover-foreground"
                     data-testid="lock-switch-help-info"
                   >
-                    {LOCK_HELP_INFO}
+                    {productText('letPeoplePayToUnlockTheValueYouCreate')}
                   </Typography>
                 </PopoverContent>
               </Popover>
@@ -155,7 +157,7 @@ export function PostInputActionBar({
           </Container>
         ) : null}
         <Button
-          data-cy={getButtonDataCy(postButtonAriaText)}
+          data-cy={`post-input-action-bar-${isArticle ? 'publish-article' : submitMode}`}
           {...COMMON_BUTTON_PROPS}
           onClick={onPostClick}
           disabled={isSubmitting || isPostDisabled || !onPostClick}

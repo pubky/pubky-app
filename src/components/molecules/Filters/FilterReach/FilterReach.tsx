@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { HeartHandshake, Radio, Tags, UserRound, Waypoints } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { TAGGED_AS_FILTER_KEY } from '@/config/feed';
 import { UsersRound2 } from '@/icons';
 import { REACH, type ReachFilterValue, type ReachType } from '@/stores/home/home.types';
@@ -14,14 +15,14 @@ import type { BaseFilterProps, FilterListItem } from '../Filters.types';
  * surface that renders a reach (this filter, the feed navigation tab, ...) so
  * they cannot drift apart.
  */
-export const REACH_FILTER_META: Record<ReachFilterValue, { label: string; icon: FilterListItem['icon'] }> = {
-  [REACH.NETWORK]: { label: 'My network', icon: Waypoints },
-  [TAGGED_AS_FILTER_KEY]: { label: 'Tagged as', icon: Tags },
-  [REACH.FOLLOWING]: { label: 'Following', icon: UsersRound2 },
-  [REACH.FRIENDS]: { label: 'Friends', icon: HeartHandshake },
-  [REACH.ME]: { label: 'Me', icon: UserRound },
-  [REACH.ALL]: { label: 'All', icon: Radio },
-};
+export const REACH_FILTER_META = {
+  [REACH.NETWORK]: { labelKey: 'network', icon: Waypoints },
+  [TAGGED_AS_FILTER_KEY]: { labelKey: 'taggedAs', icon: Tags },
+  [REACH.FOLLOWING]: { labelKey: 'following', icon: UsersRound2 },
+  [REACH.FRIENDS]: { labelKey: 'friends', icon: HeartHandshake },
+  [REACH.ME]: { labelKey: 'me', icon: UserRound },
+  [REACH.ALL]: { labelKey: 'all', icon: Radio },
+} as const satisfies Record<ReachFilterValue, { labelKey: string; icon: FilterListItem['icon'] }>;
 
 /** Cypress hooks for the reach radiogroup — the WoT feed E2E selects by these. */
 const REACH_FILTER_DATA_CY: Record<ReachFilterValue, string> = {
@@ -67,13 +68,15 @@ export function FilterReach<T extends ReachType = ReachType>({
   onProfileTagRemove,
   profileTagsDisabled = false,
 }: FilterReachProps<T>) {
+  const ui = useTranslations('FilterReach');
   const orderedReachKeys: readonly ReachFilterValue[] = showTaggedAs
     ? [REACH.NETWORK, TAGGED_AS_FILTER_KEY, REACH.FOLLOWING, REACH.FRIENDS, REACH.ME, REACH.ALL]
     : (options ?? DEFAULT_REACH_OPTIONS);
 
   const reachItems: FilterListItem<ReachFilterValue>[] = orderedReachKeys.map((key) => ({
     key,
-    ...REACH_FILTER_META[key],
+    label: ui(REACH_FILTER_META[key].labelKey),
+    icon: REACH_FILTER_META[key].icon,
     disabled,
     dataCy: REACH_FILTER_DATA_CY[key],
   }));
@@ -102,7 +105,7 @@ export function FilterReach<T extends ReachType = ReachType>({
 
   return (
     <FilterRadioGroup
-      title={'Reach'}
+      title={ui('reach')}
       items={reachItems}
       itemExtras={showTaggedAs ? { [TAGGED_AS_FILTER_KEY]: profileTagEditor } : undefined}
       selectedValue={selectedTab}

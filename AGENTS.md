@@ -84,7 +84,7 @@ Controller naming encodes IO: `fetch*` network only, `get*` local only, `getMany
   listed). `docs/data-patterns.md`, `docs/migrations/social-v1.md`, ADR-0027/0028
 - Article bodies embed every media kind as `![alt](attachment:{n})`; the kind comes from file metadata, never the
   markdown; the cover is the envelope `cover_image` and stays image-only; every reader goes through
-  `resolveArticleCover` (rules A, A′ for a migrated article, B for a 0.x one). `docs/data-patterns.md`, ADR-0023
+  `resolveArticleCover` (rule A for an envelope cover, B for a 0.x article). `docs/data-patterns.md`, ADR-0023
 - Migration gate: every restore and sign-in passes `SocialMigrationController.ensureMigrated` before the session
   enters the auth store (`restoreStatus` `social-migration`, `AuthStatus.NEEDS_SOCIAL_MIGRATION`, route `/migration`);
   a new route, coordinator or provider respects that status, and no code path needs an epoch check because every
@@ -105,8 +105,7 @@ Controller naming encodes IO: `fetch*` network only, `get*` local only, `getMany
 - Dexie schema: one `DB_VERSION` (4 since the social v1 port); a mismatch recreates the database. Bumping it or
   changing an index map is a reviewed decision, never a side effect, and ships with a CI-task PR for the Docker build
   arg. `docs/data-patterns.md`, ADR-0019
-- Copy: inline US-English literals at the call site. i18n (`next-intl`, `messages/`, `useTranslations`) was removed in #2313
-  and must not come back in any form, including a lookalike message registry.
+- When a feature adds or changes user-facing copy, follow [the translation workflow](docs/localization.md#translating-a-feature) in the same PR. Read the calling screen, update the English source and all five next-intl catalogs, and check the rendered wording. Preserve user-authored content.
 - `src/config/*` limits are product-wide policy: never tune one for a local fix, and never reduce visible behaviour
   (counts, actions, states, routes) to fix a bug.
 - Generated files are hands-off: `public/sw.js`, `src/libs/lucide/lucideIcons.{aliases,nodes,tags}.ts`, `package-lock.json`.

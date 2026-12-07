@@ -1,6 +1,7 @@
 'use client';
 
 import { Search } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { IllustratedEmptyState } from '../IllustratedEmptyState/IllustratedEmptyState';
 
@@ -16,15 +17,16 @@ interface SearchResultsEmptyProps {
  * Shown when a settled search returns no posts (or collections) for the current criteria.
  */
 export function SearchResultsEmpty({ isCollections, onSearchAll }: SearchResultsEmptyProps) {
+  const ui = useTranslations('SearchResultsEmpty');
   return (
     <IllustratedEmptyState
       imageSrc="/images/tagged-empty-state.webp"
-      imageAlt="Search results - Empty state"
+      imageAlt=""
       icon={Search}
-      title={isCollections ? 'No collections match your search' : 'No posts match your search'}
-      subtitle={onSearchAll ? 'Try searching in All.' : 'Try different search terms or filters.'}
+      title={isCollections ? ui('noCollectionsMatchYourSearch') : ui('noPostsMatchYourSearch')}
+      subtitle={onSearchAll ? ui('trySearchingInAll') : ui('tryDifferentSearchTermsOrFilters')}
     >
-      {onSearchAll && <Button onClick={onSearchAll}>{'Search in All'}</Button>}
+      {onSearchAll && <Button onClick={onSearchAll}>{ui('searchInAll')}</Button>}
     </IllustratedEmptyState>
   );
 }

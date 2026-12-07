@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useEffectEvent } from 'react';
+import { useTranslations } from 'next-intl';
 import { useAttachmentsMetadata } from '@/hooks/useAttachmentsMetadata/useAttachmentsMetadata';
 import { pubkyUriToCdnUrl } from '@/libs/file/pubkyFileCdnUrl';
 import { parseArticleContent } from '@/libs/post/articleContent';
@@ -112,19 +113,18 @@ export function usePostArticle({
   coverImageDesktopVariant,
   coverImageDesktopFallbackVariant,
 }: UsePostArticleParams): UsePostArticleResult {
+  const ui = useTranslations('usePostArticle');
   // Parsed on render, so a surface that mounts with this content never paints an empty title first
   const parsed = parseArticleContent(content);
   const title = parsed?.title ?? '';
   const body = parsed?.body ?? '';
 
   const isParseFailed = parsed === null;
+  const reportParseFailure = useEffectEvent(() => {
+    toast({ variant: 'error', description: ui('couldNotParseArticleContent') });
+  });
   useEffect(() => {
-    if (isParseFailed) {
-      toast({
-        variant: 'error',
-        description: 'Could not parse article content',
-      });
-    }
+    if (isParseFailed) reportParseFailure();
   }, [content, isParseFailed]);
 
   const localSlotZero = getAttachmentAtSlot(localAttachments, 0);
@@ -143,7 +143,7 @@ export function usePostArticle({
   // Where the cover is, computed synchronously from the envelope and the published body so the
   // cover never flashes for articles whose slot 0 is an inline image (ADR-0023 as amended by
   // ADR-0027). A local slot-0 entry already knows its type, which rule B needs from the slot's
-  // metadata; the other shapes ignore it.
+  // metadata; rule A ignores it.
   const located = resolveArticleCover({ content, attachments, slotZeroContentType: slotZeroEntry?.type });
 
   // Only the cover is relevant; inline attachments render inside the article body and are never
@@ -153,7 +153,7 @@ export function usePostArticle({
   const coverFileUri = located.cover ?? located.coverCandidate ?? undefined;
   const { files, isLoading: isCoverLoading } = useAttachmentsMetadata({
     fileUris: coverFileUri ? [coverFileUri] : [],
-    onError: () => toast({ variant: 'error', description: 'Could not load cover image' }),
+    onError: () => toast({ variant: 'error', description: ui('couldNotLoadCoverImage') }),
   });
   // The row for *this* uri, not merely the first of a retained previous snapshot: when the
   // attachment is replaced, the old row must not carry its alt text onto the new cover.

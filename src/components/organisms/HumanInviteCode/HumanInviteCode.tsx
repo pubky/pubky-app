@@ -9,6 +9,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CircleCheck, Loader2, Server } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Image } from '@/atoms/Image/Image';
@@ -30,6 +31,7 @@ import type { HumanInviteCodeProps, InviteCodeVerificationResult } from './Human
 import { formatInviteCode } from './HumanInviteCode.utils';
 
 export const HumanInviteCode = ({ onBack, onVerify, onSuccess }: HumanInviteCodeProps) => {
+  const ui = useTranslations('HumanInviteCode');
   const [inviteCode, setInviteCode] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
   const [isVerified, setIsVerified] = useState(false);
@@ -117,12 +119,10 @@ export const HumanInviteCode = ({ onBack, onVerify, onSuccess }: HumanInviteCode
     <React.Fragment>
       <PageHeader>
         <PageTitle size="large">
-          {/* \u00A0 keeps "Use" and "Invite." on one line, as the original copy did */}
-          {'Use\u00A0'}
-          <span className="text-brand">{'Invite.'}</span>
+          {ui.rich('useInviteTitle', { accent: (text) => <span className="text-brand">{text}</span> })}
         </PageTitle>
         <Container className="flex-row items-center gap-3">
-          <PageSubtitle>{'Phone or payment verification not available? Ask us for an invite code.'}</PageSubtitle>
+          <PageSubtitle>{ui('phoneOrPaymentVerificationNotAvailableAskUs')}</PageSubtitle>
           <Link href={getTwitterLink()} target="_blank" className="text-muted-foreground hover:text-brand">
             <XTwitter className="h-6 w-6" />
           </Link>
@@ -135,17 +135,19 @@ export const HumanInviteCode = ({ onBack, onVerify, onSuccess }: HumanInviteCode
       <IllustratedCard
         data-testid="human-invite-code-card"
         className="overflow-hidden rounded-md"
-        visual={<Image src="/images/gift.webp" alt="Gift" width={192} height={192} className="size-48 object-cover" />}
+        visual={
+          <Image src="/images/gift.webp" alt={ui('gift')} width={192} height={192} className="size-48 object-cover" />
+        }
       >
         <Container className="flex-col gap-3">
           <Container className="flex-row items-center gap-1">
             <Typography as="h3" className="text-2xl leading-8 font-bold text-foreground">
-              {'Enter invite code'}
+              {ui('enterInviteCode')}
             </Typography>
             <PopoverInviteHomeserver className="h-6 w-6 opacity-80" />
           </Container>
           <Typography as="p" className="text-base leading-6 font-medium text-secondary-foreground/80">
-            {'You get 1GB of storage, used for your posts, photos, videos, and your profile.'}
+            {ui('youGet1gbOfStorageUsedForYour')}
           </Typography>
         </Container>
 
@@ -167,11 +169,11 @@ export const HumanInviteCode = ({ onBack, onVerify, onSuccess }: HumanInviteCode
                 data-cy="human-invite-code-input"
                 type="text"
                 autoFocus
-                aria-label="Invite code"
+                aria-label={ui('inviteCode')}
                 aria-describedby={isVerified && !isVerifying ? 'invite-code-status' : undefined}
                 value={inviteCode}
                 onChange={(e) => setInviteCode(formatInviteCode(e.target.value))}
-                placeholder={'XXXX-XXXX-XXXX'}
+                placeholder={ui('xxxxXxxxXxxx')}
                 maxLength={14}
                 className={cn(
                   'h-auto flex-1 border-none bg-transparent p-0 text-base font-medium placeholder:text-muted-foreground focus:ring-0 focus:outline-none',
@@ -187,7 +189,7 @@ export const HumanInviteCode = ({ onBack, onVerify, onSuccess }: HumanInviteCode
               {isVerified && !isVerifying && <CircleCheck className="h-6 w-6 shrink-0 text-brand" />}
             </Container>
             <Typography as="p" id="invite-code-status" role="status" className="min-h-5 text-sm font-medium text-brand">
-              {isVerified && !isVerifying ? 'Invite code applied' : ''}
+              {isVerified && !isVerifying ? ui('inviteCodeApplied') : ''}
             </Typography>
           </Container>
 
@@ -196,13 +198,13 @@ export const HumanInviteCode = ({ onBack, onVerify, onSuccess }: HumanInviteCode
               variant="secondary"
               className="shrink-0 rounded-full opacity-40"
               disabled
-              aria-label={'Custom homeserver'}
+              aria-label={ui('customHomeserver')}
             >
               <Server className="mr-2 h-4 w-4" />
-              {'Custom homeserver'}
+              {ui('customHomeserver')}
             </Button>
             <Typography as="p" className="text-base leading-6 font-medium text-secondary-foreground">
-              {'Using a different homeserver will be possible soon.'}
+              {ui('usingADifferentHomeserverWillBePossibleSoon')}
             </Typography>
           </Container>
         </Container>
@@ -220,7 +222,7 @@ export const HumanInviteCode = ({ onBack, onVerify, onSuccess }: HumanInviteCode
           onClick={onBack}
         >
           <ArrowLeft className="mr-2 h-4 w-4" />
-          {'Back'}
+          {ui('back')}
         </Button>
         <Button
           id="human-invite-continue-btn"
@@ -232,7 +234,7 @@ export const HumanInviteCode = ({ onBack, onVerify, onSuccess }: HumanInviteCode
           onClick={handleSubmit}
         >
           <ArrowRight className="mr-2 h-4 w-4" />
-          {'Continue'}
+          {ui('continue')}
         </Button>
       </Container>
     </React.Fragment>

@@ -1,10 +1,9 @@
 import { Env } from '@/libs/env/env';
-import { ValidationErrorCode } from '@/libs/error/error.codes';
+import { ServerErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { httpResponseToError, safeFetch } from '@/libs/error/error.http';
 import { ErrorService } from '@/libs/error/error.types';
-import { HttpMethod, JSON_HEADERS } from '@/libs/http/http.types';
-import { parseResponseOrThrow } from '@/libs/http/response.utils';
+import { HttpMethod, HttpStatusCode, JSON_HEADERS } from '@/libs/http/http.types';
 import { chatwootApi } from './chatwoot.api';
 import type {
   TChatwootContact,
@@ -78,6 +77,114 @@ export class ChatwootService {
   }
 
   /**
+   * Send one Chatwoot request without following redirects.
+   *
+   * Chatwoot answers its API with JSON, never a redirect. Following one would send the
+   * `api_access_token` header to the redirect target and could end on a 2xx page that is not
+   * the API, so a redirect is a failure. Any answer below 400 that is not a success (a 3xx, or
+   * the opaque answer fetch gives for a redirect) becomes a 502, so the API route answers 5xx;
+   * a 4xx or 5xx keeps its own mapping.
+   *
+   * @param url - Chatwoot API URL
+   * @param init - Request options; `redirect` is always `manual`
+   * @param operation - Operation name for error context
+   * @returns The successful response
+   * @throws AppError if the request fails or Chatwoot does not answer with a success
+   */
+  private static async request(url: string, init: Omit<RequestInit, 'redirect'>, operation: string): Promise<Response> {
+    const response = await safeFetch(url, { ...init, redirect: 'manual' }, ErrorService.Chatwoot, operation);
+
+    if (response.ok) {
+      return response;
+    }
+
+    if (response.status < HttpStatusCode.BAD_REQUEST) {
+      void response.body?.cancel().catch(() => {});
+      throw this.badGateway('Support desk answered with an unexpected status', operation, url, {
+        upstreamStatus: response.status,
+        responseType: response.type,
+      });
+    }
+
+    throw httpResponseToError(response, ErrorService.Chatwoot, operation, endpointPath(url));
+  }
+
+  /**
+   * Send one Chatwoot request and parse its JSON answer.
+   *
+   * A success answer whose body is empty or is not JSON (a login or error page served with a
+   * 2xx) is not the API answering, so it becomes a 502 like a redirect.
+   *
+   * @param url - Chatwoot API URL
+   * @param init - Request options; `redirect` is always `manual`
+   * @param operation - Operation name for error context
+   * @returns The parsed JSON body
+   * @throws AppError if the request fails or the body is empty or not JSON
+   */
+  private static async requestJson<T>(url: string, init: Omit<RequestInit, 'redirect'>, operation: string): Promise<T> {
+    const response = await this.request(url, init, operation);
+    let text: string;
+    try {
+      text = await response.text();
+    } catch (error) {
+      throw this.badGateway(
+        'Support desk answer could not be read',
+        operation,
+        url,
+        { upstreamStatus: response.status },
+        error,
+      );
+    }
+
+    if (text.trim() === '') {
+      throw this.badGateway('Support desk answered with an empty body', operation, url, {
+        upstreamStatus: response.status,
+      });
+    }
+
+    try {
+      return JSON.parse(text) as T;
+    } catch (error) {
+      throw this.badGateway(
+        'Support desk answered with a body that is not JSON',
+        operation,
+        url,
+        { upstreamStatus: response.status },
+        error,
+      );
+    }
+  }
+
+  /**
+   * A 502 for a Chatwoot answer that is not the API answering, so the API route answers 5xx.
+   *
+   * @param message - Error message
+   * @param operation - Operation name for error context
+   * @param url - Chatwoot API URL; only its path is recorded in error context
+   * @param context - Extra error context, such as the upstream status
+   * @param cause - Underlying error, if any
+   * @returns AppError with `statusCode` 502
+   */
+  private static badGateway(
+    message: string,
+    operation: string,
+    url: string,
+    context: Record<string, unknown> = {},
+    cause?: unknown,
+  ) {
+    return Err.server(ServerErrorCode.BAD_GATEWAY, message, {
+      service: ErrorService.Chatwoot,
+      operation,
+      context: {
+        endpoint: endpointPath(url),
+        statusCode: HttpStatusCode.BAD_GATEWAY,
+        ...context,
+      },
+      cause,
+    });
+  }
+
+  /**
    * Create or find existing contact in Chatwoot
    *
    * Searches for an existing contact by email. If found, returns it.
@@ -94,26 +201,19 @@ export class ChatwootService {
 
     // Search for existing contact
     const searchUrl = chatwootApi.searchContact(config.accountId, email);
-    const searchResponse = await safeFetch(
+    const searchData = await this.requestJson<Partial<TChatwootContactSearchResponse> | null>(
       searchUrl,
       { method: HttpMethod.GET, headers: config.headers },
-      ErrorService.Chatwoot,
       'searchContact',
     );
 
-    if (!searchResponse.ok) {
-      throw httpResponseToError(searchResponse, ErrorService.Chatwoot, 'searchContact', searchUrl);
+    // A missing payload or malformed entry is not "no contact": stop before creating one.
+    if (!Array.isArray(searchData?.payload) || !searchData.payload.every(isSearchContact)) {
+      throw this.badGateway('Support desk answered without a contact list', 'searchContact', searchUrl);
     }
 
-    const searchData = await parseResponseOrThrow<TChatwootContactSearchResponse>(
-      searchResponse,
-      ErrorService.Chatwoot,
-      'searchContact',
-      searchUrl,
-    );
-
-    const existingContact = searchData.payload?.find(
-      (c) => c.email?.toLowerCase().trim() === email.toLowerCase().trim(),
+    const existingContact = searchData.payload.find(
+      (c) => typeof c.email === 'string' && c.email.toLowerCase().trim() === email.toLowerCase().trim(),
     );
 
     if (existingContact) {
@@ -122,7 +222,7 @@ export class ChatwootService {
 
     // Create new contact if not found
     const createUrl = chatwootApi.createContact(config.accountId);
-    const createResponse = await safeFetch(
+    const createData = await this.requestJson<Partial<TChatwootCreateContactResponse> | null>(
       createUrl,
       {
         method: HttpMethod.POST,
@@ -133,22 +233,15 @@ export class ChatwootService {
           email,
         }),
       },
-      ErrorService.Chatwoot,
       'createContact',
     );
 
-    if (!createResponse.ok) {
-      throw httpResponseToError(createResponse, ErrorService.Chatwoot, 'createContact', createUrl);
+    const contact = createData?.payload?.contact;
+    if (!isObject(contact)) {
+      throw this.badGateway('Support desk answered without a contact', 'createContact', createUrl);
     }
 
-    const createData = await parseResponseOrThrow<TChatwootCreateContactResponse>(
-      createResponse,
-      ErrorService.Chatwoot,
-      'createContact',
-      createUrl,
-    );
-
-    return createData.payload.contact;
+    return contact;
   }
 
   /**
@@ -171,7 +264,7 @@ export class ChatwootService {
     const config = this.getBaseConfig();
 
     const url = chatwootApi.createConversation(config.accountId);
-    const response = await safeFetch(
+    const conversation = await this.requestJson<unknown>(
       url,
       {
         method: HttpMethod.POST,
@@ -183,12 +276,39 @@ export class ChatwootService {
           message: { content, message_type: 'incoming' },
         }),
       },
-      ErrorService.Chatwoot,
       'createConversation',
     );
 
-    if (!response.ok) {
-      throw httpResponseToError(response, ErrorService.Chatwoot, 'createConversation', url);
+    if (!isConversation(conversation)) {
+      throw this.badGateway('Support desk answered without a conversation', 'createConversation', url);
     }
   }
+}
+
+/** Endpoint path without query string, so search queries do not enter logs or error reports. */
+function endpointPath(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url.split(/[?#]/, 1)[0];
+  }
+}
+
+/** Whether a value is a non-null, non-array object. */
+function isObject(value: unknown): value is object {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Whether a search result entry is an object whose optional email is a string or null. */
+function isSearchContact(value: unknown): boolean {
+  if (!isObject(value)) {
+    return false;
+  }
+  const { email } = value as { email?: unknown };
+  return email === undefined || email === null || typeof email === 'string';
+}
+
+/** Whether a create-conversation answer carries the conversation Chatwoot created. */
+function isConversation(value: unknown): value is { id: number } {
+  return isObject(value) && typeof (value as { id?: unknown }).id === 'number';
 }
