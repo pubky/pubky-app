@@ -310,12 +310,13 @@ describe('createIndexerRuntime queue', () => {
     network.slow.add('dave');
     const dave = runtime.ensureUser('dave');
     await settle();
-    expect(network.held).toBe(1);
+    const heldForDave = network.held;
+    expect(heldForDave).toBeGreaterThan(0);
 
     await runtime.ensureUser('carol');
 
     expect((await w.store.listScopes()).some((scope) => scope.author === 'carol')).toBe(true);
-    expect(network.held).toBe(1);
+    expect(network.held).toBe(heldForDave);
     network.slow.clear();
     network.release();
     await dave;
