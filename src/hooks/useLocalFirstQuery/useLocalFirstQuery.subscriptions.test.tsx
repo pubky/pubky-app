@@ -1,6 +1,6 @@
+import { useCallback, useState } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import Dexie from 'dexie';
-import { useCallback, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { useAfterLocalIndexChanges } from '@/hooks/useLocalIndexFacts/useLocalIndexFacts';
 import { useLocalIndexStatus } from '@/hooks/useLocalIndexStatus/useLocalIndexStatus';
