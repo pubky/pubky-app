@@ -327,14 +327,12 @@ describe('useProfileStats', () => {
   });
 
   describe('Edge cases', () => {
-    it('handles empty userId - returns loading true (query returns null for empty userId)', () => {
-      // When userId is empty, the query returns null (not found)
-      // but the mock returns undefined by default (query not executed)
+    it('handles empty userId: zero stats, not loading', () => {
       setMockUserCounts(undefined);
       const { result } = renderHook(() => useProfileStats(''));
 
       expect(result.current.stats.posts).toBe(0);
-      expect(result.current.isLoading).toBe(true);
+      expect(result.current.isLoading).toBe(false);
     });
 
     it('handles large count values', () => {

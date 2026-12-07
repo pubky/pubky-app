@@ -28,19 +28,18 @@ describe('usePostCounts', () => {
   });
 
   describe('Loading state', () => {
-    it('returns isLoading true when compositeId is null', () => {
+    it('returns no counts and is not loading when compositeId is null', () => {
       const { result } = renderHook(() => usePostCounts(null));
 
-      // enabled=false → queryFn not called → useLiveQuery returns undefined (defaultValue)
-      expect(result.current.isLoading).toBe(true);
-      expect(result.current.postCounts).toBeUndefined();
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.postCounts).toBeNull();
     });
 
-    it('returns isLoading true when compositeId is undefined', () => {
+    it('returns no counts and is not loading when compositeId is undefined', () => {
       const { result } = renderHook(() => usePostCounts(undefined));
 
-      expect(result.current.isLoading).toBe(true);
-      expect(result.current.postCounts).toBeUndefined();
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.postCounts).toBeNull();
     });
 
     it('returns isLoading true when counts not found in cache (null from DB)', () => {

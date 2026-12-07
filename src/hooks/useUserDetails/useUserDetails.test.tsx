@@ -27,12 +27,11 @@ describe('useUserDetails', () => {
     mockGetDetails.mockReturnValue(null);
   });
 
-  it('returns loading state initially when userId is null', () => {
+  it('reads nothing and is not loading when userId is null', () => {
     const { result } = renderHook(() => useUserDetails(null));
 
-    // When userId is null, enabled=false so queryFn is not called,
-    // useLiveQuery returns undefined (defaultValue) → isLoading: true
-    expect(result.current.isLoading).toBe(true);
+    expect(result.current.isLoading).toBe(false);
+    expect(mockGetDetails).not.toHaveBeenCalled();
   });
 
   it('returns user details when userId is valid', () => {

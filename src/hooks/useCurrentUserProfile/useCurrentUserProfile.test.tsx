@@ -70,7 +70,7 @@ describe('useCurrentUserProfile', () => {
       const { result } = renderHook(() => useCurrentUserProfile());
 
       expect(result.current.currentUserPubky).toBeNull();
-      expect(result.current.userDetails).toBeUndefined();
+      expect(result.current.userDetails).toBeNull();
       expect(mockGetDetails).not.toHaveBeenCalled();
       expect(mockFetchDetails).not.toHaveBeenCalled();
     });
@@ -115,13 +115,12 @@ describe('useCurrentUserProfile', () => {
   });
 
   describe('User details fetching', () => {
-    it('returns undefined userDetails when not logged in (enabled=false)', () => {
+    it('returns null userDetails when not logged in (enabled=false)', () => {
       mockState.currentUserPubky = null;
 
       const { result } = renderHook(() => useCurrentUserProfile());
 
-      // enabled=false → queryFn not called → useLiveQuery returns undefined (defaultValue)
-      expect(result.current.userDetails).toBeUndefined();
+      expect(result.current.userDetails).toBeNull();
     });
 
     it('does not call getDetails when not logged in', () => {

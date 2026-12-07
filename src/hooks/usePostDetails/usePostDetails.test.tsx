@@ -27,12 +27,10 @@ describe('usePostDetails', () => {
     mockReadPostDetails.mockReturnValue(null);
   });
 
-  it('returns loading state initially when compositeId is null', () => {
+  it('is not loading when compositeId is null', () => {
     const { result } = renderHook(() => usePostDetails(null));
 
-    // When compositeId is null, the query returns null but mock returns undefined (default)
-    // This is the expected behavior since the hook defaults to undefined
-    expect(result.current.isLoading).toBe(true);
+    expect(result.current.isLoading).toBe(false);
   });
 
   it('returns post details when compositeId is valid', () => {
