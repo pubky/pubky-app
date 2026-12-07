@@ -99,6 +99,21 @@ export interface UnfilledRecord<D> {
   epoch: Epoch;
 }
 
+/** Where a read of `readUnfilled` starts, after the last record of the page before, and how many it reads at most. */
+export interface UnfilledFrom {
+  after?: UnfilledAfter | null;
+  limit?: number;
+}
+
+/** A place in the store's order of the records still to fetch, as a page of them ends; only the store reads it. */
+export type UnfilledAfter = readonly [unknown, string];
+
+/** A page of the records still to fetch, in the store's order, and where the next starts: `null` after the last. */
+export interface UnfilledPage<D> {
+  items: UnfilledRecord<D>[];
+  next: UnfilledAfter | null;
+}
+
 /**
  * What was loaded on demand: a user's scopes of the domain's groups (`group` `null`), or one leaf scope read over
  * `paths`, last asked for at `at` (ms). Visits are shared by every tab of the store; `kind` names the limit it counts
@@ -271,9 +286,10 @@ export interface IndexStore<D> {
   /**
    * Every record stored without data whose file is still to fetch: from the commit that wrote it until data is set on
    * it, its entry is replaced, evicted or dropped, or `unfillable` names it. A store made with `needsFile` holds only
-   * those whose path it accepts. With `scopes`, those of these scopes alone.
+   * those whose path it accepts. With `scopes`, those of these scopes alone. A page at a time with `from`: a first read
+   * leaves tens of thousands, which nothing need hold at once.
    */
-  readUnfilled(scopes?: readonly ScopeKey[]): Promise<UnfilledRecord<D>[]>;
+  readUnfilled(scopes?: readonly ScopeKey[], from?: UnfilledFrom): Promise<UnfilledPage<D>>;
   /** `null` when the user was never resolved. */
   readUserHomeserver(user: string): Promise<UserHomeserver | null>;
   /** Each of the users ever resolved, in one read; a user never resolved is left out. */

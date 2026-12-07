@@ -1,4 +1,4 @@
-import Dexie from 'dexie';
+import Dexie, { cmp } from 'dexie';
 import { yieldIfSpent } from './concurrency';
 import type { Coverage, Cursor, Entry, MergedRuns, RecordEntry } from './indexer.types';
 import type { BulkScopeReader } from './readScopes';
@@ -244,18 +244,22 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
    * The keys and rows of a key range, `READ_PAGE` at a time: a request's rows are made in one task, so no read of
    * tens of thousands of rows holds the main thread for its whole length.
    */
+  /** The rows of the range, `lower` itself left out with `afterLower`, `limit` of them at most. Whether it read them all. */
   async function readPages<R>(
     table: Dexie.Table<R, PathKey>,
     [lower, upper]: [PathKey, PathKey],
     keys: PathKey[],
     rows: R[],
-  ): Promise<void> {
-    for (let from = lower, first = true; ; first = false) {
-      const page = table.where(':id').between(from, upper, first, true).limit(READ_PAGE);
+    { afterLower = false, limit = Number.POSITIVE_INFINITY } = {},
+  ): Promise<boolean> {
+    for (let from = lower, first = !afterLower; ; first = false) {
+      const want = Math.min(READ_PAGE, limit - keys.length);
+      if (want <= 0) return false;
+      const page = table.where(':id').between(from, upper, first, true).limit(want);
       const [pageKeys, pageRows] = await Promise.all([page.primaryKeys(), page.toArray()]);
       keys.push(...pageKeys);
       rows.push(...pageRows);
-      if (pageKeys.length < READ_PAGE) return;
+      if (pageKeys.length < want) return true;
       from = pageKeys[pageKeys.length - 1];
     }
   }
@@ -606,7 +610,10 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
     exportRuns: async (scope) => runsOfScope(scope, await readScope(scope)),
     exportScopes,
     listScopes: async () => (await scopes.toArray()).map(scopeOf),
-    readUnfilled: async (asked) => {
+    readUnfilled: async (asked, from) => {
+      const after = (from?.after ?? null) as PathKey | null;
+      // One more than asked, to tell whether a page follows.
+      const limit = (from?.limit ?? Number.POSITIVE_INFINITY) + 1;
       const { keys, rows, owners, epochs } = await db.transaction(
         'r',
         [unfilled, scopes, homeserverStates],
@@ -619,14 +626,25 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
                     [Infinity, ''],
                   ],
                 ]
-              : (await scopeRows(asked)).flatMap((row) =>
-                  row === undefined
-                    ? []
-                    : [[[row.id, ''] as PathKey, [row.id, Dexie.maxKey as unknown as string] as PathKey]],
-                );
+              : (await scopeRows(asked))
+                  .flatMap((row) =>
+                    row === undefined
+                      ? []
+                      : [
+                          [
+                            [row.id, ''],
+                            [row.id, Dexie.maxKey as unknown as string],
+                          ] as [PathKey, PathKey],
+                        ],
+                  )
+                  .sort(([[a]], [[b]]) => a - b);
           const keys: PathKey[] = [];
           const rows: UnfilledRow[] = [];
-          for (const range of ranges) await readPages(unfilled, range, keys, rows);
+          for (const [lower, upper] of ranges) {
+            if (after !== null && cmp(upper, after) <= 0) continue;
+            const from = after !== null && cmp(lower, after) < 0 ? after : lower;
+            if (!(await readPages(unfilled, [from, upper], keys, rows, { afterLower: from === after, limit }))) break;
+          }
           const ids = [...new Set(keys.map(([id]) => id))];
           const owners = new Map(
             (await scopes.bulkGet(ids)).flatMap((row) => (row === undefined ? [] : [[row.id, row]])),
@@ -639,6 +657,11 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
           return { keys, rows, owners, epochs };
         },
       );
+      const more = keys.length === limit;
+      if (more) {
+        keys.pop();
+        rows.pop();
+      }
       // Made outside the transaction, a slice at a time: a first read leaves tens of thousands of them.
       const out: UnfilledRecord<D>[] = [];
       for (let i = 0; i < keys.length; i += 1) {
@@ -656,7 +679,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
         }
         await yieldIfSpent();
       }
-      return out;
+      return { items: out, next: more ? keys[keys.length - 1] : null };
     },
     readUserHomeserver: async (user) => (await userHomeservers.get(user))?.value ?? null,
     readUserHomeservers: async (users) => {

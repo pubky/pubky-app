@@ -32,6 +32,7 @@ import {
   type ScopeKey,
   type StoreBatch,
   type StoreOptions,
+  type UnfilledAfter,
   type UnfilledRecord,
   type UserHomeserver,
   type Visit,
@@ -254,19 +255,31 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
       return structuredClone(out);
     },
     listScopes: async () => [...coverage.values()].map(({ scope }) => scopeOf(scope)),
-    readUnfilled: async (asked) => {
+    readUnfilled: async (asked, from) => {
       const out: UnfilledRecord<D>[] = [];
-      const ids = asked === undefined ? null : new Set(asked.map(scopeId));
-      for (const [id, paths] of entries) {
-        if (ids !== null && !ids.has(id)) continue;
+      const limit = from?.limit ?? Number.POSITIVE_INFINITY;
+      const [afterId, afterPath] = (from?.after ?? ['', '']) as [string, string];
+      const ids = asked === undefined ? [...entries.keys()] : [...new Set(asked.map(scopeId))];
+      let next: UnfilledAfter | null = null;
+      // In the order of scope id and path, as pages read on from where the last ended.
+      for (const id of ids.filter((one) => one >= afterId).sort()) {
         const scope = coverage.get(id)?.scope;
-        if (scope === undefined) continue;
+        const paths = entries.get(id);
+        if (scope === undefined || paths === undefined) continue;
         const { epoch } = homeserverStateOf(homeserverStates.get(scope.homeserver));
-        for (const entry of paths.values()) {
-          if (entry.kind !== 'record' || entry.data !== undefined || !needsFile(entry.path)) continue;
+        for (const path of [...paths.keys()].sort()) {
+          if (id === afterId && path <= afterPath) continue;
+          const entry = paths.get(path);
+          if (entry?.kind !== 'record' || entry.data !== undefined || !needsFile(entry.path)) continue;
           if (unfillable.get(id)?.get(entry.path) === entry.cursor) continue;
+          if (out.length === limit) {
+            const last = out[out.length - 1];
+            next = [scopeId(last.scope), last.record.path];
+            break;
+          }
           out.push({ scope: scopeOf(scope), record: entry, epoch });
         }
+        if (next !== null) break;
       }
       // Copied a slice at a time, as the IndexedDB store makes them: a first read leaves tens of thousands. A commit
       // replaces entries, never changes them, so the copies still tell this read.
@@ -275,7 +288,7 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
         copies.push(structuredClone(item));
         await yieldIfSpent();
       }
-      return copies;
+      return { items: copies, next };
     },
     readUserHomeserver: async (user) => structuredClone(userHomeservers.get(user) ?? null),
     readUserHomeservers: async (users) =>

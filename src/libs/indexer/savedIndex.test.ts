@@ -2813,7 +2813,7 @@ describe('saved index in the runtime', () => {
 
     // A post older than the window is history: no fill asks for its file, only a backfill.
     const waiting = async () =>
-      (await a.store.readUnfilled()).flatMap(({ record }) =>
+      (await a.store.readUnfilled()).items.flatMap(({ record }) =>
         savedDomain.needsBody(record.path) === null ? [] : [record.path],
       );
     expect(pendingAtFetch).toBe(null);

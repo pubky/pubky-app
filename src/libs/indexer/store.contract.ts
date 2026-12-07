@@ -13,6 +13,8 @@ import {
   type ScopeKey,
   type StoreBatch,
   type StoreOptions,
+  type UnfilledAfter,
+  type UnfilledPage,
   type Visit,
 } from './store.types';
 
@@ -819,7 +821,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         hash: `h${cursor}`,
       });
       const listed = async () =>
-        (await store.readUnfilled()).map(({ scope, record, epoch }) => [
+        (await store.readUnfilled()).items.map(({ scope, record, epoch }) => [
           scope.author,
           record.path,
           Number(record.cursor),
@@ -862,7 +864,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       const bare = (path: string, cursor: number): Entry<Payload> => ({ kind: 'record', path, cursor: c(cursor) });
       await store.commit({ applyRuns: [runWith(0, 2, [bare('follow', 1), bare('tag', 2)])] });
 
-      expect((await store.readUnfilled()).map(({ record }) => record.path)).toEqual(['tag']);
+      expect((await store.readUnfilled()).items.map(({ record }) => record.path)).toEqual(['tag']);
     });
 
     it('lists the records of the scopes asked alone, and every one past a page of reads', async () => {
@@ -872,12 +874,36 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       const many = Array.from({ length: 2500 }, (_, i) => bare(`p${String(i).padStart(5, '0')}`, i + 1));
       await store.commit({ applyRuns: [runWith(0, 2500, many), runWith(0, 1, [bare('b', 1)], other)] });
 
-      expect((await store.readUnfilled([other])).map(({ record }) => record.path)).toEqual(['b']);
-      expect(await store.readUnfilled([{ ...META, author: 'nobody' }])).toEqual([]);
-      const mine = await store.readUnfilled([META]);
+      expect((await store.readUnfilled([other])).items.map(({ record }) => record.path)).toEqual(['b']);
+      expect((await store.readUnfilled([{ ...META, author: 'nobody' }])).items).toEqual([]);
+      const mine = (await store.readUnfilled([META])).items;
       expect(mine.map(({ record }) => record.path)).toEqual(many.map(({ path }) => path));
-      expect(await store.readUnfilled()).toHaveLength(2501);
+      expect((await store.readUnfilled()).items).toHaveLength(2501);
       expect((await store.readScope(META)).entries.size).toBe(2500);
+    });
+
+    it('reads them a page at a time, each on from where the last ended, as one read does', async () => {
+      const store = fresh();
+      const other: ScopeKey = { ...META, author: 'bob' };
+      const bare = (path: string, cursor: number): Entry<Payload> => ({ kind: 'record', path, cursor: c(cursor) });
+      const many = Array.from({ length: 1500 }, (_, i) => bare(`p${String(i).padStart(5, '0')}`, i + 1));
+      const few = [bare('a', 1), bare('b', 2), bare('c', 3)];
+      await store.commit({ applyRuns: [runWith(0, 1500, many), runWith(0, 3, few, other)] });
+
+      for (const scopes of [undefined, [other, META]]) {
+        const whole = (await store.readUnfilled(scopes)).items;
+        expect(whole).toHaveLength(1503);
+        const paged: typeof whole = [];
+        let after: UnfilledAfter | null = null;
+        do {
+          // 501 a page: the last page is full, and the one after it is none.
+          const page: UnfilledPage<Payload> = await store.readUnfilled(scopes, { after, limit: 501 });
+          expect(page.items.length).toBe(501);
+          paged.push(...page.items);
+          after = page.next;
+        } while (after !== null);
+        expect(paged).toEqual(whole);
+      }
     });
 
     it('keeps every scope of a full group whole from the stream start, whatever the batch, and others as given', async () => {

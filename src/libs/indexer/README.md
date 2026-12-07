@@ -146,7 +146,9 @@ a start first loads the saved index's `hot`, and the crawls wait for it until it
 deltas, then the packs, apply beside them. Then the queued requests and a scope sync run side by side, a request never
 waiting for another; leaf requests asked together run as one crawl. A fill runs when a tab starts to lead and as soon as any commit, a crawl's or the saved
 files', stores records without their files, beside the crawls, and fetches what the store lists: all of it at its start
-and end, in between the scopes commits left files in. A file that failed is tried again after the next crawl, one
+and end and as a queue runs low, in between the scopes commits left files in. It reads the list a page at a time and
+queues the newest 1024 files of each homeserver, counting the rest, so a stage of tens of thousands of files holds a few
+pages of them (`crawler.hydrate.test.ts`). A file that failed is tried again after the next crawl, one
 `absent` after a minute, doubling up to 30 min, and an `unusable` one never again; one that keeps failing while its
 homeserver answers the others counts as `absent`, and only a homeserver that answers nothing fails the rest of its files.
 The fill commits its files in batches, 64 or what came 100 ms after the first, one store transaction each, and lets the

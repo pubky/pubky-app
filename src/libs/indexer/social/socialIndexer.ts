@@ -1018,7 +1018,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const members = forSeed === null ? new Map<string, number>() : await store.readScopeMembers(forSeed);
     if (forSeed !== null && !members.has(forSeed)) members.set(forSeed, 0);
     const visits = await store.readVisits();
-    const unfilled = await store.readUnfilled();
+    const unfilled = (await store.readUnfilled()).items;
     const scopes = await store.listScopes();
     const resolved = await readHeld(store, members.keys());
     const exported = await store.exportScopes(scopes, { runs: false });
