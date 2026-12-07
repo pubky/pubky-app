@@ -61,7 +61,7 @@ const DEFAULT_SAVED_INDEX_LIMITS: Readonly<SavedIndexLimits> = Object.freeze({
   lockRefreshMs: 10 * 1000,
 });
 
-export interface SavedIndexParams<D> {
+interface SavedIndexParams<D> {
   files: IndexFiles;
   store: IndexStore<D>;
   domain: Domain<D>;
@@ -111,7 +111,7 @@ export interface LoadOutcome {
 }
 
 /** `unchanged`: nothing to write. `delta`: this writer's delta was written. `folded`: a fold took everything in. */
-export type FlushOutcome = 'unchanged' | 'delta' | 'folded';
+type FlushOutcome = 'unchanged' | 'delta' | 'folded';
 
 export interface SavedIndex {
   /** Reads `hot` and applies it as soon as it lands, what a first feed needs; starts reading the deltas beside it. */

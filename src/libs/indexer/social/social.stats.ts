@@ -155,7 +155,7 @@ export function summaryOf({ persons, homeservers, ...rest }: SocialStats): Socia
   };
 }
 
-export interface SocialStatsInput {
+interface SocialStatsInput {
   seed: string | null;
   domain: SocialDomain;
   view: SocialView;

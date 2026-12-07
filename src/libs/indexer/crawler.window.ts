@@ -158,7 +158,7 @@ interface Below {
   events: readonly AuthoredStreamEvent[];
 }
 
-export interface WindowDeps<D> {
+interface WindowDeps<D> {
   store: IndexStore<D>;
   domain: Domain<D>;
   now: () => number;
@@ -181,7 +181,7 @@ export interface WindowDeps<D> {
 }
 
 /** The windowed groups' reads: newest first off the homeserver's clock, or a slice at a time. */
-export interface WindowReads {
+interface WindowReads {
   /**
    * `onRead` hears, per window group, the users whose read of it is over, as each one's is; `onDepth` how far back the
    * read of those still reading reached (`NewestFirstPlan`); its files wait for `filesAfter`.

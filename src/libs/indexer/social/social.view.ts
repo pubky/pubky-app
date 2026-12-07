@@ -36,7 +36,7 @@ export interface SocialFile {
 }
 
 /** A tag with the estimated time it was written, `null` when unknown. */
-export interface SocialTag extends TagData {
+interface SocialTag extends TagData {
   atMs: number | null;
 }
 
@@ -59,7 +59,7 @@ export interface TagGroup {
   taggers: readonly string[];
 }
 
-export interface PostCounts {
+interface PostCounts {
   replies: number;
   reposts: number;
   /** Every label of every tagger. */
@@ -67,7 +67,7 @@ export interface PostCounts {
   uniqueTags: number;
 }
 
-export interface UserCounts {
+interface UserCounts {
   /** Replies included. */
   posts: number;
   replies: number;
@@ -78,7 +78,7 @@ export interface UserCounts {
   tagged: number;
 }
 
-export interface TimelineOptions {
+interface TimelineOptions {
   /** Every kind when absent. */
   kinds?: readonly KnownPostKind[];
   /** False by default. */
@@ -169,7 +169,7 @@ interface Table {
 }
 
 /** Each homeserver's stored clock, by homeserver. */
-export type Clocks = ReadonlyMap<string, readonly TimeSample[]>;
+type Clocks = ReadonlyMap<string, readonly TimeSample[]>;
 
 const NO_CLOCKS: Clocks = new Map();
 

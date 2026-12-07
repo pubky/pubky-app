@@ -35,9 +35,9 @@ const WHOLE_HOT: Extract<IndexFilePart, { kind: 'hot' }> = { kind: 'hot', shards
 const LOCK_SECONDS = 30;
 
 /** A shared file this device cannot read, which a fold must not overwrite. */
-export class FoldRefused extends IndexerError {}
+class FoldRefused extends IndexerError {}
 
-export interface MemberScopes {
+interface MemberScopes {
   members: Map<string, number>;
   homeserverOf: Map<string, UserHomeserver | null>;
   scopes: ScopeKey[];
@@ -65,7 +65,7 @@ function knownAll<D>(read: ScopesExport<D>, scopes: readonly ScopeKey[]): KnownS
 export type ReadResult<D> = { model: IndexFileModel<D>; bytes: number } | 'missing' | 'bad' | 'unsupported';
 
 /** What saving needs of the saved index around it. */
-export interface WriterContext<D> {
+interface WriterContext<D> {
   files: IndexFiles;
   store: IndexStore<D>;
   domain: Domain<D>;

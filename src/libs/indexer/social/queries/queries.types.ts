@@ -92,7 +92,7 @@ export interface TagDetailsJson {
   tag_uri: string | null;
 }
 
-export interface PostRelationshipsJson {
+interface PostRelationshipsJson {
   replied: string | null;
   reposted: string | null;
   mentioned: string[];
@@ -116,7 +116,7 @@ export interface TaggersJson {
   tag_uri: string | null;
 }
 
-export interface UserLinkJson {
+interface UserLinkJson {
   title: string;
   url: string;
 }
@@ -175,7 +175,7 @@ export interface UserTagSearchJson {
   score: number;
 }
 
-export type NotificationBodyJson =
+type NotificationBodyJson =
   | { type: 'follow'; followed_by: string }
   | { type: 'new_friend'; followed_by: string }
   | { type: 'reply'; replied_by: string; parent_post_uri: string; reply_uri: string; post_kind: string }

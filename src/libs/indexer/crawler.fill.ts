@@ -31,7 +31,7 @@ const QUEUE_FILES = 1024;
 const ABSENT_FIRST_MS = 60 * 1000;
 const ABSENT_MAX_MS = 30 * 60 * 1000;
 
-export interface FillDeps<D> {
+interface FillDeps<D> {
   store: IndexStore<D>;
   domain: Domain<D>;
   now: () => number;

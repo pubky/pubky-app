@@ -37,7 +37,7 @@ const REQUEST_TIMEOUT_MS = 30 * 1000;
 /** The homeserver routes the crawler calls: the event stream, public files and the user's own index files. */
 export type Route = 'stream' | 'file' | 'index';
 
-export interface RequestDeps<D> {
+interface RequestDeps<D> {
   transport: IndexerTransport;
   store: IndexStore<D>;
   domain: Domain<D>;

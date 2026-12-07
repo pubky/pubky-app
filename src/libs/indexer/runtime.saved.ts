@@ -66,7 +66,7 @@ export interface FilesFound {
 
 const NOTHING_FOUND: FilesFound = Object.freeze({ changed: false, dropped: false, again: false, writtenAt: null });
 
-export interface SavedIndexDriverParams<D> {
+interface SavedIndexDriverParams<D> {
   store: IndexStore<D>;
   domain: Domain<D>;
   crawler: Crawler;

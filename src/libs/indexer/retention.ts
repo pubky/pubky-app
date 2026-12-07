@@ -10,9 +10,9 @@ import type { ScopeKey } from './store.types';
 
 const HOUR_MS = 60 * 60 * 1000;
 /** Over the limit, a sweep removes down to this share of it, so the next new posts do not put it over at once. */
-export const RETENTION_TARGET = 0.9;
+const RETENTION_TARGET = 0.9;
 /** Under this share of the limit, a window the limit shortened grows back towards what the room left allows. */
-export const RETENTION_RELAX = 0.8;
+const RETENTION_RELAX = 0.8;
 
 /** Entries are never mutated once stored, so an entry's size is measured once. */
 const sizes = new WeakMap<Entry<unknown>, number>();
@@ -55,7 +55,7 @@ export interface RetentionInput {
   timeOf: (homeserver: string, cursor: Cursor) => number | null;
 }
 
-export interface Retention {
+interface Retention {
   /** Each scope cut, at the highest cursor it forgets. */
   evictions: Array<{ scope: ScopeKey; cutoff: Cursor }>;
   /** Where the window starts for the limit from now on, `null` when the limit does not shorten it. */

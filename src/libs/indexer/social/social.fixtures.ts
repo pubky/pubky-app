@@ -160,7 +160,7 @@ export function socialNetwork() {
   return { posts, writes, deletes };
 }
 
-export type SocialNetwork = ReturnType<typeof socialNetwork>;
+type SocialNetwork = ReturnType<typeof socialNetwork>;
 
 /** Both groups loaded from the author's first event. */
 export const fullHistory = (): AuthorRecords['history'] => ({

@@ -3,7 +3,7 @@ import { isoOf } from './queries.types';
 
 // Where loaded histories start, for answers sorted by time that merge several authors' items.
 
-export interface LoadedStart {
+interface LoadedStart {
   author: string;
   /** The estimated time the author's loaded activity starts, `null` when unknown. */
   sinceMs: number | null;

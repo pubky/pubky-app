@@ -13,7 +13,7 @@ export interface BenchPayload {
   tags: string[];
 }
 
-export interface StoreBenchSizes {
+interface StoreBenchSizes {
   users: number;
   recordsPerUser: number;
   /** Users whose runs go in one `applyRuns`, as a crawl step commits them; 25 by default. */
@@ -21,7 +21,7 @@ export interface StoreBenchSizes {
 }
 
 /** Wall times in ms. */
-export interface StoreBenchTimings {
+interface StoreBenchTimings {
   records: number;
   scopes: number;
   /** Every run applied to the empty store, a commit per batch of users. */

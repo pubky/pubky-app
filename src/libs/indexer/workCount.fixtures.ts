@@ -9,7 +9,7 @@ const COUNTED: ReadonlyArray<readonly [object, readonly string[]]> = [
 ];
 
 /** Counts every `Map` and `Set` operation until `restore`, but those run inside `uncounted`. */
-export function countOps() {
+function countOps() {
   const work = { ops: 0 };
   let paused = 0;
   const undo: Array<() => void> = [];
@@ -57,7 +57,7 @@ export function opsOf<T>(call: () => T): { value: T; ops: number } {
  * production-sized first read (`socialIndexer.mainThread.test.ts`) ran about 15 ms on a laptop and counts about 30,000.
  * The clock charges it, so the index ends a slice after so much work on any machine.
  */
-export const MS_PER_OP = 0.0005;
+const MS_PER_OP = 0.0005;
 
 /** A long task, 50 ms, in operations. */
 export const LONG_TASK_OPS = 50 / MS_PER_OP;

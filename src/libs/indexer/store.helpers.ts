@@ -88,7 +88,7 @@ export function withData<D>(stored: Entry<D> | undefined, cursor: Cursor, data: 
   return stored?.kind === 'record' && stored.cursor === cursor ? { ...stored, data } : null;
 }
 
-export interface AppliedRun<D> {
+interface AppliedRun<D> {
   /** The run's entries that beat the stored entry of their path, the only rows to write. */
   changed: Entry<D>[];
   coverage: Coverage;

@@ -59,7 +59,7 @@ export async function yieldToBrowser(): Promise<void> {
 }
 
 /** Whether the slice is spent: `SLICE_MS` of the thread used by the task under way, or input waiting where it shows. */
-export function sliceSpent(): boolean {
+function sliceSpent(): boolean {
   const now = performance.now();
   const spent = now - sliceStartedAt(now);
   if (spent >= SLICE_MS) return true;
@@ -224,7 +224,7 @@ export interface RequestGate {
 }
 
 /** How the gate tells time and waits, injected so tests control both. */
-export interface GateClock {
+interface GateClock {
   now: () => number;
   sleep: (ms: number) => Promise<void>;
 }

@@ -182,7 +182,7 @@ export interface SavedState {
   packs: Record<string, number>;
 }
 
-export const EMPTY_STATE: SavedState = Object.freeze({
+const EMPTY_STATE: SavedState = Object.freeze({
   gen: 0,
   baseGen: 0,
   since: null,

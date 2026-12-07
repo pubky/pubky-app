@@ -93,7 +93,7 @@ export interface Waiting {
   scope: boolean;
 }
 
-export interface Plan {
+interface Plan {
   state: RunState;
   starts: Work[];
 }
@@ -171,7 +171,7 @@ export const committed = (state: RunState): RunState => ({ ...state, fillDue: tr
  * What a load, or a delta or pack load, found: files changed the store, dropped scopes of a homeserver they found
  * restored, or left some for a later load.
  */
-export interface LoadFound {
+interface LoadFound {
   changed: boolean;
   dropped: boolean;
   again: boolean;

@@ -43,7 +43,7 @@ export function forEachEdge(post: SocialPost, edge: (kind: EdgeKind, key: string
 }
 
 /** A tag the author wrote, with the cursor that dates it and its path. */
-export interface AuthoredTag {
+interface AuthoredTag {
   data: TagData;
   cursor: Cursor;
   path: string;

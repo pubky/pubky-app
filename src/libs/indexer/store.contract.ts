@@ -54,7 +54,7 @@ const sortedVisits = (visits: Visit[]) =>
 /** Scopes in a fixed order: the interface does not promise one. */
 export const sortedScopes = (scopes: ScopeKey[]) => [...scopes].sort((a, b) => comparePaths(scopeId(a), scopeId(b)));
 
-export interface ContractOptions {
+interface ContractOptions {
   /** Random histories the equivalence property checks. */
   seeds: number;
 }

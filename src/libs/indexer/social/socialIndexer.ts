@@ -60,7 +60,7 @@ export interface SocialIndexerParams {
 }
 
 /** What changed, for narrow invalidation: follows, posts and tags, or profiles. */
-export type SocialChangeKind = 'graph' | 'activity' | 'profile';
+type SocialChangeKind = 'graph' | 'activity' | 'profile';
 
 const KIND_ORDER: readonly SocialChangeKind[] = ['graph', 'activity', 'profile'];
 

@@ -61,7 +61,7 @@ interface Plans {
   epochs: Map<string, Epoch>;
 }
 
-export interface ApplierParams<D> {
+interface ApplierParams<D> {
   store: IndexStore<D>;
   domain: Domain<D>;
   seed: string;

@@ -25,7 +25,7 @@ const POST_STREAM_SOURCES = [
   'wot',
   'wot_domain',
 ] as const;
-export type PostStreamSource = (typeof POST_STREAM_SOURCES)[number];
+type PostStreamSource = (typeof POST_STREAM_SOURCES)[number];
 
 /** The feature each source serves, which its scoped answers and its refusals name. */
 const SOURCE_CAPABILITY: Record<PostStreamSource, CapabilityId> = {

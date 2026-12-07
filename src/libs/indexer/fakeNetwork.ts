@@ -45,7 +45,7 @@ interface FakeHomeserver {
 }
 
 /** One `readEvents` call as the fake saw it. */
-export interface ReadLogEntry {
+interface ReadLogEntry {
   homeserver: string;
   users: string[];
   reverse: boolean;
@@ -70,7 +70,7 @@ class FakeLock implements IndexFileLock {
 }
 
 /** One request to the index folder as the fake saw it. */
-export interface IndexFileRequest {
+interface IndexFileRequest {
   op: 'list' | 'read' | 'write' | 'delete' | 'lock' | 'refresh' | 'unlock';
   path: string;
   /** Bytes sent or received. */

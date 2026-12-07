@@ -35,7 +35,7 @@ const RECORD = 0;
 const TOMBSTONE = 1;
 const WRITER = /^[A-Za-z0-9_-]{1,64}$/;
 
-export type IndexFileErrorCode = 'unavailable' | 'malformed' | 'unknown-version';
+type IndexFileErrorCode = 'unavailable' | 'malformed' | 'unknown-version';
 
 export class IndexFileError extends IndexerError {
   readonly code: IndexFileErrorCode;

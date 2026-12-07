@@ -41,7 +41,7 @@ export interface HighWater {
 }
 
 /** Consecutive failures and when the homeserver may be tried again (ms). */
-export interface FailureState {
+interface FailureState {
   failures: number;
   retryAt: number;
 }
@@ -85,7 +85,7 @@ export interface ReadAt {
 }
 
 /** The data of the record a scope stores for `path` at `cursor`. */
-export interface RecordData<D> {
+interface RecordData<D> {
   scope: ScopeKey;
   path: string;
   cursor: Cursor;
@@ -100,7 +100,7 @@ export interface UnfilledRecord<D> {
 }
 
 /** Where a read of `readUnfilled` starts, after the last record of the page before, and how many it reads at most. */
-export interface UnfilledFrom {
+interface UnfilledFrom {
   after?: UnfilledAfter | null;
   limit?: number;
 }

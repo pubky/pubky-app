@@ -91,7 +91,7 @@ function mergeChanges(a: StoreChange, b: StoreChange): StoreChange {
 
 /** The kinds of visit the runtime makes, each with its own limit (`RuntimeOptions.visitLimits`). */
 export const USER_VISIT = 'user';
-export const LEAF_VISIT = 'leaf';
+const LEAF_VISIT = 'leaf';
 
 const userKey = (user: string) => JSON.stringify(['user', user]);
 const leafKey = (author: string, group: string) => JSON.stringify(['leaf', author, group]);

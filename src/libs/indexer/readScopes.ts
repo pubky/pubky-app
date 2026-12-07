@@ -44,7 +44,7 @@ const inTrusted = <D>(entry: Entry<D> | undefined, tail: Cursor | null) =>
   entry !== undefined && tail !== null && entry.cursor > tail;
 
 /** A scope read again from writes: the scope after them, and every path whose entry, or whether it is trusted, changed. */
-export interface FollowedScope<D> {
+interface FollowedScope<D> {
   merged: MergedRuns<D>;
   changed: ReadonlySet<string>;
 }
