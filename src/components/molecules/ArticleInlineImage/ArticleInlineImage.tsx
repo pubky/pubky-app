@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { ImageOff } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { cn } from '@/libs/utils/utils';
 import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
 import type { ArticleInlineImageProps } from './ArticleInlineImage.types';
@@ -23,6 +24,7 @@ const LOADING_CLASS = 'my-4 block aspect-video w-full max-w-full animate-pulse r
  * are phrasing-safe (`img` / `span`) — no block elements.
  */
 export const ArticleInlineImage = ({ src, alt, ...source }: ArticleInlineImageProps) => {
+  const ui = useTranslations('ArticleInlineImage');
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const localAttachments = useLocalFilesStore((state) => ('postId' in source ? state.posts[source.postId] : undefined));
@@ -63,7 +65,7 @@ export const ArticleInlineImage = ({ src, alt, ...source }: ArticleInlineImagePr
     return (
       <span
         role="img"
-        aria-label={alt || 'Image unavailable'}
+        aria-label={alt || ui('imageUnavailable')}
         data-testid="article-inline-image-fallback"
         className={cn(
           'my-4 inline-flex max-w-full items-center gap-2 rounded-md border border-dashed border-input',
@@ -71,7 +73,7 @@ export const ArticleInlineImage = ({ src, alt, ...source }: ArticleInlineImagePr
         )}
       >
         <ImageOff aria-hidden="true" className="size-4 shrink-0" />
-        <span className="min-w-0 truncate">{alt || 'Image unavailable'}</span>
+        <span className="min-w-0 truncate">{alt || ui('imageUnavailable')}</span>
       </span>
     );
   }

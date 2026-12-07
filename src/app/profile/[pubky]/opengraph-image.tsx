@@ -7,7 +7,7 @@ import { normalizeProfileId } from '@/libs/og/routeIds';
 // Metadata exports read by Next for the injected <meta> tags.
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
-export const alt = 'Pubky profile preview';
+export const alt = 'Pubky';
 
 // Segment config must be a statically-analyzable literal — Next won't resolve an
 // imported constant here — kept in sync with OG_REVALIDATE.

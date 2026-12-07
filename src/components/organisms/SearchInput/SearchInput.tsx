@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES, getContentSearchUrl, getUserProfileUrl } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { CLICKABLE_TAGS_DEFAULT_MAX_LENGTH } from '@/config/tags';
@@ -22,6 +23,8 @@ import { useSearchStore } from '@/stores/search/search.store';
 import { SearchInputProps } from './SearchInput.types';
 
 export function SearchInput({ autoFocus = false }: SearchInputProps) {
+  const ui = useTranslations('SearchInput');
+  const validationText = useTranslations('SearchValidation');
   const router = useRouter();
   const navigate = useShopNavigation();
   const pathname = usePathname();
@@ -35,7 +38,7 @@ export function SearchInput({ autoFocus = false }: SearchInputProps) {
   const submitContentSearch = (value: string): void => {
     const validation = validateContentSearchQuery(value);
     if (!validation.isValid) {
-      toast({ variant: 'error', description: validation.message });
+      toast({ variant: 'error', description: validationText(validation.reason, { limit: validation.limit }) });
       return;
     }
 
@@ -152,7 +155,7 @@ export function SearchInput({ autoFocus = false }: SearchInputProps) {
       {hasSuggestions && (
         <SearchSuggestions
           id={suggestionsId}
-          aria-label="Search suggestions"
+          aria-label={ui('searchSuggestions')}
           hotTags={hotTags}
           hasInput={hasInput}
           isLoading={isAutocompleteLoading}

@@ -11,6 +11,7 @@ export interface PostInputActionBarProps {
   onPostClick?: () => void;
   isPostDisabled?: boolean;
   isSubmitting?: boolean;
+  submitMode?: PostInputActionSubmitMode | 'share';
   postButtonLabel?: string;
   postButtonAriaLabel?: string;
   postButtonIcon?: React.ComponentType<{ className?: string; strokeWidth?: number }>;

@@ -6,15 +6,15 @@ export const POST_INPUT_VARIANT = {
 } as const;
 
 export const POST_INPUT_BUTTON_LABEL = {
-  [POST_INPUT_VARIANT.REPLY]: 'Reply',
-  [POST_INPUT_VARIANT.POST]: 'Post',
-  [POST_INPUT_VARIANT.REPOST]: 'Repost',
-  [POST_INPUT_VARIANT.EDIT]: 'Edit',
+  [POST_INPUT_VARIANT.REPLY]: 'submitReply',
+  [POST_INPUT_VARIANT.POST]: 'submitPost',
+  [POST_INPUT_VARIANT.REPOST]: 'submitRepost',
+  [POST_INPUT_VARIANT.EDIT]: 'submitEdit',
 } as const;
 
 export const POST_INPUT_PLACEHOLDER = {
-  [POST_INPUT_VARIANT.REPLY]: 'Write a reply...',
-  [POST_INPUT_VARIANT.POST]: "What's on your mind?",
-  [POST_INPUT_VARIANT.REPOST]: 'Optional comment',
-  [POST_INPUT_VARIANT.EDIT]: 'Edit post',
+  [POST_INPUT_VARIANT.REPLY]: 'replyPlaceholder',
+  [POST_INPUT_VARIANT.POST]: 'postPlaceholder',
+  [POST_INPUT_VARIANT.REPOST]: 'repostPlaceholder',
+  [POST_INPUT_VARIANT.EDIT]: 'editPlaceholder',
 } as const;

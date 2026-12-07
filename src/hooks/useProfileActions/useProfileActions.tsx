@@ -2,11 +2,13 @@
 
 import { useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { SETTINGS_ROUTES } from '@/app/routes';
 import { ProfileController } from '@/controllers/profile/profile';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useSignOut } from '@/hooks/useSignOut/useSignOut';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { ClientErrorCode } from '@/libs/error/error.codes';
 import { isAppError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
@@ -37,10 +39,13 @@ export interface UseProfileActionsProps {
  * @returns Action handlers
  */
 export function useProfileActions({ publicKey, link }: UseProfileActionsProps): ProfileActions {
+  const errorText = useAsyncTranslations('ActionErrors');
+  const ui = useTranslations('useProfileActions');
+  const clipboardText = useTranslations('useCopyToClipboard');
   const router = useRouter();
   const { copyToClipboard } = useCopyToClipboard({ kind: 'pubky' });
   const { copyToClipboard: copyProfileLinkToClipboard } = useCopyToClipboard({
-    successTitle: 'Profile link copied to clipboard',
+    successTitle: clipboardText('profileCopied'),
   });
   const { waitForAuth } = useRequireAuth();
   const { handleSignOut: onSignOut, isLoading: isLoggingOut } = useSignOut();
@@ -62,7 +67,7 @@ export function useProfileActions({ publicKey, link }: UseProfileActionsProps): 
     const currentUserPubky = useAuthStore.getState().currentUserPubky;
     if (!currentUserPubky) {
       Logger.error('No authenticated user found');
-      toast({ variant: 'error', description: 'Could not load profile. Try again.' });
+      toast({ variant: 'error', description: ui('couldNotLoadProfileTryAgain') });
       return;
     }
 
@@ -75,7 +80,7 @@ export function useProfileActions({ publicKey, link }: UseProfileActionsProps): 
       const isDeletedProfile = isAppError(error) && error.code === ClientErrorCode.GONE;
       toast({
         variant: 'error',
-        description: isDeletedProfile ? error.message : 'Could not update status. Try again.',
+        description: isDeletedProfile ? errorText('deletedProfile') : ui('couldNotUpdateStatusTryAgain'),
       });
     }
   };

@@ -17,8 +17,8 @@ describe('PrivacyPolicyPage', () => {
     expect(screen.getByText(/Please mark your inquiries “COPPA Information Request.”/)).toBeInTheDocument();
   });
 
-  it('describes the page and makes it its own canonical URL', () => {
-    const metadata = generateMetadata();
+  it('describes the page and makes it its own canonical URL', async () => {
+    const metadata = await generateMetadata();
 
     expect(metadata.title).toBe('Privacy Policy - Pubky App');
     expect(metadata.description).toMatch(/^How Synonym collects, uses, shares and protects/);

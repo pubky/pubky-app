@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { UserRoundPlus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -10,6 +11,7 @@ import { Typography } from '@/atoms/Typography/Typography';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 
 export function FriendsEmpty() {
+  const ui = useTranslations('FriendsEmpty');
   const router = useRouter();
   const { requireAuth } = useRequireAuth();
 
@@ -26,7 +28,7 @@ export function FriendsEmpty() {
       {/* Background image */}
       <Image
         src="/images/connections-empty-state.webp"
-        alt={'Friends - Empty state'}
+        alt={ui('friendsEmptyState')}
         fill
         className="pointer-events-none object-contain object-center light:invert"
         aria-hidden="true"
@@ -40,11 +42,11 @@ export function FriendsEmpty() {
       {/* Title and subtitle */}
       <Container className="items-center gap-6">
         <Typography as="h3" size="lg">
-          {'No friends yet'}
+          {ui('noFriendsYet')}
         </Typography>
 
         <Typography className="text-center text-base leading-6 font-medium text-secondary-foreground">
-          {"Follow someone, and if they follow you back, you'll become friends!\nStart following Pubky users, you never know who might follow you back!"
+          {ui('description')
             .split('\n')
             .map((line, i) => (
               <span key={i}>
@@ -67,7 +69,7 @@ export function FriendsEmpty() {
         >
           <UserRoundPlus className="size-4" />
           <Typography as="span" overrideDefaults={true}>
-            {'Who to Follow'}
+            {ui('whoToFollow')}
           </Typography>
         </Button>
         <Button
@@ -80,7 +82,7 @@ export function FriendsEmpty() {
         >
           <UserRoundPlus className="size-4" />
           <Typography as="span" overrideDefaults={true}>
-            {'Popular Users'}
+            {ui('popularUsers')}
           </Typography>
         </Button>
       </Container>

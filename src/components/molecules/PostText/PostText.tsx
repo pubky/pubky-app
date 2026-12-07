@@ -2,6 +2,7 @@
 
 import { memo, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import Markdown, { defaultUrlTransform, type UrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { POST_ROUTES } from '@/app/routes';
@@ -69,6 +70,7 @@ export const PostText = memo(function PostText({
   onLinkClick,
   className,
 }: PostTextProps) {
+  const ui = useTranslations('PostText');
   const pathname = usePathname();
   const onPostPage = pathname.startsWith(POST_ROUTES.POST);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -219,6 +221,7 @@ export const PostText = memo(function PostText({
             return (
               <Button
                 {...rest}
+                aria-label={ui('expand')}
                 overrideDefaults
                 className={cn(className, INLINE_LINK_CLASSNAME)}
                 onClick={(event) => {
@@ -226,7 +229,7 @@ export const PostText = memo(function PostText({
                   setIsExpanded(true);
                 }}
               >
-                {children}
+                {ui('more')}
               </Button>
             );
           },

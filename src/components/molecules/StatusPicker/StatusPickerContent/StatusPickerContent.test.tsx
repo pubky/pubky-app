@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { STATUS_EMOJIS, STATUS_LABELS } from '@/libs/status/status.constants';
+import { STATUS_EMOJIS } from '@/libs/status/status.constants';
+import english from '../../../../../messages/en-US.json';
 import { StatusPickerContent } from './StatusPickerContent';
 
 // Mock EmojiPickerDialog
@@ -41,14 +42,14 @@ describe('StatusPickerContent', () => {
     it('renders all predefined status options', () => {
       render(<StatusPickerContent onStatusSelect={mockOnStatusSelect} />);
 
-      expect(screen.getByText(STATUS_LABELS.available)).toBeInTheDocument();
-      expect(screen.getByText(STATUS_LABELS.away)).toBeInTheDocument();
-      expect(screen.getByText(STATUS_LABELS.vacationing)).toBeInTheDocument();
-      expect(screen.getByText(STATUS_LABELS.working)).toBeInTheDocument();
-      expect(screen.getByText(STATUS_LABELS.traveling)).toBeInTheDocument();
-      expect(screen.getByText(STATUS_LABELS.celebrating)).toBeInTheDocument();
-      expect(screen.getByText(STATUS_LABELS.sick)).toBeInTheDocument();
-      expect(screen.getByText(STATUS_LABELS.noStatus)).toBeInTheDocument();
+      expect(screen.getByText(english.ProfileStatus.available)).toBeInTheDocument();
+      expect(screen.getByText(english.ProfileStatus.away)).toBeInTheDocument();
+      expect(screen.getByText(english.ProfileStatus.vacationing)).toBeInTheDocument();
+      expect(screen.getByText(english.ProfileStatus.working)).toBeInTheDocument();
+      expect(screen.getByText(english.ProfileStatus.traveling)).toBeInTheDocument();
+      expect(screen.getByText(english.ProfileStatus.celebrating)).toBeInTheDocument();
+      expect(screen.getByText(english.ProfileStatus.sick)).toBeInTheDocument();
+      expect(screen.getByText(english.ProfileStatus.noStatus)).toBeInTheDocument();
     });
 
     it('renders emojis for predefined statuses', () => {
@@ -63,7 +64,7 @@ describe('StatusPickerContent', () => {
     it('renders an empty bordered circle for no status', () => {
       render(<StatusPickerContent onStatusSelect={mockOnStatusSelect} />);
 
-      const noStatusButton = screen.getByText(STATUS_LABELS.noStatus).closest('button');
+      const noStatusButton = screen.getByText(english.ProfileStatus.noStatus).closest('button');
       const noStatusIcon = noStatusButton?.querySelector('[aria-hidden="true"]');
 
       expect(noStatusIcon).toHaveClass('size-4', 'rounded-full', 'border', 'border-border');
@@ -80,7 +81,7 @@ describe('StatusPickerContent', () => {
     it('shows checkmark for selected predefined status', () => {
       render(<StatusPickerContent onStatusSelect={mockOnStatusSelect} currentStatus="available" />);
 
-      const availableButton = screen.getByText(STATUS_LABELS.available).closest('button');
+      const availableButton = screen.getByText(english.ProfileStatus.available).closest('button');
       expect(availableButton).toBeInTheDocument();
       // Check icon should be present (lucide-react Check icon)
       const checkIcon = availableButton?.querySelector('svg');
@@ -90,7 +91,7 @@ describe('StatusPickerContent', () => {
     it('does not show checkmark for non-selected statuses', () => {
       render(<StatusPickerContent onStatusSelect={mockOnStatusSelect} currentStatus="available" />);
 
-      const awayButton = screen.getByText(STATUS_LABELS.away).closest('button');
+      const awayButton = screen.getByText(english.ProfileStatus.away).closest('button');
       const checkIcon = awayButton?.querySelector('svg');
       // Should not have check icon
       expect(checkIcon).not.toBeInTheDocument();
@@ -101,7 +102,7 @@ describe('StatusPickerContent', () => {
     it('calls onStatusSelect when a predefined status is clicked', () => {
       render(<StatusPickerContent onStatusSelect={mockOnStatusSelect} />);
 
-      const availableButton = screen.getByText(STATUS_LABELS.available).closest('button');
+      const availableButton = screen.getByText(english.ProfileStatus.available).closest('button');
       fireEvent.click(availableButton!);
 
       expect(mockOnStatusSelect).toHaveBeenCalledTimes(1);
@@ -114,7 +115,7 @@ describe('StatusPickerContent', () => {
       const input = screen.getByPlaceholderText('Add status');
       fireEvent.change(input, { target: { value: 'Custom text' } });
 
-      const availableButton = screen.getByText(STATUS_LABELS.available).closest('button');
+      const availableButton = screen.getByText(english.ProfileStatus.available).closest('button');
       fireEvent.click(availableButton!);
 
       expect(input).toHaveValue('');
@@ -403,7 +404,7 @@ describe('StatusPickerContent', () => {
     it('initializes with predefined status when currentStatus is provided', () => {
       render(<StatusPickerContent onStatusSelect={mockOnStatusSelect} currentStatus="available" />);
 
-      const availableButton = screen.getByText(STATUS_LABELS.available).closest('button');
+      const availableButton = screen.getByText(english.ProfileStatus.available).closest('button');
       const checkIcon = availableButton?.querySelector('svg');
       expect(checkIcon).toBeInTheDocument();
     });
@@ -421,13 +422,13 @@ describe('StatusPickerContent', () => {
         <StatusPickerContent onStatusSelect={mockOnStatusSelect} currentStatus="available" />,
       );
 
-      let availableButton = screen.getByText(STATUS_LABELS.available).closest('button');
+      let availableButton = screen.getByText(english.ProfileStatus.available).closest('button');
       let checkIcon = availableButton?.querySelector('svg');
       expect(checkIcon).toBeInTheDocument();
 
       rerender(<StatusPickerContent onStatusSelect={mockOnStatusSelect} currentStatus="away" />);
 
-      const awayButton = screen.getByText(STATUS_LABELS.away).closest('button');
+      const awayButton = screen.getByText(english.ProfileStatus.away).closest('button');
       checkIcon = awayButton?.querySelector('svg');
       expect(checkIcon).toBeInTheDocument();
     });

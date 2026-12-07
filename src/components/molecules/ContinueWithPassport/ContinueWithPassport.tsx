@@ -1,6 +1,7 @@
 'use client';
 
 import { Loader2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Typography } from '@/atoms/Typography/Typography';
 import { isPassportAppleEnabled } from '@/config/network';
@@ -27,8 +28,13 @@ export function ContinueWithPassport({
   disabled = false,
   className,
 }: ContinueWithPassportProps) {
+  const ui = useTranslations('ContinueWithPassport');
   const showProviderIcons = isPassportAppleEnabled() && !isPending;
-  const label = isPending ? 'Waiting for Passport...' : showProviderIcons ? 'Continue with' : 'Continue with Google';
+  const label = isPending
+    ? ui('waitingForPassport')
+    : showProviderIcons
+      ? ui('continueWith')
+      : ui('continueWithGoogle');
 
   return (
     <div className={cn('relative flex', className)}>
@@ -40,7 +46,7 @@ export function ContinueWithPassport({
         onClick={onContinue}
         disabled={isPending || disabled}
         aria-busy={isPending}
-        aria-label={showProviderIcons ? 'Continue with Google or Apple' : undefined}
+        aria-label={showProviderIcons ? ui('continueWithGoogleOrApple') : undefined}
         data-testid="continue-with-google"
       >
         {!showProviderIcons &&

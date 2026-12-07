@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
 import { BookmarkController } from '@/controllers/bookmark/bookmark';
 import { PostController } from '@/controllers/post/post';
@@ -63,6 +64,7 @@ async function isPostStillInCollection(collectionId: string, postId: string): Pr
 }
 
 export function useRemoveDeletedPost(postId: string): UseRemoveDeletedPostResult {
+  const ui = useTranslations('useRemoveDeletedPost');
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const feed = useTimelineFeedContext();
   const { waitForAuth } = useRequireAuth();
@@ -90,14 +92,14 @@ export function useRemoveDeletedPost(postId: string): UseRemoveDeletedPostResult
           optimisticRemoval.rollback();
           return false;
         }
-        toast({ title: 'Post removed from bookmarks' });
+        toast({ title: ui('postRemovedFromBookmarks') });
       } else {
         await PostController.commitUpdateCollectionItem({
           collectionId: target.collectionId,
           postId,
           shouldAdd: false,
         });
-        toast({ title: 'Post removed from collection.' });
+        toast({ title: ui('postRemovedFromCollection') });
       }
 
       optimisticRemoval.commit();
@@ -127,10 +129,10 @@ export function useRemoveDeletedPost(postId: string): UseRemoveDeletedPostResult
           variant: 'error',
           description:
             target.type === 'bookmarks'
-              ? 'Could not remove bookmark'
+              ? ui('couldNotRemoveBookmark')
               : isAppError(error)
                 ? error.message
-                : 'Failed to update collection.',
+                : ui('failedToUpdateCollection'),
         });
       } else {
         // The local write committed and only the homeserver sync failed, so
@@ -141,8 +143,8 @@ export function useRemoveDeletedPost(postId: string): UseRemoveDeletedPostResult
           variant: 'warning',
           description:
             target.type === 'bookmarks'
-              ? 'Removed from bookmarks on this device, but syncing failed.'
-              : 'Removed from the collection on this device, but syncing failed.',
+              ? ui('removedFromBookmarksOnThisDeviceButSyncing')
+              : ui('removedFromTheCollectionOnThisDeviceBut'),
         });
       }
       return false;
