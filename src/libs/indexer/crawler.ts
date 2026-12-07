@@ -246,21 +246,20 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
 
   /** Writes who is current, one write at a time, each with every user known by then: a lost write costs reads only. */
   function writeCurrent() {
-    if (writingCurrent !== null) {
-      currentDirty = true;
-      return;
-    }
+    if (current === null) return;
+    currentDirty = true;
+    if (writingCurrent !== null) return;
     writingCurrent = (async () => {
-      do {
+      while (currentDirty) {
         currentDirty = false;
         const known = current;
-        if (known === null) return;
+        if (known === null) break;
         const record: CurrentRecord = { after: known.after, full: [...known.full], window: [...known.window] };
         await store.writeMeta?.(currentKey(known.seed), JSON.stringify(record)).catch(() => undefined);
-      } while (currentDirty);
-    })().finally(() => {
+      }
+      // In the task of the last look at `currentDirty`, so a write asked after it starts a loop of its own.
       writingCurrent = null;
-    });
+    })();
   }
 
   /**
