@@ -1,4 +1,4 @@
-import { chunks, mapLimit } from './concurrency';
+import { chunks, mapLimit, yieldIfSpent } from './concurrency';
 import {
   coveragesOf,
   fromHead,
@@ -15,7 +15,7 @@ import type { CrawlerOptions, StoreChange } from './crawler.types';
 import { CURSOR_ZERO } from './cursor';
 import type { Domain, PathGroup } from './domain.types';
 import { isHistory } from './history';
-import type { Coverage, Cursor, Run } from './indexer.types';
+import type { Coverage, Cursor, RecordEntry, Run } from './indexer.types';
 import { foldEvents } from './run';
 import { scopeOf } from './store.helpers';
 import type { Continuation, IndexStore, ScopeKey, StoreBatch } from './store.types';
@@ -627,6 +627,13 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       const slice = newestFirst.slice(i, i + options.sliceLimit);
       const last = i + options.sliceLimit >= newestFirst.length;
       const low = last ? null : slice[slice.length - 1].cursor - ONE;
+      // Each range folds its author's events alone: filtering the whole slice per range cost slices x users x events.
+      const byAuthor = new Map<string, AuthoredStreamEvent[]>();
+      for (const event of slice) {
+        const own = byAuthor.get(event.author);
+        if (own === undefined) byAuthor.set(event.author, [event]);
+        else own.push(event);
+      }
       const runs: Run<D>[] = [];
       const continues: Continuation[] = [];
       for (const part of parts) {
@@ -635,9 +642,10 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
           const head = high === null || range.top < high ? range.top : high;
           if (head <= tail) continue;
           const scope = { author, homeserver, group: group.id };
-          const own = slice.filter((event) => event.author === author && event.cursor > tail && event.cursor <= head);
+          const own = (byAuthor.get(author) ?? []).filter((event) => event.cursor > tail && event.cursor <= head);
           runs.push(foldEvents<D>(scope, tail, head, own));
           if (range.joins || head < range.top) continues.push({ scope, at: head });
+          await yieldIfSpent();
         }
       }
       slices.push({ runs, continues });
@@ -650,19 +658,25 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     for (const author of new Set(allRuns.map((run) => run.author))) {
       reads.set(author, await readsOf(author, homeserver, allRuns));
     }
-    const records = slices.flatMap(({ runs }, index) =>
-      runs.flatMap((run) =>
-        run.entries.flatMap((entry) =>
-          entry.kind === 'record' &&
-          domain.needsBody(entry.path) === 'render' &&
-          !isHistory(domain, group.id, entry.path, startMs) &&
-          (reads.get(run.author)?.(entry.path) ?? true)
-            ? [{ index, run, record: entry }]
-            : [],
-        ),
-      ),
-    );
-    const pending = slices.map((_, index) => records.filter((item) => item.index === index).length);
+    const records: Array<{ index: number; run: Run<D>; record: RecordEntry<D> }> = [];
+    const pending = slices.map(() => 0);
+    for (const [index, { runs }] of slices.entries()) {
+      for (const run of runs) {
+        const readsFile = reads.get(run.author);
+        for (const entry of run.entries) {
+          if (
+            entry.kind === 'record' &&
+            domain.needsBody(entry.path) === 'render' &&
+            !isHistory(domain, group.id, entry.path, startMs) &&
+            (readsFile?.(entry.path) ?? true)
+          ) {
+            records.push({ index, run, record: entry });
+            pending[index] += 1;
+          }
+        }
+        await yieldIfSpent();
+      }
+    }
     const users = [...new Set(parts.flatMap(({ ranges }) => [...ranges.keys()]))];
     if (records.length > 0) onFiles?.(users, records.length, 0);
     let next = 0;

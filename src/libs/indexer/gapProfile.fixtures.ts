@@ -41,7 +41,7 @@ export async function startGapProfile(minMs: number) {
   await post('Profiler.setSamplingInterval', { interval: 100 });
   await post('Profiler.start');
   // Profile times are microseconds on the monotonic clock `process.hrtime` reads; `performance.now` is ms from origin.
-  const offsetUs = Number(process.hrtime.bigint() / 1000n) - performance.now() * 1000;
+  const offsetUs = Number(process.hrtime.bigint()) / 1000 - performance.now() * 1000;
 
   const state = { measuring: false, longest: 0 };
   const gaps: Gap[] = [];
