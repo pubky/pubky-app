@@ -52,7 +52,7 @@ import { readScopesOf } from './readScopes';
 import { entryBytes, retention, type SizedScope } from './retention';
 import { foldEvents } from './run';
 import { byId, isLogName, isMarkEvent, isVerifiable, sameMembers, scopeId, scopeOf, visitKey } from './store.helpers';
-import type { Continuation, HighWater, MarkVerdict, StoreBatch, Visit } from './store.types';
+import type { Continuation, HighWater, MarkVerdict, StoreBatch, UserHomeserver, Visit } from './store.types';
 import { buildTimeTable, cursorAt, estimateMs } from './timeTable';
 import type { IndexFiles } from './transport.types';
 import { endedVisits, unservedScopes } from './visits';
@@ -584,15 +584,48 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
         return stored?.homeserver ?? null;
       }
       facts.lookupFound(user);
-      const value = { homeserver: found.homeserver, signedAt: found.signedAt, resolvedAt: now() };
-      await store.commit({ userHomeservers: [{ user, value }] });
+      return await keepResolution(user, { homeserver: found.homeserver, signedAt: found.signedAt, resolvedAt: now() });
     } catch (error) {
       if (!(error instanceof IndexerError)) throw error;
       facts.lookupMissed(user, error instanceof RateLimitedError ? 'lookupRefused' : 'lookupFailed', error.message);
       return stored?.homeserver ?? null;
     }
-    // Read again: the store kept the newer of this answer and one another device or lookup stored meanwhile.
-    return (await store.readUserHomeserver(user))?.homeserver ?? null;
+  }
+
+  /** Resolutions waiting for the write under way, and that write. */
+  const resolutions: Array<{
+    user: string;
+    value: UserHomeserver;
+    kept: (homeserver: string | null) => void;
+    failed: (error: unknown) => void;
+  }> = [];
+  let writingResolutions: Promise<void> | null = null;
+
+  /**
+   * Stores the resolution and reads back what the store kept, the newer of it and one another device or lookup stored
+   * meanwhile. One write at a time, each with every resolution that landed by then: a commit per lookup queued every
+   * read of the store behind a write.
+   */
+  function keepResolution(user: string, value: UserHomeserver): Promise<string | null> {
+    return new Promise((kept, failed) => {
+      resolutions.push({ user, value, kept, failed });
+      writingResolutions ??= (async () => {
+        while (resolutions.length > 0) {
+          const taken = resolutions.splice(0);
+          try {
+            await store.commit({
+              userHomeservers: taken.map(({ user: one, value: answer }) => ({ user: one, value: answer })),
+            });
+            const stored = await store.readUserHomeservers(taken.map(({ user: one }) => one));
+            for (const one of taken) one.kept(stored.get(one.user)?.homeserver ?? null);
+          } catch (error) {
+            for (const one of taken) one.failed(error);
+          }
+        }
+        // In the task of the last look at the queue, so a resolution added after it starts a write of its own.
+        writingResolutions = null;
+      })();
+    });
   }
 
   /**

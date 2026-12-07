@@ -38,3 +38,25 @@ describe('loading a user someone waits for', () => {
     expect([...(await served(store, 'bob', 'hs1', ACTIVITY)).keys()]).toEqual([post]);
   });
 });
+
+describe('looking users up', () => {
+  it('stores the lookups that land together in one commit, each user reading what the store kept', async () => {
+    const { network, store, crawler } = harness();
+    network.addHomeserver('hs1');
+    const users = ['u0', 'u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'u7'];
+    for (const user of users) network.addUser(user, 'hs1');
+    let lookupCommits = 0;
+    const commit = store.commit.bind(store);
+    store.commit = (batch) => {
+      if ((batch.userHomeservers?.length ?? 0) > 0) lookupCommits += 1;
+      return commit(batch);
+    };
+
+    const { homeservers } = await crawler.syncUsers(users);
+
+    expect([...homeservers.values()]).toEqual(users.map(() => 'hs1'));
+    // A commit per lookup queued every read of the store behind a write; the ones landing meanwhile go together.
+    expect(lookupCommits).toBeLessThanOrEqual(2);
+    for (const user of users) expect((await store.readUserHomeserver(user))?.homeserver).toBe('hs1');
+  });
+});
