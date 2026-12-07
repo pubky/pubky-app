@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import type { PaidUnlockAvailability } from '@/libs/region/paidUnlockAvailability';
 import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import spanish from '../../../messages/es.json';
@@ -767,6 +768,23 @@ describe('usePostInputLock', () => {
       await act(async () => result.current.submitOrPublish());
 
       await waitFor(() => expect(mocks.prependPosts).toHaveBeenCalledWith('alice:POST1'));
+    });
+
+    it('does not prepend an untagged announcement to a tag-filtered My network feed', async () => {
+      setUpLocks();
+      mocks.streamId = 'timeline:wot:all:bitcoin';
+      mocks.getDetails.mockResolvedValue({ kind: 'short' });
+      mocks.publish.mockResolvedValue({ status: 'published', postId: 'alice:POST1' });
+      const matchesStreamTags = vi.spyOn(StreamPostsController, 'matchesStreamTags').mockResolvedValueOnce(false);
+      const { result } = setup();
+
+      configureLock(result);
+      await act(async () => result.current.submitOrPublish());
+
+      await waitFor(() =>
+        expect(matchesStreamTags).toHaveBeenCalledWith({ postId: 'alice:POST1', streamId: 'timeline:wot:all:bitcoin' }),
+      );
+      expect(mocks.prependPosts).not.toHaveBeenCalled();
     });
 
     it('prepends the announcement to a Locks feed, whatever its kind', async () => {

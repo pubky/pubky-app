@@ -17,7 +17,7 @@ import { StreamPostsController } from './posts';
 
 /**
  * Reach feeds (Following, Friends, My network) come from Nexus without the viewer's own
- * posts. The app merges the viewer's locally known posts (`author:<viewer>`) into each page
+ * posts. The app merges the viewer's posts held locally (any loaded post details) into each page
  * by timestamp, so a post the viewer published stays in the feed after a refresh (#2733).
  */
 
@@ -116,7 +116,7 @@ describe('StreamPostsController own posts in reach feeds', () => {
     expect(result.nextPageIds).toEqual([ownId(1), otherId(1), otherId(2)]);
   });
 
-  it('merges own collections from the author collections row into a collections feed', async () => {
+  it('merges own collections into a collections feed', async () => {
     await seedDetails(otherId(1), 100, { kind: 'collection' });
     await seedDetails(ownId(1), 200, { kind: 'collection' });
     await PostStreamModel.upsert(buildAuthorCollectionsStreamId(VIEWER) as PostStreamId, [ownId(1)]);
@@ -127,6 +127,46 @@ describe('StreamPostsController own posts in reach feeds', () => {
     });
 
     expect(result.nextPageIds).toEqual([ownId(1), otherId(1)]);
+  });
+
+  it('keeps own posts whose profile stream row was rebuilt with only its first page', async () => {
+    await seedDetails(otherId(1), 100);
+    await seedDetails(ownId(1), 300);
+    await seedDetails(ownId(2), 200);
+    await seedOwnRow([ownId(1)]); // stale profile cleared the row; own-2 still has its details
+    mockPage([otherId(1)]);
+
+    const result = await StreamPostsController.getOrFetchStreamSlice({ streamId: 'timeline:wot:all' as PostStreamId });
+
+    expect(result.nextPageIds).toEqual([ownId(1), ownId(2), otherId(1)]);
+  });
+
+  it('merges at most a page of own posts and continues on the next load', async () => {
+    for (let n = 1; n <= 25; n++) await seedDetails(ownId(n), 1000 - n);
+    mockPage([], true);
+
+    const first = await StreamPostsController.getOrFetchStreamSlice({
+      streamId: PostStreamTypes.TIMELINE_FRIENDS_ALL,
+      limit: 10,
+    });
+    expect(first.nextPageIds).toEqual(Array.from({ length: 10 }, (_, i) => ownId(i + 1)));
+    expect(first.reachedEnd).toBe(false);
+
+    const second = await StreamPostsController.getOrFetchStreamSlice({
+      streamId: PostStreamTypes.TIMELINE_FRIENDS_ALL,
+      limit: 10,
+      visiblePostIds: first.nextPageIds,
+    });
+    expect(second.nextPageIds).toEqual(Array.from({ length: 10 }, (_, i) => ownId(i + 11)));
+    expect(second.reachedEnd).toBe(false);
+
+    const third = await StreamPostsController.getOrFetchStreamSlice({
+      streamId: PostStreamTypes.TIMELINE_FRIENDS_ALL,
+      limit: 10,
+      visiblePostIds: [...first.nextPageIds, ...second.nextPageIds],
+    });
+    expect(third.nextPageIds).toEqual(Array.from({ length: 5 }, (_, i) => ownId(i + 21)));
+    expect(third.reachedEnd).toBe(true);
   });
 
   it('shows own posts on an empty reach feed (the viewer follows nobody)', async () => {

@@ -126,6 +126,8 @@ export interface TMergeOwnPostsParams {
   /** Ids the feed already shows, in display order. */
   visiblePostIds?: string[];
   reachedEnd?: boolean;
+  /** Most own posts merged into one page. */
+  limit: number;
   /** The feed's kind gate (`postBelongsToStream`), passed in: the application layer reads no store. */
   belongsToStream: (details: PostDetailsModelSchema) => boolean;
 }

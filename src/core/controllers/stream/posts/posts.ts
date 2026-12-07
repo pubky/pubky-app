@@ -14,6 +14,7 @@ import {
   isAuthorScopedContentSearchStream,
   isCollectionItemsStream,
   isOwnPostsMergeStream,
+  type PostStreamId,
 } from '@/models/stream/post/postStream.types';
 import type { TStreamResult } from '@/services/local/stream/posts/post.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -74,18 +75,19 @@ export class StreamPostsController {
     // access currentUserPubky directly to get null instead (unauthenticated users can view profile posts)
     const viewerId = useAuthStore.getState().currentUserPubky;
     const isCurrent = captureViewerSession();
-    const { nextPageIds, cacheMissPostIds, nextCursor, reachedEnd, lastRawPostId, rawScannedCount } =
-      await PostStreamApplication.getOrFetchStreamSlice({
-        streamId,
-        limit,
-        streamHead,
-        streamTail,
-        lastPostId,
-        visiblePostIds,
-        viewerId,
-        isCurrent,
-        order,
-      });
+    const slice = await PostStreamApplication.getOrFetchStreamSlice({
+      streamId,
+      limit,
+      streamHead,
+      streamTail,
+      lastPostId,
+      visiblePostIds,
+      viewerId,
+      isCurrent,
+      order,
+    });
+    const { nextPageIds, cacheMissPostIds, nextCursor, lastRawPostId, rawScannedCount } = slice;
+    let { reachedEnd } = slice;
     if (!isCurrent()) return { nextPageIds: [], nextCursor: undefined, reachedEnd: false };
     let visibleIds = nextPageIds;
     const isAuthorScopedSearch = isAuthorScopedContentSearchStream(streamId);
@@ -138,14 +140,17 @@ export class StreamPostsController {
     // Reach feeds come from Nexus without the viewer's own posts: merge the locally known
     // ones in by timestamp on page loads (not head polls). Cursors stay Nexus's (#2733).
     if (viewerId && streamHead === SKIP_FETCH_NEW_POSTS && isOwnPostsMergeStream(streamId)) {
-      visibleIds = await PostStreamApplication.mergeOwnPosts({
+      const own = await PostStreamApplication.mergeOwnPosts({
         streamId,
         viewerId,
         pageIds: visibleIds,
         visiblePostIds,
         reachedEnd,
+        limit,
         belongsToStream: (details) => postBelongsToStream(details, streamId),
       });
+      visibleIds = own.postIds;
+      reachedEnd = own.reachedEnd;
       if (!isCurrent()) return { nextPageIds: [], nextCursor: undefined, reachedEnd: false };
     }
     return { nextPageIds: visibleIds, nextCursor, reachedEnd, lastRawPostId, rawScannedCount };
@@ -157,6 +162,11 @@ export class StreamPostsController {
    * posts already persisted, and fetches the rest from Nexus, persisting
    * posts, authors, and file attachments.
    */
+  /** Whether a post carries one of the stream's post tags (always true for a stream without a tag filter). */
+  static async matchesStreamTags({ postId, streamId }: { postId: string; streamId: PostStreamId }): Promise<boolean> {
+    return PostStreamApplication.matchesStreamTags(postId, streamId);
+  }
+
   static async fetchMissingPostsByUris({ uris }: { uris: string[] }): Promise<void> {
     if (uris.length === 0) return;
     // Access currentUserPubky directly (not selectCurrentUserPubky) so

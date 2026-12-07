@@ -21,6 +21,7 @@ import {
   POST_MAX_CHARACTER_LENGTH,
 } from '@/config/posts';
 import { PostController } from '@/controllers/post/post';
+import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import { useAttachmentsMetadata } from '@/hooks/useAttachmentsMetadata/useAttachmentsMetadata';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
 import { useEditAttachments } from '@/hooks/useEditAttachments/useEditAttachments';
@@ -585,7 +586,10 @@ export function usePostInput({
             }
 
             const details = await PostController.getDetails({ compositeId: createdPostId });
-            if (!details?.kind || postBelongsToStream(details, streamId)) {
+            if (
+              (!details?.kind || postBelongsToStream(details, streamId)) &&
+              (await StreamPostsController.matchesStreamTags({ postId: createdPostId, streamId }))
+            ) {
               await timelineFeed.prependPosts(createdPostId);
             }
           } catch (error) {

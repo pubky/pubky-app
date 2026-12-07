@@ -35,7 +35,6 @@ import { PostDetailsModel } from '@/models/post/details/postDetails';
 import type { PostDetailsModelSchema } from '@/models/post/details/postDetails.schema';
 import type { PostRelationshipsModelSchema } from '@/models/post/relationships/postRelationships.schema';
 import {
-  buildAuthorCollectionsStreamId,
   isAuthorScopedContentSearchStream,
   isAuthorStreamSkippingMuteFilter,
   isBookmarkStream,
@@ -201,55 +200,51 @@ export class PostStreamApplication {
   }
 
   /**
-   * Merges the viewer's own posts known locally into a reach feed page: Nexus leaves them out of
+   * Merges the viewer's own posts held locally into a reach feed page: Nexus leaves them out of
    * Following, Friends and My network (#2733). An own post lands on the page whose window covers
-   * its timestamp: at or above the page's oldest post, below the oldest post already shown. The
-   * oldest, not the tail: an edited post keeps its stream position with a newer `indexed_at`.
-   * Cursors stay Nexus's; any failure returns the page unchanged.
+   * its timestamp: at or above the page's oldest post (an edited post keeps its stream position
+   * with a newer `indexed_at`), below the oldest own post already shown, or the oldest shown post.
+   * At most `limit` own posts per page: the rest follow on the next load, which an ended feed is
+   * told to make (`reachedEnd` false). Cursors stay Nexus's; any failure returns the page as is.
    */
   static async mergeOwnPosts({
     streamId,
     viewerId,
     pageIds,
     visiblePostIds = [],
-    reachedEnd,
+    reachedEnd = false,
+    limit,
     belongsToStream,
-  }: TMergeOwnPostsParams): Promise<string[]> {
+  }: TMergeOwnPostsParams): Promise<{ postIds: string[]; reachedEnd: boolean }> {
     try {
-      // New collections are stored in the author collections row, every other post in `author:`.
-      const rows = await Promise.all([
-        LocalStreamPostsService.read({ streamId: `author:${viewerId}` }),
-        LocalStreamPostsService.read({ streamId: buildAuthorCollectionsStreamId(viewerId) }),
-      ]);
       const shown = new Set([...pageIds, ...visiblePostIds]);
-      const ownIds = rows.flatMap((row) => row?.stream ?? []).filter((id) => !shown.has(id));
+      const ownDetails = (await LocalPostService.readDetailsByAuthor(viewerId)).filter(({ id }) => !shown.has(id));
       // Drops deleted posts, and collections unless the feed asks for them.
-      const visibleOwnIds = await this.filterStreamPosts({ streamId, postIds: [...new Set(ownIds)] });
-      if (visibleOwnIds.length === 0) return pageIds;
+      const visibleOwnIds = new Set(
+        await this.filterStreamPosts({ streamId, postIds: ownDetails.map(({ id }) => id) }),
+      );
+      if (visibleOwnIds.size === 0) return { postIds: pageIds, reachedEnd };
 
-      const [ownDetails, ownRelationships, pageDetails, shownDetails] = await Promise.all([
-        LocalPostService.readDetailsByIds(visibleOwnIds),
-        LocalPostService.readRelationshipsByIds(visibleOwnIds),
+      const [ownRelationships, pageDetails, shownDetails] = await Promise.all([
+        LocalPostService.readRelationshipsByIds(ownDetails.map(({ id }) => id)),
         LocalPostService.readDetailsByIds(pageIds),
         LocalPostService.readDetailsByIds(visiblePostIds),
       ]);
       const oldest = (rows: (PostDetailsModelSchema | undefined)[]) =>
         Math.min(...rows.map((row) => row?.indexed_at ?? Infinity));
+      const shownOwn = shownDetails.filter((row) => row?.id.startsWith(`${viewerId}:`));
       const lower = reachedEnd ? -Infinity : oldest(pageDetails);
-      const upper = oldest(shownDetails);
-      const tags = breakDownStreamId(streamId).tags?.split(POST_STREAM_TAG_DELIMITER).map(canonicalizeTagLabel) ?? [];
+      const upper = oldest(shownOwn.length > 0 ? shownOwn : shownDetails);
 
       const merging: PostDetailsModelSchema[] = [];
       for (const [index, details] of ownDetails.entries()) {
-        if (!details || ownRelationships[index]?.replied || !belongsToStream(details)) continue;
-        if (details.indexed_at < lower || details.indexed_at >= upper) continue;
-        if (tags.length > 0) {
-          const tagRow = await LocalTagCacheService.read({ kind: 'post', id: details.id });
-          if (!tagRow?.tags.some((tag) => tags.includes(canonicalizeTagLabel(tag.label)))) continue;
-        }
-        merging.push(details);
+        if (!visibleOwnIds.has(details.id) || ownRelationships[index]?.replied) continue;
+        if (!belongsToStream(details) || details.indexed_at < lower || details.indexed_at >= upper) continue;
+        if (await this.matchesStreamTags(details.id, streamId)) merging.push(details);
       }
       merging.sort((a, b) => b.indexed_at - a.indexed_at);
+      const hasMoreOwn = merging.length > limit;
+      merging.splice(limit);
 
       // Page posts keep their order; an own post goes before the first page post older than it.
       const merged = pageIds.flatMap((id, index) => {
@@ -258,11 +253,19 @@ export class PostStreamApplication {
         merging.splice(0, before.length);
         return [...before.map((details) => details.id), id];
       });
-      return [...merged, ...merging.map((details) => details.id)];
+      return { postIds: [...merged, ...merging.map(({ id }) => id)], reachedEnd: reachedEnd && !hasMoreOwn };
     } catch (error) {
       Logger.warn('[PostStreamApplication] Failed to merge own posts into a reach feed page', { streamId, error });
-      return pageIds;
+      return { postIds: pageIds, reachedEnd };
     }
+  }
+
+  /** Whether a post carries one of the stream's post tags (custom feed, tag search); true without a tag filter. */
+  static async matchesStreamTags(postId: string, streamId: PostStreamId): Promise<boolean> {
+    const tags = breakDownStreamId(streamId).tags?.split(POST_STREAM_TAG_DELIMITER).map(canonicalizeTagLabel) ?? [];
+    if (tags.length === 0) return true;
+    const tagRow = await LocalTagCacheService.read({ kind: 'post', id: postId });
+    return tagRow?.tags.some((tag) => tags.includes(canonicalizeTagLabel(tag.label))) ?? false;
   }
 
   /**

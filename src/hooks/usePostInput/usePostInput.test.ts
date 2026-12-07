@@ -11,6 +11,7 @@ import {
   POST_MAX_CHARACTER_LENGTH,
 } from '@/config/posts';
 import { PostController } from '@/controllers/post/post';
+import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import { useDeletePost } from '@/hooks/useDeletePost/useDeletePost';
 import { useEditAttachments } from '@/hooks/useEditAttachments/useEditAttachments';
 import { usePost } from '@/hooks/usePost/usePost';
@@ -1366,6 +1367,32 @@ describe('usePostInput', () => {
       });
       expect(mockPrependPosts).not.toHaveBeenCalled();
       expect(mockOnSuccess).toHaveBeenCalledWith('created-post-id');
+    });
+
+    it('does not prependPosts an untagged post on a tag-filtered My network feed', async () => {
+      mockContent = 'Test content';
+      mockPost.mockImplementation(async ({ onSuccess }) => {
+        onSuccess('created-post-id');
+      });
+      vi.mocked(useTimelineFeedContext).mockReturnValue({
+        ...mockTimelineFeedContext,
+        streamId: 'timeline:wot:all:bitcoin' as PostStreamId,
+      });
+      const matchesStreamTags = vi.spyOn(StreamPostsController, 'matchesStreamTags').mockResolvedValueOnce(false);
+
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      await waitFor(() => {
+        expect(matchesStreamTags).toHaveBeenCalledWith({
+          postId: 'created-post-id',
+          streamId: 'timeline:wot:all:bitcoin',
+        });
+      });
+      expect(mockPrependPosts).not.toHaveBeenCalled();
     });
 
     it('does not prependPosts a post without a lock on a Locks stream', async () => {
