@@ -5,13 +5,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DAY_MS, FOLLOWS, NOW, type Post, postPath, testDomain } from './crawler.fixtures';
 import { MAX_CURSOR } from './cursor';
 import { FakeNetwork } from './fakeNetwork';
-import { createIdbStore, type IdbIndexStore, storeName } from './idbStore';
+import { createIdbStore, type IdbIndexStore } from './idbStore';
 import { benchIndexStore, type BenchPayload } from './idbStore.bench';
 import { createIndexerRuntime } from './indexer';
 import type { Entry, MergedRuns, Run } from './indexer.types';
 import { mergeRuns } from './merge';
 import { fakeTime, tracked } from './runtime.fixtures';
 import { c, describeIndexStoreContract, META, type Payload, rec, runOf, runWith, tomb } from './store.contract';
+import { storeName } from './store.helpers';
 import { EMPTY_HOMESERVER_STATE } from './store.types';
 
 let databases = 0;
@@ -181,24 +182,6 @@ describe('createIdbStore', () => {
       Dexie.on('storagemutated').unsubscribe(listen);
     }
     expect(told).toEqual([]);
-  });
-
-  it("reads many scopes' paths at once, each as a read of its own gives it", async () => {
-    const store = open(nextName());
-    const other = { ...META, author: 'bob' };
-    const missing = { ...META, group: 'graph' };
-    await store.commit({ applyRuns: [runWith(0, 10, [rec('a', 4), tomb('b', 7)]), runOf(0, 3, other)] });
-    const asked = [
-      { scope: other, paths: ['a', 'z'] },
-      { scope: missing, paths: ['a'] },
-      { scope: META, paths: ['b', 'a', 'c'] },
-      { scope: other, paths: [] },
-    ];
-    const each = [];
-    for (const { scope, paths } of asked) each.push(await store.readPaths(scope, paths));
-
-    expect(await store.readPathsOf(asked)).toEqual(each);
-    expect(await store.readPathsOf([])).toEqual([]);
   });
 
   it('reads entries and coverage back after closing and reopening the database', async () => {

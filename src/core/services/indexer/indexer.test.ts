@@ -3,11 +3,11 @@ import { db } from '@/database/franky/franky';
 import {
   type BrowserCoordination,
   createBrowserCoordination,
-  createIdbStore,
   type LogEntry,
   storeName,
   storeNames,
 } from '@/libs/indexer';
+import { createIdbStore } from '@/libs/indexer/idb';
 import { createSocialIndexer, type SocialChange } from '@/libs/indexer/social';
 import { legacySocialTree } from '@/libs/indexer/social/legacy';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
@@ -45,6 +45,8 @@ vi.mock('@/libs/indexer', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/indexer')>()),
   browserApis: () => null,
   createBrowserCoordination: vi.fn(() => null),
+}));
+vi.mock('@/libs/indexer/idb', () => ({
   createIdbStore: vi.fn((name: string) => {
     const store = { name, close: vi.fn(), destroy: vi.fn().mockResolvedValue(undefined) };
     fakes.stores.push(store);

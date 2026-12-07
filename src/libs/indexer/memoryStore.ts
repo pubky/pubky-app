@@ -258,7 +258,7 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
     readUnfilled: async (asked, from) => {
       const out: UnfilledRecord<D>[] = [];
       const limit = from?.limit ?? Number.POSITIVE_INFINITY;
-      const [afterId, afterPath] = (from?.after ?? ['', '']) as [string, string];
+      const [afterId, afterPath] = (from?.after ?? ['', '']) as unknown as [string, string];
       const ids = asked === undefined ? [...entries.keys()] : [...new Set(asked.map(scopeId))];
       let next: UnfilledAfter | null = null;
       // In the order of scope id and path, as pages read on from where the last ended.
@@ -274,7 +274,7 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
           if (unfillable.get(id)?.get(entry.path) === entry.cursor) continue;
           if (out.length === limit) {
             const last = out[out.length - 1];
-            next = [scopeId(last.scope), last.record.path];
+            next = [scopeId(last.scope), last.record.path] as unknown as UnfilledAfter;
             break;
           }
           out.push({ scope: scopeOf(scope), record: entry, epoch });

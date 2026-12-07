@@ -1,5 +1,6 @@
-// The library's entry point: what an app holds to run an index of any domain, and what a runner needs beside it. The
-// social domain is `./social`, and the older social tree `./social/legacy`.
+// The library's entry point: what an app holds to run an index of any domain, and what a runner needs beside it. It
+// imports no dependency. The IndexedDB store, on Dexie, is `./idb`; the social domain `./social`, and the older social
+// tree `./social/legacy`.
 
 export { type Activity, ACTIVITY_SECONDS, type ActivityCounts, type ActivitySample } from './activity';
 export { browserApis, type BrowserCoordination, createBrowserCoordination } from './browserCoordination';
@@ -7,7 +8,6 @@ export { createCrawler } from './crawler';
 export type { HomeserverFacts, MissingReason, MissingUser } from './crawler.facts';
 export type { Count, Crawler, CrawlerOptions, StepCount, StorageUse, StoreChange } from './crawler.types';
 export type { Domain } from './domain.types';
-export { createIdbStore, type IdbIndexStore, storeName, storeNames } from './idbStore';
 export { createIndexerRuntime } from './indexer';
 export {
   HomeserverUnreachableError,
@@ -54,6 +54,6 @@ export type {
 export { TAB_PROTOCOL } from './runtime.types';
 export { createSavedIndex } from './savedIndex';
 export { deleteSavedIndex, folderOf, hotPath } from './savedIndex.layout';
-export { STORE_GENERATION } from './store.helpers';
+export { STORE_GENERATION, storeName, storeNames } from './store.helpers';
 export type { IndexStore, MarkVerdict, Visit } from './store.types';
 export type { IndexerTransport, IndexFileLock, IndexFiles, ResolvedHomeserver } from './transport.types';

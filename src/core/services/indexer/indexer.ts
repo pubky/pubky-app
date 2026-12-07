@@ -8,7 +8,6 @@ import {
   browserApis,
   type BrowserCoordination,
   createBrowserCoordination,
-  createIdbStore,
   createMemoryStore,
   deleteSavedIndex,
   type HomeserverFacts,
@@ -19,6 +18,7 @@ import {
   storeNames,
   type ViewedStatus,
 } from '@/libs/indexer';
+import { createIdbStore } from '@/libs/indexer/idb';
 import {
   createSocialDomain,
   createSocialIndexer,

@@ -32,6 +32,19 @@ import type { AuthoredStreamEvent } from './transport.types';
  */
 export const STORE_GENERATION = 12;
 
+/** The name of `account`'s store under `prefix`: its database's, and the name its tabs' coordination takes. */
+export const storeName = (prefix: string, account: string, generation = STORE_GENERATION): string =>
+  `${prefix}${generation}-${account}`;
+
+/**
+ * Every name `account`'s store has had under `prefix`, this generation's among them: the one before generations were
+ * named, and each generation's. What deletes an account's index on the device deletes them all.
+ */
+export const storeNames = (prefix: string, account: string): string[] => [
+  `${prefix}${account}`,
+  ...Array.from({ length: STORE_GENERATION }, (_, i) => storeName(prefix, account, i + 1)),
+];
+
 // Rules every `IndexStore` applies the same way, so the stores differ only in where they keep the data.
 
 export const scopeId = ({ author, homeserver, group }: ScopeKey) => JSON.stringify([author, homeserver, group]);

@@ -3,7 +3,7 @@ import { IndexerError, InvalidIndexInputError } from './indexer.errors';
 import type { Cursor, Entry, Run, RunMeta } from './indexer.types';
 import { compactRuns, evictBelow, mergeRuns } from './merge';
 import { GENERATED_META, int, randomCase, seeded, shuffled } from './merge.generators';
-import { readScopesOf } from './readScopes';
+import { readPathsOf, readScopesOf } from './readScopes';
 import { comparePaths } from './run';
 import { scopeId } from './store.helpers';
 import {
@@ -156,6 +156,24 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       read[0].coverage.length = 0;
       expect(read[3]).toEqual(mergeRuns([runOf(0, 3, other)]));
       expect(await readScopesOf(store, [])).toEqual([]);
+    });
+
+    it("reads many scopes' paths at once, each as a read of its own gives it", async () => {
+      const store = fresh();
+      const other: RunMeta = { ...META, author: 'bob' };
+      const missing: RunMeta = { ...META, group: 'graph' };
+      await store.commit({ applyRuns: [runWith(0, 10, [rec('a', 4), tomb('b', 7)]), runOf(0, 3, other)] });
+      const asked = [
+        { scope: other, paths: ['a', 'z'] },
+        { scope: missing, paths: ['a'] },
+        { scope: META, paths: ['b', 'a', 'c'] },
+        { scope: other, paths: [] },
+      ];
+      const each = [];
+      for (const { scope, paths } of asked) each.push(await store.readPaths(scope, paths));
+
+      expect(await readPathsOf(store, asked)).toEqual(each);
+      expect(await readPathsOf(store, [])).toEqual([]);
     });
 
     it('keeps the highest cursor per path, tombstones included, and serves only above a gap', async () => {

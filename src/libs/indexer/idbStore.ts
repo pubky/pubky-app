@@ -1,7 +1,6 @@
 import Dexie, { cmp } from 'dexie';
 import { yieldIfSpent } from './concurrency';
 import type { Coverage, Cursor, Entry, MergedRuns, RecordEntry } from './indexer.types';
-import type { BulkScopeReader } from './readScopes';
 import {
   applyRun,
   assertFromStart,
@@ -24,7 +23,6 @@ import {
   scopeId,
   scopeOf,
   scopeState,
-  STORE_GENERATION,
   visitKey,
   withData,
 } from './store.helpers';
@@ -37,6 +35,7 @@ import {
   type ScopePaths,
   type StoreBatch,
   type StoreOptions,
+  type UnfilledAfter,
   type UnfilledRecord,
   type UserHomeserver,
   type Visit,
@@ -158,22 +157,8 @@ function unpackStamped<D>(path: string, stored: StoredEntry<D>): { entry: Entry<
 
 const unpackEntry = <D>(path: string, stored: StoredEntry<D>): Entry<D> => unpackStamped(path, stored).entry;
 
-/** The name of `account`'s store under `prefix`: its database's, and the name its tabs' coordination takes. */
-export const storeName = (prefix: string, account: string, generation = STORE_GENERATION): string =>
-  `${prefix}${generation}-${account}`;
-
-/**
- * Every name `account`'s store has had under `prefix`, this generation's among them: the one before generations were
- * named, and each generation's. What deletes an account's index on the device deletes them all.
- */
-export const storeNames = (prefix: string, account: string): string[] => [
-  `${prefix}${account}`,
-  ...Array.from({ length: STORE_GENERATION }, (_, i) => storeName(prefix, account, i + 1)),
-];
-
 export type IdbIndexStore<D> = IndexStore<D> &
-  Required<Pick<IndexStore<D>, 'readMeta' | 'writeMeta'>> &
-  BulkScopeReader<D> & {
+  Required<Pick<IndexStore<D>, 'readMeta' | 'writeMeta' | 'readScopes' | 'readPathsOf'>> & {
     /** Closes the connection for good; a new store on the same name reads the data again. */
     close(): void;
     /** Deletes the database and everything in it. */
@@ -611,7 +596,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
     exportScopes,
     listScopes: async () => (await scopes.toArray()).map(scopeOf),
     readUnfilled: async (asked, from) => {
-      const after = (from?.after ?? null) as PathKey | null;
+      const after = (from?.after ?? null) as unknown as PathKey | null;
       // One more than asked, to tell whether a page follows.
       const limit = (from?.limit ?? Number.POSITIVE_INFINITY) + 1;
       const { keys, rows, owners, epochs } = await db.transaction(
@@ -679,7 +664,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
         }
         await yieldIfSpent();
       }
-      return { items: out, next: more ? keys[keys.length - 1] : null };
+      return { items: out, next: more ? (keys[keys.length - 1] as unknown as UnfilledAfter) : null };
     },
     readUserHomeserver: async (user) => (await userHomeservers.get(user))?.value ?? null,
     readUserHomeservers: async (users) => {

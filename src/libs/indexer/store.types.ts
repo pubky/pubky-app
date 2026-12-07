@@ -105,8 +105,13 @@ export interface UnfilledFrom {
   limit?: number;
 }
 
-/** A place in the store's order of the records still to fetch, as a page of them ends; only the store reads it. */
-export type UnfilledAfter = readonly [unknown, string];
+declare const unfilledAfter: unique symbol;
+
+/**
+ * A place in the store's order of the records still to fetch, as a page of them ends: opaque, only the store that gave
+ * it reads it, so each store keeps its own key there.
+ */
+export type UnfilledAfter = { readonly [unfilledAfter]: true };
 
 /** A page of the records still to fetch, in the store's order, and where the next starts: `null` after the last. */
 export interface UnfilledPage<D> {
@@ -272,6 +277,12 @@ export interface IndexStore<D> {
    * one stamp; `null` when the scope has no coverage.
    */
   readPaths(scope: ScopeKey, paths: readonly string[]): Promise<ScopePaths<D> | null>;
+  /** What `readScope` gives for each scope, in the order asked: optional, for a store that reads many faster at once. */
+  readScopes?(scopes: readonly ScopeKey[]): Promise<MergedRuns<D>[]>;
+  /** What `readPaths` gives for each scope and its paths, in the order asked, in one read: optional as `readScopes`. */
+  readPathsOf?(
+    asked: ReadonlyArray<{ scope: ScopeKey; paths: readonly string[] }>,
+  ): Promise<Array<ScopePaths<D> | null>>;
   /** The scope's coverage alone, without loading its entries. */
   readCoverage(scope: ScopeKey): Promise<Coverage>;
   /** The scope as one run per contiguous range of its coverage. */
