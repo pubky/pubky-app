@@ -128,6 +128,8 @@ export interface TMergeOwnPostsParams {
   reachedEnd?: boolean;
   /** Most own posts merged into one page. */
   limit: number;
+  /** Raw Nexus position past this page: keys the page posts held back for the next load. */
+  resumeCursor: number;
   /** The feed's kind gate (`postBelongsToStream`), passed in: the application layer reads no store. */
   belongsToStream: (details: PostDetailsModelSchema) => boolean;
 }

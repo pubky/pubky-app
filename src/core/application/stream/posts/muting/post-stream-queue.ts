@@ -43,6 +43,16 @@ export class PostStreamQueue {
   }
 
   /**
+   * Puts ids a page held back in front of the stream's overflow buffer, so the next load serves
+   * them first. An existing entry keeps its raw backend position; a new one takes `cursor`.
+   */
+  prepend(streamId: PostStreamId, posts: string[], cursor: number): void {
+    if (posts.length === 0) return;
+    const entry = this.entries.get(streamId);
+    this.save(streamId, [...posts, ...(entry?.posts ?? [])], entry?.cursor ?? cursor);
+  }
+
+  /**
    * Collects enough posts to satisfy the limit, fetching more if needed.
    * Handles deduplication, filtering, and saves overflow back to queue.
    */

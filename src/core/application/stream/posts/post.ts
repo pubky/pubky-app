@@ -205,7 +205,8 @@ export class PostStreamApplication {
    * its timestamp: at or above the page's oldest post (an edited post keeps its stream position
    * with a newer `indexed_at`), below the oldest own post already shown, or the oldest shown post.
    * At most `limit` own posts per page: the rest follow on the next load, which an ended feed is
-   * told to make (`reachedEnd` false). Cursors stay Nexus's; any failure returns the page as is.
+   * told to make (`reachedEnd` false), and page posts older than them wait in the overflow buffer
+   * so the feed stays in timestamp order. Cursors stay Nexus's; any failure returns the page as is.
    */
   static async mergeOwnPosts({
     streamId,
@@ -214,6 +215,7 @@ export class PostStreamApplication {
     visiblePostIds = [],
     reachedEnd = false,
     limit,
+    resumeCursor,
     belongsToStream,
   }: TMergeOwnPostsParams): Promise<{ postIds: string[]; reachedEnd: boolean }> {
     try {
@@ -243,11 +245,18 @@ export class PostStreamApplication {
         if (await this.matchesStreamTags(details.id, streamId)) merging.push(details);
       }
       merging.sort((a, b) => b.indexed_at - a.indexed_at);
-      const hasMoreOwn = merging.length > limit;
-      merging.splice(limit);
+      const pending = merging.splice(limit);
+      const hasMoreOwn = pending.length > 0;
+
+      // A page post older than an own post still pending would show above it: hold that post
+      // and the rest of the page back in the overflow buffer, served after the pending own posts.
+      const newestPending = pending[0]?.indexed_at ?? -Infinity;
+      const cut = pageDetails.findIndex((row) => (row?.indexed_at ?? Infinity) < newestPending);
+      const shownPageIds = cut === -1 ? pageIds : pageIds.slice(0, cut);
+      if (cut !== -1) postStreamQueue.prepend(streamId, pageIds.slice(cut), resumeCursor);
 
       // Page posts keep their order; an own post goes before the first page post older than it.
-      const merged = pageIds.flatMap((id, index) => {
+      const merged = shownPageIds.flatMap((id, index) => {
         const timestamp = pageDetails[index]?.indexed_at ?? Infinity;
         const before = merging.filter((details) => details.indexed_at > timestamp);
         merging.splice(0, before.length);

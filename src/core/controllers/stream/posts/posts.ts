@@ -147,6 +147,7 @@ export class StreamPostsController {
         visiblePostIds,
         reachedEnd,
         limit,
+        resumeCursor: nextCursor ?? streamTail,
         belongsToStream: (details) => postBelongsToStream(details, streamId),
       });
       visibleIds = own.postIds;

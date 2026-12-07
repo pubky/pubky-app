@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { postStreamQueue } from '@/application/stream/posts/muting/post-stream-queue';
 import { PostStreamApplication } from '@/application/stream/posts/post';
 import type { Pubky } from '@/models/models.types';
 import { PostDetailsModel } from '@/models/post/details/postDetails';
@@ -57,6 +58,7 @@ const mockPage = (nextPageIds: string[], reachedEnd = false) =>
 describe('StreamPostsController own posts in reach feeds', () => {
   beforeEach(async () => {
     vi.restoreAllMocks();
+    postStreamQueue.clear();
     await PostDetailsModel.table.clear();
     await PostStreamModel.table.clear();
     await PostTagsModel.table.clear();
@@ -167,6 +169,27 @@ describe('StreamPostsController own posts in reach feeds', () => {
     });
     expect(third.nextPageIds).toEqual(Array.from({ length: 5 }, (_, i) => ownId(i + 21)));
     expect(third.reachedEnd).toBe(true);
+  });
+
+  it('keeps capped own posts ahead of older page posts, which wait in the overflow buffer', async () => {
+    for (let n = 1; n <= 11; n++) await seedDetails(ownId(n), 1000 - n);
+    for (let n = 1; n <= 10; n++) await seedDetails(otherId(n), 500 - n);
+    const page = Array.from({ length: 10 }, (_, i) => otherId(i + 1));
+    const streamId = PostStreamTypes.TIMELINE_FRIENDS_ALL;
+    mockPage(page);
+
+    const first = await StreamPostsController.getOrFetchStreamSlice({ streamId, limit: 10 });
+    expect(first.nextPageIds).toEqual(Array.from({ length: 10 }, (_, i) => ownId(i + 1)));
+    expect(first.reachedEnd).toBe(false);
+    expect(postStreamQueue.get(streamId)?.posts).toEqual(page);
+
+    mockPage(page);
+    const second = await StreamPostsController.getOrFetchStreamSlice({
+      streamId,
+      limit: 10,
+      visiblePostIds: first.nextPageIds,
+    });
+    expect(second.nextPageIds).toEqual([ownId(11), ...page]);
   });
 
   it('shows own posts on an empty reach feed (the viewer follows nobody)', async () => {
