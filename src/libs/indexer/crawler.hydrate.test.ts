@@ -299,7 +299,7 @@ describe('createCrawler hydrate', () => {
 
     const fill = crawler.hydrate();
     // Every fetch it may make at once is out, held: the fill holds what it queued and nothing more.
-    for (let quiet = 0, before = -1; quiet < 10; quiet = held.length === before ? quiet + 1 : 0) {
+    for (let quiet = 0, before = -1; held.length === 0 || quiet < 10; quiet = held.length === before ? quiet + 1 : 0) {
       before = held.length;
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
