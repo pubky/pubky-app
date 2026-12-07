@@ -645,12 +645,11 @@ describe('usePasskeyAuth', () => {
     expect(decryptKey.every((b) => b === 0)).toBe(true);
   });
 
-  it('exposes isReady=false and shouldRequestHint=true when state is unset on a supported device', async () => {
+  it('exposes isReady=false and shouldRequestHintNow()=true when state is unset on a supported device', async () => {
     const { result } = renderHook(() => usePasskeyAuth());
     await waitFor(() => expect(result.current.isSupported).toBe(true));
 
     expect(result.current.isReady).toBe(false);
-    expect(result.current.shouldRequestHint).toBe(true);
     expect(result.current.shouldRequestHintNow()).toBe(true);
   });
 
@@ -661,7 +660,6 @@ describe('usePasskeyAuth', () => {
     const onAttemptSettled = vi.fn();
     const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
     await waitFor(() => expect(result.current.isReady).toBe(true));
-    expect(result.current.shouldRequestHint).toBe(false);
     expect(result.current.shouldRequestHintNow()).toBe(false);
 
     act(() => result.current.startPasskeyAuth());
@@ -670,7 +668,6 @@ describe('usePasskeyAuth', () => {
     // User cancel / no-credential miss must NOT lose ready on its own.
     expect(window.localStorage.getItem('pubky-ring-passkey-state')).toBe('ready');
     expect(result.current.isReady).toBe(true);
-    expect(result.current.shouldRequestHint).toBe(false);
     expect(result.current.shouldRequestHintNow()).toBe(false);
 
     // Explicitly resetting (e.g. pressing Open on the fallback toast) clears ready -> unset
@@ -683,7 +680,7 @@ describe('usePasskeyAuth', () => {
     expect(hintImmediatelyAfterReset).toBe(true);
     expect(window.localStorage.getItem('pubky-ring-passkey-state')).toBeNull();
     expect(result.current.isReady).toBe(false);
-    expect(result.current.shouldRequestHint).toBe(true);
+    expect(result.current.shouldRequestHintNow()).toBe(true);
   });
 
   it('keeps state ready on session success, mailbox relay failure, superseded, and iOS gesture retry', async () => {
@@ -742,7 +739,6 @@ describe('usePasskeyAuth', () => {
     expect(window.localStorage.getItem('pubky-ring-passkey-state')).toBe('disabled');
     expect(result.current.isSupported).toBe(false);
     expect(result.current.isReady).toBe(false);
-    expect(result.current.shouldRequestHint).toBe(false);
     expect(result.current.shouldRequestHintNow()).toBe(false);
   });
 

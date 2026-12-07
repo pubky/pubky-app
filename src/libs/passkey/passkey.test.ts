@@ -22,9 +22,7 @@ import {
   readPasskeyClientCapabilities,
   readPasskeyState,
   resetPasskeyReadyState,
-  shouldRequestPasskeyHint,
   shouldUsePasskeyImmediateMode,
-  shouldUsePasskeySignIn,
   writePasskeyState,
 } from './passkey';
 
@@ -503,30 +501,26 @@ describe('passkey readiness state machine', () => {
     vi.restoreAllMocks();
   });
 
-  it('defaults to unset, requests hints when supported, and does not try passkey first', () => {
+  it('defaults to unset on a supported device', () => {
     expect(readPasskeyState()).toBe('unset');
-    expect(shouldUsePasskeySignIn()).toBe(false);
-    expect(shouldRequestPasskeyHint()).toBe(true);
+    expect(isPasskeySignInSupported()).toBe(true);
   });
 
-  it('tries passkey first and omits hints when ready', () => {
+  it('persists ready state while remaining supported', () => {
     writePasskeyState('ready');
     expect(window.localStorage.getItem(PASSKEY_STATE_STORAGE_KEY)).toBe('ready');
     expect(readPasskeyState()).toBe('ready');
-    expect(shouldUsePasskeySignIn()).toBe(true);
-    expect(shouldRequestPasskeyHint()).toBe(false);
+    expect(isPasskeySignInSupported()).toBe(true);
   });
 
-  it('disables both passkey and hints when disabled or overridden by query', () => {
+  it('disables passkey support when disabled or overridden by query', () => {
     writePasskeyState('disabled');
     expect(readPasskeyState()).toBe('disabled');
-    expect(shouldUsePasskeySignIn()).toBe(false);
-    expect(shouldRequestPasskeyHint()).toBe(false);
+    expect(isPasskeySignInSupported()).toBe(false);
 
     writePasskeyState('ready');
     window.history.replaceState(null, '', '/?ringPasskey=0');
-    expect(shouldUsePasskeySignIn()).toBe(false);
-    expect(shouldRequestPasskeyHint()).toBe(false);
+    expect(isPasskeySignInSupported()).toBe(false);
   });
 
   it('migrates legacy pubky-ring-passkey-disabled=true even if ready was previously stored', () => {

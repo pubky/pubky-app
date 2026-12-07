@@ -185,19 +185,6 @@ export function isPasskeySignInSupported(capabilities: PasskeyClientCapabilities
   return true;
 }
 
-/** True when this browser supports passkeys and Ring is confirmed ready on this device. */
-export function shouldUsePasskeySignIn(capabilities: PasskeyClientCapabilities = {}): boolean {
-  return isPasskeySignInSupported(capabilities) && readPasskeyState() === 'ready';
-}
-
-/**
- * True when this browser supports passkeys and readiness is still `unset`, so the same-device
- * Ring sign-in deep link should carry `pkh=1` to ask Ring whether it is passkey-ready.
- */
-export function shouldRequestPasskeyHint(capabilities: PasskeyClientCapabilities = {}): boolean {
-  return isPasskeySignInSupported(capabilities) && readPasskeyState() === 'unset';
-}
-
 /**
  * Immediate UI mode (`uiMode: 'immediate'`, Chrome 149+) rejects at once when no passkey is
  * available on the device, instead of opening an empty sheet. It is used only where:

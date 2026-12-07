@@ -369,12 +369,10 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
   };
 
   const isReady = isSupported && passkeyState === 'ready';
-  const shouldRequestHint = isSupported && passkeyState === 'unset';
 
   return {
     isSupported,
     isReady,
-    shouldRequestHint,
     shouldRequestHintNow,
     resetPasskeyReady: resetReadyToUnset,
     startPasskeyAuth,

@@ -27,11 +27,6 @@ export type UsePasskeyAuthReturn = {
    */
   isReady: boolean;
   /**
-   * True when this browser supports passkeys and readiness is still `unset`, so the same-device
-   * Ring sign-in deep link should carry `pkh=1` to ask Ring whether it is passkey-ready.
-   */
-  shouldRequestHint: boolean;
-  /**
    * Synchronous check for whether a Ring sign-in deep link opened right now should carry `pkh=1`.
    * Reads the latest resolved capabilities and live `localStorage` state so calling
    * `resetPasskeyReady()` immediately before opening the deep link appends `pkh=1` in the same

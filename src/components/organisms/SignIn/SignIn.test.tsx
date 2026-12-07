@@ -135,7 +135,6 @@ vi.mock('@/hooks/usePassportAuth/usePassportAuth', () => ({
 const passkeyMocks = vi.hoisted(() => ({
   isSupported: false,
   isReady: false,
-  shouldRequestHint: false,
   shouldRequestHintNow: vi.fn(() => false),
   resetPasskeyReady: vi.fn(),
   needsTap: false,
@@ -150,7 +149,6 @@ vi.mock('@/hooks/usePasskeyAuth/usePasskeyAuth', () => ({
     return {
       isSupported: passkeyMocks.isSupported,
       isReady: passkeyMocks.isReady,
-      shouldRequestHint: passkeyMocks.shouldRequestHint,
       shouldRequestHintNow: passkeyMocks.shouldRequestHintNow,
       resetPasskeyReady: passkeyMocks.resetPasskeyReady,
       needsTap: passkeyMocks.needsTap,
@@ -164,7 +162,6 @@ vi.mock('@/hooks/usePasskeyAuth/usePasskeyAuth', () => ({
 const resetPasskeyMocks = () => {
   passkeyMocks.isSupported = false;
   passkeyMocks.isReady = false;
-  passkeyMocks.shouldRequestHint = false;
   passkeyMocks.shouldRequestHintNow.mockReset().mockReturnValue(false);
   passkeyMocks.resetPasskeyReady.mockClear();
   passkeyMocks.needsTap = false;
@@ -700,7 +697,6 @@ describe('SignInContent - Pubky Ring passkey', () => {
   it('shows the deep-link button and passes the hint getter when supported but state is unset', () => {
     passkeyMocks.isSupported = true;
     passkeyMocks.isReady = false;
-    passkeyMocks.shouldRequestHint = true;
     passkeyMocks.shouldRequestHintNow.mockReturnValue(true);
     render(<SignInContent />);
     expect(useMobileAuth).toHaveBeenCalledWith({ requestPasskeyHint: passkeyMocks.shouldRequestHintNow });
@@ -1034,7 +1030,7 @@ describe('SignInContent - Pubky Ring passkey', () => {
     expect(dismiss).not.toHaveBeenCalled();
 
     passkeyMocks.isReady = false;
-    passkeyMocks.shouldRequestHint = true;
+    passkeyMocks.shouldRequestHintNow.mockReturnValue(true);
     rerender(<SignInContent />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue with Pubky Ring' }));
