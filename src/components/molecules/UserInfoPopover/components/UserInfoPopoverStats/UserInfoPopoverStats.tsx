@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
 import type { AvatarGroupItem } from '@/molecules/AvatarGroup/AvatarGroup.types';
@@ -46,10 +47,11 @@ export function UserInfoPopoverStats({
   followingAvatars,
   maxAvatars,
 }: UserInfoPopoverStatsProps) {
+  const ui = useTranslations('UserInfoPopoverStats');
   return (
     <Container className="flex items-start gap-2.5" overrideDefaults>
-      <StatsColumn count={followersCount} label={'FOLLOWERS'} avatars={followersAvatars} maxAvatars={maxAvatars} />
-      <StatsColumn count={followingCount} label={'FOLLOWING'} avatars={followingAvatars} maxAvatars={maxAvatars} />
+      <StatsColumn count={followersCount} label={ui('followers')} avatars={followersAvatars} maxAvatars={maxAvatars} />
+      <StatsColumn count={followingCount} label={ui('following')} avatars={followingAvatars} maxAvatars={maxAvatars} />
     </Container>
   );
 }

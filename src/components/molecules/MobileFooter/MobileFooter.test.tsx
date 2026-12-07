@@ -46,6 +46,7 @@ vi.mock('next/link', async (importOriginal) => {
 
 // Mock Next.js router
 vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
   usePathname: vi.fn(),
 }));
 
@@ -103,6 +104,7 @@ vi.mock('@/app/routes', async () => {
     },
     SETTINGS_ROUTES: {
       ACCOUNT: '/settings/account',
+      LANGUAGE: '/settings/language',
     },
     UNAUTHENTICATED_ROUTES: [],
     AUTHENTICATED_ROUTES: [],
@@ -295,9 +297,13 @@ describe('MobileFooter', () => {
     const linkPrefetches = vi.mocked(Link).mock.calls.map(([{ href, prefetch }]) => ({ href, prefetch }));
     expect(linkPrefetches).toContainEqual({ href: pathname, prefetch: false });
     expect(linkPrefetches).toContainEqual({ href: '/search', prefetch: false });
-    for (const href of ['/home', '/search', '/hot', '/collections', '/settings/account'].filter(
-      (href) => href !== pathname && href !== '/search',
-    )) {
+    for (const href of [
+      '/home',
+      '/search',
+      '/hot',
+      '/collections',
+      ...(authenticated ? ['/settings/account'] : []),
+    ].filter((href) => href !== pathname && href !== '/search')) {
       expect(linkPrefetches).toContainEqual({ href, prefetch: undefined });
     }
   });
@@ -584,7 +590,7 @@ describe('MobileFooter', () => {
     expect(screen.getByRole('link', { name: 'Home' })).toBeInTheDocument();
   });
 
-  it('renders public explore navigation with gated account actions when unauthenticated on a core explore route', () => {
+  it('offers the language menu to guests from the public footer', () => {
     mockCurrentUserPubky = null;
     mockIsCoreExploreRoute = true;
 
@@ -597,10 +603,11 @@ describe('MobileFooter', () => {
       '/hot',
       '/shop',
       '/collections',
-      '/settings/account',
     ]);
     expect(document.querySelector('.lucide-library')).toBeInTheDocument();
-    expect(document.querySelector('.lucide-settings')).toBeInTheDocument();
+    const language = screen.getByRole('button', { name: 'Language' });
+    expect(language).toHaveAttribute('aria-expanded', 'false');
+    expect(collectionsDiscoveryMock.setShowSignInDialog).not.toHaveBeenCalled();
     expect(screen.queryByTestId('avatar-with-fallback')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Join Pubky' })).toBeInTheDocument();
   });

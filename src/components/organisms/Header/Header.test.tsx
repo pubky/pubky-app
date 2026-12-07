@@ -511,7 +511,7 @@ describe('Header', () => {
   });
 
   describe('Migration gate path (ADR-0026)', () => {
-    it('shows only the logo while the account is held behind the gate, mounting no account chrome', () => {
+    it('shows the logo and Update title while the account is held behind the gate', () => {
       mockCurrentUserPubky = 'held-account';
       mockSessionReference = mockGrantReference();
       mockRestoreStatus = 'social-migration';
@@ -520,6 +520,7 @@ describe('Header', () => {
       render(<Header />);
 
       expect(screen.getByTestId('logo')).toBeInTheDocument();
+      expect(screen.getByTestId('header-title')).toHaveTextContent('Update');
       expect(screen.queryByTestId('header-sign-in')).not.toBeInTheDocument();
       expect(screen.queryByTestId('header-home')).not.toBeInTheDocument();
       expect(screen.getByTestId('header-container')).not.toHaveAttribute(
@@ -528,12 +529,13 @@ describe('Header', () => {
       );
     });
 
-    it('shows only the logo on the gate page after the forced sign-out too', () => {
+    it('keeps the Update title after the forced sign-out', () => {
       mockUsePathname.mockReturnValue(AUTH_ROUTES.MIGRATION);
 
       render(<Header />);
 
       expect(screen.getByTestId('logo')).toBeInTheDocument();
+      expect(screen.getByTestId('header-title')).toHaveTextContent('Update');
       expect(screen.queryByRole('button', { name: /sign in/i })).not.toBeInTheDocument();
     });
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -28,6 +29,7 @@ import type { HotTagsCardsSectionProps } from './HotTagsCardsSection.types';
  * Fetches hot tags based on reach and timeframe filters from the hot store.
  */
 export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
+  const ui = useTranslations('HotTagsCardsSection');
   const router = useRouter();
   const { reach, timeframe } = useHotStore();
   const { isMuted } = useMutedUsers();
@@ -81,7 +83,7 @@ export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
   };
   // The local index ranks the tags of the user's network, not everyone's
   const rankings = useCapability('rankings');
-  const title = rankings?.tag ? 'Hot in your network' : 'Hot tags';
+  const title = rankings?.tag ? ui('hotInYourNetwork') : ui('hotTags');
   // A title that says whose tags these are shows on a phone too, where the tab bar alone would lose it
   const headingClass = cn('font-light text-muted-foreground', !rankings?.tag && 'sr-only lg:not-sr-only');
 
@@ -94,7 +96,7 @@ export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
         <Heading level={5} size="lg" className={headingClass}>
           {title}
         </Heading>
-        <Typography className="text-destructive">{'Failed to load tags'}</Typography>
+        <Typography className="text-destructive">{ui('failedToLoadTags')}</Typography>
       </Container>
     );
   }
@@ -120,7 +122,7 @@ export function HotTagsCardsSection({ className }: HotTagsCardsSectionProps) {
         {title}
       </Heading>
       {featuredTags.length === 0 ? (
-        <Typography className="font-light text-muted-foreground">{'No tags to show'}</Typography>
+        <Typography className="font-light text-muted-foreground">{ui('noTagsToShow')}</Typography>
       ) : (
         <Container overrideDefaults className="flex flex-col gap-3 sm:flex-row">
           {featuredTags.map((tag, index) => (

@@ -8,6 +8,7 @@ import type { TEditPostAttachments } from '@/controllers/post/post.types';
 import { useInlineMediaUpload } from '@/hooks/useInlineMediaUpload/useInlineMediaUpload';
 import type { InlineMediaLocalEntry } from '@/hooks/useInlineMediaUpload/useInlineMediaUpload.types';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { isAppError, requiresLogin } from '@/libs/error/error.utils';
 import { getImageUploadSizeLimitToastMessage } from '@/libs/image/imageUploadSizeLimit';
 import { Logger } from '@/libs/logger/logger';
@@ -36,20 +37,23 @@ import type {
 } from './usePost.types';
 
 /** User-facing copy for each publish-blocking article serialization error. */
-function serializeArticleErrorMessage(error: SerializeArticleBodyError): string {
+function serializeArticleErrorMessage(
+  error: SerializeArticleBodyError,
+  ui: ReturnType<typeof useAsyncTranslations>,
+): string {
   switch (error.code) {
     case 'HAND_TYPED_ATTACHMENT_REF':
-      return 'Articles cannot link files as attachment references directly. Remove them or insert the file again.';
+      return ui('directFile');
     case 'BLOB_URI':
-      return 'Articles cannot reference blob URLs. Insert the file through the editor instead.';
+      return ui('blob');
     case 'TOO_MANY_INLINE_IMAGES':
-      return `Too many files. Articles support up to ${ARTICLE_ATTACHMENT_MAX_FILES} attachments including the cover.`;
+      return ui('tooMany', { count: ARTICLE_ATTACHMENT_MAX_FILES });
     case 'RAW_HTML_FILE_URI':
-      return 'Uploaded files cannot be used inside raw HTML. Use the editor to insert them instead.';
+      return ui('rawHtml');
     case 'REFERENCE_STYLE_FILE_URI':
-      return 'Uploaded files cannot use reference-style links. Use inline image syntax instead.';
+      return ui('referenceLink');
     case 'UNPROCESSABLE_IMAGE':
-      return 'A file in the article could not be processed. Remove it and insert it again.';
+      return ui('unprocessableFile');
   }
 }
 
@@ -83,10 +87,11 @@ function fileToLocalAttachment(file: File): InlineMediaLocalEntry {
  * ```
  */
 /** Copy for a body that references a file this composer session does not hold (and, on an edit, the post does not own). */
-const FOREIGN_INLINE_FILES_MESSAGE =
-  'Some attachments reference files from outside this article. Remove them, or insert the files again so they upload fresh.';
 
 export function usePost({ keepInlineMedia = false, active = true }: UsePostOptions = {}): UsePostReturn {
+  const productText = useAsyncTranslations('ProductCopy');
+  const imageMessage = useAsyncTranslations('ImageUpload');
+  const ui = useAsyncTranslations('usePost');
   const [content, setContent] = useState('');
   const [tags, setTags] = useState<string[]>([]);
   const [attachments, setAttachments] = useState<File[]>([]);
@@ -134,13 +139,13 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
     // form's copy). Nothing here signs the user out or retries the write; the caller's draft is
     // left untouched.
     if (isAppError(error) && requiresLogin(error)) {
-      toast({ variant: 'error', description: 'Session expired. Please sign in.' });
+      toast({ variant: 'error', description: ui('sessionExpiredPleaseSignIn') });
       return;
     }
 
     toast({
       variant: 'error',
-      description: getImageUploadSizeLimitToastMessage(error) ?? fallbackDescription,
+      description: getImageUploadSizeLimitToastMessage(error, imageMessage) ?? fallbackDescription,
     });
   };
 
@@ -163,7 +168,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
       maxInlineMedia: ARTICLE_ATTACHMENT_MAX_FILES - slotOffset,
     });
     if (serialized.errors.length > 0) {
-      toast({ variant: 'error', description: serializeArticleErrorMessage(serialized.errors[0]) });
+      toast({ variant: 'error', description: serializeArticleErrorMessage(serialized.errors[0], ui) });
       return null;
     }
     return { body: serialized.body, inlineUris: serialized.inlineUris };
@@ -183,7 +188,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
     );
     if (!hasForeign) return false;
 
-    toast({ variant: 'error', description: FOREIGN_INLINE_FILES_MESSAGE });
+    toast({ variant: 'error', description: productText('someAttachmentsReferenceFilesFromOutsideThisArticleRemove') });
     return true;
   };
 
@@ -205,7 +210,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
     const inlineFiles = serialized.inlineUris.map((uri) => inlineMediaSession.getSessionFile(uri));
     if (inlineFiles.every((file) => file !== null)) return { ...serialized, inlineFiles };
 
-    toast({ variant: 'error', description: FOREIGN_INLINE_FILES_MESSAGE });
+    toast({ variant: 'error', description: productText('someAttachmentsReferenceFilesFromOutsideThisArticleRemove') });
     return null;
   };
 
@@ -289,14 +294,11 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
       setContent('');
       setTags([]);
       setAttachments([]);
-      toast({
-        title: 'Reply posted',
-        dismissButton: true,
-      });
+      toast({ title: ui('replyPosted') });
       onSuccess?.(createdPostId);
     } catch (err) {
       Logger.error('[usePost] Failed to submit reply:', err);
-      showCommitErrorToast(err, 'Could not post reply. Try again.');
+      showCommitErrorToast(err, ui('replyFailed'));
     } finally {
       inFlight.current = false;
       setIsSubmitting(false);
@@ -361,12 +363,12 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
       setIsArticle(false);
       setArticleTitle('');
       toast({
-        title: 'Post published',
+        title: ui('postPublished'),
       });
       onSuccess?.(createdPostId);
     } catch (err) {
       Logger.error('[usePost] Failed to create post:', err);
-      showCommitErrorToast(err, 'Could not create post. Try again.');
+      showCommitErrorToast(err, ui('postFailed'));
     } finally {
       inlineMediaSession.setCommitting(false);
       inFlight.current = false;
@@ -395,14 +397,14 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
       setAttachments([]);
 
       toast({
-        title: successToastTitle ?? 'Reposted',
-        action: { label: 'Undo', altText: 'Undo', onClick: () => onUndo(createdPostId) },
+        title: successToastTitle ?? ui('reposted'),
+        action: { label: ui('undo'), altText: ui('undo'), onClick: () => onUndo(createdPostId) },
       });
 
       onSuccess?.(createdPostId);
     } catch (err) {
       Logger.error('[usePost] Failed to repost:', err);
-      showCommitErrorToast(err, 'Could not repost. Try again.');
+      showCommitErrorToast(err, ui('repostFailed'));
     } finally {
       inFlight.current = false;
       setIsSubmitting(false);
@@ -487,7 +489,9 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
         if (serialized.inlineUris.length + preservedTail.length > ARTICLE_ATTACHMENT_MAX_FILES) {
           toast({
             variant: 'error',
-            description: `Articles support up to ${ARTICLE_ATTACHMENT_MAX_FILES} attachments, including attachments kept from previous versions. Remove some images to save.`,
+            description: ui('articlesSupportUpToArticleAttachmentMaxFiles', {
+              ARTICLE_ATTACHMENT_MAX_FILES: String(ARTICLE_ATTACHMENT_MAX_FILES),
+            }),
           });
           return;
         }
@@ -565,12 +569,12 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
       setArticleTitle('');
       setLockTitle('');
       toast({
-        title: 'Post updated',
+        title: ui('postUpdated'),
       });
       onSuccess?.(editPostId);
     } catch (err) {
       Logger.error('[usePost] Failed to edit post:', err);
-      showCommitErrorToast(err, 'Could not update post. Try again.');
+      showCommitErrorToast(err, ui('editFailed'));
     } finally {
       inlineMediaSession.setCommitting(false);
       inFlight.current = false;
@@ -612,7 +616,7 @@ export function usePost({ keepInlineMedia = false, active = true }: UsePostOptio
     if (isArticle && attachments.length > 0) {
       toast({
         variant: 'warning',
-        title: 'Articles support one cover image',
+        title: ui('articlesSupportOneCoverImage'),
       });
       setAttachments([]);
     }

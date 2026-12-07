@@ -1,6 +1,7 @@
 'use client';
 
 import { BookOpen, Eye, UserRoundPlus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { cn } from '@/libs/utils/utils';
@@ -30,6 +31,7 @@ export function ActionButtons({
   isContinueWithGooglePending = false,
   ...props
 }: ActionButtonsProps) {
+  const ui = useTranslations('ActionButtons');
   const hasSecondaryActions = Boolean(onLearn || onExplore);
 
   return (
@@ -43,7 +45,7 @@ export function ActionButtons({
           onClick={onCreateAccount}
         >
           <UserRoundPlus className="h-4 w-4" />
-          {'Join now'}
+          {ui('joinNow')}
         </Button>
         {onContinueWithGoogle && (
           <ContinueWithPassport
@@ -64,7 +66,7 @@ export function ActionButtons({
               onClick={onLearn}
             >
               <BookOpen className="h-4 w-4" />
-              {'Learn'}
+              {ui('learn')}
             </Button>
           )}
           {onExplore && (
@@ -76,7 +78,7 @@ export function ActionButtons({
               onClick={onExplore}
             >
               <Eye className="h-4 w-4" />
-              {'Explore'}
+              {ui('explore')}
             </Button>
           )}
         </Container>

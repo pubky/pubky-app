@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -39,6 +40,7 @@ import { CONTENT } from '@/stores/home/home.types';
  * shell config for `/search` lives in `app/(feeds)/_shell/configs.tsx`.
  */
 export function Search() {
+  const ui = useTranslations('Search');
   const criteria = useSearchCriteria();
   const isMobile = useIsMobile();
   const content = useHomeStore((state) => state.content);
@@ -68,7 +70,7 @@ export function Search() {
             <SearchCollections />
             <Container overrideDefaults className="flex w-full flex-col gap-4">
               <Heading level={2} size="lg" className="font-light text-muted-foreground">
-                {'Posts'}
+                {ui('posts')}
               </Heading>
               {listNote('search.tags', true)}
               {feed}
@@ -86,7 +88,7 @@ export function Search() {
             <SearchContentTags />
             <Container overrideDefaults className="flex w-full flex-col gap-4">
               <Heading level={2} size="lg" className="font-light text-muted-foreground">
-                {'Posts'}
+                {ui('posts')}
               </Heading>
               {listNote('search.posts', true)}
               {feed}

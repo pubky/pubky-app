@@ -78,7 +78,7 @@ export function FilterRadioGroup<T extends string = string>({
         role="radiogroup"
         aria-labelledby={headerId}
         data-cy={dataCy}
-        data-testid={testId || `filter-${title.toLowerCase()}-radiogroup`}
+        data-testid={testId ?? dataCy}
       >
         <FilterList>
           {items.map(({ key, label, icon: Icon, disabled, disabledReasonId, hint, dataCy: itemDataCy }, index) => {

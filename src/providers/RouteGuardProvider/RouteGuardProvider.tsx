@@ -1,7 +1,8 @@
 'use client';
 
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import {
   AUTH_ROUTES,
   isCoreExploreRoute,
@@ -71,6 +72,7 @@ interface RouteGuardProviderProps {
  * still holds (ADR-0026 amendment of 2026-11-13).
  */
 export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
+  const ui = useTranslations('RouteGuardProvider');
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams().toString();
@@ -141,15 +143,13 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
   // Prevents running resync more than once at a time (ex: React Strict Mode and effect re-fires mid-resync)
   const isMigrationResyncRunningRef = useRef(false);
 
+  const onRestoreError = useEffectEvent((error: unknown) => {
+    if (isWrongEnvironmentHomeserverError(error))
+      toast({ variant: 'error', description: ui('thisKeyIsLinkedToADifferentHomeserver') });
+  });
   useEffect(() => {
     const coordinator = AuthCoordinator.getInstance();
-    coordinator.start((error) => {
-      if (isWrongEnvironmentHomeserverError(error))
-        toast({
-          variant: 'error',
-          description: 'This key is linked to a different homeserver. Use a staging account on this site.',
-        });
-    });
+    coordinator.start(onRestoreError);
     return () => coordinator.stop();
   }, []);
 
@@ -334,7 +334,7 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
       <div className="flex min-h-screen items-center justify-center">
         <div className="text-center">
           <Spinner className="mx-auto" />
-          <p className="mt-2 text-muted-foreground">{isLoading || wasDbReset ? 'Loading...' : 'Redirecting...'}</p>
+          <p className="mt-2 text-muted-foreground">{isLoading || wasDbReset ? ui('loading') : ui('redirecting')}</p>
         </div>
       </div>
     );

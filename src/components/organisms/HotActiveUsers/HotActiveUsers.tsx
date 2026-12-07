@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -53,6 +54,7 @@ export function HotActiveUsers({
   className,
   hideHeadingOnMobile = false,
 }: HotActiveUsersProps) {
+  const ui = useTranslations('HotActiveUsers');
   const router = useRouter();
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const streamId = useActiveUsersStreamId();
@@ -87,12 +89,12 @@ export function HotActiveUsers({
           hideHeadingOnMobile && !rankings?.tag && 'sr-only lg:not-sr-only',
         )}
       >
-        {rankings?.tag ? 'Active in your network' : 'Active users'}
+        {rankings?.tag ? ui('activeInYourNetwork') : ui('activeUsers')}
       </Heading>
       {unavailable ? (
         <CapabilityNote capability={unavailable} />
       ) : error ? (
-        <Typography className="text-destructive">{'Failed to load users'}</Typography>
+        <Typography className="text-destructive">{ui('failedToLoadUsers')}</Typography>
       ) : isLoading ? (
         <Container className="gap-3.5 rounded-md py-2 lg:gap-3">
           {Array.from({ length: limit }).map((_, index) => (
@@ -100,7 +102,7 @@ export function HotActiveUsers({
           ))}
         </Container>
       ) : visibleUsers.length === 0 ? (
-        <Typography className="font-light text-muted-foreground">{'No users to show'}</Typography>
+        <Typography className="font-light text-muted-foreground">{ui('noUsersToShow')}</Typography>
       ) : (
         <Container className="gap-3.5 rounded-md py-2 lg:gap-3">
           {visibleUsers.map((user) => (

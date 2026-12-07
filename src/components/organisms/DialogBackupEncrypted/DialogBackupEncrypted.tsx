@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import { ArrowRight, Download } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import {
@@ -25,13 +26,13 @@ import { calculatePasswordStrength, PASSPHRASE_MIN_LENGTH } from '@/libs/passwor
 
 const PASSPHRASE_LINK_URL = 'https://www.useapassphrase.com';
 
-function getStrengthText(strength: number): string {
+function getStrengthText(strength: number, ui: ReturnType<typeof useTranslations<'DialogBackupEncrypted'>>): string {
   if (strength === 0) return '';
-  if (strength === 1) return 'Very weak';
-  if (strength === 2) return 'Weak';
-  if (strength === 3) return 'Moderate';
-  if (strength === 4) return 'Strong';
-  return 'Very strong';
+  if (strength === 1) return ui('veryWeak');
+  if (strength === 2) return ui('weak');
+  if (strength === 3) return ui('moderate');
+  if (strength === 4) return ui('strong');
+  return ui('veryStrong');
 }
 
 function getStrengthColor(strength: number): string {
@@ -45,6 +46,7 @@ interface DialogBackupEncryptedProps {
   children?: React.ReactNode;
 }
 function RecoveryStep1({ setStep }: { setStep: (step: number) => void }) {
+  const ui = useTranslations('DialogBackupEncrypted');
   const [passphrase, setPassphrase] = useState('');
   const [confirmPassphrase, setConfirmPassphrase] = useState('');
   const passphraseStrength = calculatePasswordStrength(passphrase);
@@ -62,14 +64,12 @@ function RecoveryStep1({ setStep }: { setStep: (step: number) => void }) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{'Backup as encrypted file'}</DialogTitle>
+        <DialogTitle>{ui('backupAsEncryptedFile')}</DialogTitle>
         <DialogDescription>
-          {
-            'Encrypt your recovery file below with a secure password, download it, and save it to your computer or cloud provider.'
-          }{' '}
+          {ui('encryptYourRecoveryFileBelowWithASecure')}{' '}
           <span className="font-bold text-foreground">
-            <span className="hidden sm:inline">{'Never share this file with anyone.'}</span>
-            <span className="sm:hidden">{'Never share this file and password with anyone.'}</span>
+            <span className="hidden sm:inline">{ui('neverShareThisFileWithAnyone')}</span>
+            <span className="sm:hidden">{ui('neverShareThisFileAndPasswordWithAnyone')}</span>
           </span>
         </DialogDescription>
       </DialogHeader>
@@ -77,7 +77,7 @@ function RecoveryStep1({ setStep }: { setStep: (step: number) => void }) {
       <Container className="gap-6">
         <Container>
           <Label htmlFor="password" className="pb-4 text-xs font-medium tracking-widest text-muted-foreground">
-            {'PASSWORD'}
+            {ui('password')}
           </Label>
           <Container>
             <Container className="relative pb-3">
@@ -87,19 +87,21 @@ function RecoveryStep1({ setStep }: { setStep: (step: number) => void }) {
                 value={passphrase}
                 onChange={(e) => setPassphrase(e.target.value)}
                 onKeyDown={handleKeyDown}
-                className="h-14 rounded-md border border-dashed bg-background/20 px-5 py-4 shadow-sm"
-                placeholder={'Enter a strong password'}
+                className="h-14 rounded-md border border-dashed bg-background/20 px-5 py-4 shadow-sm light:shadow-none"
+                placeholder={ui('enterAStrongPassword')}
                 autoComplete="new-password"
                 aria-describedby="password-help"
               />
             </Container>
             <Typography id="password-help" size="sm" className="text-xs leading-none font-medium text-muted-foreground">
-              We recommend using a long{' '}
-              <Link href={PASSPHRASE_LINK_URL} target="_blank" rel="noopener noreferrer">
-                passphrase
-              </Link>{' '}
-              <span className={showWeakWarning ? 'text-destructive' : undefined}>over 16 characters</span> for better
-              security.
+              {ui.rich('passphraseAdvice', {
+                guide: (text) => (
+                  <Link href={PASSPHRASE_LINK_URL} target="_blank" rel="noopener noreferrer">
+                    {text}
+                  </Link>
+                ),
+                length: (text) => <span className={showWeakWarning ? 'text-destructive' : undefined}>{text}</span>,
+              })}
             </Typography>
           </Container>
         </Container>
@@ -118,7 +120,7 @@ function RecoveryStep1({ setStep }: { setStep: (step: number) => void }) {
                 role="status"
                 aria-live="polite"
               >
-                {getStrengthText(passphraseStrength.strength)}
+                {getStrengthText(passphraseStrength.strength, ui)}
               </span>
             </Container>
           )}
@@ -126,7 +128,7 @@ function RecoveryStep1({ setStep }: { setStep: (step: number) => void }) {
 
         <Container>
           <Label htmlFor="confirmPassword" className="pb-4 text-xs font-medium tracking-widest text-muted-foreground">
-            {'REPEAT PASSWORD'}
+            {ui('repeatPassword')}
           </Label>
           <Container className="pb-3">
             <Input
@@ -135,8 +137,8 @@ function RecoveryStep1({ setStep }: { setStep: (step: number) => void }) {
               value={confirmPassphrase}
               onChange={(e) => setConfirmPassphrase(e.target.value)}
               onKeyDown={handleKeyDown}
-              className={`h-14 rounded-md border border-dashed bg-background/20 px-5 py-4 shadow-sm ${confirmPassphrase && !passphraseMatch ? 'border-destructive' : ''}`}
-              placeholder={'Repeat your password'}
+              className={`h-14 rounded-md border border-dashed bg-background/20 px-5 py-4 shadow-sm light:shadow-none ${confirmPassphrase && !passphraseMatch ? 'border-destructive' : ''}`}
+              placeholder={ui('repeatYourPassword')}
               autoComplete="new-password"
               aria-invalid={Boolean(confirmPassphrase && !passphraseMatch)}
               aria-describedby={confirmPassphrase && !passphraseMatch ? 'confirm-password-error' : undefined}
@@ -147,7 +149,7 @@ function RecoveryStep1({ setStep }: { setStep: (step: number) => void }) {
                 size="sm"
                 className="pt-3 text-xs leading-3 font-medium text-destructive"
               >
-                {'Passwords do not match'}
+                {ui('passwordsDoNotMatch')}
               </Typography>
             )}
           </Container>
@@ -163,7 +165,7 @@ function RecoveryStep1({ setStep }: { setStep: (step: number) => void }) {
           className="order-2 sm:order-1"
         >
           <Download className="h-4 w-4" />
-          {'Download file'}
+          {ui('downloadFile')}
         </Button>
         <DialogClose asChild>
           <Button
@@ -174,7 +176,7 @@ function RecoveryStep1({ setStep }: { setStep: (step: number) => void }) {
             }}
             className="order-1 sm:order-2"
           >
-            {'Cancel'}
+            {ui('cancel')}
           </Button>
         </DialogClose>
       </DialogFooter>
@@ -182,31 +184,30 @@ function RecoveryStep1({ setStep }: { setStep: (step: number) => void }) {
   );
 }
 function RecoveryStep2({ handleClose }: { handleClose: () => void }) {
+  const ui = useTranslations('DialogBackupEncrypted');
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{'Backup complete'}</DialogTitle>
-        <DialogDescription>
-          {'Import your encrypted file into Pubky Ring to sign in to your account later.'}
-        </DialogDescription>
+        <DialogTitle>{ui('backupComplete')}</DialogTitle>
+        <DialogDescription>{ui('importYourEncryptedFileIntoPubkyRingTo')}</DialogDescription>
       </DialogHeader>
 
       <Container>
         <Container className="flex w-full items-center justify-center rounded-md bg-card p-12">
-          <Image src="/images/check.webp" alt="Backup Complete" width={180} height={180} className="h-48 w-48" />
+          <Image src="/images/check.webp" alt={ui('backupComplete2')} width={180} height={180} className="h-48 w-48" />
         </Container>
       </Container>
 
       <DialogFooter>
         <DialogClose asChild>
           <Button variant="outline" size="lg" onClick={handleClose}>
-            {'Cancel'}
+            {ui('cancel')}
           </Button>
         </DialogClose>
         <DialogClose asChild>
           <Button id="backup-successful-ok-btn" size="lg" onClick={handleClose}>
             <ArrowRight className="h-4 w-4" />
-            {'Finish'}
+            {ui('finish')}
           </Button>
         </DialogClose>
       </DialogFooter>
@@ -214,6 +215,7 @@ function RecoveryStep2({ handleClose }: { handleClose: () => void }) {
   );
 }
 export function DialogBackupEncrypted({ children }: DialogBackupEncryptedProps) {
+  const ui = useTranslations('DialogBackupEncrypted');
   const [step, setStep] = useState(1);
   const handleClose = () => {
     //delay 1 second
@@ -231,10 +233,10 @@ export function DialogBackupEncrypted({ children }: DialogBackupEncryptedProps) 
         <DialogTrigger asChild>{children}</DialogTrigger>
       ) : (
         <DialogTrigger asChild>
-          <Button id="backup-encrypted-file-btn">Continue</Button>
+          <Button id="backup-encrypted-file-btn">{ui('continue')}</Button>
         </DialogTrigger>
       )}
-      <DialogContent className="max-w-md sm:max-w-lg" hiddenTitle="Backup as encrypted file">
+      <DialogContent className="max-w-md sm:max-w-lg" hiddenTitle={ui('backupAsEncryptedFile')}>
         {step === 1 && <RecoveryStep1 setStep={setStep} />}
         {step === 2 && <RecoveryStep2 handleClose={handleClose} />}
       </DialogContent>

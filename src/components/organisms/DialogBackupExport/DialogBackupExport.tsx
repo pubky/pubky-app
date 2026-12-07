@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import { useTranslations } from 'next-intl';
 import { QRCodeSVG } from 'qrcode.react';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -22,36 +23,29 @@ interface DialogBackupExportProps {
   children?: React.ReactNode;
 }
 
-const IMPORT_DESCRIPTION = (
-  <>
-    1. Open Pubky Ring, tap &apos;Add pubky&apos; <br />
-    2. Choose &apos;Import pubky&apos; option <br />
-    3. Tap &apos;Scan QR to import&apos; <br />
-    4. Scan this QR code to import your recovery phrase
-  </>
-);
-
-const EXPORT_DESCRIPTION = (
-  <>
-    1. Open Pubky Ring, tap &apos;Add pubky&apos; <br />
-    2. Choose the &apos;Import pubky&apos; option
-    <br />
-    3. Scan this QR to import
-  </>
-);
-
-const MOBILE_EXPORT_DESCRIPTION =
-  'Tap the button below to export your pubky and import it into Pubky Ring for a safer and easier sign-in experience.';
-
-const MOBILE_IMPORT_DESCRIPTION =
-  'Tap the button below to import your recovery phrase into Pubky Ring for a safer and easier sign-in experience.';
-
 export function DialogBackupExport({ mnemonic, children }: DialogBackupExportProps) {
+  const productText = useTranslations('ProductCopy');
+  const ui = useTranslations('DialogBackupExport');
   const pubkyProtocolUrl = getPubkyProtocolLink();
   const qrValue = mnemonic ? generatePubkyRingDeeplink(mnemonic) : pubkyProtocolUrl;
-  const descriptionContent = mnemonic ? IMPORT_DESCRIPTION : EXPORT_DESCRIPTION;
-  const mobileDescription = mnemonic ? MOBILE_IMPORT_DESCRIPTION : MOBILE_EXPORT_DESCRIPTION;
-  const dialogTitle = mnemonic ? 'Import recovery phrase' : 'Pubky Ring export';
+  const steps = useTranslations('InterfaceText');
+  const descriptionContent = (
+    <>
+      {steps('openRing')} <br />
+      {steps(mnemonic ? 'chooseImport' : 'chooseImportOther')} <br />
+      {steps(mnemonic ? 'scanOption' : 'scanToImport')}
+      {mnemonic && (
+        <>
+          <br />
+          {steps('scanRecovery')}
+        </>
+      )}
+    </>
+  );
+  const mobileDescription = mnemonic
+    ? productText('tapTheButtonBelowToImportYourRecoveryPhrase')
+    : productText('tapTheButtonBelowToExportYourPubkyAnd');
+  const dialogTitle = mnemonic ? ui('importRecoveryPhrase') : ui('pubkyRingExport');
 
   const handleMobileButtonClick = () => {
     if (typeof window !== 'undefined') {
@@ -66,7 +60,7 @@ export function DialogBackupExport({ mnemonic, children }: DialogBackupExportPro
         <DialogTrigger asChild>{children}</DialogTrigger>
       ) : (
         <DialogTrigger asChild>
-          <Button>Continue</Button>
+          <Button>{ui('continue')}</Button>
         </DialogTrigger>
       )}
       <DialogContent className="max-w-md" hiddenTitle={dialogTitle}>
@@ -80,7 +74,7 @@ export function DialogBackupExport({ mnemonic, children }: DialogBackupExportPro
           <Container className="items-start justify-between">
             <Container className="flex-row gap-8">
               <Container>
-                <Image src="/images/pubky-ring-phone.webp" alt="App preview" width={250} height={430} />
+                <Image src="/images/pubky-ring-phone.webp" alt={ui('appPreview')} width={250} height={430} />
               </Container>
 
               <Container className="gap-6">
@@ -88,7 +82,7 @@ export function DialogBackupExport({ mnemonic, children }: DialogBackupExportPro
                   <QRCodeSVG value={qrValue} size={174} />
                   <Image
                     src="/images/ring-logo.svg"
-                    alt="Pubky Ring"
+                    alt={ui('pubkyRing')}
                     width={42}
                     height={42}
                     className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
@@ -96,10 +90,10 @@ export function DialogBackupExport({ mnemonic, children }: DialogBackupExportPro
                 </Container>
                 <Container className="gap-4">
                   <Link href={getAppStoreLink()} target="_blank">
-                    <Image src="/images/badge-apple.webp" alt="App Store" width={120} height={40} />
+                    <Image src="/images/badge-apple.webp" alt={ui('appStore')} width={120} height={40} />
                   </Link>
                   <Link href={getPlayStoreLink()} target="_blank">
-                    <Image src="/images/badge-android.webp" alt="Google Play" width={135} height={40} />
+                    <Image src="/images/badge-android.webp" alt={ui('googlePlay')} width={135} height={40} />
                   </Link>
                 </Container>
               </Container>
@@ -116,7 +110,7 @@ export function DialogBackupExport({ mnemonic, children }: DialogBackupExportPro
 
           <Container className="gap-3">
             <Button onClick={handleMobileButtonClick} className="w-full">
-              Import to Pubky Ring
+              {ui('importToPubkyRing')}
             </Button>
           </Container>
         </div>

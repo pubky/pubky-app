@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useTranslations } from 'next-intl';
 import { NEXUS_USERS_PER_PAGE } from '@/config/nexus';
 import { FileController } from '@/controllers/file/file';
 import { StreamUserController } from '@/controllers/stream/users/users';
@@ -50,6 +51,7 @@ type FollowObservation = 'cached' | 'following' | 'unfollowed';
  * ```
  */
 export function useProfileConnections(type: ConnectionType, userId?: Pubky): UseProfileConnectionsResult {
+  const ui = useTranslations('useProfileConnections');
   // Get current user from auth store if userId not provided
   const { currentUserPubky } = useAuthStore();
   const targetUserId = userId ?? currentUserPubky;
@@ -273,7 +275,7 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
       } catch (err) {
         const capability = unavailableCapability(err);
         if (capability !== null) setUnavailable(capability);
-        else setError(isAppError(err) ? err.message : 'Failed to fetch connections');
+        else setError(isAppError(err) ? err.message : ui('failedToFetchConnections'));
         setHasMore(false);
         Logger.error('[useProfileConnections] Failed to fetch stream slice:', err);
       } finally {
@@ -284,7 +286,7 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
         }
       }
     },
-    [streamId, skip],
+    [streamId, skip, ui],
   );
 
   /**

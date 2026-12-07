@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
@@ -33,6 +34,7 @@ import { TimelineFeed } from '@/organisms/Timeline/Feed/TimelineFeed/TimelineFee
  * On desktop, all sections are always visible.
  */
 export function Hot() {
+  const ui = useTranslations('Hot');
   const isMobile = useIsMobile();
   const [chosenSection, setActiveSection] = useState<HotSection>(HotSection.TAGS);
   // A visitor's local index ranks no tags or people, so only the posts section has anything to say
@@ -66,7 +68,7 @@ export function Hot() {
           size="lg"
           className={cn('font-light text-muted-foreground', !rankings?.tag && 'sr-only lg:not-sr-only')}
         >
-          {rankings?.tag ? 'Trending in your network' : 'Trending posts'}
+          {rankings?.tag ? ui('trendingInYourNetwork') : ui('trendingPosts')}
         </Heading>
         <TimelineFeed variant={TIMELINE_FEED_VARIANT.HOT} />
       </Container>

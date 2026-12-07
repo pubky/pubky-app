@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { X } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { cn } from '@/libs/utils/utils';
 
@@ -32,6 +33,7 @@ interface SheetContentProps extends React.ComponentPropsWithoutRef<typeof Dialog
 }
 const SheetContent = React.forwardRef<React.ComponentRef<typeof DialogPrimitive.Content>, SheetContentProps>(
   ({ side = 'right', className, closeClassName, children, ...props }, ref) => {
+    const dialogText = useTranslations('Dialog');
     const sideClasses = {
       top: 'inset-x-0 top-0 border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top',
       bottom:
@@ -60,7 +62,7 @@ const SheetContent = React.forwardRef<React.ComponentRef<typeof DialogPrimitive.
             )}
           >
             <X className="h-4 w-4" />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{dialogText('close')}</span>
           </DialogPrimitive.Close>
         </DialogPrimitive.Content>
       </SheetPortal>

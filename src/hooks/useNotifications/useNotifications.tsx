@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { NotificationController } from '@/controllers/notification/notification';
 import { useMutedUsers } from '@/hooks/useMutedUsers/useMutedUsers';
 import { Logger } from '@/libs/logger/logger';
@@ -19,7 +20,8 @@ export function useNotifications(): UseNotificationsResult {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const ui = useTranslations('NotificationsContainer');
+  const [error, setError] = useState<'loadFailed' | 'loadMoreFailed' | 'refreshFailed' | null>(null);
 
   const olderThanRef = useRef<number | undefined>(undefined);
   const loadingRef = useRef(false);
@@ -127,7 +129,7 @@ export function useNotifications(): UseNotificationsResult {
       olderThanRef.current = olderThan;
       setHasMore(olderThan !== undefined);
     } catch {
-      setError('Failed to load notifications');
+      setError('loadFailed');
     } finally {
       loadingRef.current = false;
       setIsLoading(false);
@@ -163,7 +165,7 @@ export function useNotifications(): UseNotificationsResult {
       olderThanRef.current = olderThan;
       setHasMore(olderThan !== undefined);
     } catch {
-      setError('Failed to load more notifications');
+      setError('loadMoreFailed');
     } finally {
       loadingRef.current = false;
       setIsLoadingMore(false);
@@ -209,7 +211,7 @@ export function useNotifications(): UseNotificationsResult {
         setNotifications((prev) => [...newNotifications, ...prev]);
       }
     } catch {
-      setError('Failed to refresh notifications');
+      setError('refreshFailed');
     } finally {
       loadingRef.current = false;
     }
@@ -309,7 +311,7 @@ export function useNotifications(): UseNotificationsResult {
     isLoading,
     isLoadingMore,
     hasMore,
-    error,
+    error: error ? ui(error) : null,
     loadMore,
     refresh,
     markAllAsRead,

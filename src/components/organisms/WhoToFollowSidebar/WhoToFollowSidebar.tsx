@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { UsersRound } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES, getUserProfileUrl } from '@/app/routes';
 import { useCapability } from '@/hooks/useCapability/useCapability';
 import { useFollowingCount } from '@/hooks/useFollowingCount/useFollowingCount';
@@ -32,6 +33,8 @@ import { useAuthStore } from '@/stores/auth/auth.store';
  * Note: This is an Organism because it interacts with data hooks (useUserStream, useFollowUser).
  */
 export function WhoToFollowSidebar() {
+  const common = useTranslations('InterfaceText');
+  const ui = useTranslations('WhoToFollowSidebar');
   const router = useRouter();
   const pathname = usePathname();
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
@@ -77,10 +80,10 @@ export function WhoToFollowSidebar() {
   };
   return (
     <SidebarSection
-      title={'Who to follow'}
+      title={ui('whoToFollow')}
       hint={rankings?.tag}
       footerIcon={UsersRound}
-      footerText={'See all'}
+      footerText={common('seeAll')}
       onFooterClick={handleSeeAll}
       dataCy="who-to-follow"
       footerDataCy="who-to-follow-see-all"

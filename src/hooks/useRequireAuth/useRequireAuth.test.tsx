@@ -5,6 +5,8 @@ import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { authInitialState } from '@/stores/auth/auth.types';
 import { mockGrantReference, mockSession } from '@/test-utils/pubky';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
+import spanish from '../../../messages/es.json';
 import { useRequireAuth } from './useRequireAuth';
 
 const navigation = vi.hoisted(() => ({ pathname: '/post/account/post' }));
@@ -120,14 +122,19 @@ describe('useRequireAuth', () => {
     vi.useFakeTimers();
     restoring();
     const subscribe = vi.spyOn(useAuthStore, 'subscribe');
-    const { result } = renderHook(() => useRequireAuth());
+    const { result, rerender } = renderHook(() => useRequireAuth());
     const pending = result.current.waitForAuth();
+    switchTestTranslationsToSpanish();
+    rerender();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(12_000);
       expect(await pending).toBe(false);
     });
     expect(useAuthStore.getState().showSignInDialog).toBe(false);
-    expect(toast).toHaveBeenCalledOnce();
+    expect(toast).toHaveBeenCalledWith({
+      variant: 'error',
+      description: spanish.useRequireAuth.couldNotRestoreYourSessionPleaseTryAgain,
+    });
     expect(vi.getTimerCount()).toBe(0);
     expect(subscribe).toHaveBeenCalled();
     subscribe.mockRestore();

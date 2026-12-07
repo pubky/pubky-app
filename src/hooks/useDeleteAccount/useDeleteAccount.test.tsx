@@ -8,6 +8,8 @@ import { toast } from '@/molecules/Toaster/toast';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { authInitialState } from '@/stores/auth/auth.types';
 import { mockSession } from '@/test-utils/pubky';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
+import spanish from '../../../messages/es.json';
 import { useDeleteAccount } from './useDeleteAccount';
 
 vi.mock('@/controllers/profile/profile', () => ({
@@ -186,6 +188,27 @@ describe('useDeleteAccount', () => {
     });
 
     expect(result.current.isDeleting).toBe(true);
+  });
+
+  it('translates a deletion failure when the request finishes after a language change', async () => {
+    const deletion = Promise.withResolvers<never>();
+    vi.mocked(ProfileController.commitDelete).mockReturnValueOnce(deletion.promise);
+    const { result, rerender } = renderHook(() => useDeleteAccount());
+    let action: Promise<void>;
+    act(() => {
+      action = result.current.handleDeleteAccount();
+    });
+    await waitFor(() => expect(ProfileController.commitDelete).toHaveBeenCalled());
+    switchTestTranslationsToSpanish();
+    rerender();
+    await act(async () => {
+      deletion.reject(new Error('offline'));
+      await action;
+    });
+    expect(toast).toHaveBeenCalledWith({
+      variant: 'error',
+      description: spanish.useDeleteAccount.failedToDeleteAccountPleaseTryAgain,
+    });
   });
 
   it('shows error toast and resets state on deletion failure', async () => {

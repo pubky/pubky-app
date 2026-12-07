@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef } from 'react';
+import { useTranslations } from 'next-intl';
 import { Card, CardContent } from '@/atoms/Card/Card';
 import { Container } from '@/atoms/Container/Container';
 import { PostThreadConnector } from '@/atoms/PostThreadConnector/PostThreadConnector';
@@ -111,6 +112,7 @@ export function PostMain({
   showFullContentInListLayout = false,
   presentation = 'default',
 }: PostMainProps) {
+  const postUnavailableText = useTranslations('PostUnavailable');
   const isCards = presentation === 'cards';
   const effectiveTagsLayout = useEffectiveTagsLayout();
   const isWideLayout = effectiveTagsLayout === 'side';
@@ -195,14 +197,14 @@ export function PostMain({
             <NetworkPostMissing postId={postId}>
               <RemovablePostUnavailable
                 postId={postId}
-                message={'Post not found.'}
+                message={postUnavailableText('notFound')}
                 removeDataCy="post-missing-remove-btn"
               />
             </NetworkPostMissing>
           ) : isDeleted ? (
             <RemovablePostUnavailable
               postId={postId}
-              message={'This post has been deleted by its author.'}
+              message={postUnavailableText('deleted')}
               removeDataCy="post-deleted-remove-btn"
             />
           ) : (
@@ -217,10 +219,10 @@ export function PostMain({
               )}
               {isOriginalMissing && repostedPostId !== null ? (
                 <NetworkPostMissing postId={repostedPostId}>
-                  <PostUnavailable message={'Post not found.'} />
+                  <PostUnavailable message={postUnavailableText('notFound')} />
                 </NetworkPostMissing>
               ) : isOriginalDeleted ? (
-                <PostUnavailable message={'This post has been deleted by its author.'} />
+                <PostUnavailable message={postUnavailableText('deleted')} />
               ) : isCollectionShare ? (
                 // Full-bleed collection share: the CollectionCard is the whole
                 // body — flush under the header, no padding, no actions/tags.

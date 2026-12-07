@@ -1,6 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { AUTH_ROUTES, isPublicDocumentRoute, ONBOARDING_ROUTES, ROOT_ROUTES } from '@/app/routes';
 import { useAuthStatus } from '@/hooks/useAuthStatus/useAuthStatus';
 import { AuthStatus } from '@/hooks/useAuthStatus/useAuthStatus.types';
@@ -18,6 +19,7 @@ import { pathToStepConfig } from './Header.constants';
 import { PublicHeader, scrollLandingToTop } from './PublicHeader';
 
 export function Header() {
+  const ui = useTranslations('Header');
   const pathname = usePathname();
   const isAuthenticated = useAuthStore((state) => Boolean(selectDisplayUserPubky(state)));
   const { status } = useAuthStatus();
@@ -27,7 +29,7 @@ export function Header() {
   if (isPublicDocumentRoute(pathname) || (pathname === ROOT_ROUTES && !isAuthenticated)) return <PublicHeader />;
   const stepConfig = pathname ? pathToStepConfig[pathname] : undefined;
   const currentStep = stepConfig?.step ?? 1;
-  const currentTitle = stepConfig?.title;
+  const currentTitle = stepConfig ? ui(stepConfig.title) : undefined;
   // Onboarding steps reached after authentication (profile setup and the Experience screens): the
   // logo must not link away mid-flow. Step numbers are not unique in the 4-step model, so match on
   // the path instead.
@@ -73,6 +75,7 @@ export function Header() {
     return (
       <HeaderContainer>
         <Logo onClick={leaveMigration} />
+        <HeaderTitle currentTitle={ui('migrationUpdate')} />
       </HeaderContainer>
     );
   }

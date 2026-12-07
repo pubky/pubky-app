@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { STREAM_LOAD_MAX_RAW_SCAN } from '@/config/feed';
 import { NEXUS_POSTS_PER_PAGE } from '@/config/nexus';
 import { NOT_FOUND_CACHED_STREAM } from '@/controllers/stream/posts/post.constants';
@@ -74,6 +75,7 @@ export function useStreamPagination({
   preserveCachedStream = false,
   onError,
 }: UseStreamPaginationOptions): UseStreamPaginationResult {
+  const ui = useTranslations('useStreamPagination');
   const [postIds, setPostIds] = useState<string[]>([]);
   const [lastPostId, setLastPostId] = useState<string | undefined>(undefined);
   const [streamTail, setStreamTail] = useState<number>(NOT_FOUND_CACHED_STREAM);
@@ -257,7 +259,7 @@ export function useStreamPagination({
         // A feature the local index cannot offer here is no failure: the feed has nothing, and says why
         const capability = unavailableCapability(err);
         if (capability !== null) setUnavailable(capability);
-        else setError(isAppError(err) ? err.message : 'An unknown error occurred.');
+        else setError(isAppError(err) ? err.message : ui('anUnknownErrorOccurred'));
         setHasMore(false);
         onError?.(err);
       } finally {
@@ -268,7 +270,7 @@ export function useStreamPagination({
         }
       }
     },
-    [streamId, lastPostId, streamTail, limit, setLoadingState, preserveCachedStream, onError],
+    [streamId, lastPostId, streamTail, limit, setLoadingState, preserveCachedStream, onError, ui],
   );
 
   /**

@@ -98,15 +98,14 @@ Controller naming encodes IO: `fetch*` network only, `get*` local only, `getMany
   organisms → templates; z-index only `-z-10, z-10, z-30, z-40, z-50, z-60`. `docs/components.md`, `docs/z-index.md`
 - No `useCallback` / `useMemo` / `React.memo`: the React Compiler handles it. Add one only with profiler evidence.
 - Icons: stock from `lucide-react`, custom from `@/icons`, URL helpers from `@/libs/utils/urlToIcon`. `docs/components.md`
-- Toasts: `toast()` from `@/molecules/Toaster/toast` with `variant`; internals are ESLint-blocked; copy is static, never
-  interpolate user-entered text. `docs/components.md`
+- Toasts: `toast()` from `@/molecules/Toaster/toast` with `variant`; internals are ESLint-blocked. Use static product copy. A successful
+  public Pubky copy shows the copied key in the description. Never interpolate user-entered text. `docs/components.md`
 - Forms: react-hook-form + zod inside a `use{Action}Form` hook returning `{ form, submit }`; schema in a sibling `*.types.ts`;
   form components never call `commit*` controllers directly; Zod v4 (`z.url()`). `docs/components.md`
 - Dexie schema: one `DB_VERSION` (4 since the social v1 port); a mismatch recreates the database. Bumping it or
   changing an index map is a reviewed decision, never a side effect, and ships with a CI-task PR for the Docker build
   arg. `docs/data-patterns.md`, ADR-0019
-- Copy: inline US-English literals at the call site. i18n (`next-intl`, `messages/`, `useTranslations`) was removed in #2313
-  and must not come back in any form, including a lookalike message registry.
+- When a feature adds or changes user-facing copy, follow [the translation workflow](docs/localization.md#translating-a-feature) in the same PR. Read the calling screen, update the English source and all five next-intl catalogs, and check the rendered wording. Preserve user-authored content.
 - `src/config/*` limits are product-wide policy: never tune one for a local fix, and never reduce visible behaviour
   (counts, actions, states, routes) to fix a bug.
 - Generated files are hands-off: `public/sw.js`, `src/libs/lucide/lucideIcons.{aliases,nodes,tags}.ts`, `package-lock.json`.

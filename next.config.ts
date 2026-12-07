@@ -1,5 +1,6 @@
 import { withSentryConfig } from '@sentry/nextjs/config';
 import withSerwistInit from '@serwist/next';
+import createNextIntlPlugin from 'next-intl/plugin';
 import type { NextConfig } from 'next';
 import { z } from 'zod';
 import packageJson from './package.json';
@@ -129,7 +130,7 @@ const withSerwist = withSerwistInit({
   exclude: [/\.map$/, /^manifest.*\.js$/, excludeChunksCarrying('pubky-social-migrator')],
 });
 
-const composedConfig = withSerwist(nextConfig);
+const composedConfig = withSerwist(createNextIntlPlugin()(nextConfig));
 
 export default withSentryConfig(composedConfig, {
   silent: !process.env.CI,

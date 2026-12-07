@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { UsersRound } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES, getUserProfileUrl } from '@/app/routes';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useCapability } from '@/hooks/useCapability/useCapability';
@@ -25,6 +26,8 @@ const USERS_LIMIT = 3;
  * Note: This is an Organism because it interacts with data hooks (useUserStream, useFollowUser).
  */
 export function ActiveUsers() {
+  const common = useTranslations('InterfaceText');
+  const ui = useTranslations('ActiveUsers');
   const router = useRouter();
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const { users, isLoading: isStreamLoading } = useUserStream({
@@ -45,10 +48,10 @@ export function ActiveUsers() {
   };
   return (
     <SidebarSection
-      title={'Active users'}
+      title={ui('activeUsers')}
       hint={rankings?.tag}
       footerIcon={UsersRound}
-      footerText={'See all'}
+      footerText={common('seeAll')}
       onFooterClick={handleSeeAll}
       data-testid="active-users"
     >
@@ -57,7 +60,7 @@ export function ActiveUsers() {
           length: USERS_LIMIT,
         }).map((_, index) => <CompactUserListItemSkeleton key={`active-users-skeleton-${index}`} />)
       ) : users.length === 0 ? (
-        <Typography className="font-light text-muted-foreground">{'No users to show'}</Typography>
+        <Typography className="font-light text-muted-foreground">{ui('noUsersToShow')}</Typography>
       ) : (
         users.map((user) => (
           <UserListItem

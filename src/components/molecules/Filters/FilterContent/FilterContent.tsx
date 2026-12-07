@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { CirclePlay, Download, Image, Layers, Library, Link, Lock, Newspaper, StickyNote } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { CONTENT, type ContentType } from '@/stores/home/home.types';
 import { FilterRadioGroup } from '../FilterRadioGroup/FilterRadioGroup';
 import { BaseFilterProps } from '../Filters.types';
@@ -16,6 +17,7 @@ export function FilterContent({
   disabled,
   disabledTabs = [],
 }: FilterContentProps) {
+  const ui = useTranslations('FilterContent');
   const disabledSet = React.useMemo(() => new Set(disabledTabs), [disabledTabs]);
   const isDisabled = React.useCallback(
     (contentType: ContentType) => {
@@ -27,73 +29,73 @@ export function FilterContent({
     () => [
       {
         key: CONTENT.ALL,
-        label: 'All',
+        label: ui('all'),
         icon: Layers,
         disabled: isDisabled(CONTENT.ALL),
         dataCy: 'all-content-toggle',
       },
       {
         key: CONTENT.SHORT,
-        label: 'Posts',
+        label: ui('posts'),
         icon: StickyNote,
         disabled: isDisabled(CONTENT.SHORT),
         dataCy: 'posts-content-toggle',
       },
       {
         key: CONTENT.LONG,
-        label: 'Articles',
+        label: ui('articles'),
         icon: Newspaper,
         disabled: isDisabled(CONTENT.LONG),
         dataCy: 'articles-content-toggle',
       },
       {
         key: CONTENT.COLLECTIONS,
-        label: 'Collections',
+        label: ui('collections'),
         icon: Library,
         disabled: isDisabled(CONTENT.COLLECTIONS),
         dataCy: 'collections-content-toggle',
       },
       {
         key: CONTENT.IMAGES,
-        label: 'Images',
+        label: ui('images'),
         icon: Image,
         disabled: isDisabled(CONTENT.IMAGES),
         dataCy: 'images-content-toggle',
       },
       {
         key: CONTENT.VIDEOS,
-        label: 'Videos',
+        label: ui('videos'),
         icon: CirclePlay,
         disabled: isDisabled(CONTENT.VIDEOS),
         dataCy: 'videos-content-toggle',
       },
       {
         key: CONTENT.LINKS,
-        label: 'Links',
+        label: ui('links'),
         icon: Link,
         disabled: isDisabled(CONTENT.LINKS),
         dataCy: 'links-content-toggle',
       },
       {
         key: CONTENT.FILES,
-        label: 'Files',
+        label: ui('files'),
         icon: Download,
         disabled: isDisabled(CONTENT.FILES),
         dataCy: 'files-content-toggle',
       },
       {
         key: CONTENT.LOCKS,
-        label: 'Locks',
+        label: ui('locks'),
         icon: Lock,
         disabled: isDisabled(CONTENT.LOCKS),
         dataCy: 'locks-content-toggle',
       },
     ],
-    [isDisabled],
+    [isDisabled, ui],
   );
   return (
     <FilterRadioGroup
-      title={'Content'}
+      title={ui('content')}
       items={items}
       selectedValue={selectedTab}
       defaultValue={defaultSelectedTab}

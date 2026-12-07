@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Plus, UsersRound } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
@@ -10,6 +11,7 @@ import { useProfileContext } from '@/providers/ProfileProvider/ProfileProvider';
 import { IllustratedEmptyState } from '../IllustratedEmptyState/IllustratedEmptyState';
 
 export function RepliesEmpty() {
+  const ui = useTranslations('RepliesEmpty');
   const [newPostOpen, setNewPostOpen] = useState(false);
   const { isOwnProfile } = useProfileContext();
   const { requireAuth } = useRequireAuth();
@@ -22,10 +24,10 @@ export function RepliesEmpty() {
     <>
       <IllustratedEmptyState
         imageSrc="/images/posts-replies-empty-state.webp"
-        imageAlt={'Replies - Empty state'}
+        imageAlt=""
         icon={UsersRound}
-        title={'No replies yet'}
-        subtitle={isOwnProfile ? 'Find a post in your feed to reply to.' : "This user hasn't replied yet."}
+        title={ui('noRepliesYet')}
+        subtitle={isOwnProfile ? ui('findAPostInYourFeedToReply') : ui('thisUserHasnTRepliedYet')}
       >
         {isOwnProfile && (
           <Button
@@ -38,7 +40,7 @@ export function RepliesEmpty() {
           >
             <Plus className="size-4" />
             <Typography as="span" overrideDefaults={true}>
-              {'Create a Post'}
+              {ui('createAPost')}
             </Typography>
           </Button>
         )}

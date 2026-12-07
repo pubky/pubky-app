@@ -13,6 +13,7 @@ import {
   UserRoundPlus,
   UsersRound,
 } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { HintTooltip } from '@/atoms/HintTooltip/HintTooltip';
@@ -21,7 +22,7 @@ import { Typography } from '@/atoms/Typography/Typography';
 import { capabilityTagSuffix, useCapabilityTag } from '@/hooks/useCapability/useCapability';
 import { FOLLOW_ACTIONS } from '@/hooks/useFollowUser/useFollowUser.types';
 import { useTtlSubscription } from '@/hooks/useTtlSubscription/useTtlSubscription';
-import { parseStatus } from '@/libs/status/status';
+import { getStatusLabel, parseStatus } from '@/libs/status/status';
 import { cn, formatPublicKey } from '@/libs/utils/utils';
 import { PostText } from '@/molecules/PostText/PostText';
 import { StatusPickerWrapper } from '@/molecules/StatusPicker/StatusPickerWrapper/StatusPickerWrapper';
@@ -44,9 +45,6 @@ import type { ProfilePageHeaderProps } from './ProfilePageHeader.types';
 // sit in their natural JSX order in a flex row.
 const ACTION_BUTTON_GRID_CELL = 'min-w-0 justify-center lg:order-0';
 
-// Compact notation (e.g. 1.2K, 3M) keeps long follower counts from blowing out the row.
-const compactNumber = new Intl.NumberFormat('en-US', { notation: 'compact' });
-
 export function ProfilePageHeader({
   profile,
   actions,
@@ -55,6 +53,9 @@ export function ProfilePageHeader({
   stats,
   note,
 }: ProfilePageHeaderProps) {
+  const format = useFormatter();
+  const statusLabel = useTranslations('ProfileStatus');
+  const ui = useTranslations('ProfilePageHeader');
   const { avatarUrl, emoji = '🌴', name, bio, publicKey, status } = profile;
   const {
     onEdit,
@@ -81,20 +82,21 @@ export function ProfilePageHeader({
   });
   const [isStatusTooltipOpen, setIsStatusTooltipOpen] = useState(false);
   const parsedStatus = parseStatus(status || '', emoji);
+  const displayText = getStatusLabel(parsedStatus, statusLabel);
   const displayEmoji = parsedStatus.emoji;
-  const followersLabel = stats ? `${compactNumber.format(stats.followers)} FOLLOWERS` : null;
+  const followersLabel = stats
+    ? ui('followersCount', { count: format.number(stats.followers, { notation: 'compact' }) })
+    : null;
   // The local index sees followers only from the user's network
   const scopeHint = useCapabilityTag('counts');
   const getLoadingFollowText = () => {
     if (followLoadingAction === FOLLOW_ACTIONS.UNFOLLOW) {
-      return 'Unfollowing...';
+      return ui('unfollowingProgress');
     }
     if (followLoadingAction === FOLLOW_ACTIONS.FOLLOW) {
-      return 'Following...';
+      return ui('followingProgress');
     }
-    // The old 'profile.actions.loading' key never existed in the catalog, so this
-    // branch rendered the raw key path; 'Loading...' is the intended copy.
-    return 'Loading...';
+    return ui('loading');
   };
   const copyPublicKeyButton = (
     <Button
@@ -161,7 +163,7 @@ export function ProfilePageHeader({
                 <TooltipTrigger asChild>
                   <button
                     type="button"
-                    aria-label={`${parsedStatus.text} status`}
+                    aria-label={ui('textStatus', { text: displayText })}
                     className="shrink-0 rounded-sm border-0 bg-transparent p-0 text-2xl leading-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none lg:text-5xl"
                     onPointerDown={(event) => {
                       if (event.pointerType !== 'touch') return;
@@ -175,7 +177,7 @@ export function ProfilePageHeader({
                   </button>
                 </TooltipTrigger>
                 <TooltipPortal>
-                  <TooltipContent variant="accent">{parsedStatus.text}</TooltipContent>
+                  <TooltipContent variant="accent">{displayText}</TooltipContent>
                 </TooltipPortal>
               </Tooltip>
             )}
@@ -230,7 +232,7 @@ export function ProfilePageHeader({
                 onClick={onEdit}
               >
                 <Pencil className="size-4" />
-                {'Edit profile'}
+                {ui('editProfile')}
               </Button>
               {copyPublicKeyButton}
               <Button
@@ -240,7 +242,7 @@ export function ProfilePageHeader({
                 onClick={onCopyLink}
               >
                 <Link className="size-4" />
-                {'Profile link'}
+                {ui('profileLink')}
               </Button>
               <Button
                 className={cn('order-4', ACTION_BUTTON_GRID_CELL)}
@@ -254,12 +256,12 @@ export function ProfilePageHeader({
                 {isLoggingOut ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />
-                    {'Logging out...'}
+                    {ui('loggingOut')}
                   </>
                 ) : (
                   <>
                     <LogOut className="size-4" />
-                    {'Sign out'}
+                    {ui('signOut')}
                   </>
                 )}
               </Button>
@@ -294,17 +296,17 @@ export function ProfilePageHeader({
                     <>
                       <Container overrideDefaults className="flex items-center gap-1.5 group-hover:hidden">
                         <Check className="size-4" />
-                        {'Following'}
+                        {ui('following')}
                       </Container>
                       <Container overrideDefaults className="hidden items-center gap-1.5 group-hover:flex">
                         <UserMinus className="size-4" />
-                        {'Unfollow'}
+                        {ui('unfollow')}
                       </Container>
                     </>
                   ) : (
                     <>
                       <UserRoundPlus className="size-4" />
-                      {'Follow'}
+                      {ui('follow')}
                     </>
                   )}
                 </Button>
@@ -312,13 +314,13 @@ export function ProfilePageHeader({
               {copyPublicKeyButton}
               <Button className={ACTION_BUTTON_GRID_CELL} variant="secondary" size="sm" onClick={onCopyLink}>
                 <Link className="size-4" />
-                {'Link'}
+                {ui('link')}
               </Button>
               {/* Three-dot menu with additional profile actions */}
               <ProfileMenuActions
                 userId={userId}
                 trigger={
-                  <Button data-cy="profile-menu-btn" variant="secondary" size="sm" aria-label="Profile actions">
+                  <Button data-cy="profile-menu-btn" variant="secondary" size="sm" aria-label={ui('profileActions')}>
                     <Ellipsis className="size-4" />
                   </Button>
                 }

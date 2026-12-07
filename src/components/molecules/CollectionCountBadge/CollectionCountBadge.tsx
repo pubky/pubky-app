@@ -1,11 +1,10 @@
 'use client';
 
 import { StickyNote } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
 import { cn } from '@/libs/utils/utils';
-
-const compactNumber = new Intl.NumberFormat('en-US', { notation: 'compact' });
 
 interface CollectionCountBadgeProps {
   count: number;
@@ -43,8 +42,10 @@ export function CollectionCountBadge({
   showLabelOnMobile = false,
   tone = 'on-card',
 }: CollectionCountBadgeProps) {
-  const compactCount = compactNumber.format(count);
-  const countLabel = count === 1 ? 'post' : 'posts';
+  const format = useFormatter();
+  const t = useTranslations('CollectionCountBadge');
+  const compactCount = format.number(count, { notation: 'compact' });
+  const countLabel = t('label', { count });
 
   return (
     <Container

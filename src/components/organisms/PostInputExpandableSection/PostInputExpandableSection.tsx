@@ -1,6 +1,7 @@
 'use client';
 
 import { Edit, MessageCircle, Newspaper, Repeat } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { EmojiPickerDialog } from '@/molecules/EmojiPickerDialog/EmojiPickerDialog';
 import { PostLinkEmbeds } from '@/molecules/PostLinkEmbeds/PostLinkEmbeds';
@@ -8,7 +9,7 @@ import { POST_INPUT_VARIANT } from '../PostInput/PostInput.constants';
 import { PostInputActionBar } from '../PostInputActionBar/PostInputActionBar';
 import { PostInputTags } from '../PostInputTags/PostInputTags';
 import type { PostInputExpandableSectionProps } from './PostInputExpandableSection.types';
-import { getButtonLabel } from './PostInputExpandableSection.utils';
+import { getButtonLabelKey } from './PostInputExpandableSection.utils';
 
 const IconsButton = {
   [POST_INPUT_VARIANT.EDIT]: Edit,
@@ -26,6 +27,7 @@ export function PostInputExpandableSection({
   isPostDisabled: isPostDisabledProp,
   submitMode,
   submitLabel,
+  isCollectionShare,
   submitIcon,
   setTags,
   onSubmit,
@@ -39,13 +41,14 @@ export function PostInputExpandableSection({
   leadingContent,
   fullscreen,
 }: PostInputExpandableSectionProps) {
+  const ui = useTranslations('PostComposer');
   const hasContent = content.trim().length > 0;
   const isUiDisabled = isSubmitting || isDisabled;
   // Use provided isPostDisabled or default to requiring content
   const isPostDisabled = isPostDisabledProp ?? (!hasContent || isUiDisabled);
   // Articles always submit with the newspaper icon, in create and in edit.
   const defaultSubmitIcon = isArticle ? Newspaper : IconsButton[submitMode];
-  const postButtonLabel = submitLabel ?? getButtonLabel(submitMode, isArticle);
+  const postButtonLabel = submitLabel ?? ui(getButtonLabelKey(submitMode, isArticle));
   const postButtonAriaLabel = postButtonLabel;
   const isEdit = submitMode === POST_INPUT_VARIANT.EDIT;
 
@@ -66,6 +69,7 @@ export function PostInputExpandableSection({
           onArticleClick={onArticleClick}
           isPostDisabled={isPostDisabled}
           isSubmitting={isSubmitting}
+          submitMode={isCollectionShare ? 'share' : submitMode}
           postButtonLabel={postButtonLabel}
           postButtonAriaLabel={postButtonAriaLabel}
           hideArticleButton={submitMode !== POST_INPUT_VARIANT.POST || !!isArticle || !!lockCard}

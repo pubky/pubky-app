@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { cn } from '@/libs/utils/utils';
@@ -9,8 +10,9 @@ export function ButtonsNavigation({
   className,
   onHandleBackButton,
   onHandleContinueButton,
-  backText = 'Back',
-  continueText = 'Continue',
+  backText,
+  backIcon: BackIcon = ArrowLeft,
+  continueText,
   backButtonDisabled = false,
   continueButtonDisabled = false,
   hiddenBackButton = false,
@@ -19,6 +21,7 @@ export function ButtonsNavigation({
   backButtonClassName,
   continueButtonClassName,
 }: ButtonsNavigationProps) {
+  const ui = useTranslations('InterfaceText');
   return (
     <Container className={cn('justify-between gap-3 py-6 md:flex-row lg:gap-6', className)}>
       {!hiddenBackButton && (
@@ -30,8 +33,8 @@ export function ButtonsNavigation({
           onClick={onHandleBackButton}
           disabled={backButtonDisabled}
         >
-          <ArrowLeft className="mr-1.5 h-4 w-4" />
-          {backText}
+          <BackIcon className="mr-1.5 h-4 w-4" />
+          {backText ?? ui('back')}
         </Button>
       )}
       {!hiddenContinueButton && (
@@ -45,12 +48,12 @@ export function ButtonsNavigation({
           {loadingContinueButton ? (
             <>
               <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-              {continueText}
+              {continueText ?? ui('continue')}
             </>
           ) : (
             <>
               <ArrowRight className="mr-1.5 h-4 w-4" />
-              {continueText}
+              {continueText ?? ui('continue')}
             </>
           )}
         </Button>
