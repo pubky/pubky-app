@@ -37,15 +37,20 @@ function join(key: string, read: () => Promise<unknown>, reader: () => void): ()
   return () => {
     joined.readers.delete(reader);
     if (joined.readers.size > 0) return;
-    joined.stop();
-    if (queries.get(key) === joined) queries.delete(key);
+    // A task later: a page change unmounts the old tree before the new one subscribes, and the new one reading the
+    // same key would otherwise start from nothing and render a skeleton for a row the old tree already showed.
+    setTimeout(() => {
+      if (joined.readers.size > 0) return;
+      joined.stop();
+      if (queries.get(key) === joined) queries.delete(key);
+    }, 0);
   };
 }
 
 /**
  * The live result of `read` under `key`, `undefined` until its first read resolves or while `key` is `null`. Every
- * caller with an equal key shares one live query, started by the first and stopped after the last, so `read` must
- * read the same for the same key.
+ * caller with an equal key shares one live query, started by the first and stopped a task after the last leaves, so
+ * `read` must read the same for the same key.
  */
 export function useSharedLiveQuery<T>(key: string | null, read: () => Promise<T>): T | undefined {
   const subscribe = useCallback(
