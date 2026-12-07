@@ -357,6 +357,8 @@ describe('createIndexerRuntime queue', () => {
 
     let requests = 0;
     while (runtime.status().lastSyncAt === null && requests < 50) {
+      // Each request in a task of its own, as a page asks them: a stream answered in one task would starve every yield.
+      await new Promise((resolve) => setTimeout(resolve, 0));
       await runtime.refresh([OUTSIDERS[requests % 2]]);
       requests += 1;
     }
