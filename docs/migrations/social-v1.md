@@ -13,8 +13,8 @@ the in-repo record and is kept current by every child PR.
 
 ## Behavior
 
-`pubky-app-specs` 0.8.1 (wasm, data under `/pub/pubky.app/`) is deprecated and no longer used by the app. `pubky-social-specs` 1.0.0-rc.2
-(native TypeScript, `/pub/social/v1/` + `/priv/social/v1/`) replaces it, and `pubky-social-migrator` 1.0.0-rc.2
+`pubky-app-specs` 0.8.1 (wasm, data under `/pub/pubky.app/`) is deprecated and no longer used by the app. `pubky-social-specs` 1.0.0
+(native TypeScript, `/pub/social/v1/` + `/priv/social/v1/`) replaces it, and `pubky-social-migrator` 1.0.0
 copies each user's 0.x tree to the 1.x layout and records the done flag `/priv/social/v1/_migrated.json`. When
 the branch ships, the app reads and writes only the 1.x trees, every existing user is force-migrated through a
 blocking, resumable screen, no un-migrated user can run the 1.x app, and every current feature survives except the
