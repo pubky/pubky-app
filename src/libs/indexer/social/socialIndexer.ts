@@ -387,7 +387,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     const writes = heard.get(id) ?? [];
     const paths = new Set<string>();
     let to = from;
-    for (let next = writes.find((write) => write.from === to); next !== undefined; ) {
+    for (let next = writes.find((write) => write.from === to); next !== undefined;) {
       for (const path of next.paths) paths.add(path);
       to = next.to;
       next = writes.find((write) => write.from === to);
@@ -677,7 +677,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
    */
   function pruneExcluded(loaded: Map<string, Loaded>, forSeed: string): void {
     const reached = new Set([forSeed]);
-    for (let frontier = [forSeed]; frontier.length > 0; ) {
+    for (let frontier = [forSeed]; frontier.length > 0;) {
       const next: string[] = [];
       for (const user of frontier) {
         const graph = loaded.get(user)?.graph;
