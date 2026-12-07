@@ -465,6 +465,54 @@ describe('operations racing over one homeserver', () => {
 });
 
 describe('the restore check', () => {
+  it('reads a homeserver beside its restore check, the first data request asked before the check answers', async () => {
+    const { network, store, crawler, crawlerOf } = shrinking();
+    await crawler.syncScope('alice');
+    network.putJson('u1', postPath(DAY_MS), { text: 'new' });
+    const { transport, asked, release } = holding(network, isMarkCheck);
+    const reads = network.reads.length;
+
+    const sync = crawlerOf(transport).syncScope('alice');
+    await until(() => asked.length > 0, 'the restore check');
+    await until(() => network.reads.slice(reads).some((read) => !isMarkCheck(read)), 'a read beside the check');
+    release();
+
+    expect((await sync).failedHomeservers).toEqual([]);
+    expect(await served(store, 'u1', 'hs1', ACTIVITY)).toEqual(network.liveOf('u1', [POSTS]));
+  });
+
+  it('refuses what was read beside a check that finds a restore, and reads the homeserver again under its new name', async () => {
+    const { network, store, crawler, kept } = shrinking();
+    await crawler.syncScope('alice');
+    const { epoch } = await store.readHomeserverState('hs1');
+    network.restore('hs1');
+    network.del('u1', kept);
+    const fresh = postPath(DAY_MS);
+    network.putJson('u1', fresh, { text: 'fresh' });
+    const { transport, asked, release } = holding(network, isMarkCheck);
+    let refused = 0;
+    const counting: IndexStore<Post> = {
+      ...store,
+      commit: async (batch) => {
+        const result = await store.commit(batch);
+        if (result.stale) refused += 1;
+        return result;
+      },
+    };
+    const reads = network.reads.length;
+
+    const sync = createCrawler({ transport, store: counting, domain: testDomain, now: () => NOW }).syncScope('alice');
+    await until(() => asked.length > 0, 'the restore check');
+    await until(() => network.reads.slice(reads).some((read) => !isMarkCheck(read)), 'a read beside the check');
+    release();
+
+    expect((await sync).failedHomeservers).toEqual([]);
+    expect(refused).toBeGreaterThan(0);
+    expect((await store.readHomeserverState('hs1')).epoch).not.toBe(epoch);
+    expect([...(await served(store, 'u1', 'hs1', ACTIVITY)).keys()]).toEqual([fresh]);
+    expect(await served(store, 'alice', 'hs1', GRAPH)).toEqual(network.liveOf('alice', [FOLLOWS]));
+  });
+
   it('answers a saved file’s mark unanswered at once while its homeserver backs off, asking nothing', async () => {
     const { network, store, crawler } = harness();
     network.addHomeserver('hs1').addUser('alice', 'hs1');
@@ -575,7 +623,7 @@ describe('the restore check', () => {
 
     await crawler.syncScope('alice');
 
-    // The check comes before any other read of the homeserver.
+    // The check: one event from just below the mark, none, then u1's newest event.
     const checks = network.reads
       .slice(reads)
       .filter((read) => read.limit === 1 && read.users[0] === 'u1')

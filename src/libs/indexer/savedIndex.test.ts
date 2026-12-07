@@ -2584,7 +2584,8 @@ describe('saved index in the runtime', () => {
     c.runtime.start('alice');
     await until(() => c.counts.reads.length > 0, 'the first stream read');
     expect(await served(c.store, 'alice', 'hs1', GRAPH)).toEqual(w.network.liveOf('alice', [FOLLOWS]));
-    expect(c.counts.reads.every(isMarkCheck)).toBe(true);
+    // Its crawl reads beside the checks of the marks, none of it answered yet.
+    expect(c.counts.reads.some(isMarkCheck)).toBe(true);
     c.gate.open();
     await until(() => c.runtime.status().savedIndex?.appliedFiles === 3, 'the deltas');
     expect(await servedAll(c.store, USERS)).toEqual(liveAll(w));

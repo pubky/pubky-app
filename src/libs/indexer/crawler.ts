@@ -340,15 +340,12 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     if (verdict === 'holds') return;
     emit({ kind: 'restore', homeserver });
     const epoch = restoreEpoch(ctx.epochs.get(homeserver) ?? NO_EPOCH, now());
+    // The operation keeps the name it read under: the reads made alongside the check are refused with every later one,
+    // and the operation reads the homeserver again under the new name (`operation`).
     await commit(
       { ...readAtOf(ctx, homeserver), deleteHomeservers: [{ homeserver, epoch }] },
       { scopes: [], seeds: [] },
     );
-    // Read again: the deletion that started it may be another operation's, which found the restore first.
-    ctx.epochs.set(homeserver, (await store.readHomeserverState(homeserver)).epoch);
-    // The clock went with the log: the times of the old cursors say nothing about the new ones.
-    ctx.clocks.set(homeserver, []);
-    ctx.unsaved.delete(homeserver);
   }
 
   /** The verdict on a saved file's mark; `unanswered` at once while the homeserver backs off, as it would answer. */
@@ -358,7 +355,10 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     return verify(contextOf(signal, 'background'), homeserver, mark);
   }
 
-  /** Whether the homeserver may be crawled now: not failed, not backing off, checked for a restore. */
+  /**
+   * Whether the homeserver may be crawled now: not failed, not backing off. Its restore check starts here and runs
+   * alongside the reads; their commits wait for it (`commitRuns`).
+   */
   async function ready(ctx: OperationContext, homeserver: string): Promise<boolean> {
     if (ctx.failed.has(homeserver)) return false;
     let state = await store.readHomeserverState(homeserver);
@@ -376,18 +376,33 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       markFailed(ctx, homeserver);
       return false;
     }
-    let check = ctx.checked.get(homeserver);
-    if (check === undefined) {
+    if (!ctx.checked.has(homeserver)) {
       ctx.epochs.set(homeserver, state.epoch);
       ctx.clocks.set(homeserver, state.clock);
-      check = tryHomeserver(ctx, homeserver, () => detectRestore(ctx, homeserver, state.highWater));
+      const check = tryHomeserver(ctx, homeserver, () => detectRestore(ctx, homeserver, state.highWater));
+      check.catch(() => undefined);
       ctx.checked.set(homeserver, check);
     }
-    return check;
+    return !ctx.failed.has(homeserver);
   }
 
-  /** Commits runs read from the homeserver; a stale commit ends the operation's reads of it (`untilStale`). */
-  async function commitRuns(homeserver: string, batch: StoreBatch<D>, change: StoreChange): Promise<void> {
+  /** Whether the operation's restore check of the homeserver passed: false once it failed it for the operation. */
+  async function checkedOf(ctx: OperationContext, homeserver: string): Promise<boolean> {
+    return (await ctx.checked.get(homeserver)) ?? !ctx.failed.has(homeserver);
+  }
+
+  /**
+   * Commits runs read from the homeserver once the operation's restore check answered: a check that failed fails the
+   * reads with it, and one that found a restore renamed the log, so the commit is refused as stale and ends the
+   * operation's reads of it (`untilStale`).
+   */
+  async function commitRuns(
+    ctx: OperationContext,
+    homeserver: string,
+    batch: StoreBatch<D>,
+    change: StoreChange,
+  ): Promise<void> {
+    if (!(await checkedOf(ctx, homeserver))) throw new HomeserverUnreachableError(homeserver);
     if (!(await commit(batch, change))) throw new StaleReadError(homeserver);
   }
 
@@ -402,9 +417,18 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     }
   }
 
-  /** Runs `work` on the homeserver once it is ready, a failure kept to it (`tryHomeserver`). Whether it ran. */
+  /**
+   * Runs `work` on the homeserver once it is ready, a failure kept to it (`tryHomeserver`). Whether it ran and the
+   * restore check passed.
+   */
   function onHomeserver(ctx: OperationContext, homeserver: string, work: () => Promise<void>): Promise<boolean> {
-    return untilStale(ctx, async () => (await ready(ctx, homeserver)) && tryHomeserver(ctx, homeserver, work));
+    return untilStale(
+      ctx,
+      async () =>
+        (await ready(ctx, homeserver)) &&
+        (await tryHomeserver(ctx, homeserver, work)) &&
+        (await checkedOf(ctx, homeserver)),
+    );
   }
 
   /** The homeservers the operation read whose log no longer has the name it read them under. */
@@ -462,6 +486,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     await attachBodies(ctx, runs);
     const scopes = runs.filter((run) => changesServed(run, stored.get(run.author) ?? null)).map(scopeOf);
     await commitRuns(
+      ctx,
       homeserver,
       { applyRuns: runs, continues, ...readStateOf(ctx, homeserver) },
       { scopes, seeds: [] },
@@ -1109,7 +1134,11 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       const step = { pages: 0, events: 0, files: 0 };
       if (!(await ready(op, homeserver))) return step;
       const epoch = op.epochs.get(homeserver);
-      if ((!fresh || op !== ctx) && epoch !== undefined) backfillChecks.set(homeserver, { epoch, at: now() });
+      if ((!fresh || op !== ctx) && epoch !== undefined) {
+        void checkedOf(op, homeserver).then((passed) => {
+          if (passed) backfillChecks.set(homeserver, { epoch, at: now() });
+        });
+      }
       await untilStale(op, async () => {
         for (; step.pages < pages; step.pages += 1) {
           // Read each time: the last run may have joined a lower stored range, and reading resumes below it. Without
@@ -1129,7 +1158,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           }
           step.files += tried;
         }
-        return true;
+        return checkedOf(op, homeserver);
       });
       return step;
     });

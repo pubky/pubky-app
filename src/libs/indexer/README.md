@@ -16,8 +16,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - Nothing is committed under an epoch that no longer names its homeserver's log: a restore voids every read made
   before it. A run read on from a stored range, up from its head or down from its tail, commits only while that cursor
   lies in its scope's top range, and a batch made on the stored members only while they are still those.
-- An operation that read a homeserver another operation found restored meanwhile, or whose commit was refused, reads
-  it again before it settles.
+- An operation reads a homeserver beside its restore check and commits what it read there only once the check holds.
+- An operation that read a homeserver its own check or another operation found restored meanwhile, or whose commit was
+  refused, reads it again before it settles.
 - A user is read on the homeserver of the newest signed packet seen for them, from a lookup or another device's saved
   file: a packet signed earlier never replaces it. A lookup that misses or fails is never stored. When the resolvers
   were last asked, from a saved file, counts as no later than now.

@@ -185,8 +185,9 @@ describe('handing the lock on', () => {
     await w.time.advance(REPORT);
     expect(second.runtime.status().reader).toBe('this');
     expect(asked.value).toBe('resolved');
-    // Held at its restore check, the first tab's sync read nothing of alice: the second read her.
-    expect(scopeSyncs(first.state.reads)).toBe(1);
+    // Its restore check held, the first tab's read of alice went out beside it and waited on it to commit: the second
+    // read her again.
+    expect(scopeSyncs(first.state.reads)).toBe(2);
     expect(scopeSyncs(second.state.reads)).toBe(1);
     for (const tab of [first, second]) tab.runtime.stop();
   });

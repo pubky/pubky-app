@@ -177,7 +177,7 @@ export interface WindowDeps<D> {
     onRead?: (users: readonly string[]) => void,
     filesAfter?: Promise<void>,
   ) => Promise<void>;
-  commitRuns: (homeserver: string, batch: StoreBatch<D>, change: StoreChange) => Promise<void>;
+  commitRuns: (ctx: OperationContext, homeserver: string, batch: StoreBatch<D>, change: StoreChange) => Promise<void>;
 }
 
 /** The windowed groups' reads: newest first off the homeserver's clock, or a slice at a time. */
@@ -696,6 +696,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
           .then(() => {
             if (errors.length > 0) return undefined;
             return commitRuns(
+              ctx,
               homeserver,
               { applyRuns: runs, continues, ...readStateOf(ctx, homeserver) },
               { scopes: runs.map(scopeOf), seeds: [] },
@@ -754,6 +755,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     const run = foldEvents<D>(scope, head, highestOf(page), page);
     await attachBodies(ctx, [run]);
     await commitRuns(
+      ctx,
       scope.homeserver,
       { applyRuns: [run], continues: [{ scope, at: head }], ...readStateOf(ctx, scope.homeserver) },
       { scopes: [scopeOf(run)], seeds: [] },
