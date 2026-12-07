@@ -2134,6 +2134,16 @@
     "appearance": "Aspeto",
     "chooseHowPubkyLooksOnThisDeviceYour": "Escolha o aspeto do Pubky neste dispositivo. A sua preferência fica guardada neste navegador."
   },
+  "Locks": {
+    "title": "Locks",
+    "notSetUp": "Ative o Locks para ganhar dinheiro com o seu conteúdo.",
+    "setUp": "Pode receber pagamentos e ganhar dinheiro com o seu conteúdo.",
+    "checkError": "Não foi possível verificar a sua carteira Bitkit.",
+    "checking": "A verificar a sua configuração do Locks",
+    "enable": "Ativar Locks",
+    "tryAgain": "Tentar novamente",
+    "reconnectBitkit": "Voltar a ligar o Bitkit"
+  },
   "MutedUsers": {
     "mutedUsers": "Utilizadores silenciados",
     "hereIsAnOverviewOfAllUsersYou": "Aqui pode ver os utilizadores que silenciou e deixar de os silenciar."
@@ -2549,6 +2559,18 @@
     "hot": "Em destaque",
     "shop": "Loja",
     "settings": "Definições"
+  },
+  "LocksEnabledCard": {
+    "title": "Locks ativado",
+    "lockServerLabel": "Servidor do Locks autorizado",
+    "lockServerAction": "Revogar acesso",
+    "lockServerDialogTitle": "Revogar o acesso do servidor do Locks",
+    "lockServerDialogText": "Para impedir que o servidor do Locks leia ou atualize os seus dados do Locks, abra o Pubky Ring, selecione a sua identidade Pubky, toque em locks.pubky.app e selecione «Revoke app access». Os bloqueios existentes mantêm-se, mas o conteúdo bloqueado pode deixar de funcionar até o acesso ser reposto.",
+    "bitkitLabel": "Carteira Bitkit associada para ativar pagamentos",
+    "bitkitAction": "Desligar o Bitkit",
+    "bitkitDialogTitle": "Desligar o Bitkit?",
+    "bitkitDialogText": "Para impedir que o Bitkit gere endereços de pagamento através do Paykit e desassociar a sua identidade Pubky, abra o Bitkit, aceda ao seu perfil, toque em editar, desloque-se para baixo e toque em «Unlink pubky». A atividade partilhada anteriormente pode continuar visível.",
+    "ok": "OK"
   },
   "NotificationSettings": {
     "follow": "Novo seguidor",

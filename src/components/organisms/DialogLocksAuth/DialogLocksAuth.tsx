@@ -451,7 +451,7 @@ export function DialogLocksAuth({
             </Button>
             {canReconnectUnavailable && (
               <Button variant={ButtonVariant.OUTLINE} size="lg" className="flex-1" onClick={checkPaykitHeld}>
-                {'Reconnect Bitkit'}
+                {ui('reconnectBitkit')}
               </Button>
             )}
             {/* Recheck readiness even after a reconnect error: Paykit may have committed before its callback

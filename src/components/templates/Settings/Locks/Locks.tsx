@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Lock } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Spinner } from '@/atoms/Spinner/Spinner';
@@ -13,31 +14,31 @@ import { SettingsSectionCard } from '@/molecules/Settings/SettingsSectionCard/Se
 import { DialogLocksAuth } from '@/organisms/DialogLocksAuth/DialogLocksAuth';
 import { LocksEnabledCard } from '@/organisms/Settings/LocksEnabledCard/LocksEnabledCard';
 
-const CHECK_FAILED = 'Something went wrong while checking your Bitkit wallet.';
-
-const DESCRIPTIONS = {
+const DESCRIPTION_KEYS = {
   loading: undefined,
-  'not-set-up': 'Enable Locks to earn money from your content.',
-  'set-up': 'You are able to receive payments and earn money from your content.',
-  unavailable: CHECK_FAILED,
-  error: CHECK_FAILED,
+  'not-set-up': 'notSetUp',
+  'set-up': 'setUp',
+  unavailable: 'checkError',
+  error: 'checkError',
 } satisfies Record<LocksSettingsStatus, string | undefined>;
 
 export function Locks() {
+  const ui = useTranslations('Locks');
   const [authDialog, setAuthDialog] = useState<'setup' | 'reconnect' | null>(null);
   const { status, recheck, markSetUp } = useLocksSettingsStatus({ paused: authDialog !== null });
   const paidUnlocks = usePaidUnlockAvailability();
+  const descriptionKey = DESCRIPTION_KEYS[status];
 
   return (
     <SettingsSectionCard
       icon={Lock}
-      title={'Locks'}
-      description={DESCRIPTIONS[status]}
+      title={ui('title')}
+      description={descriptionKey && ui(descriptionKey)}
       wrapChildren={status === 'set-up'}
     >
       {status === 'loading' && (
         <Container overrideDefaults className="flex w-full justify-center py-6">
-          <Spinner aria-label={'Checking your Locks setup'} />
+          <Spinner aria-label={ui('checking')} />
         </Container>
       )}
 
@@ -48,7 +49,7 @@ export function Locks() {
             disabled={paidUnlocks.status !== 'available'}
             onClick={() => setAuthDialog('setup')}
           >
-            {'Enable Locks'}
+            {ui('enable')}
           </Button>
           {paidUnlocks.status === 'blocked' && <LocksRegionNotice cause={paidUnlocks.cause} />}
         </Container>
@@ -59,12 +60,12 @@ export function Locks() {
       {(status === 'unavailable' || status === 'error') && (
         <Container overrideDefaults className="flex flex-wrap gap-4">
           <Button variant={ButtonVariant.OUTLINE} onClick={recheck}>
-            {'Try again'}
+            {ui('tryAgain')}
           </Button>
           {/* #2984: only the Lock Server's own `unavailable` hints at a revoked Paykit grant; docs/locks.md. */}
           {status === 'unavailable' && (
             <Button variant={ButtonVariant.DEFAULT} onClick={() => setAuthDialog('reconnect')}>
-              {'Reconnect Bitkit'}
+              {ui('reconnectBitkit')}
             </Button>
           )}
         </Container>

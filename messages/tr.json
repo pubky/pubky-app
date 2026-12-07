@@ -2134,6 +2134,16 @@
     "appearance": "Görünüm",
     "chooseHowPubkyLooksOnThisDeviceYour": "Pubky’nin bu cihazda nasıl görüneceğini seçin. Tercihiniz bu tarayıcıda kaydedilir."
   },
+  "Locks": {
+    "title": "Locks",
+    "notSetUp": "İçeriğinizden para kazanmak için Locks’u etkinleştirin.",
+    "setUp": "Ödeme alabilir ve içeriğinizden para kazanabilirsiniz.",
+    "checkError": "Bitkit cüzdanınız kontrol edilirken bir hata oluştu.",
+    "checking": "Locks kurulumunuz kontrol ediliyor",
+    "enable": "Locks’u etkinleştir",
+    "tryAgain": "Tekrar deneyin",
+    "reconnectBitkit": "Bitkit''e tekrar bağlan"
+  },
   "MutedUsers": {
     "mutedUsers": "Sessize alınan kullanıcılar",
     "hereIsAnOverviewOfAllUsersYou": "Sessize aldığınız tüm kullanıcıları burada görebilir ve dilerseniz sessizden çıkarabilirsiniz."
@@ -2549,6 +2559,18 @@
     "hot": "Popüler",
     "shop": "Mağaza",
     "settings": "Ayarlar"
+  },
+  "LocksEnabledCard": {
+    "title": "Locks etkin",
+    "lockServerLabel": "Locks sunucusuna izin verildi",
+    "lockServerAction": "Erişimi iptal et",
+    "lockServerDialogTitle": "Locks sunucusunun erişimini iptal et",
+    "lockServerDialogText": "Locks sunucusunun Locks verilerinizi okumasını veya güncellemesini engellemek için Pubky Ring’i açın, Pubky kimliğinizi seçin, locks.pubky.app’e dokunun ve “Revoke app access” seçeneğini seçin. Mevcut kilitler kalır, ancak erişim geri verilene kadar kilitli içerik çalışmayabilir.",
+    "bitkitLabel": "Ödemeleri etkinleştirmek için Bitkit cüzdanı bağlandı",
+    "bitkitAction": "Bitkit bağlantısını kes",
+    "bitkitDialogTitle": "Bitkit bağlantısı kesilsin mi?",
+    "bitkitDialogText": "Bitkit’in Paykit üzerinden ödeme adresi oluşturmasını durdurmak ve Pubky kimliğinizin bağlantısını kaldırmak için Bitkit’i açın, profilinize gidin, düzenle’ye dokunun, aşağı kaydırın ve “Unlink pubky” seçeneğine dokunun. Daha önce paylaşılan etkinlikler görünür kalabilir.",
+    "ok": "OK"
   },
   "NotificationSettings": {
     "follow": "Yeni takipçi",

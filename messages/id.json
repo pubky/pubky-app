@@ -2134,6 +2134,16 @@
     "appearance": "Tampilan",
     "chooseHowPubkyLooksOnThisDeviceYour": "Pilih tampilan Pubky pada perangkat ini. Pilihan Anda disimpan di browser ini."
   },
+  "Locks": {
+    "title": "Locks",
+    "notSetUp": "Aktifkan Locks untuk mendapatkan uang dari konten Anda.",
+    "setUp": "Anda dapat menerima pembayaran dan mendapatkan uang dari konten Anda.",
+    "checkError": "Dompet Bitkit Anda gagal diperiksa.",
+    "checking": "Memeriksa penyiapan Locks Anda",
+    "enable": "Aktifkan Locks",
+    "tryAgain": "Coba lagi",
+    "reconnectBitkit": "Hubungkan kembali Bitkit"
+  },
   "MutedUsers": {
     "mutedUsers": "Pengguna yang dibisukan",
     "hereIsAnOverviewOfAllUsersYou": "Berikut daftar pengguna yang Anda bisukan. Anda dapat membatalkan pengaturan ini untuk pengguna yang Anda pilih."
@@ -2549,6 +2559,18 @@
     "hot": "Populer",
     "shop": "Toko",
     "settings": "Pengaturan"
+  },
+  "LocksEnabledCard": {
+    "title": "Locks aktif",
+    "lockServerLabel": "Server Locks telah diizinkan",
+    "lockServerAction": "Cabut akses",
+    "lockServerDialogTitle": "Cabut akses server Locks",
+    "lockServerDialogText": "Untuk mencegah server Locks membaca atau memperbarui data Locks Anda, buka Pubky Ring, pilih identitas Pubky Anda, ketuk locks.pubky.app, lalu pilih “Revoke app access”. Kunci yang sudah ada tetap tersimpan, tetapi konten terkunci mungkin tidak berfungsi sampai akses dipulihkan.",
+    "bitkitLabel": "Dompet Bitkit terhubung untuk mengaktifkan pembayaran",
+    "bitkitAction": "Putuskan Bitkit",
+    "bitkitDialogTitle": "Putuskan Bitkit?",
+    "bitkitDialogText": "Untuk menghentikan Bitkit membuat alamat pembayaran melalui Paykit dan memutus tautan identitas Pubky Anda, buka Bitkit, buka profil Anda, ketuk edit, gulir ke bawah, lalu ketuk “Unlink pubky”. Aktivitas yang dibagikan sebelumnya mungkin tetap terlihat.",
+    "ok": "OK"
   },
   "NotificationSettings": {
     "follow": "Pengikut baru",

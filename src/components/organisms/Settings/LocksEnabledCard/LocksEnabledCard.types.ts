@@ -1,5 +1,6 @@
 export interface LocksAccessRow {
   id: 'lock-server' | 'bitkit';
+  /** `LocksEnabledCard` message keys. */
   label: string;
   action: string;
   dialogTitle: string;

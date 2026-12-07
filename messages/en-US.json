@@ -2134,6 +2134,16 @@
     "appearance": "Appearance",
     "chooseHowPubkyLooksOnThisDeviceYour": "Choose how Pubky looks on this device. Your preference is saved in this browser."
   },
+  "Locks": {
+    "title": "Locks",
+    "notSetUp": "Enable Locks to earn money from your content.",
+    "setUp": "You are able to receive payments and earn money from your content.",
+    "checkError": "Something went wrong while checking your Bitkit wallet.",
+    "checking": "Checking your Locks setup",
+    "enable": "Enable Locks",
+    "tryAgain": "Try again",
+    "reconnectBitkit": "Reconnect Bitkit"
+  },
   "MutedUsers": {
     "mutedUsers": "Muted users",
     "hereIsAnOverviewOfAllUsersYou": "Here is an overview of all users you muted. You can choose to unmute users if you want."
@@ -2549,6 +2559,18 @@
     "hot": "Hot",
     "shop": "Shop",
     "settings": "Settings"
+  },
+  "LocksEnabledCard": {
+    "title": "Locks enabled",
+    "lockServerLabel": "Authorized the Locks server",
+    "lockServerAction": "Revoke access",
+    "lockServerDialogTitle": "Revoke Locks server access",
+    "lockServerDialogText": "To prevent the Locks server from reading or updating your Locks data, open Pubky Ring, select your pubky, tap locks.pubky.app, and select Revoke app access. Existing locks will remain, but locked content may stop working until access is restored.",
+    "bitkitLabel": "Linked Bitkit wallet to enable payments",
+    "bitkitAction": "Disconnect Bitkit",
+    "bitkitDialogTitle": "Disconnect Bitkit?",
+    "bitkitDialogText": "To stop Bitkit from generating payment addresses through Paykit and unlink your pubky, open Bitkit, go to your profile, tap edit, scroll down, and tap 'Unlink pubky'. Previously shared activity may remain visible.",
+    "ok": "OK"
   },
   "NotificationSettings": {
     "follow": "New follower",
