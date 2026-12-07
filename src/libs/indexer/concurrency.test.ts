@@ -1,6 +1,6 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
-import { createRequestGate, type Priority, sleep, yieldIfSpent } from './concurrency';
+import { describe, expect, it, vi } from 'vitest';
+import { createRequestGate, type Priority, SLICE_MS, sleep, yieldIfSpent } from './concurrency';
 import { IndexerAbortedError, RateLimitedError } from './indexer.errors';
 import { fakeTime, settle } from './runtime.fixtures';
 
@@ -245,36 +245,73 @@ describe('createRequestGate', () => {
 });
 
 describe('yieldIfSpent', () => {
-  it('keeps to about a slice per turn while many loops share it, even on a host that runs due timers in one turn', async () => {
-    // Node runs every due timer in one turn; an immediate runs only between turns. The first turn also starts the
-    // loops, so it is left out.
-    let last = performance.now();
-    let longest = 0;
-    let turns = 0;
-    let probing = true;
-    const probe = () => {
-      const now = performance.now();
-      if (turns > 0) longest = Math.max(longest, now - last);
-      turns += 1;
-      last = now;
-      if (probing) setImmediate(probe);
-    };
-    setImmediate(probe);
+  const LOOPS = 10;
+  const STEP_MS = 1;
 
-    const busy = async () => {
-      const end = performance.now() + 200;
-      while (performance.now() < end) {
-        const step = performance.now() + 1;
-        while (performance.now() < step) {
-          // busy
+  /**
+   * Runs `loops` loops of steps that each cost the clock `STEP_MS`, awaiting `between` after each, on a host that runs
+   * every continuation due in one turn, as Node runs due timers: `scheduler.yield` queues its caller for the next turn.
+   * The clock moves only as the loops work, so the most work one turn ran is the same on any machine.
+   */
+  async function workPerTurn(between: () => Promise<void>) {
+    let now = 0;
+    let due: Array<() => void> = [];
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    vi.stubGlobal('scheduler', { yield: () => new Promise<void>((resolve) => due.push(() => resolve())) });
+    // A macrotask: every microtask the last resume queued has run.
+    const drain = () => new Promise((resolve) => setImmediate(resolve));
+    try {
+      const loop = async () => {
+        for (let i = 0; i < 200; i += 1) {
+          now += STEP_MS;
+          await between();
         }
-        await yieldIfSpent();
+      };
+      const all = Promise.all(Array.from({ length: LOOPS }, loop));
+      await drain();
+      let most = now;
+      let turns = 1;
+      while (due.length > 0) {
+        const from = now;
+        const turn = due;
+        due = [];
+        for (const resume of turn) {
+          resume();
+          await drain();
+        }
+        most = Math.max(most, now - from);
+        turns += 1;
       }
-    };
-    await Promise.all(Array.from({ length: 10 }, busy));
-    probing = false;
-    // A slice and a step of each loop: about 18 ms. A slice per loop resumed would be over 80.
+      await all;
+      return { most, turns };
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  }
+
+  // A slice, and one step of each loop past it.
+  const BOUND = SLICE_MS + LOOPS * STEP_MS;
+
+  it('keeps a turn to a slice while many loops share it, even on a host that runs due continuations in one turn', async () => {
+    const { most, turns } = await workPerTurn(yieldIfSpent);
+
     expect(turns).toBeGreaterThan(3);
-    expect(longest).toBeLessThan(50);
+    expect(most).toBeLessThanOrEqual(BOUND);
+  });
+
+  it('would fail a scheduler that gives each continuation it resumes a slice of its own', async () => {
+    let started: number | null = null;
+    const slicePerResume = async () => {
+      const now = performance.now();
+      started ??= now;
+      if (now - started < SLICE_MS) return;
+      await (globalThis as unknown as { scheduler: { yield: () => Promise<void> } }).scheduler.yield();
+      started = null;
+    };
+
+    const { most } = await workPerTurn(slicePerResume);
+
+    expect(most).toBeGreaterThan(BOUND);
   });
 });

@@ -9,10 +9,10 @@
 import { buildFollow, buildPost, buildTag, buildUri, buildUser } from 'pubky-social-specs';
 import { describe, expect, it } from 'vitest';
 import { FakeNetwork } from '../fakeNetwork';
-import { answersInTasks, startGapProfile } from '../gapProfile.fixtures';
 import { createMemoryStore } from '../memoryStore';
 import type { StoreBatch } from '../store.types';
 import type { IndexerTransport } from '../transport.types';
+import { answersInTasks, LONG_TASK_OPS, workPerTurn } from '../workCount.fixtures';
 import { blake3Hash } from './social.fixtures';
 import type { SocialData } from './social.types';
 import { createSocialIndexer } from './socialIndexer';
@@ -119,7 +119,7 @@ function encodedPerTask() {
 }
 
 describe('the tags stage of a first read the size of a production network', () => {
-  it('keeps the main thread free: no task longer than 50 ms, at most 4 status reports a second', async () => {
+  it('keeps the main thread free: no task over 50 ms of work, at most 4 status reports a second', async () => {
     const net = network();
     const memory = createMemoryStore<SocialData>();
     let fillCommits = 0;
@@ -130,58 +130,45 @@ describe('the tags stage of a first read the size of a production network', () =
         return memory.commit(batch);
       },
     };
-    // Every answer comes in a task of its own, as a fetch's does.
+    const work = workPerTurn();
+    // Every answer comes in a task of its own, as a fetch's does; the network's own work runs elsewhere in a browser.
     const later = answersInTasks();
     const transport: IndexerTransport = {
-      resolveHomeserver: (user) => later(() => net.resolveHomeserver(user)),
-      readEvents: (request) => later(() => net.readEvents(request)),
-      getPublic: (request) => later(() => net.getPublic(request)),
+      resolveHomeserver: (user) => later(() => work.uncounted(() => net.resolveHomeserver(user))),
+      readEvents: (request) => later(() => work.uncounted(() => net.readEvents(request))),
+      getPublic: (request) => later(() => work.uncounted(() => net.getPublic(request))),
       indexFiles: net.indexFiles,
     };
     const indexer = createSocialIndexer({ transport, store, now: () => Date.now(), coordination: null });
 
-    // The longest stretch the event loop could not take a turn, while the tags stage runs.
+    // The tags stage's length on the wall, for the rate of status reports; the page's clock counts work.
     let inFiles = false;
     let filesStartedAt = 0;
     let filesMs = 0;
     let statusesInFiles = 0;
-    let filesSinceTick = false;
     indexer.onStatus((status) => {
       const files = status.progress.stage === 'files';
-      if (files) filesSinceTick = true;
-      if (files && !inFiles) filesStartedAt = performance.now();
-      if (!files && inFiles) filesMs += performance.now() - filesStartedAt;
+      if (files && !inFiles) filesStartedAt = Date.now();
+      if (!files && inFiles) filesMs += Date.now() - filesStartedAt;
       inFiles = files;
       if (files) statusesInFiles += 1;
     });
-    let last = performance.now();
-    let longestGap = 0;
-    const probe = setInterval(() => {
-      const now = performance.now();
-      if (inFiles || filesSinceTick) longestGap = Math.max(longestGap, now - last);
-      filesSinceTick = false;
-      last = now;
-    }, 2);
 
-    const profile = await startGapProfile(25);
-    profile.state.measuring = true;
-    indexer.start(SEED);
-    await indexer.whenSynced();
-    clearInterval(probe);
-    const explain = await profile.stop();
-    if (inFiles) filesMs += performance.now() - filesStartedAt;
-    indexer.stop();
+    try {
+      indexer.start(SEED);
+      await indexer.whenSynced();
+      if (inFiles) filesMs += Date.now() - filesStartedAt;
+      indexer.stop();
+    } finally {
+      work.stop();
+    }
 
     const seconds = Math.max(filesMs / 1000, 0.25);
-    // What the test measured, for the record when it fails.
     console.log(
-      `tags stage ${filesMs.toFixed(0)} ms, longest gap ${longestGap.toFixed(0)} ms, ${statusesInFiles} status reports, ${fillCommits} fill commits`,
+      `tags stage ${filesMs.toFixed(0)} ms, most work in a turn ${work.turns.most} ops of ${LONG_TASK_OPS}, ${statusesInFiles} status reports, ${fillCommits} fill commits`,
     );
-    // What ran in each gap over the limit, the tags stage's or not, so a failure names its long task.
-    const gaps = explain(50);
-    if (gaps !== '') console.log(gaps);
     expect(filesMs).toBeGreaterThan(0);
-    expect(longestGap, gaps).toBeLessThan(50);
+    expect(work.turns.most).toBeLessThan(LONG_TASK_OPS);
     expect(statusesInFiles).toBeLessThanOrEqual(Math.ceil(seconds * 4) + 2);
   }, 120_000);
 

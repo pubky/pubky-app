@@ -2,18 +2,25 @@
 //
 // A first read and a periodic sync the size of a production network keep the main thread free. Shaped like the
 // recorded one: 61 followees who follow 423 more, a post each, and a tags stage of 2,300 tag files, most of them one
-// hop-2 bot's. Unthrottled Node is about 4 to 6 times a phone, so 50 ms here is the most a phone could take.
+// hop-2 bot's. Work is counted, not timed (`workCount.fixtures.ts`), so the verdict is the same on any machine.
 import { buildFollow, buildPost, buildTag, buildUri, buildUser } from 'pubky-social-specs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FakeNetwork } from '../fakeNetwork';
-import { answersInTasks, startGapProfile } from '../gapProfile.fixtures';
 import { createMemoryStore } from '../memoryStore';
 import type { IndexStore, ScopeKey } from '../store.types';
 import type { IndexerTransport } from '../transport.types';
+import { answersInTasks, LONG_TASK_OPS, workPerTurn } from '../workCount.fixtures';
 import { createSocialDomain } from './social.domain';
 import { blake3Hash } from './social.fixtures';
 import type { SocialData } from './social.types';
 import { createSocialIndexer } from './socialIndexer';
+
+/** Turns the index's slicing off, for the run that shows the bound catches a task left whole. */
+const slicing = vi.hoisted(() => ({ off: false }));
+vi.mock('../concurrency', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../concurrency')>();
+  return { ...actual, yieldIfSpent: () => (slicing.off ? Promise.resolve() : actual.yieldIfSpent()) };
+});
 
 const Z32 = 'ybndrfg8ejkmcpqxot1uwisza345h769';
 
@@ -47,7 +54,6 @@ const HOP2 = Array.from({ length: 423 }, (_, i) => keyOf(100 + i));
 const MEMBERS = 1 + HOP1.length + HOP2.length;
 const BOT = HOP2[0];
 const TAG_FILES = 2300;
-const GAP_MS = 50;
 const PER_SECOND = 4;
 
 function network() {
@@ -69,47 +75,50 @@ function network() {
   return net;
 }
 
-describe('the main thread through a first read and a periodic sync the size of a production network', () => {
-  it('runs no task over 50 ms, tells at most 4 statuses and changes a second, and a quiet sync reads no member whole', async () => {
-    const net = network();
-    const memory = createMemoryStore<SocialData>();
-    const activityGroup = createSocialDomain().activityGroup;
-    // Scope entries read, by group: what a quiet sync must not spend on every member.
-    const read = { activity: 0, other: 0 };
-    const count = (scopes: readonly ScopeKey[]) => {
-      for (const { group } of scopes) read[group === activityGroup ? 'activity' : 'other'] += 1;
-    };
-    // Every answer comes in a task of its own, as a fetch's does and an IndexedDB request's.
-    const later = answersInTasks();
-    // Store calls by name: a quiet sync must not make one per member.
-    const calls = new Map<string, number>();
-    const inTask: IndexStore<SocialData> = new Proxy(memory, {
-      get: (target, name) => {
-        const call = Reflect.get(target, name);
-        if (typeof call !== 'function') return call;
-        return (...args: unknown[]) => {
-          calls.set(String(name), (calls.get(String(name)) ?? 0) + 1);
-          return later(() => call(...args), 0);
-        };
-      },
-    });
-    const store: IndexStore<SocialData> = {
-      ...inTask,
-      readScope: (scope) => {
-        count([scope]);
-        return inTask.readScope(scope);
-      },
-      readPaths: (scope, paths) => {
-        count([scope]);
-        return inTask.readPaths(scope, paths);
-      },
-    };
-    const transport: IndexerTransport = {
-      resolveHomeserver: (user) => later(() => net.resolveHomeserver(user)),
-      readEvents: (request) => later(() => net.readEvents(request)),
-      getPublic: (request) => later(() => net.getPublic(request)),
-      indexFiles: net.indexFiles,
-    };
+/** A first read of the network, then, unless `firstOnly`, a periodic sync that finds nothing new. */
+async function run({ firstOnly = false } = {}) {
+  const net = network();
+  const memory = createMemoryStore<SocialData>();
+  const activityGroup = createSocialDomain().activityGroup;
+  // Scope entries read, by group: what a quiet sync must not spend on every member.
+  const read = { activity: 0, other: 0 };
+  const count = (scopes: readonly ScopeKey[]) => {
+    for (const { group } of scopes) read[group === activityGroup ? 'activity' : 'other'] += 1;
+  };
+  const work = workPerTurn();
+  // Every answer comes in a task of its own, as a fetch's does and an IndexedDB request's.
+  const later = answersInTasks();
+  // Store calls by name: a quiet sync must not make one per member.
+  const calls = new Map<string, number>();
+  const inTask: IndexStore<SocialData> = new Proxy(memory, {
+    get: (target, name) => {
+      const call = Reflect.get(target, name);
+      if (typeof call !== 'function') return call;
+      return (...args: unknown[]) => {
+        work.uncounted(() => calls.set(String(name), (calls.get(String(name)) ?? 0) + 1));
+        return later(() => call(...args), 0);
+      };
+    },
+  });
+  const store: IndexStore<SocialData> = {
+    ...inTask,
+    readScope: (scope) => {
+      count([scope]);
+      return inTask.readScope(scope);
+    },
+    readPaths: (scope, paths) => {
+      count([scope]);
+      return inTask.readPaths(scope, paths);
+    },
+  };
+  // The network's own work runs elsewhere in a browser.
+  const transport: IndexerTransport = {
+    resolveHomeserver: (user) => later(() => work.uncounted(() => net.resolveHomeserver(user))),
+    readEvents: (request) => later(() => work.uncounted(() => net.readEvents(request))),
+    getPublic: (request) => later(() => work.uncounted(() => net.getPublic(request))),
+    indexFiles: net.indexFiles,
+  };
+  try {
     const indexer = createSocialIndexer({ transport, store, now: () => Date.now(), coordination: null });
     let statuses = 0;
     let changes = 0;
@@ -119,48 +128,72 @@ describe('the main thread through a first read and a periodic sync the size of a
     indexer.onChange(() => {
       changes += 1;
     });
-    const probe = await startGapProfile(GAP_MS / 2);
 
-    probe.state.measuring = true;
-    const startedAt = performance.now();
+    const startedAt = Date.now();
     indexer.start(SEED);
     await indexer.whenSynced();
-    const firstMs = performance.now() - startedAt;
-    const first = { gap: probe.state.longest, statuses, changes };
+    const first = {
+      ms: Date.now() - startedAt,
+      mostOps: work.turns.most,
+      ops: work.work.ops,
+      turns: work.turns.count,
+      statuses,
+      changes,
+    };
+    const members = indexer.view().authors.length;
+    if (firstOnly) {
+      indexer.stop();
+      return { first, members, sync: null, calls: {} };
+    }
 
-    probe.state.longest = 0;
+    work.turns.most = 0;
     statuses = 0;
     changes = 0;
     read.activity = 0;
     read.other = 0;
     calls.clear();
-    const syncAt = performance.now();
+    const syncAt = Date.now();
     await indexer.refresh();
     // Its changes and statuses come within the notification period.
     await new Promise((resolve) => setTimeout(resolve, 600));
-    const syncMs = performance.now() - syncAt;
-    const explain = await probe.stop();
+    const sync = { ms: Date.now() - syncAt, mostOps: work.turns.most, statuses, changes, read: { ...read } };
     indexer.stop();
+    return { first, sync, members, calls: Object.fromEntries(calls) };
+  } finally {
+    work.stop();
+  }
+}
 
-    const seconds = (ms: number) => Math.max(ms / 1000, 0.25);
-    console.log(
-      `first read ${firstMs.toFixed(0)} ms, longest gap ${first.gap.toFixed(0)} ms, ${first.statuses} statuses, ${first.changes} changes; ` +
-        `quiet sync ${syncMs.toFixed(0)} ms, longest gap ${probe.state.longest.toFixed(0)} ms, ${statuses} statuses, ${changes} changes, scopes read ${JSON.stringify(read)}, store calls ${JSON.stringify(Object.fromEntries(calls))}`,
-    );
-    // What ran in each gap over the limit, so a failure names its long task.
-    const gaps = explain(GAP_MS);
-    if (gaps !== '') console.log(gaps);
-    expect(indexer.view().authors.length).toBe(MEMBERS);
-    expect(first.gap, gaps).toBeLessThan(GAP_MS);
-    expect(first.statuses).toBeLessThanOrEqual(Math.ceil(seconds(firstMs) * PER_SECOND) + 2);
-    expect(first.changes).toBeLessThanOrEqual(Math.ceil(seconds(firstMs) * PER_SECOND) + 2);
-    expect(probe.state.longest, gaps).toBeLessThan(GAP_MS);
-    expect(statuses).toBeLessThanOrEqual(Math.ceil(seconds(syncMs) * PER_SECOND) + 2);
+const seconds = (ms: number) => Math.max(ms / 1000, 0.25);
+
+describe('the main thread through a first read and a periodic sync the size of a production network', () => {
+  it('runs no task over 50 ms of work, tells at most 4 statuses and changes a second, and a quiet sync reads no member whole', async () => {
+    const { first, sync, members, calls } = await run();
+
+    console.log(JSON.stringify({ first, sync, calls, longTaskOps: LONG_TASK_OPS }));
+    expect(members).toBe(MEMBERS);
+    expect(first.mostOps).toBeLessThan(LONG_TASK_OPS);
+    expect(first.statuses).toBeLessThanOrEqual(Math.ceil(seconds(first.ms) * PER_SECOND) + 2);
+    expect(first.changes).toBeLessThanOrEqual(Math.ceil(seconds(first.ms) * PER_SECOND) + 2);
+    expect(sync?.mostOps).toBeLessThan(LONG_TASK_OPS);
+    expect(sync?.statuses).toBeLessThanOrEqual(Math.ceil(seconds(sync?.ms ?? 0) * PER_SECOND) + 2);
     // Nothing new: no change, no member's activity read, and graphs read for the hops alone, not for every member.
-    expect(changes).toBe(0);
-    expect(read.activity).toBe(0);
-    expect(read.other).toBeLessThan(MEMBERS / 4);
-    const storeCalls = [...calls.values()].reduce((sum, n) => sum + n, 0);
+    expect(sync?.changes).toBe(0);
+    expect(sync?.read.activity).toBe(0);
+    expect(sync?.read.other).toBeLessThan(MEMBERS / 4);
+    const storeCalls = Object.values(calls).reduce((sum, n) => sum + n, 0);
     expect(storeCalls).toBeLessThan(MEMBERS / 2);
+  }, 120_000);
+
+  it('would fail an index that never yields: its first read runs a task over the bound', async () => {
+    slicing.off = true;
+    try {
+      const { first } = await run({ firstOnly: true });
+
+      console.log(JSON.stringify({ unsliced: first, longTaskOps: LONG_TASK_OPS }));
+      expect(first.mostOps).toBeGreaterThan(LONG_TASK_OPS);
+    } finally {
+      slicing.off = false;
+    }
   }, 120_000);
 });

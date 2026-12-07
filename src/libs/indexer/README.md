@@ -358,9 +358,11 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
   (`socialIndexer.incremental.test.ts`, seeded).
 - **One scheduler.** Every loop of the index over many items (the fill's list, the store's unfilled rows, a rebuild's
   authors, counts compared, a saved file's entries as it is encoded) awaits `yieldIfSpent`, which shares one 8 ms slice per task across all of them.
-  `socialIndexer.mainThread.test.ts` holds a production-sized first read and a quiet periodic sync to no event loop
-  gap over 50 ms in Node (store answers in tasks of their own, as IndexedDB's do), at most 4 statuses and changes a
-  second, and a quiet sync to no member's activity read and fewer store calls than members.
+  `socialIndexer.mainThread.test.ts` holds a production-sized first read and a quiet periodic sync to no turn of
+  Node's loop over 50 ms of work, counted in operations on a clock that charges them (`workCount.fixtures.ts`), so the
+  verdict is the same on any machine (store answers in tasks of their own, as IndexedDB's do), at most 4 statuses and
+  changes a second, and a quiet sync to no member's activity read and fewer store calls than members. With slicing off
+  the same first read fails.
 - **No worker, measured.** On a recorded first read of 487 people (headless Chrome, 4x CPU, phone viewport, the feeds
   asked after every change), the index on the main thread spends 0.9% of the crawl and 0.3% of the tags stage in long
   tasks, the longest 132 ms, inputs answered within 41 ms at the 95th percentile; a periodic sync 0 to 0.3%. What is
