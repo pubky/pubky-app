@@ -8,7 +8,7 @@
 import { buildFollow, buildPost, buildTag, buildUri, buildUser } from 'pubky-social-specs';
 import { describe, expect, it } from 'vitest';
 import { FakeNetwork } from '../fakeNetwork';
-import { startGapProfile } from '../gapProfile.fixtures';
+import { answersInTasks, startGapProfile } from '../gapProfile.fixtures';
 import { createMemoryStore } from '../memoryStore';
 import type { StoreBatch } from '../store.types';
 import type { IndexerTransport } from '../transport.types';
@@ -85,8 +85,7 @@ describe('the tags stage of a first read the size of a production network', () =
       },
     };
     // Every answer comes in a task of its own, as a fetch's does.
-    const later = <T>(value: () => Promise<T>) =>
-      new Promise<T>((resolve, reject) => setTimeout(() => value().then(resolve, reject), 1));
+    const later = answersInTasks();
     const transport: IndexerTransport = {
       resolveHomeserver: (user) => later(() => net.resolveHomeserver(user)),
       readEvents: (request) => later(() => net.readEvents(request)),

@@ -1,4 +1,5 @@
-// Node only: tells what ran in an event loop gap, from a V8 CPU profile taken around the measured work.
+// Node only: what ran in an event loop gap, from a V8 CPU profile taken around the measured work, and answers that come
+// in turns of their own, as tasks do in a browser.
 import { Session } from 'node:inspector';
 
 interface CallFrame {
@@ -67,6 +68,26 @@ export async function startGapProfile(minMs: number) {
         .join('\n');
   };
   return { state, gaps, stop };
+}
+
+/**
+ * Answers after `ms`, each in a turn of Node's loop of its own, as a fetch's answer comes in a task of its own: Node runs
+ * every due timer in one turn, where a browser runs each as a task, so due answers are handed over one per turn and a
+ * probe between turns sees the tasks a browser would.
+ */
+export function answersInTasks() {
+  const due: Array<() => void> = [];
+  const handOver = () => {
+    due.shift()?.();
+    if (due.length > 0) setImmediate(handOver);
+  };
+  return <T>(value: () => Promise<T>, ms = 1) =>
+    new Promise<T>((resolve, reject) =>
+      setTimeout(() => {
+        due.push(() => void value().then(resolve, reject));
+        if (due.length === 1) setImmediate(handOver);
+      }, ms),
+    );
 }
 
 const frameName = ({ functionName, url, lineNumber }: CallFrame) =>
