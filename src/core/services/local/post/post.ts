@@ -689,10 +689,12 @@ export class LocalPostService {
       ops.push(updateStream(PostStreamTypes.TIMELINE_ALL_COLLECTION, [compositePostId]));
       ops.push(updateStream(PostStreamTypes.TIMELINE_FOLLOWING_COLLECTION, [compositePostId]));
       ops.push(updateStream(PostStreamTypes.TIMELINE_FRIENDS_COLLECTION, [compositePostId]));
+      ops.push(updateStream('timeline:wot:collection', [compositePostId]));
       ops.push(removeFromUnreadStream(buildAuthorCollectionsStreamId(authorId), [compositePostId]));
       ops.push(removeFromUnreadStream(PostStreamTypes.TIMELINE_ALL_COLLECTION, [compositePostId]));
       ops.push(removeFromUnreadStream(PostStreamTypes.TIMELINE_FOLLOWING_COLLECTION, [compositePostId]));
       ops.push(removeFromUnreadStream(PostStreamTypes.TIMELINE_FRIENDS_COLLECTION, [compositePostId]));
+      ops.push(removeFromUnreadStream('timeline:wot:collection', [compositePostId]));
     } else {
       ops.push(updateStream(PostStreamTypes.TIMELINE_ALL_ALL, [compositePostId]));
       ops.push(updateStream(`timeline:all:${kind}` as PostStreamId, [compositePostId]));
@@ -700,6 +702,10 @@ export class LocalPostService {
       ops.push(updateStream(`timeline:following:${kind}` as PostStreamId, [compositePostId]));
       ops.push(updateStream(PostStreamTypes.TIMELINE_FRIENDS_ALL, [compositePostId]));
       ops.push(updateStream(`timeline:friends:${kind}` as PostStreamId, [compositePostId]));
+      // 'My network' carries the viewer's own posts like the other reach feeds (#2733); its ids
+      // have no `PostStreamTypes` member.
+      ops.push(updateStream('timeline:wot:all', [compositePostId]));
+      ops.push(updateStream(`timeline:wot:${kind}` as PostStreamId, [compositePostId]));
       ops.push(updateStream(`author:${authorId}`, [compositePostId]));
 
       // Also remove from unread streams when deleting to prevent ghost posts
@@ -712,14 +718,18 @@ export class LocalPostService {
       ops.push(removeFromUnreadStream(`timeline:following:${kind}` as PostStreamId, [compositePostId]));
       ops.push(removeFromUnreadStream(PostStreamTypes.TIMELINE_FRIENDS_ALL, [compositePostId]));
       ops.push(removeFromUnreadStream(`timeline:friends:${kind}` as PostStreamId, [compositePostId]));
+      ops.push(removeFromUnreadStream('timeline:wot:all', [compositePostId]));
+      ops.push(removeFromUnreadStream(`timeline:wot:${kind}` as PostStreamId, [compositePostId]));
 
       if (lock) {
         ops.push(updateStream(PostStreamTypes.TIMELINE_ALL_LOCKED, [compositePostId]));
         ops.push(updateStream(PostStreamTypes.TIMELINE_FOLLOWING_LOCKED, [compositePostId]));
         ops.push(updateStream(PostStreamTypes.TIMELINE_FRIENDS_LOCKED, [compositePostId]));
+        ops.push(updateStream('timeline:wot:locked', [compositePostId]));
         ops.push(removeFromUnreadStream(PostStreamTypes.TIMELINE_ALL_LOCKED, [compositePostId]));
         ops.push(removeFromUnreadStream(PostStreamTypes.TIMELINE_FOLLOWING_LOCKED, [compositePostId]));
         ops.push(removeFromUnreadStream(PostStreamTypes.TIMELINE_FRIENDS_LOCKED, [compositePostId]));
+        ops.push(removeFromUnreadStream('timeline:wot:locked', [compositePostId]));
       }
     }
   }

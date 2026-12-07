@@ -39,7 +39,7 @@ import { parseArticleContent } from '@/libs/post/articleContent';
 import { isArticleCoverContentType, resolveArticleCover, settleArticleSlotZero } from '@/libs/post/articleCover';
 import { collectAttachmentRefIndexes } from '@/libs/post/articleInlineMedia';
 import { isPubkyIdentifier, stripPubkyPrefix } from '@/libs/utils/utils';
-import { getPostStreamTags, isViewerExcludedWotStream } from '@/models/stream/post/postStream.types';
+import { getPostStreamTagFilters, isViewerExcludedWotStream } from '@/models/stream/post/postStream.types';
 import { toast } from '@/molecules/Toaster/toast';
 import { POST_INPUT_PLACEHOLDER, POST_INPUT_VARIANT } from '@/organisms/PostInput/PostInput.constants';
 import { useTimelineFeedContext } from '@/organisms/Timeline/Feed/TimelineFeed/TimelineFeedContext';
@@ -592,10 +592,11 @@ export function usePostInput({
             }
 
             // A tag-filtered feed (custom feed, tag search) holds only posts carrying one of its tags.
-            if (getPostStreamTags(streamId).length > 0) {
+            const { tags: streamTags } = getPostStreamTagFilters(streamId);
+            if (streamTags.length > 0) {
               const postTags = await TagCacheController.get({ kind: 'post', id: createdPostId });
               const labels = postTags?.tags.map((tag) => tag.label) ?? [];
-              if (!postMatchesStreamTags(labels, streamId)) return;
+              if (!postMatchesStreamTags(labels, streamTags)) return;
             }
 
             await timelineFeed.prependPosts(createdPostId);

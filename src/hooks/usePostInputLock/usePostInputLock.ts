@@ -12,7 +12,7 @@ import { useSessionNeedsUpgrade } from '@/hooks/useSessionNeedsUpgrade/useSessio
 import { Logger } from '@/libs/logger/logger';
 import { buildArticleContent } from '@/libs/post/articleContent';
 import { getLockContentDisplay } from '@/libs/post/lockContentKind';
-import { getPostStreamTags, isViewerExcludedWotStream } from '@/models/stream/post/postStream.types';
+import { getPostStreamTagFilters, isViewerExcludedWotStream } from '@/models/stream/post/postStream.types';
 import { toast } from '@/molecules/Toaster/toast';
 import { useTimelineFeedContext } from '@/organisms/Timeline/Feed/TimelineFeed/TimelineFeedContext';
 import { inferPostKindForCreate, toLocalPostKind, toLockContentKind } from '@/pipes/post/post.kind';
@@ -151,9 +151,10 @@ export function usePostInputLock({
         const details = await PostController.getDetails({ compositeId: postId });
         if (details?.kind && !postBelongsToStream(details, streamId)) return;
         // A tag-filtered feed holds only posts carrying one of its tags, as in `usePostInput`.
-        if (getPostStreamTags(streamId).length > 0) {
+        const { tags: streamTags } = getPostStreamTagFilters(streamId);
+        if (streamTags.length > 0) {
           const postTags = await TagCacheController.get({ kind: 'post', id: postId });
-          if (!postMatchesStreamTags(postTags?.tags.map((tag) => tag.label) ?? [], streamId)) return;
+          if (!postMatchesStreamTags(postTags?.tags.map((tag) => tag.label) ?? [], streamTags)) return;
         }
         await timelineFeed.prependPosts(postId);
       } catch (error) {

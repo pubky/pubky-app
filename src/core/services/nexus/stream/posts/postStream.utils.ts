@@ -1,7 +1,7 @@
 import type { TFetchStreamParams } from '@/application/stream/posts/post.types';
-import { getMaxStreamTags } from '@/libs/runtime-config/runtime-config';
 import {
   CONTENT_SEARCH_STREAM_PREFIX,
+  getPostStreamTagFilters,
   isContentSearchStream,
   parseContentSearchStreamId,
   type PostStreamId,
@@ -184,6 +184,11 @@ function parseWotDomainDepth(depth: string | undefined): WotDomainDepth {
   throw new Error(`Invalid wot_domain depth: ${depth}`);
 }
 
+/** Joins parsed stream tags back into the Nexus query value; `undefined` when the stream has none. */
+function joinStreamTags(tags: readonly string[]): string | undefined {
+  return tags.length > 0 ? tags.join(POST_STREAM_TAG_DELIMITER) : undefined;
+}
+
 /**
  * Breaks down a stream ID into its components (sorting, endpoint, kind, tags).
  * NOTE: There are some special streams that does not follow timline pattern as post_replies, author_replies and author.
@@ -206,12 +211,10 @@ export function breakDownStreamId(streamId: PostStreamId): TStreamIdBreakdown {
     };
   }
 
-  const [sorting, invokeEndpoint, thirdSegment, fourthSegment, fifthSegment, sixthSegment] = streamId.split(':');
-  // Tags are separated by ',' character. Only the first MAX_STREAM_TAGS are considered.
-  const limitTags = (tags: string | undefined): string | undefined =>
-    tags
-      ? tags.split(POST_STREAM_TAG_DELIMITER).slice(0, getMaxStreamTags()).join(POST_STREAM_TAG_DELIMITER)
-      : undefined;
+  const [sorting, invokeEndpoint, thirdSegment, fourthSegment] = streamId.split(':');
+  // The shared parser picks the tag segment for each shape and applies the runtime limit.
+  const tagFilters = getPostStreamTagFilters(streamId);
+  const tags = joinStreamTags(tagFilters.tags);
 
   if (invokeEndpoint === StreamSource.AUTHOR && parseSorting(sorting) && thirdSegment) {
     return {
@@ -219,7 +222,7 @@ export function breakDownStreamId(streamId: PostStreamId): TStreamIdBreakdown {
       invokeEndpoint: StreamSource.AUTHOR,
       authorId: thirdSegment,
       kind: fourthSegment,
-      tags: limitTags(fifthSegment),
+      tags,
     };
   }
 
@@ -229,8 +232,8 @@ export function breakDownStreamId(streamId: PostStreamId): TStreamIdBreakdown {
       invokeEndpoint: StreamSource.WOT_DOMAIN,
       kind: fourthSegment,
       wotDepth: parseWotDomainDepth(thirdSegment),
-      domainTags: limitTags(fifthSegment),
-      tags: limitTags(sixthSegment),
+      domainTags: joinStreamTags(tagFilters.domainTags),
+      tags,
     };
   }
 
@@ -244,7 +247,7 @@ export function breakDownStreamId(streamId: PostStreamId): TStreamIdBreakdown {
         sorting: invokeEndpoint,
         invokeEndpoint: toStreamSource({ value: sorting }),
         kind: thirdSegment,
-        tags: limitTags(fourthSegment),
+        tags,
       };
     }
     // Applies to timeline pattern (sorting:source:kind[:tags]) and to the
@@ -254,7 +257,7 @@ export function breakDownStreamId(streamId: PostStreamId): TStreamIdBreakdown {
       sorting,
       invokeEndpoint: toStreamSource({ value: invokeEndpoint }),
       kind: thirdSegment,
-      tags: limitTags(fourthSegment),
+      tags,
     };
   }
   // That case covers StreamSource.AUTHOR_REPLIES and StreamSource.AUTHOR
@@ -262,7 +265,7 @@ export function breakDownStreamId(streamId: PostStreamId): TStreamIdBreakdown {
   return {
     sorting: invokeEndpoint,
     invokeEndpoint: toStreamSource({ value: sorting }),
-    tags: limitTags(fourthSegment),
+    tags,
   };
 }
 

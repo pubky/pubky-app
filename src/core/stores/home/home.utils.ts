@@ -6,7 +6,6 @@ import {
   buildWotDomainStreamId,
   type ContentSearchKindSegment,
   getPostStreamKind,
-  getPostStreamTags,
   type PostStreamId,
   type PostStreamKindSegment,
 } from '@/models/stream/post/postStream.types';
@@ -260,11 +259,12 @@ export function postBelongsToStream(post: Pick<PostDetailsModelSchema, 'kind' | 
 
 /**
  * Returns whether a post carrying `labels` passes the post-tag filter of a
- * stream (a custom feed or a tag search). Nexus keeps a post that carries any
- * one of the stream's tags; streams without a tag filter accept every post.
+ * custom feed or a tag search. `streamTags` is the `tags` list that
+ * `getPostStreamTagFilters` parses from the stream id. Nexus keeps a post that
+ * carries any one of them; a stream without a tag filter accepts every post.
  */
-export function postMatchesStreamTags(labels: readonly string[], streamId: string): boolean {
-  const streamTags = getPostStreamTags(streamId).map(canonicalizeTagLabel);
+export function postMatchesStreamTags(labels: readonly string[], streamTags: readonly string[]): boolean {
   if (streamTags.length === 0) return true;
-  return labels.some((label) => streamTags.includes(canonicalizeTagLabel(label)));
+  const canonicalStreamTags = streamTags.map(canonicalizeTagLabel);
+  return labels.some((label) => canonicalStreamTags.includes(canonicalizeTagLabel(label)));
 }

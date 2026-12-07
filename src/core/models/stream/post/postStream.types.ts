@@ -300,10 +300,6 @@ export function isWotDomainStream(streamId: string): streamId is WotDomainStream
   return streamId.split(':')[1] === StreamSource.WOT_DOMAIN;
 }
 
-export function isWotStream(streamId: string): streamId is WotStreamId {
-  return streamId.split(':')[1] === StreamSource.WOT;
-}
-
 /**
  * The WoT-sourced stream that does not carry the viewer's own new posts:
  * 'Tagged as' (`wot_domain`) holds them only when the viewer's network tagged
@@ -368,29 +364,40 @@ export function getPostStreamKind(streamId: string): PostStreamKindSegment | und
   return undefined;
 }
 
+/** The first `getMaxStreamTags()` labels of a stream-id tag segment; Nexus is sent no more. */
+function limitStreamTags(segment: string | undefined): string[] {
+  return segment ? segment.split(POST_STREAM_TAG_DELIMITER).slice(0, getMaxStreamTags()) : [];
+}
+
 /**
- * The post-tag filter a stream id carries, as Nexus applies it: the first
- * `getMaxStreamTags()` labels, any one of which a post must carry. Empty for
- * shapes with no post-tag filter. 'Tagged as' (`wot_domain`) profile tags are
- * not post tags and are not returned.
+ * The tag filters a stream id carries, as Nexus applies them. `tags` is the
+ * post-tag filter, any one of which a post must carry. `domainTags` holds the
+ * profile tags of a 'Tagged as' (`wot_domain`) stream, which are not post tags.
+ * Both are empty for a shape without the segment.
+ *
+ * This is the canonical stream-tag parser: `breakDownStreamId` builds the Nexus
+ * request from it, and consumers gating posts by tag must use it instead of
+ * splitting the id themselves.
  */
-export function getPostStreamTags(streamId: string): string[] {
-  if (isContentSearchStream(streamId)) return [];
+export function getPostStreamTagFilters(streamId: string): { tags: string[]; domainTags: string[] } {
+  if (isContentSearchStream(streamId)) return { tags: [], domainTags: [] };
 
   const parts = streamId.split(':');
   const [first, second] = parts;
-  if (!Object.values<string>(StreamSorting).includes(first)) return [];
 
   // `${sorting}:wot_domain:<depth>:<kind>:<domainTags>[:postTags]`
-  // `${sorting}:author:<pubky>:<kind>[:tags]`
-  // `${sorting}:source:<kind>[:tags]`
-  const segment = second === StreamSource.WOT_DOMAIN ? parts[5] : second === StreamSource.AUTHOR ? parts[4] : parts[3];
-  if (!segment) return [];
+  if (second === StreamSource.WOT_DOMAIN) {
+    return { tags: limitStreamTags(parts[5]), domainTags: limitStreamTags(parts[4]) };
+  }
 
-  return segment
-    .split(POST_STREAM_TAG_DELIMITER)
-    .filter((tag) => tag.length > 0)
-    .slice(0, getMaxStreamTags());
+  // Sorted-author shape (#2190): `${sorting}:author:<pubky>:<kind>[:tags]`.
+  if (second === StreamSource.AUTHOR && Object.values<string>(StreamSorting).includes(first) && parts[2]) {
+    return { tags: limitStreamTags(parts[4]), domainTags: [] };
+  }
+
+  // Every other shape carries its tags fourth: `${sorting}:source:<kind>[:tags]`,
+  // `<pubky>:author:<kind>[:tags]` and the post-anchored `<source>:<pubky>:<postId>[:tags]`.
+  return { tags: limitStreamTags(parts[3]), domainTags: [] };
 }
 
 const NO_DEPENDENCY_SCOPES: ReadonlySet<StreamDependencyScope> = new Set();

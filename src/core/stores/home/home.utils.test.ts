@@ -549,17 +549,21 @@ describe('filters.utils', () => {
   });
 
   describe('postMatchesStreamTags', () => {
-    it('accepts every post on a stream without a tag filter', () => {
-      expect(postMatchesStreamTags([], 'timeline:wot:all')).toBe(true);
-      expect(postMatchesStreamTags([], PostStreamTypes.TIMELINE_ALL_ALL)).toBe(true);
+    it('accepts every post when the stream has no tag filter', () => {
+      expect(postMatchesStreamTags([], [])).toBe(true);
+      expect(postMatchesStreamTags(['dev'], [])).toBe(true);
     });
 
     it('requires one of the stream tags, compared in canonical form', () => {
-      expect(postMatchesStreamTags([], 'timeline:wot:all:bitcoin')).toBe(false);
-      expect(postMatchesStreamTags(['dev'], 'timeline:wot:all:bitcoin')).toBe(false);
-      expect(postMatchesStreamTags(['Nostr'], 'timeline:following:all:bitcoin,nostr')).toBe(true);
-      expect(postMatchesStreamTags(['rust'], 'timeline:wot_domain:2:all:builder:rust')).toBe(true);
-      expect(postMatchesStreamTags(['builder'], 'timeline:wot_domain:2:all:builder:rust')).toBe(false);
+      expect(postMatchesStreamTags([], ['bitcoin'])).toBe(false);
+      expect(postMatchesStreamTags(['dev'], ['bitcoin'])).toBe(false);
+      expect(postMatchesStreamTags(['Nostr'], ['bitcoin', 'nostr'])).toBe(true);
+      expect(postMatchesStreamTags(['nostr'], ['Bitcoin', 'NOSTR'])).toBe(true);
+    });
+
+    it('never matches an untagged post on an empty stream tag', () => {
+      expect(postMatchesStreamTags([], ['a', '', 'b'])).toBe(false);
+      expect(postMatchesStreamTags(['dev'], [''])).toBe(false);
     });
   });
 

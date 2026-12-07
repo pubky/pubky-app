@@ -1570,6 +1570,17 @@ describe('LocalPostService', () => {
         expect(authorStream?.stream).toContain(postId);
       });
 
+      it('should add root post to the My network timeline streams', async () => {
+        const postId = testData.fullPostId1;
+        await setupUserCounts(testData.authorPubky);
+
+        await LocalPostService.create(createSaveParams('Test post'));
+
+        expect((await PostStreamModel.table.get('timeline:wot:all'))?.stream).toContain(postId);
+        expect((await PostStreamModel.table.get('timeline:wot:short'))?.stream).toContain(postId);
+        expect(await PostStreamModel.table.get('timeline:wot:locked')).toBeUndefined();
+      });
+
       it('should add a lock post to the Locks timeline streams', async () => {
         const postId = testData.fullPostId1;
         await setupUserCounts(testData.authorPubky);
@@ -1583,6 +1594,7 @@ describe('LocalPostService', () => {
           PostStreamTypes.TIMELINE_ALL_LOCKED,
           PostStreamTypes.TIMELINE_FOLLOWING_LOCKED,
           PostStreamTypes.TIMELINE_FRIENDS_LOCKED,
+          'timeline:wot:locked' as const,
         ]) {
           expect((await PostStreamModel.table.get(streamId))?.stream).toContain(postId);
         }
@@ -1636,6 +1648,8 @@ describe('LocalPostService', () => {
         expect(timelineAllCollection?.stream).toContain(postId);
         expect(timelineFollowingCollection?.stream).toContain(postId);
         expect(timelineFriendsCollection?.stream).toContain(postId);
+        expect((await PostStreamModel.table.get('timeline:wot:collection'))?.stream).toContain(postId);
+        expect(await PostStreamModel.table.get('timeline:wot:all')).toBeUndefined();
         expect(timelineAllAll?.stream ?? []).not.toContain(postId);
         expect(timelineFollowingAll?.stream ?? []).not.toContain(postId);
         expect(timelineFriendsAll?.stream ?? []).not.toContain(postId);
@@ -1713,6 +1727,24 @@ describe('LocalPostService', () => {
         expect(timelineAllAll?.stream || []).not.toContain(postId);
         expect(timelineAllShort?.stream || []).not.toContain(postId);
         expect(authorStream?.stream || []).not.toContain(postId);
+      });
+
+      it('should remove root post from the My network timeline streams and their unread rows', async () => {
+        const postId = testData.fullPostId1;
+        await setupExistingPost(postId, 'Test post');
+        await setupUserCounts(testData.authorPubky);
+        const streamIds: PostStreamId[] = ['timeline:wot:all', 'timeline:wot:short'];
+        for (const streamId of streamIds) {
+          await PostStreamModel.prependItems(streamId, [postId]);
+          await UnreadPostStreamModel.prependItems(streamId, [postId]);
+        }
+
+        await LocalPostService.delete({ compositePostId: postId });
+
+        for (const streamId of streamIds) {
+          expect((await PostStreamModel.table.get(streamId))?.stream ?? []).not.toContain(postId);
+          expect((await UnreadPostStreamModel.table.get(streamId))?.stream ?? []).not.toContain(postId);
+        }
       });
 
       it('should remove a lock post from the Locks timeline streams and their unread rows', async () => {

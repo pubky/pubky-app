@@ -1331,38 +1331,35 @@ describe('usePostInput', () => {
       'Tagged as' streams are gated before the kind lookup (#2308), which also
       covers the former kind-mismatch case on `timeline:wot_domain:…:image`.
     */
-    it.each([['wot_domain (Tagged as)', 'timeline:wot_domain:2:all:bitcoin']])(
-      'does not prependPosts on a %s stream even when the kind matches (#2308)',
-      async (_label, streamId) => {
-        mockContent = 'Test content';
-        mockPost.mockImplementation(async ({ onSuccess }) => {
-          onSuccess('created-post-id');
-        });
-        vi.mocked(useTimelineFeedContext).mockReturnValue({
-          ...mockTimelineFeedContext,
-          streamId: streamId as PostStreamId,
-        });
+    it('does not prependPosts on a Tagged as stream even when the kind matches (#2308)', async () => {
+      mockContent = 'Test content';
+      mockPost.mockImplementation(async ({ onSuccess }) => {
+        onSuccess('created-post-id');
+      });
+      vi.mocked(useTimelineFeedContext).mockReturnValue({
+        ...mockTimelineFeedContext,
+        streamId: 'timeline:wot_domain:2:all:bitcoin' as PostStreamId,
+      });
 
-        const mockOnSuccess = vi.fn();
-        const { result } = renderHook(() =>
-          usePostInput({
-            variant: 'post',
-            onSuccess: mockOnSuccess,
-          }),
-        );
+      const mockOnSuccess = vi.fn();
+      const { result } = renderHook(() =>
+        usePostInput({
+          variant: 'post',
+          onSuccess: mockOnSuccess,
+        }),
+      );
 
-        await act(async () => {
-          await result.current.handleSubmit();
-        });
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
 
-        await waitFor(() => {
-          expect(mockOnSuccess).toHaveBeenCalledWith('created-post-id');
-        });
-        // The gate short-circuits before the kind lookup
-        expect(PostController.getDetails).not.toHaveBeenCalled();
-        expect(mockPrependPosts).not.toHaveBeenCalled();
-      },
-    );
+      await waitFor(() => {
+        expect(mockOnSuccess).toHaveBeenCalledWith('created-post-id');
+      });
+      // The gate short-circuits before the kind lookup
+      expect(PostController.getDetails).not.toHaveBeenCalled();
+      expect(mockPrependPosts).not.toHaveBeenCalled();
+    });
 
     it.each([
       ['following', PostStreamTypes.TIMELINE_FOLLOWING_ALL as string],

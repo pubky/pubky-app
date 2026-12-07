@@ -739,22 +739,19 @@ describe('usePostInputLock', () => {
 
     // Tagged as feeds do not hold the viewer's new post, so a prepended announcement would flash and
     // vanish on the next stream reset; the normal publish path skips them the same way (#2714, #2308).
-    it.each([['Tagged as', 'timeline:wot_domain:2:all:bitcoin']])(
-      'does not prepend the announcement to a %s feed',
-      async (_label, streamId) => {
-        setUpLocks();
-        mocks.streamId = streamId;
-        mocks.getDetails.mockResolvedValue({ kind: 'short' });
-        mocks.publish.mockResolvedValue({ status: 'published', postId: 'alice:POST1' });
-        const { result, onPublished } = setup();
+    it('does not prepend the announcement to a Tagged as feed', async () => {
+      setUpLocks();
+      mocks.streamId = 'timeline:wot_domain:2:all:bitcoin';
+      mocks.getDetails.mockResolvedValue({ kind: 'short' });
+      mocks.publish.mockResolvedValue({ status: 'published', postId: 'alice:POST1' });
+      const { result, onPublished } = setup();
 
-        configureLock(result);
-        await act(async () => result.current.submitOrPublish());
+      configureLock(result);
+      await act(async () => result.current.submitOrPublish());
 
-        expect(onPublished).toHaveBeenCalledWith('alice:POST1'); // published normally
-        expect(mocks.prependPosts).not.toHaveBeenCalled();
-      },
-    );
+      expect(onPublished).toHaveBeenCalledWith('alice:POST1'); // published normally
+      expect(mocks.prependPosts).not.toHaveBeenCalled();
+    });
 
     it.each([
       ['global', 'timeline:all:all'],
@@ -774,14 +771,11 @@ describe('usePostInputLock', () => {
 
     // A post-tag filtered feed only holds posts carrying one of its tags, so the announcement is
     // prepended only when it carries one; the normal publish path gates the same way.
-    it.each([
-      ['an untagged', [], false],
-      ['a matching', [{ label: 'Bitcoin', taggers: ['alice'], taggers_count: 1, relationship: true }], true],
-    ])('gates %s announcement on a tag-filtered My network feed', async (_label, tags, prepended) => {
+    it('does not prepend an untagged announcement to a tag-filtered My network feed', async () => {
       setUpLocks();
       mocks.streamId = 'timeline:wot:all:bitcoin';
       mocks.getDetails.mockResolvedValue({ kind: 'short' });
-      mocks.getTags.mockResolvedValue({ id: 'alice:POST1', tags });
+      mocks.getTags.mockResolvedValue({ id: 'alice:POST1', tags: [] });
       mocks.publish.mockResolvedValue({ status: 'published', postId: 'alice:POST1' });
       const { result, onPublished } = setup();
 
@@ -790,11 +784,25 @@ describe('usePostInputLock', () => {
 
       expect(onPublished).toHaveBeenCalledWith('alice:POST1');
       await waitFor(() => expect(mocks.getTags).toHaveBeenCalledWith({ kind: 'post', id: 'alice:POST1' }));
-      if (prepended) {
-        await waitFor(() => expect(mocks.prependPosts).toHaveBeenCalledWith('alice:POST1'));
-      } else {
-        expect(mocks.prependPosts).not.toHaveBeenCalled();
-      }
+      expect(mocks.prependPosts).not.toHaveBeenCalled();
+    });
+
+    it('prepends an announcement carrying one of the tags of a tag-filtered My network feed', async () => {
+      setUpLocks();
+      mocks.streamId = 'timeline:wot:all:bitcoin';
+      mocks.getDetails.mockResolvedValue({ kind: 'short' });
+      mocks.getTags.mockResolvedValue({
+        id: 'alice:POST1',
+        tags: [{ label: 'Bitcoin', taggers: ['alice'], taggers_count: 1, relationship: true }],
+      });
+      mocks.publish.mockResolvedValue({ status: 'published', postId: 'alice:POST1' });
+      const { result } = setup();
+
+      configureLock(result);
+      await act(async () => result.current.submitOrPublish());
+
+      await waitFor(() => expect(mocks.getTags).toHaveBeenCalledWith({ kind: 'post', id: 'alice:POST1' }));
+      await waitFor(() => expect(mocks.prependPosts).toHaveBeenCalledWith('alice:POST1'));
     });
 
     it('prepends the announcement to a Locks feed, whatever its kind', async () => {
