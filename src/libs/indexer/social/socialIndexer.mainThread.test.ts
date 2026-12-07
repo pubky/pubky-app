@@ -75,8 +75,11 @@ function network() {
   return net;
 }
 
-/** A first read of the network, then, unless `firstOnly`, a periodic sync that finds nothing new. */
-async function run({ firstOnly = false } = {}) {
+/**
+ * A first read of the network, then, unless `firstOnly`, a periodic sync that finds nothing new. The store answers in
+ * a task of its own, as IndexedDB does, or with `storeInline` within the task, as the memory store of visitor mode does.
+ */
+async function run({ firstOnly = false, storeInline = false } = {}) {
   const net = network();
   const memory = createMemoryStore<SocialData>();
   const activityGroup = createSocialDomain().activityGroup;
@@ -96,7 +99,7 @@ async function run({ firstOnly = false } = {}) {
       if (typeof call !== 'function') return call;
       return (...args: unknown[]) => {
         work.uncounted(() => calls.set(String(name), (calls.get(String(name)) ?? 0) + 1));
-        return later(() => call(...args), 0);
+        return storeInline ? call(...args) : later(() => call(...args), 0);
       };
     },
   });
@@ -185,10 +188,17 @@ describe('the main thread through a first read and a periodic sync the size of a
     expect(storeCalls).toBeLessThan(MEMBERS / 2);
   }, 120_000);
 
-  it('would fail an index that never yields: its first read runs a task over the bound', async () => {
+  it('keeps every turn under the bound by slicing alone when the store answers within the task', async () => {
+    const { first } = await run({ firstOnly: true, storeInline: true });
+
+    console.log(JSON.stringify({ inline: first, longTaskOps: LONG_TASK_OPS }));
+    expect(first.mostOps).toBeLessThan(LONG_TASK_OPS);
+  }, 120_000);
+
+  it('would fail an index that never yields: with the store answering within the task, a turn runs over the bound', async () => {
     slicing.off = true;
     try {
-      const { first } = await run({ firstOnly: true });
+      const { first } = await run({ firstOnly: true, storeInline: true });
 
       console.log(JSON.stringify({ unsliced: first, longTaskOps: LONG_TASK_OPS }));
       expect(first.mostOps).toBeGreaterThan(LONG_TASK_OPS);

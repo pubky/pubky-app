@@ -53,8 +53,9 @@ export function opsOf<T>(call: () => T): { value: T; ops: number } {
 }
 
 /**
- * What a counted operation costs a phone, with the work around it that goes uncounted: the clock charges it, so the
- * index ends a slice after so much work on any machine.
+ * What a counted operation costs in Node, with the work around it that goes uncounted: the longest turn of the
+ * production-sized first read (`socialIndexer.mainThread.test.ts`) ran about 15 ms on a laptop and counts about 30,000.
+ * The clock charges it, so the index ends a slice after so much work on any machine.
  */
 export const MS_PER_OP = 0.0005;
 
