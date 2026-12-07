@@ -22,7 +22,8 @@ describe('mainThread', () => {
       // One too old to count, as if it had run before the 5 minutes.
       FakeObserver.deliver([
         { startTime: now - 6 * 60 * 1000, duration: 900 },
-        { startTime: now - 1, duration: 80 },
+        // Long tasks run one after another on the main thread, never side by side.
+        { startTime: now - 81, duration: 80 },
         { startTime: now - 1, duration: 120 },
       ]);
       const seen = mainThread();
