@@ -15,7 +15,7 @@ import { SOCIAL_ACTIVITY, SOCIAL_GRAPH } from './social.domain';
 import { ALICE, at, blake3Hash, BRAN, CLEO, DION, MINUTE_MS, socialNetwork, T0 } from './social.fixtures';
 import type { SocialData } from './social.types';
 import { ViewMismatchError } from './social.verify';
-import { createSocialIndexer, type SocialChange, type SocialIndexer, type SocialLimits } from './socialIndexer';
+import { createSocialIndexer, type SocialChange, type SocialIndexer } from './socialIndexer';
 
 const DAY_MS = 24 * 60 * MINUTE_MS;
 const DEBOUNCE = 250;
@@ -113,7 +113,7 @@ afterEach(() => {
 });
 
 /** The fixture network on two homeservers, a shared store, and an indexer over any transport and store. */
-function socialWorld(crawler: Partial<CrawlerOptions> = {}, runtime: Partial<RuntimeOptions & SocialLimits> = {}) {
+function socialWorld(crawler: Partial<CrawlerOptions> = {}, runtime: Partial<RuntimeOptions> = {}) {
   const fixture = socialNetwork();
   const network = new FakeNetwork(blake3Hash).addHomeserver('hs1').addHomeserver('hs2');
   network.addUser(ALICE, 'hs1').addUser(BRAN, 'hs1').addUser(CLEO, 'hs2').addUser(DION, 'hs2');
@@ -824,7 +824,7 @@ describe('createSocialIndexer', () => {
     });
 
     it('keeps prefetched posts under the limit, evicting them before any post asked for', async () => {
-      const world = socialWorld({}, { maxLoosePosts: 2 });
+      const world = socialWorld({}, { visitLimits: { post: 2 } });
       const { b1, c1, orphan } = world.fixture.posts;
       const indexer = world.indexerOf();
       indexer.start(null);
@@ -895,7 +895,7 @@ describe('createSocialIndexer', () => {
   });
 
   it('forgets the least recently loaded user and post past the limits, and loads them again on demand', async () => {
-    const { fixture, indexerOf, store } = socialWorld({ hops: 0 }, { maxVisitedUsers: 1, maxLoosePosts: 1 });
+    const { fixture, indexerOf, store } = socialWorld({ hops: 0 }, { visitLimits: { user: 1, post: 1 } });
     const { collection, orphan } = fixture.posts;
     const indexer = indexerOf();
     indexer.start(ALICE);
@@ -932,7 +932,7 @@ describe('createSocialIndexer', () => {
         now: () => time.clock.now,
         schedule: time.schedule,
         coordination: tabs.join(),
-        options: { crawler: { hops: 0 }, maxVisitedUsers: 1, verifyView: true },
+        options: { crawler: { hops: 0 }, visitLimits: { user: 1 }, verifyView: true },
       });
       made.push(indexer);
       return indexer;

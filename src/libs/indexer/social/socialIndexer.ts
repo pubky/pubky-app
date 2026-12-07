@@ -46,28 +46,6 @@ import {
   updateSocialState,
 } from './social.view';
 
-/**
- * What the store keeps loaded on demand, for every tab together. Past a limit the least recently ensured item leaves
- * every view and its scopes leave the store.
- */
-export interface SocialLimits {
-  /** Users loaded with `ensureUser`. */
-  maxVisitedUsers: number;
-  /** Posts loaded with `ensurePost`. */
-  maxLoosePosts: number;
-  /** Profiles loaded with `ensureProfile`. */
-  maxProfiles: number;
-  /** File records loaded with `ensureFile`. */
-  maxFiles: number;
-}
-
-const DEFAULT_SOCIAL_LIMITS: Readonly<SocialLimits> = Object.freeze({
-  maxVisitedUsers: 50,
-  maxLoosePosts: 500,
-  maxProfiles: 500,
-  maxFiles: 500,
-});
-
 export interface SocialViewOptions {
   /**
    * Also builds the view from scratch after each update and fails with `ViewMismatchError` on any difference, for
@@ -84,7 +62,7 @@ export interface SocialIndexerParams {
   schedule?: Schedule;
   /** Its owner closes it: the indexer never does. */
   coordination?: Coordination | null;
-  options?: Partial<RuntimeOptions & SocialLimits & SocialViewOptions>;
+  options?: Partial<RuntimeOptions & SocialViewOptions>;
   /**
    * An older tree to read as well, for the authors who have not moved to social v1: each author is read through one
    * tree (`SocialDomain.treeOf`). Off without it.
@@ -230,6 +208,18 @@ const POST_VISIT = 'post';
 const PROFILE_VISIT = 'profile';
 const FILE_VISIT = 'file';
 
+/**
+ * What the store keeps loaded on demand, for every tab together, by kind: users of `ensureUser`, posts of `ensurePost`,
+ * profiles of `ensureProfile`, file records of `ensureFile`. Past a limit the least recently ensured item leaves every
+ * view and its scopes leave the store.
+ */
+const SOCIAL_VISIT_LIMITS: Readonly<Record<string, number>> = Object.freeze({
+  [USER_VISIT]: 50,
+  [POST_VISIT]: 500,
+  [PROFILE_VISIT]: 500,
+  [FILE_VISIT]: 500,
+});
+
 /** The leaf a visit names, `null` for a visit of a user. */
 const leafOf = ({ author, group, paths }: Visit): LeafRequest | null =>
   group === null ? null : { author, group, paths };
@@ -321,15 +311,9 @@ const membershipsOf = (loaded: ReadonlyMap<string, Loaded>) =>
 
 export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer {
   const { store, now } = params;
-  const limits: SocialLimits = { ...DEFAULT_SOCIAL_LIMITS, ...params.options };
   const domain = createSocialDomain(params.legacyTree);
   const { graphGroup, activityGroup, profileGroup } = domain;
-  const visitLimits = {
-    [USER_VISIT]: limits.maxVisitedUsers,
-    [POST_VISIT]: limits.maxLoosePosts,
-    [PROFILE_VISIT]: limits.maxProfiles,
-    [FILE_VISIT]: limits.maxFiles,
-  };
+  const visitLimits = { ...SOCIAL_VISIT_LIMITS, ...params.options?.visitLimits };
   const runtime = createIndexerRuntime({ ...params, domain, options: { ...params.options, visitLimits } });
   const crawlerOptions = { ...DEFAULT_CRAWLER_OPTIONS, ...params.options?.crawler };
   const verifyView = params.options?.verifyView ?? false;
@@ -1000,10 +984,10 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     for (const target of [post.data.parent, post.data.embed]) {
       if (target === null || target.kind !== 'post' || current.post(target.author, target.postId) !== null) continue;
       const leaves: Array<[LeafRequest, string, number]> = [
-        [domain.postLeaf(target.author, target.postId), POST_VISIT, limits.maxLoosePosts],
+        [domain.postLeaf(target.author, target.postId), POST_VISIT, visitLimits[POST_VISIT]],
       ];
       if (current.profile(target.author) === null) {
-        leaves.push([domain.profileLeaf(target.author), PROFILE_VISIT, limits.maxProfiles]);
+        leaves.push([domain.profileLeaf(target.author), PROFILE_VISIT, visitLimits[PROFILE_VISIT]]);
       }
       for (const [leaf, kind, max] of leaves) void prefetchLeaf(leaf, kind, max).catch(() => undefined);
     }
