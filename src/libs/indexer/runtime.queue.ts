@@ -100,8 +100,6 @@ export function createRequestQueue(tab: string) {
   };
 }
 
-export type RequestQueue = ReturnType<typeof createRequestQueue>;
-
 interface Ensured<T> {
   promise: Promise<T>;
   settledAt: number | null;

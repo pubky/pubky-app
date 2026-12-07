@@ -121,8 +121,6 @@ export function createActivityMeter(now: () => number, onCount: () => void = () 
   };
 }
 
-export type ActivityMeter = ReturnType<typeof createActivityMeter>;
-
 /** Runs `request`, telling `opened` it is out until it settles, answered or not. */
 export async function whileOpen<T>(opened: (by: 1 | -1) => void, request: () => Promise<T>): Promise<T> {
   opened(1);

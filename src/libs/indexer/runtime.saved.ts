@@ -304,5 +304,3 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
     },
   };
 }
-
-export type SavedIndexDriver = ReturnType<typeof createSavedIndexDriver>;
