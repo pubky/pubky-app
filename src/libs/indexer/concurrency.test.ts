@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { createRequestGate, type Priority, SLICE_MS, sleep, yieldIfSpent } from './concurrency';
+import { createRequestGate, type Priority, sleep, SLICE_MS, yieldIfSpent } from './concurrency';
 import { IndexerAbortedError, RateLimitedError } from './indexer.errors';
 import { fakeTime, settle } from './runtime.fixtures';
 
@@ -249,22 +249,24 @@ describe('yieldIfSpent', () => {
   const STEP_MS = 1;
 
   /**
-   * Runs `loops` loops of steps that each cost the clock `STEP_MS`, awaiting `between` after each, on a host that runs
-   * every continuation due in one turn, as Node runs due timers: `scheduler.yield` queues its caller for the next turn.
-   * The clock moves only as the loops work, so the most work one turn ran is the same on any machine.
+   * Runs `LOOPS` loops of steps that each cost the clock `STEP_MS`, awaiting `between` after each, on a host that runs
+   * every continuation due in one turn, as Node runs due timers: `scheduler.yield`, also handed to `between`, queues
+   * its caller for the next turn. The clock moves only as the loops work, so the most work one turn ran is the same on
+   * any machine.
    */
-  async function workPerTurn(between: () => Promise<void>) {
+  async function workPerTurn(between: (nextTurn: () => Promise<void>) => Promise<void>) {
     let now = 0;
     let due: Array<() => void> = [];
     vi.spyOn(performance, 'now').mockImplementation(() => now);
-    vi.stubGlobal('scheduler', { yield: () => new Promise<void>((resolve) => due.push(() => resolve())) });
+    const nextTurn = () => new Promise<void>((resolve) => due.push(() => resolve()));
+    vi.stubGlobal('scheduler', { yield: nextTurn });
     // A macrotask: every microtask the last resume queued has run.
     const drain = () => new Promise((resolve) => setImmediate(resolve));
     try {
       const loop = async () => {
         for (let i = 0; i < 200; i += 1) {
           now += STEP_MS;
-          await between();
+          await between(nextTurn);
         }
       };
       const all = Promise.all(Array.from({ length: LOOPS }, loop));
@@ -294,7 +296,7 @@ describe('yieldIfSpent', () => {
   const BOUND = SLICE_MS + LOOPS * STEP_MS;
 
   it('keeps a turn to a slice while many loops share it, even on a host that runs due continuations in one turn', async () => {
-    const { most, turns } = await workPerTurn(yieldIfSpent);
+    const { most, turns } = await workPerTurn(() => yieldIfSpent());
 
     expect(turns).toBeGreaterThan(3);
     expect(most).toBeLessThanOrEqual(BOUND);
@@ -302,11 +304,11 @@ describe('yieldIfSpent', () => {
 
   it('would fail a scheduler that gives each continuation it resumes a slice of its own', async () => {
     let started: number | null = null;
-    const slicePerResume = async () => {
+    const slicePerResume = async (nextTurn: () => Promise<void>) => {
       const now = performance.now();
       started ??= now;
       if (now - started < SLICE_MS) return;
-      await (globalThis as unknown as { scheduler: { yield: () => Promise<void> } }).scheduler.yield();
+      await nextTurn();
       started = null;
     };
 
