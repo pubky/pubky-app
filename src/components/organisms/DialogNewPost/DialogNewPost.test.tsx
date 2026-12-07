@@ -82,8 +82,8 @@ vi.mock('@/molecules/DialogConfirmDiscard/DialogConfirmDiscard', () => {
 });
 
 vi.mock('@/molecules/DialogFullscreenToggle/DialogFullscreenToggle', () => ({
-  DialogFullscreenToggle: ({ enabled }: { enabled: boolean }) => (
-    <div data-testid="dialog-fullscreen-toggle" data-enabled={String(enabled)} />
+  DialogFullscreenToggle: ({ enabled, disabled }: { enabled: boolean; disabled?: boolean }) => (
+    <div data-testid="dialog-fullscreen-toggle" data-enabled={String(enabled)} data-disabled={String(disabled)} />
   ),
 }));
 
@@ -98,6 +98,7 @@ vi.mock('@/organisms/PostInput/PostInput', () => {
         onContentChange,
         onArticleModeChange,
         onLockModeChange,
+        onSubmittingChange,
         layoutOverride,
         hideFullscreenToggle,
       }: {
@@ -107,6 +108,7 @@ vi.mock('@/organisms/PostInput/PostInput', () => {
         onContentChange?: (content: string, tags: string[]) => void;
         onArticleModeChange?: (isArticle: boolean) => void;
         onLockModeChange?: (isLockEnabled: boolean) => void;
+        onSubmittingChange?: (isSubmitting: boolean) => void;
         layoutOverride?: string;
         hideFullscreenToggle?: boolean;
       }) => (
@@ -131,6 +133,9 @@ vi.mock('@/organisms/PostInput/PostInput', () => {
           </button>
           <button data-testid="mock-lock-mode-btn" onClick={() => onLockModeChange?.(true)}>
             Enable Lock Mode
+          </button>
+          <button data-testid="mock-submitting-btn" onClick={() => onSubmittingChange?.(true)}>
+            Start Submitting
           </button>
         </div>
       ),
@@ -294,6 +299,15 @@ describe('DialogNewPost', () => {
 
     fireEvent.click(screen.getByTestId('mock-article-mode-off-btn'));
     expect(screen.getByTestId('dialog-fullscreen-toggle')).toHaveAttribute('data-enabled', 'false');
+  });
+
+  it('disables the header fullscreen toggle while the composer saves', () => {
+    render(<DialogNewPost open={true} onOpenChangeAction={vi.fn()} />);
+
+    expect(screen.getByTestId('dialog-fullscreen-toggle')).toHaveAttribute('data-disabled', 'false');
+
+    fireEvent.click(screen.getByTestId('mock-submitting-btn'));
+    expect(screen.getByTestId('dialog-fullscreen-toggle')).toHaveAttribute('data-disabled', 'true');
   });
 
   it('enables keyboard avoidance on DialogContent', async () => {

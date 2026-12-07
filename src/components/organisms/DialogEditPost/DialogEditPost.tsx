@@ -1,6 +1,6 @@
 'use client';
 
-import { Dispatch, SetStateAction } from 'react';
+import { Dispatch, SetStateAction, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/atoms/Dialog/Dialog';
 import { LocksController } from '@/controllers/locks/locks';
 import { useConfirmableDialog } from '@/hooks/useConfirmableDialog/useConfirmableDialog';
@@ -18,6 +18,7 @@ interface DialogEditPostProps {
 }
 
 export function DialogEditPost({ open, onOpenChangeAction, postId }: DialogEditPostProps) {
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const { showConfirmDialog, setShowConfirmDialog, resetKey, handleContentChange, handleOpenChange, handleDiscard } =
     useConfirmableDialog({
       onClose: () => onOpenChangeAction(false),
@@ -65,9 +66,10 @@ export function DialogEditPost({ open, onOpenChangeAction, postId }: DialogEditP
           }
           layoutOverride="inline"
           hideFullscreenToggle
+          onSubmittingChange={setIsSubmitting}
         />
         {/* After the composer so it never takes the dialog's initial focus */}
-        <DialogFullscreenToggle enabled={isArticle} />
+        <DialogFullscreenToggle enabled={isArticle} disabled={isSubmitting} />
         {/* Nested inside parent dialog to avoid mobile touch event issues with sibling portals */}
         <DialogConfirmDiscard
           open={showConfirmDialog}

@@ -93,6 +93,7 @@ export function PostInput({
   onArticleModeChange,
   hideFullscreenToggle = false,
   onLockModeChange,
+  onSubmittingChange,
   editContent,
   editIsArticle,
   editAttachments,
@@ -446,6 +447,10 @@ export function PostInput({
   useEffect(() => {
     onLockModeChange?.(isLockEnabled);
   }, [isLockEnabled, onLockModeChange]);
+
+  useEffect(() => {
+    onSubmittingChange?.(isSubmitting || isPublishingLock);
+  }, [isSubmitting, isPublishingLock, onSubmittingChange]);
 
   // Phones have a Title tab of their own; wider viewports keep the title with the body.
   const articleTab = useArticleComposerTab({ isArticle, isMobile, coverCount: attachments.length });

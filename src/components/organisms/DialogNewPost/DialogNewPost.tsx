@@ -23,6 +23,7 @@ interface DialogNewPostProps {
 export function DialogNewPost({ open, onOpenChangeAction, onPostCreated }: DialogNewPostProps) {
   const [isArticle, setIsArticle] = useState(false);
   const [isLockEnabled, setIsLockEnabled] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   // A locked post is never an article, so the lock title wins.
   let title = 'New Post';
   if (isLockEnabled) {
@@ -62,11 +63,12 @@ export function DialogNewPost({ open, onOpenChangeAction, onPostCreated }: Dialo
             onArticleModeChange={setIsArticle}
             hideFullscreenToggle
             onLockModeChange={setIsLockEnabled}
+            onSubmittingChange={setIsSubmitting}
             layoutOverride="inline"
           />
         </Container>
         {/* After the composer so it never takes the dialog's initial focus */}
-        <DialogFullscreenToggle enabled={isArticle} />
+        <DialogFullscreenToggle enabled={isArticle} disabled={isSubmitting} />
         {/* Nested inside parent dialog to avoid mobile touch event issues with sibling portals */}
         <DialogConfirmDiscard
           open={showConfirmDialog}

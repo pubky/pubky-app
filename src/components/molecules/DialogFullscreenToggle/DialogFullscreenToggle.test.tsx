@@ -50,7 +50,13 @@ describe('DialogFullscreenToggle', () => {
     expect(exitFullscreen).toHaveBeenCalledTimes(1);
   });
 
-  it('renders nothing while disabled', () => {
+  it('stays disabled while a save is pending', () => {
+    render(<DialogFullscreenToggle enabled disabled />);
+
+    expect(screen.getByRole('button', { name: 'Enter fullscreen' })).toBeDisabled();
+  });
+
+  it('renders nothing while not enabled', () => {
     render(<DialogFullscreenToggle enabled={false} />);
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
