@@ -1034,9 +1034,13 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     const { ctx } = await operation({ ...contextOf(signal), force }, async (op) => {
       const homeserverOf = await resolveAll(op, [...new Set(users)]);
       resolved = homeserverOf;
-      await readFull(op, homeserverOf);
+      // The full groups and the newest window are separate scopes read from separate streams: someone waits for both.
       const served = grouped(homeserverOf);
-      await eachHomeserver(served, (homeserver, batch) => syncNewest(op, homeserver, batch));
+      const reads = await Promise.allSettled([
+        readFull(op, homeserverOf),
+        eachHomeserver(served, (homeserver, batch) => syncNewest(op, homeserver, batch)),
+      ]);
+      for (const read of reads) if (read.status === 'rejected') throw read.reason;
     });
     throwIfAborted(signal);
     facts.retried(resolved, ctx.failed, await heldOnOfUsers(resolved.keys()));
