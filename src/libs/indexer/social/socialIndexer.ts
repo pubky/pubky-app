@@ -33,11 +33,8 @@ import { createSocialDomain, SOCIAL_ACTIVITY } from './social.domain';
 import { authorRecords, authorRecordsInSlices, type Loaded, type RecordsBefore } from './social.records';
 import { type SocialStats, socialStats, type SocialStatsSummary, summaryOf } from './social.stats';
 import type { AuthorRecords, Membership, SocialData, SocialTree } from './social.types';
-import { findViewMismatch, ViewMismatchError } from './social.verify';
 import {
   buildSocialState,
-  buildSocialView,
-  type Clocks,
   partOf,
   rememberPart,
   sameList,
@@ -45,14 +42,6 @@ import {
   type SocialView,
   updateSocialState,
 } from './social.view';
-
-export interface SocialViewOptions {
-  /**
-   * Also builds the view from scratch after each update and fails with `ViewMismatchError` on any difference, for
-   * tests: it costs a full build per change. The error stays in `status()` and rejects requests from then on.
-   */
-  verifyView: boolean;
-}
 
 export interface SocialIndexerParams {
   transport: IndexerTransport;
@@ -62,7 +51,7 @@ export interface SocialIndexerParams {
   schedule?: Schedule;
   /** Its owner closes it: the indexer never does. */
   coordination?: Coordination | null;
-  options?: Partial<RuntimeOptions & SocialViewOptions>;
+  options?: Partial<RuntimeOptions>;
   /**
    * An older tree to read as well, for the authors who have not moved to social v1: each author is read through one
    * tree (`SocialDomain.treeOf`). Off without it.
@@ -316,7 +305,6 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   const visitLimits = { ...SOCIAL_VISIT_LIMITS, ...params.options?.visitLimits };
   const runtime = createIndexerRuntime({ ...params, domain, options: { ...params.options, visitLimits } });
   const crawlerOptions = { ...DEFAULT_CRAWLER_OPTIONS, ...params.options?.crawler };
-  const verifyView = params.options?.verifyView ?? false;
   const emptyState = buildSocialState([], undefined, undefined, crawlerOptions.windowDays);
   /** Where a storage limit made the window start, as the runtime last heard it. */
   const keptFromMs = () => runtime.status().storage?.keptFromMs ?? null;
@@ -337,8 +325,6 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   const built = new Map<string, { inputs: readonly unknown[]; loaded: Loaded; records: AuthorRecords }>();
   /** Per records made from those before, the part of those and the activity paths that changed since. */
   const partsBefore = new WeakMap<AuthorRecords, { part: AuthorPart; activity: ReadonlySet<string> }>();
-  /** A failed verification is a bug: it is never cleared. */
-  let mismatch: ViewMismatchError | null = null;
   let currentMemberships = new Map<string, Membership>();
   let routed: { view: SocialView; complete: boolean; router: NexusRouter } | null = null;
   let viewError: Error | null = null;
@@ -728,21 +714,6 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     rememberPart(made, await authorPartInSlices(made, DERIVE_PATHS, yieldIfSpent));
   }
 
-  /** The view of the records, updated from the current state for the authors whose records changed. */
-  function viewOf(records: readonly AuthorRecords[], clocks: Clocks): SocialState {
-    const nowMs = now();
-    const next = updateSocialState(state, records, clocks, nowMs, keptFromMs());
-    if (verifyView) {
-      const difference = findViewMismatch(
-        buildSocialView(records, clocks, nowMs, crawlerOptions.windowDays, keptFromMs()),
-        next.view,
-        records,
-      );
-      if (difference !== null) throw new ViewMismatchError(difference);
-    }
-    return next;
-  }
-
   async function buildOnce(
     forSeed: string | null,
   ): Promise<{ next: SocialState; memberships: Map<string, Membership>; hasScope: boolean }> {
@@ -792,7 +763,8 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       if (!clocks.has(homeserver)) clocks.set(homeserver, snapshot.state(homeserver)?.clock ?? []);
     }
     await yieldToBrowser();
-    return { next: viewOf(records, clocks), memberships: membershipsOf(loaded), hasScope: members.size > 0 };
+    const next = updateSocialState(state, records, clocks, now(), keptFromMs());
+    return { next, memberships: membershipsOf(loaded), hasScope: members.size > 0 };
   }
 
   async function runRebuilds(): Promise<void> {
@@ -855,7 +827,6 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       } catch (error) {
         pendingActivity = pendingActivity || activity;
         viewError = asError(error);
-        if (error instanceof ViewMismatchError) mismatch = error;
         // The view's state is its own: a tab learns it failed now, not at the runtime's next change.
         emitStatus();
       } finally {
@@ -1034,7 +1005,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
 
   const status = (): ViewedStatus => {
     const base = { ...runtime.status(), answering };
-    const error = mismatch ?? (base.state === 'stopped' ? null : viewError);
+    const error = base.state === 'stopped' ? null : viewError;
     return error === null ? base : { ...base, state: 'error', lastError: error };
   };
 
@@ -1115,7 +1086,6 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       if (!started) throw new IndexerNotStartedError();
       await readyPromise;
       if (!started) throw new IndexerNotStartedError();
-      if (mismatch !== null) throw mismatch;
       const complete = viewSettled && isComplete(runtime.status());
       if (routed === null || routed.view !== current || routed.complete !== complete) {
         const queries = createSocialQueries(current, { seed, now, complete, hops: crawlerOptions.hops });

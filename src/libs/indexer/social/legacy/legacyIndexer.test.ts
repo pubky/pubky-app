@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { buildFile, buildFollow, buildPost, buildUri, buildUser, idMicros } from 'pubky-social-specs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeNetwork } from '../../fakeNetwork';
 import { createMemoryStore } from '../../memoryStore';
 import { fakeTime } from '../../runtime.fixtures';
 import { ALICE, at, blake3Hash, BRAN, CLEO, DION, MINUTE_MS, T0 } from '../social.fixtures';
 import type { SocialData } from '../social.types';
-import { ViewMismatchError } from '../social.verify';
+import { expectNoViewMismatch } from '../social.view.fixtures';
 import { createSocialIndexer, type SocialIndexer } from '../socialIndexer';
 import {
   legacyBlobUri,
@@ -25,11 +25,13 @@ import { LEGACY_ROOT, legacySocialTree } from './legacyTree';
 const DAY_MS = 24 * 60 * MINUTE_MS;
 const DEBOUNCE = 250;
 
-const made: SocialIndexer[] = [];
-
-afterEach(() => {
-  for (const indexer of made.splice(0)) expect(indexer.status().lastError).not.toBeInstanceOf(ViewMismatchError);
+/** Each update of every view is checked against a full build of the same records. */
+vi.mock('../social.view', async (importOriginal) => {
+  const { checkedUpdates } = await import('../social.view.fixtures');
+  return checkedUpdates(await importOriginal<typeof import('../social.view')>());
 });
+
+afterEach(expectNoViewMismatch);
 
 /**
  * Alice writes social v1 and follows bran and cleo. Bran has only the older tree and follows dion there; alice
@@ -80,10 +82,8 @@ function world() {
       store: createMemoryStore<SocialData>(),
       now: () => time.clock.now,
       schedule: time.schedule,
-      options: { verifyView: true },
       ...(legacy ? { legacyTree: legacySocialTree } : {}),
     });
-    made.push(indexer);
     return indexer;
   };
   return { network, time, indexerOf, posts: { b1, c0, c9, reply }, file };

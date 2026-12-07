@@ -287,7 +287,6 @@ merge property over seeded random histories and the paging of `readUnfilled`, as
 | `crawler.storageLimitBytes`                          | none              | bytes of entries the store keeps (Limit, above)                                        |
 | `savedIndex`, `sealer`                               | false, none       | keep and load the saved index, sealed by `sealer`; needs a store with meta values      |
 | `saveMinIntervalMs`, `loadWaitMs`                    | 60 s, 3 s         | least time between saves after scope syncs; longest a first sync waits for `hot`       |
-| `verifyView`                                         | false             | social indexer, for tests: rebuild the view after each update and fail on a difference |
 | `visitLimits`                                        | user 50, leaf 500 | visits kept per kind, all tabs together; past one the least recently asked ends        |
 
 The social indexer's visits are of kinds `user`, `post`, `profile` and `file`, kept 50, 500, 500 and 500 by default.
@@ -401,7 +400,8 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
   edges by what each part changed (`patchCombined`). Invariant: the scope after its writes equals the store's scope at
   their stamp, and every derived value is a fold over records that a removal of a record's old contribution and an
   addition of its new one keep exact, so the view kept by writes equals a full build in any interleaving of commits
-  (`socialIndexer.incremental.test.ts`, seeded).
+  (`socialIndexer.incremental.test.ts`, seeded); the social indexer's tests also build each update from scratch over
+  the same records and fail on a difference (`checkedUpdates`).
 - **One scheduler.** Every loop of the index over many items (the fill's list, the store's unfilled rows, a rebuild's
   authors, counts compared, a saved file's entries as it is encoded) awaits `yieldIfSpent`, which shares one 8 ms slice per task across all of them.
   `socialIndexer.mainThread.test.ts` holds a production-sized first read and a quiet periodic sync to no turn of

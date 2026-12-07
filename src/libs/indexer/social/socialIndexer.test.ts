@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { buildFollow, buildPost, buildTag, buildUri, buildUser, type BuiltPost } from 'pubky-social-specs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CrawlerOptions } from '../crawler.types';
 import { FakeNetwork } from '../fakeNetwork';
 import { IndexerNotStartedError } from '../indexer.errors';
@@ -14,7 +14,7 @@ import { UnavailableQueryError } from './queries/queries.errors';
 import { SOCIAL_ACTIVITY, SOCIAL_GRAPH } from './social.domain';
 import { ALICE, at, blake3Hash, BRAN, CLEO, DION, MINUTE_MS, socialNetwork, T0 } from './social.fixtures';
 import type { SocialData } from './social.types';
-import { ViewMismatchError } from './social.verify';
+import { expectNoViewMismatch } from './social.view.fixtures';
 import { createSocialIndexer, type SocialChange, type SocialIndexer } from './socialIndexer';
 
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -105,12 +105,13 @@ function holdingTags(network: FakeNetwork) {
   return { transport, state };
 }
 
-/** Every indexer a test made: each one checks its updated views against full builds. */
-const made: SocialIndexer[] = [];
-
-afterEach(() => {
-  for (const indexer of made.splice(0)) expect(indexer.status().lastError).not.toBeInstanceOf(ViewMismatchError);
+/** Each update of every view is checked against a full build of the same records. */
+vi.mock('./social.view', async (importOriginal) => {
+  const { checkedUpdates } = await import('./social.view.fixtures');
+  return checkedUpdates(await importOriginal<typeof import('./social.view')>());
 });
+
+afterEach(expectNoViewMismatch);
 
 /** The fixture network on two homeservers, a shared store, and an indexer over any transport and store. */
 function socialWorld(crawler: Partial<CrawlerOptions> = {}, runtime: Partial<RuntimeOptions> = {}) {
@@ -127,9 +128,8 @@ function socialWorld(crawler: Partial<CrawlerOptions> = {}, runtime: Partial<Run
       store: on,
       now: () => time.clock.now,
       schedule: time.schedule,
-      options: { ...runtime, crawler, verifyView: true },
+      options: { ...runtime, crawler },
     });
-    made.push(indexer);
     return indexer;
   };
   return { fixture, network, time, indexerOf, store };
@@ -358,9 +358,7 @@ describe('createSocialIndexer', () => {
         now: () => time.clock.now,
         schedule: time.schedule,
         coordination: tabs.join(),
-        options: { verifyView: true },
       });
-      made.push(indexer);
       return indexer;
     };
     const crawling = tab();
@@ -932,9 +930,8 @@ describe('createSocialIndexer', () => {
         now: () => time.clock.now,
         schedule: time.schedule,
         coordination: tabs.join(),
-        options: { crawler: { hops: 0 }, visitLimits: { user: 1 }, verifyView: true },
+        options: { crawler: { hops: 0 }, visitLimits: { user: 1 } },
       });
-      made.push(indexer);
       return indexer;
     };
     const crawling = tab();

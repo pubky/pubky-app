@@ -4,7 +4,7 @@
 // store holds, after random interleavings of posts, deletes, tags, follows and unfollows synced in random batches: a
 // commit of N records updates what they touch, and that is all a full build would change.
 import { buildFollow, buildPost, buildTag, buildUri, type BuiltPost } from 'pubky-social-specs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CRAWLER_OPTIONS } from '../crawler.types';
 import { atWindowCap, heldOf } from '../crawler.window';
 import { FakeNetwork } from '../fakeNetwork';
@@ -18,8 +18,8 @@ import { createSocialDomain } from './social.domain';
 import { ALICE, at, blake3Hash, BRAN, CLEO, DAY_MS, DION, T0 } from './social.fixtures';
 import { authorRecords } from './social.records';
 import type { AuthorRecords, SocialData } from './social.types';
-import { findViewMismatch } from './social.verify';
 import { buildSocialView } from './social.view';
+import { expectNoViewMismatch, findViewMismatch } from './social.view.fixtures';
 import { createSocialIndexer, type SocialIndexer } from './socialIndexer';
 
 const USERS = [ALICE, BRAN, CLEO, DION];
@@ -27,9 +27,16 @@ const SEEDS = 12;
 const STEPS = 14;
 const DEBOUNCE = 250;
 
+// Every update in between is checked too, against a full build of the same records.
+vi.mock('./social.view', async (importOriginal) => {
+  const { checkedUpdates } = await import('./social.view.fixtures');
+  return checkedUpdates(await importOriginal<typeof import('./social.view')>());
+});
+
 const made: SocialIndexer[] = [];
 afterEach(() => {
   for (const indexer of made.splice(0)) indexer.stop();
+  expectNoViewMismatch();
 });
 
 const pick = <T>(rng: Rng, items: readonly T[]): T => items[int(rng, 0, items.length - 1)];
