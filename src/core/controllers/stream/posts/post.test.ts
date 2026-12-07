@@ -1,3 +1,4 @@
+import type { Session } from '@synonymdev/pubky';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { postStreamQueue } from '@/application/stream/posts/muting/post-stream-queue';
 import { PostStreamApplication } from '@/application/stream/posts/post';
@@ -13,6 +14,7 @@ import {
 } from '@/models/stream/post/postStream.types';
 import { StreamOrder } from '@/services/nexus/stream/posts/postStream.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
+import { asOpaque } from '@/test-utils/type-assertions';
 import { StreamPostsController } from './posts';
 
 describe('StreamPostsController', () => {
@@ -66,6 +68,53 @@ describe('StreamPostsController', () => {
         nextCursor,
         lastRawPostId,
         rawScannedCount,
+      });
+    });
+
+    describe('a page answered after the auth state moved', () => {
+      type AuthState = ReturnType<typeof useAuthStore.getState>;
+      const signedIn: AuthState = {
+        ...useAuthStore.getState(),
+        currentUserPubky: viewerId,
+        generation: 'sign-in-1',
+        session: null,
+      };
+      let auth = signedIn;
+      const page = {
+        nextPageIds: ['user-1:post-1'],
+        cacheMissPostIds: [],
+        nextCursor: 5,
+        lastRawPostId: 'user-1:post-1',
+      };
+      const answerAfter = (next: AuthState) =>
+        vi.spyOn(PostStreamApplication, 'getOrFetchStreamSlice').mockImplementation(async () => {
+          auth = next;
+          return page;
+        });
+
+      beforeEach(() => {
+        auth = signedIn;
+        vi.mocked(useAuthStore.getState).mockImplementation(() => auth);
+      });
+
+      it('keeps it when the same sign-in restored its session meanwhile, as a page load does', async () => {
+        answerAfter({ ...signedIn, session: asOpaque<Session>({}) });
+        const result = await StreamPostsController.getOrFetchStreamSlice({ streamId, streamTail: 0 });
+        expect(result.nextPageIds).toEqual(['user-1:post-1']);
+      });
+
+      const changes: Array<[string, AuthState]> = [
+        ['the viewer signed out', { ...signedIn, currentUserPubky: null }],
+        [
+          'another account signed in',
+          { ...signedIn, currentUserPubky: 'user-other' as Pubky, generation: 'sign-in-2' },
+        ],
+        ['the same account signed in again', { ...signedIn, generation: 'sign-in-2', session: asOpaque<Session>({}) }],
+      ];
+      it.each(changes)('drops it when %s', async (_, next) => {
+        answerAfter(next);
+        const result = await StreamPostsController.getOrFetchStreamSlice({ streamId, streamTail: 0 });
+        expect(result).toEqual({ nextPageIds: [], nextCursor: undefined, reachedEnd: false });
       });
     });
 

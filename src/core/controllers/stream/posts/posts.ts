@@ -9,7 +9,7 @@ import type {
   TReadPostStreamChunkResponse,
   TStreamIdParams,
 } from '@/controllers/stream/posts/posts.types';
-import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
+import { captureViewer } from '@/controllers/tag/tag-cache.utils';
 import {
   isAuthorScopedContentSearchStream,
   isCollectionItemsStream,
@@ -72,7 +72,7 @@ export class StreamPostsController {
     // selectCurrentUserPubky() throws an error when user is not authenticated;
     // access currentUserPubky directly to get null instead (unauthenticated users can view profile posts)
     const viewerId = useAuthStore.getState().currentUserPubky;
-    const isCurrent = captureViewerSession();
+    const isCurrent = captureViewer();
     const { nextPageIds, cacheMissPostIds, nextCursor, reachedEnd, lastRawPostId, rawScannedCount } =
       await PostStreamApplication.getOrFetchStreamSlice({
         streamId,
@@ -140,7 +140,7 @@ export class StreamPostsController {
   /** The stream's newest `limit` posts as its source holds them now, without touching the feed's cache or cursors. */
   static async readStreamTop({ streamId, limit }: { streamId: PostStreamId; limit: number }): Promise<string[]> {
     const viewerId = useAuthStore.getState().currentUserPubky;
-    return await PostStreamApplication.readStreamTop({ streamId, limit, viewerId, isCurrent: captureViewerSession() });
+    return await PostStreamApplication.readStreamTop({ streamId, limit, viewerId, isCurrent: captureViewer() });
   }
 
   /** Keeps for the new-posts head the posts a read of the stream's top found above what the feed shows. */
@@ -159,7 +159,7 @@ export class StreamPostsController {
     // Access currentUserPubky directly (not selectCurrentUserPubky) so
     // unauthenticated viewers get null instead of a thrown error.
     const viewerId = useAuthStore.getState().currentUserPubky;
-    const isCurrent = captureViewerSession();
+    const isCurrent = captureViewer();
     await PostStreamApplication.fetchOriginalPostsByUris({ repostedUris: uris, viewerId, isCurrent });
   }
 
@@ -196,7 +196,7 @@ export class StreamPostsController {
     return PostStreamApplication.getOrFetchStreamHead({
       ...params,
       viewerId: useAuthStore.getState().currentUserPubky,
-      isCurrent: captureViewerSession(),
+      isCurrent: captureViewer(),
     });
   }
 
