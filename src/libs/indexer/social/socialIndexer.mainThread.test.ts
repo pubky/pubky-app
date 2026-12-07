@@ -79,9 +79,21 @@ describe('the main thread through a first read and a periodic sync the size of a
     const count = (scopes: readonly ScopeKey[]) => {
       for (const { group } of scopes) read[group === activityGroup ? 'activity' : 'other'] += 1;
     };
-    // Every answer comes in a task of its own, as a fetch's does and an IndexedDB request's.
+    // Every answer comes in a task of its own, as a fetch's does and an IndexedDB request's. Node runs every due timer
+    // in one turn of its loop, where a browser runs each as a task, so due answers are handed over one per turn: the
+    // probe then sees the tasks a browser would.
+    const due: Array<() => void> = [];
+    const handOver = () => {
+      due.shift()?.();
+      if (due.length > 0) setImmediate(handOver);
+    };
     const later = <T>(value: () => Promise<T>, ms = 1) =>
-      new Promise<T>((resolve, reject) => setTimeout(() => value().then(resolve, reject), ms));
+      new Promise<T>((resolve, reject) =>
+        setTimeout(() => {
+          due.push(() => void value().then(resolve, reject));
+          if (due.length === 1) setImmediate(handOver);
+        }, ms),
+      );
     // Store calls by name: a quiet sync must not make one per member.
     const calls = new Map<string, number>();
     const inTask: IndexStore<SocialData> = new Proxy(memory, {

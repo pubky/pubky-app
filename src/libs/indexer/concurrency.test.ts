@@ -246,20 +246,23 @@ describe('createRequestGate', () => {
 
 describe('yieldIfSpent', () => {
   it('keeps to about a slice per turn while many loops share it, even on a host that runs due timers in one turn', async () => {
-    // Node runs every due timer in one turn; an immediate runs only between turns.
+    // Node runs every due timer in one turn; an immediate runs only between turns. The first turn also starts the
+    // loops, so it is left out.
     let last = performance.now();
     let longest = 0;
+    let turns = 0;
     let probing = true;
     const probe = () => {
       const now = performance.now();
-      longest = Math.max(longest, now - last);
+      if (turns > 0) longest = Math.max(longest, now - last);
+      turns += 1;
       last = now;
       if (probing) setImmediate(probe);
     };
     setImmediate(probe);
 
     const busy = async () => {
-      const end = performance.now() + 60;
+      const end = performance.now() + 200;
       while (performance.now() < end) {
         const step = performance.now() + 1;
         while (performance.now() < step) {
@@ -270,6 +273,8 @@ describe('yieldIfSpent', () => {
     };
     await Promise.all(Array.from({ length: 10 }, busy));
     probing = false;
-    expect(longest).toBeLessThan(40);
+    // A slice and a step of each loop: about 18 ms. A slice per loop resumed would be over 80.
+    expect(turns).toBeGreaterThan(3);
+    expect(longest).toBeLessThan(50);
   });
 });
