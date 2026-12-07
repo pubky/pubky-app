@@ -6,6 +6,7 @@
 import { buildFollow, buildPost, buildTag, buildUri, buildUser } from 'pubky-social-specs';
 import { describe, expect, it } from 'vitest';
 import { FakeNetwork } from '../fakeNetwork';
+import { startGapProfile } from '../gapProfile.fixtures';
 import { createMemoryStore } from '../memoryStore';
 import type { IndexStore, ScopeKey } from '../store.types';
 import type { IndexerTransport } from '../transport.types';
@@ -68,18 +69,6 @@ function network() {
   return net;
 }
 
-/** The longest stretch the event loop could not take a turn while `measuring` holds, probed every 2 ms. */
-function gapProbe() {
-  const state = { measuring: false, longest: 0 };
-  let last = performance.now();
-  const timer = setInterval(() => {
-    const now = performance.now();
-    if (state.measuring) state.longest = Math.max(state.longest, now - last);
-    last = now;
-  }, 2);
-  return { state, stop: () => clearInterval(timer) };
-}
-
 describe('the main thread through a first read and a periodic sync the size of a production network', () => {
   it('runs no task over 50 ms, tells at most 4 statuses and changes a second, and a quiet sync reads no member whole', async () => {
     const net = network();
@@ -131,7 +120,7 @@ describe('the main thread through a first read and a periodic sync the size of a
     indexer.onChange(() => {
       changes += 1;
     });
-    const probe = gapProbe();
+    const probe = await startGapProfile(GAP_MS / 2);
 
     probe.state.measuring = true;
     const startedAt = performance.now();
@@ -151,7 +140,7 @@ describe('the main thread through a first read and a periodic sync the size of a
     // Its changes and statuses come within the notification period.
     await new Promise((resolve) => setTimeout(resolve, 600));
     const syncMs = performance.now() - syncAt;
-    probe.stop();
+    const explain = await probe.stop();
     indexer.stop();
 
     const seconds = (ms: number) => Math.max(ms / 1000, 0.25);
@@ -159,11 +148,14 @@ describe('the main thread through a first read and a periodic sync the size of a
       `first read ${firstMs.toFixed(0)} ms, longest gap ${first.gap.toFixed(0)} ms, ${first.statuses} statuses, ${first.changes} changes; ` +
         `quiet sync ${syncMs.toFixed(0)} ms, longest gap ${probe.state.longest.toFixed(0)} ms, ${statuses} statuses, ${changes} changes, scopes read ${JSON.stringify(read)}, store calls ${JSON.stringify(Object.fromEntries(calls))}`,
     );
+    // What ran in each gap over the limit, so a failure names its long task.
+    const gaps = explain(GAP_MS);
+    if (gaps !== '') console.log(gaps);
     expect(indexer.view().authors.length).toBe(MEMBERS);
-    expect(first.gap).toBeLessThan(GAP_MS);
+    expect(first.gap, gaps).toBeLessThan(GAP_MS);
     expect(first.statuses).toBeLessThanOrEqual(Math.ceil(seconds(firstMs) * PER_SECOND) + 2);
     expect(first.changes).toBeLessThanOrEqual(Math.ceil(seconds(firstMs) * PER_SECOND) + 2);
-    expect(probe.state.longest).toBeLessThan(GAP_MS);
+    expect(probe.state.longest, gaps).toBeLessThan(GAP_MS);
     expect(statuses).toBeLessThanOrEqual(Math.ceil(seconds(syncMs) * PER_SECOND) + 2);
     // Nothing new: no change, no member's activity read, and graphs read for the hops alone, not for every member.
     expect(changes).toBe(0);

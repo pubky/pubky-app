@@ -8,6 +8,7 @@
 import { buildFollow, buildPost, buildTag, buildUri, buildUser } from 'pubky-social-specs';
 import { describe, expect, it } from 'vitest';
 import { FakeNetwork } from '../fakeNetwork';
+import { startGapProfile } from '../gapProfile.fixtures';
 import { createMemoryStore } from '../memoryStore';
 import type { StoreBatch } from '../store.types';
 import type { IndexerTransport } from '../transport.types';
@@ -117,9 +118,12 @@ describe('the tags stage of a first read the size of a production network', () =
       last = now;
     }, 2);
 
+    const profile = await startGapProfile(25);
+    profile.state.measuring = true;
     indexer.start(SEED);
     await indexer.whenSynced();
     clearInterval(probe);
+    const explain = await profile.stop();
     if (inFiles) filesMs += performance.now() - filesStartedAt;
     indexer.stop();
 
@@ -128,8 +132,11 @@ describe('the tags stage of a first read the size of a production network', () =
     console.log(
       `tags stage ${filesMs.toFixed(0)} ms, longest gap ${longestGap.toFixed(0)} ms, ${statusesInFiles} status reports, ${fillCommits} fill commits`,
     );
+    // What ran in each gap over the limit, the tags stage's or not, so a failure names its long task.
+    const gaps = explain(50);
+    if (gaps !== '') console.log(gaps);
     expect(filesMs).toBeGreaterThan(0);
-    expect(longestGap).toBeLessThan(50);
+    expect(longestGap, gaps).toBeLessThan(50);
     expect(statusesInFiles).toBeLessThanOrEqual(Math.ceil(seconds * 4) + 2);
   }, 120_000);
 });
