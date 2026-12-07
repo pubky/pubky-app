@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES } from '@/app/routes';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -13,6 +14,7 @@ import { POST_INPUT_VARIANT } from '@/organisms/PostInput/PostInput.constants';
 import { ShareTargetSkeleton } from './ShareTarget.skeleton';
 
 export function ShareTarget() {
+  const ui = useTranslations('ShareTarget');
   const searchParams = useSearchParams();
   const router = useRouter();
   const [initialContent, setInitialContent] = useState('');
@@ -59,10 +61,10 @@ export function ShareTarget() {
       <Container className="mx-auto w-full max-w-2xl gap-4 p-4">
         <Container className="flex-row items-center justify-between" overrideDefaults>
           <Typography as="h2" size="lg">
-            {'Share to Pubky'}
+            {ui('shareToPubky')}
           </Typography>
           <Button variant="ghost" size="sm" onClick={handleCancel}>
-            {'Cancel'}
+            {ui('cancel')}
           </Button>
         </Container>
 

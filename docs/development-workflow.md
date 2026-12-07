@@ -36,7 +36,7 @@ How to make a change to this repo that a maintainer would write: right layer, ri
 - **Local-first reads in hooks:** `useLocalFirstQuery` — see `local-first.md`, _Pattern: `useLocalFirstQuery`_ and _Read pitfalls_.
 - **Forms:** see `components.md`, _Forms_.
 - **Errors:** `Err.network|timeout|server|client|auth|rateLimit|validation|database(code, message, { service, operation, context, cause })` (`src/libs/error/error.factories.ts`); helpers in `src/libs/error/error.utils.ts` (`isNetworkError`, `isRetryable`, `requiresLogin`, `isNotFound`, `hasHttpStatus`, `getRetryAfter`, `toAppError`, `getErrorMessage`); HTTP boundary is `safeFetch` / `httpResponseToError` / `httpStatusCodeToError` (`src/libs/error/error.http.ts`) and `parseResponseOrThrow` (`src/libs/http/response.utils.ts`). Each service wraps them in its own `<service>.utils.ts` (e.g. `src/core/services/nexus/nexus.utils.ts`); call services, not raw `fetch`. Full conventions: `error-handling.md`.
-- **Toasts:** `toast()` from `@/molecules/Toaster/toast` with static copy — see `components.md`, _Toasts_.
+- **Toasts:** `toast()` from `@/molecules/Toaster/toast` with static copy. The public key copy confirmation shows the copied Pubky in its description. See `components.md`, _Toasts_.
 - **Config and constants:** hard limits live in `src/config/*` and are product-wide policy. Never tune one for a local UI fix; if the policy itself must change, say so in the PR.
 - **Icons:** named imports from `lucide-react`; custom/brand SVGs from `@/icons`; runtime-chosen names via the `DynamicLucideIcon` atom (`preloadLucideIcons`); URL→icon helpers in `@/libs/utils/urlToIcon`. See `components.md`, _Icons_.
 - **Routes:** `@/app/routes` — enums (`APP_ROUTES`, `PROFILE_ROUTES`, `POST_ROUTES`, `SETTINGS_ROUTES`, `COLLECTION_ROUTES`, `ONBOARDING_ROUTES`, `AUTH_ROUTES`), builders (`getProfileRoute`, `getCollectionRoute`, `getUserProfileUrl`, `getContentSearchUrl`), guard sets (`UNAUTHENTICATED_ROUTES`, `NEEDS_PROFILE_CREATION_ROUTES`, `AUTHENTICATED_ROUTES`) and predicates (`isDynamicPublicRoute`, `isCoreExploreRoute`, `isPublicExploreRoute`, `matchPostRoute`). Never hardcode a path string in a component.
@@ -141,9 +141,12 @@ These apply to every diff and are what a reviewer (human or Greptile) checks fir
 - **Never reduce visible behaviour to fix a bug** (counts, actions, states, routes, responsive behaviour), and never edit a `src/config/*` limit to make one component pass.
 - **Never edit generated files by hand:** `public/sw.js` (built from `src/sw.ts`), `src/libs/lucide/lucideIcons.{aliases,nodes,tags}.ts` (`lucideIcons.ts` itself is hand-written), `package-lock.json` (let npm write it). CI workflows are hand-maintained but high-risk: change them only when the task is CI.
 
+## User-facing copy
+
+Follow [Translating a feature](localization.md#translating-a-feature) for new or changed interface text. Users choose their language in Settings.
+
 ## Legacy and Removed Patterns
 
-- **i18n is gone** (tracking issue #2305; #2306 made English the only language, #2313 removed the infrastructure and rewrote ~1,000 call sites). New copy is an inline US-English literal at the call site; JSX text with apostrophes stays in a `{'...'}` container. `next-intl`, `messages/`, `src/i18n/`, `useTranslations`, `useFormatter`, `t.rich` must not come back, including as a lookalike "message registry". Duplicated copy across components is accepted. If your branch predates the removal, follow `migrations/2305-i18n-conflict-guide.md` and keep `grep -rn "next-intl\|useTranslations\|@/i18n" src cypress` empty.
 - `isPublicRoute` on `usePublicRoute()` is a legacy alias for `isDynamicPublicRoute` (false on `/home`, which is browsable). Use `isCoreExploreRoute` / `isDynamicPublicRoute` / `isPublicExploreRoute`.
 - `AppError.type` / `statusCode` / `details` still exist on some paths (phase-2 migration of ADR-0015); new code uses `category` + `code` from `Err.*` factories.
 - Some older hooks still hand-roll `useEffect` + `useLiveQuery`; migrate to `useLocalFirstQuery` when you touch one, never copy the old shape.

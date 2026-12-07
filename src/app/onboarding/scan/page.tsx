@@ -1,10 +1,14 @@
-import { Metadata } from '@/molecules/Metadata/Metadata';
+import { getTranslations } from 'next-intl/server';
+import { localizedMetadata } from '@/i18n/metadata';
 import { OnboardingScanPage } from '@/templates/Onboarding/OnboardingScanPage/OnboardingScanPage';
 
-export const metadata = Metadata({
-  title: 'Scan - Onboarding',
-  description: 'Onboarding scan page on pubky app.',
-});
+export async function generateMetadata() {
+  const ui = await getTranslations('RouteOnboardingScanPage');
+  return localizedMetadata({
+    title: ui('scanOnboarding'),
+    description: ui('onboardingScanPageOnPubkyApp'),
+  });
+}
 
 export default function ScanPage() {
   return <OnboardingScanPage />;

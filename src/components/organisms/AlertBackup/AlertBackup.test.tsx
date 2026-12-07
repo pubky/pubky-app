@@ -188,6 +188,17 @@ describe('AlertBackup', () => {
     expect(screen.getByTestId('dialog-confirm-backup')).toBeInTheDocument();
   });
 
+  it('says when the key stored in this browser is deleted', () => {
+    useAuthStore.setState({ currentUserPubky: 'account', session: mockSession(), restoreStatus: 'ready' });
+    render(<AlertBackup />);
+
+    expect(
+      screen.getByText(
+        `On January 11, 2027, Pubky App deletes the key stored in this browser. Export it to Pubky Ring before then, or save a recovery phrase or encrypted file to import later. Without a backup, you will not be able to recover any account that depends on this key.`,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it.each([
     {
       account: 'a ready session',

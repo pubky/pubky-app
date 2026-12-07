@@ -4,10 +4,6 @@ import { useReducedMotion } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST_THREAD_CONNECTOR_VARIANTS } from '@/atoms/PostThreadConnector/PostThreadConnector.constants';
 import { POST_MAX_CHARACTER_LENGTH } from '@/config/posts';
-import {
-  MAX_CHARACTERS_TOAST_DESCRIPTION,
-  MAX_CHARACTERS_TOAST_TITLE,
-} from '@/hooks/useCharacterLimitWarning/useCharacterLimitWarning';
 import { useEnterSubmit } from '@/hooks/useEnterSubmit/useEnterSubmit';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import type { ExistingAttachment } from '@/hooks/usePost/usePost.types';
@@ -19,6 +15,7 @@ import { PostHeader } from '@/organisms/PostHeader/PostHeader';
 import { PostMainLayoutProvider } from '@/organisms/PostMain/PostMainLayoutContext';
 import type { NexusUserDetails } from '@/services/nexus/nexus.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
+import { englishTranslations } from '@/test-utils/english-messages';
 import { mockGrantReference } from '@/test-utils/pubky';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { PostInputActionBar } from '../PostInputActionBar/PostInputActionBar';
@@ -813,8 +810,8 @@ describe('PostInput', () => {
     expect(postHeader).toHaveAttribute('data-max', POST_MAX_CHARACTER_LENGTH.toString());
     expect(toast).toHaveBeenCalledWith({
       variant: 'warning',
-      title: MAX_CHARACTERS_TOAST_TITLE,
-      description: MAX_CHARACTERS_TOAST_DESCRIPTION,
+      title: englishTranslations('ProductCopy')('maxCharacters'),
+      description: englishTranslations('ProductCopy')('youVeReachedTheMaximumLengthForThisPost'),
     });
   });
 
@@ -1882,6 +1879,55 @@ describe('PostInput', () => {
       expect.objectContaining({
         variant: 'warning',
         description: '2 attachments with broken references were removed from the article.',
+      }),
+    );
+  });
+
+  it('seeds an article with an envelope cover from its attachments as stored', () => {
+    const first = 'pubky://author/pub/pubky.app/files/first';
+    const second = 'pubky://author/pub/pubky.app/files/second';
+    render(
+      <PostInput
+        variant={POST_INPUT_VARIANT.EDIT}
+        editPostId="author:post-1"
+        editContent={JSON.stringify({
+          title: 'T',
+          body: '![a](attachment:0) ![b](attachment:1)',
+          cover_image: 'pubky://author/pub/pubky.app/files/cover',
+        })}
+        editIsArticle={true}
+        editAttachments={[first, second]}
+      />,
+    );
+
+    // The cover is the envelope's, so slot 0 is the first attachment and slot 1 the second
+    expect(mockSetContent).toHaveBeenCalledWith(`![a](${first}) ![b](${second})`);
+    expect(vi.mocked(toast)).not.toHaveBeenCalled();
+  });
+
+  it('removes, with a warning, a reference one past the attachments of an article with an envelope cover', () => {
+    // The shape `pubky-social-migrator` 1.0.0-rc.1 wrote: the cover promoted, the reference still at its 0.x number
+    render(
+      <PostInput
+        variant={POST_INPUT_VARIANT.EDIT}
+        editPostId="author:post-1"
+        editContent={JSON.stringify({
+          title: 'T',
+          body: 'Body ![a](attachment:1)',
+          cover_image: 'pubky://author/pub/pubky.app/files/cover',
+        })}
+        editIsArticle={true}
+        editAttachments={['pubky://author/pub/pubky.app/files/only']}
+      />,
+    );
+
+    // Slot 1 holds nothing: the one attachment is slot 0, never read one slot down
+    expect(mockSetContent).toHaveBeenCalledWith('Body ');
+    expect(vi.mocked(toast)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(toast)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variant: 'warning',
+        description: 'An attachment with a broken reference was removed from the article.',
       }),
     );
   });

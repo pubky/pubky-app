@@ -10,6 +10,8 @@ import * as shopSignIn from '@/libs/shop-embed/sign-in';
 import { copyToClipboard } from '@/libs/utils/utils';
 import { toast } from '@/molecules/Toaster/toast';
 import type { TGenerateAuthUrlResult } from '@/services/homeserver/homeserver.types';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
+import spanish from '../../../messages/es.json';
 import { useAuthUrl } from './useAuthUrl';
 
 vi.mock('@/controllers/auth/auth', () => ({
@@ -94,6 +96,21 @@ describe('useAuthUrl', () => {
     expect(pending.value.cancelAuthFlow).not.toHaveBeenCalled();
     expect(toast).toHaveBeenCalledOnce();
   });
+  it('shows a pending QR approval failure in the language selected after generating the link', async () => {
+    const pending = flow();
+    vi.mocked(AuthController.getAuthUrl).mockResolvedValue(pending.value);
+    const { result, rerender } = renderHook(() => useAuthUrl());
+    await waitFor(() => expect(result.current.url).toBe(pending.value.authorizationUrl));
+    switchTestTranslationsToSpanish();
+    rerender();
+    await act(async () => pending.reject(new Error('offline')));
+    expect(toast).toHaveBeenCalledWith({
+      variant: 'error',
+      description: spanish.useAuthUrl.authorizationFailedTryAgain,
+    });
+    expect(AuthController.getAuthUrl).toHaveBeenCalledTimes(1);
+  });
+
   it('discards stale UI errors after generating a replacement link', async () => {
     const old = flow('old');
     const fresh = flow('new');
@@ -120,6 +137,29 @@ describe('useAuthUrl', () => {
     expect(toast).not.toHaveBeenCalled();
     expect(result.current.url).toBe('');
     expect(result.current.isExpired).toBe(true);
+  });
+  it('explains how to correct the device clock and lets the user request a fresh link', async () => {
+    const pending = flow();
+    vi.mocked(AuthController.getAuthUrl)
+      .mockResolvedValueOnce(pending.value)
+      .mockResolvedValueOnce(flow('fresh').value);
+    const { result } = renderHook(() => useAuthUrl());
+    await waitFor(() => expect(result.current.url).not.toBe(''));
+    await act(async () =>
+      pending.reject(
+        Err.auth(AuthErrorCode.DEVICE_CLOCK_SKEW, 'Proof timestamp rejected', {
+          service: ErrorService.Homeserver,
+          operation: 'awaitApproval',
+        }),
+      ),
+    );
+    expect(toast).toHaveBeenCalledWith({
+      variant: 'error',
+      description: 'Turn on automatic date and time on this device, then try again.',
+    });
+    expect(result.current.isExpired).toBe(true);
+    await act(() => result.current.fetchUrl());
+    expect(result.current.url).toBe('fresh');
   });
   it('surfaces an environment rejection from controller adoption', async () => {
     const pending = flow();

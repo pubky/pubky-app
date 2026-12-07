@@ -79,6 +79,26 @@ describe('GlobalErrorHandlerProvider', () => {
     'Failed to connect to MetaMask',
   ];
 
+  it('skips the Facebook navigation bridge toast only when the throwing source matches', () => {
+    render(<GlobalErrorHandlerProvider>child</GlobalErrorHandlerProvider>);
+    const message = 'Error invoking postMessage: Java bridge method invocation error';
+    const filename = 'app://navigation_performance_logger_android';
+
+    act(() => {
+      window.dispatchEvent(new ErrorEvent('error', { error: new Error(message), filename }));
+      window.dispatchEvent(new ErrorEvent('error', { message: `Uncaught Error: ${message}`, filename }));
+    });
+    expect(toast).not.toHaveBeenCalled();
+    expect(Logger.error).not.toHaveBeenCalled();
+
+    act(() => {
+      window.dispatchEvent(new ErrorEvent('error', { error: new Error(message), filename: '/app.js' }));
+      window.dispatchEvent(new ErrorEvent('error', { error: new Error('Another bridge error'), filename }));
+    });
+    expect(toast).toHaveBeenCalledWith({ variant: 'error', description: message });
+    expect(toast).toHaveBeenCalledWith({ variant: 'error', description: 'Another bridge error' });
+  });
+
   it.each(injectedMessages)('does not toast or log known injected window errors: %s', (message) => {
     render(<GlobalErrorHandlerProvider>child</GlobalErrorHandlerProvider>);
 
@@ -146,6 +166,58 @@ describe('GlobalErrorHandlerProvider', () => {
 
     expect(Logger.error).toHaveBeenCalledOnce();
     expect(toast).toHaveBeenCalledWith({ variant: 'error', description: 'SDK failed' });
+  });
+
+  it.each([
+    // WebKit hides the details of a script it does not attribute to the page.
+    'Script error.',
+    // Firefox iOS password autofill (`_getPasswordFields`) on pages whose inputs sit outside a <form> (#1794).
+    "TypeError: null is not an object (evaluating 'e.elements')",
+  ])('silences a known browser error without an error object or source location: %s', (message) => {
+    render(<GlobalErrorHandlerProvider>child</GlobalErrorHandlerProvider>);
+
+    act(() => {
+      window.dispatchEvent(new ErrorEvent('error', { message, filename: '' }));
+    });
+
+    expect(Logger.error).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { message: 'Uncaught Error: worker initialization failed', filename: '/worker.js', lineno: 12, colno: 7 },
+    { message: 'Script error.', filename: '/worker.js', lineno: 0, colno: 0 },
+    { message: 'Script error.', filename: '', lineno: 12, colno: 0 },
+    { message: 'Script error.', filename: '', lineno: 0, colno: 7 },
+    { message: 'Worker initialization failed', filename: '', lineno: 0, colno: 0 },
+  ])('reports a message-only window error: $message ($filename, line $lineno, column $colno)', (details) => {
+    render(<GlobalErrorHandlerProvider>child</GlobalErrorHandlerProvider>);
+
+    act(() => {
+      window.dispatchEvent(new ErrorEvent('error', { error: null, ...details }));
+    });
+
+    expect(Logger.error).toHaveBeenCalledWith('[GlobalErrorHandlerProvider] window.error', {
+      error: details.message,
+      filename: details.filename,
+      line: details.lineno,
+      column: details.colno,
+    });
+    expect(toast).toHaveBeenCalledWith({ variant: 'error', description: 'Unexpected error occurred.' });
+  });
+
+  it('still toasts a window error that carries an error object with the same message', () => {
+    const message = "null is not an object (evaluating 'e.elements')";
+    render(<GlobalErrorHandlerProvider>child</GlobalErrorHandlerProvider>);
+
+    act(() => {
+      window.dispatchEvent(
+        new ErrorEvent('error', { error: new TypeError(message), message: `TypeError: ${message}` }),
+      );
+    });
+
+    expect(Logger.error).toHaveBeenCalledOnce();
+    expect(toast).toHaveBeenCalledWith({ variant: 'error', description: message });
   });
 
   it('silences expected inline-image upload rejections (already toasted at the source)', () => {

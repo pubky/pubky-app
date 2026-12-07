@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
@@ -21,6 +22,7 @@ export function TaggedList({
   onLoadMore,
   onTagToggle,
 }: TaggedListProps) {
+  const ui = useTranslations('TaggedList');
   // Track which tag is currently expanded (only one at a time - accordion behavior)
   const [expandedTagLabel, setExpandedTagLabel] = useState<string | null>(null);
   const viewerId = useAuthStore((state) => state.currentUserPubky);
@@ -109,7 +111,7 @@ export function TaggedList({
       })}
       {hasMore && isStalled && (
         <Button variant="secondary" size="sm" onClick={resumeAutoLoad} disabled={isLoadingMore}>
-          Load more
+          {ui('loadMore')}
         </Button>
       )}
       {hasMore && !isStalled && (

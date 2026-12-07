@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { useTranslations } from 'next-intl';
 import { Controller, useWatch } from 'react-hook-form';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -43,6 +44,7 @@ export function DialogLockContent({
   appliedPrice = null,
   focusAfterApplyRef,
 }: DialogLockContentProps) {
+  const ui = useTranslations('DialogLockContent');
   // Set when Apply Lock closes the dialog, so the close can move focus on instead of restoring it.
   const appliedRef = useRef(false);
   // Grouping is applied only while the field is not focused: re-inserting a separator mid-edit moves
@@ -83,7 +85,7 @@ export function DialogLockContent({
       <DialogContent
         avoidKeyboard
         className="max-w-md rounded-xl border-x-0 border-y border-brand bg-card sm:max-w-xl"
-        hiddenTitle={'Lock Content'}
+        hiddenTitle={ui('lockContent')}
         // Radix restores focus to whatever had it before the dialog opened (the lock switch). After
         // Apply Lock the creator's next step is the announcement, so focus goes there instead.
         onCloseAutoFocus={(event) => {
@@ -97,17 +99,15 @@ export function DialogLockContent({
         }}
       >
         <DialogHeader>
-          <DialogTitle>{'Lock Content'}</DialogTitle>
+          <DialogTitle>{ui('lockContent')}</DialogTitle>
         </DialogHeader>
 
         <Container overrideDefaults className="flex flex-col gap-6">
-          <Typography className="text-base text-secondary-foreground">
-            {'Set the price people need to pay to unlock your content.'}
-          </Typography>
+          <Typography className="text-base text-secondary-foreground">{ui('setThePricePeopleNeedToPayTo')}</Typography>
 
           <Container overrideDefaults className="flex flex-col gap-2">
             <Label htmlFor="lock-currency" className={FIELD_LABEL_CLASS}>
-              {'Price currency'}
+              {ui('priceCurrency')}
             </Label>
             <Controller
               name={LOCK_CONTENT_FORM_FIELDS.ASSET}
@@ -118,8 +118,8 @@ export function DialogLockContent({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="BTC">{'Bitcoin'}</SelectItem>
-                    <SelectItem value="USD">{'USD'}</SelectItem>
+                    <SelectItem value="BTC">{ui('bitcoin')}</SelectItem>
+                    <SelectItem value="USD">{ui('usd')}</SelectItem>
                   </SelectContent>
                 </Select>
               )}
@@ -128,12 +128,12 @@ export function DialogLockContent({
 
           <Container overrideDefaults className="flex flex-col gap-2">
             <Label htmlFor="lock-amount" className={FIELD_LABEL_CLASS}>
-              {asset === 'BTC' ? 'Bitcoin Amount' : `${asset} Amount`}
+              {asset === 'BTC' ? ui('bitcoinAmount') : ui('assetAmount', { asset: String(asset) })}
             </Label>
             <Container
               overrideDefaults
               className={cn(
-                'h-14 rounded-md border border-dashed border-input py-4 pr-5 pl-6 text-base shadow-xs',
+                'h-14 rounded-md border border-dashed border-input py-4 pr-5 pl-6 text-base shadow-xs light:shadow-none',
                 'flex items-center gap-3 bg-background/20',
               )}
             >
@@ -214,13 +214,11 @@ export function DialogLockContent({
               role="status"
               className="pt-1 text-xs text-muted-foreground empty:absolute"
             >
-              {asset === 'BTC' && droppedInput ? 'Only whole sat amounts are accepted.' : null}
+              {asset === 'BTC' && droppedInput ? ui('onlyWholeSatAmountsAreAccepted') : null}
             </Typography>
 
             {asset === 'BTC' && rateStatus === 'failed' && (
-              <Typography className="pt-1 text-xs text-destructive">
-                {"The dollar value can't be shown right now. Your Bitcoin price is unaffected."}
-              </Typography>
+              <Typography className="pt-1 text-xs text-destructive">{ui('theDollarValueCanTBeShownRight')}</Typography>
             )}
           </Container>
         </Container>
@@ -232,7 +230,7 @@ export function DialogLockContent({
             onClick={() => onOpenChange(false)}
             data-cy="lock-content-cancel"
           >
-            {'Cancel'}
+            {ui('cancel')}
           </Button>
           <Button
             variant={ButtonVariant.DEFAULT}
@@ -244,7 +242,7 @@ export function DialogLockContent({
             className="disabled:pointer-events-auto disabled:cursor-not-allowed"
             data-cy="lock-content-apply"
           >
-            {'Apply Lock'}
+            {ui('applyLock')}
           </Button>
         </DialogFooter>
       </DialogContent>

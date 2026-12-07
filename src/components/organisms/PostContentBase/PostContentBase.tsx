@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { isArticleContent } from '@/libs/post/articleContent';
@@ -25,6 +26,7 @@ import type { PostContentBaseProps } from './PostContentBase.types';
  * `CollectionCard` with `presentation="embed"`.
  */
 export function PostContentBase({ postId, className, textClassName, mediaVariant = 'default' }: PostContentBaseProps) {
+  const postUnavailableText = useTranslations('PostUnavailable');
   const localAttachments = useLocalFilesStore((s) => s.posts[postId]);
   const localArticleCover = useLocalFilesStore((s) => s.articleCovers[postId]);
 
@@ -34,7 +36,7 @@ export function PostContentBase({ postId, className, textClassName, mediaVariant
   if (!postDetails) {
     // `undefined`/in-flight → skeleton; a settled `null` means the post 404'd,
     // so show the terminal "not found" message instead of skeletoning forever.
-    return isLoading ? <PostContentBaseSkeleton /> : <PostUnavailable message={'Post not found.'} />;
+    return isLoading ? <PostContentBaseSkeleton /> : <PostUnavailable message={postUnavailableText('notFound')} />;
   }
 
   const isDeleted = isPostDeleted(postDetails);
@@ -48,7 +50,7 @@ export function PostContentBase({ postId, className, textClassName, mediaVariant
   // (which now holds the teaser's real type). Nexus delivers `lock` (see NexusPostDetails.lock).
   const isLock = !!postDetails.lock;
 
-  if (isDeleted) return <PostUnavailable message={'This post has been deleted by its author.'} />;
+  if (isDeleted) return <PostUnavailable message={postUnavailableText('deleted')} />;
 
   if (isBlurred) return <PostContentBlurred postId={postId} className={className} />;
 

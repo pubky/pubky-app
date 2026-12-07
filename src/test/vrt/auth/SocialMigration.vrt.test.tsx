@@ -107,7 +107,7 @@ const SCENARIOS: Record<string, Scenario> = {
     account: 'backup',
     heading: 'Back up your key before continuing',
   },
-  'reauth-signed-out': { stage: 'idle', account: 'signed-out', heading: 'Your account needs an update' },
+  'reauth-signed-out': { stage: 'idle', account: 'signed-out', heading: 'Update your account.' },
   'restore-reauth-required': {
     stage: 'idle',
     restoreStatus: 'reauth-required',
@@ -118,7 +118,7 @@ const SCENARIOS: Record<string, Scenario> = {
     restoreStatus: 'temporary-error',
     heading: "We couldn't reach your homeserver",
   },
-  confirm: { stage: 'confirm', heading: 'Your account needs an update' },
+  confirm: { stage: 'confirm', heading: 'Ready to update your account.' },
   waiting: { stage: 'waiting-for-tab', heading: 'Another tab is updating your account' },
   checking: { stage: 'running', progress: { phase: 'probe', done: 0, total: 0 }, heading: 'Checking your account' },
   running: { stage: 'running', heading: 'Updating your account' },
@@ -179,11 +179,14 @@ for (const [name, viewport] of [
       if (state === 'running') await expect.element(page.getByText('42 of 120')).toBeVisible();
       if (scenario.stage === 'blocked' || scenario.logoutFails || scenario.restoreStatus === 'temporary-error')
         await expect.element(page.getByRole('button', { name: 'Retry' })).toBeVisible();
-      if (scenario.stage === 'summary' || scenario.stage === 'confirm')
+      if (scenario.stage === 'summary')
         await expect.element(page.getByRole('button', { name: 'Continue' })).toBeVisible();
-      if (scenario.stage === 'confirm')
+      if (scenario.stage === 'confirm') {
         await expect.element(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
-      if (signedOut || scenario.restoreStatus === 'reauth-required')
+        await expect.element(page.getByRole('button', { name: 'Start update' })).toBeVisible();
+      }
+      if (signedOut) await expect.element(page.getByRole('button', { name: 'Sign in again' })).toBeVisible();
+      if (scenario.restoreStatus === 'reauth-required')
         await expect.element(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
       await matchVrtFrameScreenshot(`social-migration-${state}-${name}`);
     });

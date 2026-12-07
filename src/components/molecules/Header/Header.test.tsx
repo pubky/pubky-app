@@ -530,7 +530,7 @@ describe('Header Components', () => {
 
       const collectionsButton = document.querySelector('.lucide-library')?.closest('button');
       expect(collectionsButton).toBeTruthy();
-      expect(collectionsButton).toHaveClass('bg-glass');
+      expect(collectionsButton).toHaveClass('bg-glass', 'border-border', 'light:shadow-none');
       expect(collectionsButton).not.toHaveClass('border-brand');
       expect(screen.getByRole('button', { name: 'Collections' })).toBeInTheDocument();
       expect(screen.queryByText('New')).not.toBeInTheDocument();
@@ -554,7 +554,7 @@ describe('Header Components', () => {
         </TooltipProvider>,
       );
 
-    it('renders full navigation with account routes gated behind the Join dialog', () => {
+    it('offers the language menu to guests from the public navigation', () => {
       renderExploreButtons();
 
       // Home, Hot, and Collections are public explore routes → real navigation links.
@@ -568,11 +568,10 @@ describe('Header Components', () => {
       expect(document.querySelector('.lucide-flame')).toBeInTheDocument();
       expect(document.querySelector('.lucide-store')).toBeInTheDocument();
       expect(document.querySelector('.lucide-library')).toBeInTheDocument();
-      expect(document.querySelector('.lucide-settings')).toBeInTheDocument();
-
-      // Settings require an account, so it renders as an auth-gated button, not a link.
-      expect(document.querySelector('.lucide-settings')?.closest('a')).toBeNull();
-      expect(document.querySelector('[data-cy="header-settings-btn"]')?.tagName).toBe('BUTTON');
+      const language = screen.getByRole('button', { name: 'Language' });
+      expect(language).toHaveAttribute('aria-haspopup', 'menu');
+      expect(language).toHaveAttribute('aria-expanded', 'false');
+      expect(mockSetShowSignInDialog).not.toHaveBeenCalled();
       expect(document.querySelector('.lucide-library')?.closest('a')).toHaveAttribute('href', '/collections');
     });
 

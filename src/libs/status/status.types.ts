@@ -1,9 +1,9 @@
-import type { STATUS_LABELS } from './status.constants';
+import type { STATUS_EMOJIS } from './status.constants';
 
 /**
  * Valid predefined status keys
  */
-export type StatusKey = keyof typeof STATUS_LABELS;
+export type StatusKey = keyof typeof STATUS_EMOJIS;
 
 /**
  * Parsed status result
@@ -11,7 +11,7 @@ export type StatusKey = keyof typeof STATUS_LABELS;
 export interface ParsedStatus {
   /** The emoji representing the status */
   emoji: string;
-  /** The text description of the status */
+  /** User-authored text, empty for a preset or an emoji-only status */
   text: string;
   /** Whether this is a custom user-defined status or a predefined one */
   isCustom: boolean;
