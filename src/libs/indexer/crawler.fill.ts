@@ -142,20 +142,23 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     const groupScopes = (scope: ScopeKey) => domain.groups.map(({ id }) => ({ ...scope, group: id }));
     const { stamps } = await store.exportScopes([...authors.values()].flatMap(groupScopes), { runs: false });
     const out = new Map<string, (path: string) => boolean>();
+    const stale: Array<{ key: string; scope: ScopeKey; stamp: string }> = [];
     for (const [key, scope] of authors) {
       const stamp = groupScopes(scope)
         .map((one) => stamps.get(scopeId(one)) ?? 0)
         .join(',');
       const known = reads.get(key);
-      if (known !== undefined && known.stamps === stamp) {
-        out.set(key, known.reads);
-        continue;
-      }
-      const made = await readsOf(scope.author, scope.homeserver, []);
-      reads.set(key, { stamps: stamp, reads: made });
-      out.set(key, made);
-      await yieldIfSpent();
+      if (known !== undefined && known.stamps === stamp) out.set(key, known.reads);
+      else stale.push({ key, scope, stamp });
     }
+    const made = await readsOf(
+      stale.map(({ scope }) => scope),
+      [],
+    );
+    stale.forEach(({ key, stamp }, i) => {
+      reads.set(key, { stamps: stamp, reads: made[i] });
+      out.set(key, made[i]);
+    });
     return out;
   }
 

@@ -657,10 +657,12 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     await filesAfter;
     const startMs = windowStartMs();
     const allRuns = slices.flatMap(({ runs }) => runs);
-    const reads = new Map<string, (path: string) => boolean>();
-    for (const author of new Set(allRuns.map((run) => run.author))) {
-      reads.set(author, await readsOf(author, homeserver, allRuns));
-    }
+    const authors = [...new Set(allRuns.map((run) => run.author))];
+    const made = await readsOf(
+      authors.map((author) => ({ author, homeserver })),
+      allRuns,
+    );
+    const reads = new Map(authors.map((author, i) => [author, made[i]]));
     const records: Array<{ index: number; run: Run<D>; record: RecordEntry<D> }> = [];
     const pending = slices.map(() => 0);
     for (const [index, { runs }] of slices.entries()) {

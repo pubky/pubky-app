@@ -14,6 +14,7 @@ import {
   testDomain,
 } from './crawler.fixtures';
 import type { CrawlerOptions } from './crawler.types';
+import type { Domain } from './domain.types';
 import { FakeNetwork } from './fakeNetwork';
 import { HomeserverUnreachableError } from './indexer.errors';
 import type { Cursor, Run } from './indexer.types';
@@ -169,6 +170,34 @@ describe('syncScope newest first', () => {
     expect(graphRead(['u0', 'u1'])).toBeGreaterThan(-1);
     expect(graphRead(['u2', 'u3'])).toBeGreaterThan(-1);
     expect(graphRead(['u2', 'u3'])).toBeLessThan(firstGraphCommit);
+  });
+
+  it('reads the scopes that say which files a round fetches in one read per group, not one per author', async () => {
+    const { network } = world();
+    const counted = async (domain: Domain<Post>) => {
+      const memory = createMemoryStore<Post>();
+      let single = 0;
+      const store: IndexStore<Post> = {
+        ...memory,
+        readScope: (scope) => {
+          single += 1;
+          return memory.readScope(scope);
+        },
+        readScopes: (scopes) => Promise.all(scopes.map((scope) => memory.readScope(scope))),
+      };
+      const crawler = createCrawler<Post>({ transport: network, store, domain, now: () => NOW, options: { hops: 1 } });
+      await crawler.syncScope('alice');
+      return single;
+    };
+    // A domain that looks at every scope before it says: what it reads goes through the bulk read alone.
+    const looking: Domain<Post> = {
+      ...testDomain,
+      filesRead: async (scopes) => {
+        for await (const entries of scopes) void entries;
+        return () => true;
+      },
+    };
+    expect(await counted(looking)).toBe(await counted(testDomain));
   });
 
   it("commits a homeserver's batches as one stream, newest first, reading the next page while a page's posts come", async () => {
