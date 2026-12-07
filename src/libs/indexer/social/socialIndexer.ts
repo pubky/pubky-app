@@ -29,7 +29,7 @@ import { createSocialQueries } from './queries/socialQueries';
 import { userCountsJson } from './queries/wire';
 import { type AuthorPart, authorPartInSlices } from './social.author';
 import { usersTouched } from './social.combine';
-import { createSocialDomain, SOCIAL_ACTIVITY, type SocialDomain } from './social.domain';
+import { createSocialDomain, SOCIAL_ACTIVITY } from './social.domain';
 import { authorRecords, authorRecordsInSlices, type Loaded, type RecordsBefore } from './social.records';
 import { type SocialStats, socialStats, type SocialStatsSummary, summaryOf } from './social.stats';
 import type { AuthorRecords, Membership, SocialData, SocialTree } from './social.types';

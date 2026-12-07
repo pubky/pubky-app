@@ -95,17 +95,16 @@ describe('the main thread through a first read and a periodic sync the size of a
       new Promise<T>((resolve, reject) => setTimeout(() => value().then(resolve, reject), ms));
     // Store calls by name: a quiet sync must not make one per member.
     const calls = new Map<string, number>();
-    const inTask = Object.fromEntries(
-      Object.entries(memory).map(([name, call]) => [
-        name,
-        typeof call === 'function'
-          ? (...args: unknown[]) => {
-              calls.set(name, (calls.get(name) ?? 0) + 1);
-              return later(() => call(...args), 0);
-            }
-          : call,
-      ]),
-    ) as unknown as IndexStore<SocialData>;
+    const inTask: IndexStore<SocialData> = new Proxy(memory, {
+      get: (target, name) => {
+        const call = Reflect.get(target, name);
+        if (typeof call !== 'function') return call;
+        return (...args: unknown[]) => {
+          calls.set(String(name), (calls.get(String(name)) ?? 0) + 1);
+          return later(() => call(...args), 0);
+        };
+      },
+    });
     const store: IndexStore<SocialData> = {
       ...inTask,
       readScope: (scope) => {
