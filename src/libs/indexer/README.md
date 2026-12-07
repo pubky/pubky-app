@@ -2,7 +2,7 @@
 
 A client-side indexer: it crawls a user's social scope from Pubky homeservers into a local store and answers the
 central indexer's queries from it. The network comes in through an injected transport; nothing here imports the app
-or the SDK (`imports.gate.test.ts`), and app code imports the library only through its entry points.
+or the SDK (`imports.gate.test.ts`), and app code imports the library only through its entry points (Portability).
 
 ## Guarantees
 
@@ -210,13 +210,16 @@ them).
   `onStatus`, `homeservers`, `missing`, `activity`, `log`, `onLog`, `diagnostics`; `indexState(status, { online })`
   over a `ViewedStatus` (`outdated` once a tab of a newer protocol opened), `isReading`, `isFirstRead` (a first sync with no earlier one nor saved copy runs), `tagsMayGrow`
   (or a fill is due).
-- `createIdbStore(name, options?)`, `createMemoryStore(options?)`: stores, given the domain's `groups` and `needsFile`;
-  `storeName(prefix, account)`: an account's store name, `storeNames(prefix, account)` every one it has had; `createBrowserCoordination(apis, name)`, `browserApis()`: tabs;
+- `createMemoryStore(options?)`: a store, given the domain's `groups` and `needsFile`; `storeName(prefix, account)`:
+  an account's store name, `storeNames(prefix, account)` every one it has had; `createBrowserCoordination(apis, name)`,
+  `browserApis()`: tabs;
   `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256, off unless passed.
 - Errors: `IndexerError` and `InvalidIndexInputError`, `HomeserverUnreachableError` and its `StorageRefusedError`,
   `RateLimitedError`, `IndexerAbortedError`, `IndexerNotStartedError`, `IndexFileLockedError`, `IndexFileLockLostError`.
 - `deleteSavedIndex`: deletes the saved folder under the lock on `hot`. Types in `index.ts`. For tools: `createCrawler`,
   `createSavedIndex`, `decodeIndexFile`, `folderOf`, `hotPath`, `STORE_GENERATION`, `TAB_PROTOCOL`, `INDEX_FILE_VERSION`.
+
+`@/libs/indexer/idb`: `createIdbStore(name, options?)`, the IndexedDB store, options as the memory store's.
 
 `@/libs/indexer/social`: `createSocialIndexer` (`SocialIndexer`: the runtime's calls except `ensureLeaf`, plus `view`,
 `request` for a nexus `/v1` request answered locally, rankings and post text search over the network included
@@ -226,6 +229,48 @@ unavailable error and every scoped answer names one of its ids), `SOCIAL_ACTIVIT
 `postKnownAbsent` (a post proven gone), their types (`social/index.ts`), `SocialStats` with who one more hop adds.
 `@/libs/indexer/social/legacy`: `legacySocialTree` (pass as `legacyTree` to read the tree every account wrote
 before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
+
+## Portability
+
+The library runs wherever a store and a transport can be handed to it: a browser tab, a worker, Node 20 or later, and
+React Native with the polyfills below. No module of the library reads a global at import time, each reads one when it
+uses it, and the main entry imports no package at all (`imports.gate.test.ts`). The entries split by what they pull in:
+`@/libs/indexer` the runtime and the memory store, `@/libs/indexer/idb` the IndexedDB store on Dexie, `/social` the
+social domain on `pubky-social-specs`, `/social/legacy` the older tree.
+
+| global                                     | used by                                     | without it                                     |
+| ------------------------------------------ | ------------------------------------------- | ---------------------------------------------- |
+| `setTimeout`, `AbortController`, `atob`    | everything                                  | required                                       |
+| `performance.now`                          | the slice (`concurrency.ts`)                | required                                       |
+| `TextEncoder`, `TextDecoder`               | saved files, the older social tree          | required                                       |
+| `structuredClone`                          | the memory and IndexedDB stores             | required by those stores, polyfill on Hermes   |
+| `scheduler.yield`                          | the slice                                   | a macrotask (`setTimeout(0)`)                  |
+| `navigator.scheduling.isInputPending`      | the slice                                   | slices end by time alone                       |
+| `navigator.locks`, `BroadcastChannel`      | `browserApis`                               | `null`: no coordination, one reader per store  |
+| `PerformanceObserver` (`longtask`)         | `diagnostics().mainThread`                  | `null`                                         |
+| `CompressionStream`, `DecompressionStream` | saved files (`indexFile.ts`)                | the saved index fails `unavailable`; leave off |
+| `crypto.subtle`, `crypto.getRandomValues`  | saved index folder tag, `createIndexSealer` | needed only with `savedIndex`                  |
+| `indexedDB`                                | `@/libs/indexer/idb` (Dexie), at open       | use another store                              |
+
+Time and timers the runtime takes injected (`now`, `schedule`); the slice reads `performance.now` and
+`scheduler.yield` per call, so a test controls both with stubs (`concurrency.test.ts`, `workCount.fixtures.ts`).
+
+A store is any `IndexStore` (`store.types.ts`): atomic `commit` of a `StoreBatch` with its conditions checked inside,
+reads that copy values out, the stamps and `ScopeWrite`s each commit returns, `readUnfilled` pages under a key only the
+store reads (`UnfilledAfter`), optional bulk reads (`readScopes`, `readPathsOf`) and optional meta values for the saved
+index. Everything else, the merge, eviction, the full-group rule, the conditions, lives in `store.helpers.ts`, which
+both stores call, so a new backend, SQLite on React Native for one, writes rows and transactions and calls the same
+rules. To prove it, register the contract suite in a test of the new store:
+
+```ts
+import { describeIndexStoreContract, type Payload } from './store.contract';
+
+describeIndexStoreContract('sqlite', (options) => createSqliteStore<Payload>(openTestDatabase(), options));
+```
+
+`open` makes a fresh, empty store per test and `dispose` (optional) releases it; the suite runs the commit rules, the
+merge property over seeded random histories and the paging of `readUnfilled`, as `memoryStore.test.ts` and
+`idbStore.test.ts` do for the two stores here.
 
 ## Options
 
