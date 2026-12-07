@@ -142,8 +142,8 @@ A run is started for a seed, or for `null` in visitor mode (on-demand loads only
 own). With coordination only the tab holding the lock crawls; the others forward their requests and hear its changes.
 Every tab stores its own visits, and a view loads again what a commit removed that a visit still shows. While it crawls,
 a start first loads the saved index's `hot`, and the crawls wait for it until it is applied or `loadWaitMs` passes; the
-deltas, then the packs, apply beside them. Then the next queued request and a scope sync run side by side; leaf requests
-asked together run as one crawl. A fill runs when a tab starts to lead and as soon as any commit, a crawl's or the saved
+deltas, then the packs, apply beside them. Then the queued requests and a scope sync run side by side, a request never
+waiting for another; leaf requests asked together run as one crawl. A fill runs when a tab starts to lead and as soon as any commit, a crawl's or the saved
 files', stores records without their files, beside the crawls, and fetches what the store lists: all of it at its start
 and end, in between the scopes commits left files in. A file that failed is tried again after the next crawl, one
 `absent` after a minute, doubling up to 30 min, and an `unusable` one never again; one that keeps failing while its

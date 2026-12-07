@@ -777,9 +777,11 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     emitStatus();
   }
 
-  /** Starts whatever may start, and tells the status when anything did. */
+  /** Starts whatever may start, every waiting request included, and tells the status when anything did. */
   function pump() {
-    if (start()) emitStatus();
+    let any = false;
+    while (start()) any = true;
+    if (any) emitStatus();
   }
 
   function forward(task: Task) {

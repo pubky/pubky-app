@@ -101,6 +101,39 @@ class GatedNetwork extends FakeNetwork {
   }
 }
 
+/** Holds every stream read naming one of `slow` until `release`, or until its signal fires, as a slow homeserver does. */
+class SlowNetwork extends FakeNetwork {
+  readonly slow = new Set<string>();
+  readonly asked: string[][] = [];
+  held = 0;
+  peak = 0;
+  private waiting: Array<() => void> = [];
+
+  release(): void {
+    const waiting = this.waiting;
+    this.waiting = [];
+    for (const go of waiting) go();
+  }
+
+  override async readEvents(request: ReadEventsRequest) {
+    const users = request.users.map(({ user }) => user);
+    this.asked.push(users);
+    if (users.some((user) => this.slow.has(user))) {
+      this.held += 1;
+      this.peak = Math.max(this.peak, this.held);
+      try {
+        await new Promise<void>((resolve, reject) => {
+          this.waiting.push(resolve);
+          request.signal?.addEventListener('abort', () => reject(new Error('read aborted')), { once: true });
+        });
+      } finally {
+        this.held -= 1;
+      }
+    }
+    return super.readEvents(request);
+  }
+}
+
 /** Everything the store serves for the seed: its members and every scope it holds, as merged. */
 async function servedBy({ store }: World, seed: string) {
   const scopes = [...(await store.listScopes())].sort((a, b) => (scopeId(a) < scopeId(b) ? -1 : 1));
@@ -210,7 +243,7 @@ describe('createIndexerRuntime loop', () => {
 });
 
 describe('createIndexerRuntime queue', () => {
-  it('runs requests one at a time, each beside the scope sync and the periodic sync', async () => {
+  it('runs requests side by side, and beside the scope sync and the periodic sync', async () => {
     const w = world();
     const { runtime, state } = runtimeOf(w);
 
@@ -229,9 +262,8 @@ describe('createIndexerRuntime queue', () => {
     const carolAgain = runtime.refresh(['carol']);
     await settle();
     await Promise.all([dave, carolAgain]);
-    // The scope sync's reads may fall between a request's own: only the requests' reads must not interleave.
     const requests = state.reads.slice(mark).filter(({ users }) => users.length === 1 && OUTSIDERS.includes(users[0]));
-    expect(crawlOrder(requests)).toEqual(['dave', 'carol']);
+    expect(new Set(crawlOrder(requests))).toEqual(new Set(['dave', 'carol']));
     expect(scopeSyncs(state.reads)).toBe(2);
 
     const before = state.reads.length;
@@ -241,6 +273,53 @@ describe('createIndexerRuntime queue', () => {
     const later = state.reads.length;
     await runtime.ensureUser('carol');
     expect(crawlOrder(state.reads.slice(later))).toEqual(['carol']);
+  });
+
+  it('reads for a page at once while the scope sync holds every slot it may take', async () => {
+    const network = new SlowNetwork();
+    const w = world(network);
+    const members = Array.from({ length: 8 }, (_, i) => `m${i}`);
+    for (const member of members) {
+      network.addUser(member, 'hs1');
+      network.put('alice', `${FOLLOWS}${member}`);
+      network.putJson(member, postPath(DAY_MS), { text: member });
+    }
+    for (const user of ['bob', ...members]) network.slow.add(user);
+    const { runtime } = runtimeOf(w, undefined, { crawler: { batchSize: 1, homeserverConcurrency: 4 } });
+    runtime.start('alice');
+    await settle();
+    // The sync's reads of its members hang, never more at once than the gate lets a sync take.
+    expect(network.held).toBeGreaterThan(0);
+
+    await runtime.ensureUser('carol');
+
+    expect(network.asked.some((users) => users.includes('carol'))).toBe(true);
+    expect(network.peak).toBeLessThanOrEqual(3);
+    expect(runtime.status().lastSyncAt).toBeNull();
+    network.slow.clear();
+    network.release();
+    runtime.stop();
+  });
+
+  it('runs the request of a page at once beside an earlier one stuck on a slow homeserver', async () => {
+    const network = new SlowNetwork();
+    const w = world(network);
+    const { runtime } = runtimeOf(w);
+    runtime.start('alice');
+    await settle();
+    network.slow.add('dave');
+    const dave = runtime.ensureUser('dave');
+    await settle();
+    expect(network.held).toBe(1);
+
+    await runtime.ensureUser('carol');
+
+    expect((await w.store.listScopes()).some((scope) => scope.author === 'carol')).toBe(true);
+    expect(network.held).toBe(1);
+    network.slow.clear();
+    network.release();
+    await dave;
+    runtime.stop();
   });
 
   it('runs a request beside a scope sync stuck in a read, aborting nothing, and the sync ends undisturbed', async () => {
