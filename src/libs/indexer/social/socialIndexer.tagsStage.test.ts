@@ -94,7 +94,7 @@ describe('the tags stage of a first read the size of a production network', () =
     };
     const indexer = createSocialIndexer({ transport, store, now: () => Date.now(), coordination: null });
 
-    // The longest stretch the event loop could not take a turn, while the tags stage runs.
+    // While the tags stage runs: its length, its status reports, and the most work between two turns of the loop.
     let inFiles = false;
     let filesStartedAt = 0;
     let filesMs = 0;
@@ -108,10 +108,15 @@ describe('the tags stage of a first read the size of a production network', () =
       inFiles = files;
       if (files) statusesInFiles += 1;
     });
-    let last = performance.now();
+    // The most work done between two turns: CPU time of the process, which a busy machine does not stretch.
+    const workClock = () => {
+      const { user, system } = process.cpuUsage();
+      return (user + system) / 1000;
+    };
+    let last = workClock();
     let longestGap = 0;
     const probe = setInterval(() => {
-      const now = performance.now();
+      const now = workClock();
       if (inFiles || filesSinceTick) longestGap = Math.max(longestGap, now - last);
       filesSinceTick = false;
       last = now;

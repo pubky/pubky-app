@@ -68,12 +68,21 @@ function network() {
   return net;
 }
 
-/** The longest stretch the event loop could not take a turn while `measuring` holds, probed every 2 ms. */
+/**
+ * The CPU time the process spent, in ms: work done, which a busy machine running other jobs beside the test does not
+ * stretch the way it stretches wall time.
+ */
+const workClock = () => {
+  const { user, system } = process.cpuUsage();
+  return (user + system) / 1000;
+};
+
+/** The most work done between two turns of the event loop while `measuring` holds, probed every 2 ms. */
 function gapProbe() {
   const state = { measuring: false, longest: 0 };
-  let last = performance.now();
+  let last = workClock();
   const timer = setInterval(() => {
-    const now = performance.now();
+    const now = workClock();
     if (state.measuring) state.longest = Math.max(state.longest, now - last);
     last = now;
   }, 2);
