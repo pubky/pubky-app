@@ -421,6 +421,39 @@ describe('IndexerService', () => {
     });
   });
 
+  it('writes the kept counts a change moved in one write, and none it left as they were', async () => {
+    const GUS = 'gus-pubky-counts' as Pubky;
+    const HAL = 'hal-pubky-counts' as Pubky;
+    const counts = {
+      tagged: 0,
+      tags: 0,
+      unique_tags: 0,
+      posts: 1,
+      replies: 0,
+      collections: 0,
+      following: 0,
+      followers: 0,
+      friends: 0,
+    };
+    await LocalProfileService.upsertCounts(GUS, counts);
+    await LocalProfileService.upsertCounts(HAL, counts);
+    const bulk = vi.spyOn(LocalProfileService, 'upsertBulkCounts');
+    const single = vi.spyOn(LocalProfileService, 'upsertCounts');
+    IndexerService.start(ALICE);
+    fakes.indexers[0].request.mockImplementation(({ url }: { url: string }) =>
+      Promise.resolve({ status: 200, json: url.includes(GUS) ? { ...counts, followers: 2 } : counts }),
+    );
+
+    fakes.indexers[0].change({ authors: [GUS], membersChanged: false, kinds: ['graph'], counts: [GUS, HAL] });
+
+    await vi.waitFor(() => expect(bulk).toHaveBeenCalledOnce());
+    expect(bulk).toHaveBeenCalledWith([[GUS, { ...counts, followers: 2 }]]);
+    expect(single).not.toHaveBeenCalled();
+    expect(await LocalUserService.readCounts({ userId: GUS })).toMatchObject({ followers: 2 });
+    bulk.mockRestore();
+    single.mockRestore();
+  });
+
   it('stops the previous account’s index before starting another', () => {
     IndexerService.start(ALICE);
     IndexerService.start(BOB);

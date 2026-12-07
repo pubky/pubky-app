@@ -35,6 +35,7 @@ import { markPhase } from '@/libs/timing/timing';
 import type { Pubky } from '@/models/models.types';
 import { parseCompositeId } from '@/models/models.utils';
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
+import { UserCountsModel } from '@/models/user/counts/userCounts';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { LocalProfileService } from '@/services/local/profile/profile';
 import { postStreamDirtyRegistry } from '@/services/local/stream/posts/postStreamDirtyRegistry';
@@ -108,22 +109,33 @@ function invalidatePostStreams({ kinds }: SocialChange): void {
   }
 }
 
+/** Whether a kept counts row already holds these counts. */
+function holdsCounts(kept: NexusUserCounts, counts: NexusUserCounts): boolean {
+  const before = UserCountsModel.toRowCounts(kept);
+  const after = UserCountsModel.toRowCounts(counts);
+  return (Object.keys(after) as Array<keyof typeof after>).every((field) => before[field] === after[field]);
+}
+
 /**
  * Reads again from the index the counts the app keeps of users the change counts for, those it keeps at all: a
- * profile's counts then come from the same view as its lists. A user the index cannot count keeps what it had.
+ * profile's counts then come from the same view as its lists. A user the index cannot count keeps what it had. The
+ * counts that moved land in one write: each write of the app's database wakes every live query of the page.
  */
 async function refreshKeptCounts(indexer: SocialIndexer, { counts }: SocialChange): Promise<void> {
   if (counts.length === 0) return;
   const kept = await LocalUserService.readBulkCounts({ userIds: counts });
-  for (const user of kept.keys()) {
+  const moved: Array<[Pubky, NexusUserCounts]> = [];
+  for (const [user, before] of kept) {
     try {
       const url = `/${NEXUS_API_VERSION}/user/${encodeURIComponent(user)}/counts`;
       const response = await indexer.request({ url, method: 'GET' });
-      if (response.status === 200) await LocalProfileService.upsertCounts(user, response.json as NexusUserCounts);
+      const after = response.json as NexusUserCounts;
+      if (response.status === 200 && !holdsCounts(before, after)) moved.push([user, after]);
     } catch (error) {
       Logger.debug('Counts not read again from the local index', { user, error });
     }
   }
+  if (moved.length > 0) await LocalProfileService.upsertBulkCounts(moved);
 }
 
 /** The paths whose records the index fetches a file for, in either tree: the store lists only those still to fetch. */
