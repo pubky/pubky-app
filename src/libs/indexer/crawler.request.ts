@@ -14,8 +14,8 @@ import {
 } from './indexer.errors';
 import type { Entry, MergedRuns, RecordEntry, Run } from './indexer.types';
 import type { ReadPage } from './paging';
-import { markOf } from './store.helpers';
 import { readScopesOf } from './readScopes';
+import { markOf } from './store.helpers';
 import type { IndexStore, ScopeKey } from './store.types';
 import { isOnTime, type TimeSample } from './timeTable';
 import type { AuthoredStreamEvent, IndexerTransport } from './transport.types';
