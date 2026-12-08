@@ -14,7 +14,6 @@ import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import type { TCacheUserStreamParams } from '@/services/local/stream/users/users.types';
 import { userStreamMutationRegistry } from '@/services/local/stream/users/userStreamMutationRegistry';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
-import { getNexusResponseStartedAt } from '@/services/nexus/nexus.utils';
 import { NexusUserStreamService } from '@/services/nexus/stream/users/userStream';
 
 /**
@@ -156,47 +155,17 @@ export class UserStreamApplication {
     // Fetch user IDs from Nexus. A `limit` above the Nexus cap still sizes the cache read above;
     // the request itself is clamped, and a page is exhausted against what was actually asked for.
     const pageLimit = Math.min(limit, NEXUS_USER_STREAM_MAX_LIMIT);
-    const startCacheGeneration = getCacheGeneration();
-    const startStreamVersion = userStreamMutationRegistry.getStreamVersion(streamId);
-    const fetchSeq = userStreamMutationRegistry.getVersion();
+    const cacheGeneration = getCacheGeneration();
     const userIds = await NexusUserStreamService.fetch({
       streamId,
       params: { skip, limit: pageLimit, viewer_id: viewerId },
     });
 
-    if (isCurrent && !isCurrent())
+    if ((isCurrent && !isCurrent()) || getCacheGeneration() !== cacheGeneration) {
       return { nextPageIds: [], cacheMissUserIds: [], skip: undefined, isExhausted: false };
-
-    const responseStartedAt = getNexusResponseStartedAt(userIds);
-    // Reject responses that predate a local follow/unfollow write on this stream (or a DB clear)
-    // so an in-flight pre-mutation request cannot overwrite or resurrect state in Dexie.
-    if (
-      userStreamMutationRegistry.isStaleResponse({
-        streamId,
-        startStreamVersion,
-        startCacheGeneration,
-        responseStartedAt,
-      })
-    ) {
-      if (getCacheGeneration() !== startCacheGeneration) {
-        return { nextPageIds: [], cacheMissUserIds: [], skip: undefined, isExhausted: false };
-      }
-      const currentStream = await LocalStreamUsersService.findById(streamId);
-      const currentIds = currentStream?.stream.slice(skip, skip + pageLimit) ?? [];
-      const cacheMissUserIds = await this.getNotPersistedUsersInCache(currentIds, viewerId);
-      return { nextPageIds: currentIds, cacheMissUserIds, skip: undefined, isExhausted: false };
     }
-
     const isExhausted = userIds.length < pageLimit;
-
-    const reconciledUserIds = userStreamMutationRegistry.reconcile({
-      streamId,
-      remoteUserIds: userIds,
-      skip,
-      isExhausted,
-      fetchSeq,
-      responseStartedAt,
-    });
+    const reconciledUserIds = userStreamMutationRegistry.reconcile(streamId, userIds, skip);
 
     // Handle empty response
     if (reconciledUserIds.length === 0) {

@@ -204,14 +204,14 @@ export class LocalFollowService {
     const mutationKind = isFollowing ? 'add' : 'remove';
     const followingStreamId: UserStreamId = `${follower}:${UserStreamReach.FOLLOWING}`;
     const followersStreamId: UserStreamId = `${followee}:${UserStreamReach.FOLLOWERS}`;
-    const followerFriendsStreamId: UserStreamId = `${follower}:${UserStreamReach.FRIENDS}`;
-    const followeeFriendsStreamId: UserStreamId = `${followee}:${UserStreamReach.FRIENDS}`;
 
     // Update following/followers streams
     ops.push(
       streamOp.call(LocalStreamUsersService, followingStreamId, [followee]),
       streamOp.call(LocalStreamUsersService, followersStreamId, [follower]),
     );
+    userStreamMutationRegistry.record(followingStreamId, followee, mutationKind);
+    userStreamMutationRegistry.record(followersStreamId, follower, mutationKind);
 
     if (isFollowing) {
       ops.push(LocalStreamUsersService.removeFromStream(UserStreamTypes.RECOMMENDED, [followee]));
@@ -219,30 +219,14 @@ export class LocalFollowService {
 
     // Update friends streams if friendship status changed
     if (friendshipChanged) {
+      const followerFriendsStreamId: UserStreamId = `${follower}:${UserStreamReach.FRIENDS}`;
+      const followeeFriendsStreamId: UserStreamId = `${followee}:${UserStreamReach.FRIENDS}`;
       ops.push(
         streamOp.call(LocalStreamUsersService, followerFriendsStreamId, [followee]),
         streamOp.call(LocalStreamUsersService, followeeFriendsStreamId, [follower]),
       );
-    }
-
-    // Record pending stream intents so an authoritative first-page Nexus fetch that lands
-    // before Nexus indexes this write does not drop a fresh follow or restore an unfollow.
-    userStreamMutationRegistry.record(followingStreamId, followee, mutationKind);
-    userStreamMutationRegistry.record(followersStreamId, follower, mutationKind);
-    if (isFollowing) {
-      userStreamMutationRegistry.record(UserStreamTypes.RECOMMENDED, followee, 'remove');
-      if (friendshipChanged) {
-        userStreamMutationRegistry.record(followerFriendsStreamId, followee, 'add');
-        userStreamMutationRegistry.record(followeeFriendsStreamId, follower, 'add');
-      } else {
-        userStreamMutationRegistry.bumpStreamVersion(followerFriendsStreamId);
-        userStreamMutationRegistry.bumpStreamVersion(followeeFriendsStreamId);
-      }
-    } else {
-      userStreamMutationRegistry.clear(UserStreamTypes.RECOMMENDED, followee);
-      // Unfollowing can never leave a mutual friendship in place, even if `followed_by` was not cached locally.
-      userStreamMutationRegistry.record(followerFriendsStreamId, followee, 'remove');
-      userStreamMutationRegistry.record(followeeFriendsStreamId, follower, 'remove');
+      userStreamMutationRegistry.record(followerFriendsStreamId, followee, mutationKind);
+      userStreamMutationRegistry.record(followeeFriendsStreamId, follower, mutationKind);
     }
 
     // Defer post-stream cache invalidation to each stream's next initial load.

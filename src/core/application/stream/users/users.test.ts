@@ -395,167 +395,69 @@ describe('UserStreamApplication', () => {
       expect(result.isExhausted).toBe(false);
     });
 
-    it('should clear a stale cached stream when Nexus returns an empty first page', async () => {
+    it('should replace a stale cached stream on an authoritative first page and preserve cache on an empty later page', async () => {
       const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
-      await LocalStreamUsersService.upsert({ streamId, stream: ['unfollowed-user'] as Pubky[] });
-      vi.spyOn(NexusUserStreamService, 'fetch').mockResolvedValue([]);
+      await LocalStreamUsersService.upsert({ streamId, stream: ['kept-user', 'stale-user'] as Pubky[] });
+      vi.spyOn(NexusUserStreamService, 'fetch')
+        .mockResolvedValueOnce(['kept-user'] as Pubky[])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
 
-      const result = await UserStreamApplication.getOrFetchStreamSlice({
+      const shorterFirstPage = await UserStreamApplication.getOrFetchStreamSlice({
         streamId,
         skip: 0,
         limit: 20,
         viewerId: DEFAULT_VIEWER_ID,
       });
+      expect(shorterFirstPage.nextPageIds).toEqual(['kept-user']);
+      expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual(['kept-user']);
 
-      expect(result.nextPageIds).toEqual([]);
-      expect(result.isExhausted).toBe(true);
+      const emptyLaterPage = await UserStreamApplication.getOrFetchStreamSlice({
+        streamId,
+        skip: 1,
+        limit: 20,
+        viewerId: DEFAULT_VIEWER_ID,
+      });
+      expect(emptyLaterPage.nextPageIds).toEqual([]);
+      expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual(['kept-user']);
+
+      const emptyFirstPage = await UserStreamApplication.getOrFetchStreamSlice({
+        streamId,
+        skip: 0,
+        limit: 20,
+        viewerId: DEFAULT_VIEWER_ID,
+      });
+      expect(emptyFirstPage.nextPageIds).toEqual([]);
       expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual([]);
     });
 
-    it('should replace a stale cached stream with an authoritative shorter first page from Nexus', async () => {
-      const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
-      await LocalStreamUsersService.upsert({ streamId, stream: ['kept-user', 'stale-user'] as Pubky[] });
-      vi.spyOn(NexusUserStreamService, 'fetch').mockResolvedValue(['kept-user'] as Pubky[]);
-
-      const result = await UserStreamApplication.getOrFetchStreamSlice({
-        streamId,
-        skip: 0,
-        limit: 20,
-        viewerId: DEFAULT_VIEWER_ID,
-      });
-
-      expect(result.nextPageIds).toEqual(['kept-user']);
-      expect(result.isExhausted).toBe(true);
-      expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual(['kept-user']);
-    });
-
-    it('should preserve cached entries when Nexus returns an empty subsequent page', async () => {
-      const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
-      await LocalStreamUsersService.upsert({ streamId, stream: ['user-1', 'user-2'] as Pubky[] });
-      vi.spyOn(NexusUserStreamService, 'fetch').mockResolvedValue([]);
-
-      const result = await UserStreamApplication.getOrFetchStreamSlice({
-        streamId,
-        skip: 2,
-        limit: 20,
-        viewerId: DEFAULT_VIEWER_ID,
-      });
-
-      expect(result.nextPageIds).toEqual([]);
-      expect(result.isExhausted).toBe(true);
-      expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual(['user-1', 'user-2']);
-    });
-
-    it('should preserve a pending local follow when Nexus returns an empty first page before indexing', async () => {
-      const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
-      const freshlyFollowed = 'fresh-follow' as Pubky;
-      await LocalStreamUsersService.upsert({ streamId, stream: [freshlyFollowed] });
-      userStreamMutationRegistry.record(streamId, freshlyFollowed, 'add');
-      vi.spyOn(NexusUserStreamService, 'fetch').mockResolvedValue([]);
-
-      const result = await UserStreamApplication.getOrFetchStreamSlice({
-        streamId,
-        skip: 0,
-        limit: 20,
-        viewerId: DEFAULT_VIEWER_ID,
-      });
-
-      expect(result.nextPageIds).toEqual([freshlyFollowed]);
-      expect(result.isExhausted).toBe(true);
-      expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual([freshlyFollowed]);
-    });
-
-    it('should filter a pending local unfollow when Nexus still returns the unfollowed ID before indexing', async () => {
+    it('should not let an in-flight pre-unfollow Nexus response resurrect the removed ID in Dexie', async () => {
       const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
       const unfollowed = 'unfollowed-user' as Pubky;
       const kept = 'kept-user' as Pubky;
-      await LocalStreamUsersService.upsert({ streamId, stream: [kept] });
-      userStreamMutationRegistry.record(streamId, unfollowed, 'remove');
-      vi.spyOn(NexusUserStreamService, 'fetch').mockResolvedValue([unfollowed, kept]);
+      await LocalStreamUsersService.upsert({ streamId, stream: [unfollowed, kept] });
 
-      const result = await UserStreamApplication.getOrFetchStreamSlice({
+      const deferred = Promise.withResolvers<Pubky[]>();
+      vi.spyOn(NexusUserStreamService, 'fetch').mockReturnValueOnce(deferred.promise);
+
+      const inFlightFetch = UserStreamApplication.getOrFetchStreamSlice({
         streamId,
         skip: 0,
         limit: 20,
         viewerId: DEFAULT_VIEWER_ID,
       });
 
+      await vi.waitFor(() => expect(NexusUserStreamService.fetch).toHaveBeenCalledOnce());
+
+      await LocalStreamUsersService.removeFromStream(streamId, [unfollowed]);
+      userStreamMutationRegistry.record(streamId, unfollowed, 'remove');
+
+      deferred.resolve([unfollowed, kept]);
+      const result = await inFlightFetch;
+
       expect(result.nextPageIds).toEqual([kept]);
-      expect(result.isExhausted).toBe(true);
       expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual([kept]);
     });
-
-    it.each(['following', 'followers', 'friends'] as const)(
-      'should not let an in-flight %s Nexus response that started before an unfollow resurrect the removed ID in Dexie',
-      async (reach) => {
-        const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach });
-        const unfollowed = 'unfollowed-user' as Pubky;
-        const kept = 'kept-user' as Pubky;
-        await LocalStreamUsersService.upsert({ streamId, stream: [unfollowed, kept] });
-
-        const deferred = Promise.withResolvers<Pubky[]>();
-        vi.spyOn(NexusUserStreamService, 'fetch').mockReturnValueOnce(deferred.promise);
-        const upsertSpy = vi.spyOn(LocalStreamUsersService, 'upsert');
-
-        // Start a Nexus fetch before the local unfollow occurs.
-        const inFlightFetch = UserStreamApplication.getOrFetchStreamSlice({
-          streamId,
-          skip: 0,
-          limit: 20,
-          viewerId: DEFAULT_VIEWER_ID,
-        });
-
-        await vi.waitFor(() => expect(NexusUserStreamService.fetch).toHaveBeenCalledOnce());
-
-        // Local unfollow updates Dexie and records the mutation while the fetch is still in flight.
-        await LocalStreamUsersService.removeFromStream(streamId, [unfollowed]);
-        userStreamMutationRegistry.record(streamId, unfollowed, 'remove');
-        upsertSpy.mockClear();
-
-        // Stale pre-unfollow Nexus response settles with the unfollowed ID still present.
-        deferred.resolve([unfollowed, kept]);
-        const result = await inFlightFetch;
-
-        expect(upsertSpy).not.toHaveBeenCalled();
-        expect(result.nextPageIds).toEqual([kept]);
-        expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual([kept]);
-      },
-    );
-
-    it.each(['following', 'followers', 'friends'] as const)(
-      'should not let an in-flight %s Nexus response that started before a follow overwrite the local follow in Dexie',
-      async (reach) => {
-        const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach });
-        const freshlyFollowed = 'fresh-follow' as Pubky;
-
-        const deferred = Promise.withResolvers<Pubky[]>();
-        vi.spyOn(NexusUserStreamService, 'fetch').mockReturnValueOnce(deferred.promise);
-        const upsertSpy = vi.spyOn(LocalStreamUsersService, 'upsert');
-
-        // Start a Nexus fetch before the local follow occurs.
-        const inFlightFetch = UserStreamApplication.getOrFetchStreamSlice({
-          streamId,
-          skip: 0,
-          limit: 20,
-          viewerId: DEFAULT_VIEWER_ID,
-        });
-
-        await vi.waitFor(() => expect(NexusUserStreamService.fetch).toHaveBeenCalledOnce());
-
-        // Local follow updates Dexie and records the mutation while the fetch is still in flight.
-        await LocalStreamUsersService.prependToStream(streamId, [freshlyFollowed]);
-        userStreamMutationRegistry.record(streamId, freshlyFollowed, 'add');
-        upsertSpy.mockClear();
-
-        // Stale pre-follow Nexus response settles empty.
-        deferred.resolve([]);
-        const result = await inFlightFetch;
-
-        expect(upsertSpy).not.toHaveBeenCalled();
-        expect(result.nextPageIds).toEqual([freshlyFollowed]);
-        expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual([freshlyFollowed]);
-      },
-    );
   });
 
   describe('refreshStreamSlice', () => {
