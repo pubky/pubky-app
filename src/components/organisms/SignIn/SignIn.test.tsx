@@ -1037,6 +1037,103 @@ describe('SignInContent - Pubky Ring passkey', () => {
     expect(dismiss).toHaveBeenCalledTimes(1);
     expect(mockOnAuthorizeClick).toHaveBeenCalledTimes(1);
   });
+
+  it('dismisses the persistent hint toast when Passport or Bitkit sign-in starts', async () => {
+    passkeyMocks.isSupported = true;
+    passkeyMocks.isReady = true;
+    passportMocks.eligibility = 'enabled';
+    const passportClickDismiss = vi.fn();
+    const bitkitClickDismiss = vi.fn();
+    const passportPendingDismiss = vi.fn();
+    const bitkitOpeningDismiss = vi.fn();
+    vi.mocked(toast)
+      .mockReturnValueOnce({ dismiss: passportClickDismiss })
+      .mockReturnValueOnce({ dismiss: bitkitClickDismiss })
+      .mockReturnValueOnce({ dismiss: passportPendingDismiss })
+      .mockReturnValueOnce({ dismiss: bitkitOpeningDismiss });
+
+    const { rerender } = render(<SignInContent />);
+
+    await settle('passkey-failed');
+    fireEvent.click(screen.getAllByTestId('continue-with-google')[0]!);
+    expect(passportClickDismiss).toHaveBeenCalledTimes(1);
+    expect(passportMocks.startPassportAuth).toHaveBeenCalledTimes(1);
+
+    await settle('passkey-failed');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Bitkit' }));
+    expect(bitkitClickDismiss).toHaveBeenCalledTimes(1);
+    expect(mockOnAuthorizeBitkitClick).toHaveBeenCalledTimes(1);
+
+    await settle('passkey-failed');
+    passportMocks.isPending = true;
+    rerender(<SignInContent />);
+    expect(passportPendingDismiss).toHaveBeenCalledTimes(1);
+
+    passportMocks.isPending = false;
+    rerender(<SignInContent />);
+
+    await settle('passkey-failed');
+    vi.mocked(useMobileAuth).mockReturnValue({ ...useMobileAuth(), isOpeningBitkit: true });
+    rerender(<SignInContent />);
+    expect(bitkitOpeningDismiss).toHaveBeenCalledTimes(1);
+    expect(passkeyMocks.resetPasskeyReady).not.toHaveBeenCalled();
+  });
+
+  it.each(['passport', 'bitkit'] as const)(
+    'cancels a pending hint toast if %s sign-in starts before regeneration resolves',
+    async (method) => {
+      passkeyMocks.isSupported = true;
+      passkeyMocks.isReady = true;
+      passportMocks.eligibility = 'enabled';
+      let resolveFetch!: (ready: boolean) => void;
+      mockFetchUrl.mockReturnValue(
+        new Promise<boolean>((resolve) => {
+          resolveFetch = resolve;
+        }),
+      );
+
+      render(<SignInContent />);
+      await settle('passkey-failed');
+
+      if (method === 'passport') {
+        fireEvent.click(screen.getAllByTestId('continue-with-google')[0]!);
+      } else {
+        fireEvent.click(screen.getByRole('button', { name: 'Continue with Bitkit' }));
+      }
+
+      await act(async () => {
+        resolveFetch(true);
+      });
+
+      expect(toast).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['passport', 'passkey'] as const)(
+    'ignores the fallback toast Open action while %s sign-in is pending',
+    async (pendingMethod) => {
+      passkeyMocks.isSupported = true;
+      passkeyMocks.isReady = true;
+      passportMocks.eligibility = 'enabled';
+      const dismiss = vi.fn();
+      vi.mocked(toast).mockReturnValueOnce({ dismiss });
+
+      const { rerender } = render(<SignInContent />);
+      await settle('passkey-failed');
+      const [{ action }] = vi.mocked(toast).mock.calls[0];
+
+      if (pendingMethod === 'passport') {
+        passportMocks.isPending = true;
+      } else {
+        passkeyMocks.isPending = true;
+      }
+      rerender(<SignInContent />);
+
+      action?.onClick();
+      expect(passkeyMocks.resetPasskeyReady).not.toHaveBeenCalled();
+      expect(mockOnAuthorizeClick).not.toHaveBeenCalled();
+    },
+  );
 });
 describe('SignInContent - Passport enabled', () => {
   beforeEach(() => {

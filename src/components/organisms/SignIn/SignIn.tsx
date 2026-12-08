@@ -131,12 +131,16 @@ export const SignInContent = () => {
   const { startPassportAuth, isPending: isPassportPending } = usePassportAuth({
     onAttemptSettled: handlePassportAttemptSettled,
   });
+  const isPasskeyWaiting = isPasskeyPending && !passkeyNeedsTap;
+  const isRingLocked = isPassportPending;
+  const isCompetingMethodLocked = isPassportPending || isPasskeyPending;
   // The persistent hint toast outlives the render that created it, so its action reads the latest
-  // reset and deep-link handlers. Intentionally omit the dependency array: useMobileAuth returns a
-  // fresh onAuthorizeClick each render, so syncing after every commit keeps refs current without
-  // mutating refs during render.
+  // reset, deep-link, and competing-method lock state. Intentionally omit the dependency array:
+  // useMobileAuth returns a fresh onAuthorizeClick each render, so syncing after every commit keeps
+  // refs current without mutating refs during render.
   const openRingRef = useRef(onAuthorizeClick);
   const resetPasskeyReadyRef = useRef(resetPasskeyReady);
+  const isCompetingMethodLockedRef = useRef(isCompetingMethodLocked);
   const isMountedRef = useRef(true);
   const passkeyHintAttemptRef = useRef(0);
   const passkeyHintToastRef = useRef<ToastHandle | null>(null);
@@ -159,6 +163,13 @@ export const SignInContent = () => {
     passkeyHintAttemptRef.current += 1;
     dismissPasskeyHint();
   }, [authUrlResolved]);
+  // Dismiss any lingering persistent fallback toast (and invalidate any pending regeneration)
+  // whenever Passport or Bitkit sign-in starts.
+  useEffect(() => {
+    if (!isPassportPending && !isOpeningBitkit) return;
+    passkeyHintAttemptRef.current += 1;
+    dismissPasskeyHint();
+  }, [isPassportPending, isOpeningBitkit]);
   const showPasskeyHint = () => {
     dismissPasskeyHint();
     passkeyHintToastRef.current = toast({
@@ -169,6 +180,7 @@ export const SignInContent = () => {
         label: asyncUi('openPubkyRingAction'),
         altText: asyncUi('openPubkyRingActionAlt'),
         onClick: () => {
+          if (isCompetingMethodLockedRef.current) return;
           dismissPasskeyHint();
           // Clear `ready` -> `unset` BEFORE building/opening the deep link so `pkh=1` is appended
           // synchronously and the post-sign-in hint probe runs when Ring approves.
@@ -204,6 +216,7 @@ export const SignInContent = () => {
   useEffect(() => {
     openRingRef.current = onAuthorizeClick;
     resetPasskeyReadyRef.current = resetPasskeyReady;
+    isCompetingMethodLockedRef.current = isCompetingMethodLocked;
     handlePasskeyAttemptSettledRef.current = handlePasskeyAttemptSettled;
   });
   const handleStartPasskeyAuth = () => {
@@ -216,9 +229,16 @@ export const SignInContent = () => {
     dismissPasskeyHint();
     onAuthorizeClick();
   };
-  const isPasskeyWaiting = isPasskeyPending && !passkeyNeedsTap;
-  const isRingLocked = isPassportPending;
-  const isCompetingMethodLocked = isPassportPending || isPasskeyPending;
+  const handleStartPassportAuth = () => {
+    passkeyHintAttemptRef.current += 1;
+    dismissPasskeyHint();
+    startPassportAuth();
+  };
+  const handleAuthorizeBitkitClick = () => {
+    passkeyHintAttemptRef.current += 1;
+    dismissPasskeyHint();
+    onAuthorizeBitkitClick();
+  };
   const mobileAuthorizeContent =
     isLoading || isOpeningRing ? (
       <>
@@ -314,7 +334,7 @@ export const SignInContent = () => {
       className="w-full border-0 leading-5"
       variant={ButtonVariant.SECONDARY}
       size="lg"
-      onClick={onAuthorizeBitkitClick}
+      onClick={handleAuthorizeBitkitClick}
       disabled={isLoading || isOpeningBitkit || isCompetingMethodLocked || (!url && !isExpired)}
       aria-busy={isLoading || isOpeningBitkit}
     >
@@ -373,7 +393,7 @@ export const SignInContent = () => {
               {qrButton}
             </IllustratedCard>
             <PassportMethodCard
-              onContinue={startPassportAuth}
+              onContinue={handleStartPassportAuth}
               isPending={isPassportPending}
               disabled={isPasskeyPending}
             />
@@ -410,7 +430,7 @@ export const SignInContent = () => {
               {mobileBitkitButton}
             </Container>
             <PassportMethodSection
-              onContinue={startPassportAuth}
+              onContinue={handleStartPassportAuth}
               isPending={isPassportPending}
               disabled={isPasskeyPending}
             />
