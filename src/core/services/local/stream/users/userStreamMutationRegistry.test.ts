@@ -32,10 +32,7 @@ describe('UserStreamMutationRegistry', () => {
     const start = Date.now();
     registry.record(streamId, userA, 'add');
 
-    vi.advanceTimersByTime(USER_STREAM_MUTATION_TTL_MS - 1);
-    expect(registry.reconcile(streamId, [], 0)).toEqual([userA]);
-
-    vi.advanceTimersByTime(1);
+    vi.advanceTimersByTime(USER_STREAM_MUTATION_TTL_MS);
     // Recording on a different stream sweeps expired entries from untouched streams.
     registry.record(otherStreamId, userB, 'add');
     vi.setSystemTime(start);

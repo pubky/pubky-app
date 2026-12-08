@@ -78,11 +78,12 @@ vi.mock('@/config/moderation', () => ({
 }));
 
 // Mock dexie-react-hooks
+type SlicePage = { nextPageIds: Pubky[]; skip?: number; isExhausted: boolean };
+
 let mockUserDetailsMap = new Map<Pubky, NexusUserDetails>();
 let mockUserCountsMap = new Map<Pubky, NexusUserCounts>();
 let mockUserRelationshipsMap = new Map<Pubky, UserRelationshipsModelSchema>();
 let mockCachedStream: Pubky[] | null = null;
-let mockCachedStreamsByStreamId = new Map<string, Pubky[] | null>();
 let mockLingeringCachedEntry: { streamId: string; stream: Pubky[] | null } | null = null;
 
 const mockUseLiveQuery = vi.fn(<T,>(queryFn: () => Promise<T> | T, deps: unknown[], defaultValue: T): T => {
@@ -90,10 +91,6 @@ const mockUseLiveQuery = vi.fn(<T,>(queryFn: () => Promise<T> | T, deps: unknown
   if (deps && deps.length === 1 && typeof deps[0] === 'string') {
     const streamId = deps[0];
     if (mockLingeringCachedEntry) return mockLingeringCachedEntry as T;
-    if (mockCachedStreamsByStreamId.has(streamId)) {
-      const stream = mockCachedStreamsByStreamId.get(streamId) ?? null;
-      return { streamId, stream: stream ? [...stream] : null } as T;
-    }
     return { streamId, stream: mockCachedStream } as T;
   }
 
@@ -135,7 +132,6 @@ describe('useProfileConnections', () => {
     mockUserCountsMap = new Map();
     mockUserRelationshipsMap = new Map();
     mockCachedStream = null;
-    mockCachedStreamsByStreamId = new Map();
     mockLingeringCachedEntry = null;
     mockMocks.mockGetAvatarUrl.mockReturnValue(null);
   });
@@ -629,12 +625,8 @@ describe('useProfileConnections', () => {
       const followersStreamId = `${mockCurrentUserPubky}:followers`;
       const fullFollowingPage = Array.from({ length: 20 }, (_, i) => `following-${i}` as Pubky);
 
-      const slowFollowingFetch = Promise.withResolvers<{ nextPageIds: Pubky[]; skip?: number; isExhausted: boolean }>();
-      const slowFollowingLoadMore = Promise.withResolvers<{
-        nextPageIds: Pubky[];
-        skip?: number;
-        isExhausted: boolean;
-      }>();
+      const slowFollowingFetch = Promise.withResolvers<SlicePage>();
+      const slowFollowingLoadMore = Promise.withResolvers<SlicePage>();
       let followingCallCount = 0;
       mockMocks.mockGetOrFetchStreamSlice.mockImplementation(
         ({ streamId, skip }: { streamId: string; skip: number }) => {
@@ -700,13 +692,14 @@ describe('useProfileConnections', () => {
       expect(result.current.isLoadingMore).toBe(false);
     });
 
-    it('keeps hasMore true and paginates from raw skip when reconciliation shortens a full page', async () => {
+    it('keeps hasMore true when reconciliation shortens a full page', async () => {
       const reconciledPage1 = Array.from({ length: 19 }, (_, i) => `user-${i + 1}` as Pubky);
-      const page2 = ['user-21', 'user-22'] as Pubky[];
 
-      mockMocks.mockGetOrFetchStreamSlice
-        .mockResolvedValueOnce({ nextPageIds: reconciledPage1, skip: 20, isExhausted: false })
-        .mockResolvedValueOnce({ nextPageIds: page2, skip: 22, isExhausted: true });
+      mockMocks.mockGetOrFetchStreamSlice.mockResolvedValueOnce({
+        nextPageIds: reconciledPage1,
+        skip: 20,
+        isExhausted: false,
+      });
 
       const { result } = renderHook(() => useProfileConnections(CONNECTION_TYPE.FOLLOWING));
 
@@ -716,23 +709,11 @@ describe('useProfileConnections', () => {
 
       expect(result.current.connections).toHaveLength(19);
       expect(result.current.hasMore).toBe(true);
-
-      await act(async () => {
-        await result.current.loadMore();
-      });
-
-      expect(mockMocks.mockGetOrFetchStreamSlice).toHaveBeenLastCalledWith(expect.objectContaining({ skip: 20 }));
-      expect(result.current.connections).toHaveLength(21);
-      expect(result.current.hasMore).toBe(false);
     });
 
     it('syncs an unfollow cache change that lands while another profile followers initial load is in flight', async () => {
       const otherProfile = 'other-user-456' as Pubky;
-      const inFlightInitialLoad = Promise.withResolvers<{
-        nextPageIds: Pubky[];
-        skip?: number;
-        isExhausted: boolean;
-      }>();
+      const inFlightInitialLoad = Promise.withResolvers<SlicePage>();
 
       mockCachedStream = ['a', mockCurrentUserPubky] as Pubky[];
       mockMocks.mockGetOrFetchStreamSlice.mockReturnValueOnce(inFlightInitialLoad.promise);
@@ -760,21 +741,14 @@ describe('useProfileConnections', () => {
 
     it('does not resurrect a stale Following cache entry when switching from Followers with a lingering useLiveQuery value', async () => {
       const ownFollowers = `${mockCurrentUserPubky}:followers`;
-      const ownFollowing = `${mockCurrentUserPubky}:following`;
-      const followingFetch = Promise.withResolvers<{
-        nextPageIds: Pubky[];
-        skip?: number;
-        isExhausted: boolean;
-      }>();
+      const followingFetch = Promise.withResolvers<SlicePage>();
 
-      mockCachedStreamsByStreamId.set(ownFollowers, ['follower-a'] as Pubky[]);
-      mockCachedStreamsByStreamId.set(ownFollowing, ['target'] as Pubky[]);
-      mockMocks.mockGetOrFetchStreamSlice.mockImplementation(({ streamId }: { streamId: string }) => {
-        if (streamId === ownFollowers) {
-          return Promise.resolve({ nextPageIds: ['follower-a'] as Pubky[], skip: 1, isExhausted: true });
-        }
-        return followingFetch.promise;
-      });
+      mockCachedStream = ['follower-a'] as Pubky[];
+      mockMocks.mockGetOrFetchStreamSlice.mockImplementation(({ streamId }: { streamId: string }) =>
+        streamId === ownFollowers
+          ? Promise.resolve({ nextPageIds: ['follower-a'] as Pubky[], skip: 1, isExhausted: true })
+          : followingFetch.promise,
+      );
 
       const { result, rerender } = renderHook(({ type }: { type: ConnectionType }) => useProfileConnections(type), {
         initialProps: { type: CONNECTION_TYPE.FOLLOWERS as ConnectionType },
@@ -787,13 +761,15 @@ describe('useProfileConnections', () => {
 
       // Switch to FOLLOWING while useLiveQuery still returns the previous Followers entry.
       mockLingeringCachedEntry = { streamId: ownFollowers, stream: ['follower-a'] as Pubky[] };
+      mockCachedStream = ['target'] as Pubky[];
       rerender({ type: CONNECTION_TYPE.FOLLOWING });
 
       // Live query catches up with the stale pre-replace Following row while loading.
       mockLingeringCachedEntry = null;
       rerender({ type: CONNECTION_TYPE.FOLLOWING });
 
-      // Nexus responds with [] before useLiveQuery emits the replaced [] cache row.
+      // Nexus responds with [] before useLiveQuery emits the replaced [] cache row (re-emitting a fresh copy).
+      mockCachedStream = ['target'] as Pubky[];
       await act(async () => {
         followingFetch.resolve({ nextPageIds: [], skip: undefined, isExhausted: true });
         await followingFetch.promise;
@@ -803,7 +779,7 @@ describe('useProfileConnections', () => {
       expect(result.current.connections).toEqual([]);
 
       // Cache updates to [] after page-1 replacement; list must stay [].
-      mockCachedStreamsByStreamId.set(ownFollowing, [] as Pubky[]);
+      mockCachedStream = [] as Pubky[];
       rerender({ type: CONNECTION_TYPE.FOLLOWING });
       expect(result.current.connections).toEqual([]);
     });

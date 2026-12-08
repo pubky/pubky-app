@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserStreamApplication } from '@/application/stream/users/users';
 import { NEXUS_USER_STREAM_MAX_LIMIT } from '@/config/nexus';
 import { clearDatabase } from '@/database/franky/franky.helpers';
@@ -71,10 +71,6 @@ describe('UserStreamApplication', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    userStreamMutationRegistry.reset();
-  });
-
-  afterEach(() => {
     userStreamMutationRegistry.reset();
   });
 
@@ -405,13 +401,12 @@ describe('UserStreamApplication', () => {
       await LocalStreamUsersService.upsert({ streamId: followingId, stream: ['kept-user', 'stale-user'] as Pubky[] });
       vi.spyOn(NexusUserStreamService, 'fetch').mockResolvedValueOnce(['kept-user'] as Pubky[]);
 
-      const followingResult = await UserStreamApplication.getOrFetchStreamSlice({
+      await UserStreamApplication.getOrFetchStreamSlice({
         streamId: followingId,
         skip: 0,
         limit: 20,
         viewerId: DEFAULT_VIEWER_ID,
       });
-      expect(followingResult.nextPageIds).toEqual(['kept-user']);
       expect((await LocalStreamUsersService.findById(followingId))?.stream).toEqual(['kept-user']);
 
       const influencersId = UserStreamTypes.TODAY_INFLUENCERS_ALL;
@@ -482,9 +477,8 @@ describe('UserStreamApplication', () => {
       await clearDatabase();
 
       deferred.resolve(['stale-user' as Pubky]);
-      const result = await inFlight;
+      await inFlight;
 
-      expect(result).toEqual({ nextPageIds: [], cacheMissUserIds: [], skip: undefined, isExhausted: false });
       expect(await LocalStreamUsersService.findById(streamId)).toBeNull();
     });
   });

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '@/database/franky/franky';
 import type { Pubky } from '@/models/models.types';
 import { type PostStreamId, PostStreamTypes } from '@/models/stream/post/postStream.types';
@@ -46,10 +46,6 @@ async function clearUserTables() {
     },
   );
 }
-
-afterEach(() => {
-  userStreamMutationRegistry.reset();
-});
 
 describe('LocalFollowService.create', () => {
   beforeEach(async () => {

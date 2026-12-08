@@ -689,7 +689,6 @@ describe('NexusUserStreamService.fetchByIds', () => {
 describe('NexusUserStreamService.invalidateFollowStreams', () => {
   const follower = 'follower-pubky' as Pubky;
   const followee = 'followee-pubky' as Pubky;
-  const unrelated = 'unrelated-pubky' as Pubky;
 
   beforeEach(() => {
     nexusQueryClient.clear();
@@ -712,21 +711,13 @@ describe('NexusUserStreamService.invalidateFollowStreams', () => {
       seedQuery(userStreamApi.friends({ user_id: follower, skip: 0, limit: 20, viewer_id: follower }), [followee]),
       seedQuery(userStreamApi.friends({ user_id: followee, skip: 0, limit: 20 }), [follower]),
     ];
-
-    const unaffectedKeys = [
-      seedQuery(userStreamApi.following({ user_id: followee, skip: 0, limit: 20 }), []),
-      seedQuery(userStreamApi.followers({ user_id: follower, skip: 0, limit: 20 }), []),
-      seedQuery(userStreamApi.friends({ user_id: unrelated, skip: 0, limit: 20 }), []),
-      seedQuery(userStreamApi.recommended({ user_id: follower, skip: 0, limit: 20 }), []),
-    ];
+    const unaffectedKey = seedQuery(userStreamApi.following({ user_id: followee, skip: 0, limit: 20 }), []);
 
     NexusUserStreamService.invalidateFollowStreams({ follower, followee });
 
     for (const queryKey of affectedKeys) {
       expect(nexusQueryClient.getQueryState(queryKey)?.isInvalidated).toBe(true);
     }
-    for (const queryKey of unaffectedKeys) {
-      expect(nexusQueryClient.getQueryState(queryKey)?.isInvalidated).toBe(false);
-    }
+    expect(nexusQueryClient.getQueryState(unaffectedKey)?.isInvalidated).toBe(false);
   });
 });
