@@ -42,6 +42,7 @@ vi.mock('@/controllers/auth/auth', () => ({
     retireLegacyCookieSessions: vi.fn().mockResolvedValue(undefined),
     restorePersistedSession: mocks.restore,
     syncSessionFromStorage: vi.fn().mockResolvedValue(undefined),
+    syncOnboardingFromStorage: vi.fn(),
   },
 }));
 vi.mock('@/controllers/migration/migration', () => ({ MigrationController: { resync: mocks.resync } }));

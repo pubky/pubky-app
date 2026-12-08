@@ -361,8 +361,6 @@
     "weReEndingYourSessionSecurely": "Estamos a terminar a sua sessão de forma segura.",
     "weCouldnTSignYouOutYet": "Não foi possível encerrar a sessão ainda",
     "pleaseTryAgainToFinishSigningOutSecurely": "Tente novamente para encerrar a sessão em segurança.",
-    "backUpYourKeyBeforeSigningOut": "Faça uma cópia de segurança da sua chave antes de encerrar a sessão",
-    "yourRecoveryKeyIsOnlySavedInThis": "A sua chave de recuperação está apenas guardada neste navegador e o Pubky App inicia sessão com o Pubky Ring. Exporte-a para o Pubky Ring antes de encerrar a sessão. Se já tem uma cópia de segurança, escolha Concluído para confirmar e encerrar a sessão.",
     "yourAccountChanged": "A sua conta foi alterada",
     "signOutWasCanceledBecauseAnotherTabUpdated": "O encerramento da sessão foi cancelado porque outro separador atualizou a sua sessão.",
     "title": "Até <accent>breve!</accent>"
@@ -570,7 +568,7 @@
     "firstCreateYourKeypairInThePubkyRing": "Primeiro, crie o seu par de chaves na aplicação Pubky Ring. Em seguida, visite a aplicação web da Pubky e inicie sessão utilizando o mesmo par de chaves. As aplicações estão ligadas através da sua identidade criptográfica.",
     "whyDoesLoginSometimesFailWhenUsingThe": "Porque é que o início de sessão falha por vezes ao usar a PWA no Android?",
     "howCanIRestoreMyAccount": "Como posso recuperar a minha conta?",
-    "ifYouSignedUpWithPubkyRingSign": "Se se registou com o Pubky Ring, inicie sessão com o Pubky Ring para restaurar a sua conta.\n\nSe as suas chaves foram criadas no navegador com uma versão anterior da Pubky App, foi solicitado que as guardasse utilizando um dos seguintes métodos:\n\n- Ficheiro de recuperação (.pkarr)\n- Frase de recuperação (mnemónica)\n- Código QR\n\nImporte essa cópia de segurança para o Pubky Ring e, em seguida, inicie sessão com o Pubky Ring. Se ainda não fez uma cópia de segurança, selecione «Cópia de segurança» no aviso para exportar a sua chave para o Pubky Ring ou guardar uma frase de recuperação ou um ficheiro cifrado. A {date, date, long}, a Pubky App irá eliminar as chaves guardadas no navegador.",
+    "ifYouSignedUpWithPubkyRingSign": "Se se registou com o Pubky Ring, inicie sessão com o Pubky Ring para restaurar a sua conta.\n\nSe as suas chaves foram criadas no navegador com uma versão anterior da Pubky App, foi solicitado que as guardasse utilizando um dos seguintes métodos:\n\n- Ficheiro de recuperação (.pkarr)\n- Frase de recuperação (mnemónica)\n- Código QR\n\nImporte essa cópia de segurança para o Pubky Ring e, em seguida, inicie sessão com o Pubky Ring.",
     "canIRestoreMyPubkyAccountOnAnother": "Posso restaurar a minha conta Pubky num outro dispositivo?",
     "yesSignInWithPubkyRingOnThe": "Sim. Inicie sessão com o Pubky Ring no novo dispositivo. Se tiver apenas um ficheiro .pkarr ou uma frase de recuperação, importe-os primeiro para o Pubky Ring.",
     "canIConvertASeedPhraseIntoA": "Posso converter a frase de recuperação num ficheiro .pkarr mais tarde?",
@@ -580,7 +578,7 @@
     "iDownloadedATxtFileInsteadOfA": "Descarreguei um ficheiro .txt em vez de uma cópia de segurança .pkarr. O que devo fazer?",
     "thisHappensIfYouChoseTheMnemonicSeed": "Isto acontece quando a cópia de segurança é uma frase de recuperação. Importe essa frase para o Pubky Ring e depois inicie sessão com o Pubky Ring.",
     "iMissedDownloadingTheRecoveryFileCanI": "Não descarreguei o ficheiro de recuperação. Posso voltar a fazer a cópia de segurança?",
-    "currentlyBackupsCanOnlyBeCreatedOnceVia": "Atualmente, os backups só podem ser criados uma vez através da aplicação web. Isto poderá mudar em futuras atualizações.",
+    "currentlyBackupsCanOnlyBeCreatedOnceVia": "Não. A Pubky App já não guarda chaves criadas no navegador, pelo que não consegue criar outra cópia de segurança. Se ainda tiver a frase de recuperação ou um ficheiro .pkarr, importe-os para o Pubky Ring.",
     "howCanIUpdateMyProfileInformation": "Como posso atualizar as informações do meu perfil?",
     "clickYourAvatarTopRightCornerThenClick": "Clique no seu avatar (canto superior direito), depois clique em “Editar” para atualizar as informações do seu perfil.",
     "howCanIDeleteMyPost": "Como posso apagar a minha publicação?",
@@ -701,19 +699,9 @@
     "whoTaggedExpandedList": "Lista expandida de quem atribuiu etiquetas",
     "retryLoadingTaggers": "Tentar carregar novamente a lista de quem atribuiu etiquetas"
   },
-  "WordSlot": {
-    "word": "palavra",
-    "clickToRemoveThisWord": "Clique para remover a palavra"
-  },
   "ActiveUsers": {
     "activeUsers": "Utilizadores ativos",
     "noUsersToShow": "Nenhum utilizador para mostrar"
-  },
-  "AlertBackup": {
-    "backUpNow": "Criar cópia de segurança agora",
-    "backUpYourKeyToPubkyRing": "Crie uma cópia de segurança da sua chave no Pubky Ring",
-    "exportYourKeyToPubkyRingUsingBackup": "Exporte a sua chave para o Pubky Ring com a opção «Cópia de segurança». Depois, inicie sessão com o Pubky Ring para voltar a aceder à conta. Se já tiver uma frase de recuperação ou um ficheiro cifrado, também pode importá-lo para o Pubky Ring.",
-    "browserKeyDeletionWarning": "A {date, date, long}, a Pubky App irá eliminar a chave guardada neste navegador. Antes dessa data, exporte a chave para o Pubky Ring ou guarde uma frase de recuperação ou um ficheiro cifrado para importar mais tarde. Sem uma cópia de segurança, não poderá recuperar nenhuma conta que dependa desta chave."
   },
   "AlertInstall": {
     "installPubky": "Instalar Pubky",
@@ -958,68 +946,6 @@
     "ageMinimum18": "Idade mínima: 18 anos",
     "youCanOnlyUsePubkyIfYouAre": "Só pode utilizar o Pubky se tiver mais de 18 anos."
   },
-  "DialogBackup": {
-    "backup": "Cópia de segurança",
-    "backUpYourPubky": "Criar cópia de segurança da sua pubky",
-    "pubkyAppNowSignsInWithPubkyRing": "O início de sessão na Pubky App passa a ser feito com o Pubky Ring. A {date, date, long}, a Pubky App irá eliminar a semente secreta guardada neste navegador. Para manter o acesso à sua conta, exporte a semente para o Pubky Ring ou guarde uma frase de recuperação ou um ficheiro cifrado para importar mais tarde no Pubky Ring. Pode escolher mais de uma opção.",
-    "recoveryPhrase": "Frase de recuperação",
-    "downloadEncryptedFile": "Descarregar ficheiro cifrado",
-    "exportToPubkyRing": "Exportar para o Pubky Ring",
-    "note": "Nota",
-    "folder": "Pasta",
-    "keys": "Chaves"
-  },
-  "DialogBackupEncrypted": {
-    "backupAsEncryptedFile": "Fazer cópia de segurança como ficheiro cifrado",
-    "encryptYourRecoveryFileBelowWithASecure": "Proteja o ficheiro de recuperação com uma palavra-passe forte, descarregue-o e guarde-o no computador ou num serviço de armazenamento na nuvem.",
-    "neverShareThisFileWithAnyone": "Nunca partilhe este ficheiro com ninguém.",
-    "neverShareThisFileAndPasswordWithAnyone": "Nunca partilhe este ficheiro e a palavra-passe com ninguém.",
-    "password": "PALAVRA-PASSE",
-    "enterAStrongPassword": "Introduza uma palavra-passe forte",
-    "repeatPassword": "REPETIR PALAVRA-PASSE",
-    "repeatYourPassword": "Repita a sua palavra-passe",
-    "passwordsDoNotMatch": "As palavras-passe não coincidem",
-    "downloadFile": "Descarregar ficheiro",
-    "cancel": "Cancelar",
-    "backupComplete": "Cópia de segurança concluída",
-    "importYourEncryptedFileIntoPubkyRingTo": "Importe o ficheiro cifrado para o Pubky Ring para poder iniciar sessão mais tarde.",
-    "backupComplete2": "Cópia de segurança concluída",
-    "finish": "Concluir",
-    "continue": "Continuar",
-    "passphraseAdvice": "Para maior segurança, recomendamos uma <guide>frase-passe</guide> com <length>mais de 16 caracteres</length>.",
-    "veryWeak": "Muito fraca",
-    "weak": "Fraca",
-    "moderate": "Razoável",
-    "strong": "Forte",
-    "veryStrong": "Muito forte"
-  },
-  "DialogBackupExport": {
-    "continue": "Continuar",
-    "appPreview": "Visualização da aplicação",
-    "pubkyRing": "Pubky Ring",
-    "appStore": "App Store",
-    "googlePlay": "Google Play",
-    "importToPubkyRing": "Importar para o Pubky Ring",
-    "importRecoveryPhrase": "Importar frase de recuperação",
-    "pubkyRingExport": "Exportação para o Pubky Ring"
-  },
-  "DialogBackupPhrase": {
-    "continue": "Continuar",
-    "backupRecoveryPhrase": "Cópia de segurança da frase de recuperação",
-    "useTheRecoveryPhraseBelowToRecoverYour": "Esta frase permite recuperar a conta mais tarde. Anote as 12 palavras na ordem correta e guarde-as num local seguro.",
-    "writeDownThese12WordsInTheCorrect": "Anote as 12 palavras na ordem correta e guarde-as num local seguro.",
-    "neverShareThisRecoveryPhraseWithAnyone": "Nunca partilhe esta frase de recuperação com ninguém.",
-    "cancel": "Cancelar",
-    "revealRecoveryPhrase": "Mostrar frase de recuperação",
-    "confirmRecoveryPhrase": "Confirmar frase de recuperação",
-    "hideRecoveryPhrase": "Esconder frase de recuperação",
-    "clickOrTapThe12WordsInThe": "Clique ou toque nas 12 palavras na ordem correta ou introduza as palavras manualmente.",
-    "back": "Voltar",
-    "validate": "Validar",
-    "backupComplete": "Cópia de segurança concluída",
-    "importYourRecoveryPhraseIntoPubkyRingTo": "Importe a frase de recuperação para o Pubky Ring para poder iniciar sessão mais tarde.",
-    "finish": "Concluir"
-  },
   "DialogCheckLink": {
     "doubleCheckThisLink": "Verifique esta ligação antes de continuar",
     "theLinkIsTakingYouToAnotherSite": "Esta ligação leva a outro site:",
@@ -1027,14 +953,6 @@
     "donTShowThisAgain": "Não mostrar novamente",
     "cancel": "Cancelar",
     "continue": "Continuar"
-  },
-  "DialogConfirmBackup": {
-    "done": "Concluído",
-    "allBackedUp": "Já fez a cópia de segurança?",
-    "pleaseConfirmThatYouHaveExportedYourKey": "Confirme que exportou a chave para o Pubky Ring ou que guardou uma frase de recuperação ou um ficheiro cifrado. Por segurança, a semente secreta será apagada do navegador. A partir desse momento, o acesso será feito pelo Pubky Ring. Se guardou uma frase ou um ficheiro, importe primeiro essa cópia para o Pubky Ring.",
-    "afterConfirmingYourSeedWillBeDeletedFrom": "Depois de confirmar, a semente secreta será apagada deste navegador.",
-    "backupMethods": "Métodos de cópia de segurança",
-    "confirmDeleteSeed": "Confirmar (eliminar semente)"
   },
   "DialogCropImage": {
     "croppedImage": "Imagem Cortada",
@@ -1991,8 +1909,6 @@
   "SocialMigration": {
     "thisKeyIsLinkedToADifferentHomeserver": "Esta chave está associada a outro homeserver. Utilize uma conta do ambiente de testes neste site.",
     "checkingYourAccount": "A verificar a sua conta.",
-    "backUpYourKeyBeforeContinuing": "Faça uma cópia de segurança da sua chave antes de continuar",
-    "pubkyAppMovedToANewDataFormat": "O Pubky.app passou a utilizar um novo formato de dados. Inicie sessão novamente para conceder as novas permissões. A sua chave de recuperação só está guardada neste navegador. Faça primeiro uma cópia de segurança. Se já tiver uma, selecione «Concluído» para confirmar e terminar sessão.",
     "weCouldnTSignYouOutYet": "Ainda não foi possível terminar a sessão",
     "pleaseTryAgainToFinishSigningOutSecurely": "Volte a tentar para terminar a sessão em segurança.",
     "weCouldnTReachYourHomeserver": "Não foi possível contactar o seu homeserver",

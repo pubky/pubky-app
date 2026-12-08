@@ -80,12 +80,20 @@ describe('HelpContent', () => {
     expect(privacy).toHaveAttribute('data-variant', 'secondary');
   });
 
-  it('points unbacked users to the backup banner and names the browser-key deletion date', () => {
+  it('states that browser keys are no longer stored and directs saved backups to Pubky Ring', () => {
+    render(<HelpContent />);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'I missed downloading the recovery file. Can I back up again?' }),
+    );
+
+    expect(screen.getByText(/Pubky App no longer keeps keys that were created in the browser/)).toBeInTheDocument();
+  });
+
+  it('directs account restoration to Pubky Ring without referencing a browser-key backup banner', () => {
     render(<HelpContent />);
     fireEvent.click(screen.getByRole('button', { name: 'How can I restore my account?' }));
 
-    const answer = screen.getByText(/deletes keys stored in the browser on January 11, 2027/);
-    expect(answer).toHaveTextContent('use Backup in the backup banner');
-    expect(answer.textContent).not.toMatch(/home feed/i);
+    const answer = screen.getByText(/Import that backup into Pubky Ring, then sign in with Pubky Ring\./);
+    expect(answer.textContent).not.toMatch(/backup banner|deletes keys stored in the browser/i);
   });
 });

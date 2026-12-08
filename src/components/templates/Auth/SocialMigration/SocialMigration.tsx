@@ -16,10 +16,8 @@ import { CONTENT_GUTTER_CLASS } from '@/config/layoutClasses';
 import { AuthController } from '@/controllers/auth/auth';
 import { SocialMigrationController } from '@/controllers/social-migration/social-migration';
 import { useBeforeUnloadGuard } from '@/hooks/useBeforeUnloadGuard/useBeforeUnloadGuard';
-import { useHasBackupAccount } from '@/hooks/useHasBackupAccount/useHasBackupAccount';
 import { isAuthFlowCanceledError } from '@/libs/error/auth-flow-canceled';
 import { isWrongEnvironmentHomeserverError } from '@/libs/error/error.utils';
-import { Identity } from '@/libs/identity/identity';
 import { Logger } from '@/libs/logger/logger';
 import { shopSignInReturn } from '@/libs/shop-embed/bridge';
 import {
@@ -33,11 +31,9 @@ import { ButtonsNavigation } from '@/molecules/ButtonsNavigation/ButtonsNavigati
 import { ContentCard } from '@/molecules/Content/Content';
 import { PageTitle } from '@/molecules/Page/Page';
 import { toast } from '@/molecules/Toaster/toast';
-import { AlertBackup } from '@/organisms/AlertBackup/AlertBackup';
 import { SocialMigrationProgress } from '@/organisms/SocialMigrationProgress/SocialMigrationProgress';
 import { hasAccountState } from '@/stores/auth/auth.selectors';
 import { useAuthStore } from '@/stores/auth/auth.store';
-import { useOnboardingStore } from '@/stores/onboarding/onboarding.store';
 import { useSocialMigrationStore } from '@/stores/socialMigration/socialMigration.store';
 import type {
   SocialMigrationReason,
@@ -141,7 +137,7 @@ function Waiting({ title, subtitle }: { title: string; subtitle?: string }) {
 /**
  * The social v1 migration gate (`/migration`, ADR-0026). Reads the gate's store and the auth
  * store, calls the controllers; never runs the engine itself. A grant from before the gate is
- * signed out here (D2), after the backup prompt when the browser key was never backed up.
+ * signed out here (D2).
  */
 export function SocialMigration() {
   const locale = useLocale();
@@ -162,11 +158,7 @@ export function SocialMigration() {
   const hasAccount = useAuthStore(hasAccountState);
   const isLoggingOut = useAuthStore((state) => state.isLoggingOut);
   const restoreStatus = useAuthStore((state) => state.restoreStatus);
-  const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const generation = useAuthStore((state) => state.generation);
-  const onboardingHydrated = useOnboardingStore((state) => state.hasHydrated);
-  const secretKey = useOnboardingStore((state) => state.secretKey);
-  const hasBackupAccount = useHasBackupAccount();
   const [notice, setNotice] = useState<SocialMigrationSignedOutNotice | null>(null);
   // Held here, not read from the gate: logout resets the gate store before it can fail.
   const [logoutFailed, setLogoutFailed] = useState(false);
@@ -175,7 +167,7 @@ export function SocialMigration() {
   // reauthentication is signed out in turn. Retry signs out directly.
   const logoutStartedFor = useRef<string | null>(null);
 
-  const isHydrated = authHydrated && onboardingHydrated;
+  const isHydrated = authHydrated;
   const isReauth = stage === 'reauth-required';
   // A restore that failed outside a gate (a reload after the grant was lost, or with the homeserver unreachable)
   // leaves the gate store idle, so no run advances this screen: it explains and offers the way out itself.
@@ -183,10 +175,6 @@ export function SocialMigration() {
     stage === 'idle' && (restoreStatus === 'reauth-required' || restoreStatus === 'temporary-error');
   // The sign-out screen names the reason; logout resets the gate store, so the notice carries it from then on.
   const signingOutReason = isReauth && isReauthReason(reason) ? reason : (notice?.reason ?? 'pre-migration-grant');
-  // Same rule as /logout: a browser key that may own an account is backed up before the account is signed out.
-  const needsBackup = Boolean(
-    hasBackupAccount && secretKey && currentUserPubky && Identity.tryZ32FromSecret(secretKey) === currentUserPubky,
-  );
   const isRunning = stage === 'running' || stage === 'waiting-for-tab';
   // Until the engine lists something to copy, a first run is only a check: an account migrated elsewhere or an empty
   // tree passes in a moment, so the screen stays neutral; so does a restore the gate has not decided yet. Retries
@@ -213,11 +201,11 @@ export function SocialMigration() {
   };
 
   useEffect(() => {
-    if (!isHydrated || !isReauth || !hasAccount || isLoggingOut || needsBackup) return;
+    if (!isHydrated || !isReauth || !hasAccount || isLoggingOut) return;
     if (logoutStartedFor.current === generation) return;
     logoutStartedFor.current = generation;
     signOutOfGate();
-  }, [isHydrated, isReauth, hasAccount, isLoggingOut, needsBackup, generation]);
+  }, [isHydrated, isReauth, hasAccount, isLoggingOut, generation]);
 
   // The route guard brings a signed-out tab back here while the notice is pending: leaving settles it, as Sign in does.
   // A held account's screen keeps it: the guard sends that tab back here anyway, and its sign-out still owes the reason.
@@ -258,18 +246,6 @@ export function SocialMigration() {
   let content: React.ReactNode;
   if (!isHydrated) {
     content = <Waiting title={productText('yourAccountNeedsAnUpdate')} subtitle={ui('checkingYourAccount')} />;
-  } else if (isReauth && hasAccount && !isLoggingOut && needsBackup) {
-    // No way out but the backup: the account is held, so a Homepage button would bounce back here, and a sign-out
-    // from /logout would only ask for the backup again. Done confirms it and the sign-out follows.
-    content = (
-      <Container className="gap-6">
-        <PageHeader>
-          <PageTitle size="large">{ui('backUpYourKeyBeforeContinuing')}</PageTitle>
-          <PageSubtitle>{ui('pubkyAppMovedToANewDataFormat')}</PageSubtitle>
-        </PageHeader>
-        <AlertBackup />
-      </Container>
-    );
   } else if (hasAccount && logoutFailed && !isLoggingOut && (stage === 'idle' || isReauth)) {
     // The failed logout reset the gate to idle; a run the gate starts after it shows its own screen instead.
     content = (

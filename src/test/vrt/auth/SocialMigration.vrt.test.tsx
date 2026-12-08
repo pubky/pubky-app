@@ -6,7 +6,6 @@ import { matchVrtFrameScreenshot, renderForVRT } from '@/test-utils/vrt';
 import { VRT_VIEWPORT_DESKTOP, VRT_VIEWPORT_MOBILE } from '@/test-utils/vrt.viewports';
 import { createZustandLikeHook } from '@/test-utils/stores';
 import { useAuthStore } from '@/stores/auth/auth.store';
-import { useOnboardingStore } from '@/stores/onboarding/onboarding.store';
 import { useSocialMigrationStore } from '@/stores/socialMigration/socialMigration.store';
 import { Header } from '@/organisms/Header/Header';
 import { SocialMigration } from '@/templates/Auth/SocialMigration/SocialMigration';
@@ -31,14 +30,6 @@ vi.mock('@/stores/auth/auth.store', () => ({
     generation: 'vrt',
   }),
 }));
-vi.mock('@/stores/onboarding/onboarding.store', () => ({
-  useOnboardingStore: createZustandLikeHook({
-    secretKey: '',
-    signupAttempt: null,
-    hasHydrated: true,
-    clearSecrets: vi.fn(),
-  }),
-}));
 vi.mock('@/stores/socialMigration/socialMigration.store', () => ({
   useSocialMigrationStore: createZustandLikeHook({
     stage: 'running',
@@ -55,7 +46,6 @@ vi.mock('@/stores/socialMigration/socialMigration.store', () => ({
     summary: undefined,
   }),
 }));
-vi.mock('@/libs/identity/identity', () => ({ Identity: { tryZ32FromSecret: () => 'vrt-account' } }));
 vi.mock('@/controllers/auth/auth', () => ({
   AuthController: {
     logout: () => {
@@ -78,7 +68,7 @@ type Scenario = {
   stage: string;
   reason?: string;
   heading: string;
-  account?: 'held' | 'signed-out' | 'backup';
+  account?: 'held' | 'signed-out';
   /** A restore that failed outside a gate; the gate store stays idle (SF-2). */
   restoreStatus?: 'reauth-required' | 'temporary-error';
   /** The forced logout rejects (it never settles otherwise). */
@@ -100,12 +90,6 @@ const SCENARIOS: Record<string, Scenario> = {
     reason: 'pre-migration-grant',
     logoutFails: true,
     heading: "We couldn't sign you out yet",
-  },
-  'reauth-backup': {
-    stage: 'reauth-required',
-    reason: 'pre-migration-grant',
-    account: 'backup',
-    heading: 'Back up your key before continuing',
   },
   'reauth-signed-out': { stage: 'idle', account: 'signed-out', heading: 'Update your account.' },
   'restore-reauth-required': {
@@ -160,7 +144,6 @@ for (const [name, viewport] of [
         sessionReference: signedOut ? null : { kind: 'grant', sessionStoreId: 'vrt', clientId: 'vrt', grantId: 'vrt' },
         restoreStatus: scenario.restoreStatus ?? (signedOut ? 'idle' : 'social-migration'),
       });
-      Object.assign(useOnboardingStore.getState(), { secretKey: scenario.account === 'backup' ? 'fixture-key' : '' });
       Object.assign(useSocialMigrationStore.getState(), {
         ...(scenario.progress ?? { phase: 'migrating', done: 42, total: 120 }),
         stage: scenario.stage,

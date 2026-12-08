@@ -23,10 +23,8 @@ const mocks = vi.hoisted(() => {
     sessionReference: null as SessionReference | null,
     isLoggingOut: false,
   };
-  const onboardingState = { secretKey: '', signupAttempt: null, hasHydrated: true };
   return {
     authState,
-    onboardingState,
     push: vi.fn(),
     logout: vi.fn(),
     restore: vi.fn(),
@@ -40,13 +38,6 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock('@/stores/auth/auth.store', () => ({
   useAuthStore: (selector: (state: typeof mocks.authState) => unknown) => selector(mocks.authState),
 }));
-vi.mock('@/stores/onboarding/onboarding.store', () => ({
-  useOnboardingStore: (selector: (state: typeof mocks.onboardingState) => unknown) => selector(mocks.onboardingState),
-}));
-vi.mock('@/hooks/useHasBackupAccount/useHasBackupAccount', () => ({
-  useHasBackupAccount: () => mocks.authState.sessionReference !== null || mocks.authState.session !== null,
-}));
-vi.mock('@/libs/identity/identity', () => ({ Identity: { tryZ32FromSecret: () => 'account' } }));
 vi.mock('@/controllers/auth/auth', () => ({
   AuthController: { logout: () => mocks.logout(), restorePersistedSession: () => mocks.restore() },
 }));
@@ -58,7 +49,6 @@ vi.mock('@/controllers/social-migration/social-migration', () => ({
   },
 }));
 vi.mock('@/molecules/Toaster/toast');
-vi.mock('@/organisms/AlertBackup/AlertBackup', () => ({ AlertBackup: () => <div>Backup controls</div> }));
 vi.mock('@/organisms/SocialMigrationProgress/SocialMigrationProgress', () => ({
   SocialMigrationProgress: (props: Record<string, unknown>) => (
     <div data-testid="progress" data-phase={String(props.phase)} data-done={String(props.done)} />
@@ -92,7 +82,6 @@ describe('SocialMigration', () => {
     // A test that fails before its queued `*Once` logouts run would hand them to the next test
     mocks.logout.mockReset().mockResolvedValue(undefined);
     mocks.restore.mockResolvedValue(false);
-    mocks.onboardingState.secretKey = '';
     mocks.authState.generation = 'gate';
     heldAccount();
     setStore({});
@@ -430,28 +419,6 @@ describe('SocialMigration', () => {
       ).toBeInTheDocument();
     },
   );
-
-  it('asks for a backup before signing out a browser key that was never backed up', () => {
-    setStore({ stage: 'reauth-required', reason: 'pre-migration-grant' });
-    mocks.onboardingState.secretKey = 'browser-key';
-    render(<SocialMigration />);
-    expect(screen.getByRole('heading', { name: 'Back up your key before continuing' })).toBeInTheDocument();
-    expect(screen.getByText('Backup controls')).toBeInTheDocument();
-    expect(mocks.logout).not.toHaveBeenCalled();
-    // The held account can reach nothing but this page: a sign-out from /logout would prompt for the backup again,
-    // and the route guard sends Homepage straight back here
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-  });
-
-  it('signs out as soon as the backup is confirmed', async () => {
-    setStore({ stage: 'reauth-required', reason: 'pre-migration-grant' });
-    mocks.onboardingState.secretKey = 'browser-key';
-    const { rerender } = render(<SocialMigration />);
-    expect(mocks.logout).not.toHaveBeenCalled();
-    mocks.onboardingState.secretKey = '';
-    rerender(<SocialMigration />);
-    await waitFor(() => expect(mocks.logout).toHaveBeenCalledOnce());
-  });
 
   it('offers a retry when the sign-out fails, and stays quiet when a newer flow canceled it', async () => {
     setStore({ stage: 'reauth-required', reason: 'pre-migration-grant' });

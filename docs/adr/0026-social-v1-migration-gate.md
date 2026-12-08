@@ -10,7 +10,8 @@ Updated — 2026-11-13 (the worker no longer reloads the new build's own pages, 
 Updated — 2026-11-17 (every adopted grant is admitted before its session reference is published; the gate's automatic sign-out runs once per auth generation; third human review)  
 Updated — 2026-11-17 (the gate asks before the first run: the `confirm` stage, and the flag read on sign-in, see _Amendment — the gate asks before the first run_)
 
-Updated — 2026-11-25 (accounts with no 0.x data under `/pub/pubky.app/` and no current flag are marked inline with no screen, including newly created Pubky Passport accounts; see _Amendment — empty accounts are marked silently_)
+Updated — 2026-11-25 (accounts with no 0.x data under `/pub/pubky.app/` and no current flag are marked inline with no screen, including newly created Pubky Passport accounts; see _Amendment — empty accounts are marked silently_)  
+Updated — 2026-12-02 (after the browser-key deletion deadline announced in #3236, browser-held keys are deleted and the forced sign-out has no backup step; see _Amendment — no backup step after the browser-key purge_)
 
 ## Context
 
@@ -111,9 +112,8 @@ is owed on every route (see _Amendment — the explanation is route-independent_
 **Screen.** `/migration` → `templates/Auth/SocialMigration` → `organisms/SocialMigrationProgress` over the ephemeral
 `useSocialMigrationStore` (written by `SocialMigrationController` only, progress coalesced to phase changes plus one
 write per `SOCIAL_MIGRATION_PROGRESS_THROTTLE_MS`; a run's terminal `incomplete`/`paused`/`aborted` event is not
-written, so the screen keeps the step that stopped while the gate waits to retry). The reauth state reuses the `/logout`
-backup rule (`useHasBackupAccount`, `AlertBackup`) and then calls `AuthController.logout()` once per auth generation
-(Strict Mode included), so a session another tab signed in and this mounted screen restored is signed out in turn when
+written, so the screen keeps the step that stopped while the gate waits to retry). The reauth state calls `AuthController.logout()` once per auth generation
+(Strict Mode included; before the browser-key deletion deadline it reused the `/logout` backup rule, see _Amendment — no backup step after the browser-key purge_), so a session another tab signed in and this mounted screen restored is signed out in turn when
 it needs reauthentication; after the logout it offers Sign in. `useBeforeUnloadGuard` holds the tab while a run is in flight.
 
 **Telemetry.** One capture per (account, code) per page, operation `socialMigration`
@@ -130,6 +130,15 @@ for the GET, which the SDK cannot cancel, then rejects with `Err.timeout(REQUEST
 (`/migration` shows Retry; the focus and network-return retries apply); the same bounded read on a sign-in asks
 instead of failing (see the amendment below), its capture unchanged; the engine run, its Web Lock wait and the flag
 write are not bounded.
+
+## Amendment — no backup step after the browser-key purge (2026-12-02)
+
+After the migration deadline announced in #3236, Pubky App deletes any remaining browser-held root keys on load
+(`onboarding-storage` version 1) and removes `AlertBackup`, `useHasBackupAccount`, and the backup gate on `/logout`
+(ADR-0024).
+
+**Decision.** D2's forced sign-out no longer holds the account for a backup prompt. `SocialMigration` signs out a
+`reauth-required` account directly once auth has hydrated, and its `reauth-backup` VRT scene and baselines are removed.
 
 ## Amendment — empty accounts are marked silently (2026-11-25)
 
@@ -265,8 +274,8 @@ explanation), is not done.
 
 ### Negative ❌
 
-- Every existing user is signed out once and signs in again; a never-backed-up browser key goes through the backup
-  prompt first.
+- Every existing user is signed out once and signs in again (before the browser-key deletion deadline, a never-backed-up
+  browser key went through the backup prompt first; after the purge, the forced sign-out runs directly).
 - The sign-in paths place the session later than before: a bootstrap failure before the gate places it leaves no
   retained handle, so the retry runs the SDK exchange again (the gate runs before account preparation on sign-in so
   that a failed cleanup still retains the admitted session).

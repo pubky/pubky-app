@@ -31,7 +31,8 @@ ones listed under _Reductions_. No new 1.x features ship in this round.
 - **Forced migration (D2, D11):** an un-migrated user is signed out (grant retired, Dexie cleared), told why, signs
   in again with the new scopes and migrates in a blocking `/migration` screen. The session enters the auth store
   only after the gate passes; a grant minted by the new build resumes an interrupted run instead of being logged out
-  again. Browser-key accounts that never backed up get the existing backup prompt first.
+  again. (Before the browser-key deletion deadline announced in #3236, never-backed-up browser keys saw the backup
+  prompt first; after the purge, the forced sign-out has no backup step — see ADR-0026 amendment.)
 - **Scope (D3, D4, D10):** no new features (drafts, slugs, alt text UI, item notes UI, published feeds, 1.1 kinds);
   the app never ships before Nexus is complete, with a retest list run in a final full-stack pass.
 - **Media (D6):** no app-side media fallback; CDN rendering stays with the v1 hash as the file id.
@@ -175,7 +176,7 @@ Behavior. Every restore and every sign-in passes `SocialMigrationController.ensu
 the auth store (`restoreStatus` `social-migration`, session `null`, committed identity visible meanwhile). A session
 without `MIGRATION_CAPS`, or a saved grant from before the gate whose flag is absent in a browser whose record never saw
 the flag, is signed out on `/migration`
-(backup prompt first for a never-backed-up browser key), told why, and offered Sign in; the new grant is admitted, its
+(directly after the browser-key purge; previously after a backup prompt for a never-backed-up browser key), told why, and offered Sign in; the new grant is admitted, its
 sign-in reads the flag (a current one passes with no screen), asks before anything is copied (Continue or Sign out;
 a failed flag read asks too), runs `pubky-social-migrator` on the blocking screen after Continue (steps,
 "{done} of {total}", "Do not close this tab"), and bootstraps as usual once it passes. A reload or a closed tab mid-run
@@ -195,22 +196,21 @@ contract-tested against the engine's `transformRev`; a higher build revision wal
 Paths. Ring QR/deep link, Bitkit and Passport adopt then gate (Passport stops its timers before adoption, so a run that
 takes minutes does not time the attempt out); recovery phrase and encrypted file sign-in left `/sign-in` with #3147
 (dev): a phrase or file backup is imported into Ring, which then adopts and gates like any Ring sign-in; Ring signup
-runs inline (#3142 removed browser signup; a browser key created before it
-still gets the backup prompt at the forced sign-out); a capability upgrade (Locks, Shop) consults the local
+runs inline (#3142 removed browser signup, and the post-deadline purge deleted browser-held keys and the backup prompt
+at forced sign-out); a capability upgrade (Locks, Shop) consults the local
 record and keeps its context when it passes, and is gated like a sign-in otherwise. Shop learns the account as
 `restoring` while gated.
 
 Verification matrix (QA-1, local stack, see _QA matrix_): seed user X with 0.x data on the current build, deploy the branch, restore → sign-out
 explanation → Sign in → `/migration` asks, Continue runs → `/home`; reload mid-run resumes ("Continuing from an earlier run"); second
-tab waits; sign in from a second browser after the first finished passes on the flag read; a never-backed-up browser key
-sees the backup prompt first; a pre-port Ring grant sees `missing-scopes`; signup lands on onboarding with no gate screen;
+tab waits; sign in from a second browser after the first finished passes on the flag read; a pre-port Ring grant sees
+`missing-scopes`; signup lands on onboarding with no gate screen;
 QUOTA, offline (auto-retry then Retry), summary with a dropped profile image; `/post/*`, `/profile/<pk>`, `/shop` redirect
-to `/migration` while gated; logout from `/migration` works with the backup prompt.
+to `/migration` while gated; logout from `/migration` signs out directly.
 
-Telemetry: operation `socialMigration`, counts only (`docs/sentry.md`). VRT: new suite `auth/SocialMigration` (fifteen
-states × desktop/mobile, dark only: `/migration` is a signed-out route, forced dark since #3081; #3121 added
-`restore-reauth-required` and `restore-temporary-error` and changed the `reauth-backup` capture, whose Sign out button
-is gone (captured in `41c0d42f9`), and the Continue screen added `confirm` (captured in `324e10350`)), the D17 note in
+Telemetry: operation `socialMigration`, counts only (`docs/sentry.md`). VRT: suite `auth/SocialMigration` (fourteen
+states × desktop/mobile after the post-deadline removal of `reauth-backup`, dark only: `/migration` is a signed-out route, forced dark since #3081; #3121 added
+`restore-reauth-required` and `restore-temporary-error`, and the Continue screen added `confirm` (captured in `324e10350`)), the D17 note in
 `settings/Settings` and the D8 conflict copy in `misc/DatabaseErrorScreen` (desktop/mobile × dark/light), CI-owned
 baselines. Cypress: a seeded 0.x account is asked on sign-in and shows the progress screen after Continue; a freshly
 signed-up one never reaches `/migration`, and an empty or v1-only one without the flag is asked, then only passes

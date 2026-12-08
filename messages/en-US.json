@@ -361,8 +361,6 @@
     "weReEndingYourSessionSecurely": "We're ending your session securely.",
     "weCouldnTSignYouOutYet": "We couldn't sign you out yet",
     "pleaseTryAgainToFinishSigningOutSecurely": "Please try again to finish signing out securely.",
-    "backUpYourKeyBeforeSigningOut": "Back up your key before signing out",
-    "yourRecoveryKeyIsOnlySavedInThis": "Your recovery key is only saved in this browser, and Pubky App signs in with Pubky Ring. Export it to Pubky Ring before you sign out. If you already have a backup, choose Done to confirm and sign out.",
     "yourAccountChanged": "Your account changed",
     "signOutWasCanceledBecauseAnotherTabUpdated": "Sign-out was canceled because another tab updated your session.",
     "title": "See you <accent>soon!</accent>"
@@ -570,7 +568,7 @@
     "firstCreateYourKeypairInThePubkyRing": "First, create your keypair in the Pubky Ring app. Then visit the Pubky web app and log in using the same keypair. The apps are connected through your cryptographic identity.",
     "whyDoesLoginSometimesFailWhenUsingThe": "Why does login sometimes fail when using the PWA on Android?",
     "howCanIRestoreMyAccount": "How can I restore my account?",
-    "ifYouSignedUpWithPubkyRingSign": "If you signed up with Pubky Ring, sign in with Pubky Ring to restore your account.\n\nIf your keys were created in the browser with an earlier version of Pubky App, you were prompted to back them up using one of the following:\n\n- Recovery file (.pkarr)\n- Recovery phrase (mnemonic)\n- QR code\n\nImport that backup into Pubky Ring, then sign in with Pubky Ring. If you have not backed up yet, use Backup in the backup banner to export your key to Pubky Ring or save a recovery phrase or encrypted file: Pubky App deletes keys stored in the browser on {date, date, long}.",
+    "ifYouSignedUpWithPubkyRingSign": "If you signed up with Pubky Ring, sign in with Pubky Ring to restore your account.\n\nIf your keys were created in the browser with an earlier version of Pubky App, you were prompted to back them up using one of the following:\n\n- Recovery file (.pkarr)\n- Recovery phrase (mnemonic)\n- QR code\n\nImport that backup into Pubky Ring, then sign in with Pubky Ring.",
     "canIRestoreMyPubkyAccountOnAnother": "Can I restore my Pubky account on another device?",
     "yesSignInWithPubkyRingOnThe": "Yes. Sign in with Pubky Ring on the new device. If you only have a .pkarr file or recovery phrase, import it into Pubky Ring first.",
     "canIConvertASeedPhraseIntoA": "Can I convert a seed phrase into a .pkarr file later?",
@@ -580,7 +578,7 @@
     "iDownloadedATxtFileInsteadOfA": "I downloaded a .txt file instead of a .pkarr backup. What do I do?",
     "thisHappensIfYouChoseTheMnemonicSeed": "This happens if you chose the mnemonic (seed phrase) backup option. Import that recovery phrase into Pubky Ring, then sign in with Pubky Ring.",
     "iMissedDownloadingTheRecoveryFileCanI": "I missed downloading the recovery file. Can I back up again?",
-    "currentlyBackupsCanOnlyBeCreatedOnceVia": "Currently, backups can only be created once via the web app. This may change in future updates.",
+    "currentlyBackupsCanOnlyBeCreatedOnceVia": "No. Pubky App no longer keeps keys that were created in the browser, so it cannot make another backup. If you still have the recovery phrase or a .pkarr file, import it into Pubky Ring.",
     "howCanIUpdateMyProfileInformation": "How can I update my profile information?",
     "clickYourAvatarTopRightCornerThenClick": "Click your avatar (top-right corner), then click \"Edit\" to update your profile info.",
     "howCanIDeleteMyPost": "How can I delete my post?",
@@ -701,19 +699,9 @@
     "whoTaggedExpandedList": "Who tagged expanded list",
     "retryLoadingTaggers": "Retry loading taggers"
   },
-  "WordSlot": {
-    "word": "word",
-    "clickToRemoveThisWord": "Click to remove this word"
-  },
   "ActiveUsers": {
     "activeUsers": "Active users",
     "noUsersToShow": "No users to show"
-  },
-  "AlertBackup": {
-    "backUpNow": "Back up now",
-    "backUpYourKeyToPubkyRing": "Back up your key to Pubky Ring!",
-    "exportYourKeyToPubkyRingUsingBackup": "Export your key to Pubky Ring using Backup, then sign in with Pubky Ring to access your account again. If you already saved a recovery phrase or encrypted file, import it into Pubky Ring instead.",
-    "browserKeyDeletionWarning": "On {date, date, long}, Pubky App deletes the key stored in this browser. Export it to Pubky Ring before then, or save a recovery phrase or encrypted file to import later. Without a backup, you will not be able to recover any account that depends on this key."
   },
   "AlertInstall": {
     "installPubky": "Install Pubky",
@@ -958,68 +946,6 @@
     "ageMinimum18": "Age minimum: 18",
     "youCanOnlyUsePubkyIfYouAre": "You can only use Pubky if you are over 18 years old."
   },
-  "DialogBackup": {
-    "backup": "Backup",
-    "backUpYourPubky": "Back up your pubky",
-    "pubkyAppNowSignsInWithPubkyRing": "Pubky App now signs in with Pubky Ring, and deletes the secret seed stored in this browser on {date, date, long}. Export it to Pubky Ring to keep your account, or save a recovery phrase or encrypted file you can import into Pubky Ring later. You can choose more than one.",
-    "recoveryPhrase": "Recovery phrase",
-    "downloadEncryptedFile": "Download encrypted file",
-    "exportToPubkyRing": "Export to Pubky Ring",
-    "note": "Note",
-    "folder": "Folder",
-    "keys": "Keys"
-  },
-  "DialogBackupEncrypted": {
-    "backupAsEncryptedFile": "Backup as encrypted file",
-    "encryptYourRecoveryFileBelowWithASecure": "Encrypt your recovery file below with a secure password, download it, and save it to your computer or cloud provider.",
-    "neverShareThisFileWithAnyone": "Never share this file with anyone.",
-    "neverShareThisFileAndPasswordWithAnyone": "Never share this file and password with anyone.",
-    "password": "PASSWORD",
-    "enterAStrongPassword": "Enter a strong password",
-    "repeatPassword": "REPEAT PASSWORD",
-    "repeatYourPassword": "Repeat your password",
-    "passwordsDoNotMatch": "Passwords do not match",
-    "downloadFile": "Download file",
-    "cancel": "Cancel",
-    "backupComplete": "Backup complete",
-    "importYourEncryptedFileIntoPubkyRingTo": "Import your encrypted file into Pubky Ring to sign in to your account later.",
-    "backupComplete2": "Backup Complete",
-    "finish": "Finish",
-    "continue": "Continue",
-    "passphraseAdvice": "We recommend using a long <guide>passphrase</guide> <length>over 16 characters</length> for better security.",
-    "veryWeak": "Very weak",
-    "weak": "Weak",
-    "moderate": "Moderate",
-    "strong": "Strong",
-    "veryStrong": "Very strong"
-  },
-  "DialogBackupExport": {
-    "continue": "Continue",
-    "appPreview": "App preview",
-    "pubkyRing": "Pubky Ring",
-    "appStore": "App Store",
-    "googlePlay": "Google Play",
-    "importToPubkyRing": "Import to Pubky Ring",
-    "importRecoveryPhrase": "Import recovery phrase",
-    "pubkyRingExport": "Pubky Ring export"
-  },
-  "DialogBackupPhrase": {
-    "continue": "Continue",
-    "backupRecoveryPhrase": "Backup recovery phrase",
-    "useTheRecoveryPhraseBelowToRecoverYour": "Use the recovery phrase below to recover your account at a later date. Write down these 12 words in the correct order and store them in a safe place.",
-    "writeDownThese12WordsInTheCorrect": "Write down these 12 words in the correct order and store them in a safe place.",
-    "neverShareThisRecoveryPhraseWithAnyone": "Never share this recovery phrase with anyone.",
-    "cancel": "Cancel",
-    "revealRecoveryPhrase": "Reveal recovery phrase",
-    "confirmRecoveryPhrase": "Confirm recovery phrase",
-    "hideRecoveryPhrase": "Hide recovery phrase",
-    "clickOrTapThe12WordsInThe": "Click or tap the 12 words in the correct order or enter the words manually.",
-    "back": "Back",
-    "validate": "Validate",
-    "backupComplete": "Backup complete",
-    "importYourRecoveryPhraseIntoPubkyRingTo": "Import your recovery phrase into Pubky Ring to sign in to your account later.",
-    "finish": "Finish"
-  },
   "DialogCheckLink": {
     "doubleCheckThisLink": "Double-check this link",
     "theLinkIsTakingYouToAnotherSite": "The link is taking you to another site:",
@@ -1027,14 +953,6 @@
     "donTShowThisAgain": "Don't show this again",
     "cancel": "Cancel",
     "continue": "Continue"
-  },
-  "DialogConfirmBackup": {
-    "done": "Done",
-    "allBackedUp": "All backed up?",
-    "pleaseConfirmThatYouHaveExportedYourKey": "Please confirm that you have exported your key to Pubky Ring, or saved a recovery phrase or encrypted file. For your security, the secret seed will be deleted from your browser. From then on you sign in with Pubky Ring; a saved phrase or file has to be imported into Pubky Ring first.",
-    "afterConfirmingYourSeedWillBeDeletedFrom": "After confirming, your seed will be deleted from the browser (!)",
-    "backupMethods": "Backup methods",
-    "confirmDeleteSeed": "Confirm (delete seed)"
   },
   "DialogCropImage": {
     "croppedImage": "Cropped Image",
@@ -1991,8 +1909,6 @@
   "SocialMigration": {
     "thisKeyIsLinkedToADifferentHomeserver": "This key is linked to a different homeserver. Use a staging account on this site.",
     "checkingYourAccount": "Checking your account.",
-    "backUpYourKeyBeforeContinuing": "Back up your key before continuing",
-    "pubkyAppMovedToANewDataFormat": "Pubky.app moved to a new data format, so you have to sign in again with the new permissions. Your recovery key is still saved only in this browser: back it up first. If you already have a backup, choose Done to confirm and sign out.",
     "weCouldnTSignYouOutYet": "We couldn't sign you out yet",
     "pleaseTryAgainToFinishSigningOutSecurely": "Please try again to finish signing out securely.",
     "weCouldnTReachYourHomeserver": "We couldn't reach your homeserver",
