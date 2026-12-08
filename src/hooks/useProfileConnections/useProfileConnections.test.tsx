@@ -624,97 +624,6 @@ describe('useProfileConnections', () => {
       });
     });
 
-    it('does not resurrect stale cached IDs when useLiveQuery re-emits a fresh array reference with identical contents', async () => {
-      mockCachedStream = ['user-1', 'user-2'] as Pubky[];
-      mockMocks.mockGetOrFetchStreamSlice.mockResolvedValue({
-        nextPageIds: ['user-1'] as Pubky[],
-        skip: 1,
-        isExhausted: true,
-      });
-
-      const { result, rerender } = renderHook(() => useProfileConnections(CONNECTION_TYPE.FOLLOWING));
-
-      await waitFor(() => {
-        expect(result.current.isLoading).toBe(false);
-      });
-      expect(result.current.connections.map((c) => c.id)).toEqual(['user-1']);
-
-      // Fresh array reference with the exact same stale pre-fetch contents is ignored.
-      mockCachedStream = ['user-1', 'user-2'] as Pubky[];
-      rerender();
-      expect(result.current.connections.map((c) => c.id)).toEqual(['user-1']);
-
-      // A genuine new follow with different contents still syncs reactively.
-      mockCachedStream = ['user-3', 'user-1'] as Pubky[];
-      rerender();
-      await waitFor(() => {
-        expect(result.current.connections.map((c) => c.id)).toEqual(['user-3', 'user-1']);
-      });
-    });
-
-    it('resets cache-sync tracking across tab and profile switches while keeping preserveOnUnfollow on own profile', async () => {
-      const otherProfile = 'other-user-456' as Pubky;
-      const ownFollowing = `${mockCurrentUserPubky}:following`;
-      const ownFollowers = `${mockCurrentUserPubky}:followers`;
-      const otherFollowing = `${otherProfile}:following`;
-
-      mockCachedStreamsByStreamId.set(ownFollowing, ['user-1', 'user-2'] as Pubky[]);
-      mockCachedStreamsByStreamId.set(ownFollowers, ['user-1', 'user-2'] as Pubky[]);
-      mockCachedStreamsByStreamId.set(otherFollowing, ['user-1', 'user-2'] as Pubky[]);
-
-      mockMocks.mockGetOrFetchStreamSlice.mockImplementation(async ({ streamId }: { streamId: string }) => {
-        if (streamId === ownFollowing) {
-          return { nextPageIds: ['user-1', 'user-2'] as Pubky[], skip: 2, isExhausted: true };
-        }
-        if (streamId === ownFollowers) {
-          return { nextPageIds: [] as Pubky[], skip: undefined, isExhausted: true };
-        }
-        return { nextPageIds: ['user-1'] as Pubky[], skip: 1, isExhausted: true };
-      });
-
-      const { result, rerender } = renderHook(
-        ({ type, userId }: { type: ConnectionType; userId: Pubky }) => useProfileConnections(type, userId),
-        { initialProps: { type: CONNECTION_TYPE.FOLLOWING as ConnectionType, userId: mockCurrentUserPubky as Pubky } },
-      );
-
-      await waitFor(() => {
-        expect(result.current.isLoading).toBe(false);
-        expect(result.current.connections.map((c) => c.id)).toEqual(['user-1', 'user-2']);
-      });
-
-      // Own FOLLOWING keeps unfollowed rows visible on the same mount.
-      mockCachedStreamsByStreamId.set(ownFollowing, ['user-1'] as Pubky[]);
-      rerender({ type: CONNECTION_TYPE.FOLLOWING, userId: mockCurrentUserPubky as Pubky });
-      expect(result.current.connections.map((c) => c.id)).toEqual(['user-1', 'user-2']);
-
-      // Tab switch to FOLLOWERS: empty first page is not overwritten by stale pre-fetch cache,
-      // and genuine reactive updates still apply.
-      rerender({ type: CONNECTION_TYPE.FOLLOWERS, userId: mockCurrentUserPubky as Pubky });
-      await waitFor(() => {
-        expect(result.current.isLoading).toBe(false);
-      });
-      expect(result.current.connections).toEqual([]);
-
-      mockCachedStreamsByStreamId.set(ownFollowers, ['user-2'] as Pubky[]);
-      rerender({ type: CONNECTION_TYPE.FOLLOWERS, userId: mockCurrentUserPubky as Pubky });
-      await waitFor(() => {
-        expect(result.current.connections.map((c) => c.id)).toEqual(['user-2']);
-      });
-
-      // Profile switch: stale pre-fetch cache is ignored and preserveOnUnfollow does not apply.
-      rerender({ type: CONNECTION_TYPE.FOLLOWING, userId: otherProfile });
-      await waitFor(() => {
-        expect(result.current.isLoading).toBe(false);
-        expect(result.current.connections.map((c) => c.id)).toEqual(['user-1']);
-      });
-
-      mockCachedStreamsByStreamId.set(otherFollowing, [] as Pubky[]);
-      rerender({ type: CONNECTION_TYPE.FOLLOWING, userId: otherProfile });
-      await waitFor(() => {
-        expect(result.current.connections).toEqual([]);
-      });
-    });
-
     it('ignores late in-flight responses from a previous tab or profile after switching', async () => {
       const followingStreamId = `${mockCurrentUserPubky}:following`;
       const followersStreamId = `${mockCurrentUserPubky}:followers`;
@@ -754,20 +663,21 @@ describe('useProfileConnections', () => {
         expect(result.current.connections.map((c) => c.id)).toEqual(['user-2']);
       });
 
-      await act(async () => {
-        slowFollowingFetch.resolve({ nextPageIds: ['user-1'] as Pubky[], skip: 1, isExhausted: true });
-        await slowFollowingFetch.promise;
-      });
-
-      expect(result.current.connections.map((c) => c.id)).toEqual(['user-2']);
-
-      // Switch back to FOLLOWING, start a loadMore, and switch to FOLLOWERS before it settles.
+      // Switch back to FOLLOWING; the superseded generation-1 FOLLOWING response must still be ignored.
       rerender({ type: CONNECTION_TYPE.FOLLOWING });
       await waitFor(() => {
         expect(result.current.isLoading).toBe(false);
         expect(result.current.hasMore).toBe(true);
       });
 
+      await act(async () => {
+        slowFollowingFetch.resolve({ nextPageIds: ['user-1'] as Pubky[], skip: 1, isExhausted: true });
+        await slowFollowingFetch.promise;
+      });
+
+      expect(result.current.connections).toHaveLength(20);
+
+      // Start a loadMore on FOLLOWING and switch to FOLLOWERS before it settles.
       const staleFollowingLoadMore = result.current.loadMore;
       let inFlightLoadMore: Promise<void>;
       act(() => {

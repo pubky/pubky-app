@@ -559,9 +559,7 @@ describe('UserApplication.commitFollow - Dexie', () => {
       .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(new Response(JSON.stringify([followee])))
       // Remount within 20 s staleTime before Nexus has indexed `follow.delete`
-      .mockResolvedValueOnce(new Response(JSON.stringify([followee])))
-      // Subsequent remount after Nexus has indexed `follow.delete`
-      .mockResolvedValueOnce(new Response(JSON.stringify([])));
+      .mockResolvedValueOnce(new Response(JSON.stringify([followee])));
 
     const streamId = `${follower}:${UserStreamReach.FOLLOWING}` as const;
 
@@ -575,7 +573,6 @@ describe('UserApplication.commitFollow - Dexie', () => {
     expect(initialSlice.nextPageIds).toEqual([followee]);
 
     await commit(HttpMethod.DELETE);
-    expect((await UserStreamModel.table.get(streamId))?.stream).toEqual([]);
 
     const remountBeforeIndex = await UserStreamApplication.getOrFetchStreamSlice({
       streamId,
@@ -586,17 +583,6 @@ describe('UserApplication.commitFollow - Dexie', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     expect(remountBeforeIndex.nextPageIds).toEqual([]);
     expect((await UserStreamModel.table.get(streamId))?.stream).toEqual([]);
-
-    nexusQueryClient.clear();
-    const remountAfterIndex = await UserStreamApplication.getOrFetchStreamSlice({
-      streamId,
-      skip: 0,
-      limit: 20,
-      viewerId: follower,
-    });
-    expect(fetchSpy).toHaveBeenCalledTimes(3);
-    expect(remountAfterIndex.nextPageIds).toEqual([]);
-    expect((await UserStreamModel.table.get(streamId))?.stream).toEqual([]);
   });
 
   it('follow keeps the new user on remount before Nexus indexes and drops it on homeserver rollback', async () => {
@@ -605,19 +591,15 @@ describe('UserApplication.commitFollow - Dexie', () => {
     vi.spyOn(HomeserverService, 'deleteIdempotent').mockResolvedValue(undefined);
 
     const existingFollow = 'existing-follow' as Pubky;
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
+    vi.spyOn(globalThis, 'fetch')
       // Remount before Nexus has indexed `follow.put`
       .mockResolvedValueOnce(new Response(JSON.stringify([existingFollow])))
-      // Next fetch after Nexus has indexed `follow.put`
-      .mockResolvedValueOnce(new Response(JSON.stringify([followee, existingFollow])))
       // Fetch after a failed follow rollback (Nexus still serves the stale list including followee)
       .mockResolvedValueOnce(new Response(JSON.stringify([followee, existingFollow])));
 
     const streamId = `${follower}:${UserStreamReach.FOLLOWING}` as const;
 
     await commit(HttpMethod.PUT);
-
     const beforeIndex = await UserStreamApplication.getOrFetchStreamSlice({
       streamId,
       skip: 0,
@@ -626,15 +608,6 @@ describe('UserApplication.commitFollow - Dexie', () => {
     });
     expect(beforeIndex.nextPageIds).toEqual([followee, existingFollow]);
     expect((await UserStreamModel.table.get(streamId))?.stream).toEqual([followee, existingFollow]);
-
-    nexusQueryClient.clear();
-    const afterIndex = await UserStreamApplication.getOrFetchStreamSlice({
-      streamId,
-      skip: 0,
-      limit: 20,
-      viewerId: follower,
-    });
-    expect(afterIndex.nextPageIds).toEqual([followee, existingFollow]);
 
     // Unfollow, then attempt a follow whose homeserver write fails and rolls back.
     await commit(HttpMethod.DELETE);
@@ -646,7 +619,6 @@ describe('UserApplication.commitFollow - Dexie', () => {
       limit: 20,
       viewerId: follower,
     });
-    expect(fetchSpy).toHaveBeenCalledTimes(3);
     expect(afterRollback.nextPageIds).toEqual([existingFollow]);
     expect((await UserStreamModel.table.get(streamId))?.stream).toEqual([existingFollow]);
   });

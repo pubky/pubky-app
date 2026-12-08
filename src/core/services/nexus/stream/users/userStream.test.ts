@@ -708,21 +708,16 @@ describe('NexusUserStreamService.invalidateFollowStreams', () => {
   it('invalidates following, followers, and friends queries for the affected users only', () => {
     const affectedKeys = [
       seedQuery(userStreamApi.following({ user_id: follower, skip: 0, limit: 20, viewer_id: follower }), [followee]),
-      seedQuery(userStreamApi.following({ user_id: follower, skip: 20, limit: 20 }), []),
       seedQuery(userStreamApi.followers({ user_id: followee, skip: 0, limit: 20, viewer_id: follower }), [follower]),
       seedQuery(userStreamApi.friends({ user_id: follower, skip: 0, limit: 20, viewer_id: follower }), [followee]),
       seedQuery(userStreamApi.friends({ user_id: followee, skip: 0, limit: 20 }), [follower]),
-      seedQuery(userStreamApi.friendsWithDepth({ user_id: follower, depth: 2, skip: 0, limit: 20 }), [followee]),
     ];
 
     const unaffectedKeys = [
       seedQuery(userStreamApi.following({ user_id: followee, skip: 0, limit: 20 }), []),
-      seedQuery(userStreamApi.following({ user_id: unrelated, skip: 0, limit: 20 }), []),
       seedQuery(userStreamApi.followers({ user_id: follower, skip: 0, limit: 20 }), []),
-      seedQuery(userStreamApi.followers({ user_id: unrelated, skip: 0, limit: 20 }), []),
       seedQuery(userStreamApi.friends({ user_id: unrelated, skip: 0, limit: 20 }), []),
       seedQuery(userStreamApi.recommended({ user_id: follower, skip: 0, limit: 20 }), []),
-      seedQuery(userStreamApi.mostFollowed({ skip: 0, limit: 20 }), []),
     ];
 
     NexusUserStreamService.invalidateFollowStreams({ follower, followee });

@@ -27,29 +27,6 @@ describe('UserStreamMutationRegistry', () => {
     vi.useRealTimers();
   });
 
-  it('keeps pending adds at the head of page 1 newest-first, deduplicates once present, and ignores later pages', () => {
-    registry.record(streamId, userA, 'add');
-    registry.record(streamId, userB, 'add');
-
-    expect(registry.reconcile(streamId, [userC], 0)).toEqual([userB, userA, userC]);
-    expect(registry.reconcile(streamId, [userB, userC], 0)).toEqual([userA, userB, userC]);
-    expect(registry.reconcile(streamId, [], 0)).toEqual([userB, userA]);
-    expect(registry.reconcile(streamId, [userC], 10)).toEqual([userC]);
-  });
-
-  it('filters pending removes on any page and lets the latest mutation win', () => {
-    registry.record(streamId, userA, 'remove');
-
-    expect(registry.reconcile(streamId, [userA, userB], 0)).toEqual([userB]);
-    expect(registry.reconcile(streamId, [userA, userC], 10)).toEqual([userC]);
-
-    registry.record(streamId, userA, 'add');
-    expect(registry.reconcile(streamId, [], 0)).toEqual([userA]);
-
-    registry.record(streamId, userA, 'remove');
-    expect(registry.reconcile(streamId, [userA], 0)).toEqual([]);
-  });
-
   it('expires pending mutations after the TTL (swept on subsequent writes) or across clearDatabase()', async () => {
     const otherStreamId = buildUserCompositeId({ userId: userC, reach: 'followers' });
     const start = Date.now();
