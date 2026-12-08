@@ -645,6 +645,70 @@ describe('usePasskeyAuth', () => {
     expect(decryptKey.every((b) => b === 0)).toBe(true);
   });
 
+  it('still enters needsTap on iOS when readRefusalReport takes >1,500 ms and resolves null', async () => {
+    vi.useFakeTimers();
+    mockIsIos.mockReturnValue(true);
+    const decryptKey = new Uint8Array(32).fill(9);
+    const { session } = startFlow(undefined, undefined, decryptKey);
+    mockGetAssertion
+      .mockRejectedValueOnce(new PasskeyCeremonyError('cancelled', 'NotAllowedError'))
+      .mockResolvedValueOnce({ pubky: PUBKY, credentialId: 'abc' });
+    mockReadRefusalReport.mockImplementationOnce(
+      () =>
+        new Promise<null>((resolve) => {
+          setTimeout(() => resolve(null), 2_000);
+        }),
+    );
+    const onAttemptSettled = vi.fn();
+    const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+    act(() => result.current.startPasskeyAuth());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+
+    expect(mockReadRefusalReport).toHaveBeenCalledTimes(1);
+    expect(result.current.needsTap).toBe(true);
+    expect(result.current.isPending).toBe(true);
+    expect(onAttemptSettled).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
+
+    act(() => result.current.continuePasskeyAuth());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(onAttemptSettled).toHaveBeenCalledWith('session');
+    expect(mockInitializeAuthenticatedSession).toHaveBeenCalledWith({ session });
+    expect(decryptKey.every((b) => b === 0)).toBe(true);
+  });
+
+  it('does not enter needsTap when the iOS ceremony itself cancels after >=1,500 ms', async () => {
+    vi.useFakeTimers();
+    mockIsIos.mockReturnValue(true);
+    const decryptKey = new Uint8Array(32).fill(9);
+    const { cancelAuthFlow } = startFlow(undefined, undefined, decryptKey);
+    mockGetAssertion.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          setTimeout(() => reject(new PasskeyCeremonyError('cancelled', 'NotAllowedError')), 1_600);
+        }),
+    );
+    mockReadRefusalReport.mockResolvedValueOnce(null);
+    const onAttemptSettled = vi.fn();
+    const { result } = renderHook(() => usePasskeyAuth({ onAttemptSettled }));
+
+    act(() => result.current.startPasskeyAuth());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_600);
+    });
+
+    expect(result.current.needsTap).toBe(false);
+    expect(onAttemptSettled).toHaveBeenCalledWith('passkey-failed');
+    expect(cancelAuthFlow).toHaveBeenCalledOnce();
+    expect(decryptKey.every((b) => b === 0)).toBe(true);
+  });
+
   it('exposes isReady=false and shouldRequestHintNow()=true when state is unset on a supported device', async () => {
     const { result } = renderHook(() => usePasskeyAuth());
     await waitFor(() => expect(result.current.isSupported).toBe(true));

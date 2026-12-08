@@ -211,6 +211,7 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
       await AuthController.initializeAuthenticatedSession({ session });
       settle(attempt, 'session');
     } catch (error) {
+      const ceremonyElapsedMs = Date.now() - startedAt;
       if (!isCurrent(attempt)) return;
       if (
         error instanceof PasskeyCeremonyError &&
@@ -241,7 +242,7 @@ export function usePasskeyAuth(options: UsePasskeyAuthOptions = {}): UsePasskeyA
         error instanceof PasskeyCeremonyError &&
         error.reason === 'cancelled' &&
         isIosDevice() &&
-        Date.now() - startedAt < IOS_GESTURE_REFUSAL_MS
+        ceremonyElapsedMs < IOS_GESTURE_REFUSAL_MS
       ) {
         needsTapRef.current = true;
         setNeedsTap(true);
