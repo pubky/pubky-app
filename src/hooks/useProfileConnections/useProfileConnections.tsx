@@ -73,16 +73,17 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
   const [hasMore, setHasMore] = useState(true);
   const [observedFollows, setObservedFollows] = useState<ReadonlyMap<Pubky, FollowObservation>>(() => new Map());
 
+  // Build stream ID: userId:connectionType (e.g., 'user123:followers')
+  const streamId = targetUserId ? (`${targetUserId}:${type}` as UserStreamCompositeId) : null;
+
   // Refs for stable callbacks
   const userIdsRef = useRef<Pubky[]>([]);
+  const currentStreamIdRef = useRef<UserStreamCompositeId | null>(streamId);
   const fetchGenerationRef = useRef(0);
   const prevCachedStreamRef = useRef<{ streamId: UserStreamCompositeId | null; stream: Pubky[] | null }>({
     streamId: null,
     stream: null,
   });
-
-  // Build stream ID: userId:connectionType (e.g., 'user123:followers')
-  const streamId = targetUserId ? (`${targetUserId}:${type}` as UserStreamCompositeId) : null;
 
   // Subscribe to stream changes for reactive updates (follow/unfollow)
   const cachedStream = useLiveQuery(
@@ -248,12 +249,14 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
    */
   const fetchStreamSlice = useCallback(
     async (isInitialLoad: boolean) => {
-      const requestGeneration = isInitialLoad ? ++fetchGenerationRef.current : fetchGenerationRef.current;
-
-      if (!streamId) {
-        setIsLoading(false);
+      if (!streamId || currentStreamIdRef.current !== streamId) {
+        if (isInitialLoad && currentStreamIdRef.current === streamId) setIsLoading(false);
         return;
       }
+
+      const requestGeneration = isInitialLoad ? ++fetchGenerationRef.current : fetchGenerationRef.current;
+      const isCurrentRequest = () =>
+        fetchGenerationRef.current === requestGeneration && currentStreamIdRef.current === streamId;
 
       if (isInitialLoad) {
         setIsLoading(true);
@@ -271,7 +274,7 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
           limit: NEXUS_USERS_PER_PAGE,
         });
 
-        if (fetchGenerationRef.current !== requestGeneration) return;
+        if (!isCurrentRequest()) return;
 
         const pageIds = result.nextPageIds;
 
@@ -299,13 +302,13 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
         userIdsRef.current = updatedIds;
         setUserIds(updatedIds);
       } catch (err) {
-        if (fetchGenerationRef.current !== requestGeneration) return;
+        if (!isCurrentRequest()) return;
         const errorMessage = isAppError(err) ? err.message : ui('failedToFetchConnections');
         setError(errorMessage);
         setHasMore(false);
         Logger.error('[useProfileConnections] Failed to fetch stream slice:', err);
       } finally {
-        if (fetchGenerationRef.current === requestGeneration) {
+        if (isCurrentRequest()) {
           if (isInitialLoad) {
             setIsLoading(false);
           } else {
@@ -321,6 +324,7 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
    * Clears all state
    */
   const clearState = useCallback(() => {
+    fetchGenerationRef.current += 1;
     userIdsRef.current = [];
     setUserIds([]);
     setSkip(0);
@@ -348,6 +352,7 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
 
   // Initial load and reset when streamId changes
   useEffect(() => {
+    currentStreamIdRef.current = streamId;
     clearState();
     fetchStreamSlice(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps

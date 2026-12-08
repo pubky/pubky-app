@@ -707,15 +707,31 @@ describe('useProfileConnections', () => {
     it('ignores late in-flight responses from a previous tab or profile after switching', async () => {
       const followingStreamId = `${mockCurrentUserPubky}:following`;
       const followersStreamId = `${mockCurrentUserPubky}:followers`;
+      const fullFollowingPage = Array.from({ length: 20 }, (_, i) => `following-${i}` as Pubky);
 
       const slowFollowingFetch = Promise.withResolvers<{ nextPageIds: Pubky[]; skip?: number; isExhausted: boolean }>();
-      mockMocks.mockGetOrFetchStreamSlice.mockImplementation(({ streamId }: { streamId: string }) => {
-        if (streamId === followingStreamId) return slowFollowingFetch.promise;
-        if (streamId === followersStreamId) {
-          return Promise.resolve({ nextPageIds: ['user-2'] as Pubky[], skip: 1, isExhausted: true });
-        }
-        return Promise.resolve({ nextPageIds: [] as Pubky[], skip: undefined, isExhausted: true });
-      });
+      const slowFollowingLoadMore = Promise.withResolvers<{
+        nextPageIds: Pubky[];
+        skip?: number;
+        isExhausted: boolean;
+      }>();
+      let followingCallCount = 0;
+      mockMocks.mockGetOrFetchStreamSlice.mockImplementation(
+        ({ streamId, skip }: { streamId: string; skip: number }) => {
+          if (streamId === followingStreamId) {
+            followingCallCount += 1;
+            if (followingCallCount === 1) return slowFollowingFetch.promise;
+            if (skip === 0) {
+              return Promise.resolve({ nextPageIds: fullFollowingPage, skip: 20, isExhausted: false });
+            }
+            return slowFollowingLoadMore.promise;
+          }
+          if (streamId === followersStreamId) {
+            return Promise.resolve({ nextPageIds: ['user-2'] as Pubky[], skip: 1, isExhausted: true });
+          }
+          return Promise.resolve({ nextPageIds: [] as Pubky[], skip: undefined, isExhausted: true });
+        },
+      );
 
       const { result, rerender } = renderHook(({ type }: { type: ConnectionType }) => useProfileConnections(type), {
         initialProps: { type: CONNECTION_TYPE.FOLLOWING as ConnectionType },
@@ -733,6 +749,34 @@ describe('useProfileConnections', () => {
       });
 
       expect(result.current.connections.map((c) => c.id)).toEqual(['user-2']);
+
+      // Switch back to FOLLOWING, start a loadMore, and switch to FOLLOWERS before it settles.
+      rerender({ type: CONNECTION_TYPE.FOLLOWING });
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+        expect(result.current.hasMore).toBe(true);
+      });
+
+      const staleFollowingLoadMore = result.current.loadMore;
+      let inFlightLoadMore: Promise<void>;
+      act(() => {
+        inFlightLoadMore = staleFollowingLoadMore();
+      });
+
+      rerender({ type: CONNECTION_TYPE.FOLLOWERS });
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+        expect(result.current.connections.map((c) => c.id)).toEqual(['user-2']);
+      });
+
+      await act(async () => {
+        slowFollowingLoadMore.resolve({ nextPageIds: ['user-1'] as Pubky[], skip: 21, isExhausted: true });
+        await inFlightLoadMore!;
+        await staleFollowingLoadMore();
+      });
+
+      expect(result.current.connections.map((c) => c.id)).toEqual(['user-2']);
+      expect(result.current.isLoadingMore).toBe(false);
     });
   });
 });
