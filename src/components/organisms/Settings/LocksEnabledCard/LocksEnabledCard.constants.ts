@@ -15,8 +15,7 @@ export const LOCKS_ACCESS_ROWS: LocksAccessRow[] = [
     label: 'bitkitLabel',
     action: 'bitkitAction',
     dialogTitle: 'bitkitDialogTitle',
-    // TODO:[Locks] #2984 — open with design: "Unlink pubky" does not stop Locks payments, and only a pubky imported
-    // from Pubky Ring has that button (a pubky created in Bitkit shows "Delete Profile").
+    // TODO:[Locks] #2984 — design to approve bitkitDialogText and the last sentence of lockServerDialogText.
     dialogText: 'bitkitDialogText',
   },
 ];

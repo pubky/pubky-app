@@ -2565,11 +2565,11 @@
     "lockServerLabel": "Servidor do Locks autorizado",
     "lockServerAction": "Revogar acesso",
     "lockServerDialogTitle": "Revogar o acesso do servidor do Locks",
-    "lockServerDialogText": "Para impedir que o servidor do Locks leia ou atualize seus dados do Locks, abra o Pubky Ring, selecione sua identidade Pubky, toque em locks.pubky.app e selecione «Revoke app access». Os bloqueios existentes continuarão, mas o conteúdo bloqueado pode parar de funcionar até que o acesso seja restaurado.",
+    "lockServerDialogText": "Para impedir que o servidor do Locks leia ou atualize seus dados do Locks, abra o Pubky Ring, selecione sua identidade Pubky, toque em locks.pubky.app e selecione «Revoke app access». Os bloqueios existentes continuarão, mas o conteúdo bloqueado pode parar de funcionar até que o acesso seja restaurado. Isso só funciona para uma identidade Pubky que está no Pubky Ring, não para uma criada no Bitkit.",
     "bitkitLabel": "Carteira Bitkit vinculada para ativar pagamentos",
     "bitkitAction": "Desconectar o Bitkit",
     "bitkitDialogTitle": "Desconectar o Bitkit?",
-    "bitkitDialogText": "Para deixar de receber pagamentos pelo Paykit e desvincular sua identidade Pubky, abra o Bitkit, vá ao seu perfil, toque em editar, role para baixo e toque em «Unlink pubky».",
+    "bitkitDialogText": "Para desvincular sua identidade Pubky do Bitkit, abra o Bitkit, vá ao seu perfil, toque em editar, role para baixo e toque em «Unlink pubky». Se você criou sua identidade Pubky no Bitkit, toque em «Delete Profile»; isso também exclui seu perfil do pubky.app. Em ambos os casos, os leitores ainda poderão pagar para desbloquear seu conteúdo.",
     "ok": "OK"
   },
   "NotificationSettings": {

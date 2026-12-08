@@ -2565,11 +2565,11 @@
     "lockServerLabel": "Locks sunucusuna izin verildi",
     "lockServerAction": "Erişimi iptal et",
     "lockServerDialogTitle": "Locks sunucusunun erişimini iptal et",
-    "lockServerDialogText": "Locks sunucusunun Locks verilerinizi okumasını veya güncellemesini engellemek için Pubky Ring’i açın, Pubky kimliğinizi seçin, locks.pubky.app’e dokunun ve “Revoke app access” seçeneğini seçin. Mevcut kilitler kalır, ancak erişim geri verilene kadar kilitli içerik çalışmayabilir.",
+    "lockServerDialogText": "Locks sunucusunun Locks verilerinizi okumasını veya güncellemesini engellemek için Pubky Ring’i açın, Pubky kimliğinizi seçin, locks.pubky.app’e dokunun ve “Revoke app access” seçeneğini seçin. Mevcut kilitler kalır, ancak erişim geri verilene kadar kilitli içerik çalışmayabilir. Bu yalnızca Pubky Ring’deki bir Pubky kimliği için çalışır, Bitkit’te oluşturulan bir kimlik için çalışmaz.",
     "bitkitLabel": "Ödemeleri etkinleştirmek için Bitkit cüzdanı bağlandı",
     "bitkitAction": "Bitkit bağlantısını kes",
     "bitkitDialogTitle": "Bitkit bağlantısı kesilsin mi?",
-    "bitkitDialogText": "Paykit üzerinden ödeme almayı durdurmak ve Pubky kimliğinizin bağlantısını kaldırmak için Bitkit’i açın, profilinize gidin, düzenle’ye dokunun, aşağı kaydırın ve “Unlink pubky” seçeneğine dokunun.",
+    "bitkitDialogText": "Pubky kimliğinizin Bitkit ile bağlantısını kaldırmak için Bitkit’i açın, profilinize gidin, düzenle’ye dokunun, aşağı kaydırın ve “Unlink pubky” seçeneğine dokunun. Pubky kimliğinizi Bitkit’te oluşturduysanız bunun yerine “Delete Profile” seçeneğine dokunun; bu, pubky.app profilinizi de siler. Her iki durumda da okuyucular içeriğinizin kilidini açmak için ödeme yapmaya devam edebilir.",
     "ok": "OK"
   },
   "NotificationSettings": {
