@@ -778,5 +778,31 @@ describe('useProfileConnections', () => {
       expect(result.current.connections.map((c) => c.id)).toEqual(['user-2']);
       expect(result.current.isLoadingMore).toBe(false);
     });
+
+    it('keeps hasMore true and paginates from raw skip when reconciliation shortens a full page', async () => {
+      const reconciledPage1 = Array.from({ length: 19 }, (_, i) => `user-${i + 1}` as Pubky);
+      const page2 = ['user-21', 'user-22'] as Pubky[];
+
+      mockMocks.mockGetOrFetchStreamSlice
+        .mockResolvedValueOnce({ nextPageIds: reconciledPage1, skip: 20, isExhausted: false })
+        .mockResolvedValueOnce({ nextPageIds: page2, skip: 22, isExhausted: true });
+
+      const { result } = renderHook(() => useProfileConnections(CONNECTION_TYPE.FOLLOWING));
+
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      expect(result.current.connections).toHaveLength(19);
+      expect(result.current.hasMore).toBe(true);
+
+      await act(async () => {
+        await result.current.loadMore();
+      });
+
+      expect(mockMocks.mockGetOrFetchStreamSlice).toHaveBeenLastCalledWith(expect.objectContaining({ skip: 20 }));
+      expect(result.current.connections).toHaveLength(21);
+      expect(result.current.hasMore).toBe(false);
+    });
   });
 });

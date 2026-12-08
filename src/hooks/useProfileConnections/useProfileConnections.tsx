@@ -106,18 +106,17 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
 
   // Sync userIds when stream changes in cache (e.g., after follow/unfollow)
   useEffect(() => {
-    const cachedSnapshot = cachedStream ? [...cachedStream] : null;
     const previous = prevCachedStreamRef.current;
 
     if (isLoading || previous.streamId !== streamId) {
-      prevCachedStreamRef.current = { streamId, stream: cachedSnapshot };
+      prevCachedStreamRef.current = { streamId, stream: cachedStream };
       return;
     }
 
-    prevCachedStreamRef.current = { streamId, stream: cachedSnapshot };
-    if (cachedSnapshot === null) return;
-    if (areStreamContentsEqual(cachedSnapshot, previous.stream)) return;
-    if (areStreamContentsEqual(cachedSnapshot, userIdsRef.current)) return;
+    prevCachedStreamRef.current = { streamId, stream: cachedStream };
+    if (cachedStream === null) return;
+    if (areStreamContentsEqual(cachedStream, previous.stream)) return;
+    if (areStreamContentsEqual(cachedStream, userIdsRef.current)) return;
 
     const hasPaginated = skip > NEXUS_USERS_PER_PAGE;
     if (hasPaginated) return;
@@ -125,10 +124,10 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
     // For own following/friends lists: only sync when cache has MORE users (new follows)
     // Block sync when cache has fewer users (unfollows) to preserve UI state
     // This allows new follows to appear reactively while keeping unfollowed users visible
-    if (preserveOnUnfollow && cachedSnapshot.length <= userIdsRef.current.length) return;
+    if (preserveOnUnfollow && cachedStream.length <= userIdsRef.current.length) return;
 
-    userIdsRef.current = cachedSnapshot;
-    setUserIds(cachedSnapshot);
+    userIdsRef.current = cachedStream;
+    setUserIds(cachedStream);
   }, [cachedStream, isLoading, skip, preserveOnUnfollow, streamId]);
 
   // Subscribe to user details from local database (reactive via Controller)
@@ -293,9 +292,12 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
         const nextSkip = result.skip ?? currentSkip + pageIds.length;
         setSkip(nextSkip);
 
-        // Check hasMore based on response length
-        const hasMoreConnections = pageIds.length >= NEXUS_USERS_PER_PAGE;
-        setHasMore(hasMoreConnections);
+        // On Nexus fetches, a reconciled page can be shorter than page size while more pages remain.
+        setHasMore(
+          result.skip !== undefined && typeof result.isExhausted === 'boolean'
+            ? !result.isExhausted
+            : pageIds.length >= NEXUS_USERS_PER_PAGE,
+        );
 
         // Update state with all IDs (including duplicates for cursor tracking)
         const updatedIds = isInitialLoad ? pageIds : [...userIdsRef.current, ...newUniqueIds];
