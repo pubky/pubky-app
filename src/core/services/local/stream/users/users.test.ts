@@ -7,6 +7,7 @@ import { ModerationModel } from '@/models/moderation/moderation';
 import { ModerationType } from '@/models/moderation/moderation.schema';
 import { UserStreamModel } from '@/models/stream/user/userStream';
 import { buildUserCompositeId } from '@/models/stream/user/userStream.helper';
+import type { UserStreamId } from '@/models/stream/user/userStream.types';
 import { UserCountsModel } from '@/models/user/counts/userCounts';
 import { UserDetailsModel } from '@/models/user/details/userDetails';
 import { UserRelationshipsModel } from '@/models/user/relationships/userRelationships';
@@ -63,7 +64,7 @@ describe('LocalStreamUsersService', () => {
     ...overrides,
   });
 
-  const createStream = async (userIds: Pubky[], customStreamId?: string) => {
+  const createStream = async (userIds: Pubky[], customStreamId?: UserStreamId) => {
     await LocalStreamUsersService.upsert({ streamId: customStreamId || streamId, stream: userIds });
   };
 

@@ -14,9 +14,12 @@ import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import type { TCacheUserStreamParams } from '@/services/local/stream/users/users.types';
 import { userStreamMutationRegistry } from '@/services/local/stream/users/userStreamMutationRegistry';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
+import { UserStreamReach } from '@/services/nexus/nexus.types';
 import { NexusUserStreamService } from '@/services/nexus/stream/users/userStream';
 
-const FOLLOW_GRAPH_STREAM_RE = /^[^:]+:(?:following|followers|friends)$/;
+const FOLLOW_GRAPH_STREAM_RE = new RegExp(
+  `^[^:]+:(?:${[UserStreamReach.FOLLOWING, UserStreamReach.FOLLOWERS, UserStreamReach.FRIENDS].join('|')})$`,
+);
 
 /**
  * Internal type for fetchStreamFromNexus parameters
@@ -55,13 +58,10 @@ export class UserStreamApplication {
     if (cachedStream) {
       const nextPageIds = this.getStreamFromCache({ skip, limit, cachedStream, allowPartial: allowPartialCache });
       if (nextPageIds) {
-        const cacheMissUserIds = await this.getNotPersistedUsersInCache(nextPageIds, viewerId);
-        // Re-read after the await so a concurrent follow/unfollow or cross-tab write is not lost.
-        const latestStream = await LocalStreamUsersService.findById(streamId);
         // Cache hit - return undefined skip to signal cache source
         return {
-          nextPageIds: latestStream ? latestStream.stream.slice(skip, skip + limit) : [],
-          cacheMissUserIds,
+          nextPageIds,
+          cacheMissUserIds: await this.getNotPersistedUsersInCache(nextPageIds, viewerId),
           skip: undefined,
           isExhausted: false,
         };

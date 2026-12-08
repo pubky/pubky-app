@@ -513,27 +513,6 @@ describe('UserStreamApplication', () => {
       expect((await originalFindById(streamId))?.stream).toEqual([kept, page2User]);
     });
 
-    it('should return the latest cached stream when a cache write lands during getNotPersistedUsersInCache', async () => {
-      const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
-      const unfollowed = 'unfollowed-user' as Pubky;
-      const kept = 'kept-user' as Pubky;
-      await LocalStreamUsersService.upsert({ streamId, stream: [unfollowed, kept] });
-
-      vi.spyOn(LocalStreamUsersService, 'getNotPersistedUsersInCache').mockImplementationOnce(async () => {
-        await LocalStreamUsersService.removeFromStream(streamId, [unfollowed]);
-        return [];
-      });
-
-      const result = await UserStreamApplication.getOrFetchStreamSlice({
-        streamId,
-        skip: 0,
-        limit: 2,
-        viewerId: DEFAULT_VIEWER_ID,
-      });
-
-      expect(result.nextPageIds).toEqual([kept]);
-    });
-
     it('should drop an in-flight Nexus response when clearDatabase() bumps cache generation mid-fetch', async () => {
       const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
       const deferred = Promise.withResolvers<Pubky[]>();
