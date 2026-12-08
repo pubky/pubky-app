@@ -44,8 +44,10 @@ export interface GrantFlowRequest {
   xCallback?: XCallbackParams;
   /**
    * Passkey sign-in through Pubky Ring as the OS passkey provider. The link is handed to Ring
-   * inside a WebAuthn request, so it uses signed approvals (no client secret in the link) and the
-   * page host as client ID, which Ring requires to equal the browser-verified rpId.
+   * inside a WebAuthn request, so it uses signed approvals (no client secret in the link) and
+   * `getAuthClientId()` as client ID; `isPasskeyClientIdUsable()` gates the passkey path on
+   * `getAuthClientId() === getPasskeyRpId()`, matching Ring's requirement that `cid` equals the
+   * browser-verified rpId.
    */
   passkey?: boolean;
 }
