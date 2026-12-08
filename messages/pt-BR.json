@@ -5,7 +5,11 @@
     "select": "Selecionar idioma",
     "saveFailed": "Não foi possível salvar o idioma. Verifique sua conexão e tente novamente."
   },
+  "PubchiProfileCard": {
+    "createdOn": "Criado em {date, date, ::yyyyMMdd}"
+  },
   "SettingsMenu": {
+    "pubchi": "Pubchi",
     "title": "Configurações",
     "account": "Conta",
     "notifications": "Notificações",
@@ -2287,6 +2291,7 @@
     "somethingWentWrongTryAgain": "Algo deu errado. Tente novamente."
   },
   "usePostMenuActions": {
+    "summarizeWithPubchi": "Resumir com o Pubchi",
     "copyPubky": "Copiar pubky",
     "copyLinkToPost": "Copiar link da publicação",
     "copyTextOfPost": "Copiar texto da publicação",
@@ -2321,6 +2326,7 @@
     "couldNotUpdateProfile": "Não foi possível atualizar o perfil"
   },
   "useProfileMenuActions": {
+    "suggestTags": "Sugerir tags",
     "copyUserPubky": "Copiar pubky do usuário",
     "copyProfileLink": "Copiar link do perfil",
     "userUnmuted": "Você voltou a ver as publicações deste usuário.",

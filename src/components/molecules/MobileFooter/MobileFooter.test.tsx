@@ -5,6 +5,7 @@ import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { FORCE_FEED_SCROLL_TOP_KEY } from '@/config/feed';
 import { FileController } from '@/controllers/file/file';
+import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible/useKeyboardVisible';
 import type { SessionReference } from '@/libs/auth/session.types';
@@ -588,6 +589,26 @@ describe('MobileFooter', () => {
     vi.mocked(useKeyboardVisible).mockReturnValue(false);
     rerender(<MobileFooter />);
     expect(screen.getByRole('link', { name: 'Home' })).toBeInTheDocument();
+  });
+
+  it('opens Pubchi for a signed-in user and shows the language menu after sign-out', () => {
+    window[RUNTIME_CONFIG_WINDOW_KEY] = {
+      ...readServerConfig(),
+      pubchiEnabled: true,
+      pubchiApiUrl: 'https://pubchi.test',
+    };
+    mockIsCoreExploreRoute = true;
+    const open = vi.spyOn(PubchiController, 'openFlyout').mockImplementation(() => {});
+    const { rerender } = render(<MobileFooter />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pubchi' }));
+    expect(open).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: 'Language' })).not.toBeInTheDocument();
+
+    mockCurrentUserPubky = null;
+    rerender(<MobileFooter />);
+    expect(screen.queryByRole('button', { name: 'Pubchi' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Language' })).toBeInTheDocument();
+    open.mockRestore();
   });
 
   it('offers the language menu to guests from the public footer', () => {

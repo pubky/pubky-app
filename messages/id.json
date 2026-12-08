@@ -5,7 +5,11 @@
     "select": "Pilih bahasa",
     "saveFailed": "Bahasa pilihan Anda tidak dapat disimpan. Periksa koneksi Anda, lalu coba lagi."
   },
+  "PubchiProfileCard": {
+    "createdOn": "Dibuat pada {date, date, ::yyyyMMdd}"
+  },
   "SettingsMenu": {
+    "pubchi": "Pubchi",
     "title": "Pengaturan",
     "account": "Akun",
     "notifications": "Notifikasi",
@@ -2287,6 +2291,7 @@
     "somethingWentWrongTryAgain": "Terjadi kesalahan. Coba lagi."
   },
   "usePostMenuActions": {
+    "summarizeWithPubchi": "Ringkas dengan Pubchi",
     "copyPubky": "Salin pubky",
     "copyLinkToPost": "Salin tautan postingan",
     "copyTextOfPost": "Salin teks postingan",
@@ -2321,6 +2326,7 @@
     "couldNotUpdateProfile": "Profil tidak dapat diperbarui"
   },
   "useProfileMenuActions": {
+    "suggestTags": "Sarankan tag",
     "copyUserPubky": "Salin pubky pengguna",
     "copyProfileLink": "Salin tautan profil",
     "userUnmuted": "Pengguna ini tidak lagi dibisukan.",

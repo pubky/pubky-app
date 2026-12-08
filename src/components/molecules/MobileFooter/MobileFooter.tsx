@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { Flame, Home, Library, Search, Settings, Store, UserRoundPlus } from 'lucide-react';
+import { Bot, Flame, Home, Library, Search, Settings, Store, UserRoundPlus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { APP_ROUTES, isNavItemActive, SETTINGS_ROUTES } from '@/app/routes';
 import { Badge } from '@/atoms/Badge/Badge';
@@ -10,9 +10,11 @@ import { Container } from '@/atoms/Container/Container';
 import { InternalLink as Link } from '@/atoms/Link/Link.navigation';
 import { Typography } from '@/atoms/Typography/Typography';
 import { FileController } from '@/controllers/file/file';
+import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible/useKeyboardVisible';
 import { usePublicRoute } from '@/hooks/usePublicRoute/usePublicRoute';
+import { isPubchiPanelEnabled } from '@/libs/pubchi/flags';
 import { handleFeedNavClick } from '@/libs/utils/feedScrollTop';
 import { cn } from '@/libs/utils/utils';
 import { GuestLanguageMenu } from '@/molecules/Header/GuestLanguageMenu';
@@ -21,6 +23,7 @@ import { selectDisplayUserPubky } from '@/stores/auth/auth.selectors';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
 import { useNotificationStore } from '@/stores/notification/notification.store';
+import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 
 export interface MobileFooterProps {
   className?: string;
@@ -34,6 +37,7 @@ export interface MobileFooterProps {
  */
 export function MobileFooter({ className }: MobileFooterProps) {
   const ui = useTranslations('MobileFooter');
+  const pubchiOpen = usePubchiStore((state) => state.flyout.open);
   const pathname = usePathname();
   const isAuthenticated = useAuthStore((state) => Boolean(selectDisplayUserPubky(state)));
   const setShowSignInDialog = useAuthStore((state) => state.setShowSignInDialog);
@@ -129,6 +133,22 @@ export function MobileFooter({ className }: MobileFooterProps) {
             </Link>
           );
         })}
+        {isAuthenticated && isPubchiPanelEnabled() ? (
+          <Button
+            type="button"
+            aria-label="Pubchi"
+            data-testid="mobile-pubchi-btn"
+            variant="secondary"
+            size="icon"
+            className={cn(
+              'size-10 shrink-0 rounded-full sm:size-12',
+              pubchiOpen ? 'bg-secondary' : 'border border-border bg-glass backdrop-blur-sm hover:bg-glass-hover',
+            )}
+            onClick={() => PubchiController.openFlyout()}
+          >
+            <Bot className="size-6" />
+          </Button>
+        ) : null}
         {!isAuthenticated && (
           <GuestLanguageMenu
             footer

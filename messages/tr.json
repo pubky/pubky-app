@@ -5,7 +5,11 @@
     "select": "Dil seç",
     "saveFailed": "Dil tercihiniz kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin."
   },
+  "PubchiProfileCard": {
+    "createdOn": "Oluşturulma tarihi: {date, date, ::yyyyMMdd}"
+  },
   "SettingsMenu": {
+    "pubchi": "Pubchi",
     "title": "Ayarlar",
     "account": "Hesap",
     "notifications": "Bildirimler",
@@ -2287,6 +2291,7 @@
     "somethingWentWrongTryAgain": "Bir sorun oluştu. Tekrar deneyin."
   },
   "usePostMenuActions": {
+    "summarizeWithPubchi": "Pubchi ile özetle",
     "copyPubky": "Pubky anahtarını kopyala",
     "copyLinkToPost": "Gönderi bağlantısını kopyala",
     "copyTextOfPost": "Gönderi metnini kopyala",
@@ -2321,6 +2326,7 @@
     "couldNotUpdateProfile": "Profil güncellenemedi"
   },
   "useProfileMenuActions": {
+    "suggestTags": "Etiket öner",
     "copyUserPubky": "Kullanıcının Pubky anahtarını kopyala",
     "copyProfileLink": "Profil bağlantısını kopyala",
     "userUnmuted": "Kullanıcının sessize alınması kaldırıldı.",

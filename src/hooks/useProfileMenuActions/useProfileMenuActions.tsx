@@ -1,8 +1,10 @@
 'use client';
 
-import { Key, Link, Megaphone, MegaphoneOff, UserRoundMinus, UserRoundPlus } from 'lucide-react';
+import { Bot, Key, Link, Megaphone, MegaphoneOff, UserRoundMinus, UserRoundPlus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { buildUri } from 'pubky-social-specs';
 import { PROFILE_ROUTES } from '@/app/routes';
+import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
 import { useFollowUser } from '@/hooks/useFollowUser/useFollowUser';
 import { useIsFollowing } from '@/hooks/useIsFollowing/useIsFollowing';
@@ -12,8 +14,11 @@ import { useShareUrl } from '@/hooks/useShareUrl/useShareUrl';
 import { useUserProfile } from '@/hooks/useUserProfile/useUserProfile';
 import { actionErrorMessage } from '@/i18n/actionErrorMessage';
 import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
+import { isPubchiEnabled } from '@/libs/pubchi/flags';
 import { truncateString, withPubkyPrefix } from '@/libs/utils/utils';
 import { toast } from '@/molecules/Toaster/toast';
+import { useAuthStore } from '@/stores/auth/auth.store';
+import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import { PROFILE_MENU_ACTION_IDS } from './useProfileMenuActions.constants';
 import type { ProfileMenuActionItem, UseProfileMenuActionsResult } from './useProfileMenuActions.types';
 
@@ -47,6 +52,9 @@ export function useProfileMenuActions(userId: string, active = true): UseProfile
   const username = truncateString(rawUsername, 15);
   const isLoading = isProfileLoading || isFollowingLoading;
   const profileUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}${PROFILE_ROUTES.PROFILE}/${userId}`;
+  const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
+  const pubchi = usePubchiStore((state) => state.pubchi);
+  const ownerPubky = usePubchiStore((state) => state.ownerPubky);
   const menuItems: ProfileMenuActionItem[] = [];
 
   // Follow/Unfollow
@@ -62,6 +70,21 @@ export function useProfileMenuActions(userId: string, active = true): UseProfile
     },
     disabled: isFollowLoading || isUserLoading(userId),
   });
+
+  if (isPubchiEnabled() && currentUserPubky && ownerPubky === currentUserPubky && pubchi?.verified) {
+    menuItems.push({
+      id: PROFILE_MENU_ACTION_IDS.SUGGEST_TAGS_WITH_PUBCHI,
+      label: ui('suggestTags'),
+      icon: Bot,
+      onClick: () => {
+        PubchiController.openFlyout({
+          question: 'Suggest tags for this user',
+          source: 'chip',
+          target: { kind: 'user', uri: buildUri(userId, 'user') },
+        });
+      },
+    });
+  }
 
   // Copy pubky
   menuItems.push({

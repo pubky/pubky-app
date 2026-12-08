@@ -9,7 +9,12 @@ import { useAuthStore } from '@/stores/auth/auth.store';
 import { authInitialState } from '@/stores/auth/auth.types';
 import { mockSession } from '@/test-utils/pubky';
 import { useCustomFeedForm } from './useCustomFeedForm';
-import { CUSTOM_FEED_CONTENT_ALL, CUSTOM_FEED_FORM_FIELDS, type CustomFeedFormData } from './useCustomFeedForm.types';
+import {
+  CUSTOM_FEED_CONTENT_ALL,
+  CUSTOM_FEED_FORM_FIELDS,
+  type CustomFeedFormData,
+  customFeedFormDefaults,
+} from './useCustomFeedForm.types';
 
 const mocks = vi.hoisted(() => ({
   commitCreate: vi.fn(),
@@ -150,6 +155,22 @@ describe('useCustomFeedForm', () => {
   });
 
   describe('submit — create', () => {
+    it('submits the editable Pubchi proposal through its own save handler', async () => {
+      const initialValues = { ...customFeedFormDefaults, name: 'Gardening', tags: ['gardening'] };
+      const onSubmitOverride = vi.fn().mockResolvedValue(true);
+      const { result } = renderHook(() =>
+        useCustomFeedForm({ mode: 'create', open: true, initialValues, onSubmitOverride }),
+      );
+
+      expect(result.current.form.getValues()).toEqual(initialValues);
+      await act(async () => {
+        result.current.form.setValue('name', 'My garden');
+        expect(await result.current.submit()).toBe(true);
+      });
+      expect(onSubmitOverride).toHaveBeenCalledWith({ ...initialValues, name: 'My garden' });
+      expect(mocks.commitCreate).not.toHaveBeenCalled();
+    });
+
     it('rejects an invalid form without calling the controller', async () => {
       const { result } = renderHook(() => useCustomFeedForm({ mode: 'create', open: true }));
 
