@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import {
   FilterHeader,
   FilterItem,
@@ -13,11 +14,12 @@ import {
 import { getSettingsMenuItems } from './SettingsMenu.constants';
 
 export function SettingsMenu() {
+  const t = useTranslations('SettingsMenu');
   const pathname = usePathname();
 
   return (
     <FilterRoot>
-      <FilterHeader title={'Settings'} />
+      <FilterHeader title={t('title')} />
 
       <FilterList>
         {getSettingsMenuItems().map((item) => {
@@ -27,7 +29,7 @@ export function SettingsMenu() {
             <Link key={item.id} href={item.path} data-cy={`settings-menu-item-${item.id}`}>
               <FilterItem isSelected={isSelected} onClick={() => {}}>
                 <FilterItemIcon icon={Icon} />
-                <FilterItemLabel>{item.label}</FilterItemLabel>
+                <FilterItemLabel>{t(item.id)}</FilterItemLabel>
               </FilterItem>
             </Link>
           );

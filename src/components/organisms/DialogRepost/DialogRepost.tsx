@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/atoms/Dialog/Dialog';
 import { useConfirmableDialog } from '@/hooks/useConfirmableDialog/useConfirmableDialog';
@@ -9,19 +10,20 @@ import { PostInput } from '../PostInput/PostInput';
 import type { DialogRepostProps } from './DialogRepost.types';
 
 export function DialogRepost({ postId, open, onOpenChangeAction, config }: DialogRepostProps) {
+  const ui = useTranslations('DialogRepost');
   const { showConfirmDialog, setShowConfirmDialog, resetKey, handleContentChange, handleOpenChange, handleDiscard } =
     useConfirmableDialog({
       onClose: () => onOpenChangeAction(false),
     });
 
-  const title = config?.title ?? 'Repost';
+  const title = config?.title ?? ui('repost');
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent avoidKeyboard className="w-3xl" hiddenTitle={title}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="sr-only">{`${title} dialog`}</DialogDescription>
+          <DialogDescription className="sr-only">{ui('titleDialog', { title: String(title) })}</DialogDescription>
         </DialogHeader>
         <Container className="gap-3">
           {/* Repost input - repost preview is rendered inside PostInput */}

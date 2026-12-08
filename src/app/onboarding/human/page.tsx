@@ -1,10 +1,14 @@
-import { Metadata } from '@/molecules/Metadata/Metadata';
+import { getTranslations } from 'next-intl/server';
+import { localizedMetadata } from '@/i18n/metadata';
 import { Human } from '@/templates/Onboarding/Human/Human';
 
-export const metadata = Metadata({
-  title: 'Fair Access - Onboarding',
-  description: 'Onboarding fair access page on pubky app.',
-});
+export async function generateMetadata() {
+  const ui = await getTranslations('RouteOnboardingHumanPage');
+  return localizedMetadata({
+    title: ui('fairAccessOnboarding'),
+    description: ui('onboardingFairAccessPageOnPubkyApp'),
+  });
+}
 
 export default function HumanPage() {
   return <Human />;

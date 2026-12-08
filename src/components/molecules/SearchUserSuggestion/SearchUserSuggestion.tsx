@@ -1,3 +1,4 @@
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
 import { formatPublicKey } from '@/libs/utils/utils';
@@ -5,6 +6,7 @@ import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFal
 import type { SearchUserSuggestionProps } from './SearchUserSuggestion.types';
 
 export function SearchUserSuggestion({ user, onClick }: SearchUserSuggestionProps) {
+  const ui = useTranslations('SearchUserSuggestion');
   const handleClick = () => {
     onClick?.(user.id);
   };
@@ -19,7 +21,7 @@ export function SearchUserSuggestion({ user, onClick }: SearchUserSuggestionProp
       onClick={handleClick}
       data-cy={`search-user-suggestion-${user.id}`}
       data-testid={`search-user-suggestion-${user.id}`}
-      aria-label={`User ${user.name} (${formattedPubky})`}
+      aria-label={ui('userNameFormattedpubky', { name: String(user.name), formattedPubky: String(formattedPubky) })}
     >
       <AvatarWithFallback
         avatarUrl={user.avatarUrl}

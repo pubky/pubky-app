@@ -1,6 +1,7 @@
 'use client';
 
 import { Check, CircleAlert, Clipboard, KeyRound, Trash2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Avatar, AvatarFallback } from '@/atoms/Avatar/Avatar';
 import { Badge } from '@/atoms/Badge/Badge';
 import { Button } from '@/atoms/Button/Button';
@@ -8,7 +9,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/atoms/Ca
 import { Tooltip, TooltipContent, TooltipPortal, TooltipProvider, TooltipTrigger } from '@/atoms/Tooltip/Tooltip';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
-import { formatPublicKey, formatUSDate } from '@/libs/utils/utils';
+import { formatPublicKey } from '@/libs/utils/utils';
 import { FacehashAvatar } from '@/molecules/FacehashAvatar/FacehashAvatar';
 import { initialFromName } from '@/organisms/AvatarWithFallback/AvatarWithFallback.utils';
 
@@ -43,6 +44,7 @@ export function PubchiProfileCard({
   onBackup,
   onRemove,
 }: PubchiProfileCardProps) {
+  const ui = useTranslations('PubchiProfileCard');
   const { copyToClipboard } = useCopyToClipboard();
   const displayBot = formatPublicKey({ key: bot });
   const fallbackInitial = initialFromName(displayName);
@@ -110,7 +112,7 @@ export function PubchiProfileCard({
         </div>
 
         <div className="flex flex-col gap-1">
-          <Typography size="sm">Created {formatUSDate(new Date(createdAt * 1000))}</Typography>
+          <Typography size="sm">{ui('createdOn', { date: new Date(createdAt * 1000) })}</Typography>
           <Typography size="xs" className="text-muted-foreground">
             Public bot state — anyone can read this.
           </Typography>

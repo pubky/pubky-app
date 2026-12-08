@@ -1,4 +1,4 @@
-import { DEFAULT_STATUS, EMOJI_REGEX, STATUS_EMOJIS, STATUS_LABELS } from './status.constants';
+import { DEFAULT_STATUS, EMOJI_REGEX, STATUS_EMOJIS } from './status.constants';
 import type { ParsedStatus, StatusKey } from './status.types';
 
 /**
@@ -23,7 +23,7 @@ function extractEmoji(status: string): string | null {
  * @example
  * // Predefined status
  * parseStatus('vacationing')
- * // => { emoji: '🌴', text: 'Vacationing', isCustom: false }
+ * // => { emoji: '🌴', text: '', isCustom: false, key: 'vacationing' }
  *
  * @example
  * // Custom status with emoji
@@ -39,7 +39,7 @@ export function parseStatus(status: string, defaultEmoji: string = STATUS_EMOJIS
   if (!status) {
     return {
       emoji: STATUS_EMOJIS[DEFAULT_STATUS],
-      text: STATUS_LABELS[DEFAULT_STATUS],
+      text: '',
       isCustom: false,
       key: DEFAULT_STATUS,
     };
@@ -49,7 +49,7 @@ export function parseStatus(status: string, defaultEmoji: string = STATUS_EMOJIS
   if (emoji) {
     return {
       emoji,
-      text: status.replace(EMOJI_REGEX, '').trim() || STATUS_LABELS.noStatus,
+      text: status.replace(EMOJI_REGEX, '').trim(),
       isCustom: true,
       key: null,
     };
@@ -57,12 +57,12 @@ export function parseStatus(status: string, defaultEmoji: string = STATUS_EMOJIS
 
   // Check if it's a predefined status key
   const statusKey = status as StatusKey;
-  const isPredefined = statusKey in STATUS_LABELS;
+  const isPredefined = Object.hasOwn(STATUS_EMOJIS, statusKey);
 
   if (isPredefined) {
     return {
       emoji: STATUS_EMOJIS[statusKey] ?? defaultEmoji,
-      text: STATUS_LABELS[statusKey],
+      text: '',
       isCustom: false,
       key: statusKey,
     };
@@ -75,6 +75,10 @@ export function parseStatus(status: string, defaultEmoji: string = STATUS_EMOJIS
     isCustom: true,
     key: null,
   };
+}
+
+export function getStatusLabel(status: ParsedStatus, translate: (key: StatusKey) => string): string {
+  return status.text || translate(status.key ?? DEFAULT_STATUS);
 }
 
 /**
@@ -109,7 +113,7 @@ export function extractEmojiFromStatus(status: string, defaultEmoji: string = ST
 
   // Check if it's a predefined status key
   const statusKey = status as StatusKey;
-  const isPredefined = statusKey in STATUS_LABELS;
+  const isPredefined = Object.hasOwn(STATUS_EMOJIS, statusKey);
 
   if (isPredefined) {
     return STATUS_EMOJIS[statusKey] ?? defaultEmoji;

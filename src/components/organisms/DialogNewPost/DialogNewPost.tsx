@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/atoms/Dialog/Dialog';
 import { useConfirmableDialog } from '@/hooks/useConfirmableDialog/useConfirmableDialog';
@@ -20,14 +21,15 @@ interface DialogNewPostProps {
 }
 
 export function DialogNewPost({ open, onOpenChangeAction, onPostCreated }: DialogNewPostProps) {
+  const ui = useTranslations('DialogNewPost');
   const [isArticle, setIsArticle] = useState(false);
   const [isLockEnabled, setIsLockEnabled] = useState(false);
   // A locked post is never an article, so the lock title wins.
-  let title = 'New Post';
+  let title = ui('newPost');
   if (isLockEnabled) {
-    title = 'New Locked Post';
+    title = ui('newLocked');
   } else if (isArticle) {
-    title = 'New Article';
+    title = ui('newArticle');
   }
   const { showConfirmDialog, setShowConfirmDialog, resetKey, handleContentChange, handleOpenChange, handleDiscard } =
     useConfirmableDialog({
@@ -48,7 +50,7 @@ export function DialogNewPost({ open, onOpenChangeAction, onPostCreated }: Dialo
       <DialogContent avoidKeyboard className={isArticle ? 'w-4xl' : 'w-3xl'} hiddenTitle={title}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="sr-only">{`${title} dialog`}</DialogDescription>
+          <DialogDescription className="sr-only">{ui('titleDialog', { title: String(title) })}</DialogDescription>
         </DialogHeader>
         <Container className="gap-3">
           <PostInput

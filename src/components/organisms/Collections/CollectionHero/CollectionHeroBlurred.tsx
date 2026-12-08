@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Card, CardContent } from '@/atoms/Card/Card';
 import { Container } from '@/atoms/Container/Container';
@@ -23,6 +24,7 @@ interface CollectionHeroBlurredProps {
  * how `PostContentBlurred` handles moderated posts.
  */
 export function CollectionHeroBlurred({ compositeId, className }: CollectionHeroBlurredProps) {
+  const ui = useTranslations('CollectionHeroBlurred');
   return (
     <Button
       overrideDefaults
@@ -41,7 +43,7 @@ export function CollectionHeroBlurred({ compositeId, className }: CollectionHero
             overrideDefaults
             className="text-5xl leading-tight font-bold wrap-anywhere text-white lg:text-6xl"
           >
-            Collection title placeholder
+            {ui('collectionTitlePlaceholder')}
           </Typography>
 
           {/* Owner + item count */}
@@ -58,8 +60,7 @@ export function CollectionHeroBlurred({ compositeId, className }: CollectionHero
             overrideDefaults
             className="max-w-3xl text-xl leading-8 font-light wrap-anywhere text-white lg:text-2xl"
           >
-            Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et
-            dolore magna aliqua.
+            {ui('loremIpsumDolorSitAmetConsecteturAdipiscingElit')}
           </Typography>
 
           {/* Tags */}
@@ -76,7 +77,7 @@ export function CollectionHeroBlurred({ compositeId, className }: CollectionHero
         </CardContent>
 
         {/* Unblur overlay */}
-        <ModerationBlurOverlay label={'Collection content moderated.'} />
+        <ModerationBlurOverlay label={ui('collectionContentModerated')} />
       </Card>
     </Button>
   );

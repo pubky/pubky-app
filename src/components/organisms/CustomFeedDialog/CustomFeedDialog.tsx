@@ -21,6 +21,7 @@ import {
   StickyNote,
   Trash2,
 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import type { KnownFeedLayout, KnownFeedReach, KnownFeedSort, KnownPostKind } from 'pubky-social-specs';
 import { Controller, useWatch } from 'react-hook-form';
 import { Button } from '@/atoms/Button/Button';
@@ -88,14 +89,16 @@ function parseReachValue(value: string): CustomFeedFormReach {
   return value === TAGGED_AS_FILTER_KEY ? TAGGED_AS_FILTER_KEY : (value as KnownFeedReach);
 }
 
-/** Shown for a stored reach/content this dialog cannot offer as a choice. */
-const UNSUPPORTED_OPTION_LABEL = 'Unsupported (set elsewhere)';
-
-const LAYOUT_HINT = 'Cards also applies on mobile. Other layouts use a single column on mobile.';
-
 const REACH_OPTION_VALUES: CustomFeedFormReach[] = ['wot', TAGGED_AS_FILTER_KEY, 'following', 'friends', 'me', 'all'];
 
 export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
+  const productText = useTranslations('ProductCopy');
+  const ui = useTranslations('CustomFeedDialog');
+  const reachText = useTranslations('FilterReach');
+  const sortText = useTranslations('FilterSort');
+  const layoutText = useTranslations('FilterLayout');
+  const contentText = useTranslations('FilterContent');
+  const tagInputText = useTranslations('TagInput');
   const { mode, children } = props;
   const { onValuesChange } = props;
   const { value: open, setValue: setOpen } = useControlledState<boolean>({
@@ -143,44 +146,46 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
     // option's identity, which would render two entries reading the same.
     const metaKey: ReachFilterValue | undefined =
       value === TAGGED_AS_FILTER_KEY ? TAGGED_AS_FILTER_KEY : pubkyReachToHomeReach(value);
-    return metaKey ? [{ value, ...REACH_FILTER_META[metaKey] }] : [];
+    if (!metaKey) return [];
+    const { labelKey, icon } = REACH_FILTER_META[metaKey];
+    return [{ value, label: reachText(labelKey), icon }];
   });
   const sortFilters = [
     {
       value: 'recent',
-      label: 'Recent',
+      label: sortText('recent'),
       icon: SquareAsterisk,
     },
     {
       value: 'popularity',
-      label: 'Popularity',
+      label: sortText('popularity'),
       icon: Flame,
     },
   ];
   const layoutFilters = [
     {
       value: 'columns',
-      label: 'Columns',
+      label: layoutText('columns'),
       icon: Columns3,
     },
     {
       value: 'wide',
-      label: 'Wide',
+      label: layoutText('wide'),
       icon: Rows2,
     },
     {
       value: 'visual',
-      label: 'Visual',
+      label: layoutText('visual'),
       icon: Grid2X2,
     },
     {
       value: 'list',
-      label: 'List',
+      label: layoutText('list'),
       icon: Rows4,
     },
     {
       value: 'cards',
-      label: 'Cards',
+      label: layoutText('cards'),
       icon: LayoutDashboard,
     },
   ];
@@ -191,42 +196,42 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
   }> = [
     {
       value: CUSTOM_FEED_CONTENT_ALL,
-      label: 'All',
+      label: contentText('all'),
       icon: Layers,
     },
     {
       value: 'note',
-      label: 'Posts',
+      label: contentText('posts'),
       icon: StickyNote,
     },
     {
       value: 'article',
-      label: 'Articles',
+      label: contentText('articles'),
       icon: Newspaper,
     },
     {
       value: 'collection',
-      label: 'Collections',
+      label: contentText('collections'),
       icon: Library,
     },
     {
       value: 'image',
-      label: 'Images',
+      label: contentText('images'),
       icon: Image,
     },
     {
       value: 'video',
-      label: 'Videos',
+      label: contentText('videos'),
       icon: CirclePlay,
     },
     {
       value: 'link',
-      label: 'Links',
+      label: contentText('links'),
       icon: Link,
     },
     {
       value: 'file',
-      label: 'Files',
+      label: contentText('files'),
       icon: Download,
     },
   ];
@@ -328,11 +333,11 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
         data-cy="custom-feed-dialog"
       >
         <DialogHeader>
-          <DialogTitle>{mode === 'create' ? 'Create Feed' : 'Edit Feed'}</DialogTitle>
+          <DialogTitle>{mode === 'create' ? ui('createFeed') : ui('editFeed')}</DialogTitle>
         </DialogHeader>
 
         <Container className="gap-y-2">
-          <Label className="text-xs tracking-wide text-muted-foreground uppercase">{'Feed Title'}</Label>
+          <Label className="text-xs tracking-wide text-muted-foreground uppercase">{ui('feedTitle')}</Label>
 
           <Controller
             name={CUSTOM_FEED_FORM_FIELDS.NAME}
@@ -340,7 +345,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
             render={({ field }) => (
               <Input
                 required
-                placeholder={'Name your feed'}
+                placeholder={ui('nameYourFeed')}
                 value={field.value}
                 onChange={field.onChange}
                 onBlur={field.onBlur}
@@ -354,7 +359,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
         </Container>
 
         <Container className="gap-y-2">
-          <Label className="text-xs tracking-wide text-muted-foreground uppercase">{'Feed Icon'}</Label>
+          <Label className="text-xs tracking-wide text-muted-foreground uppercase">{ui('feedIcon')}</Label>
 
           <Controller
             name={CUSTOM_FEED_FORM_FIELDS.ICON}
@@ -363,21 +368,21 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
               <IconPickerDialog
                 value={field.value}
                 onSelect={field.onChange}
-                title={'Feed Icon'}
+                title={ui('feedIcon')}
                 description={
-                  mode === 'create' ? 'Choose a custom icon for your new feed.' : 'Choose a custom icon for your feed.'
+                  mode === 'create' ? ui('chooseACustomIconForYourNewFeed') : ui('chooseACustomIconForYourFeed')
                 }
               >
                 <Button
                   type="button"
                   variant="secondary"
                   className="w-fit gap-2 border-transparent px-4 shadow-none"
-                  aria-label={'Select icon'}
+                  aria-label={ui('selectIcon')}
                   disabled={loading}
                   data-testid="feed-icon-picker-trigger"
                 >
                   <DynamicLucideIcon name={field.value} className="size-4 shrink-0" />
-                  {'Select icon'}
+                  {ui('selectIcon')}
                 </Button>
               </IconPickerDialog>
             )}
@@ -386,7 +391,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
 
         <Container className="flex-wrap gap-x-8 gap-y-4 sm:flex-row">
           <Container overrideDefaults className="flex flex-col gap-y-2" data-testid="reach-filter-section">
-            <Label className="text-xs tracking-wide text-muted-foreground uppercase">{'Reach'}</Label>
+            <Label className="text-xs tracking-wide text-muted-foreground uppercase">{reachText('reach')}</Label>
 
             <Controller
               name={CUSTOM_FEED_FORM_FIELDS.REACH}
@@ -399,13 +404,13 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
                   data-testid="reach-select"
                 >
                   <SelectTrigger className="w-full sm:w-fit" data-cy="custom-feed-reach-select">
-                    <SelectValue placeholder={'Select a reach'} />
+                    <SelectValue placeholder={ui('selectAReach')} />
                   </SelectTrigger>
 
                   <SelectContent data-cy="custom-feed-select-options">
                     {unsupportedReach !== null && (
                       <SelectItem disabled value={String(unsupportedReach)}>
-                        {UNSUPPORTED_OPTION_LABEL}
+                        {productText('unsupportedSetElsewhere')}
                       </SelectItem>
                     )}
                     {reachFilters.map((r) => (
@@ -420,7 +425,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
           </Container>
 
           <Container overrideDefaults className="flex flex-col gap-y-2" data-testid="sort-filter-section">
-            <Label className="text-xs tracking-wide text-muted-foreground uppercase">{'Sort'}</Label>
+            <Label className="text-xs tracking-wide text-muted-foreground uppercase">{sortText('sort')}</Label>
 
             <Controller
               name={CUSTOM_FEED_FORM_FIELDS.SORT}
@@ -433,7 +438,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
                   data-testid="sort-select"
                 >
                   <SelectTrigger className="w-full sm:w-fit" data-cy="custom-feed-sort-select">
-                    <SelectValue placeholder={'Select a sort'} />
+                    <SelectValue placeholder={ui('selectASort')} />
                   </SelectTrigger>
 
                   <SelectContent data-cy="custom-feed-select-options">
@@ -450,7 +455,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
 
           <Container overrideDefaults className="flex flex-col gap-y-2" data-testid="layout-filter-section">
             <Container overrideDefaults className="flex items-center gap-1">
-              <Label className="text-xs tracking-wide text-muted-foreground uppercase">{'Layout'}</Label>
+              <Label className="text-xs tracking-wide text-muted-foreground uppercase">{layoutText('layout')}</Label>
 
               {/*
                 Radix opens a tooltip on hover and on focus. On touch the focus lands
@@ -461,7 +466,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
                 <TooltipTrigger asChild>
                   <button
                     type="button"
-                    aria-label={'About layout settings'}
+                    aria-label={ui('aboutLayoutSettings')}
                     className="shrink-0 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     data-testid="layout-tooltip-trigger"
                     onPointerDown={(event) => {
@@ -481,7 +486,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
                 </TooltipTrigger>
 
                 <TooltipPortal>
-                  <TooltipContent>{LAYOUT_HINT}</TooltipContent>
+                  <TooltipContent>{productText('cardsAlsoAppliesOnMobileOtherLayoutsUseA')}</TooltipContent>
                 </TooltipPortal>
               </Tooltip>
             </Container>
@@ -497,7 +502,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
                   data-testid="layout-select"
                 >
                   <SelectTrigger className="w-full sm:w-fit" data-cy="custom-feed-layout-select">
-                    <SelectValue placeholder={'Select a layout'} />
+                    <SelectValue placeholder={ui('selectALayout')} />
                   </SelectTrigger>
 
                   <SelectContent data-cy="custom-feed-select-options">
@@ -513,7 +518,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
           </Container>
 
           <Container overrideDefaults className="flex flex-col gap-y-2" data-testid="content-filter-section">
-            <Label className="text-xs tracking-wide text-muted-foreground uppercase">{'Content'}</Label>
+            <Label className="text-xs tracking-wide text-muted-foreground uppercase">{contentText('content')}</Label>
 
             <Controller
               name={CUSTOM_FEED_FORM_FIELDS.CONTENT}
@@ -526,13 +531,13 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
                   data-testid="content-select"
                 >
                   <SelectTrigger className="w-full sm:w-fit" data-cy="custom-feed-content-select">
-                    <SelectValue placeholder={'Select content'} />
+                    <SelectValue placeholder={ui('selectContent')} />
                   </SelectTrigger>
 
                   <SelectContent data-cy="custom-feed-select-options">
                     {unsupportedContent !== null && (
                       <SelectItem disabled value={String(unsupportedContent)}>
-                        {UNSUPPORTED_OPTION_LABEL}
+                        {productText('unsupportedSetElsewhere')}
                       </SelectItem>
                     )}
                     {contentFilters.map((r) => (
@@ -548,10 +553,10 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
         </Container>
 
         <Container className="gap-y-2">
-          <Label className="text-xs tracking-wide text-muted-foreground uppercase">{'Post Tags'}</Label>
+          <Label className="text-xs tracking-wide text-muted-foreground uppercase">{ui('postTags')}</Label>
 
           <Typography overrideDefaults className="text-base leading-6 font-medium text-secondary-foreground">
-            {'Filter by what posts are about.'}
+            {ui('filterByWhatPostsAreAbout')}
           </Typography>
 
           <Controller
@@ -594,22 +599,22 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
 
         {(isTaggedAsReach || domainTags.length > 0) && (
           <Container className="gap-y-2" data-testid="profile-tags-section">
-            <Label className="text-xs tracking-wide text-muted-foreground uppercase">{'Profile Tags'}</Label>
+            <Label className="text-xs tracking-wide text-muted-foreground uppercase">{ui('profileTags')}</Label>
 
             <Typography overrideDefaults className="text-base leading-6 font-medium text-secondary-foreground">
-              {'Filter by how people are tagged.'}
+              {ui('filterByHowPeopleAreTagged')}
             </Typography>
 
             {isTaggedAsReach && (
               <TagInput
                 onTagAdd={handleDomainTagAdd}
-                placeholder={'profile tag'}
+                placeholder={ui('profileTag')}
                 existingTags={domainTags.map((label) => ({ label }))}
                 viewerTags={domainTags.map((label) => ({ label }))}
                 disabled={loading}
                 maxTags={HOME_PROFILE_TAGS_MAX_SELECTED}
                 currentTagsCount={domainTags.length}
-                limitReachedPlaceholder={`${HOME_PROFILE_TAGS_MAX_SELECTED} tags max`}
+                limitReachedPlaceholder={tagInputText('maxTags', { count: HOME_PROFILE_TAGS_MAX_SELECTED })}
                 showEmojiButton={!isAtProfileTagLimit}
                 enableApiSuggestions
                 excludeFromApiSuggestions={domainTags}
@@ -654,7 +659,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
               data-cy="custom-feed-delete-btn"
             >
               <Trash2 className="size-4" />
-              {'Delete Feed'}
+              {ui('deleteFeed')}
             </Button>
           )}
 
@@ -668,7 +673,7 @@ export const CustomFeedDialog = (props: CustomFeedDialogProps) => {
             data-cy="custom-feed-save-btn"
           >
             <Check className="size-4" />
-            {props.saveLabel ?? 'Save Feed'}
+            {props.saveLabel ?? ui('saveFeed')}
           </Button>
         </DialogFooter>
       </DialogContent>

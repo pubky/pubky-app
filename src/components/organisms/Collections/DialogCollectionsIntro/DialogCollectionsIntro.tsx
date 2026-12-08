@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import {
   Dialog,
@@ -31,17 +32,16 @@ type DialogCollectionsIntroProps = {
  * transition are owned by `DialogNewCollection`.
  */
 export function DialogCollectionsIntro({ open, onOpenChange, onContinue }: DialogCollectionsIntroProps) {
+  const ui = useTranslations('DialogCollectionsIntro');
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-xl border-border bg-popover">
         <DialogHeader>
-          <DialogTitle>{'Welcome to Collections'}</DialogTitle>
+          <DialogTitle>{ui('welcomeToCollections')}</DialogTitle>
         </DialogHeader>
 
         <DialogDescription className="text-base text-secondary-foreground">
-          {
-            'Save posts worth keeping. Collect the best content from your network. Curate ideas, filter signal from noise, and share what matters.'
-          }
+          {ui('savePostsWorthKeepingCollectTheBestContent')}
         </DialogDescription>
 
         {/* `loading="eager"` + `unoptimized` so the art shows the instant the modal
@@ -50,7 +50,7 @@ export function DialogCollectionsIntro({ open, onOpenChange, onContinue }: Dialo
             the default lazy-loading so the fetch starts as soon as the modal mounts. */}
         <Image
           src={COLLECTIONS_INTRO_IMAGE}
-          alt={'Collections'}
+          alt={ui('collections')}
           width={192}
           height={192}
           loading="eager"
@@ -59,12 +59,12 @@ export function DialogCollectionsIntro({ open, onOpenChange, onContinue }: Dialo
         />
 
         <Typography size="sm" className="font-normal text-muted-foreground">
-          {'Please note: collections are public and discoverable.'}
+          {ui('pleaseNoteCollectionsArePublicAndDiscoverable')}
         </Typography>
 
         <DialogFooter>
           <Button size="lg" onClick={onContinue} className="order-1 sm:order-2" data-cy="collections-intro-continue">
-            {'Continue'}
+            {ui('continue')}
           </Button>
           <Button
             variant="outline"
@@ -73,7 +73,7 @@ export function DialogCollectionsIntro({ open, onOpenChange, onContinue }: Dialo
             className="order-2 sm:order-1"
             data-cy="collections-intro-cancel"
           >
-            {'Cancel'}
+            {ui('cancel')}
           </Button>
         </DialogFooter>
       </DialogContent>

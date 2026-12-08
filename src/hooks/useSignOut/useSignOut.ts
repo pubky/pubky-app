@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { AUTH_ROUTES } from '@/app/routes';
 import { AuthController } from '@/controllers/auth/auth';
 import { isAuthFlowCanceledError } from '@/libs/error/auth-flow-canceled';
@@ -11,6 +12,7 @@ import { useOnboardingStore } from '@/stores/onboarding/onboarding.store';
 import type { UseSignOutResult } from './useSignOut.types';
 
 export function useSignOut(): UseSignOutResult {
+  const ui = useTranslations('useSignOut');
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
 
@@ -29,7 +31,7 @@ export function useSignOut(): UseSignOutResult {
         return;
       }
       Logger.error('Failed to sign out:', { error });
-      toast({ variant: 'error', description: 'Could not sign out. Try again.' });
+      toast({ variant: 'error', description: ui('couldNotSignOutTryAgain') });
       setIsLoading(false);
     }
   };

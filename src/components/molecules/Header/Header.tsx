@@ -1,9 +1,10 @@
 'use client';
 
 import * as React from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { Bot, Flame, Home, Library, Settings, Store, UserRoundPlus } from 'lucide-react';
-import { APP_ROUTES, isCoreExploreRoute, isNavItemActive, SETTINGS_ROUTES } from '@/app/routes';
+import { useTranslations } from 'next-intl';
+import { APP_ROUTES, isNavItemActive, SETTINGS_ROUTES } from '@/app/routes';
 import { Badge } from '@/atoms/Badge/Badge';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -12,7 +13,6 @@ import { Link } from '@/atoms/Link/Link';
 import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from '@/atoms/Tooltip/Tooltip';
 import { Typography } from '@/atoms/Typography/Typography';
 import { PubchiController } from '@/controllers/pubchi/pubchi';
-import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { isPubchiPanelEnabled } from '@/libs/pubchi/flags';
 import { handleFeedNavClick } from '@/libs/utils/feedScrollTop';
 import { cn } from '@/libs/utils/utils';
@@ -22,6 +22,7 @@ import { SearchInput } from '@/organisms/SearchInput/SearchInput';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { usePubchiStore } from '@/stores/pubchi/pubchi.store';
 import { ProgressSteps } from '../ProgressSteps/ProgressSteps';
+import { GuestLanguageMenu } from './GuestLanguageMenu';
 
 export const HeaderTitle = ({ currentTitle }: { currentTitle: string }) => {
   return (
@@ -53,38 +54,40 @@ type HeaderNavigationButtonsProps = {
   className?: string;
   includePubchi?: boolean;
 };
-const getNavigationItems = (): NavigationItemConfig[] => [
+const publicNavItems: NavigationItemConfig[] = [
   {
     href: APP_ROUTES.HOME,
     icon: Home,
-    label: 'Home',
+    label: 'home',
     dataCy: 'header-home-btn',
     isFeedRoute: true,
   },
   {
     href: APP_ROUTES.HOT,
     icon: Flame,
-    label: 'Hot',
+    label: 'hot',
     dataCy: 'header-hot-btn',
   },
-  { href: APP_ROUTES.SHOP, icon: Store, label: 'Shop', dataCy: 'header-shop-btn' },
+  { href: APP_ROUTES.SHOP, icon: Store, label: 'shop', dataCy: 'header-shop-btn' },
   {
     href: APP_ROUTES.COLLECTIONS,
     icon: Library,
-    label: 'Collections',
+    label: 'collections',
     dataCy: 'header-collections-btn',
     activePrefix: APP_ROUTES.COLLECTIONS,
   },
+];
+const accountNavItems: NavigationItemConfig[] = [
+  ...publicNavItems,
   {
     href: SETTINGS_ROUTES.ACCOUNT,
     icon: Settings,
-    label: 'Settings',
+    label: 'settings',
     dataCy: 'header-settings-btn',
     activePrefix: APP_ROUTES.SETTINGS,
   },
 ];
 type NavigationButtonProps = {
-  /** Present → navigates client-side via Link. Omit (and pass onClick) for auth-gated items. */
   href?: string;
   onClick?: () => void;
   icon: React.ComponentType<{
@@ -107,16 +110,17 @@ const NavigationButton = ({
   const button = (
     <Button
       data-cy={href ? undefined : dataCy}
-      className={cn('h-12 w-12 backdrop-blur-md', isActive ? '' : 'border bg-glass')}
+      onClick={onClick}
+      className={cn('h-12 w-12 backdrop-blur-md', isActive ? '' : 'border border-border bg-glass light:shadow-none')}
       variant="secondary"
       size="icon"
       aria-label={label}
-      onClick={onClick}
     >
       <Icon className="size-6" />
     </Button>
   );
-  return href ? (
+  if (!href) return button;
+  return (
     <Link
       href={href}
       data-cy={dataCy}
@@ -126,8 +130,6 @@ const NavigationButton = ({
     >
       {button}
     </Link>
-  ) : (
-    button
   );
 };
 export function HeaderNavigationButtons({
@@ -138,18 +140,20 @@ export function HeaderNavigationButtons({
   className,
   includePubchi = false,
 }: HeaderNavigationButtonsProps) {
+  const ui = useTranslations('Header');
+  const navigation = useTranslations('Navigation');
   const pathname = usePathname();
   const pubchiOpen = usePubchiStore((state) => state.flyout.open);
   const feedBuilderOpen = usePubchiStore((state) => state.feedBuilder.open);
   const counterString = counter > 21 ? '21+' : counter.toString();
   return (
     <Container className={cn('hidden w-auto flex-row items-center justify-start gap-3 lg:flex', className)}>
-      {getNavigationItems().map((item) => (
+      {accountNavItems.map((item) => (
         <NavigationButton
           key={item.href}
           href={item.href}
           icon={item.icon}
-          label={item.label}
+          label={navigation(item.label)}
           isActive={isNavItemActive(pathname, item)}
           dataCy={item.dataCy}
           isFeedRoute={item.isFeedRoute}
@@ -180,7 +184,7 @@ export function HeaderNavigationButtons({
           fallbackSeed={avatarSeed || avatarName}
           size="lg"
           className="cursor-pointer"
-          alt={'Profile'}
+          alt={ui('profile')}
         />
         {counter > 0 && (
           <Badge
@@ -207,38 +211,34 @@ export function HeaderExploreNavigationButtons({
   className,
   showSearch = true,
 }: HeaderExploreNavigationButtonsProps = {}) {
+  const ui = useTranslations('Header');
+  const navigation = useTranslations('Navigation');
   const pathname = usePathname();
-  const router = useRouter();
-  const { requireAuth } = useRequireAuth();
   const setShowSignInDialog = useAuthStore((state) => state.setShowSignInDialog);
 
   return (
     <Container className={cn('hidden min-w-0 flex-1 flex-row items-center justify-end gap-3 lg:flex', className)}>
       {showSearch && <SearchInput />}
-      {getNavigationItems().map((item) => {
-        // Core explore routes navigate freely; Settings requires an account.
-        const requiresAuth = item.href !== APP_ROUTES.SHOP && !isCoreExploreRoute(item.href);
-        return (
-          <NavigationButton
-            key={item.href}
-            href={requiresAuth ? undefined : item.href}
-            onClick={requiresAuth ? () => requireAuth(() => router.push(item.href)) : undefined}
-            icon={item.icon}
-            label={item.label}
-            isActive={isNavItemActive(pathname, item)}
-            dataCy={item.dataCy}
-          />
-        );
-      })}
+      {publicNavItems.map((item) => (
+        <NavigationButton
+          key={item.href}
+          href={item.href}
+          icon={item.icon}
+          label={navigation(item.label)}
+          isActive={isNavItemActive(pathname, item)}
+          dataCy={item.dataCy}
+        />
+      ))}
+      <GuestLanguageMenu className="h-12 w-12 bg-glass backdrop-blur-md [&_svg]:size-6" />
 
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
             variant="secondary"
             size="icon"
-            className="h-12 w-12 border bg-glass"
+            className="h-12 w-12 border border-border bg-glass light:shadow-none"
             onClick={() => setShowSignInDialog(true)}
-            aria-label="Join Pubky"
+            aria-label={ui('joinPubky')}
             data-testid="header-explore-join-button"
           >
             <UserRoundPlus className="size-6" />
@@ -250,7 +250,7 @@ export function HeaderExploreNavigationButtons({
             flash open as the sign-in dialog takes over. The `aria-label` still names the button.
           */}
           <TooltipContent variant="accent" className="pointer-coarse:hidden">
-            {'Sign in'}
+            {ui('signIn')}
           </TooltipContent>
         </TooltipPortal>
       </Tooltip>

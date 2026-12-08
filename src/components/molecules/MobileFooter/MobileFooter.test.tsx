@@ -5,6 +5,7 @@ import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { FORCE_FEED_SCROLL_TOP_KEY } from '@/config/feed';
 import { FileController } from '@/controllers/file/file';
+import { PubchiController } from '@/controllers/pubchi/pubchi';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible/useKeyboardVisible';
 import type { SessionReference } from '@/libs/auth/session.types';
@@ -46,6 +47,7 @@ vi.mock('next/link', async (importOriginal) => {
 
 // Mock Next.js router
 vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
   usePathname: vi.fn(),
 }));
 
@@ -103,6 +105,7 @@ vi.mock('@/app/routes', async () => {
     },
     SETTINGS_ROUTES: {
       ACCOUNT: '/settings/account',
+      LANGUAGE: '/settings/language',
     },
     UNAUTHENTICATED_ROUTES: [],
     AUTHENTICATED_ROUTES: [],
@@ -295,9 +298,13 @@ describe('MobileFooter', () => {
     const linkPrefetches = vi.mocked(Link).mock.calls.map(([{ href, prefetch }]) => ({ href, prefetch }));
     expect(linkPrefetches).toContainEqual({ href: pathname, prefetch: false });
     expect(linkPrefetches).toContainEqual({ href: '/search', prefetch: false });
-    for (const href of ['/home', '/search', '/hot', '/collections', '/settings/account'].filter(
-      (href) => href !== pathname && href !== '/search',
-    )) {
+    for (const href of [
+      '/home',
+      '/search',
+      '/hot',
+      '/collections',
+      ...(authenticated ? ['/settings/account'] : []),
+    ].filter((href) => href !== pathname && href !== '/search')) {
       expect(linkPrefetches).toContainEqual({ href, prefetch: undefined });
     }
   });
@@ -584,7 +591,27 @@ describe('MobileFooter', () => {
     expect(screen.getByRole('link', { name: 'Home' })).toBeInTheDocument();
   });
 
-  it('renders public explore navigation with gated account actions when unauthenticated on a core explore route', () => {
+  it('opens Pubchi for a signed-in user and shows the language menu after sign-out', () => {
+    window[RUNTIME_CONFIG_WINDOW_KEY] = {
+      ...readServerConfig(),
+      pubchiEnabled: true,
+      pubchiApiUrl: 'https://pubchi.test',
+    };
+    mockIsCoreExploreRoute = true;
+    const open = vi.spyOn(PubchiController, 'openFlyout').mockImplementation(() => {});
+    const { rerender } = render(<MobileFooter />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pubchi' }));
+    expect(open).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: 'Language' })).not.toBeInTheDocument();
+
+    mockCurrentUserPubky = null;
+    rerender(<MobileFooter />);
+    expect(screen.queryByRole('button', { name: 'Pubchi' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Language' })).toBeInTheDocument();
+    open.mockRestore();
+  });
+
+  it('offers the language menu to guests from the public footer', () => {
     mockCurrentUserPubky = null;
     mockIsCoreExploreRoute = true;
 
@@ -597,10 +624,11 @@ describe('MobileFooter', () => {
       '/hot',
       '/shop',
       '/collections',
-      '/settings/account',
     ]);
     expect(document.querySelector('.lucide-library')).toBeInTheDocument();
-    expect(document.querySelector('.lucide-settings')).toBeInTheDocument();
+    const language = screen.getByRole('button', { name: 'Language' });
+    expect(language).toHaveAttribute('aria-expanded', 'false');
+    expect(collectionsDiscoveryMock.setShowSignInDialog).not.toHaveBeenCalled();
     expect(screen.queryByTestId('avatar-with-fallback')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Join Pubky' })).toBeInTheDocument();
   });

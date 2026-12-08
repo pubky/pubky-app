@@ -50,7 +50,8 @@ Local schema evolution is destructive and explicit.
   another feature.
 - A transient `indexedDB` failure while probing the version is re-thrown rather than treated as an
   unknown version, so the initialization retry loop can recover the connection. Only a genuinely
-  unreadable version self-heals by recreating.
+  unreadable version self-heals by recreating. A confirmed `QuotaExceededError` from either probe preserves the database and
+  stops automatic retries. The recovery screen asks the user to free space before retrying.
 - Callers that care that the database was emptied read `wasDbReset`. `RouteGuardProvider` uses it to
   re-run `MigrationController.resync` and to hold routing until that resync finishes.
 - `AppDatabase.initialize({ allowRecreate })` guards the recreate against a tab running another build.

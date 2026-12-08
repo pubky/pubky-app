@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useTagDayPalette } from '@/hooks/useTagDayPalette/useTagDayPalette';
@@ -13,12 +14,12 @@ import type { HotTagCardProps } from './HotTagCard.types';
 /** Same Night mode wash PostTag uses; Day mode uses the tag's Day chip colour instead. */
 const TAG_OVERLAY = 'var(--tag-overlay)';
 
-const TIMEFRAME_POST_COUNT_LABEL: Record<TimeframeType, (count: string) => string> = {
-  [TIMEFRAME.TODAY]: (count) => `${count} posts today`,
-  [TIMEFRAME.THIS_WEEK]: (count) => `${count} posts this week`,
-  [TIMEFRAME.THIS_MONTH]: (count) => `${count} posts this month`,
-  [TIMEFRAME.ALL_TIME]: (count) => `${count} posts`,
-};
+const COUNT_MESSAGE = {
+  [TIMEFRAME.TODAY]: 'today',
+  [TIMEFRAME.THIS_WEEK]: 'thisWeek',
+  [TIMEFRAME.THIS_MONTH]: 'thisMonth',
+  [TIMEFRAME.ALL_TIME]: 'allTime',
+} as const satisfies Record<TimeframeType, string>;
 
 /**
  * HotTagCard
@@ -37,6 +38,7 @@ export function HotTagCard({
   className,
   'data-testid': dataTestId,
 }: HotTagCardProps) {
+  const ui = useTranslations('HotTagCard');
   const tagColor = React.useMemo(() => generateRandomColor(tagName), [tagName]);
   const day = useTagDayPalette(tagColor);
   const paletteStyle = getTagPaletteStyle({
@@ -61,7 +63,7 @@ export function HotTagCard({
     <Container
       overrideDefaults
       className={cn(
-        'tag-palette relative flex min-h-fit min-w-0 flex-1 cursor-pointer flex-col gap-4 overflow-hidden rounded-md px-0 py-6 shadow-sm transition-opacity hover:opacity-90',
+        'tag-palette relative flex min-h-fit min-w-0 flex-1 cursor-pointer flex-col gap-4 overflow-hidden rounded-md px-0 py-6 shadow-sm transition-opacity hover:opacity-90 light:shadow-none',
         className,
       )}
       style={{
@@ -105,7 +107,7 @@ export function HotTagCard({
 
         {/* Post Count */}
         <Typography size="md" className="text-secondary-foreground light:text-(--tag-day-count)">
-          {TIMEFRAME_POST_COUNT_LABEL[timeframe](postCount.toLocaleString())}
+          {ui(COUNT_MESSAGE[timeframe], { count: postCount })}
         </Typography>
       </Container>
 

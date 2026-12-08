@@ -2,6 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/atoms/Tooltip/Tooltip';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import { PUBCHI_PROFILE_CARD_SURFACE, PubchiProfileCard } from './PubchiProfileCard';
 
 const bot = '9o6xw6h5r4n3m2k1j0hgfedcba987654321zyxwvutsrqpox444y';
@@ -52,6 +53,13 @@ describe('PubchiProfileCard', () => {
 
     expect(screen.getByText('Ownership unverified').parentElement).toHaveClass('text-destructive');
     expect(screen.queryByText('Operated by you — verified')).not.toBeInTheDocument();
+  });
+
+  it('formats the creation date in the selected interface language', () => {
+    switchTestTranslationsToSpanish();
+    renderCard();
+
+    expect(screen.getByText('Creado el 15/01/2026')).toBeInTheDocument();
   });
 
   it('shows the truncated key and full key in the accessible copy control', () => {

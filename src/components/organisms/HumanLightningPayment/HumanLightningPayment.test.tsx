@@ -1,8 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HomegateController } from '@/controllers/homegate/homegate';
 import { toast } from '@/molecules/Toaster/toast';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
 import { asOpaque } from '@/test-utils/type-assertions';
+import spanish from '../../../../messages/es.json';
 import { HumanLightningPayment } from './HumanLightningPayment';
 import { VerificationHandler } from './HumanLightningPayment.utils';
 
@@ -179,18 +181,23 @@ describe('HumanLightningPayment', () => {
     createSpy.mockRestore();
   });
 
-  it('shows payment success toast after successful verification callback', async () => {
-    const onSuccess = vi.fn().mockResolvedValue(undefined);
+  it('uses the current language when a pending verification finishes after a language switch', async () => {
+    const verification = Promise.withResolvers<void>();
+    const onSuccess = vi.fn().mockReturnValue(verification.promise);
     const createSpy = vi.spyOn(VerificationHandler, 'create').mockImplementationOnce(async (onPaymentConfirmed) => {
       await onPaymentConfirmed('signup-code-123', 'homeserver-pubky-456');
       return createMockVerificationClient();
     });
 
-    render(<HumanLightningPayment onBack={() => {}} onSuccess={onSuccess} />);
+    const { rerender } = render(<HumanLightningPayment onBack={() => {}} onSuccess={onSuccess} />);
 
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    switchTestTranslationsToSpanish();
+    rerender(<HumanLightningPayment onBack={() => {}} onSuccess={onSuccess} />);
+    await act(async () => verification.resolve());
     await waitFor(() => {
       expect(onSuccess).toHaveBeenCalledWith('signup-code-123', 'homeserver-pubky-456');
-      expect(vi.mocked(toast)).toHaveBeenCalledWith({ title: 'Payment successful' });
+      expect(vi.mocked(toast)).toHaveBeenCalledWith({ title: spanish.HumanLightningPayment.paymentSuccessful });
     });
 
     createSpy.mockRestore();

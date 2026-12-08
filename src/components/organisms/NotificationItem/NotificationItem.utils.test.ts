@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { type FlatNotification, NotificationType, PostChangedSource } from '@/models/notification/notification.types';
+import { englishTranslations } from '@/test-utils/english-messages';
 import {
   formatPreviewText,
   getNotificationActionText,
   getNotificationLink,
   hasPostPreview,
 } from './NotificationItem.utils';
+
+const translate = englishTranslations('NotificationActions');
 
 describe('NotificationItem utilities', () => {
   it('shows the subject preview for edited-collection notifications', () => {
@@ -37,7 +40,7 @@ describe('NotificationItem utilities', () => {
       post_kind: postKind,
     } as FlatNotification;
 
-    expect(getNotificationActionText(notification)).toBe(expectedText);
+    expect(getNotificationActionText(notification, translate)).toBe(expectedText);
   });
 
   it.each([undefined, 'short', 'unknown', 'audio'])('uses generic copy for post kind %s', (postKind) => {
@@ -52,7 +55,7 @@ describe('NotificationItem utilities', () => {
       post_kind: postKind,
     } satisfies FlatNotification;
 
-    expect(getNotificationActionText(notification)).toBe('edited a post you have interacted with');
+    expect(getNotificationActionText(notification, translate)).toBe('edited a post you have interacted with');
   });
 
   it.each([

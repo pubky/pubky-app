@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { ROOT_ROUTES } from '@/app/routes';
 import { Spinner } from '@/atoms/Spinner/Spinner';
 import { AuthController } from '@/controllers/auth/auth';
@@ -12,6 +13,7 @@ import { toast } from '@/molecules/Toaster/toast';
 import { useOnboardingStore } from '@/stores/onboarding/onboarding.store';
 
 export function Install() {
+  const ui = useTranslations('Install');
   const router = useRouter();
   const searchParams = useSearchParams();
   const hasInitialisedFromUrlRef = useRef(false);
@@ -34,7 +36,7 @@ export function Install() {
         if (status === 'valid') {
           useOnboardingStore.getState().setInviteCode(inviteCodeFromUrl);
           toast({
-            title: 'Invite code applied',
+            title: ui('inviteCodeApplied'),
           });
           setIsVerifying(false);
           return;
@@ -43,26 +45,26 @@ export function Install() {
         if (status === 'used') {
           toast({
             variant: 'error',
-            title: 'Invite code already used',
+            title: ui('inviteCodeAlreadyUsed'),
           });
         } else {
           toast({
             variant: 'error',
-            title: 'Invalid invite code',
+            title: ui('invalidInviteCode'),
           });
         }
       } catch {
         // The homeserver could not be reached, so we couldn't confirm the code.
         toast({
           variant: 'error',
-          title: "Couldn't verify invite code",
+          title: ui('couldnTVerifyInviteCode'),
         });
       }
 
       // Keep the verifying state to avoid flashing the install page before the redirect.
       router.replace(ROOT_ROUTES);
     })();
-  }, [hasInviteCodeFromUrl, inviteCodeFromUrl, router]);
+  }, [hasInviteCodeFromUrl, inviteCodeFromUrl, router, ui]);
 
   if (isVerifying) {
     return (
