@@ -80,17 +80,23 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
   const userIdsRef = useRef<Pubky[]>([]);
   const currentStreamIdRef = useRef<UserStreamCompositeId | null>(streamId);
   const fetchGenerationRef = useRef(0);
-  const prevCachedStreamRef = useRef<{ streamId: UserStreamCompositeId | null; stream: Pubky[] | null }>({
+  const prevCachedStreamRef = useRef<{
+    streamId: UserStreamCompositeId | null;
+    stream: Pubky[] | null | undefined;
+  }>({
     streamId: null,
-    stream: null,
+    stream: undefined,
   });
 
-  // Subscribe to stream changes for reactive updates (follow/unfollow)
-  const cachedStream = useLiveQuery(
+  // Subscribe to stream changes for reactive updates (follow/unfollow).
+  // Tag each result with its streamId so a lingering value from the previous stream
+  // on dependency change is ignored until the new subscription emits.
+  const cachedStreamEntry = useLiveQuery(
     async () => {
       try {
         if (!streamId) return null;
-        return (await LocalStreamUsersService.findById(streamId))?.stream ?? null;
+        const stream = (await LocalStreamUsersService.findById(streamId))?.stream ?? null;
+        return { streamId, stream };
       } catch (error) {
         Logger.error('[useProfileConnections] Failed to query cached stream', { streamId, error });
         return null;
@@ -99,6 +105,7 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
     [streamId],
     null,
   );
+  const cachedStream = cachedStreamEntry?.streamId === streamId ? cachedStreamEntry.stream : undefined;
 
   // For own following/friends lists, rows unfollowed from the list itself stay on screen (see below)
   const preserveOnUnfollow =
@@ -108,7 +115,12 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
   useEffect(() => {
     const previous = prevCachedStreamRef.current;
 
-    if (previous.streamId !== streamId || (isLoading && previous.stream === null)) {
+    if (previous.streamId !== streamId) {
+      prevCachedStreamRef.current = { streamId, stream: cachedStream };
+      return;
+    }
+    if (cachedStream === undefined) return;
+    if (previous.stream === undefined) {
       prevCachedStreamRef.current = { streamId, stream: cachedStream };
       return;
     }

@@ -83,16 +83,18 @@ let mockUserCountsMap = new Map<Pubky, NexusUserCounts>();
 let mockUserRelationshipsMap = new Map<Pubky, UserRelationshipsModelSchema>();
 let mockCachedStream: Pubky[] | null = null;
 let mockCachedStreamsByStreamId = new Map<string, Pubky[] | null>();
+let mockLingeringCachedEntry: { streamId: string; stream: Pubky[] | null } | null = null;
 
 const mockUseLiveQuery = vi.fn(<T,>(queryFn: () => Promise<T> | T, deps: unknown[], defaultValue: T): T => {
   // Stream cache query: deps is [streamId]
   if (deps && deps.length === 1 && typeof deps[0] === 'string') {
     const streamId = deps[0];
+    if (mockLingeringCachedEntry) return mockLingeringCachedEntry as T;
     if (mockCachedStreamsByStreamId.has(streamId)) {
       const stream = mockCachedStreamsByStreamId.get(streamId) ?? null;
-      return (stream ? [...stream] : null) as T;
+      return { streamId, stream: stream ? [...stream] : null } as T;
     }
-    return mockCachedStream as T;
+    return { streamId, stream: mockCachedStream } as T;
   }
 
   // Check which query function is being called based on dependencies
@@ -134,6 +136,7 @@ describe('useProfileConnections', () => {
     mockUserRelationshipsMap = new Map();
     mockCachedStream = null;
     mockCachedStreamsByStreamId = new Map();
+    mockLingeringCachedEntry = null;
     mockMocks.mockGetAvatarUrl.mockReturnValue(null);
   });
 
@@ -843,6 +846,56 @@ describe('useProfileConnections', () => {
         expect(result.current.isLoading).toBe(false);
         expect(result.current.connections.map((c) => c.id)).toEqual(['a']);
       });
+    });
+
+    it('does not resurrect a stale Following cache entry when switching from Followers with a lingering useLiveQuery value', async () => {
+      const ownFollowers = `${mockCurrentUserPubky}:followers`;
+      const ownFollowing = `${mockCurrentUserPubky}:following`;
+      const followingFetch = Promise.withResolvers<{
+        nextPageIds: Pubky[];
+        skip?: number;
+        isExhausted: boolean;
+      }>();
+
+      mockCachedStreamsByStreamId.set(ownFollowers, ['follower-a'] as Pubky[]);
+      mockCachedStreamsByStreamId.set(ownFollowing, ['target'] as Pubky[]);
+      mockMocks.mockGetOrFetchStreamSlice.mockImplementation(({ streamId }: { streamId: string }) => {
+        if (streamId === ownFollowers) {
+          return Promise.resolve({ nextPageIds: ['follower-a'] as Pubky[], skip: 1, isExhausted: true });
+        }
+        return followingFetch.promise;
+      });
+
+      const { result, rerender } = renderHook(({ type }: { type: ConnectionType }) => useProfileConnections(type), {
+        initialProps: { type: CONNECTION_TYPE.FOLLOWERS as ConnectionType },
+      });
+
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+        expect(result.current.connections.map((c) => c.id)).toEqual(['follower-a']);
+      });
+
+      // Switch to FOLLOWING while useLiveQuery still returns the previous Followers entry.
+      mockLingeringCachedEntry = { streamId: ownFollowers, stream: ['follower-a'] as Pubky[] };
+      rerender({ type: CONNECTION_TYPE.FOLLOWING });
+
+      // Live query catches up with the stale pre-replace Following row while loading.
+      mockLingeringCachedEntry = null;
+      rerender({ type: CONNECTION_TYPE.FOLLOWING });
+
+      // Nexus responds with [] before useLiveQuery emits the replaced [] cache row.
+      await act(async () => {
+        followingFetch.resolve({ nextPageIds: [], skip: undefined, isExhausted: true });
+        await followingFetch.promise;
+      });
+
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.connections).toEqual([]);
+
+      // Cache updates to [] after page-1 replacement; list must stay [].
+      mockCachedStreamsByStreamId.set(ownFollowing, [] as Pubky[]);
+      rerender({ type: CONNECTION_TYPE.FOLLOWING });
+      expect(result.current.connections).toEqual([]);
     });
   });
 });
