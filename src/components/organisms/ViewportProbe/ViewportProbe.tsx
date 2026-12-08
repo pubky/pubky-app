@@ -76,7 +76,16 @@ export function ViewportProbe() {
     <>
       <div
         aria-hidden="true"
-        style={{ position: 'fixed', top: 0, left: 0, right: 0, height: 3, background: 'red', zIndex: 2147483647 }}
+        style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 3,
+          background: 'red',
+          zIndex: 2147483647,
+          pointerEvents: 'none',
+        }}
       />
       <div
         id="viewport-probe-safe-top"
