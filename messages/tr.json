@@ -2569,7 +2569,7 @@
     "bitkitLabel": "Ödemeleri etkinleştirmek için Bitkit cüzdanı bağlandı",
     "bitkitAction": "Bitkit bağlantısını kes",
     "bitkitDialogTitle": "Bitkit bağlantısı kesilsin mi?",
-    "bitkitDialogText": "Bitkit’in Paykit üzerinden ödeme adresi oluşturmasını durdurmak ve Pubky kimliğinizin bağlantısını kaldırmak için Bitkit’i açın, profilinize gidin, düzenle’ye dokunun, aşağı kaydırın ve “Unlink pubky” seçeneğine dokunun. Daha önce paylaşılan etkinlikler görünür kalabilir.",
+    "bitkitDialogText": "Paykit üzerinden ödeme almayı durdurmak ve Pubky kimliğinizin bağlantısını kaldırmak için Bitkit’i açın, profilinize gidin, düzenle’ye dokunun, aşağı kaydırın ve “Unlink pubky” seçeneğine dokunun.",
     "ok": "OK"
   },
   "NotificationSettings": {

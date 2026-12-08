@@ -15,8 +15,8 @@ export const LOCKS_ACCESS_ROWS: LocksAccessRow[] = [
     label: 'bitkitLabel',
     action: 'bitkitAction',
     dialogTitle: 'bitkitDialogTitle',
-    // TODO:[Locks] #2984 — final text pending with design: "Unlink pubky" does not stop Locks payments.
-    // Figma v28 says 'Unlink Profile', but Bitkit has no such button: a pubky imported from Pubky Ring shows 'Unlink pubky'.
+    // TODO:[Locks] #2984 — open with design: "Unlink pubky" does not stop Locks payments, and only a pubky imported
+    // from Pubky Ring has that button (a pubky created in Bitkit shows "Delete Profile").
     dialogText: 'bitkitDialogText',
   },
 ];

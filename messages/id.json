@@ -2569,7 +2569,7 @@
     "bitkitLabel": "Dompet Bitkit terhubung untuk mengaktifkan pembayaran",
     "bitkitAction": "Putuskan Bitkit",
     "bitkitDialogTitle": "Putuskan Bitkit?",
-    "bitkitDialogText": "Untuk menghentikan Bitkit membuat alamat pembayaran melalui Paykit dan memutus tautan identitas Pubky Anda, buka Bitkit, buka profil Anda, ketuk edit, gulir ke bawah, lalu ketuk “Unlink pubky”. Aktivitas yang dibagikan sebelumnya mungkin tetap terlihat.",
+    "bitkitDialogText": "Untuk berhenti menerima pembayaran melalui Paykit dan memutus tautan identitas Pubky Anda, buka Bitkit, buka profil Anda, ketuk edit, gulir ke bawah, lalu ketuk “Unlink pubky”.",
     "ok": "OK"
   },
   "NotificationSettings": {

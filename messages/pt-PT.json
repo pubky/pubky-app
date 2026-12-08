@@ -2569,7 +2569,7 @@
     "bitkitLabel": "Carteira Bitkit associada para ativar pagamentos",
     "bitkitAction": "Desligar o Bitkit",
     "bitkitDialogTitle": "Desligar o Bitkit?",
-    "bitkitDialogText": "Para impedir que o Bitkit gere endereços de pagamento através do Paykit e desassociar a sua identidade Pubky, abra o Bitkit, aceda ao seu perfil, toque em editar, desloque-se para baixo e toque em «Unlink pubky». A atividade partilhada anteriormente pode continuar visível.",
+    "bitkitDialogText": "Para deixar de receber pagamentos através do Paykit e desassociar a sua identidade Pubky, abra o Bitkit, aceda ao seu perfil, toque em editar, desloque-se para baixo e toque em «Unlink pubky».",
     "ok": "OK"
   },
   "NotificationSettings": {

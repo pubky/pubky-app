@@ -2569,7 +2569,7 @@
     "bitkitLabel": "Linked Bitkit wallet to enable payments",
     "bitkitAction": "Disconnect Bitkit",
     "bitkitDialogTitle": "Disconnect Bitkit?",
-    "bitkitDialogText": "To stop Bitkit from generating payment addresses through Paykit and unlink your pubky, open Bitkit, go to your profile, tap edit, scroll down, and tap 'Unlink pubky'. Previously shared activity may remain visible.",
+    "bitkitDialogText": "To stop receiving payments through Paykit and unlink your pubky, open Bitkit, go to your profile, tap edit, scroll down, and tap 'Unlink pubky'.",
     "ok": "OK"
   },
   "NotificationSettings": {
