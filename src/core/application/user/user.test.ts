@@ -1,6 +1,7 @@
 import { buildUri, listPrefix } from 'pubky-social-specs';
 import { fakeOwner } from 'pubky-social-specs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UserStreamApplication } from '@/application/stream/users/users';
 import { USER_TAGS_PER_PAGE } from '@/config/tags';
 import { db } from '@/database/franky/franky';
 import { AppError } from '@/libs/error/error';
@@ -23,6 +24,7 @@ import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
 import { LocalUserTagService } from '@/services/local/tag/user/tag.user';
 import { LocalUserService } from '@/services/local/user/user';
+import { nexusQueryClient } from '@/services/nexus/nexus.query-client';
 import {
   NexusSocialGraphStatus,
   type NexusTaggers,
@@ -363,6 +365,28 @@ describe('UserApplication.commitFollow', () => {
     rejectFirst(homeserverError);
     await expect(first).rejects.toBe(homeserverError);
   });
+
+  it('invalidates follow stream queries on follow, unfollow, and rollback', async () => {
+    vi.spyOn(LocalFollowService, 'create').mockResolvedValue(true);
+    vi.spyOn(LocalFollowService, 'delete').mockResolvedValue(true);
+    const invalidateSpy = vi.spyOn(NexusUserStreamService, 'invalidateFollowStreams');
+    vi.spyOn(HomeserverService, 'putBlob').mockResolvedValueOnce(undefined).mockRejectedValueOnce(homeserverFailure());
+    vi.spyOn(HomeserverService, 'deleteIdempotent').mockResolvedValue(undefined);
+
+    await UserApplication.commitFollow(put);
+    expect(invalidateSpy).toHaveBeenCalledWith({ follower, followee });
+    expect(invalidateSpy).toHaveBeenCalledTimes(2);
+
+    invalidateSpy.mockClear();
+    await UserApplication.commitFollow(unfollow);
+    expect(invalidateSpy).toHaveBeenCalledWith({ follower, followee });
+    expect(invalidateSpy).toHaveBeenCalledTimes(2);
+
+    invalidateSpy.mockClear();
+    await expect(UserApplication.commitFollow(put)).rejects.toThrow();
+    expect(invalidateSpy).toHaveBeenCalledWith({ follower, followee });
+    expect(invalidateSpy).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('UserApplication.commitFollow - Dexie', () => {
@@ -425,6 +449,7 @@ describe('UserApplication.commitFollow - Dexie', () => {
   };
 
   beforeEach(async () => {
+    nexusQueryClient.clear();
     await db.initialize();
     await db.transaction(
       'rw',
@@ -446,6 +471,10 @@ describe('UserApplication.commitFollow - Dexie', () => {
       },
     );
     await seedCounts({});
+  });
+
+  afterEach(() => {
+    nexusQueryClient.clear();
   });
 
   it('a failed follow restores the relationship, counts, friendship and following stream', async () => {
@@ -539,6 +568,111 @@ describe('UserApplication.commitFollow - Dexie', () => {
     });
 
     await expect(readState()).resolves.toMatchObject({ following: false });
+  });
+
+  it('unfollow invalidates the cached Nexus following query so a remount within staleTime does not resurrect the ID (#3268)', async () => {
+    vi.spyOn(HomeserverService, 'putBlob').mockResolvedValue(undefined);
+    vi.spyOn(HomeserverService, 'deleteIdempotent').mockResolvedValue(undefined);
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify([followee])))
+      .mockResolvedValueOnce(new Response(JSON.stringify([])));
+
+    const streamId = `${follower}:${UserStreamReach.FOLLOWING}` as const;
+
+    // 1. Follow and read the Following stream: caches [followee] in nexusQueryClient (20 s staleTime) and Dexie.
+    await commit(HttpMethod.PUT);
+    const initialSlice = await UserStreamApplication.getOrFetchStreamSlice({
+      streamId,
+      skip: 0,
+      limit: 20,
+      viewerId: follower,
+    });
+    expect(initialSlice.nextPageIds).toEqual([followee]);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    // 2. Unfollow: removes followee from Dexie and invalidates the cached Nexus stream query.
+    await commit(HttpMethod.DELETE);
+    expect((await UserStreamModel.table.get(streamId))?.stream).toEqual([]);
+
+    // 3. Remount within the 20 s staleTime window: must hit Nexus instead of returning the stale cached page.
+    const remountSlice = await UserStreamApplication.getOrFetchStreamSlice({
+      streamId,
+      skip: 0,
+      limit: 20,
+      viewerId: follower,
+    });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(remountSlice.nextPageIds).toEqual([]);
+    expect((await UserStreamModel.table.get(streamId))?.stream).toEqual([]);
+  });
+
+  it('follow invalidates cached empty Nexus queries for following, followers, and friends streams', async () => {
+    vi.spyOn(HomeserverService, 'putBlob').mockResolvedValue(undefined);
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify([])))
+      .mockResolvedValueOnce(new Response(JSON.stringify([])))
+      .mockResolvedValueOnce(new Response(JSON.stringify([])))
+      .mockResolvedValueOnce(new Response(JSON.stringify([followee])))
+      .mockResolvedValueOnce(new Response(JSON.stringify([follower])))
+      .mockResolvedValueOnce(new Response(JSON.stringify([followee])));
+
+    const followingStream = `${follower}:${UserStreamReach.FOLLOWING}` as const;
+    const followersStream = `${followee}:${UserStreamReach.FOLLOWERS}` as const;
+    const friendsStream = `${follower}:${UserStreamReach.FRIENDS}` as const;
+
+    // Prime the 20 s Nexus query cache with empty responses before following.
+    await UserStreamApplication.getOrFetchStreamSlice({
+      streamId: followingStream,
+      skip: 0,
+      limit: 20,
+      viewerId: follower,
+    });
+    await UserStreamApplication.getOrFetchStreamSlice({
+      streamId: followersStream,
+      skip: 0,
+      limit: 20,
+      viewerId: follower,
+    });
+    await UserStreamApplication.getOrFetchStreamSlice({
+      streamId: friendsStream,
+      skip: 0,
+      limit: 20,
+      viewerId: follower,
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+
+    await commit(HttpMethod.PUT);
+
+    const [followingAfter, followersAfter, friendsAfter] = await Promise.all([
+      UserStreamApplication.getOrFetchStreamSlice({
+        streamId: followingStream,
+        skip: 0,
+        limit: 20,
+        viewerId: follower,
+      }),
+      UserStreamApplication.getOrFetchStreamSlice({
+        streamId: followersStream,
+        skip: 0,
+        limit: 20,
+        viewerId: follower,
+      }),
+      UserStreamApplication.getOrFetchStreamSlice({
+        streamId: friendsStream,
+        skip: 0,
+        limit: 20,
+        viewerId: follower,
+      }),
+    ]);
+
+    expect(fetchSpy).toHaveBeenCalledTimes(6);
+    expect(followingAfter.nextPageIds).toEqual([followee]);
+    expect(followersAfter.nextPageIds).toEqual([follower]);
+    expect(friendsAfter.nextPageIds).toEqual([followee]);
   });
 });
 

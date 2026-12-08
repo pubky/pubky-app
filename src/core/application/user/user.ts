@@ -328,6 +328,8 @@ export class UserApplication {
         ? await LocalFollowService.create({ follower, followee })
         : await LocalFollowService.delete({ follower, followee });
 
+    NexusUserStreamService.invalidateFollowStreams({ follower, followee });
+
     if (signal?.aborted) return;
 
     try {
@@ -338,6 +340,7 @@ export class UserApplication {
         // there, which agrees with the optimistic unfollow.
         for (const url of params.deleteUrls) await HomeserverService.deleteIdempotent(url);
       }
+      NexusUserStreamService.invalidateFollowStreams({ follower, followee });
     } catch (error) {
       // A torn-down session skips the compensation: its local rows no longer belong to this flow.
       if (changed && !signal?.aborted) {
@@ -347,6 +350,7 @@ export class UserApplication {
           } else if (eventType === HttpMethod.DELETE) {
             await LocalFollowService.create({ follower, followee });
           }
+          NexusUserStreamService.invalidateFollowStreams({ follower, followee });
         } catch (rollbackError) {
           if (!isAppError(rollbackError))
             Logger.error('Failed to rollback local follow write', { eventType, follower, followee, rollbackError });

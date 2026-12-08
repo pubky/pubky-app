@@ -392,6 +392,57 @@ describe('UserStreamApplication', () => {
       expect(result.nextPageIds).toEqual(cachedUserIds);
       expect(result.isExhausted).toBe(false);
     });
+
+    it('should clear a stale cached stream when Nexus returns an empty first page', async () => {
+      const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
+      await LocalStreamUsersService.upsert({ streamId, stream: ['unfollowed-user'] as Pubky[] });
+      vi.spyOn(NexusUserStreamService, 'fetch').mockResolvedValue([]);
+
+      const result = await UserStreamApplication.getOrFetchStreamSlice({
+        streamId,
+        skip: 0,
+        limit: 20,
+        viewerId: DEFAULT_VIEWER_ID,
+      });
+
+      expect(result.nextPageIds).toEqual([]);
+      expect(result.isExhausted).toBe(true);
+      expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual([]);
+    });
+
+    it('should replace a stale cached stream with an authoritative shorter first page from Nexus', async () => {
+      const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
+      await LocalStreamUsersService.upsert({ streamId, stream: ['kept-user', 'stale-user'] as Pubky[] });
+      vi.spyOn(NexusUserStreamService, 'fetch').mockResolvedValue(['kept-user'] as Pubky[]);
+
+      const result = await UserStreamApplication.getOrFetchStreamSlice({
+        streamId,
+        skip: 0,
+        limit: 20,
+        viewerId: DEFAULT_VIEWER_ID,
+      });
+
+      expect(result.nextPageIds).toEqual(['kept-user']);
+      expect(result.isExhausted).toBe(true);
+      expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual(['kept-user']);
+    });
+
+    it('should preserve cached entries when Nexus returns an empty subsequent page', async () => {
+      const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
+      await LocalStreamUsersService.upsert({ streamId, stream: ['user-1', 'user-2'] as Pubky[] });
+      vi.spyOn(NexusUserStreamService, 'fetch').mockResolvedValue([]);
+
+      const result = await UserStreamApplication.getOrFetchStreamSlice({
+        streamId,
+        skip: 2,
+        limit: 20,
+        viewerId: DEFAULT_VIEWER_ID,
+      });
+
+      expect(result.nextPageIds).toEqual([]);
+      expect(result.isExhausted).toBe(true);
+      expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual(['user-1', 'user-2']);
+    });
   });
 
   describe('refreshStreamSlice', () => {

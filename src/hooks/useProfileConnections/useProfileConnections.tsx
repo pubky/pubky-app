@@ -65,6 +65,7 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
 
   // Refs for stable callbacks
   const userIdsRef = useRef<Pubky[]>([]);
+  const prevCachedStreamRef = useRef<Pubky[] | null>(null);
 
   // Build stream ID: userId:connectionType (e.g., 'user123:followers')
   const streamId = targetUserId ? (`${targetUserId}:${type}` as UserStreamCompositeId) : null;
@@ -90,18 +91,26 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
 
   // Sync userIds when stream changes in cache (e.g., after follow/unfollow)
   useEffect(() => {
-    if (cachedStream !== null && !isLoading) {
-      const hasPaginated = skip > NEXUS_USERS_PER_PAGE;
-      if (hasPaginated) return;
-
-      // For own following/friends lists: only sync when cache has MORE users (new follows)
-      // Block sync when cache has fewer users (unfollows) to preserve UI state
-      // This allows new follows to appear reactively while keeping unfollowed users visible
-      if (preserveOnUnfollow && cachedStream.length <= userIdsRef.current.length) return;
-
-      userIdsRef.current = cachedStream;
-      setUserIds(cachedStream);
+    if (isLoading) {
+      prevCachedStreamRef.current = cachedStream;
+      return;
     }
+
+    const previousCachedStream = prevCachedStreamRef.current;
+    prevCachedStreamRef.current = cachedStream;
+
+    if (cachedStream === null || cachedStream === previousCachedStream) return;
+
+    const hasPaginated = skip > NEXUS_USERS_PER_PAGE;
+    if (hasPaginated) return;
+
+    // For own following/friends lists: only sync when cache has MORE users (new follows)
+    // Block sync when cache has fewer users (unfollows) to preserve UI state
+    // This allows new follows to appear reactively while keeping unfollowed users visible
+    if (preserveOnUnfollow && cachedStream.length <= userIdsRef.current.length) return;
+
+    userIdsRef.current = cachedStream;
+    setUserIds(cachedStream);
   }, [cachedStream, isLoading, skip, preserveOnUnfollow]);
 
   // Subscribe to user details from local database (reactive via Controller)

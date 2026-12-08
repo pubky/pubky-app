@@ -1,3 +1,4 @@
+import type { Query } from '@tanstack/react-query';
 import { NEXUS_USERS_BY_IDS_MAX_IDS } from '@/config/nexus';
 import { ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
@@ -5,6 +6,7 @@ import { ErrorService } from '@/libs/error/error.types';
 import type { Pubky } from '@/models/models.types';
 import { UserNormalizer } from '@/pipes/user/user.normalizer';
 import { createInFlightByIdsQuery } from '@/services/nexus/nexus.by-ids';
+import { nexusQueryClient } from '@/services/nexus/nexus.query-client';
 import type { NexusUser, NexusUserIdsStream, NexusUserWire } from '@/services/nexus/nexus.types';
 import {
   getNexusResponseStartedAt,
@@ -13,13 +15,16 @@ import {
   queryNexus,
 } from '@/services/nexus/nexus.utils';
 import { userStreamApi } from '@/services/nexus/stream/users/userStream.api';
-import type {
-  TFetchUserStreamParams,
-  TUserStreamBase,
-  TUserStreamInfluencersParams,
-  TUserStreamStarterPackParams,
-  TUserStreamUsersByIdsParams,
-  TUserStreamWithUserIdParams,
+import {
+  type TFetchUserStreamParams,
+  type TInvalidateFollowStreamsParams,
+  type TUserStreamBase,
+  type TUserStreamInfluencersParams,
+  type TUserStreamStarterPackParams,
+  type TUserStreamUsersByIdsParams,
+  type TUserStreamWithUserIdParams,
+  USER_STREAM_PREFIX,
+  UserStreamSource,
 } from '@/services/nexus/stream/users/userStream.types';
 import { createUserStreamParams } from '@/services/nexus/stream/users/userStream.utils';
 
@@ -75,6 +80,51 @@ export class NexusUserStreamService {
     }
 
     return await queryNexus<NexusUserIdsStream>({ url });
+  }
+
+  /**
+   * Marks cached Nexus follow-graph user stream queries (following, followers, and friends)
+   * stale for the affected users so a subsequent read fetches fresh data instead of serving
+   * a pre-mutation response from `nexusQueryClient`'s stale window.
+   */
+  static invalidateFollowStreams({ follower, followee }: TInvalidateFollowStreamsParams): void {
+    const predicate = (query: Query) => {
+      const [scope, url] = query.queryKey;
+      if (scope !== 'nexus' || typeof url !== 'string') return false;
+
+      let parsed: URL;
+      try {
+        parsed = new URL(url, 'http://localhost');
+      } catch {
+        return false;
+      }
+
+      if (!parsed.pathname.endsWith(`/${USER_STREAM_PREFIX.USER_IDS}`)) return false;
+
+      const source = parsed.searchParams.get('source');
+      const userId = parsed.searchParams.get('user_id');
+
+      if (source === UserStreamSource.FOLLOWING) return userId === follower;
+      if (source === UserStreamSource.FOLLOWERS) return userId === followee;
+      if (source === UserStreamSource.FRIENDS) return userId === follower || userId === followee;
+      return false;
+    };
+
+    const matchingQueries = nexusQueryClient.getQueryCache().findAll({ predicate });
+    for (const query of matchingQueries) {
+      query.invalidate();
+      const pendingPromise = query.promise;
+      if (query.state.fetchStatus === 'fetching' && pendingPromise) {
+        void pendingPromise.then(
+          () => {
+            if (query.promise === undefined || query.promise === pendingPromise) {
+              query.invalidate();
+            }
+          },
+          () => undefined,
+        );
+      }
+    }
   }
 
   /**

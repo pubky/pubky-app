@@ -605,5 +605,54 @@ describe('useProfileConnections', () => {
         expect(result.current.connections.map((connection) => connection.id)).toEqual(afterFollow);
       });
     });
+
+    it.each([CONNECTION_TYPE.FOLLOWING, CONNECTION_TYPE.FOLLOWERS])(
+      'does not resurrect a stale pre-fetch cached stream when the initial authoritative fetch returns empty (%s)',
+      async (connectionType) => {
+        mockCachedStream = ['user-1'] as Pubky[];
+        mockMocks.mockGetOrFetchStreamSlice.mockResolvedValue({
+          nextPageIds: [],
+          skip: undefined,
+          isExhausted: true,
+        });
+
+        const { result, rerender } = renderHook(() => useProfileConnections(connectionType));
+
+        await waitFor(() => {
+          expect(result.current.isLoading).toBe(false);
+        });
+
+        expect(result.current.connections).toEqual([]);
+        expect(result.current.count).toBe(0);
+
+        mockCachedStream = [];
+        rerender();
+
+        expect(result.current.connections).toEqual([]);
+        expect(result.current.count).toBe(0);
+      },
+    );
+
+    it('does not resurrect stale cached IDs when the initial authoritative fetch returns a shorter page', async () => {
+      mockCachedStream = ['user-1', 'user-2'] as Pubky[];
+      mockMocks.mockGetOrFetchStreamSlice.mockResolvedValue({
+        nextPageIds: ['user-1'] as Pubky[],
+        skip: 1,
+        isExhausted: true,
+      });
+
+      const { result, rerender } = renderHook(() => useProfileConnections(CONNECTION_TYPE.FOLLOWING));
+
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      expect(result.current.connections.map((connection) => connection.id)).toEqual(['user-1']);
+
+      mockCachedStream = ['user-1'] as Pubky[];
+      rerender();
+
+      expect(result.current.connections.map((connection) => connection.id)).toEqual(['user-1']);
+    });
   });
 });

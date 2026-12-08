@@ -62,7 +62,15 @@ export class UserStreamApplication {
     }
 
     // Cache miss - fetch from Nexus
-    return await this.fetchStreamFromNexus({ streamId, skip, limit, viewerId, cachedStream, isCurrent });
+    return await this.fetchStreamFromNexus({
+      streamId,
+      skip,
+      limit,
+      viewerId,
+      cachedStream,
+      isCurrent,
+      replaceCache: skip === 0,
+    });
   }
 
   /**

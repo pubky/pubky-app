@@ -1,12 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NEXUS_USERS_BY_IDS_MAX_IDS } from '@/config/nexus';
 import { ValidationErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory } from '@/libs/error/error.types';
 import type { Pubky } from '@/models/models.types';
 import { buildUserCompositeId } from '@/models/stream/user/userStream.helper';
 import { type UserStreamId, UserStreamTypes } from '@/models/stream/user/userStream.types';
+import { nexusQueryClient } from '@/services/nexus/nexus.query-client';
 import { UserStreamReach, UserStreamTimeframe } from '@/services/nexus/nexus.types';
-import { getNexusResponseStartedAt, markNexusResponseStartedAt, queryNexus } from '@/services/nexus/nexus.utils';
+import {
+  buildNexusQueryKey,
+  getNexusResponseStartedAt,
+  markNexusResponseStartedAt,
+  queryNexus,
+} from '@/services/nexus/nexus.utils';
 import { mockNexusUserWire } from '@/test-utils/nexus';
 import { asInvalid } from '@/test-utils/type-assertions';
 import { NexusUserStreamService } from './userStream';
@@ -677,5 +683,80 @@ describe('NexusUserStreamService.fetchByIds', () => {
       force,
     });
     expect(userIds).toEqual(['zuser', 'auser']);
+  });
+});
+
+describe('NexusUserStreamService.invalidateFollowStreams', () => {
+  const follower = 'follower-pubky' as Pubky;
+  const followee = 'followee-pubky' as Pubky;
+  const unrelated = 'unrelated-pubky' as Pubky;
+
+  beforeEach(() => {
+    nexusQueryClient.clear();
+  });
+
+  afterEach(() => {
+    nexusQueryClient.clear();
+  });
+
+  const seedQuery = (url: string, data: Pubky[] = []) => {
+    const queryKey = buildNexusQueryKey({ url });
+    nexusQueryClient.setQueryData(queryKey, data);
+    return queryKey;
+  };
+
+  it('invalidates following, followers, and friends queries for the affected users only', () => {
+    const affectedKeys = [
+      seedQuery(userStreamApi.following({ user_id: follower, skip: 0, limit: 20, viewer_id: follower }), [followee]),
+      seedQuery(userStreamApi.following({ user_id: follower, skip: 20, limit: 20 }), []),
+      seedQuery(userStreamApi.followers({ user_id: followee, skip: 0, limit: 20, viewer_id: follower }), [follower]),
+      seedQuery(userStreamApi.friends({ user_id: follower, skip: 0, limit: 20, viewer_id: follower }), [followee]),
+      seedQuery(userStreamApi.friends({ user_id: followee, skip: 0, limit: 20 }), [follower]),
+      seedQuery(userStreamApi.friendsWithDepth({ user_id: follower, depth: 2, skip: 0, limit: 20 }), [followee]),
+    ];
+
+    const unaffectedKeys = [
+      seedQuery(userStreamApi.following({ user_id: followee, skip: 0, limit: 20 }), []),
+      seedQuery(userStreamApi.following({ user_id: unrelated, skip: 0, limit: 20 }), []),
+      seedQuery(userStreamApi.followers({ user_id: follower, skip: 0, limit: 20 }), []),
+      seedQuery(userStreamApi.followers({ user_id: unrelated, skip: 0, limit: 20 }), []),
+      seedQuery(userStreamApi.friends({ user_id: unrelated, skip: 0, limit: 20 }), []),
+      seedQuery(userStreamApi.recommended({ user_id: follower, skip: 0, limit: 20 }), []),
+      seedQuery(userStreamApi.mostFollowed({ skip: 0, limit: 20 }), []),
+    ];
+
+    NexusUserStreamService.invalidateFollowStreams({ follower, followee });
+
+    for (const queryKey of affectedKeys) {
+      expect(nexusQueryClient.getQueryState(queryKey)?.isInvalidated).toBe(true);
+    }
+    for (const queryKey of unaffectedKeys) {
+      expect(nexusQueryClient.getQueryState(queryKey)?.isInvalidated).toBe(false);
+    }
+  });
+
+  it('re-invalidates an in-flight matching query once it settles without cancelling it', async () => {
+    const url = userStreamApi.following({ user_id: follower, skip: 0, limit: 20, viewer_id: follower });
+    const queryKey = buildNexusQueryKey({ url });
+    let resolveFetch!: (value: Pubky[]) => void;
+
+    const inFlight = nexusQueryClient.fetchQuery({
+      queryKey,
+      queryFn: () =>
+        new Promise<Pubky[]>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    });
+
+    await vi.waitFor(() => expect(nexusQueryClient.getQueryState(queryKey)?.fetchStatus).toBe('fetching'));
+
+    NexusUserStreamService.invalidateFollowStreams({ follower, followee });
+
+    resolveFetch([followee]);
+    await expect(inFlight).resolves.toEqual([followee]);
+
+    await vi.waitFor(() => {
+      expect(nexusQueryClient.getQueryState(queryKey)?.isInvalidated).toBe(true);
+    });
   });
 });
