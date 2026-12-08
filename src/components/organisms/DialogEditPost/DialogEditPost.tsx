@@ -1,6 +1,6 @@
 'use client';
 
-import { Dispatch, SetStateAction } from 'react';
+import { Dispatch, SetStateAction, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/atoms/Dialog/Dialog';
 import { LocksController } from '@/controllers/locks/locks';
@@ -8,6 +8,7 @@ import { useConfirmableDialog } from '@/hooks/useConfirmableDialog/useConfirmabl
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { isArticleContent } from '@/libs/post/articleContent';
 import { DialogConfirmDiscard } from '@/molecules/DialogConfirmDiscard/DialogConfirmDiscard';
+import { DialogFullscreenToggle } from '@/molecules/DialogFullscreenToggle/DialogFullscreenToggle';
 import { POST_INPUT_VARIANT } from '@/organisms/PostInput/PostInput.constants';
 import { PostInput } from '../PostInput/PostInput';
 
@@ -19,6 +20,7 @@ interface DialogEditPostProps {
 
 export function DialogEditPost({ open, onOpenChangeAction, postId }: DialogEditPostProps) {
   const ui = useTranslations('DialogEditPost');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const { showConfirmDialog, setShowConfirmDialog, resetKey, handleContentChange, handleOpenChange, handleDiscard } =
     useConfirmableDialog({
       onClose: () => onOpenChangeAction(false),
@@ -65,7 +67,11 @@ export function DialogEditPost({ open, onOpenChangeAction, postId }: DialogEditP
             lockUrl ? { lockUrl, title: teaser?.lock_title ?? '', contentKind: teaser?.content_kind } : undefined
           }
           layoutOverride="inline"
+          hideFullscreenToggle
+          onSubmittingChange={setIsSubmitting}
         />
+        {/* After the composer so it never takes the dialog's initial focus */}
+        <DialogFullscreenToggle enabled={isArticle} disabled={isSubmitting} />
         {/* Nested inside parent dialog to avoid mobile touch event issues with sibling portals */}
         <DialogConfirmDiscard
           open={showConfirmDialog}
