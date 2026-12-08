@@ -88,7 +88,7 @@ export const PostArticle = ({
             alt={coverImage.alt}
             className={
               presentation === 'cards'
-                ? 'order-first -mx-6 h-auto max-h-160 w-auto max-w-none object-contain'
+                ? 'order-first -mx-6 aspect-video h-auto w-auto max-w-none object-cover object-center'
                 : PREVIEW_COVER_CLASS
             }
             width={presentation === 'cards' ? coverImage.width : 180}
