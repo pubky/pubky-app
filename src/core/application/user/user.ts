@@ -328,8 +328,6 @@ export class UserApplication {
         ? await LocalFollowService.create({ follower, followee })
         : await LocalFollowService.delete({ follower, followee });
 
-    NexusUserStreamService.invalidateFollowStreams({ follower, followee });
-
     if (signal?.aborted) return;
 
     try {
@@ -350,7 +348,6 @@ export class UserApplication {
           } else if (eventType === HttpMethod.DELETE) {
             await LocalFollowService.create({ follower, followee });
           }
-          NexusUserStreamService.invalidateFollowStreams({ follower, followee });
         } catch (rollbackError) {
           if (!isAppError(rollbackError))
             Logger.error('Failed to rollback local follow write', { eventType, follower, followee, rollbackError });

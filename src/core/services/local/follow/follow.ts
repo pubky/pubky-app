@@ -217,8 +217,8 @@ export class LocalFollowService {
       ops.push(LocalStreamUsersService.removeFromStream(UserStreamTypes.RECOMMENDED, [followee]));
     }
 
-    // Update friends streams if friendship status changed
-    if (friendshipChanged) {
+    // On follow only add when becoming friends; on unfollow always remove both friends streams
+    if (!isFollowing || friendshipChanged) {
       const followerFriendsStreamId: UserStreamId = `${follower}:${UserStreamReach.FRIENDS}`;
       const followeeFriendsStreamId: UserStreamId = `${followee}:${UserStreamReach.FRIENDS}`;
       ops.push(

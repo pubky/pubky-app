@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '@/database/franky/franky';
 import type { Pubky } from '@/models/models.types';
 import { type PostStreamId, PostStreamTypes } from '@/models/stream/post/postStream.types';
@@ -13,6 +13,7 @@ import { UserTtlModel } from '@/models/user/ttl/userTtl';
 import { LocalFollowService } from '@/services/local/follow/follow';
 import { postStreamDirtyRegistry } from '@/services/local/stream/posts/postStreamDirtyRegistry';
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
+import { userStreamMutationRegistry } from '@/services/local/stream/users/userStreamMutationRegistry';
 
 const DEFAULT_USER_COUNTS: Omit<UserCountsModelSchema, 'id'> = {
   tagged: 0,
@@ -33,6 +34,7 @@ const userC = 'pubky_user_C' as Pubky;
 const userD = 'pubky_user_D' as Pubky;
 
 async function clearUserTables() {
+  userStreamMutationRegistry.reset();
   await db.transaction(
     'rw',
     [UserCountsModel.table, UserConnectionsModel.table, UserRelationshipsModel.table, UserTtlModel.table],
@@ -44,6 +46,10 @@ async function clearUserTables() {
     },
   );
 }
+
+afterEach(() => {
+  userStreamMutationRegistry.reset();
+});
 
 describe('LocalFollowService.create', () => {
   beforeEach(async () => {
@@ -594,6 +600,33 @@ describe('LocalFollowService - Stream Updates', () => {
       expect(aFriendsStream).toBeNull();
       expect(bFriendsStream).toBeNull();
     });
+  });
+
+  it('records followers and friends mutations in userStreamMutationRegistry, removing friends on unfollow without followed_by', async () => {
+    // Mutual follow records add on following, followers, and both friends streams.
+    await UserRelationshipsModel.create({ id: userB, following: false, followed_by: true });
+    await LocalFollowService.create({ follower: userA, followee: userB });
+
+    expect(userStreamMutationRegistry.reconcile(`${userA}:following`, [], 0)).toEqual([userB]);
+    expect(userStreamMutationRegistry.reconcile(`${userB}:followers`, [], 0)).toEqual([userA]);
+    expect(userStreamMutationRegistry.reconcile(`${userA}:friends`, [], 0)).toEqual([userB]);
+    expect(userStreamMutationRegistry.reconcile(`${userB}:friends`, [], 0)).toEqual([userA]);
+
+    // Even if local followed_by is false/stale, unfollow removes from and records remove on both friends streams.
+    await UserRelationshipsModel.update(userB, { followed_by: false });
+    await db.transaction('rw', [UserStreamModel.table], async () => {
+      await UserStreamModel.upsert(`${userA}:friends`, [userB]);
+      await UserStreamModel.upsert(`${userB}:friends`, [userA]);
+    });
+
+    await LocalFollowService.delete({ follower: userA, followee: userB });
+
+    expect((await UserStreamModel.findById(`${userA}:friends`))?.stream).toEqual([]);
+    expect((await UserStreamModel.findById(`${userB}:friends`))?.stream).toEqual([]);
+    expect(userStreamMutationRegistry.reconcile(`${userA}:following`, [userB], 0)).toEqual([]);
+    expect(userStreamMutationRegistry.reconcile(`${userB}:followers`, [userA], 0)).toEqual([]);
+    expect(userStreamMutationRegistry.reconcile(`${userA}:friends`, [userB], 0)).toEqual([]);
+    expect(userStreamMutationRegistry.reconcile(`${userB}:friends`, [userA], 0)).toEqual([]);
   });
 
   describe('post-stream dirty marking (deferred invalidation, #2294)', () => {

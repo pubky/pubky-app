@@ -110,9 +110,7 @@ export class NexusUserStreamService {
       return false;
     };
 
-    for (const query of nexusQueryClient.getQueryCache().findAll({ predicate })) {
-      query.invalidate();
-    }
+    void nexusQueryClient.invalidateQueries({ predicate, refetchType: 'none' });
   }
 
   /**

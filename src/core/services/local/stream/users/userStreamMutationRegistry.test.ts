@@ -50,13 +50,18 @@ describe('UserStreamMutationRegistry', () => {
     expect(registry.reconcile(streamId, [userA], 0)).toEqual([]);
   });
 
-  it('expires pending mutations after the TTL or across clearDatabase()', async () => {
+  it('expires pending mutations after the TTL (swept on subsequent writes) or across clearDatabase()', async () => {
+    const otherStreamId = buildUserCompositeId({ userId: userC, reach: 'followers' });
+    const start = Date.now();
     registry.record(streamId, userA, 'add');
 
     vi.advanceTimersByTime(USER_STREAM_MUTATION_TTL_MS - 1);
     expect(registry.reconcile(streamId, [], 0)).toEqual([userA]);
 
     vi.advanceTimersByTime(1);
+    // Recording on a different stream sweeps expired entries from untouched streams.
+    registry.record(otherStreamId, userB, 'add');
+    vi.setSystemTime(start);
     expect(registry.reconcile(streamId, [], 0)).toEqual([]);
 
     vi.useRealTimers();

@@ -611,8 +611,8 @@ describe('UserApplication.commitFollow - Dexie', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify([existingFollow])))
       // Next fetch after Nexus has indexed `follow.put`
       .mockResolvedValueOnce(new Response(JSON.stringify([followee, existingFollow])))
-      // Fetch after a failed follow rollback
-      .mockResolvedValueOnce(new Response(JSON.stringify([existingFollow])));
+      // Fetch after a failed follow rollback (Nexus still serves the stale list including followee)
+      .mockResolvedValueOnce(new Response(JSON.stringify([followee, existingFollow])));
 
     const streamId = `${follower}:${UserStreamReach.FOLLOWING}` as const;
 

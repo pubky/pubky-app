@@ -57,7 +57,7 @@ export class LocalStreamUsersService {
    * @param streamId - Composite ID in format 'userId:streamType' (e.g., 'user-ABC:followers')
    */
   static async upsert({ streamId, stream }: TUserStreamUpsertParams): Promise<void> {
-    await UserStreamModel.upsert(streamId, userStreamMutationRegistry.reconcile(streamId, stream, 0));
+    await UserStreamModel.upsert(streamId, userStreamMutationRegistry.reconcile(streamId as UserStreamId, stream, 0));
   }
 
   /**

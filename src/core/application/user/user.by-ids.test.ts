@@ -3,6 +3,7 @@ import { UserStreamApplication } from '@/application/stream/users/users';
 import { UserApplication } from '@/application/user/user';
 import { UserRelationshipsModel } from '@/models/user/relationships/userRelationships';
 import { LocalFollowService } from '@/services/local/follow/follow';
+import { userStreamMutationRegistry } from '@/services/local/stream/users/userStreamMutationRegistry';
 import { nexusQueryClient } from '@/services/nexus/nexus.query-client';
 import type { NexusUser } from '@/services/nexus/nexus.types';
 import { NexusUserStreamService } from '@/services/nexus/stream/users/userStream';
@@ -28,6 +29,7 @@ const response = (users: NexusUser[]) =>
   new Response(JSON.stringify(users), { headers: { 'Content-Type': 'application/json' } });
 afterEach(() => {
   nexusQueryClient.clear();
+  userStreamMutationRegistry.reset();
   vi.restoreAllMocks();
 });
 it('preserves a follow when a later card joins a subrequest of a still-incomplete batch', async () => {

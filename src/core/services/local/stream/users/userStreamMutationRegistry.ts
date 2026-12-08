@@ -32,7 +32,7 @@ type UserStreamMutation = {
  */
 // exported for unit tests (userStreamMutationRegistry.test.ts)
 export class UserStreamMutationRegistry {
-  private mutations = new Map<string, Map<Pubky, UserStreamMutation>>();
+  private mutations = new Map<UserStreamId, Map<Pubky, UserStreamMutation>>();
 
   constructor(private readonly ttlMs: number = USER_STREAM_MUTATION_TTL_MS) {}
 
@@ -40,7 +40,9 @@ export class UserStreamMutationRegistry {
   record(streamId: UserStreamId, userId: Pubky, kind: UserStreamMutationKind): void {
     const now = Date.now();
     const generation = getCacheGeneration();
-    let streamMutations = this.pruneStream(streamId, now, generation);
+    for (const id of this.mutations.keys()) this.pruneStream(id, now, generation);
+
+    let streamMutations = this.mutations.get(streamId);
     if (!streamMutations) {
       streamMutations = new Map();
       this.mutations.set(streamId, streamMutations);
@@ -56,7 +58,7 @@ export class UserStreamMutationRegistry {
    * - Pending `add` intents not yet in page 1 (`skip === 0`) are prepended newest-first.
    * - Pending `remove` intents still returned by Nexus are filtered out of any page.
    */
-  reconcile(streamId: string, remoteUserIds: Pubky[], skip: number): Pubky[] {
+  reconcile(streamId: UserStreamId, remoteUserIds: Pubky[], skip: number): Pubky[] {
     const streamMutations = this.pruneStream(streamId, Date.now(), getCacheGeneration());
     if (!streamMutations) return remoteUserIds;
 
@@ -86,7 +88,11 @@ export class UserStreamMutationRegistry {
     this.mutations.clear();
   }
 
-  private pruneStream(streamId: string, now: number, generation: number): Map<Pubky, UserStreamMutation> | undefined {
+  private pruneStream(
+    streamId: UserStreamId,
+    now: number,
+    generation: number,
+  ): Map<Pubky, UserStreamMutation> | undefined {
     const streamMutations = this.mutations.get(streamId);
     if (!streamMutations) return undefined;
 

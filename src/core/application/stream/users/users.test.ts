@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserStreamApplication } from '@/application/stream/users/users';
 import { NEXUS_USER_STREAM_MAX_LIMIT } from '@/config/nexus';
+import { clearDatabase } from '@/database/franky/franky.helpers';
 import type { Pubky } from '@/models/models.types';
 import { buildStarterPackStreamId, buildUserCompositeId } from '@/models/stream/user/userStream.helper';
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
@@ -70,6 +71,10 @@ describe('UserStreamApplication', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    userStreamMutationRegistry.reset();
+  });
+
+  afterEach(() => {
     userStreamMutationRegistry.reset();
   });
 
@@ -429,6 +434,21 @@ describe('UserStreamApplication', () => {
       });
       expect(emptyFirstPage.nextPageIds).toEqual([]);
       expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual([]);
+
+      // Non-follow streams keep their merge behaviour on skip === 0.
+      const influencersId = UserStreamTypes.TODAY_INFLUENCERS_ALL;
+      await LocalStreamUsersService.upsert({ streamId: influencersId, stream: ['old-influencer'] as Pubky[] });
+      vi.spyOn(NexusUserStreamService, 'fetch').mockResolvedValueOnce(['new-influencer'] as Pubky[]);
+      await UserStreamApplication.getOrFetchStreamSlice({
+        streamId: influencersId,
+        skip: 0,
+        limit: 20,
+        viewerId: DEFAULT_VIEWER_ID,
+      });
+      expect((await LocalStreamUsersService.findById(influencersId))?.stream).toEqual([
+        'old-influencer',
+        'new-influencer',
+      ]);
     });
 
     it('should not let an in-flight pre-unfollow Nexus response resurrect the removed ID in Dexie', async () => {
@@ -489,7 +509,51 @@ describe('UserStreamApplication', () => {
       });
 
       expect(result.nextPageIds).toEqual([kept, page2User]);
+      expect(result.skip).toBe(4);
       expect((await originalFindById(streamId))?.stream).toEqual([kept, page2User]);
+    });
+
+    it('should return the latest cached stream when a cache write lands during getNotPersistedUsersInCache', async () => {
+      const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
+      const unfollowed = 'unfollowed-user' as Pubky;
+      const kept = 'kept-user' as Pubky;
+      await LocalStreamUsersService.upsert({ streamId, stream: [unfollowed, kept] });
+
+      vi.spyOn(LocalStreamUsersService, 'getNotPersistedUsersInCache').mockImplementationOnce(async () => {
+        await LocalStreamUsersService.removeFromStream(streamId, [unfollowed]);
+        return [];
+      });
+
+      const result = await UserStreamApplication.getOrFetchStreamSlice({
+        streamId,
+        skip: 0,
+        limit: 2,
+        viewerId: DEFAULT_VIEWER_ID,
+      });
+
+      expect(result.nextPageIds).toEqual([kept]);
+    });
+
+    it('should drop an in-flight Nexus response when clearDatabase() bumps cache generation mid-fetch', async () => {
+      const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
+      const deferred = Promise.withResolvers<Pubky[]>();
+      vi.spyOn(NexusUserStreamService, 'fetch').mockReturnValueOnce(deferred.promise);
+
+      const inFlight = UserStreamApplication.getOrFetchStreamSlice({
+        streamId,
+        skip: 0,
+        limit: 20,
+        viewerId: DEFAULT_VIEWER_ID,
+      });
+
+      await vi.waitFor(() => expect(NexusUserStreamService.fetch).toHaveBeenCalledOnce());
+      await clearDatabase();
+
+      deferred.resolve(['stale-user' as Pubky]);
+      const result = await inFlight;
+
+      expect(result).toEqual({ nextPageIds: [], cacheMissUserIds: [], skip: undefined, isExhausted: false });
+      expect(await LocalStreamUsersService.findById(streamId)).toBeNull();
     });
   });
 
