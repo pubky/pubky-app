@@ -203,7 +203,7 @@ export class PostStreamApplication {
    * Merges the viewer's own posts held locally into a reach feed page: Nexus leaves them out of
    * Following, Friends and My network (#2733). An own post lands on the page whose window covers
    * its timestamp: at or above the page's oldest post (an edited post keeps its stream position
-   * with a newer `indexed_at`), below the oldest own post already shown, or the oldest shown post.
+   * with a newer `indexed_at`), at or below the oldest own post already shown, or the oldest shown post.
    * At most `limit` own posts per page: the rest follow on the next load, which an ended feed is
    * told to make (`reachedEnd` false), and page posts older than them wait in the overflow buffer
    * so the feed stays in timestamp order. Cursors stay Nexus's; any failure returns the page as is.
@@ -216,6 +216,7 @@ export class PostStreamApplication {
     reachedEnd = false,
     limit,
     resumeCursor,
+    isCurrent,
     belongsToStream,
   }: TMergeOwnPostsParams): Promise<{ postIds: string[]; reachedEnd: boolean }> {
     try {
@@ -241,7 +242,7 @@ export class PostStreamApplication {
       const merging: PostDetailsModelSchema[] = [];
       for (const [index, details] of ownDetails.entries()) {
         if (!visibleOwnIds.has(details.id) || ownRelationships[index]?.replied) continue;
-        if (!belongsToStream(details) || details.indexed_at < lower || details.indexed_at >= upper) continue;
+        if (!belongsToStream(details) || details.indexed_at < lower || details.indexed_at > upper) continue;
         if (await this.matchesStreamTags(details.id, streamId)) merging.push(details);
       }
       merging.sort((a, b) => b.indexed_at - a.indexed_at);
@@ -253,7 +254,7 @@ export class PostStreamApplication {
       const newestPending = pending[0]?.indexed_at ?? -Infinity;
       const cut = pageDetails.findIndex((row) => (row?.indexed_at ?? Infinity) < newestPending);
       const shownPageIds = cut === -1 ? pageIds : pageIds.slice(0, cut);
-      if (cut !== -1) postStreamQueue.prepend(streamId, pageIds.slice(cut), resumeCursor);
+      if (cut !== -1 && isCurrent()) postStreamQueue.prepend(streamId, pageIds.slice(cut), resumeCursor);
 
       // Page posts keep their order; an own post goes before the first page post older than it.
       const merged = shownPageIds.flatMap((id, index) => {
@@ -593,6 +594,7 @@ export class PostStreamApplication {
     const { posts, cacheMissIds, nextCursor, reachedEnd, rawScannedCount } = await postStreamQueue.collect(streamId, {
       limit,
       cursor: streamTail,
+      isCurrent,
       // Discover bounds its per-load scan tighter than the shared default: it is a
       // secondary surface, so we cap the data/latency cost of digging through a
       // heavily-filtered region and let the no-new-results toast + cursor advance

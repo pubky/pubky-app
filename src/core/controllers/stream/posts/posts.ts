@@ -62,19 +62,28 @@ export class StreamPostsController {
    * });
    * ```
    */
-  static async getOrFetchStreamSlice({
-    streamId,
-    streamHead = SKIP_FETCH_NEW_POSTS,
-    streamTail = NOT_FOUND_CACHED_STREAM,
-    lastPostId,
-    visiblePostIds,
-    limit = NEXUS_POSTS_PER_PAGE,
-    order,
-  }: TReadPostStreamChunkParams): Promise<TReadPostStreamChunkResponse> {
+  static getOrFetchStreamSlice(params: TReadPostStreamChunkParams): Promise<TReadPostStreamChunkResponse> {
+    const isSessionCurrent = captureViewerSession();
+    return postStreamQueue.withPage(params.streamId, (isPageCurrent) =>
+      this.readPage(params, () => isSessionCurrent() && isPageCurrent()),
+    );
+  }
+
+  private static async readPage(
+    {
+      streamId,
+      streamHead = SKIP_FETCH_NEW_POSTS,
+      streamTail = NOT_FOUND_CACHED_STREAM,
+      lastPostId,
+      visiblePostIds,
+      limit = NEXUS_POSTS_PER_PAGE,
+      order,
+    }: TReadPostStreamChunkParams,
+    isCurrent: () => boolean,
+  ): Promise<TReadPostStreamChunkResponse> {
     // selectCurrentUserPubky() throws an error when user is not authenticated;
     // access currentUserPubky directly to get null instead (unauthenticated users can view profile posts)
     const viewerId = useAuthStore.getState().currentUserPubky;
-    const isCurrent = captureViewerSession();
     const slice = await PostStreamApplication.getOrFetchStreamSlice({
       streamId,
       limit,
@@ -114,7 +123,7 @@ export class StreamPostsController {
       } finally {
         // A failed or discarded page also drops the overflow it buffered, so the retry
         // re-reads this slice from the caller's cursor instead of serving past it.
-        if (failsPageOnHydrationError && !hydrated) postStreamQueue.remove(streamId);
+        if (failsPageOnHydrationError && !hydrated && isCurrent()) postStreamQueue.remove(streamId);
       }
       // Without a failure, an unhydrated page means the viewer session changed meanwhile
       // (e.g. a restored session). That is no outage: discard the page instead.
@@ -148,6 +157,7 @@ export class StreamPostsController {
         reachedEnd,
         limit,
         resumeCursor: nextCursor ?? streamTail,
+        isCurrent,
         belongsToStream: (details) => postBelongsToStream(details, streamId),
       });
       visibleIds = own.postIds;

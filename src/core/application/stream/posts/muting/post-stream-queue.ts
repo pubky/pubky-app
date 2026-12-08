@@ -22,6 +22,19 @@ const MAX_FETCH_ITERATIONS = 20;
 export class PostStreamQueue {
   private entries = new Map<PostStreamId, TQueueEntry>();
 
+  /** Active reads only. Resetting a stream invalidates its old reads even when its queue was empty. */
+  private readonly activePages = new Set<{ streamId: PostStreamId }>();
+
+  async withPage<T>(streamId: PostStreamId, read: (isCurrent: () => boolean) => Promise<T>): Promise<T> {
+    const page = { streamId };
+    this.activePages.add(page);
+    try {
+      return await read(() => this.activePages.has(page));
+    } finally {
+      this.activePages.delete(page);
+    }
+  }
+
   get(streamId: PostStreamId): TQueueEntry | undefined {
     return this.entries.get(streamId);
   }
@@ -32,6 +45,7 @@ export class PostStreamQueue {
 
   clear(): void {
     this.entries.clear();
+    this.activePages.clear();
   }
 
   /**
@@ -40,6 +54,9 @@ export class PostStreamQueue {
    */
   remove(streamId: PostStreamId): void {
     this.entries.delete(streamId);
+    for (const page of this.activePages) {
+      if (page.streamId === streamId) this.activePages.delete(page);
+    }
   }
 
   /**
@@ -72,7 +89,7 @@ export class PostStreamQueue {
     // synthesized from the last served post's own timestamp would not be a stream position:
     // Nexus keeps edited/deleted posts at their original score while bumping `indexed_at`.
     if (limit > 0 && posts.length >= limit) {
-      return this.finalize(streamId, posts, limit, cursor, [], cursor, false, limit);
+      return this.finalize(streamId, posts, limit, cursor, [], cursor, false, limit, params.isCurrent);
     }
 
     // Fetch until we have enough
@@ -141,6 +158,7 @@ export class PostStreamQueue {
       nextCursor,
       reachedEnd,
       rawScannedCount,
+      params.isCurrent,
     );
   }
 
@@ -153,7 +171,11 @@ export class PostStreamQueue {
     nextCursor: number | undefined,
     reachedEnd: boolean,
     rawScannedCount: number,
+    isCurrent?: () => boolean,
   ): CollectResult {
+    if (isCurrent && !isCurrent()) {
+      return { posts: [], cacheMissIds: [], nextCursor: undefined, reachedEnd: false, rawScannedCount: 0 };
+    }
     const toReturn = posts.slice(0, limit);
     const toSave = posts.slice(limit);
 

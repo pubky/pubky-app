@@ -171,6 +171,58 @@ describe('StreamPostsController own posts in reach feeds', () => {
     expect(third.reachedEnd).toBe(true);
   });
 
+  it('continues past own posts tied at the page boundary without skipping or repeating any', async () => {
+    const streamId = PostStreamTypes.TIMELINE_FRIENDS_ALL;
+    for (const n of [1, 2, 3]) await seedDetails(ownId(n), 100);
+    mockPage([], true);
+
+    const first = await StreamPostsController.getOrFetchStreamSlice({ streamId, limit: 2 });
+    const second = await StreamPostsController.getOrFetchStreamSlice({
+      streamId,
+      limit: 2,
+      visiblePostIds: first.nextPageIds,
+    });
+
+    expect(first.nextPageIds).toHaveLength(2);
+    expect(first.reachedEnd).toBe(false);
+    expect(second.nextPageIds).toHaveLength(1);
+    expect(second.reachedEnd).toBe(true);
+    expect([...first.nextPageIds, ...second.nextPageIds].sort()).toEqual([ownId(1), ownId(2), ownId(3)]);
+  });
+
+  it.each(['account change', 'stream refresh'] as const)(
+    'discards overflow from a merge interrupted by %s',
+    async (reset) => {
+      const streamId = PostStreamTypes.TIMELINE_FRIENDS_ALL;
+      for (const n of [1, 2]) await seedDetails(ownId(n), 100 - n);
+      await seedDetails(otherId(1), 50);
+      mockPage([otherId(1)]);
+      const started = Promise.withResolvers<void>();
+      const resume = Promise.withResolvers<boolean>();
+      vi.spyOn(PostStreamApplication, 'matchesStreamTags').mockImplementationOnce(() => {
+        started.resolve();
+        return resume.promise;
+      });
+      const oldPage = StreamPostsController.getOrFetchStreamSlice({ streamId, limit: 1 });
+      await started.promise;
+
+      if (reset === 'account change') {
+        postStreamQueue.clear();
+        vi.mocked(useAuthStore.getState).mockReturnValue({
+          ...useAuthStore.getState(),
+          currentUserPubky: OTHER as Pubky,
+        });
+      } else {
+        await StreamPostsController.prepareStreamForInitialLoad({ streamId });
+      }
+      postStreamQueue.prepend(streamId, [otherId(2)], 42);
+      resume.resolve(true);
+
+      expect((await oldPage).nextPageIds).toEqual([]);
+      expect(postStreamQueue.get(streamId)).toEqual({ posts: [otherId(2)], cursor: 42 });
+    },
+  );
+
   it('keeps capped own posts ahead of older page posts, which wait in the overflow buffer', async () => {
     for (let n = 1; n <= 11; n++) await seedDetails(ownId(n), 1000 - n);
     for (let n = 1; n <= 10; n++) await seedDetails(otherId(n), 500 - n);
