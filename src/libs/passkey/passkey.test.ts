@@ -98,10 +98,72 @@ describe('passkey mailbox', () => {
           method: 'POST',
           headers: { 'Content-Type': 'application/octet-stream' },
           body,
+          redirect: 'error',
           signal: expect.any(AbortSignal),
         }),
       );
     } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('rejects redirected relay responses on postMailbox', async () => {
+    const redirected = new Response(null, { status: 200 });
+    Object.defineProperty(redirected, 'redirected', { value: true });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(redirected));
+
+    try {
+      await expect(
+        postMailbox({ relay: 'https://relay.example.com/inbox', channel: 'chan-1', body: new Uint8Array([1]) }),
+      ).rejects.toThrow('Mailbox relay response was redirected');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    'http://relay.example.com/inbox',
+    'https://user:pass@relay.example.com/inbox',
+    'https://@relay.example.com/inbox',
+    'https://relay.example.com/inbox?x=1',
+    'https://relay.example.com/inbox?',
+    'https://relay.example.com/inbox#frag',
+    'https://relay.example.com/inbox#',
+    'ftp://relay.example.com/inbox',
+    'https://relay.example.com/in box',
+    'https://relay.example.com/inbox\r\n',
+    '',
+  ])('rejects invalid relay URL %s without calling fetch', async (relay) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      await expect(postMailbox({ relay, channel: 'chan-1', body: new Uint8Array([1]) })).rejects.toThrow(
+        'Invalid mailbox relay URL',
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('allows http://localhost relay only outside production on postMailbox', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      deployEnv.value = 'staging';
+      await postMailbox({ relay: 'http://localhost:8787/inbox', channel: 'chan-1', body: new Uint8Array([1]) });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      fetchMock.mockClear();
+      deployEnv.value = 'production';
+      await expect(
+        postMailbox({ relay: 'http://localhost:8787/inbox', channel: 'chan-1', body: new Uint8Array([1]) }),
+      ).rejects.toThrow('Invalid mailbox relay URL');
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      deployEnv.value = 'staging';
       vi.unstubAllGlobals();
     }
   });

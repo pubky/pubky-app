@@ -1,5 +1,4 @@
 import {
-  arePasskeyDebugFlagsEnabled,
   PASSKEY_HINT_LAUNCHED_STORAGE_KEY,
   PASSKEY_HINT_LAUNCHED_TTL_MS,
   PASSKEY_HINT_QUERY_PARAM,
@@ -14,6 +13,12 @@ import {
   readPasskeyState,
   writePasskeyState,
 } from './passkey';
+import {
+  deleteRelayChannelBestEffort,
+  isAllowedPasskeyRelayUrl,
+  readBoundedResponseBody,
+  stripTrailingSlashes,
+} from './relay';
 
 /**
  * Encrypted passkey-ready hint (`pkh=1`) reader (pubky-ring docs/passkey-ready-hint.md).
@@ -39,32 +44,11 @@ const HINT_AAD = encoder.encode(`${HINT_DOMAIN}/aad`);
 const SIGNIN_LINK_RE = /^pubkyauth:\/\/(?:(?:signin_grant|signin)(?:\/[^\s?#]*)?|\/)\?[^\s#]+$/;
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
 const BASE64URL_32_BYTES_RE = /^[A-Za-z0-9_-]{43}$/;
-const LOCALHOST_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
-
-const stripTrailingSlashes = (value: string): string => value.replace(/\/+$/, '');
 
 const toArrayBufferView = (bytes: Uint8Array): Uint8Array<ArrayBuffer> => {
   const copy = new Uint8Array(bytes.length);
   copy.set(bytes);
   return copy;
-};
-
-const isAllowedHintRelayUrl = (relay: string): boolean => {
-  if (!relay || CONTROL_CHAR_RE.test(relay) || /\s/.test(relay)) return false;
-  try {
-    const parsed = new URL(relay);
-    if (parsed.username !== '' || parsed.password !== '' || parsed.search !== '' || parsed.hash !== '') {
-      return false;
-    }
-    if (parsed.protocol === 'https:') return true;
-    return (
-      arePasskeyDebugFlagsEnabled() &&
-      parsed.protocol === 'http:' &&
-      LOCALHOST_HOSTNAMES.has(parsed.hostname.toLowerCase())
-    );
-  } catch {
-    return false;
-  }
 };
 
 /**
@@ -176,7 +160,7 @@ export function consumePasskeyHintLaunched(flowId: string, now = Date.now()): bo
  * validated relay (ignoring trailing slashes).
  */
 export function extractPasskeyHintSecret(authorizationUrl: string, expectedRelay: string): Uint8Array | null {
-  if (!isAllowedHintRelayUrl(expectedRelay)) return null;
+  if (!isAllowedPasskeyRelayUrl(expectedRelay)) return null;
   const params = parseSignInQueryStrict(authorizationUrl);
   if (!params) return null;
   const urlRelay = params.get('relay');
@@ -266,15 +250,6 @@ const waitForRetry = (delayMs: number, signal: AbortSignal): Promise<boolean> =>
     signal.addEventListener('abort', onAbort, { once: true });
   });
 
-const deleteHintBestEffort = (url: string, timeoutMs: number, fetchImpl: typeof fetch): void => {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  void Promise.resolve()
-    .then(() => fetchImpl(url, { method: 'DELETE', redirect: 'error', signal: controller.signal }))
-    .catch(() => undefined)
-    .finally(() => clearTimeout(timer));
-};
-
 /**
  * Performs a bounded, best-effort GET of the hint channel (`redirect: 'error'`), retrying briefly
  * on HTTP 404 within the single overall timeout budget in case Ring's POST lands shortly after the
@@ -297,7 +272,7 @@ export async function readPasskeyReadyHint({
   fetchImpl?: typeof fetch;
 }): Promise<boolean | null> {
   if (signal?.aborted || timeoutMs <= 0) return null;
-  if (secret.length !== HINT_SECRET_LENGTH || !isAllowedHintRelayUrl(relay)) return null;
+  if (secret.length !== HINT_SECRET_LENGTH || !isAllowedPasskeyRelayUrl(relay)) return null;
 
   const channel = await passkeyReadyHintChannel(secret);
   const url = `${stripTrailingSlashes(relay)}/${channel}`;
@@ -327,15 +302,11 @@ export async function readPasskeyReadyHint({
         continue;
       }
       if (!response.ok) return null;
-      const contentLengthHeader = response.headers.get('content-length');
-      if (contentLengthHeader !== null) {
-        const contentLength = Number(contentLengthHeader);
-        if (Number.isFinite(contentLength) && contentLength > MAX_HINT_RESPONSE_BYTES) return null;
-      }
-      const body = new Uint8Array(await response.arrayBuffer());
+      const body = await readBoundedResponseBody(response, MAX_HINT_RESPONSE_BYTES);
+      if (!body) return null;
       const ready = await openPasskeyReadyHint(secret, body);
       if (ready !== null) {
-        deleteHintBestEffort(url, timeoutMs, fetchImpl);
+        deleteRelayChannelBestEffort(url, timeoutMs, fetchImpl);
       }
       return ready;
     }

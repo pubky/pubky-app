@@ -287,6 +287,48 @@ describe('readPasskeyReadyHint', () => {
     );
     await expect(readPasskeyReadyHint({ secret, relay: hintRelay, fetchImpl: fetchHuge })).resolves.toBeNull();
     expect(fetchHuge).toHaveBeenCalledTimes(1);
+
+    let chunksPulled = 0;
+    let streamCancelled = false;
+    const oversizedStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksPulled += 1;
+        if (chunksPulled <= 20) {
+          controller.enqueue(new Uint8Array(600));
+        } else {
+          controller.close();
+        }
+      },
+      cancel() {
+        streamCancelled = true;
+      },
+    });
+    const fetchOversizedChunked = vi.fn<typeof fetch>(async () => new Response(oversizedStream, { status: 200 }));
+    await expect(
+      readPasskeyReadyHint({ secret, relay: hintRelay, fetchImpl: fetchOversizedChunked }),
+    ).resolves.toBeNull();
+    expect(streamCancelled).toBe(true);
+    expect(chunksPulled).toBeLessThan(5);
+    expect(fetchOversizedChunked).toHaveBeenCalledTimes(1);
+
+    const fetchNullBody = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }));
+    await expect(readPasskeyReadyHint({ secret, relay: hintRelay, fetchImpl: fetchNullBody })).resolves.toBeNull();
+    expect(fetchNullBody).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    'http://relay.example.com/inbox',
+    'https://user:pass@relay.example.com/inbox',
+    'https://@relay.example.com/inbox',
+    'https://relay.example.com/inbox?x=1',
+    'https://relay.example.com/inbox?',
+    'https://relay.example.com/inbox#frag',
+    'https://relay.example.com/inbox#',
+    'ftp://relay.example.com/inbox',
+  ])('rejects invalid relay URL %s without fetching', async (relay) => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    await expect(readPasskeyReadyHint({ secret, relay, fetchImpl })).resolves.toBeNull();
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('retries briefly on 404 when the hint lands after sign-in resolves, then decrypts and deletes it', async () => {

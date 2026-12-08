@@ -1,4 +1,10 @@
 import { base64UrlDecode, base64UrlEncode, ENVELOPE_NONCE_LENGTH } from './envelope';
+import {
+  deleteRelayChannelBestEffort,
+  isAllowedPasskeyRelayUrl,
+  readBoundedResponseBody,
+  stripTrailingSlashes,
+} from './relay';
 
 /**
  * Encrypted refusal report reader (RFC 9180 HPKE Base mode:
@@ -241,25 +247,28 @@ export async function readRefusalReport({
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 }): Promise<PasskeyRefusalReason | null> {
-  if (signal?.aborted) return null;
-  if (!recipientSecret || recipientSecret.length !== X25519_KEY_LENGTH) return null;
+  if (signal?.aborted || timeoutMs <= 0) return null;
+  if (!recipientSecret || recipientSecret.length !== X25519_KEY_LENGTH || !isAllowedPasskeyRelayUrl(relay)) {
+    return null;
+  }
   const nonce = extractEnvelopeNonce(envelope);
   const epk = extractEpkFromAuthorizationUrl(authorizationUrl);
   if (!nonce || !epk) return null;
 
   const channel = await reportChannel(nonce);
-  const url = `${relay.replace(/\/+$/, '')}/${channel}`;
+  const url = `${stripTrailingSlashes(relay)}/${channel}`;
   const controller = new AbortController();
   const onAbort = () => controller.abort();
   signal?.addEventListener('abort', onAbort, { once: true });
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetchImpl(url, { method: 'GET', signal: controller.signal });
-    if (!response.ok) return null;
-    const body = new Uint8Array(await response.arrayBuffer());
+    const response = await fetchImpl(url, { method: 'GET', redirect: 'error', signal: controller.signal });
+    if (response.redirected || !response.ok) return null;
+    const body = await readBoundedResponseBody(response, MAX_REPORT_BODY_BYTES);
+    if (!body) return null;
     const reason = await openRefusalReport({ body, nonce, rpId, epk, recipientSecret });
     if (reason) {
-      void fetchImpl(url, { method: 'DELETE' }).catch(() => undefined);
+      deleteRelayChannelBestEffort(url, timeoutMs, fetchImpl);
     }
     return reason;
   } catch {

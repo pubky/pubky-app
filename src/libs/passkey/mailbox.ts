@@ -1,4 +1,5 @@
 import { base64UrlEncode, randomBytes } from './envelope';
+import { isAllowedPasskeyRelayUrl, stripTrailingSlashes } from './relay';
 
 /**
  * iOS request mailbox. iOS gives a passkey provider the rpId and the PRF input, but not the
@@ -79,6 +80,9 @@ export async function postMailbox({
   signal?: AbortSignal;
   timeoutMs?: number;
 }): Promise<void> {
+  if (!isAllowedPasskeyRelayUrl(relay)) {
+    throw new Error('Invalid mailbox relay URL');
+  }
   if (signal?.aborted) {
     throw signal.reason ?? new DOMException('Mailbox relay request was aborted', 'AbortError');
   }
@@ -91,12 +95,14 @@ export async function postMailbox({
     controller.abort();
   }, timeoutMs);
   try {
-    const response = await fetch(`${relay.replace(/\/+$/, '')}/${channel}`, {
+    const response = await fetch(`${stripTrailingSlashes(relay)}/${channel}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream' },
       body,
+      redirect: 'error',
       signal: controller.signal,
     });
+    if (response.redirected) throw new Error('Mailbox relay response was redirected');
     if (!response.ok) throw new Error(`Mailbox relay responded ${response.status}`);
   } catch (error) {
     if (timedOut) {
