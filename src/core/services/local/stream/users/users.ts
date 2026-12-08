@@ -17,6 +17,7 @@ import { getUserDetailsRejectionReason } from '@/models/user/details/userDetails
 import { UserRelationshipsModel } from '@/models/user/relationships/userRelationships';
 import { UserTtlModel } from '@/models/user/ttl/userTtl';
 import type { TUserStreamUpsertParams } from '@/services/local/stream/users/users.types';
+import { userStreamMutationRegistry } from '@/services/local/stream/users/userStreamMutationRegistry';
 import { LocalTagCacheService, type TagPreviewGuard } from '@/services/local/tag/tag-cache';
 import {
   NexusSocialGraphStatus,
@@ -56,7 +57,7 @@ export class LocalStreamUsersService {
    * @param streamId - Composite ID in format 'userId:streamType' (e.g., 'user-ABC:followers')
    */
   static async upsert({ streamId, stream }: TUserStreamUpsertParams): Promise<void> {
-    await UserStreamModel.upsert(streamId, stream);
+    await UserStreamModel.upsert(streamId, userStreamMutationRegistry.reconcile(streamId, stream, 0));
   }
 
   /**

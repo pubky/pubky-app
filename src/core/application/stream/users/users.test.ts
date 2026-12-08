@@ -458,6 +458,39 @@ describe('UserStreamApplication', () => {
       expect(result.nextPageIds).toEqual([kept]);
       expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual([kept]);
     });
+
+    it('should not resurrect an unfollowed user when a skip > 0 page merges a pre-unfollow cached prefix', async () => {
+      const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
+      const unfollowed = 'unfollowed-user' as Pubky;
+      const kept = 'kept-user' as Pubky;
+      const page2User = 'page-2-user' as Pubky;
+      await LocalStreamUsersService.upsert({ streamId, stream: [unfollowed, kept] });
+
+      vi.spyOn(NexusUserStreamService, 'fetch').mockResolvedValueOnce([kept, page2User]);
+
+      const originalFindById = LocalStreamUsersService.findById.bind(LocalStreamUsersService);
+      let findCount = 0;
+      vi.spyOn(LocalStreamUsersService, 'findById').mockImplementation(async (id) => {
+        const result = await originalFindById(id);
+        findCount += 1;
+        // Simulate the pre-merge cache read completing before the unfollow lands in Dexie.
+        if (findCount === 2) {
+          await LocalStreamUsersService.removeFromStream(streamId, [unfollowed]);
+          userStreamMutationRegistry.record(streamId, unfollowed, 'remove');
+        }
+        return result;
+      });
+
+      const result = await UserStreamApplication.getOrFetchStreamSlice({
+        streamId,
+        skip: 2,
+        limit: 20,
+        viewerId: DEFAULT_VIEWER_ID,
+      });
+
+      expect(result.nextPageIds).toEqual([kept, page2User]);
+      expect((await originalFindById(streamId))?.stream).toEqual([kept, page2User]);
+    });
   });
 
   describe('refreshStreamSlice', () => {
