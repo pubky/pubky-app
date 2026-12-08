@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getModeratedTags } from '@/config/moderation';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getModeratedTags, getModerationId } from '@/config/moderation';
 import { getTtlRetryDelayMs, getTtlUserMs, resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import { APP_RUNTIME_DEFAULTS } from '@/libs/runtime-config/runtime-config.schema';
 import type { Pubky } from '@/models/models.types';
@@ -12,6 +12,7 @@ import { UserDetailsModel } from '@/models/user/details/userDetails';
 import { UserRelationshipsModel } from '@/models/user/relationships/userRelationships';
 import { UserTagsModel } from '@/models/user/tags/userTags';
 import { UserTtlModel } from '@/models/user/ttl/userTtl';
+import { LocalModerationService } from '@/services/local/moderation/moderation';
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import { LocalUserService } from '@/services/local/user/user';
 import { NexusSocialGraphStatus, type NexusTag, type NexusUser } from '@/services/nexus/nexus.types';
@@ -682,6 +683,10 @@ describe('LocalStreamUsersService', () => {
     });
 
     describe('moderation detection', () => {
+      afterEach(() => {
+        vi.restoreAllMocks();
+      });
+
       it('should create moderation record for user with moderation tag', async () => {
         const userId = 'user-moderated' as Pubky;
         const moderatedTags: NexusTag[] = [
@@ -763,6 +768,78 @@ describe('LocalStreamUsersService', () => {
 
         const normalRecord = await ModerationModel.findById(normalUserId);
         expect(normalRecord).toBeNull();
+      });
+
+      it('preserves revealed moderation state and created_at when re-persisting a moderated user', async () => {
+        const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+        const moderationId = getModerationId();
+        expect(moderationId).toBeDefined();
+        const userId = 'user-revealed' as Pubky;
+        const mockUser = createMockNexusUser(userId, {
+          tags: [
+            {
+              label: getModeratedTags()[0],
+              taggers: [moderationId!],
+              taggers_count: 1,
+              relationship: false,
+            },
+          ],
+        });
+
+        await LocalStreamUsersService.persistUsers([mockUser]);
+
+        const initialRecord = await ModerationModel.findById(userId);
+        expect(initialRecord).toBeTruthy();
+        expect(initialRecord!.type).toBe(ModerationType.PROFILE);
+        expect(initialRecord!.is_blurred).toBe(true);
+        const originalCreatedAt = initialRecord!.created_at;
+
+        await LocalModerationService.setUnBlur(userId);
+
+        nowSpy.mockReturnValue(5_000);
+        await LocalStreamUsersService.persistUsers([mockUser]);
+
+        const afterRepersist = await ModerationModel.findById(userId);
+        expect(afterRepersist).toBeTruthy();
+        expect(afterRepersist!.is_blurred).toBe(false);
+        expect(afterRepersist!.created_at).toBe(originalCreatedAt);
+      });
+
+      it('inserts newly moderated users while keeping already revealed ones unblurred in the same batch', async () => {
+        const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+        const moderationId = getModerationId();
+        expect(moderationId).toBeDefined();
+        const revealedUserId = 'user-revealed-batch' as Pubky;
+        const newUserId = 'user-new-batch' as Pubky;
+        const moderatedTags: NexusTag[] = [
+          {
+            label: getModeratedTags()[0],
+            taggers: [moderationId!],
+            taggers_count: 1,
+            relationship: false,
+          },
+        ];
+
+        const revealedUser = createMockNexusUser(revealedUserId, { tags: moderatedTags });
+        const newUser = createMockNexusUser(newUserId, { tags: moderatedTags });
+
+        await LocalStreamUsersService.persistUsers([revealedUser]);
+        const originalCreatedAt = (await ModerationModel.findById(revealedUserId))!.created_at;
+        await LocalModerationService.setUnBlur(revealedUserId);
+
+        nowSpy.mockReturnValue(6_000);
+        await LocalStreamUsersService.persistUsers([revealedUser, newUser]);
+
+        const revealedRecord = await ModerationModel.findById(revealedUserId);
+        expect(revealedRecord).toBeTruthy();
+        expect(revealedRecord!.is_blurred).toBe(false);
+        expect(revealedRecord!.created_at).toBe(originalCreatedAt);
+
+        const newRecord = await ModerationModel.findById(newUserId);
+        expect(newRecord).toBeTruthy();
+        expect(newRecord!.type).toBe(ModerationType.PROFILE);
+        expect(newRecord!.is_blurred).toBe(true);
+        expect(newRecord!.created_at).toBe(6_000);
       });
     });
   });
