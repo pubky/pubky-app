@@ -804,6 +804,140 @@ describe('UserApplication.commitFollow - Dexie', () => {
     expect(sliceAfterRollback.nextPageIds).toEqual([]);
     expect((await UserStreamModel.table.get(followingStream))?.stream).toEqual([]);
   });
+
+  it('an in-flight stream fetch started before an unfollow cannot resurrect the unfollowed ID in Dexie', async () => {
+    vi.spyOn(HomeserverService, 'deleteIdempotent').mockResolvedValue(undefined);
+    await UserRelationshipsModel.table.put({ id: followee, following: true, followed_by: true });
+    await LocalStreamUsersService.upsert({
+      streamId: `${follower}:${UserStreamReach.FOLLOWING}`,
+      stream: [followee],
+    });
+    await LocalStreamUsersService.upsert({
+      streamId: `${followee}:${UserStreamReach.FOLLOWERS}`,
+      stream: [follower],
+    });
+    await LocalStreamUsersService.upsert({
+      streamId: `${follower}:${UserStreamReach.FRIENDS}`,
+      stream: [followee],
+    });
+
+    const preUnfollowFollowing = Promise.withResolvers<Response>();
+    const preUnfollowFollowers = Promise.withResolvers<Response>();
+    const preUnfollowFriends = Promise.withResolvers<Response>();
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockReturnValueOnce(preUnfollowFollowing.promise)
+      .mockReturnValueOnce(preUnfollowFollowers.promise)
+      .mockReturnValueOnce(preUnfollowFriends.promise)
+      .mockResolvedValueOnce(new Response(JSON.stringify([])));
+
+    const followingStream = `${follower}:${UserStreamReach.FOLLOWING}` as const;
+    const followersStream = `${followee}:${UserStreamReach.FOLLOWERS}` as const;
+    const friendsStream = `${follower}:${UserStreamReach.FRIENDS}` as const;
+
+    // 1. Start stream fetches BEFORE the unfollow happens.
+    const inFlightFollowing = UserStreamApplication.getOrFetchStreamSlice({
+      streamId: followingStream,
+      skip: 0,
+      limit: 20,
+      viewerId: follower,
+    });
+    const inFlightFollowers = UserStreamApplication.getOrFetchStreamSlice({
+      streamId: followersStream,
+      skip: 0,
+      limit: 20,
+      viewerId: follower,
+    });
+    const inFlightFriends = UserStreamApplication.getOrFetchStreamSlice({
+      streamId: friendsStream,
+      skip: 0,
+      limit: 20,
+      viewerId: follower,
+    });
+
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(3));
+
+    // 2. Unfollow while those three requests are still in flight.
+    await commit(HttpMethod.DELETE);
+
+    expect((await UserStreamModel.table.get(followingStream))?.stream).toEqual([]);
+    expect((await UserStreamModel.table.get(followersStream))?.stream).toEqual([]);
+    expect((await UserStreamModel.table.get(friendsStream))?.stream).toEqual([]);
+
+    // 3. A post-unfollow remount while the pre-unfollow request is still pending must wait and refetch.
+    const postUnfollowRemount = UserStreamApplication.getOrFetchStreamSlice({
+      streamId: followingStream,
+      skip: 0,
+      limit: 20,
+      viewerId: follower,
+    });
+
+    // 4. Stale pre-unfollow responses settle with the old IDs still present.
+    preUnfollowFollowing.resolve(new Response(JSON.stringify([followee])));
+    preUnfollowFollowers.resolve(new Response(JSON.stringify([follower])));
+    preUnfollowFriends.resolve(new Response(JSON.stringify([followee])));
+
+    const [followingRes, followersRes, friendsRes, remountRes] = await Promise.all([
+      inFlightFollowing,
+      inFlightFollowers,
+      inFlightFriends,
+      postUnfollowRemount,
+    ]);
+
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+    expect(followingRes.nextPageIds).toEqual([]);
+    expect(followersRes.nextPageIds).toEqual([]);
+    expect(friendsRes.nextPageIds).toEqual([]);
+    expect(remountRes.nextPageIds).toEqual([]);
+    expect((await UserStreamModel.table.get(followingStream))?.stream).toEqual([]);
+    expect((await UserStreamModel.table.get(followersStream))?.stream).toEqual([]);
+    expect((await UserStreamModel.table.get(friendsStream))?.stream).toEqual([]);
+  });
+
+  it('an in-flight stream fetch started before a follow cannot overwrite the new follow in Dexie', async () => {
+    vi.spyOn(HomeserverService, 'putBlob').mockResolvedValue(undefined);
+    const preFollowFollowing = Promise.withResolvers<Response>();
+    const preFollowFriends = Promise.withResolvers<Response>();
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockReturnValueOnce(preFollowFollowing.promise)
+      .mockReturnValueOnce(preFollowFriends.promise);
+
+    const followingStream = `${follower}:${UserStreamReach.FOLLOWING}` as const;
+    const friendsStream = `${follower}:${UserStreamReach.FRIENDS}` as const;
+
+    const inFlightFollowing = UserStreamApplication.getOrFetchStreamSlice({
+      streamId: followingStream,
+      skip: 0,
+      limit: 20,
+      viewerId: follower,
+    });
+    const inFlightFriends = UserStreamApplication.getOrFetchStreamSlice({
+      streamId: friendsStream,
+      skip: 0,
+      limit: 20,
+      viewerId: follower,
+    });
+
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+
+    // Follow while both requests are still in flight (even without cached followed_by).
+    await commit(HttpMethod.PUT);
+    expect((await UserStreamModel.table.get(followingStream))?.stream).toEqual([followee]);
+
+    // Pre-follow empty responses settle after the follow write.
+    preFollowFollowing.resolve(new Response(JSON.stringify([])));
+    preFollowFriends.resolve(new Response(JSON.stringify([])));
+
+    const [followingRes, friendsRes] = await Promise.all([inFlightFollowing, inFlightFriends]);
+
+    expect(followingRes.nextPageIds).toEqual([followee]);
+    expect(friendsRes.nextPageIds).toEqual([]);
+    expect((await UserStreamModel.table.get(followingStream))?.stream).toEqual([followee]);
+    expect(await UserStreamModel.table.get(friendsStream)).toBeUndefined();
+  });
 });
 
 describe('UserApplication.ensureModerationFollow', () => {

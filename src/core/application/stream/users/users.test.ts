@@ -484,6 +484,78 @@ describe('UserStreamApplication', () => {
       expect(result.isExhausted).toBe(true);
       expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual([kept]);
     });
+
+    it.each(['following', 'followers', 'friends'] as const)(
+      'should not let an in-flight %s Nexus response that started before an unfollow resurrect the removed ID in Dexie',
+      async (reach) => {
+        const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach });
+        const unfollowed = 'unfollowed-user' as Pubky;
+        const kept = 'kept-user' as Pubky;
+        await LocalStreamUsersService.upsert({ streamId, stream: [unfollowed, kept] });
+
+        const deferred = Promise.withResolvers<Pubky[]>();
+        vi.spyOn(NexusUserStreamService, 'fetch').mockReturnValueOnce(deferred.promise);
+        const upsertSpy = vi.spyOn(LocalStreamUsersService, 'upsert');
+
+        // Start a Nexus fetch before the local unfollow occurs.
+        const inFlightFetch = UserStreamApplication.getOrFetchStreamSlice({
+          streamId,
+          skip: 0,
+          limit: 20,
+          viewerId: DEFAULT_VIEWER_ID,
+        });
+
+        await vi.waitFor(() => expect(NexusUserStreamService.fetch).toHaveBeenCalledOnce());
+
+        // Local unfollow updates Dexie and records the mutation while the fetch is still in flight.
+        await LocalStreamUsersService.removeFromStream(streamId, [unfollowed]);
+        userStreamMutationRegistry.record(streamId, unfollowed, 'remove');
+        upsertSpy.mockClear();
+
+        // Stale pre-unfollow Nexus response settles with the unfollowed ID still present.
+        deferred.resolve([unfollowed, kept]);
+        const result = await inFlightFetch;
+
+        expect(upsertSpy).not.toHaveBeenCalled();
+        expect(result.nextPageIds).toEqual([kept]);
+        expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual([kept]);
+      },
+    );
+
+    it.each(['following', 'followers', 'friends'] as const)(
+      'should not let an in-flight %s Nexus response that started before a follow overwrite the local follow in Dexie',
+      async (reach) => {
+        const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach });
+        const freshlyFollowed = 'fresh-follow' as Pubky;
+
+        const deferred = Promise.withResolvers<Pubky[]>();
+        vi.spyOn(NexusUserStreamService, 'fetch').mockReturnValueOnce(deferred.promise);
+        const upsertSpy = vi.spyOn(LocalStreamUsersService, 'upsert');
+
+        // Start a Nexus fetch before the local follow occurs.
+        const inFlightFetch = UserStreamApplication.getOrFetchStreamSlice({
+          streamId,
+          skip: 0,
+          limit: 20,
+          viewerId: DEFAULT_VIEWER_ID,
+        });
+
+        await vi.waitFor(() => expect(NexusUserStreamService.fetch).toHaveBeenCalledOnce());
+
+        // Local follow updates Dexie and records the mutation while the fetch is still in flight.
+        await LocalStreamUsersService.prependToStream(streamId, [freshlyFollowed]);
+        userStreamMutationRegistry.record(streamId, freshlyFollowed, 'add');
+        upsertSpy.mockClear();
+
+        // Stale pre-follow Nexus response settles empty.
+        deferred.resolve([]);
+        const result = await inFlightFetch;
+
+        expect(upsertSpy).not.toHaveBeenCalled();
+        expect(result.nextPageIds).toEqual([freshlyFollowed]);
+        expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual([freshlyFollowed]);
+      },
+    );
   });
 
   describe('refreshStreamSlice', () => {

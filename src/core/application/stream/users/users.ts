@@ -6,6 +6,7 @@ import type {
   TUserStreamChunkResponse,
 } from '@/application/stream/users/users.types';
 import { NEXUS_USER_STREAM_MAX_LIMIT, NEXUS_USERS_PER_PAGE } from '@/config/nexus';
+import { getCacheGeneration } from '@/database/franky/franky.helpers';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
 import type { UserStreamId } from '@/models/stream/user/userStream.types';
@@ -155,6 +156,8 @@ export class UserStreamApplication {
     // Fetch user IDs from Nexus. A `limit` above the Nexus cap still sizes the cache read above;
     // the request itself is clamped, and a page is exhausted against what was actually asked for.
     const pageLimit = Math.min(limit, NEXUS_USER_STREAM_MAX_LIMIT);
+    const startCacheGeneration = getCacheGeneration();
+    const startStreamVersion = userStreamMutationRegistry.getStreamVersion(streamId);
     const fetchSeq = userStreamMutationRegistry.getVersion();
     const userIds = await NexusUserStreamService.fetch({
       streamId,
@@ -163,6 +166,27 @@ export class UserStreamApplication {
 
     if (isCurrent && !isCurrent())
       return { nextPageIds: [], cacheMissUserIds: [], skip: undefined, isExhausted: false };
+
+    const responseStartedAt = getNexusResponseStartedAt(userIds);
+    // Reject responses that predate a local follow/unfollow write on this stream (or a DB clear)
+    // so an in-flight pre-mutation request cannot overwrite or resurrect state in Dexie.
+    if (
+      userStreamMutationRegistry.isStaleResponse({
+        streamId,
+        startStreamVersion,
+        startCacheGeneration,
+        responseStartedAt,
+      })
+    ) {
+      if (getCacheGeneration() !== startCacheGeneration) {
+        return { nextPageIds: [], cacheMissUserIds: [], skip: undefined, isExhausted: false };
+      }
+      const currentStream = await LocalStreamUsersService.findById(streamId);
+      const currentIds = currentStream?.stream.slice(skip, skip + pageLimit) ?? [];
+      const cacheMissUserIds = await this.getNotPersistedUsersInCache(currentIds, viewerId);
+      return { nextPageIds: currentIds, cacheMissUserIds, skip: undefined, isExhausted: false };
+    }
+
     const isExhausted = userIds.length < pageLimit;
 
     const reconciledUserIds = userStreamMutationRegistry.reconcile({
@@ -171,7 +195,7 @@ export class UserStreamApplication {
       skip,
       isExhausted,
       fetchSeq,
-      responseStartedAt: getNexusResponseStartedAt(userIds),
+      responseStartedAt,
     });
 
     // Handle empty response
@@ -184,10 +208,13 @@ export class UserStreamApplication {
 
     // Upsert stream (append to existing or create new)
     let stream = reconciledUserIds;
-    if (cachedStream && !replaceCache) {
-      // Filter out duplicates before appending
-      const newUserIds = reconciledUserIds.filter((id) => !cachedStream.stream.includes(id));
-      stream = [...cachedStream.stream, ...newUserIds];
+    if (!replaceCache) {
+      const latestCachedStream = (await LocalStreamUsersService.findById(streamId)) ?? cachedStream;
+      if (latestCachedStream) {
+        // Filter out duplicates before appending
+        const newUserIds = reconciledUserIds.filter((id) => !latestCachedStream.stream.includes(id));
+        stream = [...latestCachedStream.stream, ...newUserIds];
+      }
     }
     await LocalStreamUsersService.upsert({ streamId, stream });
 

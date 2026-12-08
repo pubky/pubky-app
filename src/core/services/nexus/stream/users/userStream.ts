@@ -9,6 +9,7 @@ import { createInFlightByIdsQuery } from '@/services/nexus/nexus.by-ids';
 import { nexusQueryClient } from '@/services/nexus/nexus.query-client';
 import type { NexusUser, NexusUserIdsStream, NexusUserWire } from '@/services/nexus/nexus.types';
 import {
+  buildNexusQueryKey,
   getNexusResponseStartedAt,
   mapNexusResponse,
   markNexusResponseStartedAt,
@@ -29,6 +30,7 @@ import {
 import { createUserStreamParams } from '@/services/nexus/stream/users/userStream.utils';
 
 const queryUsersByIds = createInFlightByIdsQuery<NexusUserWire>((user) => user.details.id);
+const invalidatedInFlightQueries = new WeakMap<Query, Promise<unknown>>();
 
 /**
  * Nexus User Stream Service
@@ -79,7 +81,10 @@ export class NexusUserStreamService {
       }
     }
 
-    return await queryNexus<NexusUserIdsStream>({ url });
+    const pending = nexusQueryClient.getQueryCache().find({ queryKey: buildNexusQueryKey({ url }), exact: true });
+    const force = pending !== undefined && invalidatedInFlightQueries.has(pending);
+
+    return await queryNexus<NexusUserIdsStream>({ url, ...(force ? { force: true } : {}) });
   }
 
   /**
@@ -115,13 +120,19 @@ export class NexusUserStreamService {
       query.invalidate();
       const pendingPromise = query.promise;
       if (query.state.fetchStatus === 'fetching' && pendingPromise) {
+        invalidatedInFlightQueries.set(query, pendingPromise);
         void pendingPromise.then(
           () => {
-            if (query.promise === undefined || query.promise === pendingPromise) {
+            if (invalidatedInFlightQueries.get(query) === pendingPromise) {
+              invalidatedInFlightQueries.delete(query);
               query.invalidate();
             }
           },
-          () => undefined,
+          () => {
+            if (invalidatedInFlightQueries.get(query) === pendingPromise) {
+              invalidatedInFlightQueries.delete(query);
+            }
+          },
         );
       }
     }

@@ -234,6 +234,9 @@ export class LocalFollowService {
       if (friendshipChanged) {
         userStreamMutationRegistry.record(followerFriendsStreamId, followee, 'add');
         userStreamMutationRegistry.record(followeeFriendsStreamId, follower, 'add');
+      } else {
+        userStreamMutationRegistry.bumpStreamVersion(followerFriendsStreamId);
+        userStreamMutationRegistry.bumpStreamVersion(followeeFriendsStreamId);
       }
     } else {
       userStreamMutationRegistry.clear(UserStreamTypes.RECOMMENDED, followee);

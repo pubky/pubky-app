@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearDatabase } from '@/database/franky/franky.helpers';
+import { clearDatabase, getCacheGeneration } from '@/database/franky/franky.helpers';
 import type { Pubky } from '@/models/models.types';
 import { buildUserCompositeId } from '@/models/stream/user/userStream.helper';
 import {
@@ -287,5 +287,97 @@ describe('UserStreamMutationRegistry', () => {
         responseStartedAt: Date.now(),
       }),
     ).toEqual([userA]);
+  });
+
+  describe('stream versioning and stale response detection', () => {
+    const otherStreamId = buildUserCompositeId({ userId: follower, reach: 'friends' });
+
+    it('flags a response as stale when a local write advances the stream version while in flight', () => {
+      const startStreamVersion = registry.getStreamVersion(streamId);
+      const startCacheGeneration = getCacheGeneration();
+
+      registry.record(streamId, userA, 'remove');
+
+      expect(
+        registry.isStaleResponse({
+          streamId,
+          startStreamVersion,
+          startCacheGeneration,
+          responseStartedAt: Date.now(),
+        }),
+      ).toBe(true);
+
+      // Unrelated streams keep version 0 and are not treated as stale.
+      expect(
+        registry.isStaleResponse({
+          streamId: otherStreamId,
+          startStreamVersion: 0,
+          startCacheGeneration,
+          responseStartedAt: Date.now(),
+        }),
+      ).toBe(false);
+    });
+
+    it('flags a response as stale when bumpStreamVersion advances a stream without member intent', () => {
+      const startStreamVersion = registry.getStreamVersion(otherStreamId);
+      const startCacheGeneration = getCacheGeneration();
+
+      registry.bumpStreamVersion(otherStreamId);
+
+      expect(
+        registry.isStaleResponse({
+          streamId: otherStreamId,
+          startStreamVersion,
+          startCacheGeneration,
+          responseStartedAt: Date.now(),
+        }),
+      ).toBe(true);
+    });
+
+    it('flags a response whose network start predates the latest local write even with matching stream version', () => {
+      const startCacheGeneration = getCacheGeneration();
+      const earlierStartedAt = Date.now();
+      vi.advanceTimersByTime(50);
+
+      registry.record(streamId, userA, 'add');
+      const currentStreamVersion = registry.getStreamVersion(streamId);
+
+      expect(
+        registry.isStaleResponse({
+          streamId,
+          startStreamVersion: currentStreamVersion,
+          startCacheGeneration,
+          responseStartedAt: earlierStartedAt,
+        }),
+      ).toBe(true);
+
+      expect(
+        registry.isStaleResponse({
+          streamId,
+          startStreamVersion: currentStreamVersion,
+          startCacheGeneration,
+          responseStartedAt: Date.now(),
+        }),
+      ).toBe(false);
+    });
+
+    it('flags any in-flight response as stale across clearDatabase()', async () => {
+      vi.useRealTimers();
+      const startStreamVersion = registry.getStreamVersion(streamId);
+      const startCacheGeneration = getCacheGeneration();
+
+      registry.record(streamId, userA, 'add');
+      await clearDatabase();
+
+      expect(registry.getStreamVersion(streamId)).toBe(0);
+      expect(
+        registry.isStaleResponse({
+          streamId,
+          startStreamVersion,
+          startCacheGeneration,
+          responseStartedAt: Date.now(),
+        }),
+      ).toBe(true);
+    });
   });
 });
