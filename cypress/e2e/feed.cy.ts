@@ -238,7 +238,7 @@ describe('feed and filters', () => {
   });
 
   itMobile('can filter to view only posts and reposts of following', () => {
-    // * sign in as profile 2 and view Reach Following, only profile 1's posts can be seen
+    // * sign in as profile 2 and view Reach Following: profile 1's posts, plus profile 2's own post and repost
     cy.signInWithPubkyRing(profile2.username);
     // click the Following filter
     selectFeedFilter('reach', 'following-reach-toggle');
@@ -246,91 +246,86 @@ describe('feed and filters', () => {
 
     cy.findFirstPostInFeedFiltered(profile1.postText1).should('be.visible');
     cy.findFirstPostInFeedFiltered(profile1.postText2).should('be.visible');
-    // cannot see own posts
-    cannotFindPostInFeed(profile2.postText);
-    cannotFindPostInFeed(profile2.repostText);
+    cy.findFirstPostInFeedFiltered(profile2.postText).should('be.visible');
+    cy.findFirstPostInFeedFilteredByType(profile2.repostText, PostType.Repost).should('be.visible');
     // cannot see other people's posts
     cannotFindPostInFeed(profile3.postText);
     cannotFindPostInFeed(profile4.postText);
 
     cy.signOut(HasBackedUp.Yes);
 
-    // * sign in as profile 3 and view Reach Following, only profile 2's post can be seen
+    // * sign in as profile 3 and view Reach Following: profile 2's post and repost, plus profile 3's own post
     cy.signInWithPubkyRing(profile3.username);
     selectFeedFilter('reach', 'following-reach-toggle');
     waitForFeedToLoad();
 
     cy.findFirstPostInFeedFiltered(profile2.postText).should('be.visible');
     cy.findFirstPostInFeedFiltered(profile2.repostText).should('be.visible');
+    cy.findFirstPostInFeedFiltered(profile3.postText).should('be.visible');
     // 1 occurrence of profile 2 reposting profile 1's post
     countPostsInFeed(profile1.postText2, 1);
-    // cannot see own post
-    cannotFindPostInFeed(profile3.postText);
     cannotFindPostInFeed(profile1.postText1);
     cannotFindPostInFeed(profile4.postText);
 
     cy.signOut(HasBackedUp.Yes);
 
-    // * sign in as profile 4 and view Reach Following, no posts can be seen
+    // * sign in as profile 4 and view Reach Following: profile 4 follows nobody, so only their own post is seen
     cy.signInWithPubkyRing(profile4.username);
     selectFeedFilter('reach', 'following-reach-toggle');
     waitForFeedToLoad();
 
+    cy.findFirstPostInFeedFiltered(profile4.postText).should('be.visible');
     cannotFindPostInFeed(profile1.postText1);
     cannotFindPostInFeed(profile1.postText2);
     cannotFindPostInFeed(profile2.postText);
     cannotFindPostInFeed(profile2.repostText);
     cannotFindPostInFeed(profile3.postText);
-    // cannot see own post
-    cannotFindPostInFeed(profile4.postText);
-    cy.get('[data-cy="timeline-container"]').should('contain.text', 'No posts found');
   });
 
   it('can filter to view only posts and reposts of friends', () => {
-    // * sign in as profile 1 and view Reach Friends, only profile 2's post can be seen
+    // * sign in as profile 1 and view Reach Friends: profile 2's post and repost, plus profile 1's own posts
     cy.signInWithPubkyRing(profile1.username);
     selectFeedFilter('reach', 'friends-reach-toggle');
     waitForFeedToLoad();
 
     cy.findFirstPostInFeedFiltered(profile2.postText).should('be.visible');
     cy.findFirstPostInFeedFilteredByType(profile2.repostText, PostType.Repost).should('be.visible');
-    // 1 occurrence of own post due to profile 2 reposting it
-    countPostsInFeed(profile1.postText2, 1);
-    // cannot see own posts (that were not reposted by profile 2)
-    cannotFindPostInFeed(profile1.postText1);
-    cannotFindPostInFeed(profile1.postText3);
+    cy.findFirstPostInFeedFiltered(profile1.postText1).should('be.visible');
+    cy.findFirstPostInFeedFiltered(profile1.postText3).should('be.visible');
+    cy.findFirstPostInFeedFiltered(profile1.postText4).should('be.visible');
+    cy.findFirstPostInFeedFiltered(profile1.postText5).should('be.visible');
+    // own original plus profile 2's repost of it
+    countPostsInFeed(profile1.postText2, 2);
     cannotFindPostInFeed(profile3.postText);
     cannotFindPostInFeed(profile4.postText);
 
     cy.signOut(HasBackedUp.Yes);
 
-    // * sign in as profile 2 and view Reach Friends, only profile 1's posts can be seen
+    // * sign in as profile 2 and view Reach Friends: profile 1's posts, plus profile 2's own post and repost
     cy.signInWithPubkyRing(profile2.username);
     selectFeedFilter('reach', 'friends-reach-toggle');
     waitForFeedToLoad();
 
     cy.findFirstPostInFeedFiltered(profile1.postText1).should('be.visible');
     cy.findFirstPostInFeedFiltered(profile1.postText2).should('be.visible');
-    // cannot see own posts
-    cannotFindPostInFeed(profile2.postText);
-    cannotFindPostInFeed(profile2.repostText);
+    cy.findFirstPostInFeedFiltered(profile2.postText).should('be.visible');
+    cy.findFirstPostInFeedFilteredByType(profile2.repostText, PostType.Repost).should('be.visible');
     // cannot see other people's posts
     cannotFindPostInFeed(profile3.postText);
     cannotFindPostInFeed(profile4.postText);
 
     cy.signOut(HasBackedUp.Yes);
 
-    // * sign in as profile 3 and view Reach Friends, no posts can be seen
+    // * sign in as profile 3 and view Reach Friends: profile 3 has no friends, so only their own post is seen
     cy.signInWithPubkyRing(profile3.username);
     selectFeedFilter('reach', 'friends-reach-toggle');
     waitForFeedToLoad();
 
+    cy.findFirstPostInFeedFiltered(profile3.postText).should('be.visible');
     cannotFindPostInFeed(profile1.postText1);
     cannotFindPostInFeed(profile1.postText2);
     cannotFindPostInFeed(profile2.postText);
     cannotFindPostInFeed(profile2.repostText);
-    // cannot see own post when no one else's posts are seen in friends filter
-    cannotFindPostInFeed(profile3.postText);
     cannotFindPostInFeed(profile4.postText);
   });
 
@@ -367,8 +362,8 @@ describe('feed and filters', () => {
     // profile 2 is followed directly (1 hop)
     cy.findFirstPostInFeedFiltered(profile2.postText).should('be.visible');
     cy.findFirstPostInFeedFilteredByType(profile2.repostText, PostType.Repost).should('be.visible');
-    // my network does not include the viewer's own posts
-    cannotFindPostInFeed(profile3.postText);
+    // my network includes the viewer's own posts
+    cy.findFirstPostInFeedFiltered(profile3.postText).should('be.visible');
     // profile 4 is 3 hops away (profile 3 -> profile 2 -> profile 1 -> profile 4), outside the network
     cannotFindPostInFeed(profile4.postText);
   });
@@ -459,11 +454,16 @@ describe('feed and filters', () => {
     checkPostIsAtIndexInFeed(profile3.postText, 0);
     // profile 2's post is the second most popular because it has 4 tags
     checkPostIsAtIndexInFeed(profile2.postText, 1);
-    // profile 1's second post would be the third most popular because it has 1 repost but
-    // own posts are not seen when filtering by following
+    // profile 1's second post is the third most popular because it has 1 repost.
+    // Following includes the viewer's own posts.
+    checkPostIsAtIndexInFeed(profile1.postText2, 2);
     // the remaining posts are of equal popularity so they are sorted by recency
-    checkPostIsAtIndexInFeed(profile4.postText, 2);
-    checkPostIsAtIndexInFeed(profile2.repostText, 3, profile1.postText2);
+    checkPostIsAtIndexInFeed(profile4.postText, 3);
+    checkPostIsAtIndexInFeed(profile2.repostText, 4, profile1.postText2);
+    checkPostIsAtIndexInFeed(profile1.postText5, 5);
+    checkPostIsAtIndexInFeed(profile1.postText4, 6);
+    checkPostIsAtIndexInFeed(profile1.postText3, 7);
+    checkPostIsAtIndexInFeed(profile1.postText1, 8);
   });
 
   it('can create and delete a custom feed', () => {
@@ -598,6 +598,7 @@ describe('feed and filters', () => {
     expectVisibleReachSelected('following-reach-toggle');
     expectTimelineContains(profile2.postText);
     expectTimelineOmits(profile4.postText);
+    // Profile 3's post does not carry this tag. A tag plus a reach also still omits the viewer.
     expectTimelineOmits(profile3.postText);
 
     openEditFeedDialog(reachFeed);
