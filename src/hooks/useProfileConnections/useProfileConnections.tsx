@@ -108,10 +108,11 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
   useEffect(() => {
     const previous = prevCachedStreamRef.current;
 
-    if (isLoading || previous.streamId !== streamId) {
+    if (previous.streamId !== streamId || (isLoading && previous.stream === null)) {
       prevCachedStreamRef.current = { streamId, stream: cachedStream };
       return;
     }
+    if (isLoading) return;
 
     prevCachedStreamRef.current = { streamId, stream: cachedStream };
     if (cachedStream === null) return;
@@ -293,11 +294,7 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
         setSkip(nextSkip);
 
         // On Nexus fetches, a reconciled page can be shorter than page size while more pages remain.
-        setHasMore(
-          result.skip !== undefined && typeof result.isExhausted === 'boolean'
-            ? !result.isExhausted
-            : pageIds.length >= NEXUS_USERS_PER_PAGE,
-        );
+        setHasMore(result.skip === undefined ? pageIds.length >= NEXUS_USERS_PER_PAGE : !result.isExhausted);
 
         // Update state with all IDs (including duplicates for cursor tracking)
         const updatedIds = isInitialLoad ? pageIds : [...userIdsRef.current, ...newUniqueIds];
