@@ -6,6 +6,7 @@ import { buildStarterPackStreamId, buildUserCompositeId } from '@/models/stream/
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
 import { UserDetailsModel } from '@/models/user/details/userDetails';
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
+import { userStreamMutationRegistry } from '@/services/local/stream/users/userStreamMutationRegistry';
 import type { NexusUser } from '@/services/nexus/nexus.types';
 import { NexusUserStreamService } from '@/services/nexus/stream/users/userStream';
 
@@ -69,6 +70,7 @@ describe('UserStreamApplication', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    userStreamMutationRegistry.reset();
   });
 
   // ============================================================================
@@ -442,6 +444,45 @@ describe('UserStreamApplication', () => {
       expect(result.nextPageIds).toEqual([]);
       expect(result.isExhausted).toBe(true);
       expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual(['user-1', 'user-2']);
+    });
+
+    it('should preserve a pending local follow when Nexus returns an empty first page before indexing', async () => {
+      const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
+      const freshlyFollowed = 'fresh-follow' as Pubky;
+      await LocalStreamUsersService.upsert({ streamId, stream: [freshlyFollowed] });
+      userStreamMutationRegistry.record(streamId, freshlyFollowed, 'add');
+      vi.spyOn(NexusUserStreamService, 'fetch').mockResolvedValue([]);
+
+      const result = await UserStreamApplication.getOrFetchStreamSlice({
+        streamId,
+        skip: 0,
+        limit: 20,
+        viewerId: DEFAULT_VIEWER_ID,
+      });
+
+      expect(result.nextPageIds).toEqual([freshlyFollowed]);
+      expect(result.isExhausted).toBe(true);
+      expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual([freshlyFollowed]);
+    });
+
+    it('should filter a pending local unfollow when Nexus still returns the unfollowed ID before indexing', async () => {
+      const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
+      const unfollowed = 'unfollowed-user' as Pubky;
+      const kept = 'kept-user' as Pubky;
+      await LocalStreamUsersService.upsert({ streamId, stream: [kept] });
+      userStreamMutationRegistry.record(streamId, unfollowed, 'remove');
+      vi.spyOn(NexusUserStreamService, 'fetch').mockResolvedValue([unfollowed, kept]);
+
+      const result = await UserStreamApplication.getOrFetchStreamSlice({
+        streamId,
+        skip: 0,
+        limit: 20,
+        viewerId: DEFAULT_VIEWER_ID,
+      });
+
+      expect(result.nextPageIds).toEqual([kept]);
+      expect(result.isExhausted).toBe(true);
+      expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual([kept]);
     });
   });
 

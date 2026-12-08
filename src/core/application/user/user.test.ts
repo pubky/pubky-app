@@ -21,6 +21,7 @@ import { HomeserverService } from '@/services/homeserver/homeserver';
 import { LocalFollowService } from '@/services/local/follow/follow';
 import { LocalProfileService } from '@/services/local/profile/profile';
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
+import { userStreamMutationRegistry } from '@/services/local/stream/users/userStreamMutationRegistry';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
 import { LocalUserTagService } from '@/services/local/tag/user/tag.user';
 import { LocalUserService } from '@/services/local/user/user';
@@ -450,6 +451,7 @@ describe('UserApplication.commitFollow - Dexie', () => {
 
   beforeEach(async () => {
     nexusQueryClient.clear();
+    userStreamMutationRegistry.reset();
     await db.initialize();
     await db.transaction(
       'rw',
@@ -475,6 +477,7 @@ describe('UserApplication.commitFollow - Dexie', () => {
 
   afterEach(() => {
     nexusQueryClient.clear();
+    userStreamMutationRegistry.reset();
   });
 
   it('a failed follow restores the relationship, counts, friendship and following stream', async () => {
@@ -673,6 +676,133 @@ describe('UserApplication.commitFollow - Dexie', () => {
     expect(followingAfter.nextPageIds).toEqual([followee]);
     expect(followersAfter.nextPageIds).toEqual([follower]);
     expect(friendsAfter.nextPageIds).toEqual([followee]);
+  });
+
+  it('follow followed by a remount before Nexus indexes the follow keeps the new user in the list and Dexie', async () => {
+    vi.spyOn(HomeserverService, 'putBlob').mockResolvedValue(undefined);
+    await UserRelationshipsModel.table.put({ id: followee, following: false, followed_by: true });
+    const existingFollow = 'existing-follow' as Pubky;
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      // Page 1 remounts before Nexus has indexed `follow.put`
+      .mockResolvedValueOnce(new Response(JSON.stringify([existingFollow])))
+      .mockResolvedValueOnce(new Response(JSON.stringify([])))
+      .mockResolvedValueOnce(new Response(JSON.stringify([])))
+      // Subsequent fetch once Nexus has indexed the follow
+      .mockResolvedValueOnce(new Response(JSON.stringify([followee, existingFollow])));
+
+    const followingStream = `${follower}:${UserStreamReach.FOLLOWING}` as const;
+    const followersStream = `${followee}:${UserStreamReach.FOLLOWERS}` as const;
+    const friendsStream = `${follower}:${UserStreamReach.FRIENDS}` as const;
+
+    await commit(HttpMethod.PUT);
+
+    const [followingBeforeIndex, followersBeforeIndex, friendsBeforeIndex] = await Promise.all([
+      UserStreamApplication.getOrFetchStreamSlice({
+        streamId: followingStream,
+        skip: 0,
+        limit: 20,
+        viewerId: follower,
+      }),
+      UserStreamApplication.getOrFetchStreamSlice({
+        streamId: followersStream,
+        skip: 0,
+        limit: 20,
+        viewerId: follower,
+      }),
+      UserStreamApplication.getOrFetchStreamSlice({
+        streamId: friendsStream,
+        skip: 0,
+        limit: 20,
+        viewerId: follower,
+      }),
+    ]);
+
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(followingBeforeIndex.nextPageIds).toEqual([followee, existingFollow]);
+    expect((await UserStreamModel.table.get(followingStream))?.stream).toEqual([followee, existingFollow]);
+    expect(followersBeforeIndex.nextPageIds).toEqual([follower]);
+    expect((await UserStreamModel.table.get(followersStream))?.stream).toEqual([follower]);
+    expect(friendsBeforeIndex.nextPageIds).toEqual([followee]);
+    expect((await UserStreamModel.table.get(friendsStream))?.stream).toEqual([followee]);
+
+    // Once Nexus catches up and includes followee, there are no duplicates and the pending intent retires.
+    nexusQueryClient.clear();
+    const followingAfterIndex = await UserStreamApplication.getOrFetchStreamSlice({
+      streamId: followingStream,
+      skip: 0,
+      limit: 20,
+      viewerId: follower,
+    });
+    expect(followingAfterIndex.nextPageIds).toEqual([followee, existingFollow]);
+    expect((await UserStreamModel.table.get(followingStream))?.stream).toEqual([followee, existingFollow]);
+  });
+
+  it('unfollow followed by a remount before Nexus indexes the unfollow keeps the user removed', async () => {
+    vi.spyOn(HomeserverService, 'putBlob').mockResolvedValue(undefined);
+    vi.spyOn(HomeserverService, 'deleteIdempotent').mockResolvedValue(undefined);
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      // Initial fetch after follow
+      .mockResolvedValueOnce(new Response(JSON.stringify([followee])))
+      // Remount after unfollow before Nexus has indexed `follow.delete`
+      .mockResolvedValueOnce(new Response(JSON.stringify([followee])))
+      // Later remount once Nexus has indexed `follow.delete`
+      .mockResolvedValueOnce(new Response(JSON.stringify([])));
+
+    const followingStream = `${follower}:${UserStreamReach.FOLLOWING}` as const;
+
+    await commit(HttpMethod.PUT);
+    await UserStreamApplication.getOrFetchStreamSlice({
+      streamId: followingStream,
+      skip: 0,
+      limit: 20,
+      viewerId: follower,
+    });
+
+    await commit(HttpMethod.DELETE);
+
+    const remountBeforeIndex = await UserStreamApplication.getOrFetchStreamSlice({
+      streamId: followingStream,
+      skip: 0,
+      limit: 20,
+      viewerId: follower,
+    });
+    expect(remountBeforeIndex.nextPageIds).toEqual([]);
+    expect((await UserStreamModel.table.get(followingStream))?.stream).toEqual([]);
+
+    nexusQueryClient.clear();
+    const remountAfterIndex = await UserStreamApplication.getOrFetchStreamSlice({
+      streamId: followingStream,
+      skip: 0,
+      limit: 20,
+      viewerId: follower,
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(remountAfterIndex.nextPageIds).toEqual([]);
+    expect((await UserStreamModel.table.get(followingStream))?.stream).toEqual([]);
+  });
+
+  it('a rolled-back follow does not keep the followee alive on the next Nexus fetch', async () => {
+    const homeserverError = homeserverFailure();
+    vi.spyOn(HomeserverService, 'putBlob').mockRejectedValue(homeserverError);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify([])));
+
+    const followingStream = `${follower}:${UserStreamReach.FOLLOWING}` as const;
+
+    await expect(commit(HttpMethod.PUT)).rejects.toBe(homeserverError);
+
+    const sliceAfterRollback = await UserStreamApplication.getOrFetchStreamSlice({
+      streamId: followingStream,
+      skip: 0,
+      limit: 20,
+      viewerId: follower,
+    });
+
+    expect(sliceAfterRollback.nextPageIds).toEqual([]);
+    expect((await UserStreamModel.table.get(followingStream))?.stream).toEqual([]);
   });
 });
 

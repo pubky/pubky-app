@@ -11,7 +11,9 @@ import type { Pubky } from '@/models/models.types';
 import type { UserStreamId } from '@/models/stream/user/userStream.types';
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import type { TCacheUserStreamParams } from '@/services/local/stream/users/users.types';
+import { userStreamMutationRegistry } from '@/services/local/stream/users/userStreamMutationRegistry';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
+import { getNexusResponseStartedAt } from '@/services/nexus/nexus.utils';
 import { NexusUserStreamService } from '@/services/nexus/stream/users/userStream';
 
 /**
@@ -153,6 +155,7 @@ export class UserStreamApplication {
     // Fetch user IDs from Nexus. A `limit` above the Nexus cap still sizes the cache read above;
     // the request itself is clamped, and a page is exhausted against what was actually asked for.
     const pageLimit = Math.min(limit, NEXUS_USER_STREAM_MAX_LIMIT);
+    const fetchSeq = userStreamMutationRegistry.getVersion();
     const userIds = await NexusUserStreamService.fetch({
       streamId,
       params: { skip, limit: pageLimit, viewer_id: viewerId },
@@ -162,8 +165,17 @@ export class UserStreamApplication {
       return { nextPageIds: [], cacheMissUserIds: [], skip: undefined, isExhausted: false };
     const isExhausted = userIds.length < pageLimit;
 
+    const reconciledUserIds = userStreamMutationRegistry.reconcile({
+      streamId,
+      remoteUserIds: userIds,
+      skip,
+      isExhausted,
+      fetchSeq,
+      responseStartedAt: getNexusResponseStartedAt(userIds),
+    });
+
     // Handle empty response
-    if (userIds.length === 0) {
+    if (reconciledUserIds.length === 0) {
       if (replaceCache) {
         await LocalStreamUsersService.upsert({ streamId, stream: [] });
       }
@@ -171,21 +183,21 @@ export class UserStreamApplication {
     }
 
     // Upsert stream (append to existing or create new)
-    let stream = userIds;
+    let stream = reconciledUserIds;
     if (cachedStream && !replaceCache) {
       // Filter out duplicates before appending
-      const newUserIds = userIds.filter((id) => !cachedStream.stream.includes(id));
+      const newUserIds = reconciledUserIds.filter((id) => !cachedStream.stream.includes(id));
       stream = [...cachedStream.stream, ...newUserIds];
     }
     await LocalStreamUsersService.upsert({ streamId, stream });
 
     // Identify users missing from cache that need full details fetched
-    const cacheMissUserIds = await this.getNotPersistedUsersInCache(userIds, viewerId);
+    const cacheMissUserIds = await this.getNotPersistedUsersInCache(reconciledUserIds, viewerId);
 
-    // Calculate next skip value for pagination
+    // Calculate next skip value for pagination using the raw Nexus page size
     const nextSkip = skip + userIds.length;
 
-    return { nextPageIds: userIds, cacheMissUserIds, skip: nextSkip, isExhausted };
+    return { nextPageIds: reconciledUserIds, cacheMissUserIds, skip: nextSkip, isExhausted };
   }
 
   /**

@@ -3,7 +3,7 @@ import { DatabaseErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import { Logger } from '@/libs/logger/logger';
-import { UserStreamTypes } from '@/models/stream/user/userStream.types';
+import { type UserStreamId, UserStreamTypes } from '@/models/stream/user/userStream.types';
 import { UserConnectionsModel } from '@/models/user/connections/userConnections';
 import { UserConnectionsFields } from '@/models/user/connections/userConnections.schema';
 import { UserCountsModel } from '@/models/user/counts/userCounts';
@@ -11,6 +11,7 @@ import { UserRelationshipsModel } from '@/models/user/relationships/userRelation
 import { UserTtlModel } from '@/models/user/ttl/userTtl';
 import { postStreamDirtyRegistry } from '@/services/local/stream/posts/postStreamDirtyRegistry';
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
+import { userStreamMutationRegistry } from '@/services/local/stream/users/userStreamMutationRegistry';
 import { UserStreamReach } from '@/services/nexus/nexus.types';
 import type { CreateFollowParams, DeleteFollowParams, UpdateUserStreamsParams } from './follow.types';
 
@@ -200,11 +201,16 @@ export class LocalFollowService {
 
     // Select the appropriate stream operation based on action
     const streamOp = isFollowing ? LocalStreamUsersService.prependToStream : LocalStreamUsersService.removeFromStream;
+    const mutationKind = isFollowing ? 'add' : 'remove';
+    const followingStreamId: UserStreamId = `${follower}:${UserStreamReach.FOLLOWING}`;
+    const followersStreamId: UserStreamId = `${followee}:${UserStreamReach.FOLLOWERS}`;
+    const followerFriendsStreamId: UserStreamId = `${follower}:${UserStreamReach.FRIENDS}`;
+    const followeeFriendsStreamId: UserStreamId = `${followee}:${UserStreamReach.FRIENDS}`;
 
     // Update following/followers streams
     ops.push(
-      streamOp.call(LocalStreamUsersService, `${follower}:${UserStreamReach.FOLLOWING}`, [followee]),
-      streamOp.call(LocalStreamUsersService, `${followee}:${UserStreamReach.FOLLOWERS}`, [follower]),
+      streamOp.call(LocalStreamUsersService, followingStreamId, [followee]),
+      streamOp.call(LocalStreamUsersService, followersStreamId, [follower]),
     );
 
     if (isFollowing) {
@@ -214,9 +220,26 @@ export class LocalFollowService {
     // Update friends streams if friendship status changed
     if (friendshipChanged) {
       ops.push(
-        streamOp.call(LocalStreamUsersService, `${follower}:${UserStreamReach.FRIENDS}`, [followee]),
-        streamOp.call(LocalStreamUsersService, `${followee}:${UserStreamReach.FRIENDS}`, [follower]),
+        streamOp.call(LocalStreamUsersService, followerFriendsStreamId, [followee]),
+        streamOp.call(LocalStreamUsersService, followeeFriendsStreamId, [follower]),
       );
+    }
+
+    // Record pending stream intents so an authoritative first-page Nexus fetch that lands
+    // before Nexus indexes this write does not drop a fresh follow or restore an unfollow.
+    userStreamMutationRegistry.record(followingStreamId, followee, mutationKind);
+    userStreamMutationRegistry.record(followersStreamId, follower, mutationKind);
+    if (isFollowing) {
+      userStreamMutationRegistry.record(UserStreamTypes.RECOMMENDED, followee, 'remove');
+      if (friendshipChanged) {
+        userStreamMutationRegistry.record(followerFriendsStreamId, followee, 'add');
+        userStreamMutationRegistry.record(followeeFriendsStreamId, follower, 'add');
+      }
+    } else {
+      userStreamMutationRegistry.clear(UserStreamTypes.RECOMMENDED, followee);
+      // Unfollowing can never leave a mutual friendship in place, even if `followed_by` was not cached locally.
+      userStreamMutationRegistry.record(followerFriendsStreamId, followee, 'remove');
+      userStreamMutationRegistry.record(followeeFriendsStreamId, follower, 'remove');
     }
 
     // Defer post-stream cache invalidation to each stream's next initial load.
