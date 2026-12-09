@@ -133,6 +133,8 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - `crawler*.ts`: scope, user, leaf and backfill syncs, the window read, the fill, the restore check, all through
   `crawler.request.ts`: a request is retried (1 s doubling to 8 s, 8 tries at most) until 3 retries fail with no other
   answer of its homeserver; a 429, or a failure while others answer, paces its route; a failing homeserver backs off.
+  A 429's pace ends after a minute without one; a failure's, which may be that request's own, once a call of the route
+  started after it answers.
 - `indexer.ts`: the runtime, an orchestrator of one `RunState` (`runtime.state.ts`, pure transitions), the request
   queue, the saved index driver and the log (`runtime.*.ts`). `savedIndex*.ts`: the saved index. `retention.ts`: the
   storage limit. `social/`: the social domain, its view and routes; `social/legacy/` the older tree.

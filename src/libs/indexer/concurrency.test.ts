@@ -183,7 +183,7 @@ describe('createRequestGate', () => {
         answers.get(name)?.(refused, retryAfterMs);
         await settle();
       };
-      return { time, ask, started, answer };
+      return { time, gate, ask, started, answer };
     }
 
     it('closes the route for every call until the named wait, then starts them one per gap, other routes free', async () => {
@@ -240,6 +240,42 @@ describe('createRequestGate', () => {
       await settle();
       expect(started.slice(1).map(([name]) => name)).toEqual(['s2', 's3', 's4']);
       expect(started.slice(1).every(([, at]) => at === 60 * 1000)).toBe(true);
+    });
+
+    it('keeps the pace of a 429 through the answers of the calls it spaced', async () => {
+      const { time, ask, started, answer } = paced(6);
+      void ask('stream', 's1');
+      await settle();
+      await answer('s1', true);
+      for (const name of ['s2', 's3', 's4']) void ask('stream', name);
+      await time.advance(1000);
+      await answer('s2', false);
+      await time.advance(2000);
+      expect(started.slice(1)).toEqual([
+        ['s2', 1000],
+        ['s3', 2000],
+        ['s4', 3000],
+      ]);
+    });
+
+    it('ends a pace guessed from a failure once a call started after it answers', async () => {
+      const { time, gate, ask, started, answer } = paced(6);
+      void ask('file', 'f0');
+      await settle();
+      gate.slow('hs', 'file', 0);
+      for (const name of ['f1', 'f2', 'f3']) void ask('file', name);
+      await settle();
+      // In flight before the failure: its answer says nothing of the route since.
+      await answer('f0', false);
+      expect(started.slice(1)).toEqual([]);
+
+      await time.advance(1000);
+      expect(started.slice(1)).toEqual([['f1', 1000]]);
+      await answer('f1', false);
+      expect(started.slice(2)).toEqual([
+        ['f2', 1000],
+        ['f3', 1000],
+      ]);
     });
   });
 });

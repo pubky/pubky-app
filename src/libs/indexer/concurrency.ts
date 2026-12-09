@@ -234,6 +234,11 @@ interface Pace {
   next: number;
   spacing: number;
   refusedAt: number;
+  /**
+   * Whether the server said so with a 429. A refusal guessed from a failure may be the failing call's own, so a call
+   * started after it that answers ends the pace: the route was open.
+   */
+  stated: boolean;
 }
 
 /** The first gap between starts after a refusal, doubled by each refusal of a call started after the last one. */
@@ -253,7 +258,8 @@ const PACE_CALM_MS = 60 * 1000;
  * named or else the route's gap, and from then on its calls start one per gap: a server's token bucket refills one
  * token at a time, and a refusal says it is empty. `slow` paces the route the same way for a refusal the caller tells
  * from a failure. Each refusal of a call that started after the last one doubles the gap, up to its max; calls that
- * were in flight together count once. A minute without one ends the pace.
+ * were in flight together count once. A minute without one ends the pace, and so does, for a pace only `slow` set, an
+ * answer of a call started after it.
  */
 export function createRequestGate(limit: number, clock: GateClock = { now: Date.now, sleep }): RequestGate {
   interface Waiting {
@@ -329,18 +335,27 @@ export function createRequestGate(limit: number, clock: GateClock = { now: Date.
       });
     }
   };
-  const refuse = (lane: Lane, route: string, startedAt: number, retryAfterMs: number | undefined) => {
+  const refuse = (lane: Lane, route: string, startedAt: number, retryAfterMs: number | undefined, stated: boolean) => {
     const now = clock.now();
     const known = lane.paces.get(route);
     // In flight before the last refusal: that one already said the bucket was empty.
     if (known !== undefined && startedAt <= known.refusedAt && now - known.refusedAt < PACE_CALM_MS) return;
     const spacing = known === undefined ? PACE_FIRST_MS : Math.min(known.spacing * 2, PACE_MAX_MS);
-    lane.paces.set(route, { spacing, refusedAt: now, next: now + (retryAfterMs ?? spacing) });
+    lane.paces.set(route, {
+      spacing,
+      refusedAt: now,
+      next: now + (retryAfterMs ?? spacing),
+      stated: stated || known?.stated === true,
+    });
+  };
+  const answered = (lane: Lane, route: string, startedAt: number) => {
+    const pace = lane.paces.get(route);
+    if (pace !== undefined && !pace.stated && startedAt > pace.refusedAt) lane.paces.delete(route);
   };
   return {
     slow(key, route, startedAt) {
       const lane = laneOf(key);
-      refuse(lane, route, startedAt, undefined);
+      refuse(lane, route, startedAt, undefined, false);
       drain(lane);
     },
     run<T>(
@@ -375,10 +390,16 @@ export function createRequestGate(limit: number, clock: GateClock = { now: Date.
             pending = Promise.reject(error);
           }
           void pending
-            .then(resolve, (error: unknown) => {
-              if (error instanceof RateLimitedError) refuse(lane, route, startedAt, error.retryAfterMs);
-              reject(error);
-            })
+            .then(
+              (value) => {
+                answered(lane, route, startedAt);
+                resolve(value);
+              },
+              (error: unknown) => {
+                if (error instanceof RateLimitedError) refuse(lane, route, startedAt, error.retryAfterMs, true);
+                reject(error);
+              },
+            )
             .finally(() => {
               lane.active -= 1;
               if (priority !== 'idle') lane.busy -= 1;
