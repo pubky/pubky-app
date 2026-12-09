@@ -18,8 +18,6 @@ export const LOCKS_ACCESS_ROWS: LocksAccessRow[] = [
     label: 'bitkitLabel',
     action: 'bitkitAction',
     dialogTitle: 'bitkitDialogTitle',
-    // TODO:[Locks] confirm with the Bitkit team that payments made after 'Unlink pubky' or
-    // 'Delete Profile' still reach the creator's wallet.
     dialogText: 'bitkitDialogText',
   },
 ];
