@@ -1,10 +1,10 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useSharedLiveQuery } from '@/hooks/useLocalFirstQuery/useSharedLiveQuery';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PostController } from '@/controllers/post/post';
 import { TagController } from '@/controllers/tag/tag';
 import { TagCacheController } from '@/controllers/tag/tag-cache';
+import { useSharedLiveQuery } from '@/hooks/useLocalFirstQuery/useSharedLiveQuery';
 import { AuthErrorCode, NetworkErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
