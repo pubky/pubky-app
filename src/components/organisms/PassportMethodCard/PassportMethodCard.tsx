@@ -14,7 +14,7 @@ import type { PassportMethodCardProps } from './PassportMethodCard.types';
  * "Continue with Google" button. Sits next to the sovereign (Pubky Ring / own keys) card on
  * `/sign-in` and `/onboarding/join`. The parent owns the Passport attempt.
  */
-export function PassportMethodCard({ onContinue, isPending, className }: PassportMethodCardProps) {
+export function PassportMethodCard({ onContinue, isPending, disabled, className }: PassportMethodCardProps) {
   const productText = useTranslations('ProductCopy');
   const ui = useTranslations('PassportMethodCard');
   return (
@@ -40,7 +40,7 @@ export function PassportMethodCard({ onContinue, isPending, className }: Passpor
           {productText('useYourExistingSignInMethods')}
         </Typography>
       </Container>
-      <ContinueWithPassport onContinue={onContinue} isPending={isPending} />
+      <ContinueWithPassport onContinue={onContinue} isPending={isPending} disabled={disabled} />
     </IllustratedCard>
   );
 }
@@ -48,14 +48,14 @@ export function PassportMethodCard({ onContinue, isPending, className }: Passpor
 /**
  * Compact mobile Passport card shared by Join and sign-in.
  */
-export function PassportMethodSection({ onContinue, isPending, className }: PassportMethodCardProps) {
+export function PassportMethodSection({ onContinue, isPending, disabled, className }: PassportMethodCardProps) {
   const productText = useTranslations('ProductCopy');
   return (
     <Container data-testid="passport-method-section" className={cn('gap-4 rounded-md bg-card p-6', className)}>
       <Typography as="h3" className="text-xl leading-7 font-bold">
         {productText('quickEasy')}
       </Typography>
-      <ContinueWithPassport onContinue={onContinue} isPending={isPending} />
+      <ContinueWithPassport onContinue={onContinue} isPending={isPending} disabled={disabled} />
     </Container>
   );
 }

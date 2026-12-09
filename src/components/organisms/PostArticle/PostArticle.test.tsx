@@ -245,14 +245,16 @@ describe('PostArticle', () => {
   });
 
   describe('Hook Integration', () => {
-    it('keeps the Cards cover above the excerpt with its supplied dimensions and contain sizing', () => {
+    it('keeps the Cards cover above the excerpt, full bleed, cropped to 16:9 whatever its own ratio', () => {
       mockUsePostArticle.mockReturnValue({
         ...mockHookReturnWithImage,
         coverImage: { ...mockHookReturnWithImage.coverImage, width: 600, height: 900 },
       });
       render(<PostArticle {...defaultProps} presentation="cards" />);
       const image = screen.getByTestId('cover-image');
-      expect(image).toHaveClass('order-first', 'object-contain', 'max-h-160');
+      expect(image).toHaveClass('order-first', '-mx-6', 'max-w-none', 'aspect-video', 'object-cover', 'object-center');
+      expect(image).not.toHaveClass('object-contain');
+      expect(image).not.toHaveClass('max-h-160');
       expect(image).toHaveAttribute('width', '600');
       expect(image).toHaveAttribute('height', '900');
     });
