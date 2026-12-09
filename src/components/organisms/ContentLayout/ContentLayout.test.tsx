@@ -247,6 +247,16 @@ describe('ContentLayout', () => {
     expect(screen.queryByTestId('right-sidebar')).not.toBeInTheDocument();
   });
 
+  it('keeps a mounted sidebar hidden below lg by its classes, before a resize to a phone is heard', () => {
+    render(
+      <ContentLayout showLeftSidebar={true} leftSidebarContent={<div>Left Sidebar</div>}>
+        <div>Test Content</div>
+      </ContentLayout>,
+    );
+
+    expect(screen.getByText('Left Sidebar').parentElement).toHaveClass('hidden', 'lg:flex');
+  });
+
   it('mounts neither sidebar below lg, where the layout does not show them', () => {
     mockUseIsMobile.mockImplementation((options) => options?.breakpoint !== 'md');
     try {
