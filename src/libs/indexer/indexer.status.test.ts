@@ -330,6 +330,27 @@ describe('runtime status: missing users', () => {
     await runtime.retry(['carol']);
     expect(runtime.missing().map(({ user }) => user)).toEqual(['ghost']);
   });
+
+  it('leaves an excluded user out of who is missing at once, and names them again once no longer excluded', async () => {
+    const w = world();
+    const runtime = runtimeOf(w);
+    runtime.start('alice');
+    await w.time.advance(10 * 1000);
+    expect(runtime.missing().map(({ user }) => user)).toEqual(['ghost']);
+    const seen: RuntimeStatus[] = [];
+    runtime.onStatus((status) => seen.push(status));
+
+    runtime.setExcluded(['ghost']);
+
+    expect(runtime.missing()).toEqual([]);
+    expect(seen.at(-1)).toMatchObject({ missingUsers: 0, unresolvedUsers: [] });
+    expect(indexState(runtime.status(), { online: true })).toBe('upToDate');
+
+    runtime.setExcluded([]);
+
+    expect(runtime.missing().map(({ user }) => user)).toEqual(['ghost']);
+    expect(runtime.status()).toMatchObject({ missingUsers: 1, unresolvedUsers: ['ghost'] });
+  });
 });
 
 describe('runtime status: offline', () => {

@@ -188,7 +188,8 @@ the first sync reads the network for the device, saved copy or not.
 `reader` says who reads (`this` tab, another `tab`, `none` while the lock passes), `storage` what a limit keeps.
 Missing: a homeserver the last scope sync could not read (`failedHomeservers`), a user it could not resolve
 (`unresolvedUsers`, with `missing` naming each, why and when they are tried again, and the users whose homeserver
-holds none of what an earlier one served; `retry` reads them again at once), a homeserver whose files the last fill
+holds none of what an earlier one served; `retry` reads them again at once; an excluded user is in neither from
+`setExcluded` on, before the next sync drops them from the scope), a homeserver whose files the last fill
 could not get (`bodiesFailing`), a last scope sync that threw (`syncFailed`) or reached no homeserver and no resolver
 (`networkUnreachable`). `whenSynced` resolves once the first scope sync and its fill were tried, after the change of the view that holds them was
 told. An answer's `complete` is
@@ -226,7 +227,9 @@ them).
 (`search.ts`), `ready`, `whenSynced`, `ensurePost`, `ensureProfile`, `ensureFile`, `stats`, `diagnostics`), the query
 errors `InvalidQueryError` and `UnavailableQueryError`, the feature table `CAPABILITIES` (`capabilityFor`; every
 unavailable error and every scoped answer names one of its ids), `SOCIAL_ACTIVITY`, `createSocialDomain`, `buildSocialView`,
-`postKnownAbsent` (a post proven gone), their types (`social/index.ts`), `SocialStats` with who one more hop adds.
+`postKnownAbsent` (a post proven gone), `tiesWith` (what ties the seed to some people in view: the follow, the members
+following them, the seed's replies, shares, mentions and tags reaching them, and how far back the seed's own records
+are held, so an empty list proves nothing older), their types (`social/index.ts`), `SocialStats` with who one more hop adds.
 Each `SocialChange` names the authors it changed, its kinds, the users whose counts and the posts and users whose tags
 it moved, so an app keeping answers beside its pages reads those again.
 `@/libs/indexer/social/legacy`: `legacySocialTree` (pass as `legacyTree` to read the tree every account wrote
@@ -285,7 +288,7 @@ merge property over seeded random histories and the paging of `readUnfilled`, as
 | `crawler.batchSize`, `crawler.pageLimit`             | 50, 1000          | users and events per stream request (a homeserver takes no more)                  |
 | `crawler.sliceLimit`                                 | 100               | events per newest-first slice: a backfill step, a window commit                   |
 | `crawler.homeserverConcurrency`                      | 6                 | requests in flight per homeserver; raise it for HTTP/2                            |
-| `crawler.excluded`                                   | none              | users the crawl skips; changed at runtime with `setExcluded`                      |
+| `crawler.excluded`                                   | none              | users the crawl skips and never names missing; changed at runtime (`setExcluded`) |
 | `crawler.storageLimitBytes`                          | none              | bytes of entries the store keeps (Limit, above)                                   |
 | `savedIndex`, `sealer`                               | false, none       | keep and load the saved index, sealed by `sealer`; needs a store with meta values |
 | `saveMinIntervalMs`, `loadWaitMs`                    | 60 s, 3 s         | least time between saves after scope syncs; longest a first sync waits for `hot`  |

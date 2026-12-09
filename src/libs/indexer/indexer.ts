@@ -9,6 +9,7 @@ import {
 } from './activity';
 import { timerSchedule } from './concurrency';
 import { createCrawler, parseStorageUse, storageKey, syncedKey } from './crawler';
+import type { MissingUser } from './crawler.facts';
 import {
   type BackfillResult,
   type Count,
@@ -237,6 +238,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   });
   const crawlerOptions = { ...DEFAULT_CRAWLER_OPTIONS, ...options.crawler };
   const tab = Math.random().toString(36).slice(2);
+  /** Users out of scope from now on: the crawl skips them from its next sync, and nobody calls them missing at once. */
+  let excluded: ReadonlySet<string> = new Set(crawlerOptions.excluded);
 
   let state: RunState = STOPPED;
   /** The coordination this run uses: none in visitor mode, which crawls on demand in every tab. */
@@ -397,6 +400,9 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     return heard.live ? heard.report : atRest(heard.report);
   }
 
+  /** Who the last scope sync could not read, less who is excluded now: someone out of scope is missing nothing. */
+  const missingNow = (): MissingUser[] => report().missing.filter(({ user }) => !excluded.has(user));
+
   /**
    * The status as of the last event that changed it, made once per change: every change of what it reports emits, and
    * a read between two changes takes the record kept, whatever asks how often.
@@ -407,9 +413,11 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     return kept;
   };
   const statusNow = (): RuntimeStatus => {
-    const { missing, homeservers: _homeservers, ...known } = report();
+    const { missing: _missing, homeservers: _homeservers, ...known } = report();
+    const missing = missingNow();
     return {
       ...known,
+      unresolvedUsers: known.unresolvedUsers.filter((user) => !excluded.has(user)),
       state: state.started ? known.state : 'stopped',
       seed: state.seed,
       reader: reader(),
@@ -1242,7 +1250,11 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
         submit({ kind: 'backfill', author, group, pages }).then((step) => step ?? NO_STEP),
       );
     },
-    setExcluded: (users) => crawler.setExcluded(users),
+    setExcluded(users) {
+      excluded = new Set(users);
+      crawler.setExcluded(excluded);
+      emitStatus();
+    },
     onChange(listener) {
       changeListeners.add(listener);
       return () => {
@@ -1257,7 +1269,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       };
     },
     homeservers: () => report().homeservers,
-    missing: () => report().missing,
+    missing: missingNow,
     activity,
     log: () => log.entries(),
     onLog: (listener) => log.subscribe(listener),
@@ -1267,7 +1279,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       status: statusJson(status()),
       activity: activity(),
       homeservers: report().homeservers,
-      missing: report().missing,
+      missing: missingNow(),
       log: log.entries(),
       mainThread: mainThread(),
     }),
