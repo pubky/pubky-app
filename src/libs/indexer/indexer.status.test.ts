@@ -331,6 +331,53 @@ describe('runtime status: missing users', () => {
     expect(runtime.missing().map(({ user }) => user)).toEqual(['ghost']);
   });
 
+  it('keeps who the last sync missed for the next session, which says so until its own first sync ends', async () => {
+    const w = world();
+    w.network.setDown('hs2', true);
+    const before = runtimeOf(w);
+    before.start('alice');
+    await w.time.advance(10 * 1000);
+    expect(
+      before
+        .missing()
+        .map(({ user }) => user)
+        .sort(),
+    ).toEqual(['carol', 'ghost']);
+    before.stop();
+
+    // The next session's first sync cannot end: every call hangs.
+    const asked: string[] = [];
+    const hung: IndexerTransport = {
+      resolveHomeserver: (user) => {
+        asked.push(user);
+        return new Promise(() => undefined);
+      },
+      readEvents: () => new Promise(() => undefined),
+      getPublic: () => new Promise(() => undefined),
+      indexFiles: w.network.indexFiles,
+    };
+    const after = runtimeOf(w, hung);
+    after.start('alice');
+    await w.time.advance(1000);
+
+    expect(
+      after
+        .missing()
+        .map(({ user }) => user)
+        .sort(),
+    ).toEqual(['carol', 'ghost']);
+    expect(after.status()).toMatchObject({
+      firstSyncPending: true,
+      missingUsers: 2,
+      unresolvedUsers: ['ghost'],
+      failedHomeservers: ['hs2'],
+    });
+    expect(indexState({ ...after.status(), answering: true }, { online: true })).toBe('partial');
+    // The ghost's wait carries over: the new session does not look them up before it is over.
+    expect(asked).not.toContain('ghost');
+    after.stop();
+  });
+
   it('leaves an excluded user out of who is missing at once, and names them again once no longer excluded', async () => {
     const w = world();
     const runtime = runtimeOf(w);
