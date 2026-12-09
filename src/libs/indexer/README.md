@@ -229,6 +229,9 @@ them).
 
 `@/libs/indexer/idb`: `createIdbStore(name, options?)`, the IndexedDB store, options as the memory store's.
 
+`@/libs/indexer/worker`: `createWorkerStore(port, name)`, a `ServedStore` answered over `port`, and
+`serveStore(host, open)`, the worker's end (Portability).
+
 `@/libs/indexer/social`: `createSocialIndexer` (`SocialIndexer`: the runtime's calls except `ensureLeaf`, plus `view`,
 `request` for a nexus `/v1` request answered locally, rankings and post text search over the network included
 (`search.ts`), `ready`, `whenSynced`, `ensurePost`, `ensureProfile`, `ensureFile`, `stats`, `diagnostics`), the query
@@ -247,8 +250,8 @@ before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
 The library runs wherever a store and a transport can be handed to it: a browser tab, a worker, Node 20 or later, and
 React Native with the polyfills below. No module of the library reads a global at import time, each reads one when it
 uses it, and the main entry imports no package at all (`imports.gate.test.ts`). The entries split by what they pull in:
-`@/libs/indexer` the runtime and the memory store, `@/libs/indexer/idb` the IndexedDB store on Dexie, `/social` the
-social domain on `pubky-social-specs`, `/social/legacy` the older tree.
+`@/libs/indexer` the runtime and the memory store, `@/libs/indexer/idb` the IndexedDB store on Dexie, `/worker` a store
+run in a worker, `/social` the social domain on `pubky-social-specs`, `/social/legacy` the older tree.
 
 | global                                     | used by                                     | without it                                     |
 | ------------------------------------------ | ------------------------------------------- | ---------------------------------------------- |
@@ -263,6 +266,7 @@ social domain on `pubky-social-specs`, `/social/legacy` the older tree.
 | `CompressionStream`, `DecompressionStream` | saved files (`indexFile.ts`)                | the saved index fails `unavailable`; leave off |
 | `crypto.subtle`, `crypto.getRandomValues`  | saved index folder tag, `createIndexSealer` | needed only with `savedIndex`                  |
 | `indexedDB`                                | `@/libs/indexer/idb` (Dexie), at open       | use another store                              |
+| `Worker`                                   | `@/libs/indexer/worker`, made by the app    | `createIdbStore` on the same thread            |
 
 Time and timers the runtime takes injected (`now`, `schedule`); the slice reads `performance.now` and
 `scheduler.yield` per call, so a test controls both with stubs (`concurrency.test.ts`, `workCount.fixtures.ts`).
@@ -281,8 +285,21 @@ describeIndexStoreContract('sqlite', (options) => createSqliteStore<Payload>(ope
 ```
 
 `open` makes a fresh, empty store per test and `dispose` (optional) releases it; the suite runs the commit rules, the
-merge property over seeded random histories and the paging of `readUnfilled`, as `memoryStore.test.ts` and
-`idbStore.test.ts` do for the two stores here.
+merge property over seeded random histories and the paging of `readUnfilled`, as `memoryStore.test.ts`,
+`idbStore.test.ts` and `storeWorker.test.ts` do for the stores here.
+
+Which store: in a browser page, the IndexedDB store in a worker. A large commit, a saved file's tens of thousands of
+rows, holds the thread that runs it for seconds of Dexie puts and structured cloning, and on the page's main thread
+that is seconds the page cannot render. `createWorkerStore(worker, name)` (`/worker`) is an `IndexStore` that posts
+each call to a dedicated worker and resolves with its answer; the worker's module calls `serveStore(self, open)`, and
+`open(name)` makes the store there, `createIdbStore(name, options)` with the domain's `needsFile` and `groups`, which the
+worker imports itself: functions do not cross the channel, so the page sends the name alone. Errors a store throws come
+back as their classes (`IndexerError`, `InvalidIndexInputError`); any other keeps its name and message. The page pays
+one structured clone of each batch as it posts it, and of each answer as it arrives. Each tab runs its own worker, as
+each tab held its own connection before: the tab that crawls commits through it, the others read their views through
+theirs, and coordination stays on the page. `close` lets the calls made before it settle, then the worker closes the
+database and ends. Where there is no `Worker`, in Node, React Native or a worker already, use `createIdbStore` or
+another store directly; the runtime cannot tell them apart.
 
 ## Options
 

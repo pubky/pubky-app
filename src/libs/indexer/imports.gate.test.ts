@@ -71,7 +71,7 @@ function forbiddenImport(file: string, specifier: string): string | null {
 const ALLOWED = ['./run', './nested/thing', '../indexer/run', 'vitest', 'node:fs', '@synonymdev/pubkyx'];
 
 /** The library's entry points: app code imports it through these alone. */
-const ENTRIES = ['', 'idb', 'social', join('social', 'legacy')];
+const ENTRIES = ['', 'idb', 'worker', 'social', join('social', 'legacy')];
 const ALIAS = '@/libs/indexer';
 
 /** Why `specifier`, imported from app code in `file`, reaches past the entry points, or `null` when it does not. */
@@ -148,6 +148,7 @@ describe('indexer import isolation', () => {
     visit(join(INDEXER, 'index.ts'));
 
     expect(seen.has(join(INDEXER, 'idbStore.ts'))).toBe(false);
+    expect(seen.has(join(INDEXER, 'storeWorker.ts'))).toBe(false);
     expect([...external]).toEqual([]);
   });
 
@@ -175,6 +176,7 @@ describe('indexer import isolation', () => {
   it.each([
     '@/libs/indexer',
     '@/libs/indexer/idb',
+    '@/libs/indexer/worker',
     '@/libs/indexer/social',
     '@/libs/indexer/social/legacy',
     '../../libs/indexer/social',
