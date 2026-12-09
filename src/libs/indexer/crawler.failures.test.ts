@@ -98,6 +98,22 @@ describe('syncScope failures', () => {
     expect(await served(store, 'carol', 'hs3', ACTIVITY)).toEqual(network.liveOf('carol', [POSTS]));
   });
 
+  it('fails a homeserver for this sync at once when it names a wait past the request deadline', async () => {
+    const { network, store, crawler, clock } = threeHomeservers();
+    network.rateLimit('hs3', 1, 10 * MINUTE_MS);
+    const before = clock.now;
+
+    const { failedHomeservers } = await crawler.syncScope('alice');
+
+    expect(failedHomeservers).toEqual(['hs3']);
+    expect(clock.now - before).toBeLessThan(MINUTE_MS);
+    expect(await served(store, 'bob', 'hs2', ACTIVITY)).toEqual(network.liveOf('bob', [POSTS]));
+    // The wait it named, not a backoff: once it passed, the homeserver is read.
+    clock.now += 10 * MINUTE_MS;
+    expect((await crawler.syncScope('alice')).failedHomeservers).toEqual([]);
+    expect(await served(store, 'carol', 'hs3', ACTIVITY)).toEqual(network.liveOf('carol', [POSTS]));
+  });
+
   it('gives up on a homeserver for this sync after three rate-limited retries, without backing off', async () => {
     const { network, store, crawler } = threeHomeservers();
     // carol's graph and activity reads, each refused four times.

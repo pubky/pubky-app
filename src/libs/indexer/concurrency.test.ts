@@ -242,6 +242,21 @@ describe('createRequestGate', () => {
       expect(started.slice(1).every(([, at]) => at === 60 * 1000)).toBe(true);
     });
 
+    it('refuses at once, with the wait left, a call whose route a server closed for longer than 30 s', async () => {
+      const { time, gate, ask, started, answer } = paced(6);
+      void ask('stream', 's1');
+      await settle();
+      await answer('s1', true, 60 * 1000);
+      await time.advance(20 * 1000);
+
+      const refused = await gate
+        .run('hs', 'foreground', () => Promise.resolve('asked'), undefined, 'stream')
+        .catch((error: unknown) => error);
+      expect(refused).toBeInstanceOf(RateLimitedError);
+      expect((refused as RateLimitedError).retryAfterMs).toBe(40 * 1000);
+      expect(started).toEqual([['s1', 0]]);
+    });
+
     it('keeps the pace of a 429 through the answers of the calls it spaced', async () => {
       const { time, ask, started, answer } = paced(6);
       void ask('stream', 's1');

@@ -246,6 +246,11 @@ const PACE_FIRST_MS = 1000;
 const PACE_MAX_MS = 8 * 1000;
 /** A full token bucket of any per-minute quota refills within a minute: past it without a refusal, the pace ends. */
 const PACE_CALM_MS = 60 * 1000;
+/**
+ * The longest a call waits for its route to open: a server that names a longer wait refuses the call at once, so whoever
+ * waits on it hears so rather than a queue that does not move.
+ */
+const CLOSED_MAX_MS = 30 * 1000;
 
 /**
  * Admits at most `limit` calls per key at once, in arrival order within a rank of a priority, foreground first. A
@@ -259,13 +264,14 @@ const PACE_CALM_MS = 60 * 1000;
  * token at a time, and a refusal says it is empty. `slow` paces the route the same way for a refusal the caller tells
  * from a failure. Each refusal of a call that started after the last one doubles the gap, up to its max; calls that
  * were in flight together count once. A minute without one ends the pace, and so does, for a pace only `slow` set, an
- * answer of a call started after it.
+ * answer of a call started after it. A route closed for longer than `CLOSED_MAX_MS` refuses its calls at once.
  */
 export function createRequestGate(limit: number, clock: GateClock = { now: Date.now, sleep }): RequestGate {
   interface Waiting {
     route: string;
     rank: number;
     start: () => void;
+    turnAway: (waitMs: number) => void;
   }
   interface Lane {
     active: number;
@@ -310,6 +316,10 @@ export function createRequestGate(limit: number, clock: GateClock = { now: Date.
       let ready = false;
       for (let i = 0; i < queue.length;) {
         const due = dueAt(lane, queue[i].route, now);
+        if (due - now > CLOSED_MAX_MS) {
+          queue.splice(i, 1)[0].turnAway(due - now);
+          continue;
+        }
         if (due > now) {
           wake = wake === null || due < wake ? due : wake;
           i += 1;
@@ -377,7 +387,11 @@ export function createRequestGate(limit: number, clock: GateClock = { now: Date.
           waiting.splice(waiting.indexOf(entry), 1);
           reject(new IndexerAbortedError({ cause: signal?.reason }));
         };
-        const entry: Waiting = { route, rank, start };
+        const turnAway = (waitMs: number) => {
+          signal?.removeEventListener('abort', onAbort);
+          reject(new RateLimitedError(key, waitMs));
+        };
+        const entry: Waiting = { route, rank, start, turnAway };
         function start() {
           signal?.removeEventListener('abort', onAbort);
           lane.active += 1;
