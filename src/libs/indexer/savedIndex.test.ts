@@ -1174,6 +1174,36 @@ describe('saved index folder', () => {
     expect(await servedAll(b.store, users)).toEqual(truthOf(w.network, users));
   });
 
+  it('leaves to the packs the copies of older posts a move wrote below a member’s newer activity', async () => {
+    const w = world({ alice: 0, bob: 0, carol: 0 }, 8);
+    // Newer than every post of the world, which the clock places an hour back.
+    const minute = (k: number) => postPath(k * 20 * 1000);
+    for (let k = 120; k > 70; k -= 1) w.network.putJson('alice', minute(k), { text: `alice ${k}` });
+    // A move copies bob's older posts at recent cursors: dated 90 days ago, history, so no file is fetched for them.
+    const copies = Array.from({ length: 30 }, (_, k) => postPath(90 * DAY_MS + k * HOUR_MS));
+    for (const path of copies) w.network.putJson('bob', path, { text: 'bob old' });
+    for (let k = 70; k > 20; k -= 1) w.network.putJson('alice', minute(k), { text: `alice ${k}` });
+    w.network.putJson('bob', minute(10), { text: 'bob new' });
+    const a = device(w, 'wa', { limits: { ...PACKED, hotMaxBytes: 3000 } });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+
+    const hot = await decoded(w.files, hotPath(FOLDER));
+    expect(shardsOf(hot)).toBeGreaterThan(0);
+    const bobs = hot.runs.filter(({ author, group }) => author === 'bob' && group === ACTIVITY);
+    const paths = bobs.flatMap(({ entries }) => entries.map(({ path }) => path));
+    expect(paths).toContain(minute(10));
+    expect(paths.filter((path) => copies.includes(path))).toEqual([]);
+    // What hot leaves out lies below what it holds: its runs claim no range they lack a record of.
+    expect(Math.min(...bobs.map(({ tail }) => Number(tail)))).toBeGreaterThanOrEqual(
+      Math.max(...copies.map((path) => Number(w.network.liveOf('bob', [POSTS]).get(path)))),
+    );
+    const users = [...USERS, ...Array.from({ length: 8 }, (_, i) => `u${i}`)];
+    const b = device(w, 'wb', { limits: PACKED });
+    await b.load();
+    expect(await servedAll(b.store, users)).toEqual(truthOf(w.network, users));
+  });
+
   it('loads a pack another writer rewrote, even under an earlier time than its clock-fast version', async () => {
     const users = [...USERS, ...Array.from({ length: 8 }, (_, i) => `u${i}`)];
     const w = world({ alice: 2, bob: 3, carol: 4 }, 8);

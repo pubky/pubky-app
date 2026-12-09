@@ -319,7 +319,8 @@ hex digits of the SHA-256 of the domain's sorted group ids, so a deploy reading 
 - `hot`, shared: every member with hop and homeserver, each homeserver's epoch and mark, the pack directory and the
   folded delta generations; the whole index while it fits in 1 MB, else the seed's own scopes, the activity of hops 0
   and 1 back to the time of their 100th newest dated record (halved down to 20 while over the bound) and the graphs of
-  hop 1 while they fit.
+  hop 1 while they fit. A scope's entries dated before that time which lie below all its others, the copies a move
+  wrote of older records, stay in the packs; those between newer entries stay in `hot`, as a run claims its range.
 - `p/<S>/<b>`, shared: every run of the members whose key hashes (FNV-1a) to bucket `b` of `S`. `S` starts at 4,
   doubles past a 512 KB mean pack, halves under 128 KB, and drops to none under half of `hot`'s bound.
 - `d/<writer>`, one per device: what changed in its store since its changes were last folded.
