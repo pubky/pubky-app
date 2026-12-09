@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DAY_MS, FOLLOWS, NOW, type Post, postPath, taggedDomain, TAGS } from './crawler.fixtures';
 import { FakeNetwork } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
@@ -50,6 +50,15 @@ const failingLookups = (network: FakeNetwork, failing: string): IndexerTransport
   readEvents: (request) => network.readEvents(request),
   getPublic: (request) => network.getPublic(request),
   indexFiles: network.indexFiles,
+});
+
+// The work an `advance` lets finish yields to the host once a slice of real time is spent, so on a slow host it is
+// still yielding when the clock moves on. A frozen slice clock spends none.
+beforeEach(() => {
+  vi.spyOn(performance, 'now').mockReturnValue(0);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('runtime status: progress', () => {
