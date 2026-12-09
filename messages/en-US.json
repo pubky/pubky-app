@@ -1719,7 +1719,6 @@
     "importRecoveryForSignIn": "Have a recovery phrase or encrypted file? Import it into <ring>Pubky Ring</ring> to sign in securely.",
     "profileChecked": "Verifying account",
     "bootstrapFetched": "Loading your data",
-    "dataPersisted": "Building your feed",
     "homeserverSynced": "Syncing settings",
     "waitingForPubkyRing": "Waiting for Pubky Ring...",
     "tapToOpenPasskeys": "Tap to open passkeys",

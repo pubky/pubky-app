@@ -652,12 +652,18 @@ export class PostStreamApplication {
   }
 
   /**
-   * Keeps for the new-posts head the posts a read of the stream's top found above what the feed shows, those its row
-   * does not hold yet. Their details are in place already: the read fetched them, so no counts move here.
+   * Takes in posts a read of the stream's top found: a row the stream does not have yet is made of them, and a row it
+   * has keeps for the new-posts head those it does not hold, so a feed that loaded the row shows them there. Their
+   * details are in place already: the read fetched them, so no counts move here.
    */
   static async keepNewerPosts({ streamId, postIds }: { streamId: PostStreamId; postIds: string[] }): Promise<void> {
     if (postIds.length === 0) return;
-    const row = new Set((await LocalStreamPostsService.read({ streamId }))?.stream ?? []);
+    const stored = (await LocalStreamPostsService.read({ streamId }))?.stream ?? [];
+    if (stored.length === 0) {
+      await LocalStreamPostsService.persistNewStreamChunk({ stream: postIds, streamId });
+      return;
+    }
+    const row = new Set(stored);
     const newer = postIds.filter((id) => !row.has(id));
     if (newer.length > 0) await LocalStreamPostsService.persistUnreadNewStreamChunk({ stream: newer, streamId });
   }

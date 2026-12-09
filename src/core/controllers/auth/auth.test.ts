@@ -134,10 +134,11 @@ const storeMocks = vi.hoisted(() => {
     reset: resetSignInStore,
     setAuthUrlResolved,
     setProfileChecked,
+    setHomeserverSynced: vi.fn(),
+    setBootstrapFetched: vi.fn(),
     authUrlResolved: false,
     profileChecked: false,
     bootstrapFetched: false,
-    dataPersisted: false,
     homeserverSynced: false,
   });
   const localFilesStateFactory = () => ({ reset: resetLocalFilesStore });
@@ -361,6 +362,48 @@ describe('AuthController', () => {
       );
       expect(storeMocks.notificationInit).toHaveBeenCalledWith(notification);
       expect(authStoreState.setHasProfile).toHaveBeenCalledWith(true);
+    });
+
+    it('signs in before the index answers, and takes its late answer into the notifications', async () => {
+      let lastRead = 0;
+      let lastPolled: number | undefined;
+      const setUnread = vi.fn();
+      vi.spyOn(useNotificationStore, 'getState').mockReturnValue(
+        mockNotificationStore({
+          setState: (state: NotificationState) => {
+            lastRead = state.lastRead;
+            lastPolled = state.lastPolledTimestamp;
+          },
+          setUnread,
+          setLastPolledTimestamp: (cursor: number | undefined) => {
+            lastPolled = cursor;
+          },
+          selectLastRead: () => lastRead,
+          selectLastPolledTimestamp: () => lastPolled,
+        }),
+      );
+      let answer!: Parameters<typeof BootstrapApplication.initialize>[0]['onIndexAnswer'];
+      vi.spyOn(BootstrapApplication, 'initialize').mockImplementation(async (params) => {
+        answer = params.onIndexAnswer;
+        return { unread: 0, lastRead: 123, lastPolledTimestamp: undefined };
+      });
+      await spyOnSleep();
+      const authStoreState = mockAuthStore({
+        ...storeMocks.getAuthState(),
+        selectCurrentUserPubky: vi.fn(() => TEST_PUBKY),
+        setHasProfile: vi.fn(),
+      });
+      vi.spyOn(useAuthStore, 'getState').mockReturnValue(authStoreState);
+
+      await AuthController.bootstrapWithDelay();
+
+      expect(authStoreState.setHasProfile).toHaveBeenCalledWith(true);
+      expect(setUnread).not.toHaveBeenCalled();
+
+      answer?.({ unread: 4, nextPollCursor: 456, lastRead: 123 });
+
+      await vi.waitFor(() => expect(setUnread).toHaveBeenCalledWith(4));
+      expect(lastPolled).toBe(456);
     });
 
     it('should use remote settings when initializeSettings returns non-null', async () => {

@@ -1,5 +1,8 @@
 import { NotificationApplication } from '@/application/notification/notification';
-import type { TGetOrFetchNotificationsResponse } from '@/application/notification/notification.types';
+import type {
+  TFetchNotificationsResult,
+  TGetOrFetchNotificationsResponse,
+} from '@/application/notification/notification.types';
 import { NEXUS_NOTIFICATIONS_LIMIT } from '@/config/nexus';
 import type { TGetNotificationsParams } from '@/controllers/notification/notification.types';
 import type { TReadProfileParams } from '@/controllers/profile/profile.types';
@@ -42,7 +45,23 @@ export class NotificationController {
       isCurrent,
     });
 
+    await this.adoptSummary({ unread, nextPollCursor, lastRead, allowedTypes, isCurrent });
+  }
+
+  /**
+   * Takes in what a read of notifications found: a poll's, or the index's bootstrap answer whenever it lands. The
+   * count was made against `lastRead`; a boundary that moved forward meanwhile is counted again, and the poll cursor
+   * only moves forward.
+   */
+  static async adoptSummary({
+    unread,
+    nextPollCursor,
+    lastRead,
+    allowedTypes,
+    isCurrent,
+  }: TFetchNotificationsResult & { lastRead: number; allowedTypes: NotificationType[]; isCurrent: () => boolean }) {
     if (!isCurrent()) return;
+    const notificationStore = useNotificationStore.getState();
     // The count above used the boundary read before the request. If another device's last_read
     // (or a local mark) moved it forward meanwhile, that count includes notifications already read.
     let boundary = lastRead;

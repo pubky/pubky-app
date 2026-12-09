@@ -2794,6 +2794,21 @@ describe('PostStreamApplication', () => {
       const unread = await PostStreamApplication.getUnreadStream({ streamId });
       expect(unread!.stream).toEqual([`${DEFAULT_AUTHOR}:new-0`, `${DEFAULT_AUTHOR}:unread-1`]);
     });
+
+    it('makes the row of a stream it does not hold yet out of the posts read, with nothing on the new-posts head', async () => {
+      await createPostDetailWithTimestamp(`${DEFAULT_AUTHOR}:new-0`, BASE_TIMESTAMP + 2);
+      await createPostDetailWithTimestamp(`${DEFAULT_AUTHOR}:new-1`, BASE_TIMESTAMP + 1);
+      await PostStreamApplication.keepNewerPosts({
+        streamId,
+        postIds: [`${DEFAULT_AUTHOR}:new-0`, `${DEFAULT_AUTHOR}:new-1`],
+      });
+
+      expect((await PostStreamModel.findById(streamId))?.stream).toEqual([
+        `${DEFAULT_AUTHOR}:new-0`,
+        `${DEFAULT_AUTHOR}:new-1`,
+      ]);
+      expect(await UnreadPostStreamModel.findById(streamId)).toBeNull();
+    });
   });
 
   describe('getLocalStream', () => {

@@ -7,6 +7,7 @@ import { FeedApplication } from '@/application/feed/feed';
 import { FileApplication } from '@/application/file/file';
 import { MuteApplication } from '@/application/mute/mute';
 import { NotificationApplication } from '@/application/notification/notification';
+import { PostStreamApplication } from '@/application/stream/posts/post';
 import { TtlCoordinator } from '@/coordinators/ttl/ttl';
 import { AuthErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
@@ -41,7 +42,7 @@ import { NexusFileService } from '@/services/nexus/file/file';
 import { type NexusNotification, UserStreamTimeframe } from '@/services/nexus/nexus.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { asOpaque } from '@/test-utils/type-assertions';
-import { BootstrapApplication } from './bootstrap';
+import { type BootstrapIndexAnswer, BootstrapApplication } from './bootstrap';
 
 const TEST_PUBKY = '5a1diz4pghi47ywdfyfzpit5f3bdomzt4pugpbmq4rngdd4iub4y';
 const MOCK_LAST_READ_URL = `pubky://${TEST_PUBKY}/priv/app.pubky/v1/last_read.json`;
@@ -130,6 +131,26 @@ const getBootstrapParams = (pubky: string): TBootstrapParams & { allowedTypes: N
   allowedTypes: MOCK_ALLOWED_TYPES,
 });
 
+/** Signs in and waits for the index's answer to be persisted too. */
+const bootstrapAnswered = async (
+  params: Parameters<typeof BootstrapApplication.initialize>[0] = getBootstrapParams(TEST_PUBKY),
+  onProgress?: Parameters<typeof BootstrapApplication.initialize>[1],
+) => {
+  let answered!: (answer: BootstrapIndexAnswer) => void;
+  const landed = new Promise<BootstrapIndexAnswer>((resolve) => {
+    answered = resolve;
+  });
+  const notification = await BootstrapApplication.initialize({ ...params, onIndexAnswer: answered }, onProgress);
+  return { notification, answer: await landed };
+};
+
+/** Persists the index's answer alone, the homeserver's last read given. */
+const persistAnswer = () =>
+  BootstrapApplication.persistIndexAnswer({
+    ...getBootstrapParams(TEST_PUBKY),
+    lastRead: Promise.resolve(MOCK_LAST_READ),
+  });
+
 /** `doc` stored as a JSON file, as the homeserver read returns it. */
 const storedJson = (doc: unknown): THomeserverBytesResult => ({
   bytes: new TextEncoder().encode(JSON.stringify(doc)),
@@ -188,7 +209,7 @@ type MockConfig = {
   unreadCount?: number;
   persistUsersError?: Error;
   persistPostsError?: Error;
-  upsertPostsError?: Error;
+  keepNewerPostsError?: Error;
   upsertInfluencersError?: Error;
   upsertTagsError?: Error;
   persistFilesError?: Error;
@@ -210,8 +231,7 @@ type ServiceMocks = {
   persistUsers: unknown;
   persistPosts: unknown;
   fetchFilesForPosts: unknown;
-  upsertPostsStream: unknown;
-  clearUnreadPostsStream: unknown;
+  keepNewerPosts: unknown;
   upsertInfluencersStream: unknown;
   upsertHotTags: unknown;
   upsertTagsStream: unknown;
@@ -227,7 +247,7 @@ const setupMocks = (config: MockConfig = {}): ServiceMocks => {
     unreadCount = 0,
     persistUsersError,
     persistPostsError,
-    upsertPostsError,
+    keepNewerPostsError,
     upsertInfluencersError,
     upsertTagsError,
     persistFilesError,
@@ -279,10 +299,11 @@ const setupMocks = (config: MockConfig = {}): ServiceMocks => {
       .mockImplementation(
         persistFilesError ? () => Promise.reject(persistFilesError) : () => Promise.resolve(undefined),
       ),
-    upsertPostsStream: vi
-      .spyOn(LocalStreamPostsService, 'upsert')
-      .mockImplementation(upsertPostsError ? () => Promise.reject(upsertPostsError) : () => Promise.resolve(undefined)),
-    clearUnreadPostsStream: vi.spyOn(LocalStreamPostsService, 'clearUnreadStream').mockResolvedValue([]),
+    keepNewerPosts: vi
+      .spyOn(PostStreamApplication, 'keepNewerPosts')
+      .mockImplementation(
+        keepNewerPostsError ? () => Promise.reject(keepNewerPostsError) : () => Promise.resolve(undefined),
+      ),
     upsertInfluencersStream: vi
       .spyOn(LocalStreamUsersService, 'upsert')
       .mockImplementation(
@@ -317,12 +338,11 @@ const assertCommonCalls = (mocks: ServiceMocks, bootstrapData: NexusBootstrapRes
     posts: bootstrapData.posts,
     tagGuard: expect.objectContaining({ revisions: expect.any(Map) }),
   });
-  expect(mocks.upsertPostsStream).toHaveBeenCalledWith({
+  // The page reaches the Home stream as any later read of its top does.
+  expect(mocks.keepNewerPosts).toHaveBeenCalledWith({
     streamId: PostStreamTypes.TIMELINE_ALL_ALL,
-    stream: bootstrapData.ids.stream,
+    postIds: bootstrapData.ids.stream,
   });
-  // The bootstrap page supersedes anything an earlier head poll collected.
-  expect(mocks.clearUnreadPostsStream).toHaveBeenCalledWith({ streamId: PostStreamTypes.TIMELINE_ALL_ALL });
   expect(mocks.upsertInfluencersStream).toHaveBeenCalledWith({
     streamId: UserStreamTypes.TODAY_INFLUENCERS_ALL,
     stream: bootstrapData.ids.influencers,
@@ -363,18 +383,69 @@ describe('BootstrapApplication', () => {
 
       const onProgress = vi.fn();
 
-      const result = await BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY), onProgress);
+      const { answer } = await bootstrapAnswered(getBootstrapParams(TEST_PUBKY), onProgress);
 
       assertCommonCalls(mocks, bootstrapData);
-      expect(result).toEqual({
-        unread: 1,
-        lastRead: MOCK_LAST_READ,
-        lastPolledTimestamp: notification.timestamp + 1,
-      });
+      expect(answer).toEqual({ unread: 1, lastRead: MOCK_LAST_READ, nextPollCursor: notification.timestamp + 1 });
+      expect(onProgress).toHaveBeenCalledExactlyOnceWith('bootstrapFetched');
+    });
 
-      expect(onProgress).toHaveBeenCalledWith('bootstrapFetched');
-      expect(onProgress).toHaveBeenCalledWith('dataPersisted');
-      expect(onProgress).toHaveBeenCalledWith('homeserverSynced');
+    it('signs in on the homeserver reads while the index has not answered, and persists its answer when it lands', async () => {
+      const bootstrapData = createMockBootstrapData();
+      const notification = createMockNotification();
+      bootstrapData.notifications = [notification];
+      const mocks = setupMocks({ unreadCount: 2 });
+      let respond!: (data: NexusBootstrapResponse) => void;
+      vi.mocked(NexusBootstrapService.fetch).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            respond = resolve;
+          }),
+      );
+      const onIndexAnswer = vi.fn();
+      const onProgress = vi.fn();
+
+      const result = await BootstrapApplication.initialize(
+        { ...getBootstrapParams(TEST_PUBKY), onIndexAnswer },
+        onProgress,
+      );
+
+      // The stored notifications count until the answer lands
+      expect(result).toEqual({ unread: 2, lastRead: MOCK_LAST_READ, lastPolledTimestamp: undefined });
+      expect(onProgress).toHaveBeenCalledExactlyOnceWith('bootstrapFetched');
+      expect(mocks.persistPosts).not.toHaveBeenCalled();
+      expect(mocks.keepNewerPosts).not.toHaveBeenCalled();
+      expect(onIndexAnswer).not.toHaveBeenCalled();
+
+      respond(bootstrapData);
+
+      await vi.waitFor(() =>
+        expect(onIndexAnswer).toHaveBeenCalledExactlyOnceWith({
+          unread: 2,
+          lastRead: MOCK_LAST_READ,
+          nextPollCursor: notification.timestamp + 1,
+        }),
+      );
+      assertCommonCalls(mocks, bootstrapData);
+    });
+
+    it('signs in when the index answer fails, which it only logs', async () => {
+      const failure = new Error('Network error');
+      const mocks = setupMocks({ bootstrapError: failure });
+      const onIndexAnswer = vi.fn();
+      const loggerWarnSpy = vi.spyOn(Logger, 'warn').mockImplementation(() => {});
+
+      const result = await BootstrapApplication.initialize({ ...getBootstrapParams(TEST_PUBKY), onIndexAnswer });
+
+      expect(result.lastRead).toBe(MOCK_LAST_READ);
+      await vi.waitFor(() =>
+        expect(loggerWarnSpy).toHaveBeenCalledWith('The bootstrap answer of the index could not be persisted', {
+          pubky: TEST_PUBKY,
+          error: failure,
+        }),
+      );
+      expect(onIndexAnswer).not.toHaveBeenCalled();
+      expect(mocks.persistUsers).not.toHaveBeenCalled();
     });
 
     it('should work without progress callback', async () => {
@@ -383,20 +454,16 @@ describe('BootstrapApplication', () => {
       bootstrapData.notifications = [notification];
       const mocks = setupMocks({ bootstrapData, unreadCount: 1 });
 
-      const result = await BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY));
+      const { answer } = await bootstrapAnswered();
 
       assertCommonCalls(mocks, bootstrapData);
-      expect(result).toEqual({
-        unread: 1,
-        lastRead: MOCK_LAST_READ,
-        lastPolledTimestamp: notification.timestamp + 1,
-      });
+      expect(answer).toEqual({ unread: 1, lastRead: MOCK_LAST_READ, nextPollCursor: notification.timestamp + 1 });
     });
 
     it('should throw error when NexusBootstrapService fails', async () => {
       const mocks = setupMocks({ bootstrapError: new Error('Network error') });
 
-      await expect(BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY))).rejects.toThrow('Network error');
+      await expect(persistAnswer()).rejects.toThrow('Network error');
 
       expect(mocks.nexusFetch).toHaveBeenCalledWith(TEST_PUBKY);
       expect(mocks.persistUsers).not.toHaveBeenCalled();
@@ -406,7 +473,7 @@ describe('BootstrapApplication', () => {
       const bootstrapData = emptyBootstrap();
       const mocks = setupMocks({ bootstrapData, persistUsersError: new Error('Database error') });
 
-      await expect(BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY))).rejects.toThrow('Database error');
+      await expect(persistAnswer()).rejects.toThrow('Database error');
 
       expect(mocks.persistUsers).toHaveBeenCalledWith(
         bootstrapData.users,
@@ -418,14 +485,11 @@ describe('BootstrapApplication', () => {
       const bootstrapData = emptyBootstrap();
       const mocks = setupMocks({ bootstrapData });
 
-      const result = await BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY));
+      const { notification, answer } = await bootstrapAnswered();
 
       assertCommonCalls(mocks, bootstrapData);
-      expect(result).toEqual({
-        unread: 0,
-        lastRead: MOCK_LAST_READ,
-        lastPolledTimestamp: undefined,
-      });
+      expect(notification).toEqual({ unread: 0, lastRead: MOCK_LAST_READ, lastPolledTimestamp: undefined });
+      expect(answer).toEqual({ unread: 0, lastRead: MOCK_LAST_READ, nextPollCursor: undefined });
     });
 
     it('reads the v1 lastRead without touching the 0.x file', async () => {
@@ -676,7 +740,7 @@ describe('BootstrapApplication', () => {
         .mockReturnValue({ url: MOCK_LAST_READ_URL, lastRead: { timestamp: MOCK_NORMALIZED_TIMESTAMP } });
       const loggerInfoSpy = vi.spyOn(Logger, 'info').mockImplementation(() => {});
 
-      const result = await BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY));
+      const { notification: result } = await bootstrapAnswered();
 
       expect(loggerInfoSpy).toHaveBeenCalledWith('Last read file not found, creating new one...', {
         pubky: TEST_PUBKY,
@@ -830,9 +894,7 @@ describe('BootstrapApplication', () => {
       const bootstrapData = emptyBootstrap();
       const mocks = setupMocks({ bootstrapData, persistPostsError: new Error('Posts persistence error') });
 
-      await expect(BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY))).rejects.toThrow(
-        'Posts persistence error',
-      );
+      await expect(persistAnswer()).rejects.toThrow('Posts persistence error');
 
       expect(mocks.persistPosts).toHaveBeenCalledWith({
         posts: bootstrapData.posts,
@@ -840,17 +902,15 @@ describe('BootstrapApplication', () => {
       });
     });
 
-    it('should throw error when upsert operations fail', async () => {
+    it('should throw error when the Home stream cannot take the page in', async () => {
       const bootstrapData = emptyBootstrap();
-      const mocks = setupMocks({ bootstrapData, upsertPostsError: new Error('Stream upsert error') });
+      const mocks = setupMocks({ bootstrapData, keepNewerPostsError: new Error('Stream upsert error') });
 
-      await expect(BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY))).rejects.toThrow(
-        'Stream upsert error',
-      );
+      await expect(persistAnswer()).rejects.toThrow('Stream upsert error');
 
-      expect(mocks.upsertPostsStream).toHaveBeenCalledWith({
+      expect(mocks.keepNewerPosts).toHaveBeenCalledWith({
         streamId: PostStreamTypes.TIMELINE_ALL_ALL,
-        stream: bootstrapData.ids.stream,
+        postIds: bootstrapData.ids.stream,
       });
     });
 
@@ -861,9 +921,7 @@ describe('BootstrapApplication', () => {
         bulkSaveError: new Error('Notification persistence error'),
       });
 
-      await expect(BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY))).rejects.toThrow(
-        'Notification persistence error',
-      );
+      await expect(persistAnswer()).rejects.toThrow('Notification persistence error');
 
       expect(mocks.bulkSave).toHaveBeenCalledWith({ flatNotifications: [] });
     });
@@ -879,7 +937,6 @@ describe('BootstrapApplication', () => {
         'Count unread error',
       );
 
-      expect(mocks.bulkSave).toHaveBeenCalledWith({ flatNotifications: [] });
       expect(mocks.countFilteredUnreadSince).toHaveBeenCalledWith(MOCK_LAST_READ, MOCK_ALLOWED_TYPES);
     });
 
@@ -890,9 +947,7 @@ describe('BootstrapApplication', () => {
         upsertInfluencersError: new Error('Influencers stream upsert error'),
       });
 
-      await expect(BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY))).rejects.toThrow(
-        'Influencers stream upsert error',
-      );
+      await expect(persistAnswer()).rejects.toThrow('Influencers stream upsert error');
 
       expect(mocks.upsertInfluencersStream).toHaveBeenCalledWith({
         streamId: UserStreamTypes.TODAY_INFLUENCERS_ALL,
@@ -907,9 +962,7 @@ describe('BootstrapApplication', () => {
         upsertTagsError: new Error('Tags stream upsert error'),
       });
 
-      await expect(BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY))).rejects.toThrow(
-        'Tags stream upsert error',
-      );
+      await expect(persistAnswer()).rejects.toThrow('Tags stream upsert error');
 
       expect(mocks.upsertTagsStream).toHaveBeenCalledWith(TagStreamTypes.TODAY_ALL, bootstrapData.ids.hot_tags);
     });
@@ -919,7 +972,7 @@ describe('BootstrapApplication', () => {
       bootstrapData.posts[0].details.attachments = ['pubky://user-1/pub/pubky.app/files/image-1'];
       const mocks = setupMocks({ bootstrapData, unreadCount: 0 });
 
-      await BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY));
+      await bootstrapAnswered();
 
       const fetchFiles = vi.mocked(FileApplication.fetchFilesForPosts);
       expect(fetchFiles).toHaveBeenCalledExactlyOnceWith(bootstrapData.posts);
@@ -938,19 +991,19 @@ describe('BootstrapApplication', () => {
       const fetchFiles = vi.spyOn(NexusFileService, 'fetchFiles').mockRejectedValue(new Error('rate limited'));
       const persistFiles = vi.spyOn(FileApplication, 'persistFiles');
 
-      await BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY));
+      await bootstrapAnswered();
 
       expect(fetchFiles).toHaveBeenCalledExactlyOnceWith(['pubky://user-1/pub/pubky.app/files/image-1']);
       expect(persistFiles).not.toHaveBeenCalled();
       expect(mocks.persistPosts).toHaveBeenCalledWith(expect.objectContaining({ posts: bootstrapData.posts }));
     });
 
-    it('does not persist the page when the file metadata cannot be stored, so the sign-in can retry', async () => {
+    it('does not persist the page when the file metadata cannot be stored', async () => {
       const bootstrapData = createMockBootstrapData();
       const failure = new Error('file storage unavailable');
       const mocks = setupMocks({ bootstrapData, unreadCount: 0, persistFilesError: failure });
 
-      await expect(BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY))).rejects.toBe(failure);
+      await expect(persistAnswer()).rejects.toBe(failure);
 
       expect(mocks.persistPosts).not.toHaveBeenCalled();
     });
@@ -994,8 +1047,6 @@ describe('BootstrapApplication', () => {
       await expect(BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY))).rejects.toThrow('Mute fetch error');
 
       expect(mocks.fetchMutedUsers).toHaveBeenCalledWith(TEST_PUBKY, { isCurrent: undefined });
-      // fetchMutedUsers fails in the first Promise.all, so persistence is never reached
-      expect(mocks.persistUsers).not.toHaveBeenCalled();
     });
 
     it('should throw error when BookmarkApplication.fetchBookmarks fails', async () => {
@@ -1006,7 +1057,6 @@ describe('BootstrapApplication', () => {
       );
 
       expect(mocks.fetchBookmarks).toHaveBeenCalledWith(TEST_PUBKY, { isCurrent: undefined });
-      expect(mocks.persistUsers).not.toHaveBeenCalled();
     });
 
     it('passes the account guard to every private fetch: mutes, feeds and bookmarks', async () => {
@@ -1069,7 +1119,7 @@ describe('BootstrapApplication', () => {
       );
       const loggerWarnSpy = vi.spyOn(Logger, 'warn').mockImplementation(() => {});
 
-      await BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY));
+      await bootstrapAnswered();
 
       expect(ingestSpy).toHaveBeenCalledWith(TEST_PUBKY);
       expect(loggerWarnSpy).toHaveBeenCalledWith('User is not indexed in Nexus. Scheduling TTL retry', {
@@ -1099,7 +1149,7 @@ describe('BootstrapApplication', () => {
       );
       const loggerWarnSpy = vi.spyOn(Logger, 'warn').mockImplementation(() => {});
 
-      await BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY));
+      await bootstrapAnswered();
 
       expect(ingestSpy).not.toHaveBeenCalled();
       expect(loggerWarnSpy).not.toHaveBeenCalled();
@@ -1123,7 +1173,7 @@ describe('BootstrapApplication', () => {
           }),
         );
 
-        await BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY));
+        await bootstrapAnswered();
 
         expect(ingestSpy).not.toHaveBeenCalled();
         expect(upsertTtlSpy).not.toHaveBeenCalled();

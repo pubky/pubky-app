@@ -1719,7 +1719,6 @@
     "importRecoveryForSignIn": "Kurtarma ifadeniz veya şifrelenmiş bir dosyanız mı var? Güvenli bir şekilde oturum açmak için ifadeyi veya dosyayı <ring>Pubky Ring</ring> uygulamasına aktarın.",
     "profileChecked": "Hesap doğrulanıyor",
     "bootstrapFetched": "Verileriniz yükleniyor",
-    "dataPersisted": "Akışınız hazırlanıyor",
     "homeserverSynced": "Ayarlar eşitleniyor",
     "waitingForPubkyRing": "Pubky Ring bekleniyor…",
     "tapToOpenPasskeys": "Geçiş anahtarlarını açmak için dokunun",

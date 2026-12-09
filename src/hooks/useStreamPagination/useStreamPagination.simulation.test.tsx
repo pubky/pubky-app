@@ -181,14 +181,13 @@ const ttlRefresh = async (sim: SimNexus, ids: string[]) => {
 };
 
 /**
- * `BootstrapApplication`: replace the All timeline row with the head page (no cursor) and
- * clear the unread row it supersedes.
+ * `BootstrapApplication`: the head page reaches the All timeline as any read of its top does: the row when there is
+ * none, else the new-posts head.
  */
 const bootstrap = async (sim: SimNexus) => {
   const head = sim.stream().slice(0, LIMIT);
   await LocalStreamPostsService.persistPosts({ posts: sim.byIds(head.map((post) => post.id)) });
-  await LocalStreamPostsService.upsert({ streamId: TIMELINE, stream: head.map((post) => post.id) });
-  await LocalStreamPostsService.clearUnreadStream({ streamId: TIMELINE });
+  await StreamPostsController.keepNewerPosts({ streamId: TIMELINE, postIds: head.map((post) => post.id) });
 };
 
 /** `StreamCoordinator.poll`: fetch above the cached head into the unread row. */
@@ -444,7 +443,7 @@ describe('useStreamPagination against a simulated Nexus (remote-origin mutations
     expect(feed.result.current.postIds).toHaveLength(20);
   });
 
-  it('survives a bootstrap replacing the All timeline row mid-walk', async () => {
+  it('survives a bootstrap answer landing on the All timeline mid-walk', async () => {
     const sim = newSim();
     seedStream(sim, 60, () => AUTHORS[2]);
     wireNexus(sim);

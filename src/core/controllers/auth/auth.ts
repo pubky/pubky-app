@@ -2,7 +2,12 @@ import type { Capabilities, Session } from '@synonymdev/pubky';
 import { validateCapabilities } from '@synonymdev/pubky';
 import type { PersistStorage } from 'zustand/middleware';
 import { AuthApplication } from '@/application/auth/auth';
-import { BootstrapApplication, type BootstrapProgressCallback } from '@/application/bootstrap/bootstrap';
+import {
+  BootstrapApplication,
+  type BootstrapIndexAnswer,
+  type BootstrapIndexAnswerCallback,
+  type BootstrapProgressCallback,
+} from '@/application/bootstrap/bootstrap';
 import { IndexerApplication } from '@/application/indexer/indexer';
 import { NotificationApplication } from '@/application/notification/notification';
 import { SettingsApplication } from '@/application/settings/settings';
@@ -14,6 +19,7 @@ import { getHomeserverCapabilities } from '@/config/network';
 import { hasLocalIndexSource, hasNexusSource } from '@/config/nexus';
 import type { SessionReadiness } from '@/controllers/auth/auth.types';
 import { LocksController } from '@/controllers/locks/locks';
+import { NotificationController } from '@/controllers/notification/notification';
 import { SocialMigrationController, type SocialMigrationEntry } from '@/controllers/social-migration/social-migration';
 import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
 import { NotificationCoordinator } from '@/coordinators/notifications/notifications';
@@ -617,33 +623,28 @@ export class AuthController {
     const url = LastReadNormalizer.buildUrl(pubky);
 
     // Progress callback to update signInStore from Controller layer (respecting architecture rules)
-    const onProgress: BootstrapProgressCallback = (step) => {
-      if (!isCurrent()) return;
-      switch (step) {
-        case 'bootstrapFetched':
-          signInStore.setBootstrapFetched(true); // Step 3 complete (60%)
-          break;
-        case 'dataPersisted':
-          signInStore.setDataPersisted(true); // Step 4 complete (80%)
-          break;
-        case 'homeserverSynced':
-          signInStore.setHomeserverSynced(true); // Step 5 complete (100%)
-          break;
-      }
+    const onProgress: BootstrapProgressCallback = () => {
+      if (isCurrent()) signInStore.setBootstrapFetched(true);
     };
 
     const localSettings = SettingsNormalizer.extractState(useSettingsStore.getState());
 
     // Sync settings before bootstrap; failures fall back locally and suppress default-follow work for this session.
     const { remoteSettings, succeeded: settingsSyncSucceeded } = await this.syncSettings(pubky, localSettings);
+    if (isCurrent()) signInStore.setHomeserverSynced(true);
 
     // Resolve final preferences: remote settings win if available, otherwise use local
     const preferences = (remoteSettings ?? localSettings).notifications;
     const allowedTypes = NotificationNormalizer.toEnabledTypes(preferences);
 
     if (!isCurrent()) return;
+    // The index's answer may land long after sign-in on a new device; it is taken in only once the state below is set.
+    let answered!: BootstrapIndexAnswerCallback;
+    const indexAnswer = new Promise<BootstrapIndexAnswer>((resolve) => {
+      answered = resolve;
+    });
     const notification = await BootstrapApplication.initialize(
-      { pubky, lastReadUrl: url, allowedTypes, isCurrent },
+      { pubky, lastReadUrl: url, allowedTypes, isCurrent, onIndexAnswer: answered },
       onProgress,
     );
     if (!isCurrent()) return;
@@ -661,6 +662,9 @@ export class AuthController {
       state = { ...state, lastRead, unread };
     }
     useNotificationStore.getState().setState(state);
+    void indexAnswer
+      .then((answer) => NotificationController.adoptSummary({ ...answer, allowedTypes, isCurrent }))
+      .catch((error: unknown) => Logger.warn('Could not take in the notifications of the bootstrap answer', { error }));
 
     // Apply remote settings to store (store mutation stays in Controller layer)
     if (remoteSettings) {

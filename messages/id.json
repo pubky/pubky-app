@@ -1719,7 +1719,6 @@
     "importRecoveryForSignIn": "Punya frasa pemulihan atau file terenkripsi? Impor frasa atau file tersebut ke <ring>Pubky Ring</ring> agar Anda dapat masuk dengan aman.",
     "profileChecked": "Memverifikasi akun",
     "bootstrapFetched": "Memuat data Anda",
-    "dataPersisted": "Menyiapkan linimasa Anda",
     "homeserverSynced": "Menyinkronkan pengaturan",
     "waitingForPubkyRing": "Menunggu Pubky Ring…",
     "tapToOpenPasskeys": "Ketuk untuk membuka kunci sandi",

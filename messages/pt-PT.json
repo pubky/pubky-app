@@ -1719,7 +1719,6 @@
     "importRecoveryForSignIn": "Tem uma frase de recuperação ou um ficheiro cifrado? Importe a frase ou o ficheiro no <ring>Pubky Ring</ring> para iniciar sessão em segurança.",
     "profileChecked": "A verificar a conta",
     "bootstrapFetched": "A carregar os seus dados",
-    "dataPersisted": "A preparar o seu feed",
     "homeserverSynced": "A sincronizar as definições",
     "waitingForPubkyRing": "A aguardar o Pubky Ring…",
     "tapToOpenPasskeys": "Toque para abrir as chaves-passe",
