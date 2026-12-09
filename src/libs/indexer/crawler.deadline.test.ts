@@ -149,6 +149,30 @@ describe('request deadlines', () => {
     await settle();
   });
 
+  it('ends a sync whose second hop holds people waiting out their lookup pace and two lookups that never settle', async () => {
+    const w = world();
+    const ghosts = Array.from({ length: 85 }, (_, i) => `ghost${i}`);
+    for (const ghost of ghosts) w.network.put('bob', `${FOLLOWS}${ghost}`);
+    // A first sync misses every ghost: the next one waits out their pace and looks none of them up.
+    await drive(w.crawler.syncScope('alice'), w.time);
+    const fresh = Array.from({ length: 236 }, (_, i) => `fresh${i}`);
+    for (const user of fresh) w.network.addUser(user, 'hs3').put('bob', `${FOLLOWS}${user}`);
+    const hung = ['hung0', 'hung1'];
+    for (const user of hung) w.network.addUser(user, 'hs3').put('bob', `${FOLLOWS}${user}`);
+    const net = hanging(w.network, { lookup: (user) => hung.includes(user) });
+    const mark = w.time.clock.now;
+
+    const result = await drive(w.crawlerOf(net.transport).syncScope('alice'), w.time);
+
+    expect(net.hung()).toBe(2);
+    expect(w.time.clock.now - mark).toBeGreaterThanOrEqual(LOOKUP_MS);
+    expect(w.time.clock.now - mark).toBeLessThan(REQUEST_MS);
+    expect([...result.unresolvedUsers].sort()).toEqual([...ghosts, ...hung].sort());
+    expect(result.members.has('fresh0')).toBe(true);
+    net.settleLate();
+    await settle();
+  });
+
   it('rejects at once when aborted while a call hangs, with no deadline to wait for', async () => {
     const w = world();
     const net = hanging(w.network, { read: (homeserver) => homeserver === 'hs1' });
