@@ -108,17 +108,17 @@ describe('NetworkMonitor', () => {
 
   it('shows the account’s index while its session is restored, and none of another account or without one', () => {
     fake.auth = { session: null, sessionReference: {}, restoreStatus: 'restoring', currentUserPubky: 'viewer-pubky' };
-    const restoring = renderMonitor(reading, 'mobile');
+    const restoring = renderMonitor(reading);
     expect(screen.getByTestId('network-monitor')).toBeInTheDocument();
     restoring.unmount();
 
     fake.auth = { session: null, sessionReference: {}, restoreStatus: 'restoring', currentUserPubky: 'other-pubky' };
-    const other = renderMonitor(reading, 'mobile');
+    const other = renderMonitor(reading);
     expect(screen.queryByTestId('network-monitor')).toBeNull();
     other.unmount();
 
     fake.auth = { session: null, sessionReference: null, restoreStatus: 'idle', currentUserPubky: null };
-    renderMonitor(reading, 'mobile');
+    renderMonitor(reading);
     expect(screen.queryByTestId('network-monitor')).toBeNull();
   });
 
