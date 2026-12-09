@@ -128,7 +128,7 @@ interface WindowBound {
 }
 
 /** How a newest-first read goes: events per page, pages per batch, the cursor every user stops at, the caps per user. */
-interface NewestFirstPlan {
+interface NewestFirstPlan<D> {
   limit: number;
   pages: number;
   cutoff: () => Cursor | null;
@@ -145,8 +145,11 @@ interface NewestFirstPlan {
    * (`added`), and each one as it is tried (`tried`): a round's people commit only once its files are in.
    */
   onFiles?: (users: readonly string[], added: number, tried: number) => void;
-  /** What a round's files wait for: which files of an author the domain reads depends on their full groups. */
-  filesAfter?: Promise<void>;
+  /**
+   * What a round's files wait for: which files of an author the domain reads depends on their full groups, whose runs
+   * read it gives, before their own files and commit.
+   */
+  filesAfter?: Promise<readonly Run<D>[]>;
 }
 
 /**
@@ -175,13 +178,13 @@ interface WindowDeps<D> {
     users: readonly string[],
     tailOf: (coverage: Coverage) => Cursor,
     onRead?: (users: readonly string[]) => void,
-    filesAfter?: Promise<void>,
+    filesAfter?: Promise<readonly Run<D>[]>,
   ) => Promise<void>;
   commitRuns: (ctx: OperationContext, homeserver: string, batch: StoreBatch<D>, change: StoreChange) => Promise<void>;
 }
 
 /** The windowed groups' reads: newest first off the homeserver's clock, or a slice at a time. */
-interface WindowReads {
+interface WindowReads<D> {
   /**
    * `onRead` hears, per window group, the users whose read of it is over, as each one's is; `onDepth` how far back the
    * read of those still reading reached (`NewestFirstPlan`); its files wait for `filesAfter`.
@@ -193,7 +196,7 @@ interface WindowReads {
     onRead?: (users: readonly string[]) => void,
     onDepth?: (users: readonly string[], depth: number) => void,
     onFiles?: (users: readonly string[], added: number, tried: number) => void,
-    filesAfter?: Promise<void>,
+    filesAfter?: Promise<readonly Run<D>[]>,
   ): Promise<void>;
   /** Reads on the windows of the users that no longer reach the cutoff, as after reads of later hops. */
   settleWindow(ctx: OperationContext, homeserver: string, users: readonly string[]): Promise<void>;
@@ -201,7 +204,7 @@ interface WindowReads {
   readSlice(ctx: OperationContext, scope: ScopeKey, group: PathGroup, below: Cursor | null): Promise<number>;
 }
 
-export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
+export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads<D> {
   const { store, domain, now, options, windowGroups, onHomeserver, syncGroup, commitRuns } = deps;
   const { reader, bodyOf, attachBodies, readsOf } = deps.requests;
   /** Each homeserver's clock table, built again once the operation read more dated writes of it. */
@@ -283,7 +286,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     group: PathGroup,
     users: readonly string[],
     below: ReadonlyMap<string, WindowBound>,
-    callbacks: Pick<NewestFirstPlan, 'onRead' | 'onDepth' | 'onFiles' | 'filesAfter'>,
+    callbacks: Pick<NewestFirstPlan<D>, 'onRead' | 'onDepth' | 'onFiles' | 'filesAfter'>,
   ) {
     const plan = {
       limit: options.pageLimit,
@@ -293,7 +296,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     };
     await readNewestFirst(ctx, homeserver, group, below, { ...plan, ...callbacks });
     const asked = new Map<string, Cursor>();
-    for (let short = await shortOf(ctx, homeserver, group, users, asked); short.size > 0;) {
+    for (let short = await shortOf(ctx, homeserver, group, users, asked); short.size > 0; ) {
       for (const [user, { top }] of short) if (top !== null) asked.set(user, top);
       await readNewestFirst(ctx, homeserver, group, short, { ...plan, ...callbacks, onRead: undefined });
       short = await shortOf(ctx, homeserver, group, users, asked);
@@ -317,7 +320,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     onRead?: (users: readonly string[]) => void,
     onDepth?: (users: readonly string[], depth: number) => void,
     onFiles?: (users: readonly string[], added: number, tried: number) => void,
-    filesAfter?: Promise<void>,
+    filesAfter?: Promise<readonly Run<D>[]>,
   ) {
     if (windowGroups.length === 0) return;
     await onHomeserver(ctx, homeserver, async () => {
@@ -368,7 +371,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     homeserver: string,
     group: PathGroup,
     bounds: ReadonlyMap<string, WindowBound>,
-    plan: NewestFirstPlan,
+    plan: NewestFirstPlan<D>,
   ): Promise<number> {
     if (bounds.size === 0) return 0;
     const { limit } = plan;
@@ -621,7 +624,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     group: PathGroup,
     parts: readonly Below[],
     onFiles?: (users: readonly string[], added: number, tried: number) => void,
-    filesAfter?: Promise<void>,
+    filesAfter?: Promise<readonly Run<D>[]>,
   ) {
     const newestFirst = parts.flatMap(({ events }) => events).sort((a, b) => (a.cursor > b.cursor ? -1 : 1));
     const slices: Array<{ runs: Run<D>[]; continues: Continuation[] }> = [];
@@ -654,13 +657,13 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       slices.push({ runs, continues });
       high = low;
     }
-    await filesAfter;
+    const full = (await filesAfter) ?? [];
     const startMs = windowStartMs();
     const allRuns = slices.flatMap(({ runs }) => runs);
     const authors = [...new Set(allRuns.map((run) => run.author))];
     const made = await readsOf(
       authors.map((author) => ({ author, homeserver })),
-      allRuns,
+      [...allRuns, ...full],
     );
     const reads = new Map(authors.map((author, i) => [author, made[i]]));
     const records: Array<{ index: number; run: Run<D>; record: RecordEntry<D> }> = [];

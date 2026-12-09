@@ -172,6 +172,85 @@ describe('syncScope newest first', () => {
     expect(graphRead(['u2', 'u3'])).toBeLessThan(firstGraphCommit);
   });
 
+  it("fetches a hop's window files once its graph is read, before the graph's own files, as its graph says", async () => {
+    // Two trees: an author with a profile is read through the posts, one without through the old posts alone.
+    const PROFILE = '/profile';
+    const OLD = '/old/';
+    const twoTrees: Domain<Post> = {
+      ...testDomain,
+      groups: [
+        { id: GRAPH, paths: [FOLLOWS, PROFILE], history: 'full' },
+        { id: ACTIVITY, paths: [POSTS, OLD], history: 'window' },
+      ],
+      linksOf: (live) =>
+        [...live.keys()].flatMap((path) => (path.startsWith(FOLLOWS) ? [path.slice(FOLLOWS.length)] : [])),
+      needsBody: (path) => (path === PROFILE || path.startsWith(POSTS) || path.startsWith(OLD) ? 'render' : null),
+      timeOfPath: (path) => testDomain.timeOfPath(path.startsWith(OLD) ? `${POSTS}${path.slice(OLD.length)}` : path),
+      filesRead: async (scopes) => {
+        for await (const entries of scopes) if (entries.has(PROFILE)) return (path) => !path.startsWith(OLD);
+        return (path) => !path.startsWith(POSTS);
+      },
+    };
+    const network = new FakeNetwork().addHomeserver('hs1');
+    for (const user of ['alice', ...HOP1]) network.addUser(user, 'hs1');
+    for (const user of HOP1) network.put('alice', `${FOLLOWS}${user}`);
+    const moved = ['u0', 'u1'];
+    for (const user of moved) network.putJson(user, PROFILE, { text: `${user} profile` });
+    HOP1.forEach((user, i) => {
+      const at = DAY_MS + i * MINUTE_MS;
+      network.putJson(user, `${OLD}${BigInt(NOW - at) * BigInt(1000)}`, { text: `${user} old` });
+      network.putJson(user, postPath(at), { text: `${user} new` });
+    });
+    // A profile's file holds until a post's file is asked for, or a while: the window does not wait for it.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+      setTimeout(resolve, 200);
+    });
+    const steps: Step[] = [];
+    const memory = createMemoryStore<Post>();
+    const store: IndexStore<Post> = {
+      ...memory,
+      async commit(batch) {
+        const committed = await memory.commit(batch);
+        if ((batch.applyRuns ?? []).some((run) => run.group === GRAPH && HOP1.includes(run.author))) {
+          steps.push({ kind: 'commit' });
+        }
+        return committed;
+      },
+    };
+    const transport: IndexerTransport = {
+      resolveHomeserver: (user) => network.resolveHomeserver(user),
+      readEvents: (request) => network.readEvents(request),
+      getPublic: async (request) => {
+        steps.push({ kind: 'get', author: request.author, path: request.path });
+        if (request.path === PROFILE) await held;
+        else release();
+        return network.getPublic(request);
+      },
+      indexFiles: network.indexFiles,
+    };
+    const crawler = createCrawler<Post>({ transport, store, domain: twoTrees, now: () => NOW, options: { hops: 1 } });
+
+    await crawler.syncScope('alice');
+
+    const graphCommit = steps.findIndex((step) => step.kind === 'commit');
+    const firstPost = steps.findIndex(
+      (step) => step.kind === 'get' && HOP1.includes(step.author) && step.path !== PROFILE,
+    );
+    expect(firstPost).toBeGreaterThan(-1);
+    expect(firstPost).toBeLessThan(graphCommit);
+    const posts = steps.flatMap((step) =>
+      step.kind === 'get' && HOP1.includes(step.author) && step.path !== PROFILE ? [`${step.author}${step.path}`] : [],
+    );
+    for (const user of HOP1) {
+      const read = moved.includes(user) ? POSTS : OLD;
+      expect(
+        posts.filter((post) => post.startsWith(user)).map((post) => post.slice(user.length, user.length + read.length)),
+      ).toEqual([read]);
+    }
+  });
+
   it('reads the scopes that say which files a round fetches in one read per group, not one per author', async () => {
     const { network } = world();
     const counted = async (domain: Domain<Post>) => {

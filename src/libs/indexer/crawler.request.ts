@@ -86,7 +86,8 @@ export interface Requests<D> {
   reader(ctx: OperationContext, homeserver: string, paths: string[], limit: number): ReadPage;
   tryHomeserver(ctx: OperationContext, homeserver: string, work: () => Promise<void>): Promise<boolean>;
   bodyOf(ctx: OperationContext, homeserver: string, author: string, record: RecordEntry<D>): Promise<Body<D>>;
-  attachBodies(ctx: OperationContext, runs: readonly Run<D>[]): Promise<void>;
+  /** `read` are runs of the same authors read beside these, not committed yet, which say which files are read too. */
+  attachBodies(ctx: OperationContext, runs: readonly Run<D>[], read?: readonly Run<D>[]): Promise<void>;
   /**
    * Which of each author's files on the homeserver the domain reads (`filesRead`), in the order asked: from `runs` of
    * theirs in hand and their stored scopes of the domain's groups, the scope group's first, each read only once the
@@ -345,14 +346,18 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
   }
 
   /** Sets `data` on the records of fresh runs that need their file to render, history left to a backfill. */
-  async function attachBodies(ctx: OperationContext, runs: readonly Run<D>[]): Promise<void> {
+  async function attachBodies(
+    ctx: OperationContext,
+    runs: readonly Run<D>[],
+    read: readonly Run<D>[] = [],
+  ): Promise<void> {
     const startMs = windowStart();
     const keys = [
       ...new Map(runs.map(({ author, homeserver }) => [JSON.stringify([author, homeserver]), { author, homeserver }])),
     ];
     const made = await readsOf(
       keys.map(([, key]) => key),
-      runs,
+      [...runs, ...read],
     );
     const reads = new Map(keys.map(([key], i) => [key, made[i]]));
     const records = runs.flatMap((run) =>

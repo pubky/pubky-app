@@ -78,10 +78,10 @@ const endOf = ({ author, group, at }: Visit) => ({ author, group, at });
 
 const NO_MEMBERS: ReadonlyMap<string, number> = new Map();
 
-/** A promise and what resolves it. */
-function deferred(): { promise: Promise<void>; resolve: () => void } {
-  let resolve: () => void = () => undefined;
-  const promise = new Promise<void>((done) => {
+/** A promise and what resolves it; the first value given wins. */
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => {
     resolve = done;
   });
   return { promise, resolve };
@@ -470,7 +470,8 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
 
   /**
    * Reads one batch forward from its tails and commits the run of each user that moved, with the new high water. A run
-   * from above the stream start continues the stored range its tail lies in.
+   * from above the stream start continues the stored range its tail lies in. `onFolded` hears the runs once the pages
+   * are read, before their files.
    */
   async function crawlBatch(
     ctx: OperationContext,
@@ -478,7 +479,8 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     group: PathGroup,
     tails: ReadonlyMap<string, Cursor>,
     stored: ReadonlyMap<string, Cursor | null>,
-    filesAfter?: Promise<void>,
+    filesAfter?: Promise<readonly Run<D>[]>,
+    onFolded?: (runs: readonly Run<D>[]) => void,
   ) {
     const read = reader(ctx, homeserver, group.paths, options.pageLimit);
     const { heads, events } = await readForward(tails, options.pageLimit, read);
@@ -491,8 +493,8 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       runs.push(foldEvents<D>(scope, tail, head, events.get(author) ?? []));
       if (tail > CURSOR_ZERO) continues.push({ scope, at: tail });
     }
-    await filesAfter;
-    await attachBodies(ctx, runs);
+    onFolded?.(runs);
+    await attachBodies(ctx, runs, (await filesAfter) ?? []);
     const scopes = runs.filter((run) => changesServed(run, stored.get(run.author) ?? null)).map(scopeOf);
     await commitRuns(
       ctx,
@@ -505,7 +507,7 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
   /**
    * Crawls the group for the users in batches, each from the tail `tailOf` gives for its stored coverage. A batch reads
    * its pages one after another; the batches go side by side, so a hop waits for its longest batch rather than for all
-   * of them in turn, and the gate bounds what is in flight.
+   * of them in turn, and the gate bounds what is in flight. `onFolded` hears every batch's runs once all are read.
    */
   async function syncGroup(
     ctx: OperationContext,
@@ -514,10 +516,20 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     users: readonly string[],
     tailOf: (coverage: Coverage) => Cursor,
     onRead?: (users: readonly string[]) => void,
-    filesAfter?: Promise<void>,
+    filesAfter?: Promise<readonly Run<D>[]>,
+    onFolded?: (runs: readonly Run<D>[]) => void,
   ) {
+    const batches = chunks(users, options.batchSize);
+    const folded: Run<D>[] = [];
+    let reading = batches.length;
+    if (reading === 0) onFolded?.(folded);
+    const fold = (runs: readonly Run<D>[]) => {
+      folded.push(...runs);
+      reading -= 1;
+      if (reading === 0) onFolded?.(folded);
+    };
     await allOf(
-      chunks(users, options.batchSize).map(async (batch) => {
+      batches.map(async (batch) => {
         const heads = new Map<string, Cursor | null>();
         const tails = new Map<string, Cursor>();
         const coverages = await coveragesOf(store, homeserver, group.id, batch);
@@ -526,21 +538,31 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           heads.set(user, coverage.length === 0 ? null : coverage[coverage.length - 1].head);
           tails.set(user, tailOf(coverage));
         }
-        await crawlBatch(ctx, homeserver, group, tails, heads, filesAfter);
+        await crawlBatch(ctx, homeserver, group, tails, heads, filesAfter, fold);
         onRead?.(batch);
       }),
     );
   }
 
-  /** Whether the full groups of the users were read whole; `onRead` hears, per group, each batch read. */
+  /**
+   * Whether the full groups of the users were read whole; `onRead` hears, per group, each batch read, and `onFolded`
+   * every group's runs once the last group's pages are read, before its files.
+   */
   function syncFull(
     ctx: OperationContext,
     homeserver: string,
     users: readonly string[],
     onRead?: (users: readonly string[]) => void,
+    onFolded?: (runs: readonly Run<D>[]) => void,
   ): Promise<boolean> {
     return onHomeserver(ctx, homeserver, async () => {
-      for (const group of fullGroups) await syncGroup(ctx, homeserver, group, users, fromHead, onRead);
+      const folded: Run<D>[] = [];
+      for (const [i, group] of fullGroups.entries()) {
+        await syncGroup(ctx, homeserver, group, users, fromHead, onRead, undefined, (runs) => {
+          folded.push(...runs);
+          if (i === fullGroups.length - 1) onFolded?.(folded);
+        });
+      }
     });
   }
 
@@ -1010,12 +1032,13 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           progressed(work, 'window', unresolved('window'));
           // A nearer hop's reads go first at each homeserver: the feed shows the hop after the seed.
           const atHop = { ...ctx, rank: hop };
-          // Per homeserver, the end of the hop's read of full groups, which the files of its window wait for.
+          // Per homeserver, the runs of the hop's full groups once their pages are read, which the files of its window
+          // wait for; nothing if that read fails.
           const graphs = new Map(
-            [...servedFull.keys()].map((homeserver): [string, ReturnType<typeof deferred>] => [homeserver, deferred()]),
+            [...servedFull.keys()].map((homeserver) => [homeserver, deferred<readonly Run<D>[]>()] as const),
           );
           // The window read needs no link, so a feed's newest posts do not wait for the hop's whole graph: only which
-          // of an author's files are read does.
+          // of an author's files are read does, and that needs the graph's events, not its files nor its commit.
           const window = eachHomeserver(servedWindow, (homeserver, users) => {
             const each = perUser(work, 'window', users, windowGroups.length);
             const graph = graphs.get(homeserver)?.promise;
@@ -1039,11 +1062,11 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           );
           await eachHomeserver(servedFull, (homeserver, users) => {
             const each = perUser(work, 'full', users, fullGroups.length);
-            return syncFull(atHop, homeserver, users, each.onRead)
+            return syncFull(atHop, homeserver, users, each.onRead, (runs) => graphs.get(homeserver)?.resolve(runs))
               .then(() => undefined)
               .finally(() => {
                 each.rest();
-                graphs.get(homeserver)?.resolve();
+                graphs.get(homeserver)?.resolve([]);
               });
           });
           const next = hop < options.hops ? await nextHop(frontier, members, hop + 1, skipped) : [];
