@@ -1,11 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslations } from 'next-intl';
 import { TagKind } from '@/application/tag/tag.types';
 import { PostController } from '@/controllers/post/post';
 import { TagController } from '@/controllers/tag/tag';
+import { useSharedLiveQuery } from '@/hooks/useLocalFirstQuery/useSharedLiveQuery';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useTagCache } from '@/hooks/useTagCache/useTagCache';
 import { isAppError } from '@/libs/error/error.utils';
@@ -50,12 +50,12 @@ export function mergePostTagLists(primary: NexusTag[], secondary: NexusTag[]): N
 
 /**
  * Hook for fetching and managing post tags with pagination.
- * Uses useLiveQuery with PostController for automatic reactivity.
+ * Reads live from the local database for automatic reactivity.
  *
  * Mount fills missing data only. Visible entities are refreshed by the TTL coordinator.
  *
  * The TagController.commitCreate/commitDelete methods use local-first writes with
- * compensation rollback, so useLiveQuery reacts immediately and failed homeserver
+ * compensation rollback, so the live reads react immediately and failed homeserver
  * writes are reverted back out of IndexedDB.
  */
 export function usePostTags(postId: string | null | undefined, options: UsePostTagsOptions = {}): UsePostTagsResult {
@@ -109,8 +109,7 @@ export function usePostTags(postId: string | null | undefined, options: UsePostT
 
   // Fetch post counts to derive hasMore from unique_tags count.
   // This avoids defaulting hasMore to true and triggering unnecessary loadMore calls.
-  const readCounts = async (id: string | null | undefined) => {
-    if (!id) return null;
+  const readCounts = async (id: string) => {
     try {
       return await PostController.getCounts({ compositeId: id });
     } catch (error) {
@@ -118,8 +117,10 @@ export function usePostTags(postId: string | null | undefined, options: UsePostT
       return null;
     }
   };
-  const postCounts = useLiveQuery(() => readCounts(postId), [postId], undefined);
-  const mergeCounts = useLiveQuery(() => readCounts(secondaryPostId), [secondaryPostId], undefined);
+  // The key `usePostCounts` reads the same counts under: a card's tags and counts share one live query.
+  const countsKey = (id: string | null | undefined) => (id ? JSON.stringify(['post.counts', id]) : null);
+  const postCounts = useSharedLiveQuery(countsKey(postId), () => readCounts(postId!));
+  const mergeCounts = useSharedLiveQuery(countsKey(secondaryPostId), () => readCounts(secondaryPostId!));
 
   const primaryTags = record?.tags ?? EMPTY_TAGS;
   const mergeTags = secondaryPostId ? (mergeRecord?.tags ?? EMPTY_TAGS) : EMPTY_TAGS;
