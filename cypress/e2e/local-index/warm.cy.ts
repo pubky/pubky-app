@@ -2,8 +2,10 @@ import { slowCypressDown } from 'cypress-slow-down';
 import { waitForServiceWorker } from '../../support/common';
 import {
   expectAppWithoutNexus,
+  FIRST_SYNC_TIMEOUT,
   forbidNexusRequests,
   type LocalNetwork,
+  localIndexStat,
   logPhase,
   NETWORK_TEXTS,
   openLocalIndexStatus,
@@ -12,14 +14,17 @@ import {
 } from '../../support/local-index';
 import { HasBackedUp } from '../../support/types/enums';
 
-// A reload shows Home from the device's own store; the reload spec in network.cy.ts bounds it the same
-const SAME_DEVICE_FEED_TIMEOUT = { timeout: 10_000 };
+// A reload shows Home from the device's own store, which CI measures at 1 s after the page load; 5 s leaves room for a
+// slow runner and still catches a Home that waits for the index to open
+const SAME_DEVICE_FEED_TIMEOUT = { timeout: 5_000 };
 // A CI cold sign-in lands on Home after 25 s and its first sync ends 12 s later; a later sign-in on a stored index
 // lands in 5 s. A new device applies the saved copy on top of that sign-in, so 30 s after landing leaves room for a
 // slow runner and still catches a Home that waits for the network
 const NEW_DEVICE_FEED_TIMEOUT = { timeout: 30_000 };
 // The save follows the first sync by up to the save interval (60 s)
 const SAVED_COPY_TIMEOUT = { timeout: 90_000 };
+// Past the 12 s the sign-in gives the account's first data: a sign-in that waited on the index would fail
+const SLOW_INDEX_MS = 15_000;
 
 type Diagnostics = {
   status: { savedIndex: { appliedFiles: number; lastSavedAt: number | null } | null };
@@ -39,8 +44,46 @@ const readDiagnostics = (): Cypress.Chainable<Diagnostics> => {
     .then((text) => JSON.parse(text) as Diagnostics);
 };
 
+const EVENT_STREAMS = /\/events-stream(\?|$)/;
+const SAVED_COPY_FILES = /\/priv\/app\.pubky\/v1\/index\//;
+
 /** Every read of a homeserver's event stream fails, so only a store or a saved copy can tell who posted what. */
-const failEventStreams = () => cy.intercept({ url: /\/events-stream(\?|$)/ }, { statusCode: 503 });
+const failEventStreams = () => cy.intercept({ url: EVENT_STREAMS }, { statusCode: 503 });
+
+/** Everything the index reads from arrives `SLOW_INDEX_MS` late; returns when each saved copy answer reached the page. */
+const slowIndexSources = (): number[] => {
+  const copyAnsweredAt: number[] = [];
+  cy.intercept({ url: EVENT_STREAMS }, (req) => {
+    req.on('response', (res) => {
+      res.setDelay(SLOW_INDEX_MS);
+    });
+  });
+  cy.intercept({ method: 'GET', url: SAVED_COPY_FILES }, (req) => {
+    req.on('response', (res) => {
+      res.setDelay(SLOW_INDEX_MS);
+    });
+    req.on('after:response', () => {
+      copyAnsweredAt.push(Date.now());
+    });
+  });
+  return copyAnsweredAt;
+};
+
+/** Event stream reads of `users` from their stream's start, and those that go on from a cursor; one-event checks aside. */
+const recordStreamReads = (users: string[]) => {
+  const reads = { fromStart: [] as string[], onFromCursor: [] as string[] };
+  cy.intercept({ url: EVENT_STREAMS }, (req) => {
+    const params = new URL(req.url).searchParams;
+    if (params.get('limit') === '1') return;
+    for (const user of params.getAll('user')) {
+      const [id, cursor] = user.split(':');
+      if (!users.includes(id)) continue;
+      if (cursor === undefined) reads.fromStart.push(req.url);
+      else reads.onFromCursor.push(req.url);
+    }
+  });
+  return reads;
+};
 
 const expectHomeShowsNetwork = (options: Partial<Cypress.Timeoutable>) => {
   [NETWORK_TEXTS.bobNote, NETWORK_TEXTS.aliceAfterEdit, NETWORK_TEXTS.viewerRoot].forEach((text) => {
@@ -102,6 +145,44 @@ describe('local index: warm starts without Nexus', () => {
         .filter(({ kind }) => kind === 'saved.loaded')
         .reduce((sum, entry) => sum + (entry.applied ?? 0), 0);
       expect(applied, 'files the saved.loaded entries applied').to.be.greaterThan(0);
+    });
+  });
+
+  it('signs in on a new device while its index answers after the sign-in deadline', () => {
+    signInToLocalIndex(network.viewer);
+    cy.signOut(HasBackedUp.Yes);
+    logPhase('signed out');
+
+    const copyAnsweredAt = slowIndexSources();
+    let landedAt: number | null = null;
+    cy.on('url:changed', (url) => {
+      if (landedAt === null && new URL(url).pathname === '/home') landedAt = Date.now();
+    });
+    cy.signInWithPubkyRing(network.viewer.name, '/home');
+    logPhase('signed in on the new device');
+    cy.then(() => {
+      expect(landedAt, 'landing on Home').to.be.a('number');
+      const firstCopyAnswer = copyAnsweredAt[0] ?? Number.POSITIVE_INFINITY;
+      expect(landedAt, 'landing on Home before the saved copy answered').to.be.lessThan(firstCopyAnswer);
+    });
+    expectHomeShowsNetwork({ timeout: NEW_DEVICE_FEED_TIMEOUT.timeout + SLOW_INDEX_MS });
+    logPhase('Home shows the network once the index answered');
+  });
+
+  it('goes on from the saved copy on a new device for the people it covers, never from their stream start', () => {
+    signInToLocalIndex(network.viewer);
+    cy.signOut(HasBackedUp.Yes);
+    logPhase('signed out');
+
+    // Followees and Carol two hops out: the copy holds the runs of all three
+    const reads = recordStreamReads([network.alice.id, network.bob.id, network.carol.id]);
+    cy.signInWithPubkyRing(network.viewer.name, '/home');
+    expectHomeShowsNetwork(NEW_DEVICE_FEED_TIMEOUT);
+    openLocalIndexStatus();
+    localIndexStat('First sync', FIRST_SYNC_TIMEOUT).should('have.text', 'Done');
+    cy.then(() => {
+      expect(reads.onFromCursor, 'reads going on from the copy').to.not.be.empty;
+      expect(reads.fromStart, 'reads from the stream start').to.deep.equal([]);
     });
   });
 });
