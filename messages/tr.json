@@ -1720,7 +1720,12 @@
     "profileChecked": "Hesap doğrulanıyor",
     "bootstrapFetched": "Verileriniz yükleniyor",
     "dataPersisted": "Akışınız hazırlanıyor",
-    "homeserverSynced": "Ayarlar eşitleniyor"
+    "homeserverSynced": "Ayarlar eşitleniyor",
+    "waitingForPubkyRing": "Pubky Ring bekleniyor…",
+    "tapToOpenPasskeys": "Geçiş anahtarlarını açmak için dokunun",
+    "passkeyFallbackDescription": "Geçiş anahtarı çalışmıyor mu? Pubky Ring’i açmak için dokunun",
+    "openPubkyRingAction": "Aç",
+    "openPubkyRingActionAlt": "Pubky Ring uygulamasını aç"
   },
   "SinglePostContent": {
     "replies": "Yanıtlar"
@@ -2241,6 +2246,19 @@
   },
   "useNotificationPostContent": {
     "couldNotParseCollectionContent": "Koleksiyon içeriği okunamadı"
+  },
+  "usePasskeyAuth": {
+    "refusalBrowserNotAllowed": "Bu tarayıcı Pubky Ring geçiş anahtarıyla girişi desteklemiyor. Bunun yerine doğrudan bağlantıyı kullanın.",
+    "refusalSiteMismatch": "Bu site giriş isteğiyle eşleşmediği için Pubky Ring isteği reddetti.",
+    "refusalExpired": "Giriş isteğinin süresi doldu. Tekrar deneyin.",
+    "refusalIdentityUnavailable": "İstenen kimlik Pubky Ring’de bulunmuyor.",
+    "refusalUnlockKey": "Anahtarınızın kilidini açmak için Pubky Ring’i açın ve tekrar deneyin.",
+    "refusalGeneric": "Pubky Ring giriş isteğini reddetti. Tekrar deneyin.",
+    "thisAccountIsLinkedToADifferentHomeserver": "Bu hesap başka bir ana sunucuya bağlı. Bu sitede test ortamına ait bir hesap kullanın.",
+    "approveWithTheAccountYouAreSignedIn": "Giriş yaptığınız hesapla onaylayın.",
+    "couldNotReachRelay": "Pubky rölesine ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
+    "signInFailed": "Geçiş anahtarıyla giriş başarısız oldu. Tekrar deneyin.",
+    "couldNotStartSignIn": "Geçiş anahtarıyla giriş başlatılamadı. Tekrar deneyin."
   },
   "usePassportAuth": {
     "thisAccountIsLinkedToADifferentHomeserver": "Bu hesap başka bir ana sunucuya bağlı. Bu sitede test ortamına ait bir hesap kullanın.",

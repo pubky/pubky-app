@@ -1720,7 +1720,12 @@
     "profileChecked": "Verificando la cuenta",
     "bootstrapFetched": "Cargando tus datos",
     "dataPersisted": "Preparando tu cronología",
-    "homeserverSynced": "Sincronizando la configuración"
+    "homeserverSynced": "Sincronizando la configuración",
+    "waitingForPubkyRing": "Esperando a Pubky Ring…",
+    "tapToOpenPasskeys": "Toca para abrir las claves de acceso",
+    "passkeyFallbackDescription": "¿No funciona la clave de acceso? Toca para abrir Pubky Ring",
+    "openPubkyRingAction": "Abrir",
+    "openPubkyRingActionAlt": "Abrir la aplicación Pubky Ring"
   },
   "SinglePostContent": {
     "replies": "Respuestas"
@@ -2241,6 +2246,19 @@
   },
   "useNotificationPostContent": {
     "couldNotParseCollectionContent": "No se pudo analizar el contenido de la colección"
+  },
+  "usePasskeyAuth": {
+    "refusalBrowserNotAllowed": "Este navegador no admite el inicio de sesión con clave de acceso de Pubky Ring. Usa el enlace directo.",
+    "refusalSiteMismatch": "Pubky Ring rechazó la solicitud porque este sitio no coincide con la solicitud de inicio de sesión.",
+    "refusalExpired": "La solicitud de inicio de sesión expiró. Inténtalo de nuevo.",
+    "refusalIdentityUnavailable": "La identidad solicitada no está disponible en Pubky Ring.",
+    "refusalUnlockKey": "Abre Pubky Ring para desbloquear tu clave e inténtalo de nuevo.",
+    "refusalGeneric": "Pubky Ring rechazó la solicitud de inicio de sesión. Inténtalo de nuevo.",
+    "thisAccountIsLinkedToADifferentHomeserver": "Esta cuenta está vinculada a otro servidor personal. Usa una cuenta del entorno de pruebas en este sitio.",
+    "approveWithTheAccountYouAreSignedIn": "Aprueba la solicitud con la cuenta que usaste para iniciar sesión.",
+    "couldNotReachRelay": "No se pudo conectar con el relay de Pubky. Comprueba la conexión e inténtalo de nuevo.",
+    "signInFailed": "Error al iniciar sesión con clave de acceso. Inténtalo de nuevo.",
+    "couldNotStartSignIn": "No se pudo iniciar la sesión con clave de acceso. Inténtalo de nuevo."
   },
   "usePassportAuth": {
     "thisAccountIsLinkedToADifferentHomeserver": "Esta cuenta está vinculada a otro servidor personal. Usa una cuenta del entorno de pruebas en este sitio.",

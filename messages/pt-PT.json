@@ -1720,7 +1720,12 @@
     "profileChecked": "A verificar a conta",
     "bootstrapFetched": "A carregar os seus dados",
     "dataPersisted": "A preparar o seu feed",
-    "homeserverSynced": "A sincronizar as definições"
+    "homeserverSynced": "A sincronizar as definições",
+    "waitingForPubkyRing": "A aguardar o Pubky Ring…",
+    "tapToOpenPasskeys": "Toque para abrir as chaves-passe",
+    "passkeyFallbackDescription": "A chave-passe não está a funcionar? Toque para abrir o Pubky Ring",
+    "openPubkyRingAction": "Abrir",
+    "openPubkyRingActionAlt": "Abrir a aplicação Pubky Ring"
   },
   "SinglePostContent": {
     "replies": "Respostas"
@@ -2241,6 +2246,19 @@
   },
   "useNotificationPostContent": {
     "couldNotParseCollectionContent": "Não foi possível analisar o conteúdo da coleção"
+  },
+  "usePasskeyAuth": {
+    "refusalBrowserNotAllowed": "Este navegador não é compatível com o início de sessão por chave-passe do Pubky Ring. Utilize a ligação direta.",
+    "refusalSiteMismatch": "O Pubky Ring recusou porque este site não corresponde ao pedido de início de sessão.",
+    "refusalExpired": "O pedido de início de sessão expirou. Tente novamente.",
+    "refusalIdentityUnavailable": "A identidade pedida não está disponível no Pubky Ring.",
+    "refusalUnlockKey": "Abra o Pubky Ring para desbloquear a sua chave e tente novamente.",
+    "refusalGeneric": "O Pubky Ring recusou o pedido de início de sessão. Tente novamente.",
+    "thisAccountIsLinkedToADifferentHomeserver": "Esta conta está associada a outro homeserver. Utilize uma conta do ambiente de testes neste site.",
+    "approveWithTheAccountYouAreSignedIn": "Autorize com a mesma conta que utilizou para iniciar sessão.",
+    "couldNotReachRelay": "Não foi possível ligar ao relay do Pubky. Verifique a ligação e volte a tentar.",
+    "signInFailed": "O início de sessão por chave-passe falhou. Tente novamente.",
+    "couldNotStartSignIn": "Não foi possível iniciar a sessão com chave-passe. Tente novamente."
   },
   "usePassportAuth": {
     "thisAccountIsLinkedToADifferentHomeserver": "Esta conta está associada a outro homeserver. Utilize uma conta do ambiente de testes neste site.",

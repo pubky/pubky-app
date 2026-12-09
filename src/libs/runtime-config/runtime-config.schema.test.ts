@@ -177,6 +177,76 @@ describe('runtimeEnvInputSchema', () => {
     expect(parsed.cdnUrl).toBeUndefined();
   });
 
+  describe('defaultHttpRelay protocol hardening (PUBKY_RUNTIME_DEFAULT_HTTP_RELAY)', () => {
+    it('accepts https:// relays in production and staging', () => {
+      expect(
+        runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, defaultHttpRelay: 'https://relay.example.com/inbox' })
+          .defaultHttpRelay,
+      ).toBe('https://relay.example.com/inbox');
+      expect(
+        runtimeEnvInputSchema.parse({
+          ...VALID_ENV_INPUT,
+          deployEnv: 'staging',
+          defaultHttpRelay: 'https://relay.staging.example.com/inbox',
+        }).defaultHttpRelay,
+      ).toBe('https://relay.staging.example.com/inbox');
+    });
+
+    it.each(['http://localhost:15412/inbox/', 'http://127.0.0.1:15412/inbox', 'http://[::1]:15412/inbox'])(
+      'rejects http:// localhost relay %s in production',
+      (relay) => {
+        const result = runtimeEnvInputSchema.safeParse({
+          ...VALID_ENV_INPUT,
+          deployEnv: 'production',
+          defaultHttpRelay: relay,
+        });
+        expect(result.success).toBe(false);
+        expect(result.error?.issues).toEqual([
+          expect.objectContaining({
+            path: ['defaultHttpRelay'],
+            message: 'PUBKY_RUNTIME_DEFAULT_HTTP_RELAY must use https:// in production',
+          }),
+        ]);
+      },
+    );
+
+    it.each(['http://localhost:15412/inbox/', 'http://127.0.0.1:15412/inbox', 'http://[::1]:15412/inbox'])(
+      'allows http:// localhost relay %s in non-production',
+      (relay) => {
+        expect(
+          runtimeEnvInputSchema.parse({
+            ...VALID_ENV_INPUT,
+            deployEnv: 'staging',
+            defaultHttpRelay: relay,
+          }).defaultHttpRelay,
+        ).toBe(relay);
+        expect(runtimeEnvInputSchemaWithDefaults.parse({ defaultHttpRelay: relay }).defaultHttpRelay).toBe(relay);
+      },
+    );
+
+    it.each([
+      'http://relay.example.com/inbox',
+      'http://localhost.evil.com/inbox',
+      'http://localhost@evil.com/inbox',
+      'http://127.0.0.1.evil.com/inbox',
+      'ftp://relay.example.com/inbox',
+      'ws://localhost:15412/inbox',
+    ])('rejects non-https non-localhost relay %s in all environments', (relay) => {
+      expect(() =>
+        runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, deployEnv: 'production', defaultHttpRelay: relay }),
+      ).toThrow(/PUBKY_RUNTIME_DEFAULT_HTTP_RELAY must use https/);
+      expect(() =>
+        runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, deployEnv: 'staging', defaultHttpRelay: relay }),
+      ).toThrow(/PUBKY_RUNTIME_DEFAULT_HTTP_RELAY must use https/);
+      expect(() => runtimeEnvInputSchemaWithDefaults.parse({ defaultHttpRelay: relay })).toThrow(
+        /PUBKY_RUNTIME_DEFAULT_HTTP_RELAY must use https/,
+      );
+      expect(() => runtimeConfigValueSchema.parse({ ...NETWORK_RUNTIME_DEFAULTS, defaultHttpRelay: relay })).toThrow(
+        /PUBKY_RUNTIME_DEFAULT_HTTP_RELAY must use https/,
+      );
+    });
+  });
+
   it('throws on malformed PKARR_RELAYS JSON', () => {
     expect(() => runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, pkarrRelays: 'not-json' })).toThrow();
   });

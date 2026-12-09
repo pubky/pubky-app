@@ -1720,7 +1720,12 @@
     "profileChecked": "Verifying account",
     "bootstrapFetched": "Loading your data",
     "dataPersisted": "Building your feed",
-    "homeserverSynced": "Syncing settings"
+    "homeserverSynced": "Syncing settings",
+    "waitingForPubkyRing": "Waiting for Pubky Ring...",
+    "tapToOpenPasskeys": "Tap to open passkeys",
+    "passkeyFallbackDescription": "Passkey not working? Tap to open Pubky Ring",
+    "openPubkyRingAction": "Open",
+    "openPubkyRingActionAlt": "Open the Pubky Ring app"
   },
   "SinglePostContent": {
     "replies": "Replies"
@@ -2241,6 +2246,19 @@
   },
   "useNotificationPostContent": {
     "couldNotParseCollectionContent": "Could not parse collection content"
+  },
+  "usePasskeyAuth": {
+    "refusalBrowserNotAllowed": "This browser is not supported for Pubky Ring passkey sign-in. Use the deep link instead.",
+    "refusalSiteMismatch": "Pubky Ring refused because this site does not match the sign-in request.",
+    "refusalExpired": "The sign-in request expired. Try again.",
+    "refusalIdentityUnavailable": "The requested identity is not available in Pubky Ring.",
+    "refusalUnlockKey": "Open Pubky Ring to unlock your key and try again.",
+    "refusalGeneric": "Pubky Ring refused the sign-in request. Try again.",
+    "thisAccountIsLinkedToADifferentHomeserver": "This account is linked to a different homeserver. Use a staging account on this site.",
+    "approveWithTheAccountYouAreSignedIn": "Approve with the account you are signed in with.",
+    "couldNotReachRelay": "Could not reach the Pubky relay. Check your connection and try again.",
+    "signInFailed": "Passkey sign-in failed. Try again.",
+    "couldNotStartSignIn": "Could not start passkey sign-in. Try again."
   },
   "usePassportAuth": {
     "thisAccountIsLinkedToADifferentHomeserver": "This account is linked to a different homeserver. Use a staging account on this site.",

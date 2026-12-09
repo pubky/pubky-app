@@ -1720,7 +1720,12 @@
     "profileChecked": "Verificando conta",
     "bootstrapFetched": "Carregando seus dados",
     "dataPersisted": "Preparando seu feed",
-    "homeserverSynced": "Sincronizando configurações"
+    "homeserverSynced": "Sincronizando configurações",
+    "waitingForPubkyRing": "Aguardando o Pubky Ring…",
+    "tapToOpenPasskeys": "Toque para abrir as chaves de acesso",
+    "passkeyFallbackDescription": "A chave de acesso não funcionou? Toque para abrir o Pubky Ring",
+    "openPubkyRingAction": "Abrir",
+    "openPubkyRingActionAlt": "Abrir o aplicativo Pubky Ring"
   },
   "SinglePostContent": {
     "replies": "Respostas"
@@ -2241,6 +2246,19 @@
   },
   "useNotificationPostContent": {
     "couldNotParseCollectionContent": "Não foi possível analisar o conteúdo da coleção"
+  },
+  "usePasskeyAuth": {
+    "refusalBrowserNotAllowed": "Este navegador não é compatível com o login por chave de acesso do Pubky Ring. Use o link direto.",
+    "refusalSiteMismatch": "O Pubky Ring recusou porque este site não corresponde à solicitação de login.",
+    "refusalExpired": "A solicitação de login expirou. Tente novamente.",
+    "refusalIdentityUnavailable": "A identidade solicitada não está disponível no Pubky Ring.",
+    "refusalUnlockKey": "Abra o Pubky Ring para desbloquear sua chave e tente novamente.",
+    "refusalGeneric": "O Pubky Ring recusou a solicitação de login. Tente novamente.",
+    "thisAccountIsLinkedToADifferentHomeserver": "Esta conta está associada a outro homeserver. Use uma conta do ambiente de testes neste site.",
+    "approveWithTheAccountYouAreSignedIn": "Autorize usando a mesma conta com que você entrou.",
+    "couldNotReachRelay": "Não foi possível conectar ao relay do Pubky. Verifique sua conexão e tente novamente.",
+    "signInFailed": "O login por chave de acesso falhou. Tente novamente.",
+    "couldNotStartSignIn": "Não foi possível iniciar o login por chave de acesso. Tente novamente."
   },
   "usePassportAuth": {
     "thisAccountIsLinkedToADifferentHomeserver": "Esta conta está associada a outro homeserver. Use uma conta do ambiente de testes neste site.",
