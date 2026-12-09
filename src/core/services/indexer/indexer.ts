@@ -218,7 +218,7 @@ export class IndexerService {
       owner === null
         ? null
         : createWorkerStore<SocialData>(
-            new Worker(new URL('./indexer.store.worker.ts', import.meta.url), { type: 'module', name: 'index-store' }),
+            new Worker(new URL('./indexer.store.worker.ts', import.meta.url), { name: 'index-store' }),
             databaseName(owner),
           );
     const store: IndexStore<SocialData> = database ?? createMemoryStore<SocialData>(STORE_OPTIONS);

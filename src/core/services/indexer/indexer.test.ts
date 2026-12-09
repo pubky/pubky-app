@@ -195,7 +195,7 @@ describe('IndexerService', () => {
     expect(fakes.workers).toEqual([
       {
         url: expect.stringMatching(/\/indexer\.store\.worker\.ts(\?|$)/),
-        options: expect.objectContaining({ type: 'module' }),
+        options: { name: 'index-store' },
       },
     ]);
     expect(createWorkerStore).toHaveBeenCalledExactlyOnceWith(expect.any(FakeWorker), name);
