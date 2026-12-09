@@ -1,5 +1,8 @@
+import type { LucideIcon } from 'lucide-react';
+
 export interface LocksAccessRow {
   id: 'lock-server' | 'bitkit';
+  icon: LucideIcon;
   /** `LocksEnabledCard` message keys. */
   label: string;
   action: string;

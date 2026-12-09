@@ -746,7 +746,7 @@ Elsewhere the menu hides it and the route redirects to Account. `useLocksSetting
   `DialogLocksAuth`; it is disabled, with `LocksRegionNotice`, where paid unlocks are held.
 - Set up once Paykit is connected. The latest answer wins, so a later `unavailable` replaces it, but a check
   sent before a setup dialog opened or finished is dropped, and changes neither the page nor `paykitConnected`.
-  A dialog that closes with Paykit connected shows set up, also through **Cancel** or Esc on "Locks Enabled". Neither **Revoke access** nor **Disconnect Bitkit** calls an
+  A dialog that closes with Paykit connected shows set up, also through **Cancel** or Esc on "Locks Enabled". Neither **Revoke** nor **Unlink** calls an
   API: pubky.app cannot remove a grant without a root session, so each opens a dialog that says where to do it,
   and **OK** checks again.
 - Unavailable (the Lock Server answered `unavailable`) offers **Try again** and **Reconnect Bitkit**, which opens

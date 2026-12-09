@@ -2563,13 +2563,13 @@
   "LocksEnabledCard": {
     "title": "Locks enabled",
     "lockServerLabel": "Authorized the Locks server",
-    "lockServerAction": "Revoke access",
+    "lockServerAction": "Revoke",
     "lockServerDialogTitle": "Revoke Locks server access",
-    "lockServerDialogText": "To prevent the Locks server from reading or updating your Locks data, open Pubky Ring, select your pubky, tap locks.pubky.app, and select Revoke app access. Existing locks will remain, but locked content may stop working until access is restored. This works only for a pubky in Pubky Ring, not for a pubky created in Bitkit.",
+    "lockServerDialogText": "To prevent the Locks server from reading or updating your Locks data, open Pubky Ring, select your pubky, tap 'locks.pubky.app', and select 'Revoke app access'.\n\nExisting locks will remain, but people will no longer be able to unlock your content. Support for revoking access from Bitkit is coming soon.",
     "bitkitLabel": "Linked Bitkit wallet to enable payments",
-    "bitkitAction": "Disconnect Bitkit",
-    "bitkitDialogTitle": "Disconnect Bitkit?",
-    "bitkitDialogText": "To unlink your pubky from Bitkit, open Bitkit, go to your profile, tap edit, scroll down, and tap 'Unlink pubky'. If you created your pubky in Bitkit, tap 'Delete Profile' instead; this also deletes your pubky.app profile. Either way, readers can still pay to unlock your content.",
+    "bitkitAction": "Unlink",
+    "bitkitDialogTitle": "Unlink pubky from Bitkit",
+    "bitkitDialogText": "To unlink your pubky from Bitkit, open Bitkit, go to your profile, tap edit, scroll down, and tap 'Unlink pubky' or 'Delete Profile'. Please note that people can still pay to unlock your content.",
     "ok": "OK"
   },
   "NotificationSettings": {

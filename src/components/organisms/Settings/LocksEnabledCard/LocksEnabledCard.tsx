@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleCheckBig, X } from 'lucide-react';
+import { CircleCheckBig } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
@@ -47,14 +47,14 @@ export function LocksEnabledCard({ onRecheck }: LocksEnabledCardProps) {
             <Dialog>
               <DialogTrigger asChild>
                 <Button variant={ButtonVariant.OUTLINE} size="sm">
-                  <X aria-hidden />
+                  <row.icon aria-hidden />
                   {ui(row.action)}
                 </Button>
               </DialogTrigger>
               <DialogContent className="sm:max-w-xl">
                 <DialogHeader>
                   <DialogTitle>{ui(row.dialogTitle)}</DialogTitle>
-                  <DialogDescription className="text-base text-secondary-foreground">
+                  <DialogDescription className="text-base whitespace-pre-line text-secondary-foreground">
                     {ui(row.dialogText)}
                   </DialogDescription>
                 </DialogHeader>

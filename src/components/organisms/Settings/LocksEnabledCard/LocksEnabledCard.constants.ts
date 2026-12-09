@@ -1,3 +1,4 @@
+import { Link2Off, X } from 'lucide-react';
 import type { LocksAccessRow } from './LocksEnabledCard.types';
 
 // pubky.app cannot remove these grants itself (that needs a root session), so each button only tells the
@@ -5,6 +6,7 @@ import type { LocksAccessRow } from './LocksEnabledCard.types';
 export const LOCKS_ACCESS_ROWS: LocksAccessRow[] = [
   {
     id: 'lock-server',
+    icon: X,
     label: 'lockServerLabel',
     action: 'lockServerAction',
     dialogTitle: 'lockServerDialogTitle',
@@ -12,10 +14,12 @@ export const LOCKS_ACCESS_ROWS: LocksAccessRow[] = [
   },
   {
     id: 'bitkit',
+    icon: Link2Off,
     label: 'bitkitLabel',
     action: 'bitkitAction',
     dialogTitle: 'bitkitDialogTitle',
-    // TODO:[Locks] #2984 — design to approve bitkitDialogText and the last sentence of lockServerDialogText.
+    // TODO:[Locks] confirm with the Bitkit team that payments made after 'Unlink pubky' or
+    // 'Delete Profile' still reach the creator's wallet.
     dialogText: 'bitkitDialogText',
   },
 ];

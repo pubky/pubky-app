@@ -2563,13 +2563,13 @@
   "LocksEnabledCard": {
     "title": "Locks ativado",
     "lockServerLabel": "Servidor do Locks autorizado",
-    "lockServerAction": "Revogar acesso",
+    "lockServerAction": "Revogar",
     "lockServerDialogTitle": "Revogar o acesso do servidor do Locks",
-    "lockServerDialogText": "Para impedir que o servidor do Locks leia ou atualize os seus dados do Locks, abra o Pubky Ring, selecione a sua identidade Pubky, toque em locks.pubky.app e selecione «Revoke app access». Os bloqueios existentes mantêm-se, mas o conteúdo bloqueado pode deixar de funcionar até o acesso ser reposto. Isto só funciona para uma identidade Pubky que esteja no Pubky Ring, não para uma criada no Bitkit.",
+    "lockServerDialogText": "Para impedir que o servidor do Locks leia ou atualize os seus dados do Locks, abra o Pubky Ring, selecione a sua identidade Pubky, toque em «locks.pubky.app» e selecione «Revoke app access».\n\nOs bloqueios existentes mantêm-se, mas outras pessoas deixam de poder desbloquear o seu conteúdo. Em breve será possível revogar o acesso através do Bitkit.",
     "bitkitLabel": "Carteira Bitkit associada para ativar pagamentos",
-    "bitkitAction": "Desligar o Bitkit",
-    "bitkitDialogTitle": "Desligar o Bitkit?",
-    "bitkitDialogText": "Para desassociar a sua identidade Pubky do Bitkit, abra o Bitkit, aceda ao seu perfil, toque em editar, desloque-se para baixo e toque em «Unlink pubky». Se criou a sua identidade Pubky no Bitkit, toque em «Delete Profile»; isto também elimina o seu perfil do pubky.app. Em qualquer dos casos, os leitores continuam a poder pagar para desbloquear o seu conteúdo.",
+    "bitkitAction": "Desassociar",
+    "bitkitDialogTitle": "Desassociar a sua identidade Pubky do Bitkit",
+    "bitkitDialogText": "Para desassociar a sua identidade Pubky do Bitkit, abra o Bitkit, aceda ao seu perfil, toque em editar, desloque-se para baixo e toque em «Unlink pubky» ou «Delete Profile». Tenha em atenção que outras pessoas continuam a poder pagar para desbloquear o seu conteúdo.",
     "ok": "OK"
   },
   "NotificationSettings": {

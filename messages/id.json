@@ -2565,11 +2565,11 @@
     "lockServerLabel": "Server Locks telah diizinkan",
     "lockServerAction": "Cabut akses",
     "lockServerDialogTitle": "Cabut akses server Locks",
-    "lockServerDialogText": "Untuk mencegah server Locks membaca atau memperbarui data Locks Anda, buka Pubky Ring, pilih identitas Pubky Anda, ketuk locks.pubky.app, lalu pilih “Revoke app access”. Kunci yang sudah ada tetap tersimpan, tetapi konten terkunci mungkin tidak berfungsi sampai akses dipulihkan. Ini hanya berlaku untuk identitas Pubky di Pubky Ring, bukan untuk identitas yang dibuat di Bitkit.",
+    "lockServerDialogText": "Untuk mencegah server Locks membaca atau memperbarui data Locks Anda, buka Pubky Ring, pilih identitas Pubky Anda, ketuk “locks.pubky.app”, lalu pilih “Revoke app access”.\n\nKunci yang sudah ada tetap tersimpan, tetapi orang lain tidak akan bisa lagi membuka konten Anda. Dukungan untuk mencabut akses dari Bitkit akan segera hadir.",
     "bitkitLabel": "Dompet Bitkit terhubung untuk mengaktifkan pembayaran",
-    "bitkitAction": "Putuskan Bitkit",
-    "bitkitDialogTitle": "Putuskan Bitkit?",
-    "bitkitDialogText": "Untuk memutus tautan identitas Pubky Anda dari Bitkit, buka Bitkit, buka profil Anda, ketuk edit, gulir ke bawah, lalu ketuk “Unlink pubky”. Jika Anda membuat identitas Pubky di Bitkit, ketuk “Delete Profile”; ini juga menghapus profil pubky.app Anda. Dalam kedua kasus, pembaca tetap dapat membayar untuk membuka konten Anda.",
+    "bitkitAction": "Putuskan tautan",
+    "bitkitDialogTitle": "Putuskan tautan identitas Pubky dari Bitkit",
+    "bitkitDialogText": "Untuk memutus tautan identitas Pubky Anda dari Bitkit, buka Bitkit, buka profil Anda, ketuk edit, gulir ke bawah, lalu ketuk “Unlink pubky” atau “Delete Profile”. Perlu diingat bahwa orang lain tetap dapat membayar untuk membuka konten Anda.",
     "ok": "OK"
   },
   "NotificationSettings": {

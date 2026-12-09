@@ -21,10 +21,10 @@ describe('LocksEnabledCard', () => {
   });
 
   it.each([
-    ['Revoke access', 'Revoke Locks server access', /open Pubky Ring, select your pubky, tap locks\.pubky\.app/],
+    ['Revoke', 'Revoke Locks server access', /open Pubky Ring, select your pubky, tap 'locks\.pubky\.app'/],
     [
-      'Disconnect Bitkit',
-      'Disconnect Bitkit?',
+      'Unlink',
+      'Unlink pubky from Bitkit',
       /open Bitkit, go to your profile, tap edit, scroll down, and tap 'Unlink pubky'/,
     ],
   ])('"%s" only explains where to do it, then checks again on OK', (action, title, text) => {
@@ -45,7 +45,7 @@ describe('LocksEnabledCard', () => {
   it('does not check again when the dialog is closed without OK', () => {
     const { onRecheck } = renderCard();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
 
     expect(onRecheck).not.toHaveBeenCalled();
