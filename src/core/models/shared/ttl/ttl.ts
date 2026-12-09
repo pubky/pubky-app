@@ -15,17 +15,6 @@ export abstract class Ttl<Id, Schema extends TtlModelSchema<Id>> extends ModelBa
     this.lastUpdatedAt = data.lastUpdatedAt;
   }
 
-  /** Makes stale the rows of these ids that exist and are not stale yet, in one write, none when there is nothing to do. */
-  static async expire<TId, TSchema extends TtlModelSchema<TId>>(this: { table: Table<TSchema> }, ids: readonly TId[]) {
-    if (ids.length === 0) return;
-    const { table } = this;
-    await table.db.transaction('rw', table, async () => {
-      const rows = await table.bulkGet([...ids]);
-      const fresh = rows.filter((row): row is TSchema => row !== undefined && row.lastUpdatedAt > 0);
-      if (fresh.length > 0) await table.bulkPut(fresh.map((row) => ({ ...row, lastUpdatedAt: 0 })));
-    });
-  }
-
   static async bulkSave<TId, TSchema extends TtlModelSchema<TId>>(
     this: { table: Table<TSchema> },
     records: NexusModelTuple<Pick<TSchema, 'lastUpdatedAt'>>[],

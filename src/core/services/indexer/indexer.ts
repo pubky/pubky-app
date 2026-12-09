@@ -34,14 +34,13 @@ import { getIndexerLegacyTree } from '@/libs/runtime-config/runtime-config';
 import { markPhase } from '@/libs/timing/timing';
 import type { Pubky } from '@/models/models.types';
 import { parseCompositeId } from '@/models/models.utils';
-import { PostTtlModel } from '@/models/post/ttl/postTtl';
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
 import { UserCountsModel } from '@/models/user/counts/userCounts';
-import { UserTtlModel } from '@/models/user/ttl/userTtl';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { LocalProfileService } from '@/services/local/profile/profile';
 import { postStreamDirtyRegistry } from '@/services/local/stream/posts/postStreamDirtyRegistry';
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
+import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
 import { LocalUserService } from '@/services/local/user/user';
 import type { NexusUserCounts } from '@/services/nexus/nexus.types';
 import { clearLocalMedia, serveLocalMedia } from './indexer.media';
@@ -141,13 +140,16 @@ async function refreshKeptCounts(indexer: SocialIndexer, { counts }: SocialChang
 }
 
 /**
- * Makes stale what the app keeps of the posts and users whose tags the change moved, the viewer's own tags as they land
- * included: the TTL refresh then reads them again from the index once they show, and settles an optimistic tag against
- * the index's answer. Nothing is written for what the app keeps no row of.
+ * Makes stale the kept tag windows of the posts and users whose tags the change moved, the viewer's own tags as they
+ * land included: the TTL refresh reads them again from the index once they show, and settles an optimistic tag against
+ * the index's answer. A fetch already in flight with the older answer is refused, so it cannot mark them fresh again.
  */
 async function expireKeptTags({ tagged }: SocialChange): Promise<void> {
   try {
-    await Promise.all([PostTtlModel.expire(tagged.posts), UserTtlModel.expire(tagged.users)]);
+    await Promise.all([
+      LocalTagCacheService.expire('post', tagged.posts),
+      LocalTagCacheService.expire('user', tagged.users),
+    ]);
   } catch (error) {
     Logger.debug('Kept tags not marked stale for the local index', { error });
   }
