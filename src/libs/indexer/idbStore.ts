@@ -1,4 +1,4 @@
-import Dexie, { cmp } from 'dexie';
+import Dexie, { cmp, type IndexableTypeArrayReadonly } from 'dexie';
 import { yieldIfSpent } from './concurrency';
 import type { Coverage, Cursor, Entry, MergedRuns, RecordEntry } from './indexer.types';
 import {
@@ -67,8 +67,11 @@ type UnfilledRow = [cursor: Cursor, hash?: string];
 /** Rows one read request brings at most: about 10 ms of structured cloning on a laptop. */
 const READ_PAGE = 1000;
 
-/** Rows a commit puts in one turn: about 1 ms of cloning on a laptop, under a long task on a slow phone too. */
-const WRITE_SLICE = 64;
+/**
+ * Rows a commit puts in one request: about 3 ms of cloning on a laptop, under a long task on a slow phone too. One
+ * request per row would cost Dexie's own work per call, seconds over a saved file's tens of thousands of rows.
+ */
+const WRITE_SLICE = 256;
 
 /** Small rows a request reads at most, where each row is a few hundred bytes cloned with its object overhead. */
 const KEY_PAGE = 100;
@@ -77,6 +80,23 @@ const KEY_PAGE = 100;
 const STAMP_KEY = 'store.stamp';
 
 type PathKey = [number, string];
+
+/** Rows to put under their keys, in order. */
+interface Rows<R> {
+  rows: R[];
+  keys: PathKey[];
+}
+
+/** A put clones its row on the main thread as it is issued, so the rows go out a slice at a time. */
+async function putSliced<R>(table: Dexie.Table<R, PathKey>, { rows, keys }: Rows<R>): Promise<void> {
+  for (let i = 0; i < rows.length; i += WRITE_SLICE) {
+    // Dexie types `bulkPut` keys as single values; IndexedDB takes compound ones as they are.
+    await table.bulkPut(
+      rows.slice(i, i + WRITE_SLICE),
+      keys.slice(i, i + WRITE_SLICE) as unknown as IndexableTypeArrayReadonly,
+    );
+  }
+}
 
 interface UserHomeserverRow {
   user: string;
@@ -363,27 +383,27 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
     const ids = await Promise.all(
       touched.map(({ row, scope, coverage }) => row?.id ?? scopes.add({ ...scope, coverage, stamp })),
     );
-    // Dexie types `bulkPut` keys as plain values, so compound keys go one `put` each. A put clones its row on the main
-    // thread as it is issued, so they go out a slice at a time: a large commit never holds the thread for long.
     // A record without its file is listed to fetch, and leaves the list once its entry changes.
-    const listed = (id: number, entry: Entry<D>, was: boolean) => {
-      if (isUnfilled(entry) && entry.kind === 'record') {
-        return [
-          () => unfilled.put(entry.hash === undefined ? [entry.cursor] : [entry.cursor, entry.hash], [id, entry.path]),
-        ];
+    const written: Rows<StoredEntry<D>> = { rows: [], keys: [] };
+    const listed: Rows<UnfilledRow> = { rows: [], keys: [] };
+    const unlisted: PathKey[] = [];
+    touched.forEach(({ changed, unfilled: was }, i) => {
+      for (const entry of changed.values()) {
+        const key: PathKey = [ids[i], entry.path];
+        written.rows.push(packEntry(entry, stamp));
+        written.keys.push(key);
+        if (isUnfilled(entry) && entry.kind === 'record') {
+          listed.rows.push(entry.hash === undefined ? [entry.cursor] : [entry.cursor, entry.hash]);
+          listed.keys.push(key);
+        } else if (was.has(entry.path)) unlisted.push(key);
       }
-      return was ? [() => unfilled.delete([id, entry.path])] : [];
-    };
-    const writes = touched.flatMap(({ row, coverage, changed, unfilled: was }, i) => [
-      ...(row === undefined ? [] : [() => scopes.put({ ...row, coverage, stamp })]),
-      ...[...changed.values()].flatMap((entry) => [
-        () => paths.put(packEntry(entry, stamp), [ids[i], entry.path]),
-        ...listed(ids[i], entry, was.has(entry.path)),
-      ]),
-    ]);
-    for (let i = 0; i < writes.length; i += WRITE_SLICE) {
-      await Promise.all(writes.slice(i, i + WRITE_SLICE).map((write) => write()));
-    }
+    });
+    await Promise.all(
+      touched.flatMap(({ row, coverage }) => (row === undefined ? [] : [scopes.put({ ...row, coverage, stamp })])),
+    );
+    await putSliced(paths, written);
+    await putSliced(unfilled, listed);
+    if (unlisted.length > 0) await unfilled.bulkDelete(unlisted);
     return touched.length > 0;
   }
 
