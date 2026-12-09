@@ -367,7 +367,7 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
 - After a restore, members reached only through its users leave until it is read.
 - A user with no stored homeserver whose lookup misses or fails links to no one and is asked again a minute later,
   then twice as long after each miss up to 6 h, for good when the key publishes no packet; only `retry`, or a new tab
-  that never heard of the misses, asks sooner. One with a stored homeserver keeps it.
+  that never heard of the misses, asks sooner. A lookup the resolvers refused is asked again at the next operation. One with a stored homeserver keeps it.
 - A packet is as fresh as the relays serve it: until a newer one reaches them, a user who moved is read where they
   left, and a first lookup that gets a stale packet takes it. While a relay refuses, the others' newest packet wins.
 - A pack's or `hot`'s runs under a mark no check proves stay out, and a fold writes the folder without them. A delta a
