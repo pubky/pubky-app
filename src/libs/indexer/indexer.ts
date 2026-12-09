@@ -13,6 +13,7 @@ import type { MissingUser } from './crawler.facts';
 import {
   type BackfillResult,
   type Count,
+  type Crawler,
   DEFAULT_CRAWLER_OPTIONS,
   type HydrateResult,
   type StorageUse,
@@ -271,7 +272,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   const options = { ...DEFAULT_RUNTIME_OPTIONS, ...params.options };
   const log = createEventLog(now);
   const meter = createActivityMeter(now, () => scheduleReport());
-  const crawler = createCrawler({
+  const crawler: Crawler = createCrawler({
     onEvent: log.add,
     onActivity: meter.add,
     onOpened: meter.opened,

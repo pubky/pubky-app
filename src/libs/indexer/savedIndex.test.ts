@@ -17,7 +17,7 @@ import {
   TAGS,
   testDomain,
 } from './crawler.fixtures';
-import type { StoreChange } from './crawler.types';
+import type { Crawler, StoreChange } from './crawler.types';
 import { CURSOR_ZERO } from './cursor';
 import type { Domain } from './domain.types';
 import { contactEpoch, restoreEpoch } from './epoch';
@@ -39,7 +39,7 @@ import {
   type RuntimeOptions,
   SYNC_INTERVAL_MS,
 } from './runtime.types';
-import { createSavedIndex, type LoadOutcome, type SavedIndexLimits } from './savedIndex';
+import { createSavedIndex, type LoadOutcome, type SavedIndex, type SavedIndexLimits } from './savedIndex';
 import { type KnownScopes, knowsAll } from './savedIndex.known';
 import {
   bucketOf,
@@ -134,7 +134,7 @@ interface DeviceOptions {
 function device(w: World, writer: string, options: DeviceOptions = {}) {
   const domain = options.domain ?? savedDomain;
   const store = options.store ?? createMemoryStore<Post>({ groups: domain.groups });
-  const crawler = createCrawler<Post>({
+  const crawler: Crawler = createCrawler<Post>({
     transport: options.transport ?? w.network,
     store,
     domain,
@@ -144,7 +144,7 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
     },
     savedRunsOf: options.waitsForPacks ? (user, history) => saved.pendingFor(user, history) : undefined,
   });
-  const make = () =>
+  const make = (): SavedIndex =>
     createSavedIndex({
       files: options.files ?? w.files,
       store,
