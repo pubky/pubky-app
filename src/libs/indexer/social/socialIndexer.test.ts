@@ -156,7 +156,9 @@ describe('createSocialIndexer', () => {
     await time.advance(DEBOUNCE);
 
     // Bran's post counts for Bran alone
-    expect(changes).toEqual([{ authors: [BRAN], membersChanged: false, kinds: ['activity'], counts: [BRAN] }]);
+    expect(changes).toEqual([
+      { authors: [BRAN], membersChanged: false, kinds: ['activity'], counts: [BRAN], tagged: { users: [], posts: [] } },
+    ]);
     const next = await indexer.request({ url: FOLLOWING, method: 'GET' });
     expect(next.json).toMatchObject({
       post_keys: [key(BRAN, fresh), key(BRAN, image), key(CLEO, quote), key(BRAN, repost)],
@@ -1007,6 +1009,7 @@ describe('createSocialIndexer', () => {
         membersChanged: true,
         kinds: expect.arrayContaining(['graph', 'activity']),
         counts: expect.arrayContaining([CLEO, DION]),
+        tagged: expect.any(Object),
       },
     ]);
     await indexer.refresh();
@@ -1034,11 +1037,44 @@ describe('createSocialIndexer', () => {
 
     expect(changes).toEqual([
       // A profile counts nothing; a follow counts for the follower and the followed
-      { authors: [BRAN], membersChanged: false, kinds: ['profile'], counts: [] },
-      { authors: [BRAN], membersChanged: false, kinds: ['graph'], counts: [BRAN, DION] },
+      { authors: [BRAN], membersChanged: false, kinds: ['profile'], counts: [], tagged: { users: [], posts: [] } },
+      {
+        authors: [BRAN],
+        membersChanged: false,
+        kinds: ['graph'],
+        counts: [BRAN, DION],
+        tagged: { users: [], posts: [] },
+      },
     ]);
     const answer = await indexer.request({ url: FOLLOWING, method: 'GET' });
     expect(answer).toMatchObject({ complete: true, asOf: syncedAt });
+  });
+
+  it('names the posts and users the viewer tags or untags, once the tag files are in, so kept tags are read again', async () => {
+    const { fixture, network, time, indexerOf } = socialWorld();
+    const indexer = indexerOf();
+    indexer.start(ALICE);
+    await indexer.whenSynced();
+    await time.advance(DEBOUNCE);
+    const changes: SocialChange[] = [];
+    indexer.onChange((change) => changes.push(change));
+    const onPost = buildTag(ALICE, buildUri(CLEO, 'post', fixture.posts.quote.id), 'mine');
+    const onUser = buildTag(ALICE, buildUri(DION, 'user'), 'friendly');
+
+    network.put(ALICE, onPost.path, onPost.body);
+    network.put(ALICE, onUser.path, onUser.body);
+    await indexer.refresh([ALICE]);
+    await settle();
+    await time.advance(DEBOUNCE);
+    const tagged = changes.flatMap((change) => [...change.tagged.posts, ...change.tagged.users]);
+    expect(tagged.sort()).toEqual([`${CLEO}:${fixture.posts.quote.id}`, DION].sort());
+
+    changes.length = 0;
+    network.del(ALICE, onPost.path);
+    await indexer.refresh([ALICE]);
+    await settle();
+    await time.advance(DEBOUNCE);
+    expect(changes.map(({ tagged }) => tagged)).toEqual([{ users: [], posts: [`${CLEO}:${fixture.posts.quote.id}`] }]);
   });
 
   it('serves the following feed from another device’s file before any stream or body answers', async () => {

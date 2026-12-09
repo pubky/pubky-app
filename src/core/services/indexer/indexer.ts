@@ -34,8 +34,10 @@ import { getIndexerLegacyTree } from '@/libs/runtime-config/runtime-config';
 import { markPhase } from '@/libs/timing/timing';
 import type { Pubky } from '@/models/models.types';
 import { parseCompositeId } from '@/models/models.utils';
+import { PostTtlModel } from '@/models/post/ttl/postTtl';
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
 import { UserCountsModel } from '@/models/user/counts/userCounts';
+import { UserTtlModel } from '@/models/user/ttl/userTtl';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { LocalProfileService } from '@/services/local/profile/profile';
 import { postStreamDirtyRegistry } from '@/services/local/stream/posts/postStreamDirtyRegistry';
@@ -138,6 +140,19 @@ async function refreshKeptCounts(indexer: SocialIndexer, { counts }: SocialChang
   if (moved.length > 0) await LocalProfileService.upsertBulkCounts(moved);
 }
 
+/**
+ * Makes stale what the app keeps of the posts and users whose tags the change moved, the viewer's own tags as they land
+ * included: the TTL refresh then reads them again from the index once they show, and settles an optimistic tag against
+ * the index's answer. Nothing is written for what the app keeps no row of.
+ */
+async function expireKeptTags({ tagged }: SocialChange): Promise<void> {
+  try {
+    await Promise.all([PostTtlModel.expire(tagged.posts), UserTtlModel.expire(tagged.users)]);
+  } catch (error) {
+    Logger.debug('Kept tags not marked stale for the local index', { error });
+  }
+}
+
 /** The paths whose records the index fetches a file for, in either tree: the store lists only those still to fetch. */
 const FILES_OF = createSocialDomain(legacySocialTree);
 const needsFile = (path: string) => FILES_OF.needsBody(path) !== null;
@@ -227,6 +242,7 @@ export class IndexerService {
     const stopInvalidating = indexer.onChange((change) => {
       invalidatePostStreams(change);
       void refreshKeptCounts(indexer, change);
+      void expireKeptTags(change);
     });
     const stopExcluding = owner === null ? () => {} : excludeMutedUsers(indexer);
     // Without Nexus, avatars and attachments are same-origin paths the service worker asks this page to fill.

@@ -227,6 +227,8 @@ them).
 errors `InvalidQueryError` and `UnavailableQueryError`, the feature table `CAPABILITIES` (`capabilityFor`; every
 unavailable error and every scoped answer names one of its ids), `SOCIAL_ACTIVITY`, `createSocialDomain`, `buildSocialView`,
 `postKnownAbsent` (a post proven gone), their types (`social/index.ts`), `SocialStats` with who one more hop adds.
+Each `SocialChange` names the authors it changed, its kinds, the users whose counts and the posts and users whose tags
+it moved, so an app keeping answers beside its pages reads those again.
 `@/libs/indexer/social/legacy`: `legacySocialTree` (pass as `legacyTree` to read the tree every account wrote
 before social v1), `readLegacyFile`, `legacyFileUri`, `LegacyFile`.
 

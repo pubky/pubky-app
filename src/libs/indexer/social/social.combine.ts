@@ -176,6 +176,16 @@ export function usersTouched(before: AuthorPart | undefined, after: AuthorPart |
 }
 
 /**
+ * The keys of what a change of the part tags or untags (`targetKey`): those whose tags answer it changes, as the reverse
+ * edges take them.
+ */
+export function tagTargetsTouched(before: AuthorPart | undefined, after: AuthorPart | undefined): Set<string> {
+  const member = (p: AuthorPart | undefined) => (isMember(p) ? p : undefined);
+  const { gone, came } = taggings(member(before), member(after));
+  return new Set([...gone, ...came].map((pair) => pair.slice(0, pair.indexOf('\u0000'))));
+}
+
+/**
  * The reverse edges after the changes: what each changed author's part changed, follows, tags and posts, is taken out
  * or put in, every other author's left as they are. Gives what `combine` gives over the parts after the changes.
  */

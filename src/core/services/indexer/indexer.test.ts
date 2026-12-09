@@ -12,7 +12,9 @@ import { createSocialIndexer, type SocialChange } from '@/libs/indexer/social';
 import { legacySocialTree } from '@/libs/indexer/social/legacy';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import type { Pubky } from '@/models/models.types';
+import { PostTtlModel } from '@/models/post/ttl/postTtl';
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
+import { UserTtlModel } from '@/models/user/ttl/userTtl';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { LocalProfileService } from '@/services/local/profile/profile';
 import { postStreamDirtyRegistry } from '@/services/local/stream/posts/postStreamDirtyRegistry';
@@ -353,6 +355,7 @@ describe('IndexerService', () => {
       membersChanged: false,
       kinds,
       counts: [],
+      tagged: { users: [], posts: [] },
     });
 
     beforeEach(() => {
@@ -411,7 +414,13 @@ describe('IndexerService', () => {
     IndexerService.start(ALICE);
     fakes.indexers[0].request.mockResolvedValue({ status: 200, json: { ...counts, followers: 1, friends: 1 } });
 
-    fakes.indexers[0].change({ authors: [ERIN], membersChanged: false, kinds: ['graph'], counts: [DAN, ERIN] });
+    fakes.indexers[0].change({
+      authors: [ERIN],
+      membersChanged: false,
+      kinds: ['graph'],
+      counts: [DAN, ERIN],
+      tagged: { users: [], posts: [] },
+    });
 
     await vi.waitFor(async () => {
       expect(await LocalUserService.readCounts({ userId: DAN })).toMatchObject({ followers: 1, friends: 1 });
@@ -421,6 +430,31 @@ describe('IndexerService', () => {
       url: `/v1/user/${DAN}/counts`,
       method: 'GET',
     });
+  });
+
+  it('makes stale the kept posts and users whose tags a change moved, so their tags are read again', async () => {
+    const KEPT_POST = 'kept-author:0035KEPTPOST1';
+    const OTHER_POST = 'other-author:0035OTHERPOST';
+    const KEPT_USER = 'kept-user-pubky' as Pubky;
+    const now = Date.now();
+    await PostTtlModel.table.bulkPut([{ id: KEPT_POST, lastUpdatedAt: now }]);
+    await UserTtlModel.table.bulkPut([{ id: KEPT_USER, lastUpdatedAt: now }]);
+    IndexerService.start(ALICE);
+
+    fakes.indexers[0].change({
+      authors: [ALICE],
+      membersChanged: false,
+      kinds: ['activity'],
+      counts: [],
+      tagged: { users: [KEPT_USER], posts: [KEPT_POST, OTHER_POST] },
+    });
+
+    await vi.waitFor(async () => {
+      expect(await PostTtlModel.table.get(KEPT_POST)).toEqual({ id: KEPT_POST, lastUpdatedAt: 0 });
+      expect(await UserTtlModel.table.get(KEPT_USER)).toEqual({ id: KEPT_USER, lastUpdatedAt: 0 });
+    });
+    // A post the app keeps nothing of stays unkept
+    expect(await PostTtlModel.table.get(OTHER_POST)).toBeUndefined();
   });
 
   it('writes the kept counts a change moved in one write, and none it left as they were', async () => {
@@ -446,7 +480,13 @@ describe('IndexerService', () => {
       Promise.resolve({ status: 200, json: url.includes(GUS) ? { ...counts, followers: 2 } : counts }),
     );
 
-    fakes.indexers[0].change({ authors: [GUS], membersChanged: false, kinds: ['graph'], counts: [GUS, HAL] });
+    fakes.indexers[0].change({
+      authors: [GUS],
+      membersChanged: false,
+      kinds: ['graph'],
+      counts: [GUS, HAL],
+      tagged: { users: [], posts: [] },
+    });
 
     await vi.waitFor(() => expect(bulk).toHaveBeenCalledOnce());
     expect(bulk).toHaveBeenCalledWith([[GUS, { ...counts, followers: 2 }]]);
@@ -569,11 +609,23 @@ describe('IndexerService', () => {
     IndexerService.start(ALICE);
 
     expect(await IndexerService.stats()).toEqual({ people: 3 });
-    fakes.indexers[0].change({ authors: [BOB], membersChanged: false, kinds: ['activity'], counts: [] });
+    fakes.indexers[0].change({
+      authors: [BOB],
+      membersChanged: false,
+      kinds: ['activity'],
+      counts: [],
+      tagged: { users: [], posts: [] },
+    });
     expect(listener).toHaveBeenCalledOnce();
 
     IndexerService.stop();
-    fakes.indexers[0].change({ authors: [BOB], membersChanged: false, kinds: ['activity'], counts: [] });
+    fakes.indexers[0].change({
+      authors: [BOB],
+      membersChanged: false,
+      kinds: ['activity'],
+      counts: [],
+      tagged: { users: [], posts: [] },
+    });
     expect(listener).toHaveBeenCalledOnce();
     unsubscribe();
   });

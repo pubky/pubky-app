@@ -26,9 +26,9 @@ import type { TimeSample } from '../timeTable';
 import type { IndexerTransport } from '../transport.types';
 import { createNexusRouter, type NexusRequest, type NexusResponse, type NexusRouter } from './nexusRouter';
 import { createSocialQueries } from './queries/socialQueries';
-import { userCountsJson } from './queries/wire';
-import { type AuthorPart, authorPartInSlices } from './social.author';
-import { usersTouched } from './social.combine';
+import { postKeyOf, userCountsJson } from './queries/wire';
+import { type AuthorPart, authorPartInSlices, userKey } from './social.author';
+import { tagTargetsTouched, usersTouched } from './social.combine';
 import { createSocialDomain, SOCIAL_ACTIVITY } from './social.domain';
 import { authorRecords, authorRecordsInSlices, type Loaded, type RecordsBefore } from './social.records';
 import { type SocialStats, socialStats, type SocialStatsSummary, summaryOf } from './social.stats';
@@ -79,6 +79,11 @@ export interface SocialChange {
    * its lists reads these again, so a count never trails the list it heads.
    */
   counts: string[];
+  /**
+   * What the authors tagged or untagged: users, and posts as `author:postId`, the key of the stream answers. Their tags
+   * answers differ, so an app keeping those beside its pages reads them again.
+   */
+  tagged: { users: string[]; posts: string[] };
 }
 
 /** What one `backfill` call did, read from the view once it holds the step. */
@@ -292,6 +297,20 @@ async function countsChangedOf(
     await yieldIfSpent();
   }
   return changed;
+}
+
+/** The users and posts whose tags these authors' records changed. */
+function taggedOf(before: SocialState, after: SocialState, authors: ReadonlySet<string>): SocialChange['tagged'] {
+  const users = new Set<string>();
+  const posts = new Set<string>();
+  for (const author of authors) {
+    for (const key of tagTargetsTouched(before.parts.get(author), after.parts.get(author))) {
+      const at = key.indexOf('/');
+      if (key === userKey(key.slice(at + 1))) users.add(key.slice(at + 1));
+      else posts.add(postKeyOf(key.slice(0, at), key.slice(at + 1)));
+    }
+  }
+  return { users: [...users], posts: [...posts] };
 }
 
 /** Each user's membership, so that a change of it alone counts as a change of the user. */
@@ -819,7 +838,8 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
         } else if (recovered) emitStatus();
         if (changed.size > 0) {
           const counts = await countsChangedOf(previous, next, changed);
-          const change: SocialChange = { authors: [...changed], membersChanged, kinds, counts };
+          const tagged = taggedOf(previous, next, changed);
+          const change: SocialChange = { authors: [...changed], membersChanged, kinds, counts, tagged };
           for (const listener of listeners) listener(change);
         }
         // After the change is told: whoever waits on it has heard every change of the view it waited for.
