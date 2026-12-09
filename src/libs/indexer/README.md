@@ -187,8 +187,8 @@ ended brought current from the step's start, and the share moves as their shared
 start and as the files its records need before they show land, half each, which the step counts too (`files`); it is `null` until the pass reaches a step with someone left to read, so a sync that goes on from another never
 shows less than it brought. `files` counts the files tried since the scope sync started, and of the total the ones a
 running fill queued from the store and has not tried: a fill that stops takes those out, and a file that answered 404
-before counts nothing when asked again. `syncedBefore` marks a store some sync ended on before this run: until one did,
-the first sync reads the network for the device, saved copy or not.
+before counts nothing when asked again. `syncedBefore` marks a store some sync ended on before this run (`null` while its
+meta is read): until one did, the first sync reads the network for the device, saved copy or not.
 `reader` says who reads (`this` tab, another `tab`, `none` while the lock passes), `storage` what a limit keeps.
 Missing: a homeserver the last scope sync could not read (`failedHomeservers`), a user it could not resolve
 (`unresolvedUsers`, with `missing` naming each, why and when they are tried again, and the users whose homeserver

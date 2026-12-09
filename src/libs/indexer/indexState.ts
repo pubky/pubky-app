@@ -36,10 +36,13 @@ export interface IndexStateInput {
 /**
  * Whether the first sync of a store that knows no earlier one, nor any saved copy, still runs: every list the index
  * answers may still grow downwards, as people are read further back, and nothing it lacks is proven absent. A saved
- * copy being opened is not one yet.
+ * copy being opened is not one yet, nor a store whose meta is still read.
  */
 export const isFirstRead = (status: RuntimeStatus): boolean =>
-  status.firstSyncPending && status.asOf === null && status.savedIndex?.loading !== true;
+  status.firstSyncPending &&
+  status.syncedBefore !== null &&
+  status.asOf === null &&
+  status.savedIndex?.loading !== true;
 
 /**
  * Whether what stored records add, such as the tags on a post, may still grow: a first read runs, or a fill runs or is
@@ -61,7 +64,8 @@ export function tagsArriving(status: ViewedStatus, input: IndexStateInput): bool
  * Whether the network is read for this device the first time: the first sync of a store none ended on, from nothing or
  * from a saved copy, which shows meanwhile.
  */
-export const isFirstOnDevice = (status: RuntimeStatus): boolean => status.firstSyncPending && !status.syncedBefore;
+export const isFirstOnDevice = (status: RuntimeStatus): boolean =>
+  status.firstSyncPending && status.syncedBefore === false;
 
 /**
  * Whether the reading tab runs work a person waits on: the network read for this device the first time, a sync

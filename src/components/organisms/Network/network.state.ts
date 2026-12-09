@@ -131,7 +131,7 @@ export function monitorDetail(state: IndexState, status: IndexerStatus, nowMs: n
   switch (state) {
     case 'starting':
       if (!opening(status)) return 'First read';
-      return status.syncedBefore ? 'Opening' : 'Saved copy';
+      return status.syncedBefore === false ? 'Saved copy' : 'Opening';
     case 'reading':
       if (stage === null) return 'Your network';
       return stage.kind === 'step'
@@ -259,9 +259,9 @@ export function stateReason(state: IndexState, status: IndexerStatus, online: bo
     case 'starting':
     case 'reading':
       if (state === 'starting' && opening(status)) {
-        return status.syncedBefore
-          ? 'Opening what this device read before. Posts show in a moment.'
-          : 'Opening the saved copy of your network from your storage. Posts show in a moment.';
+        return status.syncedBefore === false
+          ? 'Opening the saved copy of your network from your storage. Posts show in a moment.'
+          : 'Opening what this device read before. Posts show in a moment.';
       }
       if (isFirstRead(status)) return 'First read of your network on this device. Posts show up as they arrive.';
       if (isFirstOnDevice(status))

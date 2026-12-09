@@ -335,7 +335,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   /** Whether the running scope sync was asked for. */
   let scopeAsked = false;
   /** A scope sync of the store ended before this run, as its meta says. */
-  let syncedBefore = false;
+  let syncedBefore: boolean | null = null;
   /** The last scope sync and fills the log closed, this tab's or the ones it took on as it started to read. */
   let lastSync: LogEntryOf<'sync.ended'> | null = null;
   let lastFill: LogEntryOf<'fill.ended'> | null = null;
@@ -1167,18 +1167,18 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       .catch(() => undefined);
   }
 
-  /** Never rejects: a store without meta, or a value it cannot read, leaves the time unknown. */
+  /** Never rejects: a store without meta, or a value it cannot read, leaves the time unknown and no sync before. */
   function readStoredAsOf(seed: string): void {
     const run = controller;
-    void store
-      .readMeta?.(syncedKey(seed))
+    const read = store.readMeta?.(syncedKey(seed)) ?? Promise.resolve(null);
+    void read
+      .catch(() => null)
       .then((value) => {
-        if (controller !== run || value === null || !/^\d+$/.test(value)) return;
-        noteAsOf(Number(value));
-        syncedBefore = true;
+        if (controller !== run) return;
+        syncedBefore = value !== null && /^\d+$/.test(value);
+        if (syncedBefore) noteAsOf(Number(value));
         emitStatus();
-      })
-      .catch(() => undefined);
+      });
   }
 
   /** What the storage limit keeps, as the crawling tab left it in the store's meta. Never rejects. */
@@ -1274,7 +1274,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       fillFailing = [];
       lastSync = null;
       lastFill = null;
-      syncedBefore = false;
+      syncedBefore = null;
       syncMissed = NOTHING_MISSED;
       shared = seed === null ? null : coordination;
       heard = null;

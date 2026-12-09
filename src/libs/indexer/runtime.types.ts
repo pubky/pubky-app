@@ -225,9 +225,9 @@ export interface RuntimeStatus {
   firstSyncPending: boolean;
   /**
    * A scope sync of this store ended before this run started, as the store's meta says: false on a device that never
-   * read the network, whatever saved copy it loaded.
+   * read the network, whatever saved copy it loaded; `null` until the meta is read.
    */
-  syncedBefore: boolean;
+  syncedBefore: boolean | null;
   /**
    * True while the crawling tab's fill runs or is due: answers that count or list what stored records add, such as
    * tags, may still grow.

@@ -4,7 +4,7 @@ import { DAY_MS, FOLLOWS, NOW, type Post, postPath, taggedDomain, TAGS } from '.
 import { FakeNetwork } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
 import { IndexerError } from './indexer.errors';
-import { indexState } from './indexState';
+import { indexState, isFirstRead } from './indexState';
 import { createMemoryStore } from './memoryStore';
 import { fakeTime } from './runtime.fixtures';
 import { createEventLog } from './runtime.log';
@@ -208,6 +208,40 @@ describe('runtime status: progress', () => {
     expect(asked.length).toBeGreaterThan(0);
     expect(asked.every(Boolean)).toBe(true);
     expect(runtime.status().progress.asked).toBe(false);
+  });
+});
+
+describe('runtime status: the store’s history', () => {
+  it('says nothing of a first read until the store said whether it synced before', async () => {
+    const w = world();
+    // No call answers, so no sync ends while the store's meta is read
+    const hung: IndexerTransport = {
+      resolveHomeserver: () => new Promise(() => undefined),
+      readEvents: () => new Promise(() => undefined),
+      getPublic: () => new Promise(() => undefined),
+      indexFiles: w.network.indexFiles,
+    };
+    const first = runtimeOf(w, hung);
+    first.start('alice');
+    expect(first.status().syncedBefore).toBeNull();
+    expect(isFirstRead(first.status())).toBe(false);
+    await w.time.advance(0);
+    expect(first.status().syncedBefore).toBe(false);
+    expect(isFirstRead(first.status())).toBe(true);
+    first.stop();
+
+    const synced = runtimeOf(w);
+    synced.start('alice');
+    await w.time.advance(10 * 1000);
+    synced.stop();
+
+    const again = runtimeOf(w, hung);
+    again.start('alice');
+    expect(again.status().syncedBefore).toBeNull();
+    expect(isFirstRead(again.status())).toBe(false);
+    await w.time.advance(0);
+    expect(again.status().syncedBefore).toBe(true);
+    again.stop();
   });
 });
 
