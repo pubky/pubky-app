@@ -1,7 +1,7 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { buildFile } from 'pubky-social-specs';
 import { fakeOwner } from 'pubky-social-specs/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileController } from '@/controllers/file/file';
 import { pubkyUriToCdnUrl } from '@/libs/file/pubkyFileCdnUrl';
 import { POST_COVER_DESKTOP_VARIANT, POST_COVER_MOBILE_VARIANT } from '@/libs/post/postCoverVariant';
@@ -70,6 +70,13 @@ const createMockPdfMetadata = (id: string, name = 'document.pdf'): NexusFileDeta
     feed: `https://example.com/files/${id}/feed`,
     small: `https://example.com/files/${id}/small`,
   },
+});
+
+// A file row's live query outlives its last reader by a task (`useSharedLiveQuery`): unmount and wait that task out, so
+// no test joins the query, and the row, of the one before.
+afterEach(async () => {
+  cleanup();
+  await new Promise((resolve) => setTimeout(resolve, 0));
 });
 
 describe('usePostArticle', () => {
