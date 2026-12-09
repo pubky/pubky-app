@@ -193,14 +193,16 @@ function installProbe(win: Window, probe: Probe) {
 }
 
 /** Every run of the progress line went only forward, and no state said all is here over a feed still loading. */
-const expectHonestProbe = (probe: Probe, label: string) =>
+const expectHonestProbe = (probe: Probe, label: string) => {
+  // Logged in a step of its own: a failing assertion below would drop a log queued beside it
+  cy.then(() => logPhase(`probe ${label}`, probe.events.slice(-40).join(' | ')));
   cy.then(() => {
-    logPhase(`probe ${label}`, probe.events.slice(-40).join(' | '));
     probe.runs.forEach((run) => {
       expect(run, `${label}: one sync's progress never goes back`).to.deep.equal([...run].sort((a, b) => a - b));
     });
     expect(probe.overPlaceholder, `${label}: up to date or partial over the feed's placeholder`).to.deep.equal([]);
   });
+};
 
 /** The phone monitor: a whole touch target in the header row, over nothing, beside the logo and the buttons. */
 const expectPhoneTarget = () =>
