@@ -125,10 +125,10 @@ const createFlatNotification = (timestamp: number): FlatNotification =>
     followed_by: `user-${timestamp}`,
   }) as FlatNotification;
 
-const getBootstrapParams = (pubky: string): TBootstrapParams & { allowedTypes: NotificationType[] } => ({
+const getBootstrapParams = (pubky: string): TBootstrapParams & { allowedTypes: Promise<NotificationType[]> } => ({
   pubky,
   lastReadUrl: MOCK_LAST_READ_URL,
-  allowedTypes: MOCK_ALLOWED_TYPES,
+  allowedTypes: Promise.resolve(MOCK_ALLOWED_TYPES),
 });
 
 /** Signs in and waits for the index's answer to be persisted too. */
