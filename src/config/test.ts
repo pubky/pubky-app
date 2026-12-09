@@ -143,9 +143,12 @@ vi.mock('next/font/google', () => ({
   })),
 }));
 
-afterEach(() => {
+// A shared live query stops a task after its last reader leaves (`useSharedLiveQuery`): wait that task out, so no test
+// joins the query, and the rows, of the test before. Under fake timers that task waits for the test's own clock.
+afterEach(async () => {
   cleanup();
   vi.clearAllMocks();
+  if (!vi.isFakeTimers()) await new Promise((resolve) => setTimeout(resolve, 0));
 });
 
 beforeAll(async () => {
