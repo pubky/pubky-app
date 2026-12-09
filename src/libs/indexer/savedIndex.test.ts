@@ -125,6 +125,9 @@ interface DeviceOptions {
   verifyMark?: (homeserver: string, mark: HighWater) => Promise<MarkVerdict>;
   schedule?: Schedule;
   onChange?: (change: StoreChange) => void;
+  transport?: IndexerTransport;
+  /** The crawler reads a member whose runs wait in a pack the last load found due once it settled, as the runtime's. */
+  waitsForPacks?: boolean;
 }
 
 /** One device: its store, a crawler, and its saved index, made again by `restart` as a new session does. */
@@ -132,13 +135,14 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
   const domain = options.domain ?? savedDomain;
   const store = options.store ?? createMemoryStore<Post>({ groups: domain.groups });
   const crawler = createCrawler<Post>({
-    transport: w.network,
+    transport: options.transport ?? w.network,
     store,
     domain,
     now: () => w.clock.now,
     sleep: async (ms) => {
       w.clock.now += ms;
     },
+    savedRunsOf: options.waitsForPacks ? (user, history) => saved.pendingFor(user, history) : undefined,
   });
   const make = () =>
     createSavedIndex({
@@ -193,6 +197,7 @@ function device(w: World, writer: string, options: DeviceOptions = {}) {
     loadDeltas: () => saved.loadDeltas(),
     loadPacks: () => saved.loadPacks(),
     flush: (mayFold = true) => saved.flush(mayFold),
+    pendingFor: (user: string) => saved.pendingFor(user, 'window'),
     restart: () => {
       saved = make();
     },
@@ -839,44 +844,82 @@ describe('saved index folder', () => {
     expect(await servedAll(c.store, users)).toEqual(truthOf(w.network, users));
   });
 
-  it('starts from hot and the deltas, and fetches the packs after, beside a crawl', async () => {
+  it('starts from hot and the deltas, and reads a member whose runs wait in a pack on from it once it lands', async () => {
     const users = [...USERS, ...Array.from({ length: 8 }, (_, i) => `u${i}`)];
     const w = world({ alice: 2, bob: 3, carol: 4 }, 8);
+    // A member at hop 2, whose runs only a pack holds, and that pack answers once released; others of hop 2 are not in
+    // it. A follow, so that both their groups have runs: a group with no event is read from its start by anyone.
+    const slow = 'u0';
+    w.network.put(slow, `${FOLLOWS}carol`);
     const a = device(w, 'wa', { limits: PACKED });
     await a.sync();
     expect(await a.flush()).toBe('folded');
     const shards = shardsOf(await decoded(w.files, hotPath(FOLDER)));
     expect(shards).toBeGreaterThan(0);
-
-    const b = device(w, 'wb', { limits: PACKED });
-    const store = b.store;
-    const saved = createSavedIndex({
-      files: w.files,
-      store,
-      domain: savedDomain,
-      seed: 'alice',
-      writer: 'wb',
-      now: () => w.clock.now,
-      hops: 2,
-      windowDays: 30,
-      budget: Infinity,
-      expiryMs: 30 * DAY_MS,
-      limits: PACKED,
-      verifyMark: b.crawler.verifyMark,
-      onChange: () => undefined,
+    const slowBucket = bucketOf(slow, shards);
+    const others = users.slice(3).filter((user) => bucketOf(user, shards) !== slowBucket);
+    expect(others.length).toBeGreaterThan(0);
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
     });
-    const from = w.files.requests.length;
-    await saved.load();
-    expect(requestsSince(w.files, from).filter((request) => request.includes(' p/'))).toEqual([]);
-    // A crawl and the packs at once: runs merge in any order.
-    await Promise.all([b.sync(), saved.loadPacks()]);
-    expect(requestsSince(w.files, from).filter((request) => request.includes(' p/'))).toHaveLength(shards);
-    expect(await servedAll(store, users)).toEqual(truthOf(w.network, users));
-    // Applied once: the next load fetches no pack again.
-    const again = w.files.requests.length;
-    await saved.load();
-    await saved.loadPacks();
-    expect(requestsSince(w.files, again).filter((request) => request.includes(' p/'))).toEqual([]);
+    const files = w.files.with({
+      read: async (path) => {
+        if (path === packPath(FOLDER, shards, slowBucket)) await released;
+        return w.files.read(path);
+      },
+    });
+    const reads: Array<{ user: string; cursor: Cursor | null; limit: number }> = [];
+    const transport: IndexerTransport = {
+      resolveHomeserver: (user) => w.network.resolveHomeserver(user),
+      readEvents: (request) => {
+        for (const { user, cursor } of request.users) reads.push({ user, cursor, limit: request.limit });
+        return w.network.readEvents(request);
+      },
+      getPublic: (request) => w.network.getPublic(request),
+      indexFiles: files,
+    };
+    const b = device(w, 'wb', { limits: PACKED, files, transport, waitsForPacks: true });
+    await b.loadHot();
+    expect(b.pendingFor(slow)).not.toBeNull();
+    // The packs beside a crawl, as the runtime runs them.
+    const packs = b.loadDeltas().then(() => b.loadPacks());
+    const sync = b.sync();
+    await until(() => reads.some(({ user }) => others.includes(user)), 'a read of a member in another pack');
+    // A check of one event aside, as of a mark whose author they are.
+    expect(reads.filter(({ user, limit }) => user === slow && limit > 1)).toEqual([]);
+
+    release();
+    await Promise.all([sync, packs]);
+
+    // Read on from the pack's runs: never from the stream start.
+    const readOfSlow = reads.filter(({ user, limit }) => user === slow && limit > 1);
+    expect(readOfSlow.length).toBeGreaterThan(0);
+    expect(readOfSlow.filter(({ cursor }) => cursor === null)).toEqual([]);
+    expect(b.pendingFor(slow)).toBeNull();
+    expect(await servedAll(b.store, users)).toEqual(truthOf(w.network, users));
+  });
+
+  it('reads a member normally once the pack holding their runs fails', async () => {
+    const w = world({ alice: 2, bob: 3, carol: 4 }, 8);
+    const a = device(w, 'wa', { limits: PACKED });
+    await a.sync();
+    await a.flush();
+    const shards = shardsOf(await decoded(w.files, hotPath(FOLDER)));
+    const failing = packPath(FOLDER, shards, bucketOf('u0', shards));
+    const files = w.files.with({
+      read: async (path) => {
+        if (path === failing) throw new HomeserverUnreachableError('hs1');
+        return w.files.read(path);
+      },
+    });
+    const b = device(w, 'wb', { limits: PACKED, files, waitsForPacks: true });
+    await b.loadFirst();
+    expect(b.pendingFor('u0')).not.toBeNull();
+    await Promise.all([b.sync(), b.loadPacks()]);
+    expect(b.pendingFor('u0')).toBeNull();
+    const users = [...USERS, ...Array.from({ length: 8 }, (_, i) => `u${i}`)];
+    expect(await servedAll(b.store, users)).toEqual(truthOf(w.network, users));
   });
 
   it('applies `hot` before the listing answers, leaving the store and the base as a load that read every delta first', async () => {
@@ -2329,49 +2372,54 @@ describe('saved index in the runtime', () => {
   it.each([
     ['the deltas', false],
     ['the packs', true],
-  ] as const)('syncs at once when %s drop a homeserver found restored after the first sync', async (_stage, packed) => {
-    const users = [...USERS, ...Array.from({ length: 8 }, (_, i) => `u${i}`)];
-    const w = world({ alice: 2, bob: 3, carol: 4 }, 8);
-    // An edit and a delete, so the rebuilt log is shorter than the one the first sync read.
-    w.network.putJson('carol', postPath(HOUR_MS), { text: 'edited' });
-    w.network.del('bob', postPath(HOUR_MS));
-    const a = device(w, 'wa', packed ? { limits: PACKED } : {});
-    await a.sync();
-    expect(await a.flush()).toBe('folded');
-    let answer: () => void = () => undefined;
-    const answered = new Promise<void>((resolve) => {
-      answer = resolve;
-    });
-    const b = runtimeDevice(w, {}, createMemoryStore<Post>(), {
-      list: async (path) => {
-        if (!packed) await answered;
-        return w.files.list(path);
-      },
-      read: async (path) => {
-        if (packed && path.includes('/p/')) await answered;
-        return w.files.read(path);
-      },
-    });
-    b.runtime.start('alice');
-    await b.synced();
+  ] as const)(
+    'syncs at once when %s drop a homeserver found restored after the first sync began',
+    async (_stage, packed) => {
+      const users = [...USERS, ...Array.from({ length: 8 }, (_, i) => `u${i}`)];
+      const w = world({ alice: 2, bob: 3, carol: 4 }, 8);
+      // An edit and a delete, so the rebuilt log is shorter than the one the first sync read.
+      w.network.putJson('carol', postPath(HOUR_MS), { text: 'edited' });
+      w.network.del('bob', postPath(HOUR_MS));
+      const a = device(w, 'wa', packed ? { limits: PACKED } : {});
+      await a.sync();
+      expect(await a.flush()).toBe('folded');
+      let answer: () => void = () => undefined;
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      const b = runtimeDevice(w, {}, createMemoryStore<Post>(), {
+        list: async (path) => {
+          if (!packed) await answered;
+          return w.files.list(path);
+        },
+        read: async (path) => {
+          if (packed && path.includes('/p/')) await answered;
+          return w.files.read(path);
+        },
+      });
+      b.runtime.start('alice');
+      // The members whose runs wait in a pack hold the first sync until it lands: it is under way then.
+      if (packed) await until(() => b.counts.reads.length > 0, 'the first sync');
+      else await b.synced();
 
-    // A file whose mark is past the first sync's, then a restore: its check asks for the store's own mark, refuted.
-    w.network.putJson('carol', postPath(HOUR_MS / 2), { text: 'new' });
-    await a.sync();
-    expect(await a.flush()).toBe(packed ? 'folded' : 'delta');
-    w.network.restore('hs1');
-    const reads = b.counts.reads.length;
-    answer();
-    await until(() => (b.runtime.status().savedIndex?.refusedFiles ?? 0) > 0, 'the drop');
+      // A file whose mark is past the first sync's, then a restore: its check asks for the store's own mark, refuted.
+      w.network.putJson('carol', postPath(HOUR_MS / 2), { text: 'new' });
+      await a.sync();
+      expect(await a.flush()).toBe(packed ? 'folded' : 'delta');
+      w.network.restore('hs1');
+      const reads = b.counts.reads.length;
+      answer();
+      await until(() => (b.runtime.status().savedIndex?.refusedFiles ?? 0) > 0, 'the drop');
 
-    // The next sync reads the homeserver again from where the drop left it, with no interval passed.
-    const synced = () => b.counts.reads.slice(reads).some((read) => !isMarkCheck(read));
-    await until(() => synced() && b.runtime.status().state === 'idle', 'the sync after the drop');
-    expect(await servedAll(b.store, users)).toEqual(truthOf(w.network, users));
-    expect(b.time.clock.now).toBe(NOW);
-    expect((await b.store.readHomeserverState('hs1')).epoch).toMatch(/^r/);
-    await expectTruthful(b.store, w.network, 'synced after the drop');
-  });
+      // The next sync reads the homeserver again from where the drop left it, with no interval passed.
+      const synced = () => b.counts.reads.slice(reads).some((read) => !isMarkCheck(read));
+      await until(() => synced() && b.runtime.status().state === 'idle', 'the sync after the drop');
+      expect(await servedAll(b.store, users)).toEqual(truthOf(w.network, users));
+      expect(b.time.clock.now).toBe(NOW);
+      expect((await b.store.readHomeserverState('hs1')).epoch).toMatch(/^r/);
+      await expectTruthful(b.store, w.network, 'synced after the drop');
+    },
+  );
 
   it('asks again for an index file answered 429 once the gate opens its route, and starts from it', async () => {
     const w = world();

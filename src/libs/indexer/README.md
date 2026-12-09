@@ -143,7 +143,9 @@ A run is started for a seed, or for `null` in visitor mode (on-demand loads only
 own). With coordination only the tab holding the lock crawls; the others forward their requests and hear its changes.
 Every tab stores its own visits, and a view loads again what a commit removed that a visit still shows. While it crawls,
 a start first loads the saved index's `hot`, and the crawls wait for it until it is applied or `loadWaitMs` passes; the
-deltas, then the packs, apply beside them. Then the queued requests and a scope sync run side by side, a request never
+deltas, then the packs, apply beside them. A scope sync reads a member's groups that a pack still due holds and `hot`
+lacks (`hot` holds the full groups of hops 0 and 1 whole, their windows back to its cut) once that pack landed or
+failed, on from what it brought; the others go at once. Then the queued requests and a scope sync run side by side, a request never
 waiting for another; leaf requests asked together run as one crawl. A fill runs when a tab starts to lead and as soon as any commit, a crawl's or the saved
 files', stores records without their files, beside the crawls, and fetches what the store lists: all of it at its start
 and end and as a queue runs low, in between the scopes commits left files in. It reads the list a page at a time and

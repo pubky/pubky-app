@@ -1,6 +1,6 @@
 import type { Schedule } from './concurrency';
 import type { Crawler, StoreChange } from './crawler.types';
-import type { Domain } from './domain.types';
+import type { Domain, GroupHistory } from './domain.types';
 import { asError, IndexFileLockLostError } from './indexer.errors';
 import type { IndexEvent } from './runtime.log';
 import { INDEX_FILE_TIMEOUT_MS, type RuntimeOptions, type SavedIndexStatus } from './runtime.types';
@@ -96,6 +96,8 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
   let run = new AbortController();
   let seed: string | null = null;
   let index: Promise<SavedIndex | null> | null = null;
+  /** The run's saved index once a load made it. */
+  let made: SavedIndex | null = null;
   let status = NO_FILES;
   /** The size of each file of the folder this run read or wrote. */
   let sizes = new Map<string, number>();
@@ -180,6 +182,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       const saved = await indexOf();
       if (saved === null) return run === mine ? NOTHING_FOUND : null;
       if (run !== mine) return null;
+      made = saved;
       const outcome = await saved.load();
       if (run !== mine) return null;
       params.log({
@@ -218,6 +221,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       run = controller;
       seed = owner;
       index = null;
+      made = null;
       status = NO_FILES;
       sizes = new Map();
       dirty = false;
@@ -242,6 +246,8 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       status = { ...status, lastSavedAt: at };
     },
     status: (): SavedIndexStatus => ({ ...status, knownBytes: [...sizes.values()].reduce((sum, n) => sum + n, 0) }),
+    /** While a pack the last load found due holds runs of the user's groups of `history`, the wait until it settled. */
+    pendingFor: (user: string, history: GroupHistory): Promise<void> | null => made?.pendingFor(user, history) ?? null,
     /** This tab committed something since its last save. */
     touch(): void {
       dirty = true;

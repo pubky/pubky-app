@@ -1,12 +1,13 @@
 import { type Schedule, timerSchedule } from './concurrency';
 import type { StoreChange } from './crawler.types';
-import type { Domain } from './domain.types';
+import type { Domain, GroupHistory } from './domain.types';
 import { HomeserverUnreachableError, IndexerAbortedError, RateLimitedError } from './indexer.errors';
 import { decodeIndexFile, encodeIndexFile, IndexFileError, type IndexFileModel, type IndexFilePack } from './indexFile';
 import type { IndexSealer } from './runtime.types';
 import { type Checks, createApplier, newChecks } from './savedIndex.apply';
 import { type KnownScopes, laterAll, sameKnownScopes } from './savedIndex.known';
 import {
+  bucketOf,
   deltaPath,
   fitToBudget,
   folderOf,
@@ -124,6 +125,12 @@ export interface SavedIndex {
    */
   loadPacks(): Promise<LoadOutcome>;
   /**
+   * While a pack `load` found due holds runs of the author's groups of `history` that `hot` lacks, by the members it
+   * names, the wait until it landed or failed: a crawl of them goes on from what it brings, rather than reading them
+   * again. `hot` holds the full groups of hops 0 and 1 whole, and their windows only back to its cut.
+   */
+  pendingFor(author: string, history: GroupHistory): Promise<void> | null;
+  /**
    * Writes this writer's changes since its base as its delta. With `mayFold`, folds instead when the delta outgrew
    * `deltaFoldBytes`, its oldest change is a day old, or the folder has no `hot` yet; a fold that cannot finish,
    * whatever stops it, writes the delta.
@@ -150,6 +157,12 @@ const FAILED = 'failed';
 /** A homeserver that failed or kept refusing a call: the call can be made again later. */
 const isUnanswered = (error: unknown) =>
   error instanceof HomeserverUnreachableError || error instanceof RateLimitedError;
+
+/** A pack due: what waits for it, and what ends the wait. */
+interface Waiting {
+  wait: Promise<void>;
+  settle: () => void;
+}
 
 /** The listing of the deltas, and each delta's read. */
 interface DeltaReads<D> {
@@ -183,6 +196,25 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
    * writer's delta its `hot` records folded.
    */
   let later: { deltas: Promise<DeltaReads<D>>; checks: Checks; mine: number | null } | null = null;
+  /** The members of the last `hot` read, and per bucket of a pack due that has not landed or failed, its wait. */
+  let packsDue: {
+    members: ReadonlySet<string>;
+    /** The authors whose every full group `hot` holds: whole, as a full group is stored. */
+    whole: ReadonlySet<string>;
+    shards: number;
+    waits: Map<number, Waiting>;
+  } | null = null;
+
+  /** Ends every wait for a pack: the load that found them is overtaken or over. */
+  function releaseAll() {
+    for (const { settle } of packsDue?.waits.values() ?? []) settle();
+    packsDue = null;
+  }
+
+  function release(bucket: number) {
+    packsDue?.waits.get(bucket)?.settle();
+    packsDue?.waits.delete(bucket);
+  }
 
   async function readState(): Promise<SavedState> {
     return parseState((await store.readMeta?.(stateKey(seed))) ?? null);
@@ -280,6 +312,30 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         directory = part === null ? null : { shards: part.shards, packs: part.packs, checks };
         later = { deltas, checks, mine: part?.folded.find(({ writer: who }) => who === writer)?.gen ?? null };
         await writeState({ ...state, base });
+        releaseAll();
+        if (part !== null && typeof hot === 'object' && part.shards > 0) {
+          const waits = new Map<number, Waiting>();
+          for (const pack of part.packs) {
+            if (state.packs[packPath(f, part.shards, pack.bucket)] === pack.writtenAt) continue;
+            let settle!: () => void;
+            const wait = new Promise<void>((resolve) => {
+              settle = resolve;
+            });
+            waits.set(pack.bucket, { wait, settle });
+          }
+          const full = new Map<string, Set<string>>();
+          for (const run of hot.model.runs) {
+            if (windowGroups.has(run.group)) continue;
+            full.set(run.author, (full.get(run.author) ?? new Set()).add(run.group));
+          }
+          const fullGroups = groups.length - windowGroups.size;
+          packsDue = {
+            members: new Set(hot.model.members.map(({ user }) => user)),
+            whole: new Set([...full].flatMap(([author, held]) => (held.size === fullGroups ? [author] : []))),
+            shards: part.shards,
+            waits,
+          };
+        }
         if (hot !== FAILED) foldWanted = hot === 'missing';
         return {
           applied: outcome.applied.length,
@@ -328,7 +384,10 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         const base: KnownScopes = { ...state.base };
         const read = directory;
         const outcome = nothingLoaded();
-        if (read === null) return outcome;
+        if (read === null) {
+          releaseAll();
+          return outcome;
+        }
         // A version is the writer's clock reading: only one other than the applied is due, whoever's clock runs ahead.
         const packs: Record<string, number> = {};
         const due: IndexFilePack[] = [];
@@ -370,15 +429,23 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
             } catch (error) {
               if (isUnanswered(error)) outcome.pending += 1;
               else failure ??= error;
+            } finally {
+              release(bucket);
             }
           }
         };
-        await Promise.all(Array.from({ length: PACK_READS }, worker));
+        await Promise.all(Array.from({ length: PACK_READS }, worker)).finally(releaseAll);
         await writeState({ ...(await readState()), base, packs });
         if (failure !== null) throw failure;
         const dropped = forgotten.size === 0 ? {} : { forgotten: [...forgotten.values()] };
         return { ...outcome, change: { scopes: [...scopes.values()], seeds: [], ...dropped } };
       }),
+
+    pendingFor(author, history) {
+      if (packsDue === null || !packsDue.members.has(author)) return null;
+      if (history === 'full' && packsDue.whole.has(author)) return null;
+      return packsDue.waits.get(bucketOf(author, packsDue.shards))?.wait ?? null;
+    },
 
     flush: (mayFold) =>
       inLane<FlushOutcome>(store, async () => {

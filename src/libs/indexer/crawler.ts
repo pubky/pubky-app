@@ -40,7 +40,7 @@ import {
 } from './crawler.types';
 import { createWindowReads } from './crawler.window';
 import { CURSOR_ZERO, MAX_CURSOR } from './cursor';
-import type { PathGroup } from './domain.types';
+import type { GroupHistory, PathGroup } from './domain.types';
 import { contactEpoch, type Epoch, NO_EPOCH, restoreEpoch } from './epoch';
 import { readHeld } from './held';
 import { windowStartOf } from './history';
@@ -162,6 +162,12 @@ export function parseStorageUse(value: string | null, limitBytes: number): Stora
   } catch {
     return null;
   }
+}
+
+/** Users of one homeserver read together: those waiting for one saved pack, or for none. */
+interface ReadPart {
+  homeserver: string;
+  saved: Promise<void> | null;
 }
 
 /** The users by the homeserver they resolved to; a user who resolved to none is left out. */
@@ -574,6 +580,34 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     byHomeserver: ReadonlyMap<string, T>,
     work: (homeserver: string, items: T) => Promise<void>,
   ) => allOf([...byHomeserver].map(([homeserver, items]) => work(homeserver, items)));
+
+  /** Each homeserver's users split by the saved pack they wait for to read their groups of `history`, or none. */
+  function splitBySaved(byHomeserver: ReadonlyMap<string, string[]>, history: GroupHistory) {
+    const byPart = new Map<ReadPart, string[]>();
+    for (const [homeserver, users] of byHomeserver) {
+      const parts = new Map<Promise<void> | null, ReadPart>();
+      for (const user of users) {
+        const saved = params.savedRunsOf?.(user, history) ?? null;
+        const part = parts.get(saved) ?? { homeserver, saved };
+        parts.set(saved, part);
+        byPart.set(part, [...(byPart.get(part) ?? []), user]);
+      }
+    }
+    return byPart;
+  }
+
+  /** Runs `work` for every part at once, each once its saved pack settled; rethrows after all end. */
+  const eachPart = (
+    ctx: OperationContext,
+    byPart: ReadonlyMap<ReadPart, string[]>,
+    work: (part: ReadPart, users: string[]) => Promise<void>,
+  ) =>
+    allOf(
+      [...byPart].map(async ([part, users]) => {
+        if (part.saved !== null) await untilAborted(part.saved, ctx.signal);
+        await work(part, users);
+      }),
+    );
 
   /** Per user resolved, the homeserver their records are read from. */
   async function heldOnOfUsers(users: Iterable<string>): Promise<Map<string, string>> {
@@ -1038,8 +1072,9 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           for (const [homeserver, users] of grouped(homeserverOf)) facts.resolvedTo(homeserver, users.length);
           const toRead = (read: 'full' | 'window') =>
             new Map([...homeserverOf].filter(([user]) => !known[read].has(user)));
-          const servedFull = grouped(toRead('full'));
-          const servedWindow = grouped(toRead('window'));
+          // A part waiting for no saved pack reads at once, the others once theirs landed or failed, on from it.
+          const servedFull = splitBySaved(grouped(toRead('full')), 'full');
+          const servedWindow = splitBySaved(grouped(toRead('window')), 'window');
           // Nothing of an unresolved user is read: they count as read at once.
           const unresolved = (read: 'full' | 'window') =>
             [...toRead(read).values()].filter((homeserver) => homeserver === null).length;
@@ -1047,17 +1082,23 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
           progressed(work, 'window', unresolved('window'));
           // A nearer hop's reads go first at each homeserver: the feed shows the hop after the seed.
           const atHop = { ...ctx, rank: hop };
-          // Per homeserver, the runs of the hop's full groups once their pages are read, which the files of its window
+          // Per part, the runs of the hop's full groups once their pages are read, which the files of its users' windows
           // wait for; nothing if that read fails.
-          const graphs = new Map(
-            [...servedFull.keys()].map((homeserver) => [homeserver, deferred<readonly Run<D>[]>()] as const),
+          const graphs = new Map([...servedFull.keys()].map((part) => [part, deferred<readonly Run<D>[]>()] as const));
+          const graphOf = new Map(
+            [...servedFull].flatMap(([part, users]) => users.map((user) => [user, part] as const)),
           );
+          const graphsFor = (users: readonly string[]) => {
+            const parts = new Set(users.flatMap((user) => graphOf.get(user) ?? []));
+            if (parts.size === 0) return undefined;
+            return Promise.all([...parts].map((part) => graphs.get(part)?.promise ?? [])).then((runs) => runs.flat());
+          };
           // The window read needs no link, so a feed's newest posts do not wait for the hop's whole graph: only which
           // of an author's files are read does, and that needs the graph's events, not its files nor its commit.
-          const window = eachHomeserver(servedWindow, (homeserver, users) => {
+          const window = eachPart(ctx, servedWindow, (part, users) => {
             const each = perUser(work, 'window', users, windowGroups.length);
-            const graph = graphs.get(homeserver)?.promise;
-            return syncWindow(atHop, homeserver, users, each.onRead, each.onDepth, each.onFiles, graph).finally(
+            const graph = graphsFor(users);
+            return syncWindow(atHop, part.homeserver, users, each.onRead, each.onDepth, each.onFiles, graph).finally(
               each.rest,
             );
           });
@@ -1075,13 +1116,13 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
                 errors.push(error);
               }),
           );
-          await eachHomeserver(servedFull, (homeserver, users) => {
+          await eachPart(ctx, servedFull, (part, users) => {
             const each = perUser(work, 'full', users, fullGroups.length);
-            return syncFull(atHop, homeserver, users, each.onRead, (runs) => graphs.get(homeserver)?.resolve(runs))
+            return syncFull(atHop, part.homeserver, users, each.onRead, (runs) => graphs.get(part)?.resolve(runs))
               .then(() => undefined)
               .finally(() => {
                 each.rest();
-                graphs.get(homeserver)?.resolve([]);
+                graphs.get(part)?.resolve([]);
               });
           });
           const next = hop < options.hops ? await nextHop(frontier, members, hop + 1, skipped) : [];

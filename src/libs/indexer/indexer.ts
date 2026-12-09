@@ -284,6 +284,8 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     schedule,
     options: options.crawler,
     visitLimits: options.visitLimits,
+    // A member whose runs wait in a saved pack is read on from it, not from their stream start.
+    savedRunsOf: (user, history) => saved.pendingFor(user, history),
   });
   const crawlerOptions = { ...DEFAULT_CRAWLER_OPTIONS, ...options.crawler };
   const tab = Math.random().toString(36).slice(2);

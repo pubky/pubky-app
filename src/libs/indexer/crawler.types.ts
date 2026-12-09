@@ -1,7 +1,7 @@
 import type { ActivityCounts } from './activity';
 import type { Schedule } from './concurrency';
 import type { HomeserverFacts, MissingUser } from './crawler.facts';
-import type { Domain } from './domain.types';
+import type { Domain, GroupHistory } from './domain.types';
 import type { Cursor } from './indexer.types';
 import type { IndexEvent } from './runtime.log';
 import type { HighWater, IndexStore, MarkVerdict, ScopeKey, ScopeWrite, Visit } from './store.types';
@@ -88,6 +88,11 @@ export interface CrawlerParams<D> {
   onActivity?: (kind: keyof ActivityCounts, by: number) => void;
   /** Hears each request sent (`1`) and each settled (`-1`), whatever came of it. */
   onOpened?: (by: 1 | -1) => void;
+  /**
+   * While a saved pack being loaded holds runs of the user's groups of `history` the store lacks, the wait until it
+   * landed or failed: a scope sync reads those groups once it settled, on from what it brought.
+   */
+  savedRunsOf?: (user: string, history: GroupHistory) => Promise<void> | null;
 }
 
 /** Counters since the last `syncScope` started, the operations after it included. */
