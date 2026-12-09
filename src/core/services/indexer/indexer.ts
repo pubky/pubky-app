@@ -48,7 +48,6 @@ import { LocalUserService } from '@/services/local/user/user';
 import type { NexusUserCounts } from '@/services/nexus/nexus.types';
 import { clearLocalMedia, serveLocalMedia } from './indexer.media';
 import { canVerifyPackets, relayStates } from './indexer.pkarr';
-import { STORE_OPTIONS } from './indexer.store';
 import {
   announceLocalIndexCleared,
   defaultLocalIndexSettings,
@@ -58,6 +57,7 @@ import {
   subscribeLocalIndexSettings,
   writeLocalIndexSettings,
 } from './indexer.settings';
+import { STORE_OPTIONS } from './indexer.store';
 import { createIndexerTransport, indexerRelays } from './indexer.transport';
 import type { IndexerDiagnostics, IndexerStatus, LocalUserFacts } from './indexer.types';
 
