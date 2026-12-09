@@ -226,7 +226,7 @@ describe('NetworkMissingPage', () => {
     );
     expect(within(details).getByRole('link', { name: 'Ana' })).toHaveAttribute('href', '/profile/ana');
     const replies = within(details).getByTestId('network-missing-replies');
-    expect(replies).toHaveTextContent('You replied to their posts 4 times');
+    expect(replies).toHaveTextContent('You replied to them 4 times');
     expect(
       within(replies)
         .getAllByRole('link')

@@ -166,7 +166,7 @@ export function NetworkMissingPerson({
             <Block title="What you did">
               {replies.length > 0 && (
                 <li data-testid="network-missing-replies">
-                  {`You replied to their posts ${plural(replies.length, 'time', 'times')}:`}
+                  {replies.length === 1 ? 'You replied to them once:' : `You replied to them ${replies.length} times:`}
                   <ul className="mt-1 flex flex-col gap-1">
                     {(allReplies ? replies : replies.slice(0, REPLIES_SHOWN)).map((reply) => (
                       <li key={reply.postId} className="flex min-w-0 gap-2">
