@@ -155,11 +155,11 @@ export function NetworkMissingPage() {
       <BackToNetwork />
       {body}
       {status !== null && ownMissing !== null && (
-        <SettingsSectionCard
-          icon={UserRoundX}
-          title={'Your own data'}
-          description={stateReason('partial', status, online)}
-        />
+        <SettingsSectionCard icon={UserRoundX} title={'Your own data'} wrapChildren={false}>
+          <p className="text-sm leading-5 text-secondary-foreground" data-testid="network-missing-own">
+            {stateReason('partial', status, online)}
+          </p>
+        </SettingsSectionCard>
       )}
       {groups.map(({ cause, people: members }) => {
         const copy = causeCopy(cause, status?.packetsUnverifiable ?? false);

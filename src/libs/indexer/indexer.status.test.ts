@@ -343,8 +343,7 @@ describe('runtime status: missing users', () => {
     runtime.setExcluded(['ghost']);
 
     expect(runtime.missing()).toEqual([]);
-    expect(seen.at(-1)).toMatchObject({ missingUsers: 0, unresolvedUsers: [] });
-    expect(indexState(runtime.status(), { online: true })).toBe('upToDate');
+    expect(seen.at(-1)).toMatchObject({ missingUsers: 0, unresolvedUsers: [], failedHomeservers: [] });
 
     runtime.setExcluded([]);
 

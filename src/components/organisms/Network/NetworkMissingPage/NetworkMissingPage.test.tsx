@@ -26,7 +26,10 @@ vi.mock('@/controllers/indexer/indexer', () => ({
     getLocalIndexMissing: vi.fn(() => fake.missing),
     getLocalIndexName: vi.fn((user: string) => fake.names.get(user) ?? null),
     getLocalIndexHomeservers: vi.fn(() => []),
-    getLocalIndexTies: vi.fn((users: string[]) => new Map(users.map((user) => [user, fake.ties.get(user)]))),
+    getLocalIndexTies: vi.fn(
+      (users: string[]) =>
+        new Map(users.flatMap((user) => (fake.ties.has(user) ? [[user, fake.ties.get(user)] as const] : []))),
+    ),
     retryLocalIndexUsers: vi.fn(() => Promise.resolve()),
   },
 }));
@@ -172,7 +175,7 @@ describe('NetworkMissingPage', () => {
     expect(screen.getByTestId('network-missing-page')).toHaveTextContent(
       '3 people in your network could not be read in the last sync.',
     );
-    expect(screen.getByTestId('network-missing-page')).not.toHaveTextContent(/pkarr|indexer|nexus|every minute/i);
+    expect(screen.getByTestId('network-missing-page').textContent).not.toMatch(/pkarr|indexer|nexus|every minute/i);
     // Several people start folded, each still saying who they are to the account
     expect(screen.queryByTestId('network-missing-details')).toBeNull();
   });

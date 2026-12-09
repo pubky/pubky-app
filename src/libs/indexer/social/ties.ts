@@ -68,9 +68,7 @@ export function tiesWith(view: SocialView, seed: string, users: Iterable<string>
   for (const post of view.postsBy(seed)) {
     const { parent, embed, mentions } = post.data;
     if (parent?.kind === 'post' && asked.has(parent.author)) partOf(parent.author).replies.push(post);
-    if (embed?.kind === 'post' && asked.has(embed.author) && embed.author !== parent?.author) {
-      partOf(embed.author).shares.push(post);
-    }
+    if (embed?.kind === 'post' && asked.has(embed.author)) partOf(embed.author).shares.push(post);
     for (const user of mentions) if (asked.has(user)) partOf(user).mentions.push(post);
   }
   for (const tag of view.tagsBy(seed)) {

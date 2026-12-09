@@ -38,4 +38,4 @@ export {
   type SocialIndexer,
   type SocialIndexerParams,
 } from './socialIndexer';
-export { type Interaction, type TieTag, type Ties, tiesWith } from './ties';
+export { type Interaction, type Ties, tiesWith, type TieTag } from './ties';
