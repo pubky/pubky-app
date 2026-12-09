@@ -1,7 +1,7 @@
 // @vitest-environment node
 //
 // A first read and a periodic sync the size of a production network keep the main thread free. Shaped like the
-// recorded one: 61 followees who follow 423 more, a post each, and a tags stage of 2,300 tag files, most of them one
+// recorded one: 61 followees who follow 423 more, a few posts each, and a tags stage of 2,300 tag files, most of them one
 // hop-2 bot's. Work is counted, not timed (`workCount.fixtures.ts`), so the verdict is the same on any machine.
 import { buildFollow, buildPost, buildTag, buildUri, buildUser } from 'pubky-social-specs';
 import { describe, expect, it, vi } from 'vitest';
@@ -53,6 +53,7 @@ const HOP1 = Array.from({ length: 61 }, (_, i) => keyOf(1 + i));
 const HOP2 = Array.from({ length: 423 }, (_, i) => keyOf(100 + i));
 const MEMBERS = 1 + HOP1.length + HOP2.length;
 const BOT = HOP2[0];
+const POSTS_EACH = 8;
 const TAG_FILES = 2300;
 const PER_SECOND = 4;
 
@@ -62,7 +63,8 @@ function network() {
   for (const user of [SEED, ...HOP1, ...HOP2]) {
     net.addUser(user, HS);
     write(user, buildUser(user, { name: `u${user.slice(0, 6)}` }));
-    write(user, buildPost(user, { content: `hello from ${user.slice(0, 6)}` }));
+    for (let i = 0; i < POSTS_EACH; i += 1)
+      write(user, buildPost(user, { content: `post ${i} from ${user.slice(0, 6)}` }));
   }
   for (const user of HOP1) write(SEED, buildFollow(SEED, user));
   HOP1.forEach((user, i) => {
