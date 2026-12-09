@@ -206,6 +206,37 @@ describe('createSocialIndexer', () => {
     });
   });
 
+  it('takes in a commit it heard from the entries the commit wrote, reading none of them back', async () => {
+    const { network, store, time, indexerOf } = socialWorld();
+    const calls: string[] = [];
+    const counted = new Proxy(store, {
+      get: (target, name) => {
+        const value: unknown = Reflect.get(target, name);
+        if (typeof value !== 'function') return value;
+        return (...args: unknown[]) => {
+          calls.push(String(name));
+          return (value as (...a: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+    const indexer = indexerOf(network, counted);
+    indexer.start(ALICE);
+    await indexer.whenSynced();
+    await time.advance(DEBOUNCE);
+    const fresh = at(20, () => buildPost(BRAN, { content: 'Fresh' }));
+    network.put(BRAN, fresh.path, fresh.body);
+
+    // The crawl reads the store itself; the view's rebuild comes once the change is told.
+    await indexer.refresh();
+    calls.length = 0;
+    await time.advance(DEBOUNCE);
+    await settle();
+    const answer = await indexer.request({ url: authorStream(BRAN), method: 'GET' });
+
+    expect((answer.json as { post_keys: string[] }).post_keys).toContain(key(BRAN, fresh));
+    expect(calls.filter((name) => /^read(Scope|Scopes|Paths|PathsOf)$/.test(name))).toEqual([]);
+  });
+
   it('names a followee at the window cap partial in the following feed instead of waiting on them', async () => {
     const { indexerOf } = socialWorld({ windowMaxEntries: 1 });
     const indexer = indexerOf();

@@ -120,7 +120,6 @@ function queuedStore(inner: IndexStore<Post>, schedule: Schedule) {
   const commit = queue(COMMIT_MS, inner.commit);
   const store: IndexStore<Post> = {
     readScope: read(inner.readScope),
-    readPaths: read(inner.readPaths),
     readCoverage: read(inner.readCoverage),
     exportRuns: read(inner.exportRuns),
     exportScopes: read(inner.exportScopes),

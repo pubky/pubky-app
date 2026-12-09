@@ -199,7 +199,7 @@ export interface StoreBatch<D> {
 }
 
 /** What a `commit` did. */
-export interface Committed {
+export interface Committed<D> {
   /**
    * An epoch the batch read under no longer names its log, a range it continues is gone, or the members it was decided
    * on changed: nothing changed.
@@ -209,24 +209,19 @@ export interface Committed {
   /** The scopes that had coverage before the commit and have none after it. */
   removed: ScopeKey[];
   /** Each scope the commit stamped and still has coverage: what it wrote of it. */
-  written: ScopeWrite[];
+  written: ScopeWrite<D>[];
 }
 
 /**
- * What one commit wrote of a scope: the scope's stamp before it (0 for a scope it made) and after it, and every path
- * whose entry it wrote or removed. Any other path's entry is as it was at `from`; the coverage may differ. A reader
- * holding the scope as of `from` holds it as of `to` once it reads these paths and the coverage at `to`.
+ * What one commit wrote of a scope: the scope's stamp before it (0 for a scope it made) and after it, its coverage
+ * after it, and the entry after it of every path it wrote or removed (`undefined` for a path it removed), copied out
+ * as reads are. Any other path's entry is as it was at `from`. A reader holding the scope as of `from` holds it as of
+ * `to` with these alone.
  */
-export interface ScopeWrite {
+export interface ScopeWrite<D> {
   scope: ScopeKey;
   from: number;
   to: number;
-  paths: string[];
-}
-
-/** Some of a scope's entries as of one stamp (`IndexStore.readPaths`). */
-export interface ScopePaths<D> {
-  stamp: number;
   coverage: Coverage;
   entries: Map<string, Entry<D> | undefined>;
 }
@@ -272,17 +267,8 @@ export interface StoreOptions {
 export interface IndexStore<D> {
   /** An empty scope reads as `mergeRuns([])`. */
   readScope(scope: ScopeKey): Promise<MergedRuns<D>>;
-  /**
-   * The scope's stamp and coverage with the entries of these paths alone (`undefined` for a path with none), read at
-   * one stamp; `null` when the scope has no coverage.
-   */
-  readPaths(scope: ScopeKey, paths: readonly string[]): Promise<ScopePaths<D> | null>;
   /** What `readScope` gives for each scope, in the order asked: optional, for a store that reads many faster at once. */
   readScopes?(scopes: readonly ScopeKey[]): Promise<MergedRuns<D>[]>;
-  /** What `readPaths` gives for each scope and its paths, in the order asked, in one read: optional as `readScopes`. */
-  readPathsOf?(
-    asked: ReadonlyArray<{ scope: ScopeKey; paths: readonly string[] }>,
-  ): Promise<Array<ScopePaths<D> | null>>;
   /** The scope's coverage alone, without loading its entries. */
   readCoverage(scope: ScopeKey): Promise<Coverage>;
   /** The scope as one run per contiguous range of its coverage. */
@@ -317,7 +303,7 @@ export interface IndexStore<D> {
    * scopes it changed (`ScopesExport.stamps`), `null` when it changed none, and the scopes it removed whole. Throws,
    * changing nothing, for an invalid batch or one that would leave a scope of a full group short of the stream start.
    */
-  commit(batch: StoreBatch<D>): Promise<Committed>;
+  commit(batch: StoreBatch<D>): Promise<Committed<D>>;
   /** A value the indexer keeps for itself, such as its writer id; `null` when never written. */
   readMeta?(key: string): Promise<string | null>;
   /** Optional with `readMeta`: a store without both keeps no saved index. */

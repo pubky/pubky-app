@@ -227,10 +227,10 @@ export interface StoreChange {
    */
   forgotten?: ScopeKey[];
   /**
-   * What the commit wrote of each scope it stamped (`ScopeWrite`): a reader holding a scope as of a write's `from` reads
-   * only its paths to hold it as of `to`. Absent when it wrote none.
+   * What the commit wrote of each scope it stamped (`ScopeWrite`), of the store's data: a reader holding a scope as of a
+   * write's `from` holds it as of `to` with it alone. Absent when it wrote none.
    */
-  written?: ScopeWrite[];
+  written?: ScopeWrite<unknown>[];
 }
 
 export interface HydrateResult {

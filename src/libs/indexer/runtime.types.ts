@@ -82,7 +82,7 @@ export type CrawlRequest =
  * The version of what tabs tell each other and of the lock they share, apart from the store's rows: a change of a message
  * bumps it and costs no device a read of its network. A tab that hears a newer one stops reading and asks for a reload.
  */
-export const TAB_PROTOCOL = 3;
+export const TAB_PROTOCOL = 4;
 
 /** What runtimes of one store tell each other, each with the `TAB_PROTOCOL` of its sender. */
 export type CoordinationMessage = CoordinationBody & { protocol: number };

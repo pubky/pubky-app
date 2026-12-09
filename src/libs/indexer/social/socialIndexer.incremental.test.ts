@@ -79,7 +79,8 @@ async function fullView(store: IndexStore<SocialData>, nowMs: number, keptFromMs
 
 describe('the view kept by following writes', () => {
   it(`equals the view built from scratch after random interleavings of commits (${SEEDS} seeds)`, async () => {
-    let followedReads = 0;
+    // Scopes the commits told the view the writes of, which it takes in without reading them.
+    let toldWrites = 0;
     for (let seed = 1; seed <= SEEDS; seed += 1) {
       const rng = seeded(seed);
       const network = new FakeNetwork(blake3Hash).addHomeserver('hs1').addHomeserver('hs2');
@@ -87,9 +88,10 @@ describe('the view kept by following writes', () => {
       const memory = createMemoryStore<SocialData>();
       const store: IndexStore<SocialData> = {
         ...memory,
-        readPaths: (scope, paths) => {
-          followedReads += 1;
-          return memory.readPaths(scope, paths);
+        commit: async (batch) => {
+          const committed = await memory.commit(batch);
+          toldWrites += committed.written.length;
+          return committed;
         },
       };
       for (const user of USERS.slice(1))
@@ -177,7 +179,6 @@ describe('the view kept by following writes', () => {
         expect([...indexer.view().authors].sort(), `seed ${seed} step ${step}`).toEqual([...view.authors].sort());
       }
     }
-    // The writes were followed, not every scope read whole again.
-    expect(followedReads).toBeGreaterThan(SEEDS * STEPS);
+    expect(toldWrites).toBeGreaterThan(SEEDS * STEPS);
   }, 120_000);
 });

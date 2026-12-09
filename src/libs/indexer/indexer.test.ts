@@ -12,6 +12,9 @@ import { scopeId } from './store.helpers';
 import type { ScopeKey } from './store.types';
 import type { IndexerTransport, ReadEventsRequest } from './transport.types';
 
+/** What a commit tells it wrote of these paths: each one's entry after it. */
+const wrote = (...paths: string[]) => new Map(paths.map((path) => [path, expect.objectContaining({ path })]));
+
 const INTERVAL = 60 * 1000;
 /** The reading tab tells the others what it knows at most this often. */
 const REPORT = 1000;
@@ -717,7 +720,15 @@ describe('createIndexerRuntime changes', () => {
     expect(changes[1]).toEqual({
       scopes: [activity],
       seeds: [],
-      written: [{ scope: activity, from: expect.any(Number), to: expect.any(Number), paths: [postPath(DAY_MS / 2)] }],
+      written: [
+        {
+          scope: activity,
+          from: expect.any(Number),
+          to: expect.any(Number),
+          coverage: expect.any(Array),
+          entries: wrote(postPath(DAY_MS / 2)),
+        },
+      ],
     });
   });
 });

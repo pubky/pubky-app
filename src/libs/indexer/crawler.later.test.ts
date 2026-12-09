@@ -21,6 +21,9 @@ import { scopeId } from './store.helpers';
 import type { IndexStore } from './store.types';
 import type { GetPublicRequest, IndexerTransport } from './transport.types';
 
+/** What a commit tells it wrote of these paths: each one's entry after it. */
+const wrote = (...paths: string[]) => new Map(paths.map((path) => [path, expect.objectContaining({ path })]));
+
 const MINUTE_MS = 60 * 1000;
 const BOB = { author: 'bob', homeserver: 'hs1', group: ACTIVITY };
 
@@ -93,7 +96,9 @@ describe('crawler files fetched after the commit', () => {
       {
         scopes: [BOB],
         seeds: [],
-        written: [{ scope: BOB, from: expect.any(Number), to: expect.any(Number), paths: [paths.tag2] }],
+        written: [
+          { scope: BOB, from: expect.any(Number), to: expect.any(Number), coverage, entries: wrote(paths.tag2) },
+        ],
       },
     ]);
     expect((await store.readUnfilled()).items).toEqual([]);

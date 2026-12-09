@@ -30,6 +30,7 @@ import {
   type HomeserverState,
   type IndexStore,
   type ScopeKey,
+  type ScopeWrite,
   type StoreBatch,
   type StoreOptions,
   type UnfilledAfter,
@@ -85,7 +86,7 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
   /** Per scope id, the records `unfillable` named, by path, at their cursor; any write of the path clears its own. */
   const unfillable = new Map<string, Map<string, Cursor>>();
 
-  async function commit(batch: StoreBatch<D>): Promise<Committed> {
+  async function commit(batch: StoreBatch<D>): Promise<Committed<D>> {
     const copy = structuredClone(batch);
     assertValidBatch(copy);
     const stateOfHomeserver = (homeserver: string) => homeserverStateOf(homeserverStates.get(homeserver));
@@ -206,11 +207,15 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
     for (const visit of copy.visits ?? []) visits.set(visitKey(visit), laterVisit(visits.get(visitKey(visit)), visit));
     for (const end of copy.endVisits ?? []) if (ends(visits.get(visitKey(end)), end)) visits.delete(visitKey(end));
     const removed = [...dropped].flatMap(([id, scope]) => (coverage.has(id) ? [] : [scopeOf(scope)]));
-    const scopeWrites = [...wrote].flatMap(([id, { from, paths }]) => {
+    const scopeWrites = [...wrote].flatMap(([id, { from, paths }]): ScopeWrite<D>[] => {
       const row = coverage.get(id);
-      return row === undefined || row.stamp !== stamp
-        ? []
-        : [{ scope: scopeOf(row.scope), from, to: stamp, paths: [...paths] }];
+      if (row === undefined || row.stamp !== stamp) return [];
+      const stored = entries.get(id);
+      const { coverage: after, entries: wroteEntries } = structuredClone({
+        coverage: row.coverage,
+        entries: new Map([...paths].map((path) => [path, stored?.get(path)])),
+      });
+      return [{ scope: scopeOf(row.scope), from, to: stamp, coverage: after, entries: wroteEntries }];
     });
     return { stale: false, stamp: stamped ? stamp : null, removed, written: scopeWrites };
   }
@@ -223,17 +228,6 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
   return {
     commit,
     readScope: async (scope) => structuredClone(stateOf(scope)),
-    readPaths: async (scope, paths) => {
-      const id = scopeId(scope);
-      const row = coverage.get(id);
-      if (row === undefined) return null;
-      const stored = entries.get(id);
-      return structuredClone({
-        stamp: row.stamp,
-        coverage: row.coverage,
-        entries: new Map(paths.map((path) => [path, stored?.get(path)])),
-      });
-    },
     readCoverage: async (scope) => structuredClone(coverage.get(scopeId(scope))?.coverage ?? []),
     exportRuns: async (scope) => structuredClone(runsOfScope(scope, stateOf(scope))),
     // Nothing awaited in between: one read.

@@ -117,13 +117,13 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   An IndexedDB store's rows have a generation, part of every name `storeName` gives: builds of two generations share
   no database, lock or channel, and a change of the rows, or of what a row means, is a new generation; `storeNames`
   gives every name an account's store has had, for what deletes it. The tabs' messages and lock have a protocol of
-  their own (`TAB_PROTOCOL`, 3 since the changes carry each commit's writes): a change of a message bumps it and reads nothing again, and a tab that hears a newer one
+  their own (`TAB_PROTOCOL`, 4 since the changes carry the entries each commit wrote): a change of a message bumps it and reads nothing again, and a tab that hears a newer one
   stops for good (`outdated`) rather than read beside it. A database deleted or upgraded under a tab fails every later
   call of its store, never reopened empty.
   Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable files, homeserver
   states, members, each condition it was made on checked inside it. Each commit that changes a scope stamps it, and each
   entry it writes, higher than any before, and says what it wrote of each scope (`ScopeWrite`: the stamp before and
-  after, the paths written); `readPaths` reads those paths at one stamp. An IndexedDB store's database leaves Dexie's
+  after, the coverage after and the entry after of every path written, copied out as reads are). An IndexedDB store's database leaves Dexie's
   observation and cache out: nothing watches it through Dexie, and every live query of the page paid for each commit. An IndexedDB store keeps the files to fetch as
   an index of its own.
 - `notify.ts`: how listeners hear: at most once per 250 ms, the latest, never the last dropped, on a timer.
@@ -158,7 +158,7 @@ pages of them (`crawler.hydrate.test.ts`). A file that failed is tried again aft
 `absent` after a minute, doubling up to 30 min, and an `unusable` one never again; one that keeps failing while its
 homeserver answers the others counts as `absent`, and only a homeserver that answers nothing fails the rest of its files.
 The fill commits its files in batches, 64 or what came 100 ms after the first, one store transaction each, and lets the
-browser take input before the next (`yieldIfSpent`); a view takes a batch in as one rebuild, by the paths it wrote.
+browser take input before the next (`yieldIfSpent`); a view takes a batch in as one rebuild, from the entries it wrote.
 The scope sync repeats 60 s after the last one of the store ends, whichever tab ran it. A save writes this tab's delta
 after a scope sync (at most once per `saveMinIntervalMs`) and on pause; only the save right after a scope sync may fold.
 A scope sync reads only who no sync since the store's last one ended brought current, in any tab, as the store's meta
@@ -269,7 +269,7 @@ Time and timers the runtime takes injected (`now`, `schedule`); the slice reads 
 
 A store is any `IndexStore` (`store.types.ts`): atomic `commit` of a `StoreBatch` with its conditions checked inside,
 reads that copy values out, the stamps and `ScopeWrite`s each commit returns, `readUnfilled` pages under a key only the
-store reads (`UnfilledAfter`), optional bulk reads (`readScopes`, `readPathsOf`) and optional meta values for the saved
+store reads (`UnfilledAfter`), an optional bulk read (`readScopes`) and optional meta values for the saved
 index. Everything else, the merge, eviction, the full-group rule, the conditions, lives in `store.helpers.ts`, which
 both stores call, so a new backend, SQLite on React Native for one, writes rows and transactions and calls the same
 rules. To prove it, register the contract suite in a test of the new store:
@@ -407,9 +407,10 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
 - **Status is a record kept, not computed on demand.** The runtime keeps the status it last made and makes it again only
   after an event that changed what it reports; every count in it is an integer the events keep (files queued and tried,
   people read per step), so a read costs the same whatever the members or files. A view rebuild reads it once.
-- **The view follows writes.** A commit tells, per scope it stamped, the stamp before and after and the paths it wrote
-  or removed (`ScopeWrite`); the change carries them to every tab. A rebuild reads a scope whose cached stamp heard
-  writes reach unbroken by those paths alone, at the stamp they reach (`readPaths`, `followWrites`), and any other scope
+- **The view follows writes.** A commit tells, per scope it stamped, the stamp before and after, the coverage after
+  and the entry after of every path it wrote or removed (`ScopeWrite`); the change carries them to every tab. A rebuild
+  takes in a scope whose cached stamp heard writes reach unbroken from those writes alone, reading nothing of it
+  (`followWrites`): what a commit just wrote, as a new device's `hot`, is never read back. Any other scope is read
   whole, as when a write was not heard. From the paths whose entry or trust changed, an author's records, deletions,
   held dates and part (posts, tags, samples, files, tag counts) are updated by those records alone, and the reverse
   edges by what each part changed (`patchCombined`). Invariant: the scope after its writes equals the store's scope at

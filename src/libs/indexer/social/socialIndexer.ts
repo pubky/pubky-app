@@ -10,7 +10,7 @@ import { asError, IndexerNotStartedError } from '../indexer.errors';
 import type { MergedRuns } from '../indexer.types';
 import type { ViewedStatus } from '../indexState';
 import { coalesced } from '../notify';
-import { followWrites, readPathsOf, readScopesOf } from '../readScopes';
+import { followWrites, readScopesOf } from '../readScopes';
 import type { LogEntry } from '../runtime.log';
 import type { Coordination, RuntimeDiagnostics, RuntimeOptions, RuntimeStatus, Schedule } from '../runtime.types';
 import { scopeId } from '../store.helpers';
@@ -361,7 +361,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
    */
   const cache = new Map<string, { merged: MergedRuns<SocialData>; stamp: number }>();
   /** By scope id, the writes heard of since the scope was read into the cache (`ScopeWrite`). */
-  const heard = new Map<string, ScopeWrite[]>();
+  const heard = new Map<string, ScopeWrite<SocialData>[]>();
   /**
    * Per merged scope the current build's read made from another by its writes, that one and the paths that changed.
    * Only the current build's: each holds the scope before, so keeping them longer would keep every scope ever read.
@@ -369,19 +369,19 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
   const deltas = new Map<MergedRuns<SocialData>, { from: MergedRuns<SocialData>; changed: ReadonlySet<string> }>();
 
   /**
-   * The paths the heard writes of the scope wrote from stamp `from` on, one after another as far as they go, and the
-   * stamp they reach; `null` when they do not reach `at` or later, as when a commit was not heard of.
+   * The heard writes of the scope from stamp `from` on, one after another as far as they go, and the stamp they reach;
+   * `null` when they do not reach `at` or later, as when a commit was not heard of.
    */
-  function writesSince(id: string, from: number, at: number): { paths: Set<string>; to: number } | null {
-    const writes = heard.get(id) ?? [];
-    const paths = new Set<string>();
+  function writesSince(id: string, from: number, at: number): { writes: ScopeWrite<SocialData>[]; to: number } | null {
+    const heardOf = heard.get(id) ?? [];
+    const writes: ScopeWrite<SocialData>[] = [];
     let to = from;
-    for (let next = writes.find((write) => write.from === to); next !== undefined;) {
-      for (const path of next.paths) paths.add(path);
+    for (let next = heardOf.find((write) => write.from === to); next !== undefined;) {
+      writes.push(next);
       to = next.to;
-      next = writes.find((write) => write.from === to);
+      next = heardOf.find((write) => write.from === to);
     }
-    return to >= at && to > from ? { paths, to } : null;
+    return to >= at && to > from ? { writes, to } : null;
   }
   let pendingAuthors = new Set<string>();
   /** Whether posts or tags changed since the last rebuild. */
@@ -425,7 +425,8 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
 
   /**
    * Reads what a build serves of these users, all of it in a few reads whatever their number: their homeservers, the
-   * stamps of their scopes with their homeservers' states, then the scopes whose stamp moved. Activity only for `full`.
+   * stamps of their scopes with their homeservers' states, then the scopes whose stamp moved by a write it did not hear
+   * of; one it heard of brought its entries. Activity only for `full`.
    * A user with nothing stored on the homeserver their packet names is read where their records are (`heldOnOf`),
    * which costs a listing of the scopes and two reads more.
    */
@@ -470,25 +471,18 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
       ([id]) => exported.stamps.has(id) && cache.get(id)?.stamp !== exported.stamps.get(id),
     );
     deltas.clear();
-    // A scope whose every write since the cached read was heard is read by those writes' paths; any other whole.
+    // A scope whose every write since the cached read was heard takes in those writes; any other is read whole.
     const whole: Array<[string, ScopeKey]> = [];
-    const followed: Array<{ id: string; scope: ScopeKey; to: number; paths: string[] }> = [];
     for (const [id, scope] of stale) {
       const chain = writesSince(id, cache.get(id)?.stamp ?? 0, exported.stamps.get(id) ?? 0);
-      if (chain === null) whole.push([id, scope]);
-      else followed.push({ id, scope, to: chain.to, paths: [...chain.paths] });
-    }
-    const reads = await readPathsOf(store, followed);
-    for (const [i, { id, scope, to }] of followed.entries()) {
-      const read = reads[i];
-      if (read === null || read.stamp !== to) {
+      if (chain === null) {
         whole.push([id, scope]);
         continue;
       }
       const known = cache.get(id);
-      const { merged, changed } = followWrites(known?.merged ?? NOTHING, read);
+      const { merged, changed } = followWrites(known?.merged ?? NOTHING, chain.writes);
       if (known !== undefined && merged !== known.merged) deltas.set(merged, { from: known.merged, changed });
-      cache.set(id, { merged, stamp: read.stamp });
+      cache.set(id, { merged, stamp: chain.to });
       await yieldIfSpent();
     }
     const read = await readScopesOf(
@@ -877,7 +871,8 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
 
   runtime.onChange((change) => {
     pendingForgotten.push(...(change.forgotten ?? []));
-    for (const write of change.written ?? []) {
+    // The runtime commits to this indexer's store: what its commits wrote is social data.
+    for (const write of (change.written ?? []) as ScopeWrite<SocialData>[]) {
       const id = scopeId(write.scope);
       const writes = heard.get(id);
       if (writes === undefined) heard.set(id, [write]);

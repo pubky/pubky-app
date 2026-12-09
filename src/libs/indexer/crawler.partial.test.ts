@@ -8,6 +8,9 @@ import { InvalidIndexInputError } from './indexer.errors';
 import { scopeId } from './store.helpers';
 import type { ScopeKey } from './store.types';
 
+/** What a commit tells it wrote of these paths: each one's entry after it. */
+const wrote = (...paths: string[]) => new Map(paths.map((path) => [path, expect.objectContaining({ path })]));
+
 const LEAF = 'post:old';
 
 /** Events the fake served to forward crawl reads from the read numbered `from` on. */
@@ -147,7 +150,15 @@ describe('syncLeaf', () => {
       {
         scopes: [leaf],
         seeds: [],
-        written: [{ scope: leaf, from: expect.any(Number), to: expect.any(Number), paths: [old] }],
+        written: [
+          {
+            scope: leaf,
+            from: expect.any(Number),
+            to: expect.any(Number),
+            coverage: expect.any(Array),
+            entries: wrote(old),
+          },
+        ],
       },
     ]);
 
@@ -285,11 +296,15 @@ describe('onCommit', () => {
             scope: scope,
             from: expect.any(Number),
             to: expect.any(Number),
-            paths: expect.arrayContaining([postPath(42 * DAY_MS)]),
+            coverage: expect.any(Array),
+            entries: expect.any(Map),
           },
         ],
       },
     ]);
+    expect([...(changes[0].written?.[0].entries.keys() ?? [])]).toEqual(
+      expect.arrayContaining([postPath(42 * DAY_MS)]),
+    );
 
     changes.length = 0;
     // The delete makes the rebuilt log shorter, so the newest cursor goes backwards.

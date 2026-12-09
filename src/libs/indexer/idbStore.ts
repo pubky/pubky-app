@@ -32,7 +32,6 @@ import {
   type HomeserverState,
   type IndexStore,
   type ScopeKey,
-  type ScopePaths,
   type StoreBatch,
   type StoreOptions,
   type UnfilledAfter,
@@ -140,18 +139,31 @@ interface Working<D> {
 
 const SCOPE_INDEX = '[author+homeserver+group]';
 
-/** Per scope id a commit writes, the scope, its stamp before the commit and the paths written. */
-type Wrote = Map<string, { scope: ScopeKey; from: number; paths: Set<string> }>;
+/** Per scope id a commit writes, the scope, its stamp before the commit, its coverage after and the entries written. */
+type Wrote<D> = Map<
+  string,
+  { scope: ScopeKey; from: number; coverage: Coverage; entries: Map<string, Entry<D> | undefined> }
+>;
 
-/** Notes what a commit writes of a scope; the stamp before is the one of the first write. */
-function noteWrite(wrote: Wrote, scope: ScopeKey, from: number, paths: Iterable<string>): void {
+/**
+ * Notes what a commit writes of a scope, `undefined` for a path it removes: the stamp before is the one of the first
+ * write, the coverage the last one's. The entries are the commit's own copies, which the store keeps no reference to.
+ */
+function noteWrite<D>(
+  wrote: Wrote<D>,
+  scope: ScopeKey,
+  from: number,
+  coverage: Coverage,
+  entries: Iterable<[string, Entry<D> | undefined]>,
+): void {
   const id = scopeId(scope);
   let known = wrote.get(id);
   if (known === undefined) {
-    known = { scope: scopeOf(scope), from, paths: new Set() };
+    known = { scope: scopeOf(scope), from, coverage, entries: new Map() };
     wrote.set(id, known);
   }
-  for (const path of paths) known.paths.add(path);
+  known.coverage = coverage;
+  for (const [path, entry] of entries) known.entries.set(path, entry);
 }
 
 const scopeTuple = ({ author, homeserver, group }: ScopeKey): [string, string, string] => [author, homeserver, group];
@@ -178,7 +190,7 @@ function unpackStamped<D>(path: string, stored: StoredEntry<D>): { entry: Entry<
 const unpackEntry = <D>(path: string, stored: StoredEntry<D>): Entry<D> => unpackStamped(path, stored).entry;
 
 export type IdbIndexStore<D> = IndexStore<D> &
-  Required<Pick<IndexStore<D>, 'readMeta' | 'writeMeta' | 'readScopes' | 'readPathsOf'>> & {
+  Required<Pick<IndexStore<D>, 'readMeta' | 'writeMeta' | 'readScopes'>> & {
     /** Closes the connection for good; a new store on the same name reads the data again. */
     close(): void;
     /** Deletes the database and everything in it. */
@@ -302,7 +314,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
    * the others and each row is written once, so the cost is the rows the batch names, never the round trips of its
    * scopes one after another. Whether it changed a scope.
    */
-  async function applyChanges(batch: StoreBatch<D>, stamp: number, wrote: Wrote): Promise<boolean> {
+  async function applyChanges(batch: StoreBatch<D>, stamp: number, wrote: Wrote<D>): Promise<boolean> {
     const runs = batch.applyRuns ?? [];
     const filled = batch.recordData ?? [];
     if (runs.length === 0 && filled.length === 0) return false;
@@ -379,7 +391,8 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
     }
 
     const touched = all.filter((scope) => scope.touched);
-    for (const { scope, row, changed } of touched) noteWrite(wrote, scope, row?.stamp ?? 0, changed.keys());
+    for (const { scope, row, coverage, changed } of touched)
+      noteWrite(wrote, scope, row?.stamp ?? 0, coverage, changed);
     const ids = await Promise.all(
       touched.map(({ row, scope, coverage }) => row?.id ?? scopes.add({ ...scope, coverage, stamp })),
     );
@@ -407,13 +420,13 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
     return touched.length > 0;
   }
 
-  async function commit(batch: StoreBatch<D>): Promise<Committed> {
+  async function commit(batch: StoreBatch<D>): Promise<Committed<D>> {
     // Validate and copy before the transaction: a rejected batch never touches the database.
     const copy = structuredClone(batch);
     assertValidBatch(copy);
 
     // One transaction for the whole batch, so a throw or a crash leaves all of it or none.
-    return db.transaction('rw', tables, async (): Promise<Committed> => {
+    return db.transaction('rw', tables, async (): Promise<Committed<D>> => {
       const stateOfHomeserver = async (homeserver: string) =>
         homeserverStateOf((await homeserverStates.get(homeserver))?.state);
       const states = new Map<string, HomeserverState>();
@@ -431,7 +444,7 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
       if (!current) return { stale: true, stamp: null, removed: [], written: [] };
       const stamp = Number((await meta.get(STAMP_KEY))?.value ?? '0') + 1;
       let stamped = false;
-      const wrote: Wrote = new Map();
+      const wrote: Wrote<D> = new Map();
       const dropped: ScopeKey[] = [];
       // Every scope's requests go out together: a drop or an eviction of many scopes costs a few round trips.
       for (const { homeserver, epoch } of copy.deleteHomeservers ?? []) {
@@ -464,7 +477,8 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
             wrote,
             scope,
             row.stamp,
-            evicted.map(({ path }) => path),
+            kept,
+            evicted.map(({ path }): [string, undefined] => [path, undefined]),
           );
           if (kept.length === 0) {
             dropped.push(scopeOf(row));
@@ -513,58 +527,12 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
       const again = await scopeRows(dropped);
       const removed = dropped.filter((_, i) => again[i] === undefined);
       const gone = new Set(removed.map(scopeId));
-      const written = [...wrote.values()].flatMap(({ scope, from, paths }) =>
-        gone.has(scopeId(scope)) ? [] : [{ scope, from, to: stamp, paths: [...paths] }],
+      const written = [...wrote.values()].flatMap(({ scope, from, coverage, entries }) =>
+        gone.has(scopeId(scope)) ? [] : [{ scope, from, to: stamp, coverage, entries }],
       );
       return { stale: false, stamp: stamped ? stamp : null, removed, written };
     });
   }
-
-  const readPaths = (scope: ScopeKey, asked: readonly string[]) =>
-    db.transaction('r', [scopes, paths], async (): Promise<ScopePaths<D> | null> => {
-      const row = await scopeRow(scope);
-      if (row === undefined) return null;
-      const keys = asked.map((path): PathKey => [row.id, path]);
-      const values: Array<StoredEntry<D> | undefined> = [];
-      for (let i = 0; i < keys.length; i += READ_PAGE)
-        values.push(...(await paths.bulkGet(keys.slice(i, i + READ_PAGE))));
-      return {
-        stamp: row.stamp,
-        coverage: row.coverage.map(({ tail, head }) => ({ tail, head })),
-        entries: new Map(
-          asked.map((path, i) => {
-            const value = values[i];
-            return [path, value === undefined ? undefined : unpackEntry(path, value)];
-          }),
-        ),
-      };
-    });
-
-  // One transaction, the rows of all the scopes in one query and the entries of all their paths in one more.
-  const readPathsOf = (asked: ReadonlyArray<{ scope: ScopeKey; paths: readonly string[] }>) =>
-    db.transaction('r', [scopes, paths], async (): Promise<Array<ScopePaths<D> | null>> => {
-      const rows = await scopeRows(asked.map(({ scope }) => scope));
-      const keys = asked.flatMap(({ paths: named }, i) => {
-        const row = rows[i];
-        return row === undefined ? [] : named.map((path): PathKey => [row.id, path]);
-      });
-      // A page of keys a request: a request's rows are made in one task.
-      const values: Array<StoredEntry<D> | undefined> = [];
-      for (let i = 0; i < keys.length; i += READ_PAGE)
-        values.push(...(await paths.bulkGet(keys.slice(i, i + READ_PAGE))));
-      let at = 0;
-      return asked.map(({ paths: named }, i) => {
-        const row = rows[i];
-        if (row === undefined) return null;
-        const entries = new Map<string, Entry<D> | undefined>();
-        for (const path of named) {
-          const value = values[at];
-          at += 1;
-          entries.set(path, value === undefined ? undefined : unpackEntry(path, value));
-        }
-        return { stamp: row.stamp, coverage: row.coverage.map(({ tail, head }) => ({ tail, head })), entries };
-      });
-    });
 
   const readScope = (scope: ScopeKey) =>
     db.transaction('r', [scopes, paths], async () => stateOf(await scopeRow(scope)));
@@ -609,8 +577,6 @@ export function createIdbStore<D>(databaseName: string, options: StoreOptions = 
     commit,
     readScope,
     readScopes,
-    readPaths,
-    readPathsOf,
     readCoverage: async (scope) => (await scopeRow(scope))?.coverage ?? [],
     exportRuns: async (scope) => runsOfScope(scope, await readScope(scope)),
     exportScopes,

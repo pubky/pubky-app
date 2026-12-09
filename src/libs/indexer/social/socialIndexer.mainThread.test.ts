@@ -111,10 +111,6 @@ async function run({ firstOnly = false, storeInline = false } = {}) {
       count([scope]);
       return inTask.readScope(scope);
     },
-    readPaths: (scope, paths) => {
-      count([scope]);
-      return inTask.readPaths(scope, paths);
-    },
   };
   // The network's own work runs elsewhere in a browser.
   const transport: IndexerTransport = {

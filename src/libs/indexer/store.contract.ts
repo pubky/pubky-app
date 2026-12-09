@@ -3,10 +3,11 @@ import { IndexerError, InvalidIndexInputError } from './indexer.errors';
 import type { Cursor, Entry, Run, RunMeta } from './indexer.types';
 import { compactRuns, evictBelow, mergeRuns } from './merge';
 import { GENERATED_META, int, randomCase, seeded, shuffled } from './merge.generators';
-import { readPathsOf, readScopesOf } from './readScopes';
+import { readScopesOf } from './readScopes';
 import { comparePaths } from './run';
 import { scopeId } from './store.helpers';
 import {
+  type Committed,
   EMPTY_HOMESERVER_STATE,
   type HighWater,
   type IndexStore,
@@ -156,24 +157,6 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       read[0].coverage.length = 0;
       expect(read[3]).toEqual(mergeRuns([runOf(0, 3, other)]));
       expect(await readScopesOf(store, [])).toEqual([]);
-    });
-
-    it("reads many scopes' paths at once, each as a read of its own gives it", async () => {
-      const store = fresh();
-      const other: RunMeta = { ...META, author: 'bob' };
-      const missing: RunMeta = { ...META, group: 'graph' };
-      await store.commit({ applyRuns: [runWith(0, 10, [rec('a', 4), tomb('b', 7)]), runOf(0, 3, other)] });
-      const asked = [
-        { scope: other, paths: ['a', 'z'] },
-        { scope: missing, paths: ['a'] },
-        { scope: META, paths: ['b', 'a', 'c'] },
-        { scope: other, paths: [] },
-      ];
-      const each = [];
-      for (const { scope, paths } of asked) each.push(await store.readPaths(scope, paths));
-
-      expect(await readPathsOf(store, asked)).toEqual(each);
-      expect(await readPathsOf(store, [])).toEqual([]);
     });
 
     it('keeps the highest cursor per path, tombstones included, and serves only above a gap', async () => {
@@ -1003,7 +986,19 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       }
     }, 60_000);
 
-    it(`tells each commit's writes so that a reader applying them holds every scope (${options.seeds} seeds)`, async () => {
+    it("gives a commit's written entries as copies the store keeps no reference to", async () => {
+      const store = fresh();
+      const { written } = await store.commit({ applyRuns: [runWith(0, 10, [rec('a', 4), rec('b', 5)])] });
+      const before = await store.readScope(META);
+      const entry = written[0].entries.get('a');
+      if (entry?.kind === 'record') entry.data = { n: 99 };
+      written[0].entries.clear();
+      written[0].coverage.length = 0;
+
+      expect(await store.readScope(META)).toEqual(before);
+    });
+
+    it(`tells each commit's writes so that a reader applying them holds every scope without a read (${options.seeds} seeds)`, async () => {
       const other: RunMeta = { ...GENERATED_META, author: 'bob' };
       for (let seed = 1; seed <= options.seeds; seed++) {
         const rng = seeded(seed);
@@ -1011,21 +1006,16 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         const cases = [randomCase<Payload>(rng), randomCase<Payload>(rng, other)];
         // The reader's copy of each scope: its stamp, coverage and entries, made only of what the commits said.
         const held = new Map<string, { stamp: number; coverage: unknown; entries: Map<string, Entry<Payload>> }>();
-        const follow = async (committed: {
-          removed: ScopeKey[];
-          written: Array<{ scope: ScopeKey; from: number; to: number; paths: string[] }>;
-        }) => {
+        const follow = async (committed: Committed<Payload>) => {
           for (const scope of committed.removed) held.delete(scopeId(scope));
-          for (const { scope, from, to, paths } of committed.written) {
+          for (const { scope, from, to, coverage, entries } of committed.written) {
             const known = held.get(scopeId(scope)) ?? { stamp: 0, coverage: [], entries: new Map() };
             expect(from, `seed ${seed}`).toBe(known.stamp);
-            const read = await store.readPaths(scope, paths);
-            expect(read?.stamp, `seed ${seed}`).toBe(to);
-            for (const [path, entry] of read?.entries ?? []) {
+            for (const [path, entry] of entries) {
               if (entry === undefined) known.entries.delete(path);
               else known.entries.set(path, entry);
             }
-            held.set(scopeId(scope), { stamp: to, coverage: read?.coverage, entries: known.entries });
+            held.set(scopeId(scope), { stamp: to, coverage, entries: known.entries });
           }
           for (const scope of [GENERATED_META, other]) {
             const stored = await store.readScope(scope);
@@ -1051,7 +1041,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         const cutoff: Cursor = c(int(rng, 0, cases[0].history.n));
         await follow(await store.commit({ evictions: [{ scope: GENERATED_META, cutoff }] }));
         await follow(await store.commit({ evictions: [{ scope: other, cutoff: c(Number.MAX_SAFE_INTEGER) }] }));
-        expect(await store.readPaths(other, ['a']), `seed ${seed}`).toBeNull();
+        expect(held.has(scopeId(other)), `seed ${seed}`).toBe(false);
       }
     }, 60_000);
   });

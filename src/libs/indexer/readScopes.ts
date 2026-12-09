@@ -1,20 +1,6 @@
 import { yieldIfSpent } from './concurrency';
 import type { Cursor, Entry, MergedRuns, RecordEntry } from './indexer.types';
-import type { IndexStore, ScopeKey, ScopePaths } from './store.types';
-
-/** Each scope's paths as `readPaths` reads them, in one bulk read when the store has one. */
-export async function readPathsOf<D>(
-  store: IndexStore<D>,
-  asked: ReadonlyArray<{ scope: ScopeKey; paths: readonly string[] }>,
-): Promise<Array<ScopePaths<D> | null>> {
-  if (store.readPathsOf !== undefined) return store.readPathsOf(asked);
-  const read: Array<ScopePaths<D> | null> = [];
-  for (const { scope, paths } of asked) {
-    read.push(await store.readPaths(scope, paths));
-    await yieldIfSpent();
-  }
-  return read;
-}
+import type { IndexStore, ScopeKey, ScopeWrite } from './store.types';
 
 /** Each scope as `readScope` reads it, in one bulk read when the store has one. */
 export async function readScopesOf<D>(store: IndexStore<D>, scopes: readonly ScopeKey[]): Promise<MergedRuns<D>[]> {
@@ -50,19 +36,22 @@ interface FollowedScope<D> {
 }
 
 /**
- * The scope `known` held after the writes `read` gives the paths of (`IndexStore.readPaths`): an unchanged entry keeps
- * its object, and `known` itself comes back when neither an entry nor the trusted tail changed, as a head moved by a
- * read that found nothing.
+ * The scope `known` held after `writes`, one after another from its stamp (`ScopeWrite`): an unchanged entry keeps its
+ * object, and `known` itself comes back when neither an entry nor the trusted tail changed, as a head moved by a read
+ * that found nothing.
  * Equals `scopeState` of every entry after the writes, the order of paths aside. A trusted tail that moved costs a
  * pass over the entries, comparing cursors only.
  */
-export function followWrites<D>(known: MergedRuns<D>, read: ScopePaths<D>): FollowedScope<D> {
-  const trusted = read.coverage.length === 0 ? null : { ...read.coverage[read.coverage.length - 1] };
+export function followWrites<D>(known: MergedRuns<D>, writes: readonly ScopeWrite<D>[]): FollowedScope<D> {
+  const coverage = writes.length === 0 ? known.coverage : writes[writes.length - 1].coverage;
+  const trusted = coverage.length === 0 ? null : { ...coverage[coverage.length - 1] };
   const before = tailOf(known);
   const after = trusted?.tail ?? null;
+  const written = new Map<string, Entry<D> | undefined>();
+  for (const write of writes) for (const [path, entry] of write.entries) written.set(path, entry);
   const changed = new Set<string>();
   const entries = new Map(known.entries);
-  for (const [path, entry] of read.entries) {
+  for (const [path, entry] of written) {
     const stored = entries.get(path);
     if (entry === undefined) {
       if (stored === undefined) continue;
@@ -76,7 +65,7 @@ export function followWrites<D>(known: MergedRuns<D>, read: ScopePaths<D>): Foll
     for (const [path, entry] of entries) if (inTrusted(entry, before) !== inTrusted(entry, after)) changed.add(path);
   }
   if (changed.size === 0) {
-    return moved ? { merged: { ...known, coverage: read.coverage, trusted }, changed } : { merged: known, changed };
+    return moved ? { merged: { ...known, coverage, trusted }, changed } : { merged: known, changed };
   }
   const live = new Map(known.live);
   for (const path of changed) {
@@ -84,5 +73,5 @@ export function followWrites<D>(known: MergedRuns<D>, read: ScopePaths<D>): Foll
     if (isLive(entry, after)) live.set(path, entry);
     else live.delete(path);
   }
-  return { merged: { entries, live, coverage: read.coverage, trusted }, changed };
+  return { merged: { entries, live, coverage, trusted }, changed };
 }
