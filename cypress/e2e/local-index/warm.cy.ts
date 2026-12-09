@@ -169,10 +169,14 @@ describe('local index: warm starts without Nexus', () => {
     logPhase('signed in on the new device');
     expectHomeShowsNetwork({ timeout: NEW_DEVICE_FEED_TIMEOUT.timeout + SLOW_INDEX_MS });
     cy.then(() => {
-      const first = slow.routesAtCopyAnswer[0]?.map((url) => new URL(url).pathname) ?? [];
-      expect(first, 'routes when the saved copy first answered').to.include('/home');
+      const pathnames = (urls: string[]) => urls.map((url) => new URL(url).pathname);
+      expect(pathnames(visited), 'routes of the sign-in').to.include('/home');
+      // Home may show from the reads asked once it opened, before any held answer arrives
+      slow.routesAtCopyAnswer.forEach((routes) => {
+        expect(pathnames(routes), 'routes when a saved copy answer arrived').to.include('/home');
+      });
     });
-    logPhase('Home shows the network once the index answered');
+    logPhase('Home shows the network');
   });
 
   it('goes on from the saved copy on a new device for the people it covers, never from their stream start', () => {
