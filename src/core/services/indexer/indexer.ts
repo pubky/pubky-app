@@ -19,7 +19,6 @@ import {
   type ViewedStatus,
 } from '@/libs/indexer';
 import { createIdbStore } from '@/libs/indexer/idb';
-import { createWorkerStore } from '@/libs/indexer/worker';
 import {
   createSocialDomain,
   createSocialIndexer,
@@ -32,6 +31,7 @@ import {
   tiesWith,
 } from '@/libs/indexer/social';
 import { legacySocialTree, readLegacyFile } from '@/libs/indexer/social/legacy';
+import { createWorkerStore } from '@/libs/indexer/worker';
 import { Logger } from '@/libs/logger/logger';
 import { getIndexerLegacyTree } from '@/libs/runtime-config/runtime-config';
 import { markPhase } from '@/libs/timing/timing';

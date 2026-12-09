@@ -10,9 +10,9 @@ import {
   storeNames,
 } from '@/libs/indexer';
 import { createIdbStore } from '@/libs/indexer/idb';
-import { createWorkerStore } from '@/libs/indexer/worker';
 import { createSocialIndexer, type SocialChange } from '@/libs/indexer/social';
 import { legacySocialTree } from '@/libs/indexer/social/legacy';
+import { createWorkerStore } from '@/libs/indexer/worker';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import type { Pubky } from '@/models/models.types';
 import { PostTagsModel } from '@/models/post/tags/postTags';
@@ -194,7 +194,7 @@ describe('IndexerService', () => {
     // The store runs in a worker of the tab's own, which makes it from the database's name alone.
     expect(fakes.workers).toEqual([
       {
-        url: expect.stringMatching(/\/indexer\.store\.worker\.ts$/),
+        url: expect.stringMatching(/\/indexer\.store\.worker\.ts(\?|$)/),
         options: expect.objectContaining({ type: 'module' }),
       },
     ]);
