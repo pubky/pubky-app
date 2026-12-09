@@ -177,7 +177,7 @@ describe('NetworkMissingPage', () => {
     );
     expect(screen.getByTestId('network-missing-page').textContent).not.toMatch(/pkarr|indexer|nexus|every minute/i);
     // Several people start folded, each still saying who they are to the account
-    expect(screen.queryByTestId('network-missing-details')).toBeNull();
+    expect(screen.queryByTestId('network-missing-tries')).toBeNull();
   });
 
   it('leads each person with who follows them and the newest interaction, and opens on the facts behind it', () => {
