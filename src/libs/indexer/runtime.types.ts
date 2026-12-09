@@ -28,8 +28,11 @@ export interface IndexSealer {
 
 export type { Schedule } from './concurrency';
 
-/** Hears a change of the store; may return when it took the change in (`IndexerRuntime.onChange`). */
-export type ChangeListener = (change: StoreChange) => void | PromiseLike<unknown>;
+/**
+ * Hears a change of the store; a promise it returns settles once it took the change in, anything else means it did at
+ * once (`IndexerRuntime.onChange`).
+ */
+export type ChangeListener = (change: StoreChange) => unknown;
 
 /** Pause between the end of a scope sync and the next one. */
 export const SYNC_INTERVAL_MS = 60 * 1000;

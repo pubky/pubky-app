@@ -50,9 +50,9 @@ import {
   type Work,
 } from './runtime.state';
 import {
+  type ChangeListener,
   type Coordination,
   type CoordinationBody,
-  type ChangeListener,
   type CoordinationMessage,
   type CrawlRequest,
   DEFAULT_RUNTIME_OPTIONS,
