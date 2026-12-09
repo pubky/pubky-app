@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GET } from './route';
+import { GET } from './route.server';
 
 vi.mock('@/config/network', () => ({
   getDefaultHttpRelay: () => 'https://httprelay.staging.pubky.app/inbox',
