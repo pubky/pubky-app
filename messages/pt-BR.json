@@ -9,6 +9,7 @@
     "title": "Configurações",
     "account": "Conta",
     "notifications": "Notificações",
+    "locks": "Locks",
     "appearance": "Aparência",
     "privacySafety": "Privacidade e segurança",
     "mutedUsers": "Usuários silenciados",
@@ -2138,6 +2139,16 @@
     "appearance": "Aparência",
     "chooseHowPubkyLooksOnThisDeviceYour": "Escolha a aparência do Pubky neste dispositivo. Sua preferência fica salva neste navegador."
   },
+  "Locks": {
+    "title": "Locks",
+    "notSetUp": "Ative o Locks para ganhar dinheiro com seu conteúdo.",
+    "setUp": "Você pode receber pagamentos e ganhar dinheiro com seu conteúdo.",
+    "checkError": "Não foi possível verificar sua carteira Bitkit.",
+    "checking": "Verificando sua configuração do Locks",
+    "enable": "Ativar Locks",
+    "tryAgain": "Tentar novamente",
+    "reconnectBitkit": "Reconectar o Bitkit"
+  },
   "MutedUsers": {
     "mutedUsers": "Usuários silenciados",
     "hereIsAnOverviewOfAllUsersYou": "Aqui você vê quem silenciou e pode desfazer o silenciamento."
@@ -2566,6 +2577,18 @@
     "hot": "Em alta",
     "shop": "Loja",
     "settings": "Configurações"
+  },
+  "LocksEnabledCard": {
+    "title": "Locks ativado",
+    "lockServerLabel": "Servidor do Locks autorizado",
+    "lockServerAction": "Revogar",
+    "lockServerDialogTitle": "Revogar o acesso do servidor do Locks",
+    "lockServerDialogText": "Para impedir que o servidor do Locks leia ou atualize seus dados do Locks, abra o Pubky Ring, selecione sua identidade Pubky, toque em «locks.pubky.app» e selecione «Revoke app access».\n\nOs bloqueios existentes continuarão, mas outras pessoas não poderão mais desbloquear seu conteúdo. Em breve será possível revogar o acesso pelo Bitkit.",
+    "bitkitLabel": "Carteira Bitkit vinculada para ativar pagamentos",
+    "bitkitAction": "Desvincular",
+    "bitkitDialogTitle": "Desvincular sua identidade Pubky do Bitkit",
+    "bitkitDialogText": "Para desvincular sua identidade Pubky do Bitkit, abra o Bitkit, vá ao seu perfil, toque em editar, role para baixo e toque em «Unlink pubky» ou «Delete Profile». Observe que outras pessoas ainda poderão pagar para desbloquear seu conteúdo.",
+    "ok": "OK"
   },
   "NotificationSettings": {
     "follow": "Novo seguidor",

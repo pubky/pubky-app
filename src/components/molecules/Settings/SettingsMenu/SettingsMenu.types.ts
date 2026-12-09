@@ -3,4 +3,6 @@ export interface SettingsMenuItem {
   /** Stable identifier used for React keys and data-cy hooks. */
   id: string;
   path: string;
+  /** Shown only when Locks is available on this deployment. */
+  requiresLocks?: boolean;
 }
