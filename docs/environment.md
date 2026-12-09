@@ -74,7 +74,7 @@ All **environment-specific and deployer-facing public values** are configured at
 
 The contract has these tiers:
 
-- **Required (9 network values)**: `nexusUrl`, `cdnUrl`, `homeserver`, `homeserverUrl`, `homegateUrl`, `defaultHttpRelay`, `pkarrRelays`, `testnet`, `deployEnv`. (`deployEnv` — `PUBKY_RUNTIME_ENV`, `"production"` or `"staging"` — is the deploy's declared identity; it drives the staging homeserver sign-in guard (`isStagingHomeserverDeploy` in `@/config/network`) and the Bitkit Android package the sign-in buttons open (`to.bitkit.dev`, the regtest build, on staging; `to.bitkit` in production; `@/libs/deeplink/deeplink`). It is declared explicitly instead of inferred from network values so config drift can never silently disable the guard.) (`cdnUrl` names Nexus's `/static` base, for 0.x files and avatars; v1 files live beside it at `/v1/static`, derived from this value with no env var of its own: `getV1CdnUrl` in `@/config/nexus`.) (`homeserverUrl` is the homeserver's HTTP base URL, used for invite-code verification — the homeserver pubkey has no resolvable HTTPS endpoint, see [pubky-homeserver#410](https://github.com/pubky/pubky-homeserver/issues/410).)
+- **Required (9 network values)**: `nexusUrl`, `cdnUrl`, `homeserver`, `homeserverUrl`, `homegateUrl`, `defaultHttpRelay`, `pkarrRelays`, `testnet`, `deployEnv`. (`defaultHttpRelay` — `PUBKY_RUNTIME_DEFAULT_HTTP_RELAY` — must use `https://`; `http://` is permitted only for localhost in non-production environments.) (`deployEnv` — `PUBKY_RUNTIME_ENV`, `"production"` or `"staging"` — is the deploy's declared identity; it drives the staging homeserver sign-in guard (`isStagingHomeserverDeploy` in `@/config/network`) and the Bitkit Android package the sign-in buttons open (`to.bitkit.dev`, the regtest build, on staging; `to.bitkit` in production; `@/libs/deeplink/deeplink`). It is declared explicitly instead of inferred from network values so config drift can never silently disable the guard.) (`cdnUrl` names Nexus's `/static` base, for 0.x files and avatars; v1 files live beside it at `/v1/static`, derived from this value with no env var of its own: `getV1CdnUrl` in `@/config/nexus`.) (`homeserverUrl` is the homeserver's HTTP base URL, used for invite-code verification — the homeserver pubkey has no resolvable HTTPS endpoint, see [pubky-homeserver#410](https://github.com/pubky/pubky-homeserver/issues/410).)
 - **Embedded Shop**: Shop navigation always opens `/shop`, which embeds the separately deployed Shop at `/shop-embed`. There is no enable flag or external fallback. See [Embedded Shop](#embedded-shop) for deployment requirements.
 - **Optional (5 Sentry values)**: `sentryDsn` (absent/empty disables Sentry entirely), `sentryEnvironment` (absent falls back to `NODE_ENV`), `sentryTracesSampleRate` / `sentryReplaysSessionSampleRate` / `sentryReplaysOnErrorSampleRate` (defaults `0.1` / `0.0` / `1.0`). A malformed value (bad DSN URL, rate outside `[0,1]`) fails loudly.
 - **Optional (2 Pulse values)**: `pulseClientKey` (absent/empty disables Pulse entirely; a provided value must start with `pulse_client_`) and `pulseEndpoint` (absent uses the SDK's hosted ingest host). See the Pulse paragraph below.
@@ -233,6 +233,16 @@ Preview hostnames do not change this identity. The runtime schema injects the sa
 Changing it requires new authorization for saved grants issued with the previous identity. Cookie users obtain a grant
 by signing in again. This public client ID identifies the app; requests prove possession of the grant's proof key.
 See [grant migration and Locks integration](migrations/2600-grant-auth-and-locks.md) for release checks.
+
+### Passkey association files (server-side)
+
+The `.well-known` passkey association routes (`/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association`) read three optional server-side runtime environment variables validated in `src/libs/passkey/association.ts`:
+
+- `PASSKEY_ANDROID_CERT_SHA256`: comma-separated 32-byte colon-delimited SHA-256 APK signing certificate fingerprints (`XX:XX:...:XX`). Production deployments must use Pubky Ring's release signing fingerprints only.
+- `PASSKEY_ANDROID_PACKAGE`: optional Android application ID (defaults to `to.pubky.ring`).
+- `PASSKEY_IOS_APP_IDS`: comma-separated Apple App IDs (`<10-char TEAM_ID>.<bundle.id>`).
+
+All three fail closed: any malformed fingerprint, package name, or App ID causes the endpoint to serve an empty list rather than partial or invalid entries.
 
 ### Embedded Shop
 
