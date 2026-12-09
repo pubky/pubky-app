@@ -69,7 +69,9 @@ function journal() {
  * An `IndexStore` held in memory. Values go through `structuredClone` both ways, the same copy an IndexedDB
  * store makes, so payloads must be structured-cloneable here too.
  */
-export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> {
+export function createMemoryStore<D>(
+  options: StoreOptions = {},
+): IndexStore<D> & Required<Pick<IndexStore<D>, 'readMeta' | 'writeMeta'>> {
   const needsFile = options.needsFile ?? (() => true);
   const full = fullGroupsOf(options.groups);
   // Per scope id: its winning entry per path, the stamp of the commit that wrote each, and its coverage. A scope with

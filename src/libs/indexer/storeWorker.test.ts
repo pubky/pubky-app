@@ -4,6 +4,7 @@ import Dexie from 'dexie';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createIdbStore } from './idbStore';
 import { IndexerError } from './indexer.errors';
+import { createMemoryStore } from './memoryStore';
 import { describeIndexStoreContract, META, type Payload, rec, runOf, runWith } from './store.contract';
 import type { StoreOptions } from './store.types';
 import { createWorkerStore, serveStore, type StorePort } from './storeWorker';
@@ -25,6 +26,7 @@ function served(options?: StoreOptions) {
 }
 
 const ports = new Map<object, { name: string; port: MessagePort }>();
+const memoryPorts = new Map<object, MessagePort>();
 
 /** Closes the store, waits for the served end to let its connection go, then deletes the database. */
 async function dispose(store: object) {
@@ -44,6 +46,23 @@ describeIndexStoreContract(
     return store;
   },
   dispose,
+  { seeds: 25 },
+);
+
+// A store with no bulk read and no connection, as the memory store, is served too: `readScopes` reads a scope at a time.
+describeIndexStoreContract(
+  'worker over memory',
+  (options) => {
+    const { port1, port2 } = new MessageChannel();
+    serveStore(port2, () => createMemoryStore<Payload>(options));
+    const store = createWorkerStore<Payload>(port1, 'memory');
+    memoryPorts.set(store, port1);
+    return store;
+  },
+  async (store) => {
+    store.close();
+    memoryPorts.get(store)?.close();
+  },
   { seeds: 25 },
 );
 

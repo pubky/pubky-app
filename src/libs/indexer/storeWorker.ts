@@ -1,5 +1,6 @@
 import { asError, IndexerError, InvalidIndexInputError } from './indexer.errors';
-import type { IndexStore } from './store.types';
+import { readScopesOf } from './readScopes';
+import type { IndexStore, ScopeKey } from './store.types';
 
 // A store answered from another thread: the page forwards each call over a channel and a worker runs the store, so its
 // transactions and the cloning of their rows leave the page's main thread. Nothing else in the library knows of it.
@@ -18,6 +19,15 @@ export interface StorePort {
   /** A `MessagePort` delivers nothing to listeners until started. */
   start?(): void;
 }
+
+/**
+ * What `serveStore` serves: any store that keeps meta values, as the saved index needs, with `close` when it holds a
+ * connection. One without a bulk read answers `readScopes` a scope at a time.
+ */
+export type StoreToServe<D> = IndexStore<D> &
+  Required<Pick<IndexStore<D>, 'readMeta' | 'writeMeta'>> & {
+    close?(): void;
+  };
 
 /** The served end: a worker's global scope or a `MessagePort`, closed once the store closed and every call settled. */
 export interface StoreHost extends StorePort {
@@ -127,29 +137,43 @@ export function createWorkerStore<D>(port: StorePort, name: string): ServedStore
   return store;
 }
 
+type Calls = Record<Method, (...args: unknown[]) => Promise<unknown>>;
+
+/** Each forwarded call on `store`, its `readScopes` the store's own bulk read or one scope at a time. */
+function callsOf(store: StoreToServe<unknown>): Calls {
+  const forward =
+    (method: Method) =>
+    (...args: unknown[]) =>
+      (store[method] as (...given: unknown[]) => Promise<unknown>).apply(store, args);
+  return {
+    ...(Object.fromEntries(METHODS.map((method) => [method, forward(method)])) as Calls),
+    readScopes: (scopes) => readScopesOf(store, scopes as ScopeKey[]),
+  };
+}
+
 /**
  * Answers the calls `createWorkerStore` posts on `host` with the store `open` makes of the name the page sent. Calls
  * run as they come, as the page made them. Once the page closes the store and every call settled, `host` closes: a
  * worker's scope ends the worker.
  */
-export function serveStore<S extends ServedStore<unknown>>(host: StoreHost, open: (name: string) => S): void {
-  let store: S | null = null;
+export function serveStore(host: StoreHost, open: (name: string) => StoreToServe<unknown>): void {
+  let store: StoreToServe<unknown> | null = null;
+  let calls: Calls | null = null;
   let opening: Failure | null = null;
   let running = 0;
   let closing = false;
   // The store closes only once the calls made before settle: closed under them, a call still opening would reject.
   const endIfDone = () => {
     if (!closing || running > 0) return;
-    store?.close();
+    store?.close?.();
     host.close();
   };
   const answer = async ({ id, method, args }: Extract<Request, { kind: 'call' }>) => {
     running += 1;
     let reply: Reply;
     try {
-      if (store === null) throw errorOf(opening ?? { name: 'IndexerError', message: 'the store was never opened' });
-      const run = store[method] as (...given: unknown[]) => Promise<unknown>;
-      reply = { id, value: await run(...args) };
+      if (calls === null) throw errorOf(opening ?? { name: 'IndexerError', message: 'the store was never opened' });
+      reply = { id, value: await calls[method](...args) };
     } catch (error) {
       reply = { id, failure: failureOf(error) };
     }
@@ -166,6 +190,7 @@ export function serveStore<S extends ServedStore<unknown>>(host: StoreHost, open
     if (request.kind === 'open') {
       try {
         store = open(request.name);
+        calls = callsOf(store);
       } catch (error) {
         opening = failureOf(error);
       }

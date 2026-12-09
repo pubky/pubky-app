@@ -2085,7 +2085,7 @@ describe('saved index folder', () => {
 function runtimeDevice(
   w: World,
   options: Partial<RuntimeOptions> = {},
-  store = createMemoryStore<Post>(),
+  store: IndexStore<Post> = createMemoryStore<Post>(),
   files: Partial<IndexFiles> = {},
 ) {
   const time = fakeTime(NOW);

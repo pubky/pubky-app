@@ -230,7 +230,8 @@ them).
 `@/libs/indexer/idb`: `createIdbStore(name, options?)`, the IndexedDB store, options as the memory store's.
 
 `@/libs/indexer/worker`: `createWorkerStore(port, name)`, a `ServedStore` answered over `port`, and
-`serveStore(host, open)`, the worker's end (Portability).
+`serveStore(host, open)`, the worker's end, for any store with meta values; one without a bulk read answers
+`readScopes` a scope at a time (Portability).
 
 `@/libs/indexer/social`: `createSocialIndexer` (`SocialIndexer`: the runtime's calls except `ensureLeaf`, plus `view`,
 `request` for a nexus `/v1` request answered locally, rankings and post text search over the network included
