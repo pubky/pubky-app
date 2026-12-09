@@ -115,8 +115,11 @@ export interface LoadOutcome {
 type FlushOutcome = 'unchanged' | 'delta' | 'folded';
 
 export interface SavedIndex {
-  /** Reads `hot` and applies it as soon as it lands, what a first feed needs; starts reading the deltas beside it. */
-  load(): Promise<LoadOutcome>;
+  /**
+   * Reads `hot` and applies it as soon as it lands, what a first feed needs; starts reading the deltas beside it.
+   * `onRead` hears that the read of `hot` answered, found or missing, before it is decoded and applied.
+   */
+  load(onRead?: () => void): Promise<LoadOutcome>;
   /** After `load`, applies the deltas it started reading. A crawl may run meanwhile; a save should wait for it. */
   loadDeltas(): Promise<LoadOutcome>;
   /**
@@ -224,8 +227,13 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     await store.writeMeta?.(stateKey(seed), JSON.stringify(state));
   }
 
-  async function readFile(path: string, expected: (model: IndexFileModel<D>) => boolean): Promise<ReadResult<D>> {
+  async function readFile(
+    path: string,
+    expected: (model: IndexFileModel<D>) => boolean,
+    onRead?: () => void,
+  ): Promise<ReadResult<D>> {
     const bytes = await files.read(path);
+    onRead?.();
     if (bytes === null) return 'missing';
     let model: IndexFileModel<D>;
     try {
@@ -289,7 +297,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
   });
 
   return {
-    load: () =>
+    load: (onRead) =>
       inLane<LoadOutcome>(store, async () => {
         const f = await folderPath();
         const state = await readState();
@@ -304,7 +312,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
           ),
         }));
         void deltas.catch(() => undefined);
-        const hot = await orFailed(() => readFile(hotPath(f), isHot));
+        const hot = await orFailed(() => readFile(hotPath(f), isHot, onRead));
         // A homeserver never read takes `hot`'s mark, which the crawl checks before it reads, so a first feed waits for
         // no check; the deltas' marks are checked against it.
         const outcome = await applyFiles(typeof hot === 'object' ? [hot.model] : [], checks, base);

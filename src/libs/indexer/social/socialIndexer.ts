@@ -886,7 +886,8 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     for (const scope of change.scopes) {
       if (scope.group !== graphGroup && scope.group !== profileGroup) pendingActivity = true;
     }
-    void requestRebuild(change.scopes.map(({ author }) => author));
+    // Taken in once the view holds it.
+    return requestRebuild(change.scopes.map(({ author }) => author));
   });
 
   runtime.onStatus((status) => {

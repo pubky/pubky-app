@@ -26,7 +26,7 @@ const savedAtKey = (seed: string) => `savedAt:${seed}`;
 /** Whether a stage's commit dropped scopes, as a restore its marks found does. */
 const dropsScopes = (outcome: LoadOutcome): boolean => (outcome.change.forgotten?.length ?? 0) > 0;
 
-const NO_FILES: Omit<SavedIndexStatus, 'knownBytes'> = Object.freeze({
+const NO_FILES: Omit<SavedIndexStatus, 'knownBytes' | 'loading'> = Object.freeze({
   appliedFiles: 0,
   refusedFiles: 0,
   pendingFiles: 0,
@@ -78,6 +78,8 @@ interface SavedIndexDriverParams<D> {
   options: Pick<RuntimeOptions, 'savedIndex' | 'saveMinIntervalMs' | 'sealer'>;
   /** Each change the files make, as it lands: a load's, a pack's, a fold's take-in; whether it left files to fetch. */
   announce: (change: StoreChange, filesLeft: boolean) => void;
+  /** Tells what was announced, settled once the runtime's listeners took it in. */
+  heard: () => Promise<void>;
   log: (event: IndexEvent) => void;
   /** The deltas or the packs a load left landed, or failed. */
   onFiles: (found: FilesFound) => void;
@@ -173,17 +175,18 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
   }
 
   /**
-   * Reads `hot`, then applies the deltas and then the packs beside the crawls, each reported as it lands. Never
-   * rejects: a failure goes to the status. `null` when another run began meanwhile.
+   * Reads `hot`, then applies the deltas and then the packs beside the crawls, each reported as it lands, once the
+   * listeners took in what `hot` changed: a first screen reads the store behind none of their commits. Never rejects:
+   * a failure goes to the status. `null` when another run began meanwhile.
    */
-  async function readFiles(): Promise<FilesFound | null> {
+  async function readFiles(onRead: () => void): Promise<FilesFound | null> {
     const mine = run;
     try {
       const saved = await indexOf();
       if (saved === null) return run === mine ? NOTHING_FOUND : null;
       if (run !== mine) return null;
       made = saved;
-      const outcome = await saved.load();
+      const outcome = await saved.load(onRead);
       if (run !== mine) return null;
       params.log({
         kind: 'saved.loaded',
@@ -200,7 +203,9 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       };
       const changed = outcome.change.scopes.length > 0 || outcome.change.seeds.length > 0;
       if (changed) dirty = true;
-      const rest: Promise<void> = loadLater(() => saved.loadDeltas(), mine)
+      const rest: Promise<void> = params
+        .heard()
+        .then(() => (run === mine ? loadLater(() => saved.loadDeltas(), mine) : undefined))
         .then(() => (run === mine ? loadLater(() => saved.loadPacks(), mine) : undefined))
         .finally(() => {
           if (later === rest) later = null;
@@ -245,15 +250,20 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       if (at === null || (status.lastSavedAt !== null && status.lastSavedAt >= at)) return;
       status = { ...status, lastSavedAt: at };
     },
-    status: (): SavedIndexStatus => ({ ...status, knownBytes: [...sizes.values()].reduce((sum, n) => sum + n, 0) }),
+    status: (): SavedIndexStatus => ({
+      ...status,
+      knownBytes: [...sizes.values()].reduce((sum, n) => sum + n, 0),
+      loading: loading !== null,
+    }),
     /** While a pack the last load found due holds runs of the user's groups of `history`, the wait until it settled. */
     pendingFor: (user: string, history: GroupHistory): Promise<void> | null => made?.pendingFor(user, history) ?? null,
     /** This tab committed something since its last save. */
     touch(): void {
       dirty = true;
     },
-    load(): Promise<FilesFound | null> {
-      const read = readFiles();
+    /** Reads the folder; `onRead` hears that the read of `hot` answered, before it is applied. */
+    load(onRead: () => void = () => undefined): Promise<FilesFound | null> {
+      const read = readFiles(onRead);
       loading = read;
       void read.finally(() => {
         if (loading === read) loading = null;

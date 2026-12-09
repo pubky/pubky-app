@@ -142,8 +142,10 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 A run is started for a seed, or for `null` in visitor mode (on-demand loads only, each tab evicting from a store of its
 own). With coordination only the tab holding the lock crawls; the others forward their requests and hear its changes.
 Every tab stores its own visits, and a view loads again what a commit removed that a visit still shows. While it crawls,
-a start first loads the saved index's `hot`, and the crawls wait for it until it is applied or `loadWaitMs` passes; the
-deltas, then the packs, apply beside them. A scope sync reads a member's groups that a pack still due holds and `hot`
+a start first loads the saved index's `hot`, and the crawls wait for it until it is applied, or until `loadWaitMs` passes
+with its read unanswered: once its bytes are here only this device's work is left, whose commit a crawl's would queue
+behind. The deltas, then the packs, apply beside the crawls once the change listeners took in what `hot` changed (a
+listener returns when it did): a view built from `hot` reads the store behind none of their commits. A scope sync reads a member's groups that a pack still due holds and `hot`
 lacks (`hot` holds the full groups of hops 0 and 1 whole, their windows back to its cut) once that pack landed or
 failed, on from what it brought; the others go at once. Then the queued requests and a scope sync run side by side, a request never
 waiting for another; leaf requests asked together run as one crawl. A fill runs when a tab starts to lead and as soon as any commit, a crawl's or the saved
@@ -212,7 +214,7 @@ them).
   with `start(seed | null)`, `stop`, `pause`, `resume`, `hold`, `refresh(users?)`, `retry(users)`, `ensureUser`,
   `ensureLeaf(leaf, kind?, at?)`, `backfill(author, group, pages, { force? })`, `setExcluded`, `onChange`, `status`,
   `onStatus`, `homeservers`, `missing`, `activity`, `log`, `onLog`, `diagnostics`; `indexState(status, { online })`
-  over a `ViewedStatus` (`outdated` once a tab of a newer protocol opened), `isReading`, `isFirstRead` (a first sync with no earlier one nor saved copy runs), `tagsMayGrow`
+  over a `ViewedStatus` (`outdated` once a tab of a newer protocol opened), `isReading`, `isFirstRead` (a first sync with no earlier one nor saved copy runs, and no saved copy loads: `savedIndex.loading`), `tagsMayGrow`
   (or a fill is due).
 - `createMemoryStore(options?)`: a store, given the domain's `groups` and `needsFile`; `storeName(prefix, account)`:
   an account's store name, `storeNames(prefix, account)` every one it has had; `createBrowserCoordination(apis, name)`,
@@ -324,7 +326,7 @@ Files are gzipped positional JSON (`indexFile.ts`, format version 6), records wi
 checked by the domain's `reviveData`. A change in what a build verifies or guarantees before it stores is a format
 change, and so a new folder; a folder of another version is never read, written or deleted. A load lists and reads the
 deltas beside `hot` and applies `hot` alone as soon as it lands, so the first screen waits for neither; the deltas apply
-once they land, then the packs are fetched four at a time; a save waits for both. Planning a load (`savedIndex.plan.ts`)
+once they land and the listeners took in `hot`, then the packs are fetched four at a time; a save waits for both. Planning a load (`savedIndex.plan.ts`)
 is pure: from the store's view, the files' marks and the verdicts, per homeserver, which runs apply and whether the
 store's own log goes; runs apply under the store's own epoch, and only the runs and member rows of the store's members,
 of the files' own members on a store that has none yet; of a full group only a run from the stream start or one joining

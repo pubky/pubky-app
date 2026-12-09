@@ -5,9 +5,9 @@
 // A run is stopped or started for a seed (`null` in visitor mode). A started run crawls only while it leads. Held, it
 // runs the requests someone waits for and starts nothing of its own. Paused, as a tab in the background, it runs those
 // and ends the sync it runs with its fill, starting no other sync, then steps down; at once when another tab waits. While crawling, a start reads the saved index's `hot` first (`load`), and the crawls wait
-// for it (`awaitLoad`) until it lands or `loadWaitMs` passes; after that every request and a scope sync run side by
-// side, and a fill runs beside both once nothing waits for the load. Deltas, packs and saves run in the saved index
-// driver, beside all of it.
+// for it (`awaitLoad`) until it is applied, or until `loadWaitMs` passes with its read unanswered; after that every
+// request and a scope sync run side by side, and a fill runs beside both once nothing waits for the load. Deltas, packs
+// and saves run in the saved index driver, beside all of it.
 
 /** What the runtime starts: the saved index load, a queued request, a scope sync, a fill. */
 export type Work = 'load' | 'request' | 'scope' | 'fill';

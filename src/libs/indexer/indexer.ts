@@ -52,6 +52,7 @@ import {
 import {
   type Coordination,
   type CoordinationBody,
+  type ChangeListener,
   type CoordinationMessage,
   type CrawlRequest,
   DEFAULT_RUNTIME_OPTIONS,
@@ -358,7 +359,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   let asked: Visit[] = [];
   let visiting: Promise<void> | null = null;
   let lastVisitAt = 0;
-  const changeListeners = new Set<(change: StoreChange) => void>();
+  const changeListeners = new Set<ChangeListener>();
   const statusListeners = new Set<(status: RuntimeStatus) => void>();
 
   const saved = createSavedIndexDriver({
@@ -372,6 +373,10 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     windowDays: crawlerOptions.windowDays,
     options,
     announce,
+    heard: () => {
+      flushNow();
+      return takenIn;
+    },
     log: log.add,
     onFiles: (found) => {
       landed(found);
@@ -534,10 +539,14 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     post({ type: 'waiting', seed, tab, waiting });
   }
 
+  /** Settles once the listeners took in the change delivered last, as each says by what it returns. */
+  let takenIn: Promise<void> = Promise.resolve();
+
   /** Listeners hear the changes at most once per `NOTIFY_MS`, merged. */
   const changeOut = coalesced<StoreChange>(
     (change) => {
-      for (const listener of changeListeners) listener(change);
+      const takes = [...changeListeners].map((listener) => listener(change));
+      takenIn = Promise.allSettled(takes).then(() => undefined);
     },
     { schedule, fold: mergeChanges },
   );
@@ -773,16 +782,21 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   }
 
   /**
-   * Reads the saved index's `hot` beside the crawls, which wait for it until it lands or `loadWaitMs` passes: a healthy
-   * folder answers well within it, so a new device's first page comes from the files without a crawl, and a folder that
-   * hangs or fails holds nothing up past it. A load that lands after a crawl merges with it, as do the deltas and packs
-   * the driver applies after it.
+   * Reads the saved index's `hot` beside the crawls, which wait for it until it is applied, or until `loadWaitMs` passes
+   * with its read unanswered: a healthy folder answers well within it, so a new device's first page comes from the files
+   * without a crawl, and a folder that hangs or fails holds nothing up past it. Once its bytes are here only this
+   * device's own work is left, which a crawl beside it would only slow, and whose commit every crawl's would queue
+   * behind. A load that lands after a crawl merges with it, as do the deltas and packs the driver applies after it.
    */
   async function load(): Promise<void> {
     const mine = {};
     currentLoad = mine;
-    const read = saved.load();
-    const cancelWait = !state.awaitLoad
+    let cancelWait: (() => void) | null = null;
+    const read = saved.load(() => {
+      cancelWait?.();
+      cancelWait = null;
+    });
+    cancelWait = !state.awaitLoad
       ? null
       : schedule(() => {
           if (currentLoad !== mine || !state.awaitLoad) return;

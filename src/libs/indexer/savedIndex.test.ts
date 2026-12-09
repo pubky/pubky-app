@@ -27,6 +27,7 @@ import { HomeserverUnreachableError, IndexFileLockedError, RateLimitedError } fr
 import type { Cursor, Entry, Run } from './indexer.types';
 import { decodeIndexFile, encodeIndexFile, type IndexFileModel, type ReviveData } from './indexFile';
 import { createIndexSealer } from './indexSealer';
+import { isFirstRead } from './indexState';
 import { createMemoryStore } from './memoryStore';
 import { mergeRuns } from './merge';
 import { fakeTime, settle } from './runtime.fixtures';
@@ -2256,6 +2257,7 @@ describe('saved index in the runtime', () => {
       windowDays: 30,
       options: { savedIndex: true, saveMinIntervalMs: 0 },
       announce: () => undefined,
+      heard: () => Promise.resolve(),
       log: () => undefined,
       onFiles: () => undefined,
       onSaved: () => undefined,
@@ -2499,6 +2501,95 @@ describe('saved index in the runtime', () => {
     expect(held.reads).toBe(1);
     await b.time.advance(SYNC_INTERVAL_MS);
     expect(held.reads).toBe(2);
+  });
+
+  it('waits past `loadWaitMs` for a `hot` whose read answered in time, until it is applied', async () => {
+    const w = world();
+    const a = await savedDevice(w);
+    const memory = createMemoryStore<Post>();
+    const applying = { held: 0, release: (): void => undefined };
+    const released = new Promise<void>((resolve) => {
+      applying.release = resolve;
+    });
+    const store: IndexStore<Post> = {
+      ...memory,
+      async commit(batch) {
+        if (applying.held === 0 && (batch.applyRuns?.length ?? 0) > 0) {
+          applying.held += 1;
+          await released;
+        }
+        return memory.commit(batch);
+      },
+    };
+
+    const b = runtimeDevice(w, {}, store);
+    b.runtime.start('alice');
+    await until(() => applying.held === 1, "hot's apply");
+    // Its bytes are here: what is left is this device's own work, which reading the network beside it only slows
+    await b.time.advance(2 * LOAD_WAIT_MS);
+    expect(b.counts.reads).toHaveLength(0);
+
+    applying.release();
+    await b.synced();
+    expect(b.runtime.status().savedIndex?.appliedFiles).toBeGreaterThan(0);
+    expect(await servedAll(b.store, USERS)).toEqual(await servedAll(a.store, USERS));
+  });
+
+  it('says a saved copy loads while `hot` is read and applied, and a first read only once none was found', async () => {
+    const w = world();
+    await savedDevice(w);
+    const { files, release } = heldHot(w);
+    const b = runtimeDevice(w, {}, createMemoryStore<Post>(), files);
+    b.runtime.start('alice');
+    await until(() => b.runtime.status().savedIndex?.loading === true, 'the load');
+    expect(isFirstRead(b.runtime.status())).toBe(false);
+
+    release();
+    await until(() => b.runtime.status().savedIndex?.loading === false, 'the load to end');
+    expect(isFirstRead(b.runtime.status())).toBe(false);
+    expect(b.runtime.status().asOf).not.toBeNull();
+
+    // Without a saved copy, the same device reads its network the first time
+    const c = runtimeDevice(world(), {}, createMemoryStore<Post>());
+    c.runtime.start('alice');
+    await until(() => c.runtime.status().savedIndex?.loading === false, 'the load to find nothing');
+    expect(isFirstRead(c.runtime.status())).toBe(c.runtime.status().firstSyncPending);
+  });
+
+  it('applies the deltas and the packs once the listeners took in what `hot` changed', async () => {
+    const w = world({ alice: 2, bob: 3, carol: 4 }, 8);
+    const a = device(w, 'wa', { limits: PACKED });
+    await a.sync();
+    expect(await a.flush()).toBe('folded');
+    expect(shardsOf(await decoded(w.files, hotPath(FOLDER)))).toBeGreaterThan(0);
+    const packReads: string[] = [];
+    const files: Partial<IndexFiles> = {
+      read: (path) => {
+        if (path.includes('/p/')) packReads.push(path);
+        return w.files.read(path);
+      },
+    };
+
+    const b = runtimeDevice(w, {}, createMemoryStore<Post>(), files);
+    let takeIn!: () => void;
+    const takenIn = new Promise<void>((resolve) => {
+      takeIn = resolve;
+    });
+    const heard: StoreChange[] = [];
+    // A view built from `hot` reads the store: a pack's commit would hold its reads behind it.
+    b.runtime.onChange((change) => {
+      heard.push(change);
+      return takenIn;
+    });
+    b.runtime.start('alice');
+    await until(() => heard.length > 0, "hot's change");
+    await b.time.advance(LOAD_WAIT_MS);
+    expect(packReads).toEqual([]);
+
+    takeIn();
+    await until(() => packReads.length > 0, 'the packs');
+    await b.synced();
+    expect(await servedAll(b.store, USERS)).toEqual(await servedAll(a.store, USERS));
   });
 
   it('drops the load of an account it switched away from: it is aborted, and writes nothing of the next one', async () => {

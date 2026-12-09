@@ -28,6 +28,9 @@ export interface IndexSealer {
 
 export type { Schedule } from './concurrency';
 
+/** Hears a change of the store; may return when it took the change in (`IndexerRuntime.onChange`). */
+export type ChangeListener = (change: StoreChange) => void | PromiseLike<unknown>;
+
 /** Pause between the end of a scope sync and the next one. */
 export const SYNC_INTERVAL_MS = 60 * 1000;
 /** Deadline of one index file call: a file may be as large as the folder's budget, so it gets longer than a read. */
@@ -44,8 +47,9 @@ export interface RuntimeOptions {
   /** Seals the saved index files; a file that does not open is refused, and never overwritten. */
   sealer?: IndexSealer;
   /**
-   * Longest the crawls wait at start for the saved index's first files, `hot` and the deltas: a few times what a
-   * healthy read takes, about a second, so a folder that hangs or fails delays the first sync by no more.
+   * Longest the crawls wait at start for the read of the saved index's `hot` to answer: a few times what a healthy read
+   * takes, about a second, so a folder that hangs or fails delays the first sync by no more. Once it answered, they wait
+   * for its apply, this device's own work.
    */
   loadWaitMs: number;
   /**
@@ -145,6 +149,8 @@ export interface SavedIndexStatus {
   error: Error | null;
   /** What the files of the folder this run read or wrote held when it last read or wrote each: about the folder's size. */
   knownBytes: number;
+  /** `hot` is read or applied: a saved copy may show in a moment. */
+  loading: boolean;
 }
 
 /**
@@ -367,8 +373,12 @@ export interface IndexerRuntime {
    * tab sets its own; the crawling tab's apply.
    */
   setExcluded(users: Iterable<string>): void;
-  /** Called after commits, from this tab or another, merged and at most once per 250 ms. */
-  onChange(listener: (change: StoreChange) => void): () => void;
+  /**
+   * Called after commits, from this tab or another, merged and at most once per 250 ms. A listener may return when it
+   * took the change in, as a view built from it: the saved index applies its deltas and packs once every listener took
+   * in what `hot` changed, so what it builds first reads the store behind none of their commits.
+   */
+  onChange(listener: ChangeListener): () => void;
   status(): RuntimeStatus;
   onStatus(listener: (status: RuntimeStatus) => void): () => void;
   /** What the reading tab knows of each homeserver, as `missing`: this tab's own while it reads. */

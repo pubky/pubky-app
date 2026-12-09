@@ -35,9 +35,11 @@ export interface IndexStateInput {
 
 /**
  * Whether the first sync of a store that knows no earlier one, nor any saved copy, still runs: every list the index
- * answers may still grow downwards, as people are read further back, and nothing it lacks is proven absent.
+ * answers may still grow downwards, as people are read further back, and nothing it lacks is proven absent. A saved
+ * copy being opened is not one yet.
  */
-export const isFirstRead = (status: RuntimeStatus): boolean => status.firstSyncPending && status.asOf === null;
+export const isFirstRead = (status: RuntimeStatus): boolean =>
+  status.firstSyncPending && status.asOf === null && status.savedIndex?.loading !== true;
 
 /**
  * Whether what stored records add, such as the tags on a post, may still grow: a first read runs, or a fill runs or is
