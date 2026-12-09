@@ -803,9 +803,10 @@ describe('local index: the monitor and the Network page', () => {
       openPanel();
       cy.get('[data-testid="network-summary-sentence"]').should('have.text', 'Partial, 1 person missing');
       cy.get('[data-testid="network-summary-reason"]').should('contain.text', 'Some people could not be read');
+      // The sentence names who, then a link to the page of who and why follows it
       cy.get('[data-testid="network-summary-missing"]')
         .invoke('text')
-        .should('match', /^Could not read .+\.$/);
+        .should('match', /^Could not read .+\.\s*See who and why$/);
       cy.get('[data-testid="network-summary-actions"] button').then(($buttons) => {
         const tops = new Set($buttons.toArray().map((button) => Math.round(button.getBoundingClientRect().top)));
         expect(tops.size, 'the actions sit in one row').to.equal(1);
