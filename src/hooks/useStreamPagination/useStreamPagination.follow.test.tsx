@@ -26,7 +26,7 @@ describe('useStreamPagination follow', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(StreamPostsController.prepareStreamForInitialLoad).mockResolvedValue(undefined);
+    vi.mocked(StreamPostsController.prepareStreamForInitialLoad).mockResolvedValue(false);
     vi.mocked(StreamPostsController.getCachedLastPostTimestamp).mockResolvedValue(0);
     vi.mocked(sortPostIdsByTimestamp).mockImplementation(async (ids: string[]) =>
       [...ids].sort((a, b) => NOW_HELD.indexOf(a) - NOW_HELD.indexOf(b)),

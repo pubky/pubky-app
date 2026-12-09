@@ -84,6 +84,8 @@ export function useStreamPagination({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unavailable, setUnavailable] = useState<CapabilityId | null>(null);
+  /** The fetch generation of the last initial load that painted an aged cached row. */
+  const [agedLoad, setAgedLoad] = useState<number | null>(null);
   const [hasMore, setHasMore] = useState(true);
 
   const postIdsRef = useRef<string[]>([]);
@@ -148,6 +150,7 @@ export function useStreamPagination({
         // state writes below only land after this call completes.
         let anchor = lastPostId;
         let cursor = streamTail;
+        let aged = false;
 
         if (isInitialLoad) {
           // Prepare stream for initial load: clear stale cache, merge unread posts, clear unread stream.
@@ -156,7 +159,7 @@ export function useStreamPagination({
           // before the replacement page arrives, so a failed fetch would leave the caller
           // with nothing to render. The load below stays additive either way.
           if (!preserveCachedStream) {
-            await StreamPostsController.prepareStreamForInitialLoad({ streamId });
+            aged = await StreamPostsController.prepareStreamForInitialLoad({ streamId });
           }
 
           const cachedLastPostTimestamp = await StreamPostsController.getCachedLastPostTimestamp({ streamId });
@@ -250,6 +253,7 @@ export function useStreamPagination({
         setStreamTail(cursor);
         if (anchor !== undefined) setLastPostId(anchor);
         setHasMore(!reachedEnd);
+        if (aged) setAgedLoad(generationAtRequest);
       } catch (err) {
         // AppErrors are logged by their factory; anything else is logged here, even when stale.
         if (!isAppError(err)) Logger.error('Failed to fetch stream slice:', err);
@@ -316,6 +320,24 @@ export function useStreamPagination({
     });
     await fetchStreamSlice(true);
   }, [clearState, fetchStreamSlice, streamId]);
+
+  // An aged cached row paints first, whatever the source's speed; once the source answers with another top, the feed
+  // shows that instead.
+  useEffect(() => {
+    if (agedLoad === null || !streamId) return;
+    let current = true;
+    StreamPostsController.revalidateStream({ streamId, limit })
+      .then((replaced) => {
+        if (replaced && current && fetchGenerationRef.current === agedLoad) void refresh();
+      })
+      .catch((err: unknown) => {
+        if (!isAppError(err)) Logger.error('Failed to revalidate the cached stream:', err);
+      });
+    return () => {
+      current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one revalidation per aged load
+  }, [agedLoad]);
 
   /**
    * Load more function - fetches next page

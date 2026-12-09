@@ -2355,7 +2355,7 @@ describe('PostStreamApplication', () => {
       expect(removeSpy).toHaveBeenCalledWith(streamId);
     });
 
-    it('should clear both streams when main stream cache is stale', async () => {
+    it('keeps an aged main row for the first paint, drops its unread row, and says it is aged', async () => {
       const now = BASE_TIMESTAMP + getStreamCacheMaxAgeMs() + 10;
       const staleTimestamp = now - getStreamCacheMaxAgeMs() - 1;
       vi.spyOn(Date, 'now').mockReturnValue(now);
@@ -2367,12 +2367,36 @@ describe('PostStreamApplication', () => {
       const unreadPostId = `${DEFAULT_AUTHOR}:unread-1`;
       await UnreadPostStreamModel.create(streamId, [unreadPostId]);
 
-      await PostStreamApplication.prepareStreamForInitialLoad({ streamId });
+      const aged = await PostStreamApplication.prepareStreamForInitialLoad({ streamId });
 
       const postStream = await PostStreamModel.findById(streamId);
       const unreadStream = await UnreadPostStreamModel.findById(streamId);
-      expect(postStream).toBeNull();
+      expect(aged).toBe(true);
+      expect(postStream?.stream).toEqual([mainPostId]);
       expect(unreadStream).toBeNull();
+    });
+
+    it('serves an aged cached row at once while its source has not answered', async () => {
+      const now = BASE_TIMESTAMP + getStreamCacheMaxAgeMs() + 10;
+      vi.spyOn(Date, 'now').mockReturnValue(now);
+      const postIds = [`${DEFAULT_AUTHOR}:post-1`, `${DEFAULT_AUTHOR}:post-2`];
+      await createStreamWithPosts(postIds);
+      for (const [i, id] of postIds.entries()) await createPostDetailWithTimestamp(id, BASE_TIMESTAMP - i);
+      // A source that is not ready yet, as a local index still opening its store.
+      vi.spyOn(NexusPostStreamService, 'fetch').mockReturnValue(new Promise(() => undefined));
+
+      await PostStreamApplication.prepareStreamForInitialLoad({ streamId });
+      const page = PostStreamApplication.getOrFetchStreamSlice({
+        streamId,
+        limit: 2,
+        streamHead: SKIP_FETCH_NEW_POSTS,
+        streamTail: 0,
+        viewerId: null,
+      });
+      const waited = new Promise<'waited'>((resolve) => setTimeout(() => resolve('waited'), 500));
+
+      const served = await Promise.race([page, waited]);
+      expect(served === 'waited' ? served : served.nextPageIds).toEqual(postIds);
     });
 
     it('never clears the bookmarks stream: it is the only copy of the bookmark order', async () => {
@@ -2720,6 +2744,40 @@ describe('PostStreamApplication', () => {
 
       expect(readUnreadStreamSpy).toHaveBeenCalledWith({ streamId: customStreamId });
       expect(result).toEqual(mockUnreadStream);
+    });
+  });
+
+  describe('revalidateStream', () => {
+    it('leaves the row as it is when the source holds the same top', async () => {
+      const postIds = [`${DEFAULT_AUTHOR}:post-1`, `${DEFAULT_AUTHOR}:post-2`, `${DEFAULT_AUTHOR}:post-3`];
+      await createStreamWithPosts(postIds);
+      vi.spyOn(NexusPostStreamService, 'fetch').mockResolvedValue({
+        post_keys: postIds.slice(0, 2),
+        last_post_score: BASE_TIMESTAMP,
+      });
+
+      const replaced = await PostStreamApplication.revalidateStream({ streamId, limit: 2, viewerId: null });
+
+      expect(replaced).toBe(false);
+      expect((await PostStreamModel.findById(streamId))?.stream).toEqual(postIds);
+    });
+
+    it('makes the source top the row, details in place, when it differs', async () => {
+      await createStreamWithPosts([`${DEFAULT_AUTHOR}:post-old`]);
+      await UnreadPostStreamModel.create(streamId, [`${DEFAULT_AUTHOR}:unread-1`]);
+      vi.spyOn(NexusPostStreamService, 'fetch').mockResolvedValue(createMockNexusPostsKeyStream(2));
+      const hydrate = vi.spyOn(PostStreamApplication, 'fetchMissingPostsFromNexus').mockResolvedValue(true);
+
+      const replaced = await PostStreamApplication.revalidateStream({ streamId, limit: 2, viewerId: null });
+
+      expect(replaced).toBe(true);
+      expect(hydrate).toHaveBeenCalledWith(
+        expect.objectContaining({ cacheMissPostIds: [`${DEFAULT_AUTHOR}:post-1`, `${DEFAULT_AUTHOR}:post-2`] }),
+      );
+      const row = await PostStreamModel.findById(streamId);
+      expect(row?.stream).toEqual([`${DEFAULT_AUTHOR}:post-1`, `${DEFAULT_AUTHOR}:post-2`]);
+      expect(row?.tailCursor).toBe(BASE_TIMESTAMP + 1);
+      expect(await UnreadPostStreamModel.findById(streamId)).toBeNull();
     });
   });
 

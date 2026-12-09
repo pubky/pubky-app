@@ -245,8 +245,9 @@ export class StreamPostsController {
    *
    * This method should be called before fetching the initial stream slice to ensure
    * the stream state is consistent. It performs the following operations:
-   * 1. Clears the cache if the main head is older than the configured max age, or has no
-   *    details: such a head can be neither aged nor polled from (#2608)
+   * 1. Clears the cache if the main head has no details: such a head can be neither aged nor
+   *    polled from (#2608); keeps a main row whose head is older than the configured max age,
+   *    dropping its unread row
    * 2. Merges the unread posts into the main stream in polled order, from the first one whose
    *    details are cached and not a tombstone; the ids above it without details stay unread,
    *    since as the main head one of them would resolve no timestamp
@@ -259,9 +260,16 @@ export class StreamPostsController {
    * that are already in the main stream (due to stale unread stream head).
    *
    * @param params.streamId - The ID of the stream to prepare
+   * @returns Whether the cached row is aged: painted first, it is to be revalidated (`revalidateStream`)
    */
-  static async prepareStreamForInitialLoad(params: TStreamIdParams): Promise<void> {
-    await PostStreamApplication.prepareStreamForInitialLoad(params);
+  static async prepareStreamForInitialLoad(params: TStreamIdParams): Promise<boolean> {
+    return await PostStreamApplication.prepareStreamForInitialLoad(params);
+  }
+
+  /** Makes the source's top `limit` posts the cached row when they differ from it; whether it did. */
+  static async revalidateStream({ streamId, limit }: { streamId: PostStreamId; limit: number }): Promise<boolean> {
+    const viewerId = useAuthStore.getState().currentUserPubky;
+    return await PostStreamApplication.revalidateStream({ streamId, limit, viewerId, isCurrent: captureViewer() });
   }
 
   /**

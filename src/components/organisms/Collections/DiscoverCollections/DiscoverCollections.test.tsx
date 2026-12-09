@@ -97,7 +97,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockAuthState = { hasHydrated: false, currentUserPubky: null };
   mockUseLiveQuery.mockReturnValue(undefined);
-  mockPrepareStreamForInitialLoad.mockResolvedValue(undefined);
+  mockPrepareStreamForInitialLoad.mockResolvedValue(false);
   mockGetOrFetchStreamSlice.mockResolvedValue(makeSlice({ reachedEnd: true }));
 });
 
