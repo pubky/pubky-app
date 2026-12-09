@@ -106,6 +106,9 @@ export const storageKey = (seed: string) => `storage:${seed}`;
 /** The meta key of when the seed's last scope sync ended (ms), which every tab and the next session read. */
 export const syncedKey = (seed: string) => `syncedAt:${seed}`;
 
+/** The meta key of who the seed's last scope sync, and the retries since, could not read, for the next session. */
+export const missedKey = (seed: string) => `missed:${seed}`;
+
 /**
  * The meta key of who the scope syncs since the seed's last one ended brought current, whichever tab ran them: a sync
  * that continues one stopped, in this tab or another, counts them read and reads them no more.

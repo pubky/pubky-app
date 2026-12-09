@@ -189,7 +189,8 @@ the first sync reads the network for the device, saved copy or not.
 Missing: a homeserver the last scope sync could not read (`failedHomeservers`), a user it could not resolve
 (`unresolvedUsers`, with `missing` naming each, why and when they are tried again, and the users whose homeserver
 holds none of what an earlier one served; `retry` reads them again at once; an excluded user is in neither from
-`setExcluded` on, before the next sync drops them from the scope), a homeserver whose files the last fill
+`setExcluded` on, before the next sync drops them from the scope; the store's meta keeps all three for the next
+session, which shows them, and waits out the lookups' pace, until its own first sync ends), a homeserver whose files the last fill
 could not get (`bodiesFailing`), a last scope sync that threw (`syncFailed`) or reached no homeserver and no resolver
 (`networkUnreachable`). `whenSynced` resolves once the first scope sync and its fill were tried, after the change of the view that holds them was
 told. An answer's `complete` is

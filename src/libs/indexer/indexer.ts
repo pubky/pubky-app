@@ -8,7 +8,7 @@ import {
   NO_COUNTS,
 } from './activity';
 import { timerSchedule } from './concurrency';
-import { createCrawler, parseStorageUse, storageKey, syncedKey } from './crawler';
+import { createCrawler, missedKey, parseStorageUse, storageKey, syncedKey } from './crawler';
 import type { MissingUser } from './crawler.facts';
 import {
   type BackfillResult,
@@ -135,6 +135,55 @@ const NOTHING_MISSED: SyncMissed = Object.freeze({
   syncFailed: false,
   networkUnreachable: false,
 });
+
+const MISSING_REASONS: ReadonlySet<string> = new Set([
+  'noPacket',
+  'lookupFailed',
+  'lookupRefused',
+  'homeserverFailing',
+  'notOnHomeserver',
+]);
+
+/** What a session keeps of who its syncs could not read, for the next one. */
+interface StoredMissed {
+  failedHomeservers: string[];
+  unresolvedUsers: string[];
+  missing: MissingUser[];
+}
+
+const isStrings = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+const isTime = (value: unknown): value is number | null => value === null || typeof value === 'number';
+
+function isMissingUser(value: unknown): value is MissingUser {
+  if (typeof value !== 'object' || value === null) return false;
+  const entry = value as Record<string, unknown>;
+  return (
+    typeof entry.user === 'string' &&
+    typeof entry.reason === 'string' &&
+    MISSING_REASONS.has(entry.reason) &&
+    (entry.homeserver === null || typeof entry.homeserver === 'string') &&
+    (entry.error === null || typeof entry.error === 'string') &&
+    typeof entry.triedAt === 'number' &&
+    isTime(entry.retryAt) &&
+    (entry.previous === undefined || typeof entry.previous === 'string')
+  );
+}
+
+/** The stored value, or `null` for one this build cannot read. */
+function parseStoredMissed(value: string | null): StoredMissed | null {
+  if (value === null) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const { failedHomeservers, unresolvedUsers, missing } = parsed as Record<string, unknown>;
+    if (!isStrings(failedHomeservers) || !isStrings(unresolvedUsers)) return null;
+    if (!Array.isArray(missing) || !missing.every(isMissingUser)) return null;
+    return { failedHomeservers, unresolvedUsers, missing };
+  } catch {
+    return null;
+  }
+}
 
 const messageOf = (error: Error | null): string | null => (error === null ? null : error.message);
 
@@ -543,6 +592,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       case 'users': {
         const outcome = await crawler.syncUsers(request.users, signal, request.force === true);
         syncMissed = missedAfterUsers(syncMissed, outcome);
+        keepMissed();
         return;
       }
       case 'leaf':
@@ -647,6 +697,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     lastError = null;
     firstSyncPending = false;
     syncMissed = missed;
+    keepMissed();
     logEnd(true, people);
     noteAsOf(at);
     for (const task of waiters) task.resolve();
@@ -1064,6 +1115,41 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     });
   }
 
+  /** Keeps who the syncs could not read for the next session, which says so until its own first sync ends. */
+  function keepMissed(): void {
+    const { seed } = state;
+    if (seed === null) return;
+    const value: StoredMissed = {
+      failedHomeservers: [...syncMissed.failedHomeservers],
+      unresolvedUsers: [...syncMissed.unresolvedUsers],
+      missing: crawler.missing(),
+    };
+    void store.writeMeta?.(missedKey(seed), JSON.stringify(value)).catch(() => undefined);
+  }
+
+  /**
+   * Who the last session's syncs could not read stands as this one's until its first sync ends, as the time of its
+   * last sync does: a session starts quietly, so what it shows must be what that sync left. Never rejects.
+   */
+  function readStoredMissed(seed: string): void {
+    const run = controller;
+    void store
+      .readMeta?.(missedKey(seed))
+      .then((value) => {
+        const stored = parseStoredMissed(value);
+        // A sync of this session that ended, or the reader before this tab, is the later word.
+        if (controller !== run || stored === null || !firstSyncPending || syncMissed !== NOTHING_MISSED) return;
+        syncMissed = {
+          ...syncMissed,
+          failedHomeservers: stored.failedHomeservers,
+          unresolvedUsers: stored.unresolvedUsers,
+        };
+        crawler.adoptMissing(stored.missing);
+        emitStatus();
+      })
+      .catch(() => undefined);
+  }
+
   /** Never rejects: a store without meta, or a value it cannot read, leaves the time unknown. */
   function readStoredAsOf(seed: string): void {
     const run = controller;
@@ -1179,6 +1265,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       if (shared !== null) unsubscribe = shared.subscribe(onMessage);
       if (seed !== null) {
         readStoredAsOf(seed);
+        readStoredMissed(seed);
         readStoredUse(seed);
       }
       seekLead();
