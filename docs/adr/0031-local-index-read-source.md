@@ -53,7 +53,8 @@ default, today's behavior), `local`, or `local,nexus`. Without `nexus` the Nexus
   `LocalIndexManager`, outside the route guard, whose spinner unmounts `CoordinatorsManager` while the account is
   prepared) starts it when a session enters the auth store, which is after the migration gate and before the profile
   bootstrap, or as soon as a saved session starts restoring, so a reload reads what the account's index stored; it
-  stops it when the session leaves, behind the gate or after a failed restore, and pauses it with the tab. Only the
+  stops it when the session leaves, behind the gate or once a restore needs a new sign-in (a restore that failed for
+  now is retried and keeps it, so a slow one never opens it twice), and pauses it with the tab. Only the
   saved index needs the session: its file calls wait until the auth store holds the account's session, so a restore
   that starts the index first never reads the folder anonymously; a file of its folder that could not be read at start,
   or whose mark could not be checked, is read again after the next sync that ends, not after one a pause stopped. Sign-out deletes its database

@@ -106,7 +106,21 @@ describe('IndexerCoordinator', () => {
     expect(IndexerController.stopLocalIndex).not.toHaveBeenCalled();
   });
 
-  it('runs the account’s index while its saved session restores, none behind the gate, and the visitor’s after a failed restore', () => {
+  it('keeps the account’s index open once through a restore that passes its bound and succeeds when retried', () => {
+    useAuthStore.setState({ sessionReference: mockGrantReference(), currentUserPubky: ALICE, restoreStatus: 'idle' });
+    coordinator.start();
+    useAuthStore.setState({ restoreStatus: 'restoring' });
+
+    // A slow phone: the exchange answers after the restore's bound, and the restore runs again on its late answer
+    useAuthStore.setState({ restoreStatus: 'temporary-error' });
+    useAuthStore.setState({ restoreStatus: 'restoring' });
+    useAuthStore.setState({ session: mockSession(), restoreStatus: 'ready' });
+
+    expect(IndexerController.startLocalIndex).toHaveBeenCalledExactlyOnceWith(ALICE);
+    expect(IndexerController.stopLocalIndex).not.toHaveBeenCalled();
+  });
+
+  it('runs the account’s index while its saved session restores, none behind the gate, and the visitor’s once the session cannot come back', () => {
     // A reload: the saved reference is in the store before the session is restored.
     useAuthStore.setState({ sessionReference: mockGrantReference(), currentUserPubky: ALICE, restoreStatus: 'idle' });
     coordinator.start();
@@ -123,7 +137,11 @@ describe('IndexerCoordinator', () => {
     useAuthStore.setState({ restoreStatus: 'restoring' });
     expect(IndexerController.startLocalIndex).toHaveBeenLastCalledWith(ALICE);
 
+    // Retried on the next focus or once online: still the account's
     useAuthStore.setState({ restoreStatus: 'temporary-error' });
+    expect(IndexerController.startLocalIndex).toHaveBeenCalledTimes(2);
+
+    useAuthStore.setState({ restoreStatus: 'reauth-required' });
     expect(IndexerController.startLocalIndex).toHaveBeenLastCalledWith(null);
     expect(IndexerController.startLocalIndex).toHaveBeenCalledTimes(3);
   });
