@@ -10,6 +10,7 @@ import {
   storeNames,
 } from '@/libs/indexer';
 import { createIdbStore } from '@/libs/indexer/idb';
+import { createWorkerStore } from '@/libs/indexer/worker';
 import { createSocialIndexer, type SocialChange } from '@/libs/indexer/social';
 import { legacySocialTree } from '@/libs/indexer/social/legacy';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
@@ -49,7 +50,15 @@ const fakes = vi.hoisted(() => ({
   }>,
   writeListeners: new Set<(path: string) => void>(),
   stores: [] as Array<{ name: string; close: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn> }>,
+  workers: [] as Array<{ url: string; options: WorkerOptions | undefined }>,
 }));
+
+/** Stands in for the page's `Worker`, which jsdom lacks: records what it was asked to run. */
+class FakeWorker {
+  constructor(url: URL, options?: WorkerOptions) {
+    fakes.workers.push({ url: url.href, options });
+  }
+}
 
 vi.mock('@/libs/indexer', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/indexer')>()),
@@ -58,6 +67,13 @@ vi.mock('@/libs/indexer', async (importOriginal) => ({
 }));
 vi.mock('@/libs/indexer/idb', () => ({
   createIdbStore: vi.fn((name: string) => {
+    const store = { name, close: vi.fn(), destroy: vi.fn().mockResolvedValue(undefined) };
+    fakes.stores.push(store);
+    return store;
+  }),
+}));
+vi.mock('@/libs/indexer/worker', () => ({
+  createWorkerStore: vi.fn((_worker: unknown, name: string) => {
     const store = { name, close: vi.fn(), destroy: vi.fn().mockResolvedValue(undefined) };
     fakes.stores.push(store);
     return store;
@@ -158,11 +174,14 @@ describe('IndexerService', () => {
     vi.clearAllMocks();
     fakes.indexers.length = 0;
     fakes.stores.length = 0;
+    fakes.workers.length = 0;
     fakes.writeListeners.clear();
+    vi.stubGlobal('Worker', FakeWorker);
   });
 
   afterEach(() => {
     IndexerService.stop();
+    vi.unstubAllGlobals();
   });
 
   it('runs one index per tab, in a database named by the store generation and the account, seeded with it', () => {
@@ -172,7 +191,15 @@ describe('IndexerService', () => {
     const name = storeName('pubky-index-', ALICE);
     expect(name).toMatch(/^pubky-index-\d+-alice-pubky$/);
     expect(createSocialIndexer).toHaveBeenCalledOnce();
-    expect(createIdbStore).toHaveBeenCalledWith(name, { needsFile: expect.any(Function), groups: expect.any(Array) });
+    // The store runs in a worker of the tab's own, which makes it from the database's name alone.
+    expect(fakes.workers).toEqual([
+      {
+        url: expect.stringMatching(/\/indexer\.store\.worker\.ts$/),
+        options: expect.objectContaining({ type: 'module' }),
+      },
+    ]);
+    expect(createWorkerStore).toHaveBeenCalledExactlyOnceWith(expect.any(FakeWorker), name);
+    expect(createIdbStore).not.toHaveBeenCalled();
     expect(createSocialIndexer).toHaveBeenCalledWith(
       expect.objectContaining({ options: { savedIndex: true, crawler: crawler() } }),
     );
@@ -198,7 +225,8 @@ describe('IndexerService', () => {
     IndexerService.start(null);
 
     expect(createSocialIndexer).toHaveBeenCalledOnce();
-    expect(createIdbStore).not.toHaveBeenCalled();
+    expect(createWorkerStore).not.toHaveBeenCalled();
+    expect(fakes.workers).toEqual([]);
     expect(createSocialIndexer).toHaveBeenCalledWith(
       expect.objectContaining({ options: { savedIndex: false, crawler: crawler() } }),
     );
