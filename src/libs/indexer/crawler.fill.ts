@@ -350,6 +350,14 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       return reading;
     };
 
+    /** Until no read runs and no drain fetches. */
+    const quiet = async () => {
+      while (reading !== null || drains.size > 0) {
+        await reading?.catch(() => false);
+        await Promise.all([...drains.values()]);
+      }
+    };
+
     /** Drains the homeserver's queue unless a drain runs, and again for what was queued as it ended. */
     function startDrain(homeserver: string) {
       if (drains.has(homeserver)) return;
@@ -540,10 +548,7 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
     } finally {
       fills.delete(wake);
       // A read a commit woke may have queued files after the loop last looked: they are this call's to fetch and count.
-      while (reading !== null || drains.size > 0) {
-        await reading?.catch(() => false);
-        await Promise.all([...drains.values()]);
-      }
+      await quiet();
       untried.delete(mine);
       await commitDue();
     }
