@@ -62,8 +62,8 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - **Record files**: the domain says when a record's file is fetched (`needsBody`): a `render` record before its run
   commits, a `later` one by a fill (`hydrate`) afterwards. The store lists every record stored without the file it needs
   (`readUnfilled`) until the file lands, a later event replaces the record, it is evicted or dropped, or the file proves
-  it can never be the record's. The fill fetches what it lists, history aside, of scopes where their author's records
-  are served from.
+  it can never be the record's: a `render` file fetched before its run commits proves that in the run's own commit.
+  The fill fetches what it lists, history aside, of scopes where their author's records are served from.
 - **Held**: the homeserver a user's records are served from (`heldOnOf`): their newest packet's once a scope of theirs
   is stored there, else the one a scope of theirs was last written on. Only the scopes there are served.
 - **Served**: what the store holds (`visits.ts`): the scopes of the seed and its members, and the **visits**, users or
@@ -378,7 +378,6 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
   left, and a first lookup that gets a stale packet takes it. While a relay refuses, the others' newest packet wins.
 - A pack's or `hot`'s runs under a mark no check proves stay out, and a fold writes the folder without them. A delta a
   fold left a run of out stays unfolded: its writer sends it again, a gone writer's for good.
-- A `render` file that can never be its record is fetched once more by the fill before it leaves the list.
 - A store that first reads a user after they moved to a homeserver that holds none of their records knows nothing of
   the one before: it serves them as an account with no records, a new device of the account's own included, and names
   nobody missing. Only a newer packet or a write there tells it otherwise.

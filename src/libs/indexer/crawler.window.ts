@@ -10,7 +10,7 @@ import {
   readStateOf,
   topTailOf,
 } from './crawler.context';
-import type { Requests } from './crawler.request';
+import { type Requests, type Unfillable, unfillableOf } from './crawler.request';
 import type { CrawlerOptions, StoreChange } from './crawler.types';
 import { CURSOR_ZERO } from './cursor';
 import type { Domain, PathGroup } from './domain.types';
@@ -694,6 +694,8 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads<D> {
     const reads = new Map(authors.map((author, i) => [author, made[i]]));
     const records: Array<{ index: number; run: Run<D>; record: RecordEntry<D> }> = [];
     const pending = slices.map(() => 0);
+    /** Per slice, its records whose file can never be theirs, which its commit takes off the list. */
+    const unfillable = slices.map((): Unfillable[] => []);
     for (const [index, { runs }] of slices.entries()) {
       for (const run of runs) {
         const readsFile = reads.get(run.author);
@@ -729,7 +731,8 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads<D> {
         .then(() => {
           queued = false;
           // Every slice ready once the commit before ends goes in one commit: each commit queues the view's reads.
-          const taken = slices.slice(next, ready);
+          const from = next;
+          const taken = slices.slice(from, ready);
           next = ready;
           // A slice whose newer one failed is not committed: it would sit below a gap.
           if (errors.length > 0) return undefined;
@@ -737,7 +740,12 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads<D> {
           return commitRuns(
             ctx,
             homeserver,
-            { applyRuns: runs, continues, ...readStateOf(ctx, homeserver) },
+            {
+              applyRuns: runs,
+              continues,
+              unfillable: unfillable.slice(from, next).flat(),
+              ...readStateOf(ctx, homeserver),
+            },
             { scopes: runs.map(scopeOf), seeds: [] },
           );
         })
@@ -750,6 +758,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads<D> {
       await mapLimit(records, options.homeserverConcurrency, async ({ index, run, record }) => {
         const body = await bodyOf(ctx, homeserver, run.author, record);
         if (body.kind === 'data') record.data = body.data;
+        else if (body.kind === 'unusable') unfillable[index].push(unfillableOf(run, record));
         pending[index] -= 1;
         onFiles?.(users, 0, 1);
         flush();
@@ -791,11 +800,11 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads<D> {
     if (page.length >= limit) return false;
     if (page.length === 0) return true;
     const run = foldEvents<D>(scope, head, highestOf(page), page);
-    await attachBodies(ctx, [run]);
+    const unfillable = await attachBodies(ctx, [run]);
     await commitRuns(
       ctx,
       scope.homeserver,
-      { applyRuns: [run], continues: [{ scope, at: head }], ...readStateOf(ctx, scope.homeserver) },
+      { applyRuns: [run], continues: [{ scope, at: head }], unfillable, ...readStateOf(ctx, scope.homeserver) },
       { scopes: [scopeOf(run)], seeds: [] },
     );
     return true;

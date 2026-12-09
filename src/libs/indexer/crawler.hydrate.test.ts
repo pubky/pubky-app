@@ -167,6 +167,38 @@ describe('createCrawler hydrate', () => {
     expect((await store.readHomeserverState('hs1')).failure).toBeNull();
   });
 
+  it('takes a file a sync found unusable off the list in its own commit, so no fill asks for it again', async () => {
+    const network = new FakeNetwork().addHomeserver('hs1').addUser('alice', 'hs1');
+    const read = postPath(2 * HOUR_MS);
+    const caughtUp = postPath(HOUR_MS);
+    network.putJson('alice', read, { broken: true });
+    const fetched: string[] = [];
+    const store = createMemoryStore<Post>();
+    const crawler = createCrawler({
+      transport: {
+        resolveHomeserver: (user) => network.resolveHomeserver(user),
+        readEvents: (request) => network.readEvents(request),
+        getPublic: (request) => {
+          fetched.push(request.path);
+          return network.getPublic(request);
+        },
+        indexFiles: network.indexFiles,
+      },
+      store,
+      domain: testDomain,
+      now: () => NOW,
+    });
+
+    // Read newest first, then caught up from the head.
+    await crawler.syncScope('alice');
+    network.putJson('alice', caughtUp, { broken: true });
+    await crawler.syncScope('alice');
+
+    expect((await store.readUnfilled()).items).toEqual([]);
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 0, remaining: 0 });
+    expect(fetched).toEqual([read, caughtUp]);
+  });
+
   it('takes a file over the size cap off the list for good, failing nothing', async () => {
     const { network, paths, store, crawler, clock } = await setup();
     network.overrideFile('alice', paths[0], 'too-large');

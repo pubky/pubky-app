@@ -16,7 +16,7 @@ import type { Entry, MergedRuns, RecordEntry, Run } from './indexer.types';
 import type { ReadPage } from './paging';
 import { readScopesOf } from './readScopes';
 import { markOf } from './store.helpers';
-import type { IndexStore, ScopeKey } from './store.types';
+import type { IndexStore, ScopeKey, StoreBatch } from './store.types';
 import { isOnTime, type TimeSample } from './timeTable';
 import type { AuthoredStreamEvent, IndexerTransport } from './transport.types';
 
@@ -74,6 +74,15 @@ const MISSING = Object.freeze({ kind: 'absent' as const, mismatch: false });
 const MISMATCH = Object.freeze({ kind: 'absent' as const, mismatch: true });
 const UNUSABLE = Object.freeze({ kind: 'unusable' as const });
 
+/** A record whose file can never be its data, which a commit takes off the list of files to fetch. */
+export type Unfillable = NonNullable<StoreBatch<unknown>['unfillable']>[number];
+
+export const unfillableOf = <D>(run: Run<D>, record: RecordEntry<D>): Unfillable => ({
+  scope: { author: run.author, homeserver: run.homeserver, group: run.group },
+  path: record.path,
+  cursor: record.cursor,
+});
+
 /** What a failed request says: the transport's own error under the crawler's, which names only the homeserver. */
 const messageOf = (error: unknown): string => {
   const cause = error instanceof Error ? error.cause : undefined;
@@ -86,8 +95,11 @@ export interface Requests<D> {
   reader(ctx: OperationContext, homeserver: string, paths: string[], limit: number): ReadPage;
   tryHomeserver(ctx: OperationContext, homeserver: string, work: () => Promise<void>): Promise<boolean>;
   bodyOf(ctx: OperationContext, homeserver: string, author: string, record: RecordEntry<D>): Promise<Body<D>>;
-  /** `read` are runs of the same authors read beside these, not committed yet, which say which files are read too. */
-  attachBodies(ctx: OperationContext, runs: readonly Run<D>[], read?: readonly Run<D>[]): Promise<void>;
+  /**
+   * `read` are runs of the same authors read beside these, not committed yet, which say which files are read too.
+   * The records whose file can never be theirs, for the commit of the runs to take off the list.
+   */
+  attachBodies(ctx: OperationContext, runs: readonly Run<D>[], read?: readonly Run<D>[]): Promise<Unfillable[]>;
   /**
    * Which of each author's files on the homeserver the domain reads (`filesRead`), in the order asked: from `runs` of
    * theirs in hand and their stored scopes of the domain's groups, the scope group's first, each read only once the
@@ -350,7 +362,7 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     ctx: OperationContext,
     runs: readonly Run<D>[],
     read: readonly Run<D>[] = [],
-  ): Promise<void> {
+  ): Promise<Unfillable[]> {
     const startMs = windowStart();
     const keys = [
       ...new Map(runs.map(({ author, homeserver }) => [JSON.stringify([author, homeserver]), { author, homeserver }])),
@@ -366,15 +378,18 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
         domain.needsBody(entry.path) === 'render' &&
         !isHistory(domain, run.group, entry.path, startMs) &&
         (reads.get(JSON.stringify([run.author, run.homeserver]))?.(entry.path) ?? true)
-          ? [{ homeserver: run.homeserver, author: run.author, record: entry }]
+          ? [{ run, record: entry }]
           : [],
       ),
     );
-    await mapLimit(records, options.homeserverConcurrency, async ({ homeserver, author, record }) => {
-      const body = await bodyOf(ctx, homeserver, author, record);
-      // Without its data the record goes to the fill, which tells the cases apart.
+    const unfillable: Unfillable[] = [];
+    await mapLimit(records, options.homeserverConcurrency, async ({ run, record }) => {
+      const body = await bodyOf(ctx, run.homeserver, run.author, record);
       if (body.kind === 'data') record.data = body.data;
+      // An absent file goes to the fill, which asks again later; an unusable one would only be fetched once more there.
+      else if (body.kind === 'unusable') unfillable.push(unfillableOf(run, record));
     });
+    return unfillable;
   }
 
   async function send<T>(

@@ -497,12 +497,12 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       if (tail > CURSOR_ZERO) continues.push({ scope, at: tail });
     }
     onFolded?.(runs);
-    await attachBodies(ctx, runs, (await filesAfter) ?? []);
+    const unfillable = await attachBodies(ctx, runs, (await filesAfter) ?? []);
     const scopes = runs.filter((run) => changesServed(run, stored.get(run.author) ?? null)).map(scopeOf);
     await commitRuns(
       ctx,
       homeserver,
-      { applyRuns: runs, continues, ...readStateOf(ctx, homeserver) },
+      { applyRuns: runs, continues, unfillable, ...readStateOf(ctx, homeserver) },
       { scopes, seeds: [] },
     );
   }
