@@ -44,12 +44,16 @@ export class BootstrapApplication {
   /**
    * Reads what the homeserver holds for the account (last read, mutes, feeds, bookmarks) and asks the index for its
    * bootstrap answer beside it. Only the homeserver reads are waited for: the index may take long on a new device, and
-   * its answer is persisted whenever it lands, then handed to `onIndexAnswer`.
+   * its answer is persisted whenever it lands, then handed to `onIndexAnswer`. The notification types counted may still
+   * be on their way (the settings sync): the reads do not wait for them.
    *
    * @returns The notification state the homeserver reads and the stored notifications give
    */
   static async initialize(
-    params: TBootstrapParams & { allowedTypes: NotificationType[]; onIndexAnswer?: BootstrapIndexAnswerCallback },
+    params: TBootstrapParams & {
+      allowedTypes: Promise<NotificationType[]>;
+      onIndexAnswer?: BootstrapIndexAnswerCallback;
+    },
     onProgress?: BootstrapProgressCallback,
   ): Promise<NotificationState> {
     const pubky = params.pubky;
@@ -60,8 +64,9 @@ export class BootstrapApplication {
       },
       (error: unknown) => Logger.warn('The bootstrap answer of the index could not be persisted', { pubky, error }),
     );
-    const [userLastRead] = await Promise.all([
+    const [userLastRead, allowedTypes] = await Promise.all([
       lastRead,
+      params.allowedTypes,
       // The three private trees, which no index sees; each fetch persists its own rows and skips the
       // write once the account it started for is gone.
       MuteApplication.fetchMutedUsers(pubky, { isCurrent: params.isCurrent }),
@@ -71,7 +76,7 @@ export class BootstrapApplication {
     if (params.isCurrent && !params.isCurrent())
       return { unread: 0, lastRead: userLastRead, lastPolledTimestamp: undefined };
     onProgress?.('bootstrapFetched');
-    const unread = await NotificationApplication.countFilteredUnreadSince(userLastRead, params.allowedTypes);
+    const unread = await NotificationApplication.countFilteredUnreadSince(userLastRead, allowedTypes);
     return { unread, lastRead: userLastRead, lastPolledTimestamp: undefined };
   }
 
@@ -81,10 +86,14 @@ export class BootstrapApplication {
    * sees it there. Null once the account it started for is gone.
    */
   static async persistIndexAnswer(
-    params: TBootstrapParams & { allowedTypes: NotificationType[]; lastRead: Promise<number> },
+    params: TBootstrapParams & { allowedTypes: Promise<NotificationType[]>; lastRead: Promise<number> },
   ): Promise<BootstrapIndexAnswer | null> {
     const pubky = params.pubky;
-    const [bootstrapData, lastRead] = await Promise.all([NexusBootstrapService.fetch(pubky), params.lastRead]);
+    const [bootstrapData, lastRead, allowedTypes] = await Promise.all([
+      NexusBootstrapService.fetch(pubky),
+      params.lastRead,
+      params.allowedTypes,
+    ]);
     if (params.isCurrent && !params.isCurrent()) return null;
 
     // With the local source the local index answers the bootstrap, and `indexed: false` means it is not complete,
@@ -117,7 +126,7 @@ export class BootstrapApplication {
         notifications: bootstrapData.notifications,
         isCurrent: params.isCurrent,
         lastRead,
-        allowedTypes: params.allowedTypes,
+        allowedTypes,
       }),
       LocalStreamUsersService.persistUsers(bootstrapData.users, {
         revisions: new Map(),

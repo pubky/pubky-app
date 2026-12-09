@@ -629,24 +629,28 @@ export class AuthController {
 
     const localSettings = SettingsNormalizer.extractState(useSettingsStore.getState());
 
-    // Sync settings before bootstrap; failures fall back locally and suppress default-follow work for this session.
-    const { remoteSettings, succeeded: settingsSyncSucceeded } = await this.syncSettings(pubky, localSettings);
-    if (isCurrent()) signInStore.setHomeserverSynced(true);
+    // Settings sync beside the bootstrap reads, which only need them to count notifications; a failure falls back
+    // locally and suppresses default-follow work for this session.
+    const settingsSync = this.syncSettings(pubky, localSettings).then((sync) => {
+      if (isCurrent()) signInStore.setHomeserverSynced(true);
+      return sync;
+    });
+    // Remote settings win if available, otherwise local
+    const enabledTypes = settingsSync.then(({ remoteSettings }) =>
+      NotificationNormalizer.toEnabledTypes((remoteSettings ?? localSettings).notifications),
+    );
 
-    // Resolve final preferences: remote settings win if available, otherwise use local
-    const preferences = (remoteSettings ?? localSettings).notifications;
-    const allowedTypes = NotificationNormalizer.toEnabledTypes(preferences);
-
-    if (!isCurrent()) return;
     // The index's answer may land long after sign-in on a new device; it is taken in only once the state below is set.
     let answered!: BootstrapIndexAnswerCallback;
     const indexAnswer = new Promise<BootstrapIndexAnswer>((resolve) => {
       answered = resolve;
     });
     const notification = await BootstrapApplication.initialize(
-      { pubky, lastReadUrl: url, allowedTypes, isCurrent, onIndexAnswer: answered },
+      { pubky, lastReadUrl: url, allowedTypes: enabledTypes, isCurrent, onIndexAnswer: answered },
       onProgress,
     );
+    const { remoteSettings, succeeded: settingsSyncSucceeded } = await settingsSync;
+    const allowedTypes = await enabledTypes;
     if (!isCurrent()) return;
     // The last_read sync or a mark may have set a newer boundary for this session while bootstrap ran: never move it
     // back, recount instead. Only a value written after bootstrap started counts; the earlier one is dropped.
