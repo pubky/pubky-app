@@ -66,9 +66,7 @@ describe('local index: warm starts without Nexus', () => {
   it('saves a copy of the index once the first read is done', () => {
     signInToLocalIndex(network.viewer);
     openLocalIndexStatus();
-    cy.contains('[data-testid="network-log-entry"]', /Saved copy (updated|folded)/, SAVED_COPY_TIMEOUT).should(
-      'exist',
-    );
+    cy.contains('[data-testid="network-log-entry"]', /Saved copy (updated|folded)/, SAVED_COPY_TIMEOUT).should('exist');
     readDiagnostics().then((diagnostics) => {
       expect(diagnostics.status.savedIndex?.lastSavedAt, 'saved copy time').to.be.a('number');
     });
