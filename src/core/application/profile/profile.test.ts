@@ -443,7 +443,7 @@ describe('ProfileApplication', () => {
 
         const deletion = ProfileApplication.commitDelete({ pubky: owner });
         await vi.waitFor(() =>
-          expect(homeserver.spies.delete).toHaveBeenCalledWith(otherFile, { singleAttempt: true }),
+          expect(homeserver.spies.delete).toHaveBeenCalledWith(otherFile, { singleAttempt: true, notFoundOk: true }),
         );
         const write = ProfileApplication.commitUpdateStatus({ pubky: owner, status: 'back' });
         await settle();

@@ -89,6 +89,12 @@ export type THomeserverRequestParams = {
    */
   notFoundAsNull?: boolean;
   /**
+   * DELETE only: a 404 resolves instead of creating an error. For a delete whose target may
+   * already be gone ("file gone" is the end state the caller wants), so the absence never reaches
+   * Sentry. Every other failure still rejects.
+   */
+  notFoundOk?: boolean;
+  /**
    * The fence of the read-check-write this write belongs to (`HomeserverService.createWriteFence`).
    * A fenced write makes one attempt: its body was built from a read, so
    * `retryHomeserverWriteAfterReread` retries it from that read instead of replaying it.

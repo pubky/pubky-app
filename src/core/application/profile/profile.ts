@@ -233,7 +233,7 @@ export class ProfileApplication {
   private static async deleteFile(url: string) {
     for (let attempt = 1; ; attempt++) {
       try {
-        await HomeserverService.delete(url, { singleAttempt: true });
+        await HomeserverService.delete(url, { singleAttempt: true, notFoundOk: true });
         return;
       } catch (error) {
         if (hasHttpStatus(error, HttpStatusCode.NOT_FOUND)) {

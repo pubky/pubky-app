@@ -215,6 +215,12 @@ async function withStagingHomeserverEnv(
 // TEST SUITE
 // =============================================================================
 
+/**
+ * Spies on the `captureAppError` the service under test calls. The suite resets modules before
+ * each test, so the spy must come from the fresh module instance, after `beforeEach` re-imports.
+ */
+const spyOnCaptureAppError = async () => vi.spyOn(await import('@/libs/observability/sentry'), 'captureAppError');
+
 describe('HomeserverService', () => {
   let HomeserverService: typeof import('@/services/homeserver/homeserver').HomeserverService;
 
@@ -1698,6 +1704,17 @@ describe('HomeserverService', () => {
 
           expect(mockState.sessionStorageDelete).toHaveBeenCalledWith('/pub/data.json');
         });
+
+        it('should resolve a 404 response on a public DELETE with notFoundOk, without an AppError', async () => {
+          const captureAppError = await spyOnCaptureAppError();
+          mockState.clientFetch.mockResolvedValue(new Response('', { status: 404 }));
+
+          await expect(
+            HomeserverService.request({ method: HttpMethod.DELETE, url: 'https://example.com/file', notFoundOk: true }),
+          ).resolves.toBeUndefined();
+
+          expect(captureAppError).not.toHaveBeenCalled();
+        });
       });
 
       describe('GET with notFoundAsNull', () => {
@@ -2079,6 +2096,51 @@ describe('HomeserverService', () => {
           code: AuthErrorCode.FORBIDDEN,
         });
       });
+
+      describe('notFoundOk', () => {
+        const notFound = { name: 'RequestError', message: 'Not Found', data: { statusCode: 404 } };
+        let captureAppError: Awaited<ReturnType<typeof spyOnCaptureAppError>>;
+
+        beforeEach(async () => {
+          mockState.currentSession = createMockSession();
+          captureAppError = await spyOnCaptureAppError();
+        });
+
+        it('should resolve on a 404 without creating an AppError (nothing reaches Sentry)', async () => {
+          mockState.sessionStorageDelete.mockRejectedValue(notFound);
+
+          await expect(
+            HomeserverService.delete('pubky://user/pub/gone.json', { notFoundOk: true }),
+          ).resolves.toBeUndefined();
+
+          expect(captureAppError).not.toHaveBeenCalled();
+        });
+
+        it('should still throw and report NOT_FOUND on a 404 without the option', async () => {
+          mockState.sessionStorageDelete.mockRejectedValue(notFound);
+
+          await expect(HomeserverService.delete('pubky://user/pub/gone.json')).rejects.toMatchObject({
+            category: ErrorCategory.Client,
+            code: ClientErrorCode.NOT_FOUND,
+          });
+
+          expect(captureAppError).toHaveBeenCalledTimes(1);
+        });
+
+        it('should still throw and report every other status with the option', async () => {
+          mockState.sessionStorageDelete.mockRejectedValue({
+            name: 'RequestError',
+            message: 'Forbidden',
+            data: { statusCode: 403 },
+          });
+
+          await expect(
+            HomeserverService.delete('pubky://user/pub/protected.json', { notFoundOk: true }),
+          ).rejects.toMatchObject({ category: ErrorCategory.Auth, code: AuthErrorCode.FORBIDDEN });
+
+          expect(captureAppError).toHaveBeenCalledTimes(1);
+        });
+      });
     });
 
     describe('deleteIdempotent', () => {
@@ -2104,6 +2166,20 @@ describe('HomeserverService', () => {
         await expect(HomeserverService.deleteIdempotent(testUrl)).resolves.toBeUndefined();
 
         expect(mockState.sessionStorageDelete).toHaveBeenCalledTimes(1);
+      });
+
+      it('should not report the absorbed 404 to Sentry (PUBKY-APP-N3)', async () => {
+        const captureAppError = await spyOnCaptureAppError();
+        mockState.currentSession = createMockSession();
+        mockState.sessionStorageDelete.mockRejectedValue({
+          name: 'RequestError',
+          message: 'Not Found',
+          data: { statusCode: 404 },
+        });
+
+        await HomeserverService.deleteIdempotent(testUrl);
+
+        expect(captureAppError).not.toHaveBeenCalled();
       });
 
       it('should retry a transient failure and resolve once a later attempt succeeds', async () => {

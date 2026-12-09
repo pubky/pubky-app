@@ -537,6 +537,19 @@ describe('pinned SDK 0.18.0 rejected bearer contract', () => {
     expect(sessionFailures).not.toHaveBeenCalled();
   });
 
+  // The SDK rejects a DELETE answered 404 with an error that carries the status; `notFoundOk` reads it there.
+  it('resolves a DELETE answered 404 only with notFoundOk', async () => {
+    answer = () => refused(404);
+
+    await expect(HomeserverService.delete(profile, { singleAttempt: true, notFoundOk: true })).resolves.toBeUndefined();
+    await expect(HomeserverService.delete(profile, { singleAttempt: true })).rejects.toSatisfy((error) =>
+      hasHttpStatus(error, 404),
+    );
+
+    expect(sent('DELETE')).toHaveLength(2);
+    expect(sessionFailures).not.toHaveBeenCalled();
+  });
+
   // A known limit, pinned so a change to it is deliberate: the homeserver rejects the bearer, then answers the
   // refresh with 404 (the grant is gone). The SDK's `CredentialRefreshError` carries that 404, and the app reads
   // a 404 as "nothing there", so the session is not ended.

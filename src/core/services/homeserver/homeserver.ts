@@ -590,8 +590,10 @@ export class HomeserverService {
     singleAttempt,
     fence,
     notFoundAsNull,
+    notFoundOk,
   }: THomeserverRequestParams): Promise<T> {
     const owned = this.resolveOwnedSessionPath(url);
+    const notFoundIsDeleted = notFoundOk && method === HttpMethod.DELETE;
     // A fenced write belongs to a read-check-write, whose loop retries it from the read.
     const retryOptions = singleAttempt || fence ? { maxRetries: 0 } : {};
 
@@ -632,7 +634,11 @@ export class HomeserverService {
               () => this.withActiveSession(session, () => session.storage.delete(path)),
               { beforeAttempt, ...retryOptions },
             ),
-          ).catch((error) => handleError({ error, additionalContext: { url, method } }));
+          ).catch((error) => {
+            // Checked before `handleError`: an `Err.*` is captured when it is created.
+            if (notFoundIsDeleted && extractStatusCode(error) === HttpStatusCode.NOT_FOUND) return;
+            return handleError({ error, additionalContext: { url, method } });
+          });
           return undefined as T;
         }
       }
@@ -672,6 +678,7 @@ export class HomeserverService {
       return handleError({ error, additionalContext: { url, method } });
     });
     if (response === null || (notFoundAsNull && response.status === HttpStatusCode.NOT_FOUND)) return null as T;
+    if (notFoundIsDeleted && response.status === HttpStatusCode.NOT_FOUND) return undefined as T;
 
     await assertOk({ response, url, operation: 'request' });
 
@@ -927,9 +934,14 @@ export class HomeserverService {
    *
    * @param {string} url - Pubky URL of the file to delete.
    * @param {boolean} [singleAttempt] - One attempt, for a caller that runs its own retry loop.
+   * @param {boolean} [notFoundOk] - A 404 resolves without an error, for a caller that wants the
+   * file gone either way.
    */
-  static async delete(url: string, { singleAttempt }: { singleAttempt?: boolean } = {}) {
-    await this.request({ method: HttpMethod.DELETE, url, singleAttempt });
+  static async delete(
+    url: string,
+    { singleAttempt, notFoundOk }: { singleAttempt?: boolean; notFoundOk?: boolean } = {},
+  ) {
+    await this.request({ method: HttpMethod.DELETE, url, singleAttempt, notFoundOk });
     Logger.debug('Delete successful', { url });
   }
 
@@ -944,7 +956,8 @@ export class HomeserverService {
   static async deleteIdempotent(url: string) {
     for (let attempt = 1; ; attempt++) {
       try {
-        await this.delete(url, { singleAttempt: true });
+        // `notFoundOk` resolves the 404 before an `AppError` exists, so it never reaches Sentry.
+        await this.delete(url, { singleAttempt: true, notFoundOk: true });
         return;
       } catch (error) {
         if (hasHttpStatus(error, HttpStatusCode.NOT_FOUND)) {

@@ -81,7 +81,10 @@ describe('ProfileApplication.commitDelete', () => {
         V1_PROFILE,
       ].map(url),
     );
-    expect(homeserver.spies.delete).toHaveBeenLastCalledWith(url(V1_PROFILE), { singleAttempt: true });
+    expect(homeserver.spies.delete).toHaveBeenLastCalledWith(url(V1_PROFILE), {
+      singleAttempt: true,
+      notFoundOk: true,
+    });
     expect(await remaining()).toEqual([]);
   });
 
@@ -151,7 +154,10 @@ describe('ProfileApplication.commitDelete', () => {
 
     // All attempts spent on the first file, then the flow aborts
     expect(homeserver.spies.delete).toHaveBeenCalledTimes(3);
-    expect(homeserver.spies.delete).toHaveBeenCalledWith(url('/pub/social/v1/file1'), { singleAttempt: true });
+    expect(homeserver.spies.delete).toHaveBeenCalledWith(url('/pub/social/v1/file1'), {
+      singleAttempt: true,
+      notFoundOk: true,
+    });
   });
 
   it('retries a transient delete failure and completes the deletion', async () => {
@@ -165,7 +171,10 @@ describe('ProfileApplication.commitDelete', () => {
 
     // 2 files + 2 profiles + 1 retry for the transient failure
     expect(homeserver.spies.delete).toHaveBeenCalledTimes(5);
-    expect(homeserver.spies.delete).toHaveBeenLastCalledWith(url(V1_PROFILE), { singleAttempt: true });
+    expect(homeserver.spies.delete).toHaveBeenLastCalledWith(url(V1_PROFILE), {
+      singleAttempt: true,
+      notFoundOk: true,
+    });
     expect(await remaining()).toEqual([]);
   });
 
@@ -184,7 +193,10 @@ describe('ProfileApplication.commitDelete', () => {
 
     // No retry for the missing file; remaining files still deleted
     expect(homeserver.spies.delete).toHaveBeenCalledTimes(4);
-    expect(homeserver.spies.delete).toHaveBeenLastCalledWith(url(V1_PROFILE), { singleAttempt: true });
+    expect(homeserver.spies.delete).toHaveBeenLastCalledWith(url(V1_PROFILE), {
+      singleAttempt: true,
+      notFoundOk: true,
+    });
   });
 
   it('sorts files in reverse order before deletion, so a directory empties deepest first', async () => {
@@ -204,7 +216,10 @@ describe('ProfileApplication.commitDelete', () => {
     await ProfileApplication.commitDelete({ pubky });
 
     expect(homeserver.spies.delete).toHaveBeenCalledTimes(602);
-    expect(homeserver.spies.delete).toHaveBeenLastCalledWith(url(V1_PROFILE), { singleAttempt: true });
+    expect(homeserver.spies.delete).toHaveBeenLastCalledWith(url(V1_PROFILE), {
+      singleAttempt: true,
+      notFoundOk: true,
+    });
     expect(await remaining()).toEqual([]);
   });
 });
