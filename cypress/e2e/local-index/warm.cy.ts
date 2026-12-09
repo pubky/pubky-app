@@ -1,5 +1,7 @@
+import type { CyHttpMessages } from 'cypress/types/net-stubbing';
 import { slowCypressDown } from 'cypress-slow-down';
 import { waitForServiceWorker } from '../../support/common';
+import { recordRoutes } from '../../support/routes';
 import {
   expectAppWithoutNexus,
   FIRST_SYNC_TIMEOUT,
@@ -50,23 +52,30 @@ const SAVED_COPY_FILES = /\/priv\/app\.pubky\/v1\/index\//;
 /** Every read of a homeserver's event stream fails, so only a store or a saved copy can tell who posted what. */
 const failEventStreams = () => cy.intercept({ url: EVENT_STREAMS }, { statusCode: 503 });
 
-/** Everything the index reads from arrives `SLOW_INDEX_MS` late; returns when each saved copy answer reached the page. */
-const slowIndexSources = (): number[] => {
-  const copyAnsweredAt: number[] = [];
-  cy.intercept({ url: EVENT_STREAMS }, (req) => {
+/**
+ * What the index reads from, asked before the app lands on Home, arrives `SLOW_INDEX_MS` late; the routes the app had
+ * visited are recorded as each saved copy answer reaches the page. Those asked later go at once, so the answers held
+ * back are a few and end well before the test does.
+ */
+const slowIndexSources = (visited: string[]) => {
+  const slow = { routesAtCopyAnswer: [] as string[][] };
+  const onHome = () => visited.some((url) => new URL(url).pathname === '/home');
+  const hold = (req: CyHttpMessages.IncomingHttpRequest) => {
+    if (onHome()) return;
     req.on('response', (res) => {
       res.setDelay(SLOW_INDEX_MS);
     });
+  };
+  cy.intercept({ url: EVENT_STREAMS }, (req) => {
+    hold(req);
   });
   cy.intercept({ method: 'GET', url: SAVED_COPY_FILES }, (req) => {
-    req.on('response', (res) => {
-      res.setDelay(SLOW_INDEX_MS);
-    });
+    hold(req);
     req.on('after:response', () => {
-      copyAnsweredAt.push(Date.now());
+      slow.routesAtCopyAnswer.push([...visited]);
     });
   });
-  return copyAnsweredAt;
+  return slow;
 };
 
 /** Event stream reads of `users` from their stream's start, and those that go on from a cursor; one-event checks aside. */
@@ -153,19 +162,16 @@ describe('local index: warm starts without Nexus', () => {
     cy.signOut(HasBackedUp.Yes);
     logPhase('signed out');
 
-    const copyAnsweredAt = slowIndexSources();
-    let landedAt: number | null = null;
-    cy.on('url:changed', (url) => {
-      if (landedAt === null && new URL(url).pathname === '/home') landedAt = Date.now();
-    });
+    const visited: string[] = [];
+    recordRoutes(visited);
+    const slow = slowIndexSources(visited);
     cy.signInWithPubkyRing(network.viewer.name, '/home');
     logPhase('signed in on the new device');
-    cy.then(() => {
-      expect(landedAt, 'landing on Home').to.be.a('number');
-      const firstCopyAnswer = copyAnsweredAt[0] ?? Number.POSITIVE_INFINITY;
-      expect(landedAt, 'landing on Home before the saved copy answered').to.be.lessThan(firstCopyAnswer);
-    });
     expectHomeShowsNetwork({ timeout: NEW_DEVICE_FEED_TIMEOUT.timeout + SLOW_INDEX_MS });
+    cy.then(() => {
+      const first = slow.routesAtCopyAnswer[0]?.map((url) => new URL(url).pathname) ?? [];
+      expect(first, 'routes when the saved copy first answered').to.include('/home');
+    });
     logPhase('Home shows the network once the index answered');
   });
 
