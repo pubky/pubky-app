@@ -212,6 +212,29 @@ describe('the state in words', () => {
     expect(stateReason('paused', indexerStatusOf({ state: 'stopped' }), true)).toBe('The index stopped in this tab.');
   });
 
+  it('says a new device opens the saved copy while it loads and applies, never a first read meanwhile', () => {
+    const saved = { appliedFiles: 0, refusedFiles: 0, pendingFiles: 0, lastSavedAt: null, error: null, knownBytes: 0 };
+    const newDevice = { answering: false, firstSyncPending: true, syncedBefore: false };
+    const loading = indexerStatusOf({ ...newDevice, asOf: null, savedIndex: { ...saved, loading: true } });
+    const applied = indexerStatusOf({ ...newDevice, asOf: NOW - MINUTE, savedIndex: { ...saved, loading: false } });
+    for (const status of [loading, applied]) {
+      expect(stateOf(status, true)).toBe('starting');
+      expect(monitorDetail('starting', status, NOW)).toBe('Saved copy');
+      expect(stateReason('starting', status, true)).toBe(
+        'Opening the saved copy of your network from your storage. Posts show in a moment.',
+      );
+    }
+    // None found: the device reads its network the first time
+    const none = indexerStatusOf({ ...newDevice, asOf: null, savedIndex: { ...saved, loading: false } });
+    expect(monitorDetail('starting', none, NOW)).toBe('First read');
+    // The same device opens its own store
+    const reopened = indexerStatusOf({ ...newDevice, syncedBefore: true, asOf: NOW - MINUTE });
+    expect(monitorDetail('starting', reopened, NOW)).toBe('Opening');
+    expect(stateReason('starting', reopened, true)).toBe(
+      'Opening what this device read before. Posts show in a moment.',
+    );
+  });
+
   it('never promises a retry every minute: each person waits out a backoff of their own', () => {
     const own: MissingUser = {
       user: 'me',

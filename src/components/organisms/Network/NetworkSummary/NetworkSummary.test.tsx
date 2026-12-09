@@ -136,6 +136,7 @@ describe('NetworkSummary', () => {
         lastSavedAt: NOW - 5 * 60_000,
         error: null,
         knownBytes: 0,
+        loading: false,
       },
     });
 
@@ -208,6 +209,7 @@ describe('NetworkSummary', () => {
         lastSavedAt: null,
         error: locked,
         knownBytes: 0,
+        loading: false,
       },
     });
 

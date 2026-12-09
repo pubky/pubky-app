@@ -130,7 +130,8 @@ export function monitorDetail(state: IndexState, status: IndexerStatus, nowMs: n
   const stage = stageOf(status);
   switch (state) {
     case 'starting':
-      return opening(status) ? 'Opening' : 'First read';
+      if (!opening(status)) return 'First read';
+      return status.syncedBefore ? 'Opening' : 'Saved copy';
     case 'reading':
       if (stage === null) return 'Your network';
       return stage.kind === 'step'
@@ -153,7 +154,10 @@ export function monitorDetail(state: IndexState, status: IndexerStatus, nowMs: n
   }
 }
 
-/** Starting as the tab opens what this device read before, rather than as a first read finds the seed's people. */
+/**
+ * Starting as the tab opens what this device read before, or the saved copy another device left, rather than as a
+ * first read finds the seed's people.
+ */
 const opening = (status: IndexerStatus): boolean => !status.answering && !isFirstRead(status);
 
 /** The sentence's detail when the account's own data is what the last sync could not read. */
@@ -254,8 +258,11 @@ export function stateReason(state: IndexState, status: IndexerStatus, online: bo
   switch (state) {
     case 'starting':
     case 'reading':
-      if (state === 'starting' && opening(status))
-        return 'Opening what this device read before. Posts show in a moment.';
+      if (state === 'starting' && opening(status)) {
+        return status.syncedBefore
+          ? 'Opening what this device read before. Posts show in a moment.'
+          : 'Opening the saved copy of your network from your storage. Posts show in a moment.';
+      }
       if (isFirstRead(status)) return 'First read of your network on this device. Posts show up as they arrive.';
       if (isFirstOnDevice(status))
         return 'First read of your network on this device. Your saved copy shows meanwhile, and more arrives as it is read.';

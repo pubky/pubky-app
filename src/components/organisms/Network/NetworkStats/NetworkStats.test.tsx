@@ -372,7 +372,15 @@ describe('NetworkStats', () => {
   it('says the saved copy is refused for this session', async () => {
     const error = Object.assign(new Error('your storage refused this session (401)'), { name: 'StorageRefusedError' });
     fake.status = statusOf({
-      savedIndex: { appliedFiles: 0, refusedFiles: 0, pendingFiles: 1, lastSavedAt: null, error, knownBytes: 0 },
+      savedIndex: {
+        appliedFiles: 0,
+        refusedFiles: 0,
+        pendingFiles: 1,
+        lastSavedAt: null,
+        error,
+        knownBytes: 0,
+        loading: false,
+      },
     });
     render(<NetworkStats />);
 
