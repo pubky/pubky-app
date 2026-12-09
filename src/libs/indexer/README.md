@@ -372,6 +372,8 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
 - A user with no stored homeserver whose lookup misses or fails links to no one and is asked again a minute later,
   then twice as long after each miss up to 6 h, for good when the key publishes no packet; only `retry`, or a new tab
   that never heard of the misses, asks sooner. A lookup the resolvers refused is asked again at the next operation. One with a stored homeserver keeps it.
+  No operation waits for the lookup of someone whose last one missed or failed: it runs after the others, the
+  operation goes on with what is stored of them, and one it finds is read by the next scope sync.
 - A packet is as fresh as the relays serve it: until a newer one reaches them, a user who moved is read where they
   left, and a first lookup that gets a stale packet takes it. While a relay refuses, the others' newest packet wins.
 - A pack's or `hot`'s runs under a mark no check proves stay out, and a fold writes the folder without them. A delta a

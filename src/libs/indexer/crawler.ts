@@ -580,16 +580,21 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     return new Map([...(await readHeld(store, users))].map(([user, { heldOn }]) => [user, heldOn]));
   }
 
-  /** The user's homeserver (`lookUp`). */
-  async function resolve(ctx: OperationContext, user: string): Promise<string | null> {
-    throwIfAborted(ctx.signal);
+  /** The user's lookup, shared by every operation asking for them while it runs. */
+  function sharedLookup(user: string): Promise<string | null> {
     let pending = lookups.get(user);
     if (pending === undefined) {
       pending = lookUp(user).finally(() => lookups.delete(user));
       lookups.set(user, pending);
     }
+    return pending;
+  }
+
+  /** The user's homeserver (`lookUp`). */
+  async function resolve(ctx: OperationContext, user: string): Promise<string | null> {
+    throwIfAborted(ctx.signal);
     // A shared lookup outlives this operation, so an abort leaves it running for the others.
-    return untilAborted(pending, ctx.signal);
+    return untilAborted(sharedLookup(user), ctx.signal);
   }
 
   /**
@@ -679,13 +684,20 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
       const known = stored.get(user);
       return known !== undefined && now() - known.resolvedAt < HOMESERVER_TTL_MS ? known.homeserver : null;
     };
+    // A lookup that missed last time likely misses again, after the whole deadline: it runs after the others and
+    // serves the next operation, unless someone asks for that user now.
+    const later: string[] = [];
     const resolved = await mapLimit(users, LOOKUP_CONCURRENCY, (user) => {
       const known = fresh(user);
       if (known !== null) return Promise.resolve(known);
-      // A user whose lookups keep missing waits out their pace, unless someone asks for them now.
-      if (!ctx.force && !facts.lookupDue(user)) return Promise.resolve(stored.get(user)?.homeserver ?? null);
+      if (!ctx.force && facts.lookupMissedLast(user)) {
+        // One whose lookups keep missing waits out their pace.
+        if (facts.lookupDue(user)) later.push(user);
+        return Promise.resolve(stored.get(user)?.homeserver ?? null);
+      }
       return resolve(ctx, user);
     });
+    if (later.length > 0) void mapLimit(later, LOOKUP_CONCURRENCY, sharedLookup).catch(() => undefined);
     const homeserverOf = new Map<string, string | null>();
     users.forEach((user, i) => {
       const homeserver = resolved[i];

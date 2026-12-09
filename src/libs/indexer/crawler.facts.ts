@@ -197,6 +197,11 @@ export function createFacts(now: () => number, emit: (event: IndexEvent) => void
     lookupDue(user: string): boolean {
       return (lookups.get(user)?.retryAt ?? 0) <= now();
     },
+    /** Whether the user's last lookup found no packet or failed; a refusal says nothing of the user. */
+    lookupMissedLast(user: string): boolean {
+      const lookup = lookups.get(user);
+      return lookup !== undefined && lookup.reason !== 'lookupRefused';
+    },
     lookupFound(user: string): void {
       lookups.delete(user);
     },

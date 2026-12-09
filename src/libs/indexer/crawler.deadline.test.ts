@@ -8,6 +8,8 @@ import type { IndexerTransport } from './transport.types';
 
 const REQUEST_MS = 30 * 1000;
 const LOOKUP_MS = 10 * 1000;
+/** A missed lookup is asked again this long after. */
+const LOOKUP_AGAIN_MS = 60 * 1000;
 const STEP_MS = 1000;
 /** A request and its three retries. */
 const TRIES = 4;
@@ -171,6 +173,34 @@ describe('request deadlines', () => {
     expect(result.members.has('fresh0')).toBe(true);
     net.settleLate();
     await settle();
+  });
+
+  it('goes on past the lookup of someone whose last one missed, and reads them at the sync after it finds them', async () => {
+    const w = world();
+    let phase: 'miss' | 'hang' | 'found' = 'miss';
+    const net = hanging(w.network, { lookup: (user) => user === 'carol' && phase === 'hang' });
+    const transport: IndexerTransport = {
+      ...net.transport,
+      resolveHomeserver: (user) =>
+        user === 'carol' && phase === 'miss' ? Promise.resolve(null) : net.transport.resolveHomeserver(user),
+    };
+    const crawler = w.crawlerOf(transport);
+    expect((await drive(crawler.syncScope('alice'), w.time)).unresolvedUsers).toEqual(['carol']);
+    w.clock.now += LOOKUP_AGAIN_MS;
+    phase = 'hang';
+    const mark = w.time.clock.now;
+
+    const second = await drive(crawler.syncScope('alice'), w.time);
+
+    expect(net.hung()).toBe(1);
+    expect(w.time.clock.now - mark).toBeLessThan(LOOKUP_MS);
+    expect(second.unresolvedUsers).toEqual(['carol']);
+    phase = 'found';
+    net.settleLate();
+    await settle();
+    const third = await drive(crawler.syncScope('alice'), w.time);
+    expect(third.unresolvedUsers).toEqual([]);
+    expect(await served(w.store, 'carol', 'hs3', ACTIVITY)).toEqual(w.network.liveOf('carol', [POSTS]));
   });
 
   it('rejects at once when aborted while a call hangs, with no deadline to wait for', async () => {
