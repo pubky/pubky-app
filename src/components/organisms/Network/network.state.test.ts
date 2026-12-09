@@ -39,6 +39,7 @@ const failing: MissingUser = {
   homeserver: 'hs-dead',
   error: 'timed out',
   triedAt: NOW,
+  retryAt: null,
 };
 const context = { signedIn: true, own: false, firstRead: false, nowMs: NOW, packetsUnverifiable: false };
 
@@ -221,6 +222,7 @@ describe('the state in words', () => {
       previous: before,
       error: null,
       triedAt: NOW,
+      retryAt: null,
     };
     const status = indexerStatusOf({ asOf: NOW, missingUsers: 1, seedMissing });
 
@@ -247,6 +249,7 @@ describe('the state in words', () => {
       previous: 'hs2',
       error: null,
       triedAt: NOW,
+      retryAt: null,
     };
     expect(missingReason(missing, false)).toBe(
       'Their new homeserver holds none of their data. Showing what the one before served',
@@ -260,6 +263,7 @@ describe('the state in words', () => {
       homeserver: 'hs3',
       error: null,
       triedAt: NOW,
+      retryAt: null,
     };
     expect(missingReason(unread, false)).toBe('Their homeserver is not answering');
   });

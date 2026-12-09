@@ -251,6 +251,7 @@ describe('NetworkSummary', () => {
       previous: '8um71us3fyw6h8wbcxb5ar3rwusy1a6u49956ikzojg3gcwd1dty',
       error: null,
       triedAt: NOW,
+      retryAt: null,
     };
     fake.missing = [own];
     summaryOf({ missingUsers: 1, seedMissing: own });

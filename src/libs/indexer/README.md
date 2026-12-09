@@ -187,8 +187,8 @@ before counts nothing when asked again. `syncedBefore` marks a store some sync e
 the first sync reads the network for the device, saved copy or not.
 `reader` says who reads (`this` tab, another `tab`, `none` while the lock passes), `storage` what a limit keeps.
 Missing: a homeserver the last scope sync could not read (`failedHomeservers`), a user it could not resolve
-(`unresolvedUsers`, with `missing` naming each and why, and the users whose homeserver holds none of what an earlier
-one served; `retry` reads them again), a homeserver whose files the last fill
+(`unresolvedUsers`, with `missing` naming each, why and when they are tried again, and the users whose homeserver
+holds none of what an earlier one served; `retry` reads them again at once), a homeserver whose files the last fill
 could not get (`bodiesFailing`), a last scope sync that threw (`syncFailed`) or reached no homeserver and no resolver
 (`networkUnreachable`). `whenSynced` resolves once the first scope sync and its fill were tried, after the change of the view that holds them was
 told. An answer's `complete` is
@@ -294,7 +294,7 @@ The social indexer's visits are of kinds `user`, `post`, `profile` and `file`, k
 Options are fixed for a runtime; a change is a new runtime on the same store: more hops or days are read at its first
 sync, members past fewer hops leave at its end, and fewer days keep what is stored until the limit needs room.
 
-Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a user looked up again after 6 h, 8 lookups at once, a
+Fixed: request deadline 30 s, lookup 10 s, index file call 2 min, a user looked up again after 6 h, one whose lookup missed after 1 min doubling per miss up to 6 h, 8 lookups at once, a
 refused one retried 3 times (8 s apart at most), a finished `ensure*` reused for 5 min, a visit unasked for a day ended,
 changes reported at most every 250 ms (a fill's once it ends, a `hot` load's at once where loaded), the social
 indexer's status at most every 250 ms (at once as it starts to answer and as it stops), the report to other tabs every 1 s, a backfill at most every 30 s unless forced, its restore check reused for 30 s.
@@ -363,8 +363,9 @@ never trimmed. Unsealed, they are plain gzip under `/priv`: the homeserver's ope
 - A page cut short reads as the end of a stream: a graph read again from the start after a restore can drop members
   until the next scope sync reads on.
 - After a restore, members reached only through its users leave until it is read.
-- A user with no stored homeserver whose lookup misses or fails links to no one and is asked again at the next
-  operation, for good when the key publishes no packet. One with a stored homeserver keeps it.
+- A user with no stored homeserver whose lookup misses or fails links to no one and is asked again a minute later,
+  then twice as long after each miss up to 6 h, for good when the key publishes no packet; only `retry`, or a new tab
+  that never heard of the misses, asks sooner. One with a stored homeserver keeps it.
 - A packet is as fresh as the relays serve it: until a newer one reaches them, a user who moved is read where they
   left, and a first lookup that gets a stale packet takes it. While a relay refuses, the others' newest packet wins.
 - A pack's or `hot`'s runs under a mark no check proves stay out, and a fold writes the folder without them. A delta a

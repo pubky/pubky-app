@@ -17,6 +17,12 @@ import { usePending } from '../usePending';
 
 const PAGE = 10;
 
+function nextTry(retryAt: number | null, nowMs: number): string {
+  if (retryAt === null || retryAt <= nowMs) return 'next at the next sync';
+  if (retryAt - nowMs < 60 * 1000) return 'next within a minute';
+  return `next ${formatRelative(retryAt, nowMs)}`;
+}
+
 function MissingRow({
   missing,
   name,
@@ -47,11 +53,18 @@ function MissingRow({
         />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="truncate text-sm font-semibold text-foreground">{shown}</span>
-          <span className="truncate text-xs font-medium text-secondary-foreground" data-testid="network-missing-reason">
+          <span
+            className="text-xs font-medium [overflow-wrap:anywhere] text-secondary-foreground"
+            data-testid="network-missing-reason"
+          >
             {missingReason(missing, packetsUnverifiable)}
           </span>
-          <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs font-medium text-muted-foreground">
             <span className="shrink-0">{`Tried ${formatRelative(missing.triedAt, nowMs)}`}</span>
+            <span aria-hidden="true">{'·'}</span>
+            <span className="shrink-0" data-testid="network-missing-next">
+              {nextTry(missing.retryAt, nowMs)}
+            </span>
             {missing.homeserver !== null && (
               <>
                 <span aria-hidden="true">{'·'}</span>
@@ -62,7 +75,10 @@ function MissingRow({
             )}
           </span>
           {missing.error !== null && (
-            <span className="truncate text-xs font-medium text-muted-foreground" title={missing.error}>
+            <span
+              className="text-xs font-medium [overflow-wrap:anywhere] text-muted-foreground"
+              data-testid="network-missing-error"
+            >
               {missing.error}
             </span>
           )}

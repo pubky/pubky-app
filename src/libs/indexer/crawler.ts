@@ -656,7 +656,10 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     };
     const resolved = await mapLimit(users, LOOKUP_CONCURRENCY, (user) => {
       const known = fresh(user);
-      return known === null ? resolve(ctx, user) : Promise.resolve(known);
+      if (known !== null) return Promise.resolve(known);
+      // A user whose lookups keep missing waits out their pace, unless someone asks for them now.
+      if (!ctx.force && !facts.lookupDue(user)) return Promise.resolve(stored.get(user)?.homeserver ?? null);
+      return resolve(ctx, user);
     });
     const homeserverOf = new Map<string, string | null>();
     users.forEach((user, i) => {

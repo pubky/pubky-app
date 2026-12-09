@@ -285,8 +285,22 @@ describe('NetworkStats', () => {
 
   it('lists who could not be read, with why, and tries one or all again', async () => {
     const missing: MissingUser[] = [
-      { user: 'bob', reason: 'homeserverFailing', homeserver: 'hs-two-key', error: 'connection refused', triedAt: NOW },
-      { user: 'ghost', reason: 'noPacket', homeserver: null, error: null, triedAt: NOW - 120_000 },
+      {
+        user: 'bob',
+        reason: 'homeserverFailing',
+        homeserver: 'hs-two-key',
+        error: 'connection refused',
+        triedAt: NOW,
+        retryAt: null,
+      },
+      {
+        user: 'ghost',
+        reason: 'noPacket',
+        homeserver: null,
+        error: null,
+        triedAt: NOW - 120_000,
+        retryAt: NOW + 2 * 60 * 60_000,
+      },
     ];
     fake.missing = missing;
     fake.status = statusOf({ unresolvedUsers: ['ghost'], failedHomeservers: ['hs-two-key'], missingUsers: 2 });
@@ -300,6 +314,8 @@ describe('NetworkStats', () => {
     expect(rows[0]).toHaveTextContent('connection refused');
     expect(rows[1]).toHaveTextContent('No record of where their data lives');
     expect(rows[1]).toHaveTextContent('Tried 2 minutes ago');
+    expect(rows[1]).toHaveTextContent('next in 2 hours');
+    expect(rows[0]).toHaveTextContent('next at the next sync');
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry Bob' }));
     expect(IndexerController.retryLocalIndexUsers).toHaveBeenCalledWith(['bob']);

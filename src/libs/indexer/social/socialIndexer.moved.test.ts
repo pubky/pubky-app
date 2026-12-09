@@ -86,7 +86,14 @@ describe('a record that moves to a homeserver that holds none of the data', () =
     expect(postIds(indexer, ALICE)).toEqual(posts);
     // Who her follows follow stay in the network: her graph still links them.
     expect(indexer.view().authors).toContain(DION);
-    const entry = { user: ALICE, reason: 'notOnHomeserver', homeserver: 'hs3', previous: 'hs1', error: null };
+    const entry = {
+      user: ALICE,
+      reason: 'notOnHomeserver',
+      homeserver: 'hs3',
+      previous: 'hs1',
+      error: null,
+      retryAt: null,
+    };
     expect(indexer.missing()).toEqual([{ ...entry, triedAt: expect.any(Number) }]);
     expect(indexer.status().seedMissing).toMatchObject(entry);
     expect(stateOf(indexer)).toBe('partial');

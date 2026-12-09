@@ -269,6 +269,7 @@ describe('runtime status: missing users', () => {
       homeserver: null,
       error: null,
       triedAt: expect.any(Number),
+      retryAt: expect.any(Number),
     });
     expect(byUser.get('bob')).toMatchObject({ reason: 'lookupFailed', error: 'relays did not answer' });
     expect(byUser.get('carol')).toMatchObject({
@@ -278,6 +279,39 @@ describe('runtime status: missing users', () => {
     });
     expect(byUser.size).toBe(3);
     expect(runtime.status().missingUsers).toBe(3);
+  });
+
+  it('looks up a key with no packet again a minute later, then twice as long after each miss, and at once when asked', async () => {
+    const w = world();
+    const asked: number[] = [];
+    const transport: IndexerTransport = {
+      ...w.network,
+      resolveHomeserver: (user) => {
+        if (user === 'ghost') asked.push(w.time.clock.now - NOW);
+        return w.network.resolveHomeserver(user);
+      },
+      readEvents: (request) => w.network.readEvents(request),
+      getPublic: (request) => w.network.getPublic(request),
+      indexFiles: w.network.indexFiles,
+    };
+    const runtime = runtimeOf(w, transport);
+    runtime.start('alice');
+    await w.time.advance(10 * 1000);
+    const first = runtime.missing().find(({ user }) => user === 'ghost');
+    expect(first).toMatchObject({ reason: 'noPacket', retryAt: (first?.triedAt ?? 0) + 60 * 1000 });
+
+    // A scope sync runs every minute; the ghost is asked at 0, past 1, past 1 + 2 and past 1 + 2 + 4 minutes.
+    await w.time.advance(10 * 60 * 1000);
+    const minutes = asked.map((ms) => Math.floor(ms / 60_000));
+    expect(minutes).toHaveLength(4);
+    expect(minutes[1] - minutes[0]).toBeGreaterThanOrEqual(1);
+    expect(minutes[2] - minutes[1]).toBeGreaterThanOrEqual(2);
+    expect(minutes[3] - minutes[2]).toBeGreaterThanOrEqual(4);
+    const later = runtime.missing().find(({ user }) => user === 'ghost');
+    expect((later?.retryAt ?? 0) - (later?.triedAt ?? 0)).toBe(8 * 60 * 1000);
+
+    await runtime.retry(['ghost']);
+    expect(asked).toHaveLength(5);
   });
 
   it('tries a user again at once when asked, past their homeserver’s backoff, and forgets them once read', async () => {
