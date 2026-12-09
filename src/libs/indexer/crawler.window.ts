@@ -322,7 +322,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads<D> {
     };
     await readNewestFirst(ctx, homeserver, group, below, { ...plan, ...callbacks });
     const asked = new Map<string, Cursor>();
-    for (let short = await shortOf(ctx, homeserver, group, users, asked); short.size > 0; ) {
+    for (let short = await shortOf(ctx, homeserver, group, users, asked); short.size > 0;) {
       for (const [user, { top }] of short) if (top !== null) asked.set(user, top);
       await readNewestFirst(ctx, homeserver, group, short, { ...plan, ...callbacks, onRead: undefined });
       short = await shortOf(ctx, homeserver, group, users, asked);
