@@ -16,8 +16,9 @@ import { CURSOR_ZERO } from './cursor';
 import type { Domain, PathGroup } from './domain.types';
 import { isHistory } from './history';
 import type { Coverage, Cursor, RecordEntry, Run } from './indexer.types';
+import { compactRuns } from './merge';
 import { foldEvents } from './run';
-import { scopeOf } from './store.helpers';
+import { scopeId, scopeOf } from './store.helpers';
 import type { Continuation, IndexStore, ScopeKey, StoreBatch } from './store.types';
 import { buildTimeTable, cursorAt, estimateMs, isOnTime, type TimeSample } from './timeTable';
 import type { AuthoredStreamEvent } from './transport.types';
@@ -202,6 +203,31 @@ interface WindowReads<D> {
   settleWindow(ctx: OperationContext, homeserver: string, users: readonly string[]): Promise<void>;
   syncNewest(ctx: OperationContext, homeserver: string, users: readonly string[]): Promise<void>;
   readSlice(ctx: OperationContext, scope: ScopeKey, group: PathGroup, below: Cursor | null): Promise<number>;
+}
+
+/**
+ * Adjacent slices, newest first, as one batch: each scope's runs as one, continuing only where the newest of them did,
+ * since the older ones continue it.
+ */
+function joinSlices<D>(slices: ReadonlyArray<{ runs: Run<D>[]; continues: Continuation[] }>) {
+  if (slices.length === 1) return slices[0];
+  const byScope = new Map<string, Run<D>[]>();
+  const continues: Continuation[] = [];
+  for (const slice of slices) {
+    const at = new Map(slice.continues.map((continuation) => [scopeId(continuation.scope), continuation]));
+    for (const run of slice.runs) {
+      const id = scopeId(scopeOf(run));
+      const own = byScope.get(id);
+      if (own !== undefined) {
+        own.push(run);
+        continue;
+      }
+      byScope.set(id, [run]);
+      const continuation = at.get(id);
+      if (continuation !== undefined) continues.push(continuation);
+    }
+  }
+  return { runs: [...byScope.values()].flatMap((runs) => compactRuns(runs)), continues };
 }
 
 export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads<D> {
@@ -687,30 +713,37 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads<D> {
     }
     const users = [...new Set(parts.flatMap(({ ranges }) => [...ranges.keys()]))];
     if (records.length > 0) onFiles?.(users, records.length, 0);
+    /** Slices whose files, and every newer slice's, were in at the last flush; and slices a commit took. */
+    let ready = 0;
     let next = 0;
     let stopped = false;
+    let queued = false;
     const errors: unknown[] = [];
     let committing = Promise.resolve();
     const flush = () => {
       // Once a fetch failed, a fetch still in flight that ends later commits nothing after this call is over.
-      while (!stopped && next < slices.length && pending[next] === 0) {
-        const { runs, continues } = slices[next];
-        next += 1;
-        // A slice whose newer one failed is not committed: it would sit below a gap.
-        committing = committing
-          .then(() => {
-            if (errors.length > 0) return undefined;
-            return commitRuns(
-              ctx,
-              homeserver,
-              { applyRuns: runs, continues, ...readStateOf(ctx, homeserver) },
-              { scopes: runs.map(scopeOf), seeds: [] },
-            );
-          })
-          .catch((error: unknown) => {
-            errors.push(error);
-          });
-      }
+      while (!stopped && ready < slices.length && pending[ready] === 0) ready += 1;
+      if (queued || next >= ready) return;
+      queued = true;
+      committing = committing
+        .then(() => {
+          queued = false;
+          // Every slice ready once the commit before ends goes in one commit: each commit queues the view's reads.
+          const taken = slices.slice(next, ready);
+          next = ready;
+          // A slice whose newer one failed is not committed: it would sit below a gap.
+          if (errors.length > 0) return undefined;
+          const { runs, continues } = joinSlices(taken);
+          return commitRuns(
+            ctx,
+            homeserver,
+            { applyRuns: runs, continues, ...readStateOf(ctx, homeserver) },
+            { scopes: runs.map(scopeOf), seeds: [] },
+          );
+        })
+        .catch((error: unknown) => {
+          errors.push(error);
+        });
     };
     flush();
     try {

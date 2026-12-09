@@ -109,7 +109,7 @@ describe('syncScope newest first', () => {
 
     const hop1 = activityOf(runs, HOP1);
     const commits = [...new Set(hop1.map(({ step }) => step))];
-    expect(commits.length).toBeGreaterThan(5);
+    expect(commits.length).toBeGreaterThan(1);
     // Each commit sits right below the one before it, for every user: the top range only grows downwards.
     for (const user of HOP1) {
       const own = hop1.filter(({ run }) => run.author === user).map(({ run }) => run);
@@ -130,6 +130,44 @@ describe('syncScope newest first', () => {
       const scope = { author: user, homeserver: 'hs1', group: ACTIVITY };
       expect(await served(store, user, 'hs1', ACTIVITY)).toEqual(network.liveOf(user, [POSTS], start));
       expect(await store.readCoverage(scope)).toEqual([{ tail: start, head: expect.anything() }]);
+    }
+  });
+
+  it('commits the slices whose posts came during a commit together, in the next one', async () => {
+    const { network, start } = world();
+    const memory = createMemoryStore<Post>();
+    const commits: Array<Array<Run<Post>>> = [];
+    let held: Promise<void> | null = null;
+    const store: IndexStore<Post> = {
+      ...memory,
+      async commit(batch) {
+        const hop1 = (batch.applyRuns ?? []).filter((run) => run.group === ACTIVITY && HOP1.includes(run.author));
+        if (hop1.length > 0) {
+          commits.push(hop1);
+          // The first slice's commit takes long: every other post comes meanwhile.
+          held ??= new Promise((resolve) => setTimeout(resolve, 50));
+          await held;
+        }
+        return memory.commit(batch);
+      },
+    };
+    const crawler = createCrawler<Post>({
+      transport: network,
+      store,
+      domain: testDomain,
+      now: () => NOW,
+      options: { hops: 1, sliceLimit: 10 },
+    });
+
+    await crawler.syncScope('alice');
+
+    // Eight slices of ten posts, in at most two commits; the store holds each user's window whole.
+    expect(commits.length).toBeLessThanOrEqual(2);
+    for (const user of HOP1) {
+      expect(await served(store, user, 'hs1', ACTIVITY)).toEqual(network.liveOf(user, [POSTS], start));
+      expect(await store.readCoverage({ author: user, homeserver: 'hs1', group: ACTIVITY })).toEqual([
+        { tail: start, head: expect.anything() },
+      ]);
     }
   });
 
