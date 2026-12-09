@@ -40,7 +40,7 @@ function StickySidebar({ children }: StickySidebarProps) {
     <Container
       overrideDefaults
       className={cn(
-        'hidden flex-col items-start justify-start gap-6 self-start lg:flex',
+        'flex flex-col items-start justify-start gap-6 self-start',
         'w-(--filter-bar-width) max-w-(--filter-bar-width) min-w-(--filter-bar-width) shrink-0',
         'sticky overflow-x-hidden overflow-y-auto overscroll-contain pb-12',
       )}
@@ -142,16 +142,16 @@ export function ContentLayout({
         className={cn('container m-auto w-full max-w-(--container-max-width) pb-12', CONTENT_GUTTER_CLASS, className)}
       >
         <Container overrideDefaults className="flex gap-6">
-          {/* Left sidebar - hidden on mobile (< lg) and in wide-shell layout mode */}
-          {showLeftSidebar && !usesWideShellLayout && leftSidebarContent && (
+          {/* Left sidebar - not mounted below lg, where its feeds would load for nothing, nor in wide-shell layout mode */}
+          {showLeftSidebar && !usesWideShellLayout && !isMobile && leftSidebarContent && (
             <StickySidebar>{leftSidebarContent}</StickySidebar>
           )}
 
           {/* Main content area - grows to fill space, min-w-0 prevents flex overflow */}
           <Container className={cn('w-full', CONTENT_AREA_STACK_CLASS, classNameWrapperContent)}>{children}</Container>
 
-          {/* Right sidebar - hidden on mobile (< lg) and in wide-shell layout mode */}
-          {showRightSidebar && !usesWideShellLayout && rightSidebarContent && (
+          {/* Right sidebar - not mounted below lg, nor in wide-shell layout mode */}
+          {showRightSidebar && !usesWideShellLayout && !isMobile && rightSidebarContent && (
             <StickySidebar>{rightSidebarContent}</StickySidebar>
           )}
         </Container>
