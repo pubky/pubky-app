@@ -19,6 +19,7 @@ import {
   type ViewedStatus,
 } from '@/libs/indexer';
 import { createIdbStore } from '@/libs/indexer/idb';
+import { createWorkerStore } from '@/libs/indexer/worker';
 import {
   createSocialDomain,
   createSocialIndexer,
@@ -47,6 +48,7 @@ import { LocalUserService } from '@/services/local/user/user';
 import type { NexusUserCounts } from '@/services/nexus/nexus.types';
 import { clearLocalMedia, serveLocalMedia } from './indexer.media';
 import { canVerifyPackets, relayStates } from './indexer.pkarr';
+import { STORE_OPTIONS } from './indexer.store';
 import {
   announceLocalIndexCleared,
   defaultLocalIndexSettings,
@@ -157,12 +159,6 @@ async function expireKeptTags({ tagged }: SocialChange): Promise<void> {
   }
 }
 
-/** The paths whose records the index fetches a file for, in either tree: the store lists only those still to fetch. */
-const FILES_OF = createSocialDomain(legacySocialTree);
-const needsFile = (path: string) => FILES_OF.needsBody(path) !== null;
-/** The groups of the index read with the older tree or without: the store keeps each full one whole. */
-const groups = [...createSocialDomain().groups, ...FILES_OF.groups];
-
 /**
  * Keeps the account's muted users, and whoever the index reaches only through them, out of its answers. The local
  * muted stream is where a mute, its rollback and the homeserver poll all land, so watching it follows each of them.
@@ -216,9 +212,16 @@ export class IndexerService {
     if (this.running !== null && this.running.owner === owner) return;
     this.stop();
     const settings = owner === null ? defaultLocalIndexSettings() : readLocalIndexSettings(owner);
-    // A visitor's tabs each load on their own, so each keeps its own store and evicts only from it.
-    const database = owner === null ? null : createIdbStore<SocialData>(databaseName(owner), { needsFile, groups });
-    const store: IndexStore<SocialData> = database ?? createMemoryStore<SocialData>({ needsFile, groups });
+    // A visitor's tabs each load on their own, so each keeps its own store and evicts only from it. An account's tabs
+    // each run the database in a worker of their own, so a commit holds that thread and never the page's.
+    const database =
+      owner === null
+        ? null
+        : createWorkerStore<SocialData>(
+            new Worker(new URL('./indexer.store.worker.ts', import.meta.url), { type: 'module', name: 'index-store' }),
+            databaseName(owner),
+          );
+    const store: IndexStore<SocialData> = database ?? createMemoryStore<SocialData>(STORE_OPTIONS);
     // Named as the database: tabs of two accounts, or of builds of two store generations, never hear each other; a tab
     // of an older protocol on the same database stops once a newer one opens.
     const coordination = owner === null ? null : createBrowserCoordination(browserApis(), databaseName(owner));
