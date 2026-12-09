@@ -42,7 +42,7 @@ import { NexusFileService } from '@/services/nexus/file/file';
 import { type NexusNotification, UserStreamTimeframe } from '@/services/nexus/nexus.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { asOpaque } from '@/test-utils/type-assertions';
-import { type BootstrapIndexAnswer, BootstrapApplication } from './bootstrap';
+import { BootstrapApplication, type BootstrapIndexAnswer } from './bootstrap';
 
 const TEST_PUBKY = '5a1diz4pghi47ywdfyfzpit5f3bdomzt4pugpbmq4rngdd4iub4y';
 const MOCK_LAST_READ_URL = `pubky://${TEST_PUBKY}/priv/app.pubky/v1/last_read.json`;
@@ -708,7 +708,8 @@ describe('BootstrapApplication', () => {
         pubky: TEST_PUBKY,
       });
       expect(lastReadNormalizerSpy).not.toHaveBeenCalled();
-      // The copy re-reads the v1 file right before it writes (the forward-only last_read writer)
+      // The copy re-reads the v1 file right before it writes (the forward-only last_read writer), in the background
+      await vi.waitFor(() => expect(homeserverRequestSpy).toHaveBeenCalledTimes(2));
       expect(homeserverCalls(homeserverReadSpy, homeserverRequestSpy)).toEqual([
         ['read', MOCK_LAST_READ_URL],
         ['read', LEGACY_LAST_READ_URL],
