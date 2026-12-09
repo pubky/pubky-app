@@ -184,6 +184,12 @@ export function sourceLine(
         ? `Their homeserver has not answered since this app opened.${moved}`
         : `Their homeserver last answered ${formatRelative(lastRead, nowMs)}.${moved}`;
     }
+    case 'lookupFailed':
+      return relays === 0
+        ? null
+        : `None of the ${formatCount(relays)} lookup relays this device asks gave an answer that could be checked.`;
+    case 'lookupRefused':
+      return 'The lookup relays asked this device to wait before asking again.';
     default:
       return null;
   }

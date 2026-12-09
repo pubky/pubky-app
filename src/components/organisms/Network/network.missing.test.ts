@@ -153,8 +153,18 @@ describe('person lines', () => {
       'Their homeserver last answered 2 hours ago.',
     );
     expect(sourceLine(missingOf('x', { reason: 'lookupFailed' }), { relays: 2, homeserver: null, nowMs: NOW })).toBe(
-      null,
+      'None of the 2 lookup relays this device asks gave an answer that could be checked.',
     );
+    expect(sourceLine(missingOf('x', { reason: 'lookupRefused' }), { relays: 2, homeserver: null, nowMs: NOW })).toBe(
+      'The lookup relays asked this device to wait before asking again.',
+    );
+    expect(
+      sourceLine(missingOf('x', { reason: 'notOnHomeserver', homeserver: 'hs' }), {
+        relays: 2,
+        homeserver: null,
+        nowMs: NOW,
+      }),
+    ).toBe(null);
   });
 
   it('says whether an unfollowed person stays in the network through others', () => {
