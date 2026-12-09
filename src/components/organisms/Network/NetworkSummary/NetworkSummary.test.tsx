@@ -240,6 +240,7 @@ describe('NetworkSummary', () => {
     summaryOf({ missingUsers: 4, unresolvedUsers: ['bob', 'carol', 'dan', 'erin'] });
     // A key with no profile on this device reads as the app shows keys everywhere else
     expect(screen.getByTestId('network-summary-missing')).toHaveTextContent('Could not read Bob, CAROL and 2 more.');
+    expect(screen.getByTestId('network-summary-missing-open')).toHaveAttribute('href', '/settings/network/missing');
     expect(screen.getByTestId('network-summary-actions')).toHaveClass('grid-cols-3');
   });
 

@@ -831,16 +831,21 @@ describe('local index: the monitor and the Network page', () => {
     cy.get('[data-testid="network-section-nav"]').filter(':visible').contains('a', 'Missing').click();
     cy.location('hash').should('eq', '#missing');
     expectSectionClear('missing');
-    cy.get('[data-testid="network-missing-person"]', FIRST_SYNC_TIMEOUT)
-      .filter(':visible')
-      .should('have.length', 1)
-      .and('contain.text', 'No record of where their data lives');
-    cy.get('[data-testid="network-missing-retry"]').filter(':visible').click();
-    cy.get('[data-testid="network-missing-person"]').filter(':visible').should('contain.text', 'Tried');
-    expectNothingBusy();
-    expectOneRecord();
+    cy.get('[data-testid="network-missing"]', FIRST_SYNC_TIMEOUT).should('contain.text', '1 person could not be read');
     setChromeHidden(true);
     cy.get('#missing').screenshot('page-desktop-missing-partial');
     setChromeHidden(false);
+    expectOneRecord();
+    cy.get('[data-testid="network-missing-open"]').filter(':visible').click();
+    cy.location('pathname').should('eq', '/settings/network/missing');
+    cy.get('[data-testid="network-missing-group"]', FIRST_SYNC_TIMEOUT)
+      .filter(':visible')
+      .should('have.length', 1)
+      .and('have.attr', 'data-cause', 'noRecord')
+      .and('contain.text', 'No record of where their data lives');
+    cy.get('[data-testid="network-missing-person"]').filter(':visible').should('have.length', 1);
+    cy.get('[data-testid="network-missing-retry"]').filter(':visible').click();
+    cy.get('[data-testid="network-missing-tries"]').filter(':visible').should('contain.text', 'Last looked up');
+    expectNothingBusy();
   });
 });

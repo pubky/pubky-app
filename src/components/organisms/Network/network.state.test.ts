@@ -212,6 +212,25 @@ describe('the state in words', () => {
     expect(stateReason('paused', indexerStatusOf({ state: 'stopped' }), true)).toBe('The index stopped in this tab.');
   });
 
+  it('never promises a retry every minute: each person waits out a backoff of their own', () => {
+    const own: MissingUser = {
+      user: 'me',
+      reason: 'homeserverFailing',
+      homeserver: null,
+      error: null,
+      triedAt: NOW,
+      retryAt: null,
+    };
+    const reasons = [
+      stateReason('partial', indexerStatusOf({ missingUsers: 2 }), true),
+      stateReason('partial', indexerStatusOf({ missingUsers: 1, seedMissing: own }), true),
+      stateReason('partial', indexerStatusOf({ missingUsers: 1, seedMissing: { ...own, reason: 'noPacket' } }), true),
+      stateReason('offline', indexerStatusOf({ missingUsers: 2 }), true),
+    ];
+    for (const reason of reasons) expect(reason).not.toContain('every minute');
+    expect(reasons[0]).toContain('Each is tried again on their own schedule.');
+  });
+
   it('says the account’s own homeserver holds none of its data, naming both homeservers, never up to date', () => {
     const now = 'oqhyge5tk4n9wh99mf8j6d7kk7r9q14ahsnaahee45bd9dgbhuoo';
     const before = '8um71us3fyw6h8wbcxb5ar3rwusy1a6u49956ikzojg3gcwd1dty';

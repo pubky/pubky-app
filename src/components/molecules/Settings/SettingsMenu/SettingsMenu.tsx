@@ -25,7 +25,8 @@ export function SettingsMenu() {
       <FilterList>
         {SETTINGS_MENU_ITEMS.filter((item) => !item.localIndexOnly || hasLocalIndexSource()).map((item) => {
           const Icon = item.icon;
-          const isSelected = pathname === item.path;
+          // A page under a section, as Network's missing people, keeps the section selected.
+          const isSelected = pathname === item.path || pathname.startsWith(`${item.path}/`);
           return (
             <Link key={item.id} href={item.path} data-cy={`settings-menu-item-${item.id}`}>
               <FilterItem isSelected={isSelected} onClick={() => {}}>

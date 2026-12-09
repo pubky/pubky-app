@@ -268,11 +268,11 @@ export function stateReason(state: IndexState, status: IndexerStatus, online: bo
     case 'partial':
       if (status.seedMissing !== null) return ownReason(status.seedMissing);
       return status.missingUsers > 0
-        ? 'Some people could not be read: their homeserver did not answer, or there is no record of where their data lives. Retrying every minute.'
+        ? 'Some people could not be read: their homeserver did not answer, or there is no record of where their data lives. Each is tried again on their own schedule.'
         : 'Some files of posts or tags could not be fetched yet. Retrying after the next sync.';
     case 'offline':
       return online
-        ? 'The last sync reached no homeserver and no lookup relay. Retrying every minute.'
+        ? 'The last sync reached no homeserver and no lookup relay. The next sync tries again.'
         : 'New posts load when this device is back online.';
     case 'paused':
       if (status.held) return 'You paused reading on this device. Pages still load what you open.';
@@ -300,9 +300,9 @@ function ownReason(missing: MissingUser): string {
     case 'notOnHomeserver':
       return `Your pubky now points to ${at}, which holds none of your data. ${shown} What you post now goes there, and it does not know this sign-in.`;
     case 'homeserverFailing':
-      return `Your pubky points to ${at}, which is not answering. ${shown} Retrying every minute.`;
+      return `Your pubky points to ${at}, which is not answering. ${shown} It is tried again later.`;
     default:
-      return `${ownDataLine(missing.reason)} ${shown} Retrying every minute.`;
+      return `${ownDataLine(missing.reason)} ${shown} It is tried again later.`;
   }
 }
 

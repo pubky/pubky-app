@@ -1,5 +1,5 @@
 import type { Activity, HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
-import type { SocialStats } from '@/libs/indexer/social';
+import type { SocialStats, Ties } from '@/libs/indexer/social';
 import type { Pubky } from '@/models/models.types';
 import { IndexerService } from '@/services/indexer/indexer';
 import type { LocalIndexSettings } from '@/services/indexer/indexer.settings';
@@ -72,6 +72,10 @@ export class IndexerApplication {
 
   static getName(user: string): string | null {
     return IndexerService.nameOf(user);
+  }
+
+  static getTies(users: readonly string[]): Map<string, Ties> {
+    return IndexerService.ties(users);
   }
 
   static getActivity(): Activity | null {

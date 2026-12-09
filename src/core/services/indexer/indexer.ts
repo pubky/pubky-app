@@ -27,6 +27,8 @@ import {
   type SocialData,
   type SocialIndexer,
   type SocialStats,
+  type Ties,
+  tiesWith,
 } from '@/libs/indexer/social';
 import { legacySocialTree, readLegacyFile } from '@/libs/indexer/social/legacy';
 import { Logger } from '@/libs/logger/logger';
@@ -387,6 +389,16 @@ export class IndexerService {
   /** The name a person's profile in the local index gives, `null` without one or when this tab runs no index. */
   static nameOf(user: string): string | null {
     return this.running?.indexer.view().profile(user)?.name ?? null;
+  }
+
+  /**
+   * What ties the account to each of `users` in the local index: the follow, who in the network follows them, the
+   * account's replies, shares, mentions and tags; empty for a visitor or when this tab runs none.
+   */
+  static ties(users: readonly string[]): Map<string, Ties> {
+    const owner = this.running?.owner ?? null;
+    if (owner === null || this.running === null) return new Map();
+    return tiesWith(this.running.indexer.view(), owner, users);
   }
 
   /** The reading tab's activity, this one's or the tab reading for it; `null` when this tab runs none. */

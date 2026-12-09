@@ -1,6 +1,6 @@
 import { IndexerApplication } from '@/application/indexer/indexer';
 import type { Activity, HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
-import type { SocialStats } from '@/libs/indexer/social';
+import type { SocialStats, Ties } from '@/libs/indexer/social';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
 import type { LocalIndexSettings } from '@/services/indexer/indexer.settings';
@@ -84,6 +84,11 @@ export class IndexerController {
   /** The name a person's stored profile gives, `null` without one. */
   static getLocalIndexName(user: string): string | null {
     return IndexerApplication.getName(user);
+  }
+
+  /** What ties the account to each of these people in the local index: follows, replies, shares, mentions, tags. */
+  static getLocalIndexTies(users: readonly string[]): Map<string, Ties> {
+    return IndexerApplication.getTies(users);
   }
 
   /** What the local index says of one person now: in the network or not, how far back, readable or not. */

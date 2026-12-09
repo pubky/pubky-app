@@ -4,6 +4,7 @@ import { formatPublicKey } from '@/libs/utils/utils';
 const counts = new Intl.NumberFormat('en-US');
 const oneDecimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 const relative = new Intl.RelativeTimeFormat('en-US', { numeric: 'auto' });
+const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -31,6 +32,9 @@ export function formatRelative(atMs: number | null, nowMs: number): string {
   if (size < DAY_MS) return relative.format(sign * Math.round(size / HOUR_MS), 'hour');
   return relative.format(sign * Math.round(size / DAY_MS), 'day');
 }
+
+/** "Mar 3, 2026": a date the index estimates, never a time it cannot know to the minute. */
+export const formatDate = (atMs: number): string => day.format(atMs);
 
 /** "just now", "3 min ago", "5 h ago", "2 d ago": short enough for the monitor's line on a phone. */
 export function formatAgo(atMs: number, nowMs: number): string {

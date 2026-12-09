@@ -33,7 +33,7 @@ export function SettingsMobileMenu() {
     key: item.path,
     icon: item.icon,
     label: t(item.id),
-    isActive: pathname === item.path,
+    isActive: pathname === item.path || pathname.startsWith(`${item.path}/`),
     onSelect: () => router.push(item.path),
     dataCy: `settings-mobile-tab-${item.id}`,
   }));

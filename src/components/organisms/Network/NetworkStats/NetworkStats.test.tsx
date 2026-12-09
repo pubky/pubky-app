@@ -283,44 +283,24 @@ describe('NetworkStats', () => {
     expect(await screen.findByTestId('network-log')).toBeInTheDocument();
   });
 
-  it('lists who could not be read, with why, and tries one or all again', async () => {
-    const missing: MissingUser[] = [
-      {
-        user: 'bob',
-        reason: 'homeserverFailing',
-        homeserver: 'hs-two-key',
-        error: 'connection refused',
-        triedAt: NOW,
-        retryAt: null,
-      },
-      {
-        user: 'ghost',
-        reason: 'noPacket',
-        homeserver: null,
-        error: null,
-        triedAt: NOW - 120_000,
-        retryAt: NOW + 2 * 60 * 60_000,
-      },
-    ];
+  it('says how many could not be read, names the first, and links to the page that shows each', async () => {
+    const missing: MissingUser[] = ['bob', 'ghost', 'shade'].map((user) => ({
+      user,
+      reason: 'noPacket',
+      homeserver: null,
+      error: null,
+      triedAt: NOW,
+      retryAt: null,
+    }));
     fake.missing = missing;
-    fake.status = statusOf({ unresolvedUsers: ['ghost'], failedHomeservers: ['hs-two-key'], missingUsers: 2 });
+    fake.status = statusOf({ unresolvedUsers: ['bob', 'ghost', 'shade'], missingUsers: 3 });
     render(<NetworkStats />);
     await screen.findByTestId('network-people');
 
-    const rows = screen.getAllByTestId('network-missing-person');
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent('Bob');
-    expect(rows[0]).toHaveTextContent('Their homeserver is not answering');
-    expect(rows[0]).toHaveTextContent('connection refused');
-    expect(rows[1]).toHaveTextContent('No record of where their data lives');
-    expect(rows[1]).toHaveTextContent('Tried 2 minutes ago');
-    expect(rows[1]).toHaveTextContent('next in 2 hours');
-    expect(rows[0]).toHaveTextContent('next at the next sync');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Retry Bob' }));
-    expect(IndexerController.retryLocalIndexUsers).toHaveBeenCalledWith(['bob']);
-    fireEvent.click(screen.getByTestId('network-missing-retry-all'));
-    expect(IndexerController.retryLocalIndexUsers).toHaveBeenLastCalledWith(['bob', 'ghost']);
+    expect(screen.getByTestId('network-missing')).toHaveTextContent(
+      '3 people could not be read: Bob, GHOST and 1 more.',
+    );
+    expect(screen.getByTestId('network-missing-open')).toHaveAttribute('href', '/settings/network/missing');
   });
 
   it('says so when everyone could be read, in the tab that reads and in the others alike', () => {
