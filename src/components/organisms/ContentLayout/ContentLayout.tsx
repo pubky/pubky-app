@@ -40,7 +40,7 @@ function StickySidebar({ children }: StickySidebarProps) {
     <Container
       overrideDefaults
       className={cn(
-        'flex flex-col items-start justify-start gap-6 self-start',
+        'hidden flex-col items-start justify-start gap-6 self-start lg:flex',
         'w-(--filter-bar-width) max-w-(--filter-bar-width) min-w-(--filter-bar-width) shrink-0',
         'sticky overflow-x-hidden overflow-y-auto overscroll-contain pb-12',
       )}
