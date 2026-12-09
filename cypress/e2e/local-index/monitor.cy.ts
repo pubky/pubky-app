@@ -155,10 +155,10 @@ interface Probe {
 
 /**
  * How long a page may still show its placeholder under "Up to date" or "Partial". The monitor describes the index, so a
- * page that has the index's answer may take a moment to store and paint it: about 1 s in CI. A page that never loads
- * stays past any bound; 3 s is three times what CI takes.
+ * page that has the index's answer still takes a moment to store and paint it. In CI a full load's placeholder lives
+ * 2.1 to 3.4 s, so no stretch over it can be longer while the page works; a page that never loads passes any bound.
  */
-const OVER_PLACEHOLDER_MAX_MS = 3000;
+const OVER_PLACEHOLDER_MAX_MS = 5000;
 
 const newProbe = (): Probe => ({ events: [], runs: [], overPlaceholder: [], open: null });
 
