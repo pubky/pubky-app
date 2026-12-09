@@ -539,6 +539,11 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
       }
     } finally {
       fills.delete(wake);
+      // A read a commit woke may have queued files after the loop last looked: they are this call's to fetch and count.
+      while (reading !== null || drains.size > 0) {
+        await reading?.catch(() => false);
+        await Promise.all([...drains.values()]);
+      }
       untried.delete(mine);
       await commitDue();
     }
