@@ -321,21 +321,13 @@ export function useStreamPagination({
     await fetchStreamSlice(true);
   }, [clearState, fetchStreamSlice, streamId]);
 
-  // An aged cached row paints first, whatever the source's speed; once the source answers with another top, the feed
-  // shows that instead.
+  // An aged cached row paints first, whatever the source's speed; what the source's top holds beyond it reaches the
+  // new-posts head, as a head poll's posts do, leaving the posts shown and the pages loaded as they are.
   useEffect(() => {
     if (agedLoad === null || !streamId) return;
-    let current = true;
-    StreamPostsController.revalidateStream({ streamId, limit })
-      .then((replaced) => {
-        if (replaced && current && fetchGenerationRef.current === agedLoad) void refresh();
-      })
-      .catch((err: unknown) => {
-        if (!isAppError(err)) Logger.error('Failed to revalidate the cached stream:', err);
-      });
-    return () => {
-      current = false;
-    };
+    StreamPostsController.revalidateStream({ streamId, limit }).catch((err: unknown) => {
+      if (!isAppError(err)) Logger.error('Failed to revalidate the cached stream:', err);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one revalidation per aged load
   }, [agedLoad]);
 

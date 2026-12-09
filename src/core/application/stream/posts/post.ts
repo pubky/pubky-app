@@ -417,9 +417,9 @@ export class PostStreamApplication {
   }
 
   /**
-   * Reads the stream's top page from its source and, when it differs from the top of the cached row, makes it the
-   * row, details in place, so an aged row painted first gives way to what the source holds. Whether it replaced the
-   * row.
+   * Reads the stream's top page from its source and, when it differs from the top of the cached row, takes it in as
+   * any later read of the top does (`keepNewerPosts`): the posts the row lacks go to the new-posts head, details in
+   * place, so an aged row painted first stays as the reader paged it. Whether any did.
    */
   static async revalidateStream({
     streamId,
@@ -434,23 +434,14 @@ export class PostStreamApplication {
       streamHead: SKIP_FETCH_NEW_POSTS,
       viewerId,
     });
-    const { post_keys: keys, last_post_score: score } = await NexusPostStreamService.fetch({
-      invokeEndpoint,
-      params,
-      extraParams,
-    });
+    const { post_keys: keys } = await NexusPostStreamService.fetch({ invokeEndpoint, params, extraParams });
     if (isCurrent && !isCurrent()) return false;
-    const row = (await LocalStreamPostsService.read({ streamId }))?.stream ?? [];
-    const sameTop = keys.every((id, i) => row[i] === id) && (keys.length === limit || keys.length === row.length);
-    if (sameTop) return false;
+    const row = new Set((await LocalStreamPostsService.read({ streamId }))?.stream ?? []);
+    if (keys.every((id) => row.has(id))) return false;
     const missing = await this.getNotPersistedPostsInCache(keys);
     if (missing.length > 0) await this.fetchMissingPostsFromNexus({ cacheMissPostIds: missing, viewerId, isCurrent });
     if (isCurrent && !isCurrent()) return false;
-    await Promise.all([
-      LocalStreamPostsService.deleteById({ streamId }),
-      LocalStreamPostsService.clearUnreadStream({ streamId }),
-    ]);
-    await LocalStreamPostsService.persistNewStreamChunk({ stream: keys, streamId, tailCursor: score ?? undefined });
+    await this.keepNewerPosts({ streamId, postIds: keys });
     return true;
   }
 

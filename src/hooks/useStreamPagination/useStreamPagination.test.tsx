@@ -59,11 +59,11 @@ describe('useStreamPagination', () => {
   });
 
   describe('aged cached rows', () => {
-    it('shows an aged row at once, then the source top once it differs', async () => {
+    it('shows an aged row at once and keeps it, with the pages loaded below, once the source answers another top', async () => {
       vi.mocked(StreamPostsController.prepareStreamForInitialLoad).mockResolvedValueOnce(true);
       vi.mocked(StreamPostsController.getOrFetchStreamSlice)
         .mockResolvedValueOnce({ nextPageIds: ['aged1', 'aged2'], nextCursor: 10 })
-        .mockResolvedValueOnce({ nextPageIds: ['fresh1', 'aged1'], nextCursor: 11 });
+        .mockResolvedValueOnce({ nextPageIds: ['aged3', 'aged4'], nextCursor: 8 });
       const revalidated = Promise.withResolvers<boolean>();
       vi.mocked(StreamPostsController.revalidateStream).mockReturnValueOnce(revalidated.promise);
 
@@ -71,8 +71,16 @@ describe('useStreamPagination', () => {
 
       await waitFor(() => expect(result.current.postIds).toEqual(['aged1', 'aged2']));
       expect(StreamPostsController.revalidateStream).toHaveBeenCalledWith({ streamId: mockStreamId, limit: 2 });
+      await act(async () => result.current.loadMore());
+      expect(result.current.postIds).toEqual(['aged1', 'aged2', 'aged3', 'aged4']);
+      const loadings: boolean[] = [];
       await act(async () => revalidated.resolve(true));
-      await waitFor(() => expect(result.current.postIds).toEqual(['fresh1', 'aged1']));
+      loadings.push(result.current.loading);
+
+      // The source's new posts reach the new-posts head, which the feed shows above these.
+      expect(result.current.postIds).toEqual(['aged1', 'aged2', 'aged3', 'aged4']);
+      expect(loadings).toEqual([false]);
+      expect(StreamPostsController.getOrFetchStreamSlice).toHaveBeenCalledTimes(2);
       expect(StreamPostsController.revalidateStream).toHaveBeenCalledTimes(1);
     });
 

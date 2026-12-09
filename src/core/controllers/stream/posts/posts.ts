@@ -266,7 +266,7 @@ export class StreamPostsController {
     return await PostStreamApplication.prepareStreamForInitialLoad(params);
   }
 
-  /** Makes the source's top `limit` posts the cached row when they differ from it; whether it did. */
+  /** Takes in the source's top `limit` posts the cached row lacks, on the new-posts head; whether there were any. */
   static async revalidateStream({ streamId, limit }: { streamId: PostStreamId; limit: number }): Promise<boolean> {
     const viewerId = useAuthStore.getState().currentUserPubky;
     return await PostStreamApplication.revalidateStream({ streamId, limit, viewerId, isCurrent: captureViewer() });

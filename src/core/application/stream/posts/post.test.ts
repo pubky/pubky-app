@@ -2756,28 +2756,54 @@ describe('PostStreamApplication', () => {
         last_post_score: BASE_TIMESTAMP,
       });
 
-      const replaced = await PostStreamApplication.revalidateStream({ streamId, limit: 2, viewerId: null });
+      const landed = await PostStreamApplication.revalidateStream({ streamId, limit: 2, viewerId: null });
 
-      expect(replaced).toBe(false);
+      expect(landed).toBe(false);
       expect((await PostStreamModel.findById(streamId))?.stream).toEqual(postIds);
     });
 
-    it('makes the source top the row, details in place, when it differs', async () => {
+    it('keeps the posts of the source top the row lacks for the new-posts head, details in place, leaving the row', async () => {
       await createStreamWithPosts([`${DEFAULT_AUTHOR}:post-old`]);
       await UnreadPostStreamModel.create(streamId, [`${DEFAULT_AUTHOR}:unread-1`]);
       vi.spyOn(NexusPostStreamService, 'fetch').mockResolvedValue(createMockNexusPostsKeyStream(2));
       const hydrate = vi.spyOn(PostStreamApplication, 'fetchMissingPostsFromNexus').mockResolvedValue(true);
 
-      const replaced = await PostStreamApplication.revalidateStream({ streamId, limit: 2, viewerId: null });
+      const landed = await PostStreamApplication.revalidateStream({ streamId, limit: 2, viewerId: null });
 
-      expect(replaced).toBe(true);
+      expect(landed).toBe(true);
       expect(hydrate).toHaveBeenCalledWith(
         expect.objectContaining({ cacheMissPostIds: [`${DEFAULT_AUTHOR}:post-1`, `${DEFAULT_AUTHOR}:post-2`] }),
       );
-      const row = await PostStreamModel.findById(streamId);
-      expect(row?.stream).toEqual([`${DEFAULT_AUTHOR}:post-1`, `${DEFAULT_AUTHOR}:post-2`]);
-      expect(row?.tailCursor).toBe(BASE_TIMESTAMP + 1);
-      expect(await UnreadPostStreamModel.findById(streamId)).toBeNull();
+      expect((await PostStreamModel.findById(streamId))?.stream).toEqual([`${DEFAULT_AUTHOR}:post-old`]);
+      expect((await UnreadPostStreamModel.findById(streamId))?.stream).toEqual([
+        `${DEFAULT_AUTHOR}:post-1`,
+        `${DEFAULT_AUTHOR}:post-2`,
+        `${DEFAULT_AUTHOR}:unread-1`,
+      ]);
+    });
+
+    it('keeps what a head poll collected meanwhile, in order, whichever lands first', async () => {
+      await createStreamWithPosts([`${DEFAULT_AUTHOR}:post-old`]);
+      vi.spyOn(PostStreamApplication, 'fetchMissingPostsFromNexus').mockResolvedValue(true);
+      let answer!: (page: NexusPostsKeyStream) => void;
+      vi.spyOn(NexusPostStreamService, 'fetch').mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      );
+
+      const revalidation = PostStreamApplication.revalidateStream({ streamId, limit: 2, viewerId: null });
+      // A head poll lands the newest post first.
+      await LocalStreamPostsService.persistUnreadNewStreamChunk({ streamId, stream: [`${DEFAULT_AUTHOR}:post-0`] });
+      answer({ post_keys: [`${DEFAULT_AUTHOR}:post-0`, `${DEFAULT_AUTHOR}:post-1`], last_post_score: null });
+      await revalidation;
+
+      expect((await PostStreamModel.findById(streamId))?.stream).toEqual([`${DEFAULT_AUTHOR}:post-old`]);
+      expect((await UnreadPostStreamModel.findById(streamId))?.stream).toEqual([
+        `${DEFAULT_AUTHOR}:post-0`,
+        `${DEFAULT_AUTHOR}:post-1`,
+      ]);
     });
   });
 
