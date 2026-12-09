@@ -558,7 +558,7 @@ After dev-sync 3 (2026-11-09):
   update hook announces itself and is left in place since FIX-FINAL-8, unless its announce lost the race to the worker's
   `matchAll`.
 - Migrated articles with the rc.1 off-by-one render through the migrated-article reader rule (A′), and keep doing so
-  under the fixed migrator the app pins (1.0.0-rc.2, transform revision 4), which rewrites nothing an earlier run wrote
+  under the fixed migrator the app pins (1.0.0, transform revision 4), which rewrites nothing an earlier run wrote
   (ADR-0023 amendments). Only accounts migrated on test stacks and staging before rc.2 was pinned have such articles.
 - Mute changes and the notification read boundary (`last_read`) changed on another device appear within the poll
   interval (≤30 s) or on focus, not live: a session-bound stream's lease is unbounded while its response headers are
