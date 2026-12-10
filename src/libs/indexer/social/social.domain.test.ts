@@ -3,9 +3,11 @@ import { buildFile, buildFollow, buildMute, buildUri, buildUser, idMicros } from
 import { describe, expect, it } from 'vitest';
 import { shortHash } from '../hash';
 import type { RecordEntry } from '../indexer.types';
+import { matchesPath } from '../pathPattern';
 import {
   createSocialDomain,
   FOLLOWS_PREFIX,
+  isTimestampId,
   POSTS_PREFIX,
   PROFILE_PATH,
   SOCIAL_ACTIVITY,
@@ -274,6 +276,56 @@ describe('needsBody', () => {
     expect(domain.needsBody(media.path)).toBeNull();
     expect(domain.needsBody(`${POSTS_PREFIX}${posts.a1.id}`)).toBeNull();
     expect(domain.needsBody(`${POSTS_PREFIX}not-an-id/x.json`)).toBeNull();
+    expect(domain.needsBody(`${POSTS_PREFIX}${posts.a1.id}/.json`)).toBe('render');
+    expect(domain.needsBody(`${POSTS_PREFIX}${posts.a1.id}/a/b.json`)).toBeNull();
+    expect(domain.needsBody(`${TAGS_PREFIX}a/b`)).toBe('later');
+    expect(domain.needsBody(TAGS_PREFIX)).toBe('later');
+    // Canonical spellings of a time past a safe integer, and an odd last character.
+    expect(domain.needsBody(`${POSTS_PREFIX}0100000000000/x.json`)).toBeNull();
+    expect(domain.needsBody(`${POSTS_PREFIX}ZZG0000000000/x.json`)).toBeNull();
+    expect(domain.needsBody(`${POSTS_PREFIX}000000000000Z/x.json`)).toBeNull();
+  });
+
+  it('names to a store, as data a channel carries, exactly the paths it fetches a file for', () => {
+    const ids = [posts.a1.id, posts.articleEdit.editId, '0100000000000', 'not-an-id', ''];
+    const paths = [
+      PROFILE_PATH,
+      `${PROFILE_PATH}x`,
+      TAGS_PREFIX,
+      `${TAGS_PREFIX}a/b`,
+      buildFollow(ALICE, BRAN).path,
+      ...ids.flatMap((id) => [`${POSTS_PREFIX}${id}`, `${POSTS_PREFIX}${id}/.json`, `${POSTS_PREFIX}${id}/x.json`]),
+    ];
+
+    expect(structuredClone(domain.filePaths)).toEqual(domain.filePaths);
+    for (const path of paths) {
+      expect(
+        domain.filePaths.some((pattern) => matchesPath(pattern, path)),
+        path,
+      ).toBe(domain.needsBody(path) !== null);
+    }
+  });
+
+  it('reads a timestamp id in a path pattern as the package does', () => {
+    const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZaOIL/';
+    let seed = 7;
+    const next = () => {
+      seed = (seed * 48271) % 2147483647;
+      return seed;
+    };
+    const random = (length: number) =>
+      Array.from({ length }, (_, i) =>
+        // Mostly a leading `00` or `ZZ`, where the bound of a safe integer falls.
+        i < 2 && next() % 4 !== 0 ? (seed % 2 === 0 ? '0' : 'Z') : alphabet[next() % alphabet.length],
+      ).join('');
+    const ids = [
+      ...['00FZZZZZZZZZY', '00G0000000000', 'ZZG0000000000', 'ZZG0000000002', 'ZZH0000000000', 'ZZZZZZZZZZZZY'],
+      ...Array.from({ length: 5000 }, () => random(13)),
+      ...Array.from({ length: 200 }, (_, i) => random(11 + (i % 5))),
+    ];
+
+    for (const id of ids) expect(matchesPath([{ any: 'timestampId' }], id), id).toBe(isTimestampId(id));
+    expect(ids.filter(isTimestampId).length).toBeGreaterThan(1000);
   });
 });
 

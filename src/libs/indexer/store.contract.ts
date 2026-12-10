@@ -860,12 +860,71 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       expect(await listed()).toEqual([['bob', 'f', 2, 'h2', 'r2.b']]);
     });
 
-    it('lists only the records whose path its `needsFile` accepts', async () => {
-      const store = fresh({ needsFile: (path) => path.startsWith('t') });
+    it('lists only the records whose path one of its `filePaths` matches whole', async () => {
+      const store = fresh({
+        filePaths: [
+          ['/profile.json'],
+          ['/tags/', { any: 'rest' }],
+          ['/posts/', { any: 'timestampId' }, '/', { any: 'segmentOrEmpty' }, '.json'],
+          ['/files/', { any: 'segment' }],
+        ],
+      });
       const bare = (path: string, cursor: number): Entry<Payload> => ({ kind: 'record', path, cursor: c(cursor) });
-      await store.commit({ applyRuns: [runWith(0, 2, [bare('follow', 1), bare('tag', 2)])] });
+      const listed = [
+        '/profile.json',
+        '/tags/',
+        '/tags/a/b',
+        '/posts/0000000000000/.json',
+        '/posts/0034ZDN9SS9N0/edit.json',
+        '/posts/00FZZZZZZZZZY/x.json',
+        '/posts/ZZG0000000002/x.json',
+        '/posts/ZZZZZZZZZZZZY/x.json',
+        '/files/a',
+      ];
+      const left = [
+        '/profile.json.bak',
+        '/x/profile.json',
+        '/tag',
+        // A last character that is odd, an alias, a time past a safe integer either way, a wrong length.
+        '/posts/000000000000Z/x.json',
+        '/posts/0000000000O00/x.json',
+        '/posts/00000000000a0/x.json',
+        '/posts/00G0000000000/x.json',
+        '/posts/0100000000000/x.json',
+        '/posts/ZZG0000000000/x.json',
+        '/posts/000000000000/x.json',
+        '/posts/00000000000000/x.json',
+        '/posts/0000000000000/a/b.json',
+        '/posts/0000000000000/x.jsonl',
+        '/files/',
+        '/files/a/b',
+      ];
+      const paths = [...listed, ...left].sort(comparePaths);
+      await store.commit({
+        applyRuns: [
+          runWith(
+            0,
+            paths.length,
+            paths.map((path, i) => bare(path, i + 1)),
+          ),
+        ],
+      });
 
-      expect((await store.readUnfilled()).items.map(({ record }) => record.path)).toEqual(['tag']);
+      expect((await store.readUnfilled()).items.map(({ record }) => record.path)).toEqual(
+        [...listed].sort(comparePaths),
+      );
+    });
+
+    it('lists none with no `filePaths`, and every one without the option', async () => {
+      const bare = (path: string, cursor: number): Entry<Payload> => ({ kind: 'record', path, cursor: c(cursor) });
+      const run = runWith(0, 2, [bare('a', 1), bare('b', 2)]);
+      const none = fresh({ filePaths: [] });
+      const every = fresh();
+      await none.commit({ applyRuns: [run] });
+      await every.commit({ applyRuns: [run] });
+
+      expect((await none.readUnfilled()).items).toEqual([]);
+      expect((await every.readUnfilled()).items.map(({ record }) => record.path)).toEqual(['a', 'b']);
     });
 
     it('lists the records of the scopes asked alone, and every one past a page of reads', async () => {

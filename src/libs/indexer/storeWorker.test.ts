@@ -15,13 +15,16 @@ const nextName = () => {
   return `worker-store-test-${databases}`;
 };
 
-/** A store served across an in-process channel, as a worker serves it: the page's end gets the name alone. */
+/**
+ * A store served across an in-process channel, as a worker serves it: the served end builds it from the name and the
+ * options the page sends, so the contract runs on options that crossed the channel.
+ */
 function served(options?: StoreOptions) {
   const { port1, port2 } = new MessageChannel();
   const name = nextName();
-  const open = vi.fn((asked: string) => createIdbStore<Payload>(asked, options));
+  const open = vi.fn((asked: string, given: StoreOptions) => createIdbStore<Payload>(asked, given));
   serveStore(port2, open);
-  const store = createWorkerStore<Payload>(port1, name);
+  const store = createWorkerStore<Payload>(port1, name, options);
   return { store, name, open, port: port1 };
 }
 
@@ -54,8 +57,8 @@ describeIndexStoreContract(
   'worker over memory',
   (options) => {
     const { port1, port2 } = new MessageChannel();
-    serveStore(port2, () => createMemoryStore<Payload>(options));
-    const store = createWorkerStore<Payload>(port1, 'memory');
+    serveStore(port2, (_name, given) => createMemoryStore<Payload>(given));
+    const store = createWorkerStore<Payload>(port1, 'memory', options);
     memoryPorts.set(store, port1);
     return store;
   },
@@ -79,12 +82,35 @@ describe('createWorkerStore', () => {
     for (const { store } of opened.splice(0)) await dispose(store);
   });
 
-  it('builds the store on the served end from the name alone, once', async () => {
-    const { store, name, open: build } = open();
+  it('builds the store on the served end, once, from the name and a copy of the options the page sent', async () => {
+    const options: StoreOptions = {
+      filePaths: [
+        ['/posts/', { any: 'timestampId' }],
+        ['/tags/', { any: 'rest' }],
+      ],
+      groups: [{ id: 'graph', paths: ['/f/'], history: 'full' }],
+    };
+    const { store, name, open: build } = open(options);
     await store.commit({ applyRuns: [runOf(0, 2)] });
     await store.readScope(META);
 
-    expect(build).toHaveBeenCalledExactlyOnceWith(name);
+    expect(build).toHaveBeenCalledExactlyOnceWith(name, options);
+    expect(build.mock.calls[0][1]).not.toBe(options);
+  });
+
+  it('builds the store with no options when the page sends none', async () => {
+    const { store, name, open: build } = open();
+    await store.readVisits();
+
+    expect(build).toHaveBeenCalledExactlyOnceWith(name, {});
+  });
+
+  it('refuses options a channel cannot carry', () => {
+    const { port1 } = new MessageChannel();
+    const options = { filePaths: [['/a']], needsFile: () => true } as unknown as StoreOptions;
+
+    expect(() => createWorkerStore<Payload>(port1, 'any', options)).toThrow();
+    port1.close();
   });
 
   it('copies a batch as it is given: a change after the call reaches nothing', async () => {
@@ -117,7 +143,7 @@ describe('createWorkerStore', () => {
     const { port1, port2 } = new MessageChannel();
     const close = vi.spyOn(port2, 'close');
     const name = nextName();
-    serveStore(port2, (asked) => createIdbStore<Payload>(asked));
+    serveStore(port2, (asked, given) => createIdbStore<Payload>(asked, given));
     const store = createWorkerStore<Payload>(port1, name);
 
     const committed = store.commit({ applyRuns: [runOf(0, 2)] });

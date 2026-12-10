@@ -3,6 +3,7 @@ import { buildUri, idMicros } from 'pubky-social-specs';
 import { describe, expect, it } from 'vitest';
 import { encodeJson } from '../../fakeNetwork';
 import type { Entry } from '../../indexer.types';
+import { bodyNeedOf, matchesPath } from '../../pathPattern';
 import {
   createSocialDomain,
   FOLLOWS_PREFIX,
@@ -69,16 +70,52 @@ describe('legacySocialTree paths', () => {
   });
 
   it('fetches profiles, posts and file records to render, tags later, and dates a post or a file record by its id', () => {
-    expect(tree.needsBody(legacyPath.profile)).toBe('render');
-    expect(tree.needsBody(legacyPath.post(p1))).toBe('render');
-    expect(tree.needsBody(legacyPath.tag('TAGID'))).toBe('later');
-    expect(tree.needsBody(legacyPath.file(p1))).toBe('render');
-    expect(tree.needsBody(legacyPath.follow(BRAN))).toBeNull();
-    expect(tree.needsBody(legacyPath.blob('BLOB1'))).toBeNull();
+    const needsBody = (path: string) => bodyNeedOf(tree.files, path);
+    expect(needsBody(legacyPath.profile)).toBe('render');
+    expect(needsBody(legacyPath.post(p1))).toBe('render');
+    expect(needsBody(legacyPath.tag('TAGID'))).toBe('later');
+    expect(needsBody(legacyPath.file(p1))).toBe('render');
+    expect(needsBody(legacyPath.follow(BRAN))).toBeNull();
+    expect(needsBody(legacyPath.blob('BLOB1'))).toBeNull();
+    expect(needsBody(legacyPath.tag(''))).toBeNull();
+    expect(needsBody(legacyPath.tag('a/b'))).toBeNull();
+    expect(needsBody(`${legacyPath.post(p1)}/x`)).toBeNull();
+    expect(needsBody(legacyPath.post('not-an-id'))).toBeNull();
+    expect(needsBody(legacyPath.file(`${p1}0`))).toBeNull();
     expect(tree.timeOfPath(legacyPath.post(p1))).toBe(BigInt(idMicros(p1)));
     expect(tree.timeOfPath(legacyPath.file(p2))).toBe(BigInt(idMicros(p2)));
     expect(tree.timeOfPath(legacyPath.tag('TAGID'))).toBeNull();
     expect(tree.postPath(p1)).toBe(legacyPath.post(p1));
+  });
+
+  it('names to a store, as data a channel carries, exactly the paths the domain reading it fetches a file for', () => {
+    const domain = createSocialDomain(tree);
+    const ids = [p1, '0100000000000', 'not-an-id', '', 'a/b'];
+    const paths = [
+      PROFILE_PATH,
+      `${TAGS_PREFIX}a/b`,
+      `${POSTS_PREFIX}${p1}/x.json`,
+      ...Object.values(legacyPath).flatMap((at) => (typeof at === 'string' ? [at] : ids.map((id) => at(id)))),
+    ];
+
+    expect(structuredClone(domain.filePaths)).toEqual(domain.filePaths);
+    for (const path of paths) {
+      expect(
+        domain.filePaths.some((pattern) => matchesPath(pattern, path)),
+        path,
+      ).toBe(domain.needsBody(path) !== null);
+    }
+    expect(paths.filter((path) => domain.needsBody(path) !== null)).toEqual([
+      PROFILE_PATH,
+      `${TAGS_PREFIX}a/b`,
+      `${POSTS_PREFIX}${p1}/x.json`,
+      legacyPath.profile,
+      legacyPath.post(p1),
+      legacyPath.tag(p1),
+      legacyPath.tag('0100000000000'),
+      legacyPath.tag('not-an-id'),
+      legacyPath.file(p1),
+    ]);
   });
 });
 

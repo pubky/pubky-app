@@ -7,6 +7,7 @@ import {
   FOLLOWS,
   NOW,
   type Post,
+  POSTS,
   postPath,
   servedData,
   taggedDomain,
@@ -16,6 +17,7 @@ import type { StoreChange } from './crawler.types';
 import { FakeNetwork } from './fakeNetwork';
 import { HomeserverUnreachableError } from './indexer.errors';
 import { createMemoryStore } from './memoryStore';
+import type { PathPattern } from './pathPattern';
 import { createSavedIndex } from './savedIndex';
 import { scopeId } from './store.helpers';
 import type { IndexStore } from './store.types';
@@ -32,7 +34,10 @@ const isTag = ({ path }: { path: string }) => path.startsWith(TAGS);
 /** alice follows bob on hs1. bob wrote a tag and a post older than the window, then a post within it and a tag. */
 
 /** The records whose files the store lists: those the domain fetches. */
-const needsFile = (path: string) => taggedDomain.needsBody(path) !== null;
+const filePaths: PathPattern[] = [
+  [POSTS, { any: 'rest' }],
+  [TAGS, { any: 'rest' }],
+];
 function world() {
   const network = new FakeNetwork().addHomeserver('hs1').addUser('alice', 'hs1').addUser('bob', 'hs1');
   network.put('alice', `${FOLLOWS}bob`);
@@ -63,7 +68,7 @@ function world() {
         clock.now += ms;
       },
     });
-  const store = createMemoryStore<Post>({ needsFile });
+  const store = createMemoryStore<Post>({ filePaths });
   const crawler = crawlerOf(store);
   const commits: StoreChange[] = [];
   crawler.onCommit((change) => commits.push(change));
@@ -172,7 +177,7 @@ describe('crawler files fetched after the commit', () => {
       });
     expect(await savedOf('w1', store).flush(true)).toBe('folded');
 
-    const other = createMemoryStore<Post>({ needsFile });
+    const other = createMemoryStore<Post>({ filePaths });
     const outcome = await savedOf('w2', other).load();
     expect(outcome.applied).toBe(1);
     expect(await servedData(other, 'bob', 'hs1', ACTIVITY)).toEqual(await servedData(store, 'bob', 'hs1', ACTIVITY));
