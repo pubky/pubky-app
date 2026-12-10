@@ -45,7 +45,7 @@ async function unfilledOf(options: typeof STORE_OPTIONS): Promise<string[]> {
         group: 'group',
         tail: BigInt(0),
         head: BigInt(PATHS.length),
-        entries: PATHS.map((path, i) => ({ kind: 'record', path, cursor: BigInt(i + 1) })),
+        entries: PATHS.map((path, i) => ({ kind: 'record' as const, path, cursor: BigInt(i + 1) })),
       },
     ],
   });
