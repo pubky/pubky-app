@@ -418,8 +418,8 @@ export class PostStreamApplication {
 
   /**
    * Reads the stream's top page from its source and, when it differs from the top of the cached row, takes it in as
-   * any later read of the top does (`keepNewerPosts`): the posts the row lacks go to the new-posts head, details in
-   * place, so an aged row painted first stays as the reader paged it. Whether any did.
+   * any later read of the top does (`keepNewerPosts`): the posts above the row go to the new-posts head, details in
+   * place, so an aged row painted first stays as the reader paged it. Whether the row lacked any.
    */
   static async revalidateStream({
     streamId,
@@ -643,8 +643,9 @@ export class PostStreamApplication {
   }
 
   /**
-   * Takes in posts a read of the stream's top found: a row the stream does not have yet is made of them, and a row it
-   * has keeps for the new-posts head those it does not hold, so a feed that loaded the row shows them there. Their
+   * Takes in posts a read of the stream's top found: a row the stream does not have yet is made of them. A row it has
+   * keeps for the new-posts head those listed above the first post it holds, so a feed that loaded the row shows them
+   * there; those listed below it are older than the row's head, not new, and take their place in the row. Their
    * details are in place already: the read fetched them, so no counts move here.
    */
   static async keepNewerPosts({ streamId, postIds }: { streamId: PostStreamId; postIds: string[] }): Promise<void> {
@@ -655,8 +656,13 @@ export class PostStreamApplication {
       return;
     }
     const row = new Set(stored);
-    const newer = postIds.filter((id) => !row.has(id));
+    const firstHeld = postIds.findIndex((id) => row.has(id));
+    const newer = firstHeld === -1 ? postIds : postIds.slice(0, firstHeld);
     if (newer.length > 0) await LocalStreamPostsService.persistUnreadNewStreamChunk({ stream: newer, streamId });
+    const older = firstHeld === -1 ? [] : postIds.slice(firstHeld);
+    if (older.some((id) => !row.has(id))) {
+      await LocalStreamPostsService.persistNewStreamChunk({ stream: older, streamId });
+    }
   }
 
   static async fetchStreamSlice(params: TFetchStreamParams): Promise<TPostStreamChunkResponse> {
