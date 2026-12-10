@@ -59,7 +59,7 @@ import {
 } from './indexer.settings';
 import { STORE_OPTIONS } from './indexer.store';
 import { createIndexerTransport, indexerRelays } from './indexer.transport';
-import type { IndexerDiagnostics, IndexerStatus, LocalUserFacts } from './indexer.types';
+import type { IndexerDiagnostics, IndexerStatus, LocalIndexReach, LocalUserFacts } from './indexer.types';
 
 const databaseName = (owner: Pubky) => storeName(INDEXER_DATABASE_PREFIX, owner);
 
@@ -112,6 +112,20 @@ function invalidatePostStreams({ kinds }: SocialChange): void {
     postStreamDirtyRegistry.markDirty('follow_graph');
     postStreamDirtyRegistry.markDirty('friends');
   }
+}
+
+/** Whom a change's answers may differ for: the users it names, and the authors of the posts it tagged. */
+function reachOf({ membersChanged, authors, counts, tagged }: SocialChange): LocalIndexReach {
+  if (membersChanged) return 'everyone';
+  const users = new Set([...authors, ...counts, ...tagged.users]);
+  for (const post of tagged.posts) {
+    try {
+      users.add(parseCompositeId(post).pubky);
+    } catch {
+      // Not a post key: names no one.
+    }
+  }
+  return users;
 }
 
 /** Whether a kept counts row already holds these counts. */
@@ -188,6 +202,8 @@ export class IndexerService {
   private static readonly statusListeners = new Set<() => void>();
 
   private static readonly changeListeners = new Set<() => void>();
+
+  private static readonly answerListeners = new Set<(reach: LocalIndexReach) => void>();
 
   private static readonly logListeners = new Set<(entry: LogEntry) => void>();
 
@@ -266,8 +282,9 @@ export class IndexerService {
       ...(legacy ? { readLegacyFile: (uri: string) => readLegacyFile(uri, readFile) } : {}),
     });
     const stopReporting = indexer.onStatus((status) => this.publishStatus(status));
-    const stopAnnouncing = indexer.onChange(() => {
+    const stopAnnouncing = indexer.onChange((change) => {
       for (const listener of this.changeListeners) listener();
+      this.announceAnswers(reachOf(change));
     });
     const stopLogging = indexer.onLog((entry) => {
       for (const listener of this.logListeners) listener(entry);
@@ -332,6 +349,12 @@ export class IndexerService {
       running.packetsUnverifiable = true;
       this.publishStatus(indexer.status());
     });
+    // A read that failed or found nothing before, or while another index answered, may get an answer now.
+    this.announceAnswers('everyone');
+  }
+
+  private static announceAnswers(reach: LocalIndexReach): void {
+    for (const listener of this.answerListeners) listener(reach);
   }
 
   /** Stops the running index and closes its database and tab channel; what it stored stays for the next start. */
@@ -365,6 +388,17 @@ export class IndexerService {
     this.changeListeners.add(listener);
     return () => {
       this.changeListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Calls `listener` with whom the local index's answers may now differ for: everyone when an index starts, here or in
+   * place of another, and the users each change of the running index names.
+   */
+  static subscribeAnswers(listener: (reach: LocalIndexReach) => void): () => void {
+    this.answerListeners.add(listener);
+    return () => {
+      this.answerListeners.delete(listener);
     };
   }
 

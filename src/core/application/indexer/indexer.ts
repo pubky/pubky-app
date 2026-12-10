@@ -3,7 +3,12 @@ import type { SocialStats, Ties } from '@/libs/indexer/social';
 import type { Pubky } from '@/models/models.types';
 import { IndexerService } from '@/services/indexer/indexer';
 import type { LocalIndexSettings } from '@/services/indexer/indexer.settings';
-import type { IndexerDiagnostics, IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
+import type {
+  IndexerDiagnostics,
+  IndexerStatus,
+  LocalIndexReach,
+  LocalUserFacts,
+} from '@/services/indexer/indexer.types';
 
 /** The local index's lifecycle: the account it crawls for or a visitor, page visibility and sign-out. */
 export class IndexerApplication {
@@ -52,6 +57,10 @@ export class IndexerApplication {
 
   static subscribeChanges(listener: () => void): () => void {
     return IndexerService.subscribeChanges(listener);
+  }
+
+  static subscribeAnswers(listener: (reach: LocalIndexReach) => void): () => void {
+    return IndexerService.subscribeAnswers(listener);
   }
 
   static subscribeLog(listener: (entry: LogEntry) => void): () => void {

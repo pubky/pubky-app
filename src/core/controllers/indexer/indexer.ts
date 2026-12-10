@@ -4,7 +4,12 @@ import type { SocialStats, Ties } from '@/libs/indexer/social';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
 import type { LocalIndexSettings } from '@/services/indexer/indexer.settings';
-import type { IndexerDiagnostics, IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
+import type {
+  IndexerDiagnostics,
+  IndexerStatus,
+  LocalIndexReach,
+  LocalUserFacts,
+} from '@/services/indexer/indexer.types';
 
 /** Entry point of the local index's lifecycle for `IndexerCoordinator`, and of its status for the UI. */
 export class IndexerController {
@@ -59,6 +64,14 @@ export class IndexerController {
   /** Calls `listener` after each change of what the local index holds. */
   static subscribeLocalIndexChanges(listener: () => void): () => void {
     return IndexerApplication.subscribeChanges(listener);
+  }
+
+  /**
+   * Calls `listener` with whom the local index's answers may now differ for: everyone as an index starts, then whom each
+   * change names.
+   */
+  static subscribeLocalIndexAnswers(listener: (reach: LocalIndexReach) => void): () => void {
+    return IndexerApplication.subscribeAnswers(listener);
   }
 
   /** Calls `listener` with each event the local index of this tab logs. */

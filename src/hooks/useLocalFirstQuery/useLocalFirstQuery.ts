@@ -1,9 +1,31 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { IndexerController } from '@/controllers/indexer/indexer';
 import { Logger } from '@/libs/logger/logger';
+import { isPubkyIdentifier } from '@/libs/utils/utils';
+import { parseCompositeId } from '@/models/models.utils';
 import type { UseLocalFirstQueryParams, UseLocalFirstQueryResult } from './useLocalFirstQuery.types';
 import { useSharedLiveQuery } from './useSharedLiveQuery';
+
+/** The users a read's key names, as a user id or as the author of a post id: whom a change of the index may concern. */
+function usersNamedBy(key: readonly unknown[]): string[] {
+  const users: string[] = [];
+  for (const part of key) {
+    if (typeof part !== 'string') continue;
+    if (isPubkyIdentifier(part)) {
+      users.push(part);
+      continue;
+    }
+    try {
+      const { pubky } = parseCompositeId(part);
+      if (isPubkyIdentifier(pubky)) users.push(pubky);
+    } catch {
+      // Neither: names no one.
+    }
+  }
+  return users;
+}
 
 /** Whether a local-first read/fetch should run (truthy entity id + optional caller gate). */
 export function isLocalFirstQueryEnabled(entityId: string | null | undefined, optionsEnabled?: boolean): boolean {
@@ -21,6 +43,8 @@ export function isLocalFirstQueryEnabled(entityId: string | null | undefined, op
  *   avoiding a redundant network call
  * - When `fetchFn` writes to IndexedDB, the live query automatically re-fires and
  *   picks up the new data
+ * - While the data is missing, `fetchFn` runs again each time the local index starts or
+ *   reports a change naming a user the `key` names, without a loading state
  *
  * This separation ensures Dexie's PSD context is never broken by network calls
  * or retry logic (see ADR-0011 for details).
@@ -97,7 +121,8 @@ export function useLocalFirstQuery<T>({
   //
   // No infinite loop on fetch failure: a failed fetch doesn't write to
   // IndexedDB, so `data` stays `null`, deps don't change, and the effect
-  // does not re-run.
+  // does not re-run. A miss fetches again only when the local index says its
+  // answers may differ for a user the key names (`usersNamedBy`).
   useEffect(() => {
     if (!enabled) {
       setIsFetching(false);
@@ -121,23 +146,46 @@ export function useLocalFirstQuery<T>({
 
     // Cache miss (data === null) — fetch from network and persist.
     let cancelled = false;
+    let inFlight = true;
+    let again = false;
+    const attempt = (): Promise<void> =>
+      fetchFn().then(
+        () => undefined,
+        (error: unknown) => {
+          if (!cancelled) Logger.error('[useLocalFirstQuery] fetchFn failed', { error });
+        },
+      );
+    // Retries stay out of `isLoading`: a card that settled on a miss keeps showing it, without a skeleton per event.
+    const settled = () => {
+      inFlight = again && !cancelled;
+      again = false;
+      if (inFlight) void attempt().then(settled);
+    };
     setIsFetching(true);
+    void attempt().then(() => {
+      if (!cancelled) {
+        setIsFetching(false);
+        setSettledQuery(query);
+      }
+      settled();
+    });
 
-    fetchFn()
-      .catch((error) => {
-        if (!cancelled) {
-          Logger.error('[useLocalFirstQuery] fetchFn failed', { error });
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsFetching(false);
-          setSettledQuery(query);
-        }
-      });
+    // A miss may only mean the index could not answer yet: read again when it may answer better, once per event,
+    // and once more after a fetch in flight for any number of events during it.
+    const users = usersNamedBy(key);
+    const stopListening = IndexerController.subscribeLocalIndexAnswers((reach) => {
+      if (reach !== 'everyone' && !users.some((user) => reach.has(user))) return;
+      if (inFlight) {
+        again = true;
+        return;
+      }
+      inFlight = true;
+      void attempt().then(settled);
+    });
 
     return () => {
       cancelled = true;
+      stopListening();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, enabled, data]);

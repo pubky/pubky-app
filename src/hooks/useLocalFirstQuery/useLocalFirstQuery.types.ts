@@ -7,7 +7,8 @@ export interface UseLocalFirstQueryParams<T> {
   /**
    * What `queryFn` reads, as JSON-serializable parts: a name of the read and its inputs, such as
    * `['post.details', compositeId]`. Every caller with an equal key shares one live query, so two
-   * reads under one key must read the same rows.
+   * reads under one key must read the same rows. The user ids and post ids it holds say which changes of
+   * the local index a miss fetches again for.
    */
   key: readonly unknown[];
 
@@ -24,6 +25,9 @@ export interface UseLocalFirstQueryParams<T> {
    * fetches from Nexus and persists to IndexedDB.
    * The return value is ignored — the write to IndexedDB is what triggers
    * the live query to re-fire and pick up the new data.
+   *
+   * A miss calls it again, without a loading state, each time the local index starts or reports a change naming a
+   * user the `key` names as a user id or a post's author.
    *
    * The hook skips calling this function when:
    * - `data === undefined` (the live query hasn't resolved yet)
