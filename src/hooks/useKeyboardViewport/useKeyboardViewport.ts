@@ -6,6 +6,18 @@ import type { KeyboardViewportState, UseKeyboardViewportOptions } from './useKey
 const DEFAULT_THRESHOLD = 150;
 const DEFAULT_DEBOUNCE_MS = 50;
 
+/**
+ * What a disabled hook reports, read from nothing: a closed dialog keeps it mounted, and a read of the viewport there
+ * would force a layout of the page the card around it just changed.
+ */
+const UNMEASURED: KeyboardViewportState = {
+  isKeyboardVisible: false,
+  keyboardHeight: 0,
+  keyboardTop: 0,
+  viewportHeight: 0,
+  viewportOffsetTop: 0,
+};
+
 function getInitialViewportState(): KeyboardViewportState {
   const viewportHeight = typeof window === 'undefined' ? 0 : window.innerHeight;
 
@@ -46,13 +58,13 @@ function measureKeyboardViewport(threshold: number): KeyboardViewportState {
 
 export function useKeyboardViewport(options: UseKeyboardViewportOptions = {}): KeyboardViewportState {
   const { enabled = true, threshold = DEFAULT_THRESHOLD, debounceMs = DEFAULT_DEBOUNCE_MS } = options;
-  const [viewportState, setViewportState] = useState<KeyboardViewportState>(() => getInitialViewportState());
+  const [viewportState, setViewportState] = useState<KeyboardViewportState>(UNMEASURED);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previousVisibleRef = useRef(false);
 
   useEffect(() => {
     if (!enabled) {
-      setViewportState(getInitialViewportState());
+      setViewportState(UNMEASURED);
       return;
     }
 
