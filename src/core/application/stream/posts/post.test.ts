@@ -2848,6 +2848,32 @@ describe('PostStreamApplication', () => {
       ]);
       expect(await UnreadPostStreamModel.findById(streamId)).toBeNull();
     });
+
+    it('writes nothing once the account changed during its read', async () => {
+      await PostStreamApplication.keepNewerPosts({
+        streamId,
+        postIds: [`${DEFAULT_AUTHOR}:new-0`],
+        isCurrent: () => false,
+      });
+
+      expect(await PostStreamModel.findById(streamId)).toBeNull();
+      expect(await UnreadPostStreamModel.findById(streamId)).toBeNull();
+    });
+
+    it('leaves the row alone once the account changed while the new-posts head was written', async () => {
+      const [newer, head, hole, tail] = ['new-0', 'post-1', 'post-2', 'post-3'].map((id) => `${DEFAULT_AUTHOR}:${id}`);
+      await createStreamWithPosts([head, tail]);
+      const answers = [true, false];
+
+      await PostStreamApplication.keepNewerPosts({
+        streamId,
+        postIds: [newer, head, hole, tail],
+        isCurrent: () => answers.shift() ?? false,
+      });
+
+      expect((await UnreadPostStreamModel.findById(streamId))?.stream).toEqual([newer]);
+      expect((await PostStreamModel.findById(streamId))?.stream).toEqual([head, tail]);
+    });
   });
 
   describe('getLocalStream', () => {

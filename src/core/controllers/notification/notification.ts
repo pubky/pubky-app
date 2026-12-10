@@ -45,29 +45,45 @@ export class NotificationController {
       isCurrent,
     });
 
-    await this.adoptSummary({ unread, nextPollCursor, lastRead, allowedTypes, isCurrent });
+    await this.adoptSummary({
+      unread,
+      nextPollCursor,
+      lastRead,
+      polledFrom: lastPolledTimestamp,
+      allowedTypes,
+      isCurrent,
+    });
   }
 
   /**
    * Takes in what a read of notifications found: a poll's, or the index's bootstrap answer whenever it lands. The
-   * count was made against `lastRead`; a boundary that moved forward meanwhile is counted again, and the poll cursor
-   * only moves forward.
+   * count was made against `lastRead` with the notifications stored when the read started from `polledFrom`, the poll
+   * cursor then. A boundary that moved forward meanwhile is counted again, and so is a cursor another read moved: that
+   * read stored notifications this count misses. The poll cursor only moves forward.
    */
   static async adoptSummary({
     unread,
     nextPollCursor,
     lastRead,
+    polledFrom,
     allowedTypes,
     isCurrent,
-  }: TFetchNotificationsResult & { lastRead: number; allowedTypes: NotificationType[]; isCurrent: () => boolean }) {
+  }: TFetchNotificationsResult & {
+    lastRead: number;
+    polledFrom: number | undefined;
+    allowedTypes: NotificationType[];
+    isCurrent: () => boolean;
+  }) {
     if (!isCurrent()) return;
     const notificationStore = useNotificationStore.getState();
     // The count above used the boundary read before the request. If another device's last_read
     // (or a local mark) moved it forward meanwhile, that count includes notifications already read.
     let boundary = lastRead;
     let count = unread;
-    while (notificationStore.selectLastRead() > boundary) {
-      boundary = notificationStore.selectLastRead();
+    let missesNewer = notificationStore.selectLastPolledTimestamp() !== polledFrom;
+    while (missesNewer || notificationStore.selectLastRead() > boundary) {
+      missesNewer = false;
+      boundary = Math.max(boundary, notificationStore.selectLastRead());
       count = await NotificationApplication.countFilteredUnreadSince(boundary, allowedTypes);
       if (!isCurrent()) return;
     }

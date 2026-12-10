@@ -160,6 +160,7 @@ export class BootstrapApplication {
     await PostStreamApplication.keepNewerPosts({
       streamId: PostStreamTypes.TIMELINE_ALL_ALL,
       postIds: bootstrapData.ids.stream,
+      isCurrent: params.isCurrent,
     });
     return { unread, nextPollCursor, lastRead };
   }

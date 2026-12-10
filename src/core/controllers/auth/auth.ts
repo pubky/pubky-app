@@ -666,8 +666,10 @@ export class AuthController {
       state = { ...state, lastRead, unread };
     }
     useNotificationStore.getState().setState(state);
+    // A poll that lands before the index answers moves the cursor from here, and the answer's count then misses it.
+    const polledFrom = state.lastPolledTimestamp;
     void indexAnswer
-      .then((answer) => NotificationController.adoptSummary({ ...answer, allowedTypes, isCurrent }))
+      .then((answer) => NotificationController.adoptSummary({ ...answer, polledFrom, allowedTypes, isCurrent }))
       .catch((error: unknown) => Logger.warn('Could not take in the notifications of the bootstrap answer', { error }));
 
     // Apply remote settings to store (store mutation stays in Controller layer)

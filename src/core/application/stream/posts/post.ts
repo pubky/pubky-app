@@ -729,11 +729,21 @@ export class PostStreamApplication {
    * Takes in posts a read of the stream's top found: a row the stream does not have yet is made of them. A row it has
    * keeps for the new-posts head those listed above the first post it holds, so a feed that loaded the row shows them
    * there; those listed below it are older than the row's head, not new, and take their place in the row. Their
-   * details are in place already: the read fetched them, so no counts move here.
+   * details are in place already: the read fetched them, so no counts move here. With `isCurrent`, each write waits
+   * for it: a sign-out clears the database meanwhile, and a write after it would bring back the last account's feed.
    */
-  static async keepNewerPosts({ streamId, postIds }: { streamId: PostStreamId; postIds: string[] }): Promise<void> {
+  static async keepNewerPosts({
+    streamId,
+    postIds,
+    isCurrent,
+  }: {
+    streamId: PostStreamId;
+    postIds: string[];
+    isCurrent?: () => boolean;
+  }): Promise<void> {
     if (postIds.length === 0) return;
     const stored = (await LocalStreamPostsService.read({ streamId }))?.stream ?? [];
+    if (isCurrent && !isCurrent()) return;
     if (stored.length === 0) {
       await LocalStreamPostsService.persistNewStreamChunk({ stream: postIds, streamId });
       return;
@@ -742,6 +752,7 @@ export class PostStreamApplication {
     const firstHeld = postIds.findIndex((id) => row.has(id));
     const newer = firstHeld === -1 ? postIds : postIds.slice(0, firstHeld);
     if (newer.length > 0) await LocalStreamPostsService.persistUnreadNewStreamChunk({ stream: newer, streamId });
+    if (isCurrent && !isCurrent()) return;
     const older = firstHeld === -1 ? [] : postIds.slice(firstHeld);
     if (older.some((id) => !row.has(id))) {
       await LocalStreamPostsService.persistNewStreamChunk({ stream: older, streamId });
