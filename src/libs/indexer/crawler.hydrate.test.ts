@@ -1,7 +1,7 @@
 // @vitest-environment node
 import v8 from 'node:v8';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createCrawler } from './crawler';
 import {
   ACTIVITY,
@@ -80,6 +80,42 @@ describe('createCrawler hydrate', () => {
     expect(await crawler.hydrate()).toMatchObject({ fetched: 3, remaining: 0, failedHomeservers: [] });
     expect(fetched).toEqual([...paths].reverse());
     expect(await store.exportRuns(SCOPE)).toEqual(await synced.exportRuns(SCOPE));
+  });
+
+  it('starts its files and commits them only in idle periods of the host, so the page goes first', async () => {
+    const idle: Array<() => void> = [];
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => idle.push(callback));
+    vi.stubGlobal('cancelIdleCallback', () => undefined);
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    try {
+      const { store, crawler, fetched } = await setup(4);
+      const unfilled = async () => (await store.readUnfilled()).items.length;
+      let done = false;
+      const filling = crawler.hydrate().finally(() => {
+        done = true;
+      });
+
+      // Never idle: nothing starts.
+      await wait(300);
+      expect(fetched).toEqual([]);
+      expect(idle.length).toBeGreaterThan(0);
+
+      // The idle periods the fetches waited for: the files come, and their commit waits for the next one.
+      for (const callback of idle.splice(0)) callback();
+      await wait(300);
+      expect(fetched).toHaveLength(3);
+      expect(await unfilled()).toBe(3);
+      expect(done).toBe(false);
+
+      while (!done) {
+        for (const callback of idle.splice(0)) callback();
+        await wait(0);
+      }
+      expect(await filling).toMatchObject({ fetched: 3, remaining: 0 });
+      expect(await unfilled()).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('keeps a record whose file answers 404 to fill, asking again after a minute, then two, and fills it once it answers', async () => {
