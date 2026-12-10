@@ -246,6 +246,13 @@ export function readLegacyFileRecord(author: string, path: string, bytes: Uint8A
   }
 }
 
+const LEGACY_FILES: readonly FileRule[] = [
+  { need: 'later', path: [TAGS_PREFIX, { any: 'segment' }] },
+  { need: 'render', path: [PROFILE_PATH] },
+  { need: 'render', path: [POSTS_PREFIX, { any: 'timestampId' }] },
+  { need: 'render', path: [FILES_PREFIX, { any: 'timestampId' }] },
+];
+
 /** The older public tree: a profile, follows by key, one file per post, tags by id and file records by id. */
 export const legacySocialTree: SocialTree = Object.freeze({
   id: 'legacy',
@@ -259,12 +266,7 @@ export const legacySocialTree: SocialTree = Object.freeze({
   owns: (path: string) => path.startsWith(LEGACY_ROOT),
   followeeOf,
   keyOf: (_author: string, path: string) => keyOf(path),
-  files: Object.freeze<FileRule>([
-    { need: 'later', path: [TAGS_PREFIX, { any: 'segment' }] },
-    { need: 'render', path: [PROFILE_PATH] },
-    { need: 'render', path: [POSTS_PREFIX, { any: 'timestampId' }] },
-    { need: 'render', path: [FILES_PREFIX, { any: 'timestampId' }] },
-  ]),
+  files: LEGACY_FILES,
   reduce,
   reviveData: (_author: string, path: string, value: unknown) => reviveAs(keyOf(path), value),
   // A post's or file record's own id: an edit rewrote a post in place and left no time of its own, so an edit of an old

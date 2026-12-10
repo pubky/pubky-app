@@ -362,6 +362,12 @@ function parseKey(author: string, path: string): SocialRecordKey | null {
   return at.kind === 'tag' ? TAG_KEY : null;
 }
 
+const V1_FILES: readonly FileRule[] = [
+  { need: 'later', path: [TAGS_PREFIX, { any: 'rest' }] },
+  { need: 'render', path: [PROFILE_PATH] },
+  { need: 'render', path: [POSTS_PREFIX, { any: 'timestampId' }, '/', { any: 'segmentOrEmpty' }, JSON_EXT] },
+];
+
 /** The social v1 public tree. */
 export const socialV1Tree: SocialTree = Object.freeze({
   id: 'v1',
@@ -375,11 +381,7 @@ export const socialV1Tree: SocialTree = Object.freeze({
   owns: (path: string) => path.startsWith(SOCIAL_ROOT),
   followeeOf: followeeOfPath,
   keyOf,
-  files: Object.freeze<FileRule>([
-    { need: 'later', path: [TAGS_PREFIX, { any: 'rest' }] },
-    { need: 'render', path: [PROFILE_PATH] },
-    { need: 'render', path: [POSTS_PREFIX, { any: 'timestampId' }, '/', { any: 'segmentOrEmpty' }, JSON_EXT] },
-  ]),
+  files: V1_FILES,
   reduce,
   reviveData: (author: string, path: string, value: unknown) => reviveAs(keyOf(author, path), value),
   // A version's own id, not the post's: an edit of an old post is written now.
