@@ -5,6 +5,7 @@ import type {
   TFetchOriginalPostsParams,
   TFetchStreamParams,
   TGetOrFetchStreamHeadParams,
+  TMergeOwnPostsParams,
   TMissingPostsParams,
   TPartialCacheHitParams,
   TPersistUnreadNewStreamChunkParams,
@@ -27,11 +28,12 @@ import { ErrorService } from '@/libs/error/error.types';
 import { toAppError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
 import { parseCollectionContent } from '@/libs/post/collectionContent';
-import { isPostDeleted } from '@/libs/utils/utils';
+import { canonicalizeTagLabel, isPostDeleted } from '@/libs/utils/utils';
 import { BookmarkModel } from '@/models/bookmark/bookmark';
 import { CompositeIdDomain, type Pubky } from '@/models/models.types';
 import { buildCompositeId, buildCompositeIdFromPubkyUri, parseCompositeId } from '@/models/models.utils';
 import { PostDetailsModel } from '@/models/post/details/postDetails';
+import type { PostDetailsModelSchema } from '@/models/post/details/postDetails.schema';
 import type { PostRelationshipsModelSchema } from '@/models/post/relationships/postRelationships.schema';
 import {
   isAuthorScopedContentSearchStream,
@@ -55,6 +57,7 @@ import { postStreamDirtyRegistry } from '@/services/local/stream/posts/postStrea
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
 import { NexusPostStreamService } from '@/services/nexus/stream/posts/postStream';
+import { POST_STREAM_TAG_DELIMITER } from '@/services/nexus/stream/posts/postStream.constants';
 import { StreamKind, StreamOrder, StreamSource } from '@/services/nexus/stream/posts/postStream.types';
 import { breakDownStreamId, createPostStreamParams } from '@/services/nexus/stream/posts/postStream.utils';
 import { NexusUserStreamService } from '@/services/nexus/stream/users/userStream';
@@ -198,6 +201,85 @@ export class PostStreamApplication {
   }
 
   /**
+   * Merges the viewer's own posts held locally into a reach feed page: Nexus leaves them out of
+   * Following, Friends and My network (#2733). An own post lands on the page whose window covers
+   * its timestamp: at or above the page's oldest post (an edited post keeps its stream position
+   * with a newer `indexed_at`), at or below the oldest own post already shown, or the oldest shown post.
+   * At most `limit` own posts per page: the rest follow on the next load, which an ended feed is
+   * told to make (`reachedEnd` false), and page posts older than them wait in the overflow buffer
+   * so the feed stays in timestamp order. Cursors stay Nexus's; any failure returns the page as is.
+   */
+  static async mergeOwnPosts({
+    streamId,
+    viewerId,
+    pageIds,
+    visiblePostIds = [],
+    reachedEnd = false,
+    limit,
+    resumeCursor,
+    isCurrent,
+    belongsToStream,
+  }: TMergeOwnPostsParams): Promise<{ postIds: string[]; reachedEnd: boolean }> {
+    try {
+      const shown = new Set([...pageIds, ...visiblePostIds]);
+      const ownDetails = (await LocalPostService.readDetailsByAuthor(viewerId)).filter(({ id }) => !shown.has(id));
+      // Drops deleted posts, and collections unless the feed asks for them.
+      const visibleOwnIds = new Set(
+        await this.filterStreamPosts({ streamId, postIds: ownDetails.map(({ id }) => id) }),
+      );
+      if (visibleOwnIds.size === 0) return { postIds: pageIds, reachedEnd };
+
+      const [ownRelationships, pageDetails, shownDetails] = await Promise.all([
+        LocalPostService.readRelationshipsByIds(ownDetails.map(({ id }) => id)),
+        LocalPostService.readDetailsByIds(pageIds),
+        LocalPostService.readDetailsByIds(visiblePostIds),
+      ]);
+      const oldest = (rows: (PostDetailsModelSchema | undefined)[]) =>
+        Math.min(...rows.map((row) => row?.indexed_at ?? Infinity));
+      const shownOwn = shownDetails.filter((row) => row?.id.startsWith(`${viewerId}:`));
+      const lower = reachedEnd ? -Infinity : oldest(pageDetails);
+      const upper = oldest(shownOwn.length > 0 ? shownOwn : shownDetails);
+
+      const merging: PostDetailsModelSchema[] = [];
+      for (const [index, details] of ownDetails.entries()) {
+        if (!visibleOwnIds.has(details.id) || ownRelationships[index]?.replied) continue;
+        if (!belongsToStream(details) || details.indexed_at < lower || details.indexed_at > upper) continue;
+        if (await this.matchesStreamTags(details.id, streamId)) merging.push(details);
+      }
+      merging.sort((a, b) => b.indexed_at - a.indexed_at);
+      const pending = merging.splice(limit);
+      const hasMoreOwn = pending.length > 0;
+
+      // A page post older than an own post still pending would show above it: hold that post
+      // and the rest of the page back in the overflow buffer, served after the pending own posts.
+      const newestPending = pending[0]?.indexed_at ?? -Infinity;
+      const cut = pageDetails.findIndex((row) => (row?.indexed_at ?? Infinity) < newestPending);
+      const shownPageIds = cut === -1 ? pageIds : pageIds.slice(0, cut);
+      if (cut !== -1 && isCurrent()) postStreamQueue.prepend(streamId, pageIds.slice(cut), resumeCursor);
+
+      // Page posts keep their order; an own post goes before the first page post older than it.
+      const merged = shownPageIds.flatMap((id, index) => {
+        const timestamp = pageDetails[index]?.indexed_at ?? Infinity;
+        const before = merging.filter((details) => details.indexed_at > timestamp);
+        merging.splice(0, before.length);
+        return [...before.map((details) => details.id), id];
+      });
+      return { postIds: [...merged, ...merging.map(({ id }) => id)], reachedEnd: reachedEnd && !hasMoreOwn };
+    } catch (error) {
+      Logger.warn('[PostStreamApplication] Failed to merge own posts into a reach feed page', { streamId, error });
+      return { postIds: pageIds, reachedEnd };
+    }
+  }
+
+  /** Whether a post carries one of the stream's post tags (custom feed, tag search); true without a tag filter. */
+  static async matchesStreamTags(postId: string, streamId: PostStreamId): Promise<boolean> {
+    const tags = breakDownStreamId(streamId).tags?.split(POST_STREAM_TAG_DELIMITER).map(canonicalizeTagLabel) ?? [];
+    if (tags.length === 0) return true;
+    const tagRow = await LocalTagCacheService.read({ kind: 'post', id: postId });
+    return tagRow?.tags.some((tag) => tags.includes(canonicalizeTagLabel(tag.label))) ?? false;
+  }
+
+  /**
    * Get local stream data from cache
    * @param streamId - The ID of the stream
    * @returns The cached stream or null if not found
@@ -328,8 +410,9 @@ export class PostStreamApplication {
    *
    * This method should be called before fetching the initial stream slice to ensure
    * the stream state is consistent. It performs the following operations:
-   * 1. Clears the cache if the main head is older than the configured max age, or has no
-   *    details: such a head can be neither aged nor polled from (#2608)
+   * 1. Clears the cache if the main head has no details: such a head can be neither aged nor
+   *    polled from (#2608). A main head older than the configured max age keeps the row for the
+   *    first paint and drops the unread one; the caller then revalidates it (`revalidateStream`)
    * 2. Merges the unread posts into the main stream in polled order, from the first one whose
    *    details are cached and not a tombstone; the ids above it without details stay unread,
    *    since as the main head one of them would resolve no timestamp
@@ -342,8 +425,9 @@ export class PostStreamApplication {
    * that are already in the main stream (due to stale unread stream head).
    *
    * @param streamId - The ID of the stream to prepare
+   * @returns Whether the cached row is aged: painted first, it is to be revalidated against the source
    */
-  static async prepareStreamForInitialLoad({ streamId }: TStreamIdParams): Promise<void> {
+  static async prepareStreamForInitialLoad({ streamId }: TStreamIdParams): Promise<boolean> {
     // Initial loads and pull-to-refresh should start from the real stream head,
     // not reuse buffered overflow from a previous pagination session.
     postStreamQueue.remove(streamId);
@@ -351,7 +435,7 @@ export class PostStreamApplication {
     // The bookmarks stream is the only copy of the viewer's bookmark order, rebuilt from the
     // homeserver listing at bootstrap (ADR-0028): no Nexus page could refill it, so it is never
     // dropped as stale or dirty.
-    if (isBookmarkStream(streamId)) return;
+    if (isBookmarkStream(streamId)) return false;
 
     // 0. Rebuild streams invalidated by follow/friendship/profile-tag mutations.
     // Mutations only mark scopes dirty (mounted feeds are never disturbed);
@@ -365,28 +449,32 @@ export class PostStreamApplication {
         LocalStreamPostsService.clearUnreadStream({ streamId }),
       ]);
       postStreamDirtyRegistry.markReconciled(streamId);
-      return;
+      return false;
     }
 
     const now = Date.now();
 
-    // 1. Check if main stream cache is stale. A head without details resolves no timestamp,
-    // so the age check would keep the row forever while no poll can start from it (#2608):
-    // rebuild it from Nexus like a stale one.
+    // 1. A head without details resolves no timestamp, so the age check would keep the row
+    // forever while no poll can start from it (#2608): rebuild it from Nexus.
     const mainStreamHead = await this.getMainStreamHeadTimestamp({ streamId });
-    if (mainStreamHead === SKIP_FETCH_NEW_POSTS || this.isTimestampStale(mainStreamHead, now)) {
-      // Main cache is stale - clear both main stream and unread stream (both are outdated)
-      Logger.debug('[PostStreamApplication] Main stream cache is stale, clearing both streams', {
+    if (mainStreamHead === SKIP_FETCH_NEW_POSTS) {
+      await Promise.all([
+        LocalStreamPostsService.deleteById({ streamId }),
+        LocalStreamPostsService.clearUnreadStream({ streamId }),
+      ]);
+      return false;
+    }
+    // An aged row still paints at once, whatever the source's speed; the unread row polled
+    // against it is outdated with it.
+    if (this.isTimestampStale(mainStreamHead, now)) {
+      Logger.debug('[PostStreamApplication] Main stream cache is aged, painting it before revalidating', {
         streamId,
         headTimestamp: mainStreamHead,
         ageMs: now - mainStreamHead,
         maxAgeMs: getStreamCacheMaxAgeMs(),
       });
-      await Promise.all([
-        LocalStreamPostsService.deleteById({ streamId }),
-        LocalStreamPostsService.clearUnreadStream({ streamId }),
-      ]);
-      return;
+      await LocalStreamPostsService.clearUnreadStream({ streamId });
+      return true;
     }
 
     // 2. Check if unread stream is stale before merging
@@ -400,13 +488,43 @@ export class PostStreamApplication {
         maxAgeMs: getStreamCacheMaxAgeMs(),
       });
       await LocalStreamPostsService.clearUnreadStream({ streamId });
-      return;
+      return false;
     }
 
     // 3. Both streams are fresh - merge and acknowledge the unread row from its first id that
     // can be the main head; ids without details above it stay unread for the poll-time retry
     // (#2608, see the service method).
     await LocalStreamPostsService.markUnreadPostsAsReadFromResolvableHead({ streamId });
+    return false;
+  }
+
+  /**
+   * Reads the stream's top page from its source and, when it differs from the top of the cached row, takes it in as
+   * any later read of the top does (`keepNewerPosts`): the posts above the row go to the new-posts head, details in
+   * place, so an aged row painted first stays as the reader paged it. Whether the row lacked any.
+   */
+  static async revalidateStream({
+    streamId,
+    limit,
+    viewerId,
+    isCurrent,
+  }: Pick<TFetchStreamParams, 'streamId' | 'limit' | 'viewerId' | 'isCurrent'>): Promise<boolean> {
+    const { params, invokeEndpoint, extraParams } = createPostStreamParams({
+      streamId,
+      streamTail: NOT_FOUND_CACHED_STREAM,
+      limit,
+      streamHead: SKIP_FETCH_NEW_POSTS,
+      viewerId,
+    });
+    const { post_keys: keys } = await NexusPostStreamService.fetch({ invokeEndpoint, params, extraParams });
+    if (isCurrent && !isCurrent()) return false;
+    const row = new Set((await LocalStreamPostsService.read({ streamId }))?.stream ?? []);
+    if (keys.every((id) => row.has(id))) return false;
+    const missing = await this.getNotPersistedPostsInCache(keys);
+    if (missing.length > 0) await this.fetchMissingPostsFromNexus({ cacheMissPostIds: missing, viewerId, isCurrent });
+    if (isCurrent && !isCurrent()) return false;
+    await this.keepNewerPosts({ streamId, postIds: keys });
+    return true;
   }
 
   /**
@@ -513,6 +631,7 @@ export class PostStreamApplication {
     const { posts, cacheMissIds, nextCursor, reachedEnd, rawScannedCount } = await postStreamQueue.collect(streamId, {
       limit,
       cursor: streamTail,
+      isCurrent,
       // Discover bounds its per-load scan tighter than the shared default: it is a
       // secondary surface, so we cap the data/latency cost of digging through a
       // heavily-filtered region and let the no-new-results toast + cursor advance
@@ -604,6 +723,40 @@ export class PostStreamApplication {
       ? new Set<Pubky>()
       : new Set((await LocalStreamUsersService.findById(UserStreamTypes.MUTED))?.stream ?? []);
     return await this.filterStreamPosts({ streamId, postIds: MuteFilter.filterPosts(keys, muted) });
+  }
+
+  /**
+   * Takes in posts a read of the stream's top found: a row the stream does not have yet is made of them. A row it has
+   * keeps for the new-posts head those listed above the first post it holds, so a feed that loaded the row shows them
+   * there; those listed below it are older than the row's head, not new, and take their place in the row. Their
+   * details are in place already: the read fetched them, so no counts move here. With `isCurrent`, each write waits
+   * for it: a sign-out clears the database meanwhile, and a write after it would bring back the last account's feed.
+   */
+  static async keepNewerPosts({
+    streamId,
+    postIds,
+    isCurrent,
+  }: {
+    streamId: PostStreamId;
+    postIds: string[];
+    isCurrent?: () => boolean;
+  }): Promise<void> {
+    if (postIds.length === 0) return;
+    const stored = (await LocalStreamPostsService.read({ streamId }))?.stream ?? [];
+    if (isCurrent && !isCurrent()) return;
+    if (stored.length === 0) {
+      await LocalStreamPostsService.persistNewStreamChunk({ stream: postIds, streamId });
+      return;
+    }
+    const row = new Set(stored);
+    const firstHeld = postIds.findIndex((id) => row.has(id));
+    const newer = firstHeld === -1 ? postIds : postIds.slice(0, firstHeld);
+    if (newer.length > 0) await LocalStreamPostsService.persistUnreadNewStreamChunk({ stream: newer, streamId });
+    if (isCurrent && !isCurrent()) return;
+    const older = firstHeld === -1 ? [] : postIds.slice(firstHeld);
+    if (older.some((id) => !row.has(id))) {
+      await LocalStreamPostsService.persistNewStreamChunk({ stream: older, streamId });
+    }
   }
 
   static async fetchStreamSlice(params: TFetchStreamParams): Promise<TPostStreamChunkResponse> {

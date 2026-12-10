@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { INDEXER_FILES_PATH } from '@/config/indexer';
 import { decodeIndexFile, encodeIndexFile, INDEX_FILE_VERSION } from './indexFile';
 import { folderOf, hotPath } from './savedIndex.layout';
 import { createSocialDomain } from './social/social.domain';
@@ -24,7 +23,8 @@ describe('docs/saved-index-format.md', () => {
   it('names the version and the folder the app uses', async () => {
     expect(SPEC).toContain(`# Saved index format, version ${INDEX_FILE_VERSION}`);
     const folder = await folderOf(createSocialDomain().groups.map(({ id }) => id));
-    expect(SPEC).toContain(`${INDEXER_FILES_PATH}${INDEX_FILE_VERSION}/g<tag>/`);
+    // The folder the app gives the library (`INDEXER_FILES_PATH`); the library may not import app config.
+    expect(SPEC).toContain(`/priv/app.pubky/v1/index/${INDEX_FILE_VERSION}/g<tag>/`);
     expect(SPEC).toContain(`its folder is \`${hotPath(folder).replace(/hot$/, '')}\``);
   });
 

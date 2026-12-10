@@ -6,6 +6,14 @@ import type { IndexEvent } from './runtime.log';
 /** Requests whose durations a homeserver's median is taken over. */
 const DURATIONS = 32;
 
+/**
+ * A user whose lookup found nothing is asked again after this, doubling per miss up to `LOOKUP_AGAIN_MAX_MS`, the time a
+ * found user is looked up again: a key with no packet can stay so for good. A refusal says nothing of the user and waits
+ * for no more than the next sync.
+ */
+const LOOKUP_AGAIN_FIRST_MS = 60 * 1000;
+const LOOKUP_AGAIN_MAX_MS = 6 * 60 * 60 * 1000;
+
 export interface HomeserverFacts {
   homeserver: string;
   /** Users the running scope sync resolved to it, else the last one's. */
@@ -43,6 +51,11 @@ export interface MissingUser {
   /** When they were last tried (ms). */
   triedAt: number;
   /**
+   * When they are tried again (ms): their next lookup, or the end of their homeserver's backoff; `null` when the next
+   * scope sync reads them.
+   */
+  retryAt: number | null;
+  /**
    * The homeserver whose records of theirs still show, read there before their packet named `homeserver`, which has
    * not served one of them since; absent when none does.
    */
@@ -75,8 +88,11 @@ export function createFacts(now: () => number, emit: (event: IndexEvent) => void
   /** Users per homeserver of the scope sync running, `null` between syncs, and of the last one. */
   let sweep: Map<string, number> | null = null;
   let swept = new Map<string, number>();
-  /** Per user, why their last lookup found nothing. */
-  const lookups = new Map<string, { reason: LookupMiss; error: string | null }>();
+  /** Per user, why their last lookup found nothing, when it was made and when they are asked again. */
+  const lookups = new Map<
+    string,
+    { reason: LookupMiss; error: string | null; triedAt: number; retryAt: number | null }
+  >();
   let missing = new Map<string, MissingUser>();
 
   const factOf = (homeserver: string): Fact => {
@@ -118,13 +134,16 @@ export function createFacts(now: () => number, emit: (event: IndexEvent) => void
           reason: lookup?.reason ?? 'noPacket',
           homeserver: null,
           error: lookup?.error ?? null,
-          triedAt: at,
+          triedAt: lookup?.triedAt ?? at,
+          retryAt: lookup?.retryAt ?? null,
         });
       } else if (failed.has(homeserver)) {
-        const error = facts.get(homeserver)?.lastError ?? null;
-        out.push({ user, reason: 'homeserverFailing', homeserver, error, triedAt: at, ...previous });
+        const fact = facts.get(homeserver);
+        const error = fact?.lastError ?? null;
+        const retryAt = fact?.backoffUntil ?? null;
+        out.push({ user, reason: 'homeserverFailing', homeserver, error, triedAt: at, retryAt, ...previous });
       } else if ('previous' in previous) {
-        out.push({ user, reason: 'notOnHomeserver', homeserver, error: null, triedAt: at, ...previous });
+        out.push({ user, reason: 'notOnHomeserver', homeserver, error: null, triedAt: at, retryAt: null, ...previous });
       }
     }
     return out;
@@ -162,8 +181,26 @@ export function createFacts(now: () => number, emit: (event: IndexEvent) => void
       fact.answering = false;
       emit({ kind: 'homeserver.failed', homeserver, error: fact.lastError ?? 'backing off', retryAt });
     },
+    /** The user's lookup found nothing: they are asked again after twice the wait before, a minute the first time. */
     lookupMissed(user: string, reason: LookupMiss, error: string | null): void {
-      lookups.set(user, { reason, error });
+      const at = now();
+      if (reason === 'lookupRefused') {
+        lookups.set(user, { reason, error, triedAt: at, retryAt: null });
+        return;
+      }
+      const before = lookups.get(user);
+      const waited = before === undefined || before.retryAt === null ? 0 : before.retryAt - before.triedAt;
+      const wait = Math.min(Math.max(LOOKUP_AGAIN_FIRST_MS, waited * 2), LOOKUP_AGAIN_MAX_MS);
+      lookups.set(user, { reason, error, triedAt: at, retryAt: at + wait });
+    },
+    /** Whether the user may be looked up now: never missed, refused, or their wait is over. */
+    lookupDue(user: string): boolean {
+      return (lookups.get(user)?.retryAt ?? 0) <= now();
+    },
+    /** Whether the user's last lookup found no packet or failed; a refusal says nothing of the user. */
+    lookupMissedLast(user: string): boolean {
+      const lookup = lookups.get(user);
+      return lookup !== undefined && lookup.reason !== 'lookupRefused';
     },
     lookupFound(user: string): void {
       lookups.delete(user);
@@ -198,8 +235,14 @@ export function createFacts(now: () => number, emit: (event: IndexEvent) => void
       for (const entry of missingOf(entries, failed, heldOn)) missing.set(entry.user, entry);
     },
     missing: (): MissingUser[] => [...missing.values()],
+    /** The reader before this tab's missing list, and the waits of the lookups it made, which this tab keeps. */
     adoptMissing(users: readonly MissingUser[]): void {
       missing = new Map(users.map((entry) => [entry.user, { ...entry }]));
+      for (const { user, reason, error, triedAt, retryAt } of users) {
+        if (reason === 'homeserverFailing' || reason === 'notOnHomeserver') continue;
+        const own = lookups.get(user);
+        if (own === undefined || own.triedAt < triedAt) lookups.set(user, { reason, error, triedAt, retryAt });
+      }
     },
     adoptHomeservers(heard: readonly HomeserverFacts[]): void {
       const newer = (a: number | null, b: number | null) => (a === null ? b : b === null || a >= b ? a : b);

@@ -180,12 +180,13 @@ describe('usePostSaveTargets', () => {
     });
   });
 
-  it('forwards the backend error message when updating a collection fails', async () => {
+  it('explains the collection item limit in the interface language', async () => {
     mocks.commitUpdateCollectionItem.mockRejectedValue(
       new AppError({
         category: ErrorCategory.Validation,
         code: ValidationErrorCode.INVALID_INPUT,
         message: 'Collection has too many items',
+        context: { field: 'items', maxCount: 100, count: 101 },
         service: ErrorService.Local,
         operation: 'validateCollectionContent',
       }),
@@ -198,7 +199,7 @@ describe('usePostSaveTargets', () => {
 
     expect(vi.mocked(toast)).toHaveBeenCalledWith({
       variant: 'error',
-      description: 'Collection has too many items',
+      description: 'This collection has reached its item limit.',
     });
   });
 

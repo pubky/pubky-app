@@ -231,8 +231,9 @@ Article mode in `PostInput` is tabbed. The `Tabs` atom (Radix, underline style) 
 icon-only. Content, Title and Header panels stay mounted while another tab shows (`forceMount` +
 `data-[state=inactive]:hidden`): the editor imports its markdown once and the title field is uncontrolled, so
 unmounting either would lose what the user typed since the last debounce. Tags and the action bar sit under every
-tab; the author's avatar and a browser fullscreen toggle (`useFullscreen`, document-level because Radix portals
-render on `body`) live in the action bar.
+tab; the author's avatar lives in the action bar. The browser fullscreen toggle (`useFullscreen`, document-level
+because Radix portals render on `body`) sits in the action bar of an inline composer; the new and edit dialogs pass
+`hideFullscreenToggle` and show `DialogFullscreenToggle` in their header, left of the close button.
 
 **Preview** is `ArticleComposerPreview`, which renders the draft through the published path (`PostText` with
 `articleMedia`): the body goes through `serializeArticleBody`, and the resulting `attachment:{n}` slots are fed
@@ -267,24 +268,18 @@ Colors and per-variant styling live in `Toast.variants.ts` (`toastVariants`, `to
 ### Calling `toast()`
 
 ```tsx
+import { useTranslations } from 'next-intl';
 import { toast } from '@/molecules/Toaster/toast';
 
-// Success / default (brand styling)
-toast({ title: 'Saved', description: 'Your changes were saved.' });
+// In the component or hook that reports the result:
+const t = useTranslations('usePost');
 
-// Error — omit title and the Toaster renders the generic literal `Error` title
-toast({ variant: 'error', description: 'Could not publish post.' });
+// Success uses the default variant. An error without a title uses the translated default.
+toast({ title: t('postPublished') });
+toast({ variant: 'error', description: t('postFailed') });
 
-// Custom error title when domain copy is specific
-toast({ variant: 'error', title: 'Upload failed', description: 'The file exceeds the size limit.' });
-
-// Warning / info
-toast({ variant: 'warning', title: 'Heads up', description: 'You are posting quickly.' });
-toast({ variant: 'info', title: 'Copied to clipboard', dismissButton: true });
-
-// Custom action (e.g. repost Undo) — the Toaster renders the button and
-// dismisses the toast when it is clicked
-toast({ title: 'Reposted', action: { label: 'Undo', altText: 'Undo', onClick: () => undoRepost() } });
+// The Toaster renders the action and dismisses the toast before calling onClick.
+toast({ title: t('reposted'), action: { label: t('undo'), altText: t('undo'), onClick: () => undoRepost() } });
 ```
 
 - `ToastOptions` requires at least one of `title` / `description` (both `string`), and exposes only app concepts: `variant`, `dismissButton`, `action`, `persistent`. Radix lifecycle, duration, open-state, and styling props are not part of the public API.
@@ -296,7 +291,9 @@ toast({ title: 'Reposted', action: { label: 'Undo', altText: 'Undo', onClick: ()
 
 ### Copy is static
 
-Toast `title` / `description` strings are fixed product copy. Never interpolate user-entered text into them — feed names, tag labels, display names, file names, or anything else a user typed. Toasts are narrow and user text is unbounded: a long feed name turns a one-line confirmation into a wrapped block (and, before the title learned to break long words, was clipped at the edge — see [#2419](https://github.com/pubky/pubky-app/issues/2419)). Say what happened generically instead:
+Translate toast titles, descriptions, and action labels through the catalog at the component or hook that produces the toast. When someone copies a public Pubky key, pass `{ kind: 'pubky' }` to `useCopyToClipboard`. The success toast shows the key exactly as copied below its title, without an OK button. Other clipboard confirmations keep the value out of the toast.
+
+Never interpolate user-entered text into them — feed names, tag labels, display names, file names, or anything else a user typed. Toasts are narrow and user text is unbounded: a long feed name turns a one-line confirmation into a wrapped block (and, before the title learned to break long words, was clipped at the edge — see [#2419](https://github.com/pubky/pubky-app/issues/2419)). Say what happened generically instead:
 
 ```tsx
 // ❌ user-defined value — overflows the toast
@@ -305,12 +302,12 @@ toast({ title: `Tag added: ${label}` });
 toast({ description: `${file.name} exceeds the 20MB limit.` });
 
 // ✅ static, still informative
-toast({ title: 'Feed created' });
-toast({ title: 'Tag added' });
-toast({ variant: 'error', description: 'Image exceeds the 20MB limit.' });
+const feed = useTranslations('useCustomFeedForm');
+toast({ title: feed('feedCreated') });
+toast({ variant: 'error', description: feed('couldNotCreateFeedTryAgain') });
 ```
 
-Short bounded values are fine to interpolate: build-time config constants (for example `ARTICLE_ATTACHMENT_MAX_FILES` or a size label derived from `IMAGE_MAX_RAW_SIZE`), small numbers such as counts or retry-after seconds, and authored `AppError` messages from the `Err.*` factories. Choosing between two literals with a ternary is also fine.
+Short bounded values are fine to interpolate: build-time config constants (for example `ARTICLE_ATTACHMENT_MAX_FILES` or a size label derived from `IMAGE_MAX_RAW_SIZE`), and small numbers such as counts or retry delays. Map errors to translated product messages in the UI.
 
 ### Tests
 
@@ -325,7 +322,7 @@ Build forms with `react-hook-form` + `zod` (via `@hookform/resolvers/zod`). Cano
 - **Schema, types and defaults live in the sibling `*.types.ts`**: the zod schema, a `*_FORM_FIELDS` map, the inferred type and the default values.
 - **Fields render `Controller`**, using the `ControlledInputField` / `ControlledTextareaField` molecules where applicable.
 - **Non-text inputs** (file pickers, rich text, cover images) live in their own dedicated hooks (for example `useCoverImagePicker`) that the form hook composes.
-- **Validation messages** are literal US-English strings in the schema.
+- **Validation messages** supplied by a form schema must match entries in `messages/en-US.json` under `Validation`. Add the same key to each locale and use `useLocalizedForm(schema, options)` so field errors use the active language after a language change. Keep deployment configuration diagnostics out of the UI catalogs.
 - **Zod v4**: use `z.url()`, not the deprecated `z.string().url()`.
 - **On failure**, map the `AppError` to `toast({ variant: 'error', ... })`. Do not add a `Logger.error` of your own: `Err.*` factories already log and capture the failure (ADR-0015).
 

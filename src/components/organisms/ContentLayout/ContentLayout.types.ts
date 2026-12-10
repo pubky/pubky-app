@@ -18,6 +18,8 @@ export interface ContentLayoutProps {
   renderMobileHeader?: boolean;
   /** Whether the MobileHeader uses a gradient background or a solid one. Defaults to true. */
   hasGradientBackground?: boolean;
+  /** Slide the MobileHeader away on scroll down, together with the `FeedNavigation` strip stuck below it. */
+  hideMobileHeaderOnScroll?: boolean;
   className?: string;
   classNameWrapperContent?: string;
   classNameMobileHeader?: string;

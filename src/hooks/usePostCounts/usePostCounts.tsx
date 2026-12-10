@@ -25,6 +25,7 @@ import type { UsePostCountsResult } from './usePostCounts.types';
  */
 export function usePostCounts(compositeId: string | null | undefined): UsePostCountsResult {
   const { data, isLoading } = useLocalFirstQuery<PostCountsModelSchema>({
+    key: ['post.counts', compositeId],
     queryFn: () => PostController.getCounts({ compositeId: compositeId! }),
     fetchFn: () => PostController.fetch({ compositeId: compositeId! }),
     deps: [compositeId],

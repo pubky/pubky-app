@@ -1,9 +1,9 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/atoms/Tooltip/Tooltip';
+import { useSharedLiveQuery } from '@/hooks/useLocalFirstQuery/useSharedLiveQuery';
 import {
   readServerConfig,
   resetRuntimeConfigForTests,
@@ -26,9 +26,8 @@ vi.mock('next/navigation', () => ({
   })),
 }));
 
-// Mock dexie-react-hooks
-vi.mock('dexie-react-hooks', () => ({
-  useLiveQuery: vi.fn(),
+vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({
+  useSharedLiveQuery: vi.fn(),
 }));
 
 // Mock direct dependencies
@@ -177,10 +176,7 @@ describe('Header Components', () => {
       return selector(state as never);
     });
     vi.mocked(useNotificationStore).mockReturnValue({ selectUnread: () => 0 });
-    vi.mocked(useLiveQuery).mockImplementation((_queryFn, deps) => ({
-      query: deps?.[0],
-      data: { name: 'Test User', image: 'test-image.jpg' },
-    }));
+    vi.mocked(useSharedLiveQuery).mockReturnValue({ name: 'Test User', image: 'test-image.jpg' });
   });
 
   afterEach(() => {
@@ -530,7 +526,7 @@ describe('Header Components', () => {
 
       const collectionsButton = document.querySelector('.lucide-library')?.closest('button');
       expect(collectionsButton).toBeTruthy();
-      expect(collectionsButton).toHaveClass('bg-glass');
+      expect(collectionsButton).toHaveClass('bg-glass', 'border-border', 'light:shadow-none');
       expect(collectionsButton).not.toHaveClass('border-brand');
       expect(screen.getByRole('button', { name: 'Collections' })).toBeInTheDocument();
       expect(screen.queryByText('New')).not.toBeInTheDocument();
@@ -554,7 +550,7 @@ describe('Header Components', () => {
         </TooltipProvider>,
       );
 
-    it('renders full navigation with account routes gated behind the Join dialog', () => {
+    it('offers the language menu to guests from the public navigation', () => {
       renderExploreButtons();
 
       // Home, Hot, and Collections are public explore routes → real navigation links.
@@ -568,11 +564,10 @@ describe('Header Components', () => {
       expect(document.querySelector('.lucide-flame')).toBeInTheDocument();
       expect(document.querySelector('.lucide-store')).toBeInTheDocument();
       expect(document.querySelector('.lucide-library')).toBeInTheDocument();
-      expect(document.querySelector('.lucide-settings')).toBeInTheDocument();
-
-      // Settings require an account, so it renders as an auth-gated button, not a link.
-      expect(document.querySelector('.lucide-settings')?.closest('a')).toBeNull();
-      expect(document.querySelector('[data-cy="header-settings-btn"]')?.tagName).toBe('BUTTON');
+      const language = screen.getByRole('button', { name: 'Language' });
+      expect(language).toHaveAttribute('aria-haspopup', 'menu');
+      expect(language).toHaveAttribute('aria-expanded', 'false');
+      expect(mockSetShowSignInDialog).not.toHaveBeenCalled();
       expect(document.querySelector('.lucide-library')?.closest('a')).toHaveAttribute('href', '/collections');
     });
 
@@ -668,10 +663,7 @@ describe('Header Components', () => {
     });
 
     it('passes name to AvatarWithFallback for valid name', () => {
-      vi.mocked(useLiveQuery).mockImplementation((_queryFn, deps) => ({
-        query: deps?.[0],
-        data: { name: 'Test User', image: null },
-      }));
+      vi.mocked(useSharedLiveQuery).mockReturnValue({ name: 'Test User', image: null });
       render(<HeaderSignIn />);
 
       const avatar = screen.getByTestId('avatar-with-fallback');
@@ -679,10 +671,7 @@ describe('Header Components', () => {
     });
 
     it('uses default fallback name when name is undefined', () => {
-      vi.mocked(useLiveQuery).mockImplementation((_queryFn, deps) => ({
-        query: deps?.[0],
-        data: { name: undefined, image: null },
-      }));
+      vi.mocked(useSharedLiveQuery).mockReturnValue({ name: undefined, image: null });
       render(<HeaderSignIn />);
 
       const avatar = screen.getByTestId('avatar-with-fallback');
@@ -691,10 +680,7 @@ describe('Header Components', () => {
     });
 
     it('passes empty name to AvatarWithFallback for empty name', () => {
-      vi.mocked(useLiveQuery).mockImplementation((_queryFn, deps) => ({
-        query: deps?.[0],
-        data: { name: '', image: null },
-      }));
+      vi.mocked(useSharedLiveQuery).mockReturnValue({ name: '', image: null });
       render(<HeaderSignIn />);
 
       const avatar = screen.getByTestId('avatar-with-fallback');
@@ -702,10 +688,7 @@ describe('Header Components', () => {
     });
 
     it('passes whitespace-only name to AvatarWithFallback', () => {
-      vi.mocked(useLiveQuery).mockImplementation((_queryFn, deps) => ({
-        query: deps?.[0],
-        data: { name: '   ', image: null },
-      }));
+      vi.mocked(useSharedLiveQuery).mockReturnValue({ name: '   ', image: null });
       render(<HeaderSignIn />);
 
       const avatar = screen.getByTestId('avatar-with-fallback');
@@ -713,10 +696,7 @@ describe('Header Components', () => {
     });
 
     it('passes name with whitespace to AvatarWithFallback', () => {
-      vi.mocked(useLiveQuery).mockImplementation((_queryFn, deps) => ({
-        query: deps?.[0],
-        data: { name: '  Sarah Jones  ', image: null },
-      }));
+      vi.mocked(useSharedLiveQuery).mockReturnValue({ name: '  Sarah Jones  ', image: null });
       render(<HeaderSignIn />);
 
       const avatar = screen.getByTestId('avatar-with-fallback');
@@ -724,10 +704,7 @@ describe('Header Components', () => {
     });
 
     it('renders AvatarWithFallback when no image provided', () => {
-      vi.mocked(useLiveQuery).mockImplementation((_queryFn, deps) => ({
-        query: deps?.[0],
-        data: { name: 'Test User', image: null },
-      }));
+      vi.mocked(useSharedLiveQuery).mockReturnValue({ name: 'Test User', image: null });
       render(<HeaderSignIn />);
 
       const avatar = screen.getByTestId('avatar-with-fallback');
@@ -736,10 +713,7 @@ describe('Header Components', () => {
     });
 
     it('renders AvatarWithFallback with name when image is provided', () => {
-      vi.mocked(useLiveQuery).mockImplementation((_queryFn, deps) => ({
-        query: deps?.[0],
-        data: { name: 'Test User', image: 'custom-avatar.jpg' },
-      }));
+      vi.mocked(useSharedLiveQuery).mockReturnValue({ name: 'Test User', image: 'custom-avatar.jpg' });
       render(<HeaderSignIn />);
 
       const avatar = screen.getByTestId('avatar-with-fallback');

@@ -6,6 +6,35 @@ import '@/test-utils/native-fetch';
 import { cleanup } from '@testing-library/react';
 import { vi } from 'vitest';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
+import { throwOnIntlError } from '@/test-utils/intl-errors';
+import messages from '../../messages/en-US.json';
+
+vi.mock('next-intl', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('next-intl')>();
+  const formatter = actual.createFormatter({ locale: 'en-US', timeZone: 'UTC' });
+  const makeTranslator = (namespace?: keyof typeof messages) =>
+    actual.createTranslator({ locale: 'en-US', timeZone: 'UTC', messages, namespace, onError: throwOnIntlError });
+  const translators = new Map<string | undefined, ReturnType<typeof makeTranslator>>();
+  return {
+    ...actual,
+    useLocale: () => 'en-US',
+    useFormatter: () => formatter,
+    useTranslations: (namespace?: keyof typeof messages) => {
+      const cached = translators.get(namespace);
+      if (cached) return cached;
+      const t = makeTranslator(namespace);
+      translators.set(namespace, t);
+      return t;
+    },
+  };
+});
+vi.mock('next-intl/server', async () => ({
+  getLocale: async () => 'en-US',
+  getTranslations: async (namespace?: keyof typeof messages) => {
+    const { englishTranslations } = await import('@/test-utils/english-messages');
+    return englishTranslations(namespace);
+  },
+}));
 
 // =============================================================================
 // IMPORTANT: Set environment variables BEFORE importing any app code
@@ -72,6 +101,48 @@ class MockResizeObserver implements ResizeObserver {
   disconnect(): void {}
 }
 
+// jsdom has no matchMedia: width queries follow `window.innerWidth`, so tests that set it and fire `resize` drive
+// media queries too; any other query does not match.
+function testMatchMedia(query: string): MediaQueryList {
+  const min = /min-width:\s*([\d.]+)px/.exec(query);
+  const max = /max-width:\s*([\d.]+)px/.exec(query);
+  const evaluate = () =>
+    (min !== null || max !== null) &&
+    (min === null || window.innerWidth >= Number(min[1])) &&
+    (max === null || window.innerWidth <= Number(max[1]));
+  const listeners = new Set<() => void>();
+  let last = evaluate();
+  const onResize = () => {
+    const now = evaluate();
+    if (now === last) return;
+    last = now;
+    listeners.forEach((listener) => listener());
+  };
+  return {
+    media: query,
+    get matches() {
+      return evaluate();
+    },
+    onchange: null,
+    addEventListener: (_type: string, listener: () => void) => {
+      if (listeners.size === 0) window.addEventListener('resize', onResize);
+      last = evaluate();
+      listeners.add(listener);
+    },
+    removeEventListener: (_type: string, listener: () => void) => {
+      listeners.delete(listener);
+      if (listeners.size === 0) window.removeEventListener('resize', onResize);
+    },
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  } as unknown as MediaQueryList;
+}
+
+if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
+  window.matchMedia = testMatchMedia;
+}
+
 // Mock URL.createObjectURL and URL.revokeObjectURL for jsdom
 URL.createObjectURL = vi.fn(() => 'blob:mock-url');
 URL.revokeObjectURL = vi.fn();
@@ -114,9 +185,12 @@ vi.mock('next/font/google', () => ({
   })),
 }));
 
-afterEach(() => {
+// A shared live query stops a task after its last reader leaves (`useSharedLiveQuery`): wait that task out, so no test
+// joins the query, and the rows, of the test before. Under fake timers that task waits for the test's own clock.
+afterEach(async () => {
   cleanup();
   vi.clearAllMocks();
+  if (!vi.isFakeTimers()) await new Promise((resolve) => setTimeout(resolve, 0));
 });
 
 beforeAll(async () => {

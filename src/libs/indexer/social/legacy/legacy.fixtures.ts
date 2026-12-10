@@ -27,7 +27,7 @@ export const legacyProfile = (name: string, extra: Record<string, unknown> = {})
 
 export const legacyFollow = () => encodeJson({ created_at: 1 });
 
-export interface LegacyPostInput {
+interface LegacyPostInput {
   content?: string;
   kind?: string;
   parent?: string;

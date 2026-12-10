@@ -3,6 +3,12 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/server', () => ({ connection: vi.fn(async () => {}) }));
+vi.mock('next-intl', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next-intl')>()),
+  NextIntlClientProvider: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock('next-intl/server', () => ({ getLocale: async () => 'en-US', getMessages: async () => ({}) }));
+vi.mock('@/i18n/LanguageSync', () => ({ LanguageSync: () => null }));
 vi.mock('@/molecules/ContainerRoot/ContainerRoot', () => ({
   RootContainer: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));

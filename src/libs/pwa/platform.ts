@@ -20,6 +20,12 @@ export function isIosDevice(): boolean {
   return /iPad|iPhone|iPod/.test(userAgent) || (platform === 'MacIntel' && maxTouchPoints > 1);
 }
 
+/** Any Android browser (Chrome, Brave, Firefox, Opera, Samsung Internet, etc.), regardless of `intent://` quirks. */
+export function isAndroidDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android/i.test(navigator.userAgent);
+}
+
 /**
  * Android browser where an `intent://` deep link can name a specific app package.
  * Firefox for Android (`Firefox/` in the user agent) is excluded because its `intent://`
@@ -27,9 +33,7 @@ export function isIosDevice(): boolean {
  * mode drops `Android` from the user agent, so it also falls back to the plain scheme.
  */
 export function isAndroidIntentDevice(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const { userAgent } = navigator;
-  return /Android/i.test(userAgent) && !/Firefox\//.test(userAgent);
+  return isAndroidDevice() && !/Firefox\//.test(navigator.userAgent);
 }
 
 export function isAppBadgeSupported(): boolean {

@@ -109,7 +109,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockAuthState = { hasHydrated: false, currentUserPubky: null };
   mockUseLiveQuery.mockReturnValue(undefined);
-  mockPrepareStreamForInitialLoad.mockResolvedValue(undefined);
+  mockPrepareStreamForInitialLoad.mockResolvedValue(false);
   mockGetCachedLastPostTimestamp.mockResolvedValue(0);
   mockGetOrFetchStreamSlice.mockResolvedValue(makeSlice({ reachedEnd: true }));
   mockGetAllWithPostDetails.mockResolvedValue([]);

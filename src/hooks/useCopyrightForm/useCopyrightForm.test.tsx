@@ -163,6 +163,7 @@ describe('useCopyrightForm', () => {
     it('should show error toast on failed submission', async () => {
       vi.mocked(global.fetch).mockResolvedValueOnce({
         ok: false,
+        status: 422,
         json: async () => ({ error: 'Validation failed' }),
       } as Response);
 
@@ -180,7 +181,7 @@ describe('useCopyrightForm', () => {
 
       expect(vi.mocked(toast)).toHaveBeenCalledWith({
         variant: 'error',
-        description: 'Validation failed',
+        description: 'Check your details and try again.',
       });
     });
 
@@ -221,7 +222,7 @@ describe('useCopyrightForm', () => {
 
       expect(vi.mocked(toast)).toHaveBeenCalledWith({
         variant: 'error',
-        description: 'Network error',
+        description: 'Could not send request',
       });
     });
   });

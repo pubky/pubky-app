@@ -53,7 +53,8 @@ default, today's behavior), `local`, or `local,nexus`. Without `nexus` the Nexus
   `LocalIndexManager`, outside the route guard, whose spinner unmounts `CoordinatorsManager` while the account is
   prepared) starts it when a session enters the auth store, which is after the migration gate and before the profile
   bootstrap, or as soon as a saved session starts restoring, so a reload reads what the account's index stored; it
-  stops it when the session leaves, behind the gate or after a failed restore, and pauses it with the tab. Only the
+  stops it when the session leaves, behind the gate or once a restore needs a new sign-in (a restore that failed for
+  now is retried and keeps it, so a slow one never opens it twice), and pauses it with the tab. Only the
   saved index needs the session: its file calls wait until the auth store holds the account's session, so a restore
   that starts the index first never reads the folder anonymously; a file of its folder that could not be read at start,
   or whose mark could not be checked, is read again after the next sync that ends, not after one a pause stopped. Sign-out deletes its database
@@ -115,8 +116,9 @@ limit`) and has no way to say short but not ended, so a page cut short by time w
   with the `local` source the app reads nothing from it: the bootstrap neither tells Nexus to ingest nor schedules
   its retry, and the feeds fill in through the invalidation above. Whether work is still running is the status's
   `state`, `firstSyncPending` and `bodiesPending`, each of which ends. During a first read an empty Home shows the
-  read's stages with the crawl's own counts (`NetworkFirstRun`); posts show as the read proves them: the stream
-  coordinator polls the head after the index changes (at most every 3 s) and Home shows newer posts without the button
+  read's stages with the crawl's own counts (`NetworkFirstRun`); posts show as the read proves them: after each index
+  change a mounted feed reads the stream's top once (`follow`), places what landed inside what it shows and hands newer
+  posts to the new-posts head, and Home shows newer posts without the button
   while the reader is at the top, during a first read or while it holds less than a page, and a feed that ended asks again below its last post (`resume`, a read with no
   loading state) and says more posts arrive instead of the end. Once the read ends it asks once more, and the end
   says whether every member's posts are loaded back to their first or offers to load older ones. A post's empty tag

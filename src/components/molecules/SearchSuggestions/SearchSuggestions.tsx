@@ -1,5 +1,6 @@
 'use client';
 import { Search } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { SEARCH_EXPANDED_STYLE } from '@/config/search';
@@ -70,6 +71,7 @@ export function SearchSuggestions({
   onShowAllResults,
   onClearRecentSearches,
 }: SearchSuggestionsProps) {
+  const ui = useTranslations('SearchSuggestions');
   // The local index searches the people the user's network reaches, not everyone
   const people = useCapability('search.people');
   const rankingsTag = useCapabilityTag('rankings');
@@ -99,9 +101,9 @@ export function SearchSuggestions({
 
     return (
       <>
-        {hasAutocompleteTags && <SearchTagSection title={'Tags'} tags={autocompleteTags} onTagClick={onTagClick} />}
+        {hasAutocompleteTags && <SearchTagSection title={ui('tags')} tags={autocompleteTags} onTagClick={onTagClick} />}
         {hasAutocompleteUsers && (
-          <SearchUsersSection title={'Users'} users={autocompleteUsers} onUserClick={onUserClick} />
+          <SearchUsersSection title={ui('users')} users={autocompleteUsers} onUserClick={onUserClick} />
         )}
       </>
     );
@@ -125,7 +127,7 @@ export function SearchSuggestions({
         )}
         {hasHotTags && (
           <SearchTagSection
-            title={rankingsTag ? 'Hot in your network' : 'Hot tags'}
+            title={rankingsTag ? ui('hotInYourNetwork') : ui('hotTags')}
             tags={hotTags}
             onTagClick={onTagClick}
           />
@@ -158,7 +160,7 @@ export function SearchSuggestions({
             onClick={onShowAllResults}
           >
             <Search aria-hidden="true" />
-            Show all results
+            {ui('showAllResults')}
           </Button>
         )}
       </Container>

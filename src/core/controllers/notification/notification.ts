@@ -1,9 +1,12 @@
 import { NotificationApplication } from '@/application/notification/notification';
-import type { TGetOrFetchNotificationsResponse } from '@/application/notification/notification.types';
+import type {
+  TFetchNotificationsResult,
+  TGetOrFetchNotificationsResponse,
+} from '@/application/notification/notification.types';
 import { NEXUS_NOTIFICATIONS_LIMIT } from '@/config/nexus';
 import type { TGetNotificationsParams } from '@/controllers/notification/notification.types';
 import type { TReadProfileParams } from '@/controllers/profile/profile.types';
-import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
+import { captureViewer, captureViewerSession } from '@/controllers/tag/tag-cache.utils';
 import { isAppError } from '@/libs/error/error.utils';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
@@ -27,7 +30,7 @@ export class NotificationController {
    * @returns Promise resolving when notifications are updated
    */
   static async fetchNotifications({ userId }: TReadProfileParams) {
-    const isCurrent = captureViewerSession();
+    const isCurrent = captureViewer();
     const notificationStore = useNotificationStore.getState();
     const lastPolledTimestamp = notificationStore.selectLastPolledTimestamp();
     const lastRead = notificationStore.selectLastRead();
@@ -42,13 +45,45 @@ export class NotificationController {
       isCurrent,
     });
 
+    await this.adoptSummary({
+      unread,
+      nextPollCursor,
+      lastRead,
+      polledFrom: lastPolledTimestamp,
+      allowedTypes,
+      isCurrent,
+    });
+  }
+
+  /**
+   * Takes in what a read of notifications found: a poll's, or the index's bootstrap answer whenever it lands. The
+   * count was made against `lastRead` with the notifications stored when the read started from `polledFrom`, the poll
+   * cursor then. A boundary that moved forward meanwhile is counted again, and so is a cursor another read moved: that
+   * read stored notifications this count misses. The poll cursor only moves forward.
+   */
+  static async adoptSummary({
+    unread,
+    nextPollCursor,
+    lastRead,
+    polledFrom,
+    allowedTypes,
+    isCurrent,
+  }: TFetchNotificationsResult & {
+    lastRead: number;
+    polledFrom: number | undefined;
+    allowedTypes: NotificationType[];
+    isCurrent: () => boolean;
+  }) {
     if (!isCurrent()) return;
+    const notificationStore = useNotificationStore.getState();
     // The count above used the boundary read before the request. If another device's last_read
     // (or a local mark) moved it forward meanwhile, that count includes notifications already read.
     let boundary = lastRead;
     let count = unread;
-    while (notificationStore.selectLastRead() > boundary) {
-      boundary = notificationStore.selectLastRead();
+    let missesNewer = notificationStore.selectLastPolledTimestamp() !== polledFrom;
+    while (missesNewer || notificationStore.selectLastRead() > boundary) {
+      missesNewer = false;
+      boundary = Math.max(boundary, notificationStore.selectLastRead());
       count = await NotificationApplication.countFilteredUnreadSince(boundary, allowedTypes);
       if (!isCurrent()) return;
     }
@@ -176,7 +211,7 @@ export class NotificationController {
       olderThan,
       limit,
       allowedTypes: shouldFilterByPreferences ? allowedTypes : undefined,
-      isCurrent: captureViewerSession(),
+      isCurrent: captureViewer(),
     });
   }
 

@@ -8,18 +8,21 @@ import {
   NO_COUNTS,
 } from './activity';
 import { timerSchedule } from './concurrency';
-import { createCrawler, parseStorageUse, storageKey, syncedKey } from './crawler';
+import { createCrawler, missedKey, parseStorageUse, storageKey, syncedKey } from './crawler';
+import type { MissingUser } from './crawler.facts';
 import {
   type BackfillResult,
   type Count,
+  type Crawler,
   DEFAULT_CRAWLER_OPTIONS,
   type HydrateResult,
   type StorageUse,
   type StoreChange,
   type UsersOutcome,
 } from './crawler.types';
-import { IndexerAbortedError, IndexerError, IndexerNotStartedError } from './indexer.errors';
+import { asError, IndexerAbortedError, IndexerError, IndexerNotStartedError } from './indexer.errors';
 import { INDEX_FILE_VERSION } from './indexFile';
+import { mainThread, watchMainThread } from './mainThread';
 import { coalesced } from './notify';
 import { createEventLog, type LogEntryOf } from './runtime.log';
 import { createEnsured, createRequestQueue, type QueuedRequest, type Settled, type Task } from './runtime.queue';
@@ -47,6 +50,7 @@ import {
   type Work,
 } from './runtime.state';
 import {
+  type ChangeListener,
   type Coordination,
   type CoordinationBody,
   type CoordinationMessage,
@@ -65,8 +69,8 @@ import {
   SYNC_INTERVAL_MS,
   TAB_PROTOCOL,
 } from './runtime.types';
-import { scopeId, STORE_GENERATION } from './store.helpers';
-import type { ScopeKey, Visit } from './store.types';
+import { byId, STORE_GENERATION } from './store.helpers';
+import type { Visit } from './store.types';
 
 const LOCK_PREFIX = 'reader:';
 /** How long a finished `ensureUser` or `ensureLeaf` satisfies the same call again. */
@@ -76,22 +80,21 @@ const BACKFILL_MIN_INTERVAL_MS = 30 * 1000;
 /** The reading tab tells the others its progress and activity at most once per this period, the last change always. */
 const REPORT_MS = 1000;
 
-const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
-
-const byId = (...lists: ReadonlyArray<readonly ScopeKey[]>): ScopeKey[] => [
-  ...new Map(lists.flat().map((scope): [string, ScopeKey] => [scopeId(scope), scope])).values(),
-];
-
 /** Both changes in one, each scope and seed once. */
 function mergeChanges(a: StoreChange, b: StoreChange): StoreChange {
   const merged: StoreChange = { scopes: byId(a.scopes, b.scopes), seeds: [...new Set([...a.seeds, ...b.seeds])] };
   const forgotten = byId(a.forgotten ?? [], b.forgotten ?? []);
-  return forgotten.length === 0 ? merged : { ...merged, forgotten };
+  const written = [...(a.written ?? []), ...(b.written ?? [])];
+  return {
+    ...merged,
+    ...(forgotten.length === 0 ? {} : { forgotten }),
+    ...(written.length === 0 ? {} : { written }),
+  };
 }
 
 /** The kinds of visit the runtime makes, each with its own limit (`RuntimeOptions.visitLimits`). */
 export const USER_VISIT = 'user';
-export const LEAF_VISIT = 'leaf';
+const LEAF_VISIT = 'leaf';
 
 const userKey = (user: string) => JSON.stringify(['user', user]);
 const leafKey = (author: string, group: string) => JSON.stringify(['leaf', author, group]);
@@ -134,6 +137,55 @@ const NOTHING_MISSED: SyncMissed = Object.freeze({
   syncFailed: false,
   networkUnreachable: false,
 });
+
+const MISSING_REASONS: ReadonlySet<string> = new Set([
+  'noPacket',
+  'lookupFailed',
+  'lookupRefused',
+  'homeserverFailing',
+  'notOnHomeserver',
+]);
+
+/** What a session keeps of who its syncs could not read, for the next one. */
+interface StoredMissed {
+  failedHomeservers: string[];
+  unresolvedUsers: string[];
+  missing: MissingUser[];
+}
+
+const isStrings = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+const isTime = (value: unknown): value is number | null => value === null || typeof value === 'number';
+
+function isMissingUser(value: unknown): value is MissingUser {
+  if (typeof value !== 'object' || value === null) return false;
+  const entry = value as Record<string, unknown>;
+  return (
+    typeof entry.user === 'string' &&
+    typeof entry.reason === 'string' &&
+    MISSING_REASONS.has(entry.reason) &&
+    (entry.homeserver === null || typeof entry.homeserver === 'string') &&
+    (entry.error === null || typeof entry.error === 'string') &&
+    typeof entry.triedAt === 'number' &&
+    isTime(entry.retryAt) &&
+    (entry.previous === undefined || typeof entry.previous === 'string')
+  );
+}
+
+/** The stored value, or `null` for one this build cannot read. */
+function parseStoredMissed(value: string | null): StoredMissed | null {
+  if (value === null) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const { failedHomeservers, unresolvedUsers, missing } = parsed as Record<string, unknown>;
+    if (!isStrings(failedHomeservers) || !isStrings(unresolvedUsers)) return null;
+    if (!Array.isArray(missing) || !missing.every(isMissingUser)) return null;
+    return { failedHomeservers, unresolvedUsers, missing };
+  } catch {
+    return null;
+  }
+}
 
 const messageOf = (error: Error | null): string | null => (error === null ? null : error.message);
 
@@ -216,10 +268,12 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   const { store, domain, now } = params;
   const schedule = params.schedule ?? timerSchedule;
   const coordination = params.coordination ?? null;
+  // A tester's diagnostics then say how the page's main thread fared while the index ran.
+  watchMainThread();
   const options = { ...DEFAULT_RUNTIME_OPTIONS, ...params.options };
   const log = createEventLog(now);
   const meter = createActivityMeter(now, () => scheduleReport());
-  const crawler = createCrawler({
+  const crawler: Crawler = createCrawler({
     onEvent: log.add,
     onActivity: meter.add,
     onOpened: meter.opened,
@@ -232,9 +286,13 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     schedule,
     options: options.crawler,
     visitLimits: options.visitLimits,
+    // A member whose runs wait in a saved pack is read on from it, not from their stream start.
+    savedRunsOf: (user, history) => saved.pendingFor(user, history),
   });
   const crawlerOptions = { ...DEFAULT_CRAWLER_OPTIONS, ...options.crawler };
   const tab = Math.random().toString(36).slice(2);
+  /** Users out of scope from now on: the crawl skips them from its next sync, and nobody calls them missing at once. */
+  let excluded: ReadonlySet<string> = new Set(crawlerOptions.excluded);
 
   let state: RunState = STOPPED;
   /** The coordination this run uses: none in visitor mode, which crawls on demand in every tab. */
@@ -277,7 +335,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   /** Whether the running scope sync was asked for. */
   let scopeAsked = false;
   /** A scope sync of the store ended before this run, as its meta says. */
-  let syncedBefore = false;
+  let syncedBefore: boolean | null = null;
   /** The last scope sync and fills the log closed, this tab's or the ones it took on as it started to read. */
   let lastSync: LogEntryOf<'sync.ended'> | null = null;
   let lastFill: LogEntryOf<'fill.ended'> | null = null;
@@ -301,7 +359,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   let asked: Visit[] = [];
   let visiting: Promise<void> | null = null;
   let lastVisitAt = 0;
-  const changeListeners = new Set<(change: StoreChange) => void>();
+  const changeListeners = new Set<ChangeListener>();
   const statusListeners = new Set<(status: RuntimeStatus) => void>();
 
   const saved = createSavedIndexDriver({
@@ -315,6 +373,10 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     windowDays: crawlerOptions.windowDays,
     options,
     announce,
+    heard: () => {
+      flushNow();
+      return takenIn;
+    },
     log: log.add,
     onFiles: (found) => {
       landed(found);
@@ -395,6 +457,9 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     return heard.live ? heard.report : atRest(heard.report);
   }
 
+  /** Who the last scope sync could not read, less who is excluded now: someone out of scope is missing nothing. */
+  const missingNow = (): MissingUser[] => report().missing.filter(({ user }) => !excluded.has(user));
+
   /**
    * The status as of the last event that changed it, made once per change: every change of what it reports emits, and
    * a read between two changes takes the record kept, whatever asks how often.
@@ -405,9 +470,11 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     return kept;
   };
   const statusNow = (): RuntimeStatus => {
-    const { missing, homeservers: _homeservers, ...known } = report();
+    const { missing: _missing, homeservers: _homeservers, ...known } = report();
+    const missing = missingNow();
     return {
       ...known,
+      unresolvedUsers: known.unresolvedUsers.filter((user) => !excluded.has(user)),
       state: state.started ? known.state : 'stopped',
       seed: state.seed,
       reader: reader(),
@@ -472,10 +539,14 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     post({ type: 'waiting', seed, tab, waiting });
   }
 
+  /** Settles once the listeners took in the change delivered last, as each says by what it returns. */
+  let takenIn: Promise<void> = Promise.resolve();
+
   /** Listeners hear the changes at most once per `NOTIFY_MS`, merged. */
   const changeOut = coalesced<StoreChange>(
     (change) => {
-      for (const listener of changeListeners) listener(change);
+      const takes = [...changeListeners].map((listener) => listener(change));
+      takenIn = Promise.allSettled(takes).then(() => undefined);
     },
     { schedule, fold: mergeChanges },
   );
@@ -533,13 +604,14 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       case 'users': {
         const outcome = await crawler.syncUsers(request.users, signal, request.force === true);
         syncMissed = missedAfterUsers(syncMissed, outcome);
+        keepMissed();
         return;
       }
       case 'leaf':
         await crawler.syncLeaf(request.leaf, signal);
         return;
       case 'backfill':
-        return crawler.backfill(request.author, request.group, request.pages, signal);
+        return crawler.backfill(request.author, request.group, request.pages, signal, request.priority);
     }
   }
 
@@ -637,6 +709,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     lastError = null;
     firstSyncPending = false;
     syncMissed = missed;
+    keepMissed();
     logEnd(true, people);
     noteAsOf(at);
     for (const task of waiters) task.resolve();
@@ -709,16 +782,21 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
   }
 
   /**
-   * Reads the saved index's `hot` beside the crawls, which wait for it until it lands or `loadWaitMs` passes: a healthy
-   * folder answers well within it, so a new device's first page comes from the files without a crawl, and a folder that
-   * hangs or fails holds nothing up past it. A load that lands after a crawl merges with it, as do the deltas and packs
-   * the driver applies after it.
+   * Reads the saved index's `hot` beside the crawls, which wait for it until it is applied, or until `loadWaitMs` passes
+   * with its read unanswered: a healthy folder answers well within it, so a new device's first page comes from the files
+   * without a crawl, and a folder that hangs or fails holds nothing up past it. Once its bytes are here only this
+   * device's own work is left, which a crawl beside it would only slow, and whose commit every crawl's would queue
+   * behind. A load that lands after a crawl merges with it, as do the deltas and packs the driver applies after it.
    */
   async function load(): Promise<void> {
     const mine = {};
     currentLoad = mine;
-    const read = saved.load();
-    const cancelWait = !state.awaitLoad
+    let cancelWait: (() => void) | null = null;
+    const read = saved.load(() => {
+      cancelWait?.();
+      cancelWait = null;
+    });
+    cancelWait = !state.awaitLoad
       ? null
       : schedule(() => {
           if (currentLoad !== mine || !state.awaitLoad) return;
@@ -769,9 +847,11 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     emitStatus();
   }
 
-  /** Starts whatever may start, and tells the status when anything did. */
+  /** Starts whatever may start, every waiting request included, and tells the status when anything did. */
   function pump() {
-    if (start()) emitStatus();
+    let any = false;
+    while (start()) any = true;
+    if (any) emitStatus();
   }
 
   function forward(task: Task) {
@@ -1052,18 +1132,53 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
     });
   }
 
-  /** Never rejects: a store without meta, or a value it cannot read, leaves the time unknown. */
-  function readStoredAsOf(seed: string): void {
+  /** Keeps who the syncs could not read for the next session, which says so until its own first sync ends. */
+  function keepMissed(): void {
+    const { seed } = state;
+    if (seed === null) return;
+    const value: StoredMissed = {
+      failedHomeservers: [...syncMissed.failedHomeservers],
+      unresolvedUsers: [...syncMissed.unresolvedUsers],
+      missing: crawler.missing(),
+    };
+    void store.writeMeta?.(missedKey(seed), JSON.stringify(value)).catch(() => undefined);
+  }
+
+  /**
+   * Who the last session's syncs could not read stands as this one's until its first sync ends, as the time of its
+   * last sync does: a session starts quietly, so what it shows must be what that sync left. Never rejects.
+   */
+  function readStoredMissed(seed: string): void {
     const run = controller;
     void store
-      .readMeta?.(syncedKey(seed))
+      .readMeta?.(missedKey(seed))
       .then((value) => {
-        if (controller !== run || value === null || !/^\d+$/.test(value)) return;
-        noteAsOf(Number(value));
-        syncedBefore = true;
+        const stored = parseStoredMissed(value);
+        // A sync of this session that ended, or the reader before this tab, is the later word.
+        if (controller !== run || stored === null || !firstSyncPending || syncMissed !== NOTHING_MISSED) return;
+        syncMissed = {
+          ...syncMissed,
+          failedHomeservers: stored.failedHomeservers,
+          unresolvedUsers: stored.unresolvedUsers,
+        };
+        crawler.adoptMissing(stored.missing);
         emitStatus();
       })
       .catch(() => undefined);
+  }
+
+  /** Never rejects: a store without meta, or a value it cannot read, leaves the time unknown and no sync before. */
+  function readStoredAsOf(seed: string): void {
+    const run = controller;
+    const read = store.readMeta?.(syncedKey(seed)) ?? Promise.resolve(null);
+    void read
+      .catch(() => null)
+      .then((value) => {
+        if (controller !== run) return;
+        syncedBefore = value !== null && /^\d+$/.test(value);
+        if (syncedBefore) noteAsOf(Number(value));
+        emitStatus();
+      });
   }
 
   /** What the storage limit keeps, as the crawling tab left it in the store's meta. Never rejects. */
@@ -1159,7 +1274,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       fillFailing = [];
       lastSync = null;
       lastFill = null;
-      syncedBefore = false;
+      syncedBefore = null;
       syncMissed = NOTHING_MISSED;
       shared = seed === null ? null : coordination;
       heard = null;
@@ -1167,6 +1282,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       if (shared !== null) unsubscribe = shared.subscribe(onMessage);
       if (seed !== null) {
         readStoredAsOf(seed);
+        readStoredMissed(seed);
         readStoredUse(seed);
       }
       seekLead();
@@ -1234,11 +1350,18 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       const recent = settledAt !== null && now() - settledAt < BACKFILL_MIN_INTERVAL_MS;
       if (backfillOptions?.force !== true && recent) return Promise.resolve(null);
       // A step still running is shared, forced or not; a finished one is never reused.
+      const priority = backfillOptions?.priority;
       return backfills.ensure(key, 0, () =>
-        submit({ kind: 'backfill', author, group, pages }).then((step) => step ?? NO_STEP),
+        submit({ kind: 'backfill', author, group, pages, ...(priority === undefined ? {} : { priority }) }).then(
+          (step) => step ?? NO_STEP,
+        ),
       );
     },
-    setExcluded: (users) => crawler.setExcluded(users),
+    setExcluded(users) {
+      excluded = new Set(users);
+      crawler.setExcluded(excluded);
+      emitStatus();
+    },
     onChange(listener) {
       changeListeners.add(listener);
       return () => {
@@ -1253,7 +1376,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       };
     },
     homeservers: () => report().homeservers,
-    missing: () => report().missing,
+    missing: missingNow,
     activity,
     log: () => log.entries(),
     onLog: (listener) => log.subscribe(listener),
@@ -1263,8 +1386,9 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       status: statusJson(status()),
       activity: activity(),
       homeservers: report().homeservers,
-      missing: report().missing,
+      missing: missingNow(),
       log: log.entries(),
+      mainThread: mainThread(),
     }),
   };
 }

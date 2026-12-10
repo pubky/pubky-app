@@ -3036,6 +3036,39 @@ describe('HomeserverService', () => {
         expect(mockState.sessionStorageGet).not.toHaveBeenCalled();
       });
 
+      it('reads a page at the fetch priority asked', async () => {
+        mockState.clientFetch.mockResolvedValueOnce(new Response('', { status: 200 }));
+
+        await HomeserverService.readPublicEventPage({
+          homeserverZ32: HOMESERVER_Z32,
+          users: [{ userZ32: 'alice', cursor: null }],
+          paths: [POSTS],
+          limit: 10,
+          reverse: false,
+          priority: 'low',
+        });
+
+        expect(mockState.clientFetch).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({ priority: 'low' }),
+        );
+      });
+
+      it('reads a file at the fetch priority asked', async () => {
+        mockState.clientFetch.mockResolvedValueOnce(new Response(encoder.encode('{}'), { status: 200 }));
+
+        await HomeserverService.getPublicFileBytes({
+          url: 'https://hs/storage/user/pub/social/v1/tags/x',
+          ...LIMITS,
+          priority: 'low',
+        });
+
+        expect(mockState.clientFetch).toHaveBeenCalledWith(
+          'https://hs/storage/user/pub/social/v1/tags/x',
+          expect.objectContaining({ priority: 'low' }),
+        );
+      });
+
       it('reads a file addressed to a homeserver as given', async () => {
         mockState.clientFetch.mockResolvedValueOnce(new Response(encoder.encode('{}'), { status: 200 }));
 

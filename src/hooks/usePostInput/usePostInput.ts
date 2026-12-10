@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type MDXEditorMethods, type MDXEditorProps } from '@mdxeditor/editor';
+import { useTranslations } from 'next-intl';
 import { useDebounceCallback, useTimeout } from 'usehooks-ts';
 import {
   ARTICLE_INLINE_SUPPORTED_MIME_TYPES,
@@ -20,6 +21,7 @@ import {
   POST_MAX_CHARACTER_LENGTH,
 } from '@/config/posts';
 import { PostController } from '@/controllers/post/post';
+import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import { useAttachmentsMetadata } from '@/hooks/useAttachmentsMetadata/useAttachmentsMetadata';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
 import { useEditAttachments } from '@/hooks/useEditAttachments/useEditAttachments';
@@ -79,25 +81,20 @@ interface AttachmentLimits {
 
 /** One toast line per rejection reason; counts stand in for the file names toasts never show. */
 function formatAttachmentRejection(
+  ui: ReturnType<typeof useTranslations<'usePostInput'>>,
   reason: AttachmentRejectionReason,
   count: number,
   { maxFiles, supportedFileTypes }: AttachmentLimits,
 ): string {
   switch (reason) {
     case 'maxFiles':
-      return `Maximum ${maxFiles} files allowed. Some files were not added.`;
+      return ui('rejectedMaxFiles', { maxFiles });
     case 'unsupportedType':
-      return count === 1
-        ? `Unsupported file type. Supported: ${supportedFileTypes}.`
-        : `${count} files have an unsupported type. Supported: ${supportedFileTypes}.`;
+      return ui('rejectedType', { count, types: supportedFileTypes });
     case 'imageTooLarge':
-      return count === 1
-        ? `Image exceeds the ${MAX_IMAGE_SIZE_LABEL} limit.`
-        : `${count} images exceed the ${MAX_IMAGE_SIZE_LABEL} limit.`;
+      return ui('rejectedImageSize', { count, limit: MAX_IMAGE_SIZE_LABEL });
     case 'fileTooLarge':
-      return count === 1
-        ? `File exceeds the ${MAX_OTHER_SIZE_LABEL} limit.`
-        : `${count} files exceed the ${MAX_OTHER_SIZE_LABEL} limit.`;
+      return ui('rejectedFileSize', { count, limit: MAX_OTHER_SIZE_LABEL });
   }
 }
 
@@ -121,6 +118,7 @@ export function usePostInput({
   hasExternalContent,
   keepInlineMedia,
 }: UsePostInputOptions): UsePostInputReturn {
+  const ui = useTranslations('usePostInput');
   const isLockAnnouncement = editLock != null;
   const lockContentKind = editLock?.contentKind;
 
@@ -170,9 +168,10 @@ export function usePostInput({
   const { undoRepost } = useUndoRepost(isCollectionShare, { outlivesOwner: true });
 
   // Article edits show only the cover in the attachment strip — inline media
-  // lives in the body. Where the cover is and what each `attachment:{n}` names
-  // depends on the stored shape (the envelope's `cover_image`, or a 0.x
-  // article's slot 0 under the slot-0 rule): `resolveArticleCover` says.
+  // lives in the body. Where the cover is depends on the stored shape (the
+  // envelope's `cover_image`, or a 0.x article's slot 0 under the slot-0
+  // rule); each `attachment:{n}` names the attachment at that slot, as stored:
+  // `resolveArticleCover` says.
   const editArticleLocated =
     variant === POST_INPUT_VARIANT.EDIT && editIsArticle
       ? resolveArticleCover({ content: editContent ?? '', attachments: editAttachmentUris })
@@ -574,19 +573,23 @@ export function usePostInput({
             }
 
             /*
-              WoT-sourced streams ('My network', 'Tagged as') never contain the
-              viewer's own posts (Nexus excludes them and the local create path
-              never writes into them), so prepending would flash the post and
-              lose it on the next stream reset (#2308). Unlike the kind gate
-              below, this check is NOT mirrored in `NewPostsSection`: unread ids
-              there come from polling the WoT stream itself, so they belong.
+              'Tagged as' (`wot_domain`) does not hold the viewer's own posts
+              (Nexus returns only matching posts and the local create path never
+              writes into it), so prepending would flash the post and lose it on
+              the next stream reset (#2308). 'My network' is a reach feed and
+              keeps them (#2733). Unlike the kind gate below, this check is NOT
+              mirrored in `NewPostsSection`: unread ids there come from polling
+              the stream itself, so they belong.
             */
             if (isViewerExcludedWotStream(streamId)) {
               return;
             }
 
             const details = await PostController.getDetails({ compositeId: createdPostId });
-            if (!details?.kind || postBelongsToStream(details, streamId)) {
+            if (
+              (!details?.kind || postBelongsToStream(details, streamId)) &&
+              (await StreamPostsController.matchesStreamTags({ postId: createdPostId, streamId }))
+            ) {
               await timelineFeed.prependPosts(createdPostId);
             }
           } catch (error) {
@@ -748,8 +751,8 @@ export function usePostInput({
         toast({
           variant: 'error',
           description: isArticle
-            ? 'Articles support one cover image. Remove it first, or drop the image in the editor to add it inline.'
-            : `Maximum ${ATTACHMENT_MAX_FILES} files allowed`,
+            ? ui('articlesSupportOneCoverImageRemoveItFirst')
+            : ui('maximumAttachmentMaxFilesFilesAllowed', { ATTACHMENT_MAX_FILES: String(ATTACHMENT_MAX_FILES) }),
         });
         return;
       }
@@ -793,7 +796,7 @@ export function usePostInput({
           variant: 'error',
           description: [...rejections]
             .map(([reason, count]) =>
-              formatAttachmentRejection(reason, count, {
+              formatAttachmentRejection(ui, reason, count, {
                 maxFiles: ATTACHMENT_MAX_FILES,
                 supportedFileTypes: SUPPORTED_FILE_TYPES,
               }),
@@ -806,7 +809,7 @@ export function usePostInput({
         setAttachments((prev) => [...prev, ...validFiles]);
       }
     },
-    [isArticle, isSubmitting, attachments.length, existingAttachments.length, setAttachments],
+    [isArticle, isSubmitting, attachments.length, existingAttachments.length, setAttachments, ui],
   );
 
   // Remove an existing attachment from the edit composer (removed from the post on submit)
@@ -865,7 +868,7 @@ export function usePostInput({
     } catch (error) {
       // An insert the editor refused after the files were staged, which the author must hear about
       Logger.error('[usePostInput] Failed to insert dropped media', { error });
-      toast({ variant: 'error', description: 'Could not insert the file. Try again.' });
+      toast({ variant: 'error', description: ui('couldNotInsertTheFileTryAgain') });
     }
   };
 
@@ -967,7 +970,7 @@ export function usePostInput({
 
   // Derived values
   const hasContent = content.trim().length > 0;
-  const displayPlaceholder = placeholder ?? POST_INPUT_PLACEHOLDER[variant];
+  const displayPlaceholder = placeholder ?? ui(POST_INPUT_PLACEHOLDER[variant]);
 
   return {
     // Refs

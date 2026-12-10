@@ -1,9 +1,8 @@
 'use client';
 
 import { useEffect } from 'react';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
 import type { TLockConfig } from '@/application/locks/locks.types';
+import { useLocalizedForm } from '@/i18n/useLocalizedFormResolver';
 import { lockPriceInputValue, parseLockPrice } from '@/libs/utils/lockPrice';
 import { type LockContentFormData, lockContentFormDefaults, lockContentFormSchema } from './useLockContentForm.types';
 
@@ -20,8 +19,7 @@ export function useLockContentForm({
   price: TLockConfig | null;
   onApplied: (config: TLockConfig) => void;
 }) {
-  const form = useForm<LockContentFormData>({
-    resolver: zodResolver(lockContentFormSchema),
+  const form = useLocalizedForm<LockContentFormData>(lockContentFormSchema, {
     defaultValues: toFormValues(price),
     mode: 'onChange',
   });

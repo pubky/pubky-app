@@ -12,10 +12,11 @@ import {
   RateLimitedError,
   RequestTimeoutError,
 } from './indexer.errors';
-import type { Entry, RecordEntry, Run } from './indexer.types';
+import type { Entry, MergedRuns, RecordEntry, Run } from './indexer.types';
 import type { ReadPage } from './paging';
+import { readScopesOf } from './readScopes';
 import { markOf } from './store.helpers';
-import type { IndexStore } from './store.types';
+import type { IndexStore, ScopeKey, StoreBatch } from './store.types';
 import { isOnTime, type TimeSample } from './timeTable';
 import type { AuthoredStreamEvent, IndexerTransport } from './transport.types';
 
@@ -34,10 +35,16 @@ const MICROS_PER_MS = BigInt(1000);
  */
 const REQUEST_TIMEOUT_MS = 30 * 1000;
 
+/** An author on the homeserver their records are read from. */
+interface Author {
+  author: string;
+  homeserver: string;
+}
+
 /** The homeserver routes the crawler calls: the event stream, public files and the user's own index files. */
 export type Route = 'stream' | 'file' | 'index';
 
-export interface RequestDeps<D> {
+interface RequestDeps<D> {
   transport: IndexerTransport;
   store: IndexStore<D>;
   domain: Domain<D>;
@@ -67,6 +74,15 @@ const MISSING = Object.freeze({ kind: 'absent' as const, mismatch: false });
 const MISMATCH = Object.freeze({ kind: 'absent' as const, mismatch: true });
 const UNUSABLE = Object.freeze({ kind: 'unusable' as const });
 
+/** A record whose file can never be its data, which a commit takes off the list of files to fetch. */
+export type Unfillable = NonNullable<StoreBatch<unknown>['unfillable']>[number];
+
+export const unfillableOf = <D>(run: Run<D>, record: RecordEntry<D>): Unfillable => ({
+  scope: { author: run.author, homeserver: run.homeserver, group: run.group },
+  path: record.path,
+  cursor: record.cursor,
+});
+
 /** What a failed request says: the transport's own error under the crawler's, which names only the homeserver. */
 const messageOf = (error: unknown): string => {
   const cause = error instanceof Error ? error.cause : undefined;
@@ -79,12 +95,18 @@ export interface Requests<D> {
   reader(ctx: OperationContext, homeserver: string, paths: string[], limit: number): ReadPage;
   tryHomeserver(ctx: OperationContext, homeserver: string, work: () => Promise<void>): Promise<boolean>;
   bodyOf(ctx: OperationContext, homeserver: string, author: string, record: RecordEntry<D>): Promise<Body<D>>;
-  attachBodies(ctx: OperationContext, runs: readonly Run<D>[]): Promise<void>;
   /**
-   * Which of the author's files on the homeserver the domain reads (`filesRead`), from `runs` of theirs in hand and
-   * their stored scopes of the domain's groups, the scope group's first, each read only once the domain asks.
+   * `read` are runs of the same authors read beside these, not committed yet, which say which files are read too.
+   * The records whose file can never be theirs, for the commit of the runs to take off the list.
    */
-  readsOf(author: string, homeserver: string, runs: readonly Run<D>[]): Promise<(path: string) => boolean>;
+  attachBodies(ctx: OperationContext, runs: readonly Run<D>[], read?: readonly Run<D>[]): Promise<Unfillable[]>;
+  /**
+   * Which of each author's files on the homeserver the domain reads (`filesRead`), in the order asked: from `runs` of
+   * theirs in hand and their stored scopes of the domain's groups, the scope group's first, each read only once the
+   * domain asks. A group's scopes of every author asking are read together: a read per author and group, each queued
+   * behind the store's writes, held up every round of a window.
+   */
+  readsOf(authors: readonly Author[], runs: readonly Run<D>[]): Promise<Array<(path: string) => boolean>>;
   /**
    * One request to the homeserver on the route, under `timeoutMs`, for work its caller does again later: a failure is
    * not retried, a 429 is, once the gate opens the route again, up to `RETRIES` times.
@@ -198,6 +220,7 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
             paths,
             limit,
             reverse,
+            priority: ctx.priority,
             signal,
             onReceived: (bytes) => activity('bytes', bytes),
           }),
@@ -266,7 +289,7 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     const bytes = await attempt(ctx, homeserver, 'file', () => {
       count('bodyRequests');
       return call(ctx, homeserver, 'file', (signal) =>
-        transport.getPublic({ homeserver, author, path: record.path, signal }),
+        transport.getPublic({ homeserver, author, path: record.path, priority: ctx.priority, signal }),
       );
     });
     if (bytes === null) return MISSING;
@@ -282,45 +305,92 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     return data === null ? UNUSABLE : { kind: 'data' as const, data };
   }
 
-  async function readsOf(author: string, homeserver: string, runs: readonly Run<D>[]) {
+  async function readsOf(keys: readonly Author[], runs: readonly Run<D>[]) {
     const { filesRead } = domain;
-    if (filesRead === undefined) return () => true;
-    const inHand = runs
-      .filter((run) => run.author === author && run.homeserver === homeserver)
-      .map((run) => new Map(run.entries.map((entry): [string, Entry<D>] => [entry.path, entry])));
+    if (filesRead === undefined) return keys.map(() => () => true);
     const groups = [...domain.groups].sort(
       (a, b) => Number(b.id === domain.scopeGroup) - Number(a.id === domain.scopeGroup),
     );
-    async function* scopes() {
-      yield* inHand;
-      for (const { id } of groups) yield (await store.readScope({ author, homeserver, group: id })).entries;
-    }
-    return filesRead(scopes());
+    // The authors go through the groups together: a group's scopes are read in one bulk read once every author still
+    // deciding asked for it.
+    let deciding = keys.length;
+    const waiting = new Map<
+      number,
+      Array<{ scope: ScopeKey; give: (read: MergedRuns<D>) => void; fail: (error: unknown) => void }>
+    >();
+    const release = () => {
+      for (const [level, asked] of waiting) {
+        if (asked.length < deciding) continue;
+        waiting.delete(level);
+        void readScopesOf(
+          store,
+          asked.map(({ scope }) => scope),
+        ).then(
+          (read) => asked.forEach(({ give }, i) => give(read[i])),
+          (error: unknown) => asked.forEach(({ fail }) => fail(error)),
+        );
+      }
+    };
+    return Promise.all(
+      keys.map(async ({ author, homeserver }) => {
+        const inHand = runs
+          .filter((run) => run.author === author && run.homeserver === homeserver)
+          .map((run) => new Map(run.entries.map((entry): [string, Entry<D>] => [entry.path, entry])));
+        async function* scopes() {
+          yield* inHand;
+          for (const [level, { id }] of groups.entries()) {
+            const read = await new Promise<MergedRuns<D>>((give, fail) => {
+              const asked = waiting.get(level) ?? [];
+              asked.push({ scope: { author, homeserver, group: id }, give, fail });
+              waiting.set(level, asked);
+              release();
+            });
+            yield read.entries;
+          }
+        }
+        try {
+          return await filesRead(scopes());
+        } finally {
+          deciding -= 1;
+          release();
+        }
+      }),
+    );
   }
 
   /** Sets `data` on the records of fresh runs that need their file to render, history left to a backfill. */
-  async function attachBodies(ctx: OperationContext, runs: readonly Run<D>[]): Promise<void> {
+  async function attachBodies(
+    ctx: OperationContext,
+    runs: readonly Run<D>[],
+    read: readonly Run<D>[] = [],
+  ): Promise<Unfillable[]> {
     const startMs = windowStart();
-    const reads = new Map<string, (path: string) => boolean>();
-    for (const { author, homeserver } of runs) {
-      const key = JSON.stringify([author, homeserver]);
-      if (!reads.has(key)) reads.set(key, await readsOf(author, homeserver, runs));
-    }
+    const keys = [
+      ...new Map(runs.map(({ author, homeserver }) => [JSON.stringify([author, homeserver]), { author, homeserver }])),
+    ];
+    const made = await readsOf(
+      keys.map(([, key]) => key),
+      [...runs, ...read],
+    );
+    const reads = new Map(keys.map(([key], i) => [key, made[i]]));
     const records = runs.flatMap((run) =>
       run.entries.flatMap((entry) =>
         entry.kind === 'record' &&
         domain.needsBody(entry.path) === 'render' &&
         !isHistory(domain, run.group, entry.path, startMs) &&
         (reads.get(JSON.stringify([run.author, run.homeserver]))?.(entry.path) ?? true)
-          ? [{ homeserver: run.homeserver, author: run.author, record: entry }]
+          ? [{ run, record: entry }]
           : [],
       ),
     );
-    await mapLimit(records, options.homeserverConcurrency, async ({ homeserver, author, record }) => {
-      const body = await bodyOf(ctx, homeserver, author, record);
-      // Without its data the record goes to the fill, which tells the cases apart.
+    const unfillable: Unfillable[] = [];
+    await mapLimit(records, options.homeserverConcurrency, async ({ run, record }) => {
+      const body = await bodyOf(ctx, run.homeserver, run.author, record);
       if (body.kind === 'data') record.data = body.data;
+      // An absent file goes to the fill, which asks again later; an unusable one would only be fetched once more there.
+      else if (body.kind === 'unusable') unfillable.push(unfillableOf(run, record));
     });
+    return unfillable;
   }
 
   async function send<T>(

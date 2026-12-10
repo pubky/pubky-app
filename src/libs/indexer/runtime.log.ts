@@ -56,7 +56,7 @@ export type LogEntryOf<K extends IndexEventKind> = Extract<IndexEvent, { kind: K
 /** Events the log keeps; past it the oldest go. */
 export const LOG_CAPACITY = 500;
 
-export interface EventLog {
+interface EventLog {
   add(event: IndexEvent): void;
   /** Oldest first. */
   entries(): LogEntry[];

@@ -260,6 +260,57 @@ describe('NotificationController', () => {
       expect(setUnread).toHaveBeenCalledWith(0);
     });
 
+    it('should recount when another read moved the poll cursor while this one waited', async () => {
+      let currentCursor: number | undefined = 500;
+      const setUnread = vi.fn();
+      const setLastPolledTimestamp = vi.fn();
+      vi.spyOn(useNotificationStore, 'getState').mockReturnValue(
+        mockNotificationStore({
+          selectLastRead: vi.fn(() => 1000),
+          selectLastPolledTimestamp: vi.fn(() => currentCursor),
+          setUnread,
+          setLastPolledTimestamp,
+        }),
+      );
+      // A faster poll stores newer notifications and moves the cursor while this read is in flight.
+      vi.spyOn(NotificationApplication, 'fetchNotifications').mockImplementation(async () => {
+        currentCursor = 9000;
+        return { unread: 2, nextPollCursor: 6000 };
+      });
+      const countSpy = vi.spyOn(NotificationApplication, 'countFilteredUnreadSince').mockResolvedValue(5);
+
+      await NotificationController.fetchNotifications({ userId: mockUserId });
+
+      expect(countSpy).toHaveBeenCalledWith(1000, expect.any(Array));
+      expect(setUnread).toHaveBeenCalledWith(5);
+      expect(setLastPolledTimestamp).not.toHaveBeenCalled();
+    });
+
+    it('should recount a late bootstrap answer when a poll landed before it', async () => {
+      const setUnread = vi.fn();
+      vi.spyOn(useNotificationStore, 'getState').mockReturnValue(
+        mockNotificationStore({
+          selectLastRead: vi.fn(() => 1000),
+          selectLastPolledTimestamp: vi.fn(() => 9000),
+          setUnread,
+          setLastPolledTimestamp: vi.fn(),
+        }),
+      );
+      const countSpy = vi.spyOn(NotificationApplication, 'countFilteredUnreadSince').mockResolvedValue(4);
+
+      await NotificationController.adoptSummary({
+        unread: 1,
+        nextPollCursor: 3000,
+        lastRead: 1000,
+        polledFrom: undefined,
+        allowedTypes: [],
+        isCurrent: () => true,
+      });
+
+      expect(countSpy).toHaveBeenCalledWith(1000, []);
+      expect(setUnread).toHaveBeenCalledWith(4);
+    });
+
     it('should not recount when lastRead did not change during the poll', async () => {
       const store = setupNotificationStore({ lastRead: 1234, lastPolledTimestamp: 500 });
       vi.spyOn(NotificationApplication, 'fetchNotifications').mockResolvedValue({ unread: 5, nextPollCursor: 3000 });

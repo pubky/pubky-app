@@ -9,7 +9,7 @@ import type { ScopeKey, Visit } from './store.types';
 // scope, whatever brought it in: a member who left, a visit that ended, a crawl that raced the last such commit.
 
 /** A visit not asked for again within this ends, in every tab. */
-export const VISIT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const VISIT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The visits that end at `now`: those older than `VISIT_MAX_AGE_MS`, and per kind those past its limit, least

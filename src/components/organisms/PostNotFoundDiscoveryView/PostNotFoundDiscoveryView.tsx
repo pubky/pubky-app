@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
 import { TIMELINE_FEED_VARIANT } from '@/config/feed';
@@ -18,13 +19,14 @@ interface PostNotFoundDiscoveryViewProps {
  * so this never nests inside another `ContentLayout`.
  */
 export function PostNotFoundDiscoveryView({ postId }: PostNotFoundDiscoveryViewProps) {
+  const ui = useTranslations('PostNotFoundDiscoveryView');
   const trendingTag = useCapabilityTag('rankings');
   return (
     <Container overrideDefaults className="flex flex-col gap-12" data-cy="post-not-found">
       <PostNotFound postId={postId} />
       <Container overrideDefaults className="flex flex-col gap-2">
         <Heading level={5} size="lg" className="font-light text-muted-foreground">
-          {trendingTag ? 'Trending in your network' : 'Trending posts'}
+          {trendingTag ? ui('trendingInYourNetwork') : ui('trendingPosts')}
         </Heading>
         <TimelineFeed variant={TIMELINE_FEED_VARIANT.HOT} />
       </Container>

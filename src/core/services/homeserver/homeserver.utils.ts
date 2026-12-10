@@ -301,6 +301,10 @@ const WRONG_SIGNER_APPROVAL_MESSAGE =
 const isWrongSignerApproval = (error: unknown): boolean =>
   isPubkyErrorLike(error) && error.name === 'AuthenticationError' && error.message === WRONG_SIGNER_APPROVAL_MESSAGE;
 
+// SDK 0.18.0 exposes the homeserver's proof rejection reason only in the HTTP error message.
+const POP_TIMESTAMP_REJECTION =
+  'Request failed: Server responded with an error: 401 Unauthorized - Invalid PoP proof: PoP timestamp out of range';
+
 /**
  * Resolves at once when the page is visible (after a second), else on the next `visibilitychange` to visible.
  * Aborting the signal resolves it early and drops the listener.
@@ -465,6 +469,18 @@ export const createCancelableAuthApproval = (
           }
         }
         if (isWrongSignerApproval(error)) throw createAuthApprovalMismatchError('identity');
+        if (
+          isPubkyErrorLike(error) &&
+          error.name === 'RequestError' &&
+          extractStatusCode(error) === HttpStatusCode.UNAUTHORIZED &&
+          error.message === POP_TIMESTAMP_REJECTION
+        ) {
+          throw Err.auth(AuthErrorCode.DEVICE_CLOCK_SKEW, error.message, {
+            service: ErrorService.Homeserver,
+            operation: 'awaitApproval',
+            context: { statusCode: HttpStatusCode.UNAUTHORIZED },
+          });
+        }
         // Keep transport, permission and authentication failures distinct for the grant flow.
         return handleError({ error, additionalContext: { operation: 'awaitApproval' } });
       }

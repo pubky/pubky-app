@@ -8,7 +8,6 @@ import {
   browserApis,
   type BrowserCoordination,
   createBrowserCoordination,
-  createIdbStore,
   createMemoryStore,
   deleteSavedIndex,
   type HomeserverFacts,
@@ -19,6 +18,7 @@ import {
   storeNames,
   type ViewedStatus,
 } from '@/libs/indexer';
+import { createIdbStore } from '@/libs/indexer/idb';
 import {
   createSocialDomain,
   createSocialIndexer,
@@ -27,18 +27,23 @@ import {
   type SocialData,
   type SocialIndexer,
   type SocialStats,
+  type Ties,
+  tiesWith,
 } from '@/libs/indexer/social';
 import { legacySocialTree, readLegacyFile } from '@/libs/indexer/social/legacy';
+import { createWorkerStore } from '@/libs/indexer/worker';
 import { Logger } from '@/libs/logger/logger';
 import { getIndexerLegacyTree, getIndexerSavedContent } from '@/libs/runtime-config/runtime-config';
 import { markPhase } from '@/libs/timing/timing';
 import type { Pubky } from '@/models/models.types';
 import { parseCompositeId } from '@/models/models.utils';
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
+import { UserCountsModel } from '@/models/user/counts/userCounts';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { LocalProfileService } from '@/services/local/profile/profile';
 import { postStreamDirtyRegistry } from '@/services/local/stream/posts/postStreamDirtyRegistry';
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
+import { LocalTagCacheService } from '@/services/local/tag/tag-cache';
 import { LocalUserService } from '@/services/local/user/user';
 import type { NexusUserCounts } from '@/services/nexus/nexus.types';
 import { clearLocalMedia, serveLocalMedia } from './indexer.media';
@@ -52,8 +57,9 @@ import {
   subscribeLocalIndexSettings,
   writeLocalIndexSettings,
 } from './indexer.settings';
+import { STORE_OPTIONS } from './indexer.store';
 import { createIndexerTransport, indexerRelays } from './indexer.transport';
-import type { IndexerDiagnostics, IndexerStatus, LocalUserFacts } from './indexer.types';
+import type { IndexerDiagnostics, IndexerStatus, LocalIndexReach, LocalUserFacts } from './indexer.types';
 
 const databaseName = (owner: Pubky) => storeName(INDEXER_DATABASE_PREFIX, owner);
 
@@ -96,8 +102,9 @@ type RunningIndex = {
 
 /**
  * Marks dirty the cached post streams a change of the index can reach; each rebuilds on its next initial load and
- * mounted feeds keep their position. Posts and tags can land anywhere in any stream. Follows alone reach only the
- * streams whose membership follows the graph. A profile reaches no post stream. A change of members brings both.
+ * mounted feeds keep their position. Posts and tags can land anywhere in any stream, so `activity` marks
+ * `local_index`, a scope of every stream. Follows alone reach only the streams whose membership follows the graph. A
+ * profile reaches no post stream. A change of members carries both kinds, so it marks every stream as `activity` does.
  */
 function invalidatePostStreams({ kinds }: SocialChange): void {
   if (kinds.includes('activity')) {
@@ -108,29 +115,64 @@ function invalidatePostStreams({ kinds }: SocialChange): void {
   }
 }
 
+/** Whom a change's answers may differ for: the users it names, and the authors of the posts it tagged. */
+function reachOf({ membersChanged, authors, counts, tagged }: SocialChange): LocalIndexReach {
+  if (membersChanged) return 'everyone';
+  const users = new Set([...authors, ...counts, ...tagged.users]);
+  for (const post of tagged.posts) {
+    try {
+      users.add(parseCompositeId(post).pubky);
+    } catch {
+      // Not a post key: names no one.
+    }
+  }
+  return users;
+}
+
+/** Whether a kept counts row already holds these counts. */
+function holdsCounts(kept: NexusUserCounts, counts: NexusUserCounts): boolean {
+  const before = UserCountsModel.toRowCounts(kept);
+  const after = UserCountsModel.toRowCounts(counts);
+  return (Object.keys(after) as Array<keyof typeof after>).every((field) => before[field] === after[field]);
+}
+
 /**
  * Reads again from the index the counts the app keeps of users the change counts for, those it keeps at all: a
- * profile's counts then come from the same view as its lists. A user the index cannot count keeps what it had.
+ * profile's counts then come from the same view as its lists. A user the index cannot count keeps what it had. The
+ * counts that moved land in one write: each write of the app's database wakes every live query of the page.
  */
 async function refreshKeptCounts(indexer: SocialIndexer, { counts }: SocialChange): Promise<void> {
   if (counts.length === 0) return;
   const kept = await LocalUserService.readBulkCounts({ userIds: counts });
-  for (const user of kept.keys()) {
+  const moved: Array<[Pubky, NexusUserCounts]> = [];
+  for (const [user, before] of kept) {
     try {
       const url = `/${NEXUS_API_VERSION}/user/${encodeURIComponent(user)}/counts`;
       const response = await indexer.request({ url, method: 'GET' });
-      if (response.status === 200) await LocalProfileService.upsertCounts(user, response.json as NexusUserCounts);
+      const after = response.json as NexusUserCounts;
+      if (response.status === 200 && !holdsCounts(before, after)) moved.push([user, after]);
     } catch (error) {
       Logger.debug('Counts not read again from the local index', { user, error });
     }
   }
+  if (moved.length > 0) await LocalProfileService.upsertBulkCounts(moved);
 }
 
-/** The paths whose records the index fetches a file for, in either tree: the store lists only those still to fetch. */
-const FILES_OF = createSocialDomain(legacySocialTree);
-const needsFile = (path: string) => FILES_OF.needsBody(path) !== null;
-/** The groups of the index read with the older tree or without: the store keeps each full one whole. */
-const groups = [...createSocialDomain().groups, ...FILES_OF.groups];
+/**
+ * Makes stale the kept tag windows of the posts and users whose tags the change moved, the viewer's own tags as they
+ * land included: the TTL refresh reads them again from the index once they show, and settles an optimistic tag against
+ * the index's answer. A fetch already in flight with the older answer is refused, so it cannot mark them fresh again.
+ */
+async function expireKeptTags({ tagged }: SocialChange): Promise<void> {
+  try {
+    await Promise.all([
+      LocalTagCacheService.expire('post', tagged.posts),
+      LocalTagCacheService.expire('user', tagged.users),
+    ]);
+  } catch (error) {
+    Logger.debug('Kept tags not marked stale for the local index', { error });
+  }
+}
 
 /**
  * Keeps the account's muted users, and whoever the index reaches only through them, out of its answers. The local
@@ -162,6 +204,8 @@ export class IndexerService {
 
   private static readonly changeListeners = new Set<() => void>();
 
+  private static readonly answerListeners = new Set<(reach: LocalIndexReach) => void>();
+
   private static readonly logListeners = new Set<(entry: LogEntry) => void>();
 
   /** Whether the coordinator paused this tab, hidden: kept across a restart for new settings. */
@@ -185,9 +229,17 @@ export class IndexerService {
     if (this.running !== null && this.running.owner === owner) return;
     this.stop();
     const settings = owner === null ? defaultLocalIndexSettings() : readLocalIndexSettings(owner);
-    // A visitor's tabs each load on their own, so each keeps its own store and evicts only from it.
-    const database = owner === null ? null : createIdbStore<SocialData>(databaseName(owner), { needsFile, groups });
-    const store: IndexStore<SocialData> = database ?? createMemoryStore<SocialData>({ needsFile, groups });
+    // A visitor's tabs each load on their own, so each keeps its own store and evicts only from it. An account's tabs
+    // each run the database in a worker of their own, so a commit holds that thread and never the page's.
+    const database =
+      owner === null
+        ? null
+        : createWorkerStore<SocialData>(
+            new Worker(new URL('./indexer.store.worker.ts', import.meta.url), { name: 'index-store' }),
+            databaseName(owner),
+            STORE_OPTIONS,
+          );
+    const store: IndexStore<SocialData> = database ?? createMemoryStore<SocialData>(STORE_OPTIONS);
     // Named as the database: tabs of two accounts, or of builds of two store generations, never hear each other; a tab
     // of an older protocol on the same database stops once a newer one opens.
     const coordination = owner === null ? null : createBrowserCoordination(browserApis(), databaseName(owner));
@@ -219,6 +271,7 @@ export class IndexerService {
     const stopInvalidating = indexer.onChange((change) => {
       invalidatePostStreams(change);
       void refreshKeptCounts(indexer, change);
+      void expireKeptTags(change);
     });
     const stopExcluding = owner === null ? () => {} : excludeMutedUsers(indexer);
     // Without Nexus, avatars and attachments are same-origin paths the service worker asks this page to fill.
@@ -235,8 +288,9 @@ export class IndexerService {
       ...(legacy ? { readLegacyFile: (uri: string) => readLegacyFile(uri, readFile) } : {}),
     });
     const stopReporting = indexer.onStatus((status) => this.publishStatus(status));
-    const stopAnnouncing = indexer.onChange(() => {
+    const stopAnnouncing = indexer.onChange((change) => {
       for (const listener of this.changeListeners) listener();
+      this.announceAnswers(reachOf(change));
     });
     const stopLogging = indexer.onLog((entry) => {
       for (const listener of this.logListeners) listener(entry);
@@ -301,6 +355,12 @@ export class IndexerService {
       running.packetsUnverifiable = true;
       this.publishStatus(indexer.status());
     });
+    // A read that failed or found nothing before, or while another index answered, may get an answer now.
+    this.announceAnswers('everyone');
+  }
+
+  private static announceAnswers(reach: LocalIndexReach): void {
+    for (const listener of this.answerListeners) listener(reach);
   }
 
   /** Stops the running index and closes its database and tab channel; what it stored stays for the next start. */
@@ -337,6 +397,17 @@ export class IndexerService {
     };
   }
 
+  /**
+   * Calls `listener` with whom the local index's answers may now differ for: everyone when an index starts, here or in
+   * place of another, and the users each change of the running index names.
+   */
+  static subscribeAnswers(listener: (reach: LocalIndexReach) => void): () => void {
+    this.answerListeners.add(listener);
+    return () => {
+      this.answerListeners.delete(listener);
+    };
+  }
+
   /** Calls `listener` with each event the running index logs. */
   static subscribeLog(listener: (entry: LogEntry) => void): () => void {
     this.logListeners.add(listener);
@@ -361,6 +432,16 @@ export class IndexerService {
   /** The name a person's profile in the local index gives, `null` without one or when this tab runs no index. */
   static nameOf(user: string): string | null {
     return this.running?.indexer.view().profile(user)?.name ?? null;
+  }
+
+  /**
+   * What ties the account to each of `users` in the local index: the follow, who in the network follows them, the
+   * account's replies, shares, mentions and tags; empty for a visitor or when this tab runs none.
+   */
+  static ties(users: readonly string[]): Map<string, Ties> {
+    const owner = this.running?.owner ?? null;
+    if (owner === null || this.running === null) return new Map();
+    return tiesWith(this.running.indexer.view(), owner, users);
   }
 
   /** The reading tab's activity, this one's or the tab reading for it; `null` when this tab runs none. */

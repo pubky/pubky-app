@@ -10,6 +10,7 @@
  * tag+query row is capped here again so it never doubles that limit.
  */
 import { X } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
@@ -54,6 +55,7 @@ export function SearchRecentSection({
   onQueryClick,
   onClearAll,
 }: SearchRecentSectionProps) {
+  const ui = useTranslations('SearchRecentSection');
   const searchChips: RecentSearchChip[] = [
     ...tags.map((tag): RecentSearchChip => ({
       kind: 'tag',
@@ -81,7 +83,7 @@ export function SearchRecentSection({
     <Container overrideDefaults className="flex flex-col gap-3">
       <Container overrideDefaults className="flex items-center gap-2">
         <Typography size="xs" className="tracking-widest text-muted-foreground uppercase">
-          {'Recent searches'}
+          {ui('recentSearches')}
         </Typography>
         {onClearAll && (
           <Button
@@ -92,7 +94,7 @@ export function SearchRecentSection({
             className="flex cursor-pointer items-center rounded text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
             onClick={onClearAll}
             data-testid="clear-all-button"
-            aria-label={'Clear all recent searches'}
+            aria-label={ui('clearAllRecentSearches')}
           >
             <X className="size-4" strokeWidth={2} aria-hidden="true" />
           </Button>

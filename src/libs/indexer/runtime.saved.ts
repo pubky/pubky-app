@@ -1,7 +1,7 @@
 import type { Schedule } from './concurrency';
 import type { Crawler, StoreChange } from './crawler.types';
-import type { Domain } from './domain.types';
-import { IndexFileLockLostError } from './indexer.errors';
+import type { Domain, GroupHistory } from './domain.types';
+import { asError, IndexFileLockLostError } from './indexer.errors';
 import type { IndexEvent } from './runtime.log';
 import { INDEX_FILE_TIMEOUT_MS, type RuntimeOptions, type SavedIndexStatus } from './runtime.types';
 import { createSavedIndex, type LoadOutcome, type SavedIndex } from './savedIndex';
@@ -19,8 +19,6 @@ const FILE_BUDGET_BYTES = 200 * 1024 * 1024;
  */
 const POINTERS_BUDGET_BYTES = 8 * 1024 * 1024;
 
-const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
-
 const failed = (error: unknown): IndexEvent => ({
   kind: 'saved.failed',
   error: asError(error).message,
@@ -33,7 +31,7 @@ const savedAtKey = (seed: string) => `savedAt:${seed}`;
 /** Whether a stage's commit dropped scopes, as a restore its marks found does. */
 const dropsScopes = (outcome: LoadOutcome): boolean => (outcome.change.forgotten?.length ?? 0) > 0;
 
-const NO_FILES: Omit<SavedIndexStatus, 'knownBytes'> = Object.freeze({
+const NO_FILES: Omit<SavedIndexStatus, 'knownBytes' | 'loading'> = Object.freeze({
   appliedFiles: 0,
   refusedFiles: 0,
   pendingFiles: 0,
@@ -73,7 +71,7 @@ export interface FilesFound {
 
 const NOTHING_FOUND: FilesFound = Object.freeze({ changed: false, dropped: false, again: false, writtenAt: null });
 
-export interface SavedIndexDriverParams<D> {
+interface SavedIndexDriverParams<D> {
   store: IndexStore<D>;
   domain: Domain<D>;
   crawler: Crawler;
@@ -85,6 +83,8 @@ export interface SavedIndexDriverParams<D> {
   options: Pick<RuntimeOptions, 'savedIndex' | 'saveMinIntervalMs' | 'savedContent' | 'sealer'>;
   /** Each change the files make, as it lands: a load's, a pack's, a fold's take-in; whether it left files to fetch. */
   announce: (change: StoreChange, filesLeft: boolean) => void;
+  /** Tells what was announced, settled once the runtime's listeners took it in. */
+  heard: () => Promise<void>;
   log: (event: IndexEvent) => void;
   /** The deltas or the packs a load left landed, or failed. */
   onFiles: (found: FilesFound) => void;
@@ -103,6 +103,8 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
   let run = new AbortController();
   let seed: string | null = null;
   let index: Promise<SavedIndex | null> | null = null;
+  /** The run's saved index once a load made it. */
+  let made: SavedIndex | null = null;
   let status = NO_FILES;
   /** The size of each file of the folder this run read or wrote. */
   let sizes = new Map<string, number>();
@@ -179,16 +181,18 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
   }
 
   /**
-   * Reads `hot`, then applies the deltas and then the packs beside the crawls, each reported as it lands. Never
-   * rejects: a failure goes to the status. `null` when another run began meanwhile.
+   * Reads `hot`, then applies the deltas and then the packs beside the crawls, each reported as it lands, once the
+   * listeners took in what `hot` changed: a first screen reads the store behind none of their commits. Never rejects:
+   * a failure goes to the status. `null` when another run began meanwhile.
    */
-  async function readFiles(): Promise<FilesFound | null> {
+  async function readFiles(onRead: () => void): Promise<FilesFound | null> {
     const mine = run;
     try {
       const saved = await indexOf();
       if (saved === null) return run === mine ? NOTHING_FOUND : null;
       if (run !== mine) return null;
-      const outcome = await saved.load();
+      made = saved;
+      const outcome = await saved.load(onRead);
       if (run !== mine) return null;
       params.log({
         kind: 'saved.loaded',
@@ -205,7 +209,9 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       };
       const changed = outcome.change.scopes.length > 0 || outcome.change.seeds.length > 0;
       if (changed) dirty = true;
-      const rest: Promise<void> = loadLater(() => saved.loadDeltas(), mine)
+      const rest: Promise<void> = params
+        .heard()
+        .then(() => (run === mine ? loadLater(() => saved.loadDeltas(), mine) : undefined))
         .then(() => (run === mine ? loadLater(() => saved.loadPacks(), mine) : undefined))
         .finally(() => {
           if (later === rest) later = null;
@@ -226,6 +232,7 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       run = controller;
       seed = owner;
       index = null;
+      made = null;
       status = NO_FILES;
       sizes = new Map();
       dirty = false;
@@ -249,13 +256,20 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
       if (at === null || (status.lastSavedAt !== null && status.lastSavedAt >= at)) return;
       status = { ...status, lastSavedAt: at };
     },
-    status: (): SavedIndexStatus => ({ ...status, knownBytes: [...sizes.values()].reduce((sum, n) => sum + n, 0) }),
+    status: (): SavedIndexStatus => ({
+      ...status,
+      knownBytes: [...sizes.values()].reduce((sum, n) => sum + n, 0),
+      loading: loading !== null,
+    }),
+    /** While a pack the last load found due holds runs of the user's groups of `history`, the wait until it settled. */
+    pendingFor: (user: string, history: GroupHistory): Promise<void> | null => made?.pendingFor(user, history) ?? null,
     /** This tab committed something since its last save. */
     touch(): void {
       dirty = true;
     },
-    load(): Promise<FilesFound | null> {
-      const read = readFiles();
+    /** Reads the folder; `onRead` hears that the read of `hot` answered, before it is applied. */
+    load(onRead: () => void = () => undefined): Promise<FilesFound | null> {
+      const read = readFiles(onRead);
       loading = read;
       void read.finally(() => {
         if (loading === read) loading = null;
@@ -310,5 +324,3 @@ export function createSavedIndexDriver<D>(params: SavedIndexDriverParams<D>) {
     },
   };
 }
-
-export type SavedIndexDriver = ReturnType<typeof createSavedIndexDriver>;

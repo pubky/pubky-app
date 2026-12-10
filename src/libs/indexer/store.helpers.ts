@@ -6,6 +6,7 @@ import { isHistory } from './history';
 import { IndexerError, InvalidIndexInputError } from './indexer.errors';
 import type { Coverage, Cursor, Entry, MergedRuns, Range, RecordEntry, Run } from './indexer.types';
 import { replaces, sameEvent } from './merge';
+import { matchesPath, type PathPattern } from './pathPattern';
 import { assertValidRun, comparePaths } from './run';
 import {
   EMPTY_HOMESERVER_STATE,
@@ -32,11 +33,29 @@ import type { AuthoredStreamEvent } from './transport.types';
  */
 export const STORE_GENERATION = 12;
 
+/** The name of `account`'s store under `prefix`: its database's, and the name its tabs' coordination takes. */
+export const storeName = (prefix: string, account: string, generation = STORE_GENERATION): string =>
+  `${prefix}${generation}-${account}`;
+
+/**
+ * Every name `account`'s store has had under `prefix`, this generation's among them: the one before generations were
+ * named, and each generation's. What deletes an account's index on the device deletes them all.
+ */
+export const storeNames = (prefix: string, account: string): string[] => [
+  `${prefix}${account}`,
+  ...Array.from({ length: STORE_GENERATION }, (_, i) => storeName(prefix, account, i + 1)),
+];
+
 // Rules every `IndexStore` applies the same way, so the stores differ only in where they keep the data.
 
 export const scopeId = ({ author, homeserver, group }: ScopeKey) => JSON.stringify([author, homeserver, group]);
 
 export const scopeOf = ({ author, homeserver, group }: ScopeKey): ScopeKey => ({ author, homeserver, group });
+
+/** The scopes of the lists, each once, the last copy of each kept. */
+export const byId = (...lists: ReadonlyArray<readonly ScopeKey[]>): ScopeKey[] => [
+  ...new Map(lists.flat().map((scope): [string, ScopeKey] => [scopeId(scope), scope])).values(),
+];
 
 /** Throws unless every run and cutoff of the batch is valid. */
 export function assertValidBatch<D>(batch: StoreBatch<D>): void {
@@ -70,7 +89,7 @@ export function withData<D>(stored: Entry<D> | undefined, cursor: Cursor, data: 
   return stored?.kind === 'record' && stored.cursor === cursor ? { ...stored, data } : null;
 }
 
-export interface AppliedRun<D> {
+interface AppliedRun<D> {
   /** The run's entries that beat the stored entry of their path, the only rows to write. */
   changed: Entry<D>[];
   coverage: Coverage;
@@ -199,6 +218,12 @@ export const readsCurrent = (
   readAt: readonly ReadAt[] | undefined,
   current: (homeserver: string) => Readonly<HomeserverState>,
 ) => (readAt ?? []).every(({ homeserver, epoch }) => isLogName(current(homeserver), epoch));
+
+/** Whether a record at the path has a file to fetch, by `StoreOptions.filePaths`: every one without them. */
+export const needsFileOf =
+  (filePaths: readonly PathPattern[] | undefined) =>
+  (path: string): boolean =>
+    filePaths === undefined || filePaths.some((pattern) => matchesPath(pattern, path));
 
 /** The ids of the groups with `full` history among `groups`. */
 export const fullGroupsOf = (groups: readonly PathGroup[] = []): ReadonlySet<string> =>

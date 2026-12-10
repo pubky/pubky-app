@@ -1,3 +1,4 @@
+import { useTranslations } from 'next-intl';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
 import { useIsTouchDevice } from '@/hooks/useIsTouchDevice/useIsTouchDevice';
 
@@ -20,11 +21,8 @@ interface UseShareUrlOptions {
  * other than the user dismissing the sheet falls back to the clipboard.
  */
 export function useShareUrl(options: UseShareUrlOptions = {}) {
-  const {
-    title,
-    successTitle = 'Link copied to clipboard',
-    errorDescription = 'Could not copy to clipboard',
-  } = options;
+  const ui = useTranslations('useCopyToClipboard');
+  const { title, successTitle = ui('linkCopied'), errorDescription = ui('couldNotCopyToClipboard') } = options;
 
   const { copyToClipboard } = useCopyToClipboard({ successTitle, errorDescription });
   const isTouchDevice = useIsTouchDevice();

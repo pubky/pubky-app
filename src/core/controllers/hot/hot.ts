@@ -1,5 +1,5 @@
 import { HotApplication } from '@/application/hot/hot';
-import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
+import { captureViewer } from '@/controllers/tag/tag-cache.utils';
 import type { NexusHotTag } from '@/services/nexus/nexus.types';
 import type { TTagHotParams } from '@/services/nexus/tag/tag.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -19,12 +19,12 @@ export class HotController {
    * @returns Array of hot tags with metadata
    */
   static async getOrFetch(params: TTagHotParams): Promise<NexusHotTag[]> {
-    return await HotApplication.getOrFetch(withViewer(params), captureViewerSession());
+    return await HotApplication.getOrFetch(withViewer(params), captureViewer());
   }
 
   /** Hot tags fetched past the cache, as `getOrFetch` takes them; `null` when the fetch failed. */
   static async refresh(params: TTagHotParams): Promise<NexusHotTag[] | null> {
-    return await HotApplication.refresh(withViewer(params), captureViewerSession());
+    return await HotApplication.refresh(withViewer(params), captureViewer());
   }
 }
 

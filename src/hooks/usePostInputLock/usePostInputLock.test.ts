@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import type { PaidUnlockAvailability } from '@/libs/region/paidUnlockAvailability';
+import { switchTestTranslationsToSpanish } from '@/test-utils/test-locale';
+import spanish from '../../../messages/es.json';
 import { usePostInputLock } from './usePostInputLock';
 import type { TLockDraft } from './usePostInputLock.types';
 
@@ -732,28 +735,31 @@ describe('usePostInputLock', () => {
       expect(result.current.lockSwitch?.checked).toBe(false);
     });
 
-    // WoT feeds never hold the viewer's own posts, so a prepended announcement would flash and vanish
-    // on the next stream reset; the normal publish path skips them the same way (#2714, #2308).
+    // 'Tagged as' does not hold the viewer's own posts, so a prepended announcement would flash and
+    // vanish on the next stream reset; the normal publish path skips it the same way (#2714, #2308).
+    it.each([['Tagged as', 'timeline:wot_domain:2:all:bitcoin']])(
+      'does not prepend the announcement to a %s feed',
+      async (_label, streamId) => {
+        setUpLocks();
+        mocks.streamId = streamId;
+        mocks.getDetails.mockResolvedValue({ kind: 'short' });
+        mocks.publish.mockResolvedValue({ status: 'published', postId: 'alice:POST1' });
+        const { result, onPublished } = setup();
+
+        configureLock(result);
+        await act(async () => result.current.submitOrPublish());
+
+        expect(onPublished).toHaveBeenCalledWith('alice:POST1'); // published normally
+        expect(mocks.prependPosts).not.toHaveBeenCalled();
+      },
+    );
+
     it.each([
+      ['All', 'timeline:all:all'],
       ['My network', 'timeline:wot:all'],
-      ['Tagged as', 'timeline:wot_domain:2:all:bitcoin'],
-    ])('does not prepend the announcement to a %s feed', async (_label, streamId) => {
+    ])('still prepends the announcement to a %s feed whose kind matches', async (_label, streamId) => {
       setUpLocks();
       mocks.streamId = streamId;
-      mocks.getDetails.mockResolvedValue({ kind: 'short' });
-      mocks.publish.mockResolvedValue({ status: 'published', postId: 'alice:POST1' });
-      const { result, onPublished } = setup();
-
-      configureLock(result);
-      await act(async () => result.current.submitOrPublish());
-
-      expect(onPublished).toHaveBeenCalledWith('alice:POST1'); // published normally
-      expect(mocks.prependPosts).not.toHaveBeenCalled();
-    });
-
-    it('still prepends the announcement to a non-WoT feed whose kind matches', async () => {
-      setUpLocks();
-      mocks.streamId = 'timeline:all:all';
       mocks.getDetails.mockResolvedValue({ kind: 'short' });
       mocks.publish.mockResolvedValue({ status: 'published', postId: 'alice:POST1' });
       const { result } = setup();
@@ -762,6 +768,23 @@ describe('usePostInputLock', () => {
       await act(async () => result.current.submitOrPublish());
 
       await waitFor(() => expect(mocks.prependPosts).toHaveBeenCalledWith('alice:POST1'));
+    });
+
+    it('does not prepend an untagged announcement to a tag-filtered My network feed', async () => {
+      setUpLocks();
+      mocks.streamId = 'timeline:wot:all:bitcoin';
+      mocks.getDetails.mockResolvedValue({ kind: 'short' });
+      mocks.publish.mockResolvedValue({ status: 'published', postId: 'alice:POST1' });
+      const matchesStreamTags = vi.spyOn(StreamPostsController, 'matchesStreamTags').mockResolvedValueOnce(false);
+      const { result } = setup();
+
+      configureLock(result);
+      await act(async () => result.current.submitOrPublish());
+
+      await waitFor(() =>
+        expect(matchesStreamTags).toHaveBeenCalledWith({ postId: 'alice:POST1', streamId: 'timeline:wot:all:bitcoin' }),
+      );
+      expect(mocks.prependPosts).not.toHaveBeenCalled();
     });
 
     it('prepends the announcement to a Locks feed, whatever its kind', async () => {
@@ -775,6 +798,25 @@ describe('usePostInputLock', () => {
       await act(async () => result.current.submitOrPublish());
 
       await waitFor(() => expect(mocks.prependPosts).toHaveBeenCalledWith('alice:POST1'));
+    });
+
+    it('uses the new language when a pending lock publish fails', async () => {
+      setUpLocks();
+      const publish = Promise.withResolvers<{ status: 'failed' }>();
+      mocks.publish.mockReturnValueOnce(publish.promise);
+      const { result, rerender } = setup();
+      configureLock(result);
+      const pending = result.current.submitOrPublish();
+      switchTestTranslationsToSpanish();
+      rerender();
+      await act(async () => {
+        publish.resolve({ status: 'failed' });
+        await pending;
+      });
+      expect(mocks.toast).toHaveBeenCalledWith({
+        variant: 'error',
+        description: spanish.usePostInputLock.somethingWentWrongTryAgain,
+      });
     });
 
     it('toasts and keeps the composer on a failed publish', async () => {

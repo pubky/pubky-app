@@ -1,10 +1,10 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DAY_MS, FOLLOWS, NOW, type Post, postPath, taggedDomain, TAGS } from './crawler.fixtures';
 import { FakeNetwork } from './fakeNetwork';
 import { createIndexerRuntime } from './indexer';
 import { IndexerError } from './indexer.errors';
-import { indexState } from './indexState';
+import { indexState, isFirstRead } from './indexState';
 import { createMemoryStore } from './memoryStore';
 import { fakeTime } from './runtime.fixtures';
 import { createEventLog } from './runtime.log';
@@ -50,6 +50,15 @@ const failingLookups = (network: FakeNetwork, failing: string): IndexerTransport
   readEvents: (request) => network.readEvents(request),
   getPublic: (request) => network.getPublic(request),
   indexFiles: network.indexFiles,
+});
+
+// The work an `advance` lets finish yields to the host once a slice of real time is spent, so on a slow host it is
+// still yielding when the clock moves on. A frozen slice clock spends none.
+beforeEach(() => {
+  vi.spyOn(performance, 'now').mockReturnValue(0);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('runtime status: progress', () => {
@@ -211,6 +220,40 @@ describe('runtime status: progress', () => {
   });
 });
 
+describe('runtime status: the store’s history', () => {
+  it('says nothing of a first read until the store said whether it synced before', async () => {
+    const w = world();
+    // No call answers, so no sync ends while the store's meta is read
+    const hung: IndexerTransport = {
+      resolveHomeserver: () => new Promise(() => undefined),
+      readEvents: () => new Promise(() => undefined),
+      getPublic: () => new Promise(() => undefined),
+      indexFiles: w.network.indexFiles,
+    };
+    const first = runtimeOf(w, hung);
+    first.start('alice');
+    expect(first.status().syncedBefore).toBeNull();
+    expect(isFirstRead(first.status())).toBe(false);
+    await w.time.advance(0);
+    expect(first.status().syncedBefore).toBe(false);
+    expect(isFirstRead(first.status())).toBe(true);
+    first.stop();
+
+    const synced = runtimeOf(w);
+    synced.start('alice');
+    await w.time.advance(10 * 1000);
+    synced.stop();
+
+    const again = runtimeOf(w, hung);
+    again.start('alice');
+    expect(again.status().syncedBefore).toBeNull();
+    expect(isFirstRead(again.status())).toBe(false);
+    await w.time.advance(0);
+    expect(again.status().syncedBefore).toBe(true);
+    again.stop();
+  });
+});
+
 describe('runtime status: homeservers', () => {
   it('keeps each homeserver’s users, last read, median time, last error and backoff', async () => {
     const w = world();
@@ -269,6 +312,7 @@ describe('runtime status: missing users', () => {
       homeserver: null,
       error: null,
       triedAt: expect.any(Number),
+      retryAt: expect.any(Number),
     });
     expect(byUser.get('bob')).toMatchObject({ reason: 'lookupFailed', error: 'relays did not answer' });
     expect(byUser.get('carol')).toMatchObject({
@@ -278,6 +322,39 @@ describe('runtime status: missing users', () => {
     });
     expect(byUser.size).toBe(3);
     expect(runtime.status().missingUsers).toBe(3);
+  });
+
+  it('looks up a key with no packet again a minute later, then twice as long after each miss, and at once when asked', async () => {
+    const w = world();
+    const asked: number[] = [];
+    const transport: IndexerTransport = {
+      ...w.network,
+      resolveHomeserver: (user) => {
+        if (user === 'ghost') asked.push(w.time.clock.now - NOW);
+        return w.network.resolveHomeserver(user);
+      },
+      readEvents: (request) => w.network.readEvents(request),
+      getPublic: (request) => w.network.getPublic(request),
+      indexFiles: w.network.indexFiles,
+    };
+    const runtime = runtimeOf(w, transport);
+    runtime.start('alice');
+    await w.time.advance(10 * 1000);
+    const first = runtime.missing().find(({ user }) => user === 'ghost');
+    expect(first).toMatchObject({ reason: 'noPacket', retryAt: (first?.triedAt ?? 0) + 60 * 1000 });
+
+    // A scope sync runs every minute; the ghost is asked at 0, past 1, past 1 + 2 and past 1 + 2 + 4 minutes.
+    await w.time.advance(10 * 60 * 1000);
+    const minutes = asked.map((ms) => Math.floor(ms / 60_000));
+    expect(minutes).toHaveLength(4);
+    expect(minutes[1] - minutes[0]).toBeGreaterThanOrEqual(1);
+    expect(minutes[2] - minutes[1]).toBeGreaterThanOrEqual(2);
+    expect(minutes[3] - minutes[2]).toBeGreaterThanOrEqual(4);
+    const later = runtime.missing().find(({ user }) => user === 'ghost');
+    expect((later?.retryAt ?? 0) - (later?.triedAt ?? 0)).toBe(8 * 60 * 1000);
+
+    await runtime.retry(['ghost']);
+    expect(asked).toHaveLength(5);
   });
 
   it('tries a user again at once when asked, past their homeserver’s backoff, and forgets them once read', async () => {
@@ -295,6 +372,73 @@ describe('runtime status: missing users', () => {
 
     await runtime.retry(['carol']);
     expect(runtime.missing().map(({ user }) => user)).toEqual(['ghost']);
+  });
+
+  it('keeps who the last sync missed for the next session, which says so until its own first sync ends', async () => {
+    const w = world();
+    w.network.setDown('hs2', true);
+    const before = runtimeOf(w);
+    before.start('alice');
+    await w.time.advance(10 * 1000);
+    expect(
+      before
+        .missing()
+        .map(({ user }) => user)
+        .sort(),
+    ).toEqual(['carol', 'ghost']);
+    before.stop();
+
+    // The next session's first sync cannot end: every call hangs.
+    const asked: string[] = [];
+    const hung: IndexerTransport = {
+      resolveHomeserver: (user) => {
+        asked.push(user);
+        return new Promise(() => undefined);
+      },
+      readEvents: () => new Promise(() => undefined),
+      getPublic: () => new Promise(() => undefined),
+      indexFiles: w.network.indexFiles,
+    };
+    const after = runtimeOf(w, hung);
+    after.start('alice');
+    await w.time.advance(1000);
+
+    expect(
+      after
+        .missing()
+        .map(({ user }) => user)
+        .sort(),
+    ).toEqual(['carol', 'ghost']);
+    expect(after.status()).toMatchObject({
+      firstSyncPending: true,
+      missingUsers: 2,
+      unresolvedUsers: ['ghost'],
+      failedHomeservers: ['hs2'],
+    });
+    expect(indexState({ ...after.status(), answering: true }, { online: true })).toBe('partial');
+    // The ghost's wait carries over: the new session does not look them up before it is over.
+    expect(asked).not.toContain('ghost');
+    after.stop();
+  });
+
+  it('leaves an excluded user out of who is missing at once, and names them again once no longer excluded', async () => {
+    const w = world();
+    const runtime = runtimeOf(w);
+    runtime.start('alice');
+    await w.time.advance(10 * 1000);
+    expect(runtime.missing().map(({ user }) => user)).toEqual(['ghost']);
+    const seen: RuntimeStatus[] = [];
+    runtime.onStatus((status) => seen.push(status));
+
+    runtime.setExcluded(['ghost']);
+
+    expect(runtime.missing()).toEqual([]);
+    expect(seen.at(-1)).toMatchObject({ missingUsers: 0, unresolvedUsers: [], failedHomeservers: [] });
+
+    runtime.setExcluded([]);
+
+    expect(runtime.missing().map(({ user }) => user)).toEqual(['ghost']);
+    expect(runtime.status()).toMatchObject({ missingUsers: 1, unresolvedUsers: ['ghost'] });
   });
 });
 

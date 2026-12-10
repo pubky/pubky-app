@@ -1,3 +1,4 @@
+import { yieldIfSpent } from './concurrency';
 import type { Coverage, Cursor, Entry } from './indexer.types';
 import {
   applyRun,
@@ -13,6 +14,7 @@ import {
   homeserverStateOf,
   laterVisit,
   membersCurrent,
+  needsFileOf,
   newerResolution,
   patchedState,
   readsCurrent,
@@ -29,8 +31,10 @@ import {
   type HomeserverState,
   type IndexStore,
   type ScopeKey,
+  type ScopeWrite,
   type StoreBatch,
   type StoreOptions,
+  type UnfilledAfter,
   type UnfilledRecord,
   type UserHomeserver,
   type Visit,
@@ -66,8 +70,10 @@ function journal() {
  * An `IndexStore` held in memory. Values go through `structuredClone` both ways, the same copy an IndexedDB
  * store makes, so payloads must be structured-cloneable here too.
  */
-export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> {
-  const needsFile = options.needsFile ?? (() => true);
+export function createMemoryStore<D>(
+  options: StoreOptions = {},
+): IndexStore<D> & Required<Pick<IndexStore<D>, 'readMeta' | 'writeMeta'>> {
+  const needsFile = needsFileOf(options.filePaths);
   const full = fullGroupsOf(options.groups);
   // Per scope id: its winning entry per path, the stamp of the commit that wrote each, and its coverage. A scope with
   // entries always has coverage.
@@ -83,7 +89,7 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
   /** Per scope id, the records `unfillable` named, by path, at their cursor; any write of the path clears its own. */
   const unfillable = new Map<string, Map<string, Cursor>>();
 
-  async function commit(batch: StoreBatch<D>): Promise<Committed> {
+  async function commit(batch: StoreBatch<D>): Promise<Committed<D>> {
     const copy = structuredClone(batch);
     assertValidBatch(copy);
     const stateOfHomeserver = (homeserver: string) => homeserverStateOf(homeserverStates.get(homeserver));
@@ -94,15 +100,26 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
       readsCurrent(copy.readAt, stateOfHomeserver) &&
       continued &&
       membersCurrent(copy.readMembers, (seed) => scopeMembers.get(seed) ?? new Map());
-    if (!current) return { stale: true, stamp: null, removed: [] };
+    if (!current) return { stale: true, stamp: null, removed: [], written: [] };
 
     // Only a run that disagrees with a stored entry can still throw; the journal undoes what came before it.
     const writes = journal();
     const stamp = lastStamp + 1;
     let stamped = false;
     const dropped = new Map<string, ScopeKey>();
+    /** Per scope id written, its stamp before the commit and the paths written. */
+    const wrote = new Map<string, { from: number; paths: Set<string> }>();
+    const noteWrite = (id: string) => {
+      let known = wrote.get(id);
+      if (known === undefined) {
+        known = { from: coverage.get(id)?.stamp ?? 0, paths: new Set() };
+        wrote.set(id, known);
+      }
+      return known;
+    };
     /** Writes the entry, or deletes the path for `undefined`, stamped. */
     const writeEntry = (id: string, path: string, entry: Entry<D> | undefined) => {
+      noteWrite(id).paths.add(path);
       let paths = entries.get(id);
       let stamps = written.get(id);
       if (paths === undefined || stamps === undefined) {
@@ -118,6 +135,7 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
       if (marked?.has(path)) writes.set(marked, path, undefined);
     };
     const writeRow = (id: string, row: CoverageRow | undefined) => {
+      noteWrite(id);
       const stored = coverage.get(id);
       if (row === undefined && stored !== undefined) dropped.set(id, stored.scope);
       writes.set(coverage, id, row);
@@ -192,7 +210,17 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
     for (const visit of copy.visits ?? []) visits.set(visitKey(visit), laterVisit(visits.get(visitKey(visit)), visit));
     for (const end of copy.endVisits ?? []) if (ends(visits.get(visitKey(end)), end)) visits.delete(visitKey(end));
     const removed = [...dropped].flatMap(([id, scope]) => (coverage.has(id) ? [] : [scopeOf(scope)]));
-    return { stale: false, stamp: stamped ? stamp : null, removed };
+    const scopeWrites = [...wrote].flatMap(([id, { from, paths }]): ScopeWrite<D>[] => {
+      const row = coverage.get(id);
+      if (row === undefined || row.stamp !== stamp) return [];
+      const stored = entries.get(id);
+      const { coverage: after, entries: wroteEntries } = structuredClone({
+        coverage: row.coverage,
+        entries: new Map([...paths].map((path) => [path, stored?.get(path)])),
+      });
+      return [{ scope: scopeOf(row.scope), from, to: stamp, coverage: after, entries: wroteEntries }];
+    });
+    return { stale: false, stamp: stamped ? stamp : null, removed, written: scopeWrites };
   }
 
   const stateOf = (scope: ScopeKey) => {
@@ -224,19 +252,40 @@ export function createMemoryStore<D>(options: StoreOptions = {}): IndexStore<D> 
       return structuredClone(out);
     },
     listScopes: async () => [...coverage.values()].map(({ scope }) => scopeOf(scope)),
-    readUnfilled: async () => {
+    readUnfilled: async (asked, from) => {
       const out: UnfilledRecord<D>[] = [];
-      for (const [id, paths] of entries) {
+      const limit = from?.limit ?? Number.POSITIVE_INFINITY;
+      const [afterId, afterPath] = (from?.after ?? ['', '']) as unknown as [string, string];
+      const ids = asked === undefined ? [...entries.keys()] : [...new Set(asked.map(scopeId))];
+      let next: UnfilledAfter | null = null;
+      // In the order of scope id and path, as pages read on from where the last ended.
+      for (const id of ids.filter((one) => one >= afterId).sort()) {
         const scope = coverage.get(id)?.scope;
-        if (scope === undefined) continue;
+        const paths = entries.get(id);
+        if (scope === undefined || paths === undefined) continue;
         const { epoch } = homeserverStateOf(homeserverStates.get(scope.homeserver));
-        for (const entry of paths.values()) {
-          if (entry.kind !== 'record' || entry.data !== undefined || !needsFile(entry.path)) continue;
+        for (const path of [...paths.keys()].sort()) {
+          if (id === afterId && path <= afterPath) continue;
+          const entry = paths.get(path);
+          if (entry?.kind !== 'record' || entry.data !== undefined || !needsFile(entry.path)) continue;
           if (unfillable.get(id)?.get(entry.path) === entry.cursor) continue;
+          if (out.length === limit) {
+            const last = out[out.length - 1];
+            next = [scopeId(last.scope), last.record.path] as unknown as UnfilledAfter;
+            break;
+          }
           out.push({ scope: scopeOf(scope), record: entry, epoch });
         }
+        if (next !== null) break;
       }
-      return structuredClone(out);
+      // Copied a slice at a time, as the IndexedDB store makes them: a first read leaves tens of thousands. A commit
+      // replaces entries, never changes them, so the copies still tell this read.
+      const copies: UnfilledRecord<D>[] = [];
+      for (const item of out) {
+        copies.push(structuredClone(item));
+        await yieldIfSpent();
+      }
+      return { items: copies, next };
     },
     readUserHomeserver: async (user) => structuredClone(userHomeservers.get(user) ?? null),
     readUserHomeservers: async (users) =>

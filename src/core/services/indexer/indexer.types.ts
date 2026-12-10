@@ -31,3 +31,6 @@ export interface LocalUserFacts {
   /** When this tab last read their homeserver, `null` when it has not this session. */
   lastReadAt: number | null;
 }
+
+/** Whom the local index's answers may now differ for: `everyone`, as when an index starts or its members change. */
+export type LocalIndexReach = 'everyone' | ReadonlySet<string>;

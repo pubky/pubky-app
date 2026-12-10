@@ -1,6 +1,7 @@
 'use client';
 
 import { Users } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useCapabilityTag } from '@/hooks/useCapability/useCapability';
@@ -26,6 +27,7 @@ const LOAD_MORE_SKELETON_COUNT = 2;
  * as a random sample of a small per-user pool and ignores `skip`, so there is no stream to page.
  */
 export function WhoToFollow() {
+  const ui = useTranslations('WhoToFollow');
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   // The local index suggests from the follows it read: friends of friends, never everyone
   const localScope = useCapabilityTag('rankings') !== undefined;
@@ -69,7 +71,7 @@ export function WhoToFollow() {
         {/* Title and subtitle */}
         <Container className="items-center gap-6">
           <Typography as="h3" size="lg">
-            No recommendations yet
+            {ui('noRecommendationsYet')}
           </Typography>
           {localScope ? (
             <Typography className="text-center text-base leading-6 font-medium text-secondary-foreground">
@@ -77,15 +79,15 @@ export function WhoToFollow() {
               {followingCount === 0 && (
                 <>
                   <br />
-                  {'Paste their pubky in search, or open a profile link they shared.'}
+                  {ui('pasteTheirPubkyInSearch')}
                 </>
               )}
             </Typography>
           ) : (
             <Typography className="text-center text-base leading-6 font-medium text-secondary-foreground">
-              We&apos;re still learning about your interests.
+              {ui('weReStillLearningAboutYourInterests')}
               <br />
-              Follow some users or explore tags to get personalized recommendations.
+              {ui('followSomeUsersOrExploreTagsToGet')}
             </Typography>
           )}
         </Container>

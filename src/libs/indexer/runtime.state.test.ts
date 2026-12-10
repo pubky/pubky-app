@@ -62,7 +62,7 @@ describe('runtime state', () => {
       ['request', 'scope'],
     ],
     ['a scope sync someone asked for', crawling(), { requests: false, scope: true }, ['scope']],
-    ['no second request while one runs', crawling({ request: true }), { requests: true, scope: false }, []],
+    ['a second request beside one running', crawling({ request: 1 }), { requests: true, scope: false }, ['request']],
     [
       'no scope sync in visitor mode',
       { ...crawling({ syncDue: true }), seed: null },
@@ -97,7 +97,7 @@ describe('runtime state', () => {
     ['idle once stopped, nothing running', STOPPED, false, 'idle'],
     ['idle', crawling(), false, 'idle'],
     ['error after a failed crawl', crawling(), true, 'error'],
-    ['syncing while a request runs', crawling({ request: true }), true, 'syncing'],
+    ['syncing while a request runs', crawling({ request: 1 }), true, 'syncing'],
     ['syncing while the crawls wait for the load', crawling({ awaitLoad: true }), false, 'syncing'],
     ['idle while a load runs beside the crawls', crawling({ load: true }), false, 'idle'],
     ['syncing while a fill is due here', crawling({ fillDue: true }), false, 'syncing'],
@@ -144,6 +144,13 @@ describe('runtime state', () => {
       waitMs: null,
     });
     expect(steppedDown(crawling({ syncDue: true }))).toMatchObject({ leading: false, syncDue: false });
+  });
+
+  it('counts the requests running side by side', () => {
+    const running = plan(crawling({ request: 1 }), { requests: true, scope: false }).state;
+
+    expect(running.request).toBe(2);
+    expect(crawlEnded(running, 'request', false)).toMatchObject({ request: 1, scope: false });
   });
 
   it('reads the files again after a scope sync once a load left some, and syncs after files changed the store', () => {

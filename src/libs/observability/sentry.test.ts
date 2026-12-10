@@ -67,6 +67,29 @@ function runBeforeSendTransaction(event: TransactionEvent): TransactionEvent {
   return result as TransactionEvent;
 }
 
+describe('Facebook Android navigation logger', () => {
+  const value = 'Error invoking postMessage: Java bridge method invocation error';
+  const logger = 'app://navigation_performance_logger_android';
+  const appBundle = 'https://pubky.app/_next/static/chunks/app.js';
+
+  it('drops the observed bridge throw and reports app throws with the same message', () => {
+    const beforeSend = getSentryInitBase().beforeSend!;
+    const frame = { function: 'sendDataToNative', filename: logger };
+    const exception = { type: 'Error', value, stacktrace: { frames: [frame] } };
+    expect(beforeSend({ type: undefined, exception: { values: [exception] } }, {})).toBeNull();
+    for (const other of [
+      { ...exception, stacktrace: { frames: [frame, { filename: appBundle }] } },
+      { ...exception, stacktrace: { frames: [] } },
+      { ...exception, value: 'Could not send postMessage' },
+    ]) {
+      expect(beforeSend({ type: undefined, exception: { values: [other] } }, {})).not.toBeNull();
+    }
+    expect(
+      beforeSend({ type: undefined, exception: { values: [exception, { value: 'Signup failed' }] } }, {}),
+    ).not.toBeNull();
+  });
+});
+
 function runBeforeSendSpan(span: SpanJSON): SpanJSON {
   const beforeSendSpan = getSentryInitBase().beforeSendSpan;
 

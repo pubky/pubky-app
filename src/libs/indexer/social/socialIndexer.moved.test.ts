@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { buildFollow, buildUser } from 'pubky-social-specs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeNetwork } from '../fakeNetwork';
 import { indexState } from '../indexState';
 import { createMemoryStore } from '../memoryStore';
@@ -8,7 +8,7 @@ import { fakeTime } from '../runtime.fixtures';
 import type { IndexerTransport } from '../transport.types';
 import { ALICE, at, blake3Hash, BRAN, CLEO, DION, MINUTE_MS, socialNetwork, T0 } from './social.fixtures';
 import type { SocialData } from './social.types';
-import { ViewMismatchError } from './social.verify';
+import { expectNoViewMismatch } from './social.view.fixtures';
 import { createSocialIndexer, type SocialIndexer } from './socialIndexer';
 
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -16,11 +16,13 @@ const DEBOUNCE = 250;
 /** Past the time a stored homeserver is used before the resolvers are asked again. */
 const LOOKUP_LIFETIME_MS = 7 * 60 * MINUTE_MS;
 
-const made: SocialIndexer[] = [];
-
-afterEach(() => {
-  for (const indexer of made.splice(0)) expect(indexer.status().lastError).not.toBeInstanceOf(ViewMismatchError);
+/** Each update of every view is checked against a full build of the same records. */
+vi.mock('./social.view', async (importOriginal) => {
+  const { checkedUpdates } = await import('./social.view.fixtures');
+  return checkedUpdates(await importOriginal<typeof import('./social.view')>());
 });
+
+afterEach(expectNoViewMismatch);
 
 /** Polls with real timers, for work the fake clock does not drive. */
 async function until(check: () => boolean, what: string): Promise<void> {
@@ -46,9 +48,7 @@ function movedWorld() {
       store,
       now: () => time.clock.now,
       schedule: time.schedule,
-      options: { verifyView: true },
     });
-    made.push(indexer);
     return indexer;
   };
   /** A sync after the stored homeservers aged out, so every user is looked up again. */
@@ -86,7 +86,14 @@ describe('a record that moves to a homeserver that holds none of the data', () =
     expect(postIds(indexer, ALICE)).toEqual(posts);
     // Who her follows follow stay in the network: her graph still links them.
     expect(indexer.view().authors).toContain(DION);
-    const entry = { user: ALICE, reason: 'notOnHomeserver', homeserver: 'hs3', previous: 'hs1', error: null };
+    const entry = {
+      user: ALICE,
+      reason: 'notOnHomeserver',
+      homeserver: 'hs3',
+      previous: 'hs1',
+      error: null,
+      retryAt: null,
+    };
     expect(indexer.missing()).toEqual([{ ...entry, triedAt: expect.any(Number) }]);
     expect(indexer.status().seedMissing).toMatchObject(entry);
     expect(stateOf(indexer)).toBe('partial');

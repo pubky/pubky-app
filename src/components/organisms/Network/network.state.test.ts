@@ -39,6 +39,7 @@ const failing: MissingUser = {
   homeserver: 'hs-dead',
   error: 'timed out',
   triedAt: NOW,
+  retryAt: null,
 };
 const context = { signedIn: true, own: false, firstRead: false, nowMs: NOW, packetsUnverifiable: false };
 
@@ -211,6 +212,48 @@ describe('the state in words', () => {
     expect(stateReason('paused', indexerStatusOf({ state: 'stopped' }), true)).toBe('The index stopped in this tab.');
   });
 
+  it('says a new device opens the saved copy while it loads and applies, never a first read meanwhile', () => {
+    const saved = { appliedFiles: 0, refusedFiles: 0, pendingFiles: 0, lastSavedAt: null, error: null, knownBytes: 0 };
+    const newDevice = { answering: false, firstSyncPending: true, syncedBefore: false };
+    const loading = indexerStatusOf({ ...newDevice, asOf: null, savedIndex: { ...saved, loading: true } });
+    const applied = indexerStatusOf({ ...newDevice, asOf: NOW - MINUTE, savedIndex: { ...saved, loading: false } });
+    for (const status of [loading, applied]) {
+      expect(stateOf(status, true)).toBe('starting');
+      expect(monitorDetail('starting', status, NOW)).toBe('Saved copy');
+      expect(stateReason('starting', status, true)).toBe(
+        'Opening the saved copy of your network from your storage. Posts show in a moment.',
+      );
+    }
+    // None found: the device reads its network the first time
+    const none = indexerStatusOf({ ...newDevice, asOf: null, savedIndex: { ...saved, loading: false } });
+    expect(monitorDetail('starting', none, NOW)).toBe('First read');
+    // The same device opens its own store
+    const reopened = indexerStatusOf({ ...newDevice, syncedBefore: true, asOf: NOW - MINUTE });
+    expect(monitorDetail('starting', reopened, NOW)).toBe('Opening');
+    expect(stateReason('starting', reopened, true)).toBe(
+      'Opening what this device read before. Posts show in a moment.',
+    );
+  });
+
+  it('never promises a retry every minute: each person waits out a backoff of their own', () => {
+    const own: MissingUser = {
+      user: 'me',
+      reason: 'homeserverFailing',
+      homeserver: null,
+      error: null,
+      triedAt: NOW,
+      retryAt: null,
+    };
+    const reasons = [
+      stateReason('partial', indexerStatusOf({ missingUsers: 2 }), true),
+      stateReason('partial', indexerStatusOf({ missingUsers: 1, seedMissing: own }), true),
+      stateReason('partial', indexerStatusOf({ missingUsers: 1, seedMissing: { ...own, reason: 'noPacket' } }), true),
+      stateReason('offline', indexerStatusOf({ missingUsers: 2 }), true),
+    ];
+    for (const reason of reasons) expect(reason).not.toContain('every minute');
+    expect(reasons[0]).toContain('Each is tried again on their own schedule.');
+  });
+
   it('says the account’s own homeserver holds none of its data, naming both homeservers, never up to date', () => {
     const now = 'oqhyge5tk4n9wh99mf8j6d7kk7r9q14ahsnaahee45bd9dgbhuoo';
     const before = '8um71us3fyw6h8wbcxb5ar3rwusy1a6u49956ikzojg3gcwd1dty';
@@ -221,6 +264,7 @@ describe('the state in words', () => {
       previous: before,
       error: null,
       triedAt: NOW,
+      retryAt: null,
     };
     const status = indexerStatusOf({ asOf: NOW, missingUsers: 1, seedMissing });
 
@@ -247,6 +291,7 @@ describe('the state in words', () => {
       previous: 'hs2',
       error: null,
       triedAt: NOW,
+      retryAt: null,
     };
     expect(missingReason(missing, false)).toBe(
       'Their new homeserver holds none of their data. Showing what the one before served',
@@ -260,6 +305,7 @@ describe('the state in words', () => {
       homeserver: 'hs3',
       error: null,
       triedAt: NOW,
+      retryAt: null,
     };
     expect(missingReason(unread, false)).toBe('Their homeserver is not answering');
   });

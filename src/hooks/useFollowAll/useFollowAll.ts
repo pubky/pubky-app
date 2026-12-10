@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { UserController } from '@/controllers/user/user';
 import { HttpMethod } from '@/libs/http/http.types';
 import { Logger } from '@/libs/logger/logger';
@@ -10,15 +11,6 @@ import { useAuthStore } from '@/stores/auth/auth.store';
 import type { FollowAllProgress, FollowAllResult, UseFollowAllOptions, UseFollowAllResult } from './useFollowAll.types';
 
 const IDLE_PROGRESS: FollowAllProgress = { completed: 0, total: 0 };
-
-function formatFollowAllSummary(followedCount: number, failedCount: number): string {
-  const people = followedCount === 1 ? 'person' : 'people';
-  if (failedCount === 0) {
-    return `Following ${followedCount} ${people}`;
-  }
-  const attempted = followedCount + failedCount;
-  return `Followed ${followedCount} of ${attempted} ${attempted === 1 ? 'person' : 'people'}, ${failedCount} failed`;
-}
 
 /**
  * useFollowAll
@@ -33,6 +25,7 @@ function formatFollowAllSummary(followedCount: number, failedCount: number): str
  * always proceed to Finish.
  */
 export function useFollowAll({ onFollowStarted, onFollowFailed }: UseFollowAllOptions = {}): UseFollowAllResult {
+  const ui = useTranslations('useFollowAll');
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const [isRunning, setIsRunning] = useState(false);
   const [progress, setProgress] = useState<FollowAllProgress>(IDLE_PROGRESS);
@@ -80,11 +73,18 @@ export function useFollowAll({ onFollowStarted, onFollowFailed }: UseFollowAllOp
       }
 
       if (result.followed.length === 0) {
-        toast({ variant: 'error', description: 'Failed to follow suggested people' });
+        toast({ variant: 'error', description: ui('failedToFollowSuggestedPeople') });
       } else {
         toast({
           variant: result.failed.length > 0 ? 'warning' : 'default',
-          title: formatFollowAllSummary(result.followed.length, result.failed.length),
+          title:
+            result.failed.length === 0
+              ? ui('followingCount', { count: result.followed.length })
+              : ui('partial', {
+                  followed: result.followed.length,
+                  attempted: result.followed.length + result.failed.length,
+                  failed: result.failed.length,
+                }),
         });
       }
     } finally {

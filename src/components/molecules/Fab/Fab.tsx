@@ -64,7 +64,8 @@ export function Fab() {
   const isOnboardingRoute = pathname?.startsWith('/onboarding') ?? false;
   const isShopRoute = pathname === APP_ROUTES.SHOP || pathname?.startsWith(`${APP_ROUTES.SHOP}/`);
   const isLegalPage = isLegalRoute(pathname);
-  const isNetworkPage = pathname === SETTINGS_ROUTES.NETWORK;
+  const isNetworkPage =
+    pathname === SETTINGS_ROUTES.NETWORK || (pathname?.startsWith(`${SETTINGS_ROUTES.NETWORK}/`) ?? false);
   // Show FAB for authenticated users OR unauthenticated users on public explore routes
   const shouldShow = isFullyAuthenticated || isPublicExploreRoute;
   const isReplacedByGuestBanner = !isFullyAuthenticated && isContextualBannerVisible;
@@ -87,7 +88,7 @@ export function Fab() {
     'bg-glass-strong backdrop-blur-lg',
     'hover:bg-brand',
     'text-foreground',
-    'shadow-xl transition-colors',
+    'shadow-xl transition-colors light:shadow-md',
     'group cursor-pointer',
     'z-40',
   );

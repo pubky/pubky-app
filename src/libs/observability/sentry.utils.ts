@@ -4,6 +4,7 @@ import { AppError, hasAppErrorInCauseChain } from '@/libs/error/error';
 import { AuthErrorCode, ClientErrorCode, TimeoutErrorCode } from '@/libs/error/error.codes';
 import { ErrorCategory, ErrorService } from '@/libs/error/error.types';
 import { HttpStatusCode } from '@/libs/http/http.types';
+import { isFacebookNavigationBridgeError } from './facebook-navigation-error';
 import {
   EMAIL_PATTERN,
   EMAIL_REDACTED,
@@ -210,10 +211,10 @@ export function shouldDropAppErrorFromSentry(error: AppError): boolean {
  * Sentry's dedupe works per error object, not per cause chain, and a rule-dropped error was never
  * captured at all — so `beforeSend` re-applies both predicates to `hint.originalException`.
  *
- * Non-AppError exceptions are untouched: the once-per-chain contract only exists for `Err.*`.
+ * Both sinks also receive the original Error for a browser-injected throw.
  */
 export function shouldDropCapturedExceptionFromSentry(originalException: unknown): boolean {
-  if (!(originalException instanceof AppError)) return false;
+  if (!(originalException instanceof AppError)) return isFacebookNavigationBridgeError(originalException);
   return shouldDropAppErrorFromSentry(originalException) || hasAppErrorInCauseChain(originalException.cause);
 }
 

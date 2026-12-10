@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useLocale } from 'next-intl';
 import { getPassportUrl, isPassportAppleEnabled } from '@/config/network';
 import {
   PASSPORT_ATTEMPT_TIMEOUT_MS,
@@ -10,6 +11,7 @@ import {
   PASSPORT_POPUP_NAME_PREFIX,
   PASSPORT_POPUP_WIDTH,
 } from '@/config/passport';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import {
   isAuthApprovalCapabilityError,
   isAuthApprovalMismatchError,
@@ -61,27 +63,14 @@ type PassportAttempt = {
   stopMessageListener: () => void;
 };
 
-const FAILURE_TOAST_COPY: Record<PassportFailureReason, string> = {
-  'popup-blocked': 'Allow pop-ups for this site to continue with Google.',
-  cancel: 'Google sign-in was cancelled.',
-  error: 'Passport could not complete the sign-in. Try again.',
-  'popup-closed': 'The Passport window was closed before sign-in finished.',
-  timeout: 'Google sign-in timed out. Try again.',
-  'flow-error': 'Sign in with Google failed. Try again.',
-};
-
-/** Same copy without a provider name when Passport also offers Apple (`isPassportAppleEnabled`). */
-const FAILURE_TOAST_COPY_WITH_APPLE: Record<PassportFailureReason, string> = {
-  'popup-blocked': 'Allow pop-ups for this site to continue with Passport.',
-  cancel: 'Passport sign-in was cancelled.',
-  error: 'Passport could not complete the sign-in. Try again.',
-  'popup-closed': 'The Passport window was closed before sign-in finished.',
-  timeout: 'Passport sign-in timed out. Try again.',
-  'flow-error': 'Sign in with Passport failed. Try again.',
-};
-
-const failureToastCopy = (reason: PassportFailureReason): string =>
-  (isPassportAppleEnabled() ? FAILURE_TOAST_COPY_WITH_APPLE : FAILURE_TOAST_COPY)[reason];
+const FAILURE_MESSAGES = {
+  'popup-blocked': 'allowPopup',
+  cancel: 'cancelled',
+  error: 'failed',
+  'popup-closed': 'closed',
+  timeout: 'timeout',
+  'flow-error': 'flowError',
+} as const satisfies Record<PassportFailureReason, string>;
 
 /**
  * Drive one Pubky Passport ("Continue with Google") attempt.
@@ -92,6 +81,10 @@ const failureToastCopy = (reason: PassportFailureReason): string =>
  * early. See `docs/environment.md` (Passport) and `pubky-passport/docs/integration.md`.
  */
 export function usePassportAuth(options: UsePassportAuthOptions = {}): UsePassportAuthReturn {
+  const ui = useAsyncTranslations('usePassportAuth');
+  const locale = useLocale();
+  const failureToastCopy = (reason: PassportFailureReason) =>
+    ui(FAILURE_MESSAGES[reason], { provider: isPassportAppleEnabled() ? 'Passport' : 'Google' });
   const [isPending, setIsPending] = useState(false);
   const isMountedRef = useRef(true);
   const activeAttemptRef = useRef<PassportAttempt | null>(null);
@@ -260,12 +253,12 @@ export function usePassportAuth(options: UsePassportAuthOptions = {}): UsePasspo
         toast({
           variant: 'error',
           description: isWrongEnvironment
-            ? 'This account is linked to a different homeserver. Use a staging account on this site.'
+            ? ui('thisAccountIsLinkedToADifferentHomeserver')
             : isAuthApprovalCapabilityError(error)
-              ? 'Authorization failed. Approve every requested permission and try again.'
+              ? ui('authorizationFailedApproveEveryRequestedPermissionAndTry')
               : isAuthApprovalMismatchError(error)
-                ? 'Approve with the account you are signed in with.'
-                : 'Sign in failed. Try again.',
+                ? ui('approveWithTheAccountYouAreSignedIn')
+                : ui('signInFailedTryAgain'),
         });
         settle(attempt, 'failed');
         return;
@@ -291,7 +284,7 @@ export function usePassportAuth(options: UsePassportAuthOptions = {}): UsePasspo
 
     const passportUrl = getPassportUrl();
     if (!passportUrl) {
-      toast({ variant: 'error', description: 'Sign in with Google is not available right now.' });
+      toast({ variant: 'error', description: ui('signInWithGoogleIsNotAvailableRight') });
       return;
     }
 
@@ -315,8 +308,8 @@ export function usePassportAuth(options: UsePassportAuthOptions = {}): UsePasspo
 
     try {
       const doc = popup.document;
-      doc.documentElement.lang = 'en';
-      doc.title = 'Opening Passport…';
+      doc.documentElement.lang = locale;
+      doc.title = ui('opening');
       const status = doc.createElement('p');
       status.setAttribute('role', 'status');
       status.textContent = doc.title;

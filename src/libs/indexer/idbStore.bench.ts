@@ -1,5 +1,5 @@
 import type { Entry, Run } from './indexer.types';
-import { type BulkScopeReader, readScopesOf } from './readScopes';
+import { readScopesOf } from './readScopes';
 import { comparePaths } from './run';
 import type { IndexStore, ScopeKey } from './store.types';
 
@@ -13,7 +13,7 @@ export interface BenchPayload {
   tags: string[];
 }
 
-export interface StoreBenchSizes {
+interface StoreBenchSizes {
   users: number;
   recordsPerUser: number;
   /** Users whose runs go in one `applyRuns`, as a crawl step commits them; 25 by default. */
@@ -21,7 +21,7 @@ export interface StoreBenchSizes {
 }
 
 /** Wall times in ms. */
-export interface StoreBenchTimings {
+interface StoreBenchTimings {
   records: number;
   scopes: number;
   /** Every run applied to the empty store, a commit per batch of users. */
@@ -34,7 +34,7 @@ export interface StoreBenchTimings {
   incrementalApplyMs: number;
 }
 
-type BenchStore = IndexStore<BenchPayload> & Partial<BulkScopeReader<BenchPayload>>;
+type BenchStore = IndexStore<BenchPayload>;
 
 const KEY_ALPHABET = 'ybndrfg8ejkmcpqxot1uwisza345h769';
 const ID_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';

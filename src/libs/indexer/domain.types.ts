@@ -1,5 +1,7 @@
 import type { Entry, RecordEntry } from './indexer.types';
 
+export type GroupHistory = 'full' | 'window';
+
 /**
  * A set of path prefixes crawled together. `full` keeps an author's whole history; `window` starts at the cursor the
  * homeserver's clock places at the start of the window and grows backwards only on demand.
@@ -7,7 +9,7 @@ import type { Entry, RecordEntry } from './indexer.types';
 export interface PathGroup {
   id: string;
   paths: string[];
-  history: 'full' | 'window';
+  history: GroupHistory;
 }
 
 /**

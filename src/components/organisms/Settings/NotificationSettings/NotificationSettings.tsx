@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useSettingsActions } from '@/hooks/useSettingsActions/useSettingsActions';
 import { CapabilityNote } from '@/molecules/CapabilityNote/CapabilityNote';
 import { SettingsSwitchGroup } from '@/molecules/Settings/SettingsSwitchGroup/SettingsSwitchGroup';
@@ -9,6 +10,7 @@ import { NOTIFICATION_LABELS } from './NotificationSettings.constants';
 import type { NotificationType } from './NotificationSettings.types';
 
 export function NotificationSettings() {
+  const t = useTranslations('NotificationSettings');
   const { notifications } = useSettingsStore();
   const { setNotificationPreference } = useSettingsActions();
 
@@ -25,7 +27,7 @@ export function NotificationSettings() {
         <SettingsSwitchItem
           key={type}
           id={`notification-switch-${type}`}
-          label={NOTIFICATION_LABELS[type]}
+          label={t(type)}
           checked={notifications[type]}
           onChange={() => handleToggle(type)}
         />

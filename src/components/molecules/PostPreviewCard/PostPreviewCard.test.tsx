@@ -18,12 +18,16 @@ vi.mock('@/hooks/usePostNavigation/usePostNavigation', () => ({
 vi.mock('@/hooks/useTtlSubscription/useTtlSubscription', () => ({
   useTtlSubscription: vi.fn(() => ({
     ref: mockTtlRef,
-    isVisible: false,
   })),
 }));
 
 vi.mock('@/hooks/usePostDetails/usePostDetails', () => ({
   usePostDetails: vi.fn(),
+}));
+
+const notLoaded = vi.hoisted(() => ({ current: false }));
+vi.mock('@/hooks/useLocalIndexFacts/useLocalIndexFacts', () => ({
+  useLocalPostNotLoaded: () => notLoaded.current,
 }));
 
 vi.mock('@/molecules/PostUnavailable/PostUnavailable', () => ({
@@ -164,6 +168,7 @@ describe('PostPreviewCard', () => {
     mockTtlRef.mockClear();
     mockUseTtlSubscription.mockClear();
     mockUsePostDetails.mockReturnValue(resolvedPost);
+    notLoaded.current = false;
   });
 
   it('renders with required props', () => {
@@ -328,6 +333,17 @@ describe('PostPreviewCard', () => {
     expect(screen.queryByTestId('card-content')).not.toBeInTheDocument();
     expect(screen.queryByTestId('post-header')).not.toBeInTheDocument();
     expect(screen.queryByTestId('post-content-base')).not.toBeInTheDocument();
+  });
+
+  it('says an original the local index has only not loaded is not loaded, rather than not found', () => {
+    mockUsePostDetails.mockReturnValue({ postDetails: null, isLoading: false });
+    notLoaded.current = true;
+
+    render(<PostPreviewCard postId="unloaded-post" />);
+
+    expect(screen.getByText('Not loaded from their homeserver yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Load' })).toBeInTheDocument();
+    expect(screen.queryByTestId('post-unavailable')).not.toBeInTheDocument();
   });
 
   it('renders PostUnavailable (not header/content) when the original post is deleted', () => {

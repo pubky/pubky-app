@@ -106,9 +106,19 @@ describe('NetworkMonitor', () => {
     expect(container.firstElementChild).toHaveClass('w-56');
   });
 
-  it('waits for the session to be ready, so sign-in shows no monitor', () => {
-    fake.auth = { session: {}, sessionReference: null, restoreStatus: 'restoring', currentUserPubky: 'viewer-pubky' };
-    renderMonitor(reading, 'mobile');
+  it('shows the account’s index while its session is restored, and none of another account or without one', () => {
+    fake.auth = { session: null, sessionReference: {}, restoreStatus: 'restoring', currentUserPubky: 'viewer-pubky' };
+    const restoring = renderMonitor(reading);
+    expect(screen.getByTestId('network-monitor')).toBeInTheDocument();
+    restoring.unmount();
+
+    fake.auth = { session: null, sessionReference: {}, restoreStatus: 'restoring', currentUserPubky: 'other-pubky' };
+    const other = renderMonitor(reading);
+    expect(screen.queryByTestId('network-monitor')).toBeNull();
+    other.unmount();
+
+    fake.auth = { session: null, sessionReference: null, restoreStatus: 'idle', currentUserPubky: null };
+    renderMonitor(reading);
     expect(screen.queryByTestId('network-monitor')).toBeNull();
   });
 

@@ -1,5 +1,6 @@
-import { chunks, mapLimit } from './concurrency';
+import { chunks, mapLimit, yieldIfSpent } from './concurrency';
 import {
+  coveragesOf,
   fromHead,
   headOf,
   highestOf,
@@ -9,14 +10,15 @@ import {
   readStateOf,
   topTailOf,
 } from './crawler.context';
-import type { Requests } from './crawler.request';
+import { type Requests, type Unfillable, unfillableOf } from './crawler.request';
 import type { CrawlerOptions, StoreChange } from './crawler.types';
 import { CURSOR_ZERO } from './cursor';
 import type { Domain, PathGroup } from './domain.types';
 import { isHistory } from './history';
-import type { Coverage, Cursor, Run } from './indexer.types';
+import type { Coverage, Cursor, RecordEntry, Run } from './indexer.types';
+import { compactRuns } from './merge';
 import { foldEvents } from './run';
-import { scopeOf } from './store.helpers';
+import { scopeId, scopeOf } from './store.helpers';
 import type { Continuation, IndexStore, ScopeKey, StoreBatch } from './store.types';
 import { buildTimeTable, cursorAt, estimateMs, isOnTime, type TimeSample } from './timeTable';
 import type { AuthoredStreamEvent } from './transport.types';
@@ -43,18 +45,54 @@ export interface HeldDates {
 }
 
 export function heldDatesOf<D>(domain: Domain<D>, group: string, paths: Iterable<string>): HeldDates {
+  return patchHeldDates(domain, group, { paths: 0, undated: 0, dated: [] }, [], paths);
+}
+
+/** What `held` holds less the paths `gone` and with the paths `came`, as `heldDatesOf` counts them. */
+export function patchHeldDates<D>(
+  domain: Domain<D>,
+  group: string,
+  held: HeldDates,
+  gone: Iterable<string>,
+  came: Iterable<string>,
+): HeldDates {
   const windowed = domain.groups.some(({ id, history }) => id === group && history === 'window');
-  let count = 0;
-  let undated = 0;
-  const dated: number[] = [];
-  for (const path of paths) {
-    count += 1;
-    if (domain.needsBody(path) !== 'render') continue;
-    const micros = windowed ? domain.timeOfPath(path) : null;
-    if (micros === null) undated += 1;
-    else dated.push(Number(micros / MICROS_PER_MS));
+  let count = held.paths;
+  let undated = held.undated;
+  const out: number[] = [];
+  const left: number[] = [];
+  const each = (paths: Iterable<string>, by: number, dates: number[]) => {
+    for (const path of paths) {
+      count += by;
+      if (domain.needsBody(path) !== 'render') continue;
+      const micros = windowed ? domain.timeOfPath(path) : null;
+      if (micros === null) undated += by;
+      else dates.push(Number(micros / MICROS_PER_MS));
+    }
+  };
+  each(gone, -1, out);
+  each(came, 1, left);
+  if (out.length === 0 && left.length === 0) return { paths: count, undated, dated: held.dated };
+  const dated = [...held.dated];
+  for (const ms of out.sort((a, b) => a - b)) {
+    const at = firstAtOrAfter(dated, ms);
+    if (dated[at] === ms) dated.splice(at, 1);
   }
-  return { paths: count, undated, dated: dated.sort((a, b) => a - b) };
+  const sorted = left.length * 8 > dated.length ? [...dated, ...left].sort((a, b) => a - b) : dated;
+  if (sorted === dated) for (const ms of left) dated.splice(firstAtOrAfter(dated, ms), 0, ms);
+  return { paths: count, undated, dated: sorted };
+}
+
+/** The index of the first date at or after `ms` in the sorted dates. */
+function firstAtOrAfter(dated: readonly number[], ms: number): number {
+  let low = 0;
+  let high = dated.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (dated[middle] < ms) low = middle + 1;
+    else high = middle;
+  }
+  return low;
 }
 
 /** What a window starting at `startMs` holds of them: history renders nothing of it (`isHistory`). */
@@ -91,7 +129,7 @@ interface WindowBound {
 }
 
 /** How a newest-first read goes: events per page, pages per batch, the cursor every user stops at, the caps per user. */
-interface NewestFirstPlan {
+interface NewestFirstPlan<D> {
   limit: number;
   pages: number;
   cutoff: () => Cursor | null;
@@ -108,8 +146,11 @@ interface NewestFirstPlan {
    * (`added`), and each one as it is tried (`tried`): a round's people commit only once its files are in.
    */
   onFiles?: (users: readonly string[], added: number, tried: number) => void;
-  /** What a round's files wait for: which files of an author the domain reads depends on their full groups. */
-  filesAfter?: Promise<void>;
+  /**
+   * What a round's files wait for: which files of an author the domain reads depends on their full groups, whose runs
+   * read it gives, before their own files and commit.
+   */
+  filesAfter?: Promise<readonly Run<D>[]>;
 }
 
 /**
@@ -121,7 +162,7 @@ interface Below {
   events: readonly AuthoredStreamEvent[];
 }
 
-export interface WindowDeps<D> {
+interface WindowDeps<D> {
   store: IndexStore<D>;
   domain: Domain<D>;
   now: () => number;
@@ -138,13 +179,13 @@ export interface WindowDeps<D> {
     users: readonly string[],
     tailOf: (coverage: Coverage) => Cursor,
     onRead?: (users: readonly string[]) => void,
-    filesAfter?: Promise<void>,
+    filesAfter?: Promise<readonly Run<D>[]>,
   ) => Promise<void>;
-  commitRuns: (homeserver: string, batch: StoreBatch<D>, change: StoreChange) => Promise<void>;
+  commitRuns: (ctx: OperationContext, homeserver: string, batch: StoreBatch<D>, change: StoreChange) => Promise<void>;
 }
 
 /** The windowed groups' reads: newest first off the homeserver's clock, or a slice at a time. */
-export interface WindowReads {
+interface WindowReads<D> {
   /**
    * `onRead` hears, per window group, the users whose read of it is over, as each one's is; `onDepth` how far back the
    * read of those still reading reached (`NewestFirstPlan`); its files wait for `filesAfter`.
@@ -156,7 +197,7 @@ export interface WindowReads {
     onRead?: (users: readonly string[]) => void,
     onDepth?: (users: readonly string[], depth: number) => void,
     onFiles?: (users: readonly string[], added: number, tried: number) => void,
-    filesAfter?: Promise<void>,
+    filesAfter?: Promise<readonly Run<D>[]>,
   ): Promise<void>;
   /** Reads on the windows of the users that no longer reach the cutoff, as after reads of later hops. */
   settleWindow(ctx: OperationContext, homeserver: string, users: readonly string[]): Promise<void>;
@@ -164,7 +205,32 @@ export interface WindowReads {
   readSlice(ctx: OperationContext, scope: ScopeKey, group: PathGroup, below: Cursor | null): Promise<number>;
 }
 
-export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
+/**
+ * Adjacent slices, newest first, as one batch: each scope's runs as one, continuing only where the newest of them did,
+ * since the older ones continue it.
+ */
+function joinSlices<D>(slices: ReadonlyArray<{ runs: Run<D>[]; continues: Continuation[] }>) {
+  if (slices.length === 1) return slices[0];
+  const byScope = new Map<string, Run<D>[]>();
+  const continues: Continuation[] = [];
+  for (const slice of slices) {
+    const at = new Map(slice.continues.map((continuation) => [scopeId(continuation.scope), continuation]));
+    for (const run of slice.runs) {
+      const id = scopeId(scopeOf(run));
+      const own = byScope.get(id);
+      if (own !== undefined) {
+        own.push(run);
+        continue;
+      }
+      byScope.set(id, [run]);
+      const continuation = at.get(id);
+      if (continuation !== undefined) continues.push(continuation);
+    }
+  }
+  return { runs: [...byScope.values()].flatMap((runs) => compactRuns(runs)), continues };
+}
+
+export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads<D> {
   const { store, domain, now, options, windowGroups, onHomeserver, syncGroup, commitRuns } = deps;
   const { reader, bodyOf, attachBodies, readsOf } = deps.requests;
   /** Each homeserver's clock table, built again once the operation read more dated writes of it. */
@@ -211,9 +277,10 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     const startMs = windowStartMs();
     const cutoff = cutoffOf(ctx, homeserver);
     const short = new Map<string, WindowBound>();
+    const coverages = await coveragesOf(store, homeserver, group.id, users);
     for (const user of users) {
       const scope = { author: user, homeserver, group: group.id };
-      const tail = topTailOf(await store.readCoverage(scope));
+      const tail = topTailOf(coverages.get(user) ?? []);
       if (tail === null || tail === CURSOR_ZERO || (cutoff !== null && tail <= cutoff)) continue;
       if (asked !== undefined && (asked.get(user) === tail || !stoppedAtCutoff(ctx, homeserver, tail))) continue;
       const { entries } = await store.readScope(scope);
@@ -228,6 +295,12 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     return short;
   }
 
+  /** Whether the cutoff moved down in the operation, below one a read of the homeserver may have stopped at. */
+  function cutoffMoved(ctx: OperationContext, homeserver: string): boolean {
+    const cutoff = cutoffOf(ctx, homeserver);
+    return [...(placed.get(ctx)?.get(homeserver) ?? [])].some((earlier) => cutoff === null || earlier > cutoff);
+  }
+
   /**
    * Reads newest first the users `below` holds, and on below the tails of those whose window the cutoff, moving down
    * as the read dates more of the log, no longer finds read, until it finds every one read. Only the first read is
@@ -239,7 +312,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     group: PathGroup,
     users: readonly string[],
     below: ReadonlyMap<string, WindowBound>,
-    callbacks: Pick<NewestFirstPlan, 'onRead' | 'onDepth' | 'onFiles' | 'filesAfter'>,
+    callbacks: Pick<NewestFirstPlan<D>, 'onRead' | 'onDepth' | 'onFiles' | 'filesAfter'>,
   ) {
     const plan = {
       limit: options.pageLimit,
@@ -273,7 +346,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     onRead?: (users: readonly string[]) => void,
     onDepth?: (users: readonly string[], depth: number) => void,
     onFiles?: (users: readonly string[], added: number, tried: number) => void,
-    filesAfter?: Promise<void>,
+    filesAfter?: Promise<readonly Run<D>[]>,
   ) {
     if (windowGroups.length === 0) return;
     await onHomeserver(ctx, homeserver, async () => {
@@ -281,8 +354,9 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
         const startMs = windowStartMs();
         const forward: string[] = [];
         const fresh = new Map<string, WindowBound>();
+        const coverages = await coveragesOf(store, homeserver, group.id, users);
         for (const user of users) {
-          const head = headOf(await store.readCoverage({ author: user, homeserver, group: group.id }));
+          const head = headOf(coverages.get(user) ?? []);
           // A clock with no sample yet says nothing: catching up is what the user's stored history asks for.
           if (head !== null && (estimateMs(tableOf(ctx, homeserver), head) ?? startMs) >= startMs) forward.push(user);
           else fresh.set(user, { top: null, floor: head, held: NOTHING_HELD });
@@ -298,10 +372,11 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
 
   /**
    * Reads on the windows of the users that no longer reach the cutoff: reads of other users since theirs dated more of
-   * the log, and the window starts lower than it did when they were read.
+   * the log, and the window starts lower than it did when they were read. Only a read stopped at a cutoff the
+   * operation placed reads on, so while the cutoff never moved down nobody's window is looked at.
    */
   async function settleWindow(ctx: OperationContext, homeserver: string, users: readonly string[]) {
-    if (windowGroups.length === 0) return;
+    if (windowGroups.length === 0 || !cutoffMoved(ctx, homeserver)) return;
     await onHomeserver(ctx, homeserver, async () => {
       for (const group of windowGroups) {
         await readDown(ctx, homeserver, group, users, await shortOf(ctx, homeserver, group, users, new Map()), {});
@@ -322,7 +397,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     homeserver: string,
     group: PathGroup,
     bounds: ReadonlyMap<string, WindowBound>,
-    plan: NewestFirstPlan,
+    plan: NewestFirstPlan<D>,
   ): Promise<number> {
     if (bounds.size === 0) return 0;
     const { limit } = plan;
@@ -387,13 +462,16 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     };
     /**
      * Takes in a page of the users still reading. Any page holds all their events down to its lowest cursor; a full one
-     * goes on below it. Whether the page was short with users still reading, whose stream start needs a proof.
+     * goes on below it. Whether the page was short with users still reading, whose stream start needs a proof. A slice
+     * at a time: dating a page's paths costs more than a task may take on a slow phone. The cutoff stays the one read
+     * at the start, and the settle at the end reads it again.
      */
-    const take = (batch: Batch, page: readonly AuthoredStreamEvent[]): boolean => {
+    const take = async (batch: Batch, page: readonly AuthoredStreamEvent[]): Promise<boolean> => {
       taken += page.length;
       batch.pages += 1;
       const cutoff = plan.cutoff();
       for (const event of [...page].sort((a, b) => (a.cursor > b.cursor ? -1 : 1))) {
+        await yieldIfSpent();
         const user = event.author;
         if (!batch.reading.has(user)) continue;
         const inside = datedIn(event);
@@ -492,7 +570,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
         low: [...tops.values()].reduce((high, top) => (top > high ? top : high), CURSOR_ZERO),
         pages: 0,
       };
-      if (take(batch, page)) await prove(batch);
+      if (await take(batch, page)) await prove(batch);
       return batch;
     };
     const readMore = async (batch: Batch) => {
@@ -503,7 +581,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
         }),
         true,
       );
-      if (take(batch, page)) await prove(batch);
+      if (await take(batch, page)) await prove(batch);
     };
     const batches = await Promise.all(chunks([...bounds], options.batchSize).map(readFirst));
     const told = new Set<string>();
@@ -572,7 +650,7 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     group: PathGroup,
     parts: readonly Below[],
     onFiles?: (users: readonly string[], added: number, tried: number) => void,
-    filesAfter?: Promise<void>,
+    filesAfter?: Promise<readonly Run<D>[]>,
   ) {
     const newestFirst = parts.flatMap(({ events }) => events).sort((a, b) => (a.cursor > b.cursor ? -1 : 1));
     const slices: Array<{ runs: Run<D>[]; continues: Continuation[] }> = [];
@@ -581,6 +659,13 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
       const slice = newestFirst.slice(i, i + options.sliceLimit);
       const last = i + options.sliceLimit >= newestFirst.length;
       const low = last ? null : slice[slice.length - 1].cursor - ONE;
+      // Each range folds its author's events alone: filtering the whole slice per range cost slices x users x events.
+      const byAuthor = new Map<string, AuthoredStreamEvent[]>();
+      for (const event of slice) {
+        const own = byAuthor.get(event.author);
+        if (own === undefined) byAuthor.set(event.author, [event]);
+        else own.push(event);
+      }
       const runs: Run<D>[] = [];
       const continues: Continuation[] = [];
       for (const part of parts) {
@@ -589,65 +674,91 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
           const head = high === null || range.top < high ? range.top : high;
           if (head <= tail) continue;
           const scope = { author, homeserver, group: group.id };
-          const own = slice.filter((event) => event.author === author && event.cursor > tail && event.cursor <= head);
+          const own = (byAuthor.get(author) ?? []).filter((event) => event.cursor > tail && event.cursor <= head);
           runs.push(foldEvents<D>(scope, tail, head, own));
           if (range.joins || head < range.top) continues.push({ scope, at: head });
+          await yieldIfSpent();
         }
       }
       slices.push({ runs, continues });
       high = low;
     }
-    await filesAfter;
+    const full = (await filesAfter) ?? [];
     const startMs = windowStartMs();
     const allRuns = slices.flatMap(({ runs }) => runs);
-    const reads = new Map<string, (path: string) => boolean>();
-    for (const author of new Set(allRuns.map((run) => run.author))) {
-      reads.set(author, await readsOf(author, homeserver, allRuns));
-    }
-    const records = slices.flatMap(({ runs }, index) =>
-      runs.flatMap((run) =>
-        run.entries.flatMap((entry) =>
-          entry.kind === 'record' &&
-          domain.needsBody(entry.path) === 'render' &&
-          !isHistory(domain, group.id, entry.path, startMs) &&
-          (reads.get(run.author)?.(entry.path) ?? true)
-            ? [{ index, run, record: entry }]
-            : [],
-        ),
-      ),
+    const authors = [...new Set(allRuns.map((run) => run.author))];
+    const made = await readsOf(
+      authors.map((author) => ({ author, homeserver })),
+      [...allRuns, ...full],
     );
-    const pending = slices.map((_, index) => records.filter((item) => item.index === index).length);
+    const reads = new Map(authors.map((author, i) => [author, made[i]]));
+    const records: Array<{ index: number; run: Run<D>; record: RecordEntry<D> }> = [];
+    const pending = slices.map(() => 0);
+    /** Per slice, its records whose file can never be theirs, which its commit takes off the list. */
+    const unfillable = slices.map((): Unfillable[] => []);
+    for (const [index, { runs }] of slices.entries()) {
+      for (const run of runs) {
+        const readsFile = reads.get(run.author);
+        for (const entry of run.entries) {
+          if (
+            entry.kind === 'record' &&
+            domain.needsBody(entry.path) === 'render' &&
+            !isHistory(domain, group.id, entry.path, startMs) &&
+            (readsFile?.(entry.path) ?? true)
+          ) {
+            records.push({ index, run, record: entry });
+            pending[index] += 1;
+          }
+        }
+        await yieldIfSpent();
+      }
+    }
     const users = [...new Set(parts.flatMap(({ ranges }) => [...ranges.keys()]))];
     if (records.length > 0) onFiles?.(users, records.length, 0);
+    /** Slices whose files, and every newer slice's, were in at the last flush; and slices a commit took. */
+    let ready = 0;
     let next = 0;
     let stopped = false;
+    let queued = false;
     const errors: unknown[] = [];
     let committing = Promise.resolve();
     const flush = () => {
       // Once a fetch failed, a fetch still in flight that ends later commits nothing after this call is over.
-      while (!stopped && next < slices.length && pending[next] === 0) {
-        const { runs, continues } = slices[next];
-        next += 1;
-        // A slice whose newer one failed is not committed: it would sit below a gap.
-        committing = committing
-          .then(() => {
-            if (errors.length > 0) return undefined;
-            return commitRuns(
-              homeserver,
-              { applyRuns: runs, continues, ...readStateOf(ctx, homeserver) },
-              { scopes: runs.map(scopeOf), seeds: [] },
-            );
-          })
-          .catch((error: unknown) => {
-            errors.push(error);
-          });
-      }
+      while (!stopped && ready < slices.length && pending[ready] === 0) ready += 1;
+      if (queued || next >= ready) return;
+      queued = true;
+      committing = committing
+        .then(() => {
+          queued = false;
+          // Every slice ready once the commit before ends goes in one commit: each commit queues the view's reads.
+          const from = next;
+          const taken = slices.slice(from, ready);
+          next = ready;
+          // A slice whose newer one failed is not committed: it would sit below a gap.
+          if (errors.length > 0) return undefined;
+          const { runs, continues } = joinSlices(taken);
+          return commitRuns(
+            ctx,
+            homeserver,
+            {
+              applyRuns: runs,
+              continues,
+              unfillable: unfillable.slice(from, next).flat(),
+              ...readStateOf(ctx, homeserver),
+            },
+            { scopes: runs.map(scopeOf), seeds: [] },
+          );
+        })
+        .catch((error: unknown) => {
+          errors.push(error);
+        });
     };
     flush();
     try {
       await mapLimit(records, options.homeserverConcurrency, async ({ index, run, record }) => {
         const body = await bodyOf(ctx, homeserver, run.author, record);
         if (body.kind === 'data') record.data = body.data;
+        else if (body.kind === 'unusable') unfillable[index].push(unfillableOf(run, record));
         pending[index] -= 1;
         onFiles?.(users, 0, 1);
         flush();
@@ -689,10 +800,11 @@ export function createWindowReads<D>(deps: WindowDeps<D>): WindowReads {
     if (page.length >= limit) return false;
     if (page.length === 0) return true;
     const run = foldEvents<D>(scope, head, highestOf(page), page);
-    await attachBodies(ctx, [run]);
+    const unfillable = await attachBodies(ctx, [run]);
     await commitRuns(
+      ctx,
       scope.homeserver,
-      { applyRuns: [run], continues: [{ scope, at: head }], ...readStateOf(ctx, scope.homeserver) },
+      { applyRuns: [run], continues: [{ scope, at: head }], unfillable, ...readStateOf(ctx, scope.homeserver) },
       { scopes: [scopeOf(run)], seeds: [] },
     );
     return true;

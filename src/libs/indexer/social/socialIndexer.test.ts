@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { buildFollow, buildPost, buildTag, buildUri, buildUser, type BuiltPost } from 'pubky-social-specs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CrawlerOptions } from '../crawler.types';
 import { FakeNetwork } from '../fakeNetwork';
 import { IndexerNotStartedError } from '../indexer.errors';
@@ -14,8 +14,8 @@ import { UnavailableQueryError } from './queries/queries.errors';
 import { SOCIAL_ACTIVITY, SOCIAL_GRAPH } from './social.domain';
 import { ALICE, at, blake3Hash, BRAN, CLEO, DION, MINUTE_MS, socialNetwork, T0 } from './social.fixtures';
 import type { SocialData } from './social.types';
-import { ViewMismatchError } from './social.verify';
-import { createSocialIndexer, type SocialChange, type SocialIndexer, type SocialLimits } from './socialIndexer';
+import { expectNoViewMismatch } from './social.view.fixtures';
+import { createSocialIndexer, type SocialChange } from './socialIndexer';
 
 const DAY_MS = 24 * 60 * MINUTE_MS;
 const DEBOUNCE = 250;
@@ -105,15 +105,16 @@ function holdingTags(network: FakeNetwork) {
   return { transport, state };
 }
 
-/** Every indexer a test made: each one checks its updated views against full builds. */
-const made: SocialIndexer[] = [];
-
-afterEach(() => {
-  for (const indexer of made.splice(0)) expect(indexer.status().lastError).not.toBeInstanceOf(ViewMismatchError);
+/** Each update of every view is checked against a full build of the same records. */
+vi.mock('./social.view', async (importOriginal) => {
+  const { checkedUpdates } = await import('./social.view.fixtures');
+  return checkedUpdates(await importOriginal<typeof import('./social.view')>());
 });
 
+afterEach(expectNoViewMismatch);
+
 /** The fixture network on two homeservers, a shared store, and an indexer over any transport and store. */
-function socialWorld(crawler: Partial<CrawlerOptions> = {}, runtime: Partial<RuntimeOptions & SocialLimits> = {}) {
+function socialWorld(crawler: Partial<CrawlerOptions> = {}, runtime: Partial<RuntimeOptions> = {}) {
   const fixture = socialNetwork();
   const network = new FakeNetwork(blake3Hash).addHomeserver('hs1').addHomeserver('hs2');
   network.addUser(ALICE, 'hs1').addUser(BRAN, 'hs1').addUser(CLEO, 'hs2').addUser(DION, 'hs2');
@@ -127,9 +128,8 @@ function socialWorld(crawler: Partial<CrawlerOptions> = {}, runtime: Partial<Run
       store: on,
       now: () => time.clock.now,
       schedule: time.schedule,
-      options: { ...runtime, crawler, verifyView: true },
+      options: { ...runtime, crawler },
     });
-    made.push(indexer);
     return indexer;
   };
   return { fixture, network, time, indexerOf, store };
@@ -156,7 +156,9 @@ describe('createSocialIndexer', () => {
     await time.advance(DEBOUNCE);
 
     // Bran's post counts for Bran alone
-    expect(changes).toEqual([{ authors: [BRAN], membersChanged: false, kinds: ['activity'], counts: [BRAN] }]);
+    expect(changes).toEqual([
+      { authors: [BRAN], membersChanged: false, kinds: ['activity'], counts: [BRAN], tagged: { users: [], posts: [] } },
+    ]);
     const next = await indexer.request({ url: FOLLOWING, method: 'GET' });
     expect(next.json).toMatchObject({
       post_keys: [key(BRAN, fresh), key(BRAN, image), key(CLEO, quote), key(BRAN, repost)],
@@ -202,6 +204,37 @@ describe('createSocialIndexer', () => {
       exportScopes: 1,
       readScope: 1,
     });
+  });
+
+  it('takes in a commit it heard from the entries the commit wrote, reading none of them back', async () => {
+    const { network, store, time, indexerOf } = socialWorld();
+    const calls: string[] = [];
+    const counted = new Proxy(store, {
+      get: (target, name) => {
+        const value: unknown = Reflect.get(target, name);
+        if (typeof value !== 'function') return value;
+        return (...args: unknown[]) => {
+          calls.push(String(name));
+          return (value as (...a: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+    const indexer = indexerOf(network, counted);
+    indexer.start(ALICE);
+    await indexer.whenSynced();
+    await time.advance(DEBOUNCE);
+    const fresh = at(20, () => buildPost(BRAN, { content: 'Fresh' }));
+    network.put(BRAN, fresh.path, fresh.body);
+
+    // The crawl reads the store itself; the view's rebuild comes once the change is told.
+    await indexer.refresh();
+    calls.length = 0;
+    await time.advance(DEBOUNCE);
+    await settle();
+    const answer = await indexer.request({ url: authorStream(BRAN), method: 'GET' });
+
+    expect((answer.json as { post_keys: string[] }).post_keys).toContain(key(BRAN, fresh));
+    expect(calls.filter((name) => /^read(Scope|Scopes|Paths|PathsOf)$/.test(name))).toEqual([]);
   });
 
   it('names a followee at the window cap partial in the following feed instead of waiting on them', async () => {
@@ -358,9 +391,7 @@ describe('createSocialIndexer', () => {
         now: () => time.clock.now,
         schedule: time.schedule,
         coordination: tabs.join(),
-        options: { verifyView: true },
       });
-      made.push(indexer);
       return indexer;
     };
     const crawling = tab();
@@ -824,7 +855,7 @@ describe('createSocialIndexer', () => {
     });
 
     it('keeps prefetched posts under the limit, evicting them before any post asked for', async () => {
-      const world = socialWorld({}, { maxLoosePosts: 2 });
+      const world = socialWorld({}, { visitLimits: { post: 2 } });
       const { b1, c1, orphan } = world.fixture.posts;
       const indexer = world.indexerOf();
       indexer.start(null);
@@ -895,7 +926,7 @@ describe('createSocialIndexer', () => {
   });
 
   it('forgets the least recently loaded user and post past the limits, and loads them again on demand', async () => {
-    const { fixture, indexerOf, store } = socialWorld({ hops: 0 }, { maxVisitedUsers: 1, maxLoosePosts: 1 });
+    const { fixture, indexerOf, store } = socialWorld({ hops: 0 }, { visitLimits: { user: 1, post: 1 } });
     const { collection, orphan } = fixture.posts;
     const indexer = indexerOf();
     indexer.start(ALICE);
@@ -932,9 +963,8 @@ describe('createSocialIndexer', () => {
         now: () => time.clock.now,
         schedule: time.schedule,
         coordination: tabs.join(),
-        options: { crawler: { hops: 0 }, maxVisitedUsers: 1, verifyView: true },
+        options: { crawler: { hops: 0 }, visitLimits: { user: 1 } },
       });
-      made.push(indexer);
       return indexer;
     };
     const crawling = tab();
@@ -1010,6 +1040,7 @@ describe('createSocialIndexer', () => {
         membersChanged: true,
         kinds: expect.arrayContaining(['graph', 'activity']),
         counts: expect.arrayContaining([CLEO, DION]),
+        tagged: expect.any(Object),
       },
     ]);
     await indexer.refresh();
@@ -1037,11 +1068,44 @@ describe('createSocialIndexer', () => {
 
     expect(changes).toEqual([
       // A profile counts nothing; a follow counts for the follower and the followed
-      { authors: [BRAN], membersChanged: false, kinds: ['profile'], counts: [] },
-      { authors: [BRAN], membersChanged: false, kinds: ['graph'], counts: [BRAN, DION] },
+      { authors: [BRAN], membersChanged: false, kinds: ['profile'], counts: [], tagged: { users: [], posts: [] } },
+      {
+        authors: [BRAN],
+        membersChanged: false,
+        kinds: ['graph'],
+        counts: [BRAN, DION],
+        tagged: { users: [], posts: [] },
+      },
     ]);
     const answer = await indexer.request({ url: FOLLOWING, method: 'GET' });
     expect(answer).toMatchObject({ complete: true, asOf: syncedAt });
+  });
+
+  it('names the posts and users the viewer tags or untags, once the tag files are in, so kept tags are read again', async () => {
+    const { fixture, network, time, indexerOf } = socialWorld();
+    const indexer = indexerOf();
+    indexer.start(ALICE);
+    await indexer.whenSynced();
+    await time.advance(DEBOUNCE);
+    const changes: SocialChange[] = [];
+    indexer.onChange((change) => changes.push(change));
+    const onPost = buildTag(ALICE, buildUri(CLEO, 'post', fixture.posts.quote.id), 'mine');
+    const onUser = buildTag(ALICE, buildUri(DION, 'user'), 'friendly');
+
+    network.put(ALICE, onPost.path, onPost.body);
+    network.put(ALICE, onUser.path, onUser.body);
+    await indexer.refresh([ALICE]);
+    await settle();
+    await time.advance(DEBOUNCE);
+    const tagged = changes.flatMap((change) => [...change.tagged.posts, ...change.tagged.users]);
+    expect(tagged.sort()).toEqual([`${CLEO}:${fixture.posts.quote.id}`, DION].sort());
+
+    changes.length = 0;
+    network.del(ALICE, onPost.path);
+    await indexer.refresh([ALICE]);
+    await settle();
+    await time.advance(DEBOUNCE);
+    expect(changes.map(({ tagged }) => tagged)).toEqual([{ users: [], posts: [`${CLEO}:${fixture.posts.quote.id}`] }]);
   });
 
   it('serves the following feed from another device’s file before any stream or body answers', async () => {

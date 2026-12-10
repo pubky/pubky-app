@@ -280,14 +280,9 @@ export function NetworkStats() {
         id="missing"
         icon={UserRoundX}
         title={'Missing'}
-        description={'People in your network the last sync could not read, and why.'}
+        description={'People in your network the last sync could not read.'}
       >
-        <NetworkMissing
-          missing={missing}
-          nameOf={(user) => names.get(user) ?? null}
-          nowMs={nowMs}
-          packetsUnverifiable={status.packetsUnverifiable}
-        />
+        <NetworkMissing missing={missing} nameOf={(user) => names.get(user) ?? null} />
       </Section>
       <NetworkDeveloper anchors={DEVELOPER_ANCHORS}>
         {stats !== null && (

@@ -63,4 +63,14 @@ describe.each([PassportMethodCard, PassportMethodSection])('Passport method flag
       enabled ? 'Continue with Google or Apple' : 'Continue with Google',
     );
   });
+
+  it('forwards disabled without showing the pending Passport label', () => {
+    const onContinue = vi.fn();
+    render(<Component onContinue={onContinue} isPending={false} disabled />);
+    const button = screen.getByTestId('continue-with-google');
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleName('Continue with Google');
+    fireEvent.click(button);
+    expect(onContinue).not.toHaveBeenCalled();
+  });
 });

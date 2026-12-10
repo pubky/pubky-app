@@ -26,6 +26,7 @@ export function useBookmarksCollectionSummary(): UseBookmarksCollectionSummaryRe
   // asked for on every mount, and keeps counting as a post, as the Bookmarks list shows it. When
   // every bookmarked post is cached nothing is fetched.
   const { isLoading: isClassifying } = useLocalFirstQuery<true>({
+    key: ['bookmarks.classified', currentUserPubky],
     queryFn: async () => ((await BookmarkController.getMissingPostIds()).length === 0 ? true : null),
     fetchFn: () => BookmarkController.fetchMissingPosts(),
     deps: [currentUserPubky],

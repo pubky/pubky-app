@@ -56,7 +56,6 @@ const completedSignIn = {
   authUrlResolved: true,
   profileChecked: true,
   bootstrapFetched: true,
-  dataPersisted: true,
   homeserverSynced: true,
 };
 

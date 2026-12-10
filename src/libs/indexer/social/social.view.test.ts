@@ -2,6 +2,7 @@
 import { buildFollow, buildPost, buildTag, buildUri, buildUser, type BuiltPost, idMicros } from 'pubky-social-specs';
 import { describe, expect, it } from 'vitest';
 import type { RecordEntry } from '../indexer.types';
+import { opsOf } from '../workCount.fixtures';
 import { createSocialDomain } from './social.domain';
 import {
   ALICE,
@@ -513,22 +514,31 @@ describe('buildSocialView at production size', () => {
     );
   };
   const full = scopeOf(500);
-  // Fresh records each time: parts are derived once per records object.
-  const timed = (records: readonly AuthorRecords[]) => {
-    const start = performance.now();
-    const built = buildSocialView(records);
-    return { built, ms: performance.now() - start };
-  };
+  // Ten times the records: linear is ten times the work, quadratic a hundred.
+  const LINEAR = 25;
 
-  it('builds the first view in time linear in the records, about 60 ms in a browser at this size', () => {
-    timed(scopeOf(50));
-    const small = timed(scopeOf(50));
-    const large = timed(full);
+  it('builds the first view in work linear in the records', () => {
+    const fifty = scopeOf(50);
+    const small = opsOf(() => buildSocialView(fifty));
+    const large = opsOf(() => buildSocialView(full));
 
     expect(full.reduce((n, { graph, activity }) => n + graph.size + activity.size, 0)).toBe(13_500);
-    expect(large.built.authors).toHaveLength(500);
-    expect(large.built.timeline(users)).toHaveLength(1500);
-    // Ten times the records: linear is ten times the time, quadratic a hundred.
-    expect(large.ms).toBeLessThan(small.ms * 25);
+    expect(large.value.authors).toHaveLength(500);
+    expect(large.value.timeline(users)).toHaveLength(1500);
+    expect(large.ops).toBeLessThan(small.ops * LINEAR);
+  });
+
+  it('tells quadratic work from linear: a fold over every pair of authors fails the same bound', () => {
+    const pairs = (records: readonly AuthorRecords[]) => {
+      let found = 0;
+      for (const { author } of records) for (const other of records) if (other.graph.has(author)) found += 1;
+      return found;
+    };
+    const fifty = scopeOf(50);
+
+    const small = opsOf(() => pairs(fifty));
+    const large = opsOf(() => pairs(full));
+
+    expect(large.ops).toBeGreaterThan(small.ops * LINEAR);
   });
 });

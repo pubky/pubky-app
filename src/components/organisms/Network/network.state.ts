@@ -130,7 +130,8 @@ export function monitorDetail(state: IndexState, status: IndexerStatus, nowMs: n
   const stage = stageOf(status);
   switch (state) {
     case 'starting':
-      return opening(status) ? 'Opening' : 'First read';
+      if (!opening(status)) return 'First read';
+      return status.syncedBefore === false ? 'Saved copy' : 'Opening';
     case 'reading':
       if (stage === null) return 'Your network';
       return stage.kind === 'step'
@@ -153,7 +154,10 @@ export function monitorDetail(state: IndexState, status: IndexerStatus, nowMs: n
   }
 }
 
-/** Starting as the tab opens what this device read before, rather than as a first read finds the seed's people. */
+/**
+ * Starting as the tab opens what this device read before, or the saved copy another device left, rather than as a
+ * first read finds the seed's people.
+ */
 const opening = (status: IndexerStatus): boolean => !status.answering && !isFirstRead(status);
 
 /** The sentence's detail when the account's own data is what the last sync could not read. */
@@ -254,8 +258,11 @@ export function stateReason(state: IndexState, status: IndexerStatus, online: bo
   switch (state) {
     case 'starting':
     case 'reading':
-      if (state === 'starting' && opening(status))
-        return 'Opening what this device read before. Posts show in a moment.';
+      if (state === 'starting' && opening(status)) {
+        return status.syncedBefore === false
+          ? 'Opening the saved copy of your network from your storage. Posts show in a moment.'
+          : 'Opening what this device read before. Posts show in a moment.';
+      }
       if (isFirstRead(status)) return 'First read of your network on this device. Posts show up as they arrive.';
       if (isFirstOnDevice(status))
         return 'First read of your network on this device. Your saved copy shows meanwhile, and more arrives as it is read.';
@@ -268,11 +275,11 @@ export function stateReason(state: IndexState, status: IndexerStatus, online: bo
     case 'partial':
       if (status.seedMissing !== null) return ownReason(status.seedMissing);
       return status.missingUsers > 0
-        ? 'Some people could not be read: their homeserver did not answer, or there is no record of where their data lives. Retrying every minute.'
+        ? 'Some people could not be read: their homeserver did not answer, or there is no record of where their data lives. Each is tried again on their own schedule.'
         : 'Some files of posts or tags could not be fetched yet. Retrying after the next sync.';
     case 'offline':
       return online
-        ? 'The last sync reached no homeserver and no lookup relay. Retrying every minute.'
+        ? 'The last sync reached no homeserver and no lookup relay. The next sync tries again.'
         : 'New posts load when this device is back online.';
     case 'paused':
       if (status.held) return 'You paused reading on this device. Pages still load what you open.';
@@ -300,9 +307,9 @@ function ownReason(missing: MissingUser): string {
     case 'notOnHomeserver':
       return `Your pubky now points to ${at}, which holds none of your data. ${shown} What you post now goes there, and it does not know this sign-in.`;
     case 'homeserverFailing':
-      return `Your pubky points to ${at}, which is not answering. ${shown} Retrying every minute.`;
+      return `Your pubky points to ${at}, which is not answering. ${shown} It is tried again later.`;
     default:
-      return `${ownDataLine(missing.reason)} ${shown} Retrying every minute.`;
+      return `${ownDataLine(missing.reason)} ${shown} It is tried again later.`;
   }
 }
 

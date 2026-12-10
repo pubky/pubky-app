@@ -26,6 +26,15 @@ export type TGenerateAuthUrlResult = {
   cancelAuthFlow: () => void;
   /** Drop resumable material only after the completed session has been persisted. */
   completeAuthFlow?: () => void;
+  /** Validated HTTP relay URL bound to this grant flow session. */
+  relay?: string;
+  /** Random non-secret attempt UUID preserved across reload/orphan resumption of this grant flow. */
+  flowId?: string;
+  /**
+   * In-memory X25519 private key matching `epk` on passkey sign-in attempts, used only to
+   * decrypt best-effort encrypted refusal report UX hints from Pubky Ring. Never persisted.
+   */
+  reportDecryptKey?: Uint8Array;
 };
 
 export type CancelableAuthApproval = {
@@ -145,12 +154,14 @@ export type THomeserverEventPageParams = {
   limit: number;
   /** Newest first. */
   reverse: boolean;
+  /** The fetch's priority. */
+  priority?: RequestPriority;
   signal?: AbortSignal;
   /** Told the size of the response body once it is read. */
   onReceived?: (bytes: number) => void;
 };
 
-export type TBuildEventStreamPageUrlParams = Omit<THomeserverEventPageParams, 'signal' | 'onReceived'>;
+export type TBuildEventStreamPageUrlParams = Omit<THomeserverEventPageParams, 'priority' | 'signal' | 'onReceived'>;
 
 export type TBuildUserEventStreamUrlParams = {
   homeserverZ32: string;

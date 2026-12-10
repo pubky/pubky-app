@@ -1,8 +1,14 @@
 import * as React from 'react';
 import { X } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useDialogKeyboardOrchestrator } from '@/hooks/useDialogKeyboardOrchestrator/useDialogKeyboardOrchestrator';
 import { cn } from '@/libs/utils/utils';
+
+// Shared with buttons placed beside the close button, so they keep its round style.
+// Forced-colors mode drops the box-shadow focus ring, so draw an outline in that mode instead.
+const dialogCornerButtonClassName =
+  'cursor-pointer rounded-full bg-secondary p-2 transition-all duration-300 ease-in-out outline-none hover:bg-secondary/80 focus-visible:bg-transparent forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50';
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" data-testid="dialog" {...props} />;
@@ -86,6 +92,7 @@ function DialogContent({
   /** Opt out of the mobile bottom-drawer treatment and center the dialog on every breakpoint. */
   centered?: boolean;
 }) {
+  const ui = useTranslations('Dialog');
   const closeRef = React.useRef<HTMLButtonElement>(null);
   const contentRef = React.useRef<HTMLDivElement>(null);
   const { contentStyle: keyboardContentStyle, spacerHeight } = useDialogKeyboardOrchestrator(contentRef, {
@@ -148,14 +155,10 @@ function DialogContent({
           )}
           <DialogClose
             ref={closeRef}
-            className={cn(
-              showCloseButton
-                ? 'absolute top-4 right-4 cursor-pointer rounded-full bg-secondary p-2 transition-all duration-300 ease-in-out outline-none hover:bg-secondary/80 focus-visible:bg-transparent focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50'
-                : 'hidden',
-            )}
+            className={showCloseButton ? cn('absolute top-4 right-4', dialogCornerButtonClassName) : 'hidden'}
           >
             <X className="h-4 w-4 text-secondary-foreground opacity-70" />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{ui('close')}</span>
           </DialogClose>
         </DialogPrimitive.Content>
       </div>
@@ -207,6 +210,7 @@ export {
   Dialog,
   DialogClose,
   DialogContent,
+  dialogCornerButtonClassName,
   DialogDescription,
   DialogFooter,
   DialogHeader,

@@ -7,7 +7,7 @@ describe('PrivacyPolicyPage', () => {
     render(<PrivacyPolicyPage />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Privacy Policy' })).toBeInTheDocument();
-    expect(screen.getByText('Effective Date: January 29, 2026')).toBeInTheDocument();
+    expect(screen.getByText('Effective Date: November 18, 2026')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: '12. YOUR PRIVACY RIGHTS' })).toHaveAttribute(
       'id',
       'your-privacy-rights',
@@ -17,8 +17,8 @@ describe('PrivacyPolicyPage', () => {
     expect(screen.getByText(/Please mark your inquiries “COPPA Information Request.”/)).toBeInTheDocument();
   });
 
-  it('describes the page and makes it its own canonical URL', () => {
-    const metadata = generateMetadata();
+  it('describes the page and makes it its own canonical URL', async () => {
+    const metadata = await generateMetadata();
 
     expect(metadata.title).toBe('Privacy Policy - Pubky App');
     expect(metadata.description).toMatch(/^How Synonym collects, uses, shares and protects/);

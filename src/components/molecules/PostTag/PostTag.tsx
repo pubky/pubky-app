@@ -1,6 +1,7 @@
 'use client';
 
 import { X } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Tag } from '@/atoms/Tag/Tag';
 import { Toggle } from '@/atoms/Toggle/Toggle';
 import { useCapabilityTag, withCapabilityTag } from '@/hooks/useCapability/useCapability';
@@ -27,6 +28,7 @@ export function PostTag({
   className,
   ...rest
 }: PostTagProps) {
+  const ui = useTranslations('PostTag');
   const tagColor = color || generateRandomColor(label);
   const backgroundGradient = `linear-gradient(90deg, ${TAG_OVERLAY} 0%, ${TAG_OVERLAY} 100%), linear-gradient(90deg, ${tagColor} 0%, ${tagColor} 100%)`;
   const day = useTagDayPalette(tagColor);
@@ -73,7 +75,11 @@ export function PostTag({
         backgroundImage: 'var(--tag-fill)',
         boxShadow: selected ? 'inset 0 0 0 1px var(--tag-edge)' : undefined,
       }}
-      aria-label={count !== undefined ? withCapabilityTag(`${label} tag (${count} posts)`, scopeHint) : `${label} tag`}
+      aria-label={
+        count !== undefined
+          ? withCapabilityTag(ui('labelTagCountPosts', { label: String(label), count: String(count) }), scopeHint)
+          : ui('labelTag', { label: String(label) })
+      }
     >
       <Tag
         name={label}
@@ -89,7 +95,7 @@ export function PostTag({
         <span
           onClick={handleClose}
           className="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded opacity-70 transition-opacity hover:opacity-100"
-          aria-label={`Remove ${label} tag`}
+          aria-label={ui('removeLabelTag', { label: String(label) })}
           data-cy="post-tag-remove-btn"
           role="button"
         >

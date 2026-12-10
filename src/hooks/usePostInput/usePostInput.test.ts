@@ -11,6 +11,7 @@ import {
   POST_MAX_CHARACTER_LENGTH,
 } from '@/config/posts';
 import { PostController } from '@/controllers/post/post';
+import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import { useDeletePost } from '@/hooks/useDeletePost/useDeletePost';
 import { useEditAttachments } from '@/hooks/useEditAttachments/useEditAttachments';
 import { usePost } from '@/hooks/usePost/usePost';
@@ -907,6 +908,78 @@ describe('usePostInput', () => {
       });
     });
 
+    it('reads an envelope-cover article by its slots as stored when the body names none at slot 0', async () => {
+      mockIsArticle = true;
+      mockContent = 'Text with ![a](pubky://user/pub/pubky.app/files/SECOND)';
+      mockArticleTitle = 'Title';
+      const cover = 'pubky://user/pub/pubky.app/files/COVER';
+      const uris = ['pubky://user/pub/pubky.app/files/FIRST', 'pubky://user/pub/pubky.app/files/SECOND'];
+      mockUseAttachmentsMetadata.mockReturnValue({ files: [], isLoading: false });
+
+      const { result } = renderHook(() =>
+        usePostInput({
+          variant: 'edit',
+          editPostId: 'post-to-edit-id',
+          editAttachmentUris: uris,
+          editIsArticle: true,
+          // `attachment:1` names the second file; the first is an original the body never showed
+          editContent: JSON.stringify({ title: 'Title', body: 'Text with ![a](attachment:1)', cover_image: cover }),
+        }),
+      );
+
+      // The referenced file is the one whose row types the inline media
+      expect(mockUseAttachmentsMetadata).toHaveBeenCalledWith({ fileUris: [uris[1]] });
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      expect(mockEdit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          originalAttachmentUris: uris,
+          originalCoverUri: cover,
+          preservedAttachmentUris: [uris[0]],
+        }),
+      );
+    });
+
+    it('preserves the one attachment of an envelope-cover article whose reference names the slot past it', async () => {
+      mockIsArticle = true;
+      // The composer body after the seed removed the reference nothing resolves
+      mockContent = 'Text with ';
+      mockArticleTitle = 'Title';
+      const cover = 'pubky://user/pub/pubky.app/files/COVER';
+      const only = 'pubky://user/pub/pubky.app/files/ONLY';
+      mockUseAttachmentsMetadata.mockReturnValue({ files: [], isLoading: false });
+
+      const { result } = renderHook(() =>
+        usePostInput({
+          variant: 'edit',
+          editPostId: 'post-to-edit-id',
+          editAttachmentUris: [only],
+          editIsArticle: true,
+          // `attachment:1` names no file: the one attachment is slot 0 (the shape the rc.1 migrator wrote)
+          editContent: JSON.stringify({ title: 'Title', body: 'Text with ![a](attachment:1)', cover_image: cover }),
+        }),
+      );
+
+      // No slot is referenced, so no row is read for the attachment as inline media
+      expect(mockUseAttachmentsMetadata).not.toHaveBeenCalledWith({ fileUris: [only] });
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      // The file the body never showed rides through the save, or the save would drop it from the post
+      expect(mockEdit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          originalAttachmentUris: [only],
+          originalCoverUri: cover,
+          preservedAttachmentUris: [only],
+        }),
+      );
+    });
+
     it('submits edit with empty content when new attachments were added', async () => {
       mockContent = '';
       mockAttachments = [new File(['test'], 'test.png', { type: 'image/png' })];
@@ -1296,6 +1369,32 @@ describe('usePostInput', () => {
       expect(mockOnSuccess).toHaveBeenCalledWith('created-post-id');
     });
 
+    it('does not prependPosts an untagged post on a tag-filtered My network feed', async () => {
+      mockContent = 'Test content';
+      mockPost.mockImplementation(async ({ onSuccess }) => {
+        onSuccess('created-post-id');
+      });
+      vi.mocked(useTimelineFeedContext).mockReturnValue({
+        ...mockTimelineFeedContext,
+        streamId: 'timeline:wot:all:bitcoin' as PostStreamId,
+      });
+      const matchesStreamTags = vi.spyOn(StreamPostsController, 'matchesStreamTags').mockResolvedValueOnce(false);
+
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      await waitFor(() => {
+        expect(matchesStreamTags).toHaveBeenCalledWith({
+          postId: 'created-post-id',
+          streamId: 'timeline:wot:all:bitcoin',
+        });
+      });
+      expect(mockPrependPosts).not.toHaveBeenCalled();
+    });
+
     it('does not prependPosts a post without a lock on a Locks stream', async () => {
       mockContent = 'Test content';
       mockPost.mockImplementation(async ({ onSuccess }) => {
@@ -1320,44 +1419,45 @@ describe('usePostInput', () => {
     });
 
     /*
-      WoT-sourced streams are gated before the kind lookup (#2308), which also
+      'Tagged as' streams are gated before the kind lookup (#2308), which also
       covers the former kind-mismatch case on `timeline:wot_domain:…:image`.
     */
-    it.each([
-      ['wot (My network)', 'timeline:wot:all'],
-      ['wot_domain (Tagged as)', 'timeline:wot_domain:2:all:bitcoin'],
-    ])('does not prependPosts on a %s stream even when the kind matches (#2308)', async (_label, streamId) => {
-      mockContent = 'Test content';
-      mockPost.mockImplementation(async ({ onSuccess }) => {
-        onSuccess('created-post-id');
-      });
-      vi.mocked(useTimelineFeedContext).mockReturnValue({
-        ...mockTimelineFeedContext,
-        streamId: streamId as PostStreamId,
-      });
+    it.each([['wot_domain (Tagged as)', 'timeline:wot_domain:2:all:bitcoin']])(
+      'does not prependPosts on a %s stream even when the kind matches (#2308)',
+      async (_label, streamId) => {
+        mockContent = 'Test content';
+        mockPost.mockImplementation(async ({ onSuccess }) => {
+          onSuccess('created-post-id');
+        });
+        vi.mocked(useTimelineFeedContext).mockReturnValue({
+          ...mockTimelineFeedContext,
+          streamId: streamId as PostStreamId,
+        });
 
-      const mockOnSuccess = vi.fn();
-      const { result } = renderHook(() =>
-        usePostInput({
-          variant: 'post',
-          onSuccess: mockOnSuccess,
-        }),
-      );
+        const mockOnSuccess = vi.fn();
+        const { result } = renderHook(() =>
+          usePostInput({
+            variant: 'post',
+            onSuccess: mockOnSuccess,
+          }),
+        );
 
-      await act(async () => {
-        await result.current.handleSubmit();
-      });
+        await act(async () => {
+          await result.current.handleSubmit();
+        });
 
-      await waitFor(() => {
-        expect(mockOnSuccess).toHaveBeenCalledWith('created-post-id');
-      });
-      // The gate short-circuits before the kind lookup
-      expect(PostController.getDetails).not.toHaveBeenCalled();
-      expect(mockPrependPosts).not.toHaveBeenCalled();
-    });
+        await waitFor(() => {
+          expect(mockOnSuccess).toHaveBeenCalledWith('created-post-id');
+        });
+        // The gate short-circuits before the kind lookup
+        expect(PostController.getDetails).not.toHaveBeenCalled();
+        expect(mockPrependPosts).not.toHaveBeenCalled();
+      },
+    );
 
     it.each([
       ['following', PostStreamTypes.TIMELINE_FOLLOWING_ALL as string],
+      ['wot (My network)', 'timeline:wot:all'],
       ['Me (sorted author)', 'timeline:author:test-user-pubky:all'],
     ])('still prependPosts on the %s stream', async (_label, streamId) => {
       mockContent = 'Test content';
@@ -1387,14 +1487,14 @@ describe('usePostInput', () => {
       expect(mockOnSuccess).toHaveBeenCalledWith('created-post-id');
     });
 
-    it('collapses PostInput when prepend is skipped on a WoT stream', async () => {
+    it('collapses PostInput when prepend is skipped on a Tagged as stream', async () => {
       mockContent = 'Test content';
       mockPost.mockImplementation(async ({ onSuccess }) => {
         onSuccess('created-post-id');
       });
       vi.mocked(useTimelineFeedContext).mockReturnValue({
         ...mockTimelineFeedContext,
-        streamId: 'timeline:wot:all' as PostStreamId,
+        streamId: 'timeline:wot_domain:2:all:bitcoin' as PostStreamId,
       });
 
       const { result } = renderHook(() =>

@@ -23,6 +23,7 @@ import {
   UserRoundMinus,
   UserRoundPlus,
 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { POST_ROUTES } from '@/app/routes';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
@@ -34,7 +35,8 @@ import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useShareUrl } from '@/hooks/useShareUrl/useShareUrl';
 import { useUserProfile } from '@/hooks/useUserProfile/useUserProfile';
-import { isAppError } from '@/libs/error/error.utils';
+import { actionErrorMessage } from '@/i18n/actionErrorMessage';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { isArticleContent } from '@/libs/post/articleContent';
 import { getReportMailto, getShareOrigin, HAS_APP_SERVER } from '@/libs/static-export/appServer';
 import { stripPubkyPrefix, truncateString, withPubkyPrefix } from '@/libs/utils/utils';
@@ -49,6 +51,9 @@ import type {
 } from './usePostMenuActions.types';
 
 export function usePostMenuActions(postId: string, options: UsePostMenuActionsOptions): UsePostMenuActionsResult {
+  const errorText = useAsyncTranslations('ActionErrors');
+  const ui = useTranslations('usePostMenuActions');
+  const clipboardText = useTranslations('useCopyToClipboard');
   const { onReportClick, onEditClick, onDeleteClick, isDeleting = false, active = true } = options;
   const parsedId = parseCompositeId(postId);
   // Normalize author ID to ensure consistent format (strip pubky: or pk: prefix)
@@ -62,16 +67,14 @@ export function usePostMenuActions(postId: string, options: UsePostMenuActionsOp
   const { toggleFollow, isLoading: isFollowLoading, isUserLoading } = useFollowUser(active);
   const { toggleMute, isLoading: isMuteLoading, isUserLoading: isMuteUserLoading } = useMuteUser(active);
   const { isMuted, isLoading: isMutedUsersLoading } = useMutedUsers();
-  const { copyToClipboard: copyPubky } = useCopyToClipboard({
-    successTitle: 'Pubky copied to clipboard',
-  });
+  const { copyToClipboard: copyPubky } = useCopyToClipboard({ kind: 'pubky' });
   // Touch devices (an installed PWA has no address bar) get the native share sheet;
   // everywhere else the link is copied, as the label promises.
   const { shareUrl: copyLink } = useShareUrl({
-    successTitle: 'Link copied to clipboard',
+    successTitle: clipboardText('linkCopied'),
   });
   const { copyToClipboard: copyText } = useCopyToClipboard({
-    successTitle: 'Text copied to clipboard',
+    successTitle: clipboardText('textCopied'),
   });
   const isOwnPost = currentUserPubky === postAuthorId;
   const isUserMuted = isMuted(postAuthorId);
@@ -87,7 +90,9 @@ export function usePostMenuActions(postId: string, options: UsePostMenuActionsOp
   if (!isOwnPost) {
     menuItems.push({
       id: POST_MENU_ACTION_IDS.FOLLOW,
-      label: isFollowing ? `Unfollow ${username}` : `Follow ${username}`,
+      label: isFollowing
+        ? ui('unfollowUsername', { username: String(username) })
+        : ui('followUsername', { username: String(username) }),
       icon: isFollowing ? UserRoundMinus : UserRoundPlus,
       onClick: async () => {
         // useFollowUser handles all feedback (toast + state) and never throws.
@@ -99,7 +104,7 @@ export function usePostMenuActions(postId: string, options: UsePostMenuActionsOp
   }
   menuItems.push({
     id: POST_MENU_ACTION_IDS.COPY_PUBKY,
-    label: 'Copy pubky',
+    label: ui('copyPubky'),
     icon: Key,
     onClick: async () => {
       // useCopyToClipboard reports its own success/failure toasts and never throws.
@@ -109,7 +114,7 @@ export function usePostMenuActions(postId: string, options: UsePostMenuActionsOp
   });
   menuItems.push({
     id: POST_MENU_ACTION_IDS.COPY_LINK,
-    label: 'Copy link to post',
+    label: ui('copyLinkToPost'),
     icon: Link,
     onClick: async () => {
       // useShareUrl reports its own success/failure toasts and never throws.
@@ -120,7 +125,7 @@ export function usePostMenuActions(postId: string, options: UsePostMenuActionsOp
   if (!isArticle && !isCollection) {
     menuItems.push({
       id: POST_MENU_ACTION_IDS.COPY_TEXT,
-      label: 'Copy text of post',
+      label: ui('copyTextOfPost'),
       icon: FileText,
       onClick: async () => {
         await copyText(postDetails?.content ?? '');
@@ -131,18 +136,20 @@ export function usePostMenuActions(postId: string, options: UsePostMenuActionsOp
   if (!isOwnPost) {
     menuItems.push({
       id: POST_MENU_ACTION_IDS.MUTE,
-      label: isUserMuted ? `Unmute ${username}` : `Mute ${username}`,
+      label: isUserMuted
+        ? ui('unmuteUsername', { username: String(username) })
+        : ui('muteUsername', { username: String(username) }),
       icon: isUserMuted ? Megaphone : MegaphoneOff,
       onClick: async () => {
         try {
           if (!(await toggleMute(postAuthorId, isUserMuted))) return;
           toast({
-            title: isUserMuted ? 'User unmuted' : 'User muted',
+            title: isUserMuted ? ui('userUnmuted') : ui('userMuted'),
           });
         } catch (error) {
           toast({
             variant: 'error',
-            description: isAppError(error) ? error.message : 'Could not update mute status',
+            description: actionErrorMessage(error, ui('couldNotUpdateMuteStatus'), errorText),
           });
         }
       },
@@ -151,7 +158,7 @@ export function usePostMenuActions(postId: string, options: UsePostMenuActionsOp
     });
     menuItems.push({
       id: POST_MENU_ACTION_IDS.REPORT,
-      label: 'Report post',
+      label: ui('reportPost'),
       icon: Flag,
       // Reports go through the app server; without one they go to the support address by email.
       onClick: HAS_APP_SERVER
@@ -163,14 +170,14 @@ export function usePostMenuActions(postId: string, options: UsePostMenuActionsOp
   if (isOwnPost) {
     menuItems.push({
       id: POST_MENU_ACTION_IDS.EDIT,
-      label: 'Edit post',
+      label: ui('editPost'),
       icon: Edit,
       onClick: () => requireAuth(onEditClick),
       variant: POST_MENU_ACTION_VARIANTS.DEFAULT,
     });
     menuItems.push({
       id: POST_MENU_ACTION_IDS.DELETE,
-      label: 'Delete post',
+      label: ui('deletePost'),
       icon: Trash,
       onClick: () => requireAuth(onDeleteClick),
       variant: POST_MENU_ACTION_VARIANTS.DESTRUCTIVE,

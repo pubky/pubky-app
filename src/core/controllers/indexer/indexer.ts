@@ -1,10 +1,15 @@
 import { IndexerApplication } from '@/application/indexer/indexer';
 import type { Activity, HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
-import type { SocialStats } from '@/libs/indexer/social';
+import type { SocialStats, Ties } from '@/libs/indexer/social';
 import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
 import type { LocalIndexSettings } from '@/services/indexer/indexer.settings';
-import type { IndexerDiagnostics, IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
+import type {
+  IndexerDiagnostics,
+  IndexerStatus,
+  LocalIndexReach,
+  LocalUserFacts,
+} from '@/services/indexer/indexer.types';
 
 /** Entry point of the local index's lifecycle for `IndexerCoordinator`, and of its status for the UI. */
 export class IndexerController {
@@ -61,6 +66,14 @@ export class IndexerController {
     return IndexerApplication.subscribeChanges(listener);
   }
 
+  /**
+   * Calls `listener` with whom the local index's answers may now differ for: everyone as an index starts, then whom each
+   * change names.
+   */
+  static subscribeLocalIndexAnswers(listener: (reach: LocalIndexReach) => void): () => void {
+    return IndexerApplication.subscribeAnswers(listener);
+  }
+
   /** Calls `listener` with each event the local index of this tab logs. */
   static subscribeLocalIndexLog(listener: (entry: LogEntry) => void): () => void {
     return IndexerApplication.subscribeLog(listener);
@@ -84,6 +97,11 @@ export class IndexerController {
   /** The name a person's stored profile gives, `null` without one. */
   static getLocalIndexName(user: string): string | null {
     return IndexerApplication.getName(user);
+  }
+
+  /** What ties the account to each of these people in the local index: follows, replies, shares, mentions, tags. */
+  static getLocalIndexTies(users: readonly string[]): Map<string, Ties> {
+    return IndexerApplication.getTies(users);
   }
 
   /** What the local index says of one person now: in the network or not, how far back, readable or not. */

@@ -7,8 +7,8 @@ import { createSocialQueries } from './queries/socialQueries';
 import { createSocialDomain, PROFILE_PATH } from './social.domain';
 import { ALICE, at, BRAN, CLEO, DION, HOMESERVER, MINUTE_MS, recordsOf, socialNetwork, T0 } from './social.fixtures';
 import type { AuthorRecords, SocialData } from './social.types';
-import { findViewMismatch } from './social.verify';
 import { buildSocialState, buildSocialView, type SocialState, type SocialView, updateSocialState } from './social.view';
+import { findViewMismatch } from './social.view.fixtures';
 
 // Random changes to random authors, each step checked against a view built from scratch. The four fixture users
 // get company so that a step changes few enough authors for the view to patch instead of combining again.

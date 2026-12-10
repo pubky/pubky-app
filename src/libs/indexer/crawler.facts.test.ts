@@ -113,9 +113,18 @@ describe('crawler facts', () => {
 
   it('takes the missing users another reader found, until its own sweep ends', () => {
     const { facts: f } = facts();
-    const found = { user: 'ghost', reason: 'noPacket' as const, homeserver: null, error: null, triedAt: 5 };
+    const found = {
+      user: 'ghost',
+      reason: 'noPacket' as const,
+      homeserver: null,
+      error: null,
+      triedAt: 5,
+      retryAt: 5000,
+    };
     f.adoptMissing([found]);
     expect(f.missing()).toEqual([found]);
+    // Its pace holds here too: the ghost is not looked up before it is due.
+    expect(f.lookupDue('ghost')).toBe(false);
     f.sweepStarted();
     f.sweepEnded([['ghost', 'hs1']], new Set(), new Map());
     expect(f.missing()).toEqual([]);

@@ -18,6 +18,7 @@ vi.mock('@/controllers/stream/posts/posts', () => ({
     getCachedLastPostTimestamp: vi.fn(),
     getOrFetchStreamSlice: vi.fn(),
     prepareStreamForInitialLoad: vi.fn(),
+    revalidateStream: vi.fn(),
   },
 }));
 vi.mock('@/models/post/details/postDetails', () => ({
@@ -37,7 +38,7 @@ describe('useStreamPagination', () => {
     vi.clearAllMocks();
 
     // Default mock implementations
-    vi.mocked(StreamPostsController.prepareStreamForInitialLoad).mockResolvedValue(undefined);
+    vi.mocked(StreamPostsController.prepareStreamForInitialLoad).mockResolvedValue(false);
     vi.mocked(StreamPostsController.getCachedLastPostTimestamp).mockResolvedValue(0);
     vi.mocked(StreamPostsController.getOrFetchStreamSlice).mockResolvedValue({
       nextPageIds: mockPostIds,
@@ -55,6 +56,44 @@ describe('useStreamPagination', () => {
     // Mock sortPostIdsByTimestamp to preserve input order by default
     // (simulates already-sorted posts)
     vi.mocked(sortPostIdsByTimestamp).mockImplementation(async (ids: string[]) => ids);
+  });
+
+  describe('aged cached rows', () => {
+    it('shows an aged row at once and keeps it, with the pages loaded below, once the source answers another top', async () => {
+      vi.mocked(StreamPostsController.prepareStreamForInitialLoad).mockResolvedValueOnce(true);
+      vi.mocked(StreamPostsController.getOrFetchStreamSlice)
+        .mockResolvedValueOnce({ nextPageIds: ['aged1', 'aged2'], nextCursor: 10 })
+        .mockResolvedValueOnce({ nextPageIds: ['aged3', 'aged4'], nextCursor: 8 });
+      const revalidated = Promise.withResolvers<boolean>();
+      vi.mocked(StreamPostsController.revalidateStream).mockReturnValueOnce(revalidated.promise);
+
+      const { result } = renderHook(() => useStreamPagination({ streamId: mockStreamId, limit: 2 }));
+
+      await waitFor(() => expect(result.current.postIds).toEqual(['aged1', 'aged2']));
+      expect(StreamPostsController.revalidateStream).toHaveBeenCalledWith({ streamId: mockStreamId, limit: 2 });
+      await act(async () => result.current.loadMore());
+      expect(result.current.postIds).toEqual(['aged1', 'aged2', 'aged3', 'aged4']);
+      const loadings: boolean[] = [];
+      await act(async () => revalidated.resolve(true));
+      loadings.push(result.current.loading);
+
+      // The source's new posts reach the new-posts head, which the feed shows above these.
+      expect(result.current.postIds).toEqual(['aged1', 'aged2', 'aged3', 'aged4']);
+      expect(loadings).toEqual([false]);
+      expect(StreamPostsController.getOrFetchStreamSlice).toHaveBeenCalledTimes(2);
+      expect(StreamPostsController.revalidateStream).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the aged row when the source holds the same top', async () => {
+      vi.mocked(StreamPostsController.prepareStreamForInitialLoad).mockResolvedValueOnce(true);
+      vi.mocked(StreamPostsController.revalidateStream).mockResolvedValueOnce(false);
+
+      const { result } = renderHook(() => useStreamPagination({ streamId: mockStreamId }));
+
+      await waitFor(() => expect(StreamPostsController.revalidateStream).toHaveBeenCalledTimes(1));
+      expect(result.current.postIds).toEqual(mockPostIds);
+      expect(StreamPostsController.getOrFetchStreamSlice).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('Cursor advances on empty-after-filter pages', () => {

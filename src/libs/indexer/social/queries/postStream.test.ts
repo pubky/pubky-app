@@ -266,9 +266,10 @@ describe('postStreamKeys over a partly loaded history', () => {
       { kind: 'backfill', author: ALICE },
     ]);
 
+    // A full page whose next one would be short hints too: the history loads while this page is read.
     const firstPage = postStreamKeys(partial, { source: 'author', author_id: ALICE, limit: 1 });
     expect(firstPage.coverage.kind).toBe('scope');
-    expect(firstPage.more).toBeUndefined();
+    expect(firstPage.more).toEqual([{ kind: 'backfill', author: ALICE }]);
   });
 
   it('serves a thread over the scope uncut, saying where its time order is complete', () => {
@@ -289,14 +290,21 @@ describe('postStreamKeys over a partly loaded history', () => {
     });
   });
 
-  it('hints at a followee’s backfill only once the page reaches past their loaded window', () => {
+  it('hints at a followee’s backfill once the page or the one after it reaches past their loaded window', () => {
     const partial = buildSocialView(withPartialActivity(recordsOf(network), CLEO, BigInt(14)));
-    const following = (limit: number) => postStreamKeys(partial, { source: 'following', observer_id: ALICE, limit });
+    const following = (params: PostStreamParams) =>
+      postStreamKeys(partial, { source: 'following', observer_id: ALICE, ...params });
 
-    expect(following(2).data.post_keys).toEqual([key(BRAN, image), key(CLEO, quote)]);
-    expect(following(2).coverage.kind).toBe('scope');
-    expect(following(2).more).toBeUndefined();
-    expect(following(10).more).toEqual([{ kind: 'backfill', author: CLEO }]);
+    // Two posts sit above where cleo's loaded history starts: a page of one and the one after it are both full.
+    expect(following({ limit: 1 }).data.post_keys).toEqual([key(BRAN, image)]);
+    expect(following({ limit: 1 }).coverage.kind).toBe('scope');
+    expect(following({ limit: 1 }).more).toBeUndefined();
+    // The page after this one would be short: reading ahead, the full page asks for cleo's history already.
+    expect(following({ limit: 1, skip: 1 }).data.post_keys).toEqual([key(CLEO, quote)]);
+    expect(following({ limit: 1, skip: 1 }).more).toEqual([{ kind: 'backfill', author: CLEO }]);
+    expect(following({ limit: 2 }).data.post_keys).toEqual([key(BRAN, image), key(CLEO, quote)]);
+    expect(following({ limit: 2 }).more).toEqual([{ kind: 'backfill', author: CLEO }]);
+    expect(following({ limit: 10 }).more).toEqual([{ kind: 'backfill', author: CLEO }]);
   });
 
   it('stops a page above the latest loaded start of its authors, never skipping past a partly loaded one', () => {

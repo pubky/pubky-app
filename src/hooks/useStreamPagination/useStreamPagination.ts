@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { STREAM_LOAD_MAX_RAW_SCAN } from '@/config/feed';
 import { NEXUS_POSTS_PER_PAGE } from '@/config/nexus';
 import { NOT_FOUND_CACHED_STREAM } from '@/controllers/stream/posts/post.constants';
@@ -74,6 +75,7 @@ export function useStreamPagination({
   preserveCachedStream = false,
   onError,
 }: UseStreamPaginationOptions): UseStreamPaginationResult {
+  const ui = useTranslations('useStreamPagination');
   const [postIds, setPostIds] = useState<string[]>([]);
   const [lastPostId, setLastPostId] = useState<string | undefined>(undefined);
   const [streamTail, setStreamTail] = useState<number>(NOT_FOUND_CACHED_STREAM);
@@ -82,6 +84,8 @@ export function useStreamPagination({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unavailable, setUnavailable] = useState<CapabilityId | null>(null);
+  /** The fetch generation of the last initial load that painted an aged cached row. */
+  const [agedLoad, setAgedLoad] = useState<number | null>(null);
   const [hasMore, setHasMore] = useState(true);
 
   const postIdsRef = useRef<string[]>([]);
@@ -146,6 +150,7 @@ export function useStreamPagination({
         // state writes below only land after this call completes.
         let anchor = lastPostId;
         let cursor = streamTail;
+        let aged = false;
 
         if (isInitialLoad) {
           // Prepare stream for initial load: clear stale cache, merge unread posts, clear unread stream.
@@ -154,7 +159,7 @@ export function useStreamPagination({
           // before the replacement page arrives, so a failed fetch would leave the caller
           // with nothing to render. The load below stays additive either way.
           if (!preserveCachedStream) {
-            await StreamPostsController.prepareStreamForInitialLoad({ streamId });
+            aged = await StreamPostsController.prepareStreamForInitialLoad({ streamId });
           }
 
           const cachedLastPostTimestamp = await StreamPostsController.getCachedLastPostTimestamp({ streamId });
@@ -248,6 +253,7 @@ export function useStreamPagination({
         setStreamTail(cursor);
         if (anchor !== undefined) setLastPostId(anchor);
         setHasMore(!reachedEnd);
+        if (aged) setAgedLoad(generationAtRequest);
       } catch (err) {
         // AppErrors are logged by their factory; anything else is logged here, even when stale.
         if (!isAppError(err)) Logger.error('Failed to fetch stream slice:', err);
@@ -257,7 +263,7 @@ export function useStreamPagination({
         // A feature the local index cannot offer here is no failure: the feed has nothing, and says why
         const capability = unavailableCapability(err);
         if (capability !== null) setUnavailable(capability);
-        else setError(isAppError(err) ? err.message : 'An unknown error occurred.');
+        else setError(isAppError(err) ? err.message : ui('anUnknownErrorOccurred'));
         setHasMore(false);
         onError?.(err);
       } finally {
@@ -268,7 +274,7 @@ export function useStreamPagination({
         }
       }
     },
-    [streamId, lastPostId, streamTail, limit, setLoadingState, preserveCachedStream, onError],
+    [streamId, lastPostId, streamTail, limit, setLoadingState, preserveCachedStream, onError, ui],
   );
 
   /**
@@ -314,6 +320,16 @@ export function useStreamPagination({
     });
     await fetchStreamSlice(true);
   }, [clearState, fetchStreamSlice, streamId]);
+
+  // An aged cached row paints first, whatever the source's speed; what the source's top holds beyond it reaches the
+  // new-posts head, as a head poll's posts do, leaving the posts shown and the pages loaded as they are.
+  useEffect(() => {
+    if (agedLoad === null || !streamId) return;
+    StreamPostsController.revalidateStream({ streamId, limit }).catch((err: unknown) => {
+      if (!isAppError(err)) Logger.error('Failed to revalidate the cached stream:', err);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one revalidation per aged load
+  }, [agedLoad]);
 
   /**
    * Load more function - fetches next page
@@ -390,7 +406,8 @@ export function useStreamPagination({
   /**
    * Takes in what the source holds now within what the feed shows: posts that landed after they loaded and sort
    * between the newest shown and the last one are placed in order, and below the last once the stream said it ended.
-   * Newer ones stay for the new-posts head, which shows them without moving the reader.
+   * Newer ones go to the new-posts head, which shows them without moving the reader. This is the one read of the
+   * stream's top a local index change makes.
    */
   const follow = useCallback(async () => {
     const shown = postIdsRef.current;
@@ -404,6 +421,7 @@ export function useStreamPagination({
     const tail = top.lastIndexOf(postIdsRef.current[postIdsRef.current.length - 1]);
     const reach = tail === -1 || !hasMore ? top.length : tail;
     const landed = top.slice(head, reach).filter((id) => !shownSet.has(id));
+    await StreamPostsController.keepNewerPosts({ streamId, postIds: top.slice(0, head) });
     if (landed.length > 0) await prependPosts(landed);
   }, [streamId, limit, hasMore, prependPosts]);
 

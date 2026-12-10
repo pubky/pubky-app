@@ -1,6 +1,14 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
-import { createRequestGate, type Priority, sleep } from './concurrency';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  createRequestGate,
+  IDLE_WAIT_MAX_MS,
+  type Priority,
+  sleep,
+  SLICE_MS,
+  whenIdle,
+  yieldIfSpent,
+} from './concurrency';
 import { IndexerAbortedError, RateLimitedError } from './indexer.errors';
 import { fakeTime, settle } from './runtime.fixtures';
 
@@ -99,20 +107,23 @@ describe('createRequestGate', () => {
     expect(started).toEqual(['idle1', 'idle2', 'bg1', 'idle3']);
   });
 
-  it('starts no idle call while a background call runs, even with slots free', async () => {
+  it('starts idle calls while a background call runs only in the slots past two, so the crawl and a foreground call still start at once', async () => {
     const { ask, started, finish } = gated(6);
     void ask('a', 'background', 'bg1');
-    void ask('a', 'idle', 'idle1');
+    for (const name of ['idle1', 'idle2', 'idle3', 'idle4', 'idle5']) void ask('a', 'idle', name);
     await settle();
-    expect(started).toEqual(['bg1']);
+    // Two slots stay free for the crawl's next request and for a foreground call.
+    expect(started).toEqual(['bg1', 'idle1', 'idle2', 'idle3']);
 
-    // The crawl's next request takes the free slot at once.
     void ask('a', 'background', 'bg2');
+    void ask('a', 'foreground', 'fg1');
     await settle();
-    expect(started).toEqual(['bg1', 'bg2']);
-    await finish('bg1');
-    await finish('bg2');
-    expect(started).toEqual(['bg1', 'bg2', 'idle1']);
+    expect(started).toEqual(['bg1', 'idle1', 'idle2', 'idle3', 'bg2', 'fg1']);
+    // No idle call starts while one of them waits, and none past the two slots while they run.
+    await finish('idle1');
+    expect(started).toHaveLength(6);
+    for (const name of ['bg1', 'bg2', 'fg1']) await finish(name);
+    expect(started).toEqual(['bg1', 'idle1', 'idle2', 'idle3', 'bg2', 'fg1', 'idle4', 'idle5']);
   });
 
   it('runs one background call at a time with a limit of one', async () => {
@@ -180,7 +191,7 @@ describe('createRequestGate', () => {
         answers.get(name)?.(refused, retryAfterMs);
         await settle();
       };
-      return { time, ask, started, answer };
+      return { time, gate, ask, started, answer };
     }
 
     it('closes the route for every call until the named wait, then starts them one per gap, other routes free', async () => {
@@ -238,5 +249,168 @@ describe('createRequestGate', () => {
       expect(started.slice(1).map(([name]) => name)).toEqual(['s2', 's3', 's4']);
       expect(started.slice(1).every(([, at]) => at === 60 * 1000)).toBe(true);
     });
+
+    it('refuses at once, with the wait left, a call whose route a server closed for longer than 30 s', async () => {
+      const { time, gate, ask, started, answer } = paced(6);
+      void ask('stream', 's1');
+      await settle();
+      await answer('s1', true, 60 * 1000);
+      await time.advance(20 * 1000);
+
+      const refused = await gate
+        .run('hs', 'foreground', () => Promise.resolve('asked'), undefined, 'stream')
+        .catch((error: unknown) => error);
+      expect(refused).toBeInstanceOf(RateLimitedError);
+      expect((refused as RateLimitedError).retryAfterMs).toBe(40 * 1000);
+      expect(started).toEqual([['s1', 0]]);
+    });
+
+    it('keeps the pace of a 429 through the answers of the calls it spaced', async () => {
+      const { time, ask, started, answer } = paced(6);
+      void ask('stream', 's1');
+      await settle();
+      await answer('s1', true);
+      for (const name of ['s2', 's3', 's4']) void ask('stream', name);
+      await time.advance(1000);
+      await answer('s2', false);
+      await time.advance(2000);
+      expect(started.slice(1)).toEqual([
+        ['s2', 1000],
+        ['s3', 2000],
+        ['s4', 3000],
+      ]);
+    });
+
+    it('ends a pace guessed from a failure once a call started after it answers', async () => {
+      const { time, gate, ask, started, answer } = paced(6);
+      void ask('file', 'f0');
+      await settle();
+      gate.slow('hs', 'file', 0);
+      for (const name of ['f1', 'f2', 'f3']) void ask('file', name);
+      await settle();
+      // In flight before the failure: its answer says nothing of the route since.
+      await answer('f0', false);
+      expect(started.slice(1)).toEqual([]);
+
+      await time.advance(1000);
+      expect(started.slice(1)).toEqual([['f1', 1000]]);
+      await answer('f1', false);
+      expect(started.slice(2)).toEqual([
+        ['f2', 1000],
+        ['f3', 1000],
+      ]);
+    });
+  });
+});
+
+describe('yieldIfSpent', () => {
+  const LOOPS = 10;
+  const STEP_MS = 1;
+
+  /**
+   * Runs `LOOPS` loops of steps that each cost the clock `STEP_MS`, awaiting `between` after each, on a host that runs
+   * every continuation due in one turn, as Node runs due timers: `scheduler.yield`, also handed to `between`, queues
+   * its caller for the next turn. The clock moves only as the loops work, so the most work one turn ran is the same on
+   * any machine.
+   */
+  async function workPerTurn(between: (nextTurn: () => Promise<void>) => Promise<void>) {
+    let now = 0;
+    let due: Array<() => void> = [];
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const nextTurn = () => new Promise<void>((resolve) => due.push(() => resolve()));
+    vi.stubGlobal('scheduler', { yield: nextTurn });
+    // A macrotask: every microtask the last resume queued has run.
+    const drain = () => new Promise((resolve) => setImmediate(resolve));
+    try {
+      const loop = async () => {
+        for (let i = 0; i < 200; i += 1) {
+          now += STEP_MS;
+          await between(nextTurn);
+        }
+      };
+      const all = Promise.all(Array.from({ length: LOOPS }, loop));
+      await drain();
+      let most = now;
+      let turns = 1;
+      while (due.length > 0) {
+        const from = now;
+        const turn = due;
+        due = [];
+        for (const resume of turn) {
+          resume();
+          await drain();
+        }
+        most = Math.max(most, now - from);
+        turns += 1;
+      }
+      await all;
+      return { most, turns };
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  }
+
+  // A slice, and one step of each loop past it.
+  const BOUND = SLICE_MS + LOOPS * STEP_MS;
+
+  it('keeps a turn to a slice while many loops share it, even on a host that runs due continuations in one turn', async () => {
+    const { most, turns } = await workPerTurn(() => yieldIfSpent());
+
+    expect(turns).toBeGreaterThan(3);
+    expect(most).toBeLessThanOrEqual(BOUND);
+  });
+
+  it('would fail a scheduler that gives each continuation it resumes a slice of its own', async () => {
+    let started: number | null = null;
+    const slicePerResume = async (nextTurn: () => Promise<void>) => {
+      const now = performance.now();
+      started ??= now;
+      if (now - started < SLICE_MS) return;
+      await nextTurn();
+      started = null;
+    };
+
+    const { most } = await workPerTurn(slicePerResume);
+
+    expect(most).toBeGreaterThan(BOUND);
+  });
+});
+
+describe('whenIdle', () => {
+  it('waits for an idle period, at most IDLE_WAIT_MAX_MS, so a page that never idles still gets the work', async () => {
+    const asked: Array<{ callback: () => void; options?: { timeout?: number } }> = [];
+    vi.stubGlobal('requestIdleCallback', (callback: () => void, options?: { timeout?: number }) =>
+      asked.push({ callback, options }),
+    );
+    try {
+      let resolved = false;
+      const idle = whenIdle().then(() => {
+        resolved = true;
+      });
+      await settle();
+      expect(resolved).toBe(false);
+      expect(asked).toHaveLength(1);
+      expect(asked[0].options).toEqual({ timeout: IDLE_WAIT_MAX_MS });
+      asked[0].callback();
+      await idle;
+      expect(resolved).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('resolves at once where the host tells no idle periods, or once its signal fires', async () => {
+    await whenIdle();
+    vi.stubGlobal('requestIdleCallback', () => 1);
+    vi.stubGlobal('cancelIdleCallback', () => undefined);
+    try {
+      const controller = new AbortController();
+      const idle = whenIdle(controller.signal);
+      controller.abort();
+      await idle;
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

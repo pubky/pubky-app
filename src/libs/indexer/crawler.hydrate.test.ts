@@ -1,5 +1,7 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import v8 from 'node:v8';
+import { runInNewContext } from 'node:vm';
+import { describe, expect, it, vi } from 'vitest';
 import { createCrawler } from './crawler';
 import {
   ACTIVITY,
@@ -15,11 +17,19 @@ import {
 } from './crawler.fixtures';
 import type { HydrateResult } from './crawler.types';
 import { FakeNetwork } from './fakeNetwork';
+import { HomeserverUnreachableError } from './indexer.errors';
 import type { Entry, Run } from './indexer.types';
 import { createMemoryStore } from './memoryStore';
 import type { IndexStore } from './store.types';
+import type { IndexerTransport } from './transport.types';
 
 const HOUR_MS = 60 * 60 * 1000;
+
+/** A full collection, from Node's own `gc` turned on for this process. */
+function collectGarbage() {
+  v8.setFlagsFromString('--expose-gc');
+  (runInNewContext('gc') as () => void)();
+}
 const SCOPE = { author: 'alice', homeserver: 'hs1', group: ACTIVITY };
 
 const dataless = (run: Run<Post>): Run<Post> => ({
@@ -28,7 +38,7 @@ const dataless = (run: Run<Post>): Run<Post> => ({
 });
 
 /** alice's three posts, synced by one device and copied without data into another device's store. */
-async function setup() {
+async function setup(homeserverConcurrency = 1) {
   const network = new FakeNetwork().addHomeserver('hs1').addUser('alice', 'hs1');
   const paths = [1, 2, 3].map((k) => postPath(k * HOUR_MS));
   for (const path of paths) network.putJson('alice', path, { text: path });
@@ -41,6 +51,7 @@ async function setup() {
   });
   await store.commit({ scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }] });
   const fetched: string[] = [];
+  const priorities: string[] = [];
   const clock = { now: NOW };
   const crawler = createCrawler({
     transport: {
@@ -48,6 +59,7 @@ async function setup() {
       readEvents: (request) => network.readEvents(request),
       getPublic: (request) => {
         fetched.push(request.path);
+        priorities.push(request.priority);
         return network.getPublic(request);
       },
       indexFiles: network.indexFiles,
@@ -58,9 +70,9 @@ async function setup() {
     sleep: async (ms) => {
       clock.now += ms;
     },
-    options: { homeserverConcurrency: 1 },
+    options: { homeserverConcurrency },
   });
-  return { network, paths, synced, store, crawler, fetched, clock };
+  return { network, paths, synced, store, crawler, fetched, priorities, clock };
 }
 
 describe('createCrawler hydrate', () => {
@@ -72,9 +84,58 @@ describe('createCrawler hydrate', () => {
     expect(await store.exportRuns(SCOPE)).toEqual(await synced.exportRuns(SCOPE));
   });
 
+  it('asks for its files as idle reads, so a transport can send them behind the page’s own requests', async () => {
+    const { crawler, priorities } = await setup();
+
+    await crawler.hydrate();
+
+    expect(priorities).toEqual(['idle', 'idle', 'idle']);
+  });
+
+  it('starts its files and commits them only in idle periods of the host, so the page goes first', async () => {
+    const idle: Array<() => void> = [];
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => idle.push(callback));
+    vi.stubGlobal('cancelIdleCallback', () => undefined);
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    try {
+      const { store, crawler, fetched } = await setup(4);
+      const unfilled = async () => (await store.readUnfilled()).items.length;
+      let done = false;
+      const filling = crawler.hydrate().finally(() => {
+        done = true;
+      });
+
+      // Never idle: nothing starts.
+      await wait(300);
+      expect(fetched).toEqual([]);
+      expect(idle.length).toBeGreaterThan(0);
+
+      // The idle periods the fetches waited for: the files come, and their commit waits for the next one.
+      for (const callback of idle.splice(0)) callback();
+      await wait(300);
+      expect(fetched).toHaveLength(3);
+      expect(await unfilled()).toBe(3);
+      expect(done).toBe(false);
+
+      while (!done) {
+        for (const callback of idle.splice(0)) callback();
+        await wait(0);
+      }
+      expect(await filling).toMatchObject({ fetched: 3, remaining: 0 });
+      expect(await unfilled()).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('keeps a record whose file answers 404 to fill, asking again after a minute, then two, and fills it once it answers', async () => {
     const { network, paths, store, crawler, clock } = await setup();
-    const bytes = await network.getPublic({ homeserver: 'hs1', author: 'alice', path: paths[0] });
+    const bytes = await network.getPublic({
+      homeserver: 'hs1',
+      author: 'alice',
+      path: paths[0],
+      priority: 'foreground',
+    });
     network.overrideFile('alice', paths[0], null);
 
     expect(await crawler.hydrate()).toEqual({
@@ -101,7 +162,12 @@ describe('createCrawler hydrate', () => {
 
   it('keeps a file with other bytes than its event wrote out of the store, asking again as for a 404', async () => {
     const { network, paths, store, crawler, clock } = await setup();
-    const bytes = await network.getPublic({ homeserver: 'hs1', author: 'alice', path: paths[0] });
+    const bytes = await network.getPublic({
+      homeserver: 'hs1',
+      author: 'alice',
+      path: paths[0],
+      priority: 'foreground',
+    });
     network.overrideFile('alice', paths[0], new TextEncoder().encode(JSON.stringify({ text: 'not what was logged' })));
 
     expect(await crawler.hydrate()).toEqual({
@@ -134,9 +200,59 @@ describe('createCrawler hydrate', () => {
     network.setDown('hs1', true);
 
     expect(await crawler.hydrate()).toMatchObject({ fetched: 0, remaining: 3, failedHomeservers: ['hs1'] });
-    expect(await store.readUnfilled()).toHaveLength(3);
+    expect((await store.readUnfilled()).items).toHaveLength(3);
     network.setDown('hs1', false);
     expect(await crawler.hydrate()).toMatchObject({ fetched: 0, remaining: 3, failedHomeservers: ['hs1'] });
+  });
+
+  it('fails a file that keeps failing while its homeserver answers the others alone, fetching the rest', async () => {
+    // Requests run side by side, so the others answer while the one fails.
+    const { network, paths, store, crawler, fetched } = await setup(3);
+    const transport = network.getPublic.bind(network);
+    network.getPublic = async (request) => {
+      if (request.path === paths[1]) throw new HomeserverUnreachableError('hs1');
+      return transport(request);
+    };
+
+    const result = await crawler.hydrate();
+
+    // The other two files are in; the failing one stays listed, asked again later, its homeserver not failed.
+    expect(result).toMatchObject({ fetched: 2, remaining: 1 });
+    expect((await store.readUnfilled()).items.map(({ record }) => record.path)).toEqual([paths[1]]);
+    expect(fetched.filter((path) => path !== paths[1])).toHaveLength(2);
+    expect((await store.readHomeserverState('hs1')).failure).toBeNull();
+  });
+
+  it('takes a file a sync found unusable off the list in its own commit, so no fill asks for it again', async () => {
+    const network = new FakeNetwork().addHomeserver('hs1').addUser('alice', 'hs1');
+    const read = postPath(2 * HOUR_MS);
+    const caughtUp = postPath(HOUR_MS);
+    network.putJson('alice', read, { broken: true });
+    const fetched: string[] = [];
+    const store = createMemoryStore<Post>();
+    const crawler = createCrawler({
+      transport: {
+        resolveHomeserver: (user) => network.resolveHomeserver(user),
+        readEvents: (request) => network.readEvents(request),
+        getPublic: (request) => {
+          fetched.push(request.path);
+          return network.getPublic(request);
+        },
+        indexFiles: network.indexFiles,
+      },
+      store,
+      domain: testDomain,
+      now: () => NOW,
+    });
+
+    // Read newest first, then caught up from the head.
+    await crawler.syncScope('alice');
+    network.putJson('alice', caughtUp, { broken: true });
+    await crawler.syncScope('alice');
+
+    expect((await store.readUnfilled()).items).toEqual([]);
+    expect(await crawler.hydrate()).toMatchObject({ fetched: 0, remaining: 0 });
+    expect(fetched).toEqual([read, caughtUp]);
   });
 
   it('takes a file over the size cap off the list for good, failing nothing', async () => {
@@ -144,7 +260,7 @@ describe('createCrawler hydrate', () => {
     network.overrideFile('alice', paths[0], 'too-large');
 
     expect(await crawler.hydrate()).toMatchObject({ fetched: 2, remaining: 0, failedHomeservers: [] });
-    expect(await store.readUnfilled()).toEqual([]);
+    expect((await store.readUnfilled()).items).toEqual([]);
     const requests = crawler.stats().bodyRequests;
     clock.now += 60 * 60 * 1000;
     expect(await crawler.hydrate()).toMatchObject({ fetched: 0, remaining: 0, failedHomeservers: [] });
@@ -227,4 +343,69 @@ describe('createCrawler hydrate', () => {
     expect(work.entriesRead).toBeLessThan(tags);
     expect(work.commits).toBeLessThan(tags + 100);
   });
+
+  it('holds a few pages of the files a fill of thousands lists, never the list, fetching each once', async () => {
+    const network = new FakeNetwork().addHomeserver('hs1').addUser('alice', 'hs1').addUser('bob', 'hs1');
+    network.put('alice', `${FOLLOWS}bob`);
+    const tags = 6000;
+    for (let i = 0; i < tags; i += 1) network.putJson('bob', `${TAGS}t${i}`, { text: `t${i}` });
+    const memory = createMemoryStore<Post>();
+    // Every record the store hands out is watched: what the fill still holds of them outlives a collection.
+    const handedOut: Array<WeakRef<object>> = [];
+    let largestPage = 0;
+    const store: IndexStore<Post> = {
+      ...memory,
+      readUnfilled: async (scopes, from) => {
+        const page = await memory.readUnfilled(scopes, from);
+        largestPage = Math.max(largestPage, page.items.length);
+        for (const item of page.items) handedOut.push(new WeakRef(item));
+        return page;
+      },
+    };
+    const held: Array<() => void> = [];
+    const fetched: string[] = [];
+    const crawlerOf = (getPublic: IndexerTransport['getPublic']) =>
+      createCrawler<Post>({
+        transport: {
+          resolveHomeserver: (user) => network.resolveHomeserver(user),
+          readEvents: (request) => network.readEvents(request),
+          getPublic,
+          indexFiles: network.indexFiles,
+        },
+        store,
+        domain: taggedDomain,
+        now: () => NOW,
+        sleep: async () => undefined,
+        options: { windowMaxEntries: 2 * tags },
+      });
+    await crawlerOf((request) => network.getPublic(request)).syncScope('alice');
+    const crawler = crawlerOf(async (request) => {
+      await new Promise<void>((resolve) => held.push(resolve));
+      fetched.push(request.path);
+      return network.getPublic(request);
+    });
+
+    const fill = crawler.hydrate();
+    // Every fetch it may make at once is out, held: the fill holds what it queued and nothing more.
+    for (let quiet = 0, before = -1; held.length === 0 || quiet < 10; quiet = held.length === before ? quiet + 1 : 0) {
+      before = held.length;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(held.length).toBeGreaterThan(0);
+    expect(crawler.progress().files).toEqual({ done: 0, total: tags });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    collectGarbage();
+    expect(handedOut.length).toBeGreaterThanOrEqual(tags);
+    expect(handedOut.filter((ref) => ref.deref() !== undefined).length).toBeLessThan(tags / 4);
+    expect(largestPage).toBeLessThanOrEqual(500);
+
+    // Released, each file is fetched once, the newest first.
+    while (fetched.length < tags) {
+      for (const resolve of held.splice(0)) resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    expect(await fill).toMatchObject({ fetched: tags, remaining: 0 });
+    expect(new Set(fetched).size).toBe(tags);
+    expect(fetched.slice(0, 3)).toEqual([`${TAGS}t${tags - 1}`, `${TAGS}t${tags - 2}`, `${TAGS}t${tags - 3}`]);
+  }, 60_000);
 });

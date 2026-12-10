@@ -7,12 +7,15 @@ import { readScopesOf } from './readScopes';
 import { comparePaths } from './run';
 import { scopeId } from './store.helpers';
 import {
+  type Committed,
   EMPTY_HOMESERVER_STATE,
   type HighWater,
   type IndexStore,
   type ScopeKey,
   type StoreBatch,
   type StoreOptions,
+  type UnfilledAfter,
+  type UnfilledPage,
   type Visit,
 } from './store.types';
 
@@ -52,7 +55,7 @@ const sortedVisits = (visits: Visit[]) =>
 /** Scopes in a fixed order: the interface does not promise one. */
 export const sortedScopes = (scopes: ScopeKey[]) => [...scopes].sort((a, b) => comparePaths(scopeId(a), scopeId(b)));
 
-export interface ContractOptions {
+interface ContractOptions {
   /** Random histories the equivalence property checks. */
   seeds: number;
 }
@@ -508,7 +511,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }],
       };
 
-      expect(await store.commit(stale)).toEqual({ stale: true, stamp: null, removed: [] });
+      expect(await store.commit(stale)).toEqual({ stale: true, stamp: null, removed: [], written: [] });
 
       await expectScopeOf(store, META, []);
       await expectScopeOf(store, hs2, [runOf(0, 2, hs2)]);
@@ -526,6 +529,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         stale: false,
         stamp: null,
         removed: [],
+        written: [],
       });
     });
 
@@ -539,12 +543,12 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         applyRuns: [runOf(head, 9, meta)],
         visits: [{ author: 'alice', group: null, paths: [], kind: 'user', at: 1 }],
       });
-      expect(await store.commit(continuing(5))).toEqual({ stale: true, stamp: null, removed: [] });
+      expect(await store.commit(continuing(5))).toEqual({ stale: true, stamp: null, removed: [], written: [] });
       expect(await store.commit(continuing(2))).toMatchObject({ stale: false });
       await expectScopeOf(store, META, [runWith(0, 9, [rec('a', 9)])]);
 
       expect(await store.commit({ evictions: [{ scope: other, cutoff: c(10) }] })).toMatchObject({ removed: [other] });
-      expect(await store.commit(continuing(4, other))).toEqual({ stale: true, stamp: null, removed: [] });
+      expect(await store.commit(continuing(4, other))).toEqual({ stale: true, stamp: null, removed: [], written: [] });
       await expectScopeOf(store, other, []);
       expect(await store.readVisits()).toEqual([{ author: 'alice', group: null, paths: [], kind: 'user', at: 1 }]);
       await store.commit({ applyRuns: [runOf(10, 12), runOf(0, 6, other)] });
@@ -558,7 +562,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       // A slice read below the stored tail 6: refused once the scope is gone, as after an eviction.
       const below: StoreBatch<Payload> = { continues: [{ scope: META, at: c(6) }], applyRuns: [runOf(3, 6)] };
       await store.commit({ evictions: [{ scope: META, cutoff: c(9) }] });
-      expect(await store.commit(below)).toEqual({ stale: true, stamp: null, removed: [] });
+      expect(await store.commit(below)).toEqual({ stale: true, stamp: null, removed: [], written: [] });
       await expectScopeOf(store, META, []);
       // A newer range read since that holds the tail takes it.
       await store.commit({ applyRuns: [runOf(5, 12)] });
@@ -579,7 +583,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }],
       };
       await store.commit({ scopeMembers: [{ seed: 'alice', members: published }] });
-      expect(await store.commit(made)).toEqual({ stale: true, stamp: null, removed: [] });
+      expect(await store.commit(made)).toEqual({ stale: true, stamp: null, removed: [], written: [] });
       expect(await store.readScopeMembers('alice')).toEqual(published);
       await expectScopeOf(store, META, []);
       expect(await store.commit({ ...made, readMembers: { seed: 'alice', members: published } })).toMatchObject({
@@ -818,7 +822,7 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         hash: `h${cursor}`,
       });
       const listed = async () =>
-        (await store.readUnfilled()).map(({ scope, record, epoch }) => [
+        (await store.readUnfilled()).items.map(({ scope, record, epoch }) => [
           scope.author,
           record.path,
           Number(record.cursor),
@@ -856,12 +860,110 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
       expect(await listed()).toEqual([['bob', 'f', 2, 'h2', 'r2.b']]);
     });
 
-    it('lists only the records whose path its `needsFile` accepts', async () => {
-      const store = fresh({ needsFile: (path) => path.startsWith('t') });
+    it('lists only the records whose path one of its `filePaths` matches whole', async () => {
+      const store = fresh({
+        filePaths: [
+          ['/profile.json'],
+          ['/tags/', { any: 'rest' }],
+          ['/posts/', { any: 'timestampId' }, '/', { any: 'segmentOrEmpty' }, '.json'],
+          ['/files/', { any: 'segment' }],
+        ],
+      });
       const bare = (path: string, cursor: number): Entry<Payload> => ({ kind: 'record', path, cursor: c(cursor) });
-      await store.commit({ applyRuns: [runWith(0, 2, [bare('follow', 1), bare('tag', 2)])] });
+      const listed = [
+        '/profile.json',
+        '/tags/',
+        '/tags/a/b',
+        '/posts/0000000000000/.json',
+        '/posts/0034ZDN9SS9N0/edit.json',
+        '/posts/00FZZZZZZZZZY/x.json',
+        '/posts/ZZG0000000002/x.json',
+        '/posts/ZZZZZZZZZZZZY/x.json',
+        '/files/a',
+      ];
+      const left = [
+        '/profile.json.bak',
+        '/x/profile.json',
+        '/tag',
+        // A last character that is odd, an alias, a time past a safe integer either way, a wrong length.
+        '/posts/000000000000Z/x.json',
+        '/posts/0000000000O00/x.json',
+        '/posts/00000000000a0/x.json',
+        '/posts/00G0000000000/x.json',
+        '/posts/0100000000000/x.json',
+        '/posts/ZZG0000000000/x.json',
+        '/posts/000000000000/x.json',
+        '/posts/00000000000000/x.json',
+        '/posts/0000000000000/a/b.json',
+        '/posts/0000000000000/x.jsonl',
+        '/files/',
+        '/files/a/b',
+      ];
+      const paths = [...listed, ...left].sort(comparePaths);
+      await store.commit({
+        applyRuns: [
+          runWith(
+            0,
+            paths.length,
+            paths.map((path, i) => bare(path, i + 1)),
+          ),
+        ],
+      });
 
-      expect((await store.readUnfilled()).map(({ record }) => record.path)).toEqual(['tag']);
+      expect((await store.readUnfilled()).items.map(({ record }) => record.path)).toEqual(
+        [...listed].sort(comparePaths),
+      );
+    });
+
+    it('lists none with no `filePaths`, and every one without the option', async () => {
+      const bare = (path: string, cursor: number): Entry<Payload> => ({ kind: 'record', path, cursor: c(cursor) });
+      const run = runWith(0, 2, [bare('a', 1), bare('b', 2)]);
+      const none = fresh({ filePaths: [] });
+      const every = fresh();
+      await none.commit({ applyRuns: [run] });
+      await every.commit({ applyRuns: [run] });
+
+      expect((await none.readUnfilled()).items).toEqual([]);
+      expect((await every.readUnfilled()).items.map(({ record }) => record.path)).toEqual(['a', 'b']);
+    });
+
+    it('lists the records of the scopes asked alone, and every one past a page of reads', async () => {
+      const store = fresh();
+      const other: ScopeKey = { ...META, author: 'bob' };
+      const bare = (path: string, cursor: number): Entry<Payload> => ({ kind: 'record', path, cursor: c(cursor) });
+      const many = Array.from({ length: 2500 }, (_, i) => bare(`p${String(i).padStart(5, '0')}`, i + 1));
+      await store.commit({ applyRuns: [runWith(0, 2500, many), runWith(0, 1, [bare('b', 1)], other)] });
+
+      expect((await store.readUnfilled([other])).items.map(({ record }) => record.path)).toEqual(['b']);
+      expect((await store.readUnfilled([{ ...META, author: 'nobody' }])).items).toEqual([]);
+      const mine = (await store.readUnfilled([META])).items;
+      expect(mine.map(({ record }) => record.path)).toEqual(many.map(({ path }) => path));
+      expect((await store.readUnfilled()).items).toHaveLength(2501);
+      expect((await store.readScope(META)).entries.size).toBe(2500);
+    });
+
+    it('reads them a page at a time, each on from where the last ended, as one read does', async () => {
+      const store = fresh();
+      const other: ScopeKey = { ...META, author: 'bob' };
+      const bare = (path: string, cursor: number): Entry<Payload> => ({ kind: 'record', path, cursor: c(cursor) });
+      const many = Array.from({ length: 1500 }, (_, i) => bare(`p${String(i).padStart(5, '0')}`, i + 1));
+      const few = [bare('a', 1), bare('b', 2), bare('c', 3)];
+      await store.commit({ applyRuns: [runWith(0, 1500, many), runWith(0, 3, few, other)] });
+
+      for (const scopes of [undefined, [other, META]]) {
+        const whole = (await store.readUnfilled(scopes)).items;
+        expect(whole).toHaveLength(1503);
+        const paged: typeof whole = [];
+        let after: UnfilledAfter | null = null;
+        do {
+          // 501 a page: the last page is full, and the one after it is none.
+          const page: UnfilledPage<Payload> = await store.readUnfilled(scopes, { after, limit: 501 });
+          expect(page.items.length).toBe(501);
+          paged.push(...page.items);
+          after = page.next;
+        } while (after !== null);
+        expect(paged).toEqual(whole);
+      }
     });
 
     it('keeps every scope of a full group whole from the stream start, whatever the batch, and others as given', async () => {
@@ -940,6 +1042,65 @@ export function describeIndexStoreContract<S extends IndexStore<Payload>>(
         await store.commit({ evictions: [{ scope: GENERATED_META, cutoff }] });
         await expectScopeOf(store, GENERATED_META, evicted, `seed ${seed} cutoff ${cutoff}`);
         await expectScopeOf(store, other, applied.get(other) ?? [], `seed ${seed}`);
+      }
+    }, 60_000);
+
+    it("gives a commit's written entries as copies the store keeps no reference to", async () => {
+      const store = fresh();
+      const { written } = await store.commit({ applyRuns: [runWith(0, 10, [rec('a', 4), rec('b', 5)])] });
+      const before = await store.readScope(META);
+      const entry = written[0].entries.get('a');
+      if (entry?.kind === 'record') entry.data = { n: 99 };
+      written[0].entries.clear();
+      written[0].coverage.length = 0;
+
+      expect(await store.readScope(META)).toEqual(before);
+    });
+
+    it(`tells each commit's writes so that a reader applying them holds every scope without a read (${options.seeds} seeds)`, async () => {
+      const other: RunMeta = { ...GENERATED_META, author: 'bob' };
+      for (let seed = 1; seed <= options.seeds; seed++) {
+        const rng = seeded(seed);
+        const store = fresh();
+        const cases = [randomCase<Payload>(rng), randomCase<Payload>(rng, other)];
+        // The reader's copy of each scope: its stamp, coverage and entries, made only of what the commits said.
+        const held = new Map<string, { stamp: number; coverage: unknown; entries: Map<string, Entry<Payload>> }>();
+        const follow = async (committed: Committed<Payload>) => {
+          for (const scope of committed.removed) held.delete(scopeId(scope));
+          for (const { scope, from, to, coverage, entries } of committed.written) {
+            const known = held.get(scopeId(scope)) ?? { stamp: 0, coverage: [], entries: new Map() };
+            expect(from, `seed ${seed}`).toBe(known.stamp);
+            for (const [path, entry] of entries) {
+              if (entry === undefined) known.entries.delete(path);
+              else known.entries.set(path, entry);
+            }
+            held.set(scopeId(scope), { stamp: to, coverage, entries: known.entries });
+          }
+          for (const scope of [GENERATED_META, other]) {
+            const stored = await store.readScope(scope);
+            const copy = held.get(scopeId(scope));
+            expect(copy?.coverage ?? [], `seed ${seed}`).toEqual(stored.coverage);
+            expect(new Map([...(copy?.entries ?? [])].sort(([a], [b]) => comparePaths(a, b))), `seed ${seed}`).toEqual(
+              stored.entries,
+            );
+          }
+        };
+        for (const run of shuffled(rng, [...cases[0].runs, ...cases[1].runs])) {
+          await follow(await store.commit({ applyRuns: [run] }));
+          // Data set on a record the run left, as a fill does.
+          const record = run.entries.find((entry) => entry.kind === 'record');
+          if (record !== undefined && int(rng, 0, 1) === 1) {
+            await follow(
+              await store.commit({
+                recordData: [{ scope: run, path: record.path, cursor: record.cursor, data: { n: -1 } }],
+              }),
+            );
+          }
+        }
+        const cutoff: Cursor = c(int(rng, 0, cases[0].history.n));
+        await follow(await store.commit({ evictions: [{ scope: GENERATED_META, cutoff }] }));
+        await follow(await store.commit({ evictions: [{ scope: other, cutoff: c(Number.MAX_SAFE_INTEGER) }] }));
+        expect(held.has(scopeId(other)), `seed ${seed}`).toBe(false);
       }
     }, 60_000);
   });

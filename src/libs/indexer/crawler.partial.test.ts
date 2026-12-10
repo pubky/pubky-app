@@ -8,6 +8,9 @@ import { InvalidIndexInputError } from './indexer.errors';
 import { scopeId } from './store.helpers';
 import type { ScopeKey } from './store.types';
 
+/** What a commit tells it wrote of these paths: each one's entry after it. */
+const wrote = (...paths: string[]) => new Map(paths.map((path) => [path, expect.objectContaining({ path })]));
+
 const LEAF = 'post:old';
 
 /** Events the fake served to forward crawl reads from the read numbered `from` on. */
@@ -143,7 +146,21 @@ describe('syncLeaf', () => {
 
     const leaf = { author: 'alice', homeserver: 'hs1', group: LEAF };
     expect(await servedData(store, 'alice', 'hs1', LEAF)).toEqual(new Map([[old, { text: 'old' }]]));
-    expect(changes).toEqual([{ scopes: [leaf], seeds: [] }]);
+    expect(changes).toEqual([
+      {
+        scopes: [leaf],
+        seeds: [],
+        written: [
+          {
+            scope: leaf,
+            from: expect.any(Number),
+            to: expect.any(Number),
+            coverage: expect.any(Array),
+            entries: wrote(old),
+          },
+        ],
+      },
+    ]);
 
     network.del('alice', old);
     const mark = network.reads.length;
@@ -269,8 +286,25 @@ describe('onCommit', () => {
 
     await crawler.backfill('alice', ACTIVITY, 1);
     // Written after posts dated a day ago, the old posts were read with the window: the backfill fetches their files.
-    const backfilled = { scopes: [{ author: 'alice', homeserver: 'hs1', group: ACTIVITY }], seeds: [] };
-    expect(changes).toEqual([backfilled]);
+    const scope = { author: 'alice', homeserver: 'hs1', group: ACTIVITY };
+    expect(changes).toEqual([
+      {
+        scopes: [scope],
+        seeds: [],
+        written: [
+          {
+            scope: scope,
+            from: expect.any(Number),
+            to: expect.any(Number),
+            coverage: expect.any(Array),
+            entries: expect.any(Map),
+          },
+        ],
+      },
+    ]);
+    expect([...(changes[0].written?.[0].entries.keys() ?? [])]).toEqual(
+      expect.arrayContaining([postPath(42 * DAY_MS)]),
+    );
 
     changes.length = 0;
     // The delete makes the rebuilt log shorter, so the newest cursor goes backwards.

@@ -78,7 +78,7 @@ function postCountsJson(view: SocialView, author: string, postId: string): PostC
 }
 
 /** Which slice of a tag list to serve; the central indexer defaults both limits to 5. */
-export interface TagPage {
+interface TagPage {
   skip: number;
   limitTags: number;
   limitTaggers: number;

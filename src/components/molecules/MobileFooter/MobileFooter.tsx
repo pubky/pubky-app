@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { Flame, Home, Library, Search, Settings, Store, UserRoundPlus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES, isNavItemActive, SETTINGS_ROUTES } from '@/app/routes';
 import { Badge } from '@/atoms/Badge/Badge';
 import { Button } from '@/atoms/Button/Button';
@@ -15,6 +16,7 @@ import { usePublicRoute } from '@/hooks/usePublicRoute/usePublicRoute';
 import { HAS_APP_SERVER } from '@/libs/static-export/appServer';
 import { handleFeedNavClick } from '@/libs/utils/feedScrollTop';
 import { cn } from '@/libs/utils/utils';
+import { GuestLanguageMenu } from '@/molecules/Header/GuestLanguageMenu';
 import { AvatarWithFallback } from '@/organisms/AvatarWithFallback/AvatarWithFallback';
 import { selectDisplayUserPubky } from '@/stores/auth/auth.selectors';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -32,6 +34,7 @@ export interface MobileFooterProps {
  * following pubky-app pattern.
  */
 export function MobileFooter({ className }: MobileFooterProps) {
+  const ui = useTranslations('MobileFooter');
   const pathname = usePathname();
   const isAuthenticated = useAuthStore((state) => Boolean(selectDisplayUserPubky(state)));
   const setShowSignInDialog = useAuthStore((state) => state.setShowSignInDialog);
@@ -48,40 +51,43 @@ export function MobileFooter({ className }: MobileFooterProps) {
       ? FileController.getAvatarUrl(currentUserPubky, userDetails.indexed_at)
       : undefined);
   const avatarName = userDetails?.name || 'U';
-  const authenticatedNavItems = [
+  const navItems = [
     {
       href: APP_ROUTES.HOME,
       icon: Home,
-      label: 'Home',
+      label: ui('home'),
       isFeedRoute: true,
     },
     {
       href: APP_ROUTES.SEARCH,
       icon: Search,
-      label: 'Search',
+      label: ui('search'),
       isFeedRoute: true,
     },
     {
       href: APP_ROUTES.HOT,
       icon: Flame,
-      label: 'Hot',
+      label: ui('hot'),
     },
     // The Shop is proxied by the app server.
-    ...(HAS_APP_SERVER ? [{ href: APP_ROUTES.SHOP, icon: Store, label: 'Shop' }] : []),
+    ...(HAS_APP_SERVER ? [{ href: APP_ROUTES.SHOP, icon: Store, label: ui('shop') }] : []),
     {
       href: APP_ROUTES.COLLECTIONS,
       activePrefix: APP_ROUTES.COLLECTIONS,
       icon: Library,
-      label: 'Collections',
+      label: ui('collections'),
     },
-    {
-      href: SETTINGS_ROUTES.ACCOUNT,
-      activePrefix: APP_ROUTES.SETTINGS,
-      icon: Settings,
-      label: 'Settings',
-    },
+    ...(isAuthenticated
+      ? [
+          {
+            href: SETTINGS_ROUTES.ACCOUNT,
+            activePrefix: APP_ROUTES.SETTINGS,
+            icon: Settings,
+            label: ui('settings'),
+          },
+        ]
+      : []),
   ];
-  const protectedNavHrefs = new Set<string>([SETTINGS_ROUTES.ACCOUNT]);
   // Hide footer for guests only on non-explore routes. Core explore and dynamic public
   // routes (/home, /post/..., /profile/...) use the public explore footer.
   if (isKeyboardVisible || (!isAuthenticated && !isPublicExploreRoute)) {
@@ -100,24 +106,19 @@ export function MobileFooter({ className }: MobileFooterProps) {
         overrideDefaults
         className="mx-auto flex max-w-[380px] items-center justify-between sm:max-w-[600px] md:max-w-[720px]"
       >
-        {authenticatedNavItems.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           const itemIsActive = isNavItemActive(pathname, item);
           return (
             <Link
               key={item.href}
               href={item.href}
-              data-cy={`footer-nav-${item.label.toLowerCase()}-btn`}
+              data-cy={`footer-nav-${(item.activePrefix ?? item.href).split('/')[1]}-btn`}
               // Search prefetch can loop even after leaving a query search (#2755).
               // Active feed links only scroll, so they also skip prefetch.
               prefetch={item.href === APP_ROUTES.SEARCH || (item.isFeedRoute && itemIsActive) ? false : undefined}
               aria-label={item.label}
               onClick={(event) => {
-                if (!isAuthenticated && protectedNavHrefs.has(item.href)) {
-                  event.preventDefault();
-                  setShowSignInDialog(true);
-                  return;
-                }
                 if (!item.isFeedRoute) return;
                 handleFeedNavClick(event, { isActive: itemIsActive, smoothScrollWhenActive: true });
               }}
@@ -130,11 +131,17 @@ export function MobileFooter({ className }: MobileFooterProps) {
             </Link>
           );
         })}
+        {!isAuthenticated && (
+          <GuestLanguageMenu
+            footer
+            className="size-10 shrink-0 rounded-full bg-glass backdrop-blur-sm sm:size-12 [&_svg]:size-6"
+          />
+        )}
         {isAuthenticated ? (
           <Link
             data-cy="footer-nav-profile-btn"
             href={APP_ROUTES.PROFILE}
-            aria-label={'Profile'}
+            aria-label={ui('profile')}
             className="relative shrink-0 rounded-full"
           >
             <AvatarWithFallback
@@ -143,7 +150,7 @@ export function MobileFooter({ className }: MobileFooterProps) {
               fallbackSeed={currentUserPubky || avatarName}
               size="lg"
               className="h-10 w-10 cursor-pointer sm:h-12 sm:w-12"
-              alt={'Profile'}
+              alt={ui('profile')}
             />
             {unreadNotifications > 0 && (
               <Badge
@@ -165,8 +172,8 @@ export function MobileFooter({ className }: MobileFooterProps) {
           <Button
             variant="secondary"
             size="icon"
-            className="size-10 items-center justify-center border bg-glass sm:size-12"
-            aria-label="Join Pubky"
+            className="size-10 items-center justify-center border border-border bg-glass sm:size-12 light:shadow-none"
+            aria-label={ui('joinPubky')}
             onClick={() => setShowSignInDialog(true)}
           >
             <UserRoundPlus className="size-6" />
