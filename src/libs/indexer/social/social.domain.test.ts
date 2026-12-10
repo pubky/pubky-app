@@ -307,17 +307,17 @@ describe('needsBody', () => {
   });
 
   it('reads a timestamp id in a path pattern as the package does', () => {
-    const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZaOIL/';
+    const crockford = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+    const invalid = 'aOIL/';
     let seed = 7;
-    const next = () => {
+    const next = (below: number) => {
       seed = (seed * 48271) % 2147483647;
-      return seed;
+      return seed % below;
     };
+    const char = () => (next(40) === 0 ? invalid[next(invalid.length)] : crockford[next(crockford.length)]);
+    // Mostly a leading `00` or `ZZ`, where the bound of a safe integer falls.
     const random = (length: number) =>
-      Array.from({ length }, (_, i) =>
-        // Mostly a leading `00` or `ZZ`, where the bound of a safe integer falls.
-        i < 2 && next() % 4 !== 0 ? (seed % 2 === 0 ? '0' : 'Z') : alphabet[next() % alphabet.length],
-      ).join('');
+      (['00', 'ZZ', ''][next(3)] + Array.from({ length }, char).join('')).slice(0, length);
     const ids = [
       ...['00FZZZZZZZZZY', '00G0000000000', 'ZZG0000000000', 'ZZG0000000002', 'ZZH0000000000', 'ZZZZZZZZZZZZY'],
       ...Array.from({ length: 5000 }, () => random(13)),
@@ -325,7 +325,7 @@ describe('needsBody', () => {
     ];
 
     for (const id of ids) expect(matchesPath([{ any: 'timestampId' }], id), id).toBe(isTimestampId(id));
-    expect(ids.filter(isTimestampId).length).toBeGreaterThan(1000);
+    expect(ids.filter(isTimestampId).length).toBeGreaterThan(500);
   });
 });
 
