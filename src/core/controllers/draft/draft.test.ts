@@ -29,6 +29,19 @@ describe('DraftController', () => {
 
   const signIn = () => useAuthStore.setState({ currentUserPubky: owner, session: mockSession() });
 
+  it('fetches the drafts of the signed-in account only, and only logs a failed fetch', async () => {
+    const fetchDrafts = vi.spyOn(DraftApplication, 'fetchDrafts').mockRejectedValue(new TypeError('offline'));
+    const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => {});
+
+    await DraftController.fetchDrafts();
+    expect(fetchDrafts).not.toHaveBeenCalled();
+
+    signIn();
+    await expect(DraftController.fetchDrafts()).resolves.toBeUndefined();
+    expect(fetchDrafts).toHaveBeenCalledWith(owner, { isCurrent: expect.any(Function) });
+    expect(warn).toHaveBeenCalled();
+  });
+
   it('writes the autosave row under its fixed id, on this device only', async () => {
     signIn();
     const persist = vi.spyOn(DraftApplication, 'persist').mockResolvedValue([]);
@@ -101,12 +114,12 @@ describe('DraftController', () => {
     await vi.waitFor(() => expect(warn).toHaveBeenCalled());
   });
 
-  it('reads the autosave row', async () => {
-    const get = vi.spyOn(DraftApplication, 'get').mockResolvedValue(null);
+  it('reads the autosave to restore', async () => {
+    const read = vi.spyOn(DraftApplication, 'getAutosaveToRestore').mockResolvedValue(null);
 
-    await DraftController.getAutosave();
+    await DraftController.getAutosaveToRestore();
 
-    expect(get).toHaveBeenCalledWith(DRAFT_AUTOSAVE_ID);
+    expect(read).toHaveBeenCalled();
   });
 
   it('deletes the autosave row on this device only', async () => {

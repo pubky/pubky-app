@@ -40,10 +40,10 @@ describe('DraftApplication', () => {
     vi.useRealTimers();
   });
 
-  const persistAt = async (time: number, id: string) => {
+  const persistAt = async (time: number, id: string, value = content()) => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(time);
-    await DraftApplication.persist(id, content());
+    await DraftApplication.persist(id, value);
     vi.useRealTimers();
   };
 
@@ -77,7 +77,7 @@ describe('DraftApplication', () => {
   });
 
   it('lists the autosave first, then saved drafts newest first', async () => {
-    await persistAt(1, DRAFT_AUTOSAVE_ID);
+    await persistAt(1, DRAFT_AUTOSAVE_ID, content({ content: 'typing' }));
     await persistAt(2, 'a');
     await persistAt(3, 'b');
 
@@ -88,6 +88,32 @@ describe('DraftApplication', () => {
       ['b', false],
       ['a', false],
     ]);
+  });
+
+  it('leaves out an autosave that holds a saved draft unchanged, as after loading it', async () => {
+    const cover = (size: number) =>
+      new File([new Uint8Array(size)], 'cover.png', { type: 'image/png', lastModified: 7 });
+    await DraftApplication.persist('a', content({ attachments: [cover(2)] }));
+    await DraftApplication.persist(DRAFT_AUTOSAVE_ID, content({ attachments: [cover(2)] }));
+
+    expect((await DraftApplication.getAll()).map(({ id }) => id)).toEqual(['a']);
+
+    await DraftApplication.persist(DRAFT_AUTOSAVE_ID, content({ attachments: [cover(3)] }));
+    expect((await DraftApplication.getAll()).map(({ id }) => id)).toEqual([DRAFT_AUTOSAVE_ID, 'a']);
+
+    await DraftApplication.persist(DRAFT_AUTOSAVE_ID, content({ content: 'edited', attachments: [cover(2)] }));
+    expect((await DraftApplication.getAll()).map(({ id }) => id)).toEqual([DRAFT_AUTOSAVE_ID, 'a']);
+  });
+
+  it('restores the saved draft the autosave holds unchanged, and the autosave otherwise', async () => {
+    expect(await DraftApplication.getAutosaveToRestore()).toBeNull();
+    await DraftApplication.persist('a', content());
+    await DraftApplication.persist(DRAFT_AUTOSAVE_ID, content());
+
+    expect(await DraftApplication.getAutosaveToRestore()).toMatchObject({ id: 'a', isAutosave: false });
+
+    await DraftApplication.persist(DRAFT_AUTOSAVE_ID, content({ content: 'edited' }));
+    expect(await DraftApplication.getAutosaveToRestore()).toMatchObject({ id: DRAFT_AUTOSAVE_ID, content: 'edited' });
   });
 
   it(`keeps ${DRAFTS_MAX_SAVED} saved drafts, dropping the oldest`, async () => {

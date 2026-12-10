@@ -17,6 +17,30 @@ const content = (overrides: Partial<DraftContent> = {}): DraftContent => ({
 });
 
 describe('DraftNormalizer', () => {
+  it('compares drafts by their content, and files by name, type, date and size', () => {
+    const file = (size: number) => new File([new Uint8Array(size)], 'a.png', { type: 'image/png', lastModified: 7 });
+    const draft = (overrides: Partial<DraftContent> = {}): DraftContent => ({
+      content: 'hi',
+      articleTitle: '',
+      isArticle: false,
+      tags: ['pubky'],
+      attachments: [file(2)],
+      inlineMedia: [],
+      ...overrides,
+    });
+
+    expect(DraftNormalizer.isSameContent(draft(), draft())).toBe(true);
+    expect(DraftNormalizer.isSameContent(draft(), draft({ attachments: [file(3)] }))).toBe(false);
+    expect(DraftNormalizer.isSameContent(draft(), draft({ tags: [] }))).toBe(false);
+    expect(DraftNormalizer.isSameContent(draft(), draft({ content: 'hi!' }))).toBe(false);
+    expect(DraftNormalizer.isSameContent(draft(), draft({ articleTitle: 'Title' }))).toBe(false);
+    expect(DraftNormalizer.isSameContent(draft(), draft({ isArticle: true }))).toBe(false);
+    const inline = (uri: string) => ({ uri, file: file(1) });
+    expect(
+      DraftNormalizer.isSameContent(draft({ inlineMedia: [inline('a')] }), draft({ inlineMedia: [inline('b')] })),
+    ).toBe(false);
+  });
+
   it('reports a stored post the data model refuses as a validation error', () => {
     const { url } = buildPost(fakeOwner(1), { content: 'hi', root: 'private' });
 

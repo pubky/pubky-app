@@ -1,3 +1,4 @@
+import { isEqual } from 'lodash-es';
 import {
   buildFile,
   buildPost,
@@ -48,6 +49,23 @@ export class DraftNormalizer {
       attachments: row.attachments.map((file) => this.fromStoredFile(file)),
       inlineMedia: row.inline_media.map(({ uri, file }) => ({ uri, file: this.fromStoredFile(file) })),
     };
+  }
+
+  /** Whether two drafts hold the same composer. Files compare by name, type, date and size, not byte by byte. */
+  static isSameContent(a: DraftContent, b: DraftContent): boolean {
+    return isEqual(this.contentKey(a), this.contentKey(b));
+  }
+
+  private static contentKey({ content, articleTitle, isArticle, tags, attachments, inlineMedia }: DraftContent) {
+    const file = ({ name, type, lastModified, size }: File) => [name, type, lastModified, size];
+    return [
+      content,
+      articleTitle,
+      isArticle,
+      tags,
+      attachments.map(file),
+      inlineMedia.map(({ uri, file: media }) => [uri, file(media)]),
+    ];
   }
 
   static isEmpty({ content, articleTitle, tags, attachments }: DraftContent): boolean {

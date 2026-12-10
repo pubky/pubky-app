@@ -38,10 +38,28 @@ type TDraftRemote = { pubky: Pubky; isCurrent?: () => boolean };
 export class DraftApplication {
   private constructor() {}
 
-  /** The autosave first whatever its age, then newest first. */
+  /**
+   * The autosave first whatever its age, then newest first. An autosave that holds a saved draft unchanged
+   * (one just loaded into the composer) is left out: the list would show that draft twice.
+   */
   static async getAll(): Promise<Draft[]> {
     const drafts = (await LocalDraftService.readAll()).map((row) => DraftNormalizer.fromStored(row));
-    return [...drafts.filter(({ isAutosave }) => isAutosave), ...drafts.filter(({ isAutosave }) => !isAutosave)];
+    const saved = drafts.filter(({ isAutosave }) => !isAutosave);
+    const autosave = drafts.find(({ isAutosave }) => isAutosave);
+    return autosave && !saved.some((draft) => DraftNormalizer.isSameContent(autosave, draft))
+      ? [autosave, ...saved]
+      : saved;
+  }
+
+  /**
+   * The autosave to restore into a new composer, or the saved draft it holds unchanged (one loaded before a
+   * reload): restoring that one links the composer to it, so a save updates it rather than copying it.
+   */
+  static async getAutosaveToRestore(): Promise<Draft | null> {
+    const drafts = (await LocalDraftService.readAll()).map((row) => DraftNormalizer.fromStored(row));
+    const autosave = drafts.find(({ isAutosave }) => isAutosave);
+    if (!autosave) return null;
+    return drafts.find((draft) => !draft.isAutosave && DraftNormalizer.isSameContent(autosave, draft)) ?? autosave;
   }
 
   static async get(id: string): Promise<Draft | null> {

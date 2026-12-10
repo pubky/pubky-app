@@ -91,9 +91,10 @@ const mockUseAttachmentsMetadata = vi.fn((_params: { fileUris: readonly string[]
 }));
 
 const mockDraftController = vi.hoisted(() => ({
-  getAutosave: vi.fn(),
+  getAutosaveToRestore: vi.fn(),
   isEmpty: vi.fn(),
   canLoad: vi.fn(),
+  isSameContent: vi.fn(),
   commitCreate: vi.fn(),
   commitUpdate: vi.fn(),
   commitDelete: vi.fn(),
@@ -221,12 +222,13 @@ describe('usePostInput', () => {
     mockCreateObjectURL.mockClear();
     vi.mocked(useTimelineFeedContext).mockReturnValue(mockTimelineFeedContext);
     vi.mocked(PostController.getDetails).mockResolvedValue({ kind: 'short' } as never);
-    mockDraftController.getAutosave.mockResolvedValue(null);
+    mockDraftController.getAutosaveToRestore.mockResolvedValue(null);
     mockDraftController.isEmpty.mockImplementation(
       ({ content, articleTitle, tags, attachments }: DraftContent) =>
         !content.trim() && !articleTitle.trim() && tags.length === 0 && attachments.length === 0,
     );
     mockDraftController.canLoad.mockReturnValue(true);
+    mockDraftController.isSameContent.mockReturnValue(false);
     mockDraftController.commitCreate.mockResolvedValue('draft-1');
     mockDraftController.commitUpdate.mockResolvedValue(true);
     mockDraftController.commitDelete.mockResolvedValue(undefined);
@@ -4378,20 +4380,32 @@ describe('usePostInput', () => {
 
     it('restores the autosave into an empty new post composer', async () => {
       const autosave = savedDraft({ id: 'autosave', isAutosave: true });
-      mockDraftController.getAutosave.mockResolvedValue(autosave);
+      mockDraftController.getAutosaveToRestore.mockResolvedValue(autosave);
 
       renderHook(() => usePostInput({ variant: 'post' }));
 
       await waitFor(() => expect(mockRestoreDraft).toHaveBeenCalledWith(autosave));
     });
 
+    it('links the composer to the saved draft the restored autosave holds, so a save updates it', async () => {
+      mockDraftController.getAutosaveToRestore.mockResolvedValue(savedDraft());
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+      await waitFor(() => expect(mockRestoreDraft).toHaveBeenCalledWith(expect.objectContaining({ id: 'saved-1' })));
+      mockContent = 'edited';
+
+      await act(() => result.current.saveDraft());
+
+      expect(mockDraftController.commitUpdate).toHaveBeenCalledWith('saved-1', expect.anything());
+      expect(mockDraftController.commitCreate).not.toHaveBeenCalled();
+    });
+
     it('restores the autosave into one new post composer of those mounted', async () => {
-      mockDraftController.getAutosave.mockResolvedValue(savedDraft({ id: 'autosave', isAutosave: true }));
+      mockDraftController.getAutosaveToRestore.mockResolvedValue(savedDraft({ id: 'autosave', isAutosave: true }));
 
       renderHook(() => usePostInput({ variant: 'post' }));
       renderHook(() => usePostInput({ variant: 'post' }));
 
-      await waitFor(() => expect(mockDraftController.getAutosave).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(mockDraftController.getAutosaveToRestore).toHaveBeenCalledTimes(2));
       await act(async () => {
         await Promise.resolve();
       });
@@ -4401,36 +4415,36 @@ describe('usePostInput', () => {
     it('waits for the user before restoring the autosave', async () => {
       const profile = vi.mocked(useCurrentUserProfile);
       profile.mockReturnValue(asOpaque({ currentUserPubky: null, userDetails: null }));
-      mockDraftController.getAutosave.mockResolvedValue(savedDraft({ isAutosave: true }));
+      mockDraftController.getAutosaveToRestore.mockResolvedValue(savedDraft({ isAutosave: true }));
 
       renderHook(() => usePostInput({ variant: 'post' }));
 
       await act(async () => {
         await Promise.resolve();
       });
-      expect(mockDraftController.getAutosave).not.toHaveBeenCalled();
+      expect(mockDraftController.getAutosaveToRestore).not.toHaveBeenCalled();
       profile.mockReset();
     });
 
     it('leaves the autosave to the list in a reply composer', async () => {
-      mockDraftController.getAutosave.mockResolvedValue(savedDraft({ isAutosave: true }));
+      mockDraftController.getAutosaveToRestore.mockResolvedValue(savedDraft({ isAutosave: true }));
 
       renderHook(() => usePostInput({ variant: 'reply', postId: 'parent-post-id' }));
 
       await act(async () => {
         await Promise.resolve();
       });
-      expect(mockDraftController.getAutosave).not.toHaveBeenCalled();
+      expect(mockDraftController.getAutosaveToRestore).not.toHaveBeenCalled();
       expect(mockRestoreDraft).not.toHaveBeenCalled();
     });
 
     it('never replaces what a new post composer already holds', async () => {
       mockContent = 'shared text';
-      mockDraftController.getAutosave.mockResolvedValue(savedDraft({ isAutosave: true }));
+      mockDraftController.getAutosaveToRestore.mockResolvedValue(savedDraft({ isAutosave: true }));
 
       renderHook(() => usePostInput({ variant: 'post' }));
 
-      await waitFor(() => expect(mockDraftController.getAutosave).toHaveBeenCalled());
+      await waitFor(() => expect(mockDraftController.getAutosaveToRestore).toHaveBeenCalled());
       await act(async () => {
         await Promise.resolve();
       });
@@ -4461,6 +4475,44 @@ describe('usePostInput', () => {
 
       expect(result.current.draftToLoad).toBeNull();
       expect(mockRestoreDraft).toHaveBeenCalledWith(expect.objectContaining({ id: 'saved-1' }));
+    });
+
+    it('links the composer to a picked draft it already holds, without loading it again', async () => {
+      mockContent = 'saved text';
+      mockDraftController.isSameContent.mockReturnValue(true);
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      act(() => {
+        result.current.selectDraft(savedDraft());
+      });
+      expect(mockDraftController.isSameContent).toHaveBeenCalledWith(
+        expect.objectContaining({ content: 'saved text' }),
+        expect.objectContaining({ id: 'saved-1' }),
+      );
+      expect(result.current.draftToLoad).toBeNull();
+      expect(mockRestoreDraft).not.toHaveBeenCalled();
+
+      await act(() => result.current.saveDraft());
+      expect(mockDraftController.commitUpdate).toHaveBeenCalledWith('saved-1', expect.anything());
+    });
+
+    it('keeps the draft the composer is linked to when the autosave holding the same text is picked', async () => {
+      const { result, rerender } = renderHook(() => usePostInput({ variant: 'post' }));
+      act(() => {
+        result.current.loadDraft(savedDraft());
+      });
+      mockContent = 'edited';
+      rerender();
+      mockDraftController.isSameContent.mockReturnValue(true);
+
+      act(() => {
+        result.current.selectDraft(savedDraft({ id: 'autosave', isAutosave: true, content: 'edited' }));
+      });
+      await act(() => result.current.saveDraft());
+
+      expect(mockRestoreDraft).toHaveBeenCalledTimes(1);
+      expect(mockDraftController.commitUpdate).toHaveBeenCalledWith('saved-1', expect.anything());
+      expect(mockDraftController.commitCreate).not.toHaveBeenCalled();
     });
 
     it('saves the work in the composer before it loads a picked draft over it', async () => {
@@ -4629,14 +4681,14 @@ describe('usePostInput', () => {
     });
 
     it('keeps no draft for an edit', async () => {
-      mockDraftController.getAutosave.mockResolvedValue(savedDraft({ isAutosave: true }));
+      mockDraftController.getAutosaveToRestore.mockResolvedValue(savedDraft({ isAutosave: true }));
       const { result } = renderHook(() => usePostInput({ variant: 'edit', editPostId: 'author:post' }));
 
       expect(result.current.loadDraft(savedDraft())).toBe(false);
       await act(async () => {
         await Promise.resolve();
       });
-      expect(mockDraftController.getAutosave).not.toHaveBeenCalled();
+      expect(mockDraftController.getAutosaveToRestore).not.toHaveBeenCalled();
     });
   });
 });

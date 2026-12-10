@@ -28,7 +28,10 @@ whole article (#1481). Every composer that creates a post (new post, article, re
    it, but only from a composer that wrote it: the row may hold another composer's text, which then lives only in
    that composer's state. Picking a draft from the list over unsaved work asks first, as closing does, to save or
    discard that work: the autosave would otherwise overwrite it with the picked draft. Picking the draft already in
-   the composer does nothing. A lock pauses it: the composer then holds only the teaser. Writing it to the homeserver would mean a write every few
+   the composer does nothing, and picking one the composer holds unchanged (restored from the autosave) links the
+   composer to it without asking or loading it again, so a save updates it. An autosave that holds a saved draft
+   unchanged (loaded before a reload) restores as that draft, linked the same way. Loading a draft writes it to the autosave, so the list leaves out an autosave that
+   holds a saved draft unchanged. A lock pauses it: the composer then holds only the teaser. Writing it to the homeserver would mean a write every few
    seconds while someone types. Nothing is written with no session or during a sign-out. A write is also dropped, in its
    transaction, when the account changed after the write was queued. The local database belongs to the signed-in
    account, and a composer that unmounts while a sign-out clears it would otherwise leave its text for the next
@@ -55,7 +58,10 @@ whole article (#1481). Every composer that creates a post (new post, article, re
    version (`deletionPaths`), then each file its versions referenced (`remote_media`, kept when another device writes the head)
    that no private head references, read fresh once however many drafts went; when a head cannot be read every file stays. A failed delete puts the row back: the post is still
    there, and the next fetch would otherwise take it for a draft saved on another device.
-6. **Hydration.** `DraftApplication.fetchDrafts` runs at bootstrap and in the DB-reset resync: one LIST, a read of
+6. **Hydration.** `DraftApplication.fetchDrafts` runs at bootstrap, in the DB-reset resync, and after every session
+   restore that skips the bootstrap (a page load, and a restore the app retries on focus, back online or after the
+   migration), so a reload brings in what other devices saved; an open page does not:
+   one LIST, a read of
    each of the newest `DRAFTS_MAX_SAVED` heads the device does not hold (a file that is gone is left out, so the
    draft still shows), and one transaction that writes those rows,
    deletes the rows whose post is gone and drops the oldest past the limit; the drafts past it then go from the
@@ -64,7 +70,7 @@ whole article (#1481). Every composer that creates a post (new post, article, re
    no lock and can land while the listing is read, and its sync then writes it over the head. Following ADR-0028, every homeserver write, delete and fetch
    holds the user lock `pubky-drafts-sync:<pubky>` `exclusive`: a delete of unused media cannot race another draft's
    upload of the same file, and no write lands between a fetch's listing and its reconcile.
-7. **Drafts never block sign-in.** Bootstrap and the resync start the fetch without waiting for it, since it reads
+7. **Drafts never block sign-in.** Bootstrap, the resync and the restore start the fetch without waiting for it, since it reads
    every new draft's media; a failure is logged.
 
 ## Consequences

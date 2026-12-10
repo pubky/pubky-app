@@ -13,8 +13,8 @@ export class DraftController {
     return DraftApplication.getAll();
   }
 
-  static async getAutosave(): Promise<Draft | null> {
-    return DraftApplication.get(DRAFT_AUTOSAVE_ID);
+  static async getAutosaveToRestore(): Promise<Draft | null> {
+    return DraftApplication.getAutosaveToRestore();
   }
 
   static isEmpty(content: DraftContent): boolean {
@@ -23,6 +23,19 @@ export class DraftController {
 
   static canLoad(draft: Draft, target: DraftTarget): boolean {
     return DraftNormalizer.canLoad(draft, target);
+  }
+
+  static isSameContent(a: DraftContent, b: DraftContent): boolean {
+    return DraftNormalizer.isSameContent(a, b);
+  }
+
+  /** In the background: the drafts other devices saved since this device last fetched. */
+  static async fetchDrafts(): Promise<void> {
+    const pubky = useAuthStore.getState().currentUserPubky;
+    if (!pubky) return;
+    await DraftApplication.fetchDrafts(pubky, { isCurrent: captureViewerSession() }).catch((error: unknown) =>
+      Logger.warn('[DraftController] Could not fetch drafts', { error }),
+    );
   }
 
   /** `isCurrent` comes from `captureSignedIn` when the write is queued, not when its turn comes. */

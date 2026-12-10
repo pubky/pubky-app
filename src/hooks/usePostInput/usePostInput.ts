@@ -793,6 +793,12 @@ export function usePostInput({
     // Already in the composer: loading the list's copy would bring back what it held before this edit
     if (draft.id === loadedDraftIdRef.current) return true;
     const current = captureDraft(isArticle ? getLatestArticle() : undefined);
+    // Holding the picked draft already (restored from the autosave), there is nothing to load: a saved draft
+    // links the composer to it, which a save then updates, and the autosave's copy keeps the link it has
+    if (DraftController.canLoad(draft, draftTarget) && DraftController.isSameContent(current, draft)) {
+      if (!draft.isAutosave) loadedDraftIdRef.current = draft.id;
+      return true;
+    }
     if (!DraftController.canLoad(draft, draftTarget) || DraftController.isEmpty(current)) return loadDraft(draft);
     setDraftToLoad(draft);
     return true;
@@ -823,7 +829,7 @@ export function usePostInput({
   useEffect(() => {
     if (variant !== POST_INPUT_VARIANT.POST || !active || !currentUserPubky) return;
     let live = true;
-    DraftController.getAutosave()
+    DraftController.getAutosaveToRestore()
       .then((draft) => {
         if (live && draft) restoreAutosaveRef.current(draft);
       })
