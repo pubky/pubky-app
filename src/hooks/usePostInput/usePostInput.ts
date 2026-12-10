@@ -22,6 +22,7 @@ import {
 } from '@/config/posts';
 import { DraftController } from '@/controllers/draft/draft';
 import { PostController } from '@/controllers/post/post';
+import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import { useAttachmentsMetadata } from '@/hooks/useAttachmentsMetadata/useAttachmentsMetadata';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
 import { useDraftAutosave } from '@/hooks/useDraftAutosave/useDraftAutosave';
@@ -601,19 +602,23 @@ export function usePostInput({
             }
 
             /*
-              WoT-sourced streams ('My network', 'Tagged as') never contain the
-              viewer's own posts (Nexus excludes them and the local create path
-              never writes into them), so prepending would flash the post and
-              lose it on the next stream reset (#2308). Unlike the kind gate
-              below, this check is NOT mirrored in `NewPostsSection`: unread ids
-              there come from polling the WoT stream itself, so they belong.
+              'Tagged as' (`wot_domain`) does not hold the viewer's own posts
+              (Nexus returns only matching posts and the local create path never
+              writes into it), so prepending would flash the post and lose it on
+              the next stream reset (#2308). 'My network' is a reach feed and
+              keeps them (#2733). Unlike the kind gate below, this check is NOT
+              mirrored in `NewPostsSection`: unread ids there come from polling
+              the stream itself, so they belong.
             */
             if (isViewerExcludedWotStream(streamId)) {
               return;
             }
 
             const details = await PostController.getDetails({ compositeId: createdPostId });
-            if (!details?.kind || postBelongsToStream(details, streamId)) {
+            if (
+              (!details?.kind || postBelongsToStream(details, streamId)) &&
+              (await StreamPostsController.matchesStreamTags({ postId: createdPostId, streamId }))
+            ) {
               await timelineFeed.prependPosts(createdPostId);
             }
           } catch (error) {

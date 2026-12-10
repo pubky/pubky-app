@@ -11,6 +11,7 @@ import {
   POST_MAX_CHARACTER_LENGTH,
 } from '@/config/posts';
 import { PostController } from '@/controllers/post/post';
+import { StreamPostsController } from '@/controllers/stream/posts/posts';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
 import { useDeletePost } from '@/hooks/useDeletePost/useDeletePost';
 import { useEditAttachments } from '@/hooks/useEditAttachments/useEditAttachments';
@@ -1407,6 +1408,32 @@ describe('usePostInput', () => {
       expect(mockOnSuccess).toHaveBeenCalledWith('created-post-id');
     });
 
+    it('does not prependPosts an untagged post on a tag-filtered My network feed', async () => {
+      mockContent = 'Test content';
+      mockPost.mockImplementation(async ({ onSuccess }) => {
+        onSuccess('created-post-id');
+      });
+      vi.mocked(useTimelineFeedContext).mockReturnValue({
+        ...mockTimelineFeedContext,
+        streamId: 'timeline:wot:all:bitcoin' as PostStreamId,
+      });
+      const matchesStreamTags = vi.spyOn(StreamPostsController, 'matchesStreamTags').mockResolvedValueOnce(false);
+
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      await waitFor(() => {
+        expect(matchesStreamTags).toHaveBeenCalledWith({
+          postId: 'created-post-id',
+          streamId: 'timeline:wot:all:bitcoin',
+        });
+      });
+      expect(mockPrependPosts).not.toHaveBeenCalled();
+    });
+
     it('does not prependPosts a post without a lock on a Locks stream', async () => {
       mockContent = 'Test content';
       mockPost.mockImplementation(async ({ onSuccess }) => {
@@ -1431,44 +1458,45 @@ describe('usePostInput', () => {
     });
 
     /*
-      WoT-sourced streams are gated before the kind lookup (#2308), which also
+      'Tagged as' streams are gated before the kind lookup (#2308), which also
       covers the former kind-mismatch case on `timeline:wot_domain:…:image`.
     */
-    it.each([
-      ['wot (My network)', 'timeline:wot:all'],
-      ['wot_domain (Tagged as)', 'timeline:wot_domain:2:all:bitcoin'],
-    ])('does not prependPosts on a %s stream even when the kind matches (#2308)', async (_label, streamId) => {
-      mockContent = 'Test content';
-      mockPost.mockImplementation(async ({ onSuccess }) => {
-        onSuccess('created-post-id');
-      });
-      vi.mocked(useTimelineFeedContext).mockReturnValue({
-        ...mockTimelineFeedContext,
-        streamId: streamId as PostStreamId,
-      });
+    it.each([['wot_domain (Tagged as)', 'timeline:wot_domain:2:all:bitcoin']])(
+      'does not prependPosts on a %s stream even when the kind matches (#2308)',
+      async (_label, streamId) => {
+        mockContent = 'Test content';
+        mockPost.mockImplementation(async ({ onSuccess }) => {
+          onSuccess('created-post-id');
+        });
+        vi.mocked(useTimelineFeedContext).mockReturnValue({
+          ...mockTimelineFeedContext,
+          streamId: streamId as PostStreamId,
+        });
 
-      const mockOnSuccess = vi.fn();
-      const { result } = renderHook(() =>
-        usePostInput({
-          variant: 'post',
-          onSuccess: mockOnSuccess,
-        }),
-      );
+        const mockOnSuccess = vi.fn();
+        const { result } = renderHook(() =>
+          usePostInput({
+            variant: 'post',
+            onSuccess: mockOnSuccess,
+          }),
+        );
 
-      await act(async () => {
-        await result.current.handleSubmit();
-      });
+        await act(async () => {
+          await result.current.handleSubmit();
+        });
 
-      await waitFor(() => {
-        expect(mockOnSuccess).toHaveBeenCalledWith('created-post-id');
-      });
-      // The gate short-circuits before the kind lookup
-      expect(PostController.getDetails).not.toHaveBeenCalled();
-      expect(mockPrependPosts).not.toHaveBeenCalled();
-    });
+        await waitFor(() => {
+          expect(mockOnSuccess).toHaveBeenCalledWith('created-post-id');
+        });
+        // The gate short-circuits before the kind lookup
+        expect(PostController.getDetails).not.toHaveBeenCalled();
+        expect(mockPrependPosts).not.toHaveBeenCalled();
+      },
+    );
 
     it.each([
       ['following', PostStreamTypes.TIMELINE_FOLLOWING_ALL as string],
+      ['wot (My network)', 'timeline:wot:all'],
       ['Me (sorted author)', 'timeline:author:test-user-pubky:all'],
     ])('still prependPosts on the %s stream', async (_label, streamId) => {
       mockContent = 'Test content';
@@ -1498,14 +1526,14 @@ describe('usePostInput', () => {
       expect(mockOnSuccess).toHaveBeenCalledWith('created-post-id');
     });
 
-    it('collapses PostInput when prepend is skipped on a WoT stream', async () => {
+    it('collapses PostInput when prepend is skipped on a Tagged as stream', async () => {
       mockContent = 'Test content';
       mockPost.mockImplementation(async ({ onSuccess }) => {
         onSuccess('created-post-id');
       });
       vi.mocked(useTimelineFeedContext).mockReturnValue({
         ...mockTimelineFeedContext,
-        streamId: 'timeline:wot:all' as PostStreamId,
+        streamId: 'timeline:wot_domain:2:all:bitcoin' as PostStreamId,
       });
 
       const { result } = renderHook(() =>

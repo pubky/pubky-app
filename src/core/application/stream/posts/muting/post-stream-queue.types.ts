@@ -9,6 +9,8 @@ export interface CollectParams {
   cursor: number;
   filter: FilterFn;
   fetch: FetchFn;
+  /** A reset discards this page before it can change the replacement queue. */
+  isCurrent?: () => boolean;
   /** Per-call cap on backend fetches while filtering empties pages. Defaults to the
    * shared `MAX_FETCH_ITERATIONS`; pass a lower value for surfaces where bounding a
    * user's data/latency matters more than scan depth (e.g. Discover Collections). */
