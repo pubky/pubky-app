@@ -3,6 +3,7 @@
 import { Facehash, stringHash } from 'facehash';
 import { Typography } from '@/atoms/Typography/Typography';
 import { useTagDayPalette } from '@/hooks/useTagDayPalette/useTagDayPalette';
+import { pauseMotionOffscreen } from '@/libs/utils/pauseMotionOffscreen';
 import { getTagPaletteStyle } from '@/libs/utils/tagPalette';
 import { cn } from '@/libs/utils/utils';
 import { FACEHASH_AVATAR_COLORS } from './FacehashAvatar.constants';
@@ -31,6 +32,7 @@ export function FacehashAvatar({ seed, initial, className }: FacehashAvatarProps
 
   return (
     <Facehash
+      ref={pauseMotionOffscreen}
       name={seed}
       size="100%"
       showInitial={false}

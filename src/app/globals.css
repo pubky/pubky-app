@@ -1202,3 +1202,10 @@ body:has([data-slot='shop-route']) {
     min-height: calc(100dvh - var(--header-offset-onboarding));
   }
 }
+
+/* Animations nobody can see still cost every frame a style, paint and compositing pass: pauseMotionOffscreen marks
+   them. Important, so it also holds an animation set inline, as a generated avatar's blink. */
+[data-offscreen],
+[data-offscreen] * {
+  animation-play-state: paused !important;
+}
