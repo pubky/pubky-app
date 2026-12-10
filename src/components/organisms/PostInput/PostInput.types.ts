@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, Ref } from 'react';
 import type { ExistingAttachment } from '@/hooks/usePost/usePost.types';
 import type { TagsLayout } from '@/organisms/PostMain/PostMain.types';
 import { POST_INPUT_VARIANT } from './PostInput.constants';
@@ -8,6 +8,12 @@ export type PostInputVariant =
   | typeof POST_INPUT_VARIANT.POST
   | typeof POST_INPUT_VARIANT.REPOST
   | typeof POST_INPUT_VARIANT.EDIT;
+
+/** What a dialog asks of its composer before it closes. */
+export type PostInputDraftActions = {
+  save: () => Promise<boolean>;
+  discard: () => Promise<void>;
+};
 
 export type EditLock = {
   lockUrl: string;
@@ -64,6 +70,8 @@ interface PostInputBaseProps {
   id?: string;
   /** Overrides the inherited feed layout for surface-specific presentation such as dialogs. */
   layoutOverride?: TagsLayout;
+  /** Lets a dialog save the composer as a draft, or drop its autosave, before it closes. */
+  draftActionsRef?: Ref<PostInputDraftActions>;
   /**
    * Whether to auto-focus textarea element on mount.
    *

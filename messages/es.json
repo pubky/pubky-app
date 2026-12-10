@@ -197,6 +197,19 @@
     "notReady": "Tu conexión de Bitkit con este creador aún no está lista. Deja Bitkit abierto.",
     "checkRequest": "Busca la solicitud de pago en Bitkit. Cuando aparezca, revísala y confírmala allí."
   },
+  "DialogSaveDraft": {
+    "saveAsDraft": "¿Guardar la publicación como borrador?",
+    "saveToSendLater": "Puedes guardar tu publicación para enviarla más tarde desde tus borradores.",
+    "discard": "Descartar",
+    "save": "Guardar"
+  },
+  "DraftsMenu": {
+    "drafts": "Borradores",
+    "noDrafts": "Aún no hay borradores",
+    "autosaved": "Guardado automáticamente",
+    "noText": "Sin texto",
+    "article": "Artículo"
+  },
   "EmojiPickerDialog": {
     "selectAnEmoji": "Selecciona un emoji",
     "picker": "Selector de emojis"
@@ -2299,7 +2312,11 @@
     "rejectedMaxFiles": "El límite es de {maxFiles} archivos. Algunos no se añadieron.",
     "rejectedType": "{count, plural, one {Tipo de archivo no compatible. Tipos admitidos: {types}.} other {# archivos tienen un tipo no compatible. Tipos admitidos: {types}.}}",
     "rejectedImageSize": "{count, plural, one {La imagen supera el límite de {limit}.} other {# imágenes superan el límite de {limit}.}}",
-    "rejectedFileSize": "{count, plural, one {El archivo supera el límite de {limit}.} other {# archivos superan el límite de {limit}.}}"
+    "rejectedFileSize": "{count, plural, one {El archivo supera el límite de {limit}.} other {# archivos superan el límite de {limit}.}}",
+    "draftSaved": "Borrador guardado",
+    "draftNotSaved": "No se pudo guardar el borrador",
+    "draftCannotBeLoaded": "Este borrador no se puede usar aquí",
+    "articleDraftsLoadInNewPost": "Los borradores de artículos solo se pueden abrir en una publicación nueva."
   },
   "usePostInputLock": {
     "somethingWentWrongTryAgain": "Algo salió mal. Vuelve a intentarlo."

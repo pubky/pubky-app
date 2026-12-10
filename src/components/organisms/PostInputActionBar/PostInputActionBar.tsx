@@ -41,6 +41,7 @@ export function PostInputActionBar({
   lockSwitch,
   leadingContent,
   fullscreen,
+  draftsMenu,
 }: PostInputActionBarProps) {
   const productText = useTranslations('ProductCopy');
   const ui = useTranslations('PostInputActionBar');
@@ -87,6 +88,7 @@ export function PostInputActionBar({
             <ActionButtonContent Icon={Newspaper} />
           </Button>
         ) : null}
+        {draftsMenu}
         {fullscreen ? (
           <Button
             data-cy="post-input-action-bar-fullscreen"

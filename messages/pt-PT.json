@@ -197,6 +197,19 @@
     "notReady": "A sua ligação do Bitkit a este criador ainda não está pronta. Mantenha o Bitkit aberto.",
     "checkRequest": "Veja se há um pedido de pagamento no Bitkit. Quando aparecer, reveja-o e confirme-o na aplicação."
   },
+  "DialogSaveDraft": {
+    "saveAsDraft": "Guardar a publicação como rascunho?",
+    "saveToSendLater": "Pode guardar a sua publicação para a enviar mais tarde a partir dos seus rascunhos.",
+    "discard": "Descartar",
+    "save": "Guardar"
+  },
+  "DraftsMenu": {
+    "drafts": "Rascunhos",
+    "noDrafts": "Ainda não há rascunhos",
+    "autosaved": "Guardado automaticamente",
+    "noText": "Sem texto",
+    "article": "Artigo"
+  },
   "EmojiPickerDialog": {
     "selectAnEmoji": "Selecione um emoji",
     "picker": "Seletor de emojis"
@@ -2299,7 +2312,11 @@
     "rejectedMaxFiles": "O limite é de {maxFiles} ficheiros. Alguns não foram adicionados.",
     "rejectedType": "{count, plural, one {Tipo de ficheiro não suportado. Tipos aceites: {types}.} other {# ficheiros têm um tipo não suportado. Tipos aceites: {types}.}}",
     "rejectedImageSize": "{count, plural, one {A imagem excede o limite de {limit}.} other {# imagens excedem o limite de {limit}.}}",
-    "rejectedFileSize": "{count, plural, one {O ficheiro excede o limite de {limit}.} other {# ficheiros excedem o limite de {limit}.}}"
+    "rejectedFileSize": "{count, plural, one {O ficheiro excede o limite de {limit}.} other {# ficheiros excedem o limite de {limit}.}}",
+    "draftSaved": "Rascunho guardado",
+    "draftNotSaved": "Não foi possível guardar o rascunho",
+    "draftCannotBeLoaded": "Este rascunho não pode ser usado aqui",
+    "articleDraftsLoadInNewPost": "Os rascunhos de artigos só podem ser abertos numa nova publicação."
   },
   "usePostInputLock": {
     "somethingWentWrongTryAgain": "Ocorreu um erro. Tente novamente."

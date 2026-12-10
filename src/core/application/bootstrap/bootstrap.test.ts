@@ -3,6 +3,7 @@ import { fakeOwner } from 'pubky-social-specs/testing';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { BookmarkApplication } from '@/application/bookmark/bookmark';
 import type { TBootstrapParams } from '@/application/bootstrap/bootstrap.types';
+import { DraftApplication } from '@/application/draft/draft';
 import { FeedApplication } from '@/application/feed/feed';
 import { FileApplication } from '@/application/file/file';
 import { MuteApplication } from '@/application/mute/mute';
@@ -198,6 +199,7 @@ type MockConfig = {
   fetchMutedUsersError?: Error;
   fetchFeedsError?: Error;
   fetchBookmarksError?: Error;
+  fetchDraftsError?: Error;
 };
 
 type ServiceMocks = {
@@ -207,6 +209,7 @@ type ServiceMocks = {
   fetchMutedUsers: unknown;
   fetchFeeds: unknown;
   fetchBookmarks: unknown;
+  fetchDrafts: unknown;
   persistUsers: unknown;
   persistPosts: unknown;
   fetchFilesForPosts: unknown;
@@ -237,6 +240,7 @@ const setupMocks = (config: MockConfig = {}): ServiceMocks => {
     fetchMutedUsersError,
     fetchFeedsError,
     fetchBookmarksError,
+    fetchDraftsError,
   } = config;
 
   vi.clearAllMocks();
@@ -268,6 +272,9 @@ const setupMocks = (config: MockConfig = {}): ServiceMocks => {
     fetchBookmarks: vi
       .spyOn(BookmarkApplication, 'fetchBookmarks')
       .mockImplementation(fetchBookmarksError ? () => Promise.reject(fetchBookmarksError) : () => Promise.resolve([])),
+    fetchDrafts: vi
+      .spyOn(DraftApplication, 'fetchDrafts')
+      .mockImplementation(fetchDraftsError ? () => Promise.reject(fetchDraftsError) : () => Promise.resolve()),
     persistUsers: vi
       .spyOn(LocalStreamUsersService, 'persistUsers')
       .mockImplementation(persistUsersError ? () => Promise.reject(persistUsersError) : () => Promise.resolve([])),
@@ -309,6 +316,7 @@ const assertCommonCalls = (mocks: ServiceMocks, bootstrapData: NexusBootstrapRes
   expect(mocks.fetchMutedUsers).toHaveBeenCalledWith(TEST_PUBKY, { isCurrent: undefined });
   expect(mocks.fetchFeeds).toHaveBeenCalledWith(TEST_PUBKY, { isCurrent: undefined });
   expect(mocks.fetchBookmarks).toHaveBeenCalledWith(TEST_PUBKY, { isCurrent: undefined });
+  expect(mocks.fetchDrafts).toHaveBeenCalledWith(TEST_PUBKY, { isCurrent: undefined });
   expect(mocks.persistUsers).toHaveBeenCalledWith(
     bootstrapData.users,
     expect.objectContaining({ revisions: expect.any(Map), viewerId: TEST_PUBKY }),
@@ -1009,7 +1017,24 @@ describe('BootstrapApplication', () => {
       expect(mocks.persistUsers).not.toHaveBeenCalled();
     });
 
-    it('passes the account guard to every private fetch: mutes, feeds and bookmarks', async () => {
+    it('finishes the bootstrap when the drafts fetch fails', async () => {
+      const mocks = setupMocks({ fetchDraftsError: new Error('Draft list error') });
+      const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => {});
+
+      await expect(BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY))).resolves.toBeDefined();
+
+      expect(mocks.persistUsers).toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith('[BootstrapApplication] Could not fetch drafts', expect.anything());
+    });
+
+    it('does not wait for the drafts fetch', async () => {
+      const mocks = setupMocks();
+      vi.mocked(mocks.fetchDrafts as typeof DraftApplication.fetchDrafts).mockReturnValue(new Promise(() => {}));
+
+      await expect(BootstrapApplication.initialize(getBootstrapParams(TEST_PUBKY))).resolves.toBeDefined();
+    });
+
+    it('passes the account guard to every private fetch: mutes, feeds, bookmarks and drafts', async () => {
       const mocks = setupMocks();
       const isCurrent = () => true;
 
@@ -1018,6 +1043,7 @@ describe('BootstrapApplication', () => {
       expect(mocks.fetchMutedUsers).toHaveBeenCalledWith(TEST_PUBKY, { isCurrent });
       expect(mocks.fetchFeeds).toHaveBeenCalledWith(TEST_PUBKY, { isCurrent });
       expect(mocks.fetchBookmarks).toHaveBeenCalledWith(TEST_PUBKY, { isCurrent });
+      expect(mocks.fetchDrafts).toHaveBeenCalledWith(TEST_PUBKY, { isCurrent });
     });
 
     describe('with the real mute fetch', () => {

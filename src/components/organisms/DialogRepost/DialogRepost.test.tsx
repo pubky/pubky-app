@@ -136,22 +136,18 @@ vi.mock('../PostInput/PostInput', () => ({
 }));
 
 // Mock molecules
-vi.mock('@/molecules/DialogConfirmDiscard/DialogConfirmDiscard', () => {
-  return {
-    DialogConfirmDiscard: vi.fn(
-      ({ open, onOpenChange, onConfirm }: { open: boolean; onOpenChange: () => void; onConfirm: () => void }) => (
-        <div data-testid="dialog-confirm-discard" data-open={open}>
-          <button data-testid="confirm-discard-cancel" onClick={onOpenChange}>
-            Cancel
-          </button>
-          <button data-testid="confirm-discard-confirm" onClick={onConfirm}>
-            Discard
-          </button>
-        </div>
-      ),
-    ),
-  };
-});
+vi.mock('@/molecules/DialogSaveDraft/DialogSaveDraft', () => ({
+  DialogSaveDraft: ({ open, onSave, onDiscard }: { open: boolean; onSave: () => void; onDiscard: () => void }) => (
+    <div data-testid="dialog-save-draft" data-open={open}>
+      <button data-testid="save-draft-save" onClick={onSave}>
+        Save
+      </button>
+      <button data-testid="save-draft-discard" onClick={onDiscard}>
+        Discard
+      </button>
+    </div>
+  ),
+}));
 
 // Use real libs - use actual implementations
 
@@ -207,6 +203,7 @@ describe('DialogRepost', () => {
         showThreadConnector: false,
         expanded: true,
         onContentChange: mockHandleContentChange,
+        draftActionsRef: expect.objectContaining({ current: null }),
         layoutOverride: 'inline',
       },
       undefined,

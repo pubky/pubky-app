@@ -197,6 +197,19 @@
     "notReady": "Your Bitkit connection to this creator is not ready yet. Keep Bitkit open.",
     "checkRequest": "Check Bitkit for a payment request. Review and confirm it there when it appears."
   },
+  "DialogSaveDraft": {
+    "saveAsDraft": "Save post as draft?",
+    "saveToSendLater": "You can save your post to send it later from your drafts.",
+    "discard": "Discard",
+    "save": "Save"
+  },
+  "DraftsMenu": {
+    "drafts": "Drafts",
+    "noDrafts": "No drafts yet",
+    "autosaved": "Autosaved",
+    "noText": "No text",
+    "article": "Article"
+  },
   "EmojiPickerDialog": {
     "selectAnEmoji": "Select an emoji",
     "picker": "Emoji Picker"
@@ -2299,7 +2312,11 @@
     "rejectedMaxFiles": "Maximum {maxFiles} files allowed. Some files were not added.",
     "rejectedType": "{count, plural, one {Unsupported file type. Supported: {types}.} other {# files have an unsupported type. Supported: {types}.}}",
     "rejectedImageSize": "{count, plural, one {Image exceeds the {limit} limit.} other {# images exceed the {limit} limit.}}",
-    "rejectedFileSize": "{count, plural, one {File exceeds the {limit} limit.} other {# files exceed the {limit} limit.}}"
+    "rejectedFileSize": "{count, plural, one {File exceeds the {limit} limit.} other {# files exceed the {limit} limit.}}",
+    "draftSaved": "Draft saved",
+    "draftNotSaved": "Couldn't save the draft",
+    "draftCannotBeLoaded": "This draft can't be used here",
+    "articleDraftsLoadInNewPost": "Article drafts can only be opened in a new post."
   },
   "usePostInputLock": {
     "somethingWentWrongTryAgain": "Something went wrong. Try again."

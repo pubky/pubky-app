@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useImperativeHandle, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
@@ -42,6 +42,7 @@ import { parseCompositeId } from '@/models/models.utils';
 import { ArticleComposerTabs } from '@/molecules/ArticleComposerTabs/ArticleComposerTabs';
 import { ARTICLE_COMPOSER_TAB } from '@/molecules/ArticleComposerTabs/ArticleComposerTabs.constants';
 import { DialogLockContent } from '@/molecules/DialogLockContent/DialogLockContent';
+import { DialogSaveDraft } from '@/molecules/DialogSaveDraft/DialogSaveDraft';
 import { LockedPostCard } from '@/molecules/LockedPostCard/LockedPostCard';
 import { sanitizeCodeBlockLanguages } from '@/molecules/MarkdownEditor/InitializedMDXEditor.utils';
 import { MarkdownEditor } from '@/molecules/MarkdownEditor/MarkdownEditor';
@@ -61,6 +62,7 @@ import { BODY_TEXT_CLASS_BY_TAGS_LAYOUT } from '@/organisms/PostMain/PostMainTyp
 import { selectDisplayUserPubky } from '@/stores/auth/auth.selectors';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { AvatarWithFallback } from '../AvatarWithFallback/AvatarWithFallback';
+import { DraftsMenu } from '../DraftsMenu/DraftsMenu';
 import { PostHeader } from '../PostHeader/PostHeader';
 import { PostInputExpandableSection } from '../PostInputExpandableSection/PostInputExpandableSection';
 import { POST_INPUT_VARIANT } from './PostInput.constants';
@@ -102,6 +104,7 @@ export function PostInput({
   initialContent,
   initialAttachments,
   layoutOverride,
+  draftActionsRef,
 }: PostInputProps) {
   const ui = useTranslations('PostInput');
   const [lockDraft, setLockDraft] = useState<TLockDraft | null>(null);
@@ -167,6 +170,11 @@ export function PostInput({
     serializeArticleForLock,
     getLatestArticle,
     discardPendingArticle,
+    selectDraft,
+    draftToLoad,
+    resolveDraftLoad,
+    saveDraft,
+    discardDraft,
     // Mention autocomplete
     mentionUsers,
     mentionIsOpen,
@@ -321,6 +329,13 @@ export function PostInput({
 
   const { price: editLockPrice } = useLockFile(editSeed.lock?.lockUrl);
   const isLockMode = isLockEnabled || editSeed.lock != null;
+
+  useImperativeHandle(draftActionsRef, () => ({ save: saveDraft, discard: discardDraft }));
+  // A lock holds the body outside the composer, so a draft would keep only its teaser
+  const draftsMenu =
+    variant !== POST_INPUT_VARIANT.EDIT && !isLockMode ? (
+      <DraftsMenu onSelect={selectDraft} disabled={isSubmitting || !isAuthenticated} />
+    ) : undefined;
   const activeLockTitle = editSeed.lock ? editLockTitle : lockTitle;
   const activeLockContentKind = editSeed.lock ? editSeed.lock.contentKind : lockContentKind;
 
@@ -821,6 +836,7 @@ export function PostInput({
                             />
                           ) : undefined
                         }
+                        draftsMenu={draftsMenu}
                         // The article's byline moves into the action row (the body box has no header)
                         leadingContent={
                           isArticle && displayUserPubky ? (
@@ -853,6 +869,15 @@ export function PostInput({
             </div>
           </motion.div>
         </Container>
+
+        <DialogSaveDraft
+          open={draftToLoad !== null}
+          onOpenChange={(open) => {
+            if (!open) void resolveDraftLoad('cancel');
+          }}
+          onSave={() => void resolveDraftLoad('save')}
+          onDiscard={() => void resolveDraftLoad('discard')}
+        />
 
         {isPostVariant && lockServerPubky && (
           <>

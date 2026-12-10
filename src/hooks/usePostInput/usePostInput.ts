@@ -20,9 +20,11 @@ import {
   POST_ATTACHMENT_MAX_FILES,
   POST_MAX_CHARACTER_LENGTH,
 } from '@/config/posts';
+import { DraftController } from '@/controllers/draft/draft';
 import { PostController } from '@/controllers/post/post';
 import { useAttachmentsMetadata } from '@/hooks/useAttachmentsMetadata/useAttachmentsMetadata';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
+import { useDraftAutosave } from '@/hooks/useDraftAutosave/useDraftAutosave';
 import { useEditAttachments } from '@/hooks/useEditAttachments/useEditAttachments';
 import { useEmojiInsert } from '@/hooks/useEmojiInsert/useEmojiInsert';
 import { useMentionAutocomplete } from '@/hooks/useMentionAutocomplete/useMentionAutocomplete';
@@ -43,6 +45,7 @@ import { isViewerExcludedWotStream } from '@/models/stream/post/postStream.types
 import { toast } from '@/molecules/Toaster/toast';
 import { POST_INPUT_PLACEHOLDER, POST_INPUT_VARIANT } from '@/organisms/PostInput/PostInput.constants';
 import { useTimelineFeedContext } from '@/organisms/Timeline/Feed/TimelineFeed/TimelineFeedContext';
+import type { Draft } from '@/pipes/draft/draft.types';
 import { postBelongsToStream } from '@/stores/home/home.utils';
 import { useLocalFilesStore } from '@/stores/localFiles/localFiles.store';
 import type { UsePostInputOptions, UsePostInputReturn } from './usePostInput.types';
@@ -155,6 +158,8 @@ export function usePostInput({
     lockTitle,
     setLockTitle,
     restoreComposerDraft,
+    captureDraft,
+    restoreDraft,
     reply,
     post,
     repost,
@@ -387,6 +392,16 @@ export function usePostInput({
   // the state has caught up.
   const pendingArticleTitleRef = useRef<string | null>(null);
   const pendingArticleBodyRef = useRef<string | null>(null);
+  // The saved draft this composer was loaded from: saving again updates it, publishing deletes it
+  const loadedDraftIdRef = useRef<string | null>(null);
+  // An edit already has its post, so it keeps no draft
+  const draftTarget = variant === POST_INPUT_VARIANT.EDIT ? null : variant;
+  const autosave = useDraftAutosave({
+    enabled: draftTarget !== null && active,
+    // A lock holds its body outside the composer, so the autosave would keep only the teaser
+    isPaused: () => Boolean(hasExternalContent?.()),
+    draft: captureDraft(),
+  });
 
   // Handle click outside to collapse (only when expanded prop is false)
   useEffect(() => {
@@ -521,6 +536,15 @@ export function usePostInput({
     // index-aligned with the attachment list and the cover gets its own
     // entry, which only usePost knows. Seeding here would overwrite it.
     const handleSuccess = (createdPostId: string) => {
+      const publishedDraftId = loadedDraftIdRef.current;
+      loadedDraftIdRef.current = null;
+      void autosave.clear();
+      if (publishedDraftId) {
+        DraftController.commitDelete(publishedDraftId).catch((error: unknown) =>
+          Logger.warn('[usePostInput] Could not delete the published draft', { error }),
+        );
+      }
+
       if (variant === POST_INPUT_VARIANT.EDIT) {
         if (!isArticle) {
           // Replace the optimistic store entry with the resulting attachment set:
@@ -660,6 +684,7 @@ export function usePostInput({
     onSuccess,
     timelineFeed,
     undoRepost,
+    autosave,
   ]);
 
   // Handle textarea change with validation
@@ -712,6 +737,85 @@ export function usePostInput({
     pendingArticleTitleRef.current = null;
     pendingArticleBodyRef.current = null;
   };
+
+  const loadDraft = (draft: Draft): boolean => {
+    if (!draftTarget) return false;
+    if (!DraftController.canLoad(draft, draftTarget)) {
+      toast({ variant: 'warning', title: ui('draftCannotBeLoaded'), description: ui('articleDraftsLoadInNewPost') });
+      return false;
+    }
+    discardPendingArticle();
+    // The article editor only reads its `markdown` prop when it mounts
+    if (isArticle && draft.isArticle) markdownEditorRef.current?.setMarkdown(draft.content);
+    restoreDraft(draft);
+    loadedDraftIdRef.current = draft.isAutosave ? null : draft.id;
+    setIsExpanded(true);
+    return true;
+  };
+
+  /** Saves the composer to the drafts list; the autosave goes only once the save landed. */
+  const saveDraft = async (): Promise<boolean> => {
+    const draft = captureDraft(isArticle ? getLatestArticle() : undefined);
+    if (DraftController.isEmpty(draft)) return true;
+    try {
+      if (loadedDraftIdRef.current) await DraftController.commitUpdate(loadedDraftIdRef.current, draft);
+      else loadedDraftIdRef.current = await DraftController.commitCreate(draft);
+    } catch {
+      toast({ variant: 'error', title: ui('draftNotSaved') });
+      return false;
+    }
+    await autosave.clear();
+    toast({ title: ui('draftSaved') });
+    return true;
+  };
+
+  const discardDraft = () => autosave.clear();
+
+  // Loading over the composer would let the autosave overwrite its work, so that work is saved or discarded first
+  const [draftToLoad, setDraftToLoad] = useState<Draft | null>(null);
+
+  const selectDraft = (draft: Draft): boolean => {
+    if (!draftTarget) return false;
+    const current = captureDraft(isArticle ? getLatestArticle() : undefined);
+    if (!DraftController.canLoad(draft, draftTarget) || DraftController.isEmpty(current)) return loadDraft(draft);
+    setDraftToLoad(draft);
+    return true;
+  };
+
+  const resolveDraftLoad = async (choice: 'save' | 'discard' | 'cancel') => {
+    const draft = draftToLoad;
+    setDraftToLoad(null);
+    if (!draft || choice === 'cancel') return;
+    if (choice === 'save') {
+      if (!(await saveDraft())) return;
+    } else {
+      await discardDraft();
+    }
+    loadDraft(draft);
+  };
+
+  // New post composers pick up the autosave; replies and reposts load it from the list, since it does
+  // not record which post it answers. The latest render decides, so a share target's text or a
+  // keystroke made while the read was out is never replaced.
+  const restoreAutosaveRef = useRef<(draft: Draft) => void>(() => {});
+  useEffect(() => {
+    restoreAutosaveRef.current = (draft) => {
+      if (DraftController.isEmpty(captureDraft()) && autosave.claimRestore()) loadDraft(draft);
+    };
+  });
+  // Waits for the user: an article's images are staged under the author's URIs
+  useEffect(() => {
+    if (variant !== POST_INPUT_VARIANT.POST || !active || !currentUserPubky) return;
+    let live = true;
+    DraftController.getAutosave()
+      .then((draft) => {
+        if (live && draft) restoreAutosaveRef.current(draft);
+      })
+      .catch((error: unknown) => Logger.warn('[usePostInput] Could not read the autosave', { error }));
+    return () => {
+      live = false;
+    };
+  }, [variant, active, currentUserPubky]);
 
   // Handle article body change - length validation is handled via MDXEditor's maxLength plugin.
   // Rich text and markdown mode both report here; the rich text editor knows nothing of markdown mode.
@@ -1000,6 +1104,12 @@ export function usePostInput({
     serializeArticleForLock,
     getLatestArticle,
     discardPendingArticle,
+    loadDraft,
+    selectDraft,
+    draftToLoad,
+    resolveDraftLoad,
+    saveDraft,
+    discardDraft,
 
     // Mention autocomplete state
     mentionUsers,

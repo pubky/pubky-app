@@ -3,6 +3,7 @@ import type { RefObject } from 'react';
 import type { ComposerDraft, ExistingAttachment, UsePostReturn } from '@/hooks/usePost/usePost.types';
 import type { AutocompleteUserData } from '@/hooks/useUserDetailsFromIds/useUserDetailsFromIds.types';
 import type { EditLock, PostInputVariant } from '@/organisms/PostInput/PostInput.types';
+import type { Draft } from '@/pipes/draft/draft.types';
 import type { NexusUserDetails } from '@/services/nexus/nexus.types';
 
 export interface UsePostInputOptions {
@@ -108,6 +109,17 @@ export interface UsePostInputReturn {
    * afterwards (#3021).
    */
   discardPendingArticle: () => void;
+  /** Puts a draft in the composer; false, after a toast, when this composer cannot hold it. */
+  loadDraft: (draft: Draft) => boolean;
+  /** `loadDraft` for a pick from the list: over unsaved work it waits in `draftToLoad` for `resolveDraftLoad`. */
+  selectDraft: (draft: Draft) => boolean;
+  draftToLoad: Draft | null;
+  /** Saves or discards the composer's work, then loads `draftToLoad`; a failed save loads nothing. */
+  resolveDraftLoad: (choice: 'save' | 'discard' | 'cancel') => Promise<void>;
+  /** False when the save failed. */
+  saveDraft: () => Promise<boolean>;
+  /** Drops the autosave of a composer being thrown away. */
+  discardDraft: () => Promise<void>;
 
   // Mention autocomplete state
   mentionUsers: AutocompleteUserData[];

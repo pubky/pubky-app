@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
+import type { DraftContent } from '@/pipes/draft/draft.types';
 
 export interface UsePostOptions {
   active?: boolean;
@@ -127,6 +128,9 @@ export interface UsePostReturn {
   setLockTitle: Dispatch<SetStateAction<string>>;
   /** Restores a captured draft as one commit, cover included (an abandoned lock). */
   restoreComposerDraft: (draft: ComposerDraft) => void;
+  /** The composer as a saved or autosaved draft keeps it; articles pass the latest editor values. */
+  captureDraft: (article?: LatestArticle) => DraftContent;
+  restoreDraft: (draft: DraftContent) => void;
   reply: (options: UsePostReplyOptions) => Promise<void>;
   post: (options: UsePostPostOptions) => Promise<void>;
   repost: (options: UsePostRepostOptions) => Promise<void>;
