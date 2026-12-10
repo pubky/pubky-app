@@ -2821,6 +2821,19 @@ describe('PostStreamApplication', () => {
       expect(unread!.stream).toEqual([`${DEFAULT_AUTHOR}:new-0`, `${DEFAULT_AUTHOR}:unread-1`]);
     });
 
+    it('places a post older than the newest one its row holds in the row, never on the new-posts head', async () => {
+      const [newer, head, hole, tail] = ['new-0', 'post-1', 'post-2', 'post-3'].map((id) => `${DEFAULT_AUTHOR}:${id}`);
+      await Promise.all(
+        [newer, head, hole, tail].map((id, index) => createPostDetailWithTimestamp(id, BASE_TIMESTAMP - index)),
+      );
+      await createStreamWithPosts([head, tail]);
+
+      await PostStreamApplication.keepNewerPosts({ streamId, postIds: [newer, head, hole, tail] });
+
+      expect((await UnreadPostStreamModel.findById(streamId))?.stream).toEqual([newer]);
+      expect((await PostStreamModel.findById(streamId))?.stream).toEqual([head, hole, tail]);
+    });
+
     it('makes the row of a stream it does not hold yet out of the posts read, with nothing on the new-posts head', async () => {
       await createPostDetailWithTimestamp(`${DEFAULT_AUTHOR}:new-0`, BASE_TIMESTAMP + 2);
       await createPostDetailWithTimestamp(`${DEFAULT_AUTHOR}:new-1`, BASE_TIMESTAMP + 1);
