@@ -101,6 +101,48 @@ class MockResizeObserver implements ResizeObserver {
   disconnect(): void {}
 }
 
+// jsdom has no matchMedia: width queries follow `window.innerWidth`, so tests that set it and fire `resize` drive
+// media queries too; any other query does not match.
+function testMatchMedia(query: string): MediaQueryList {
+  const min = /min-width:\s*([\d.]+)px/.exec(query);
+  const max = /max-width:\s*([\d.]+)px/.exec(query);
+  const evaluate = () =>
+    (min !== null || max !== null) &&
+    (min === null || window.innerWidth >= Number(min[1])) &&
+    (max === null || window.innerWidth <= Number(max[1]));
+  const listeners = new Set<() => void>();
+  let last = evaluate();
+  const onResize = () => {
+    const now = evaluate();
+    if (now === last) return;
+    last = now;
+    listeners.forEach((listener) => listener());
+  };
+  return {
+    media: query,
+    get matches() {
+      return evaluate();
+    },
+    onchange: null,
+    addEventListener: (_type: string, listener: () => void) => {
+      if (listeners.size === 0) window.addEventListener('resize', onResize);
+      last = evaluate();
+      listeners.add(listener);
+    },
+    removeEventListener: (_type: string, listener: () => void) => {
+      listeners.delete(listener);
+      if (listeners.size === 0) window.removeEventListener('resize', onResize);
+    },
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  } as unknown as MediaQueryList;
+}
+
+if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
+  window.matchMedia = testMatchMedia;
+}
+
 // Mock URL.createObjectURL and URL.revokeObjectURL for jsdom
 URL.createObjectURL = vi.fn(() => 'blob:mock-url');
 URL.revokeObjectURL = vi.fn();
