@@ -288,7 +288,7 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
     const bytes = await attempt(ctx, homeserver, 'file', () => {
       count('bodyRequests');
       return call(ctx, homeserver, 'file', (signal) =>
-        transport.getPublic({ homeserver, author, path: record.path, signal }),
+        transport.getPublic({ homeserver, author, path: record.path, priority: ctx.priority, signal }),
       );
     });
     if (bytes === null) return MISSING;

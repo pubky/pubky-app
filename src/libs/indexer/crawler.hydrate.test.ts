@@ -130,7 +130,12 @@ describe('createCrawler hydrate', () => {
 
   it('keeps a record whose file answers 404 to fill, asking again after a minute, then two, and fills it once it answers', async () => {
     const { network, paths, store, crawler, clock } = await setup();
-    const bytes = await network.getPublic({ homeserver: 'hs1', author: 'alice', path: paths[0] });
+    const bytes = await network.getPublic({
+      homeserver: 'hs1',
+      author: 'alice',
+      path: paths[0],
+      priority: 'foreground',
+    });
     network.overrideFile('alice', paths[0], null);
 
     expect(await crawler.hydrate()).toEqual({
@@ -157,7 +162,12 @@ describe('createCrawler hydrate', () => {
 
   it('keeps a file with other bytes than its event wrote out of the store, asking again as for a 404', async () => {
     const { network, paths, store, crawler, clock } = await setup();
-    const bytes = await network.getPublic({ homeserver: 'hs1', author: 'alice', path: paths[0] });
+    const bytes = await network.getPublic({
+      homeserver: 'hs1',
+      author: 'alice',
+      path: paths[0],
+      priority: 'foreground',
+    });
     network.overrideFile('alice', paths[0], new TextEncoder().encode(JSON.stringify({ text: 'not what was logged' })));
 
     expect(await crawler.hydrate()).toEqual({
