@@ -51,6 +51,7 @@ async function setup(homeserverConcurrency = 1) {
   });
   await store.commit({ scopeMembers: [{ seed: 'alice', members: new Map([['alice', 0]]) }] });
   const fetched: string[] = [];
+  const priorities: string[] = [];
   const clock = { now: NOW };
   const crawler = createCrawler({
     transport: {
@@ -58,6 +59,7 @@ async function setup(homeserverConcurrency = 1) {
       readEvents: (request) => network.readEvents(request),
       getPublic: (request) => {
         fetched.push(request.path);
+        priorities.push(request.priority);
         return network.getPublic(request);
       },
       indexFiles: network.indexFiles,
@@ -70,7 +72,7 @@ async function setup(homeserverConcurrency = 1) {
     },
     options: { homeserverConcurrency },
   });
-  return { network, paths, synced, store, crawler, fetched, clock };
+  return { network, paths, synced, store, crawler, fetched, priorities, clock };
 }
 
 describe('createCrawler hydrate', () => {
@@ -80,6 +82,14 @@ describe('createCrawler hydrate', () => {
     expect(await crawler.hydrate()).toMatchObject({ fetched: 3, remaining: 0, failedHomeservers: [] });
     expect(fetched).toEqual([...paths].reverse());
     expect(await store.exportRuns(SCOPE)).toEqual(await synced.exportRuns(SCOPE));
+  });
+
+  it('asks for its files as idle reads, so a transport can send them behind the page’s own requests', async () => {
+    const { crawler, priorities } = await setup();
+
+    await crawler.hydrate();
+
+    expect(priorities).toEqual(['idle', 'idle', 'idle']);
   });
 
   it('starts its files and commits them only in idle periods of the host, so the page goes first', async () => {
