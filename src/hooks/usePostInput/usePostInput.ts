@@ -762,10 +762,19 @@ export function usePostInput({
   const saveDraft = async (): Promise<boolean> => {
     const draft = captureDraft(isArticle ? getLatestArticle() : undefined);
     if (DraftController.isEmpty(draft)) return true;
+    let saved: boolean;
     try {
-      if (loadedDraftIdRef.current) await DraftController.commitUpdate(loadedDraftIdRef.current, draft);
-      else loadedDraftIdRef.current = await DraftController.commitCreate(draft);
+      if (loadedDraftIdRef.current) {
+        saved = await DraftController.commitUpdate(loadedDraftIdRef.current, draft);
+      } else {
+        const id = await DraftController.commitCreate(draft);
+        if (id) loadedDraftIdRef.current = id;
+        saved = id !== null;
+      }
     } catch {
+      saved = false;
+    }
+    if (!saved) {
       toast({ variant: 'error', title: ui('draftNotSaved') });
       return false;
     }

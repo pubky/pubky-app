@@ -18,7 +18,7 @@ export interface UseDraftAutosaveReturn {
   claimRestore: () => boolean;
   /**
    * Drops the write still waiting and, if this composer wrote the autosave, deletes it: for a composer
-   * published, saved or discarded.
+   * published, saved or discarded. The delete is skipped if another account signed in before its turn.
    */
   clear: () => Promise<void>;
 }

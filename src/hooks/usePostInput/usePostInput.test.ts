@@ -99,6 +99,7 @@ const mockDraftController = vi.hoisted(() => ({
   commitDelete: vi.fn(),
   commitUpdateAutosave: vi.fn(),
   commitDeleteAutosave: vi.fn(),
+  captureSignedIn: vi.fn(() => () => true),
 }));
 vi.mock('@/controllers/draft/draft', () => ({ DraftController: mockDraftController }));
 
@@ -227,7 +228,7 @@ describe('usePostInput', () => {
     );
     mockDraftController.canLoad.mockReturnValue(true);
     mockDraftController.commitCreate.mockResolvedValue('draft-1');
-    mockDraftController.commitUpdate.mockResolvedValue(undefined);
+    mockDraftController.commitUpdate.mockResolvedValue(true);
     mockDraftController.commitDelete.mockResolvedValue(undefined);
     mockDraftController.commitUpdateAutosave.mockResolvedValue(undefined);
     mockDraftController.commitDeleteAutosave.mockResolvedValue(undefined);
@@ -4533,6 +4534,20 @@ describe('usePostInput', () => {
 
       expect(mockDraftController.commitDeleteAutosave).not.toHaveBeenCalled();
       expect(vi.mocked(toast)).toHaveBeenCalledWith(expect.objectContaining({ variant: 'error' }));
+    });
+
+    it('reports a save that wrote nothing, and keeps no id for it', async () => {
+      mockContent = 'typed';
+      mockDraftController.commitCreate.mockResolvedValueOnce(null);
+      const { result } = renderHook(() => usePostInput({ variant: 'post' }));
+
+      expect(await act(() => result.current.saveDraft())).toBe(false);
+      expect(vi.mocked(toast)).toHaveBeenCalledWith(expect.objectContaining({ variant: 'error' }));
+      expect(mockDraftController.commitDeleteAutosave).not.toHaveBeenCalled();
+
+      await act(() => result.current.saveDraft());
+      expect(mockDraftController.commitUpdate).not.toHaveBeenCalled();
+      expect(mockDraftController.commitCreate).toHaveBeenCalledTimes(2);
     });
 
     it('updates the saved draft the composer was loaded from', async () => {

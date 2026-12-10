@@ -30,12 +30,16 @@ const releaseRestore = (owner: string) => {
   if (restoredIn === owner) restoredIn = null;
 };
 
-const write = (draft: DraftContent) =>
-  enqueue(() =>
+// The account is captured when the write is queued: one waiting behind a slow write must not land in
+// the account signed in by then
+const write = (draft: DraftContent) => {
+  const isCurrent = DraftController.captureSignedIn();
+  return enqueue(() =>
     DraftController.isEmpty(draft)
-      ? DraftController.commitDeleteAutosave()
-      : DraftController.commitUpdateAutosave(draft),
+      ? DraftController.commitDeleteAutosave(isCurrent)
+      : DraftController.commitUpdateAutosave(draft, isCurrent),
   );
+};
 
 /**
  * Keeps the composer in the autosave row a moment after it stops changing, and starts the write at
@@ -64,6 +68,8 @@ export function useDraftAutosave({
   // An untouched composer, such as a reply box opened and left empty, must not clear the autosave
   // another composer wrote
   const touchedRef = useRef(false);
+  // Cleared after a publish or a save: typing still pending then is the text just published or saved
+  const clearedRef = useRef(false);
 
   // Made once: a debounce made each render would keep the timer of every render. Its pending call
   // holds the change not written yet, and `flush` writes that at once.
@@ -80,14 +86,20 @@ export function useDraftAutosave({
     const current = latestRef.current;
     if (!touchedRef.current && DraftController.isEmpty(current)) return;
     touchedRef.current = true;
+    clearedRef.current = false;
     debouncedWrite(current);
   }, [enabled, content, articleTitle, isArticle, tags, attachments, debouncedWrite]);
 
   useEffect(() => {
     const writeNow = () => {
-      // Typing the state has not caught up with replaces the write the debounce holds
-      const typed = touchedRef.current && enabledRef.current && !isPausedRef.current?.() ? unsentRef.current?.() : null;
-      if (typed) debouncedWrite(typed);
+      // Typing the state has not caught up with replaces the write the debounce holds; like any change,
+      // it touches the composer unless it is empty
+      const typed =
+        enabledRef.current && !clearedRef.current && !isPausedRef.current?.() ? unsentRef.current?.() : null;
+      if (typed && (touchedRef.current || !DraftController.isEmpty(typed))) {
+        touchedRef.current = true;
+        debouncedWrite(typed);
+      }
       debouncedWrite.flush();
     };
     const writeIfHidden = () => {
@@ -108,11 +120,13 @@ export function useDraftAutosave({
     clear: async () => {
       debouncedWrite.cancel();
       releaseRestore(owner);
+      clearedRef.current = true;
       // A composer that never wrote the row, such as a repost with no text, leaves another's autosave
       if (!touchedRef.current) return;
       // Emptied after a publish, the composer is untouched again and writes nothing more
       touchedRef.current = false;
-      await enqueue(() => DraftController.commitDeleteAutosave());
+      const isCurrent = DraftController.captureSignedIn();
+      await enqueue(() => DraftController.commitDeleteAutosave(isCurrent));
     },
   };
 }

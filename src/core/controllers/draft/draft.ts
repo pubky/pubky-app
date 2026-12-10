@@ -25,23 +25,25 @@ export class DraftController {
     return DraftNormalizer.canLoad(draft, target);
   }
 
-  static async commitUpdateAutosave(content: DraftContent): Promise<void> {
-    const isCurrent = this.captureSignedIn();
-    if (isCurrent) await DraftApplication.persist(DRAFT_AUTOSAVE_ID, content, isCurrent);
+  /** `isCurrent` comes from `captureSignedIn` when the write is queued, not when its turn comes. */
+  static async commitUpdateAutosave(content: DraftContent, isCurrent: (() => boolean) | null): Promise<void> {
+    if (isCurrent?.()) await DraftApplication.persist(DRAFT_AUTOSAVE_ID, content, isCurrent);
   }
 
-  static async commitDeleteAutosave(): Promise<void> {
-    await DraftApplication.commitDelete(DRAFT_AUTOSAVE_ID);
+  static async commitDeleteAutosave(isCurrent: (() => boolean) | null): Promise<void> {
+    // Queued signed out or signing out, it still deletes: a sign-out may leave the local database (a tab-only one)
+    if (!isCurrent || isCurrent()) await DraftApplication.commitDelete(DRAFT_AUTOSAVE_ID);
   }
 
-  static async commitCreate(content: DraftContent): Promise<string> {
+  /** The new draft's id, or null when nothing was saved: no session, or the account changed meanwhile. */
+  static async commitCreate(content: DraftContent): Promise<string | null> {
     const id = crypto.randomUUID();
-    await this.save(id, content);
-    return id;
+    return (await this.save(id, content)) ? id : null;
   }
 
-  static async commitUpdate(id: string, content: DraftContent): Promise<void> {
-    await this.save(id, content);
+  /** False when nothing was saved: no session, or the account changed meanwhile. */
+  static async commitUpdate(id: string, content: DraftContent): Promise<boolean> {
+    return this.save(id, content);
   }
 
   /** Deletes a saved draft here and, for a signed-in user, on the homeserver. */
@@ -54,26 +56,30 @@ export class DraftController {
    * Resolves once the draft is stored here. The homeserver copy is written in the background: a
    * failure leaves the draft on this device and is only logged, and the next save writes it again.
    */
-  private static async save(id: string, content: DraftContent): Promise<void> {
+  private static async save(id: string, content: DraftContent): Promise<boolean> {
     const pubky = useAuthStore.getState().currentUserPubky;
     const isCurrent = this.captureSignedIn();
-    if (!pubky || !isCurrent) return;
+    if (!pubky || !isCurrent) return false;
     const trimmed: DraftModelSchema[] = await DraftApplication.persist(id, content, isCurrent);
-    if (!isCurrent()) return;
+    if (!isCurrent()) return false;
     DraftApplication.sync({ id, trimmed, pubky, isCurrent }).catch((error: unknown) =>
       Logger.warn('[DraftController] The draft stays on this device: the homeserver copy failed', { id, error }),
     );
+    return true;
   }
 
   /**
    * The local database is the signed-in account's: with no session, or a sign-out under way, nothing is
    * written, and a write is dropped when the account changes before it lands (the autosave of a
-   * composer that unmounts during a sign-out).
+   * composer that unmounts during a sign-out). It compares the account, not the session: a session
+   * restored or upgraded for the same account keeps the writes waiting.
    */
-  private static captureSignedIn(): (() => boolean) | null {
+  static captureSignedIn(): (() => boolean) | null {
     const { currentUserPubky, session, isLoggingOut } = useAuthStore.getState();
     if (!currentUserPubky || !session || isLoggingOut) return null;
-    const isSameSession = captureViewerSession();
-    return () => isSameSession() && !useAuthStore.getState().isLoggingOut;
+    return () => {
+      const current = useAuthStore.getState();
+      return current.currentUserPubky === currentUserPubky && !current.isLoggingOut;
+    };
   }
 }

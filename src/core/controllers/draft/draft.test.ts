@@ -10,6 +10,7 @@ import { useAuthStore } from '@/stores/auth/auth.store';
 import { mockSession } from '@/test-utils/pubky';
 
 const owner = fakeOwner(1) as Pubky;
+const other = fakeOwner(2) as Pubky;
 
 const content: DraftContent = {
   content: 'hello',
@@ -33,7 +34,7 @@ describe('DraftController', () => {
     const persist = vi.spyOn(DraftApplication, 'persist').mockResolvedValue([]);
     const sync = vi.spyOn(DraftApplication, 'sync');
 
-    await DraftController.commitUpdateAutosave(content);
+    await DraftController.commitUpdateAutosave(content, DraftController.captureSignedIn());
 
     expect(persist).toHaveBeenCalledWith(DRAFT_AUTOSAVE_ID, content, expect.any(Function));
     expect(sync).not.toHaveBeenCalled();
@@ -42,15 +43,15 @@ describe('DraftController', () => {
   it('writes nothing while signed out or signing out, and drops a write the sign-out overtakes', async () => {
     const persist = vi.spyOn(DraftApplication, 'persist').mockResolvedValue([]);
 
-    await DraftController.commitUpdateAutosave(content);
+    await DraftController.commitUpdateAutosave(content, DraftController.captureSignedIn());
     await DraftController.commitCreate(content);
     signIn();
     useAuthStore.setState({ isLoggingOut: true });
-    await DraftController.commitUpdateAutosave(content);
+    await DraftController.commitUpdateAutosave(content, DraftController.captureSignedIn());
     expect(persist).not.toHaveBeenCalled();
 
     useAuthStore.setState({ isLoggingOut: false });
-    await DraftController.commitUpdateAutosave(content);
+    await DraftController.commitUpdateAutosave(content, DraftController.captureSignedIn());
     const isCurrent = persist.mock.calls[0][2]!;
     expect(isCurrent()).toBe(true);
     useAuthStore.setState({ isLoggingOut: true });
@@ -109,12 +110,59 @@ describe('DraftController', () => {
   });
 
   it('deletes the autosave row on this device only', async () => {
-    useAuthStore.setState({ currentUserPubky: owner });
+    signIn();
     const commitDelete = vi.spyOn(DraftApplication, 'commitDelete').mockResolvedValue();
 
-    await DraftController.commitDeleteAutosave();
+    await DraftController.commitDeleteAutosave(DraftController.captureSignedIn());
 
     expect(commitDelete).toHaveBeenCalledWith(DRAFT_AUTOSAVE_ID);
+  });
+
+  it('keeps a queued write when the same account gets a new session', async () => {
+    signIn();
+    const queuedUnder = DraftController.captureSignedIn()!;
+
+    useAuthStore.setState({ session: mockSession() });
+
+    expect(queuedUnder()).toBe(true);
+  });
+
+  it('deletes the autosave queued while signed out, as a sign-out may leave the local database', async () => {
+    const commitDelete = vi.spyOn(DraftApplication, 'commitDelete').mockResolvedValue();
+
+    await DraftController.commitDeleteAutosave(null);
+
+    expect(commitDelete).toHaveBeenCalledWith(DRAFT_AUTOSAVE_ID);
+  });
+
+  it('reports a save that wrote nothing', async () => {
+    const persist = vi.spyOn(DraftApplication, 'persist').mockResolvedValue([]);
+    vi.spyOn(DraftApplication, 'sync').mockResolvedValue();
+
+    expect(await DraftController.commitCreate(content)).toBeNull();
+    expect(await DraftController.commitUpdate('a', content)).toBe(false);
+    signIn();
+    persist.mockImplementationOnce(async () => {
+      useAuthStore.setState({ currentUserPubky: other, session: mockSession() });
+      return [];
+    });
+    expect(await DraftController.commitUpdate('a', content)).toBe(false);
+    signIn();
+    expect(await DraftController.commitUpdate('a', content)).toBe(true);
+  });
+
+  it('neither writes nor deletes the autosave in the account signed in after the write was queued', async () => {
+    signIn();
+    const queuedUnder = DraftController.captureSignedIn();
+    useAuthStore.setState({ currentUserPubky: other, session: mockSession() });
+    const persist = vi.spyOn(DraftApplication, 'persist').mockResolvedValue([]);
+    const commitDelete = vi.spyOn(DraftApplication, 'commitDelete').mockResolvedValue();
+
+    await DraftController.commitUpdateAutosave(content, queuedUnder);
+    await DraftController.commitDeleteAutosave(queuedUnder);
+
+    expect(persist).not.toHaveBeenCalled();
+    expect(commitDelete).not.toHaveBeenCalled();
   });
 
   it('deletes a saved draft on the homeserver too for a signed-in user', async () => {

@@ -29,9 +29,10 @@ whole article (#1481). Every composer that creates a post (new post, article, re
    that composer's state. Picking a draft from the list over unsaved work asks first, as closing does, to save or
    discard that work: the autosave would otherwise overwrite it with the picked draft. Picking the draft already in
    the composer does nothing. A lock pauses it: the composer then holds only the teaser. Writing it to the homeserver would mean a write every few
-   seconds while someone types. Nothing is written with no session or during a sign-out, and a write the account
-   changes under is dropped in its transaction: the local database is the signed-in account's, and a composer that
-   unmounts as a sign-out clears it would otherwise leave its text for the next account.
+   seconds while someone types. Nothing is written with no session or during a sign-out. A write is also dropped, in its
+   transaction, when the account changed after the write was queued. The local database belongs to the signed-in
+   account, and a composer that unmounts while a sign-out clears it would otherwise leave its text for the next
+   account.
 3. **Saved drafts follow the account.** At most `DRAFTS_MAX_SAVED` (10); an eleventh save deletes the oldest in the
    same transaction, never the draft being saved: a fetched row carries another device's clock, which may run ahead. The row is written first. Then, for a signed-in user and in the background, the draft is
    stored as a private post (`root: 'private'`) under `/priv/social/v1/posts/`, its files as private media. A body

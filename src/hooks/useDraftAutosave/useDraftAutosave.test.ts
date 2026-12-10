@@ -17,11 +17,13 @@ const draft = (content: string): DraftContent => ({
 describe('useDraftAutosave', () => {
   let update: ReturnType<typeof vi.spyOn>;
   let remove: ReturnType<typeof vi.spyOn>;
+  const isCurrent = () => true;
 
   beforeEach(() => {
     vi.useFakeTimers();
     update = vi.spyOn(DraftController, 'commitUpdateAutosave').mockResolvedValue();
     remove = vi.spyOn(DraftController, 'commitDeleteAutosave').mockResolvedValue();
+    vi.spyOn(DraftController, 'captureSignedIn').mockReturnValue(isCurrent);
   });
 
   afterEach(() => {
@@ -38,6 +40,25 @@ describe('useDraftAutosave', () => {
   const render = (initial: DraftContent, enabled = true) =>
     renderHook(({ value }) => useDraftAutosave({ enabled, draft: value }), { initialProps: { value: initial } });
 
+  it('keeps the account a write was queued under while it waits behind a slow write', async () => {
+    let finishSlow = () => {};
+    update.mockImplementationOnce(() => new Promise<void>((resolve) => (finishSlow = resolve)));
+    const queuedUnder = () => false;
+    const { rerender } = render(draft(''));
+
+    rerender({ value: draft('a') });
+    act(() => vi.advanceTimersByTime(DRAFT_AUTOSAVE_DEBOUNCE_MS));
+    await settle();
+    vi.mocked(DraftController.captureSignedIn).mockReturnValue(queuedUnder);
+    rerender({ value: draft('ab') });
+    act(() => vi.advanceTimersByTime(DRAFT_AUTOSAVE_DEBOUNCE_MS));
+    vi.mocked(DraftController.captureSignedIn).mockReturnValue(isCurrent);
+    finishSlow();
+    await settle();
+
+    expect(update).toHaveBeenLastCalledWith(draft('ab'), queuedUnder);
+  });
+
   it('writes the composer once it stops changing', async () => {
     const { rerender } = render(draft(''));
 
@@ -50,7 +71,7 @@ describe('useDraftAutosave', () => {
     act(() => vi.advanceTimersByTime(1));
     await settle();
     expect(update).toHaveBeenCalledTimes(1);
-    expect(update).toHaveBeenCalledWith(draft('hi'));
+    expect(update).toHaveBeenCalledWith(draft('hi'), isCurrent);
   });
 
   it('waits until typing stops, however many renders come in between', async () => {
@@ -68,7 +89,7 @@ describe('useDraftAutosave', () => {
     act(() => vi.advanceTimersByTime(DRAFT_AUTOSAVE_DEBOUNCE_MS - partial));
     await settle();
     expect(update).toHaveBeenCalledTimes(1);
-    expect(update).toHaveBeenCalledWith(draft('hi'));
+    expect(update).toHaveBeenCalledWith(draft('hi'), isCurrent);
   });
 
   it('never touches the autosave for a composer left empty', async () => {
@@ -101,7 +122,7 @@ describe('useDraftAutosave', () => {
     unmount();
     await settle();
 
-    expect(update).toHaveBeenCalledWith(draft('hi'));
+    expect(update).toHaveBeenCalledWith(draft('hi'), isCurrent);
   });
 
   it('writes at once when the page is hidden', async () => {
@@ -113,7 +134,42 @@ describe('useDraftAutosave', () => {
     });
     await settle();
 
-    expect(update).toHaveBeenCalledWith(draft('hi'));
+    expect(update).toHaveBeenCalledWith(draft('hi'), isCurrent);
+  });
+
+  it('writes typing in a composer that wrote nothing yet, but not the typing a clear left behind', async () => {
+    const { result, unmount } = renderHook(() =>
+      useDraftAutosave({ enabled: true, draft: draft(''), unsent: () => draft('hi') }),
+    );
+
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    await settle();
+    expect(update).toHaveBeenLastCalledWith(draft('hi'), isCurrent);
+
+    await act(() => result.current.clear());
+    unmount();
+    await settle();
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the account a clear was queued under while it waits behind a slow write', async () => {
+    let finishSlow = () => {};
+    update.mockImplementationOnce(() => new Promise<void>((resolve) => (finishSlow = resolve)));
+    const queuedUnder = () => false;
+    const { result, rerender } = render(draft(''));
+
+    rerender({ value: draft('a') });
+    act(() => vi.advanceTimersByTime(DRAFT_AUTOSAVE_DEBOUNCE_MS));
+    await settle();
+    vi.mocked(DraftController.captureSignedIn).mockReturnValue(queuedUnder);
+    const cleared = result.current.clear();
+    vi.mocked(DraftController.captureSignedIn).mockReturnValue(isCurrent);
+    finishSlow();
+    await act(() => cleared);
+
+    expect(remove).toHaveBeenCalledWith(queuedUnder);
   });
 
   it('writes what was typed when the page is hidden before the state caught up', async () => {
@@ -130,7 +186,7 @@ describe('useDraftAutosave', () => {
       window.dispatchEvent(new Event('pagehide'));
     });
     await settle();
-    expect(update).toHaveBeenLastCalledWith(draft('hi there'));
+    expect(update).toHaveBeenLastCalledWith(draft('hi there'), isCurrent);
 
     typed = null;
     act(() => {
