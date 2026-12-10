@@ -154,18 +154,19 @@ describe('createIndexerTransport', () => {
       });
     });
 
-    it('sends an idle file read at low fetch priority, so the page’s own requests go first, and others at the default', async () => {
+    it('sends the reads nobody waits for at low fetch priority, so the page’s own requests go first', async () => {
       vi.mocked(HomeserverService.getPublicFileBytes).mockResolvedValue(null);
+      vi.mocked(HomeserverService.readPublicEventPage).mockResolvedValue([]);
+      const page = { homeserver: 'hs', users: [], paths: [], limit: 1, reverse: false };
 
-      await transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/a', priority: 'idle' });
-      await transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/b', priority: 'background' });
-      await transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/c', priority: 'foreground' });
+      for (const priority of ['idle', 'background', 'foreground'] as const) {
+        await transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/a', priority });
+        await transport.readEvents({ ...page, priority });
+      }
 
-      expect(vi.mocked(HomeserverService.getPublicFileBytes).mock.calls.map(([read]) => read.priority)).toEqual([
-        'low',
-        'auto',
-        'auto',
-      ]);
+      const sent = (calls: Array<[{ priority?: RequestPriority }]>) => calls.map(([read]) => read.priority);
+      expect(sent(vi.mocked(HomeserverService.getPublicFileBytes).mock.calls)).toEqual(['low', 'low', 'auto']);
+      expect(sent(vi.mocked(HomeserverService.readPublicEventPage).mock.calls)).toEqual(['low', 'low', 'auto']);
     });
 
     it('answers a file over the record cap as too large, apart from a missing one, without failing its homeserver', async () => {
