@@ -454,16 +454,11 @@ describe('feed and filters', () => {
     checkPostIsAtIndexInFeed(profile3.postText, 0);
     // profile 2's post is the second most popular because it has 4 tags
     checkPostIsAtIndexInFeed(profile2.postText, 1);
-    // profile 1's second post is the third most popular because it has 1 repost.
-    // Following includes the viewer's own posts.
-    checkPostIsAtIndexInFeed(profile1.postText2, 2);
+    // profile 1's second post would be the third most popular because it has 1 repost but
+    // own posts are not seen when filtering by following
     // the remaining posts are of equal popularity so they are sorted by recency
-    checkPostIsAtIndexInFeed(profile4.postText, 3);
-    checkPostIsAtIndexInFeed(profile2.repostText, 4, profile1.postText2);
-    checkPostIsAtIndexInFeed(profile1.postText5, 5);
-    checkPostIsAtIndexInFeed(profile1.postText4, 6);
-    checkPostIsAtIndexInFeed(profile1.postText3, 7);
-    checkPostIsAtIndexInFeed(profile1.postText1, 8);
+    checkPostIsAtIndexInFeed(profile4.postText, 2);
+    checkPostIsAtIndexInFeed(profile2.repostText, 3, profile1.postText2);
   });
 
   it('can create and delete a custom feed', () => {
