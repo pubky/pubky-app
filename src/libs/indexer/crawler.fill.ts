@@ -395,10 +395,18 @@ export function createFill<D>(deps: FillDeps<D>): Fill<D> {
         return;
       }
       let stopped = false;
+      // Nobody waits for these files: they start in an idle period, so the page's own work goes first. The workers
+      // waiting share one, and start side by side as they would without it.
+      let idle: Promise<void> | null = null;
+      const idlePeriod = () => {
+        idle ??= whenIdle(ctx.signal).finally(() => {
+          idle = null;
+        });
+        return idle;
+      };
       const worker = async () => {
         while (queue.size > 0 && !stopped && errors.length === 0) {
-          // Nobody waits for these files: each starts in an idle period, so the page's own work goes first.
-          await whenIdle(ctx.signal);
+          await idlePeriod();
           if (stopped || errors.length > 0) break;
           const item = queue.pop();
           if (item === undefined) break;

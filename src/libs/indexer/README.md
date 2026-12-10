@@ -264,7 +264,7 @@ run in a worker, `/social` the social domain on `pubky-social-specs`, `/social/l
 | `TextEncoder`, `TextDecoder`               | saved files, the older social tree          | required                                       |
 | `structuredClone`                          | the memory and IndexedDB stores             | required by those stores, polyfill on Hermes   |
 | `scheduler.yield`                          | the slice                                   | a macrotask (`setTimeout(0)`)                  |
-| `requestIdleCallback`                      | the fill (`whenIdle`)                       | the next task, as the slice yields             |
+| `requestIdleCallback`                      | the fill (`whenIdle`)                       | idle work starts at once                       |
 | `navigator.scheduling.isInputPending`      | the slice                                   | slices end by time alone                       |
 | `navigator.locks`, `BroadcastChannel`      | `browserApis`                               | `null`: no coordination, one reader per store  |
 | `PerformanceObserver` (`longtask`)         | `diagnostics().mainThread`                  | `null`                                         |

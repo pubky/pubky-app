@@ -59,16 +59,15 @@ export async function yieldToBrowser(): Promise<void> {
 }
 
 /**
- * Resolves in the host's next idle period (`requestIdleCallback`), else in the next task, or at once when `signal`
- * fires. Work nobody waits for runs there, so the page's own, a navigation or a first render, goes first.
+ * Resolves in the host's next idle period (`requestIdleCallback`), or at once when `signal` fires or the host tells no
+ * idle periods. Work nobody waits for runs there, so the page's own, a navigation or a first render, goes first.
  */
 export function whenIdle(signal?: AbortSignal): Promise<void> {
   const { requestIdleCallback: request, cancelIdleCallback: cancel } = globalThis as {
     requestIdleCallback?: (callback: () => void) => number;
     cancelIdleCallback?: (handle: number) => void;
   };
-  if (typeof request !== 'function') return nextTask();
-  if (signal?.aborted) return Promise.resolve();
+  if (typeof request !== 'function' || signal?.aborted === true) return Promise.resolve();
   return new Promise((resolve) => {
     const onAbort = () => {
       cancel?.call(globalThis, handle);
