@@ -27,6 +27,7 @@ function request(users: Array<[string, Cursor | null]>, rest: Partial<ReadEvents
     paths: ['/'],
     limit: 1000,
     reverse: false,
+    priority: 'foreground',
     ...rest,
   };
 }

@@ -220,6 +220,7 @@ export function createRequests<D>(deps: RequestDeps<D>): Requests<D> {
             paths,
             limit,
             reverse,
+            priority: ctx.priority,
             signal,
             onReceived: (bytes) => activity('bytes', bytes),
           }),

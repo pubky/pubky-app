@@ -12,6 +12,8 @@ export interface ReadEventsRequest {
   paths: string[];
   limit: number;
   reverse: boolean;
+  /** As `GetPublicRequest.priority`. */
+  priority: Priority;
   signal?: AbortSignal;
   /** Called with the size of the response body once read, by a transport that knows it. */
   onReceived?: (bytes: number) => void;
@@ -32,8 +34,8 @@ export interface GetPublicRequest {
   author: string;
   path: string;
   /**
-   * The read's place in the library's queue: nobody waits for an `idle` read, so a transport may send it behind the
-   * host's other requests, as a browser's `fetch` priority `low` does. A transport may ignore it.
+   * The read's place in the library's queue (`Priority`): nobody waits for a `background` or `idle` read, so a transport
+   * may send it behind the host's other requests, as a browser's `fetch` priority `low` does. A transport may ignore it.
    */
   priority: Priority;
   signal?: AbortSignal;

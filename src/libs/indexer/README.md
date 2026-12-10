@@ -93,9 +93,9 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   foreground (someone waits), then background (scope sync, nearer hops first), idle (fill) only while neither waits,
   and while either runs only in the slots past the two kept for them. On the page, idle work also waits for the host:
   the fill starts each file and commits each batch in an idle period (`whenIdle`), or 2 s on at most, so the page's own
-  work, a navigation or a first render, goes first. Each file read tells the transport its priority, and a browser
-  transport sends idle ones at `fetch` priority `low`: an idle period guards the main thread, the fetch priority the
-  network, where a page waiting on its own requests is idle. A store's saved index work runs one at a time (`inLane`).
+  work, a navigation or a first render, goes first. Each read tells the transport its priority, and a browser transport
+  sends background and idle ones at `fetch` priority `low`, so the page's own requests, a route's chunks, start first:
+  an idle period guards the main thread, the fetch priority the network, where a page waiting on its requests is idle. A store's saved index work runs one at a time (`inLane`).
 
 ## Glossary
 

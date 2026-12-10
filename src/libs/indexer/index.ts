@@ -4,6 +4,7 @@
 
 export { type Activity, ACTIVITY_SECONDS, type ActivityCounts, type ActivitySample } from './activity';
 export { browserApis, type BrowserCoordination, createBrowserCoordination } from './browserCoordination';
+export type { Priority } from './concurrency';
 export type { HomeserverFacts, MissingReason, MissingUser } from './crawler.facts';
 export type { Count, Crawler, CrawlerOptions, StepCount, StorageUse, StoreChange } from './crawler.types';
 export type { Domain } from './domain.types';
