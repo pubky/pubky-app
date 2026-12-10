@@ -10,7 +10,7 @@ import { createTabs, fakeTime, settle, tracked, type TrackedRead } from './runti
 import type { Coordination, RuntimeOptions } from './runtime.types';
 import { scopeId } from './store.helpers';
 import type { ScopeKey } from './store.types';
-import type { IndexerTransport, ReadEventsRequest } from './transport.types';
+import type { GetPublicRequest, IndexerTransport, ReadEventsRequest } from './transport.types';
 
 /** What a commit tells it wrote of these paths: each one's entry after it. */
 const wrote = (...paths: string[]) => new Map(paths.map((path) => [path, expect.objectContaining({ path })]));
@@ -493,8 +493,7 @@ describe('createIndexerRuntime requests that never settle', () => {
 
 describe('createIndexerRuntime backfill', () => {
   /** alice follows bob, whose two oldest posts lie outside the window. */
-  function windowedWorld(): World {
-    const network = new FakeNetwork();
+  function windowedWorld(network = new FakeNetwork()): World {
     network.addHomeserver('hs1').addUser('alice', 'hs1').addUser('bob', 'hs1');
     network.put('alice', `${FOLLOWS}bob`);
     network.putJson('bob', postPath(90 * DAY_MS), { text: 'oldest' });
@@ -522,6 +521,32 @@ describe('createIndexerRuntime backfill', () => {
     });
     await w.time.advance(30 * 1000);
     expect(await runtime.backfill('bob', ACTIVITY, 1)).not.toBeNull();
+  });
+
+  it('reads a step at the priority it is asked at, in the crawling tab too', async () => {
+    const asked: string[] = [];
+    class Asked extends FakeNetwork {
+      override readEvents(request: ReadEventsRequest) {
+        asked.push(`stream ${request.priority}`);
+        return super.readEvents(request);
+      }
+      override getPublic(request: GetPublicRequest) {
+        asked.push(`file ${request.priority}`);
+        return super.getPublic(request);
+      }
+    }
+    const w = windowedWorld(new Asked());
+    const tabs = createTabs();
+    const first = runtimeOf(w, tabs.join());
+    const second = runtimeOf(w, tabs.join());
+    first.runtime.start('alice');
+    second.runtime.start('alice');
+    await settle();
+    asked.length = 0;
+
+    expect(await second.runtime.backfill('bob', ACTIVITY, 1, { priority: 'background' })).toMatchObject({ pages: 1 });
+
+    expect(new Set(asked)).toEqual(new Set(['stream background', 'file background']));
   });
 
   it('settles a step the crawling tab ran with that step', async () => {

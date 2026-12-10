@@ -62,6 +62,35 @@ describe('read priority', () => {
     expect(visit).toEqual(new Set(['foreground']));
     expect(new Set(asked)).toEqual(new Set(['background']));
   });
+
+  it('asks for the pages and files of a backfill at the priority it is asked at, foreground by default', async () => {
+    const { network, crawlerOf } = harness({ sliceLimit: 10 });
+    network.addHomeserver('hs1').addUser('alice', 'hs1').addUser('bob', 'hs1');
+    network.put('alice', `${FOLLOWS}bob`);
+    for (let day = 60; day >= 1; day -= 1) network.putJson('bob', postPath(day * DAY_MS), { text: `b${day}` });
+    const asked: string[] = [];
+    const crawler = crawlerOf({
+      resolveHomeserver: (user) => network.resolveHomeserver(user),
+      readEvents: (request) => {
+        asked.push(`stream ${request.priority}`);
+        return network.readEvents(request);
+      },
+      getPublic: (request) => {
+        asked.push(`file ${request.priority}`);
+        return network.getPublic(request);
+      },
+      indexFiles: network.indexFiles,
+    });
+    await crawler.syncScope('alice');
+    asked.length = 0;
+
+    await crawler.backfill('bob', ACTIVITY, 2, undefined, 'background');
+    const ahead = new Set(asked.splice(0));
+    await crawler.backfill('bob', ACTIVITY, 1);
+
+    expect(ahead).toEqual(new Set(['stream background', 'file background']));
+    expect(new Set(asked)).toEqual(new Set(['stream foreground', 'file foreground']));
+  });
 });
 
 describe('looking users up', () => {
