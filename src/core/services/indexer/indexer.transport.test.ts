@@ -146,6 +146,20 @@ describe('createIndexerTransport', () => {
       });
     });
 
+    it('sends an idle file read at low fetch priority, so the page’s own requests go first, and others at the default', async () => {
+      vi.mocked(HomeserverService.getPublicFileBytes).mockResolvedValue(null);
+
+      await transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/a', priority: 'idle' });
+      await transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/b', priority: 'background' });
+      await transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/c', priority: 'foreground' });
+
+      expect(vi.mocked(HomeserverService.getPublicFileBytes).mock.calls.map(([read]) => read.priority)).toEqual([
+        'low',
+        'auto',
+        'auto',
+      ]);
+    });
+
     it('answers a file over the record cap as too large, apart from a missing one, without failing its homeserver', async () => {
       vi.mocked(HomeserverService.getPublicFileBytes).mockRejectedValueOnce(
         Err.client(ClientErrorCode.PAYLOAD_TOO_LARGE, 'too large', params),
