@@ -31,6 +31,11 @@ export class PostDetailsModel
     this.localUpdatedAt = postDetails.localUpdatedAt;
   }
 
+  /** Every post of `author` held locally: composite ids are `author:postId`, a primary-key prefix range. */
+  static async findByAuthor(author: string): Promise<PostDetailsModelSchema[]> {
+    return PostDetailsModel.table.where('id').startsWith(`${author}:`).toArray();
+  }
+
   /**
    * Filter out deleted posts from a list of post IDs.
    * Posts without details in cache are kept (fail-open).

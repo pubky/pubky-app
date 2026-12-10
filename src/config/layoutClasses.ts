@@ -39,6 +39,20 @@ export const CONTENT_GUTTER_CLASS = `${PAGE_GUTTER_CLASS} xl:px-0`;
 export const FULL_BLEED_GUTTER_CLASS = '-mx-4 lg:mx-0';
 
 /**
+ * Mobile feed bars (`MobileHeader`, `FeedNavigation`) hidden on scroll down: both
+ * slide with the same timing, so no gap opens between them. Always on a bar that
+ * hides, shown or not.
+ */
+export const MOBILE_FEED_BARS_TRANSITION_CLASS =
+  'transition-transform duration-200 ease-out motion-reduce:transition-none';
+
+/**
+ * Same distance for both bars. Apply only while hidden: a `translate` on the shown
+ * bar would become the containing block of any `fixed` descendant.
+ */
+export const MOBILE_FEED_BARS_HIDDEN_CLASS = 'max-lg:-translate-y-(--mobile-feed-bars-height)';
+
+/**
  * Main content column stack. Shared by ContentLayout's content area and
  * TimelineFeedContent's pull-to-refresh scope so children keep the same
  * flex-col spacing whether or not a page wraps them in TimelineFeedWithStream.
