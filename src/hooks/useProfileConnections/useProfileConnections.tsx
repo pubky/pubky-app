@@ -278,13 +278,30 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
       setError(null);
 
       try {
-        const currentSkip = isInitialLoad ? 0 : skip;
+        let currentSkip = isInitialLoad ? 0 : skip;
 
-        const result = await StreamUserController.getOrFetchStreamSlice({
+        let result = await StreamUserController.getOrFetchStreamSlice({
           streamId,
           skip: currentSkip,
           limit: NEXUS_USERS_PER_PAGE,
         });
+
+        // A full Nexus page can reconcile to empty when every user on it has a pending unfollow;
+        // advance past filtered-empty pages until we get items or Nexus actually ends.
+        while (
+          isCurrentRequest() &&
+          result.nextPageIds.length === 0 &&
+          !result.isExhausted &&
+          result.skip !== undefined &&
+          result.skip > currentSkip
+        ) {
+          currentSkip = result.skip;
+          result = await StreamUserController.getOrFetchStreamSlice({
+            streamId,
+            skip: currentSkip,
+            limit: NEXUS_USERS_PER_PAGE,
+          });
+        }
 
         if (!isCurrentRequest()) return;
 

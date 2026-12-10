@@ -461,6 +461,26 @@ describe('UserStreamApplication', () => {
       expect((await originalFindById(streamId))?.stream).toEqual([kept, page2User]);
     });
 
+    it('should return raw next skip and keep isExhausted false when reconciliation empties a full Nexus page', async () => {
+      const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
+      const removedA = 'removed-a' as Pubky;
+      const removedB = 'removed-b' as Pubky;
+      userStreamMutationRegistry.record(streamId, removedA, 'remove');
+      userStreamMutationRegistry.record(streamId, removedB, 'remove');
+
+      vi.spyOn(NexusUserStreamService, 'fetch').mockResolvedValueOnce([removedA, removedB]);
+
+      const result = await UserStreamApplication.getOrFetchStreamSlice({
+        streamId,
+        skip: 0,
+        limit: 2,
+        viewerId: DEFAULT_VIEWER_ID,
+      });
+
+      expect(result).toEqual({ nextPageIds: [], cacheMissUserIds: [], skip: 2, isExhausted: false });
+      expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual([]);
+    });
+
     it('should drop an in-flight Nexus response when clearDatabase() bumps cache generation mid-fetch', async () => {
       const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
       const deferred = Promise.withResolvers<Pubky[]>();

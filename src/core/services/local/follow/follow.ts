@@ -217,16 +217,21 @@ export class LocalFollowService {
       ops.push(LocalStreamUsersService.removeFromStream(UserStreamTypes.RECOMMENDED, [followee]));
     }
 
-    // On follow only add when becoming friends; on unfollow always remove both friends streams
+    // On follow only add when becoming friends; on unfollow always remove both friends streams.
+    // On re-follow with unknown/false followed_by, clear any prior pending friends removal
+    // without assuming friendship so a fresh Nexus friends page stays visible.
+    const followerFriendsStreamId: UserStreamId = `${follower}:${UserStreamReach.FRIENDS}`;
+    const followeeFriendsStreamId: UserStreamId = `${followee}:${UserStreamReach.FRIENDS}`;
     if (!isFollowing || friendshipChanged) {
-      const followerFriendsStreamId: UserStreamId = `${follower}:${UserStreamReach.FRIENDS}`;
-      const followeeFriendsStreamId: UserStreamId = `${followee}:${UserStreamReach.FRIENDS}`;
       ops.push(
         streamOp.call(LocalStreamUsersService, followerFriendsStreamId, [followee]),
         streamOp.call(LocalStreamUsersService, followeeFriendsStreamId, [follower]),
       );
       userStreamMutationRegistry.record(followerFriendsStreamId, followee, mutationKind);
       userStreamMutationRegistry.record(followeeFriendsStreamId, follower, mutationKind);
+    } else {
+      userStreamMutationRegistry.clear(followerFriendsStreamId, followee, 'remove');
+      userStreamMutationRegistry.clear(followeeFriendsStreamId, follower, 'remove');
     }
 
     // Defer post-stream cache invalidation to each stream's next initial load.

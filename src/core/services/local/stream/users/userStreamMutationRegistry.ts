@@ -53,6 +53,15 @@ export class UserStreamMutationRegistry {
     streamMutations.set(userId, { kind, writtenAt: now, cacheGeneration: generation });
   }
 
+  /** Clears a pending mutation for `userId` on `streamId` without recording the inverse. */
+  clear(streamId: UserStreamId, userId: Pubky, kind?: UserStreamMutationKind): void {
+    const streamMutations = this.mutations.get(streamId);
+    if (!streamMutations) return;
+    if (kind !== undefined && streamMutations.get(userId)?.kind !== kind) return;
+    streamMutations.delete(userId);
+    if (streamMutations.size === 0) this.mutations.delete(streamId);
+  }
+
   /**
    * Reconciles a Nexus user-stream page against pending local mutations:
    * - Pending `add` intents not yet in page 1 (`skip === 0`) are prepended newest-first.

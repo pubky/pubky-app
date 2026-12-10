@@ -177,7 +177,12 @@ export class UserStreamApplication {
       if (replaceCache) {
         await LocalStreamUsersService.upsert({ streamId, stream: [] });
       }
-      return { nextPageIds: [], cacheMissUserIds: [], skip: undefined, isExhausted };
+      return {
+        nextPageIds: [],
+        cacheMissUserIds: [],
+        skip: userIds.length > 0 ? skip + userIds.length : undefined,
+        isExhausted,
+      };
     }
 
     // Upsert stream (append to existing or create new)

@@ -625,6 +625,30 @@ describe('LocalFollowService - Stream Updates', () => {
     expect(userStreamMutationRegistry.reconcile(`${userB}:friends`, [userA], 0)).toEqual([]);
   });
 
+  it('clears pending friends removals on re-follow when followed_by is false without assuming friendship', async () => {
+    await UserRelationshipsModel.create({ id: userB, following: true, followed_by: false });
+    await LocalFollowService.delete({ follower: userA, followee: userB });
+
+    expect(userStreamMutationRegistry.reconcile(`${userA}:friends`, [userB], 0)).toEqual([]);
+    expect(userStreamMutationRegistry.reconcile(`${userB}:friends`, [userA], 0)).toEqual([]);
+
+    // Re-follow with stale/false followed_by clears the pending friends removal without recording an add.
+    await LocalFollowService.create({ follower: userA, followee: userB });
+
+    expect(userStreamMutationRegistry.reconcile(`${userA}:friends`, [userB], 0)).toEqual([userB]);
+    expect(userStreamMutationRegistry.reconcile(`${userB}:friends`, [userA], 0)).toEqual([userA]);
+    expect(userStreamMutationRegistry.reconcile(`${userA}:friends`, [], 0)).toEqual([]);
+    expect(userStreamMutationRegistry.reconcile(`${userB}:friends`, [], 0)).toEqual([]);
+    expect(await UserStreamModel.findById(`${userA}:friends`)).toBeNull();
+    expect(await UserStreamModel.findById(`${userB}:friends`)).toBeNull();
+
+    // A homeserver-failure rollback still re-records friends removals on both streams.
+    await LocalFollowService.delete({ follower: userA, followee: userB });
+
+    expect(userStreamMutationRegistry.reconcile(`${userA}:friends`, [userB], 0)).toEqual([]);
+    expect(userStreamMutationRegistry.reconcile(`${userB}:friends`, [userA], 0)).toEqual([]);
+  });
+
   describe('post-stream dirty marking (deferred invalidation, #2294)', () => {
     const followingAll = PostStreamTypes.TIMELINE_FOLLOWING_ALL as PostStreamId;
     const friendsAll = PostStreamTypes.TIMELINE_FRIENDS_ALL as PostStreamId;

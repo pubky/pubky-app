@@ -692,13 +692,13 @@ describe('useProfileConnections', () => {
       expect(result.current.isLoadingMore).toBe(false);
     });
 
-    it('keeps hasMore true when reconciliation shortens a full page', async () => {
-      const reconciledPage1 = Array.from({ length: 19 }, (_, i) => `user-${i + 1}` as Pubky);
+    it('continues past a filtered-empty page, keeps hasMore true on a shortened page, and stops when exhausted', async () => {
+      const reconciledPage2 = Array.from({ length: 19 }, (_, i) => `user-${i + 21}` as Pubky);
 
-      mockMocks.mockGetOrFetchStreamSlice.mockResolvedValueOnce({
-        nextPageIds: reconciledPage1,
-        skip: 20,
-        isExhausted: false,
+      mockMocks.mockGetOrFetchStreamSlice.mockImplementation(({ skip }: { skip: number }) => {
+        if (skip === 0) return Promise.resolve({ nextPageIds: [], skip: 20, isExhausted: false });
+        if (skip === 20) return Promise.resolve({ nextPageIds: reconciledPage2, skip: 40, isExhausted: false });
+        return Promise.resolve({ nextPageIds: [], skip: 45, isExhausted: true });
       });
 
       const { result } = renderHook(() => useProfileConnections(CONNECTION_TYPE.FOLLOWING));
@@ -707,8 +707,17 @@ describe('useProfileConnections', () => {
         expect(result.current.isLoading).toBe(false);
       });
 
+      expect(mockMocks.mockGetOrFetchStreamSlice).toHaveBeenNthCalledWith(1, expect.objectContaining({ skip: 0 }));
+      expect(mockMocks.mockGetOrFetchStreamSlice).toHaveBeenNthCalledWith(2, expect.objectContaining({ skip: 20 }));
       expect(result.current.connections).toHaveLength(19);
       expect(result.current.hasMore).toBe(true);
+
+      await act(async () => {
+        await result.current.loadMore();
+      });
+
+      expect(mockMocks.mockGetOrFetchStreamSlice).toHaveBeenNthCalledWith(3, expect.objectContaining({ skip: 40 }));
+      expect(result.current.hasMore).toBe(false);
     });
 
     it('syncs an unfollow cache change that lands while another profile followers initial load is in flight', async () => {
