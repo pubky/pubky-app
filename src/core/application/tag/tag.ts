@@ -93,9 +93,12 @@ export class TagApplication {
             context: { taggedKind, taggedId, taggerId },
           });
         }
-        await HomeserverService.request({ method: HttpMethod.DELETE, url: tagUri }).catch((error: unknown) => {
-          if (!(error instanceof AppError && error.code === ClientErrorCode.NOT_FOUND)) throw error;
-        });
+        // `notFoundOk` resolves the 404 of an absent file before an `AppError` exists, so it never reaches Sentry.
+        await HomeserverService.request({ method: HttpMethod.DELETE, url: tagUri, notFoundOk: true }).catch(
+          (error: unknown) => {
+            if (!(error instanceof AppError && error.code === ClientErrorCode.NOT_FOUND)) throw error;
+          },
+        );
       }
     } catch (error) {
       // The restored tag keeps the address that failed, so the next attempt needs no Nexus round trip.

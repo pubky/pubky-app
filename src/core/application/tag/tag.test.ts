@@ -97,9 +97,12 @@ describe.each([TagKind.POST, TagKind.USER])('TagApplication (%s)', (taggedKind) 
     if (action === 'create') {
       expect(HomeserverService.putBlob).toHaveBeenCalledExactlyOnceWith({ url: data.tagUrl, blob: data.tagBody });
     } else {
-      expect(HomeserverService.request).toHaveBeenCalledWith(
-        expect.objectContaining({ method: HttpMethod.DELETE, url: data.tagUrl }),
-      );
+      // `notFoundOk`: an already absent tag file resolves in the service, before an error exists.
+      expect(HomeserverService.request).toHaveBeenCalledWith({
+        method: HttpMethod.DELETE,
+        url: data.tagUrl,
+        notFoundOk: true,
+      });
     }
     expect(LocalTagCacheService.completeMutation).toHaveBeenCalledWith(
       { kind: taggedKind, id: data.taggedId },
