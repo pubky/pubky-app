@@ -1,7 +1,8 @@
 import { render } from '@testing-library/react';
 import { stringHash } from 'facehash';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getTagDayPalette } from '@/libs/utils/tagPalette';
+import { asOpaque } from '@/test-utils/type-assertions';
 import { FacehashAvatar } from './FacehashAvatar';
 import { FACEHASH_AVATAR_COLORS } from './FacehashAvatar.constants';
 
@@ -13,6 +14,10 @@ function renderAvatar(seed: string) {
 }
 
 describe('FacehashAvatar', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('paints the seed colour through the theme-aware tag palette', () => {
     const seed = 'alice-pubky';
     const color = FACEHASH_AVATAR_COLORS[stringHash(seed) % FACEHASH_AVATAR_COLORS.length];
@@ -35,5 +40,30 @@ describe('FacehashAvatar', () => {
   it('renders the initial in the mouth', () => {
     const avatar = renderAvatar('carol');
     expect(avatar.querySelector('[data-testid="avatar-fallback-initial"]')).toHaveTextContent('A');
+  });
+
+  it('pauses its blink while outside the viewport', () => {
+    let report: ((isIntersecting: boolean) => void) | undefined;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private readonly callback: IntersectionObserverCallback) {}
+        observe(target: Element) {
+          report = (isIntersecting) =>
+            this.callback(
+              [asOpaque<IntersectionObserverEntry>({ target, isIntersecting })],
+              asOpaque<IntersectionObserver>(this),
+            );
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const avatar = renderAvatar('dave');
+
+    report?.(false);
+    expect(avatar).toHaveAttribute('data-offscreen');
+    report?.(true);
+    expect(avatar).not.toHaveAttribute('data-offscreen');
   });
 });
