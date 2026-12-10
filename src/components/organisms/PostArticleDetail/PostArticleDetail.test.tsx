@@ -517,11 +517,11 @@ describe('PostArticleDetail', () => {
     expect(postTextProps.articleMedia).toEqual(expect.objectContaining({ metadataSettled: false }));
   });
 
-  it('renders dialogs in closed state initially', () => {
+  it('renders no reply or repost dialog until one opens, and the link check closed', () => {
     render(<PostArticleDetail {...defaultProps} />);
 
-    expect(screen.getByTestId('dialog-reply')).toHaveAttribute('data-open', 'false');
-    expect(screen.getByTestId('dialog-repost')).toHaveAttribute('data-open', 'false');
+    expect(screen.queryByTestId('dialog-reply')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('dialog-repost')).not.toBeInTheDocument();
     expect(screen.getByTestId('dialog-check-link')).toHaveAttribute('data-open', 'false');
   });
 

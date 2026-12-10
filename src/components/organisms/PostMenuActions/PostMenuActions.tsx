@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/at
 import { MENU_VARIANT } from '@/config/ui';
 import { useDeletePost } from '@/hooks/useDeletePost/useDeletePost';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
+import { useOpenedOnce } from '@/hooks/useOpenedOnce/useOpenedOnce';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { DialogConfirmDelete } from '@/molecules/DialogConfirmDelete/DialogConfirmDelete';
@@ -27,6 +28,10 @@ export function PostMenuActions({ postId, trigger }: PostMenuActionsProps) {
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [locksSignInOpen, setLocksSignInOpen] = useState(false);
+  const reportDialogMounted = useOpenedOnce(reportDialogOpen);
+  const editDialogMounted = useOpenedOnce(editDialogOpen);
+  const deleteConfirmMounted = useOpenedOnce(deleteConfirmOpen);
+  const locksSignInMounted = useOpenedOnce(locksSignInOpen);
   const { deletePost, isDeleting, needsLocksSignIn, clearLocksSignIn } = useDeletePost({
     active: deleteConfirmOpen || locksSignInOpen,
   });
@@ -120,26 +125,33 @@ export function PostMenuActions({ postId, trigger }: PostMenuActionsProps) {
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      <DialogReportPost open={reportDialogOpen} onOpenChange={setReportDialogOpen} postId={postId} />
-      {isCollection ? (
-        <DialogEditCollection open={editDialogOpen} onOpenChange={setEditDialogOpen} compositeCollectionId={postId} />
-      ) : (
-        <DialogEditPost open={editDialogOpen} onOpenChangeAction={setEditDialogOpen} postId={postId} />
+      {reportDialogMounted && (
+        <DialogReportPost open={reportDialogOpen} onOpenChange={setReportDialogOpen} postId={postId} />
       )}
-      <DialogConfirmDelete
-        open={deleteConfirmOpen}
-        onOpenChange={handleDeleteConfirmOpenChange}
-        onConfirm={handleDeleteConfirm}
-        description={postDetails?.lock ? ui('thisActionCannotBeUndoneThePostAnd') : undefined}
-        signInNotice={needsLocksSignIn ? deleteText('locksSignIn') : undefined}
-        onSignIn={needsLocksSignIn ? () => setLocksSignInOpen(true) : undefined}
-      />
-      <DialogLocksAuth
-        mode="signin"
-        open={locksSignInOpen}
-        onOpenChange={setLocksSignInOpen}
-        onSuccess={() => void handleLocksSignInSuccess()}
-      />
+      {editDialogMounted &&
+        (isCollection ? (
+          <DialogEditCollection open={editDialogOpen} onOpenChange={setEditDialogOpen} compositeCollectionId={postId} />
+        ) : (
+          <DialogEditPost open={editDialogOpen} onOpenChangeAction={setEditDialogOpen} postId={postId} />
+        ))}
+      {deleteConfirmMounted && (
+        <DialogConfirmDelete
+          open={deleteConfirmOpen}
+          onOpenChange={handleDeleteConfirmOpenChange}
+          onConfirm={handleDeleteConfirm}
+          description={postDetails?.lock ? ui('thisActionCannotBeUndoneThePostAnd') : undefined}
+          signInNotice={needsLocksSignIn ? deleteText('locksSignIn') : undefined}
+          onSignIn={needsLocksSignIn ? () => setLocksSignInOpen(true) : undefined}
+        />
+      )}
+      {locksSignInMounted && (
+        <DialogLocksAuth
+          mode="signin"
+          open={locksSignInOpen}
+          onOpenChange={setLocksSignInOpen}
+          onSuccess={() => void handleLocksSignInSuccess()}
+        />
+      )}
     </>
   );
 }
