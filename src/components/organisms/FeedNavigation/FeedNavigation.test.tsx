@@ -184,6 +184,11 @@ vi.mock('@/app/routes', () => ({
   },
 }));
 
+let mockIsHiddenOnScroll = false;
+vi.mock('@/hooks/useHideOnScroll/useHideOnScroll', () => ({
+  useHideOnScroll: () => mockIsHiddenOnScroll,
+}));
+
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
   useRequireAuth: () => ({
     isAuthenticated: mockIsAuthenticated,
@@ -243,6 +248,7 @@ describe('FeedNavigation', () => {
     mockGetList.mockResolvedValue([]);
     mockCurrentUserPubky = 'pk:test-viewer';
     mockSession = { id: 'session-viewer' };
+    mockIsHiddenOnScroll = false;
   });
 
   // ── Sanity ───────────────────────────────────────────────────────────────
@@ -756,6 +762,20 @@ describe('FeedNavigation', () => {
     expect(wrapper).not.toHaveClass('overflow-x-auto');
     expect(row).toHaveClass('flex', 'flex-row');
     expect(row).toHaveClass('overflow-x-auto');
+  });
+
+  it('slides up with the mobile header while scrolled down, staying mounted', () => {
+    const { rerender } = render(<FeedNavigation />);
+    const [wrapper] = screen.getAllByTestId('container');
+    expect(wrapper).toHaveAttribute('data-hide-on-scroll');
+    expect(wrapper).toHaveClass('transition-transform', 'motion-reduce:transition-none');
+    expect(wrapper).not.toHaveClass('max-lg:-translate-y-(--mobile-feed-bars-height)');
+
+    mockIsHiddenOnScroll = true;
+    rerender(<FeedNavigation />);
+    // Same distance as the header, so the two move as one and no gap opens.
+    expect(wrapper).toHaveClass('max-lg:-translate-y-(--mobile-feed-bars-height)', 'top-(--header-height-settings)');
+    expect(screen.getByTestId('custom-feed-dialog-create')).toBeInTheDocument();
   });
 
   it('renders tabs with Figma chrome classes', () => {

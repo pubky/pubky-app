@@ -8,6 +8,7 @@
  * ⚠️ IMPORTANT: Keep these values in sync with the CSS variables in globals.css:
  *   - --header-height: 146px
  *   - --header-offset-main: 144px
+ *   - --mobile-feed-bars-height: 144px
  *
  * @see src/app/globals.css for CSS variable definitions and detailed rationale
  */
@@ -33,6 +34,14 @@ export const LAYOUT_DIMENSIONS = {
    * - Total header visual height: 144px (24px outer padding + 96px nav + 24px outer padding)
    */
   HEADER_OFFSET_MAIN: 144,
+
+  /**
+   * Mobile feed bars (compact header + feed tab strip + the strip's fade) in pixels.
+   * Below this scroll offset `useHideOnScroll` keeps the bars shown.
+   *
+   * CSS equivalent: --mobile-feed-bars-height
+   */
+  MOBILE_FEED_BARS_HEIGHT: 144,
 
   /**
    * Bottom offset for sidebar sticky behavior in pixels.

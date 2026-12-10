@@ -4,7 +4,12 @@ import { useTranslations } from 'next-intl';
 import type React from 'react';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
-import { CONTENT_GUTTER_CLASS } from '@/config/layoutClasses';
+import {
+  CONTENT_GUTTER_CLASS,
+  MOBILE_FEED_BARS_HIDDEN_CLASS,
+  MOBILE_FEED_BARS_TRANSITION_CLASS,
+} from '@/config/layoutClasses';
+import { useHideOnScroll } from '@/hooks/useHideOnScroll/useHideOnScroll';
 import { usePublicRoute } from '@/hooks/usePublicRoute/usePublicRoute';
 import { cn } from '@/libs/utils/utils';
 import { NetworkMonitor } from '@/organisms/Network/NetworkMonitor/NetworkMonitor';
@@ -19,6 +24,7 @@ export interface MobileHeaderProps {
   showRightButton?: boolean;
   hasGradientBackground?: boolean;
   fixed?: boolean;
+  hideOnScroll?: boolean;
   containerClassName?: string;
 }
 const SideSlot = ({ children, className }: { children?: React.ReactNode; className?: string }) => (
@@ -34,8 +40,10 @@ export function MobileHeader({
   showRightButton = true,
   hasGradientBackground = true,
   fixed = false,
+  hideOnScroll = false,
   containerClassName,
 }: MobileHeaderProps) {
+  const isHiddenOnScroll = useHideOnScroll(hideOnScroll);
   const ui = useTranslations('MobileHeader');
   const sidebar = useTranslations('SidebarControls');
   const isAuthenticated = useAuthStore((state) => Boolean(selectDisplayUserPubky(state)));
@@ -47,12 +55,15 @@ export function MobileHeader({
   return (
     <Container
       overrideDefaults
+      data-hide-on-scroll={hideOnScroll ? '' : undefined}
       className={cn(
         fixed ? 'fixed inset-x-0' : 'sticky',
         'top-0 z-(--z-mobile-menu) w-full lg:hidden',
         hasGradientBackground
           ? 'bg-linear-to-b from-(--background) from-35% to-transparent'
           : 'bg-background shadow-xs',
+        hideOnScroll && MOBILE_FEED_BARS_TRANSITION_CLASS,
+        isHiddenOnScroll && MOBILE_FEED_BARS_HIDDEN_CLASS,
       )}
     >
       <Container

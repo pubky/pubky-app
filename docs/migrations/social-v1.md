@@ -13,8 +13,8 @@ the in-repo record and is kept current by every child PR.
 
 ## Behavior
 
-`pubky-app-specs` 0.8.1 (wasm, data under `/pub/pubky.app/`) is deprecated and no longer used by the app. `pubky-social-specs` 1.0.0-rc.2
-(native TypeScript, `/pub/social/v1/` + `/priv/social/v1/`) replaces it, and `pubky-social-migrator` 1.0.0-rc.2
+`pubky-app-specs` 0.8.1 (wasm, data under `/pub/pubky.app/`) is deprecated and no longer used by the app. `pubky-social-specs` 1.0.0
+(native TypeScript, `/pub/social/v1/` + `/priv/social/v1/`) replaces it, and `pubky-social-migrator` 1.0.0
 copies each user's 0.x tree to the 1.x layout and records the done flag `/priv/social/v1/_migrated.json`. When
 the branch ships, the app reads and writes only the 1.x trees, every existing user is force-migrated through a
 blocking, resumable screen, no un-migrated user can run the 1.x app, and every current feature survives except the
@@ -612,7 +612,7 @@ After dev-sync 3 (2026-11-09):
   and stops indexing for every user until an operator moves the Redis cursor past the event. No app change; the local
   stack recovered by a cursor bump in QA-4. Fixed in pubky/pubky-nexus#1231 (uniqueness per author; the old constraint
   is dropped at start-up), on the carrier from `dc9cd459`.
-- The migrator's article scan (`pubky-social-migrator`, 1.0.0-rc.2) reads plain inline destinations only, so it
+- The migrator's article scan (`pubky-social-migrator`, 1.0.0) reads plain inline destinations only, so it
   promotes a 0.x cover without renumbering a reference written as a reference-style definition or with an
   entity-escaped slot. pubky.app never wrote those spellings, so only a 0.x article another client wrote has them;
   since rule A′ was removed the reader shows each such reference one file later, beside the plain references of the
@@ -919,7 +919,7 @@ where they changed the app.
   after the flip (_Retest list_).
 - **Data model author:** the migrator's article cover promotion is fixed in pubky/pubky-social-specs#210 (renumbered
   references, no promotion of a referenced slot 0, transform revision 4), released in 1.0.0-rc.2 on 2026-11-18 and
-  pinned by the app since. The package's suite at the rc.2 tag, re-read for the adoption: the #210 cases (an
+  retained in the app's 1.0.0 pin. The package's suite at the rc.2 tag, re-read for the adoption: the #210 cases (an
   unreferenced image at slot 0 promoted with every reference renumbered, links and angle-bracket destinations included;
   a referenced slot 0 kept inline with no cover; an envelope cover leaving the body as written; a body that is only
   `attachment:0`; a reference past the end, renumbered and still dangling; a non-image slot 0 never promoted) are unit
@@ -934,7 +934,7 @@ where they changed the app.
   renumbers nothing, and the reader, which A′ had shifted back, now shows each reference one file later
   (_Follow-ups_; pubky.app never wrote those spellings). In a body that mixes those spellings with plain references
   the migrator renumbers the plain ones only and the reader shows each of the others one file later; A′ never read
-  such a body right. The app's own suites now run the rc.2 migrator on a 0.x
+  such a body right. The app's own suites run the pinned migrator on a 0.x
   article with a cover and inline media, on one whose only reference is above slot 1 and on one whose slot 0 is referenced
   (`homeserver.social-migration.test.ts`), and the Cypress migration test seeds the first and checks the stored copy and
   the rendered article. The re-QA of a migrated article with a cover and inline media the adoption asked for ran as

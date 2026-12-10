@@ -11,9 +11,14 @@ import { Container } from '@/atoms/Container/Container';
 import { DynamicLucideIcon } from '@/atoms/DynamicLucideIcon/DynamicLucideIcon';
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
-import { FULL_BLEED_GUTTER_CLASS } from '@/config/layoutClasses';
+import {
+  FULL_BLEED_GUTTER_CLASS,
+  MOBILE_FEED_BARS_HIDDEN_CLASS,
+  MOBILE_FEED_BARS_TRANSITION_CLASS,
+} from '@/config/layoutClasses';
 import { FeedController } from '@/controllers/feed/feed';
 import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
+import { useHideOnScroll } from '@/hooks/useHideOnScroll/useHideOnScroll';
 import { useRequireAuth } from '@/hooks/useRequireAuth/useRequireAuth';
 import { useSelectedReachFilter } from '@/hooks/useSelectedReachFilter/useSelectedReachFilter';
 import { Logger } from '@/libs/logger/logger';
@@ -81,6 +86,9 @@ export const FeedNavigation = ({ className }: FeedNavigationProps) => {
   const { isAuthenticated, requireAuth } = useRequireAuth();
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const tabStripRef = useRef<HTMLDivElement | null>(null);
+  // Hides with the MobileHeader it sticks below. Every shell that renders this strip
+  // sets `hideMobileHeaderOnScroll`, or the strip would move alone and open a gap.
+  const isHiddenOnScroll = useHideOnScroll();
   const [editingFeed, setEditingFeed] = useState<FeedModelSchema | null>(null);
   const customFeeds = useLiveQuery(
     async () => {
@@ -178,6 +186,7 @@ export const FeedNavigation = ({ className }: FeedNavigationProps) => {
   return (
     <Container
       data-cy="feed-navigation"
+      data-hide-on-scroll=""
       className={cn(
         // Full-bleed below lg: cancel ContentLayout's mobile gutter so the tab
         // strip runs edge-to-edge; w-auto lets the negative margins widen the
@@ -189,6 +198,8 @@ export const FeedNavigation = ({ className }: FeedNavigationProps) => {
         // clipped into the scrollport and add phantom vertical scroll.
         'mobile-menu-gradient-fade sticky top-(--header-height-settings) z-(--z-mobile-menu) bg-background',
         'lg:static lg:top-auto lg:z-auto lg:bg-transparent lg:after:hidden',
+        MOBILE_FEED_BARS_TRANSITION_CLASS,
+        isHiddenOnScroll && MOBILE_FEED_BARS_HIDDEN_CLASS,
         className,
       )}
     >
