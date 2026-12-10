@@ -262,8 +262,9 @@ function collectionKeys(
  * loaded histories a sync still extends, since below it a post not loaded yet could belong between, so the page comes
  * back short instead of skipping it. An author whose history a sync will not extend, at a window cap or on a failing
  * homeserver (`History.held`), bounds nothing: the coverage names them partial. `more` asks for an author's backfill
- * when an older post of theirs could join the page: the page is short, or it would continue past what is loaded for
- * them. For an author whose own records are not loaded it asks for the user.
+ * when an older post of theirs could join the page or the page after it: one of them is short, or would continue past
+ * what is loaded for them. Looking one page ahead lets a reader load that history while this page is read, rather than
+ * wait for it on the next. For an author whose own records are not loaded it asks for the user.
  */
 export function postStreamKeys(
   view: SocialView,
@@ -341,14 +342,16 @@ export function postStreamKeys(
     const merged = sorting === 'timeline' && candidates.streamed.length === 0 ? scopeMergeNote(view) : null;
     return scoped(data, SOURCE_CAPABILITY[source], merged ?? undefined);
   }
-  // The oldest creation time a post may have and still land in this page: a full newest-first page ends at its last
-  // post, which lies above every loaded start, any other page at `end`. Engagement scores say nothing of age, so any
-  // older post may land there.
+  // The oldest creation time a post may have and still land in this page or the next: two full newest-first pages end
+  // at their last post, which lies above every loaded start, anything shorter at `end`. Engagement scores say nothing
+  // of age, so any older post may land there.
+  const ahead = page(scored, skip, 2 * limit);
+  const aheadLast = ahead[ahead.length - 1];
   const floorMs =
     sorting !== 'timeline'
       ? null
-      : order === 'descending' && selected.length === limit && last !== undefined
-        ? last.score
+      : order === 'descending' && ahead.length === 2 * limit && aheadLast !== undefined
+        ? aheadLast.score
         : (params.end ?? Number.NEGATIVE_INFINITY);
   const reached = ({ sinceMs }: { sinceMs: number | null }) =>
     floorMs === null || sinceMs === null || floorMs < sinceMs;
