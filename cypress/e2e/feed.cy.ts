@@ -598,7 +598,7 @@ describe('feed and filters', () => {
     expectVisibleReachSelected('following-reach-toggle');
     expectTimelineContains(profile2.postText);
     expectTimelineOmits(profile4.postText);
-    // Profile 3's post does not carry this tag. A tag plus a reach also still omits the viewer.
+    // Profile 3's post does not carry p2tag1, so it stays out of this tagged Following feed.
     expectTimelineOmits(profile3.postText);
 
     openEditFeedDialog(reachFeed);
