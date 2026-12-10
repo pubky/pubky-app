@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTtlSubscription } from './useTtlSubscription';
 
@@ -990,6 +990,25 @@ describe('useTtlSubscription', () => {
 
       // Should not throw and observer should be set up
       expect(mockObserve).toHaveBeenCalled();
+    });
+  });
+
+  describe('Renders', () => {
+    it('renders its host once: attaching the element and entering the viewport set no state', () => {
+      const onRender = vi.fn();
+      function Host() {
+        onRender();
+        const { ref } = useTtlSubscription({ type: 'post', id: 'author123:post456' });
+        return <div ref={ref} />;
+      }
+      render(<Host />);
+
+      act(() => {
+        simulateVisibility(true);
+      });
+
+      expect(mockSubscribePost).toHaveBeenCalledWith({ compositePostId: 'author123:post456' });
+      expect(onRender).toHaveBeenCalledTimes(1);
     });
   });
 });
