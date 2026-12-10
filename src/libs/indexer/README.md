@@ -92,8 +92,8 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
 - **Lanes**: requests to one homeserver queue at its gate (`concurrency.ts`), at most `homeserverConcurrency` at once:
   foreground (someone waits), then background (scope sync, nearer hops first), idle (fill) only while neither waits,
   and while either runs only in the slots past the two kept for them. On the page, idle work also waits for the host:
-  the fill starts each file and commits each batch in an idle period (`whenIdle`), so the page's own work, a navigation
-  or a first render, goes first. A store's saved index work runs one at a time (`inLane`).
+  the fill starts each file and commits each batch in an idle period (`whenIdle`), or 2 s on at most, so the page's own
+  work, a navigation or a first render, goes first. A store's saved index work runs one at a time (`inLane`).
 
 ## Glossary
 
@@ -328,7 +328,7 @@ The social indexer's visits are of kinds `user`, `post`, `profile` and `file`, k
 Options are fixed for a runtime; a change is a new runtime on the same store: more hops or days are read at its first
 sync, members past fewer hops leave at its end, and fewer days keep what is stored until the limit needs room.
 
-Fixed: request deadline 30 s, a homeserver's named wait past 30 s refused at once (the operation fails it), lookup 10 s, index file call 2 min, a user looked up again after 6 h, one whose lookup missed after 1 min doubling per miss up to 6 h, 8 lookups at once, a
+Fixed: request deadline 30 s, the longest idle work waits for an idle period 2 s, a homeserver's named wait past 30 s refused at once (the operation fails it), lookup 10 s, index file call 2 min, a user looked up again after 6 h, one whose lookup missed after 1 min doubling per miss up to 6 h, 8 lookups at once, a
 refused one retried 3 times (8 s apart at most), a finished `ensure*` reused for 5 min, a visit unasked for a day ended,
 changes reported at most every 250 ms (a fill's once it ends, a `hot` load's at once where loaded), the social
 indexer's status at most every 250 ms (at once as it starts to answer and as it stops), the report to other tabs every 1 s, a backfill at most every 30 s unless forced, its restore check reused for 30 s.
