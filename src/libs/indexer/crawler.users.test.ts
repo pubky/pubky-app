@@ -39,6 +39,31 @@ describe('loading a user someone waits for', () => {
   });
 });
 
+describe('read priority', () => {
+  it('asks for the pages of a visit at foreground priority and those of a scope sync at background', async () => {
+    const { network, crawlerOf } = harness();
+    network.addHomeserver('hs1').addUser('bob', 'hs1');
+    network.putJson('bob', postPath(DAY_MS), { text: 'hello' });
+    const asked: string[] = [];
+    const crawler = crawlerOf({
+      resolveHomeserver: (user) => network.resolveHomeserver(user),
+      readEvents: (request) => {
+        asked.push(request.priority);
+        return network.readEvents(request);
+      },
+      getPublic: (request) => network.getPublic(request),
+      indexFiles: network.indexFiles,
+    });
+
+    await crawler.syncUsers(['bob']);
+    const visit = new Set(asked.splice(0));
+    await crawler.syncScope('bob');
+
+    expect(visit).toEqual(new Set(['foreground']));
+    expect(new Set(asked)).toEqual(new Set(['background']));
+  });
+});
+
 describe('looking users up', () => {
   it('stores the lookups that land together in one commit, each user reading what the store kept', async () => {
     const { network, store, crawler } = harness();

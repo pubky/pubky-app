@@ -39,11 +39,14 @@ function setup(failures: number, othersAnswer: boolean) {
   const requests = createRequests<Post>({
     transport: {
       resolveHomeserver: (user) => network.resolveHomeserver(user),
-      readEvents: (request) => network.readEvents(request),
+      readEvents: (request) => {
+        priorities.push(`stream ${request.priority}`);
+        return network.readEvents(request);
+      },
       indexFiles: network.indexFiles,
       getPublic: async (request) => {
         attempts += 1;
-        priorities.push(request.priority);
+        priorities.push(`file ${request.priority}`);
         clock.now += 10;
         if (attempts > failures) return network.getPublic(request);
         if (othersAnswer) facts.answered('hs1', 5);
@@ -70,14 +73,21 @@ function setup(failures: number, othersAnswer: boolean) {
   return { requests, slowed, attempts: () => attempts, priorities };
 }
 
-describe('file reads', () => {
+describe('reads', () => {
   it('tell the transport the priority of the operation they belong to', async () => {
     const { requests, priorities } = setup(0, false);
 
     await requests.bodyOf(contextOf(undefined, 'idle'), 'hs1', 'alice', RECORD);
     await requests.bodyOf(contextOf(), 'hs1', 'alice', RECORD);
+    await requests.reader(
+      contextOf(undefined, 'background'),
+      'hs1',
+      ['/'],
+      10,
+    )([{ user: 'alice', cursor: null }], false);
+    await requests.reader(contextOf(), 'hs1', ['/'], 10)([{ user: 'alice', cursor: null }], false);
 
-    expect(priorities).toEqual(['idle', 'foreground']);
+    expect(priorities).toEqual(['file idle', 'file foreground', 'stream background', 'stream foreground']);
   });
 });
 
