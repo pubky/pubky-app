@@ -1,3 +1,4 @@
+import type { StoreOptions } from '@/libs/indexer';
 import { createSocialDomain } from '@/libs/indexer/social';
 import { legacySocialTree } from '@/libs/indexer/social/legacy';
 
@@ -5,11 +6,11 @@ import { legacySocialTree } from '@/libs/indexer/social/legacy';
 const FILES_OF = createSocialDomain(legacySocialTree);
 
 /**
- * How the account's store and a visitor's are made. The account's runs in a worker (`indexer.store.worker.ts`), which
- * imports these itself: functions do not cross to it. The groups are those read with the older tree or without, so the
- * store keeps each full one whole.
+ * How the account's store and a visitor's are made: data, which the page posts to the account's worker
+ * (`indexer.store.worker.ts`) with the database's name. The groups are those read with the older tree or without, so
+ * the store keeps each full one whole.
  */
-export const STORE_OPTIONS = {
-  needsFile: (path: string) => FILES_OF.needsBody(path) !== null,
+export const STORE_OPTIONS: StoreOptions = {
+  filePaths: FILES_OF.filePaths,
   groups: [...createSocialDomain().groups, ...FILES_OF.groups],
 };

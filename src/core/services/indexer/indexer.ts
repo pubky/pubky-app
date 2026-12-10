@@ -237,6 +237,7 @@ export class IndexerService {
         : createWorkerStore<SocialData>(
             new Worker(new URL('./indexer.store.worker.ts', import.meta.url), { name: 'index-store' }),
             databaseName(owner),
+            STORE_OPTIONS,
           );
     const store: IndexStore<SocialData> = database ?? createMemoryStore<SocialData>(STORE_OPTIONS);
     // Named as the database: tabs of two accounts, or of builds of two store generations, never hear each other; a tab
