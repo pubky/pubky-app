@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useCallback, useRef } from 'react';
 import { TtlCoordinator } from '@/coordinators/ttl/ttl';
 import type { Pubky } from '@/models/models.types';
 import type { UseTtlSubscriptionOptions, UseTtlSubscriptionResult } from './useTtlSubscription.types';
@@ -23,12 +23,12 @@ const DEFAULT_ROOT_MARGIN = '200px 0px 200px 0px';
 export function useTtlSubscription(options: UseTtlSubscriptionOptions): UseTtlSubscriptionResult {
   const { type, id, enabled = true, rootMargin = DEFAULT_ROOT_MARGIN, threshold = 0 } = options;
 
-  // A new callback per option change: React detaches the old one (null) and attaches the new one.
-  const ref = useMemo(() => {
-    let detach: (() => void) | null = null;
-    return (node: HTMLElement | null) => {
-      detach?.();
-      detach = null;
+  // A new callback per option change: React detaches the old one (null) before it attaches the new one.
+  const detachRef = useRef<(() => void) | null>(null);
+  const ref = useCallback(
+    (node: HTMLElement | null) => {
+      detachRef.current?.();
+      detachRef.current = null;
       if (!node || !id || !enabled) return;
       const coordinator = TtlCoordinator.getInstance();
       let subscribed = false;
@@ -47,12 +47,13 @@ export function useTtlSubscription(options: UseTtlSubscriptionOptions): UseTtlSu
         threshold,
       });
       observer.observe(node);
-      detach = () => {
+      detachRef.current = () => {
         observer.disconnect();
         setSubscribed(false);
       };
-    };
-  }, [type, id, enabled, rootMargin, threshold]);
+    },
+    [type, id, enabled, rootMargin, threshold],
+  );
 
   return { ref };
 }
