@@ -234,7 +234,7 @@ export function createIndexerTransport(owner: Pubky | null): IndexerTransport {
         throw toIndexerError(homeserver, error);
       }
     },
-    async getPublic({ homeserver, author, path, signal }) {
+    async getPublic({ homeserver, author, path, priority, signal }) {
       try {
         // Addressed to the homeserver itself, never where the author's packet points: the record is that log's. A
         // homeserver serving path-addressed storage gets a simple GET, with no preflight.
@@ -242,6 +242,8 @@ export function createIndexerTransport(owner: Pubky | null): IndexerTransport {
           url: `https://${homeserver}/storage/${author}${path}`,
           maxBytes: INDEXER_RECORD_MAX_BYTES,
           timeoutMs: INDEXER_READ_TIMEOUT_MS,
+          // Nobody waits for an idle read: the browser starts the page's own requests, a route's chunks, ahead of it.
+          priority: priority === 'idle' ? 'low' : 'auto',
           signal,
         });
       } catch (error) {

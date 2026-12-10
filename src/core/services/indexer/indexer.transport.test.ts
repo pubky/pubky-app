@@ -135,13 +135,21 @@ describe('createIndexerTransport', () => {
         .mockResolvedValueOnce(null);
 
       await expect(
-        transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/social/v1/profile.json' }),
+        transport.getPublic({
+          homeserver: 'hs',
+          author: 'alice',
+          path: '/pub/social/v1/profile.json',
+          priority: 'foreground',
+        }),
       ).resolves.toEqual(new Uint8Array([1]));
-      await expect(transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/x' })).resolves.toBeNull();
+      await expect(
+        transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/x', priority: 'foreground' }),
+      ).resolves.toBeNull();
       expect(HomeserverService.getPublicFileBytes).toHaveBeenCalledWith({
         url: 'https://hs/storage/alice/pub/social/v1/profile.json',
         maxBytes: INDEXER_RECORD_MAX_BYTES,
         timeoutMs: INDEXER_READ_TIMEOUT_MS,
+        priority: 'auto',
         signal: undefined,
       });
     });
@@ -166,7 +174,12 @@ describe('createIndexerTransport', () => {
       );
 
       await expect(
-        transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/social/v1/posts/x' }),
+        transport.getPublic({
+          homeserver: 'hs',
+          author: 'alice',
+          path: '/pub/social/v1/posts/x',
+          priority: 'foreground',
+        }),
       ).resolves.toBe('too-large');
       expect(INDEXER_RECORD_MAX_BYTES).toBe(1024 * 1024);
     });
