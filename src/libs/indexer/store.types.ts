@@ -1,4 +1,5 @@
 import type { PathGroup } from './domain.types';
+import type { PathPattern } from './pathPattern';
 import { type Epoch, NO_EPOCH } from './epoch';
 import type { Coverage, Cursor, Entry, MergedRuns, RecordEntry, Run, RunMeta } from './indexer.types';
 import type { TimeSample } from './timeTable';
@@ -247,12 +248,14 @@ export interface ScopesExport<D> {
 }
 
 /**
- * How a store is made. `needsFile`: the paths of the records whose file is still to fetch (`readUnfilled`), every path
- * without it. `groups`: the domain's groups; a commit that would leave a scope of a `full` one with coverage that does
- * not reach the stream start throws, so such a scope is either absent or whole up to its head.
+ * How a store is made: plain data, which structured clone and any encoding carry, so a store across a channel is made
+ * as one here. `filePaths`: the paths of the records whose file is still to fetch (`readUnfilled`), those one of the
+ * patterns matches; every path without it. `groups`: the domain's groups; a commit that would leave a scope of a `full`
+ * one with coverage that does not reach the stream start throws, so such a scope is either absent or whole up to its
+ * head.
  */
 export interface StoreOptions {
-  needsFile?: (path: string) => boolean;
+  filePaths?: readonly PathPattern[];
   groups?: readonly PathGroup[];
 }
 
@@ -282,8 +285,8 @@ export interface IndexStore<D> {
   listScopes(): Promise<ScopeKey[]>;
   /**
    * Every record stored without data whose file is still to fetch: from the commit that wrote it until data is set on
-   * it, its entry is replaced, evicted or dropped, or `unfillable` names it. A store made with `needsFile` holds only
-   * those whose path it accepts. With `scopes`, those of these scopes alone. A page at a time with `from`: a first read
+   * it, its entry is replaced, evicted or dropped, or `unfillable` names it. A store made with `filePaths` holds only
+   * those whose path a pattern matches. With `scopes`, those of these scopes alone. A page at a time with `from`: a first read
    * leaves tens of thousands, which nothing need hold at once.
    */
   readUnfilled(scopes?: readonly ScopeKey[], from?: UnfilledFrom): Promise<UnfilledPage<D>>;

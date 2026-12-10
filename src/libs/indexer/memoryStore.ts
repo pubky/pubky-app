@@ -14,6 +14,7 @@ import {
   homeserverStateOf,
   laterVisit,
   membersCurrent,
+  needsFileOf,
   newerResolution,
   patchedState,
   readsCurrent,
@@ -72,7 +73,7 @@ function journal() {
 export function createMemoryStore<D>(
   options: StoreOptions = {},
 ): IndexStore<D> & Required<Pick<IndexStore<D>, 'readMeta' | 'writeMeta'>> {
-  const needsFile = options.needsFile ?? (() => true);
+  const needsFile = needsFileOf(options.filePaths);
   const full = fullGroupsOf(options.groups);
   // Per scope id: its winning entry per path, the stamp of the commit that wrote each, and its coverage. A scope with
   // entries always has coverage.

@@ -1,5 +1,5 @@
 import { idMicros, type KnownPostKind, validMimeTypes } from 'pubky-social-specs';
-import type { BodyNeed } from '../../domain.types';
+import type { FileRule } from '../../pathPattern';
 import { parseMentions } from '../mentions';
 import { canonicalUri, type Fields, isFields, isPublicKey, isTimestampId, reviveAs, targetOf } from '../social.domain';
 import type {
@@ -259,10 +259,12 @@ export const legacySocialTree: SocialTree = Object.freeze({
   owns: (path: string) => path.startsWith(LEGACY_ROOT),
   followeeOf,
   keyOf: (_author: string, path: string) => keyOf(path),
-  needsBody: (path: string): BodyNeed | null => {
-    if (leafAfter(TAGS_PREFIX, path) !== null) return 'later';
-    return path === PROFILE_PATH || postIdOf(path) !== null || fileIdOf(path) !== null ? 'render' : null;
-  },
+  files: Object.freeze<FileRule>([
+    { need: 'later', path: [TAGS_PREFIX, { any: 'segment' }] },
+    { need: 'render', path: [PROFILE_PATH] },
+    { need: 'render', path: [POSTS_PREFIX, { any: 'timestampId' }] },
+    { need: 'render', path: [FILES_PREFIX, { any: 'timestampId' }] },
+  ]),
   reduce,
   reviveData: (_author: string, path: string, value: unknown) => reviveAs(keyOf(path), value),
   // A post's or file record's own id: an edit rewrote a post in place and left no time of its own, so an edit of an old

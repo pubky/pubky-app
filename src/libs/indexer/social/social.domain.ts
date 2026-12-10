@@ -13,8 +13,9 @@ import {
   type User,
 } from 'pubky-social-specs';
 import type { LeafRequest } from '../crawler.types';
-import type { BodyNeed, Domain } from '../domain.types';
+import type { Domain } from '../domain.types';
 import type { Entry } from '../indexer.types';
+import { bodyNeedOf, type FileRule, type PathPattern } from '../pathPattern';
 import { matchesContentHash } from './contentHash';
 import { parseMentions } from './mentions';
 import type {
@@ -374,10 +375,11 @@ export const socialV1Tree: SocialTree = Object.freeze({
   owns: (path: string) => path.startsWith(SOCIAL_ROOT),
   followeeOf: followeeOfPath,
   keyOf,
-  needsBody: (path: string): BodyNeed | null => {
-    if (path.startsWith(TAGS_PREFIX)) return 'later';
-    return path === PROFILE_PATH || postIdOfPath(path) !== null ? 'render' : null;
-  },
+  files: Object.freeze<FileRule>([
+    { need: 'later', path: [TAGS_PREFIX, { any: 'rest' }] },
+    { need: 'render', path: [PROFILE_PATH] },
+    { need: 'render', path: [POSTS_PREFIX, { any: 'timestampId' }, '/', { any: 'segmentOrEmpty' }, JSON_EXT] },
+  ]),
   reduce,
   reviveData: (author: string, path: string, value: unknown) => reviveAs(keyOf(author, path), value),
   // A version's own id, not the post's: an edit of an old post is written now.
@@ -397,6 +399,8 @@ export interface SocialDomain extends Domain<SocialData> {
   readonly activityGroup: string;
   /** The leaf group of a profile loaded alone. */
   readonly profileGroup: string;
+  /** The paths of the records it fetches a file for, as a store takes them (`StoreOptions.filePaths`). */
+  readonly filePaths: readonly PathPattern[];
   /** The leaf scope holding a user's profile alone. */
   profileLeaf(user: string): LeafRequest;
   /** The leaf scope holding every version of one post. */
@@ -425,6 +429,8 @@ export function createSocialDomain(legacyTree?: SocialTree): SocialDomain {
   const postGroup = named('post');
   const fileGroup = named('file');
   const treeAt = (path: string): SocialTree | null => trees.find((tree) => tree.owns(path)) ?? null;
+  // Each tree's patterns start with its root, so the first match is the owning tree's.
+  const files = trees.flatMap((tree) => tree.files);
   /** Of a scope taken after `legacy` was said of those before it: the tree when it decides, else whether legacy holds. */
   const step = (entries: ReadonlyMap<string, Entry<SocialData>>, legacy: boolean, older: SocialTree) => {
     if (entries.has(socialV1Tree.profilePath)) return socialV1Tree;
@@ -461,7 +467,7 @@ export function createSocialDomain(legacyTree?: SocialTree): SocialDomain {
       const tree = treeOf([entries ?? live]);
       return [...live.keys()].flatMap((path) => tree.followeeOf(path) ?? []);
     },
-    needsBody: (path) => treeAt(path)?.needsBody(path) ?? null,
+    needsBody: (path) => bodyNeedOf(files, path),
     reduce: (author, path, bytes) => {
       // Someone else's bytes can be anything; nothing in them may stop a crawl.
       try {
@@ -486,6 +492,7 @@ export function createSocialDomain(legacyTree?: SocialTree): SocialDomain {
     graphGroup,
     activityGroup,
     profileGroup,
+    filePaths: files.map(({ path }) => path),
     profileLeaf: (user) => ({ author: user, group: profileGroup, paths: trees.map((tree) => tree.profilePath) }),
     postLeaf: (author, postId) => ({
       author,

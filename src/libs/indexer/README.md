@@ -61,7 +61,8 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   which holds the highest head, is trusted.
 - **Record files**: the domain says when a record's file is fetched (`needsBody`): a `render` record before its run
   commits, a `later` one by a fill (`hydrate`) afterwards. The store lists every record stored without the file it needs
-  (`readUnfilled`) until the file lands, a later event replaces the record, it is evicted or dropped, or the file proves
+  (`readUnfilled`, by the path patterns of `StoreOptions.filePaths`, Portability) until the file lands, a later event
+  replaces the record, it is evicted or dropped, or the file proves
   it can never be the record's: a `render` file fetched before its run commits proves that in the run's own commit.
   The fill fetches what it lists, history aside, of scopes where their author's records are served from.
 - **Held**: the homeserver a user's records are served from (`heldOnOf`): their newest packet's once a scope of theirs
@@ -223,7 +224,8 @@ them).
   `onStatus`, `homeservers`, `missing`, `activity`, `log`, `onLog`, `diagnostics`; `indexState(status, { online })`
   over a `ViewedStatus` (`outdated` once a tab of a newer protocol opened), `isReading`, `isFirstRead` (a first sync with no earlier one nor saved copy runs, and no saved copy loads: `savedIndex.loading`), `tagsMayGrow`
   (or a fill is due).
-- `createMemoryStore(options?)`: a store, given the domain's `groups` and `needsFile`; `storeName(prefix, account)`:
+- `createMemoryStore(options?)`: a store, given `StoreOptions`, plain data: the domain's `groups` and `filePaths`
+  (Portability); `storeName(prefix, account)`:
   an account's store name, `storeNames(prefix, account)` every one it has had; `createBrowserCoordination(apis, name)`,
   `browserApis()`: tabs;
   `createIndexSealer(key)`: AES-256-GCM sealing of saved files, per-path keys by HKDF-SHA-256, off unless passed.
@@ -234,15 +236,16 @@ them).
 
 `@/libs/indexer/idb`: `createIdbStore(name, options?)`, the IndexedDB store, options as the memory store's.
 
-`@/libs/indexer/worker`: `createWorkerStore(port, name)`, a `ServedStore` answered over `port`, and
-`serveStore(host, open)`, the worker's end, for any store with meta values; one without a bulk read answers
-`readScopes` a scope at a time (Portability).
+`@/libs/indexer/worker`: `createWorkerStore(port, name, options?)`, a `ServedStore` answered over `port`, and
+`serveStore(host, open)`, the worker's end, `open(name, options)` making the store from what the page sent, for any
+store with meta values; one without a bulk read answers `readScopes` a scope at a time (Portability).
 
 `@/libs/indexer/social`: `createSocialIndexer` (`SocialIndexer`: the runtime's calls except `ensureLeaf`, plus `view`,
 `request` for a nexus `/v1` request answered locally, rankings and post text search over the network included
 (`search.ts`), `ready`, `whenSynced`, `ensurePost`, `ensureProfile`, `ensureFile`, `stats`, `diagnostics`), the query
 errors `InvalidQueryError` and `UnavailableQueryError`, the feature table `CAPABILITIES` (`capabilityFor`; every
-unavailable error and every scoped answer names one of its ids), `SOCIAL_ACTIVITY`, `createSocialDomain`, `buildSocialView`,
+unavailable error and every scoped answer names one of its ids), `SOCIAL_ACTIVITY`, `createSocialDomain` (its
+`filePaths` and `groups` are the store's options), `buildSocialView`,
 `postKnownAbsent` (a post proven gone), `tiesWith` (what ties the seed to some people in view: the follow, the members
 following them, the seed's replies, shares, mentions and tags reaching them, and how far back the seed's own records
 are held, so an empty list proves nothing older), their types (`social/index.ts`), `SocialStats` with who one more hop adds.
@@ -292,15 +295,69 @@ describeIndexStoreContract('sqlite', (options) => createSqliteStore<Payload>(ope
 ```
 
 `open` makes a fresh, empty store per test and `dispose` (optional) releases it; the suite runs the commit rules, the
-merge property over seeded random histories and the paging of `readUnfilled`, as `memoryStore.test.ts`,
-`idbStore.test.ts` and `storeWorker.test.ts` do for the stores here.
+merge property over seeded random histories, the paging of `readUnfilled` and the path patterns, as
+`memoryStore.test.ts`, `idbStore.test.ts` and `storeWorker.test.ts` do for the stores here. `storeWorker.test.ts` runs
+it on stores made from options that crossed a `MessageChannel`.
+
+### Store options
+
+A store is made from `StoreOptions` (`store.types.ts`), plain data with no function in it: structured clone, JSON or
+CBOR carry it whole, so a store across a channel or written in another language applies the same rules from it. Both
+fields are optional.
+
+- `groups`: the domain's `PathGroup`s, `{ id, paths, history }`. A commit that would leave a scope of a `full` group
+  with coverage not reaching the stream start fails and changes nothing.
+- `filePaths`: a list of path patterns. `readUnfilled` lists a record stored without data only when at least one
+  pattern matches its path; once a record has data, or is replaced, evicted, dropped or named by `unfillable`, it is not
+  listed. Without `filePaths` every such record is listed; an empty list lists none.
+
+A pattern is a list of parts. A path matches it when the path can be cut into consecutive pieces, one per part in
+order, each matching its part, with nothing left before the first or after the last. Matching is over UTF-16 code
+units, as JavaScript strings index them; every literal in the social patterns is ASCII. A part is:
+
+| part                          | matches                                                   |
+| ----------------------------- | --------------------------------------------------------- |
+| a string                      | exactly that text, case included                          |
+| `{ "any": "segment" }`        | one or more characters, none of them `/`                  |
+| `{ "any": "segmentOrEmpty" }` | zero or more characters, none of them `/`                 |
+| `{ "any": "rest" }`           | zero or more characters of any kind, `/` included         |
+| `{ "any": "timestampId" }`    | exactly 13 characters that spell a timestamp id, as below |
+
+A timestamp id is 13 characters, each one of the Crockford base-32 alphabet `0123456789ABCDEFGHJKMNPQRSTVWXYZ`
+(uppercase only, no `I`, `L`, `O` or `U`), with value its index there. Read the 13 values as one big-endian 65-bit
+number `n` (`n = n * 32 + value` per character). `n` must be even, its low bit being spare. Then `n >> 1` is 64 bits;
+taken as a two's complement signed integer it is the time in microseconds, and it must lie in
+`[-(2^53 - 1), 2^53 - 1]`. So `0000000000000` is one and `000000000000Z` is none (odd), nor are `0100000000000` and
+`00G0000000000` (past `2^53 - 1`), nor `ZZG0000000000` (exactly `-2^53`); `ZZG0000000002` is one.
+
+The social domain (`createSocialDomain`, with or without the older tree) derives its `filePaths` from the same rules its
+`needsBody` reads, so the store lists exactly the records the domain fetches. With the older tree they are:
+
+```json
+[
+  ["/pub/social/v1/tags/", { "any": "rest" }],
+  ["/pub/social/v1/profile.json"],
+  ["/pub/social/v1/posts/", { "any": "timestampId" }, "/", { "any": "segmentOrEmpty" }, ".json"],
+  ["/pub/pubky.app/tags/", { "any": "segment" }],
+  ["/pub/pubky.app/profile.json"],
+  ["/pub/pubky.app/posts/", { "any": "timestampId" }],
+  ["/pub/pubky.app/files/", { "any": "timestampId" }]
+]
+```
+
+A store in JavaScript calls `needsFileOf(filePaths)` (`store.helpers.ts`) for the rule; one in another language
+implements the table above, and the contract suite's patterns test checks every part kind and the bounds of a
+timestamp id.
 
 Which store: in a browser page, the IndexedDB store in a worker. A large commit, a saved file's tens of thousands of
 rows, holds the thread that runs it for seconds of Dexie puts and structured cloning, and on the page's main thread
-that is seconds the page cannot render. `createWorkerStore(worker, name)` (`/worker`) is an `IndexStore` that posts
-each call to a dedicated worker and resolves with its answer; the worker's module calls `serveStore(self, open)`, and
-`open(name)` makes the store there, `createIdbStore(name, options)` with the domain's `needsFile` and `groups`, which the
-worker imports itself: functions do not cross the channel, so the page sends the name alone. Errors a store throws come
+that is seconds the page cannot render. `createWorkerStore(worker, name, options)` (`/worker`) is an `IndexStore` that
+posts each call to a dedicated worker and resolves with its answer. It first posts the name and the store options, so
+the worker gets a copy of the domain's `filePaths` and `groups` and imports no domain code: its module calls
+`serveStore(self, (name, options) => createIdbStore(name, options))`. Options a channel cannot carry make
+`createWorkerStore` throw. The protocol is the same for any served end, a store in another process or language
+included: it receives `{ kind: 'open', name, options }`, then `{ kind: 'call', id, method, args }` per call, which it
+answers with `{ id, value }` or `{ id, failure: { name, message } }`, and `{ kind: 'close' }`. Errors a store throws come
 back as their classes (`IndexerError`, `InvalidIndexInputError`); any other keeps its name and message. The page pays
 one structured clone of each batch as it posts it, and of each answer as it arrives. Each tab runs its own worker, as
 each tab held its own connection before: the tab that crawls commits through it, the others read their views through

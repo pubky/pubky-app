@@ -228,7 +228,7 @@ function countScope(
     if (entry.kind === 'tombstone') counts.tombstones += 1;
   }
   for (const record of merged.live.values()) {
-    // A store made without `needsFile` lists every record without data, follows included.
+    // A store made without `filePaths` lists every record without data, follows included.
     if (domain.needsBody(record.path) !== null) {
       if (waiting.has(record.path)) counts.waiting += 1;
       if (older.has(record.path)) counts.older += 1;

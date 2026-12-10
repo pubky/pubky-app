@@ -1,6 +1,6 @@
 import { asError, IndexerError, InvalidIndexInputError } from './indexer.errors';
 import { readScopesOf } from './readScopes';
-import type { IndexStore, ScopeKey } from './store.types';
+import type { IndexStore, ScopeKey, StoreOptions } from './store.types';
 
 // A store answered from another thread: the page forwards each call over a channel and a worker runs the store, so its
 // transactions and the cloning of their rows leave the page's main thread. Nothing else in the library knows of it.
@@ -37,7 +37,9 @@ export interface StoreHost extends StorePort {
 type Method = Exclude<keyof ServedStore<unknown>, 'close'>;
 
 type Request =
-  { kind: 'open'; name: string } | { kind: 'call'; id: number; method: Method; args: unknown[] } | { kind: 'close' };
+  | { kind: 'open'; name: string; options: StoreOptions }
+  | { kind: 'call'; id: number; method: Method; args: unknown[] }
+  | { kind: 'close' };
 
 /** An error as it crosses the channel: structured clone keeps neither a class nor a custom name. */
 interface Failure {
@@ -81,12 +83,13 @@ const METHODS = Object.keys({
 } satisfies Record<Method, true>) as Method[];
 
 /**
- * The store `name` as the served end of `port` opens it (`serveStore`). Each call is posted as it is made, so its
- * arguments are copied then, and answered with a copy of the result, as the store's contract wants. The page passes no
- * functions: the served end makes the store with the options its domain needs. When the channel fails, a worker that
- * did not load among the causes, every call pending and later rejects.
+ * The store `name` as the served end of `port` makes it from `options` (`serveStore`), which are posted first, so a
+ * copy of them makes it there and the served end imports no domain. Each call is posted as it is made, so its arguments
+ * are copied then, and answered with a copy of the result, as the store's contract wants. Throws when `options` hold
+ * what structured clone refuses. When the channel fails, a worker that did not load among the causes, every call
+ * pending and later rejects.
  */
-export function createWorkerStore<D>(port: StorePort, name: string): ServedStore<D> {
+export function createWorkerStore<D>(port: StorePort, name: string, options: StoreOptions = {}): ServedStore<D> {
   const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
   let nextId = 0;
   let ended: IndexerError | null = null;
@@ -107,7 +110,7 @@ export function createWorkerStore<D>(port: StorePort, name: string): ServedStore
   port.addEventListener('messageerror', () => fail(new IndexerError(`an answer of store ${name} could not be read`)));
   port.start?.();
   const post = (request: Request) => port.postMessage(request);
-  post({ kind: 'open', name });
+  post({ kind: 'open', name, options });
 
   const call = (method: Method, args: unknown[]) =>
     new Promise<unknown>((resolve, reject) => {
@@ -152,11 +155,14 @@ function callsOf(store: StoreToServe<unknown>): Calls {
 }
 
 /**
- * Answers the calls `createWorkerStore` posts on `host` with the store `open` makes of the name the page sent. Calls
- * run as they come, as the page made them. Once the page closes the store and every call settled, `host` closes: a
- * worker's scope ends the worker.
+ * Answers the calls `createWorkerStore` posts on `host` with the store `open` makes of the name and options the page
+ * sent. Calls run as they come, as the page made them. Once the page closes the store and every call settled, `host`
+ * closes: a worker's scope ends the worker.
  */
-export function serveStore(host: StoreHost, open: (name: string) => StoreToServe<unknown>): void {
+export function serveStore(
+  host: StoreHost,
+  open: (name: string, options: StoreOptions) => StoreToServe<unknown>,
+): void {
   let store: StoreToServe<unknown> | null = null;
   let calls: Calls | null = null;
   let opening: Failure | null = null;
@@ -189,7 +195,7 @@ export function serveStore(host: StoreHost, open: (name: string) => StoreToServe
     const request = (event as MessageEvent<Request>).data;
     if (request.kind === 'open') {
       try {
-        store = open(request.name);
+        store = open(request.name, request.options);
         calls = callsOf(store);
       } catch (error) {
         opening = failureOf(error);

@@ -15,6 +15,7 @@ import {
   homeserverStateOf,
   laterVisit,
   membersCurrent,
+  needsFileOf,
   newerResolution,
   patchedState,
   readsCurrent,
@@ -206,7 +207,7 @@ export type IdbIndexStore<D> = IndexStore<D> &
  * the primary key and no entry row repeats the author, homeserver or group.
  */
 export function createIdbStore<D>(databaseName: string, options: StoreOptions = {}): IdbIndexStore<D> {
-  const needsFile = options.needsFile ?? (() => true);
+  const needsFile = needsFileOf(options.filePaths);
   const full = fullGroupsOf(options.groups);
   // Opened once: a database deleted or upgraded under this tab closes the store for good, every call then rejecting,
   // rather than opening an empty one and going on as if nothing had been stored.
