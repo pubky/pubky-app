@@ -1,7 +1,7 @@
 import type { PathGroup } from './domain.types';
-import type { PathPattern } from './pathPattern';
 import { type Epoch, NO_EPOCH } from './epoch';
 import type { Coverage, Cursor, Entry, MergedRuns, RecordEntry, Run, RunMeta } from './indexer.types';
+import type { PathPattern } from './pathPattern';
 import type { TimeSample } from './timeTable';
 
 /** A run's scope: one author's paths of one group on one homeserver. The store keeps each scope merged. */

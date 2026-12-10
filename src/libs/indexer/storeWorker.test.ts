@@ -107,7 +107,7 @@ describe('createWorkerStore', () => {
 
   it('refuses options a channel cannot carry', () => {
     const { port1 } = new MessageChannel();
-    const options = { filePaths: [['/a']], needsFile: () => true } as unknown as StoreOptions;
+    const options: StoreOptions & { needsFile: () => boolean } = { filePaths: [['/a']], needsFile: () => true };
 
     expect(() => createWorkerStore<Payload>(port1, 'any', options)).toThrow();
     port1.close();
