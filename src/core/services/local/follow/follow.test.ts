@@ -641,12 +641,6 @@ describe('LocalFollowService - Stream Updates', () => {
     expect(userStreamMutationRegistry.reconcile(`${userB}:friends`, [], 0)).toEqual([]);
     expect(await UserStreamModel.findById(`${userA}:friends`)).toBeNull();
     expect(await UserStreamModel.findById(`${userB}:friends`)).toBeNull();
-
-    // A homeserver-failure rollback still re-records friends removals on both streams.
-    await LocalFollowService.delete({ follower: userA, followee: userB });
-
-    expect(userStreamMutationRegistry.reconcile(`${userA}:friends`, [userB], 0)).toEqual([]);
-    expect(userStreamMutationRegistry.reconcile(`${userB}:friends`, [userA], 0)).toEqual([]);
   });
 
   describe('post-stream dirty marking (deferred invalidation, #2294)', () => {

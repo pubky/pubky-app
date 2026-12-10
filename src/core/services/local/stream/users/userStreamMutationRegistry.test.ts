@@ -40,6 +40,8 @@ describe('UserStreamMutationRegistry', () => {
 
     vi.useRealTimers();
     registry.record(streamId, userB, 'add');
+    registry.clear(streamId, userB, 'remove');
+    expect(registry.reconcile(streamId, [], 0)).toEqual([userB]);
     await clearDatabase();
     expect(registry.reconcile(streamId, [], 0)).toEqual([]);
   });
