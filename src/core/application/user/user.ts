@@ -338,7 +338,6 @@ export class UserApplication {
         // there, which agrees with the optimistic unfollow.
         for (const url of params.deleteUrls) await HomeserverService.deleteIdempotent(url);
       }
-      NexusUserStreamService.invalidateFollowStreams({ follower, followee });
     } catch (error) {
       // A torn-down session skips the compensation: its local rows no longer belong to this flow.
       if (changed && !signal?.aborted) {
@@ -355,6 +354,8 @@ export class UserApplication {
       }
       throw toAppError(error, ErrorService.Homeserver, 'commitFollow');
     }
+
+    NexusUserStreamService.invalidateFollowStreams({ follower, followee });
   }
 
   /**

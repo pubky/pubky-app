@@ -174,7 +174,7 @@ export class UserStreamApplication {
 
     // Handle empty response
     if (reconciledUserIds.length === 0) {
-      if (replaceCache) {
+      if (replaceCache && userIds.length === 0) {
         await LocalStreamUsersService.upsert({ streamId, stream: [] });
       }
       return {
@@ -246,6 +246,17 @@ export class UserStreamApplication {
     if (cacheMissUserIds.length === 0) return;
 
     await this.fetchMissingUsersFromNexus({ cacheMissUserIds, viewerId, isCurrent });
+  }
+
+  /**
+   * Read the cached user IDs of a stream from local database only (no network).
+   * Resolves to `null` when the stream has never been cached.
+   *
+   * @param streamId - User stream identifier (e.g., 'user123:following')
+   */
+  static async getCachedStream(streamId: UserStreamId): Promise<Pubky[] | null> {
+    const cached = await LocalStreamUsersService.findById(streamId);
+    return cached?.stream ?? null;
   }
 
   /**

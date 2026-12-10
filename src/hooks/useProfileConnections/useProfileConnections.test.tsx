@@ -720,6 +720,25 @@ describe('useProfileConnections', () => {
       expect(result.current.hasMore).toBe(false);
     });
 
+    it('ignores loadMore while initial load is in progress', async () => {
+      const initialFetch = Promise.withResolvers<SlicePage>();
+      mockMocks.mockGetOrFetchStreamSlice.mockReturnValueOnce(initialFetch.promise);
+
+      const { result } = renderHook(() => useProfileConnections(CONNECTION_TYPE.FOLLOWING));
+
+      expect(result.current.isLoading).toBe(true);
+      await act(async () => {
+        await result.current.loadMore();
+      });
+
+      expect(mockMocks.mockGetOrFetchStreamSlice).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        initialFetch.resolve({ nextPageIds: ['user-1'] as Pubky[], skip: 1, isExhausted: true });
+        await initialFetch.promise;
+      });
+    });
+
     it('syncs an unfollow cache change that lands while another profile followers initial load is in flight', async () => {
       const otherProfile = 'other-user-456' as Pubky;
       const inFlightInitialLoad = Promise.withResolvers<SlicePage>();

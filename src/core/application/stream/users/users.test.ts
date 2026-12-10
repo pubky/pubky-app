@@ -437,7 +437,7 @@ describe('UserStreamApplication', () => {
 
       const originalFindById = LocalStreamUsersService.findById.bind(LocalStreamUsersService);
       let findCount = 0;
-      vi.spyOn(LocalStreamUsersService, 'findById').mockImplementation(async (id) => {
+      const findByIdSpy = vi.spyOn(LocalStreamUsersService, 'findById').mockImplementation(async (id) => {
         const result = await originalFindById(id);
         findCount += 1;
         // Simulate the pre-merge cache read completing before the unfollow lands in Dexie.
@@ -448,23 +448,28 @@ describe('UserStreamApplication', () => {
         return result;
       });
 
-      const result = await UserStreamApplication.getOrFetchStreamSlice({
-        streamId,
-        skip: 2,
-        limit: 2,
-        viewerId: DEFAULT_VIEWER_ID,
-      });
+      try {
+        const result = await UserStreamApplication.getOrFetchStreamSlice({
+          streamId,
+          skip: 2,
+          limit: 2,
+          viewerId: DEFAULT_VIEWER_ID,
+        });
 
-      expect(result.nextPageIds).toEqual([page2User]);
-      expect(result.isExhausted).toBe(false);
-      expect(result.skip).toBe(4);
-      expect((await originalFindById(streamId))?.stream).toEqual([kept, page2User]);
+        expect(result.nextPageIds).toEqual([page2User]);
+        expect(result.isExhausted).toBe(false);
+        expect(result.skip).toBe(4);
+        expect((await originalFindById(streamId))?.stream).toEqual([kept, page2User]);
+      } finally {
+        findByIdSpy.mockRestore();
+      }
     });
 
-    it('should return raw next skip and keep isExhausted false when reconciliation empties a full Nexus page', async () => {
+    it('should return raw next skip and keep cached stream when reconciliation empties a full Nexus page', async () => {
       const streamId = buildUserCompositeId({ userId: DEFAULT_USER_ID, reach: 'following' });
       const removedA = 'removed-a' as Pubky;
       const removedB = 'removed-b' as Pubky;
+      await LocalStreamUsersService.upsert({ streamId, stream: ['kept-user'] as Pubky[] });
       userStreamMutationRegistry.record(streamId, removedA, 'remove');
       userStreamMutationRegistry.record(streamId, removedB, 'remove');
 
@@ -478,7 +483,7 @@ describe('UserStreamApplication', () => {
       });
 
       expect(result).toEqual({ nextPageIds: [], cacheMissUserIds: [], skip: 2, isExhausted: false });
-      expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual([]);
+      expect((await LocalStreamUsersService.findById(streamId))?.stream).toEqual(['kept-user']);
     });
 
     it('should drop an in-flight Nexus response when clearDatabase() bumps cache generation mid-fetch', async () => {

@@ -12,7 +12,6 @@ import { Logger } from '@/libs/logger/logger';
 import type { Pubky } from '@/models/models.types';
 import type { UserStreamCompositeId } from '@/models/stream/user/userStream.types';
 import type { UserRelationshipsModelSchema } from '@/models/user/relationships/userRelationships.schema';
-import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import type { NexusTag, NexusUserCounts, NexusUserDetails } from '@/services/nexus/nexus.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import {
@@ -95,7 +94,7 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
     async () => {
       try {
         if (!streamId) return null;
-        const stream = (await LocalStreamUsersService.findById(streamId))?.stream ?? null;
+        const stream = await StreamUserController.getCachedStream(streamId);
         return { streamId, stream };
       } catch (error) {
         Logger.error('[useProfileConnections] Failed to query cached stream', { streamId, error });
@@ -374,9 +373,9 @@ export function useProfileConnections(type: ConnectionType, userId?: Pubky): Use
    * Load more function - fetches next page
    */
   const loadMore = useCallback(async () => {
-    if (isLoadingMore || !hasMore) return;
+    if (isLoading || isLoadingMore || !hasMore) return;
     await fetchStreamSlice(false);
-  }, [isLoadingMore, hasMore, fetchStreamSlice]);
+  }, [isLoading, isLoadingMore, hasMore, fetchStreamSlice]);
 
   // Initial load and reset when streamId changes
   useEffect(() => {
