@@ -35,13 +35,18 @@ function setup(failures: number, othersAnswer: boolean) {
   const network = new FakeNetwork().addHomeserver('hs1').addUser('alice', 'hs1');
   network.putJson('alice', RECORD.path, { text: 'hi' });
   let attempts = 0;
+  const priorities: string[] = [];
   const requests = createRequests<Post>({
     transport: {
       resolveHomeserver: (user) => network.resolveHomeserver(user),
-      readEvents: (request) => network.readEvents(request),
+      readEvents: (request) => {
+        priorities.push(`stream ${request.priority}`);
+        return network.readEvents(request);
+      },
       indexFiles: network.indexFiles,
       getPublic: async (request) => {
         attempts += 1;
+        priorities.push(`file ${request.priority}`);
         clock.now += 10;
         if (attempts > failures) return network.getPublic(request);
         if (othersAnswer) facts.answered('hs1', 5);
@@ -65,8 +70,26 @@ function setup(failures: number, othersAnswer: boolean) {
     markFailed: () => undefined,
     facts,
   });
-  return { requests, slowed, attempts: () => attempts };
+  return { requests, slowed, attempts: () => attempts, priorities };
 }
+
+describe('reads', () => {
+  it('tell the transport the priority of the operation they belong to', async () => {
+    const { requests, priorities } = setup(0, false);
+
+    await requests.bodyOf(contextOf(undefined, 'idle'), 'hs1', 'alice', RECORD);
+    await requests.bodyOf(contextOf(), 'hs1', 'alice', RECORD);
+    await requests.reader(
+      contextOf(undefined, 'background'),
+      'hs1',
+      ['/'],
+      10,
+    )([{ user: 'alice', cursor: null }], false);
+    await requests.reader(contextOf(), 'hs1', ['/'], 10)([{ user: 'alice', cursor: null }], false);
+
+    expect(priorities).toEqual(['file idle', 'file foreground', 'stream background', 'stream foreground']);
+  });
+});
 
 describe('request retries', () => {
   it('keeps asking past three failed retries while the homeserver answers others, slowing its route', async () => {

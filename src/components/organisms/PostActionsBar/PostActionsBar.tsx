@@ -1,6 +1,7 @@
 'use client';
 
 import { Ellipsis, MessageCircle, Repeat, Tag } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { HintTooltip } from '@/atoms/HintTooltip/HintTooltip';
@@ -26,6 +27,7 @@ export function PostActionsBar({
   className,
   variant = 'default',
 }: PostActionsBarProps) {
+  const ui = useTranslations('PostActionsBar');
   const { postCounts, isLoading: isCountsLoading } = usePostCounts(postId);
   const { postDetails } = usePostDetails(postId);
   const { requireAuth } = useRequireAuth();
@@ -56,27 +58,25 @@ export function PostActionsBar({
       icon: Tag,
       count: tagCount,
       onClick: () => onTagClick?.(),
-      ariaLabel: tagsArriving
-        ? 'Tag post, tags still arriving'
-        : withCapabilityTag(`Tag post (${tagCount})`, scopeHint),
+      ariaLabel: tagsArriving ? ui('tagArriving') : withCapabilityTag(ui('tag', { count: tagCount }), scopeHint),
     },
     {
       id: 'reply',
       icon: MessageCircle,
       count: postCounts.replies,
       onClick: () => requireAuth(() => onReplyClick?.()),
-      ariaLabel: withCapabilityTag(`Reply to post (${postCounts.replies})`, scopeHint),
+      ariaLabel: withCapabilityTag(ui('reply', { count: postCounts.replies }), scopeHint),
     },
     {
       id: 'repost',
       icon: Repeat,
       count: postCounts.reposts,
       onClick: () => requireAuth(() => onRepostClick?.()),
-      ariaLabel: withCapabilityTag(`Repost (${postCounts.reposts})`, scopeHint),
+      ariaLabel: withCapabilityTag(ui('repost', { count: postCounts.reposts }), scopeHint),
     },
   ];
   const moreButton = (
-    <Button {...commonButtonProps} aria-label="More options" data-cy="post-more-btn">
+    <Button {...commonButtonProps} aria-label={ui('moreOptions')} data-cy="post-more-btn">
       <Ellipsis />
     </Button>
   );

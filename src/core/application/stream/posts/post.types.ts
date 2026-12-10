@@ -1,4 +1,5 @@
 import type { Pubky } from '@/models/models.types';
+import type { PostDetailsModelSchema } from '@/models/post/details/postDetails.schema';
 import type { PostStreamId } from '@/models/stream/post/postStream.types';
 import type { NexusPost } from '@/services/nexus/nexus.types';
 import type { StreamOrder } from '@/services/nexus/stream/posts/postStream.types';
@@ -123,4 +124,21 @@ export interface TPersistUnreadNewStreamChunkParams {
 export interface TQueueEntry {
   posts: string[];
   cursor: number;
+}
+
+export interface TMergeOwnPostsParams {
+  streamId: PostStreamId;
+  viewerId: Pubky;
+  pageIds: string[];
+  /** Ids the feed already shows, in display order. */
+  visiblePostIds?: string[];
+  reachedEnd?: boolean;
+  /** Most own posts merged into one page. */
+  limit: number;
+  /** Raw Nexus position past this page: keys the page posts held back for the next load. */
+  resumeCursor: number;
+  /** The page still owns its session and stream queue. */
+  isCurrent: () => boolean;
+  /** The feed's kind gate (`postBelongsToStream`), passed in: the application layer reads no store. */
+  belongsToStream: (details: PostDetailsModelSchema) => boolean;
 }

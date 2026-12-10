@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { LocksController } from '@/controllers/locks/locks';
+import { useAsyncTranslations } from '@/i18n/useAsyncTranslations';
 import { isAppError, requiresLogin } from '@/libs/error/error.utils';
 import { LOCKS_UNLOCK_POLL_CALL_SITES, type TLocksUnlockPollCallSite } from '@/libs/observability/sentry.constants';
 import { toast } from '@/molecules/Toaster/toast';
@@ -37,12 +38,6 @@ export const POLL_BACKOFF_MAX_MS = 15_000;
 const backoffDelay = (intervalMs: number, failures: number): number =>
   failures === 0 ? intervalMs : Math.min(intervalMs * 2 ** failures, POLL_BACKOFF_MAX_MS);
 
-const SUBMIT_FAILED_TOAST = 'The payment could not be started. Try again later.';
-const NO_WALLET_TOAST = 'Bitkit is not set up yet. Finish the steps, then try again.';
-const FINISH_FAILED_TOAST =
-  'Your payment went through, but the content could not be opened. Nothing is lost — try again.';
-const SESSION_EXPIRED_TOAST = 'Session expired. Please sign in.';
-
 // A time the browser cannot parse leaves the plain 3 minutes; a NaN delay would park at once.
 const stallNotBeforeFor = (admissionDeadlineAt: string | null): number => {
   const deadline = admissionDeadlineAt ? Date.parse(admissionDeadlineAt) : NaN;
@@ -69,6 +64,8 @@ export function usePayToUnlock({
   onPurchased,
   onSessionExpired,
 }: UsePayToUnlockParams): UsePayToUnlockResult {
+  const productText = useAsyncTranslations('ProductCopy');
+  const ui = useAsyncTranslations('usePayToUnlock');
   const [stage, setStage] = useState<TPayToUnlockStage>('checking');
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Surfaced because a reader who never leaves the tab gets no visibility event, so without a
@@ -143,7 +140,7 @@ export function usePayToUnlock({
       // this gets its own stage rather than the waiting copy that asks the reader to go pay.
       if (!isLatest()) return;
       setStage('unopened');
-      toast({ variant: 'error', description: FINISH_FAILED_TOAST });
+      toast({ variant: 'error', description: productText('yourPaymentWentThroughButTheContentCouldNot') });
       return;
     } finally {
       window.clearTimeout(stallTimer);
@@ -192,9 +189,7 @@ export function usePayToUnlock({
       toast({
         variant: 'error',
         description:
-          status === 'expired'
-            ? 'The payment was not completed. You can try again.'
-            : 'The payment failed. You can try again.',
+          status === 'expired' ? ui('thePaymentWasNotCompletedYouCanTry') : ui('thePaymentFailedYouCanTryAgain'),
       });
       setStage(status === 'expired' ? 'expired' : 'retry');
       return false;
@@ -397,7 +392,7 @@ export function usePayToUnlock({
   };
 
   const endExpiredSession = () => {
-    toast({ variant: 'error', description: SESSION_EXPIRED_TOAST });
+    toast({ variant: 'error', description: productText('sessionExpiredPleaseSignIn') });
     // Like closing from the paid screen: content already downloaded is shown, not dropped.
     if (completedContent.current) viewContent();
     else onSessionExpired();
@@ -427,7 +422,7 @@ export function usePayToUnlock({
         const hasWallet = await LocksController.hasPaykitReceiver(readerPubky);
         if (generation.current !== gen) return;
         if (!hasWallet) {
-          toast({ variant: 'warning', description: NO_WALLET_TOAST });
+          toast({ variant: 'warning', description: productText('bitkitIsNotSetUpYetFinishTheSteps') });
           setStage('install');
           return;
         }
@@ -457,7 +452,7 @@ export function usePayToUnlock({
       if (generation.current !== gen) return;
       if (endIfSessionExpired(error)) return;
       setStage(fromInstall ? 'install' : 'retry');
-      toast({ variant: 'error', description: SUBMIT_FAILED_TOAST });
+      toast({ variant: 'error', description: productText('thePaymentCouldNotBeStartedTryAgainLater') });
     } finally {
       if (submittingGeneration.current === gen) {
         submittingGeneration.current = null;

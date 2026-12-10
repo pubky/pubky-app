@@ -193,6 +193,16 @@ describe('indexState', () => {
     expect(isFirstRead({ ...idle, ...first })).toBe(true);
     expect(isFirstRead({ ...idle, firstSyncPending: true, asOf: 5 })).toBe(false);
     expect(isFirstRead(idle)).toBe(false);
+    const opening = {
+      appliedFiles: 0,
+      refusedFiles: 0,
+      pendingFiles: 0,
+      lastSavedAt: null,
+      error: null,
+      knownBytes: 0,
+    };
+    expect(isFirstRead({ ...idle, ...first, savedIndex: { ...opening, loading: true } })).toBe(false);
+    expect(isFirstRead({ ...idle, ...first, savedIndex: { ...opening, loading: false } })).toBe(true);
   });
 
   it('lets tags grow during a first read or while a fill runs or is due, and not after', () => {

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { buildFollow, buildPost } from 'pubky-social-specs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CrawlerOptions } from '../crawler.types';
 import { FakeNetwork } from '../fakeNetwork';
 import { createMemoryStore } from '../memoryStore';
@@ -9,7 +9,16 @@ import type { IndexStore } from '../store.types';
 import { ALICE, at, blake3Hash, BRAN, CLEO, DAY_MS, DION, socialNetwork, T0 } from './social.fixtures';
 import { emptyCounts, type RecordCounts, recordsIn, type SocialStats } from './social.stats';
 import type { SocialData } from './social.types';
+import { expectNoViewMismatch } from './social.view.fixtures';
 import { createSocialIndexer } from './socialIndexer';
+
+/** Each update of every view is checked against a full build of the same records. */
+vi.mock('./social.view', async (importOriginal) => {
+  const { checkedUpdates } = await import('./social.view.fixtures');
+  return checkedUpdates(await importOriginal<typeof import('./social.view')>());
+});
+
+afterEach(expectNoViewMismatch);
 
 /** The fixture network on two homeservers: alice and bran on hs1, cleo and dion on hs2. */
 function world(crawler: Partial<CrawlerOptions> = {}, wrap = (store: IndexStore<SocialData>) => store) {
@@ -24,7 +33,7 @@ function world(crawler: Partial<CrawlerOptions> = {}, wrap = (store: IndexStore<
     store: wrap(createMemoryStore<SocialData>()),
     now: () => time.clock.now,
     schedule: time.schedule,
-    options: { crawler, verifyView: true },
+    options: { crawler },
   });
   return { network, time, indexer };
 }

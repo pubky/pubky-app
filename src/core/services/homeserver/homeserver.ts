@@ -1370,6 +1370,7 @@ export class HomeserverService {
    * that holds it past `INDEXER_READ_TIMEOUT_MS` is aborted. A 429 rejects with its `retry-after`.
    */
   static async readPublicEventPage({
+    priority,
     signal,
     onReceived,
     ...page
@@ -1381,6 +1382,7 @@ export class HomeserverService {
         const response = await this.getPubkySdk().client.fetch(url, {
           method: HttpMethod.GET,
           credentials: 'omit',
+          priority,
           signal: deadline,
         });
         if (!response.ok) {
@@ -1402,17 +1404,19 @@ export class HomeserverService {
    * Always anonymous, the signed-in
    * user's own files included, and aborted after `timeoutMs`. A file over `maxBytes` is refused with a
    * `PAYLOAD_TOO_LARGE` error without reading its body when the response states its length, else as soon as the bytes
-   * read pass the limit, so a large file never sits in memory whole.
+   * read pass the limit, so a large file never sits in memory whole. `priority` is the fetch's.
    */
   static async getPublicFileBytes({
     url,
     maxBytes,
     timeoutMs,
+    priority,
     signal,
   }: {
     url: string;
     maxBytes: number;
     timeoutMs: number;
+    priority?: RequestPriority;
     signal?: AbortSignal;
   }): Promise<Uint8Array | null> {
     const operation = HOMESERVER_INDEX_READ_OPERATIONS.readFile;
@@ -1427,6 +1431,7 @@ export class HomeserverService {
         const response = await this.getPubkySdk().client.fetch(url.startsWith(PUBKY_PREFIX) ? resolvePubky(url) : url, {
           method: HttpMethod.GET,
           credentials: 'omit',
+          priority,
           signal: deadline,
         });
         if (response.status === HttpStatusCode.NOT_FOUND) return null;

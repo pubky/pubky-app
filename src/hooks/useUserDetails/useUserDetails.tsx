@@ -25,6 +25,7 @@ import type { UseUserDetailsResult } from './useUserDetails.types';
  */
 export function useUserDetails(userId: string | null | undefined): UseUserDetailsResult {
   const { data, isLoading } = useLocalFirstQuery<NexusUserDetails>({
+    key: ['user.details', userId],
     queryFn: () => UserController.getDetails({ userId: userId! }),
     fetchFn: () => UserController.fetchDetails({ userId: userId! }),
     deps: [userId],

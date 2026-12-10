@@ -185,8 +185,9 @@ describe('handing the lock on', () => {
     await w.time.advance(REPORT);
     expect(second.runtime.status().reader).toBe('this');
     expect(asked.value).toBe('resolved');
-    // Held at its restore check, the first tab's sync read nothing of alice: the second read her.
-    expect(scopeSyncs(first.state.reads)).toBe(1);
+    // Its restore check held, the first tab's read of alice went out beside it and waited on it to commit: the second
+    // read her again.
+    expect(scopeSyncs(first.state.reads)).toBe(2);
     expect(scopeSyncs(second.state.reads)).toBe(1);
     for (const tab of [first, second]) tab.runtime.stop();
   });
@@ -532,10 +533,11 @@ describe('one record of what the reading tab knows', () => {
     expect(second.runtime.missing().map(({ user }) => user)).toEqual(['ghost']);
     expect(stateOf(second)).toBe('partial');
 
-    // ghost publishes; the second tab's next sync reads them, and the first, back, shows that rather than its own.
+    // ghost publishes; the second tab's next sync finds them beside its reads, the one after reads them, and the first,
+    // back, shows that rather than its own.
     w.network.addUser('ghost', 'hs1');
-    await w.time.advance(INTERVAL + 5 * REPORT);
-    expect(scopeSyncs(second.state.reads)).toBe(1);
+    await w.time.advance(2 * (INTERVAL + 5 * REPORT));
+    expect(scopeSyncs(second.state.reads)).toBe(2);
     first.runtime.resume();
     await w.time.advance(REPORT);
     expect(first.runtime.status().reader).toBe('tab');

@@ -1,20 +1,10 @@
-import { IndexerError } from '../indexer.errors';
+import { expect } from 'vitest';
 import type { Cursor, RecordEntry } from '../indexer.types';
 import { socialV1Tree } from './social.domain';
 import type { AuthorRecords, SocialData, SocialTarget } from './social.types';
-import type { SocialView } from './social.view';
+import type * as ViewModule from './social.view';
 
-/** An updated view answered differently from the view built from scratch over the same records. */
-export class ViewMismatchError extends IndexerError {
-  readonly code = 'indexer.view.mismatch';
-  readonly difference: string;
-
-  constructor(difference: string) {
-    super(`the updated view differs from a full build: ${difference}`);
-    this.name = 'ViewMismatchError';
-    this.difference = difference;
-  }
-}
+type SocialView = ViewModule.SocialView;
 
 const ONE = BigInt(1);
 const NO_RECORDS: ReadonlyMap<string, RecordEntry<SocialData>> = new Map();
@@ -141,4 +131,39 @@ export function findViewMismatch(
     if (difference !== null) return difference;
   }
   return null;
+}
+
+/** Every difference a checked update found since the last `expectNoViewMismatch`. */
+const mismatches: string[] = [];
+
+/**
+ * `social.view` with each update also built from scratch over the same records, for `vi.mock`: an update that answers
+ * differently fails its rebuild, and `expectNoViewMismatch` fails the test.
+ */
+export function checkedUpdates(view: typeof ViewModule): typeof ViewModule {
+  const updateSocialState: typeof view.updateSocialState = (
+    previous,
+    records,
+    clocks = previous.clocks,
+    nowMs = previous.nowMs,
+    keptFromMs = previous.keptFromMs,
+  ) => {
+    const all = [...records];
+    const next = view.updateSocialState(previous, all, clocks, nowMs, keptFromMs);
+    const difference = findViewMismatch(
+      view.buildSocialView(all, clocks, nowMs, previous.windowDays, keptFromMs),
+      next.view,
+      all,
+    );
+    if (difference !== null) {
+      mismatches.push(difference);
+      throw new Error(`the updated view differs from a full build: ${difference}`);
+    }
+    return next;
+  };
+  return { ...view, updateSocialState };
+}
+
+export function expectNoViewMismatch(): void {
+  expect(mismatches.splice(0)).toEqual([]);
 }

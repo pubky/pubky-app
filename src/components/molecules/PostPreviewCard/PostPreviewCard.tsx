@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Card, CardContent } from '@/atoms/Card/Card';
 import { Container } from '@/atoms/Container/Container';
 import { usePostDetails } from '@/hooks/usePostDetails/usePostDetails';
@@ -9,6 +10,7 @@ import { parseCompositeId } from '@/models/models.utils';
 import { PostPreviewNestingProvider } from '@/molecules/PostPreviewCard/PostPreviewNestingContext';
 import { PostUnavailable } from '@/molecules/PostUnavailable/PostUnavailable';
 import { CollectionCard } from '@/organisms/Collections/CollectionCard/CollectionCard';
+import { NetworkPostMissing } from '@/organisms/Network/NetworkPostMissing/NetworkPostMissing';
 import { PostContentBase } from '@/organisms/PostContentBase/PostContentBase';
 import { PostHeader } from '@/organisms/PostHeader/PostHeader';
 
@@ -80,14 +82,16 @@ export function PostPreviewCard({
   flush = false,
   navigable = true,
 }: PostPreviewCardProps) {
+  const postUnavailableText = useTranslations('PostUnavailable');
+  const ui = useTranslations('PostPreviewCard');
   const { navigateToPost } = usePostNavigation();
   const { postDetails, isLoading } = usePostDetails(postId);
   const { ref: ttlRef } = useTtlSubscription({
     type: 'post',
     id: postId,
   });
-  // A settled `null` means the original post 404'd. Handle it at the card level
-  // (not just in PostContentBase): the PostHeader below also waits on
+  // A settled `null` means the original post 404'd, or the local index has not loaded it.
+  // Handle it at the card level (not just in PostContentBase): the PostHeader below also waits on
   // `postDetails`, so it would skeleton forever for a missing original. Render
   // PostUnavailable as a direct Card child (it IS a CardContent) so it isn't nested
   // inside the inner CardContent — matching how PostMain renders unavailable posts.
@@ -133,7 +137,8 @@ export function PostPreviewCard({
         ref={ttlRef}
         data-cy="post-preview-card"
         className={cn(
-          'w-full max-w-full min-w-0 rounded-md py-0',
+          // Embedded previews sit on `bg-embed` (`--muted`), so default `bg-muted` skeletons blend in.
+          'w-full max-w-full min-w-0 rounded-md py-0 [&_[data-slot=skeleton]]:bg-accent',
           navigable && 'cursor-pointer transition-colors hover:bg-accent/50',
           className,
         )}
@@ -141,12 +146,14 @@ export function PostPreviewCard({
         onKeyDown={navigable ? handleKeyDown : undefined}
         role={navigable ? 'link' : undefined}
         tabIndex={navigable ? 0 : undefined}
-        aria-label={navigable ? 'View original post' : undefined}
+        aria-label={navigable ? ui('viewOriginalPost') : undefined}
       >
         {isMissing ? (
-          <PostUnavailable message={'Post not found.'} />
+          <NetworkPostMissing postId={postId}>
+            <PostUnavailable message={postUnavailableText('notFound')} />
+          </NetworkPostMissing>
         ) : isDeleted ? (
-          <PostUnavailable message={'This post has been deleted by its author.'} />
+          <PostUnavailable message={postUnavailableText('deleted')} />
         ) : (
           <CardContent className="flex w-full max-w-full min-w-0 flex-col gap-4 p-6">
             <PostHeader postId={postId} showPopover={false} timeAgoPlacement="bottom-left" navigable={navigable} />

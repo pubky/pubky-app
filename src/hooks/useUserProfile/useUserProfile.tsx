@@ -51,6 +51,7 @@ export function useUserProfile(userId: string, options?: UseUserProfileOptions):
   const profileLookup = options?.profileLookup;
 
   const { data: userDetails, isLoading } = useLocalFirstQuery<NexusUserDetails>({
+    key: ['user.details', userId],
     queryFn: () => UserController.getDetails({ userId }),
     fetchFn: () => UserController.fetchDetails({ userId, profileLookup }),
     deps: [userId, enabled, profileLookup],

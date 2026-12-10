@@ -71,7 +71,7 @@ function forbiddenImport(file: string, specifier: string): string | null {
 const ALLOWED = ['./run', './nested/thing', '../indexer/run', 'vitest', 'node:fs', '@synonymdev/pubkyx'];
 
 /** The library's entry points: app code imports it through these alone. */
-const ENTRIES = ['', 'social', join('social', 'legacy')];
+const ENTRIES = ['', 'idb', 'worker', 'social', join('social', 'legacy')];
 const ALIAS = '@/libs/indexer';
 
 /** Why `specifier`, imported from app code in `file`, reaches past the entry points, or `null` when it does not. */
@@ -130,6 +130,28 @@ describe('indexer import isolation', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('keeps the main entry free of dependencies, Dexie behind its own entry', () => {
+    const fileOf = (path: string) => [`${path}.ts`, join(path, 'index.ts')].find((file) => files.includes(file));
+    const seen = new Set<string>();
+    const external = new Set<string>();
+    const visit = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      for (const specifier of importSpecifiers(readFileSync(file, 'utf8'))) {
+        if (!specifier.startsWith('.')) external.add(specifier);
+        else {
+          const next = fileOf(resolve(dirname(file), specifier));
+          if (next !== undefined) visit(next);
+        }
+      }
+    };
+    visit(join(INDEXER, 'index.ts'));
+
+    expect(seen.has(join(INDEXER, 'idbStore.ts'))).toBe(false);
+    expect(seen.has(join(INDEXER, 'storeWorker.ts'))).toBe(false);
+    expect([...external]).toEqual([]);
+  });
+
   it('lets app code import the library only through its entry points', () => {
     const offenders: string[] = [];
     for (const file of sourceFiles(join(ROOT, 'src'))) {
@@ -151,12 +173,16 @@ describe('indexer import isolation', () => {
     expect(deepImport(join(ROOT, 'src', 'core', 'services', 'x.ts'), specifier)).toBe(reason);
   });
 
-  it.each(['@/libs/indexer', '@/libs/indexer/social', '@/libs/indexer/social/legacy', '../../libs/indexer/social'])(
-    'allows the entry %j from app code',
-    (specifier) => {
-      expect(deepImport(join(ROOT, 'src', 'core', 'services', 'x.ts'), specifier)).toBeNull();
-    },
-  );
+  it.each([
+    '@/libs/indexer',
+    '@/libs/indexer/idb',
+    '@/libs/indexer/worker',
+    '@/libs/indexer/social',
+    '@/libs/indexer/social/legacy',
+    '../../libs/indexer/social',
+  ])('allows the entry %j from app code', (specifier) => {
+    expect(deepImport(join(ROOT, 'src', 'core', 'services', 'x.ts'), specifier)).toBeNull();
+  });
 
   it('finds static, type, side-effect, re-export and dynamic imports, and skips comments', () => {
     const source = [

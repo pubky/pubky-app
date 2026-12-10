@@ -136,6 +136,7 @@ describe('NetworkSummary', () => {
         lastSavedAt: NOW - 5 * 60_000,
         error: null,
         knownBytes: 0,
+        loading: false,
       },
     });
 
@@ -208,6 +209,7 @@ describe('NetworkSummary', () => {
         lastSavedAt: null,
         error: locked,
         knownBytes: 0,
+        loading: false,
       },
     });
 
@@ -240,6 +242,7 @@ describe('NetworkSummary', () => {
     summaryOf({ missingUsers: 4, unresolvedUsers: ['bob', 'carol', 'dan', 'erin'] });
     // A key with no profile on this device reads as the app shows keys everywhere else
     expect(screen.getByTestId('network-summary-missing')).toHaveTextContent('Could not read Bob, CAROL and 2 more.');
+    expect(screen.getByTestId('network-summary-missing-open')).toHaveAttribute('href', '/settings/network/missing');
     expect(screen.getByTestId('network-summary-actions')).toHaveClass('grid-cols-3');
   });
 
@@ -251,6 +254,7 @@ describe('NetworkSummary', () => {
       previous: '8um71us3fyw6h8wbcxb5ar3rwusy1a6u49956ikzojg3gcwd1dty',
       error: null,
       triedAt: NOW,
+      retryAt: null,
     };
     fake.missing = [own];
     summaryOf({ missingUsers: 1, seedMissing: own });

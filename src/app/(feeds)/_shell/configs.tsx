@@ -45,6 +45,7 @@ const configs: Record<FeedsRouteKey, FeedsShellConfig> = {
     // by the Home template can stick right below it.
     hasGradientBackground: false,
     classNameMobileHeader: 'pb-0',
+    hideMobileHeaderOnScroll: true,
     leftSidebarContent: <HomeFeedSidebar allowVisualLayout feedVariant={TIMELINE_FEED_VARIANT.HOME} />,
     rightSidebarContent: <HomeFeedRightSidebar />,
     leftDrawerContent: <HomeFeedDrawer allowVisualLayout feedVariant={TIMELINE_FEED_VARIANT.HOME} />,
@@ -57,6 +58,7 @@ const configs: Record<FeedsRouteKey, FeedsShellConfig> = {
     feedVariant: TIMELINE_FEED_VARIANT.CUSTOM,
     hasGradientBackground: false,
     classNameMobileHeader: 'pb-0',
+    hideMobileHeaderOnScroll: true,
     leftSidebarContent: <CustomFeedFilters variant="sidebar" />,
     rightSidebarContent: <HomeFeedRightSidebar />,
     leftDrawerContent: <CustomFeedFilters variant="drawer" />,

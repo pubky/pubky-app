@@ -2,6 +2,7 @@
 
 import { ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Input } from '@/atoms/Input/Input';
 import { Typography } from '@/atoms/Typography/Typography';
@@ -69,7 +70,8 @@ export function InputField({
   dataCy,
   inputClassName,
 }: InputFieldProps) {
-  const resolvedLoadingText = loadingText ?? 'Loading...';
+  const ui = useTranslations('InterfaceText');
+  const resolvedLoadingText = loadingText ?? ui('loading');
   const containerClasses = variant === 'dashed' && 'border-dashed';
   const sizeClasses = {
     sm: 'min-h-10 text-sm',
@@ -88,7 +90,7 @@ export function InputField({
         aria-disabled={loading}
         onClick={loading ? undefined : onClickIcon}
         className={cn(
-          'flex w-auto cursor-pointer items-center justify-center outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:cursor-default aria-disabled:opacity-50',
+          'flex w-auto cursor-pointer items-center justify-center outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:cursor-default aria-disabled:opacity-50 forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid',
           iconPosition === 'right' && 'mr-5',
           iconClassName,
         )}

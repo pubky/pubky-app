@@ -1,34 +1,15 @@
-import { idMicros, parseOwner } from 'pubky-social-specs';
-import { LEGACY_ROOT, readLegacyFileRecord } from './legacyTree';
+import { isPublicKey, isTimestampId } from '../social.domain';
+import { FILES_PREFIX, readLegacyFileRecord } from './legacyTree';
 
 // In the older tree a post's attachment or a profile's image names a file record, which says the type and points at
 // the bytes in a blob of the same owner.
 
-const FILES_PREFIX = `${LEGACY_ROOT}files/`;
 const PUBKY_SCHEME = 'pubky://';
 
 /** The bytes of an older file and the type its record states. */
 export interface LegacyFile {
   bytes: Uint8Array;
   contentType: string;
-}
-
-function isTimestampId(id: string): boolean {
-  try {
-    idMicros(id);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function isPublicKey(key: string): boolean {
-  try {
-    parseOwner(key);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** The owner and the one segment after `prefix` in `pubky://{owner}{prefix}{id}`, `null` for any other URI. */

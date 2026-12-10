@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { hasLocalIndexSource } from '@/config/nexus';
 import { IndexerController } from '@/controllers/indexer/indexer';
 import { isFirstRead, type MissingReason, type RuntimeStatus, tagsArriving } from '@/libs/indexer';
@@ -115,9 +115,11 @@ export function useLocalIndexOwnMissing(): MissingReason | null {
 
 /**
  * Calls `run` after the local index changes, while `enabled`, one run at a time: changes during a run make one more
- * once it ends. The index tells its changes at most a few times a second, so a run follows each burst once.
+ * once it ends. The index tells its changes at most a few times a second, so a run follows each burst once. Each run
+ * is the `run` of the latest render, so a new `run` neither drops a pending run nor starts one beside a running one.
  */
 export function useAfterLocalIndexChanges(enabled: boolean, run: () => unknown): void {
+  const latestRun = useEffectEvent(run);
   useEffect(() => {
     if (!enabled) return undefined;
     let running = false;
@@ -128,7 +130,7 @@ export function useAfterLocalIndexChanges(enabled: boolean, run: () => unknown):
       do {
         again = false;
         try {
-          await run();
+          await latestRun();
         } catch (error) {
           Logger.debug('A read after a local index change failed', { error });
         }
@@ -143,12 +145,19 @@ export function useAfterLocalIndexChanges(enabled: boolean, run: () => unknown):
       stopped = true;
       stop();
     };
-  }, [enabled, run]);
+  }, [enabled]);
 }
 
-/** Takes in, as the local index changes, the posts it now holds inside what a mounted feed shows (`follow`). */
+/**
+ * Takes in, as the local index changes, the posts it now holds inside what a mounted feed shows (`follow`). It follows
+ * once as it starts too: a change made while the shown page was read has no event left to wait for.
+ */
 export function useFollowLocalIndex(enabled: boolean, follow: () => Promise<void>): void {
   useAfterLocalIndexChanges(enabled, follow);
+  useEffect(() => {
+    if (!enabled) return;
+    follow().catch((error: unknown) => Logger.debug('A read after a local index change failed', { error }));
+  }, [enabled, follow]);
 }
 
 /**

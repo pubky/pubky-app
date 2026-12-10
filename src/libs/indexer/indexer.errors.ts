@@ -1,5 +1,8 @@
 // The library imports no app code, so it carries its own error classes; callers branch on `instanceof`.
 
+/** A thrown value as an `Error`, whatever was thrown. */
+export const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
+
 export class IndexerError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);

@@ -1,6 +1,7 @@
 'use client';
 
 import { Calendar, CalendarRange, Clock, Star } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import {
   FilterHeader,
   FilterItem,
@@ -32,6 +33,7 @@ interface FilterTimeframeProps {
  * Filter component for selecting timeframe (Today, This Week, This Month, All Time).
  */
 export function FilterTimeframe({ selectedTab = TIMEFRAME.THIS_MONTH, onTabChange }: FilterTimeframeProps) {
+  const ui = useTranslations('HotFeedFilters');
   const timeframeTabs: {
     key: TimeframeType;
     label: string;
@@ -41,22 +43,22 @@ export function FilterTimeframe({ selectedTab = TIMEFRAME.THIS_MONTH, onTabChang
   }[] = [
     {
       key: TIMEFRAME.TODAY,
-      label: 'Today',
+      label: ui('today'),
       icon: Star,
     },
     {
       key: TIMEFRAME.THIS_WEEK,
-      label: 'This Week',
+      label: ui('thisWeek'),
       icon: CalendarRange,
     },
     {
       key: TIMEFRAME.THIS_MONTH,
-      label: 'This Month',
+      label: ui('thisMonth'),
       icon: Calendar,
     },
     {
       key: TIMEFRAME.ALL_TIME,
-      label: 'All Time',
+      label: ui('allTime'),
       icon: Clock,
     },
   ];
@@ -65,7 +67,7 @@ export function FilterTimeframe({ selectedTab = TIMEFRAME.THIS_MONTH, onTabChang
   };
   return (
     <FilterRoot>
-      <FilterHeader title={'Timeframe'} />
+      <FilterHeader title={ui('timeframe')} />
       <FilterList>
         {timeframeTabs.map(({ key, label, icon: Icon }) => {
           const isSelected = selectedTab === key;

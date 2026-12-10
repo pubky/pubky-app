@@ -19,7 +19,7 @@ import { ErrorService } from '@/libs/error/error.types';
 import { isAppError, toAppError } from '@/libs/error/error.utils';
 import { HttpMethod, HttpStatusCode, JSON_HEADERS } from '@/libs/http/http.types';
 import { parseResponseOrThrow } from '@/libs/http/response.utils';
-import { isFirstRead } from '@/libs/indexer';
+import { isFirstRead, type Priority } from '@/libs/indexer';
 import {
   type BackfillOutcome,
   type CapabilityId,
@@ -337,11 +337,11 @@ function authorsToExtend(indexer: SocialIndexer, more: readonly MoreHint[], done
  * One step of an author's older history, forced past the index's rate limit: the scroll asks for it once per page,
  * and a step skipped there would serve a short page, which ends the feed. `null` when it failed.
  */
-async function stepBack(indexer: SocialIndexer, author: string): Promise<BackfillOutcome | null> {
+async function stepBack(indexer: SocialIndexer, author: string, priority: Priority): Promise<BackfillOutcome | null> {
   const hint: MoreHint = { kind: 'backfill', author };
   try {
     return await timedLoad(hint, () =>
-      indexer.backfill(author, SOCIAL_ACTIVITY, INDEXER_HINT_BACKFILL_PAGES, { force: true }),
+      indexer.backfill(author, SOCIAL_ACTIVITY, INDEXER_HINT_BACKFILL_PAGES, { force: true, priority }),
     );
   } catch {
     return null;
@@ -357,12 +357,13 @@ const hasMoreAfter = (outcome: BackfillOutcome | null): boolean =>
   outcome !== null && outcome.status === 'ran' && !outcome.complete && brought(outcome);
 
 /**
- * Loads older history into a stream page that came back short while its answer names authors whose history older
- * posts could come from, one step per author and round, and asks again after each round. The app reads a short page
- * as the end of the feed, so the page waits for the steps, shown as the feed's loading-more state. An author leaves
- * the extension once a step says their history is complete, or a step of theirs was skipped, failed or read nothing;
- * the page is served as it is once no named author is left or after `INDEXER_PAGE_BACKFILL_MAX_ROUNDS` rounds. A full
- * page is served as it came, so a feed's first page waits for nothing it does not show.
+ * Steps back the authors a stream page's answer names, whose older posts could join this page or the next one. A short
+ * page waits for the steps, one per author and round, and asks again after each round: the app reads a short page as
+ * the end of the feed, so it shows the feed's loading-more state meanwhile. An author leaves the extension once a step
+ * says their history is complete, or a step of theirs was skipped, failed or read nothing; the page is served as it is
+ * once no named author is left or after `INDEXER_PAGE_BACKFILL_MAX_ROUNDS` rounds. A full page is served as it came,
+ * and the authors it names, those the next page would wait for, get one step each in the background, which the next
+ * page's own step joins while it runs: the reader reads this page meanwhile.
  */
 async function extendStreamPage(
   indexer: SocialIndexer,
@@ -374,10 +375,14 @@ async function extendStreamPage(
   let response = first;
   for (let round = 0; round < INDEXER_PAGE_BACKFILL_MAX_ROUNDS; round += 1) {
     const keys = pageKeysOf(response);
-    if (keys === null || keys.length >= limit) return response;
+    if (keys === null) return response;
     const authors = authorsToExtend(indexer, response.more ?? [], done);
+    if (keys.length >= limit) {
+      for (const author of authors) void stepBack(indexer, author, 'background');
+      return response;
+    }
     if (authors.length === 0) return response;
-    const outcomes = await Promise.all(authors.map((author) => stepBack(indexer, author)));
+    const outcomes = await Promise.all(authors.map((author) => stepBack(indexer, author, 'foreground')));
     outcomes.forEach((outcome, i) => {
       if (!hasMoreAfter(outcome)) done.add(authors[i]);
     });

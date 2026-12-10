@@ -323,7 +323,7 @@ describe('createIndexerRuntime fill', () => {
     expect(runtime.status()).toMatchObject({ bodiesFailing: [] });
     // Forgotten with the sync that dropped her: the store lists none of her files.
     expect((await servedData(store, 'carol', 'hs1', ACTIVITY)).has(`${TAGS}c1`)).toBe(false);
-    expect((await store.readUnfilled()).filter(({ scope }) => scope.author === 'carol')).toEqual([]);
+    expect((await store.readUnfilled()).items.filter(({ scope }) => scope.author === 'carol')).toEqual([]);
     runtime.stop();
   });
 
@@ -448,7 +448,7 @@ describe('createIndexerRuntime fill', () => {
     await time.advance(2 * MINUTE_MS);
 
     expect((await store.listScopes()).filter(({ author }) => author === 'carol')).toEqual([]);
-    expect((await store.readUnfilled()).filter(({ scope }) => scope.author === 'carol')).toEqual([]);
+    expect((await store.readUnfilled()).items.filter(({ scope }) => scope.author === 'carol')).toEqual([]);
     expect(runtime.status()).toMatchObject({ bodiesPending: false, bodiesFailing: [] });
     expect(second.status()).toMatchObject({ bodiesPending: false, bodiesFailing: [] });
     second.stop();

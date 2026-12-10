@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { Tag as TagIcon } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { APP_ROUTES } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { Tag } from '@/atoms/Tag/Tag';
@@ -23,6 +24,7 @@ import type { HotTagsProps } from './HotTags.types';
  * and handles routing.
  */
 export function HotTags({ className }: HotTagsProps) {
+  const ui = useTranslations('HotTags');
   const router = useRouter();
   const { tags, isLoading } = useHotTags();
   const rankings = useCapability('rankings');
@@ -37,10 +39,10 @@ export function HotTags({ className }: HotTagsProps) {
   if (rankings?.class === 'unavailable') return null;
   return (
     <SidebarSection
-      title={'Hot tags'}
+      title={ui('hotTags')}
       hint={rankings?.tag}
       footerIcon={TagIcon}
-      footerText={'Explore all'}
+      footerText={ui('exploreAll')}
       onFooterClick={handleSeeAll}
       footerTestId="see-all-button"
       className={className}
@@ -50,7 +52,7 @@ export function HotTags({ className }: HotTagsProps) {
       {isLoading ? (
         <HotTagsSkeleton />
       ) : displayTags.length === 0 ? (
-        <Typography className="font-light text-muted-foreground">{'No tags to show'}</Typography>
+        <Typography className="font-light text-muted-foreground">{ui('noTagsToShow')}</Typography>
       ) : (
         <Container overrideDefaults className="flex w-full flex-col gap-2" data-cy="hot-tags-list">
           {displayTags.map((tag, index) => (

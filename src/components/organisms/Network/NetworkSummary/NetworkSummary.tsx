@@ -77,7 +77,15 @@ export function NetworkSummary({ onNavigate }: NetworkSummaryProps) {
         </p>
         {others.length > 0 && (
           <p className="text-sm leading-5 text-secondary-foreground" data-testid="network-summary-missing">
-            {`Could not read ${missingNames(others, (user) => names.get(user) ?? null)}.`}
+            {`Could not read ${missingNames(others, (user) => names.get(user) ?? null)}. `}
+            <Link
+              href={SETTINGS_ROUTES.NETWORK_MISSING}
+              onClick={onNavigate}
+              className="font-semibold whitespace-nowrap text-foreground underline underline-offset-4"
+              data-testid="network-summary-missing-open"
+            >
+              {'See who and why'}
+            </Link>
           </p>
         )}
         {reader !== null && (

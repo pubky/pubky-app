@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import { Container } from '@/atoms/Container/Container';
 import { Input } from '@/atoms/Input/Input';
 import { PostThreadConnector } from '@/atoms/PostThreadConnector/PostThreadConnector';
@@ -67,7 +68,6 @@ import type { PostInputProps } from './PostInput.types';
 
 // In MiB like the app's other size labels, rounded down so a file under the label is never refused.
 const LOCK_ATTACHMENT_MAX_SIZE_LABEL = `${Math.floor((LOCK_ATTACHMENT_MAX_SIZE / (1024 * 1024)) * 10) / 10}MB`;
-const LOCK_LIMITS_MESSAGE = `Locked content supports up to ${LOCK_ATTACHMENT_MAX_FILES} files of ${LOCK_ATTACHMENT_MAX_SIZE_LABEL} each.`;
 
 // An article panel that stays mounted while another tab shows: the rich editor imports its markdown
 // once and the cover strip owns the file input, so unmounting either would lose state.
@@ -91,7 +91,9 @@ export function PostInput({
   expanded = false,
   onContentChange,
   onArticleModeChange,
+  hideFullscreenToggle = false,
   onLockModeChange,
+  onSubmittingChange,
   editContent,
   editIsArticle,
   editAttachments,
@@ -101,6 +103,7 @@ export function PostInput({
   initialAttachments,
   layoutOverride,
 }: PostInputProps) {
+  const ui = useTranslations('PostInput');
   const [lockDraft, setLockDraft] = useState<TLockDraft | null>(null);
   // The edit dialog reads its post through a live query (`usePostDetails`): a failed save writes the
   // row with the new content and attachments and reverts it, and another device or a background
@@ -247,7 +250,10 @@ export function PostInput({
   const refuseFilesForLock = (files: File[]) => {
     // The Lock Server refuses an oversized lock only after its files were uploaded, which orphans them.
     if (!areLockAttachmentsWithinLimit(files)) {
-      toast({ variant: 'error', description: LOCK_LIMITS_MESSAGE });
+      toast({
+        variant: 'error',
+        description: ui('lockFileLimits', { count: LOCK_ATTACHMENT_MAX_FILES, size: LOCK_ATTACHMENT_MAX_SIZE_LABEL }),
+      });
       return true;
     }
     return false;
@@ -291,7 +297,7 @@ export function PostInput({
       // leave out an image inserted since, and its upload is deleted after publishing.
       const { title, body } = getLatestArticle();
       if (!title.trim() || !body.trim()) {
-        toast({ variant: 'error', description: 'Add a title and a body to lock this article.' });
+        toast({ variant: 'error', description: ui('addATitleAndABodyToLock') });
         return null;
       }
       const serializedArticle = serializeArticleForLock(body);
@@ -387,7 +393,7 @@ export function PostInput({
         } catch {
           // Malformed composite id — no reference can resolve to an author-owned file
         }
-        // What each `attachment:{n}` names depends on the stored shape (ADR-0023, ADR-0027)
+        // Each `attachment:{n}` names the attachment at that slot, as stored (ADR-0023, ADR-0027)
         const { slots } = resolveArticleCover({ content: editSeed.content ?? '', attachments: editSeed.attachments });
         const deserialized = deserializeArticleBody({
           body: parsed.body,
@@ -400,14 +406,16 @@ export function PostInput({
             variant: 'warning',
             description:
               deserialized.warnings.length === 1
-                ? 'An attachment with a broken reference was removed from the article.'
-                : `${deserialized.warnings.length} attachments with broken references were removed from the article.`,
+                ? ui('anAttachmentWithABrokenReferenceWasRemoved')
+                : ui('lengthAttachmentsWithBrokenReferencesWereRemovedFrom', {
+                    length: String(deserialized.warnings.length),
+                  }),
           });
         }
       } else {
         toast({
           variant: 'error',
-          description: 'Could not parse article content',
+          description: ui('couldNotParseArticleContent'),
         });
       }
     } else {
@@ -445,6 +453,10 @@ export function PostInput({
   useEffect(() => {
     onLockModeChange?.(isLockEnabled);
   }, [isLockEnabled, onLockModeChange]);
+
+  useEffect(() => {
+    onSubmittingChange?.(isSubmitting || isPublishingLock);
+  }, [isSubmitting, isPublishingLock, onSubmittingChange]);
 
   // Phones have a Title tab of their own; wider viewports keep the title with the body.
   const articleTab = useArticleComposerTab({ isArticle, isMobile, coverCount: attachments.length });
@@ -486,7 +498,7 @@ export function PostInput({
   // its own, styled as the heading it becomes.
   const articleTitleInput = (
     <Input
-      placeholder={'Title'}
+      placeholder={ui('title')}
       value={articleTitleDraft}
       onChange={(event) => {
         // The same cap the composer applies: a value it refuses must not show in the field either
@@ -550,7 +562,7 @@ export function PostInput({
             className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-md bg-brand/10"
             overrideDefaults
           >
-            <Typography className="text-brand">{'Drop files here'}</Typography>
+            <Typography className="text-brand">{ui('dropFilesHere')}</Typography>
           </Container>
         )}
 
@@ -654,7 +666,7 @@ export function PostInput({
                           data-cy="post-input-textarea"
                           ref={textareaRef}
                           placeholder={
-                            isLockMode ? 'Write a short announcement to tease your content.' : displayPlaceholder
+                            isLockMode ? ui('writeAShortAnnouncementToTeaseYourContent') : displayPlaceholder
                           }
                           variant="inline"
                           className={cn(
@@ -790,6 +802,7 @@ export function PostInput({
                         isPostDisabled={isAuthenticated ? !isValid() : false}
                         submitMode={variant}
                         submitLabel={submitLabel}
+                        isCollectionShare={isCollectionShare}
                         submitIcon={submitIcon}
                         lockSwitch={lockSwitch}
                         lockCard={
@@ -828,7 +841,7 @@ export function PostInput({
                           ) : undefined
                         }
                         fullscreen={
-                          isArticle && isFullscreenSupported
+                          isArticle && isFullscreenSupported && !hideFullscreenToggle
                             ? { isFullscreen, onToggle: () => void toggleFullscreen() }
                             : undefined
                         }

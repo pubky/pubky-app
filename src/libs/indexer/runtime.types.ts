@@ -1,5 +1,5 @@
 import type { Activity, ActivityCounts, ActivitySample } from './activity';
-import type { Schedule } from './concurrency';
+import type { Priority, Schedule } from './concurrency';
 import type { HomeserverFacts, MissingUser } from './crawler.facts';
 import type {
   BackfillResult,
@@ -12,6 +12,7 @@ import type {
   StoreChange,
 } from './crawler.types';
 import type { Domain } from './domain.types';
+import type { MainThread } from './mainThread';
 import type { LogEntry, LogEntryOf } from './runtime.log';
 import type { IndexStore } from './store.types';
 import type { IndexerTransport } from './transport.types';
@@ -26,6 +27,12 @@ export interface IndexSealer {
 }
 
 export type { Schedule } from './concurrency';
+
+/**
+ * Hears a change of the store; a promise it returns settles once it took the change in, anything else means it did at
+ * once (`IndexerRuntime.onChange`).
+ */
+export type ChangeListener = (change: StoreChange) => unknown;
 
 /** Pause between the end of a scope sync and the next one. */
 export const SYNC_INTERVAL_MS = 60 * 1000;
@@ -49,8 +56,9 @@ export interface RuntimeOptions {
    */
   savedContent: boolean;
   /**
-   * Longest the crawls wait at start for the saved index's first files, `hot` and the deltas: a few times what a
-   * healthy read takes, about a second, so a folder that hangs or fails delays the first sync by no more.
+   * Longest the crawls wait at start for the read of the saved index's `hot` to answer: a few times what a healthy read
+   * takes, about a second, so a folder that hangs or fails delays the first sync by no more. Once it answered, they wait
+   * for its apply, this device's own work.
    */
   loadWaitMs: number;
   /**
@@ -70,18 +78,27 @@ export const DEFAULT_RUNTIME_OPTIONS: Readonly<RuntimeOptions> = Object.freeze({
   crawler: {},
 });
 
+/**
+ * How a backfill is asked for. `priority` (`foreground` by default) is where its reads queue: `background` for a step
+ * nobody waits for yet, as a read ahead. A call that joins a running step leaves that step at its own priority.
+ */
+export interface BackfillOptions {
+  force?: boolean;
+  priority?: Priority;
+}
+
 /** One crawler operation, as it is queued and sent between tabs. */
 export type CrawlRequest =
   | { kind: 'scope' }
   | { kind: 'users'; users: string[]; force?: boolean }
   | { kind: 'leaf'; leaf: LeafRequest }
-  | { kind: 'backfill'; author: string; group: string; pages: number };
+  | { kind: 'backfill'; author: string; group: string; pages: number; priority?: Priority };
 
 /**
  * The version of what tabs tell each other and of the lock they share, apart from the store's rows: a change of a message
  * bumps it and costs no device a read of its network. A tab that hears a newer one stops reading and asks for a reload.
  */
-export const TAB_PROTOCOL = 2;
+export const TAB_PROTOCOL = 5;
 
 /** What runtimes of one store tell each other, each with the `TAB_PROTOCOL` of its sender. */
 export type CoordinationMessage = CoordinationBody & { protocol: number };
@@ -151,6 +168,8 @@ export interface SavedIndexStatus {
   error: Error | null;
   /** What the files of the folder this run read or wrote held when it last read or wrote each: about the folder's size. */
   knownBytes: number;
+  /** `hot` is read or applied: a saved copy may show in a moment. */
+  loading: boolean;
 }
 
 /**
@@ -222,9 +241,9 @@ export interface RuntimeStatus {
   firstSyncPending: boolean;
   /**
    * A scope sync of this store ended before this run started, as the store's meta says: false on a device that never
-   * read the network, whatever saved copy it loaded.
+   * read the network, whatever saved copy it loaded; `null` until the meta is read.
    */
-  syncedBefore: boolean;
+  syncedBefore: boolean | null;
   /**
    * True while the crawling tab's fill runs or is due: answers that count or list what stored records add, such as
    * tags, may still grow.
@@ -303,6 +322,8 @@ export interface RuntimeDiagnostics {
   missing: MissingUser[];
   /** This tab's log, oldest first. */
   log: LogEntry[];
+  /** The page's long tasks over the last 5 minutes, whatever ran them; `null` where the browser does not report them. */
+  mainThread: MainThread | null;
 }
 
 export interface RuntimeParams<D> {
@@ -365,14 +386,18 @@ export interface IndexerRuntime {
    * within 30 s after one finished, unless `force`: each finished backfill moves further back.
    * Otherwise settles with the step, once committed.
    */
-  backfill(author: string, group: string, pages: number, options?: { force?: boolean }): Promise<BackfillResult | null>;
+  backfill(author: string, group: string, pages: number, options?: BackfillOptions): Promise<BackfillResult | null>;
   /**
    * Leaves these users out of the scope from the next scope sync on, and whoever is reached only through them. Each
    * tab sets its own; the crawling tab's apply.
    */
   setExcluded(users: Iterable<string>): void;
-  /** Called after commits, from this tab or another, merged and at most once per 250 ms. */
-  onChange(listener: (change: StoreChange) => void): () => void;
+  /**
+   * Called after commits, from this tab or another, merged and at most once per 250 ms. A listener may return when it
+   * took the change in, as a view built from it: the saved index applies its deltas and packs once every listener took
+   * in what `hot` changed, so what it builds first reads the store behind none of their commits.
+   */
+  onChange(listener: ChangeListener): () => void;
   status(): RuntimeStatus;
   onStatus(listener: (status: RuntimeStatus) => void): () => void;
   /** What the reading tab knows of each homeserver, as `missing`: this tab's own while it reads. */

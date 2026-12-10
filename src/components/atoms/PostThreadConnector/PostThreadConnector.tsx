@@ -5,12 +5,12 @@ import { POST_THREAD_CONNECTOR_VARIANTS } from './PostThreadConnector.constants'
 import type { PostThreadConnectorVariant } from './PostThreadConnector.types';
 
 interface PostThreadConnectorProps {
+  /** Height in px; without one the connector fills its container. */
   height?: number;
   variant?: PostThreadConnectorVariant;
   style?: React.CSSProperties;
   'data-testid'?: string;
 }
-const DEFAULT_HEIGHT = 96; // Default height in pixels (6rem = 96px)
 
 /**
  * Encapsulates the vertical thread line functionality
@@ -24,16 +24,13 @@ const ThreadLine = () => {
 
 // Base container props shared by height-based variants
 const getBaseContainerProps = (
-  effectiveHeight: number,
+  height: number | undefined,
   variant: PostThreadConnectorVariant,
   dataTestId?: string,
   style?: React.CSSProperties,
 ) => ({
-  className: 'flex w-3 flex-col items-start',
-  style: {
-    ...style,
-    height: `${effectiveHeight}px`,
-  } as React.CSSProperties,
+  className: cn('flex w-3 flex-col items-start', height === undefined && 'h-full'),
+  style: height === undefined ? style : { ...style, height: `${height}px` },
   overrideDefaults: true as const,
   'data-testid': dataTestId,
   'data-variant': variant,
@@ -61,7 +58,7 @@ const DialogReplyVariant = ({ dataTestId, style }: { dataTestId?: string; style?
     data-variant={POST_THREAD_CONNECTOR_VARIANTS.DIALOG_REPLY}
   >
     {/* Vertical line - 35px long from the post-card edge to the horizontal connector */}
-    <Container className="absolute top-[-13px] -left-3 h-[35px] w-px border-l border-secondary" overrideDefaults />
+    <Container className="absolute top-[-13px] -left-3 h-[35px] w-px border-l border-border" overrideDefaults />
     {/* Horizontal connector at avatar level */}
     <Container className="absolute top-[22px] -left-3" overrideDefaults>
       <LineHorizontal />
@@ -79,9 +76,7 @@ export const PostThreadConnector = ({
     return <DialogReplyVariant dataTestId={dataTestId} style={style} />;
   }
 
-  // Calculate effective height for variants that need it
-  const effectiveHeight = height || DEFAULT_HEIGHT;
-  const baseProps = getBaseContainerProps(effectiveHeight, variant, dataTestId, style);
+  const baseProps = getBaseContainerProps(height, variant, dataTestId, style);
   switch (variant) {
     case POST_THREAD_CONNECTOR_VARIANTS.LAST:
       // Last variant - shows a rounded corner at the end, aligned with action buttons

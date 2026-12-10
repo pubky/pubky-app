@@ -16,9 +16,10 @@ import { useStreamPagination } from './useStreamPagination';
 /**
  * A picker paginating a stream another surface owns (the save picker over
  * `<pubky>:author:collection`) renders from a local-first read of the shared stream row,
- * not from the pagination result. So an initial load that drops an expired row before the
- * replacement page arrives turns every cached collection target into an empty picker the
- * moment Nexus is unavailable. `preserveCachedStream` keeps the load additive.
+ * not from the pagination result. So an initial load that drops the row (invalidated, or a
+ * head without details) before the replacement page arrives turns every cached collection
+ * target into an empty picker the moment Nexus is unavailable. `preserveCachedStream` keeps
+ * the load additive.
  *
  * Real Dexie, real controller/application/queue, only the two Nexus read services replaced.
  */
@@ -94,15 +95,16 @@ describe('useStreamPagination over a cached stream whose replacement fetch fails
     expect(collections?.map((collection) => collection.details.id)).toEqual(CACHED_COLLECTION_IDS);
   });
 
-  it('documents the reset the flag suppresses: a stale row is dropped when the replacement fetch fails', async () => {
+  it('keeps an aged row without the flag too: only a source that answers replaces it', async () => {
     const feed = renderHook(() => useStreamPagination({ streamId: STREAM_ID, limit: COLLECTIONS_SECTION_PAGE_SIZE }));
 
     await waitFor(() => {
       expect(feed.result.current.loading).toBe(false);
     });
 
-    expect(await LocalStreamPostsService.read({ streamId: STREAM_ID })).toBeNull();
-    expect(await PostController.getAuthoredCollections({ authorId: VIEWER })).toBeNull();
+    expect((await LocalStreamPostsService.read({ streamId: STREAM_ID }))?.stream).toEqual(CACHED_COLLECTION_IDS);
+    const collections = await PostController.getAuthoredCollections({ authorId: VIEWER });
+    expect(collections?.map((collection) => collection.details.id)).toEqual(CACHED_COLLECTION_IDS);
   });
 });
 

@@ -5,7 +5,7 @@ import type {
   TReadUserStreamChunkResponse,
 } from '@/application/stream/users/users.types';
 import { NEXUS_USERS_PER_PAGE } from '@/config/nexus';
-import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
+import { captureViewer } from '@/controllers/tag/tag-cache.utils';
 import type { Pubky } from '@/models/models.types';
 import type { UserStreamId } from '@/models/stream/user/userStream.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
@@ -37,7 +37,7 @@ export class StreamUserController {
     // selectCurrentUserPubky() throws an error when user is not authenticated;
     // access currentUserPubky directly to get null instead (unauthenticated users can view profile followers/following)
     const viewerId = useAuthStore.getState().currentUserPubky;
-    const isCurrent = captureViewerSession();
+    const isCurrent = captureViewer();
 
     const {
       nextPageIds,
@@ -83,7 +83,7 @@ export class StreamUserController {
     skip,
   }: TReadUserStreamChunkParams): Promise<TReadUserStreamChunkResponse> {
     const viewerId = useAuthStore.getState().currentUserPubky;
-    const isCurrent = captureViewerSession();
+    const isCurrent = captureViewer();
 
     const {
       nextPageIds,
@@ -117,7 +117,7 @@ export class StreamUserController {
    */
   static async getOrFetchUsers({ userIds }: Pick<TGetOrFetchUsersParams, 'userIds'>): Promise<void> {
     const viewerId = useAuthStore.getState().currentUserPubky;
-    const isCurrent = captureViewerSession();
+    const isCurrent = captureViewer();
 
     await UserStreamApplication.getOrFetchUsers({
       userIds,

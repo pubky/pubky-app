@@ -29,7 +29,7 @@ export type {
   VisitKindStats,
 } from './social.stats';
 export type { AuthorRecords, Membership, SocialData, UserData } from './social.types';
-export { buildSocialView, type History, type SocialView } from './social.view';
+export { buildSocialView, type History, type SocialPost, type SocialView } from './social.view';
 export {
   type BackfillOutcome,
   createSocialIndexer,
@@ -38,3 +38,4 @@ export {
   type SocialIndexer,
   type SocialIndexerParams,
 } from './socialIndexer';
+export { type Interaction, type Ties, tiesWith, type TieTag } from './ties';

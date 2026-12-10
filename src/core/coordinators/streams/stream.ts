@@ -75,10 +75,8 @@ export class StreamCoordinator extends Coordinator<StreamCoordinatorConfig, Stre
   private homeStoreUnsubscribe!: (() => void) | null;
   private authHydrationUnsubscribe!: (() => void) | null;
   private localIndexUnsubscribe!: (() => void) | null;
-  private localIndexChangesUnsubscribe!: (() => void) | null;
   /** Assigned in setupListeners too, for the reason above. */
   private localIndexFirstSyncPending!: boolean;
-  private indexPoll!: { running: boolean; again: boolean };
 
   private constructor() {
     super({
@@ -438,17 +436,6 @@ export class StreamCoordinator extends Coordinator<StreamCoordinatorConfig, Stre
       this.localIndexFirstSyncPending = this.isLocalIndexFirstSyncPending();
       if (wasPending && !this.localIndexFirstSyncPending && this.getState().intervalId) void this.poll();
     });
-    // Newer posts than the feed shows land as the local index reads: ask for them as they do, one ask at a time, and
-    // once more after one that changes overtook. The index tells its changes at most a few times a second.
-    this.indexPoll = { running: false, again: false };
-    this.localIndexChangesUnsubscribe = IndexerController.subscribeLocalIndexChanges(() => {
-      if (!this.getState().intervalId) return;
-      if (this.indexPoll.running) {
-        this.indexPoll.again = true;
-        return;
-      }
-      void this.pollAfterIndexChanges();
-    });
     this.authHydrationUnsubscribe = useAuthStore.subscribe((state, prevState) => {
       if (this.getState().currentRoute === APP_ROUTES.HOME && state.hasHydrated !== prevState.hasHydrated) {
         this.evaluateAndStartPolling();
@@ -502,23 +489,6 @@ export class StreamCoordinator extends Coordinator<StreamCoordinatorConfig, Stre
     if (this.localIndexUnsubscribe) {
       this.localIndexUnsubscribe();
       this.localIndexUnsubscribe = null;
-    }
-    if (this.localIndexChangesUnsubscribe) {
-      this.localIndexChangesUnsubscribe();
-      this.localIndexChangesUnsubscribe = null;
-    }
-    this.indexPoll.again = false;
-  }
-
-  private async pollAfterIndexChanges(): Promise<void> {
-    this.indexPoll.running = true;
-    try {
-      do {
-        this.indexPoll.again = false;
-        await this.poll();
-      } while (this.indexPoll.again && this.getState().intervalId);
-    } finally {
-      this.indexPoll.running = false;
     }
   }
 

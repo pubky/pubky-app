@@ -5,13 +5,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DAY_MS, FOLLOWS, NOW, type Post, postPath, testDomain } from './crawler.fixtures';
 import { MAX_CURSOR } from './cursor';
 import { FakeNetwork } from './fakeNetwork';
-import { createIdbStore, type IdbIndexStore, storeName } from './idbStore';
+import { createIdbStore, type IdbIndexStore } from './idbStore';
 import { benchIndexStore, type BenchPayload } from './idbStore.bench';
 import { createIndexerRuntime } from './indexer';
 import type { Entry, MergedRuns, Run } from './indexer.types';
 import { mergeRuns } from './merge';
 import { fakeTime, tracked } from './runtime.fixtures';
 import { c, describeIndexStoreContract, META, type Payload, rec, runOf, runWith, tomb } from './store.contract';
+import { storeName } from './store.helpers';
 import { EMPTY_HOMESERVER_STATE } from './store.types';
 
 let databases = 0;
@@ -165,6 +166,22 @@ describe('createIdbStore', () => {
 
     expect(read).toEqual(each);
     expect(await store.readScopes([])).toEqual([]);
+  });
+
+  it('tells no live query of the page of its writes: nothing observes the index through Dexie', async () => {
+    const store = open(nextName());
+    // Made before listening: a database's creation tells of every table once, whatever its middleware.
+    await store.readScope(META);
+    const told: unknown[] = [];
+    const listen = (parts: unknown) => told.push(parts);
+    Dexie.on('storagemutated', listen);
+    try {
+      await store.commit({ applyRuns: [runWith(0, 10, [rec('a', 4), tomb('b', 7)])] });
+      await store.commit({ recordData: [{ scope: META, path: 'a', cursor: c(4), data: { n: 4 } }] });
+    } finally {
+      Dexie.on('storagemutated').unsubscribe(listen);
+    }
+    expect(told).toEqual([]);
   });
 
   it('reads entries and coverage back after closing and reopening the database', async () => {

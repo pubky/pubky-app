@@ -45,7 +45,7 @@ interface FakeHomeserver {
 }
 
 /** One `readEvents` call as the fake saw it. */
-export interface ReadLogEntry {
+interface ReadLogEntry {
   homeserver: string;
   users: string[];
   reverse: boolean;
@@ -70,7 +70,7 @@ class FakeLock implements IndexFileLock {
 }
 
 /** One request to the index folder as the fake saw it. */
-export interface IndexFileRequest {
+interface IndexFileRequest {
   op: 'list' | 'read' | 'write' | 'delete' | 'lock' | 'refresh' | 'unlock';
   path: string;
   /** Bytes sent or received. */
@@ -353,13 +353,16 @@ export class FakeNetwork implements IndexerTransport {
       throw new InvalidIndexInputError(`limit must be 1 to ${MAX_LIMIT}`);
     }
     const cursors = new Map(request.users.map(({ user, cursor }): [string, Cursor | null] => [user, cursor]));
-    const matches = server.log.filter((event) => {
-      if (!cursors.has(event.author)) return false;
-      if (!request.paths.some((prefix) => event.path.startsWith(prefix))) return false;
-      const cursor = cursors.get(event.author) ?? null;
-      if (cursor === null) return true;
-      return request.reverse ? event.cursor < cursor : event.cursor > cursor;
-    });
+    const byAuthor = this.authorsOf(server);
+    const matches = [...cursors]
+      .flatMap(([user, cursor]) =>
+        (byAuthor.get(user) ?? []).filter((event) => {
+          if (!request.paths.some((prefix) => event.path.startsWith(prefix))) return false;
+          if (cursor === null) return true;
+          return request.reverse ? event.cursor < cursor : event.cursor > cursor;
+        }),
+      )
+      .sort((a, b) => (a.cursor < b.cursor ? -1 : a.cursor > b.cursor ? 1 : 0));
     if (request.reverse) matches.reverse();
     const events = matches.slice(0, request.limit).map(copyEvent);
     this.reads.push({
@@ -377,6 +380,30 @@ export class FakeNetwork implements IndexerTransport {
     const bytes = server.files.get(fileKey(author, path));
     return bytes === undefined || bytes === 'too-large' ? (bytes ?? null) : bytes.slice();
   }
+
+  /**
+   * The server's log by author, in log order, kept up with appends: the server's own work, which a test measuring
+   * the main thread must not count, stays small.
+   */
+  private authorsOf(server: FakeHomeserver): Map<string, AuthoredStreamEvent[]> {
+    let index = this.logIndexes.get(server);
+    if (index === undefined || index.log !== server.log) {
+      index = { log: server.log, length: 0, byAuthor: new Map() };
+      this.logIndexes.set(server, index);
+    }
+    for (; index.length < server.log.length; index.length += 1) {
+      const event = server.log[index.length];
+      const events = index.byAuthor.get(event.author);
+      if (events === undefined) index.byAuthor.set(event.author, [event]);
+      else events.push(event);
+    }
+    return index.byAuthor;
+  }
+
+  private readonly logIndexes = new WeakMap<
+    FakeHomeserver,
+    { log: AuthoredStreamEvent[]; length: number; byAuthor: Map<string, AuthoredStreamEvent[]> }
+  >();
 
   private append(server: FakeHomeserver, event: Omit<AuthoredStreamEvent, 'cursor'>): Cursor {
     const cursor = BigInt(server.next);

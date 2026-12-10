@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef } from 'react';
+import { useTranslations } from 'next-intl';
 import { MuteFilter } from '@/application/stream/posts/muting/mute-filter';
 import { TIMELINE_FEED_VARIANT, type TimelineFeedVariant } from '@/config/feed';
 import { PostController } from '@/controllers/post/post';
@@ -54,6 +55,7 @@ export function NewPostsSection({
   prependPosts,
   autoShow = false,
 }: NewPostsSectionProps) {
+  const ui = useTranslations('NewPostsSection');
   const { unreadPostIds } = useUnreadPosts({ streamId });
   const isScrolled = useIsScrolledFromTop();
 
@@ -100,7 +102,7 @@ export function NewPostsSection({
       Logger.error('Failed to load new posts:', error);
       toast({
         variant: 'error',
-        description: 'Could not load new posts',
+        description: ui('couldNotLoadNewPosts'),
       });
     }
   };

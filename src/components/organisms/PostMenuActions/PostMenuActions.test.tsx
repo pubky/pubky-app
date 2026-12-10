@@ -288,6 +288,25 @@ describe('PostMenuActions', () => {
     mockUsePostDetails.mockReturnValue({ postDetails: { kind: 'short' }, isLoading: false });
   });
 
+  it('renders no dialog until one is opened', () => {
+    render(<PostMenuActions postId="pk:test123:post456" trigger={<button>Menu</button>} />);
+
+    expect(screen.queryByTestId('dialog-report-post')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('dialog-edit-post')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('dialog-confirm-delete')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('dialog-locks-auth')).not.toBeInTheDocument();
+  });
+
+  it('mounts only the report dialog when report opens', async () => {
+    const user = userEvent.setup();
+    render(<PostMenuActions postId="pk:test123:post456" trigger={<button>Menu</button>} />);
+
+    await user.click(screen.getByTestId('report-button'));
+
+    expect(screen.getByTestId('dialog-report-post')).toHaveAttribute('data-open', 'true');
+    expect(screen.queryByTestId('dialog-edit-post')).not.toBeInTheDocument();
+  });
+
   it('renders dropdown menu on desktop', () => {
     const trigger = <button>Menu</button>;
     render(<PostMenuActions postId="pk:test123:post456" trigger={trigger} />);
@@ -401,20 +420,24 @@ describe('PostMenuActions', () => {
     expect(mockDeletePost).toHaveBeenCalledWith('pk:test123:post456');
   });
 
-  it('warns that a lock announcement takes its locked content with it', () => {
+  it('warns that a lock announcement takes its locked content with it', async () => {
     mockUsePostDetails.mockReturnValue({
       postDetails: { kind: 'short', lock: 'pubky://creator/pub/app.locks/LOCK1.json' },
       isLoading: false,
     });
+    const user = userEvent.setup();
     render(<PostMenuActions postId="pk:test123:post456" trigger={<button>Menu</button>} />);
+    await user.click(screen.getByTestId('delete-button'));
 
     expect(screen.getByTestId('confirm-delete-description')).toHaveTextContent(
       'The post and its locked content will be permanently deleted. Readers who already unlocked it keep their copy.',
     );
   });
 
-  it('leaves the default delete copy to the dialog for a plain post', () => {
+  it('leaves the default delete copy to the dialog for a plain post', async () => {
+    const user = userEvent.setup();
     render(<PostMenuActions postId="pk:test123:post456" trigger={<button>Menu</button>} />);
+    await user.click(screen.getByTestId('delete-button'));
 
     expect(screen.getByTestId('confirm-delete-description')).toBeEmptyDOMElement();
   });
@@ -482,28 +505,34 @@ describe('PostMenuActions', () => {
   });
 
   describe('edit dialog routing by post kind', () => {
-    it('renders DialogEditPost (and not DialogEditCollection) for short posts', () => {
+    it('renders DialogEditPost (and not DialogEditCollection) for short posts', async () => {
       mockUsePostDetails.mockReturnValue({ postDetails: { kind: 'short' }, isLoading: false });
+      const user = userEvent.setup();
       const trigger = <button>Menu</button>;
       render(<PostMenuActions postId="pk:test123:post456" trigger={trigger} />);
+      await user.click(screen.getByTestId('edit-button'));
 
       expect(screen.getByTestId('dialog-edit-post')).toBeInTheDocument();
       expect(screen.queryByTestId('edit-collection-dialog')).not.toBeInTheDocument();
     });
 
-    it('renders DialogEditPost (not DialogEditCollection) for long-form articles', () => {
+    it('renders DialogEditPost (not DialogEditCollection) for long-form articles', async () => {
       mockUsePostDetails.mockReturnValue({ postDetails: { kind: 'long' }, isLoading: false });
+      const user = userEvent.setup();
       const trigger = <button>Menu</button>;
       render(<PostMenuActions postId="pk:test123:post456" trigger={trigger} />);
+      await user.click(screen.getByTestId('edit-button'));
 
       expect(screen.getByTestId('dialog-edit-post')).toBeInTheDocument();
       expect(screen.queryByTestId('edit-collection-dialog')).not.toBeInTheDocument();
     });
 
-    it('renders DialogEditCollection (not DialogEditPost) for collection posts', () => {
+    it('renders DialogEditCollection (not DialogEditPost) for collection posts', async () => {
       mockUsePostDetails.mockReturnValue({ postDetails: { kind: 'collection' }, isLoading: false });
+      const user = userEvent.setup();
       const trigger = <button>Menu</button>;
       render(<PostMenuActions postId="pk:test123:post456" trigger={trigger} />);
+      await user.click(screen.getByTestId('edit-button'));
 
       const dialog = screen.getByTestId('edit-collection-dialog');
       expect(dialog).toBeInTheDocument();
@@ -525,10 +554,12 @@ describe('PostMenuActions', () => {
       expect(dialog).toHaveAttribute('data-collection-id', 'pk:test123:post456');
     });
 
-    it('falls back to DialogEditPost when post details have not loaded yet', () => {
+    it('falls back to DialogEditPost when post details have not loaded yet', async () => {
       mockUsePostDetails.mockReturnValue({ postDetails: null, isLoading: true });
+      const user = userEvent.setup();
       const trigger = <button>Menu</button>;
       render(<PostMenuActions postId="pk:test123:post456" trigger={trigger} />);
+      await user.click(screen.getByTestId('edit-button'));
 
       expect(screen.getByTestId('dialog-edit-post')).toBeInTheDocument();
       expect(screen.queryByTestId('edit-collection-dialog')).not.toBeInTheDocument();

@@ -61,7 +61,7 @@ interface Plans {
   epochs: Map<string, Epoch>;
 }
 
-export interface ApplierParams<D> {
+interface ApplierParams<D> {
   store: IndexStore<D>;
   domain: Domain<D>;
   seed: string;
@@ -277,7 +277,7 @@ export function createApplier<D>({ store, domain, seed, now, windowDays, verifyM
         };
       }
       if (committed.stale) continue;
-      const { stamp, removed } = committed;
+      const { stamp, removed, written } = committed;
       if (base !== undefined && stamp !== null) {
         const runsOf = new Map<string, Run<D>[]>();
         for (const run of kept.flatMap(({ runs }) => runs))
@@ -293,8 +293,9 @@ export function createApplier<D>({ store, domain, seed, now, windowDays, verifyM
         ...change,
         scopes: stamp === null ? [] : [...new Map([...change.scopes, ...removed].map((s) => [scopeId(s), s])).values()],
         ...(removed.length === 0 ? {} : { forgotten: removed }),
+        ...(written.length === 0 ? {} : { written }),
       };
-      if (reported.scopes.length > 0 || reported.seeds.length > 0) {
+      if (reported.scopes.length > 0 || reported.seeds.length > 0 || written.length > 0) {
         announce(reported, leavesFiles(domain, batch.applyRuns ?? [], windowStartOf(now(), windowDays)));
       }
       return {

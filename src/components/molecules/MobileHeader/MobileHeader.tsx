@@ -1,9 +1,15 @@
 'use client';
 import { Lightbulb, SlidersHorizontal } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import type React from 'react';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
-import { CONTENT_GUTTER_CLASS } from '@/config/layoutClasses';
+import {
+  CONTENT_GUTTER_CLASS,
+  MOBILE_FEED_BARS_HIDDEN_CLASS,
+  MOBILE_FEED_BARS_TRANSITION_CLASS,
+} from '@/config/layoutClasses';
+import { useHideOnScroll } from '@/hooks/useHideOnScroll/useHideOnScroll';
 import { usePublicRoute } from '@/hooks/usePublicRoute/usePublicRoute';
 import { cn } from '@/libs/utils/utils';
 import { NetworkMonitor } from '@/organisms/Network/NetworkMonitor/NetworkMonitor';
@@ -18,6 +24,7 @@ export interface MobileHeaderProps {
   showRightButton?: boolean;
   hasGradientBackground?: boolean;
   fixed?: boolean;
+  hideOnScroll?: boolean;
   containerClassName?: string;
 }
 const SideSlot = ({ children, className }: { children?: React.ReactNode; className?: string }) => (
@@ -33,23 +40,30 @@ export function MobileHeader({
   showRightButton = true,
   hasGradientBackground = true,
   fixed = false,
+  hideOnScroll = false,
   containerClassName,
 }: MobileHeaderProps) {
+  const isHiddenOnScroll = useHideOnScroll(hideOnScroll);
+  const ui = useTranslations('MobileHeader');
+  const sidebar = useTranslations('SidebarControls');
   const isAuthenticated = useAuthStore((state) => Boolean(selectDisplayUserPubky(state)));
   const setShowSignInDialog = useAuthStore((state) => state.setShowSignInDialog);
   const { isPublicExploreRoute } = usePublicRoute();
   // Layout filters drawer: signed-in users and guests on explore/public routes (/home, /post/..., etc.)
   const showLeftIcon = showLeftButton && (isAuthenticated || isPublicExploreRoute);
-  const rightButtonLabel = isAuthenticated ? 'Open right panel' : 'Join Pubky';
+  const rightButtonLabel = isAuthenticated ? sidebar('openRightPanel') : ui('joinPubky');
   return (
     <Container
       overrideDefaults
+      data-hide-on-scroll={hideOnScroll ? '' : undefined}
       className={cn(
         fixed ? 'fixed inset-x-0' : 'sticky',
         'top-0 z-(--z-mobile-menu) w-full lg:hidden',
         hasGradientBackground
           ? 'bg-linear-to-b from-(--background) from-35% to-transparent'
           : 'bg-background shadow-xs',
+        hideOnScroll && MOBILE_FEED_BARS_TRANSITION_CLASS,
+        isHiddenOnScroll && MOBILE_FEED_BARS_HIDDEN_CLASS,
       )}
     >
       <Container
@@ -62,7 +76,13 @@ export function MobileHeader({
       >
         <SideSlot>
           {showLeftIcon ? (
-            <Button variant="ghost" size="icon" onClick={onLeftIconClick} data-cy="mobile-header-left-btn">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onLeftIconClick}
+              aria-label={sidebar('openFilters')}
+              data-cy="mobile-header-left-btn"
+            >
               <SlidersHorizontal className="size-6" />
             </Button>
           ) : null}

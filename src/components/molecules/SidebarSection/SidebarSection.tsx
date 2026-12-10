@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Heading } from '@/atoms/Heading/Heading';
@@ -29,6 +30,7 @@ export function SidebarSection({
   dataCy,
   'data-testid': dataTestId,
 }: SidebarSectionProps) {
+  const ui = useTranslations('SidebarSection');
   return (
     <Container
       overrideDefaults
@@ -46,7 +48,7 @@ export function SidebarSection({
             overrideDefaults
             onClick={onHeaderAction}
             className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-            aria-label={headerActionLabel || 'Action'}
+            aria-label={headerActionLabel || ui('action')}
           >
             <HeaderActionIcon className="size-5" />
           </Button>

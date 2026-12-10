@@ -89,6 +89,7 @@ describe('createIndexerTransport', () => {
         paths: ['/pub/'],
         limit: 1000,
         reverse: false,
+        priority: 'foreground',
         signal,
         onReceived,
       });
@@ -102,6 +103,7 @@ describe('createIndexerTransport', () => {
         paths: ['/pub/'],
         limit: 1000,
         reverse: false,
+        priority: 'auto',
         signal,
         onReceived,
       });
@@ -119,7 +121,14 @@ describe('createIndexerTransport', () => {
       vi.mocked(HomeserverService.readPublicEventPage)
         .mockRejectedValueOnce(throttled)
         .mockRejectedValueOnce(Err.client(ClientErrorCode.BAD_REQUEST, 'nope', params));
-      const request = { homeserver: 'hs', users: [], paths: [], limit: 1, reverse: false };
+      const request = {
+        homeserver: 'hs',
+        users: [],
+        paths: [],
+        limit: 1,
+        reverse: false,
+        priority: 'foreground' as const,
+      };
 
       const limited = await transport.readEvents(request).catch((caught: unknown) => caught);
       const failed = await transport.readEvents(request).catch((caught: unknown) => caught);
@@ -135,15 +144,38 @@ describe('createIndexerTransport', () => {
         .mockResolvedValueOnce(null);
 
       await expect(
-        transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/social/v1/profile.json' }),
+        transport.getPublic({
+          homeserver: 'hs',
+          author: 'alice',
+          path: '/pub/social/v1/profile.json',
+          priority: 'foreground',
+        }),
       ).resolves.toEqual(new Uint8Array([1]));
-      await expect(transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/x' })).resolves.toBeNull();
+      await expect(
+        transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/x', priority: 'foreground' }),
+      ).resolves.toBeNull();
       expect(HomeserverService.getPublicFileBytes).toHaveBeenCalledWith({
         url: 'https://hs/storage/alice/pub/social/v1/profile.json',
         maxBytes: INDEXER_RECORD_MAX_BYTES,
         timeoutMs: INDEXER_READ_TIMEOUT_MS,
+        priority: 'auto',
         signal: undefined,
       });
+    });
+
+    it('sends the reads nobody waits for at low fetch priority, so the page’s own requests go first', async () => {
+      vi.mocked(HomeserverService.getPublicFileBytes).mockResolvedValue(null);
+      vi.mocked(HomeserverService.readPublicEventPage).mockResolvedValue([]);
+      const page = { homeserver: 'hs', users: [], paths: [], limit: 1, reverse: false };
+
+      for (const priority of ['idle', 'background', 'foreground'] as const) {
+        await transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/a', priority });
+        await transport.readEvents({ ...page, priority });
+      }
+
+      const sent = (calls: Array<[{ priority?: RequestPriority }]>) => calls.map(([read]) => read.priority);
+      expect(sent(vi.mocked(HomeserverService.getPublicFileBytes).mock.calls)).toEqual(['low', 'low', 'auto']);
+      expect(sent(vi.mocked(HomeserverService.readPublicEventPage).mock.calls)).toEqual(['low', 'low', 'auto']);
     });
 
     it('answers a file over the record cap as too large, apart from a missing one, without failing its homeserver', async () => {
@@ -152,7 +184,12 @@ describe('createIndexerTransport', () => {
       );
 
       await expect(
-        transport.getPublic({ homeserver: 'hs', author: 'alice', path: '/pub/social/v1/posts/x' }),
+        transport.getPublic({
+          homeserver: 'hs',
+          author: 'alice',
+          path: '/pub/social/v1/posts/x',
+          priority: 'foreground',
+        }),
       ).resolves.toBe('too-large');
       expect(INDEXER_RECORD_MAX_BYTES).toBe(1024 * 1024);
     });

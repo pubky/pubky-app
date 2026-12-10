@@ -1,9 +1,14 @@
 import type { Activity, HomeserverFacts, LogEntry, MissingUser } from '@/libs/indexer';
-import type { SocialStats } from '@/libs/indexer/social';
+import type { SocialStats, Ties } from '@/libs/indexer/social';
 import type { Pubky } from '@/models/models.types';
 import { IndexerService } from '@/services/indexer/indexer';
 import type { LocalIndexSettings } from '@/services/indexer/indexer.settings';
-import type { IndexerDiagnostics, IndexerStatus, LocalUserFacts } from '@/services/indexer/indexer.types';
+import type {
+  IndexerDiagnostics,
+  IndexerStatus,
+  LocalIndexReach,
+  LocalUserFacts,
+} from '@/services/indexer/indexer.types';
 
 /** The local index's lifecycle: the account it crawls for or a visitor, page visibility and sign-out. */
 export class IndexerApplication {
@@ -54,6 +59,10 @@ export class IndexerApplication {
     return IndexerService.subscribeChanges(listener);
   }
 
+  static subscribeAnswers(listener: (reach: LocalIndexReach) => void): () => void {
+    return IndexerService.subscribeAnswers(listener);
+  }
+
   static subscribeLog(listener: (entry: LogEntry) => void): () => void {
     return IndexerService.subscribeLog(listener);
   }
@@ -72,6 +81,10 @@ export class IndexerApplication {
 
   static getName(user: string): string | null {
     return IndexerService.nameOf(user);
+  }
+
+  static getTies(users: readonly string[]): Map<string, Ties> {
+    return IndexerService.ties(users);
   }
 
   static getActivity(): Activity | null {

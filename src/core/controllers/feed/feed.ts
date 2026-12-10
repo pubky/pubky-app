@@ -1,7 +1,7 @@
 import { FeedApplication } from '@/application/feed/feed';
 import type { TFeedPersistCreateParams } from '@/application/feed/feed.types';
 import type { TFeedCreateParams, TFeedIdParam, TFeedUpdateParams } from '@/controllers/feed/feed.types';
-import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
+import { captureViewer, captureViewerSession } from '@/controllers/tag/tag-cache.utils';
 import type { FeedModelSchema } from '@/models/feed/feed.schema';
 import { FeedNormalizer } from '@/pipes/feed/feed.normalizer';
 import { FeedValidators } from '@/pipes/feed/feed.validators';
@@ -34,7 +34,7 @@ export class FeedController {
    */
   static async fetchFeeds(): Promise<FeedModelSchema[]> {
     const userId = useAuthStore.getState().selectCurrentUserPubky();
-    return FeedApplication.fetchFeeds(userId, { isCurrent: captureViewerSession() });
+    return FeedApplication.fetchFeeds(userId, { isCurrent: captureViewer() });
   }
 
   /**

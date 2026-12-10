@@ -1,7 +1,6 @@
 'use client';
 
 import { HintTooltip } from '@/atoms/HintTooltip/HintTooltip';
-import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { CAPABILITY_COPY } from '@/services/indexer/capabilities.copy';
 
 const TAGS_ARRIVING = CAPABILITY_COPY['tags.arriving'].line;
@@ -17,7 +16,9 @@ export function NetworkTagsArriving() {
         className="inline-flex animate-in delay-700 duration-300 fill-mode-backwards fade-in motion-reduce:duration-0"
         data-testid="network-tags-arriving"
       >
-        <Skeleton className="h-8 w-20 rounded-md" />
+        {/* A skeleton's shape without its pulse: a pulse on every card cost the browser a compositing pass each frame
+            for as long as tags arrive, which starved every render, opening a post or a profile included. */}
+        <span data-slot="skeleton" className="block h-8 w-20 rounded-md bg-muted" />
         <span className="sr-only">{TAGS_ARRIVING}</span>
       </span>
     </HintTooltip>

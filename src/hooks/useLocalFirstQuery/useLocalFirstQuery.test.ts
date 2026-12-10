@@ -4,7 +4,7 @@ import { asOpaque } from '@/test-utils/type-assertions';
 import { isLocalFirstQueryEnabled, useLocalFirstQuery } from './useLocalFirstQuery';
 import type { UseLocalFirstQueryParams } from './useLocalFirstQuery.types';
 
-// Shared variable that the useLiveQuery mock reads from.
+// Shared variable that the live query mock reads from.
 // Tests set this to control what the "local DB" returns.
 let queryResult: unknown = undefined;
 
@@ -24,14 +24,16 @@ vi.mock('react', async () => {
   };
 });
 
-// Mock dexie-react-hooks — executes queryFn to trigger inner calls,
-// then returns queryResult (set by the test) or defaultValue.
-// This mirrors the pattern used by usePostDetails and useUserDetails tests.
-vi.mock('dexie-react-hooks', () => ({
-  useLiveQuery: (queryFn: () => Promise<unknown>, _deps: unknown[], defaultValue: unknown) => {
-    queryFn();
-    return queryResult === undefined ? defaultValue : { query: _deps[0], data: queryResult };
+// The live read: run it, so the controller call can be asserted, and hand back what the test set.
+vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({
+  useSharedLiveQuery: (key: string | null, read: () => Promise<unknown>) => {
+    if (key !== null) void read();
+    return queryResult;
   },
+}));
+
+vi.mock('@/controllers/indexer/indexer', () => ({
+  IndexerController: { subscribeLocalIndexAnswers: () => () => undefined },
 }));
 
 // Mock logger
@@ -54,6 +56,7 @@ function createParams(overrides: {
   enabled?: boolean;
 }): UseLocalFirstQueryParams<unknown> {
   return {
+    key: ['test', ...(overrides.deps ?? ['default-dep'])],
     queryFn: asOpaque<() => Promise<unknown | null>>(overrides.queryFn),
     fetchFn: asOpaque<() => Promise<unknown>>(overrides.fetchFn),
     deps: overrides.deps ?? ['default-dep'],

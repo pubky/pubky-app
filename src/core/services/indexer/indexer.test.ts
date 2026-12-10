@@ -1,27 +1,40 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TagCacheApplication } from '@/application/tag/tag-cache';
+import { TtlApplication } from '@/application/ttl/ttl';
 import { db } from '@/database/franky/franky';
 import {
   type BrowserCoordination,
   createBrowserCoordination,
-  createIdbStore,
   type LogEntry,
   storeName,
   storeNames,
 } from '@/libs/indexer';
+import { createIdbStore } from '@/libs/indexer/idb';
 import { createSocialIndexer, type SocialChange } from '@/libs/indexer/social';
 import { legacySocialTree } from '@/libs/indexer/social/legacy';
+import { createWorkerStore } from '@/libs/indexer/worker';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
 import type { Pubky } from '@/models/models.types';
+import { PostTagsModel } from '@/models/post/tags/postTags';
 import { UserStreamTypes } from '@/models/stream/user/userStream.types';
+import { UserTagsModel } from '@/models/user/tags/userTags';
+import { TagNormalizer } from '@/pipes/tag/tag.normalizer';
+import { UserNormalizer } from '@/pipes/user/user.normalizer';
 import { HomeserverService } from '@/services/homeserver/homeserver';
 import { LocalProfileService } from '@/services/local/profile/profile';
 import { postStreamDirtyRegistry } from '@/services/local/stream/posts/postStreamDirtyRegistry';
 import { LocalStreamUsersService } from '@/services/local/stream/users/users';
 import { LocalUserService } from '@/services/local/user/user';
+import type { NexusUser } from '@/services/nexus/nexus.types';
+import { NexusUserStreamService } from '@/services/nexus/stream/users/userStream';
+import { NexusUserService } from '@/services/nexus/user/user';
+import { mockNexusUserWire } from '@/test-utils/nexus';
 import { asOpaque } from '@/test-utils/type-assertions';
 import { IndexerService } from './indexer';
 import { serveLocalMedia } from './indexer.media';
 import { canVerifyPackets } from './indexer.pkarr';
+import { STORE_OPTIONS } from './indexer.store';
+import type { LocalIndexReach } from './indexer.types';
 
 const fakes = vi.hoisted(() => ({
   indexers: [] as Array<{
@@ -39,13 +52,30 @@ const fakes = vi.hoisted(() => ({
   }>,
   writeListeners: new Set<(path: string) => void>(),
   stores: [] as Array<{ name: string; close: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn> }>,
+  workers: [] as Array<{ url: string; options: WorkerOptions | undefined }>,
 }));
+
+/** Stands in for the page's `Worker`, which jsdom lacks: records what it was asked to run. */
+class FakeWorker {
+  constructor(url: URL, options?: WorkerOptions) {
+    fakes.workers.push({ url: url.href, options });
+  }
+}
 
 vi.mock('@/libs/indexer', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/indexer')>()),
   browserApis: () => null,
   createBrowserCoordination: vi.fn(() => null),
+}));
+vi.mock('@/libs/indexer/idb', () => ({
   createIdbStore: vi.fn((name: string) => {
+    const store = { name, close: vi.fn(), destroy: vi.fn().mockResolvedValue(undefined) };
+    fakes.stores.push(store);
+    return store;
+  }),
+}));
+vi.mock('@/libs/indexer/worker', () => ({
+  createWorkerStore: vi.fn((_worker: unknown, name: string) => {
     const store = { name, close: vi.fn(), destroy: vi.fn().mockResolvedValue(undefined) };
     fakes.stores.push(store);
     return store;
@@ -146,11 +176,14 @@ describe('IndexerService', () => {
     vi.clearAllMocks();
     fakes.indexers.length = 0;
     fakes.stores.length = 0;
+    fakes.workers.length = 0;
     fakes.writeListeners.clear();
+    vi.stubGlobal('Worker', FakeWorker);
   });
 
   afterEach(() => {
     IndexerService.stop();
+    vi.unstubAllGlobals();
   });
 
   it('runs one index per tab, in a database named by the store generation and the account, seeded with it', () => {
@@ -160,7 +193,15 @@ describe('IndexerService', () => {
     const name = storeName('pubky-index-', ALICE);
     expect(name).toMatch(/^pubky-index-\d+-alice-pubky$/);
     expect(createSocialIndexer).toHaveBeenCalledOnce();
-    expect(createIdbStore).toHaveBeenCalledWith(name, { needsFile: expect.any(Function), groups: expect.any(Array) });
+    // The store runs in a worker of the tab's own, which makes it from the database's name and the options sent.
+    expect(fakes.workers).toEqual([
+      {
+        url: expect.stringMatching(/\/indexer\.store\.worker\.ts(\?|$)/),
+        options: { name: 'index-store' },
+      },
+    ]);
+    expect(createWorkerStore).toHaveBeenCalledExactlyOnceWith(expect.any(FakeWorker), name, STORE_OPTIONS);
+    expect(createIdbStore).not.toHaveBeenCalled();
     expect(createSocialIndexer).toHaveBeenCalledWith(
       expect.objectContaining({ options: { savedIndex: true, savedContent: true, crawler: crawler() } }),
     );
@@ -186,7 +227,8 @@ describe('IndexerService', () => {
     IndexerService.start(null);
 
     expect(createSocialIndexer).toHaveBeenCalledOnce();
-    expect(createIdbStore).not.toHaveBeenCalled();
+    expect(createWorkerStore).not.toHaveBeenCalled();
+    expect(fakes.workers).toEqual([]);
     expect(createSocialIndexer).toHaveBeenCalledWith(
       expect.objectContaining({ options: { savedIndex: false, savedContent: true, crawler: crawler() } }),
     );
@@ -357,6 +399,7 @@ describe('IndexerService', () => {
       membersChanged: false,
       kinds,
       counts: [],
+      tagged: { users: [], posts: [] },
     });
 
     beforeEach(() => {
@@ -415,7 +458,13 @@ describe('IndexerService', () => {
     IndexerService.start(ALICE);
     fakes.indexers[0].request.mockResolvedValue({ status: 200, json: { ...counts, followers: 1, friends: 1 } });
 
-    fakes.indexers[0].change({ authors: [ERIN], membersChanged: false, kinds: ['graph'], counts: [DAN, ERIN] });
+    fakes.indexers[0].change({
+      authors: [ERIN],
+      membersChanged: false,
+      kinds: ['graph'],
+      counts: [DAN, ERIN],
+      tagged: { users: [], posts: [] },
+    });
 
     await vi.waitFor(async () => {
       expect(await LocalUserService.readCounts({ userId: DAN })).toMatchObject({ followers: 1, friends: 1 });
@@ -425,6 +474,104 @@ describe('IndexerService', () => {
       url: `/v1/user/${DAN}/counts`,
       method: 'GET',
     });
+  });
+
+  it('makes stale the kept tags of the posts and users a change tagged, and keeps nothing of the others', async () => {
+    const KEPT_POST = 'kept-author:0035KEPTPOST1';
+    const OTHER_POST = 'other-author:0035OTHERPOST';
+    const KEPT_USER = 'kept-user-pubky' as Pubky;
+    const cache = { cursor: 0, exhausted: true, fetchedAt: Date.now(), revision: 3, viewerId: ALICE };
+    await PostTagsModel.table.put({ id: KEPT_POST, tags: [], cache });
+    await UserTagsModel.table.put({ id: KEPT_USER, tags: [], cache });
+    IndexerService.start(ALICE);
+
+    fakes.indexers[0].change({
+      authors: [ALICE],
+      membersChanged: false,
+      kinds: ['activity'],
+      counts: [],
+      tagged: { users: [KEPT_USER], posts: [KEPT_POST, OTHER_POST] },
+    });
+
+    const stale = { ...cache, exhausted: false, fetchedAt: 0, retryAt: undefined, revision: 4 };
+    await vi.waitFor(async () => {
+      expect((await PostTagsModel.table.get(KEPT_POST))?.cache).toEqual(stale);
+      expect((await UserTagsModel.table.get(KEPT_USER))?.cache).toEqual(stale);
+    });
+    expect(await PostTagsModel.table.get(OTHER_POST)).toBeUndefined();
+  });
+
+  it('refuses kept tags fetched before a change moved them, so the next read brings the new ones', async () => {
+    const TAGGED = 'tagged-user-pubky' as Pubky;
+    const before = { label: 'old', taggers: [BOB], taggers_count: 1 };
+    const after = { label: 'mine', taggers: [ALICE], taggers_count: 1 };
+    const cache = { cursor: 1, exhausted: true, fetchedAt: 1, revision: 1, viewerId: ALICE };
+    await UserTagsModel.table.put({ id: TAGGED, tags: [{ ...before, relationship: false }], cache });
+    const batch = Promise.withResolvers<NexusUser[]>();
+    const fetchUsers = vi.spyOn(NexusUserStreamService, 'fetchByIds').mockReturnValue(batch.promise);
+    const fetchTags = vi
+      .spyOn(NexusUserService, 'tags')
+      .mockResolvedValue([before, after].map((tag) => TagNormalizer.fromNexus(tag)));
+    IndexerService.start(ALICE);
+
+    // A TTL refresh asks before the viewer's tag reaches the index
+    const refresh = TtlApplication.forceRefreshUsersByIds({ userIds: [TAGGED], viewerId: ALICE });
+    await vi.waitFor(() => expect(fetchUsers).toHaveBeenCalled());
+    fakes.indexers[0].change({
+      authors: [ALICE],
+      membersChanged: false,
+      kinds: ['activity'],
+      counts: [],
+      tagged: { users: [TAGGED], posts: [] },
+    });
+    await vi.waitFor(async () => expect((await UserTagsModel.table.get(TAGGED))?.cache?.fetchedAt).toBe(0));
+    batch.resolve([UserNormalizer.fromNexus(mockNexusUserWire({ id: TAGGED, tags: [before] }))]);
+    await refresh;
+
+    expect((await UserTagsModel.table.get(TAGGED))?.cache?.fetchedAt).toBe(0);
+    await TagCacheApplication.refreshStale({ kind: 'user', id: TAGGED, viewerId: ALICE }, 1000);
+    expect((await UserTagsModel.table.get(TAGGED))?.tags.map(({ label }) => label)).toEqual(['old', 'mine']);
+    fetchUsers.mockRestore();
+    fetchTags.mockRestore();
+  });
+
+  it('writes the kept counts a change moved in one write, and none it left as they were', async () => {
+    const GUS = 'gus-pubky-counts' as Pubky;
+    const HAL = 'hal-pubky-counts' as Pubky;
+    const counts = {
+      tagged: 0,
+      tags: 0,
+      unique_tags: 0,
+      posts: 1,
+      replies: 0,
+      collections: 0,
+      following: 0,
+      followers: 0,
+      friends: 0,
+    };
+    await LocalProfileService.upsertCounts(GUS, counts);
+    await LocalProfileService.upsertCounts(HAL, counts);
+    const bulk = vi.spyOn(LocalProfileService, 'upsertBulkCounts');
+    const single = vi.spyOn(LocalProfileService, 'upsertCounts');
+    IndexerService.start(ALICE);
+    fakes.indexers[0].request.mockImplementation(({ url }: { url: string }) =>
+      Promise.resolve({ status: 200, json: url.includes(GUS) ? { ...counts, followers: 2 } : counts }),
+    );
+
+    fakes.indexers[0].change({
+      authors: [GUS],
+      membersChanged: false,
+      kinds: ['graph'],
+      counts: [GUS, HAL],
+      tagged: { users: [], posts: [] },
+    });
+
+    await vi.waitFor(() => expect(bulk).toHaveBeenCalledOnce());
+    expect(bulk).toHaveBeenCalledWith([[GUS, { ...counts, followers: 2 }]]);
+    expect(single).not.toHaveBeenCalled();
+    expect(await LocalUserService.readCounts({ userId: GUS })).toMatchObject({ followers: 2 });
+    bulk.mockRestore();
+    single.mockRestore();
   });
 
   it('stops the previous account’s index before starting another', () => {
@@ -540,12 +687,53 @@ describe('IndexerService', () => {
     IndexerService.start(ALICE);
 
     expect(await IndexerService.stats()).toEqual({ people: 3 });
-    fakes.indexers[0].change({ authors: [BOB], membersChanged: false, kinds: ['activity'], counts: [] });
+    fakes.indexers[0].change({
+      authors: [BOB],
+      membersChanged: false,
+      kinds: ['activity'],
+      counts: [],
+      tagged: { users: [], posts: [] },
+    });
     expect(listener).toHaveBeenCalledOnce();
 
     IndexerService.stop();
-    fakes.indexers[0].change({ authors: [BOB], membersChanged: false, kinds: ['activity'], counts: [] });
+    fakes.indexers[0].change({
+      authors: [BOB],
+      membersChanged: false,
+      kinds: ['activity'],
+      counts: [],
+      tagged: { users: [], posts: [] },
+    });
     expect(listener).toHaveBeenCalledOnce();
+    unsubscribe();
+  });
+
+  it('tells whom its answers may now differ for: everyone as an index starts or replaces another, then whom each change names', () => {
+    const CAROL = 'carol-pubky' as Pubky;
+    const DAN = 'dan-pubky' as Pubky;
+    const ERIN = 'erin-pubky' as Pubky;
+    const reaches: LocalIndexReach[] = [];
+    const unsubscribe = IndexerService.subscribeAnswers((reach) => reaches.push(reach));
+    const change = (membersChanged: boolean): SocialChange => ({
+      authors: [BOB],
+      membersChanged,
+      kinds: ['activity'],
+      counts: [CAROL],
+      tagged: { users: [DAN], posts: [`${ERIN}:0034ABCDEF000`] },
+    });
+
+    IndexerService.start(null);
+    IndexerService.start(ALICE);
+    expect(reaches).toEqual(['everyone', 'everyone']);
+
+    fakes.indexers[1].change(change(false));
+    expect(reaches[2]).toEqual(new Set([BOB, CAROL, DAN, ERIN]));
+    fakes.indexers[1].change(change(true));
+    expect(reaches[3]).toBe('everyone');
+
+    IndexerService.stop();
+    fakes.indexers[1].change(change(false));
+    expect(reaches).toHaveLength(4);
     unsubscribe();
   });
 

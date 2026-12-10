@@ -5,6 +5,7 @@ import { entryBytes } from '../retention';
 import { scopeId } from '../store.helpers';
 import type { HomeserverState, ScopeKey, UnfilledRecord, Visit } from '../store.types';
 import { feedSize } from './queries/postStream';
+import { compareText } from './social.author';
 import type { SocialDomain } from './social.domain';
 import type { SocialData } from './social.types';
 import type { SocialView } from './social.view';
@@ -154,7 +155,7 @@ export function summaryOf({ persons, homeservers, ...rest }: SocialStats): Socia
   };
 }
 
-export interface SocialStatsInput {
+interface SocialStatsInput {
   seed: string | null;
   domain: SocialDomain;
   view: SocialView;
@@ -227,7 +228,7 @@ function countScope(
     if (entry.kind === 'tombstone') counts.tombstones += 1;
   }
   for (const record of merged.live.values()) {
-    // A store made without `needsFile` lists every record without data, follows included.
+    // A store made without `filePaths` lists every record without data, follows included.
     if (domain.needsBody(record.path) !== null) {
       if (waiting.has(record.path)) counts.waiting += 1;
       if (older.has(record.path)) counts.older += 1;
@@ -272,8 +273,6 @@ function healthOf({ failure }: HomeserverState, nowMs: number): HomeserverHealth
   if (failure === null) return 'ok';
   return failure.retryAt > nowMs ? 'backingOff' : 'failing';
 }
-
-const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * What the store holds for the seed's scope, per hop, person and homeserver, what is loaded on demand, and how many

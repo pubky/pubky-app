@@ -1,12 +1,13 @@
 import { type Schedule, timerSchedule } from './concurrency';
 import type { StoreChange } from './crawler.types';
-import type { Domain } from './domain.types';
+import type { Domain, GroupHistory } from './domain.types';
 import { HomeserverUnreachableError, IndexerAbortedError, RateLimitedError } from './indexer.errors';
 import { decodeIndexFile, encodeIndexFile, IndexFileError, type IndexFileModel, type IndexFilePack } from './indexFile';
 import type { IndexSealer } from './runtime.types';
 import { type Checks, createApplier, newChecks } from './savedIndex.apply';
 import { type KnownScopes, laterAll, sameKnownScopes } from './savedIndex.known';
 import {
+  bucketOf,
   deltaPath,
   fitToBudget,
   folderOf,
@@ -61,7 +62,7 @@ const DEFAULT_SAVED_INDEX_LIMITS: Readonly<SavedIndexLimits> = Object.freeze({
   lockRefreshMs: 10 * 1000,
 });
 
-export interface SavedIndexParams<D> {
+interface SavedIndexParams<D> {
   files: IndexFiles;
   store: IndexStore<D>;
   domain: Domain<D>;
@@ -118,11 +119,14 @@ export interface LoadOutcome {
 }
 
 /** `unchanged`: nothing to write. `delta`: this writer's delta was written. `folded`: a fold took everything in. */
-export type FlushOutcome = 'unchanged' | 'delta' | 'folded';
+type FlushOutcome = 'unchanged' | 'delta' | 'folded';
 
 export interface SavedIndex {
-  /** Reads `hot` and applies it as soon as it lands, what a first feed needs; starts reading the deltas beside it. */
-  load(): Promise<LoadOutcome>;
+  /**
+   * Reads `hot` and applies it as soon as it lands, what a first feed needs; starts reading the deltas beside it.
+   * `onRead` hears that the read of `hot` answered, found or missing, before it is decoded and applied.
+   */
+  load(onRead?: () => void): Promise<LoadOutcome>;
   /** After `load`, applies the deltas it started reading. A crawl may run meanwhile; a save should wait for it. */
   loadDeltas(): Promise<LoadOutcome>;
   /**
@@ -130,6 +134,12 @@ export interface SavedIndex {
    * applied, a few at a time. A crawl may run meanwhile; a save should wait for it.
    */
   loadPacks(): Promise<LoadOutcome>;
+  /**
+   * While a pack `load` found due holds runs of the author's groups of `history` that `hot` lacks, by the members it
+   * names, the wait until it landed or failed: a crawl of them goes on from what it brings, rather than reading them
+   * again. `hot` holds the full groups of hops 0 and 1 whole, and their windows only back to its cut.
+   */
+  pendingFor(author: string, history: GroupHistory): Promise<void> | null;
   /**
    * Writes this writer's changes since its base as its delta. With `mayFold`, folds instead when the delta outgrew
    * `deltaFoldBytes`, its oldest change is a day old, or the folder has no `hot` yet; a fold that cannot finish,
@@ -157,6 +167,12 @@ const FAILED = 'failed';
 /** A homeserver that failed or kept refusing a call: the call can be made again later. */
 const isUnanswered = (error: unknown) =>
   error instanceof HomeserverUnreachableError || error instanceof RateLimitedError;
+
+/** A pack due: what waits for it, and what ends the wait. */
+interface Waiting {
+  wait: Promise<void>;
+  settle: () => void;
+}
 
 /** The listing of the deltas, and each delta's read. */
 interface DeltaReads<D> {
@@ -190,6 +206,25 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
    * writer's delta its `hot` records folded.
    */
   let later: { deltas: Promise<DeltaReads<D>>; checks: Checks; mine: number | null } | null = null;
+  /** The members of the last `hot` read, and per bucket of a pack due that has not landed or failed, its wait. */
+  let packsDue: {
+    members: ReadonlySet<string>;
+    /** The authors whose every full group `hot` holds: whole, as a full group is stored. */
+    whole: ReadonlySet<string>;
+    shards: number;
+    waits: Map<number, Waiting>;
+  } | null = null;
+
+  /** Ends every wait for a pack: the load that found them is overtaken or over. */
+  function releaseAll() {
+    for (const { settle } of packsDue?.waits.values() ?? []) settle();
+    packsDue = null;
+  }
+
+  function release(bucket: number) {
+    packsDue?.waits.get(bucket)?.settle();
+    packsDue?.waits.delete(bucket);
+  }
 
   async function readState(): Promise<SavedState> {
     return parseState((await store.readMeta?.(stateKey(seed))) ?? null);
@@ -199,8 +234,13 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
     await store.writeMeta?.(stateKey(seed), JSON.stringify(state));
   }
 
-  async function readFile(path: string, expected: (model: IndexFileModel<D>) => boolean): Promise<ReadResult<D>> {
+  async function readFile(
+    path: string,
+    expected: (model: IndexFileModel<D>) => boolean,
+    onRead?: () => void,
+  ): Promise<ReadResult<D>> {
     const bytes = await files.read(path);
+    onRead?.();
     if (bytes === null) return 'missing';
     let model: IndexFileModel<D>;
     try {
@@ -264,7 +304,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
   });
 
   return {
-    load: () =>
+    load: (onRead) =>
       inLane<LoadOutcome>(store, async () => {
         const f = await folderPath();
         const state = await readState();
@@ -279,7 +319,7 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
           ),
         }));
         void deltas.catch(() => undefined);
-        const hot = await orFailed(() => readFile(hotPath(f), isHot));
+        const hot = await orFailed(() => readFile(hotPath(f), isHot, onRead));
         // A homeserver never read takes `hot`'s mark, which the crawl checks before it reads, so a first feed waits for
         // no check; the deltas' marks are checked against it.
         const outcome = await applyFiles(typeof hot === 'object' ? [hot.model] : [], checks, base);
@@ -287,6 +327,30 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         directory = part === null ? null : { shards: part.shards, packs: part.packs, checks };
         later = { deltas, checks, mine: part?.folded.find(({ writer: who }) => who === writer)?.gen ?? null };
         await writeState({ ...state, base });
+        releaseAll();
+        if (part !== null && typeof hot === 'object' && part.shards > 0) {
+          const waits = new Map<number, Waiting>();
+          for (const pack of part.packs) {
+            if (state.packs[packPath(f, part.shards, pack.bucket)] === pack.writtenAt) continue;
+            let settle!: () => void;
+            const wait = new Promise<void>((resolve) => {
+              settle = resolve;
+            });
+            waits.set(pack.bucket, { wait, settle });
+          }
+          const full = new Map<string, Set<string>>();
+          for (const run of hot.model.runs) {
+            if (windowGroups.has(run.group)) continue;
+            full.set(run.author, (full.get(run.author) ?? new Set()).add(run.group));
+          }
+          const fullGroups = groups.length - windowGroups.size;
+          packsDue = {
+            members: new Set(hot.model.members.map(({ user }) => user)),
+            whole: new Set([...full].flatMap(([author, held]) => (held.size === fullGroups ? [author] : []))),
+            shards: part.shards,
+            waits,
+          };
+        }
         if (hot !== FAILED) foldWanted = hot === 'missing';
         return {
           applied: outcome.applied.length,
@@ -335,7 +399,10 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
         const base: KnownScopes = { ...state.base };
         const read = directory;
         const outcome = nothingLoaded();
-        if (read === null) return outcome;
+        if (read === null) {
+          releaseAll();
+          return outcome;
+        }
         // A version is the writer's clock reading: only one other than the applied is due, whoever's clock runs ahead.
         const packs: Record<string, number> = {};
         const due: IndexFilePack[] = [];
@@ -377,15 +444,23 @@ export function createSavedIndex<D>(params: SavedIndexParams<D>): SavedIndex {
             } catch (error) {
               if (isUnanswered(error)) outcome.pending += 1;
               else failure ??= error;
+            } finally {
+              release(bucket);
             }
           }
         };
-        await Promise.all(Array.from({ length: PACK_READS }, worker));
+        await Promise.all(Array.from({ length: PACK_READS }, worker)).finally(releaseAll);
         await writeState({ ...(await readState()), base, packs });
         if (failure !== null) throw failure;
         const dropped = forgotten.size === 0 ? {} : { forgotten: [...forgotten.values()] };
         return { ...outcome, change: { scopes: [...scopes.values()], seeds: [], ...dropped } };
       }),
+
+    pendingFor(author, history) {
+      if (packsDue === null || !packsDue.members.has(author)) return null;
+      if (history === 'full' && packsDue.whole.has(author)) return null;
+      return packsDue.waits.get(bucketOf(author, packsDue.shards))?.wait ?? null;
+    },
 
     flush: (mayFold) =>
       inLane<FlushOutcome>(store, async () => {

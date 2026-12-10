@@ -147,8 +147,20 @@ const noToast = () => cy.get('[data-cy="toast"]', { timeout: 15_000 }).should('n
 interface Probe {
   events: string[];
   runs: number[][];
-  overPlaceholder: string[];
+  /** Each stretch of "Up to date" or "Partial" over the feed's placeholder, with how long it lasted. */
+  overPlaceholder: Array<{ line: string; ms: number }>;
+  /** The stretch still under way, as the current page shows it. */
+  open: { line: string; since: number } | null;
 }
+
+/**
+ * How long a page may still show its placeholder under "Up to date" or "Partial". The monitor describes the index, so a
+ * page that has the index's answer still takes a moment to store and paint it. In CI a full load's placeholder lives
+ * 2.1 to 3.4 s, so no stretch over it can be longer while the page works; a page that never loads passes any bound.
+ */
+const OVER_PLACEHOLDER_MAX_MS = 5000;
+
+const newProbe = (): Probe => ({ events: [], runs: [], overPlaceholder: [], open: null });
 
 function installProbe(win: Window, probe: Probe) {
   const start = Date.now();
@@ -180,8 +192,17 @@ function installProbe(win: Window, probe: Probe) {
     last = key;
     const line = `+${Date.now() - start} ms ${key}`;
     probe.events.push(line);
-    if (loading && (state === 'upToDate' || state === 'partial')) probe.overPlaceholder.push(line);
+    const over = loading && (state === 'upToDate' || state === 'partial');
+    if (over && probe.open === null) probe.open = { line, since: Date.now() };
+    if (!over) close();
   };
+  const close = () => {
+    if (probe.open === null) return;
+    probe.overPlaceholder.push({ line: probe.open.line, ms: Date.now() - probe.open.since });
+    probe.open = null;
+  };
+  // A page left while it still loads ends its stretch there: the next page starts its own.
+  win.addEventListener('pagehide', close);
   win.document.addEventListener('DOMContentLoaded', () => {
     new (win as Window & typeof globalThis).MutationObserver(check).observe(win.document.documentElement, {
       subtree: true,
@@ -192,15 +213,30 @@ function installProbe(win: Window, probe: Probe) {
   });
 }
 
-/** Every run of the progress line went only forward, and no state said all is here over a feed still loading. */
-const expectHonestProbe = (probe: Probe, label: string) =>
+/**
+ * Every run of the progress line went only forward, and no state said all is here over a feed still loading for longer
+ * than a page takes to paint what the index answered. A stretch still under way is waited for until it passes the bound.
+ */
+const expectHonestProbe = (probe: Probe, label: string) => {
+  // Logged in a step of its own: a failing assertion below would drop a log queued beside it
+  cy.then(() => logPhase(`probe ${label}`, probe.events.slice(-40).join(' | ')));
   cy.then(() => {
-    logPhase(`probe ${label}`, probe.events.slice(-40).join(' | '));
     probe.runs.forEach((run) => {
       expect(run, `${label}: one sync's progress never goes back`).to.deep.equal([...run].sort((a, b) => a - b));
     });
-    expect(probe.overPlaceholder, `${label}: up to date or partial over the feed's placeholder`).to.deep.equal([]);
   });
+  cy.wrap(probe, { log: false, timeout: OVER_PLACEHOLDER_MAX_MS + 2000 }).should((p: Probe) => {
+    const over = [
+      ...p.overPlaceholder,
+      ...(p.open === null ? [] : [{ line: p.open.line, ms: Date.now() - p.open.since }]),
+    ].filter(({ ms }) => ms > OVER_PLACEHOLDER_MAX_MS);
+    expect(
+      over,
+      `${label}: up to date or partial over the feed's placeholder past ${OVER_PLACEHOLDER_MAX_MS} ms`,
+    ).to.deep.equal([]);
+    expect(p.open?.line ?? null, `${label}: up to date or partial over the feed's placeholder now`).to.equal(null);
+  });
+};
 
 /** The phone monitor: a whole touch target in the header row, over nothing, beside the logo and the buttons. */
 const expectPhoneTarget = () =>
@@ -383,7 +419,7 @@ describe('local index: the monitor and the Network page', () => {
       .filter(':visible')
       .invoke('attr', 'data-percent')
       .then((percent) => Number(percent));
-  let probe: Probe = { events: [], runs: [], overPlaceholder: [] };
+  let probe: Probe = newProbe();
 
   before(() => {
     cy.visit('/');
@@ -396,7 +432,7 @@ describe('local index: the monitor and the Network page', () => {
   });
 
   beforeEach(() => {
-    probe = { events: [], runs: [], overPlaceholder: [] };
+    probe = newProbe();
     cy.on('window:before:load', (win) => installProbe(win, probe));
     cy.intercept({ url: /\/events-stream(\?|$)/ }, (req) => {
       if (gate.open) return undefined;
@@ -767,9 +803,10 @@ describe('local index: the monitor and the Network page', () => {
       openPanel();
       cy.get('[data-testid="network-summary-sentence"]').should('have.text', 'Partial, 1 person missing');
       cy.get('[data-testid="network-summary-reason"]').should('contain.text', 'Some people could not be read');
+      // The sentence names who, then a link to the page of who and why follows it
       cy.get('[data-testid="network-summary-missing"]')
         .invoke('text')
-        .should('match', /^Could not read .+\.$/);
+        .should('match', /^Could not read .+\.\s*See who and why$/);
       cy.get('[data-testid="network-summary-actions"] button').then(($buttons) => {
         const tops = new Set($buttons.toArray().map((button) => Math.round(button.getBoundingClientRect().top)));
         expect(tops.size, 'the actions sit in one row').to.equal(1);
@@ -795,16 +832,21 @@ describe('local index: the monitor and the Network page', () => {
     cy.get('[data-testid="network-section-nav"]').filter(':visible').contains('a', 'Missing').click();
     cy.location('hash').should('eq', '#missing');
     expectSectionClear('missing');
-    cy.get('[data-testid="network-missing-person"]', FIRST_SYNC_TIMEOUT)
-      .filter(':visible')
-      .should('have.length', 1)
-      .and('contain.text', 'No record of where their data lives');
-    cy.get('[data-testid="network-missing-retry"]').filter(':visible').click();
-    cy.get('[data-testid="network-missing-person"]').filter(':visible').should('contain.text', 'Tried');
-    expectNothingBusy();
-    expectOneRecord();
+    cy.get('[data-testid="network-missing"]', FIRST_SYNC_TIMEOUT).should('contain.text', '1 person could not be read');
     setChromeHidden(true);
     cy.get('#missing').screenshot('page-desktop-missing-partial');
     setChromeHidden(false);
+    expectOneRecord();
+    cy.get('[data-testid="network-missing-open"]').filter(':visible').click();
+    cy.location('pathname').should('eq', '/settings/network/missing');
+    cy.get('[data-testid="network-missing-group"]', FIRST_SYNC_TIMEOUT)
+      .filter(':visible')
+      .should('have.length', 1)
+      .and('have.attr', 'data-cause', 'noRecord')
+      .and('contain.text', 'No record of where their data lives');
+    cy.get('[data-testid="network-missing-person"]').filter(':visible').should('have.length', 1);
+    cy.get('[data-testid="network-missing-retry"]').filter(':visible').click();
+    cy.get('[data-testid="network-missing-tries"]').filter(':visible').should('contain.text', 'Last looked up');
+    expectNothingBusy();
   });
 });

@@ -1,10 +1,10 @@
 import type { ActivityCounts } from './activity';
-import type { Schedule } from './concurrency';
+import type { Priority, Schedule } from './concurrency';
 import type { HomeserverFacts, MissingUser } from './crawler.facts';
-import type { Domain } from './domain.types';
+import type { Domain, GroupHistory } from './domain.types';
 import type { Cursor } from './indexer.types';
 import type { IndexEvent } from './runtime.log';
-import type { HighWater, IndexStore, MarkVerdict, ScopeKey, Visit } from './store.types';
+import type { HighWater, IndexStore, MarkVerdict, ScopeKey, ScopeWrite, Visit } from './store.types';
 import type { IndexerTransport, IndexFiles } from './transport.types';
 
 export interface CrawlerOptions {
@@ -88,6 +88,11 @@ export interface CrawlerParams<D> {
   onActivity?: (kind: keyof ActivityCounts, by: number) => void;
   /** Hears each request sent (`1`) and each settled (`-1`), whatever came of it. */
   onOpened?: (by: 1 | -1) => void;
+  /**
+   * While a saved pack being loaded holds runs of the user's groups of `history` the store lacks, the wait until it
+   * landed or failed: a scope sync reads those groups once it settled, on from what it brought.
+   */
+  savedRunsOf?: (user: string, history: GroupHistory) => Promise<void> | null;
 }
 
 /** Counters since the last `syncScope` started, the operations after it included. */
@@ -221,6 +226,11 @@ export interface StoreChange {
    * their homeserver's log on a restore.
    */
   forgotten?: ScopeKey[];
+  /**
+   * What the commit wrote of each scope it stamped (`ScopeWrite`), of the store's data: a reader holding a scope as of a
+   * write's `from` holds it as of `to` with it alone. Absent when it wrote none.
+   */
+  written?: ScopeWrite<unknown>[];
 }
 
 export interface HydrateResult {
@@ -269,9 +279,15 @@ export interface Crawler {
    * Extends the author's history of the windowed group backwards by up to `pages` pages. A page is the files of their
    * stored history (`isHistory`) dated after where their top contiguous coverage ends, `sliceLimit` of them newest first,
    * or else the `sliceLimit` events below that coverage. Without any coverage, as after a window that held none of the
-   * author's events, it starts at their newest event.
+   * author's events, it starts at their newest event. Its reads queue at `priority`, `foreground` by default.
    */
-  backfill(author: string, groupId: string, pages: number, signal?: AbortSignal): Promise<BackfillResult>;
+  backfill(
+    author: string,
+    groupId: string,
+    pages: number,
+    signal?: AbortSignal,
+    priority?: Priority,
+  ): Promise<BackfillResult>;
   /**
    * Syncs the domain's groups of these users alone: the scope members stay and no link is followed. With `force` their
    * homeservers are asked even while backing off.

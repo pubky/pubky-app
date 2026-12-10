@@ -5,14 +5,14 @@
 // syncs, inside one or while the device was away for longer than the window, the viewer sees each post, tag, reply and
 // follow of theirs once, through one tree, and every link to them from people who did not move still resolves.
 import { buildFollow, buildPost, buildTag, buildUri, buildUser } from 'pubky-social-specs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeJson, FakeNetwork } from '../../fakeNetwork';
 import { createMemoryStore } from '../../memoryStore';
 import { fakeTime } from '../../runtime.fixtures';
 import type { IndexerTransport } from '../../transport.types';
 import { ALICE, at, blake3Hash, BRAN, CLEO, DION, MINUTE_MS, T0 } from '../social.fixtures';
 import type { SocialData } from '../social.types';
-import { ViewMismatchError } from '../social.verify';
+import { expectNoViewMismatch } from '../social.view.fixtures';
 import { createSocialIndexer, type SocialIndexer } from '../socialIndexer';
 import { legacyFollow, legacyPath, legacyPost, legacyPostUri, legacyProfile, legacyTag } from './legacy.fixtures';
 import { legacySocialTree } from './legacyTree';
@@ -20,11 +20,13 @@ import { legacySocialTree } from './legacyTree';
 const DAY_MS = 24 * 60 * MINUTE_MS;
 const DEBOUNCE = 250;
 
-const made: SocialIndexer[] = [];
-
-afterEach(() => {
-  for (const indexer of made.splice(0)) expect(indexer.status().lastError).not.toBeInstanceOf(ViewMismatchError);
+/** Each update of every view is checked against a full build of the same records. */
+vi.mock('../social.view', async (importOriginal) => {
+  const { checkedUpdates } = await import('../social.view.fixtures');
+  return checkedUpdates(await importOriginal<typeof import('../social.view')>());
 });
+
+afterEach(expectNoViewMismatch);
 
 interface PostView {
   details: { id: string; author: string; content: string; uri: string };
@@ -100,10 +102,8 @@ function world({ minute = 0 } = {}) {
       store,
       now: () => time.clock.now,
       schedule: time.schedule,
-      options: { verifyView: true },
       legacyTree: legacySocialTree,
     });
-    made.push(indexer);
     return indexer;
   };
   return { network, time, indexerOf, move, taggedAtMs: taggedAt / 1000, posts: { c0, c1, c2, reply, repost } };

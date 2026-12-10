@@ -122,7 +122,7 @@ describe('FollowedCollections (live query against Dexie)', () => {
       await BookmarkModel.table.bulkPut(BOOKMARKED.map((id, index) => ({ id, created_at: 1_000 - index })));
       await PostDetailsModel.table.bulkPut(CACHED_BEFORE_VISIT.map(detailsOf));
     });
-    mockPrepareStreamForInitialLoad.mockResolvedValue(undefined);
+    mockPrepareStreamForInitialLoad.mockResolvedValue(false);
     mockGetCachedLastPostTimestamp.mockResolvedValue(0);
     // The walk over `timeline:bookmarks:all`: each slice hydrates the details of the posts it names
     // (what `by_ids` + `persistPosts` do) and reports the posts the bookmarks feed shows.

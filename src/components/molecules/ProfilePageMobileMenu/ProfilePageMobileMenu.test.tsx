@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { PROFILE_PAGE_TYPES } from '@/app/profile/types';
+import messages from '../../../../messages/en-US.json';
 import { PROFILE_MENU_ITEMS, ProfilePageMobileMenu } from './ProfilePageMobileMenu';
 
 vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
@@ -14,8 +15,9 @@ vi.mock('@/hooks/useRequireAuth/useRequireAuth', () => ({
 describe('ProfilePageMobileMenu', () => {
   it('renders all menu items for own profile', () => {
     render(<ProfilePageMobileMenu activePage={PROFILE_PAGE_TYPES.NOTIFICATIONS} onPageChangeAction={() => {}} />);
+    const labels: Record<string, string> = messages.ProfileNavigation;
     PROFILE_MENU_ITEMS.forEach((item) => {
-      expect(screen.getByLabelText(item.label)).toBeInTheDocument();
+      expect(screen.getByLabelText(labels[item.label])).toBeInTheDocument();
     });
   });
 

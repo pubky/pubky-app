@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { useTranslations } from 'next-intl';
 import { Button, ButtonVariant } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Typography } from '@/atoms/Typography/Typography';
@@ -15,6 +16,7 @@ import type { ErrorFallbackProps } from './ErrorBoundaryProvider.types';
  * Shows a user-friendly error message.
  */
 export function ErrorFallback({ error, resetErrorBoundary }: ErrorFallbackProps) {
+  const ui = useTranslations('ErrorFallback');
   const message = getErrorMessage(error);
 
   useEffect(() => {
@@ -25,13 +27,13 @@ export function ErrorFallback({ error, resetErrorBoundary }: ErrorFallbackProps)
     <Container className="flex min-h-[50vh] flex-col items-center justify-center p-8">
       <Container className="flex flex-col items-center gap-2 text-center">
         <Typography as="h2" size="lg">
-          Something went wrong
+          {ui('somethingWentWrong')}
         </Typography>
         <Typography size="md" className="text-destructive">
           {message}
         </Typography>
         <Button variant={ButtonVariant.GHOST} onClick={resetErrorBoundary} className="mt-3">
-          Try again
+          {ui('tryAgain')}
         </Button>
       </Container>
     </Container>

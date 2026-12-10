@@ -1,7 +1,7 @@
-import { idMicros, type KnownPostKind, parseOwner, validMimeTypes } from 'pubky-social-specs';
-import type { BodyNeed } from '../../domain.types';
+import { idMicros, type KnownPostKind, validMimeTypes } from 'pubky-social-specs';
+import type { FileRule } from '../../pathPattern';
 import { parseMentions } from '../mentions';
-import { canonicalUri, reviveAs, targetOf } from '../social.domain';
+import { canonicalUri, type Fields, isFields, isPublicKey, isTimestampId, reviveAs, targetOf } from '../social.domain';
 import type {
   AttachmentData,
   CollectionItemData,
@@ -25,7 +25,7 @@ const PROFILE_PATH = `${LEGACY_ROOT}profile.json`;
 const FOLLOWS_PREFIX = `${LEGACY_ROOT}follows/`;
 const POSTS_PREFIX = `${LEGACY_ROOT}posts/`;
 const TAGS_PREFIX = `${LEGACY_ROOT}tags/`;
-const FILES_PREFIX = `${LEGACY_ROOT}files/`;
+export const FILES_PREFIX = `${LEGACY_ROOT}files/`;
 const BLOBS_PREFIX = `${LEGACY_ROOT}blobs/`;
 
 const KINDS: ReadonlyMap<unknown, KnownPostKind> = new Map<unknown, KnownPostKind>([
@@ -41,10 +41,6 @@ const KINDS: ReadonlyMap<unknown, KnownPostKind> = new Map<unknown, KnownPostKin
 const PROFILE_KEY: SocialRecordKey = Object.freeze({ kind: 'profile' });
 const TAG_KEY: SocialRecordKey = Object.freeze({ kind: 'tag' });
 
-type Fields = Record<string, unknown>;
-
-const isFields = (value: unknown): value is Fields =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 const textOf = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const isInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value);
@@ -55,24 +51,6 @@ function parseJson(text: string): unknown {
     return JSON.parse(text);
   } catch {
     return undefined;
-  }
-}
-
-function isTimestampId(id: string): boolean {
-  try {
-    idMicros(id);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function isPublicKey(key: string): boolean {
-  try {
-    parseOwner(key);
-    return true;
-  } catch {
-    return false;
   }
 }
 
@@ -268,6 +246,13 @@ export function readLegacyFileRecord(author: string, path: string, bytes: Uint8A
   }
 }
 
+const LEGACY_FILES: readonly FileRule[] = [
+  { need: 'later', path: [TAGS_PREFIX, { any: 'segment' }] },
+  { need: 'render', path: [PROFILE_PATH] },
+  { need: 'render', path: [POSTS_PREFIX, { any: 'timestampId' }] },
+  { need: 'render', path: [FILES_PREFIX, { any: 'timestampId' }] },
+];
+
 /** The older public tree: a profile, follows by key, one file per post, tags by id and file records by id. */
 export const legacySocialTree: SocialTree = Object.freeze({
   id: 'legacy',
@@ -281,10 +266,7 @@ export const legacySocialTree: SocialTree = Object.freeze({
   owns: (path: string) => path.startsWith(LEGACY_ROOT),
   followeeOf,
   keyOf: (_author: string, path: string) => keyOf(path),
-  needsBody: (path: string): BodyNeed | null => {
-    if (leafAfter(TAGS_PREFIX, path) !== null) return 'later';
-    return path === PROFILE_PATH || postIdOf(path) !== null || fileIdOf(path) !== null ? 'render' : null;
-  },
+  files: LEGACY_FILES,
   reduce,
   reviveData: (_author: string, path: string, value: unknown) => reviveAs(keyOf(path), value),
   // A post's or file record's own id: an edit rewrote a post in place and left no time of its own, so an edit of an old

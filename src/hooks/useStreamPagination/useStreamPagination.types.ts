@@ -20,9 +20,10 @@ export interface UseStreamPaginationOptions {
   resetOnStreamChange?: boolean;
   /**
    * Keep the cached stream row on the initial load instead of letting
-   * `prepareStreamForInitialLoad` drop it as expired.
+   * `prepareStreamForInitialLoad` drop it (invalidated, or a head without details), or
+   * revalidate it when aged.
    *
-   * A feed's own first load may reset an expired cache: that surface renders from the
+   * A feed's own first load may reset its cache: that surface renders from the
    * pagination result, so the refetched page replaces what was dropped. A consumer that
    * paginates a stream *another* surface owns and renders from a local-first read of the
    * shared row must not: the reset deletes the row before the replacement page arrives,

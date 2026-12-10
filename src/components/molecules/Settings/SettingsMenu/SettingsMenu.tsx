@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import {
   FilterHeader,
   FilterItem,
@@ -14,21 +15,23 @@ import { hasLocalIndexSource } from '@/config/nexus';
 import { SETTINGS_MENU_ITEMS } from './SettingsMenu.constants';
 
 export function SettingsMenu() {
+  const t = useTranslations('SettingsMenu');
   const pathname = usePathname();
 
   return (
     <FilterRoot>
-      <FilterHeader title={'Settings'} />
+      <FilterHeader title={t('title')} />
 
       <FilterList>
         {SETTINGS_MENU_ITEMS.filter((item) => !item.localIndexOnly || hasLocalIndexSource()).map((item) => {
           const Icon = item.icon;
-          const isSelected = pathname === item.path;
+          // A page under a section, as Network's missing people, keeps the section selected.
+          const isSelected = pathname === item.path || (pathname?.startsWith(`${item.path}/`) ?? false);
           return (
             <Link key={item.id} href={item.path} data-cy={`settings-menu-item-${item.id}`}>
               <FilterItem isSelected={isSelected} onClick={() => {}}>
                 <FilterItemIcon icon={Icon} />
-                <FilterItemLabel>{item.label}</FilterItemLabel>
+                <FilterItemLabel>{t(item.id)}</FilterItemLabel>
               </FilterItem>
             </Link>
           );

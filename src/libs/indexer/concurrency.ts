@@ -9,15 +9,108 @@ export const timerSchedule: Schedule = (callback, ms) => {
 };
 
 /**
- * Lets the browser take input and paint before going on: `scheduler.yield` where there is one, which resumes ahead of
- * other tasks, else the next macrotask. Real time: it is about the main thread, whatever clock the caller reads.
+ * Main-thread time any work of the index runs before it lets the browser take input and paint: a phone at a quarter
+ * of a laptop's speed turns it into about 30 ms, under the 50 ms of a long task.
  */
-export function yieldToBrowser(): Promise<void> {
+export const SLICE_MS = 8;
+
+/**
+ * When the slice under way started: at the first check of a task, kept until the next task clears it. That task runs on
+ * its own, so the start lasts through the current task and at worst into a later one, which ends a slice early, never
+ * late. Resuming from a yield never starts a slice: a host that runs due timers back to back in one turn, as Node does,
+ * would otherwise give each continuation it resumes a slice of its own within that one turn.
+ */
+let sliceStart: number | null = null;
+
+/**
+ * The next task: `scheduler.yield` where there is one, which resumes ahead of other tasks, else the next macrotask.
+ * The slice ends the same way the yields wait, so a continuation never resumes ahead of the end of its slice.
+ */
+function nextTask(): Promise<void> {
   const { scheduler } = globalThis as { scheduler?: { yield?: () => Promise<void> } };
   if (typeof scheduler?.yield === 'function') return scheduler.yield();
   return new Promise((resolve) => {
     setTimeout(resolve, 0);
   });
+}
+
+function sliceStartedAt(now: number): number {
+  if (sliceStart === null) {
+    sliceStart = now;
+    void nextTask().then(() => {
+      sliceStart = null;
+    });
+  }
+  return sliceStart;
+}
+
+const inputPending = (): boolean => {
+  const scheduling = (globalThis as { navigator?: { scheduling?: { isInputPending?: () => boolean } } }).navigator
+    ?.scheduling;
+  return typeof scheduling?.isInputPending === 'function' && scheduling.isInputPending();
+};
+
+/**
+ * Lets the browser take input and paint before going on. Real time: it is about the main thread, whatever clock the
+ * caller reads.
+ */
+export async function yieldToBrowser(): Promise<void> {
+  await nextTask();
+}
+
+/**
+ * The longest work nobody waits for waits for an idle period: a page that never idles, as one a test runner drives,
+ * still gets it, and a first render of a few seconds still goes first.
+ */
+export const IDLE_WAIT_MAX_MS = 2000;
+
+/**
+ * Resolves in the host's next idle period (`requestIdleCallback`), at most `IDLE_WAIT_MAX_MS` later, or at once when
+ * `signal` fires or the host tells no idle periods. Work nobody waits for runs there, so the page's own, a navigation
+ * or a first render, goes first.
+ */
+export function whenIdle(signal?: AbortSignal): Promise<void> {
+  const { requestIdleCallback: request, cancelIdleCallback: cancel } = globalThis as {
+    requestIdleCallback?: (callback: () => void, options?: { timeout?: number }) => number;
+    cancelIdleCallback?: (handle: number) => void;
+  };
+  if (typeof request !== 'function' || signal?.aborted === true) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      cancel?.call(globalThis, handle);
+      resolve();
+    };
+    const handle = request.call(
+      globalThis,
+      () => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      },
+      { timeout: IDLE_WAIT_MAX_MS },
+    );
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/** Whether the slice is spent: `SLICE_MS` of the thread used by the task under way, or input waiting where it shows. */
+function sliceSpent(): boolean {
+  const now = performance.now();
+  const spent = now - sliceStartedAt(now);
+  if (spent >= SLICE_MS) return true;
+  // Asking costs more than the clock: at most once a millisecond.
+  if (now - inputAskedAt < 1) return false;
+  inputAskedAt = now;
+  return inputPending();
+}
+
+let inputAskedAt = Number.NEGATIVE_INFINITY;
+
+/**
+ * The one scheduler of the index's main-thread work: a loop over many items awaits it between items, and it yields
+ * once the slice is spent. Every stage shares the slice, so two stages in one task never add up past it.
+ */
+export async function yieldIfSpent(): Promise<void> {
+  if (sliceSpent()) await yieldToBrowser();
 }
 
 export function throwIfAborted(signal?: AbortSignal): void {
@@ -165,7 +258,7 @@ export interface RequestGate {
 }
 
 /** How the gate tells time and waits, injected so tests control both. */
-export interface GateClock {
+interface GateClock {
   now: () => number;
   sleep: (ms: number) => Promise<void>;
 }
@@ -175,6 +268,11 @@ interface Pace {
   next: number;
   spacing: number;
   refusedAt: number;
+  /**
+   * Whether the server said so with a 429. A refusal guessed from a failure may be the failing call's own, so a call
+   * started after it that answers ends the pace: the route was open.
+   */
+  stated: boolean;
 }
 
 /** The first gap between starts after a refusal, doubled by each refusal of a call started after the last one. */
@@ -182,25 +280,32 @@ const PACE_FIRST_MS = 1000;
 const PACE_MAX_MS = 8 * 1000;
 /** A full token bucket of any per-minute quota refills within a minute: past it without a refusal, the pace ends. */
 const PACE_CALM_MS = 60 * 1000;
+/**
+ * The longest a call waits for its route to open: a server that names a longer wait refuses the call at once, so whoever
+ * waits on it hears so rather than a queue that does not move.
+ */
+const CLOSED_MAX_MS = 30 * 1000;
 
 /**
  * Admits at most `limit` calls per key at once, in arrival order within a rank of a priority, foreground first. A
  * background call starts only while no foreground call is ready to, and an idle call only while no call of either
- * runs or waits: a crawl's next request follows its last one, and a slot an idle call took in between would hold it
- * up. Both leave one slot free when there are two or more, so a foreground call arriving while the others run starts
- * at once.
+ * waits, and while one runs only in the slots past the two kept for them: a crawl's next request follows its last
+ * one and finds a slot, and the fill is not held back for the whole of every periodic sync. Background and idle calls
+ * leave one slot free when there are two or more, so a foreground call arriving while the others run starts at once.
  *
  * A call rejected with `RateLimitedError` closes its key's route for every call of it, until the wait the server
  * named or else the route's gap, and from then on its calls start one per gap: a server's token bucket refills one
  * token at a time, and a refusal says it is empty. `slow` paces the route the same way for a refusal the caller tells
  * from a failure. Each refusal of a call that started after the last one doubles the gap, up to its max; calls that
- * were in flight together count once. A minute without one ends the pace.
+ * were in flight together count once. A minute without one ends the pace, and so does, for a pace only `slow` set, an
+ * answer of a call started after it. A route closed for longer than `CLOSED_MAX_MS` refuses its calls at once.
  */
 export function createRequestGate(limit: number, clock: GateClock = { now: Date.now, sleep }): RequestGate {
   interface Waiting {
     route: string;
     rank: number;
     start: () => void;
+    turnAway: (waitMs: number) => void;
   }
   interface Lane {
     active: number;
@@ -245,12 +350,16 @@ export function createRequestGate(limit: number, clock: GateClock = { now: Date.
       let ready = false;
       for (let i = 0; i < queue.length;) {
         const due = dueAt(lane, queue[i].route, now);
+        if (due - now > CLOSED_MAX_MS) {
+          queue.splice(i, 1)[0].turnAway(due - now);
+          continue;
+        }
         if (due > now) {
           wake = wake === null || due < wake ? due : wake;
           i += 1;
           continue;
         }
-        if (lane.active >= cap || (rank === 'idle' && lane.busy > 0)) {
+        if (lane.active >= cap || (rank === 'idle' && lane.busy > 0 && lane.active >= limit - 2)) {
           ready = true;
           break;
         }
@@ -270,18 +379,27 @@ export function createRequestGate(limit: number, clock: GateClock = { now: Date.
       });
     }
   };
-  const refuse = (lane: Lane, route: string, startedAt: number, retryAfterMs: number | undefined) => {
+  const refuse = (lane: Lane, route: string, startedAt: number, retryAfterMs: number | undefined, stated: boolean) => {
     const now = clock.now();
     const known = lane.paces.get(route);
     // In flight before the last refusal: that one already said the bucket was empty.
     if (known !== undefined && startedAt <= known.refusedAt && now - known.refusedAt < PACE_CALM_MS) return;
     const spacing = known === undefined ? PACE_FIRST_MS : Math.min(known.spacing * 2, PACE_MAX_MS);
-    lane.paces.set(route, { spacing, refusedAt: now, next: now + (retryAfterMs ?? spacing) });
+    lane.paces.set(route, {
+      spacing,
+      refusedAt: now,
+      next: now + (retryAfterMs ?? spacing),
+      stated: stated || known?.stated === true,
+    });
+  };
+  const answered = (lane: Lane, route: string, startedAt: number) => {
+    const pace = lane.paces.get(route);
+    if (pace !== undefined && !pace.stated && startedAt > pace.refusedAt) lane.paces.delete(route);
   };
   return {
     slow(key, route, startedAt) {
       const lane = laneOf(key);
-      refuse(lane, route, startedAt, undefined);
+      refuse(lane, route, startedAt, undefined, false);
       drain(lane);
     },
     run<T>(
@@ -303,7 +421,11 @@ export function createRequestGate(limit: number, clock: GateClock = { now: Date.
           waiting.splice(waiting.indexOf(entry), 1);
           reject(new IndexerAbortedError({ cause: signal?.reason }));
         };
-        const entry: Waiting = { route, rank, start };
+        const turnAway = (waitMs: number) => {
+          signal?.removeEventListener('abort', onAbort);
+          reject(new RateLimitedError(key, waitMs));
+        };
+        const entry: Waiting = { route, rank, start, turnAway };
         function start() {
           signal?.removeEventListener('abort', onAbort);
           lane.active += 1;
@@ -316,10 +438,16 @@ export function createRequestGate(limit: number, clock: GateClock = { now: Date.
             pending = Promise.reject(error);
           }
           void pending
-            .then(resolve, (error: unknown) => {
-              if (error instanceof RateLimitedError) refuse(lane, route, startedAt, error.retryAfterMs);
-              reject(error);
-            })
+            .then(
+              (value) => {
+                answered(lane, route, startedAt);
+                resolve(value);
+              },
+              (error: unknown) => {
+                if (error instanceof RateLimitedError) refuse(lane, route, startedAt, error.retryAfterMs, true);
+                reject(error);
+              },
+            )
             .finally(() => {
               lane.active -= 1;
               if (priority !== 'idle') lane.busy -= 1;

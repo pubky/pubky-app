@@ -9,6 +9,7 @@ import { TimelinePosts } from './Posts';
 // Mock dependencies
 vi.mock('next/navigation');
 vi.mock('dexie-react-hooks');
+vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({ useSharedLiveQuery: () => undefined }));
 
 vi.mock('@/hooks/useInfiniteScroll/useInfiniteScroll', () => ({
   useInfiniteScroll: vi.fn(),

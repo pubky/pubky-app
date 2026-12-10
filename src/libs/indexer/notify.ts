@@ -4,7 +4,7 @@ import type { Schedule } from './concurrency';
 export const NOTIFY_MS = 250;
 
 /** What `coalesced` gives: `tell` a value, `flush` what is pending now, `cancel` it. */
-export interface Coalesced<T> {
+interface Coalesced<T> {
   tell(value: T): void;
   flush(): void;
   cancel(): void;

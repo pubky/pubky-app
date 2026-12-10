@@ -9,7 +9,7 @@ export type ReadPage = (
   reverse: boolean,
 ) => Promise<AuthoredStreamEvent[]>;
 
-export interface ForwardRead {
+interface ForwardRead {
   /** Per user, the cursor up to which the batch has read every one of its events. */
   heads: Map<string, Cursor>;
   events: Map<string, AuthoredStreamEvent[]>;

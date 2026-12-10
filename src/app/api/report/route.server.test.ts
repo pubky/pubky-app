@@ -1,11 +1,12 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReportController } from '@/controllers/report/report';
 import { ServerErrorCode, ValidationErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
 import type { Pubky } from '@/models/models.types';
 import { REPORT_REASON_MAX_LENGTH } from '@/pipes/report/report.constants';
+import { buildChatwootEmail } from '@/services/chatwoot/chatwoot.utils';
 import { GET, OPTIONS, POST } from './route.server';
 
 const testData = {
@@ -294,6 +295,101 @@ describe('API Route: /api/report', () => {
 
       expect(response.status).toBe(400);
       expect(data.error).toBe(`Reason must be no more than ${REPORT_REASON_MAX_LENGTH} characters`);
+    });
+  });
+
+  describe('POST through the support desk', () => {
+    const email = buildChatwootEmail(testData.userPubky);
+    const contact = { id: 456, email, name: testData.userName, contact_inboxes: [{ source_id: 'source-123' }] };
+    const redirect = () => new Response(null, { status: 302, headers: { location: 'https://login.example.com/' } });
+    const fetchMock = vi.fn<typeof fetch>();
+
+    const submit = () =>
+      POST(
+        createPostRequest({
+          pubky: testData.userPubky,
+          postUrl: testData.postUrl,
+          issueType: testData.issueType,
+          reason: testData.reason,
+          name: testData.userName,
+        }),
+      );
+    const requestedPaths = () => fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname);
+
+    beforeEach(() => {
+      vi.mocked(ReportController.submit).mockRestore();
+      fetchMock.mockReset();
+      vi.stubGlobal('fetch', fetchMock);
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('files the report when the desk answers normally', async () => {
+      fetchMock
+        .mockResolvedValueOnce(Response.json({ payload: [] }))
+        .mockResolvedValueOnce(Response.json({ payload: { contact } }))
+        .mockResolvedValueOnce(Response.json({ id: 1 }));
+
+      const response = await submit();
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ message: 'Success' });
+      expect(requestedPaths()).toEqual([
+        '/api/v1/accounts/123/contacts/search',
+        '/api/v1/accounts/123/contacts',
+        '/api/v1/accounts/123/conversations',
+      ]);
+    });
+
+    it('answers 502 when contact search redirects, and creates nothing', async () => {
+      fetchMock.mockResolvedValueOnce(redirect());
+
+      const response = await submit();
+
+      expect(response.status).toBe(502);
+      expect(requestedPaths()).toEqual(['/api/v1/accounts/123/contacts/search']);
+    });
+
+    it('answers 502 when contact creation redirects, and opens no conversation', async () => {
+      fetchMock.mockResolvedValueOnce(Response.json({ payload: [] })).mockResolvedValueOnce(redirect());
+
+      const response = await submit();
+
+      expect(response.status).toBe(502);
+      expect(requestedPaths()).toEqual(['/api/v1/accounts/123/contacts/search', '/api/v1/accounts/123/contacts']);
+    });
+
+    it.each([
+      { step: 'contact search', before: [] as unknown[], paths: ['/api/v1/accounts/123/contacts/search'] },
+      {
+        step: 'contact creation',
+        before: [{ payload: [] }],
+        paths: ['/api/v1/accounts/123/contacts/search', '/api/v1/accounts/123/contacts'],
+      },
+      {
+        step: 'conversation creation',
+        before: [{ payload: [contact] }],
+        paths: ['/api/v1/accounts/123/contacts/search', '/api/v1/accounts/123/conversations'],
+      },
+    ])('answers 502 when $step answers a 200 HTML page, and stops there', async ({ before, paths }) => {
+      for (const data of before) fetchMock.mockResolvedValueOnce(Response.json(data));
+      fetchMock.mockResolvedValueOnce(new Response('<!doctype html><title>Sign in</title>', { status: 200 }));
+
+      const response = await submit();
+
+      expect(response.status).toBe(502);
+      expect(requestedPaths()).toEqual(paths);
+    });
+
+    it('answers 502 when conversation creation redirects', async () => {
+      fetchMock.mockResolvedValueOnce(Response.json({ payload: [contact] })).mockResolvedValueOnce(redirect());
+
+      const response = await submit();
+
+      expect(response.status).toBe(502);
+      expect(requestedPaths()).toEqual(['/api/v1/accounts/123/contacts/search', '/api/v1/accounts/123/conversations']);
     });
   });
 

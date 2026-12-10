@@ -4,6 +4,8 @@ import { FeedApplication } from '@/application/feed/feed';
 import { FileApplication } from '@/application/file/file';
 import { MuteApplication } from '@/application/mute/mute';
 import { NotificationApplication } from '@/application/notification/notification';
+import type { TFetchNotificationsResult } from '@/application/notification/notification.types';
+import { PostStreamApplication } from '@/application/stream/posts/post';
 import { hasLocalIndexSource } from '@/config/nexus';
 import { TtlCoordinator } from '@/coordinators/ttl/ttl';
 import { parseJsonBytesOrUndefined } from '@/libs/http/response.utils';
@@ -30,29 +32,42 @@ import type { NotificationState } from '@/stores/notification/notification.types
  * Callback type for reporting bootstrap progress to the Controller layer.
  * This allows the Controller to update stores without violating architecture rules.
  */
-export type BootstrapProgressCallback = (step: 'bootstrapFetched' | 'dataPersisted' | 'homeserverSynced') => void;
+export type BootstrapProgressCallback = (step: 'bootstrapFetched') => void;
+
+/** What the index's bootstrap answer brought to the notifications, once it is persisted. */
+export type BootstrapIndexAnswer = TFetchNotificationsResult & { lastRead: number };
+export type BootstrapIndexAnswerCallback = (answer: BootstrapIndexAnswer) => void;
 
 export class BootstrapApplication {
   private constructor() {}
 
   /**
-   * Initialize application state from Nexus and notifications in parallel.
+   * Reads what the homeserver holds for the account (last read, mutes, feeds, bookmarks) and asks the index for its
+   * bootstrap answer beside it. Only the homeserver reads are waited for: the index may take long on a new device, and
+   * its answer is persisted whenever it lands, then handed to `onIndexAnswer`. The notification types counted may still
+   * be on their way (the settings sync): the reads do not wait for them.
    *
-   * @param params, Bootstrap parameters
-   * @param params.pubky, The user's public key identifier
-   * @param params.lastReadUrl, URL to fetch user's last read timestamp from homeserver
-   * @param onProgress, Optional callback to report progress to the Controller layer
-   * @returns Promise resolving to notification state with preference-filtered unread count
+   * @returns The notification state the homeserver reads and the stored notifications give
    */
   static async initialize(
-    params: TBootstrapParams & { allowedTypes: NotificationType[] },
+    params: TBootstrapParams & {
+      allowedTypes: Promise<NotificationType[]>;
+      onIndexAnswer?: BootstrapIndexAnswerCallback;
+    },
     onProgress?: BootstrapProgressCallback,
   ): Promise<NotificationState> {
     const pubky = params.pubky;
-    const [bootstrapData, userLastRead] = await Promise.all([
-      NexusBootstrapService.fetch(pubky),
-      this.fetchOrPutLastRead(params),
-      // The three private trees, which Nexus never sees; each fetch persists its own rows and skips the
+    const lastRead = this.fetchOrPutLastRead(params);
+    void this.persistIndexAnswer({ ...params, lastRead }).then(
+      (summary) => {
+        if (summary) params.onIndexAnswer?.(summary);
+      },
+      (error: unknown) => Logger.warn('The bootstrap answer of the index could not be persisted', { pubky, error }),
+    );
+    const [userLastRead, allowedTypes] = await Promise.all([
+      lastRead,
+      params.allowedTypes,
+      // The three private trees, which no index sees; each fetch persists its own rows and skips the
       // write once the account it started for is gone.
       MuteApplication.fetchMutedUsers(pubky, { isCurrent: params.isCurrent }),
       FeedApplication.fetchFeeds(pubky, { isCurrent: params.isCurrent }),
@@ -60,7 +75,26 @@ export class BootstrapApplication {
     ]);
     if (params.isCurrent && !params.isCurrent())
       return { unread: 0, lastRead: userLastRead, lastPolledTimestamp: undefined };
-    onProgress?.('bootstrapFetched'); // Step 3 complete (60%)
+    onProgress?.('bootstrapFetched');
+    const unread = await NotificationApplication.countFilteredUnreadSince(userLastRead, allowedTypes);
+    return { unread, lastRead: userLastRead, lastPolledTimestamp: undefined };
+  }
+
+  /**
+   * Persists the index's bootstrap answer: users, posts, notifications and the streams it heads. The Home stream
+   * takes the page in as any later read of its top does, on the new-posts head, so a feed that already loaded its row
+   * sees it there. Null once the account it started for is gone.
+   */
+  static async persistIndexAnswer(
+    params: TBootstrapParams & { allowedTypes: Promise<NotificationType[]>; lastRead: Promise<number> },
+  ): Promise<BootstrapIndexAnswer | null> {
+    const pubky = params.pubky;
+    const [bootstrapData, lastRead, allowedTypes] = await Promise.all([
+      NexusBootstrapService.fetch(pubky),
+      params.lastRead,
+      params.allowedTypes,
+    ]);
+    if (params.isCurrent && !params.isCurrent()) return null;
 
     // With the local source the local index answers the bootstrap, and `indexed: false` means it is not complete,
     // for good while a source never answers: there is no Nexus to tell and nothing to retry, the cached streams
@@ -85,15 +119,14 @@ export class BootstrapApplication {
     // One file-details request for the page's 0.x attachments before the posts land: a timeline card
     // then finds its rows instead of asking for its own on every sign-in (`/v1` serves no `files`).
     await FileApplication.fetchFilesForPosts(bootstrapData.posts);
-    if (params.isCurrent && !params.isCurrent())
-      return { unread: 0, lastRead: userLastRead, lastPolledTimestamp: undefined };
+    if (params.isCurrent && !params.isCurrent()) return null;
 
     const [{ unread, nextPollCursor }] = await Promise.all([
       NotificationApplication.persistAndSummarize({
         notifications: bootstrapData.notifications,
         isCurrent: params.isCurrent,
-        lastRead: userLastRead,
-        allowedTypes: params.allowedTypes,
+        lastRead,
+        allowedTypes,
       }),
       LocalStreamUsersService.persistUsers(bootstrapData.users, {
         revisions: new Map(),
@@ -110,13 +143,6 @@ export class BootstrapApplication {
           validatedAt: getNexusResponseStartedAt(bootstrapData),
         },
       }),
-      LocalStreamPostsService.upsert({
-        streamId: PostStreamTypes.TIMELINE_ALL_ALL,
-        stream: bootstrapData.ids.stream,
-      }),
-      // The bootstrap page is the stream head now; ids an earlier head poll collected are
-      // at or below it, and merging them on top would put them above newer posts.
-      LocalStreamPostsService.clearUnreadStream({ streamId: PostStreamTypes.TIMELINE_ALL_ALL }),
       LocalStreamUsersService.upsert({
         streamId: UserStreamTypes.TODAY_INFLUENCERS_ALL,
         stream: bootstrapData.ids.influencers,
@@ -129,11 +155,13 @@ export class BootstrapApplication {
       LocalHotService.upsert(buildHotTagsId(UserStreamTimeframe.TODAY, 'all'), bootstrapData.ids.hot_tags),
       LocalStreamTagsService.upsert(TagStreamTypes.TODAY_ALL, bootstrapData.ids.hot_tags),
     ]);
-    onProgress?.('dataPersisted'); // Step 4 complete (80%)
-    // TODO: We will not have that step, but we will add HomeserverSignIn step before step 1 to catch errors
-    onProgress?.('homeserverSynced'); // Step 5 complete (100%)
-
-    return { unread, lastRead: userLastRead, lastPolledTimestamp: nextPollCursor };
+    if (params.isCurrent && !params.isCurrent()) return null;
+    // After the posts: the new-posts head shows only posts whose details are stored.
+    await PostStreamApplication.keepNewerPosts({
+      streamId: PostStreamTypes.TIMELINE_ALL_ALL,
+      postIds: bootstrapData.ids.stream,
+    });
+    return { unread, nextPollCursor, lastRead };
   }
 
   /**

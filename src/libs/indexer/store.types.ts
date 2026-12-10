@@ -1,6 +1,7 @@
 import type { PathGroup } from './domain.types';
 import { type Epoch, NO_EPOCH } from './epoch';
-import type { Coverage, Cursor, MergedRuns, RecordEntry, Run, RunMeta } from './indexer.types';
+import type { Coverage, Cursor, Entry, MergedRuns, RecordEntry, Run, RunMeta } from './indexer.types';
+import type { PathPattern } from './pathPattern';
 import type { TimeSample } from './timeTable';
 
 /** A run's scope: one author's paths of one group on one homeserver. The store keeps each scope merged. */
@@ -41,7 +42,7 @@ export interface HighWater {
 }
 
 /** Consecutive failures and when the homeserver may be tried again (ms). */
-export interface FailureState {
+interface FailureState {
   failures: number;
   retryAt: number;
 }
@@ -85,7 +86,7 @@ export interface ReadAt {
 }
 
 /** The data of the record a scope stores for `path` at `cursor`. */
-export interface RecordData<D> {
+interface RecordData<D> {
   scope: ScopeKey;
   path: string;
   cursor: Cursor;
@@ -97,6 +98,26 @@ export interface UnfilledRecord<D> {
   scope: ScopeKey;
   record: RecordEntry<D>;
   epoch: Epoch;
+}
+
+/** Where a read of `readUnfilled` starts, after the last record of the page before, and how many it reads at most. */
+interface UnfilledFrom {
+  after?: UnfilledAfter | null;
+  limit?: number;
+}
+
+declare const unfilledAfter: unique symbol;
+
+/**
+ * A place in the store's order of the records still to fetch, as a page of them ends: opaque, only the store that gave
+ * it reads it, so each store keeps its own key there.
+ */
+export type UnfilledAfter = { readonly [unfilledAfter]: true };
+
+/** A page of the records still to fetch, in the store's order, and where the next starts: `null` after the last. */
+export interface UnfilledPage<D> {
+  items: UnfilledRecord<D>[];
+  next: UnfilledAfter | null;
 }
 
 /**
@@ -179,7 +200,7 @@ export interface StoreBatch<D> {
 }
 
 /** What a `commit` did. */
-export interface Committed {
+export interface Committed<D> {
   /**
    * An epoch the batch read under no longer names its log, a range it continues is gone, or the members it was decided
    * on changed: nothing changed.
@@ -188,6 +209,22 @@ export interface Committed {
   stamp: number | null;
   /** The scopes that had coverage before the commit and have none after it. */
   removed: ScopeKey[];
+  /** Each scope the commit stamped and still has coverage: what it wrote of it. */
+  written: ScopeWrite<D>[];
+}
+
+/**
+ * What one commit wrote of a scope: the scope's stamp before it (0 for a scope it made) and after it, its coverage
+ * after it, and the entry after it of every path it wrote or removed (`undefined` for a path it removed), copied out
+ * as reads are. Any other path's entry is as it was at `from`. A reader holding the scope as of `from` holds it as of
+ * `to` with these alone.
+ */
+export interface ScopeWrite<D> {
+  scope: ScopeKey;
+  from: number;
+  to: number;
+  coverage: Coverage;
+  entries: Map<string, Entry<D> | undefined>;
 }
 
 /**
@@ -211,12 +248,14 @@ export interface ScopesExport<D> {
 }
 
 /**
- * How a store is made. `needsFile`: the paths of the records whose file is still to fetch (`readUnfilled`), every path
- * without it. `groups`: the domain's groups; a commit that would leave a scope of a `full` one with coverage that does
- * not reach the stream start throws, so such a scope is either absent or whole up to its head.
+ * How a store is made: plain data, which structured clone and any encoding carry, so a store across a channel is made
+ * as one here. `filePaths`: the paths of the records whose file is still to fetch (`readUnfilled`), those one of the
+ * patterns matches; every path without it. `groups`: the domain's groups; a commit that would leave a scope of a `full`
+ * one with coverage that does not reach the stream start throws, so such a scope is either absent or whole up to its
+ * head.
  */
 export interface StoreOptions {
-  needsFile?: (path: string) => boolean;
+  filePaths?: readonly PathPattern[];
   groups?: readonly PathGroup[];
 }
 
@@ -231,6 +270,8 @@ export interface StoreOptions {
 export interface IndexStore<D> {
   /** An empty scope reads as `mergeRuns([])`. */
   readScope(scope: ScopeKey): Promise<MergedRuns<D>>;
+  /** What `readScope` gives for each scope, in the order asked: optional, for a store that reads many faster at once. */
+  readScopes?(scopes: readonly ScopeKey[]): Promise<MergedRuns<D>[]>;
   /** The scope's coverage alone, without loading its entries. */
   readCoverage(scope: ScopeKey): Promise<Coverage>;
   /** The scope as one run per contiguous range of its coverage. */
@@ -244,10 +285,11 @@ export interface IndexStore<D> {
   listScopes(): Promise<ScopeKey[]>;
   /**
    * Every record stored without data whose file is still to fetch: from the commit that wrote it until data is set on
-   * it, its entry is replaced, evicted or dropped, or `unfillable` names it. A store made with `needsFile` holds only
-   * those whose path it accepts.
+   * it, its entry is replaced, evicted or dropped, or `unfillable` names it. A store made with `filePaths` holds only
+   * those whose path a pattern matches. With `scopes`, those of these scopes alone. A page at a time with `from`: a first read
+   * leaves tens of thousands, which nothing need hold at once.
    */
-  readUnfilled(): Promise<UnfilledRecord<D>[]>;
+  readUnfilled(scopes?: readonly ScopeKey[], from?: UnfilledFrom): Promise<UnfilledPage<D>>;
   /** `null` when the user was never resolved. */
   readUserHomeserver(user: string): Promise<UserHomeserver | null>;
   /** Each of the users ever resolved, in one read; a user never resolved is left out. */
@@ -264,7 +306,7 @@ export interface IndexStore<D> {
    * scopes it changed (`ScopesExport.stamps`), `null` when it changed none, and the scopes it removed whole. Throws,
    * changing nothing, for an invalid batch or one that would leave a scope of a full group short of the stream start.
    */
-  commit(batch: StoreBatch<D>): Promise<Committed>;
+  commit(batch: StoreBatch<D>): Promise<Committed<D>>;
   /** A value the indexer keeps for itself, such as its writer id; `null` when never written. */
   readMeta?(key: string): Promise<string | null>;
   /** Optional with `readMeta`: a store without both keeps no saved index. */

@@ -37,7 +37,7 @@ The `Err.*` factories already log once and capture once into each sink — addin
 
 - **Once per chain (ADR-0015 §5.1 Challenge 1).** If `params.cause` is, or wraps via `Error.cause`, an `AppError`, the wrapper is _not_ captured — the root already reached both sinks with the most precise stack and context. The wrapper's `Logger.error` line is still emitted for local logs. Wrapping a root that a drop rule suppressed therefore stays suppressed.
 - **Downstream mitigations do not reduce Sentry volume.** Lowering a `Logger` level (`Logger` has no Sentry sink), re-tagging a category at the throw site, handling the error more gracefully in a `catch`, or `event.preventDefault()` on an unhandled rejection all run _after_ the event was sent. The only ways to keep an expected `AppError` out of Sentry are to avoid creating it (handle the expected state before `Err.*`, see _OG metadata enrichment_ below) or to add a drop rule.
-- **The same decision is enforced in `beforeSend`.** The factory only controls its own `captureException` call. An `AppError` that escapes as an unhandled rejection (a fire-and-forget `void controller.action()` in a click handler) reaches the SDK again through `globalHandlers`, and Sentry's dedupe works per error _object_, not per cause chain — so a wrapper would produce a second, untagged event and a rule-dropped root would be sent after all. `filterAndScrubErrorEvent` in `sentry.ts` therefore re-applies both predicates (`shouldDropCapturedExceptionFromSentry`) to `hint.originalException` before scrubbing. Non-`AppError` exceptions are untouched.
+- **The same decision is enforced in `beforeSend`.** The factory only controls its own `captureException` call. An `AppError` that escapes as an unhandled rejection (a fire-and-forget `void controller.action()` in a click handler) reaches the SDK again through `globalHandlers`, and Sentry's dedupe works per error _object_, not per cause chain — so a wrapper would produce a second, untagged event and a rule-dropped root would be sent after all. `filterAndScrubErrorEvent` in `sentry.ts` therefore re-applies both predicates (`shouldDropCapturedExceptionFromSentry`) to `hint.originalException` before scrubbing. For a browser error, both sinks and the global toast handler recognize the Facebook Android navigation logger’s Java bridge error (PUBKY-APP-M9) by its exact message and throwing source. Sentry can also use the normalized throwing frame. An app bundle raising the same message remains reportable.
 
 ### Adding a drop rule (`APP_ERROR_DROP_RULES` in `sentry.utils.ts`)
 
@@ -56,6 +56,9 @@ Global-handler noise that is not an `AppError` (extension `inpage.js`, native we
 `GlobalErrorHandlerProvider`: known wallet/bridge injection errors produce neither an app toast nor an app log.
 The toast handler does not apply the broader telemetry ignore list, so app network, abort and chunk-loading
 failures retain their existing feedback. Empty filenames and third-party source URLs alone do not suppress a toast.
+The provider also ignores `Script error.` and the Firefox iOS password-autofill message when the browser supplies
+no error value, filename, line or column. A worker exception can reach the page with a message and source location
+but no error object. The provider logs those details and shows the usual generic error toast.
 
 The two route-segment error boundaries (`app/error.tsx`, `app/global-error.tsx`) guard their `Sentry.captureException` and `Pulse.captureException` calls with `if (!(error instanceof AppError))` so an `AppError` thrown during render isn't captured twice (once by the factory, once by the boundary).
 

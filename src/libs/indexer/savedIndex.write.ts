@@ -1,4 +1,5 @@
 import type { Schedule } from './concurrency';
+import { compareCursors } from './cursor';
 import type { Domain } from './domain.types';
 import { NO_EPOCH } from './epoch';
 import { IndexerError, IndexFileLockedError } from './indexer.errors';
@@ -35,9 +36,9 @@ const WHOLE_HOT: Extract<IndexFilePart, { kind: 'hot' }> = { kind: 'hot', shards
 const LOCK_SECONDS = 30;
 
 /** A shared file this device cannot read, which a fold must not overwrite. */
-export class FoldRefused extends IndexerError {}
+class FoldRefused extends IndexerError {}
 
-export interface MemberScopes {
+interface MemberScopes {
   members: Map<string, number>;
   homeserverOf: Map<string, UserHomeserver | null>;
   scopes: ScopeKey[];
@@ -65,7 +66,7 @@ function knownAll<D>(read: ScopesExport<D>, scopes: readonly ScopeKey[]): KnownS
 export type ReadResult<D> = { model: IndexFileModel<D>; bytes: number } | 'missing' | 'bad' | 'unsupported';
 
 /** What saving needs of the saved index around it. */
-export interface WriterContext<D> {
+interface WriterContext<D> {
   files: IndexFiles;
   store: IndexStore<D>;
   domain: Domain<D>;
@@ -258,8 +259,11 @@ export function createWriter<D>(params: WriterContext<D>) {
    * `HOT_DATED_RECORDS` dated records, placed per homeserver by its clock: a feed stops above the latest start of its
    * authors' histories, so a cut per author would end it at the busiest one's. `null` per homeserver keeps it whole.
    */
-  /** Per homeserver, the cursor of the time of the newest `records` dated records of `near`; none with fewer. */
-  function cutOf(near: Exported<D>, records: number): Map<string, Cursor> {
+  /**
+   * The time of the newest `records` dated records of `near`, and per homeserver its cursor; `null` and none with
+   * fewer.
+   */
+  function cutOf(near: Exported<D>, records: number): { atMs: number | null; cursors: Map<string, Cursor> } {
     const times: number[] = [];
     for (const run of near.runs) {
       if (!windowGroups.has(run.group)) continue;
@@ -268,14 +272,31 @@ export function createWriter<D>(params: WriterContext<D>) {
         if (time !== null) times.push(Number(time / MICROS_PER_MS));
       }
     }
-    const cut = new Map<string, Cursor>();
-    if (records < 1 || times.length < records) return cut;
-    const at = times.sort((a, b) => b - a)[records - 1];
+    const cursors = new Map<string, Cursor>();
+    if (records < 1 || times.length < records) return { atMs: null, cursors };
+    const atMs = times.sort((a, b) => b - a)[records - 1];
     for (const [homeserver, state] of near.homeservers) {
-      const placed = cursorAt(buildTimeTable(state.clock), at);
-      if (placed !== null) cut.set(homeserver, placed);
+      const placed = cursorAt(buildTimeTable(state.clock), atMs);
+      if (placed !== null) cursors.set(homeserver, placed);
     }
-    return cut;
+    return { atMs, cursors };
+  }
+
+  /**
+   * A scope's runs above `cutoff`, and above the entries dated before `atMs` that lie below all its others: copies a
+   * move wrote of older records, whose files no first screen shows. Those between newer entries stay, as a run claims
+   * every record of its range.
+   */
+  function above(runs: readonly Run<D>[], cutoff: Cursor, atMs: number): Run<D>[] {
+    const kept = evictBelow(runs, cutoff);
+    const atMicros = BigInt(Math.floor(atMs)) * MICROS_PER_MS;
+    let older: Cursor | null = null;
+    for (const entry of kept.flatMap((run) => run.entries).sort((a, b) => compareCursors(a.cursor, b.cursor))) {
+      const time = domain.timeOfPath(entry.path);
+      if (time === null || time >= atMicros) break;
+      older = entry.cursor;
+    }
+    return older === null ? kept : evictBelow(kept, older);
   }
 
   /**
@@ -299,14 +320,14 @@ export function createWriter<D>(params: WriterContext<D>) {
     for (const run of near.runs) byScope.set(scopeId(run), [...(byScope.get(scopeId(run)) ?? []), run]);
     const left = new Set<string>();
     const build = (records: number) => {
-      const cut = cutOf(near, records);
+      const { atMs, cursors } = cutOf(near, records);
       const runs = [...byScope].flatMap(([id, exported]) => {
         if (left.has(id)) return [];
         const { group, homeserver } = exported[0];
-        const cutoff = windowGroups.has(group) ? cut.get(homeserver) : undefined;
-        return cutoff === undefined ? exported : evictBelow(exported, cutoff);
+        const cutoff = windowGroups.has(group) ? cursors.get(homeserver) : undefined;
+        return cutoff === undefined || atMs === null ? exported : above(exported, cutoff, atMs);
       });
-      const cutPart = { ...part, cut: [...cut].map(([homeserver, cursor]) => ({ homeserver, cursor })) };
+      const cutPart = { ...part, cut: [...cursors].map(([homeserver, cursor]) => ({ homeserver, cursor })) };
       return modelOf(cutPart, ms, users, { homeservers: near.homeservers, runs });
     };
     let records = HOT_DATED_RECORDS;

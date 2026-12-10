@@ -292,7 +292,8 @@ function TimelineFeedContent({
     ? viewerPubky !== null
     : variant === TIMELINE_FEED_VARIANT.PROFILE && localAuthor !== null;
   // Posts the index brings later that sort inside what the feed shows take their place in it, without a remount.
-  useFollowLocalIndex(answeredLocally && hasLocalIndexSource(), stream.follow);
+  // Following starts once the feed shows posts, so what landed during the first page's read is taken in then.
+  useFollowLocalIndex(answeredLocally && hasLocalIndexSource() && rawPostIds.length > 0, stream.follow);
   const localEnd = useLocalFeedEnd({
     enabled: answeredLocally,
     author: networkEnd ? null : localAuthor,

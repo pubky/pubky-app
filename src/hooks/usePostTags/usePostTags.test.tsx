@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PostController } from '@/controllers/post/post';
 import { TagController } from '@/controllers/tag/tag';
 import { TagCacheController } from '@/controllers/tag/tag-cache';
+import { useSharedLiveQuery } from '@/hooks/useLocalFirstQuery/useSharedLiveQuery';
 import { AuthErrorCode, NetworkErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
 import { ErrorService } from '@/libs/error/error.types';
@@ -48,23 +49,27 @@ vi.mock('@/controllers/tag/tag', () => ({
 vi.mock('dexie-react-hooks', () => ({
   useLiveQuery: vi.fn(() => undefined),
 }));
+// Post counts are a shared live query keyed by post; undefined while loading
+vi.mock('@/hooks/useLocalFirstQuery/useSharedLiveQuery', () => ({
+  useSharedLiveQuery: vi.fn(() => undefined),
+}));
 // Mock toast
 vi.mock('@/molecules/Toaster/toast');
 
+/** The post id a shared counts query reads, from its key; `null` for a disabled one. */
+const countsKeyId = (key: string | null): string | null => (key === null ? null : (JSON.parse(key) as string[])[1]);
+
 /**
- * Helper to mock useLiveQuery returning different values for its two call sites:
- *   - TagCacheController.get → tagsValue
- *   - PostController.getCounts → countsValue
- *
- * Tag observations depend on ID and kind; counts depend only on ID.
- * Route by those query dependencies without inspecting function source text.
+ * Helper to mock the two live reads: the tag cache (`useLiveQuery`, depending on ID and kind) → tagsValue, and the
+ * post counts (`useSharedLiveQuery`, keyed by post) → countsValue.
  */
 function setupLiveQueryMock(tagsValue: { tags: NexusTag[] } | undefined, countsValue: unknown) {
   vi.mocked(useLiveQuery).mockImplementation((_queryFn, deps) => {
     if (deps?.length === 2) return tagsValue ? { id: 'author:post123', tags: tagsValue.tags } : undefined;
-    if (deps?.length === 1) return countsValue;
     return undefined;
   });
+  vi.mocked(useSharedLiveQuery).mockImplementation(((key: string | null) =>
+    key === null ? undefined : countsValue) as typeof useSharedLiveQuery);
 }
 
 describe('usePostTags', () => {
@@ -83,6 +88,7 @@ describe('usePostTags', () => {
     vi.clearAllMocks();
     vi.mocked(useAuthStore).mockImplementation(mockAuthStoreSelector('mock-user-id'));
     vi.mocked(useLiveQuery).mockReturnValue(undefined);
+    vi.mocked(useSharedLiveQuery).mockReturnValue(undefined);
   });
 
   it('rejects an existing viewer tag even when its tagger sample omits the viewer', async () => {
@@ -104,7 +110,7 @@ describe('usePostTags', () => {
     setupLiveQueryMock({ tags: [{ label: 'cached', taggers: [], taggers_count: 1, relationship: false }] }, null);
     vi.mocked(PostController.getCounts).mockRejectedValueOnce(new Error('IndexedDB unavailable'));
     const { result } = renderHook(() => usePostTags('author:post123'));
-    const query = vi.mocked(useLiveQuery).mock.calls.find(([, deps]) => deps?.length === 1)![0];
+    const query = vi.mocked(useSharedLiveQuery).mock.calls.find(([key]) => countsKeyId(key) === 'author:post123')![1];
     await expect(query()).resolves.toBeNull();
     expect(result.current.tags.map((tag) => tag.label)).toEqual(['cached']);
     expect(result.current.hasMore).toBe(false);
@@ -211,9 +217,13 @@ describe('usePostTags', () => {
         const tags = id === 'author:original' ? [tag('o')] : [tag('r1')];
         return { id, tags, cache: { exhausted: id === 'author:original' } };
       }
-      if (deps?.length === 1) return id === 'author:original' ? { unique_tags: 1 } : { unique_tags: 3 };
       return undefined;
     });
+    vi.mocked(useSharedLiveQuery).mockImplementation(((key: string | null) => {
+      const id = countsKeyId(key);
+      if (id === null) return undefined;
+      return id === 'author:original' ? { unique_tags: 1 } : { unique_tags: 3 };
+    }) as typeof useSharedLiveQuery);
     const { result } = renderHook(() => usePostTags('author:original', { mergePostId: 'author:repost' }));
 
     expect(result.current.hasMore).toBe(true);

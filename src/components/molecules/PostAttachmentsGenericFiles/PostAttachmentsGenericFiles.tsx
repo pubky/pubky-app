@@ -1,4 +1,5 @@
 import { Eye, FileText } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/atoms/Button/Button';
 import { Container } from '@/atoms/Container/Container';
 import { Link } from '@/atoms/Link/Link';
@@ -9,6 +10,7 @@ type PostAttachmentsGenericFilesProps = {
   genericFiles: AttachmentConstructed[];
 };
 export const PostAttachmentsGenericFiles = ({ genericFiles }: PostAttachmentsGenericFilesProps) => {
+  const ui = useTranslations('PostAttachmentsGenericFiles');
   const pdfs = genericFiles.filter((f) => f.type === 'application/pdf');
   if (!pdfs.length) return null;
   return (
@@ -30,7 +32,7 @@ export const PostAttachmentsGenericFiles = ({ genericFiles }: PostAttachmentsGen
           </Container>
 
           <Button asChild variant="dark" size="icon" className="h-8 w-10 shrink-0 border-none bg-card hover:bg-card/70">
-            <Link overrideDefaults href={pdf.urls.main} aria-label="Preview file">
+            <Link overrideDefaults href={pdf.urls.main} aria-label={ui('previewFile')}>
               <Eye className="size-4" />
             </Link>
           </Button>

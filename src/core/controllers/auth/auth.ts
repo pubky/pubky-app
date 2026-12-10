@@ -2,7 +2,12 @@ import type { Capabilities, Session } from '@synonymdev/pubky';
 import { validateCapabilities } from '@synonymdev/pubky';
 import type { PersistStorage } from 'zustand/middleware';
 import { AuthApplication } from '@/application/auth/auth';
-import { BootstrapApplication, type BootstrapProgressCallback } from '@/application/bootstrap/bootstrap';
+import {
+  BootstrapApplication,
+  type BootstrapIndexAnswer,
+  type BootstrapIndexAnswerCallback,
+  type BootstrapProgressCallback,
+} from '@/application/bootstrap/bootstrap';
 import { IndexerApplication } from '@/application/indexer/indexer';
 import { NotificationApplication } from '@/application/notification/notification';
 import { SettingsApplication } from '@/application/settings/settings';
@@ -14,6 +19,7 @@ import { getHomeserverCapabilities } from '@/config/network';
 import { hasLocalIndexSource, hasNexusSource } from '@/config/nexus';
 import type { SessionReadiness } from '@/controllers/auth/auth.types';
 import { LocksController } from '@/controllers/locks/locks';
+import { NotificationController } from '@/controllers/notification/notification';
 import { SocialMigrationController, type SocialMigrationEntry } from '@/controllers/social-migration/social-migration';
 import { captureViewerSession } from '@/controllers/tag/tag-cache.utils';
 import { NotificationCoordinator } from '@/coordinators/notifications/notifications';
@@ -617,35 +623,34 @@ export class AuthController {
     const url = LastReadNormalizer.buildUrl(pubky);
 
     // Progress callback to update signInStore from Controller layer (respecting architecture rules)
-    const onProgress: BootstrapProgressCallback = (step) => {
-      if (!isCurrent()) return;
-      switch (step) {
-        case 'bootstrapFetched':
-          signInStore.setBootstrapFetched(true); // Step 3 complete (60%)
-          break;
-        case 'dataPersisted':
-          signInStore.setDataPersisted(true); // Step 4 complete (80%)
-          break;
-        case 'homeserverSynced':
-          signInStore.setHomeserverSynced(true); // Step 5 complete (100%)
-          break;
-      }
+    const onProgress: BootstrapProgressCallback = () => {
+      if (isCurrent()) signInStore.setBootstrapFetched(true);
     };
 
     const localSettings = SettingsNormalizer.extractState(useSettingsStore.getState());
 
-    // Sync settings before bootstrap; failures fall back locally and suppress default-follow work for this session.
-    const { remoteSettings, succeeded: settingsSyncSucceeded } = await this.syncSettings(pubky, localSettings);
+    // Settings sync beside the bootstrap reads, which only need them to count notifications; a failure falls back
+    // locally and suppresses default-follow work for this session.
+    const settingsSync = this.syncSettings(pubky, localSettings).then((sync) => {
+      if (isCurrent()) signInStore.setHomeserverSynced(true);
+      return sync;
+    });
+    // Remote settings win if available, otherwise local
+    const enabledTypes = settingsSync.then(({ remoteSettings }) =>
+      NotificationNormalizer.toEnabledTypes((remoteSettings ?? localSettings).notifications),
+    );
 
-    // Resolve final preferences: remote settings win if available, otherwise use local
-    const preferences = (remoteSettings ?? localSettings).notifications;
-    const allowedTypes = NotificationNormalizer.toEnabledTypes(preferences);
-
-    if (!isCurrent()) return;
+    // The index's answer may land long after sign-in on a new device; it is taken in only once the state below is set.
+    let answered!: BootstrapIndexAnswerCallback;
+    const indexAnswer = new Promise<BootstrapIndexAnswer>((resolve) => {
+      answered = resolve;
+    });
     const notification = await BootstrapApplication.initialize(
-      { pubky, lastReadUrl: url, allowedTypes, isCurrent },
+      { pubky, lastReadUrl: url, allowedTypes: enabledTypes, isCurrent, onIndexAnswer: answered },
       onProgress,
     );
+    const { remoteSettings, succeeded: settingsSyncSucceeded } = await settingsSync;
+    const allowedTypes = await enabledTypes;
     if (!isCurrent()) return;
     // The last_read sync or a mark may have set a newer boundary for this session while bootstrap ran: never move it
     // back, recount instead. Only a value written after bootstrap started counts; the earlier one is dropped.
@@ -661,6 +666,9 @@ export class AuthController {
       state = { ...state, lastRead, unread };
     }
     useNotificationStore.getState().setState(state);
+    void indexAnswer
+      .then((answer) => NotificationController.adoptSummary({ ...answer, allowedTypes, isCurrent }))
+      .catch((error: unknown) => Logger.warn('Could not take in the notifications of the bootstrap answer', { error }));
 
     // Apply remote settings to store (store mutation stays in Controller layer)
     if (remoteSettings) {
@@ -951,6 +959,7 @@ export class AuthController {
     const result = (async () => {
       const flow = await AuthApplication.startGrantFlow(request);
       if (epoch !== this.epoch) {
+        flow.reportDecryptKey?.fill(0);
         void flow.awaitApproval.then((session) => AuthApplication.retainUnusedSession(session)).catch(() => {});
         flow.cancelAuthFlow();
         throw createCanceledError();
@@ -1165,12 +1174,39 @@ export class AuthController {
     );
   }
 
-  /** Completes the specific Passport approval after its hook has stopped the popup timers. */
+  /**
+   * Generates the sign-in request handed to Pubky Ring through a WebAuthn passkey request.
+   * Adoption is deferred like Passport's: the caller first checks that the passkey's userHandle
+   * names the pubky that approved, then calls `initializeAuthenticatedSession`.
+   */
+  static async getPasskeyAuthUrl(expectedPubky?: string): Promise<TGenerateAuthUrlResult> {
+    const state = useAuthStore.getState();
+    return this.wrapAuthFlow(
+      {
+        purpose: 'signin',
+        expectedPubky,
+        expectedSigner: expectedPubky,
+        capabilities: getHomeserverCapabilities(),
+        generation: state.generation,
+        fresh: true,
+        passkey: true,
+      },
+      true,
+    );
+  }
+
+  /** Completes the specific Passport or passkey approval after its hook has run its own checks. */
   static async initializeAuthenticatedSession({ session }: THomeserverSessionResult): Promise<void> {
     const adopt = this.pendingSessionAdoptions.get(session);
     this.pendingSessionAdoptions.delete(session);
     if (!adopt) throw createCanceledError();
     await adopt();
+  }
+
+  /** Retains an unadopted deferred approval in SDK storage and drops its pending adoption. */
+  static async retainUnusedSession({ session }: THomeserverSessionResult): Promise<void> {
+    this.pendingSessionAdoptions.delete(session);
+    await AuthApplication.retainUnusedSession(session);
   }
 
   /** Uses the grant upgrade while keeping the merged Locks UI's entry point. */

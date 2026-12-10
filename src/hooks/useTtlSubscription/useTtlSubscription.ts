@@ -1,77 +1,59 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { TtlCoordinator } from '@/coordinators/ttl/ttl';
-import { useViewportObserver } from '@/hooks/useViewportObserver/useViewportObserver';
 import type { Pubky } from '@/models/models.types';
 import type { UseTtlSubscriptionOptions, UseTtlSubscriptionResult } from './useTtlSubscription.types';
+
+/** 200px above and below the viewport, so an entity subscribes just before it shows. */
+const DEFAULT_ROOT_MARGIN = '200px 0px 200px 0px';
 
 /**
  * Unified hook for TTL-based data freshness tracking.
  *
- * Subscribes entities to the TtlCoordinator when visible in viewport,
- * ensuring data stays fresh by triggering background refreshes for stale entities.
+ * Keeps an entity subscribed to the TtlCoordinator while its element is in or near the viewport, so stale entities
+ * refresh in the background. Supports both posts and users via a discriminated union type parameter.
  *
- * Supports both posts and users via a discriminated union type parameter.
+ * The observer lives in the ref callback and subscribes from its own callback, with no state: attaching the element
+ * and entering the viewport render nothing.
  *
  * @param options - Configuration options with type discriminator
- * @returns Object containing the ref callback and visibility state
+ * @returns Object containing the ref callback to attach to the element
  */
 export function useTtlSubscription(options: UseTtlSubscriptionOptions): UseTtlSubscriptionResult {
-  const { type, id, enabled = true, rootMargin, threshold } = options;
+  const { type, id, enabled = true, rootMargin = DEFAULT_ROOT_MARGIN, threshold = 0 } = options;
 
-  // Track current subscription (single source of truth)
-  const subscriptionRef = useRef<{ type: 'post' | 'user'; id: string } | null>(null);
-
-  const { ref, isVisible } = useViewportObserver({
-    rootMargin,
-    threshold,
-    enabled: enabled && !!id,
-  });
-
-  useEffect(() => {
-    if (!id || !enabled) return;
-
-    const coordinator = TtlCoordinator.getInstance();
-
-    const unsubscribe = (sub: { type: 'post' | 'user'; id: string }) => {
-      if (sub.type === 'post') {
-        coordinator.unsubscribePost({ compositePostId: sub.id });
-      } else {
-        coordinator.unsubscribeUser({ pubky: sub.id as Pubky });
-      }
-    };
-
-    if (isVisible) {
-      const current = subscriptionRef.current;
-
-      // Unsubscribe if type or id changed
-      if (current && (current.type !== type || current.id !== id)) {
-        unsubscribe(current);
-        subscriptionRef.current = null;
-      }
-
-      // Subscribe if not already subscribed
-      if (!subscriptionRef.current) {
+  // A new callback per option change: React detaches the old one (null) before it attaches the new one.
+  const detachRef = useRef<(() => void) | null>(null);
+  const ref = useCallback(
+    (node: HTMLElement | null) => {
+      detachRef.current?.();
+      detachRef.current = null;
+      if (!node || !id || !enabled) return;
+      const coordinator = TtlCoordinator.getInstance();
+      let subscribed = false;
+      const setSubscribed = (subscribe: boolean) => {
+        if (subscribe === subscribed) return;
+        subscribed = subscribe;
         if (type === 'post') {
-          coordinator.subscribePost({ compositePostId: id });
-        } else {
-          coordinator.subscribeUser({ pubky: id as Pubky });
-        }
-        subscriptionRef.current = { type, id };
-      }
-    } else if (subscriptionRef.current) {
-      unsubscribe(subscriptionRef.current);
-      subscriptionRef.current = null;
-    }
+          if (subscribe) coordinator.subscribePost({ compositePostId: id });
+          else coordinator.unsubscribePost({ compositePostId: id });
+        } else if (subscribe) coordinator.subscribeUser({ pubky: id as Pubky });
+        else coordinator.unsubscribeUser({ pubky: id as Pubky });
+      };
+      const observer = new IntersectionObserver(([entry]) => setSubscribed(entry.isIntersecting), {
+        root: null,
+        rootMargin,
+        threshold,
+      });
+      observer.observe(node);
+      detachRef.current = () => {
+        observer.disconnect();
+        setSubscribed(false);
+      };
+    },
+    [type, id, enabled, rootMargin, threshold],
+  );
 
-    return () => {
-      if (subscriptionRef.current) {
-        unsubscribe(subscriptionRef.current);
-        subscriptionRef.current = null;
-      }
-    };
-  }, [type, id, isVisible, enabled]);
-
-  return { ref, isVisible };
+  return { ref };
 }

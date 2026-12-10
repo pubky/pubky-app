@@ -1,3 +1,4 @@
+import { useTranslations } from 'next-intl';
 import { Badge } from '@/atoms/Badge/Badge';
 import { cn } from '@/libs/utils/utils';
 import { SOCIAL_GRAPH_STATUS_META } from './SocialGraphBadge.constants';
@@ -11,6 +12,7 @@ import { socialGraphBadgeVariants } from './SocialGraphBadge.variants';
  * Render only when a tier is known; the caller hides it on `null`.
  */
 export function SocialGraphBadge({ status, className }: SocialGraphBadgeProps) {
+  const ui = useTranslations('SocialGraphBadge');
   return (
     <Badge
       variant="outline"
@@ -18,7 +20,7 @@ export function SocialGraphBadge({ status, className }: SocialGraphBadgeProps) {
       data-status={status}
       className={cn(socialGraphBadgeVariants({ status }), className)}
     >
-      {SOCIAL_GRAPH_STATUS_META[status].label}
+      {ui(SOCIAL_GRAPH_STATUS_META[status].label)}
     </Badge>
   );
 }
