@@ -12,7 +12,14 @@ import type { ViewedStatus } from '../indexState';
 import { coalesced } from '../notify';
 import { followWrites, readScopesOf } from '../readScopes';
 import type { LogEntry } from '../runtime.log';
-import type { Coordination, RuntimeDiagnostics, RuntimeOptions, RuntimeStatus, Schedule } from '../runtime.types';
+import type {
+  BackfillOptions,
+  Coordination,
+  RuntimeDiagnostics,
+  RuntimeOptions,
+  RuntimeStatus,
+  Schedule,
+} from '../runtime.types';
 import { scopeId } from '../store.helpers';
 import {
   EMPTY_HOMESERVER_STATE,
@@ -150,10 +157,10 @@ export interface SocialIndexer {
   /**
    * Loads up to `pages` pages of the author's older history of `SOCIAL_ACTIVITY`, whatever trees are read: the graph is
    * always read whole. Rate limited per author and group unless
-   * `force` (30 s). Resolves once the view holds the step, at once when the step committed
-   * nothing; rejects when the step fails.
+   * `force` (30 s); its reads queue at `priority` (`BackfillOptions`). Resolves once the view holds the step, at once
+   * when the step committed nothing; rejects when the step fails.
    */
-  backfill(author: string, group: string, pages: number, options?: { force?: boolean }): Promise<BackfillOutcome>;
+  backfill(author: string, group: string, pages: number, options?: BackfillOptions): Promise<BackfillOutcome>;
   /** An empty view until the first build. */
   view(): SocialView;
   /**
@@ -910,7 +917,7 @@ export function createSocialIndexer(params: SocialIndexerParams): SocialIndexer 
     author: string,
     group: string,
     pages: number,
-    options?: { force?: boolean },
+    options?: BackfillOptions,
   ): Promise<BackfillOutcome> {
     const before = new Set(current.postsBy(author).map(({ postId }) => postId));
     const stored = group === SOCIAL_ACTIVITY ? activityGroup : group;

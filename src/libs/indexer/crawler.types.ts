@@ -1,5 +1,5 @@
 import type { ActivityCounts } from './activity';
-import type { Schedule } from './concurrency';
+import type { Priority, Schedule } from './concurrency';
 import type { HomeserverFacts, MissingUser } from './crawler.facts';
 import type { Domain, GroupHistory } from './domain.types';
 import type { Cursor } from './indexer.types';
@@ -279,9 +279,15 @@ export interface Crawler {
    * Extends the author's history of the windowed group backwards by up to `pages` pages. A page is the files of their
    * stored history (`isHistory`) dated after where their top contiguous coverage ends, `sliceLimit` of them newest first,
    * or else the `sliceLimit` events below that coverage. Without any coverage, as after a window that held none of the
-   * author's events, it starts at their newest event.
+   * author's events, it starts at their newest event. Its reads queue at `priority`, `foreground` by default.
    */
-  backfill(author: string, groupId: string, pages: number, signal?: AbortSignal): Promise<BackfillResult>;
+  backfill(
+    author: string,
+    groupId: string,
+    pages: number,
+    signal?: AbortSignal,
+    priority?: Priority,
+  ): Promise<BackfillResult>;
   /**
    * Syncs the domain's groups of these users alone: the scope members stay and no link is followed. With `force` their
    * homeservers are asked even while backing off.

@@ -90,7 +90,7 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   hour (`keptFromMs`), which the crawl reads down to and never below (`retention.ts`). Full groups and user visits are
   never cut; what they put over is `overBytes`.
 - **Lanes**: requests to one homeserver queue at its gate (`concurrency.ts`), at most `homeserverConcurrency` at once:
-  foreground (someone waits), then background (scope sync, nearer hops first), idle (fill) only while neither waits,
+  foreground (someone waits), then background (scope sync, nearer hops first, a backfill read ahead), idle (fill) only while neither waits,
   and while either runs only in the slots past the two kept for them. On the page, idle work also waits for the host:
   the fill starts each file and commits each batch in an idle period (`whenIdle`), or 2 s on at most, so the page's own
   work, a navigation or a first render, goes first. Each read tells the transport its priority, and a browser transport
@@ -120,7 +120,7 @@ or the SDK (`imports.gate.test.ts`), and app code imports the library only throu
   An IndexedDB store's rows have a generation, part of every name `storeName` gives: builds of two generations share
   no database, lock or channel, and a change of the rows, or of what a row means, is a new generation; `storeNames`
   gives every name an account's store has had, for what deletes it. The tabs' messages and lock have a protocol of
-  their own (`TAB_PROTOCOL`, 4 since the changes carry the entries each commit wrote): a change of a message bumps it and reads nothing again, and a tab that hears a newer one
+  their own (`TAB_PROTOCOL`, 5 since a backfill request carries its priority): a change of a message bumps it and reads nothing again, and a tab that hears a newer one
   stops for good (`outdated`) rather than read beside it. A database deleted or upgraded under a tab fails every later
   call of its store, never reopened empty.
   Every write is one atomic `commit` of a batch: deletions, evictions, runs, record data, unusable files, homeserver
@@ -219,7 +219,7 @@ them).
 
 - `createIndexerRuntime({ transport, store, domain, now, schedule?, coordination?, options? })`: `IndexerRuntime`
   with `start(seed | null)`, `stop`, `pause`, `resume`, `hold`, `refresh(users?)`, `retry(users)`, `ensureUser`,
-  `ensureLeaf(leaf, kind?, at?)`, `backfill(author, group, pages, { force? })`, `setExcluded`, `onChange`, `status`,
+  `ensureLeaf(leaf, kind?, at?)`, `backfill(author, group, pages, { force?, priority? })` (a step asked at `background`, as a read ahead, reads behind what someone waits for), `setExcluded`, `onChange`, `status`,
   `onStatus`, `homeservers`, `missing`, `activity`, `log`, `onLog`, `diagnostics`; `indexState(status, { online })`
   over a `ViewedStatus` (`outdated` once a tab of a newer protocol opened), `isReading`, `isFirstRead` (a first sync with no earlier one nor saved copy runs, and no saved copy loads: `savedIndex.loading`), `tagsMayGrow`
   (or a fill is due).

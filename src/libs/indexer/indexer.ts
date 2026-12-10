@@ -611,7 +611,7 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
         await crawler.syncLeaf(request.leaf, signal);
         return;
       case 'backfill':
-        return crawler.backfill(request.author, request.group, request.pages, signal);
+        return crawler.backfill(request.author, request.group, request.pages, signal, request.priority);
     }
   }
 
@@ -1350,8 +1350,11 @@ export function createIndexerRuntime<D>(params: RuntimeParams<D>): IndexerRuntim
       const recent = settledAt !== null && now() - settledAt < BACKFILL_MIN_INTERVAL_MS;
       if (backfillOptions?.force !== true && recent) return Promise.resolve(null);
       // A step still running is shared, forced or not; a finished one is never reused.
+      const priority = backfillOptions?.priority;
       return backfills.ensure(key, 0, () =>
-        submit({ kind: 'backfill', author, group, pages }).then((step) => step ?? NO_STEP),
+        submit({ kind: 'backfill', author, group, pages, ...(priority === undefined ? {} : { priority }) }).then(
+          (step) => step ?? NO_STEP,
+        ),
       );
     },
     setExcluded(users) {

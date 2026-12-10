@@ -38,6 +38,7 @@ export type { MainThread } from './mainThread';
 export { createMemoryStore } from './memoryStore';
 export { type IndexEvent, type IndexEventKind, LOG_CAPACITY, type LogEntry, type LogEntryOf } from './runtime.log';
 export type {
+  BackfillOptions,
   Coordination,
   CoordinationMessage,
   IndexerRuntime,

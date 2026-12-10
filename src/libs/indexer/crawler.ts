@@ -3,6 +3,7 @@ import {
   chunks,
   createRequestGate,
   mapLimit,
+  type Priority,
   sleep,
   throwIfAborted,
   timerSchedule,
@@ -1232,11 +1233,17 @@ export function createCrawler<D>(params: CrawlerParams<D>): Crawler {
     return { failedHomeservers };
   }
 
-  async function backfill(author: string, groupId: string, pages: number, signal?: AbortSignal) {
+  async function backfill(
+    author: string,
+    groupId: string,
+    pages: number,
+    signal?: AbortSignal,
+    priority: Priority = 'foreground',
+  ) {
     // A full group is read whole by every sync: nothing lies below what is stored of it.
     const group = windowGroups.find(({ id }) => id === groupId);
     if (group === undefined) throw new InvalidIndexInputError(`no windowed group ${groupId}`);
-    const ctx = contextOf(signal);
+    const ctx = contextOf(signal, priority);
     const homeserver = (await store.readUserHomeserver(author))?.homeserver ?? null;
     if (homeserver === null) return { tail: null, pages: 0, events: 0, files: 0 };
     const scope = { author, homeserver, group: group.id };

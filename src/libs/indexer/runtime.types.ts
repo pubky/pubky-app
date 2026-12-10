@@ -1,5 +1,5 @@
 import type { Activity, ActivityCounts, ActivitySample } from './activity';
-import type { Schedule } from './concurrency';
+import type { Priority, Schedule } from './concurrency';
 import type { HomeserverFacts, MissingUser } from './crawler.facts';
 import type {
   BackfillResult,
@@ -71,18 +71,27 @@ export const DEFAULT_RUNTIME_OPTIONS: Readonly<RuntimeOptions> = Object.freeze({
   crawler: {},
 });
 
+/**
+ * How a backfill is asked for. `priority` (`foreground` by default) is where its reads queue: `background` for a step
+ * nobody waits for yet, as a read ahead. A call that joins a running step leaves that step at its own priority.
+ */
+export interface BackfillOptions {
+  force?: boolean;
+  priority?: Priority;
+}
+
 /** One crawler operation, as it is queued and sent between tabs. */
 export type CrawlRequest =
   | { kind: 'scope' }
   | { kind: 'users'; users: string[]; force?: boolean }
   | { kind: 'leaf'; leaf: LeafRequest }
-  | { kind: 'backfill'; author: string; group: string; pages: number };
+  | { kind: 'backfill'; author: string; group: string; pages: number; priority?: Priority };
 
 /**
  * The version of what tabs tell each other and of the lock they share, apart from the store's rows: a change of a message
  * bumps it and costs no device a read of its network. A tab that hears a newer one stops reading and asks for a reload.
  */
-export const TAB_PROTOCOL = 4;
+export const TAB_PROTOCOL = 5;
 
 /** What runtimes of one store tell each other, each with the `TAB_PROTOCOL` of its sender. */
 export type CoordinationMessage = CoordinationBody & { protocol: number };
@@ -370,7 +379,7 @@ export interface IndexerRuntime {
    * within 30 s after one finished, unless `force`: each finished backfill moves further back.
    * Otherwise settles with the step, once committed.
    */
-  backfill(author: string, group: string, pages: number, options?: { force?: boolean }): Promise<BackfillResult | null>;
+  backfill(author: string, group: string, pages: number, options?: BackfillOptions): Promise<BackfillResult | null>;
   /**
    * Leaves these users out of the scope from the next scope sync on, and whoever is reached only through them. Each
    * tab sets its own; the crawling tab's apply.
