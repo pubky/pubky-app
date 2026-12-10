@@ -380,7 +380,6 @@ vi.mock('@/hooks/usePostHeaderVisibility/usePostHeaderVisibility', () => ({
 vi.mock('@/hooks/useTtlSubscription/useTtlSubscription', () => ({
   useTtlSubscription: vi.fn(() => ({
     ref: vi.fn(),
-    isVisible: false,
   })),
 }));
 
@@ -422,7 +421,7 @@ describe('PostMain', () => {
     vi.clearAllMocks();
     mockPostHeader.mockClear();
     mockUseIsMobile.mockReturnValue(false);
-    vi.mocked(useTtlSubscription).mockReturnValue({ ref: vi.fn(), isVisible: false });
+    vi.mocked(useTtlSubscription).mockReturnValue({ ref: vi.fn() });
     vi.mocked(useRemoveDeletedPost).mockReturnValue({
       canRemove: false,
       isRemoving: false,
@@ -1147,7 +1146,6 @@ describe('PostMain', () => {
     const repostRef = vi.fn();
     vi.mocked(useTtlSubscription).mockImplementation(({ id }) => ({
       ref: id === 'author:original-1' ? originalRef : repostRef,
-      isVisible: false,
     }));
     render(<PostMain postId="me:simple-repost-1" />);
 

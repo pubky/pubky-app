@@ -18,7 +18,6 @@ vi.mock('@/hooks/usePostNavigation/usePostNavigation', () => ({
 vi.mock('@/hooks/useTtlSubscription/useTtlSubscription', () => ({
   useTtlSubscription: vi.fn(() => ({
     ref: mockTtlRef,
-    isVisible: false,
   })),
 }));
 

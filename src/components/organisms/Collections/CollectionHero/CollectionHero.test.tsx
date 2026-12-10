@@ -31,7 +31,7 @@ vi.mock('@/hooks/useUserProfile/useUserProfile', () => ({
 vi.mock('@/molecules/Toaster/toast');
 
 vi.mock('@/hooks/useTtlSubscription/useTtlSubscription', () => ({
-  useTtlSubscription: vi.fn(() => ({ ref: mockTtlRef, isVisible: false })),
+  useTtlSubscription: vi.fn(() => ({ ref: mockTtlRef })),
 }));
 
 vi.mock('@/hooks/useBookmark/useBookmark', () => ({

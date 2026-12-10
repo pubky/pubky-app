@@ -116,7 +116,7 @@ vi.mock('@/hooks/useUserProfile/useUserProfile', () => ({
 
 // The also-in rows own a viewport TTL subscription; the coordinator is not under test here.
 vi.mock('@/hooks/useTtlSubscription/useTtlSubscription', () => ({
-  useTtlSubscription: () => ({ ref: () => {}, isVisible: false }),
+  useTtlSubscription: () => ({ ref: () => {} }),
 }));
 const TEST_STREAM_ID = 'timeline:all:all' as PostStreamId;
 
