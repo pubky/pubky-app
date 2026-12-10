@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { asOpaque } from '@/test-utils/type-assertions';
 import { useIsMobile } from './useIsMobile';
 
 type Listener = () => void;
@@ -12,14 +13,14 @@ function installViewport(width: number) {
     const maxWidth = Number(/max-width:\s*([\d.]+)px/.exec(query)?.[1] ?? Infinity);
     const entry = { maxWidth, listeners: new Set<Listener>() };
     lists.push(entry);
-    return {
+    return asOpaque<MediaQueryList>({
       get matches() {
         return current <= entry.maxWidth;
       },
       media: query,
       addEventListener: (_: string, listener: Listener) => entry.listeners.add(listener),
       removeEventListener: (_: string, listener: Listener) => entry.listeners.delete(listener),
-    } as unknown as MediaQueryList;
+    });
   });
   vi.stubGlobal('matchMedia', matchMedia);
   const widthReads = vi.fn(() => current);
