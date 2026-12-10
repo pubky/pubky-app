@@ -190,6 +190,7 @@ export class DraftNormalizer {
       updated_at: this.savedAtOf(url),
       remote_head: url,
       remote_media: this.mediaOf(post),
+      unsent: false,
     };
     if (envelope === null) {
       return {
@@ -224,6 +225,11 @@ export class DraftNormalizer {
         return file && staged ? [{ uri: staged, file }] : [];
       }),
     };
+  }
+
+  /** A private collection is no composer's draft: it is neither listed, counted nor deleted. */
+  static isCollection(url: string, post: Post): boolean {
+    return this.build(() => decodeContent(post), 'decodeContent', { url })?.kind === 'collection';
   }
 
   static decodePost(url: string, bytes: Uint8Array): Post {

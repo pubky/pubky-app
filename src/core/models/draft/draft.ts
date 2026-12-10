@@ -18,6 +18,7 @@ export class DraftModel extends RecordModelBase<string, DraftModelSchema> implem
   updated_at: number;
   remote_head: string | null;
   remote_media: string[];
+  unsent: boolean;
 
   constructor(draft: DraftModelSchema) {
     super(draft);
@@ -30,6 +31,7 @@ export class DraftModel extends RecordModelBase<string, DraftModelSchema> implem
     this.updated_at = draft.updated_at;
     this.remote_head = draft.remote_head;
     this.remote_media = draft.remote_media;
+    this.unsent = draft.unsent;
   }
 
   static async findAllNewestFirst(): Promise<DraftModelSchema[]> {

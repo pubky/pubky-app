@@ -116,6 +116,30 @@ describe('useDraftAutosave', () => {
     expect(update).toHaveBeenCalledWith(draft('hi'));
   });
 
+  it('writes what was typed when the page is hidden before the state caught up', async () => {
+    let typed: DraftContent | null = draft('hi there');
+    const { rerender } = renderHook(
+      ({ value }) => useDraftAutosave({ enabled: true, draft: value, unsent: () => typed }),
+      {
+        initialProps: { value: draft('') },
+      },
+    );
+    rerender({ value: draft('hi') });
+
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    await settle();
+    expect(update).toHaveBeenLastCalledWith(draft('hi there'));
+
+    typed = null;
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    await settle();
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
   it('drops the waiting write and deletes the autosave when cleared', async () => {
     const { result, rerender, unmount } = render(draft(''));
     rerender({ value: draft('hi') });

@@ -377,7 +377,8 @@ describe('DialogNewPost', () => {
     expect(screen.queryByTestId('dialog-save-draft')).not.toBeInTheDocument();
   });
 
-  it('saves the composer as a draft, then closes', () => {
+  it('saves the composer as a draft, then closes', async () => {
+    mockDraftActions.save.mockResolvedValue(true);
     const handleDiscard = vi.fn();
     vi.mocked(useConfirmableDialog).mockReturnValue({
       showConfirmDialog: true,
@@ -393,7 +394,27 @@ describe('DialogNewPost', () => {
 
     expect(mockDraftActions.save).toHaveBeenCalledTimes(1);
     expect(mockDraftActions.discard).not.toHaveBeenCalled();
-    expect(handleDiscard).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(handleDiscard).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps the composer open when the save fails', async () => {
+    mockDraftActions.save.mockResolvedValue(false);
+    const handleDiscard = vi.fn();
+    vi.mocked(useConfirmableDialog).mockReturnValue({
+      showConfirmDialog: true,
+      setShowConfirmDialog: vi.fn(),
+      resetKey: 0,
+      handleContentChange: vi.fn(),
+      handleOpenChange: vi.fn(),
+      handleDiscard,
+    });
+    render(<DialogNewPost open={true} onOpenChangeAction={vi.fn()} />);
+
+    fireEvent.click(screen.getByTestId('save-draft-save'));
+
+    await waitFor(() => expect(mockDraftActions.save).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(handleDiscard).not.toHaveBeenCalled();
   });
 
   it('drops the autosave of a discarded post, then closes', () => {

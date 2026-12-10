@@ -45,6 +45,7 @@ describe('DraftNormalizer', () => {
       updated_at: 1,
       remote_head: null,
       remote_media: [],
+      unsent: false,
     };
 
     expect(DraftNormalizer.fromStored({ id: DRAFT_AUTOSAVE_ID, ...stored }).isAutosave).toBe(true);
@@ -75,6 +76,7 @@ describe('DraftNormalizer', () => {
       updated_at: 1,
       remote_head: null,
       remote_media: [],
+      unsent: false,
       ...fields,
     };
     expect(DraftNormalizer.isPost(row)).toBe(expected);

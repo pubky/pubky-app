@@ -4497,6 +4497,23 @@ describe('usePostInput', () => {
       expect(mockDraftController.commitDeleteAutosave).not.toHaveBeenCalled();
     });
 
+    it('leaves the composer as it is when the draft it was loaded from is picked again', () => {
+      const { result, rerender } = renderHook(() => usePostInput({ variant: 'post' }));
+      act(() => {
+        result.current.loadDraft(savedDraft());
+      });
+      mockContent = 'edited';
+      rerender();
+      mockRestoreDraft.mockClear();
+
+      act(() => {
+        result.current.selectDraft(savedDraft());
+      });
+
+      expect(result.current.draftToLoad).toBeNull();
+      expect(mockRestoreDraft).not.toHaveBeenCalled();
+    });
+
     it('saves the composer as a new draft, then drops the autosave', async () => {
       mockContent = 'typed';
       const { result } = renderHook(() => usePostInput({ variant: 'post' }));

@@ -26,7 +26,8 @@ export class DraftController {
   }
 
   static async commitUpdateAutosave(content: DraftContent): Promise<void> {
-    await DraftApplication.persist(DRAFT_AUTOSAVE_ID, content);
+    const isCurrent = this.captureSignedIn();
+    if (isCurrent) await DraftApplication.persist(DRAFT_AUTOSAVE_ID, content, isCurrent);
   }
 
   static async commitDeleteAutosave(): Promise<void> {
@@ -54,11 +55,25 @@ export class DraftController {
    * failure leaves the draft on this device and is only logged, and the next save writes it again.
    */
   private static async save(id: string, content: DraftContent): Promise<void> {
-    const trimmed: DraftModelSchema[] = await DraftApplication.persist(id, content);
     const pubky = useAuthStore.getState().currentUserPubky;
-    if (!pubky) return;
-    DraftApplication.sync({ id, trimmed, pubky, isCurrent: captureViewerSession() }).catch((error: unknown) =>
+    const isCurrent = this.captureSignedIn();
+    if (!pubky || !isCurrent) return;
+    const trimmed: DraftModelSchema[] = await DraftApplication.persist(id, content, isCurrent);
+    if (!isCurrent()) return;
+    DraftApplication.sync({ id, trimmed, pubky, isCurrent }).catch((error: unknown) =>
       Logger.warn('[DraftController] The draft stays on this device: the homeserver copy failed', { id, error }),
     );
+  }
+
+  /**
+   * The local database is the signed-in account's: with no session, or a sign-out under way, nothing is
+   * written, and a write is dropped when the account changes before it lands (the autosave of a
+   * composer that unmounts during a sign-out).
+   */
+  private static captureSignedIn(): (() => boolean) | null {
+    const { currentUserPubky, session, isLoggingOut } = useAuthStore.getState();
+    if (!currentUserPubky || !session || isLoggingOut) return null;
+    const isSameSession = captureViewerSession();
+    return () => isSameSession() && !useAuthStore.getState().isLoggingOut;
   }
 }

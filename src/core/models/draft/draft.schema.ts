@@ -27,10 +27,12 @@ export interface DraftModelSchema {
   remote_head: string | null;
   /** Every private file the versions this device wrote referenced: the candidates a delete collects. */
   remote_media: string[];
+  /** Saved here since its last version was written: a fetch neither replaces nor deletes it. */
+  unsent: boolean;
 }
 
 /** What a composer save writes: the homeserver fields stay as the stored row has them. */
-export type DraftLocalSchema = Omit<DraftModelSchema, 'remote_head' | 'remote_media'>;
+export type DraftLocalSchema = Omit<DraftModelSchema, 'remote_head' | 'remote_media' | 'unsent'>;
 
 /** The one row autosave overwrites; it never counts toward `DRAFTS_MAX_SAVED`. */
 export const DRAFT_AUTOSAVE_ID = 'autosave';

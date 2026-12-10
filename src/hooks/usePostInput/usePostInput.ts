@@ -401,6 +401,11 @@ export function usePostInput({
     // A lock holds its body outside the composer, so the autosave would keep only the teaser
     isPaused: () => Boolean(hasExternalContent?.()),
     draft: captureDraft(),
+    unsent: () => {
+      if (!isArticle) return null;
+      const latest = getLatestArticle();
+      return latest.title === articleTitle && latest.body === content ? null : captureDraft(latest);
+    },
   });
 
   // Handle click outside to collapse (only when expanded prop is false)
@@ -776,6 +781,8 @@ export function usePostInput({
 
   const selectDraft = (draft: Draft): boolean => {
     if (!draftTarget) return false;
+    // Already in the composer: loading the list's copy would bring back what it held before this edit
+    if (draft.id === loadedDraftIdRef.current) return true;
     const current = captureDraft(isArticle ? getLatestArticle() : undefined);
     if (!DraftController.canLoad(draft, draftTarget) || DraftController.isEmpty(current)) return loadDraft(draft);
     setDraftToLoad(draft);

@@ -432,6 +432,55 @@ describe('DraftApplication', () => {
       expect(drafts.find(({ id }) => id === 'kept')!.tags).toEqual(['mine']);
     });
 
+    it('keeps a save made while the fetch reads, and writes it over the head', async () => {
+      await save('a', content());
+      const head = await headOf('a');
+      // Written on a device whose clock runs an hour ahead
+      freezeSpecClock(Date.now() + 3_600_000);
+      const next = editPost(owner, head, {
+        ...decodeObject(head, await HomeserverService.getBytes(head), 'post'),
+        content: 'from another device',
+      });
+      restoreSpecClock();
+      await HomeserverService.putBlob({ url: next.url, blob: next.body });
+      const getBytes = vi.spyOn(HomeserverService, 'getBytes');
+      const read = getBytes.getMockImplementation()!;
+      let sync: Promise<void> = Promise.resolve();
+      getBytes.mockImplementationOnce(async (url) => {
+        const trimmed = await DraftApplication.persist('a', content({ content: 'mine' }));
+        sync = DraftApplication.sync({ id: 'a', trimmed, ...remote });
+        return read(url);
+      });
+
+      await DraftApplication.fetchDrafts(owner);
+      await sync;
+
+      expect((await DraftModel.table.get('a'))!.content).toBe('mine');
+      const stored = await headOf('a');
+      expect(decodeObject(stored, await HomeserverService.getBytes(stored), 'post').content).toBe('mine');
+    });
+
+    it('lists no private collection, and neither counts nor deletes one', async () => {
+      const storeCollection = async (at: number) => {
+        freezeSpecClock(at);
+        const collection = buildPost(owner, { kind: 'collection', name: 'Reading list', items: [], root: 'private' });
+        restoreSpecClock();
+        await HomeserverService.putBlob({ url: collection.url, blob: collection.body });
+        return collection.url;
+      };
+      const oldest = await storeCollection(Date.now() - 100_000);
+      await storeOthers(DRAFTS_MAX_SAVED + 1);
+      const newest = await storeCollection(Date.now() + 1000);
+
+      await DraftApplication.fetchDrafts(owner);
+
+      expect(await DraftModel.table.count()).toBe(DRAFTS_MAX_SAVED);
+      expect((await DraftApplication.getAll()).map(({ content }) => content)).not.toContain('other 0');
+      const urls = await listed(postsDirectory);
+      expect(urls).toEqual(expect.arrayContaining([oldest, newest]));
+      expect(urls).toHaveLength(DRAFTS_MAX_SAVED + 2);
+    });
+
     it('applies nothing once the account changed', async () => {
       await save('a', content());
       await HomeserverService.deleteIdempotent(await headOf('a'));

@@ -94,8 +94,8 @@ export function DialogNewPost({ open, onOpenChangeAction, onPostCreated }: Dialo
             open={showConfirmDialog}
             onOpenChange={() => setShowConfirmDialog(false)}
             onSave={() => {
-              void draftActionsRef.current?.save();
-              handleDiscard();
+              // A failed save keeps the composer open, so its work is not lost
+              void draftActionsRef.current?.save().then((saved) => saved && handleDiscard());
             }}
             onDiscard={() => {
               void draftActionsRef.current?.discard();

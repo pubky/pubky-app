@@ -19,24 +19,31 @@ whole article (#1481). Every composer that creates a post (new post, article, re
    article, tags, and each file as bytes with its name and type (a `File` does not store in every browser's
    IndexedDB). An article body keeps its staged image URIs and the files they name.
 2. **Autosave stays on the device.** One row, id `autosave`, written `DRAFT_AUTOSAVE_DEBOUNCE_MS` after typing stops.
-   When the page is hidden or the composer unmounts the write starts at once, as a best effort: a closing tab can
-   end before IndexedDB commits it. It is not counted toward the limit and holds what the last composer to change
+   When the page is hidden or the composer unmounts the write starts at once, with what was typed even where the
+   state has not caught up (an article's title and body reach it after a debounce), as a best effort: a closing tab
+   can end before IndexedDB commits it. The debounce is a timer in a hook, which the no-timers rule for local-first
+   reads does not cover: this is a write. It is not counted toward the limit and holds what the last composer to change
    wrote, a reply's text included. It is restored by itself only in new-post composers, into the first one to
    mount (on the home feed the inline composer, not the new post dialog). A publish, a save or a discard clears
    it, but only from a composer that wrote it: the row may hold another composer's text, which then lives only in
    that composer's state. Picking a draft from the list over unsaved work asks first, as closing does, to save or
-   discard that work: the autosave would otherwise overwrite it with the picked draft. A lock pauses it: the composer then holds only the teaser. Writing it to the homeserver would mean a write every few
-   seconds while someone types.
+   discard that work: the autosave would otherwise overwrite it with the picked draft. Picking the draft already in
+   the composer does nothing. A lock pauses it: the composer then holds only the teaser. Writing it to the homeserver would mean a write every few
+   seconds while someone types. Nothing is written with no session or during a sign-out, and a write the account
+   changes under is dropped in its transaction: the local database is the signed-in account's, and a composer that
+   unmounts as a sign-out clears it would otherwise leave its text for the next account.
 3. **Saved drafts follow the account.** At most `DRAFTS_MAX_SAVED` (10); an eleventh save deletes the oldest in the
    same transaction, never the draft being saved: a fetched row carries another device's clock, which may run ahead. The row is written first. Then, for a signed-in user and in the background, the draft is
    stored as a private post (`root: 'private'`) under `/priv/social/v1/posts/`, its files as private media. A body
    image that is the author's public media gets a private copy too, since a private object never references public
    media (ADR-0027); one that is gone stays referenced, since nothing is left to delete. A failed homeserver write is logged and the draft stays on the device; its next save writes it
    again.
-4. **The limit holds on the homeserver too.** Every private post is a draft, so the account keeps at most
-   `DRAFTS_MAX_SAVED`: a draft the limit pushes out, on a save or a fetch, loses its homeserver copy whichever device
-   wrote it, and a fetch deletes the private posts past the newest `DRAFTS_MAX_SAVED` that the device holds no row
-   for. Otherwise a draft one device pushed out would stay on the homeserver with no device listing it. A draft
+4. **A fetch brings the homeserver back to the limit.** Every private note or article is a draft, so a draft the
+   limit pushes out, on a save or a fetch, loses its homeserver copy whichever device wrote it, and a fetch deletes
+   the drafts past the newest `DRAFTS_MAX_SAVED` that the device holds no row for. Otherwise a draft one device
+   pushed out would stay on the homeserver with no device listing it. A save counts this device's rows only, so
+   after another device saved, the homeserver can hold more until the next fetch. A private collection is no
+   composer's draft: it is neither listed, counted nor deleted. A draft
    another device pushed out leaves this device at its next fetch; saved here before that, it is written again as a
    new one.
 5. **One version per draft, written over the head.** A save reads the head, writes the next version over it
@@ -51,7 +58,9 @@ whole article (#1481). Every composer that creates a post (new post, article, re
    each of the newest `DRAFTS_MAX_SAVED` heads the device does not hold (a file that is gone is left out, so the
    draft still shows), and one transaction that writes those rows,
    deletes the rows whose post is gone and drops the oldest past the limit; the drafts past it then go from the
-   homeserver (decision 4). Rows never written there stay. Following ADR-0028, every homeserver write, delete and fetch
+   homeserver (decision 4). Rows never written there stay, and so does a row marked `unsent` (saved since its last version
+   was written; the save sets the mark and the sync that writes a version from that save clears it): a save takes
+   no lock and can land while the listing is read, and its sync then writes it over the head. Following ADR-0028, every homeserver write, delete and fetch
    holds the user lock `pubky-drafts-sync:<pubky>` `exclusive`: a delete of unused media cannot race another draft's
    upload of the same file, and no write lands between a fetch's listing and its reconcile.
 7. **Drafts never block sign-in.** Bootstrap and the resync start the fetch without waiting for it, since it reads

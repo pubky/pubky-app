@@ -7,6 +7,7 @@ import { DRAFT_AUTOSAVE_ID, type DraftModelSchema } from '@/models/draft/draft.s
 import type { Pubky } from '@/models/models.types';
 import type { DraftContent } from '@/pipes/draft/draft.types';
 import { useAuthStore } from '@/stores/auth/auth.store';
+import { mockSession } from '@/test-utils/pubky';
 
 const owner = fakeOwner(1) as Pubky;
 
@@ -22,21 +23,42 @@ const content: DraftContent = {
 describe('DraftController', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    useAuthStore.setState({ currentUserPubky: null, session: null });
+    useAuthStore.setState({ currentUserPubky: null, session: null, isLoggingOut: false });
   });
 
+  const signIn = () => useAuthStore.setState({ currentUserPubky: owner, session: mockSession() });
+
   it('writes the autosave row under its fixed id, on this device only', async () => {
-    useAuthStore.setState({ currentUserPubky: owner });
+    signIn();
     const persist = vi.spyOn(DraftApplication, 'persist').mockResolvedValue([]);
     const sync = vi.spyOn(DraftApplication, 'sync');
 
     await DraftController.commitUpdateAutosave(content);
 
-    expect(persist).toHaveBeenCalledWith(DRAFT_AUTOSAVE_ID, content);
+    expect(persist).toHaveBeenCalledWith(DRAFT_AUTOSAVE_ID, content, expect.any(Function));
     expect(sync).not.toHaveBeenCalled();
   });
 
+  it('writes nothing while signed out or signing out, and drops a write the sign-out overtakes', async () => {
+    const persist = vi.spyOn(DraftApplication, 'persist').mockResolvedValue([]);
+
+    await DraftController.commitUpdateAutosave(content);
+    await DraftController.commitCreate(content);
+    signIn();
+    useAuthStore.setState({ isLoggingOut: true });
+    await DraftController.commitUpdateAutosave(content);
+    expect(persist).not.toHaveBeenCalled();
+
+    useAuthStore.setState({ isLoggingOut: false });
+    await DraftController.commitUpdateAutosave(content);
+    const isCurrent = persist.mock.calls[0][2]!;
+    expect(isCurrent()).toBe(true);
+    useAuthStore.setState({ isLoggingOut: true });
+    expect(isCurrent()).toBe(false);
+  });
+
   it('creates a saved draft under a new id', async () => {
+    signIn();
     const persist = vi.spyOn(DraftApplication, 'persist').mockResolvedValue([]);
 
     const first = await DraftController.commitCreate(content);
@@ -44,20 +66,21 @@ describe('DraftController', () => {
 
     expect(first).not.toBe(second);
     expect(first).not.toBe(DRAFT_AUTOSAVE_ID);
-    expect(persist).toHaveBeenNthCalledWith(1, first, content);
-    expect(persist).toHaveBeenNthCalledWith(2, second, content);
+    expect(persist).toHaveBeenNthCalledWith(1, first, content, expect.any(Function));
+    expect(persist).toHaveBeenNthCalledWith(2, second, content, expect.any(Function));
   });
 
   it('updates a saved draft in place', async () => {
+    signIn();
     const persist = vi.spyOn(DraftApplication, 'persist').mockResolvedValue([]);
 
     await DraftController.commitUpdate('a', content);
 
-    expect(persist).toHaveBeenCalledWith('a', content);
+    expect(persist).toHaveBeenCalledWith('a', content, expect.any(Function));
   });
 
   it('syncs a saved draft and the drafts it trimmed for a signed-in user', async () => {
-    useAuthStore.setState({ currentUserPubky: owner });
+    signIn();
     const trimmed = [{ id: 'old' } as DraftModelSchema];
     vi.spyOn(DraftApplication, 'persist').mockResolvedValue(trimmed);
     const sync = vi.spyOn(DraftApplication, 'sync').mockResolvedValue();
@@ -68,7 +91,7 @@ describe('DraftController', () => {
   });
 
   it('resolves once the draft is stored here, whatever the homeserver answers', async () => {
-    useAuthStore.setState({ currentUserPubky: owner });
+    signIn();
     vi.spyOn(DraftApplication, 'persist').mockResolvedValue([]);
     vi.spyOn(DraftApplication, 'sync').mockRejectedValue(new Error('offline'));
     const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => {});

@@ -50,11 +50,12 @@ export class DraftApplication {
   }
 
   /**
-   * Writes a draft locally, the autosave row too; past `DRAFTS_MAX_SAVED` saved drafts the oldest
-   * goes. Returns the rows that went, for `sync` to delete their homeserver copies.
+   * Writes a draft locally, the autosave row too, unless `isCurrent` says the account changed; past
+   * `DRAFTS_MAX_SAVED` saved drafts the oldest goes. Returns the rows that went, for `sync` to delete
+   * their homeserver copies.
    */
-  static async persist(id: string, content: DraftContent): Promise<DraftModelSchema[]> {
-    return LocalDraftService.save(await this.toStored(id, content), DRAFTS_MAX_SAVED);
+  static async persist(id: string, content: DraftContent, isCurrent?: () => boolean): Promise<DraftModelSchema[]> {
+    return LocalDraftService.save(await this.toStored(id, content), DRAFTS_MAX_SAVED, isCurrent);
   }
 
   /**
@@ -120,32 +121,48 @@ export class DraftApplication {
         rows.flatMap((row) => (row.remote_head ? [[DraftNormalizer.postIdOf(row.remote_head), row] as const] : [])),
       );
       const heads = this.headsOf(baseDirectory, urls);
-      // Edit ids sort by time, finer than the millisecond `savedAtOf` gives
-      const newest = [...heads]
-        .sort(([, a], [, b]) => (DraftNormalizer.editIdOf(b) > DraftNormalizer.editIdOf(a) ? 1 : -1))
-        .slice(0, DRAFTS_MAX_SAVED);
       const put: DraftModelSchema[] = [];
-      for (const [postId, head] of newest) {
+      // The newest `DRAFTS_MAX_SAVED` drafts, and the collections met before them; one that cannot be
+      // read still takes its place, so it is never deleted for a failed read
+      const seen = new Set<string>();
+      let counted = 0;
+      // Edit ids sort by time, finer than the millisecond `savedAtOf` gives
+      for (const [postId, head] of [...heads].sort(([, a], [, b]) =>
+        DraftNormalizer.editIdOf(b) > DraftNormalizer.editIdOf(a) ? 1 : -1,
+      )) {
+        if (counted === DRAFTS_MAX_SAVED) break;
+        seen.add(postId);
         const local = byPostId.get(postId);
-        if (local?.remote_head === head) continue;
+        if (local?.remote_head === head) {
+          counted += 1;
+          continue;
+        }
         try {
           const row = await awaitBounded(this.readRemote(pubky, head, local), {
             operation: 'fetchDrafts',
             context: { url: head },
           });
-          if (row) put.push(row);
+          if (!row) continue;
+          put.push(row);
         } catch (error) {
           Logger.warn('Skipping a draft that could not be read', { url: head, error });
         }
+        counted += 1;
       }
 
       const remove = [...byPostId].filter(([postId]) => !heads.has(postId)).map(([, row]) => row.id);
-      const dropped = await LocalDraftService.reconcile({ put, remove, maxSaved: DRAFTS_MAX_SAVED, isCurrent });
+      const dropped = await LocalDraftService.reconcile({
+        put,
+        remove,
+        maxSaved: DRAFTS_MAX_SAVED,
+        // Saves take no lock, so one can land while the listing is read: its sync writes it over the head
+        keep: ({ unsent }) => unsent,
+        isCurrent,
+      });
       const media = await this.deleteTrimmed(pubky, dropped, isCurrent);
       // Older than the newest and held by no row, so no device lists it
-      const newestIds = new Set(newest.map(([postId]) => postId));
       for (const postId of heads.keys()) {
-        if (newestIds.has(postId) || byPostId.has(postId)) continue;
+        if (seen.has(postId) || byPostId.has(postId)) continue;
         try {
           media.push(...(await this.deleteUnheld(pubky, postId, urls, isCurrent)));
         } catch (error) {
@@ -204,10 +221,14 @@ export class DraftApplication {
       await HomeserverService.putBlob({ url: post.url, blob: post.body, fence });
       return { post, versions };
     });
-    await LocalDraftService.setRemote(id, {
-      remote_head: post.url,
-      remote_media: [...new Set([...row.remote_media, ...DraftNormalizer.mediaOf(post.object)])],
-    });
+    await LocalDraftService.setRemote(
+      id,
+      {
+        remote_head: post.url,
+        remote_media: [...new Set([...row.remote_media, ...DraftNormalizer.mediaOf(post.object)])],
+      },
+      row.updated_at,
+    );
     for (const url of versions) await HomeserverService.deleteIdempotent(url);
   }
 
@@ -267,7 +288,9 @@ export class DraftApplication {
     const versions = pickPostVersions(urls.filter((url) => url.startsWith(`${postsDirectory(pubky)}${postId}/`)));
     const media = new Set<string>();
     for (const url of versions) {
-      for (const uri of DraftNormalizer.mediaOf(await this.readPost(url, 'trimDrafts'))) media.add(uri);
+      const post = await this.readPost(url, 'trimDrafts');
+      if (url === pickHeadVersion(versions) && DraftNormalizer.isCollection(url, post)) return [];
+      for (const uri of DraftNormalizer.mediaOf(post)) media.add(uri);
     }
     for (const url of DraftNormalizer.deletionUrls(pubky, postId, versions)) {
       await HomeserverService.deleteIdempotent(url);
@@ -347,6 +370,7 @@ export class DraftApplication {
     local: DraftModelSchema | undefined,
   ): Promise<DraftModelSchema | null> {
     const post = await this.readPost(url, 'fetchDrafts');
+    if (DraftNormalizer.isCollection(url, post)) return null;
     const savedAt = DraftNormalizer.savedAtOf(url);
     const files = new Map<string, DraftFileSchema>();
     const stagedUris = new Map<string, string>();

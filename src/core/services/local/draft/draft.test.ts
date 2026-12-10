@@ -71,7 +71,7 @@ describe('LocalDraftService', () => {
 
   it('keeps the homeserver fields when the composer saves a draft again', async () => {
     await LocalDraftService.save(row('a', 1), 10);
-    await LocalDraftService.setRemote('a', { remote_head: 'pubky://head', remote_media: ['pubky://file'] });
+    await LocalDraftService.setRemote('a', { remote_head: 'pubky://head', remote_media: ['pubky://file'] }, 1);
 
     await LocalDraftService.save(row('a', 2, { content: 'edited' }), 10);
 
@@ -82,8 +82,20 @@ describe('LocalDraftService', () => {
     });
   });
 
+  it('marks a save unsent until the version written from it is recorded', async () => {
+    await LocalDraftService.save(row('a', 1), 10);
+    expect((await LocalDraftService.read('a'))!.unsent).toBe(true);
+
+    await LocalDraftService.setRemote('a', { remote_head: 'pubky://v1', remote_media: [] }, 1);
+    expect((await LocalDraftService.read('a'))!.unsent).toBe(false);
+
+    await LocalDraftService.save(row('a', 2), 10);
+    await LocalDraftService.setRemote('a', { remote_head: 'pubky://v2', remote_media: [] }, 1);
+    expect(await LocalDraftService.read('a')).toMatchObject({ remote_head: 'pubky://v2', unsent: true });
+  });
+
   it('records no homeserver fields for a draft deleted meanwhile', async () => {
-    await LocalDraftService.setRemote('gone', { remote_head: 'pubky://head', remote_media: [] });
+    await LocalDraftService.setRemote('gone', { remote_head: 'pubky://head', remote_media: [] }, 1);
 
     expect(await LocalDraftService.read('gone')).toBeNull();
   });
@@ -109,7 +121,7 @@ describe('LocalDraftService', () => {
   it('applies a listing in one go, and nothing once the account changed', async () => {
     await LocalDraftService.save(row('a', 1), 10);
     await LocalDraftService.save(row('b', 2), 10);
-    const fetched = { ...row('c', 3), remote_head: 'pubky://c', remote_media: [] };
+    const fetched = { ...row('c', 3), remote_head: 'pubky://c', remote_media: [], unsent: false };
 
     expect(
       await LocalDraftService.reconcile({ put: [fetched], remove: ['a'], maxSaved: 1, isCurrent: () => false }),
@@ -120,9 +132,28 @@ describe('LocalDraftService', () => {
     expect((await LocalDraftService.readAll()).map(({ id }) => id)).toEqual(['c', 'b']);
   });
 
+  it('neither replaces nor deletes a draft the caller keeps', async () => {
+    await LocalDraftService.save(row('a', 6), 10);
+    await LocalDraftService.save(row('b', 5), 10);
+    const fetched = { ...row('a', 3), content: 'older', remote_head: 'pubky://a', remote_media: [], unsent: false };
+
+    await LocalDraftService.reconcile({ put: [fetched], remove: ['b'], maxSaved: 10, keep: () => true });
+
+    expect((await LocalDraftService.readAll()).map(({ id, content }) => [id, content])).toEqual([
+      ['a', 'draft a'],
+      ['b', 'draft b'],
+    ]);
+  });
+
+  it('writes nothing once the account changed', async () => {
+    expect(await LocalDraftService.save(row('a', 1), 10, () => false)).toEqual([]);
+
+    expect(await LocalDraftService.read('a')).toBeNull();
+  });
+
   it('drops and returns the oldest saved drafts past the limit when applying a listing', async () => {
     await LocalDraftService.save(row('a', 1), 10);
-    const fetched = { ...row('c', 3), remote_head: 'pubky://c', remote_media: [] };
+    const fetched = { ...row('c', 3), remote_head: 'pubky://c', remote_media: [], unsent: false };
 
     const dropped = await LocalDraftService.reconcile({ put: [fetched], remove: [], maxSaved: 1 });
 

@@ -43,13 +43,22 @@ const write = (draft: DraftContent) =>
  * mobile browser dropping the tab, would otherwise lose what the debounce still holds. A closing tab
  * may still end before that write lands.
  */
-export function useDraftAutosave({ enabled, isPaused, draft }: UseDraftAutosaveOptions): UseDraftAutosaveReturn {
+export function useDraftAutosave({
+  enabled,
+  isPaused,
+  draft,
+  unsent,
+}: UseDraftAutosaveOptions): UseDraftAutosaveReturn {
   const owner = useId();
   const latestRef = useRef(draft);
   const isPausedRef = useRef(isPaused);
+  const enabledRef = useRef(enabled);
+  const unsentRef = useRef(unsent);
   useEffect(() => {
     latestRef.current = draft;
     isPausedRef.current = isPaused;
+    enabledRef.current = enabled;
+    unsentRef.current = unsent;
   });
 
   // An untouched composer, such as a reply box opened and left empty, must not clear the autosave
@@ -75,7 +84,12 @@ export function useDraftAutosave({ enabled, isPaused, draft }: UseDraftAutosaveO
   }, [enabled, content, articleTitle, isArticle, tags, attachments, debouncedWrite]);
 
   useEffect(() => {
-    const writeNow = () => debouncedWrite.flush();
+    const writeNow = () => {
+      // Typing the state has not caught up with replaces the write the debounce holds
+      const typed = touchedRef.current && enabledRef.current && !isPausedRef.current?.() ? unsentRef.current?.() : null;
+      if (typed) debouncedWrite(typed);
+      debouncedWrite.flush();
+    };
     const writeIfHidden = () => {
       if (document.visibilityState === 'hidden') writeNow();
     };
