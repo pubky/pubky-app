@@ -16,6 +16,7 @@ function renderAvatar(seed: string) {
 describe('FacehashAvatar', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it('paints the seed colour through the theme-aware tag palette', () => {
@@ -65,5 +66,24 @@ describe('FacehashAvatar', () => {
     expect(avatar).toHaveAttribute('data-offscreen');
     report?.(true);
     expect(avatar).not.toHaveAttribute('data-offscreen');
+  });
+
+  it('runs no endless animation between blinks', () => {
+    const avatar = renderAvatar('erin');
+    const animated = [...avatar.querySelectorAll<SVGElement | HTMLElement>('*')].filter((e) => e.style.animation);
+    expect(animated).toEqual([]);
+  });
+
+  it('blinks only while the page-wide blink flags it', () => {
+    vi.useFakeTimers();
+    const { container, unmount } = render(<FacehashAvatar seed="frank" initial="F" />);
+    const avatar = container.querySelector('[data-facehash]');
+
+    expect(avatar).not.toHaveAttribute('data-blink');
+    vi.advanceTimersToNextTimer();
+    expect(avatar).toHaveAttribute('data-blink');
+    vi.advanceTimersToNextTimer();
+    expect(avatar).not.toHaveAttribute('data-blink');
+    unmount();
   });
 });
